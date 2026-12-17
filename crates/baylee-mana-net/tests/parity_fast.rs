@@ -196,15 +196,21 @@ fn a_scratch_of_another_width_is_refused() {
 #[cfg(feature = "embedded-model")]
 #[test]
 fn the_model_file_is_what_the_sidecar_says() {
-    use baylee_mana_net::model::{self, EMBEDDED, EMBEDDED_SUM, Model};
-    assert_eq!(
-        Some(model::checksum(EMBEDDED)),
-        model::parse_sum(EMBEDDED_SUM)
-    );
+    use baylee_mana_net::model::{
+        self, EMBEDDED, EMBEDDED_SUM, FALLBACK_V2, FALLBACK_V2_SUM, Model,
+    };
+    for (bytes, sum) in [(EMBEDDED, EMBEDDED_SUM), (FALLBACK_V2, FALLBACK_V2_SUM)] {
+        assert_eq!(Some(model::checksum(bytes)), model::parse_sum(sum));
+    }
+    // The shipped net: the P7 net (`models/mana-v3-p7.bmn`).
     let embedded = Model::embedded().expect("the built-in model verifies");
-    assert_eq!(embedded.id().to_string(), "bmn2-w64r2-e533e3c377728309");
-    assert_eq!(embedded.id().bytes, 81_160);
-    assert_eq!(EMBEDDED, common::NET, "the built-in model is the fixture's");
+    assert_eq!(embedded.id().to_string(), "bmn3-w64r2-a96ddc40ac4adb46");
+    assert_eq!(embedded.id().bytes, 81_936);
+    // The v2 fallback: the net the client shipped before, the fixture's.
+    let fallback = Model::fallback_v2().expect("the fallback verifies");
+    assert_eq!(fallback.id().to_string(), "bmn2-w64r2-a7385770381a5040");
+    assert_eq!(fallback.id().bytes, 81_160);
+    assert_eq!(FALLBACK_V2, common::NET, "the fallback is the fixture's");
     for bytes in [EMBEDDED, common::NET, b"", b"BMN2"] {
         let text = model::sum_text(bytes);
         assert!(text.ends_with('\n'), "{text:?}");

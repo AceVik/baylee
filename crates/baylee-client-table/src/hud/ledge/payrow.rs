@@ -231,6 +231,12 @@ pub(in crate::hud) fn spawn_pay_row(
         Says::Command(action) => {
             commands.entity(button).insert(super::MenuButton { action });
         }
+        // A payment is this seat's own question: no switch stands in it.
+        Says::Switch(rule) => {
+            commands
+                .entity(button)
+                .insert(super::switches::ShelfSwitch(rule));
+        }
     };
 
     // The way out: an icon, and its words only where the icon would hide

@@ -2,92 +2,34 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
-/// Interpolate along the *current* projected edge. The camera can rotate
-/// during the slide and an interrupted slide reverses where it stands.
-pub(in crate::hud::seatbar) fn slide(
-    previous: Option<f32>,
-    open: bool,
-    dt: f32,
-    still: bool,
-) -> f32 {
-    let target = if open { 1. } else { 0. };
-    let Some(t) = previous.filter(|&t| (t - target).abs() >= 0.001 && !still) else {
-        return target;
-    };
-    let rate = if open { 24. } else { 16. };
-    let next = t + (target - t) * crate::hud::motion::exp_step(rate, dt, false);
-    if (target - next).abs() < 0.001 {
-        target
-    } else {
-        next
-    }
-}
-
-/// Only compute both endpoints during the transition. The two poses
-/// differ solely in distance along the edge, so no angle or zoom lags.
-pub(super) fn shown_plate(
-    duel: &Duel,
-    layout: &baylee_client_core::layout::TableLayout,
-    lens: &crate::table::Lens,
-    player: PlayerId,
-    metrics: (f32, f32),
-) -> Option<(Vec2, f32, f32)> {
-    let pose = |room| plate_clear_of(layout, lens, player, metrics, room);
-    let Some(t) = duel.plate_shift else {
-        return pose(crate::hud::stack::open_room(duel, lens.window()));
-    };
-    if t <= 0. {
-        return pose(None);
-    }
-    let clear = pose(Some(crate::hud::stack::room_rect(lens.window())));
-    if t >= 1. {
-        return clear;
-    }
-    let free = pose(None);
-    match (free, clear) {
-        (Some((from, tilt, scale)), Some((to, _, _))) => Some((from.lerp(to, t), tilt, scale)),
-        _ => clear.or(free),
-    }
-}
-
-/// [`plate_on`], kept off `keep_off` as well: the room an open stack panel
-/// takes (`stack::open_room`). The plate slides along its edge away from it
-/// as it does from the HUD's corners, so the stack never covers a seat's
-/// life (QA 06.12.2026, #7: the opponent's 37 stood under the stack).
-pub fn plate_clear_of(
+/// [`plate_on`]'s placing: seat by seat in the table's order, each plate
+/// kept off the ones placed before it, so two mats whose edges face across a
+/// narrow hearth (a duel's) set their plates at opposite ends instead of on
+/// each other.
+///
+/// Nothing else moves a plate. An open stack panel did until 16.12.2026
+/// (QA 06.12.2026, #7: a plate slid away from the column the panel may grow
+/// into); the owner took that back once the panel could be dragged aside
+/// (`hud::stack` drag), so a plate stands where its seat puts it whatever
+/// the stack does.
+pub(super) fn plate_placed(
     layout: &baylee_client_core::layout::TableLayout,
     lens: &crate::table::Lens,
     player: PlayerId,
     (step, hand_top): (f32, f32),
-    keep_off: Option<Rect>,
 ) -> Option<(Vec2, f32, f32)> {
-    // Seat by seat in the table's order, each plate kept off the ones placed
-    // before it: two mats whose edges face across a narrow hearth (a duel's)
-    // set their plates at opposite ends instead of on each other. A fixed
-    // array, because this runs for every plate on every frame.
+    // A fixed array, because this runs for every plate on every frame.
     let mut placed = [[Vec2::ZERO; 4]; 8];
     let mut count = 0;
-    // The room to keep off goes first, so a plate with nowhere clear of it
-    // can still be tried against the others alone: a plate the stack covers
-    // a corner of is better than a seat with no life drawn at all.
-    let mut kept_off = 0;
-    if let Some(rect) = keep_off {
-        placed[0] = rect_quad(rect);
-        count = 1;
-        kept_off = 1;
-    }
     for slot in layout.on_felt() {
         let pose = lens.corners(slot.ledge_corners()).and_then(|corners| {
-            let clear_of = |from: usize| {
-                plate_at(
-                    layout,
-                    (slot, lens, corners),
-                    PLATE_SIZE,
-                    (step, hand_top),
-                    &placed[from..count],
-                )
-            };
-            clear_of(0).or_else(|| (kept_off > 0).then(|| clear_of(kept_off)).flatten())
+            plate_at(
+                layout,
+                (slot, lens, corners),
+                PLATE_SIZE,
+                (step, hand_top),
+                &placed[..count],
+            )
         });
         if slot.player == player {
             return pose.map(|(at, tilt, scale, _)| (at, tilt, scale));
@@ -162,60 +104,4 @@ fn plate_at(
                 && !steps.iter().any(|other| overlaps(&quad, other)))
             .then_some((at, tilt, scale, quad))
         })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stack_clearance_reverses_smoothly_and_respects_reduced_motion() {
-        let frame = 1. / 60.;
-        let opening = slide(Some(0.), true, frame, false);
-        let closing = slide(Some(opening), false, frame, false);
-        assert!(0. < closing && closing < opening && opening < 1.);
-        let twice = slide(Some(opening), true, frame, false);
-        let once = slide(Some(0.), true, frame * 2., false);
-        assert!((once - twice).abs() < 0.0001);
-        assert!(slide(Some(closing), true, 0., true) >= 1.);
-        assert!(slide(Some(opening), false, 0., true) <= 0.);
-        assert!(slide(None, true, 0., false) >= 1.);
-    }
-
-    #[test]
-    fn clock_and_life_target_follow_the_whole_slide() {
-        use crate::table::{CameraRig, Canvas, Lens};
-        use baylee_client_core::layout::TableLayout;
-
-        let player = PlayerId::new(1);
-        let mut moved = false;
-        for size in [
-            Vec2::new(1280., 720.),
-            Vec2::new(1708., 1032.),
-            Vec2::new(1920., 1080.),
-        ] {
-            let canvas = Canvas::hud(size);
-            let layout = TableLayout::new(&[PlayerId::new(0), player], canvas.aspect(), None);
-            let lens = Lens::new(CameraRig::home(&layout, canvas), size);
-            let mut duel = Duel {
-                layout: Some(layout),
-                ..default()
-            };
-            let mut at = |t| {
-                duel.plate_shift = Some(t);
-                let beside = plate_beside(&duel, &lens, player, 1.).unwrap();
-                let life = life_anchor(&duel, player, &lens, 1.).unwrap();
-                (beside.quad[0], life)
-            };
-            let start = at(0.);
-            let end = at(1.);
-            moved |= start.0.distance(end.0) > 10.;
-            for t in [0.25, 0.6, 0.8, 0.45, 0.] {
-                let (plate, target) = at(t);
-                assert!(plate.abs_diff_eq(start.0.lerp(end.0, t), 0.002));
-                assert!(target.abs_diff_eq(start.1.lerp(end.1, t), 0.002));
-            }
-        }
-        assert!(moved, "the stack must displace an opponent in this fixture");
-    }
 }

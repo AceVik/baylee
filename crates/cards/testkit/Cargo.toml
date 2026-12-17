@@ -21,7 +21,6 @@ enabled = [
     "dep:baylee-cards",
     "dep:baylee-cards-dsl",
     "dep:baylee-core",
-    "dep:serde_json",
     "dep:smallvec",
     "dep:uuid",
 ]
@@ -31,7 +30,6 @@ baylee-engine = { workspace = true, features = ["test-support"], optional = true
 baylee-cards = { workspace = true, features = ["mutate"], optional = true }
 baylee-cards-dsl = { workspace = true, optional = true }
 baylee-core = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
 smallvec = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
 

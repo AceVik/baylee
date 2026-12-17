@@ -28,9 +28,9 @@ pub struct Settings {
     pub job_cap: Duration,
     /// Jobs run side by side, at most the two VMs macOS allows. Each VM starts
     /// once the one before it reached the network: two started together both
-    /// stayed offline for twelve minutes (29.10.2026). One by default since
-    /// 30.10.2026 (owner), though two are faster: both packages took 43–44
-    /// minutes side by side against 70 one after the other
+    /// stayed offline for twelve minutes (29.10.2026). Two since 16.12.2026
+    /// (owner), so a tag's two Mac packages build side by side: 43–44 minutes
+    /// against 70 one after the other; one from 30.10.2026 until then
     /// (`docs/releasing.md` §"The macOS runner").
     pub max_vms: usize,
     /// vCPUs assigned by `prepare`.
@@ -92,7 +92,7 @@ impl Default for Settings {
             poll: Duration::from_secs(60),
             idle: Duration::from_mins(15),
             job_cap: Duration::from_secs(10_800),
-            max_vms: 1,
+            max_vms: 2,
             vm_cpus: 8,
             vm_memory_mb: 16_384,
             vm_disk_gb: 120,

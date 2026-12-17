@@ -234,6 +234,7 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_WS_TICKET_SECS` (a socket ticket's life, default 45, `1..=600`, anything else refuses startup).
 - `BAYLEE_CHAIR_TICKETS=off` (no host may hand a chair to a seat bridge: ticket and redemption `403`).
 - `BAYLEE_CHAIR_TICKET_SECS` (a host's chair ticket for its seat bridge, default 120, `1..=600`; the delegate must be named `LLM-…`; the bridge sits on it with no account, so guests off still seat it; `docs/protocol.md` §"A host's chair for a seat bridge").
+- `BAYLEE_LAB_ACCOUNTS` (the gateway account ids, comma-separated, that may open lab tables, `POST /lab/tables`; unset, nobody; `docs/protocol.md` §"Lab tables").
 - `BAYLEE_WS_LEGACY_TOKENS=off` (refuse the old `?token=` on sockets before its end, 2026-10-31; `docs/protocol.md` §"Opening a socket: tickets").
 - `BAYLEE_TERMS_PATH` (a UTF-8 Markdown file ≤ 64 KiB for every language, or a directory of at most four `terms.<lang>.md` such files, `terms.en.md` required as the fallback, all naming one `<!-- version: … -->`; unset = the default terms every gateway ships, `docs/gateway-legal/`; `off` = none and nothing changes; a version an admin publishes in the console, `POST /admin/terms`, wins over both; `GET /terms?lang=` carries the version's `digest`; a Central account's acceptance lives on Central and a Central-bound session that has not accepted gets `403` `terms_required` on all but `GET /terms`, sign-out and `DELETE /account`; e2e helpers set `off`; unreadable, oversize, empty, no `en`, two versions, `draft` or a control character refuses startup; `docs/protocol.md` §"Terms of use (WG-1)"; `docs/terms-placeholder.md` and `docs/terms-placeholder/` are not legal text).
 - `BAYLEE_ADMIN_TOKEN` (≥ 32 characters, none of the gateway's other secrets; unset = no admin console: `GET /admin/stats` (counts only), the accounts, card blocks, hosted models, terms and who comes in; `docs/protocol.md` §"The admin console").
@@ -450,9 +451,37 @@ Keys only from the variable a profile names (`key_env`) or the OS credential sto
 The fine-grained token is never a variable: it is read from the login
 keychain (service `baylee-macos-runner`) and handed to each `gh` child alone.
 
+## Server deploy (`baylee-deploy`) and the server package (`baylee-server-package`)
+
+Read from the environment first, then from `/etc/baylee/deploy.env` (root's,
+readable by the deploy user, no secrets; `docs/deploy-hooks.md`):
+
+- `BAYLEE_DEPLOY_FROM`: `source` (default) builds a tag on the server;
+  `release` takes the tag's signed server package, verified against
+  `/etc/baylee/server-release-keys` (`docs/deploy-hooks.md` §"Release
+  packages"). Any other value stops every deploy.
+- `BAYLEE_DEPLOY_KEEP_GAMES=1`: keep running games across a deploy (above,
+  and `docs/deploy-hooks.md` §"Keeping games across a deploy").
+- `BAYLEE_DEPLOY_TOWER_ENGINE`: the Tower cohort's pinned engine (above).
+- `BAYLEE_DEPLOY_ROOM_GRACE` (the environment only, not `deploy.env`):
+  minutes a waiting room alone may hold a deploy (60).
+
+`BAYLEE_DEPLOY_ROOT`, `BAYLEE_DEPLOY_ETC` and, only with them,
+`BAYLEE_DEPLOY_HOOKS_BIN`, `BAYLEE_DEPLOY_TRUSTED_UID`,
+`BAYLEE_DEPLOY_INFO_TRIES` and `BAYLEE_DEPLOY_TOWER_HEALTH` move the deploy
+into a scratch tree for its tests; a server leaves them unset. `CARGO`,
+`RUSTC`, `RUSTUP`, `NPM` and `TRUNK` name the tools a build here uses.
+
+`baylee-server-package` (`docs/releasing.md` §"The server package") reads
+`BAYLEE_SERVER_SIGNING_KEY` in `sign` only: base64 of the 32-byte Ed25519
+seed, the secret of the `server-release` environment, never printed.
+`part` reads `CARGO`, `RUSTC`, `RUSTUP`, `TRUNK` and `NPM` (default: the ones
+on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
+`GITHUB_RUN_ID` for the manifest.
+
 ## Builds and the local gate (`baylee-build`, `cargo dev`)
 
-- `BAYLEE_BUILD_STAMP`: `none` builds a debug profile without its stamp (commit, branch, build number and date say `unknown` or `0`), so that a commit is no reason to compile `baylee-build` and everything above it again. `cargo dev gate` sets it for its test step (`target/gate`); a release profile ignores it. Anything else, or unset: the build says what it is.
+- `BAYLEE_BUILD_STAMP`: `none` builds a debug profile, or the profile `ci-release` (CI's optimized tests, never shipped), without its stamp (commit, branch, build number and date say `unknown` or `0`), so that a commit is no reason to compile `baylee-build` and everything above it again. `cargo dev gate` sets it for its test step (`target/gate`), CI's `test` and `test-release` jobs for theirs; every other release profile (`release`, `dist`, `package-check`) ignores it. Anything else, or unset: the build says what it is.
 - `BAYLEE_SCCACHE`: `0` keeps `cargo dev gate`, `gate features` and `land` from compiling through sccache where it is installed.
 - `BAYLEE_GATE_ALL`: set, `cargo dev gate` and `cargo dev land` run every test, also the slow ones left out while their crate is untouched (`--all`).
 - `BAYLEE_PG_BIN`: optional directory containing `initdb`, `pg_ctl`, `psql` and `pg_isready` for `cargo dev stack` when PostgreSQL 18 is neither in a standard prefix nor on `PATH`.

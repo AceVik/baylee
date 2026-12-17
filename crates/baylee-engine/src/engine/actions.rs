@@ -1942,8 +1942,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     PlanKind::CommanderZone { .. } => {
                         unreachable!("command-zone plans are answered via YesNo")
                     }
-                    PlanKind::Miracle { .. } | PlanKind::Discovered { .. } => {
-                        unreachable!("miracle and discover plans are answered via YesNo")
+                    PlanKind::Miracle { .. }
+                    | PlanKind::Discovered { .. }
+                    | PlanKind::ExileFreeCast { .. } => {
+                        unreachable!("miracle, discover and free-cast plans are answered via YesNo")
                     }
                     PlanKind::SkipTurn { .. }
                     | PlanKind::SkipDraw { .. }
@@ -2592,6 +2594,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         return Ok(());
                     }
                     self.discovered_to_hand(card);
+                    return Ok(());
+                }
+                // Rebound and suspend (CR 702.88a, 702.62a; rules revision 2
+                // on): yes casts the card from exile without paying its mana
+                // cost; no, or a cast the wizard refuses after all, leaves it
+                // in exile.
+                if matches!(self.pending_plan, Some(PlanKind::ExileFreeCast { .. })) {
+                    let Some(PlanKind::ExileFreeCast { card, from_suspend }) =
+                        self.pending_plan.take()
+                    else {
+                        unreachable!()
+                    };
+                    if answer {
+                        let _ = self.start_exile_free_cast(player, card, from_suspend);
+                    }
                     return Ok(());
                 }
                 if matches!(self.pending_plan, Some(PlanKind::EntryCounters { .. })) {

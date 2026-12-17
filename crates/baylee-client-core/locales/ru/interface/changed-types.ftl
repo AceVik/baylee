@@ -1,0 +1,1 @@
+HudNowTypes = Теперь: { $types }

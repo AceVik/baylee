@@ -343,6 +343,10 @@ ToastWhisperQuiet = { $player } whispered you
 # Arguments: player
 ToastMention = { $player } mentioned you
 
+# A line arrived in a group (toast, the group chat is not open).
+# Arguments: player, group
+ToastGroupLine = { $player } wrote in { $group }
+
 # A friend came online.
 # Arguments: player
 ToastOnline = { $player } is online

@@ -132,7 +132,7 @@ Read what the board became from `/state.cards` (`object`, `name`, `zone`
 `hand`/`table`, `at_x`/`at_y`, `count` for a pile), the engine's offer from
 `/state.interaction.pending`, the payment draft from `/state.pay`, an armed
 deed from `/state.armed`, and each seat's plate (`/state.plates[].rect`,
-where a click targets that player; it moves when the stack panel opens).
+where a click targets that player; it stays put when the stack panel opens).
 
 A networked test always sets `BAYLEE_GATEWAY` to the QA gateway: without it
 the client takes the production gateway. The front door also lists the

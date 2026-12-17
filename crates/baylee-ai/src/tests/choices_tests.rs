@@ -133,6 +133,10 @@ fn deluge_waits_for_a_profitable_exchange_before_spending_the_card() {
         ],
     );
     v.hand = vec![hand_card(1, "Toxic Deluge")];
+    // A sorcery is offered in its caster's main phase alone; offered in
+    // combat it would read as one a grant lets in (`GRANTED_FLASH`).
+    v.phase = baylee_view::Phase::FirstMain;
+    v.step = baylee_view::Step::Main;
     let pending = Pending::Priority {
         player: v.seat,
         legal: Box::new(baylee_engine::choice::LegalActions {

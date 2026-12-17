@@ -210,6 +210,7 @@ StackKicked =
 ChoosePlayer = 选择一位玩家
 ChooseHowToCast = 选择施放方式
 ChooseMode = 选择一个模式
+ChooseModes = 勾选模式，然后施放
 ChooseCardAction = 选择如何处理此牌
 CastNormally = 施放
 ChoosePileForHand = 选择一堆置于你手上；另一堆进入你的坟墓场

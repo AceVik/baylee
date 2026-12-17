@@ -104,7 +104,7 @@ fn sync(
     let game = duel.statics.as_ref().map(|game| game.game_id.as_str());
     let lang = Lang::of(&settings.lang);
     let over = duel.ending().is_some();
-    let stack_open = duel.board.as_ref().is_some_and(|b| !b.stack.is_empty());
+    let stack_open = super::stack::holds_its_column(&duel, settings.stack_panel_at);
     let items = snapshot_items(&duel);
 
     if drawn.game.as_deref() == game {
@@ -169,7 +169,15 @@ fn sync(
             hud_scale,
         ),
     };
-    draw::draw(&mut commands, kit, &duel, canvas, lang, kept_scroll);
+    draw::draw(
+        &mut commands,
+        kit,
+        &duel,
+        settings.stack_panel_at,
+        canvas,
+        lang,
+        kept_scroll,
+    );
 }
 
 fn snapshot_items(duel: &Duel) -> Vec<VisibleEntry> {

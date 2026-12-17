@@ -495,10 +495,10 @@ pub(super) fn mid_width(
                 .get(i)
                 .and_then(Option::as_deref)
                 .map_or(0.0, |c| cap_width(c) + CAP_GAP);
-            let icon = if *says == Says::Command(super::MenuAction::ToggleGrantedActions) {
-                13.0 + CAP_GAP
-            } else {
-                0.0
+            let icon = match says {
+                Says::Command(super::MenuAction::ToggleGrantedActions) => 13.0 + CAP_GAP,
+                Says::Switch(_) => super::switches::extra_width(),
+                _ => 0.0,
             };
             cap + icon + super::text_width(label, LABEL_PT, true) + 2.0 * BUTTON_PAD_X
         })

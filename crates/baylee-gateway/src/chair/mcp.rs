@@ -152,10 +152,13 @@ impl Reservation {
         if game.state != lobby::LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        // Chair 0 is the host's own in a room, but a lab table's host sits in
+        // no chair (`lab.rs`), so there every chair may be a model's.
+        let first = usize::from(game.lab.is_none());
         let chair = game
             .seats
             .get_mut(seat)
-            .filter(|_| (1..8).contains(&seat))
+            .filter(|_| (first..8).contains(&seat))
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such MCP chair"))?;
         if chair.occupied() {
             return Err(err(StatusCode::CONFLICT, "select an unoccupied chair"));

@@ -135,6 +135,10 @@ pub struct Counts {
     pub outside: [u32; Outside::ALL.len()],
     /// Samples dropped because [`SAMPLES_KEPT`] were waiting.
     pub samples_dropped: u32,
+    /// Samples not kept because the net is a v3 one, which has no sample
+    /// format yet (see `Engine::keep_sample`); its disagreements are still
+    /// counted in [`Self::disagreements`].
+    pub samples_skipped: u32,
 }
 
 impl Counts {
@@ -391,6 +395,7 @@ impl Ledger {
         own.played_net = own.played_net.saturating_add(counts.played_net);
         own.fallbacks = own.fallbacks.saturating_add(counts.fallbacks);
         own.samples_dropped = own.samples_dropped.saturating_add(counts.samples_dropped);
+        own.samples_skipped = own.samples_skipped.saturating_add(counts.samples_skipped);
         for (own, add) in own.outside.iter_mut().zip(counts.outside) {
             *own = own.saturating_add(add);
         }

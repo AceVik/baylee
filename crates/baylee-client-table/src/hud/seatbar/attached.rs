@@ -264,7 +264,7 @@ fn pose_facing(
     // density probe and the tiny-overview fallback — describe one rectangle.
     if matches!(panel, Panel::Identity) {
         let top = hand_top(duel, lens);
-        return clearance::shown_plate(duel, layout, lens, player, (step, top))
+        return plate_on(layout, lens, player, (step, top))
             .map(|(at, tilt, scale)| (at, tilt, scale, slot.facing.cos() < 0.0));
     }
     if let Panel::Emblems { width, height } = panel {
@@ -315,7 +315,7 @@ pub fn emblems_on(
     let gap = 12.0 * scale;
     let mut left_bound = 0.0f32;
     if let Some((plate_at, plate_tilt, plate_scale)) =
-        clearance::shown_plate(duel, layout, lens, player, (step, hand_top))
+        plate_on(layout, lens, player, (step, hand_top))
     {
         let quad = drawn_quad(plate_at, PLATE_SIZE, plate_tilt, plate_scale);
         let far = quad
@@ -389,12 +389,10 @@ pub fn plate_on(
     player: PlayerId,
     (step, hand_top): (f32, f32),
 ) -> Option<(Vec2, f32, f32)> {
-    plate_clear_of(layout, lens, player, (step, hand_top), None)
+    clearance::plate_placed(layout, lens, player, (step, hand_top))
 }
 
 mod clearance;
-pub use clearance::plate_clear_of;
-pub(super) use clearance::slide;
 
 /// Between the battlefield's drawn edge and what hangs on it — the plate's
 /// edge and the steps' tiles alike, one constant for both (the owner,

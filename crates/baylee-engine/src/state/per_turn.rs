@@ -117,6 +117,29 @@ impl Hash for PerTurnAttackedPlayers {
     }
 }
 
+/// Combat phases begun this turn (CR 506.1, CR 500.8), for
+/// `Condition::FirstCombatPhaseOfTurn`. Counted in every game, but written
+/// into [`Hash`] only while a card in the game reads it and a combat has
+/// begun, tagged `615_u16`: a game without such a card keeps every hash it
+/// recorded before the count existed.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct PerTurnCombatPhases {
+    /// Whether any card in this game reads `Condition::FirstCombatPhaseOfTurn`.
+    pub tracked: bool,
+    /// Combat phases begun this turn (a skipped one never begins).
+    pub begun: u32,
+}
+
+impl Hash for PerTurnCombatPhases {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        if self.tracked && self.begun > 0 {
+            255_u8.hash(state);
+            615_u16.hash(state);
+            self.begun.hash(state);
+        }
+    }
+}
+
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct PerTurnModalMasks(
     pub std::collections::BTreeMap<(baylee_core::ids::DamageSourceRef, u32), u64>,
@@ -434,6 +457,8 @@ pub struct PerTurn {
     pub activated_abilities_this_turn: PerTurnTracked<ActivatedAbilityRecord>,
     /// Permanents targeted by spells or abilities this turn (`Trigger::BecomesTargetEx` `first_time_each_turn`).
     pub targeted_this_turn: PerTurnTracked<TargetedRecord>,
+    /// Combat phases begun this turn (`Condition::FirstCombatPhaseOfTurn`).
+    pub combat_phases: PerTurnCombatPhases,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -996,6 +1021,7 @@ impl PerTurn {
             opponents_attacked: PerTurnTracked::default(),
             activated_abilities_this_turn: PerTurnTracked::default(),
             targeted_this_turn: PerTurnTracked::default(),
+            combat_phases: PerTurnCombatPhases::default(),
         }
     }
 
@@ -1177,6 +1203,7 @@ impl PerTurn {
         self.opponents_attacked.items.clear();
         self.activated_abilities_this_turn.items.clear();
         self.targeted_this_turn.items.clear();
+        self.combat_phases.begun = 0;
     }
 
     /// Resets all counters (called at every turn start).
@@ -1267,6 +1294,7 @@ impl PerTurn {
             opponents_attacked: _,
             activated_abilities_this_turn: _,
             targeted_this_turn: _,
+            combat_phases: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

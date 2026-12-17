@@ -25,6 +25,7 @@ pub(super) mod drawer;
 pub mod log;
 pub(super) mod menu;
 pub(super) mod players;
+pub mod switches;
 // The transport bar a replay stands in the shelf's middle.
 pub mod replay_bar;
 // Not `hud::tray`, which is the zone dialog. These are the two doors in the
@@ -190,6 +191,9 @@ pub struct LedgeRevision {
     /// Whether the table plays a replay: the replay bar stands in the
     /// shelf's place and the hand's tools step aside for it.
     pub(super) replay: bool,
+    /// The shelf's two switches, on or off ([`switches::SWITCHES`]): a
+    /// press here or on the settings' row redraws them on the next frame.
+    pub(super) switches: [bool; 2],
 }
 
 impl LedgeRevision {

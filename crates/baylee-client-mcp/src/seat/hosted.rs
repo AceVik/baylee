@@ -37,6 +37,11 @@ use url::{Host, Url};
 use zeroize::Zeroizing;
 
 const BOOTSTRAP_BYTES: u64 = 4096;
+/// The one gateway a worker may reach over the network, by HTTPS (owner,
+/// 14.12.2026: lab tables on the official gateway seat a language model
+/// whose worker runs on the AI host, not beside the gateway). Every other
+/// upstream is a numeric loopback origin, as before.
+const OFFICIAL_GATEWAY: &str = "https://gateway.baylee.app/";
 const MAX_BODY_BYTES: usize = 64 * 1024;
 const MAX_LIFETIME: Duration = Duration::from_hours(24);
 const TERMINAL_WINDOW: Duration = Duration::from_secs(30);
@@ -55,6 +60,15 @@ struct Bootstrap {
     report_directory: Option<PathBuf>,
     #[serde(default)]
     forward_reports: bool,
+    /// What the operator declares plays the seat (issue #596), as the
+    /// ranked worker takes it: the record then names the model; without it
+    /// the seat declares `mcp`.
+    #[serde(default)]
+    declared: Option<baylee_seat::ranked::mcp::Declared>,
+    /// The operator chose the chair's deck and says it is ready once an MCP
+    /// client enrolled (a lab table): the client need not call `seat_ready`.
+    #[serde(default)]
+    operator_ready: bool,
 }
 
 impl Bootstrap {
@@ -63,10 +77,10 @@ impl Bootstrap {
             Some(Host::Ipv4(ip)) => ip.is_loopback(),
             Some(Host::Ipv6(ip)) => ip.is_loopback(),
             _ => false,
-        };
+        } && self.upstream.scheme() == "http";
+        let official = self.upstream.as_str() == OFFICIAL_GATEWAY;
         if !self.bind.ip().is_loopback()
-            || !local
-            || self.upstream.scheme() != "http"
+            || !(local || official)
             || self.upstream.path() != "/"
             || !self.upstream.username().is_empty()
             || self.upstream.password().is_some()
@@ -75,7 +89,9 @@ impl Bootstrap {
         {
             return Err("The seat worker needs a numeric loopback listener and Gateway origin.");
         }
-        if !(1..8).contains(&self.seat)
+        // Chair 0 too: the gateway says which chairs an MCP companion may
+        // take (a lab table's host sits in none of its chairs).
+        if self.seat >= 8
             || self.game_id.get_version_num() != 7
             || !BearerDigest::valid_token(&self.chair_token)
         {
@@ -94,6 +110,11 @@ impl Bootstrap {
         let digest = BearerDigest::from_hex(&self.enrollment_sha256)
             .filter(|digest| !digest.matches(&self.chair_token))
             .ok_or("The seat worker needs a separate enrollment digest.")?;
+        if let Some(declared) = &self.declared
+            && declared.clone().checked().is_err()
+        {
+            return Err("The declared MCP model is refused.");
+        }
         let lifetime = lifetime(self.expires_unix, now)?;
         Ok((lifetime, digest))
     }
@@ -326,11 +347,38 @@ pub async fn run_supervised() -> Result<(), &'static str> {
     serve(Bootstrap::from_stdin(true)?, true).await
 }
 
+/// The gateway says the chair is a waiting MCP chair, this one.
+async fn confirm_waiting(
+    lobby: &Lobby,
+    chair: &Chair,
+    seat: u8,
+    until: Instant,
+) -> Result<(), &'static str> {
+    let waiting = tokio::time::timeout_at(
+        until.min(Instant::now() + AUTHORITY_CHECK),
+        lobby.chair(chair),
+    )
+    .await;
+    if matches!(
+        waiting,
+        Ok(Ok(ChairAnswer::Status(ref status))) if status.state == "waiting"
+            && status.mcp_table.is_some() && status.seat == Some(usize::from(seat))
+    ) {
+        Ok(())
+    } else {
+        Err("The Gateway did not confirm a waiting MCP chair.")
+    }
+}
+
 async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| "The clock is not available for seat expiry.")?;
     let (lifetime, enrollment) = config.validate(now)?;
+    let declared = config
+        .declared
+        .as_ref()
+        .map(baylee_seat::ranked::mcp::Declared::mind);
     let since = Instant::now();
     let until = since + lifetime;
     let listener = tokio::net::TcpListener::bind(config.bind)
@@ -348,18 +396,7 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
         seat_token: config.chair_token,
     };
 
-    let waiting = tokio::time::timeout_at(
-        until.min(Instant::now() + AUTHORITY_CHECK),
-        lobby.chair(&chair),
-    )
-    .await;
-    if !matches!(
-        waiting,
-        Ok(Ok(ChairAnswer::Status(ref status))) if status.state == "waiting"
-            && status.mcp_table.is_some() && status.seat == Some(usize::from(seat))
-    ) {
-        return Err("The Gateway did not confirm a waiting MCP chair.");
-    }
+    confirm_waiting(&lobby, &chair, seat, until).await?;
 
     let report_destination = if config.forward_reports {
         Some(ReportDestination::Gateway {
@@ -371,6 +408,7 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
     };
     let reports = report_destination.is_some();
     let (table, binding) = Table::hosted(seat, report_destination);
+    let operator_seat = config.operator_ready.then(|| binding.external());
     let supervisor = supervisor_closed(supervisor(supervised)?);
     let (authority, authorized) = watch::channel(true);
     let access = Arc::new(Access::new(enrollment, since, until, authorized));
@@ -381,6 +419,11 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
         access.clone(),
     );
     eprintln!("BAYLEE_HOSTED_MCP_READY={port}");
+    let enrolled = || access.enrolled();
+    let operator = operator_seat.map(|seat| online::Operator {
+        seat,
+        enrolled: &enrolled,
+    });
     let shutdown = shutdown_signal();
     let withdrawal = authority_withdrawn(&lobby, &chair, authority);
     tokio::pin!(shutdown, withdrawal, supervisor);
@@ -392,7 +435,7 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
         () = &mut shutdown => Exit::ReleaseChair,
         () = &mut supervisor => Exit::ReleaseChair,
         _ = &mut server => Exit::ListenerFailed,
-        outcome = online::drive(&lobby, &chair, seat, &table, |_| {}) => Exit::Game(outcome),
+        outcome = online::drive(&lobby, &chair, seat, &table, declared, operator, |_| {}) => Exit::Game(outcome),
     };
     if result == Exit::Game(OnlinePhase::Ended) {
         tokio::select! {

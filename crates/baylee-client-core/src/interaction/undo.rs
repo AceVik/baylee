@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 pub const UNDO: usize = usize::MAX - 301;
 
 enum Draft {
-    Attacks(Vec<(ObjectId, Defender)>, usize),
+    Attacks(Vec<(ObjectId, Defender)>, usize, super::attack::Lead),
     Blocks(Vec<(ObjectId, ObjectId)>, usize),
     Targets(Vec<Pick>, usize),
     Number(u32),
@@ -18,7 +18,9 @@ enum Draft {
 impl Draft {
     fn before(i: &Interaction) -> Option<Self> {
         match &i.mode {
-            Mode::Attackers { pairs, focus, .. } => Some(Self::Attacks(pairs.clone(), *focus)),
+            Mode::Attackers {
+                pairs, focus, lead, ..
+            } => Some(Self::Attacks(pairs.clone(), *focus, lead.clone())),
             Mode::Blockers { pairs, focus, .. } => Some(Self::Blocks(pairs.clone(), *focus)),
             Mode::Objects { focus, .. } if i.has_draft_undo() => {
                 Some(Self::Targets(i.picks.clone(), *focus))
@@ -30,7 +32,7 @@ impl Draft {
 
     fn changed(&self, i: &Interaction) -> bool {
         match (self, &i.mode) {
-            (Self::Attacks(old, _), Mode::Attackers { pairs, .. }) => old != pairs,
+            (Self::Attacks(old, _, _), Mode::Attackers { pairs, .. }) => old != pairs,
             (Self::Blocks(old, _), Mode::Blockers { pairs, .. }) => old != pairs,
             (Self::Targets(old, _), Mode::Objects { .. }) => old != &i.picks,
             (Self::Number(old), Mode::Number { .. }) => *old != i.number,
@@ -40,7 +42,7 @@ impl Draft {
 
     fn size(&self) -> usize {
         match self {
-            Self::Attacks(pairs, _) => pairs.len(),
+            Self::Attacks(pairs, _, _) => pairs.len(),
             Self::Blocks(pairs, _) => pairs.len(),
             Self::Targets(picks, _) => picks.len(),
             Self::Number(_) => 1,
@@ -97,9 +99,15 @@ impl Interaction {
     /// Restore the previous draft and its aim. Never emits a player action.
     pub fn undo_last_edit(&mut self) -> bool {
         match (self.history.0.pop_back(), &mut self.mode) {
-            (Some(Draft::Attacks(old, aim)), Mode::Attackers { pairs, focus, .. }) => {
+            (
+                Some(Draft::Attacks(old, aim, followers)),
+                Mode::Attackers {
+                    pairs, focus, lead, ..
+                },
+            ) => {
                 *pairs = old;
                 *focus = aim;
+                *lead = followers;
             }
             (Some(Draft::Blocks(old, aim)), Mode::Blockers { pairs, focus, .. }) => {
                 *pairs = old;

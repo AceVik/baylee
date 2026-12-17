@@ -28,6 +28,8 @@ use clap::Parser;
 use rayon::prelude::*;
 
 mod agree;
+#[cfg(test)]
+mod harabaz;
 mod records;
 mod replay;
 mod rollout;

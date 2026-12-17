@@ -8,6 +8,15 @@
 //! A Windows release build opens no console beside its window; `--console`
 //! asks for one (`baylee_client::console`).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// macOS's linker says `__eh_frame` is past the 16 MB a compact unwind entry
+// can point into (45.7 MB in a gate-profile client, 16.12.2026). With
+// panic=unwind, rustc's async unwind tables put CFI in every epilogue, and
+// LLVM gives compact unwind only to C++'s personality, so nearly every
+// function keeps a DWARF entry. That slows a panic's unwinding and nothing
+// else; `dist` (panic=abort) links without the warning. The cure would change
+// every macOS build's codegen (`-Cforce-unwind-tables=no`), so the linker is
+// heard everywhere but in this program's unwinding macOS builds.
+#![cfg_attr(all(target_os = "macos", panic = "unwind"), allow(linker_messages))]
 
 /// A `dev-control` build counts its allocations for `/perf`
 /// (`devctl::perf`); every other build keeps the system allocator untouched.

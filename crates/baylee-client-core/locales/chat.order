@@ -92,6 +92,7 @@ ToastReported
 ToastWhisper
 ToastWhisperQuiet
 ToastMention
+ToastGroupLine
 ToastOnline
 ToastTooManyDevices
 ToastRegisterFailed

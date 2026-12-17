@@ -154,6 +154,7 @@ mod void_rend;
 mod voidslime;
 mod warrior_s_honor;
 mod waylay;
+mod wear;
 mod whir_of_invention;
 mod wildsize;
 mod wind_shear;

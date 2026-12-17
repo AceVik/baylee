@@ -103,6 +103,51 @@ pub fn delegate_name(name: &str) -> bool {
             .is_some_and(|rest| !rest.is_empty())
 }
 
+/// The other machines' prefixes a lab table's chair also takes (`lab.rs`):
+/// a lab table seats no person, so a trained net (`NET-`), the house over a
+/// socket (`HOUSE-`) or a test script (`TEST-`) may sit there too, each
+/// under the name that says what it is.
+pub const LAB_PREFIXES: [&str; 3] = ["NET-", "HOUSE-", "TEST-"];
+
+/// Whether `name` may be a lab table's delegate and nobody else's.
+#[must_use]
+pub fn lab_delegate_name(name: &str) -> bool {
+    auth::valid_display_name(name)
+        && !mcp::is_name(name)
+        && LAB_PREFIXES.iter().any(|prefix| {
+            name.strip_prefix(prefix)
+                .is_some_and(|rest| !rest.is_empty())
+        })
+}
+
+/// Whether `name` may sit at room `id` as a delegate: a language model's
+/// anywhere, another machine's at a lab table only. Answers whether it is a
+/// lab table's name alone. Read before the ticket is spent, so a refused
+/// name spends none; a room never becomes a lab table.
+fn admitted_name(
+    state: &Shared,
+    id: &str,
+    name: &str,
+) -> Result<bool, (StatusCode, Json<ErrorBody>)> {
+    if delegate_name(name) {
+        return Ok(false);
+    }
+    let lab_room = state
+        .lobby
+        .lock()
+        .games
+        .get(id)
+        .is_some_and(|game| game.lab.is_some());
+    if lab_room && lab_delegate_name(name) {
+        Ok(true)
+    } else {
+        Err(err(StatusCode::BAD_REQUEST, NAME_REFUSED))
+    }
+}
+
+/// Why a delegate's name is refused.
+const NAME_REFUSED: &str = "a seat bridge sits under a language model's name (LLM-…)";
+
 /// Why a guest is not handed a chair ticket.
 pub const GUEST_REFUSED: &str =
     "a guest cannot hand a chair to a seat bridge; sign in with an account";
@@ -340,12 +385,7 @@ pub(crate) async fn redeem(
     // The body is checked before the ticket is spent: a malformed one says
     // nothing about the ticket, and the bridge that sent it may send a
     // better one with the same ticket.
-    if !delegate_name(&body.display_name) {
-        return Err(err(
-            StatusCode::BAD_REQUEST,
-            "a seat bridge sits under a language model's name (LLM-…)",
-        ));
-    }
+    let lab_only = admitted_name(&state, &id, &body.display_name)?;
     validate_deck(&body.deck)?;
     let ticket =
         bearer_token(&headers).ok_or_else(|| err(StatusCode::UNAUTHORIZED, TICKET_REFUSED))?;
@@ -400,6 +440,9 @@ pub(crate) async fn redeem(
                 StatusCode::FORBIDDEN,
                 "the host who handed this chair over no longer hosts the room",
             ));
+        }
+        if lab_only && game.lab.is_none() {
+            return Err(err(StatusCode::BAD_REQUEST, NAME_REFUSED));
         }
         match &order {
             Some(order) => ordered_chair(game, seat, order).map(drop)?,
@@ -1004,6 +1047,17 @@ mod tests {
             asked("g2", Some("Bearer secret")),
             Err(StatusCode::NOT_FOUND)
         );
+    }
+
+    #[test]
+    fn a_lab_table_also_seats_a_net_the_house_or_a_test_script_by_name() {
+        for good in ["NET-terra11", "HOUSE-expert", "TEST-lab"] {
+            assert!(lab_delegate_name(good), "{good}");
+            assert!(!delegate_name(good), "{good} is no language model");
+        }
+        for bad in ["NET-", "Viktor", "NET-x\u{202e}", "LLM-MCP-P2", "net-x"] {
+            assert!(!lab_delegate_name(bad), "{bad:?}");
+        }
     }
 
     #[test]

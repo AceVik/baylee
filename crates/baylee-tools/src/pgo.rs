@@ -272,13 +272,13 @@ fn ship(root: &Path, target: &Path, profile: &Path, triple: &str) -> Result<()> 
     let plan = client_plan(root, target, triple)?;
     let place = target.join(&plan.triple).join(&plan.profile);
     let profiled = target.join("pgo-client/profiled");
+    // A release's engine is built apart from the renderer, with the key this
+    // job was given: beside it (`release engine-prepare`) or in a job of its
+    // own (`release handoff`). The package's `release check-engine` starts
+    // the two together, so a renderer that does not match its engine stops
+    // the row there.
     let prepared_engine = std::env::var_os("BAYLEE_RELEASE_ENGINE_KEY").is_some();
     let built = if prepared_engine {
-        let engine = place.join(format!(
-            "baylee-engine-local{}",
-            std::env::consts::EXE_SUFFIX
-        ));
-        ensure!(engine.is_file(), "the release engine has not been prepared");
         plan.ship_renderer(profile, &profiled)?
     } else {
         plan.ship(profile, &profiled)?

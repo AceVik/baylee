@@ -1782,12 +1782,13 @@ pub use ledge::players::{
     TagKind, control_badge, glow_the_players, show_the_control_badges, show_the_tags, sync_players,
 };
 pub use ledge::replay_bar;
+pub use ledge::switches::{ShelfSwitch, press_switches};
 pub use ledge::tray::{StripRevision, TrayZones, sync_tray_strip};
 pub use ledge::{
     DecisionClockLabel, LedgeLayout, LedgeRevision, LedgeShelf, count_down_the_decision, sync_ledge,
 };
 pub use ledge::{Weight as ButtonWeight, answer_sized};
-pub use lostbanner::{spawn_lost_banner, tick_lost_banner};
+pub use lostbanner::{place_lost_banner, spawn_lost_banner, tick_lost_banner};
 pub use overlay::answer_button;
 pub use overlay::{PreviewPop, despawn_overlay, pop_the_preview, sync_overlay};
 pub use rail::same_team;
@@ -1805,6 +1806,7 @@ pub use seatbar::{
     BarRevision, LifeCell, SeatBar, SeatBarRoot, SeatInk, SeatStep, SeatTile, Shelf, Shelves,
     measure_shelves, place_seat_bars, stretch_step_tiles, sync_seat_bars,
 };
+pub(crate) use sheet::casts_beside_card;
 pub use sheet::{
     AbilitySheet, AbilitySheetRoot, SheetClose, SheetNub, SheetPager, SheetRevision, SheetZoom,
     place_ability_sheet, sync_ability_sheet, zoom_the_sheet,
@@ -1812,8 +1814,9 @@ pub use sheet::{
 pub use slip::{SlipWash, wash_the_slip_in};
 pub use stack::StackPanel;
 pub use stack::{
-    StackButton, StackFold, StackMotion, StackTextBar, StackTextBox, StackTextRow, StackTextScroll,
-    TextNudge, ease_the_stack_in, fold_the_stack, stack_text, stack_text_keys,
+    StackButton, StackDrag, StackFold, StackGrip, StackMotion, StackTextBar, StackTextBox,
+    StackTextRow, StackTextScroll, TextNudge, ease_the_stack_in, fold_the_stack, stack_drag,
+    stack_text, stack_text_keys,
 };
 pub use tray::band_of;
 pub use tray::dim_the_table;

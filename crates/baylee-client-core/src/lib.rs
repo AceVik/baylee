@@ -99,6 +99,7 @@ pub mod manapip;
 pub mod manaplan;
 pub mod manapool;
 pub mod memorial;
+pub mod modepick;
 pub mod music;
 pub mod paystage;
 pub mod peekchips;

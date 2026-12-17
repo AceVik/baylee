@@ -276,6 +276,7 @@ fn tower_item_ability_sheet_separates_rarity_from_name_and_shows_portrait() {
             "Erhalte 2 Lebenspunkte.".to_string(),
         )]),
         line: None,
+        mark: RowMark::Key,
     }];
     let sheet = spawn::spawn_sheet(
         &mut world.commands(),

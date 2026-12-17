@@ -121,6 +121,7 @@ ToastReported = Жалоба отправлена. Спасибо.
 ToastWhisper = { $player } пишет лично: { $message }
 ToastWhisperQuiet = { $player } написал вам лично
 ToastMention = { $player } упомянул вас
+ToastGroupLine = { $player } написал в { $group }
 ToastOnline = { $player } в сети
 ToastTooManyDevices = Этот аккаунт уже достиг предела устройств чата; удалите одно в разделе «Настройки → Чат и конфиденциальность»
 ToastRegisterFailed = Не удалось запустить чат на этом устройстве

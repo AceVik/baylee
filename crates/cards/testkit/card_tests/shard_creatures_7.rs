@@ -15,6 +15,7 @@ pub mod creatures {
 
     mod mech_w29;
     mod mv_1;
+    mod mv_15;
     mod mv_6;
     mod mv_7;
     mod promo_w5b;

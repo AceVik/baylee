@@ -359,6 +359,9 @@ async fn pump_engine(
                             let mut lobby = state.lobby.lock();
                             let Some(game) = lobby.games.get_mut(game_id) else { return };
                             let world = crate::world::duel::ending(game, &ended.winners, record.complete());
+                            if game.lab.is_some() {
+                                state.lab.ended(game_id, &ended.winners, ended.turn, &ended.reason);
+                            }
                             (game.ranked.is_some(), world)
                         };
                         let valid_duel = record.complete() && matches!(ended.winners.as_slice(), [] | [0 | 1]);

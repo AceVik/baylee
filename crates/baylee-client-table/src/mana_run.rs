@@ -39,6 +39,9 @@ pub struct ManaRun {
     /// The draft the player said Pay to before a cast-first cast was sent,
     /// carried to the window the cast opens (`Duel::take_confirmed`).
     carried: Option<Confirmed>,
+    /// The plan the cast was armed with, handed to the payment window the
+    /// cast opens (`Duel::carried_plan`, #614).
+    plan: Option<baylee_client_core::manaplan::Plan>,
 }
 
 /// A payment's draft as the player confirmed it: what it would tap and what
@@ -95,6 +98,7 @@ impl ManaRun {
             then,
             cast_first: None,
             carried: None,
+            plan: None,
         }
     }
 
@@ -111,7 +115,16 @@ impl ManaRun {
             then: RunEnd::Cast,
             cast_first: Some(CastFirst::Unsent),
             carried,
+            plan: None,
         }
+    }
+
+    /// The plan the cast was armed with, for the payment window it opens to
+    /// suggest while the player leaves the draft alone (#614).
+    #[must_use]
+    pub fn carrying(mut self, plan: baylee_client_core::manaplan::Plan) -> Self {
+        self.plan = Some(plan);
+        self
     }
 
     /// The action a completed plan is paying for.
@@ -338,7 +351,13 @@ fn advance_cast_first(
         }
         return true;
     }
-    let carried = duel.mana_run.take().and_then(|run| run.carried);
+    let (carried, plan) = duel
+        .mana_run
+        .take()
+        .map_or((None, None), |run| (run.carried, run.plan));
+    // The window's untouched draft suggests the plan the cast was armed with,
+    // not the heuristic's own (#614).
+    duel.carried_plan = plan;
     duel.refresh_owed_plan();
     // The taps the player corrected before the cast are this window's
     // draft: what they chose, then what they saw suggested beside it while

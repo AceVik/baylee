@@ -95,6 +95,8 @@ pub mod ashen_rider;
 pub mod asphodel_wanderer;
 #[path = "gtc/assemble_the_legion.rs"]
 pub mod assemble_the_legion;
+#[path = "gtc/aurelia_the_warleader.rs"]
+pub mod aurelia_the_warleader;
 #[path = "m14/awaken_the_ancient.rs"]
 pub mod awaken_the_ancient;
 #[path = "dgm/awe_for_the_guilds.rs"]

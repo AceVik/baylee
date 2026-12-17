@@ -255,6 +255,7 @@ StackKicked =
 ChoosePlayer = Elige un jugador
 ChooseHowToCast = Elige cómo lanzar
 ChooseMode = Elige un modo
+ChooseModes = Marca los modos y lanza
 ChooseCardAction = Elige qué hacer con esta carta
 CastNormally = Lanzar
 ChoosePileForHand = Elige un montón para tu mano; el otro va a tu cementerio

@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: Baylee gateway
-  version: 0.4.0-beta.o1
+  version: 0.4.1-beta.o1
   description: "A Baylee gateway: accounts, decks, the lobby, and the games its agents host. The gateway runs no rules; a game's engine speaks to its seats over the WebSocket routes, which this document lists but does not describe frame by frame (`docs/protocol.md`)."
   license:
     name: AGPL-3.0-only
@@ -1558,6 +1558,134 @@ paths:
           description: An MCP JSON-RPC response for this seat
         "401":
           description: Missing, invalid or expired seat bearer
+  /lab/tables:
+    post:
+      summary: Open a lab table
+      description: |-
+        For the operator's lab accounts only: an unrated table
+        decided whole, its seed the gateway's (or a mirrored table's), not
+        listed and closed to everyone else. Start it with
+        `POST /lobby/games/{id}/start` once every chair's bridge is ready.
+      operationId: create
+      tags:
+      - Lab
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLab"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabOpened"
+        "400":
+          description: >-
+            An unknown format or level, `seer`, no chair for a bridge, a chair count
+            outside 2 to 8, a deck that does not load or is not legal in the format, a tag, life,
+            mulligan count or clock out of bounds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The account is not one of the operator's lab accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No lab table `mirror_of` of this host
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: >-
+            The mirrored table's format or decks differ, or the deck holds a card blocked
+            here
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: The caller already hosts 8 waiting rooms, or made 120 tables this hour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: |-
+            - The account store is unavailable
+            - The account store or the legality catalog is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/lab/tables/{id}":
+    get:
+      summary: How a lab table stands
+      description: |-
+        For its host only. The seed comes once the table and every
+        table dealt from the same seed have ended.
+      operationId: status
+      tags:
+      - Lab
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The lab table's game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabStatus"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The account is not one of the operator's lab accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No lab table of this host by that id (or the gateway forgot it)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /pool:
     get:
       summary: Every card a deck may be built from
@@ -8082,6 +8210,60 @@ components:
           - "null"
           description: Whether signed-in players who hold no chair may watch the game; on when absent.
       description: "A game against the house AI (`mode: ai`), or a room the caller hosts."
+    CreateLab:
+      type: object
+      properties:
+        format:
+          type: string
+          description: "`standard`, `highlander` or `commander`."
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/LabSeat"
+          description: Two to eight chairs, in turn order.
+        tag:
+          type: string
+          description: >-
+            The job's tag, 64 printable characters at most; it names the table in the
+            host's own lobby.
+        mirror_of:
+          type:
+          - string
+          - "null"
+          description: "An earlier lab table of this host with the same format and the same deck in every chair: this one is dealt from its seed."
+        mirrors:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: "How many tables will be dealt from this one's seed (`mirror_of`), 0 to 7: its seed is told only once they have all ended, and no more may be opened. Only on a first table."
+        free_mulligans:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Opening redraws that cost no card, 0 to 7; ranked's one when absent.
+        starting_life:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: Every chair's starting life, 1 to 999; the format's when absent.
+        decision_timeout_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Seconds a chair has for each decision, 10 to 3600; ranked's clock when absent.
+      required:
+      - format
+      - seats
+      additionalProperties: false
+      description: Format, chairs, house rules and where the seed comes from.
     Created:
       type: object
       properties:
@@ -10079,6 +10261,79 @@ components:
       enum:
       - sleeve
       - playmat
+    LabOpened:
+      type: object
+      properties:
+        game_id:
+          type: string
+          description: The table's game id.
+        chairs:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+          description: The chairs for seat bridges, by index.
+      required:
+      - game_id
+      - chairs
+      description: The lab table opened.
+    LabSeat:
+      type: object
+      properties:
+        pilot:
+          type: string
+          description: "`house` (the engine plays it at `level`) or `chair` (open for a seat bridge the host hands it to)."
+        level:
+          type:
+          - string
+          - "null"
+          description: "The house's level by name for `pilot: house`; `seer`, which reads hidden cards, is refused."
+        deck:
+          $ref: "#/components/schemas/DeckBody"
+          description: >-
+            The deck the chair plays, as `POST /decks` takes one; it must be legal in the
+            table's format as ranked admits it.
+      required:
+      - pilot
+      - deck
+      additionalProperties: false
+      description: What plays the chair, and its deck.
+    LabStatus:
+      type: object
+      properties:
+        state:
+          type: string
+          description: "`waiting`, `playing`, `over`, or `gone` (closed without an end the engine announced)."
+        tag:
+          type: string
+          description: The job's tag.
+        winners:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+          description: The winning chairs once over; none for a draw.
+        turn:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The turn it ended on.
+        reason:
+          type: string
+          description: Why it ended, in the engine's words.
+        seed:
+          type: string
+          description: >-
+            The table's seed as a decimal string, once it and every table dealt from the
+            same seed have ended.
+      required:
+      - state
+      - tag
+      description: How a lab table stands.
     Line:
       type: object
       oneOf:

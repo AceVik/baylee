@@ -132,6 +132,18 @@ impl BadgeMaterial {
             marks: crate::markatlas::MARKS,
         }
     }
+
+    /// The same badge on a card on the battlefield: drawn in its count's own
+    /// quad ([`cardplate::table_badge_quad_rect`]), which the table lays
+    /// grown by [`cardplate::table_badge_scale`] (`table::card_marks`), so
+    /// the whole badge — body, figures and shadow — stands larger there
+    /// than on the preview, and a pile's count beside its zone keeps its own.
+    #[must_use]
+    pub fn on_table(count: u32, place: BadgePlace, turned: bool) -> Self {
+        let mut badge = Self::new(count, place, turned);
+        badge.params.quad = Vec4::from_array(cardplate::table_badge_quad_rect(count, place));
+        badge
+    }
 }
 
 impl Material for BadgeMaterial {

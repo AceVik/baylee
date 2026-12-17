@@ -286,6 +286,7 @@ fn spawn_granted_rows(
             blocks: Some(blocks),
             line: None,
             cost: Some(cost(offer, lang)),
+            mark: RowMark::Key,
         };
         let selected = duel
             .granted_menu
@@ -297,7 +298,7 @@ fn spawn_granted_rows(
             fonts,
             Source::Granted(offer.id),
             &row,
-            digit_of(index).unwrap_or('·'),
+            &digit_of(index).unwrap_or('·').to_string(),
             selected,
             duel.granted_menu.focused == Some(offer.id),
             Some(84.0),

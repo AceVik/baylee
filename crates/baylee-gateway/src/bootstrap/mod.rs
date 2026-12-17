@@ -277,6 +277,7 @@ pub(super) async fn run() {
         chair_tickets: wsticket::Tickets::new(chair_ticket_ttl),
         chair_limiter: auth::RateLimiter::new(chair::LIMIT_WINDOW, chair::LIMIT_TRIES),
         chair_tickets_enabled: switched_on(std::env::var("BAYLEE_CHAIR_TICKETS").ok().as_deref()),
+        lab: crate::lab::Lab::from_env(),
         names: namebook::NameBook::default(),
         presence: presence::Presence::with_notifier(lobby_changed),
         reconnect_secs,

@@ -368,6 +368,13 @@ fn append_tools(
     ));
 }
 
+/// The height of an unread count's pill, and its least width (owner,
+/// 15.12.2026: "besser sichtbare Benachrichtigungen"; it was 14).
+pub(crate) const COUNT_PILL: f32 = 18.0;
+
+/// The dark rim around a count's pill.
+const COUNT_RIM: Color = Color::srgba(0.02, 0.04, 0.06, 0.92);
+
 /// An unread count's pill: `CANDLE` ground, rose for a whisper or a
 /// mention, `99+` at most (§3.2).
 pub(crate) fn count_pill(
@@ -390,19 +397,22 @@ pub(crate) fn count_pill(
     commands
         .spawn((
             Node {
-                min_width: zpx(14.0),
-                height: zpx(14.0),
-                padding: UiRect::horizontal(zpx(4.0)),
+                min_width: zpx(COUNT_PILL),
+                height: zpx(COUNT_PILL),
+                padding: UiRect::horizontal(zpx(5.0)),
+                border: UiRect::all(zpx(1.0)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(zpx(7.0)),
+                border_radius: BorderRadius::all(zpx(COUNT_PILL / 2.0)),
                 ..default()
             },
             BackgroundColor(ground),
+            // A dark rim parts the pill from any glass or row under it.
+            BorderColor::all(COUNT_RIM),
             Pickable::IGNORE,
             children![(
                 Text::new(text),
-                tf_bold(fonts, z(9.0)),
+                tf_bold(fonts, z(11.0)),
                 TextColor(palette::DIALOG),
                 Pickable::IGNORE,
             )],

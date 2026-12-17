@@ -351,6 +351,8 @@ pub mod glimpse_of_nature;
 pub mod goblin_archaeologist;
 #[path = "5dn/goblin_cannon.rs"]
 pub mod goblin_cannon;
+#[path = "chk/godo_bandit_warlord.rs"]
+pub mod godo_bandit_warlord;
 #[path = "chk/graceful_adept.rs"]
 pub mod graceful_adept;
 #[path = "5dn/granulate.rs"]

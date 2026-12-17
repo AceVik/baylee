@@ -34,6 +34,15 @@
 // all. The lint cannot see that, and firing it on every system would bury the
 // cases where it is right.
 #![allow(clippy::needless_pass_by_value)]
+// macOS's linker says the test binary's `__eh_frame` is past the 16 MB a
+// compact unwind entry can point into (`baylee-client`'s `main.rs` has the
+// measurement and the reason). It slows a panic's unwinding and nothing
+// else, and the cure would change every macOS build's codegen, so the linker
+// is heard everywhere but in this crate's unwinding macOS test binary.
+#![cfg_attr(
+    all(test, target_os = "macos", panic = "unwind"),
+    allow(linker_messages)
+)]
 
 // The tests look cards up, so their binary holds the pool.
 #[cfg(test)]
@@ -99,6 +108,7 @@ pub use baylee_client_kit::manaui;
 pub mod markatlas;
 pub mod marksmat;
 pub mod matmat;
+pub mod modesheet;
 pub mod net;
 pub mod outside;
 pub mod participant_names;
@@ -194,15 +204,17 @@ pub struct OpeningFormat(pub Option<u8>);
 
 impl OpeningFormat {
     /// The format a lobby table's rules name by key (`"commander"`,
-    /// `"highlander"`, `"freeform"`); any other key (a Scryfall format the
-    /// host picked) is not a format the engine plays by, so `None`.
+    /// `"highlander"`, `"freeform"`, `"standard"`); any other key (a Scryfall
+    /// format the host picked) is not a format the engine plays by, so `None`.
+    /// Standard plays Freeform, as in the gateway's ranked pairing
+    /// (`ranked/deck.rs`) and the Mana net's training rows (#604).
     #[must_use]
     pub fn of_key(key: Option<&str>) -> Self {
         use baylee_core::preset::FormatId;
         let id = match key.map(str::to_ascii_lowercase).as_deref() {
             Some("commander") => Some(FormatId::Commander),
             Some("highlander") => Some(FormatId::Highlander),
-            Some("freeform") => Some(FormatId::Freeform),
+            Some("freeform" | "standard") => Some(FormatId::Freeform),
             _ => None,
         };
         Self(id.map(|id| id as u8))
@@ -679,9 +691,6 @@ pub struct Duel {
     pub hand_drawer: baylee_client_core::handdrawer::HandDrawer,
     /// How far open the drawer is drawn, 0 to 1 (`hud::hand_drawer`).
     pub hand_shown: f32,
-    /// Blend from resting seat positions to the positions clear of the stack.
-    /// The plates, clocks, emblems and combat arrows all read the same frame.
-    pub plate_shift: Option<f32>,
     /// Whether the question's sheet is folded to its pill (the owner,
     /// 08.10.2026): the fold belongs to the question it was made on.
     pub decision_fold: baylee_client_core::decisionfold::DecisionFold,
@@ -844,6 +853,11 @@ pub struct Duel {
     /// row only ever costs a press. See [`CastMenu`] for why the client asks
     /// this at all and [`crate::castmodes`] for what it may ask about.
     pub cast_menu: Option<CastMenu>,
+    /// What the cast chooser of a "choose one or more" spell has ticked,
+    /// and where its cursor stands ([`crate::modesheet`]). Held for one card
+    /// and read through [`baylee_client_core::modepick::Ticks::for_card`], so
+    /// a chooser about another card starts afresh.
+    pub mode_ticks: baylee_client_core::modepick::Ticks,
     /// The way the player picked, and the card they picked it for.
     ///
     /// It outlives the chooser on purpose. Between the press that answers
@@ -1090,6 +1104,13 @@ pub struct Duel {
     /// from both for that reason, and neither one alone is enough; and from
     /// every edit of the draft.
     pub owed_plan: Option<baylee_client_core::manaplan::Plan>,
+    /// The plan a cast-first cast was armed with, kept for the payment window
+    /// the cast opens (#614): an untouched draft of that window suggests it,
+    /// so the lands tapped are the ones the player was shown (the net's pick
+    /// where the net chose), not the heuristic's own suggestion. Set when the
+    /// window opens, dropped when it closes, and passed over once the player
+    /// edits the draft.
+    pub carried_plan: Option<baylee_client_core::manaplan::Plan>,
     /// The draft of the payment this client proposes taps for
     /// (`client-core::paystage`): the taps the player chose, in the order
     /// they will be sent, and the sources the player struck. Nothing in it
@@ -1556,6 +1577,8 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
                         hud::same_team(duel.statics.as_ref(), a, b)
                     })
                 }),
+                // Anything at all, for the shelf's stack switch.
+                stack: !view.stack.is_empty(),
                 item_stack: view.stack.iter().any(itemart::identity::run_ability),
                 // What this client is offering that the engine's list does
                 // not name. Without it `pass_when_nothing_to_do` reads an
@@ -2088,11 +2111,17 @@ mod library_owner_tests;
 #[cfg(test)]
 mod activation_payment_tests;
 #[cfg(test)]
+mod attached_choice_tests;
+#[cfg(test)]
 mod controlled_turn_tests;
+#[cfg(test)]
+mod granted_flash_tests;
 #[cfg(test)]
 mod mana_ai_tests;
 #[cfg(test)]
 mod mana_hooks_tests;
+#[cfg(test)]
+mod modesheet_tests;
 #[cfg(test)]
 mod reachable_tests;
 #[cfg(test)]
@@ -2133,6 +2162,11 @@ pub fn registry_printed(slot: u32, controller: u8, name: &str) -> baylee_view::P
     let mut object = baylee_client_core::test_support::printed(slot, controller, name, 0);
     if let Some(card) = object.card.as_mut() {
         card.index = index;
+    }
+    // Its card types are its print's, as a view's are until an effect
+    // changes them: a label says so where they differ (report 01a27b3afa14).
+    if let Some(face) = baylee_cards::by_index(index).and_then(|d| d.faces.first()) {
+        object.types = face.types;
     }
     object.rules = object.card.map(baylee_view::RulesFace::from);
     object

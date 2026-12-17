@@ -34,6 +34,7 @@ mod factsexport;
 mod handle;
 mod hosted_mcp;
 mod keep;
+mod lab;
 mod launch;
 mod llmaccess;
 mod lobby;

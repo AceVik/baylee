@@ -188,10 +188,15 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   or the cost said; and "if you control a commander"
 ///   counts any commander on the battlefield its player controls, an
 ///   opponent's taken one too (CR 903.3d), where before only their own.
+/// - 2 (15.12.2026): a rebounding card's owner is asked at their upkeep
+///   whether to cast it (CR 702.88a, "you may cast"; report 01a27b0ee69b),
+///   and a suspended card's owner as its last time counter is removed (CR
+///   702.62a, "you may play it … if able"), where before the cast began at
+///   once.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
-pub const RULES_REVISION: u16 = 1;
+pub const RULES_REVISION: u16 = 2;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
 const fn is_zero(value: &u16) -> bool {

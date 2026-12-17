@@ -21,6 +21,9 @@ pub(in crate::hud) enum Says {
     Answer(PromptAction),
     /// Something done to the game beside answering it.
     Command(super::MenuAction),
+    /// One of the shelf's two switches, standing in the row while this seat
+    /// is not being asked ([`super::switches`]).
+    Switch(baylee_client_core::prefs::AutoRule),
 }
 
 /// Which answers this question takes, in the order they are offered.
@@ -464,7 +467,8 @@ pub(super) fn keys_for(
             Says::Command(super::MenuAction::CancelCast) => {
                 Some(baylee_client_core::prefs::Action::Cancel)
             }
-            Says::Command(_) => None,
+            // A switch is pressed, never keyed: no cap.
+            Says::Command(_) | Says::Switch(_) => None,
         })
         .map(|action| action.and_then(legend))
         .collect()

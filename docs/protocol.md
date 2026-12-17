@@ -291,8 +291,9 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 ## Rules revision
 
 `HouseRules.rules_revision` names the rules a game plays by
-(`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026). A rule or card fix
-that changes play is written for a revision, and a game below it plays as
+(`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026).
+A rule or card fix that changes play is written for a revision, and a game
+below it plays as
 before, so a record replays exactly, every engine hash included (owner,
 07.12.2026: the trained AI learns from those records). Absent and never
 written as 0, it reads 0 on every record from before it. A new table and a
@@ -336,8 +337,12 @@ Undergrowth, Binding Agony, Ebony Charm, Mangara's Blessing, Elephant
 Grass, Relentless Assault, Pallimud, Hand to Hand, Haunting Apparition,
 Warping Wurm, Rhox, Thorn Elemental and Balduvian Dead play every printed
 rule. Mask of the Mimic and Bifurcate, stubs below it, put the card they find
-onto the battlefield before the library is shuffled. The revision is folded
-into the continuation hash only when non-zero.
+onto the battlefield before the library is shuffled.
+Revision 2 asks a rebounding card's owner at their upkeep whether to cast it
+(CR 702.88a, `YesNoPrompt::CastWithoutPaying`, report 01a27b0ee69b), and a
+suspended card's owner as its last time counter is removed (CR 702.62a); a
+no leaves the card in exile. Below it the cast begins at once. The revision is folded into the continuation hash
+only when non-zero.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
@@ -346,8 +351,9 @@ a table with a compatibility switch off (`colorless_pays_generic_first`,
 (owner, 08.12.2026; in a doc comment the marker stands in backticks, for
 Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
 together once the records below that revision are retired. A revision that
-has not shipped yet (1 until the next release) may still take further fixes;
-one that has shipped is closed, and a later fix is written for the next.
+has not shipped yet (2 until the next release; 1 shipped with 0.4.0) may still
+take further fixes; one that has shipped is closed, and a later fix is written
+for the next.
 
 ### The two miracle questions (rules revision 1, view 116)
 
@@ -5979,6 +5985,52 @@ already arrived. An
 and a socket opened against it is accepted and then closed with nothing on it,
 because there is no game yet to describe. The host of an open table has to wait
 for its `state` to turn `"playing"`, which is what the lobby feed below is for.
+
+### Lab tables
+
+An unrated table an operator's account arranges whole, for measuring what
+plays a seat (the house at a level, a trained net, a language model) against
+what plays another (owner, 14.12.2026; `crates/baylee-gateway/src/lab.rs`,
+the orchestrator `baylee-lab`). Only the accounts `BAYLEE_LAB_ACCOUNTS` names
+open one (`403` for anybody else).
+
+| step | call | answer |
+| --- | --- | --- |
+| open it | `POST /lab/tables` `{format, seats:[{pilot:"house", level, deck} or {pilot:"chair", deck}], tag?, mirror_of?, mirrors?, free_mulligans?, starting_life?, decision_timeout_secs?}`, `Authorization: Bearer <session>` | `{game_id, chairs}`: the chairs open for seat bridges |
+| hand each chair over | `POST /lobby/games/{id}/chairs/{seat}/ticket`, as [below](#a-hosts-chair-for-a-seat-bridge); the chair already holds its deck, so the bridge's own is not used | |
+| start it once every chair is ready | `POST /lobby/games/{id}/start` | the host's listing |
+| read how it stands | `GET /lab/tables/{id}` | `{state, tag, winners?, turn?, reason?, seed?}` |
+
+- **Format:** `standard`, `highlander` or `commander`, with ranked's engine
+  format, starting life and deck legality, so a win rate measured here
+  means what it means live. The rules are ranked's, unrated
+  (`ranked_duel` false), with the job's free mulligans (ranked's one when
+  absent), starting life and decision clock. A chair whose pilot is gone is
+  held 300 s before the house answers for it (ranked: 60 s), so a slow
+  start is not measured as the house's play. Two to eight chairs, turn order
+  as given, no teams. At least one chair is a seat bridge's: the engine
+  plays the house only once a seat that answers over a socket has drawn its
+  table, so the house alone is measured offline (`eval4`).
+- **Seed:** the gateway draws it when the table is opened. `mirror_of`
+  names an earlier lab table of the same host with the same format and the
+  same deck in every chair (by its ranked digest), and deals this one from
+  its seed: the same deal with the pilots swapped (the engine draws the
+  starting player, shuffles and opening hands from the seed, never from who
+  answers a chair). The first table declares how many mirrors it will have
+  (`mirrors`, 0 to 7); one more, a mirror of a mirror and a mirror of a
+  table that declared none are refused. No view or frame carries the seed;
+  `GET /lab/tables/{id}` tells it, as a decimal string, only once the first
+  table and every declared mirror have ended, so no mirror is dealt from a
+  seed its host already knows. Between the games of a pair at most the host
+  account and an administrator (through the export) can read the first
+  game's record; a pilot holds a seat token for its own game only. The game's record holds it in its header, as every record does.
+- **Nobody else:** the table is not listed, its password is a secret nobody
+  holds and it takes no spectators. The host sits in no chair, so it may run
+  as many tables at once as it may host waiting rooms (8) and open games
+  (120 an hour).
+- **Memory:** the gateway keeps the last 4096 lab tables' seeds and
+  outcomes in memory only; after a restart `GET /lab/tables/{id}` answers
+  `404` and a pair is played again.
 
 ### A host's chair for a seat bridge
 

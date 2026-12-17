@@ -26,6 +26,8 @@ fn bootstrap_binds_one_local_chair_and_one_expiring_credential() {
         expires_unix: 1060,
         report_directory: None,
         forward_reports: false,
+        declared: None,
+        operator_ready: false,
     };
     let now = Duration::from_secs(1000);
     assert_eq!(
@@ -42,6 +44,41 @@ fn bootstrap_binds_one_local_chair_and_one_expiring_credential() {
     assert!(input.validate(now).is_err());
     input.upstream = "https://gateway.invalid/".parse().unwrap();
     assert!(input.validate(now).is_err());
+    input.upstream = "http://127.0.0.1:28765/".parse().unwrap();
+    // Chair 0 is the gateway's to give (a lab table's), chair 8 is none.
+    input.seat = 0;
+    assert!(input.validate(now).is_ok());
+    input.seat = 8;
+    assert!(input.validate(now).is_err());
+    input.seat = 2;
+    // A declared model the protocol would refuse is refused here too.
+    input.declared = Some(baylee_seat::ranked::mcp::Declared {
+        provider: "codex".into(),
+        model: "https://evil".into(),
+        effort: String::new(),
+    });
+    assert!(input.validate(now).is_err());
+    input.declared = Some(baylee_seat::ranked::mcp::Declared {
+        provider: "codex".into(),
+        model: "gpt-6.1-terra".into(),
+        effort: "low".into(),
+    });
+    assert!(input.validate(now).is_ok());
+    // The official gateway, by HTTPS and exactly its origin, and no other.
+    for (upstream, allowed) in [
+        ("https://gateway.baylee.app/", true),
+        ("https://gateway.baylee.app:443/", true),
+        ("http://gateway.baylee.app/", false),
+        ("https://gateway.baylee.app:8443/", false),
+        ("https://gateway.baylee.app/lobby", false),
+        ("https://gateway.baylee.app.example/", false),
+        ("https://user@gateway.baylee.app/", false),
+        ("https://gateway.baylee.app/?q", false),
+        ("https://127.0.0.1/", false),
+    ] {
+        input.upstream = upstream.parse().unwrap();
+        assert_eq!(input.validate(now).is_ok(), allowed, "{upstream}");
+    }
     input.upstream = "http://127.0.0.1:28765/".parse().unwrap();
     input.enrollment_sha256 = digest_of(&token);
     assert!(input.validate(now).is_err());

@@ -2689,7 +2689,9 @@ expires the departed's rules first, since the leaving was an event of its own,
 Chosen `SpellEnding::Exile` goes to `move_object` as a move to the graveyard,
 because the move is what applies the replacement and counts its counters. An
 Adventure that takes another ending turns back to its front face first (CR
-715.4), and rebound then casts that creature free.
+715.4), and rebound then casts that creature free at its owner's next upkeep:
+from rules revision 2 only if that owner says yes (CR 702.88a, "you may cast";
+`YesNoPrompt::CastWithoutPaying`), below it at once.
 
 Flashback (and what shares its rider) is not offered beside any of them: it
 exiles "instead of putting it anywhere else" (CR 702.34a),

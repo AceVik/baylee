@@ -18,14 +18,6 @@ use prost::Message as _;
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
-pub(super) async fn play(
-    link: &mut impl Transport,
-    table: &Table,
-    binding: ExternalSeat,
-) -> OnlinePhase {
-    play_counted(link, table, binding, &mut PlayCounts::default()).await
-}
-
 #[derive(Default)]
 pub(in crate::seat) struct PlayCounts {
     pub(in crate::seat) counts: Counts,

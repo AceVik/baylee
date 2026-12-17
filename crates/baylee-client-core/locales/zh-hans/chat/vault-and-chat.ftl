@@ -106,6 +106,7 @@ ToastReported = 已举报。谢谢。
 ToastWhisper = { $player } 私聊：{ $message }
 ToastWhisperQuiet = { $player } 私聊了你
 ToastMention = { $player } 提及了你
+ToastGroupLine = { $player } 在 { $group } 中发言
 ToastOnline = { $player } 已上线
 ToastTooManyDevices = 此 Account 的聊天设备已达上限；请在“设置 → Chat 与隐私”中移除一个
 ToastRegisterFailed = 无法在此设备启动 Chat

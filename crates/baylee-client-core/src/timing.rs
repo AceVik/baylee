@@ -80,6 +80,81 @@ pub fn allows(view: &PlayerView, types: TypeSet, flash: bool) -> bool {
         || types.intersects(view.flash_types)
 }
 
+/// Whether the engine's offer lets `card` be cast now the way `kind` names,
+/// its timing asked with every grant in play.
+///
+/// [`allows`] reads printed flash and the two grants the view carries. An
+/// effect that lets spells matching a filter be cast as though they had
+/// flash (`Modifier::GrantFlash`, CR 601.3b: Sigarda's Aid's "Aura and
+/// Equipment spells", Hungering Yeti on itself) rides on no field of the
+/// view, and the view stays at its version. The engine asked the timing
+/// with it: a card in `castable` or `payable` may be cast now, and where it
+/// names the card's ways (`cast_ways`) the way asked about is among them.
+/// The card alone is not enough: `payable` holds a card for any of its ways,
+/// and an Adventure's instant half, a back face or a disguise would let the
+/// front through. Where no way is named, the ordinary one is offered only
+/// for a card whose ways the engine never names ([`ordinary_alone`]).
+#[must_use]
+pub fn offered_way(
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    card: baylee_core::ids::ObjectId,
+    kind: baylee_engine::choice::CastModeKind,
+) -> bool {
+    if !legal.castable_once_paid(card) {
+        return false;
+    }
+    let mut ways = legal
+        .cast_ways
+        .iter()
+        .filter(|(id, _)| *id == card)
+        .peekable();
+    if ways.peek().is_none() {
+        return kind == baylee_engine::choice::CastModeKind::Normal && ordinary_alone(view, card);
+    }
+    ways.any(|(_, way)| way.kind == kind)
+}
+
+/// [`offered_way`] for the ordinary cast, by the card's printed cost.
+#[must_use]
+pub fn offered_ordinary(
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    card: baylee_core::ids::ObjectId,
+) -> bool {
+    offered_way(
+        view,
+        legal,
+        card,
+        baylee_engine::choice::CastModeKind::Normal,
+    )
+}
+
+/// Whether the engine leaves `card`'s ways unnamed because the ordinary one
+/// is all it has: a card in this seat's hand or command zone that prints no
+/// way at a price of its own (`casting::has_priced_ways`). The engine names
+/// the ways of every other card it offers (`offer_cast_ways`), so where it
+/// names none for one — a card an effect has the seat cast while it
+/// resolves, whose ways it skips, or one whose options failed — its offer
+/// is no word on the ordinary way. A way an effect gives a card (a granted
+/// alternative cost, sneak) also has the engine name its ways; the view
+/// does not carry those grants, so this reads the print alone.
+fn ordinary_alone(view: &PlayerView, card: baylee_core::ids::ObjectId) -> bool {
+    let player = crate::decision::resource_player(view);
+    crate::decision::hand(view)
+        .iter()
+        .find(|held| held.id == card)
+        .map(|held| held.card)
+        .or_else(|| {
+            view.command
+                .get(usize::from(player.get()))
+                .and_then(|zone| zone.iter().find(|object| object.id == card))
+                .and_then(|object| object.card)
+        })
+        .and_then(|printed| baylee_cards::by_index(printed.index))
+        .is_some_and(|def| !baylee_engine::casting::has_priced_ways(def))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,5 +342,94 @@ mod tests {
                 "a sorcery window is exactly what the lock allows: {types:?}"
             );
         }
+    }
+
+    /// The engine's word on a way, read per way: a card offered with no
+    /// ways named is offered its ordinary way and no other, and a card whose
+    /// ways are named is offered exactly those. An Adventure's instant half
+    /// in `payable` is no word on its creature.
+    #[test]
+    fn the_engine_s_offer_is_read_way_by_way() {
+        use baylee_engine::choice::{CastModeDesc, CastModeKind, LegalActions};
+        let (view, card, _) = bonesplitter_and_concealed_weapon();
+        let mut legal = LegalActions::default();
+        assert!(!offered_ordinary(&view, &legal, card), "not offered at all");
+
+        legal.payable.push(card);
+        assert!(
+            offered_ordinary(&view, &legal, card),
+            "offered, no ways named"
+        );
+        assert!(!offered_way(&view, &legal, card, CastModeKind::Disguise));
+
+        legal.cast_ways.push((
+            card,
+            CastModeDesc {
+                index: 0,
+                kind: CastModeKind::Face(1),
+                cost: baylee_core::mana::ManaCost::ZERO,
+            },
+        ));
+        assert!(
+            !offered_ordinary(&view, &legal, card),
+            "only the back face is named, so only it is offered"
+        );
+        assert!(offered_way(&view, &legal, card, CastModeKind::Face(1)));
+
+        legal.cast_ways.push((
+            card,
+            CastModeDesc {
+                index: 1,
+                kind: CastModeKind::Normal,
+                cost: baylee_core::mana::ManaCost::ZERO,
+            },
+        ));
+        assert!(
+            offered_ordinary(&view, &legal, card),
+            "and now the front too"
+        );
+    }
+
+    /// An opponent's turn, this seat holding Bonesplitter (an Equipment that
+    /// prints no way but its cost) and Concealed Weapon (an Equipment with
+    /// disguise, a way at a price of its own), and their object ids.
+    fn bonesplitter_and_concealed_weapon() -> (PlayerView, ObjectId, ObjectId) {
+        use baylee_core::generated::index;
+        let mut view = ViewBuilder::new(2)
+            .with_hand(vec![("Bonesplitter", 1, 5), ("Concealed Weapon", 2, 6)])
+            .build();
+        view.active = PlayerId::new(1);
+        view.hand[0].card.index = index::BONESPLITTER;
+        view.hand[1].card.index = index::CONCEALED_WEAPON;
+        (view, ObjectId::new(5, 0), ObjectId::new(6, 0))
+    }
+
+    /// No ways named is the ordinary way only for a card whose ways the
+    /// engine never names. A card that prints a way of its own and comes
+    /// with none named was skipped (a card an effect has the seat cast while
+    /// it resolves) or failed: its offer says nothing about the front, and
+    /// the house read it as a flash grant. A card this seat cannot see in its
+    /// hand or command zone is no such card either.
+    #[test]
+    fn no_ways_named_is_the_ordinary_way_only_for_a_card_that_has_no_other() {
+        use baylee_engine::choice::LegalActions;
+        let (view, plain, disguised) = bonesplitter_and_concealed_weapon();
+        let elsewhere = ObjectId::new(9, 0);
+        let legal = LegalActions {
+            payable: vec![plain, disguised, elsewhere],
+            ..LegalActions::default()
+        };
+        assert!(
+            offered_ordinary(&view, &legal, plain),
+            "Bonesplitter has its cost alone, and the engine names no way for it"
+        );
+        assert!(
+            !offered_ordinary(&view, &legal, disguised),
+            "the engine names Concealed Weapon's ways; none named is no word on its front"
+        );
+        assert!(
+            !offered_ordinary(&view, &legal, elsewhere),
+            "a card outside the hand has its ways named"
+        );
     }
 }

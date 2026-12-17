@@ -1449,7 +1449,7 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
          \"reachable\":{reachable},\"sources\":{sources},\
          \"activatable\":{activatable},\"armed\":{armed},\"pay\":{pay},\
          \"outbox\":{outbox},\"mana_run\":{mana_run},\"ability_menu\":{menu},\
-         \"ability_tap\":{tap},\"cast_menu\":{cast_menu},\"cast_answer\":{cast_answer},\
+         \"ability_tap\":{tap},\"cast_menu\":{cast_menu},\"mode_sheet\":{mode_sheet},\"cast_answer\":{cast_answer},\
          \"last_cue\":{last_cue},\"last_count\":{last_count},\"cues_suppressed\":{cues_suppressed},\
          \"departing\":{departing},\"cards\":{cards},\"buttons\":{buttons},\"browser\":{browser},\"shelves\":{shelves},\
          \"presentation\":{presentation},\"phase\":{phase},\"loading\":{loading},\"account\":{account},\"lobby_controls\":{lobby_controls},\"update_buttons\":{update_buttons},\"exits\":{exits},\"face_builds\":{face_builds},\
@@ -1538,6 +1538,9 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
         // "the evoke was chosen" from "the engine picked for us again". See
         // [`crate::CastMenu`].
         cast_menu = cast_menu_json(duel),
+        // A "choose one or more" chooser, from either end: what is ticked,
+        // where the cursor stands, and which offered option the ticks are.
+        mode_sheet = mode_sheet_json(duel),
         cast_answer = cast_answer_json(duel),
         // The fifth thing that happens without leaving a mark on the screen,
         // and the only one that is meant to leave none: the client decides
@@ -1899,6 +1902,25 @@ fn cast_menu_json(duel: &Duel) -> String {
                 menu.row_count(),
                 menu.pick
             )
+        },
+    )
+}
+
+/// The standing "choose one or more" chooser (`crate::modesheet`): its card,
+/// the ticked mask, the cursor row, its rows and the option the ticks are.
+fn mode_sheet_json(duel: &Duel) -> String {
+    crate::modesheet::standing(duel).map_or_else(
+        || "null".to_string(),
+        |sheet| {
+            serde_json::json!({
+                "card": sheet.card.slot(),
+                "engine": sheet.engine,
+                "ticked": sheet.ticks.set,
+                "cursor": sheet.cursor(),
+                "rows": sheet.rows.iter().map(|row| format!("{row:?}")).collect::<Vec<_>>(),
+                "answer": sheet.answer(),
+            })
+            .to_string()
         },
     )
 }

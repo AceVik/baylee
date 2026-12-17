@@ -68,6 +68,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::StepLights>()
         .init_resource::<hud::revealed::RevealRevision>()
         .init_resource::<hud::TrayCarry>()
+        .init_resource::<hud::StackDrag>()
         .init_resource::<input::TrayGlide>();
     app.add_systems(
         Update,
@@ -116,6 +117,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                 table::retire,
                 table::ground_the_shadows,
                 table::keep_upright,
+                // Where the camera stands this frame and the cards have glided:
+                // a count is grown to be read at the size its card is drawn.
+                table::size_the_counts.after(table::apply_camera_rig),
                 // Where the camera is this frame, as well as the cards.
                 table::fit_the_shells.after(table::apply_camera_rig),
             )
@@ -200,6 +204,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // connection is lost: built once, written once a second.
                     hud::spawn_lost_banner,
                     hud::tick_lost_banner,
+                    // At a ring, beside the players' strip rather than over the
+                    // far boards (`lostbanner::Stands`).
+                    hud::place_lost_banner,
                     // And who decides for whom (CR 723.5): built once,
                     // written when the line changes.
                     hud::spawn_control_banner,
@@ -427,6 +434,10 @@ pub(super) fn add_input_systems(app: &mut App) {
             // ordering: a press outside it shuts it, and a press on its
             // own button is spared so the click can toggle.
             input::close_the_menu_on_a_press_outside_it.before(input::pointer),
+            // On the press, before the click: the shelf rebuilds on every
+            // view, and a switch must not lose the press that turns it off
+            // (`hud::ledge::switches`).
+            hud::press_switches.before(input::pointer),
             input::pointer,
             input::pointer_hover
                 .before(input::pointer)
@@ -451,6 +462,9 @@ pub(super) fn add_input_systems(app: &mut App) {
             // maximise button is excluded from `tray_drag`'s press —
             // so the order costs nothing and says so.
             input::glide_the_sheet.after(input::tray_drag),
+            // The stack panel by its head: a press it takes, read beside the
+            // sheet's for the same reason (`hud::stack::place`).
+            hud::stack_drag,
             face::track_modifier,
         )
             .in_set(DuelSet::Input)
@@ -589,6 +603,7 @@ impl Plugin for DuelPlugin {
             .init_resource::<hud::LedgeRevision>()
             .init_resource::<hud::LedgeLayout>()
             .init_resource::<hud::DrawerRevision>()
+            .init_resource::<hud::lostbanner::DrawerBeside>()
             .init_resource::<hud::PlayersRevision>()
             .init_resource::<hud::StripRevision>()
             .init_resource::<hud::TrayRevision>()

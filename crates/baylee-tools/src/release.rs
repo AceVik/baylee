@@ -15,8 +15,8 @@ mod artifacts;
 mod check;
 mod engine;
 mod glibc;
+mod handoff;
 mod legacy;
-mod mac_handoff;
 mod mobile;
 mod pe;
 mod policy;
@@ -38,8 +38,15 @@ Commands:
   engine-prepare TARGET           Prepare the dist engine and print its key for the release build
   engine-component TARGET DIR     Pack the prepared engine for reuse by later releases
   check-engine TARGET VERSION     Start the renderer and sibling engine from the package tree
-  mac-handoff pack TARGET         Archive the four Mac programs and their symbols
-  mac-handoff stage TARGET FILE   Restore those build inputs for the hosted packager
+  engine-key TARGET               Print the key an engine built on this runner will carry
+  engine-key --await TARGET       Wait for this run's engine key artifact of TARGET and print it
+  handoff pack PART TARGET PROFILE
+                                  Archive a row's engine, renderer or all programs
+                                  for the job that packs the row
+  handoff await TARGET DIR        Wait for this run's engine part of TARGET's row and write it to DIR
+  handoff stage TARGET PROFILE FILE...
+                                  Restore a row's parts, check they belong together, pack
+                                  a release's engine component and print their key
   profile-notes DIR BUILDS COMMIT TAG
                                   Check DIR's client profiles against the records of
                                   the rows built from them (under BUILDS), write their
@@ -70,9 +77,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ["--help" | "-h"] => println!("{HELP}"),
         ["engine-prepare", target] => engine::prepare(root, target)?,
         ["check-engine", target, version] => engine::check_pair(root, target, version)?,
-        ["mac-handoff", "pack", target] => mac_handoff::pack(root, target)?,
-        ["mac-handoff", "stage", target, archive] => {
-            mac_handoff::stage(root, target, &root.join(archive))?;
+        ["engine-key", target] => engine::key(root, target)?,
+        ["engine-key", "--await", target] => engine::await_key(target)?,
+        ["handoff", "pack", part, target, profile] => handoff::pack(root, part, target, profile)?,
+        ["handoff", "await", target, dir] => handoff::await_engine(target, &root.join(dir))?,
+        ["handoff", "stage", target, profile, archives @ ..] if !archives.is_empty() => {
+            let archives: Vec<_> = archives.iter().map(|a| root.join(a)).collect();
+            handoff::stage(root, target, profile, &archives)?;
         }
         ["engine-component", target, directory] => {
             engine::component(root, target, &root.join(directory))?;

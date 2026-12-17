@@ -10,7 +10,7 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use baylee_ai::mana::model::{LoadError, Model, checksum, contrary, sum_text};
+use baylee_ai::mana::model::{self, LoadError, Model, checksum, contrary, sum_text};
 use baylee_ai::mana::{
     Counts, Engine, INPUT_BYTES, Ledger, Outside, Payment, SAMPLE_MAGIC, SAMPLE_MOST, SAMPLES_KEPT,
     Sample,
@@ -122,10 +122,12 @@ fn candidates_cover_and_are_minimal() {
 }
 
 /// F3: the pick is the lexicographic best of the scores, and the scores are
-/// the definition's on the situation the engine read.
+/// the definition's on the situation the engine read: the v3 definition for
+/// the shipped (v3) net, the v2 one for the fallback.
 #[test]
 fn the_pick_is_the_lexicographic_best() {
     let model = Model::embedded().expect("the built-in model");
+    let fallback = Model::fallback_v2().expect("the v2 fallback");
     for (scene, spell) in paid_scenes() {
         let mut engine = Engine::embedded();
         let _ = assessed(&scene, spell, &mut engine);
@@ -133,10 +135,29 @@ fn the_pick_is_the_lexicographic_best() {
         assert_eq!(Net::pick(&read.scores), Some(read.pick), "{}", scene.name);
         assert_eq!(
             read.scores,
-            model.reference().scores(&read.situation()),
+            model
+                .reference3()
+                .expect("the shipped net is a v3 one")
+                .scores(&read.situation3()),
             "{}",
             scene.name
         );
+        assert_eq!(read.v3.candidates.len(), read.candidates.len());
+
+        let mut engine = Engine::with(Model::fallback_v2());
+        let _ = assessed(&scene, spell, &mut engine);
+        let read = engine.assessment();
+        assert_eq!(Net::pick(&read.scores), Some(read.pick), "{}", scene.name);
+        assert_eq!(
+            read.scores,
+            fallback
+                .reference()
+                .expect("a v2 net")
+                .scores(&read.situation()),
+            "{}",
+            scene.name
+        );
+        assert!(read.v3.candidates.is_empty());
     }
 }
 
@@ -613,6 +634,7 @@ fn the_ledger_adds_up() {
         played_net: u32::MAX,
         fallbacks: u32::MAX,
         samples_dropped: u32::MAX,
+        samples_skipped: u32::MAX,
         ..Counts::default()
     };
     most.outside = [u32::MAX; Outside::ALL.len()];
@@ -624,6 +646,7 @@ fn the_ledger_adds_up() {
         played_net: 1,
         fallbacks: 1,
         samples_dropped: 1,
+        samples_skipped: 1,
         ..Counts::default()
     };
     one.outside = [1; Outside::ALL.len()];
@@ -719,11 +742,12 @@ fn a_sample_reads_back_and_rescores() {
     }
     let model = Model::unverified(&contrary_bytes).expect("the contrary net");
     let parsed = Row::read(&row).expect("the row reads");
-    let mut scratch = Scratch::new(model.packed().width());
+    let mut scratch = Scratch::new(model.width());
     for kernel in Kernel::available() {
         assert_eq!(
             model
                 .packed()
+                .expect("a v2 net")
                 .scores(kernel, &parsed.situation(), &mut scratch),
             &sample.scores()[..],
             "{}: the sample rescores",
@@ -840,5 +864,156 @@ fn a_swapped_model_runs_the_switch() {
         if mode == Payment::Net {
             assert_eq!(counts.played_net + counts.fallbacks, n, "{counts:?}");
         }
+    }
+}
+
+/// S4: a commander is asked about by a v3 net, from the command zone, at the
+/// price the client charges; every candidate pays that price and the net's
+/// pick is made into taps. A v2 net never saw such a spell and leaves it to
+/// the heuristic.
+#[test]
+fn a_commander_is_assessed_by_a_v3_net_and_left_by_a_v2_one() {
+    use baylee_mana_net::shape3::from;
+    let scene = common::commander_scene();
+    let commander = scene.view.seat(common::ME).expect("seat").commanders[0].clone();
+    let read = baylee_ai::mana::spell_read(&scene.view, &scene.legal, commander.object)
+        .expect("the commander is priced");
+    assert_eq!(
+        (read.source, read.price.cmc(), read.variable),
+        (from::COMMAND, 2, false)
+    );
+    let plan = baylee_ai::plan_for_spell(
+        &read.price,
+        &scene.pool(),
+        &scene.view,
+        &scene.legal,
+        commander.object,
+        CastModeKind::Normal,
+    )
+    .expect("the planner pays the commander");
+    let question = scene.question(commander.object, &read.price);
+
+    let mut v3 = Engine::embedded();
+    assert_eq!(v3.assess(&question, &plan), Ok(()));
+    let seen = v3.assessment();
+    assert_eq!(seen.source, from::COMMAND);
+    assert!(seen.candidates.len() > 1, "several payments of {{1}}{{G}}");
+    for candidate in &seen.candidates {
+        assert_eq!(
+            candidate.taps, 2,
+            "every candidate of a {{1}}{{G}} commander taps two lands"
+        );
+    }
+    assert_eq!(seen.v3.candidates.len(), seen.candidates.len());
+    assert_eq!(seen.v3.context[baylee_mana_net::shape2::CONTEXT], 1);
+    let mut calls = 0;
+    let played = {
+        let mut replan = |admit: &dyn Fn(ObjectId) -> bool| {
+            calls += 1;
+            baylee_ai::plan_for_spell_among(
+                &read.price,
+                &scene.pool(),
+                &scene.view,
+                &scene.legal,
+                commander.object,
+                CastModeKind::Normal,
+                admit,
+            )
+        };
+        v3.decide(Payment::Net, &question, Some(plan.clone()), &mut replan)
+    }
+    .expect("a payment");
+    assert_eq!(played.steps.len(), 2);
+    assert_eq!(
+        v3.ledger().counts().played_net,
+        1,
+        "the net's pick was played"
+    );
+    assert_eq!(v3.ledger().counts().outside_of(Outside::Unrealised), 0);
+
+    // The price the caller plans for must be the one read.
+    let dearer = read.price.with_more_generic(1);
+    let wrong = scene.question(commander.object, &dearer);
+    assert_eq!(v3.assess(&wrong, &plan), Err(Outside::CostDiffers));
+
+    let mut v2 = Engine::with(Model::fallback_v2());
+    assert_eq!(v2.assess(&question, &plan), Err(Outside::NotFromHand));
+}
+
+/// A v3 net's disagreement is counted but keeps no sample (a sample holds the
+/// v2 inputs and could not be rescored from a v3 net's scores); a v2 net's
+/// disagreement still keeps one.
+#[test]
+fn a_v3_net_keeps_no_sample_and_a_v2_net_still_does() {
+    let scene = s0();
+    let card = scene.card("Wild Nacatl");
+    for (name, bytes, kept) in [
+        ("v2", model::contrary(16), 1),
+        ("v3", model::contrary3(16), 0),
+    ] {
+        let plan = scene.plan(card).expect("a plan");
+        let mut engine = Engine::with(Model::unverified(&bytes));
+        let mut calls = 0;
+        let _ = scene.decide(&mut engine, Payment::Net, card, Some(plan), &mut calls);
+        tied(&engine);
+        let counts = *engine.ledger().counts();
+        assert_eq!(counts.disagreements, 1, "{name} {counts:?}");
+        assert_eq!(engine.ledger().waiting(), kept, "{name}");
+        assert_eq!(
+            counts.samples_skipped,
+            u32::from(kept == 0),
+            "{name} {counts:?}"
+        );
+    }
+}
+
+/// A commander keeps its object id across zones, so only one that stands in
+/// the command zone is read as a command-zone cast (tax and COMMAND); in the
+/// graveyard or in exile it is cast from there, at the price the table lists,
+/// with no tax (`mana_run::spell_cost` orders the zones the same way).
+#[test]
+fn a_commander_outside_the_command_zone_is_read_from_its_pile() {
+    use baylee_engine::choice::CastModeDesc;
+    use baylee_mana_net::shape3::from;
+    let scene = common::commander_scene();
+    let commander = scene.view.seat(common::ME).expect("seat").commanders[0].object;
+
+    // In the command zone, one earlier cast: the printed price and {2} more.
+    let mut taxed = scene.view.clone();
+    for seat in &mut taxed.seats {
+        for held in &mut seat.commanders {
+            held.casts = 1;
+        }
+    }
+    let home = baylee_ai::mana::spell_read(&taxed, &scene.legal, commander).expect("priced");
+    assert_eq!((home.source, home.price.cmc()), (from::COMMAND, 4));
+
+    // The same commander in a pile, the table offering a cast at {1}{G}: the
+    // pile is the source and the tax is not charged.
+    let printed = baylee_ai::mana::spell_read(&scene.view, &scene.legal, commander)
+        .expect("priced")
+        .price;
+    assert_eq!(printed.cmc(), 2);
+    let way = CastModeDesc {
+        index: 0,
+        kind: CastModeKind::Normal,
+        cost: printed,
+    };
+    let mut legal = scene.legal.clone();
+    legal.cast_ways.push((commander, way.clone()));
+    for (pile, source) in [(true, from::GRAVEYARD), (false, from::EXILE)] {
+        let mut view = taxed.clone();
+        let mut object = baylee_client_core::test_support::token(0, common::ME.get(), "C", 1, 1);
+        object.id = commander;
+        let zone = if pile {
+            &mut view.graveyards
+        } else {
+            &mut view.exile
+        };
+        zone.resize(view.seats.len().max(1), Vec::new());
+        zone[0].push(object);
+        let read = baylee_ai::mana::spell_read(&view, &legal, commander).expect("priced");
+        assert_eq!(read.source, source, "pile {pile}");
+        assert_eq!(read.price.cmc(), way.cost.cmc(), "no tax from a pile");
     }
 }

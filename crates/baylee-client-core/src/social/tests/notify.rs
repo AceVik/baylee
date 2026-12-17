@@ -87,6 +87,7 @@ fn a_group_line_badges_and_sounds_only_while_the_window_has_no_focus() {
         unfocused,
         Notify {
             badge: true,
+            toast: true,
             sound: Some(ChatCue::GroupLine),
             ..NOTHING
         }
@@ -102,6 +103,7 @@ fn a_group_line_badges_and_sounds_only_while_the_window_has_no_focus() {
         focused,
         Notify {
             badge: true,
+            toast: true,
             ..NOTHING
         }
     );
@@ -475,7 +477,13 @@ fn check(kind: ConvKind, muted: bool, ignored: bool, c: NotifyContext, n: Notify
     assert_eq!(n.peek, c.at_table, "{what}");
     let urgent = c.mention || kind == ConvKind::Whisper;
     if n.toast {
-        assert!(urgent && !c.at_table, "{what}: toast");
+        assert!(
+            (urgent || kind == ConvKind::Group) && !c.at_table,
+            "{what}: toast"
+        );
+    }
+    if kind == ConvKind::Group && !c.at_table {
+        assert!(n.toast, "{what}: a group line away from a table toasts");
     }
     if urgent && !c.at_table {
         assert!(n.toast, "{what}: an urgent line away from a table toasts");

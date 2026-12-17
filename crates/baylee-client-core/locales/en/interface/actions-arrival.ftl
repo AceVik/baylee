@@ -367,6 +367,12 @@ SheetPressAgain = to confirm
 # already.
 SheetDigitPicks = A digit picks
 
+# A digit ticks
+#
+# The same footer on a sheet of modes to tick: a digit turns the box on its
+# row over and casts nothing; the row with the confirm key casts.
+SheetDigitTicks = A digit ticks
+
 # close
 #
 # The other end of the footer, beside the cap for the key itself. The

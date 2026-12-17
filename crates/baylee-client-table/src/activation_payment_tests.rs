@@ -9,6 +9,16 @@ fn table(board: &[&str]) -> Engine<RegistryLookup> {
 }
 
 fn table_against(board: &[&str], theirs: &[&str]) -> Engine<RegistryLookup> {
+    table_holding(board, theirs, &[])
+}
+
+/// A main phase of seat 0's own turn: `board` and `theirs` on the table,
+/// `hand` in seat 0's hand.
+pub(crate) fn table_holding(
+    board: &[&str],
+    theirs: &[&str],
+    hand: &[&str],
+) -> Engine<RegistryLookup> {
     let entry = |name| DeckEntry {
         rule_print: None,
         choices: baylee_core::card_metadata::DeckChoices::default(),
@@ -22,6 +32,7 @@ fn table_against(board: &[&str], theirs: &[&str]) -> Engine<RegistryLookup> {
     }
     preset.seats[0].starting_battlefield = board.iter().map(|name| entry(name)).collect();
     preset.seats[1].starting_battlefield = theirs.iter().map(|name| entry(name)).collect();
+    preset.seats[0].starting_hand = Some(hand.iter().map(|name| entry(name)).collect());
     let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
     for _ in 0..200 {
         let pending = engine.pending().clone();
@@ -44,7 +55,7 @@ fn table_against(board: &[&str], theirs: &[&str]) -> Engine<RegistryLookup> {
     panic!("no main phase");
 }
 
-fn sync(duel: &mut Duel, engine: &Engine<RegistryLookup>) {
+pub(crate) fn sync(duel: &mut Duel, engine: &Engine<RegistryLookup>) {
     let pending = engine.pending().clone();
     let seq = duel.view.as_ref().map_or(0, |v| v.seq + 1);
     let view = player_view(
@@ -60,7 +71,7 @@ fn sync(duel: &mut Duel, engine: &Engine<RegistryLookup>) {
     rebuild_board(duel);
 }
 
-fn object(duel: &Duel, name: &str) -> ObjectId {
+pub(crate) fn object(duel: &Duel, name: &str) -> ObjectId {
     duel.view
         .as_ref()
         .unwrap()
@@ -71,7 +82,7 @@ fn object(duel: &Duel, name: &str) -> ObjectId {
         .id
 }
 
-fn run(duel: &mut Duel, engine: &mut Engine<RegistryLookup>) {
+pub(crate) fn run(duel: &mut Duel, engine: &mut Engine<RegistryLookup>) {
     for _ in 0..20 {
         if duel.mana_run.is_none() {
             return;
@@ -392,7 +403,7 @@ fn a_harabaz_druid_beside_two_allies_is_offered_as_three_mana_and_pays_three_gre
     );
 }
 
-fn settle_stack(engine: &mut Engine<RegistryLookup>) {
+pub(crate) fn settle_stack(engine: &mut Engine<RegistryLookup>) {
     for _ in 0..20 {
         if engine.state().zones.stack_is_empty() {
             return;

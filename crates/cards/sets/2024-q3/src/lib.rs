@@ -321,6 +321,8 @@ pub mod essence_channeler;
 pub mod etched_cornfield;
 #[path = "blc/evercoat_ursine.rs"]
 pub mod evercoat_ursine;
+#[path = "acr/excalibur_sword_of_eden.rs"]
+pub mod excalibur_sword_of_eden;
 #[path = "dsk/exorcise.rs"]
 pub mod exorcise;
 #[path = "acr/ezio_blade_of_vengeance.rs"]
@@ -345,6 +347,8 @@ pub mod fear_of_infinity;
 pub mod fear_of_isolation;
 #[path = "dsk/fear_of_lost_teeth.rs"]
 pub mod fear_of_lost_teeth;
+#[path = "dsk/fear_of_missing_out.rs"]
+pub mod fear_of_missing_out;
 #[path = "dsk/fear_of_surveillance.rs"]
 pub mod fear_of_surveillance;
 #[path = "blb/feather_of_flight.rs"]

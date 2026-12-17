@@ -1,0 +1,30 @@
+[package]
+name = "baylee-world-smoke"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Adventure smoke test: guests walk, trade and play through a running local stack's sockets"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+baylee-ai.workspace = true
+# Its table looks cards up, so this program holds the pool (`baylee-cards-pool`).
+baylee-cards-pool.workspace = true
+baylee-core.workspace = true
+baylee-engine.workspace = true
+baylee-protocol.workspace = true
+baylee-view.workspace = true
+baylee-world-protocol.workspace = true
+clap.workspace = true
+futures-util.workspace = true
+prost.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+ureq.workspace = true
+uuid.workspace = true

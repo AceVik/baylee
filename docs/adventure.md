@@ -276,7 +276,7 @@ before accepting further commands.
   role credentials out of logs. For a separate host use the
   [worker runbook](../crates/baylee-world-server/README.md).
 * Against a disposable local guest stack, run
-  `cargo run -p baylee-realm --example world_smoke -- --port 28766 --wait-for-failover`.
+  `cargo run -p baylee-world-smoke -- --port 28766 --wait-for-failover`.
   Use the actual gateway port. At the prompt run
   `cargo dev stack fail-worker --slot 1` in another terminal. The test
   uses two guest accounts and checks presence, movement, party state,
@@ -291,6 +291,37 @@ before accepting further commands.
   or `--exploration-only` to skip the table.
   The [desktop check](dev/e2e.md#a-guests-first-adventure) separately drives
   the actual client and takes screenshots.
+
+## On the production server
+
+The owner had Adventure set up on the official gateway with 0.4.0-beta.o1
+(15.12.2026), so it can be seen before it is finished. One host runs it
+all, beside the gateway:
+
+* PostgreSQL holds the realm in its own database `baylee_realm`, owned by
+  the role `baylee_realm`, reachable only over TLS (`hostssl`, the same
+  rules as Tower's). The gateway's database stays separate.
+* `/etc/baylee/gateway.env` sets `BAYLEE_REALM_TOKEN` and
+  `BAYLEE_WORLD_TOKEN`, two independent random values; the same values
+  stand in `/etc/baylee-world/realm.env` and `/etc/baylee-world/worker.env`
+  (root `0600`), beside the loopback gateway origin and the realm's
+  `DATABASE_URL`.
+* `scripts/server/baylee-realm.service` runs the coordinator and
+  `scripts/server/baylee-world@.service` the workers `@1` and `@2`, each
+  under a dynamic user and with no inbound port. Their binaries
+  (`baylee-realm`, `baylee-world-server`, `baylee-realm-erase`) live in
+  `/opt/baylee-world/bin`. A `baylee-deploy` of 0.4.2 or later (so from the
+  deploy of 0.4.3, the deployer being one deploy late, or earlier where it is
+  installed by hand) brings them with every release where the `baylee-realm`
+  unit is installed (built with the rest or from the release's server
+  package), installs them right after the gateway switched and restarts the coordinator and the
+  workers (`docs/deploy-hooks.md` §"Release packages"); the rebuild by hand
+  is gone. A world that did not switch says why in the deploy's log and
+  never stops the deploy.
+
+Erasure is still the manual procedure in the
+[realm store runbook](../crates/baylee-realm-store/README.md#manual-erasure-for-opt-in-development):
+a deleted account's characters stay in the realm until an operator runs it.
 
 ## Current limits
 

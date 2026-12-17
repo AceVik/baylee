@@ -21,7 +21,9 @@ together with their licences),
 `LICENSE`, `NOTICE` and a `README.txt`. `cargo tools package client` builds the
 archive and also runs locally. Beside each archive stand its installers (a
 dmg, a setup `.exe`, an AppImage and a `.deb`, §"Installers"), made from the
-same tree in the same CI job.
+same tree in the same CI job. From 0.4.2 a tag also carries the server
+package, the production server's programs with a signed manifest
+(§"The server package").
 
 A release's binaries are built with `--profile dist` (`Cargo.toml`), which is
 `release` plus line tables and no strip, so a crash report keeps file and line.
@@ -122,11 +124,13 @@ the client release.
    from the workspace version. A green PR run is insufficient, and so is the
    run of a docs-only push, which skips the release jobs (§"CI"); the version
    bump touches `Cargo.toml`, so its own run is always a full one.
-3. Train and upload the three desktop profiles for the exact commit. Complete
+3. Train and upload the three desktop profiles for the exact commit. While
+   `MOBILE_RELEASE` in `release.yml` is `on`, complete
    [both signed mobile builds](mobile.md#signed-arm64-test-builds) and verify
    that the private IPA is accessible for the registered devices. Run
    `cargo tools release preflight` from that commit. It checks main CI, the
-   three draft profile entries and the APK and mobile build records. A tag
+   three draft profile entries and, with the mobile switch on, the APK and
+   mobile build records. A tag
    also triggers the live deploy watcher, so resolve any failures first.
 4. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`.
 
@@ -205,19 +209,61 @@ installers. Both executables carry the same engine input key for the local pipe
 handshake. Before uploading packages, `release check-engine` checks the built
 pair in both playing modes from the packaged directory.
 
-Self-hosted Mac release rows send the four compiled programs and any dSYM in
-one archive per architecture. The hosted Mac jobs check the source commit,
-run and target, then create and check the app, ZIP, DMG and standalone engine
-component. The Tart VM can finish after sending the compile outputs.
+Since December 2026 a row builds in **halves**, each on a runner of its own:
+`build (<target>, engine)` (`cargo build-engine`, or `engine-prepare` for a
+tag) and `build (<target>, renderer)` (`cargo build-client-front`, or the
+profile-guided `pgo client ship`). In `dist` (thin LTO) cargo builds the
+crates the halves share once for each half's binaries: in the 0.4.0 release a
+row's engine step and renderer step each compiled the same 163 crates (card
+pool, engine, AI and their dependencies), one after the other, and the two
+builds in one target rebuilt them locally too (16.12.2026). Without LTO
+(`package-check`, `cargo check`) they share them, so on a main push the
+split saves only the engine's own crates and `check-client`; in a release
+the engine's 8 to 16 minutes now run beside the renderer. The engine half
+runs on GitHub's image of the row's platform and checks the client crates
+for the target (`cargo check-client`). The key names the machine an engine
+is built on (its compiler and image), so for a tag the engine half says it
+before it builds (`release engine-key`, artifact `engine-key-<target>`) and the
+renderer half, wherever it builds, waits for that artifact and compiles with
+it (`release engine-key --await`). A Mac row on the owner's Mac builds both
+halves in one job (`all`), since its two VMs are the two Mac rows' and four
+halves would wait for each other; on GitHub's image it splits like the
+others. Where a row's renderer builds is the row's `away` in the matrix (the
+labels of the owner's runner, or empty for GitHub's image); a first step
+derives each leg's part (`HALF`) and whether it packs its row (`PACK`) from
+it, and a test holds every condition to that one field. Every half packs
+its programs, the renderer's symbols and who built it into one archive
+(`release handoff pack`). A renderer on GitHub's image then packs its row
+itself: it waits for its own engine half's part (`release handoff await`,
+artifact `handoff-engine-<target>`, kept for a day; a half that ended
+without one ends the wait), so a row no longer waits for every half of
+every row. Run 49906552709, behind one `package` job, had its rows done after
+53 minutes, 11 more than before the halves. A renderer built on the
+owner's machines hands its part on as well, and `package (<target>)` packs
+that row on GitHub's image of the platform, with the same steps (YAML
+anchors, held alike by a test). Either way `release handoff stage` takes
+only parts of this run and commit, for this target and profile, the two
+halves or one whole build, built with one engine key, puts the programs
+where `cargo build` would have (beside what a restored cache brought, minus
+any older program or symbols), and for a tag packs the engine component
+from that key (this runner's own key would differ). The row then checks the
+glibc floor, checks the client crates if no half did, creates and checks the
+archive and the installers, and uploads them. The owner's Mac, bigace and
+acenb so only hand on programs; the upload of the packages (1.3 GB for
+Linux x64) leaves them. On 0.4.0 that upload from acenb stalled after 80
+minutes of building and failed the row, and the re-run came 2 h 15 min
+later.
 
 `.github/workflows/client-packages.yml` is the one packaging recipe. Main CI
 builds the four desktop programs (`baylee-client`, `baylee-launch`,
-`baylee-engine-local`, and `baylee-seat`, selected by `cargo build-client`) on each of the six shipping
-targets, with `--workspace` as the selection so their dependencies' features
-unify exactly as a whole-workspace build would, checks every target of the
-client crates that carry a platform `cfg` (`cargo check-client`), and uploads
-the client/launcher archives. A main push builds them in `package-check`: the `dist` recipe
-without LTO and at 16 codegen units, because they are never shipped. A tag
+`baylee-engine-local`, and `baylee-seat`: `cargo build-client`, or its two
+halves `cargo build-client-front` and `cargo build-engine`) on each of the six
+shipping targets, with `--workspace` as the selection so their dependencies'
+features unify as a whole-workspace build of those binaries would, checks
+every target of the client crates that carry a platform `cfg` (`cargo
+check-client`), and uploads the client/launcher archives. A main push builds
+them in `package-check`: the `dist` recipe without LTO and at 16 codegen
+units, because they are never shipped. A tag
 builds its own in `dist`, with the Mac arm client profile-guided on top,
 and only a release pays for that link (owner, 10.11.2026). Its dependencies
 then start without a cache, since main's caches hold `package-check`
@@ -254,8 +300,11 @@ no other run can read, and on 08.10.2026 those PR writes plus the PR platform
 matrix had pushed the repository past its then 10 GB, so most jobs restored
 nothing (§"CI"). The limit is 25 GB since 29.10.2026.
 
-The first debug-test partition writes a shared cache consumed read-only by
-Clippy, `shipped-features` and validation. One writer avoids an
+Each test job writes the cache of its own package group (`tests-debug-<group>`,
+`tests-optimized-<group>`, §"CI"): `-p` builds the third-party crates with the
+features its group's packages ask for, so one group's build is no other's.
+Clippy, `shipped-features`, validation and the nightly's Linux row read
+`tests-debug-servers` and write none. A test job as the only writer avoids an
 immutable key being filled first by an incomplete Clippy-only build. Exact
 finished client packages live in the 14-day artifact store. Cache
 eviction or compiler/profile changes can still cause cold builds. No signing
@@ -268,19 +317,29 @@ describe the underlying behavior.
 third-party crates, and its key changes only with the lockfile or the
 toolchain, so it could never hold ours: every run compiled all of them again,
 20 minutes of each debug partition and 42 to 54 of `test-release`, on a full
-cache hit (runs 46126600625 and 46137558980). The two test jobs now also keep
+cache hit (runs 46126600625 and 46137558980). The test jobs now also keep
 `target/<profile>/build/baylee-*` and `…/xtask` (Cargo's per-unit
-directories) in a cache of their own, `ws-tests-debug-…` and
-`ws-tests-optimized-…`: one entry per main commit, written by the first
-partition of a main push or the nightly, the newest restored by every run.
-Three steps make that safe (`crates/baylee-dev/src/ci_cache.rs`):
+directories) in a cache of their own, `ws-tests-debug-<group>-…` and
+`ws-tests-optimized-<group>-…`: one entry per main commit and package group,
+written by that group's job on a main push or the nightly, the newest
+restored by every run of the group. Three steps make that safe
+(`crates/baylee-dev/src/ci_cache.rs`):
 
-- `cargo dev ci-cache build <name> --profile <p> -- <args>` builds the suite
-  with `cargo test --no-run` and the test step's own arguments, so the test
-  step finds it fresh. After a green build it removes the units of our crates
-  this build no longer has (a version bump renames all of them) and records
-  the commit it built (`target/ci-ws/<name>`); before the build it deletes the
-  old record, so a failed build leaves none.
+- `cargo dev ci-cache build <name> --profile <p> [--group <g>] -- <args>`
+  builds the suite with `cargo test --no-run`, the test step's own arguments
+  and the group's packages (`-p` each), so the test step finds it fresh.
+  After a green build it removes the units of our crates this build no longer
+  has (a version bump renames all of them) and records the commit it built
+  (`target/ci-ws/<name>`); before the build it deletes the old record, so a
+  failed build leaves none. A binary an integration test starts
+  (`CARGO_BIN_EXE_<name>`) is built once more as a plain binary, and Cargo
+  names that build only by its copy in `target/<profile>/`; until 16.12.2026
+  the removal took those 20 units for stale, so every later build, the test
+  step's and the next run's, compiled them and every test above them again
+  (the gateway's whole crate among them: most of the 8 minutes a debug job
+  built for a diff of three documents, run 49501917390, and all of the 2.7
+  minutes each optimized job's test step compiled). It now finds each one's
+  unit by the copy's contents.
 - The cache is saved before any test runs, so nothing a test writes is kept.
 - `cargo dev ci-cache prepare <name>`, after the restore: a fresh checkout makes
   every file newer than any cached build, so Cargo would rebuild everything.
@@ -297,12 +356,22 @@ Three steps make that safe (`crates/baylee-dev/src/ci_cache.rs`):
 
 The debug suite builds without a commit in its stamp (`BAYLEE_BUILD_STAMP=none`,
 as the local gate), so a commit is no news to the crates above `baylee-build`.
-A `ci-release` build stamps its commit, so there the game host, client,
-gateway and the other stamped crates build every time, and the engine, the
-cards and their tests do not. The repository variable `CI_WORKSPACE_CACHE=off`
-turns all of it off without a commit. Each entry's size is in the `build`
-step's last line; the entries share the repository's 35 GB with the package
-caches (about 13.5 GB) and are evicted oldest first.
+The optimized suite asks the same since 16.12.2026 (owner): `baylee-build`
+honours the variable in the debug profiles and in `ci-release`, which nothing
+ships, and in no other profile (it reads the profile's name from its
+`OUT_DIR`), so `release`, `dist` and `package-check` say their commit
+whatever the environment holds. Before, a `ci-release` build stamped its
+commit, and the game host, client, gateway, seat, engine server and
+`baylee-train` built again on every commit: 28 and 36 minutes of the two
+optimized jobs of run 49501917390, whose diff was three documents. The
+repository variable `CI_WORKSPACE_CACHE=off` turns all of it off without a
+commit. Each entry's size is in the `build` step's last line; the entries
+share the repository's 50 GB (35 until 16.12.2026;
+`gh api repos/AceVik/baylee/actions/cache/storage-limit`) with the package
+caches (about 14 GB) and are evicted least recently used first. On
+16.12.2026, before the groups, one commit's test caches took 15.5 GB (rust-cache
+3.4 and 5.7, workspace 2.9 and 3.5), and the previous commit's workspace
+entries stayed until evicted: 39.5 GB in all.
 
 `ci-release` inherits release optimization (`opt-level=3`) and explicitly keeps
 debug assertions and overflow checks disabled, but disables LTO and uses 16
@@ -328,6 +397,7 @@ Local checks for pipeline changes:
 ```sh
 cargo test -p baylee-tools release
 cargo test --locked -p baylee-update --test sign_script
+cargo test --locked -p baylee-ops   # the server package, its deploy and release.yml's wiring of it
 actionlint
 ```
 
@@ -347,9 +417,9 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×2, test-release ×2, shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages ×6 |
-| main push (docs only) | fmt, test ×2 (tests read docs); not taggable |
-| pull request | fmt, and as their inputs changed: clippy, test ×2, shipped-features, validate, deny, web-feedback |
+| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (6 rows in 12 build halves, each renderer on GitHub's image packing its row; 6 `package` jobs pack the rows built on the owner's machines) |
+| main push (docs only) | fmt, test ×5 (tests read docs); not taggable |
+| pull request | fmt, and as their inputs changed: clippy, test ×5, shipped-features, validate, deny, web-feedback |
 | pull request labelled `ci:full`, or changing CI | as a main push (its packages are never promotable) |
 | nightly | as a main push without packages, plus the five-platform `build` matrix (every binary but the training crates' on Linux x86_64, the client elsewhere, the three servers also on Linux arm64) |
 | `workflow_dispatch` | `full` (default on) as a main push; `platforms` adds the matrix |
@@ -395,12 +465,79 @@ The same job validates the exact dependency scope of the reviewed
 
 `cargo dev ci-changes` decides what a diff touches (try it with
 `git diff --name-only origin/main | cargo dev ci-changes`). Every job has a
-`timeout-minutes` of about 1.5× its measured p95. The debug suite runs in two
-nextest partitions (`--partition count:i/2`), each compiling for itself, in
-the profile `gate` since 13.11.2026 (the local gate's: hot crates at
-opt-level 1, no debug info); the optimized suite (`test-release`) in two as
-well since 28.11.2026. Both build from the workspace cache (§"Build reuse and
-caches").
+`timeout-minutes` of about 1.5× its measured p95. The debug suite (in the
+profile `gate` since 13.11.2026: the local gate's, hot crates at opt-level 1,
+no debug info) and the optimized suite (`test-release`) each run as one job
+per **package group** since December 2026, `test (<group>)` and
+`test-release (<group>)`. `cargo dev ci-groups` lists the groups
+(`crates/baylee-dev/src/ci_groups.rs`):
+
+| Group | Packages | Debug test time | Optimized test time | Longest test |
+| --- | --- | --- | --- | --- |
+| `cards` | the card tests, their kit and the card crates (79) | 2,106 s | 2,060 s | 7 s |
+| `rules` | engine, core, view, record, protocol, mana net and the crates beside them (11) | 1,426 s | 1,020 s | 199 s |
+| `host` | game host, AI, advent, challenges (4) | 2,464 s | 1,260 s | 249 s |
+| `client` | the client crates, local engine, launcher, keyring (17) | 2,637 s | 2,342 s | 673 s |
+| `servers` | gateway, agent, engine server, seat, towers, worlds, the MCP crate, and the tools and xtask (35) | 2,427 s | 1,681 s | 259 s |
+
+Test time is the sum over a group's tests on main (run 49501917390,
+15.12.2026, 36,665 tests a suite); on four cores a group runs in about a
+quarter of it. Each job selects its group's packages with `-p`
+(`cargo dev ci-cache build … --group <g>` for the build,
+`cargo dev ci-groups run <g> -- nextest run …` for the tests,
+`cargo dev ci-groups benches <g> -- test …` for the benches its packages
+own), so it compiles only what they need and runs only their tests. Every
+workspace package but the training crates is in exactly one group: a package
+in none or in two stops every test job before it builds, and `baylee-dev`'s
+tests say so first. `REQUIRED_JOBS` names all ten rows, and tests in
+`baylee-dev` and `baylee-tools` pin both matrices to the groups and to that
+list. `-p` also means Cargo unifies features over the group's packages, not
+the whole workspace, so nearly every unit's hash differs from a `--workspace`
+build's and from the other groups': each group builds from its own caches
+(§"Build reuse and caches"). The crates that turn features on in each other
+share a group (the card tests and the engine's `test-support`, the client
+crates and the client core's, the gateway and `baylee-mcp`'s `http`, whose
+tests exist only with it), and the game host turns its shipped `foresight`
+on for its own tests. Compared on 16.12.2026: the five groups list the same
+36,806 tests as the workspace, none twice, and every package a group tests
+has the features it had under `--workspace` but the engine in `rules`, built
+without `fork`, `fuzz` and `test-support`. Its unit tests do not notice (the
+three are `cfg(any(test, feature = …))` there); its two integration tests and
+its bench build it without them.
+
+Measured before the groups (seven green main pushes, 10.–15.12.2026,
+minutes; the step times of `cargo tools release timings`): every other job
+was done by minute 42, the four test jobs were the run's end. A debug half
+took 38–58: 7–24 building, 22–42 running its half of the tests. An
+optimized half took 51–75: 25–51 building, 15–26 running. Run 49501917390
+(15.12.2026, a diff of three documents) built for 8 minutes per debug half
+and 28 and 36 per optimized half. Most of the debug build was the 20
+binaries `ci-cache` removed after every build (§"Build reuse and caches");
+it also rebuilt the client table, the world UI and `baylee-tools`, for a
+reason not found yet. The optimized build was the commit stamp:
+`baylee-train` (under the gateway's tests and xtask) started 4 minutes in
+and the gateway after 17, and the last crate was done after 36. Test time
+on main, the sum over all tests: 11,061 s debug and 8,364 s optimized,
+36,665 tests each; the longest are `every_file_decodes_whole_and_finite`
+(client core, 435 s debug, 673 s optimized), the game host's eight survival
+shards (about 240 s debug, 148 s optimized each) and
+`the_house_ladder_covers_every_stage_and_starter_with_legal_reachable_builds`
+(tower content, 259 s debug). Run time dominates the debug suite and build
+time the optimized one. The groups are balanced by test time, and since
+16.12.2026 the optimized suite builds without the stamp as well (§"Build
+reuse and caches"), so it compiles what changed and no more. A `nextest
+archive` built once and run on several runners would only shorten the run,
+which the groups bring to 9–17 minutes in the debug suite and 4–12 in the
+optimized one (run 49906552709, every group cold; the warm numbers follow
+from main), and would ship gigabytes of test binaries.
+
+Locally (Apple M1 Max, ten cores; another agent building beside it), the
+whole debug suite built cold in 12.0 min, 4,366 unit-seconds of it our own
+crates and 669 third-party ones: engine 599, client 499, client table 490,
+client core 399, game host 294. CI's near-cold build after the dependency
+run of 14.12.2026 took 19–24 minutes. The groups' own crates take 1.5–6.3 GB
+each in `target/gate` (22.2 GB together, against about 19 for one
+`--workspace` build), the third-party ones 0.2–2.6 GB (Bevy's in `client`).
 
 Measured before that (main pushes 25.–28.11.2026, the first attempt of 23
 runs that finished): a run took 65–91 minutes from its first job to its last
@@ -456,9 +593,10 @@ show it.
 On 14.12.2026, [run 49326626570](https://github.com/AceVik/baylee/actions/runs/49326626570)
 spent 33 minutes rebuilding the second debug partition. The 65-minute limit
 cancelled it after 18,257 of 18,258 tests. The optimized builds each took
-over an hour just to compile. Each debug partition now has 100 minutes and
-each optimized partition 150, including build, cache and test time. Both
-partitions of both suites still have to pass.
+over an hour just to compile. Each debug partition then had 100 minutes and
+each optimized partition 150, including build, cache and test time. Since the
+groups a debug job has 60 and an optimized one 90, about 1.5× a cold build of
+the largest group and its tests; every job of both suites still has to pass.
 
 The former feature job passed in 32 minutes in run `39966346270`, including
 795 seconds for `dev-table-test`. Run `40019996413` spent almost seven minutes
@@ -570,15 +708,18 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
   busy-status lookup is unknown, not evidence that a running job is idle;
   the three-hour absolute limit still applies.
 - **One VM, or two.** macOS allows two per Mac, and the runner can run
-  both packages side by side (`Settings::max_vms`, 1 since 30.10.2026). Two
-  are faster: three main pushes on 30.10.2026 had both packages done after
-  43–44 minutes, against 70 one after the other (run 40884505445). A first
-  two-VM run took 68 (40950996798), while the disk was filling up; the owner
-  chose one VM on that number, before the others were in. With two, each VM
-  waits for the one before it to reach the network or give up: two started
-  together both stayed offline for twelve minutes, while the second one,
-  started once the first reached github.com, had the network in two seconds
-  (measured 29.10.2026).
+  both packages side by side (`Settings::max_vms`: 2 since 16.12.2026, owner;
+  1 from 30.10.2026). Two are faster: three main pushes on 30.10.2026 had
+  both packages done after 43–44 minutes, against 70 one after the other
+  (run 40884505445). A first two-VM run took 68 (40950996798), while the
+  disk was filling up; the owner chose one VM on that number, before the
+  others were in, and two again for the tags from 0.4.2 on, with the disk
+  cleared (each VM may grow to its 120 GB, `vm_disk_gb`). The change
+  reaches the Mac with `cargo run -p baylee-runner -- install`. With two,
+  each VM waits for the one before it to reach the network or give up: two
+  started together both stayed offline for twelve minutes, while the second
+  one, started once the first reached github.com, had the network in two
+  seconds (measured 29.10.2026).
 - **Release trust.** The macOS archives a dry run promotes were built where
   that main push built them; `release verify-run` checks that they come from
   a main push run, not where the run built them. A tag's macOS archives are
@@ -656,6 +797,11 @@ machines below are for releases that should not wait at all.
   GitHub's Linux runner has 4 cores and 16 GB for this public repository, and
   the profiled Linux client needed 7.9 GB resident and 7.2 GB in swap under
   acenb's 10 GB cap (02.12.2026), about as much as Windows' 15.45 GB.
+  While `SERVER_RELEASE_RUNNER` is `self-hosted` the same container builds
+  the five parts of a tag's or a dispatch's server package (§"The server
+  package") for the same glibc reason. One runner is registered there
+  (`acenb-jammy`, 16.12.2026), so the parts and the Linux client row take
+  turns; by default the parts build on GitHub's `ubuntu-22.04`.
 - **bigace** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
   a tag's `x86_64-pc-windows-msvc` row while `WINDOWS_RELEASE_RUNNER` is
   `self-hosted`. On GitHub's image that row took 92 minutes in
@@ -916,6 +1062,216 @@ The seed never enters the repository, a log or an issue.
 A key that leaked is removed from the list at once instead, and players on
 older builds update by hand once.
 
+## The server package
+
+The owner decided on 16.12.2026 that from 0.4.2 the production server may
+deploy server programs the release pipeline built and signed, instead of
+building every tag itself. For 0.4.1 that build took the server from 17:46
+to 19:50 (the programs and the three profiled engines) and on to 20:29 (the
+browser client), on the machine that hosts the games meanwhile. The
+server's side, and how to switch it on or back, is `docs/deploy-hooks.md`
+§"Release packages".
+
+**What is published**, while `SERVER_PACKAGES` in `release.yml` is `on` (it is
+`off` until the server key is set up, §"The server key, once"): a
+pre-release of its own, tagged `server/<tag>` at the release's commit,
+never "latest", with three assets:
+
+- `baylee-server-<version>-x86_64-unknown-linux-gnu.tar.gz`: the eighteen
+  programs the server installs (`baylee_ops::package::PROGRAMS`: gateway,
+  catalog, agent, the three engine variants, seat bridge and agent, feedback,
+  the deploy commands and the hooks' dispatcher, the Tower's two and
+  Adventure's three) as plain files at mode 0755, and two static trees
+  (`package::TREES`) as plain files at 0644 under their names: `play/`, the
+  browser client trunk builds, and `feedback-web/`, the feedback service's
+  web UI; dated 1970;
+- `….manifest.json`: kind and schema, repository, tag, version, commit,
+  target, the glibc the programs need at most (2.35), the workflow run,
+  `rustc -vV`, the archive's and every program's and tree file's SHA-256 and
+  size, and each engine variant's merged profile by SHA-256 and size (the
+  profiles' identities; the profiles themselves are not published);
+- `….manifest.json.sig`: an Ed25519 signature over the manifest's exact
+  bytes, in the client `.sig`'s format.
+
+**A release of its own**, so the server can take the package while the
+client rows still build, and no player is shown a half-filled release. Its
+tag is neither a version nor one plain segment: the client's updater reads
+a tag as a version or skips it (`a_server_package_release_is_never_offered`
+in baylee-update pins that), and Central's download page and changelog
+(`crates/central-web-server/src/fetch.rs`, `pick` and `notes`) take only a
+tag of letters, digits and `.-+_`, below `…/releases/tag/` in one segment,
+and only assets with a client's name. The server releases do take places in
+the lists those read (the updater's ten, Central's twelve):
+`engine-prepare`'s search for a reusable engine skips them and looks at 24.
+The deploy never takes `server/…` for a release tag (`git ls-remote` matches
+`v*` against the tail after any `/`).
+
+**How it is built** (`server-build`, beside the client rows and needing none
+of them). `baylee-server-package` (crate baylee-ops) runs the code
+`baylee-deploy stage` runs on the server (`deploy/build.rs`), so the two
+cannot drift, split in five parts on five machines at once:
+
+- `programs`: one `cargo build --release --locked` of the server's packages
+  and the Tower's, then Adventure's programs in a cargo run of their own;
+- `engine-standard`, `engine-standard-loops`, `engine-tower`: one variant
+  each, trained, built and proven from its own profile of the commit
+  (§"Profile-guided builds"). On the server too each variant is cargo runs
+  and target directories of its own, so building them apart changes nothing
+  of them;
+- `trees`: the browser client (`trunk build … --public-url /play/`, trunk
+  0.21.14) and the feedback UI (`npm ci`, `npm run build`, node 26).
+
+No `RUSTFLAGS`, no target CPU, as on the server. Each part refuses a
+checkout that is not the commit with nothing tracked changed, so every
+program's build stamp names the commit, built clean (which a deploy checks
+on the new gateway's `/info`); `programs` also checks that the gateway's
+stamp names it. `server-package` then checks the glibc floor of every
+program (`cargo tools release glibc-floor 2.35`), packs the parts (each
+program, profile and tree once, all of this commit, all built by one
+compiler) and puts the package through a deploy's whole check with a key
+made for the moment (`selftest`). A dry run does all of this and stops
+there. `baylee-server-package build` does the five parts one after the
+other on one machine.
+
+**Where, and the glibc.** The newest glibc a program needs is set by the
+machine that links it. The production server runs Ubuntu 26.04 with glibc
+2.43. A build on 26.04 (acenb itself) may need up to 2.43: it would run there
+today, but would tie the server to never being older than the build machine.
+Ubuntu 22.04 gives 2.35, which every newer glibc runs. The parts build on
+GitHub's `ubuntu-22.04` by default: a fresh VM for each, 4 cores and 16 GB,
+truly beside the client rows, and nothing an earlier job left behind (which
+matters now that production runs what they build). Their preinstalled SDKs
+are removed first for disk. While `SERVER_RELEASE_RUNNER` is `self-hosted`
+they build in acenb's 22.04 container (label `baylee-acenb-jammy`) instead;
+it has one runner (`acenb-jammy`, 16.12.2026), which then takes the five
+parts and the Linux client row one after the other. The programs link
+`libsecret-1` and GLib dynamically, so the server keeps their runtime
+libraries.
+
+What it costs, estimated (no run of it yet; the first dry run measures it
+with `cargo tools release timings`): netcup's 0.4.1 stage spent 2 h 04 min
+on a server build warm from the release before and nine cold engine builds
+(three per variant), on twelve vCPUs shared with the games, then 39 min on
+the browser client. On one 4-core runner the same work, all of it cold,
+comes to about 6 to 7 h, past a hosted job's 6 h limit; the single jammy
+runner, at 6 threads of a laptop that also runs the AI players, is no
+faster and would hold the Linux client row (58 min in 0.4.1) behind it. In
+parts, the longest is an engine variant's three cold builds or the cold
+server build, estimated 1.5 to 2 h each; the pack and the signature add
+minutes. Disk: one variant's three target directories, or the server's, fit
+the hosted runner's space once its SDKs are gone; memory: the thin-LTO links
+of the gateway and the engine server, a few GB each, within 16 GB. A second
+jammy runner would share the same 6 threads and 10 GB slice, so it is no
+help unless the slice grows.
+
+**A key of its own.** The package is not signed with the client's update key:
+
+- that key is compiled into every installed client; a second job reading it
+  widens where it can leak, and replacing it takes a release cycle and
+  players who update. The server's public key is pinned in one root-owned
+  file and replaced in minutes;
+- one key over two kinds of file would make a server archive a validly
+  signed `.tar.gz` in the updater's eyes, and a client archive one in the
+  deploy's. Two keys make that question moot;
+- `release` admits `main` too, so that a dry run signs client archives. The
+  server key lives in its own environment `server-release`, which admits
+  `v*` tags only: no branch and no dispatch can make a package a server
+  takes.
+
+`server-sign` runs on GitHub's image, checks nothing out and compiles
+nothing (the signer is built in `signer`, where no secret is). It checks the
+package against the tag and `GITHUB_SHA` first (the manifest's fields, the
+archive's digest, every file unpacked and hashed), then signs the manifest
+with `BAYLEE_SERVER_SIGNING_KEY` and holds the signature to the public keys
+in `scripts/server/server-release-keys`, which the signer is compiled with:
+a secret that is not a listed key fails the server package, not every
+deploy. The seed is read from the environment, never printed and never
+written to disk. `crates/baylee-ops/tests/release_workflow.rs` holds this
+wiring.
+
+**Publishing.** `publish-server` runs as soon as `server-sign` has, whatever
+the client rows are doing, and creates `server/<tag>` with the three files
+(`gh release create` uploads to a draft and then publishes it whole); a
+re-run takes the manifest away first and puts it back last, so a
+deploy that finds the manifest finds the others. The client release does not
+wait for it, and a server package that failed holds no client back: the
+server then waits for it, or builds the tag itself by hand.
+
+**When the server goes live.** In 0.4.1 the server began to drain at 20:29,
+2 h 43 min after the tag, and the client release was published at 21:11,
+3 h 25 min after it (its Apple Silicon row compiled until 20:45). With the package published after
+the client release, the server would have waited for that. Published apart,
+the server stages once the slowest part, the pack and the signature are
+done: estimated 2 h after the tag, and it builds nothing beside the games.
+`baylee-deploy stage <tag> --from-source` stays the way to go without it.
+
+### The server key, once
+
+The owner does this once, on their own machine, before the first tag with
+`SERVER_PACKAGES` on:
+
+1. `cargo run -p baylee-ops --bin baylee-server-package -- key` writes a new
+   seed to `~/.config/baylee-release/server-signing.key` (mode `0600`, never
+   overwritten) and prints the public key.
+2. The public key in front of `scripts/server/server-release-keys`, landed
+   on `main` before the tag.
+3. The environment `server-release`, made by hand first (Settings →
+   Environments → New): deployment branches and tags *Selected*, one tag
+   rule `v*`, no branch (not `main`). Only then
+   `gh secret set BAYLEE_SERVER_SIGNING_KEY --env server-release < ~/.config/baylee-release/server-signing.key`:
+   an environment that does not exist yet when a workflow first names it is
+   made without any rule, and any branch could then use the key.
+   A required reviewer there makes every signing wait for an approval; that
+   holds the server package, not the clients.
+4. On the server, the same public key in `/etc/baylee/server-release-keys`
+   (`docs/deploy-hooks.md` §"Release packages").
+5. The seed backed up offline. A lost seed is replaced, never recovered:
+   rotate as below.
+6. `SERVER_PACKAGES: 'on'` in `release.yml`, landed with (or before) the
+   release commit. It is `off` until then, so nothing of this runs: with it
+   `on` and no secret or no listed key, a tag would still publish its
+   clients, but build the server package for nothing and fail in
+   `server-sign`. A dry run with it `on` builds, packs and self-tests the
+   package without any key.
+
+### Rotating the server key
+
+1. A new key: `baylee-server-package key --out <new file>`.
+2. Its public key added to `/etc/baylee/server-release-keys` on the server
+   (both keys, one a line) and in front of the repository's list; land it.
+3. The secret switched to the new seed; the next tag is signed by it.
+4. Once a package signed by the new key has been deployed, the old line goes
+   from both files.
+
+A key that leaked leaves the server's file at once: from then on the server
+refuses every package it signed. Make a new one as above; until it is in
+place, deploy with `baylee-deploy stage <tag> --from-source`.
+
+### What the server trusts now
+
+Building every tag itself, the server trusted the tag (with
+`release-signers`, the owner's signature on it), its own toolchain and the
+crates `Cargo.lock` names. Taking a package, it trusts instead the machine
+that built it (acenb's container, or GitHub's image), GitHub Actions (its
+artifact store and the signing job's image) and whoever can use
+`BAYLEE_SERVER_SIGNING_KEY`. The signer checks that a package is what its
+manifest says, not how each byte was compiled: a compromised build machine
+can make bad programs that are then signed honestly. What bounds that: the
+runners' job guard (main pushes, `v*` tags and dispatches only), a fresh
+build directory for every job, signing only on GitHub's image in a tag-only
+environment, and on the server the pinned key, the commit the manifest must
+name and every digest. With `release-signers` set up, that commit comes from
+a tag the owner signed, so a stolen server key alone cannot make the server
+take anything but a signed tag's commit. The `server/v*` tags of the
+packages' own releases fall outside the admin-only rule for `refs/tags/v*`:
+anyone with write access could make, move or delete such a release. That
+can hold a deploy back (a package that does not verify is refused, one that
+is missing is waited for), never slip one in; extending the ruleset to
+`refs/tags/server/*` is the owner's call, and the workflow's token then
+needs leave to create them. Building here again is one line
+(`BAYLEE_DEPLOY_FROM=source`) or one flag (`--from-source`); the server keeps
+its build toolchain for it (§"What the server builds with").
+
 ## Desktop launcher and recovery
 
 `cargo tools package client` requires the renderer, launcher, local engine and
@@ -1064,7 +1420,9 @@ platform security dialogs, or the macOS bundle's runtime behavior.
 
 The server deploys itself: a timer runs `baylee-deploy watch` every minute
 (crate baylee-ops, run by `scripts/server/baylee-deploy.service` and `.timer`), stages the newest
-`v*` tag the first time it sees one, holds admission while the owner agent
+`v*` tag the first time it sees one (built there, or with
+`BAYLEE_DEPLOY_FROM=release` from the tag's signed server package,
+§"The server package"), holds admission while the owner agent
 keeps playing, and replaces the agent, engine and gateway only after no game
 of this machine is running;
 `BAYLEE_DEPLOY_HOST=user@host cargo dev deploy [--force]` does the same for a
@@ -1181,7 +1539,9 @@ with the profile but without counts of its own.
 ### What the server builds with
 
 The server builds each release itself, as the deploy user, in its checkout
-(`baylee-deploy stage`). It needs:
+(`baylee-deploy stage`), unless it takes the release's server package
+(§"The server package"). Even then it keeps all of this, for
+`--from-source`, and the runtime libraries the programs link. It needs:
 
 - `rustup`'s `stable` at least the workspace's `rust-version` (`Cargo.toml`).
   A release that raises it needs `rustup update stable` there first; the
@@ -1240,7 +1600,7 @@ build: 6 minutes (two cold builds of the engine's crates, then the proof).
 
 | What | Built | Profile |
 | --- | --- | --- |
-| Engine server | `baylee-deploy stage`, on the server | yes |
+| Engine server | `baylee-deploy stage` on the server, or the same code in the release's `server-build` jobs (§"The server package") | yes |
 | Gateway | as before | none: it links no engine, so the games teach it nothing. A profile of its own would need a load that stands for live traffic, and a database to run it against, on the machine that is deploying |
 | Agent | as before | none, for the same reason, and it supervises processes rather than computing |
 | Seat bridge, seat agent, catalog, feedback, deploy tools | as before | none: not in the owner's list, and off the games' hot path |
@@ -1378,7 +1738,7 @@ A release with a profile, from the top:
    the command writes the same section and the same `.sha256` from that profile,
    and its list is that release's 45 assets.
 
-Tags always require the listed profiles. The former repository variable
+Tags require the listed profiles while `CLIENT_PROFILES` in `release.yml` is `on`; with it `off` every row builds its client in `dist` without one (0.4.1-beta.o1, owner, 16.12.2026). The former repository variable
 `BAYLEE_CLIENT_PROFILE` no longer overrides this. It was set for
 `0.2.0-beta.o1` and `0.2.2-beta.o1` (27.11.2026), when the training stopped at its
 first scene: the header has three tabs since the client's polish and the lobby

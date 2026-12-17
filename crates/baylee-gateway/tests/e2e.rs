@@ -9,6 +9,12 @@
 //! `cargo nextest run -p baylee-gateway --test e2e <file>::`.
 
 #![allow(clippy::missing_docs_in_private_items)]
+// macOS's linker says this program's `__eh_frame` is past the 16 MB a
+// compact unwind entry can point into (`baylee-client`'s `main.rs` has the
+// measurement and the reason). It slows a panic's unwinding and nothing
+// else, and the cure would change every macOS build's codegen, so the linker
+// is heard everywhere but in this program's unwinding macOS builds.
+#![cfg_attr(all(target_os = "macos", panic = "unwind"), allow(linker_messages))]
 
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).
 use baylee_cards_pool as _;
@@ -44,6 +50,7 @@ mod e2e_hosted_llm;
 mod e2e_house_difficulty;
 mod e2e_hvh;
 mod e2e_images;
+mod e2e_lab;
 mod e2e_late_socket;
 mod e2e_lobby_feed;
 mod e2e_lobby_running;

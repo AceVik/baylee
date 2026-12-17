@@ -1099,113 +1099,77 @@ fn emblem_strip_is_centered_flush_with_battlefield_and_clear_of_plate_and_steps(
     }
 }
 
-/// QA 06.12.2026, #7: in a duel the open stack panel stood over the
-/// opponent's plate at the top right, and its 37 life read only in the
-/// strip at the bottom left. A plate kept off the stack's room slides along
-/// its edge and stands clear of it, still drawn.
+/// The owner, 16.12.2026: the stack panel goes where the player drags it,
+/// and in return no plate steps aside for it any more. A duel whose stack
+/// stands open draws every plate, and the life an attack's arrow points at,
+/// exactly where the same table with no stack does, though the panel's
+/// place stands over a plate (QA 06.12.2026, #7: the opponent's, at the top
+/// right) in the windows swept here.
 #[test]
-fn a_plate_keeps_off_the_open_stacks_room() {
-    use crate::table::{CameraRig, Canvas, Shot};
-    use baylee_client_core::layout::{Seat, TableLayout};
-    use baylee_client_core::tableview::{Arrangement, TableFrame};
-    let window = Vec2::new(1708.0, 1032.0);
-    let canvas = Canvas::hud(window);
-    let frame = TableFrame::of(window.x, window.y);
-    let hand_top = window.y - crate::hud::HAND_ZONE_H;
-    let roster: Vec<Seat> = (0..2).map(PlayerId::new).map(Seat::alone).collect();
-    let arrangement = Arrangement::ALL
-        .into_iter()
-        .find(|a| a.built())
-        .expect("an arrangement")
-        .effective(2, frame);
-    let layout = TableLayout::arranged_in(&roster, canvas.aspect(), arrangement, None, frame);
-    let shot = Shot {
-        arrangement,
-        ..Shot::default()
-    };
-    let lens = crate::table::Lens::new(CameraRig::home_shot(&layout, canvas, shot).0, window);
-    for slot in layout.on_felt() {
-        let Some((at, tilt, scale)) = plate_on(&layout, &lens, slot.player, (1.0, hand_top)) else {
-            continue;
-        };
-        let free = drawn_quad(at, PLATE_SIZE, tilt, scale);
-        // A stack standing exactly where this plate stood.
-        let (lo, hi) = free.iter().fold(
-            (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
-            |(lo, hi), p| (lo.min(*p), hi.max(*p)),
-        );
-        let stack = Rect::from_corners(lo, hi);
-        let (at, tilt, scale) =
-            plate_clear_of(&layout, &lens, slot.player, (1.0, hand_top), Some(stack))
-                .unwrap_or_else(|| panic!("{:?}'s plate is still drawn", slot.player));
-        let moved = drawn_quad(at, PLATE_SIZE, tilt, scale);
-        assert!(
-            !overlaps(&moved, &rect_quad(stack)),
-            "{:?}'s plate stands under the stack",
-            slot.player
-        );
-    }
-}
-
-/// #7 on real geometry: the room an open stack panel may take
-/// (`stack::room_rect`), in every built arrangement at two to eight seats and
-/// in three desktop windows. Every plate drawn without it is still drawn
-/// beside it, and in a duel — the table the report came from — no plate
-/// stands in it. The duel's sweep also has to find a plate the room would
-/// have covered, or it proves nothing.
-#[test]
-fn every_plate_stays_drawn_beside_the_stacks_room_and_a_duels_clear_it() {
-    use crate::table::{CameraRig, Canvas, Shot};
-    use baylee_client_core::layout::{Seat, TableLayout};
-    use baylee_client_core::tableview::{Arrangement, TableFrame};
-    let mut covered_before = 0;
-    for window in [
+fn a_plate_stands_where_it_stands_whatever_the_stack_does() {
+    use crate::table::{CameraRig, Canvas, Lens};
+    use baylee_client_core::layout::TableLayout;
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    let view = ViewBuilder::new(2)
+        .with_stack(vec![printed(99, 0, "Lightning Bolt", 1)])
+        .build();
+    let stacked = baylee_client_core::BoardModel::from_view(
+        &view,
+        baylee_client_core::board::Openings::none(),
+        &[],
+        crate::cardart::registry(),
+    );
+    assert!(
+        !stacked.stack.is_empty(),
+        "the premise: a stack stands open"
+    );
+    let players = [PlayerId::new(0), PlayerId::new(1)];
+    let mut covered = 0;
+    for size in [
+        Vec2::new(1280.0, 720.0),
         Vec2::new(1708.0, 1032.0),
-        Vec2::new(2560.0, 1440.0),
-        Vec2::new(1280.0, 800.0),
+        Vec2::new(1920.0, 1080.0),
     ] {
-        let canvas = Canvas::hud(window);
-        let frame = TableFrame::of(window.x, window.y);
-        let hand_top = window.y - crate::hud::HAND_ZONE_H;
-        let room = crate::hud::stack::room_rect(window);
-        for wanted in Arrangement::ALL.into_iter().filter(|a| a.built()) {
-            for n in 2..=8u8 {
-                let roster: Vec<Seat> = (0..n).map(PlayerId::new).map(Seat::alone).collect();
-                let arrangement = wanted.effective(usize::from(n), frame);
-                let layout =
-                    TableLayout::arranged_in(&roster, canvas.aspect(), arrangement, None, frame);
-                let shot = Shot {
-                    arrangement,
-                    ..Shot::default()
-                };
-                let rig = CameraRig::home_shot(&layout, canvas, shot).0;
-                let lens = crate::table::Lens::new(rig, window);
-                for slot in layout.on_felt() {
-                    let what = format!("{window}, {arrangement:?}, {n} seats, {:?}", slot.player);
-                    let Some((at, tilt, scale)) =
-                        plate_on(&layout, &lens, slot.player, (1.0, hand_top))
-                    else {
-                        continue;
-                    };
-                    if overlaps(&drawn_quad(at, PLATE_SIZE, tilt, scale), &rect_quad(room)) {
-                        covered_before += usize::from(n == 2);
-                    }
-                    let (at, tilt, scale) =
-                        plate_clear_of(&layout, &lens, slot.player, (1.0, hand_top), Some(room))
-                            .unwrap_or_else(|| panic!("{what}: the plate is no longer drawn"));
-                    if n == 2 {
-                        let plate = drawn_quad(at, PLATE_SIZE, tilt, scale);
-                        assert!(
-                            !overlaps(&plate, &rect_quad(room)),
-                            "{what}: the plate stands under the stack"
-                        );
-                    }
-                }
-            }
+        let canvas = Canvas::hud(size);
+        let layout = TableLayout::new(&players, canvas.aspect(), None);
+        let lens = Lens::new(CameraRig::home(&layout, canvas), size);
+        let bare = Duel {
+            layout: Some(layout.clone()),
+            ..default()
+        };
+        let open = Duel {
+            layout: Some(layout),
+            board: Some(stacked.clone()),
+            ..default()
+        };
+        // Where the panel stands until it is dragged, as tall as it may grow.
+        let room = crate::hud::stack::panel_room(size, 1.0, 0.0);
+        let panel = rect_quad(Rect::new(
+            size.x - room.right - room.width,
+            room.top,
+            size.x - room.right,
+            room.top + room.max_height,
+        ));
+        for player in players {
+            let what = format!("{size}, {player:?}");
+            let alone = plate_beside(&bare, &lens, player, 1.0)
+                .unwrap_or_else(|| panic!("{what}: the plate is drawn"));
+            let beside = plate_beside(&open, &lens, player, 1.0)
+                .unwrap_or_else(|| panic!("{what}: the plate is still drawn"));
+            assert_eq!(
+                alone.quad, beside.quad,
+                "{what}: the plate moved for the stack"
+            );
+            assert_eq!(
+                life_anchor(&bare, player, &lens, 1.0),
+                life_anchor(&open, player, &lens, 1.0),
+                "{what}: the life's anchor moved for the stack"
+            );
+            covered += usize::from(overlaps(&alone.quad, &panel));
         }
     }
     assert!(
-        covered_before > 0,
-        "no duel's plate stood in the stack's room: the sweep tests nothing"
+        covered > 0,
+        "no plate stood where the stack panel stands: the sweep tests nothing"
     );
 }

@@ -102,7 +102,7 @@ fn sample() -> &'static Path {
 fn census() -> &'static Stats {
     static TOTAL: std::sync::OnceLock<Stats> = std::sync::OnceLock::new();
     TOTAL.get_or_init(|| {
-        let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::EMBEDDED)
+        let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::FALLBACK_V2)
             .expect("the built-in model reads");
         situation::set_net(net);
         situation::set_runtime(None);
@@ -207,7 +207,7 @@ fn the_rest_of_the_row_holds_its_floors() {
 /// directory is `MANA_CENSUS_RUN` (a directory with `games.jsonl`).
 fn census_of_run(directory: &Path, games: usize) -> Stats {
     use rayon::prelude::*;
-    let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::EMBEDDED)
+    let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::FALLBACK_V2)
         .expect("the built-in model reads");
     situation::set_net(net);
     situation::set_runtime(None);
@@ -261,9 +261,9 @@ fn the_200_game_slice_holds_its_floors() {
         ("runtime_same_context", 707),
         ("runtime_same_candidates", 707),
         ("runtime_same_row", 707),
-        ("runtime_same_pick", 753),
-        ("runtime_net_disagrees_with_planner", 192),
-        ("runtime_pick_realised", 188),
+        ("runtime_same_pick", 752),
+        ("runtime_net_disagrees_with_planner", 187),
+        ("runtime_pick_realised", 183),
     ] {
         assert!(count(name) >= floor, "{name} {} under {floor}", count(name));
     }

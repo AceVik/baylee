@@ -803,17 +803,20 @@ fn badge(
             crate::shellkit::role::Role::Count,
             Node {
                 position_type: PositionType::Absolute,
-                top: px_fixed(-7.0),
-                left: Val::Percent(70.0),
-                min_width: px_fixed(16.0),
-                min_height: px_fixed(16.0),
-                padding: UiRect::axes(px_fixed(4.0), px_fixed(0.0)),
+                top: px_fixed(-9.0),
+                left: Val::Percent(66.0),
+                min_width: px_fixed(18.0),
+                min_height: px_fixed(18.0),
+                padding: UiRect::axes(px_fixed(5.0), px_fixed(0.0)),
+                border: UiRect::all(px_fixed(1.0)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                 ..default()
             },
             BackgroundColor(tokens::GOLD),
+            BorderColor::all(Color::srgba(0.02, 0.04, 0.06, 0.92)),
+            UiTransform::default(),
             BoxShadow(vec![ShadowStyle {
                 color: Color::srgba(0.0, 0.0, 0.0, 0.42),
                 x_offset: px_fixed(0.0),
@@ -833,7 +836,7 @@ fn badge(
         .spawn((
             count,
             Text::new(initial),
-            crate::hud::tf_bold(kit.fonts, kit.m.small * 0.85),
+            crate::hud::tf_bold(kit.fonts, kit.m.small),
             TextColor(tokens::OPAQUE),
             Pickable::IGNORE,
         ))

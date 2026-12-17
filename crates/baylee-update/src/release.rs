@@ -363,6 +363,38 @@ mod tests {
         assert_eq!(files.checksum.unwrap().name, format!("{name}.sha256"));
     }
 
+    /// The production server's package is published as a pre-release of its
+    /// own, `server/v<version>`, before the client release of the same tag
+    /// exists (`docs/releasing.md` §"The server package"). Its tag is no
+    /// version, so no client is ever offered it, however it is named or
+    /// flagged; the newest client release still is.
+    #[test]
+    fn a_server_package_release_is_never_offered() {
+        let t = "x86_64-unknown-linux-gnu";
+        let releases = [
+            release(
+                "server/v0.1.0-beta.4",
+                true,
+                false,
+                &[
+                    "baylee-server-0.1.0-beta.4-x86_64-unknown-linux-gnu.tar.gz",
+                    // Even an archive with a client's name in it is not taken.
+                    &archive_name("0.1.0-beta.4", t),
+                ],
+            ),
+            release(
+                "v0.1.0-beta.3",
+                true,
+                false,
+                &[&archive_name("0.1.0-beta.3", t)],
+            ),
+        ];
+        let offer = newest(&releases, &v("0.1.0-beta.2"), t).unwrap();
+        assert_eq!(offer.tag, "v0.1.0-beta.3");
+        assert!(newest(&releases[..1], &v("0.1.0-beta.2"), t).is_none());
+        assert!(newest(&releases[..1], &v("0.1.0"), t).is_none());
+    }
+
     /// A release holds the main line and the fallback side by side, and a build
     /// gets its own by its name. The fallback runs on a CPU the main line crashes on,
     /// so it must never be handed that archive.

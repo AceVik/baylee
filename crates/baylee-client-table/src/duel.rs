@@ -244,6 +244,14 @@ impl Duel {
                 ))
             .then_some(*prompt);
         }
+        // An answer leaves its draft behind: the same question asked again
+        // after it is a new one (`Interaction::new_keeping`). A setting is
+        // no answer, and the question it leaves standing keeps its draft.
+        if !action.is_automation_setting()
+            && let Some(i) = self.interaction.as_mut()
+        {
+            i.mark_sent();
+        }
         self.outbox.push(action);
     }
 
@@ -635,6 +643,9 @@ impl Duel {
     /// place.
     pub fn refresh_owed_plan(&mut self) {
         self.keep_staging();
+        if self.owed_cost().is_none() {
+            self.carried_plan = None;
+        }
         self.owed_plan = self.compute_owed_plan();
         self.note_first_suggestion();
     }
@@ -797,9 +808,35 @@ impl Duel {
         {
             return Some(plan.clone());
         }
+        if let Some(plan) = self.carried_suggestion() {
+            return Some(plan);
+        }
         self.interaction.as_ref()?.legal_actions()?;
         let (cost, window) = self.payment_inputs()?;
         self.suggest_around_struck(&cost, &window)
+    }
+
+    /// The plan a cast-first cast was armed with ([`Self::carried_plan`]) as
+    /// the suggestion of its payment window: while the player has not touched
+    /// the draft, the window is the one that plan was made for (same price)
+    /// and the plan still pays it with every source it names on offer.
+    fn carried_suggestion(&self) -> Option<baylee_client_core::manaplan::Plan> {
+        let plan = self.carried_plan.as_ref().filter(|plan| !plan.is_empty())?;
+        if self.pay_staged.is_edited() || !matches!(self.draft_owner(), Some(PayFor::Window(_))) {
+            return None;
+        }
+        let (cost, window) = self.payment_inputs()?;
+        if cost != plan.cost
+            || !plan
+                .steps
+                .iter()
+                .all(|step| window.sources.iter().any(|s| s.id == step.source))
+        {
+            return None;
+        }
+        let mut staged = self.pay_staged.clone();
+        staged.extend(plan);
+        staged.covers_in(&cost, &window).then(|| plan.clone())
     }
 
     /// The suggestion over `window`, reaching first for a **different kind**
@@ -1500,6 +1537,7 @@ impl Duel {
         // it is a chooser, and it is a chooser about a card the game may have
         // just moved.
         self.cast_menu = None;
+        self.mode_ticks = baylee_client_core::modepick::Ticks::default();
         // …and so is a half-pressed concession. The game moved on.
         self.concede_armed = false;
         self.leave_armed = false;

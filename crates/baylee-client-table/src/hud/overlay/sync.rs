@@ -1364,10 +1364,14 @@ pub fn sync_overlay(
         let text_lines = super::stack::text_lines(window.y);
         // Where it stands, and on a phone its compact shape; the drawer's
         // part `fold_the_stack` keeps up to date every frame.
-        let room = super::stack::panel_room(
+        let room = super::stack::room_for(
             window,
-            duel.hand_shown,
-            super::stack::strip_right(tree.players_strip.iter()),
+            (
+                duel.hand_shown,
+                super::stack::strip_right(tree.players_strip.iter()),
+            ),
+            settings.stack_panel_at,
+            0.0,
         );
         let stack = spawn_stack_panel(
             &mut commands,

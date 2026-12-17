@@ -49,6 +49,12 @@ impl Scope {
 /// (`crates/baylee-build/build.rs`).
 const UNSTAMPED: (&str, &str) = ("BAYLEE_BUILD_STAMP", "none");
 
+/// The benches the gate and CI run once, in criterion's test mode (nextest
+/// would measure them in full): every `[[bench]]` but `fork`, which needs
+/// the engine's `fork` feature that no test build turns on. A new bench
+/// joins this list; `ci_groups.rs`' tests check that none is left out.
+pub const BENCH_SMOKE: [&str; 4] = ["decisions", "client", "frames", "basics"];
+
 /// fmt, clippy, the tests through nextest, `validate` and the API documents
 /// (`api`). Every phase runs even when an earlier one failed. Needs Postgres
 /// for the catalog and gateway tests (`DATABASE_URL`).
@@ -95,22 +101,11 @@ pub fn full(scope: Scope) -> Result<i32> {
     steps.run("test", &mut test);
     // The benches still build (clippy) and run: once each, as criterion's
     // test mode does when libtest's runner starts them without `--bench`.
-    steps.run(
-        "bench-smoke",
-        &mut cargo_with([
-            "test",
-            "--workspace",
-            "--bench",
-            "decisions",
-            "--bench",
-            "client",
-            "--bench",
-            "frames",
-            "--bench",
-            "basics",
-            "--no-fail-fast",
-        ]),
-    );
+    let mut smoke = cargo_with(["test", "--workspace", "--no-fail-fast"]);
+    for bench in BENCH_SMOKE {
+        smoke.args(["--bench", bench]);
+    }
+    steps.run("bench-smoke", &mut smoke);
     if Path::new(SCRYFALL_CACHE).is_dir() {
         // A header naming a printing id that does not exist is fatal in
         // `scryfall-cache` and only uncountable in `validate`.

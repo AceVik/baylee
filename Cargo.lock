@@ -857,7 +857,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "baylee-account"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-core",
  "baylee-tower-api",
@@ -883,7 +883,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-advent"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards",
  "baylee-cards-pool",
@@ -894,7 +894,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-agent"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-build",
  "baylee-protocol",
@@ -911,7 +911,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-ai"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards",
  "baylee-cards-dsl",
@@ -928,7 +928,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-avif"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "libc",
  "re_rav1d",
@@ -937,25 +937,24 @@ dependencies = [
 
 [[package]]
 name = "baylee-build"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 
 [[package]]
 name = "baylee-card-testkit"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards",
  "baylee-cards-dsl",
  "baylee-cards-pool",
  "baylee-core",
  "baylee-engine",
- "serde_json",
  "smallvec",
  "uuid",
 ]
 
 [[package]]
 name = "baylee-card-tests-artifacts-1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -970,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-artifacts-2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -985,7 +984,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-creatures-1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1000,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-creatures-2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1015,7 +1014,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-creatures-3"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1030,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-creatures-4"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1045,7 +1044,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-creatures-5"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1060,7 +1059,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-creatures-6"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1075,7 +1074,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-creatures-7"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1090,7 +1089,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-enchantments-1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1105,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-enchantments-2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1120,7 +1119,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-instants-1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1135,7 +1134,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-instants-2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1150,7 +1149,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-lands-1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1165,7 +1164,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-lands-2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1180,7 +1179,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-misc"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1195,7 +1194,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-sorceries"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1210,7 +1209,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-card-tests-verification"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-card-testkit",
  "baylee-cards",
@@ -1225,7 +1224,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1239,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-1993"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1248,7 +1247,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-1994"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1257,7 +1256,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-1995"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1266,7 +1265,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-1996"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1275,7 +1274,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-1997"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1284,7 +1283,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-1998"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1293,7 +1292,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-1999"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1302,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2000"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1311,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2001"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1320,7 +1319,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2002"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1329,7 +1328,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2003"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1338,7 +1337,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2004"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1347,7 +1346,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2005"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1356,7 +1355,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2006"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1365,7 +1364,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2007"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1374,7 +1373,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2008"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1383,7 +1382,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2009"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1392,7 +1391,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2010"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1401,7 +1400,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2011"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1410,7 +1409,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2012"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1419,7 +1418,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2013"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1428,7 +1427,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2014"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1437,7 +1436,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2015"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1446,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2016"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1455,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2017"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1464,7 +1463,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2018"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1473,7 +1472,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2019"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1482,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2020"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1491,7 +1490,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2021-q1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1500,7 +1499,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2021-q2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1509,7 +1508,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2021-q3"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1518,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2021-q4"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1527,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2022-q1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1536,7 +1535,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2022-q2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1545,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2022-q3"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1554,7 +1553,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2022-q4"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1563,7 +1562,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2023-q1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1572,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2023-q2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1581,7 +1580,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2023-q3"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1590,7 +1589,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2023-q4"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1599,7 +1598,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2024-q1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1608,7 +1607,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2024-q2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1617,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2024-q3"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1626,7 +1625,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2024-q4"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1635,7 +1634,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2025-q1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1644,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2025-q2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1653,7 +1652,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2025-q3"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1662,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2025-q4"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1671,7 +1670,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2026-q1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1680,7 +1679,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2026-q2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1689,7 +1688,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2026-q3"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1698,7 +1697,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2026-q4"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1707,7 +1706,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2027-q1"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1716,7 +1715,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-2027-q2"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-base",
  "baylee-cards-dsl",
@@ -1725,7 +1724,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-base"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-dsl",
  "baylee-core",
@@ -1735,7 +1734,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-codegen"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-dsl",
  "baylee-cards-index",
@@ -1751,7 +1750,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-dsl"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-core",
  "serde",
@@ -1759,14 +1758,14 @@ dependencies = [
 
 [[package]]
 name = "baylee-cards-index"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-core",
 ]
 
 [[package]]
 name = "baylee-cards-pool"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-1993",
  "baylee-cards-1994",
@@ -1829,7 +1828,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-cardtext"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1837,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-catalog"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-cardtext",
@@ -1855,7 +1854,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-challenges"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-build",
  "baylee-core",
@@ -1868,7 +1867,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-client"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "accesskit",
  "baylee-account",
@@ -1947,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-client-android"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-pool",
  "baylee-client",
@@ -1956,7 +1955,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-client-core"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "argon2",
  "baylee-cards",
@@ -1996,7 +1995,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-client-e2e"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "image",
@@ -2005,7 +2004,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-client-kit"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-client-core",
  "baylee-core",
@@ -2018,7 +2017,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-client-mcp"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2057,7 +2056,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-client-table"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "accesskit",
  "android_system_properties",
@@ -2124,7 +2123,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-client-world"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-client-kit",
  "baylee-world-client-core",
@@ -2137,7 +2136,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-client-world-ui"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-client-core",
  "baylee-client-kit",
@@ -2151,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-core"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cardtext",
  "postcard",
@@ -2163,7 +2162,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-db"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-cardtext",
@@ -2183,7 +2182,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-deckio"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-core",
  "serde",
@@ -2194,14 +2193,14 @@ dependencies = [
 
 [[package]]
 name = "baylee-deploy-hooks"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "rustix 1.1.6",
 ]
 
 [[package]]
 name = "baylee-dev"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-client-e2e",
@@ -2216,7 +2215,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-dev-provision"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-account",
@@ -2243,7 +2242,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-driver"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-core",
@@ -2254,14 +2253,13 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "tempfile",
  "zeroize",
 ]
 
 [[package]]
 name = "baylee-engine"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards",
  "baylee-cards-dsl",
@@ -2282,7 +2280,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-engine-local"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-build",
  "baylee-cards",
@@ -2305,7 +2303,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-engine-server"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-agent",
@@ -2347,7 +2345,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-feedback"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2375,7 +2373,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-gamehost"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-advent",
  "baylee-ai",
@@ -2386,6 +2384,7 @@ dependencies = [
  "baylee-client-core",
  "baylee-core",
  "baylee-engine",
+ "baylee-gamehost",
  "baylee-protocol",
  "baylee-record",
  "baylee-view",
@@ -2398,7 +2397,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-gateway"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2471,7 +2470,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-keyring"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "apple-native-keyring-store",
  "futures-util",
@@ -2483,8 +2482,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-lab"
+version = "0.4.1-beta.o1"
+dependencies = [
+ "anyhow",
+ "baylee-account",
+ "baylee-deckio",
+ "clap",
+ "getrandom 0.4.4",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "ureq",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "baylee-local-host"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-build",
  "baylee-cards-pool",
@@ -2503,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-local-link"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-build",
  "baylee-core",
@@ -2519,11 +2536,11 @@ dependencies = [
 
 [[package]]
 name = "baylee-mana-net"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 
 [[package]]
 name = "baylee-mcp"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "http",
  "rmcp",
@@ -2537,7 +2554,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-monitor"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2554,17 +2571,23 @@ dependencies = [
 
 [[package]]
 name = "baylee-ops"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
+ "base64 0.23.1",
  "baylee-pgo",
+ "ed25519-dalek",
+ "flate2",
  "getrandom 0.4.4",
+ "serde",
  "serde_json",
+ "sha2 0.11.3",
+ "tar",
  "tempfile",
 ]
 
 [[package]]
 name = "baylee-perf"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-cards",
@@ -2584,14 +2607,14 @@ dependencies = [
 
 [[package]]
 name = "baylee-pgo"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "baylee-protocol"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2607,38 +2630,26 @@ dependencies = [
 
 [[package]]
 name = "baylee-realm"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
- "anyhow",
- "baylee-ai",
- "baylee-cards-pool",
- "baylee-core",
- "baylee-engine",
- "baylee-protocol",
  "baylee-realm-store",
- "baylee-view",
  "baylee-world-engine",
  "baylee-world-model",
  "baylee-world-protocol",
  "baylee-world-server",
- "clap",
- "futures-util",
- "prost",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "tokio",
- "tokio-tungstenite 0.30.0",
  "tracing",
  "tracing-subscriber",
- "ureq",
  "uuid",
 ]
 
 [[package]]
 name = "baylee-realm-store"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-world-engine",
  "baylee-world-protocol",
@@ -2653,7 +2664,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-record"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards",
  "baylee-core",
@@ -2666,7 +2677,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-runner"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "clap",
@@ -2677,7 +2688,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-seal"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "chacha20poly1305",
  "ed25519-dalek",
@@ -2693,7 +2704,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-seat"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2734,7 +2745,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-seathost"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-pool",
  "baylee-client-core",
@@ -2751,7 +2762,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-tools"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "ab_glyph",
  "alias_record",
@@ -2787,7 +2798,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-tower"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-core",
  "baylee-protocol",
@@ -2801,7 +2812,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-tower-api"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-protocol",
  "baylee-tower",
@@ -2813,7 +2824,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-tower-content"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards",
  "baylee-cards-pool",
@@ -2829,7 +2840,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-tower-provision"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-cards-pool",
@@ -2847,14 +2858,14 @@ dependencies = [
 
 [[package]]
 name = "baylee-tower-relics"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "baylee-tower-service"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "axum",
  "baylee-account",
@@ -2887,7 +2898,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-tower-store"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-cards-pool",
  "baylee-core",
@@ -2908,7 +2919,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-train"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-account",
@@ -2954,7 +2965,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-train-ops"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-core",
@@ -2976,7 +2987,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-update"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -2998,7 +3009,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-view"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-core",
  "proptest",
@@ -3008,11 +3019,11 @@ dependencies = [
 
 [[package]]
 name = "baylee-worker"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 
 [[package]]
 name = "baylee-world-client-core"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-world-protocol",
  "bevy",
@@ -3021,7 +3032,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-world-editor"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "axum",
@@ -3038,7 +3049,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-world-engine"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-world-protocol",
  "serde",
@@ -3050,7 +3061,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-world-model"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "http-body-util",
  "hyper",
@@ -3065,7 +3076,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-world-protocol"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-core",
  "serde",
@@ -3076,7 +3087,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-world-server"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "baylee-world-engine",
  "baylee-world-protocol",
@@ -3090,6 +3101,28 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-world-smoke"
+version = "0.4.1-beta.o1"
+dependencies = [
+ "anyhow",
+ "baylee-ai",
+ "baylee-cards-pool",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-protocol",
+ "baylee-view",
+ "baylee-world-protocol",
+ "clap",
+ "futures-util",
+ "prost",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "ureq",
  "uuid",
 ]
 
@@ -12940,7 +12973,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xtask"
-version = "0.4.0-beta.o1"
+version = "0.4.1-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-cards",

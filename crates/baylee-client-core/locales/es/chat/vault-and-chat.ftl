@@ -111,6 +111,7 @@ ToastReported = Denunciado. Gracias.
 ToastWhisper = { $player } te escribe: { $message }
 ToastWhisperQuiet = { $player } te envió un mensaje privado
 ToastMention = { $player } te mencionó
+ToastGroupLine = { $player } escribió en { $group }
 ToastOnline = { $player } está en línea
 ToastTooManyDevices = Esta cuenta ya tiene el máximo de dispositivos de chat; elimina uno en Ajustes → Chat y privacidad
 ToastRegisterFailed = No se pudo iniciar el chat en este dispositivo

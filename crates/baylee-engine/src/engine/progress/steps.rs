@@ -352,6 +352,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             });
         }
         if next_step == Step::CombatBegin {
+            // A combat phase begins with its beginning of combat step
+            // (CR 506.1); a skipped one never reaches it.
+            let phases = &mut self.state.per_turn.combat_phases;
+            phases.begun = phases.begun.saturating_add(1);
             self.queue_at_step(baylee_cards_dsl::DelayedStep::CombatBegin);
         }
         // "At end of combat" triggers as the end of combat step begins

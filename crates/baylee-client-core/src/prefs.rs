@@ -843,6 +843,16 @@ pub struct AutoRules {
     pub skip_empty_attacks: bool,
     /// Answer "no blockers" automatically when nothing you control can block.
     pub skip_empty_blocks: bool,
+    /// Pass priority whenever anything is on the stack, on any turn.
+    ///
+    /// The shelf's second switch (owner, 15.12.2026; `docs/keyboard-map.md`
+    /// §Automation): a window with a spell or an ability on the stack is
+    /// passed, whoever's it is, so the seat is asked only where it has to
+    /// decide something. Priority only, like every rule here: a target, a
+    /// mode, a "may", a block or a discard is still asked. Last, so a client
+    /// from before it reads the blob as it always did (`#[serde(default)]`)
+    /// and, saving, drops it, as with a hard stop.
+    pub pass_stack: bool,
 }
 
 impl Default for AutoRules {
@@ -852,6 +862,7 @@ impl Default for AutoRules {
             skip_opponent_turns: false,
             skip_empty_attacks: true,
             skip_empty_blocks: true,
+            pass_stack: false,
         }
     }
 }
@@ -886,13 +897,16 @@ pub enum AutoRule {
     SkipEmptyAttacks,
     /// [`AutoRules::skip_empty_blocks`].
     SkipEmptyBlocks,
+    /// [`AutoRules::pass_stack`].
+    PassStack,
 }
 
 impl AutoRule {
     /// Every switch, in the order a settings screen should list them.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::PassWhenNothingToDo,
         Self::SkipOpponentTurns,
+        Self::PassStack,
         Self::SkipEmptyAttacks,
         Self::SkipEmptyBlocks,
     ];
@@ -905,6 +919,7 @@ impl AutoRule {
             Self::SkipOpponentTurns => Phrase::AutoSkipTurnsLabel,
             Self::SkipEmptyAttacks => Phrase::AutoSkipAttacksLabel,
             Self::SkipEmptyBlocks => Phrase::AutoSkipBlocksLabel,
+            Self::PassStack => Phrase::AutoPassStackLabel,
         }
     }
 
@@ -916,6 +931,7 @@ impl AutoRule {
             Self::SkipOpponentTurns => Phrase::AutoSkipTurnsDetail,
             Self::SkipEmptyAttacks => Phrase::AutoSkipAttacksDetail,
             Self::SkipEmptyBlocks => Phrase::AutoSkipBlocksDetail,
+            Self::PassStack => Phrase::AutoPassStackDetail,
         }
     }
 
@@ -927,6 +943,7 @@ impl AutoRule {
             Self::SkipOpponentTurns => rules.skip_opponent_turns,
             Self::SkipEmptyAttacks => rules.skip_empty_attacks,
             Self::SkipEmptyBlocks => rules.skip_empty_blocks,
+            Self::PassStack => rules.pass_stack,
         }
     }
 
@@ -939,6 +956,7 @@ impl AutoRule {
             Self::SkipOpponentTurns => rules.skip_opponent_turns = !rules.skip_opponent_turns,
             Self::SkipEmptyAttacks => rules.skip_empty_attacks = !rules.skip_empty_attacks,
             Self::SkipEmptyBlocks => rules.skip_empty_blocks = !rules.skip_empty_blocks,
+            Self::PassStack => rules.pass_stack = !rules.pass_stack,
         }
     }
 }

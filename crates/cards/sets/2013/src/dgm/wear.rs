@@ -16,7 +16,7 @@ card!(
     scryfall_id = "e01cc65a-0e38-4f41-b9ed-796ef0355d0b",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     fuse = true,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Wear",

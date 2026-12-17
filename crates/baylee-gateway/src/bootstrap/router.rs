@@ -26,6 +26,8 @@ pub(super) fn build(state: &Shared) -> Router {
         .merge(social::routes::routes())
         .route("/social/ws", get(social::socket::social_ws))
         .route("/lobby/games", get(list_games).post(create_game))
+        .route("/lab/tables", post(crate::lab::create))
+        .route("/lab/tables/{id}", get(crate::lab::status))
         .route("/challenges/{attempt}/play", post(challenges::play))
         .route(
             "/v1/advent/complete",

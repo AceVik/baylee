@@ -4,3 +4,4 @@
 use super::*;
 
 mod serra_the_benevolent;
+mod zariel_archduke_of_avernus;

@@ -66,7 +66,9 @@ impl Social {
             mentions_me,
             failure: None,
         });
-        if !(mine || (reading && focused) || ignored) {
+        // The public lobby channel is a crowd: its lines count only when
+        // they mention this player (owner, 15.12.2026).
+        if !(mine || (reading && focused) || ignored) && mentions_me {
             entry.note_unread(&key.id);
         }
         let record = Record {
@@ -384,29 +386,122 @@ impl Social {
             };
             let notify = notify::on_line(kind, muted, ignored, &self.prefs, ctx);
             if notify.toast {
-                let name = self.shown_name(&from);
-                let (phrase, args) = if mentions_me {
-                    (ChatPhrase::ToastMention, vec![name])
-                } else if self.prefs.toast_text {
-                    (ChatPhrase::ToastWhisper, vec![name, body.preview().text])
-                } else {
-                    (ChatPhrase::ToastWhisperQuiet, vec![name])
-                };
-                out.push(Effect::Toast(ChatToast {
-                    phrase,
-                    args,
-                    conv: Some(conv.clone()),
-                    actions: Vec::new(),
-                    until_answered: false,
-                    about: None,
-                    line: Some(key),
-                }));
+                out.push(Effect::Toast(self.line_toast(
+                    &conv,
+                    &from,
+                    &body,
+                    mentions_me,
+                    key,
+                )));
             }
             if let Some(cue) = notify.sound {
                 out.push(Effect::Sound(cue));
             }
         }
         Verdict::Done
+    }
+
+    /// The toast a line from someone else raises: a mention, a group line,
+    /// or a whisper (with its text, or without when the player keeps it
+    /// quiet).
+    fn line_toast(
+        &self,
+        conv: &ConvId,
+        from: &Person,
+        body: &Body,
+        mentions_me: bool,
+        key: LineKey,
+    ) -> ChatToast {
+        let name = self.shown_name(from);
+        let group = match conv {
+            Conv::Group { id } => self.contacts.group(id).map(|g| g.name.clone()),
+            _ => None,
+        };
+        let (phrase, args) = if mentions_me {
+            (ChatPhrase::ToastMention, vec![name])
+        } else if let Some(group) = group {
+            (ChatPhrase::ToastGroupLine, vec![name, group])
+        } else if self.prefs.toast_text {
+            (ChatPhrase::ToastWhisper, vec![name, body.preview().text])
+        } else {
+            (ChatPhrase::ToastWhisperQuiet, vec![name])
+        };
+        ChatToast {
+            phrase,
+            args,
+            conv: Some(conv.clone()),
+            actions: Vec::new(),
+            until_answered: false,
+            about: None,
+            line: Some(key),
+        }
+    }
+
+    /// Files one line from `from` in `conv` as if it had arrived sealed and
+    /// opened: unread, with its toast. For the development harness's seed
+    /// only (`/seed`'s `arrivals`), which has no keys to seal with; no
+    /// history is written.
+    #[must_use]
+    pub fn file_seeded_line(
+        &mut self,
+        conv: &ConvId,
+        from: &Person,
+        text: &str,
+        mentions_me: bool,
+        at: u64,
+        id: &str,
+    ) -> Vec<Effect> {
+        let body = Body {
+            text: text.to_owned(),
+            ..Body::default()
+        };
+        let key = LineKey {
+            conv: conv.clone(),
+            id: id.to_owned(),
+        };
+        let kind = ConvKind::of(conv);
+        let reading =
+            self.panel_open && !self.history_obscured && self.active.as_ref() == Some(conv);
+        let focused = self.focused;
+        let entry = self.conv_entry(conv, at);
+        entry.open = true;
+        let muted = entry.muted;
+        entry.insert(ChatLine {
+            key: key.clone(),
+            at,
+            kind: LineKind::Message {
+                from: from.clone(),
+                mine: false,
+                body: body.clone(),
+            },
+            state: LineState::Final,
+            hidden: false,
+            mentions_me,
+            failure: None,
+        });
+        if !(reading && focused) {
+            entry.note_unread(id);
+        }
+        let ctx = NotifyContext {
+            reading,
+            dnd: self.quiet,
+            focused,
+            question_up: false,
+            mention: mentions_me,
+            at_table: self.table.is_some(),
+        };
+        let notify = notify::on_line(kind, muted, false, &self.prefs, ctx);
+        let mut out = Vec::new();
+        if notify.toast {
+            out.push(Effect::Toast(self.line_toast(
+                conv,
+                from,
+                &body,
+                mentions_me,
+                key,
+            )));
+        }
+        out
     }
 
     /// §4.2 step 6: `conv` is a conversation this account is in now (or a

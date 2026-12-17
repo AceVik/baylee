@@ -6,6 +6,7 @@ mod api;
 mod central;
 mod changes;
 mod ci_cache;
+mod ci_groups;
 mod deploy;
 mod e2e;
 mod features;
@@ -69,6 +70,13 @@ enum Task {
     CiCache {
         #[command(subcommand)]
         which: CiCache,
+    },
+    /// The packages each CI test job builds and tests (`ci.yml`'s
+    /// `test (<group>)` and `test-release (<group>)`); without a command,
+    /// every group and its packages.
+    CiGroups {
+        #[command(subcommand)]
+        which: Option<CiGroups>,
     },
     /// Deploys the committed HEAD to `BAYLEE_DEPLOY_HOST`.
     Deploy {
@@ -236,7 +244,28 @@ enum CiCache {
         name: String,
         #[arg(long)]
         profile: String,
+        /// Select this CI group's packages (`cargo dev ci-groups`).
+        #[arg(long)]
+        group: Option<String>,
         /// The test step's own arguments, after `--`.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum CiGroups {
+    /// Runs cargo with these arguments and the group's packages selected
+    /// (`-p` each, before a `--`).
+    Run {
+        group: String,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Runs each bench of the group's packages once (`cargo test --bench`,
+    /// criterion's test mode), with these `cargo test` arguments.
+    Benches {
+        group: String,
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
@@ -301,9 +330,20 @@ fn main() -> ExitCode {
                     CiCache::Build {
                         name,
                         profile,
+                        group,
                         args,
                     },
-            } => ("ci-cache build", ci_cache::build(&name, &profile, &args)),
+            } => (
+                "ci-cache build",
+                ci_cache::build(&name, &profile, group.as_deref(), &args),
+            ),
+            Task::CiGroups { which: None } => ("ci-groups", ci_groups::list()),
+            Task::CiGroups {
+                which: Some(CiGroups::Run { group, args }),
+            } => ("ci-groups run", ci_groups::run(&group, &args)),
+            Task::CiGroups {
+                which: Some(CiGroups::Benches { group, args }),
+            } => ("ci-groups benches", ci_groups::benches(&group, &args)),
             Task::Api { which } => (
                 "api",
                 Ok(match which {

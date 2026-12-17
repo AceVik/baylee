@@ -318,3 +318,59 @@ fn wave17b_mayhem_keyword_and_mayhem_cost_paid_condition() {
     // Costed Mayhem on a Land MUST stay refused (`K:Mayhem` without cost is land-only).
     assert!(refused_w17b("Name:BadMayhemLand\nTypes:Land\nK:Mayhem:2 U"));
 }
+
+#[test]
+fn the_total_mana_value_of_permanents_is_read_over_the_battlefield() {
+    let blade = read_w17b(
+        "Name:Heirloom Blade\nManaCost:9\nTypes:Artifact Equipment\n\
+         S:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ X | EffectZone$ All | Description$ This spell costs {X} less to cast.\n\
+         SVar:X:Count$Valid Artifact.YouCtrl$CardManaCost\n\
+         K:Equip:2",
+    );
+    assert!(
+        blade.abilities.iter().any(|a| a.contains(
+            "Amount::TotalManaValueInZone { zone: ZoneSel::Battlefield, filter: &Filter::YOUR_ARTIFACT }"
+        )),
+        "{:?}",
+        blade.abilities
+    );
+}
+
+/// "The total mana value of Wizards you control" counts every Wizard
+/// permanent, a Kindred one too (CR 109.2, 205.3m): a script that writes the
+/// type under `Creature.` is read as the sentence names it. Where the
+/// sentence says "Wizard creatures", the creatures alone count.
+#[test]
+fn the_total_mana_value_of_a_creature_type_counts_what_the_sentence_names() {
+    let script = |counted: &str| {
+        format!(
+            "Name:Tower Archmage\nManaCost:10 U\nTypes:Creature Human Wizard\nPT:5/5\n\
+             S:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ X | EffectZone$ All | Description$ This spell costs {{X}} less to cast.\n\
+             SVar:X:Count$Valid Creature.Wizard+YouCtrl$CardManaCost\n\
+             Oracle:This spell costs {{X}} less to cast, where X is the total mana value of {counted} you control."
+        )
+    };
+    let wizards = read_w17b(&script("Wizards"));
+    assert!(
+        wizards
+            .abilities
+            .iter()
+            .any(|a| a.contains("Amount::TotalManaValueInZone { zone: ZoneSel::Battlefield")),
+        "{:?}",
+        wizards.abilities
+    );
+    assert!(
+        wizards
+            .statics
+            .contains("Filter::HasSubtype(subtypes::creature::WIZARD)")
+            && !wizards.statics.contains("Filter::CREATURE"),
+        "every Wizard you control counts, not Wizard creatures alone: {}",
+        wizards.statics
+    );
+    let creatures = read_w17b(&script("Wizard creatures"));
+    assert!(
+        creatures.statics.contains("Filter::CREATURE"),
+        "the creatures the sentence names: {}",
+        creatures.statics
+    );
+}

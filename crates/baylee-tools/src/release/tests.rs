@@ -20,17 +20,47 @@ fn run() -> Value {
 fn jobs() -> Vec<Value> {
     let mut jobs: Vec<_> = REQUIRED_JOBS
         .into_iter()
-        .filter(|name| !["test", "test-release"].contains(name))
         .map(|name| json!({"name":name,"conclusion":"success"}))
         .collect();
-    jobs.extend([
-        json!({"name":"test (1/2)","conclusion":"success"}),
-        json!({"name":"test (2/2)","conclusion":"success"}),
-        json!({"name":"test-release (1/2)","conclusion":"success"}),
-        json!({"name":"test-release (2/2)","conclusion":"success"}),
-        json!({"name":"build (macos-latest)","conclusion":"skipped"}),
-    ]);
+    jobs.push(json!({"name":"build (macos-latest)","conclusion":"skipped"}));
     jobs
+}
+
+/// The test suites' rows in `REQUIRED_JOBS`, `(job, group)`.
+fn required_rows() -> BTreeSet<(&'static str, &'static str)> {
+    REQUIRED_JOBS
+        .into_iter()
+        .filter_map(|name| name.strip_suffix(')')?.split_once(" ("))
+        .collect()
+}
+
+/// A job of `ci.yml` by its id: its lines up to the next job.
+fn job_block<'a>(jobs: &'a str, id: &str) -> &'a str {
+    let head = format!("\n  {id}:\n");
+    let start = jobs
+        .find(&head)
+        .unwrap_or_else(|| panic!("ci.yml has no job {id}"))
+        + head.len();
+    let rest = &jobs[start..];
+    let end = rest
+        .lines()
+        .scan(0, |at, line| {
+            let here = *at;
+            *at += line.len() + 1;
+            Some((here, line))
+        })
+        .find(|(_, line)| {
+            line.strip_prefix("  ")
+                .and_then(|l| l.strip_suffix(':'))
+                .is_some_and(|id| {
+                    !id.is_empty()
+                        && id
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                })
+        })
+        .map_or(rest.len(), |(at, _)| at);
+    &rest[..end]
 }
 fn artifacts() -> Vec<Value> {
     TARGETS
@@ -104,7 +134,8 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
         assert!(verify(&missing, &artifacts()).is_err());
     }
     for conclusion in ["skipped", "failure", "cancelled", "neutral", "timed_out"] {
-        for name in ["test-release (2/2)", "test (2/2)"] {
+        for (job, group) in required_rows() {
+            let name = format!("{job} ({group})");
             let mut changed = jobs();
             changed.iter_mut().find(|j| j["name"] == name).unwrap()["conclusion"] =
                 json!(conclusion);
@@ -114,10 +145,34 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
             );
         }
     }
-    assert!(
-        unproven_jobs(&[json!({"name":"test-release (1/2)","conclusion":"success"})])
-            .contains(&"test")
-    );
+    // One group's job proves nothing about another's, nor do the rows of the
+    // layout before the groups (two partitions of the whole suite).
+    let unproven = unproven_jobs(&[json!({"name":"test-release (cards)","conclusion":"success"})]);
+    assert!(unproven.contains(&"test (cards)") && unproven.contains(&"test-release (rules)"));
+    assert!(!unproven.contains(&"test-release (cards)"));
+    let partitions: Vec<Value> = REQUIRED_JOBS
+        .into_iter()
+        .filter(|name| !name.contains(" ("))
+        .map(|name| json!({"name":name,"conclusion":"success"}))
+        .chain(
+            [
+                "test (1/2)",
+                "test (2/2)",
+                "test-release (1/2)",
+                "test-release (2/2)",
+            ]
+            .map(|name| json!({"name":name,"conclusion":"success"})),
+        )
+        .collect();
+    assert_eq!(unproven_jobs(&partitions).len(), required_rows().len());
+}
+
+/// `REQUIRED_JOBS` names every job of `ci.yml` it needs, and every row of the
+/// two test suites' `group:` matrices: a group the workflow gains is a job a
+/// release must wait for, and one it loses can no longer pass. `baylee-dev`'s
+/// `ci_groups.rs` pins the same matrices to its groups.
+#[test]
+fn required_jobs_are_the_workflows_jobs_and_matrix_rows() {
     let workflow = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
     )
@@ -128,8 +183,27 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
         .filter_map(|line| line.strip_prefix("  ").and_then(|v| v.strip_suffix(':')))
         .collect();
     for name in REQUIRED_JOBS {
-        assert!(ids.contains(name), "CI renamed required job {name}");
+        let id = name.split_once(" (").map_or(name, |(id, _)| id);
+        assert!(ids.contains(id), "CI renamed required job {id}");
     }
+    let mut rows = BTreeSet::new();
+    for job in ["test", "test-release"] {
+        let block = job_block(jobs, job);
+        assert!(
+            block.contains(&format!("name: {job} (${{{{ matrix.group }}}})")),
+            "{job}'s rows are named `{job} (<group>)`"
+        );
+        let groups: Vec<&str> = block
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("group: [")?.strip_suffix(']'))
+            .flat_map(|list| list.split(", "))
+            .collect();
+        assert!(!groups.is_empty(), "{job} has a `group:` matrix");
+        for group in groups {
+            assert!(rows.insert((job, group)), "{job} lists {group} twice");
+        }
+    }
+    assert_eq!(rows, required_rows());
 }
 
 #[test]
@@ -389,6 +463,145 @@ fn cargo_alias(root: &Path, name: &str) -> String {
         .find_map(|line| line.strip_prefix(&prefix)?.strip_suffix('"'))
         .unwrap_or_else(|| panic!("no cargo alias {name}"))
         .to_owned()
+}
+
+/// A package row builds its two halves apart (`client-packages.yml`): the
+/// renderer's three programs and the engine are together what `build-client`
+/// builds, each with the whole workspace as the selection.
+#[test]
+fn the_two_halves_build_what_build_client_builds() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bins = |alias: &str| -> (String, BTreeSet<String>) {
+        let words: Vec<String> = cargo_alias(&root, alias)
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        let bins = words
+            .windows(2)
+            .filter(|pair| pair[0] == "--bin")
+            .map(|pair| pair[1].clone())
+            .collect();
+        let rest = words
+            .iter()
+            .enumerate()
+            .filter(|(i, w)| *w != "--bin" && (*i == 0 || words[i - 1] != "--bin"))
+            .map(|(_, w)| w.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        (rest, bins)
+    };
+    let (whole, all) = bins("build-client");
+    let (front, renderer) = bins("build-client-front");
+    let (back, engine) = bins("build-engine");
+    assert_eq!(whole, "build --locked --workspace");
+    assert_eq!(
+        (front.as_str(), back.as_str()),
+        (whole.as_str(), whole.as_str())
+    );
+    assert!(renderer.is_disjoint(&engine));
+    assert_eq!(
+        renderer.union(&engine).cloned().collect::<BTreeSet<_>>(),
+        all
+    );
+    assert_eq!(engine, BTreeSet::from(["baylee-engine-local".to_owned()]));
+}
+
+/// What the package workflow uploads besides a row's packages is no
+/// `client-*` artifact, the pattern `release.yml` downloads and signs: the
+/// halves hand on `handoff-<part>-<target>` and the key `engine-key-<target>`.
+#[test]
+fn only_packages_and_engine_components_are_client_artifacts() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
+    let names: BTreeSet<&str> = workflow
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("name: "))
+        .filter(|name| name.contains("${{"))
+        .collect();
+    let client: BTreeSet<&str> = names
+        .iter()
+        .copied()
+        .filter(|n| n.starts_with("client-"))
+        .collect();
+    assert_eq!(
+        client,
+        BTreeSet::from([
+            "client-${{ env.PACKAGE_NAME }}",
+            "client-engine-component-${{ env.PACKAGE_NAME }}",
+        ])
+    );
+    for name in [
+        "handoff-${{ env.HALF }}-${{ matrix.target }}",
+        "engine-key-${{ matrix.target }}",
+    ] {
+        assert!(names.contains(name), "{name}");
+    }
+    assert!(workflow.contains("pattern: handoff-*-${{ matrix.target }}"));
+}
+
+/// Where a row's renderer builds decides where its legs run, what each
+/// builds (`HALF`) and which job packs the row (`PACK`). It is the row's
+/// `away`, written once a row, and every job reads it from there, so no leg
+/// can think its row runs elsewhere.
+#[test]
+fn where_a_row_builds_is_its_away_alone() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
+    let vm = "(vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && \
+              github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || \
+              vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && \
+              startsWith(github.ref, 'refs/tags/v')) && \
+              '[\"self-hosted\",\"macOS\",\"ARM64\",\"baylee-vm\"]'";
+    // The two Mac rows.
+    assert_eq!(workflow.matches(vm).count(), 2);
+    for line in workflow
+        .lines()
+        .filter(|l| l.contains("vars.") && l.contains("_RUNNER"))
+    {
+        assert!(line.trim_start().starts_with("away: "), "{line}");
+    }
+    assert_eq!(
+        workflow
+            .lines()
+            .filter(|l| l.trim_start().starts_with("away: "))
+            .count(),
+        4,
+        "Linux x64, Windows x64 and the two Mac rows can build away"
+    );
+}
+
+/// A row is packed by its renderer on GitHub's image or, when the renderer
+/// was built on the owner's machines, by `package`, with the same steps:
+/// every step the build anchors, `package` runs by its alias.
+#[test]
+fn both_jobs_that_pack_a_row_pack_it_alike() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
+    let (build, package) = workflow.split_once("\n  package:\n").unwrap();
+    let anchored: Vec<&str> = build
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix("- &"))
+        .collect();
+    let aliased: Vec<&str> = package
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix("- *"))
+        .collect();
+    assert_eq!(
+        anchored,
+        [
+            "version",
+            "stage",
+            "glibc",
+            "check",
+            "package",
+            "component",
+            "client"
+        ]
+    );
+    assert_eq!(aliased, anchored);
+    // A renderer that packs takes its own engine half's part, and nothing
+    // but the engine is awaited.
+    assert!(workflow.contains("cargo tools release handoff await \"$PACKAGE_TARGET\""));
 }
 
 #[cfg(unix)]

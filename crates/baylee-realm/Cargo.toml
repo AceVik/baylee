@@ -24,17 +24,3 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 thiserror.workspace = true
-
-[dev-dependencies]
-baylee-ai.workspace = true
-baylee-cards-pool.workspace = true
-baylee-core.workspace = true
-anyhow.workspace = true
-baylee-protocol.workspace = true
-baylee-engine.workspace = true
-baylee-view.workspace = true
-prost.workspace = true
-futures-util.workspace = true
-tokio-tungstenite.workspace = true
-ureq.workspace = true
-clap.workspace = true

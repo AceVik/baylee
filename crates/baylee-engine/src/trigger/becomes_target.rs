@@ -126,6 +126,12 @@ fn source_kind_matches(
                     .object(stack_obj)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
         }
+        TargetSourceKind::AbilityMatching(filter) => {
+            !by_spell
+                && state
+                    .object(stack_obj)
+                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
+        }
     }
 }
 
@@ -133,7 +139,7 @@ fn source_kind_matches_record(source: TargetSourceKind, by_spell: bool) -> bool 
     match source {
         TargetSourceKind::SpellOrAbility => true,
         TargetSourceKind::Spell | TargetSourceKind::SpellMatching(_) => by_spell,
-        TargetSourceKind::Ability => !by_spell,
+        TargetSourceKind::Ability | TargetSourceKind::AbilityMatching(_) => !by_spell,
     }
 }
 

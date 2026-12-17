@@ -772,6 +772,24 @@ mod header_ask {
         header_ask(&mut host, &mut ui, ShellAsk::Chat);
         assert!(ui.open && !ui.minimised && ui.typing);
     }
+
+    #[test]
+    fn a_folded_window_unfolds_by_the_same_button_and_by_a_tab() {
+        let mut ui = ChatUi {
+            open: true,
+            typing: true,
+            ..ChatUi::default()
+        };
+        ui.toggle_minimised();
+        assert!(ui.open && ui.minimised && !ui.typing, "folded, caret gone");
+        ui.toggle_minimised();
+        assert!(ui.open && !ui.minimised, "the second press unfolds it");
+        ui.toggle_minimised();
+        ui.unfold();
+        assert!(ui.open && !ui.minimised, "a tab press unfolds it too");
+        ui.unfold();
+        assert!(!ui.minimised, "unfolding an open window changes nothing");
+    }
 }
 
 mod swallowed_key {
@@ -3013,5 +3031,26 @@ fn the_settings_over_the_table_keep_the_chat_s_doors_shut() {
                 "{door:?}, settings over the table: {over}"
             );
         }
+    }
+}
+
+/// The unread badges are big enough to read and their beat starts and ends
+/// at rest, so a rising count never leaves the badge swollen or jumps the
+/// row (owner, 15.12.2026: "besser sichtbare Benachrichtigungen").
+mod badge {
+    use super::super::BadgePulse;
+    use super::window::COUNT_PILL;
+
+    #[test]
+    fn a_count_pill_is_at_least_eighteen_tall() {
+        const { assert!(COUNT_PILL >= 18.0) };
+    }
+
+    #[test]
+    fn a_beat_starts_and_ends_at_rest_and_swells_between() {
+        assert!((BadgePulse::scale(0.0) - 1.0).abs() < 1e-5);
+        assert!((BadgePulse::scale(BadgePulse::SECONDS) - 1.0).abs() < 1e-5);
+        let peak = BadgePulse::scale(BadgePulse::SECONDS / 2.0);
+        assert!(peak > 1.2 && peak < 1.5, "{peak}");
     }
 }

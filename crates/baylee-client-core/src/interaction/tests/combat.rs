@@ -137,6 +137,9 @@ fn attacks_go_where_the_focus_points_and_the_focus_can_be_moved() {
         vec![obj(1), obj(2)],
         vec![seat(1), seat(2), Defender::Planeswalker(obj(50))],
     ));
+    // Two players to attack: the first aim is the engine's order, not a
+    // choice, until the player makes it one (`attack::Lead`).
+    assert_eq!(i.toggle_player(PlayerId::new(1)), SelectionOutcome::Added);
     i.toggle(obj(1));
     assert_eq!(i.cycle_focus(1), Some(Pick::Seat(PlayerId::new(2))));
     i.toggle(obj(2));
@@ -405,6 +408,7 @@ fn explicit_attack_controls_preserve_split_attacks_and_withdraw_individually() {
         vec![seat(1), seat(2), walker],
     ));
     let original_options = i.attack_options();
+    assert!(i.edit_attack(AttackOption::Aim(seat(1))));
     assert!(i.edit_attack(AttackOption::Toggle(obj(1))));
     assert!(i.edit_attack(AttackOption::Aim(seat(2))));
     assert!(i.edit_attack(AttackOption::AddRemaining));
@@ -706,6 +710,10 @@ fn attacker_limits_restrict_selectability_toggle_and_bulk_addition() {
     assert!(i.is_selectable(obj(2)));
     assert_eq!(i.toggle(obj(1)), SelectionOutcome::Rejected);
     assert!(!i.declare_attacker(obj(1), seat(1)));
+    assert!(
+        i.edit_attack(AttackOption::Aim(seat(1))),
+        "chosen, not the default"
+    );
     assert!(i.edit_attack(AttackOption::AddRemaining));
     assert_eq!(i.assignment(obj(1)), None);
     assert_eq!(i.assignment(obj(2)), Some(CombatFocus::Defender(seat(1))));

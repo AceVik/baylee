@@ -29,6 +29,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from . import model, model2, train
+from .checkpoint import Checkpoint
 from .data2 import Layout, read_layout, read_shards
 
 IMIN = np.iinfo(np.int32).min
@@ -44,12 +45,39 @@ def label_masks(rows, layout: Layout):
     return present, front, dominated
 
 
-def loss_of(ops, layout: Layout, shape: model.Shape):
-    """`-log P(front)` under M plus under F, the encoder shared."""
+def planner_masks(rows, layout: Layout):
+    """`(present, planner, group)` of the rows' candidates (jax): the planner's slot and every label group."""
+    cand = rows[:, layout.offsets[2] :].reshape(-1, layout.candidates, layout.candidate_bytes).astype(jnp.int32)
+    flags = cand[..., layout.col("flags")]
+    present = (flags & layout.flag_present) > 0
+    planner = present & ((flags & layout.flag_planner) > 0)
+    return present, planner, cand[..., layout.col("group")]
+
+
+def target_mask(rows, layout: Layout, planner_prior: bool):
+    """`(present, target)`: the candidates the loss wants the probability mass on.
+
+    By default the whole walk front. With `planner_prior`, a row whose planner candidate is in the
+    front keeps only the front members in the planner's group (the same walk vector); otherwise
+    (no planner in the front, or no planner candidate) the front, as before.
+    """
+    present, front, _ = label_masks(rows, layout)
+    if not planner_prior:
+        return present, front
+    _, planner, group = planner_masks(rows, layout)
+    planner_front = planner & front
+    has = planner_front.any(axis=-1, keepdims=True)
+    planner_group = jnp.sum(jnp.where(planner_front, group, 0), axis=-1, keepdims=True)
+    same = front & (group == planner_group)
+    return present, jnp.where(has, same, front)
+
+
+def loss_of(ops, layout: Layout, shape: model.Shape, planner_prior: bool = False, reads_planner: int = 0):
+    """`-log P(target)` under M plus under F, the encoder shared (target: see `target_mask`)."""
 
     def loss(params, hyper, rows, _teacher):
-        m, f = model2.forward(ops, params["net"], rows, layout, shape, 0)
-        present, front, _ = label_masks(rows, layout)
+        m, f = model2.forward(ops, params["net"], rows, layout, shape, reads_planner)
+        present, front = target_mask(rows, layout, planner_prior)
         total = 0.0
         for scores in (m, f):
             logits = jnp.where(present, scores / model.LOGIT_SCALE, -1e9)
@@ -78,7 +106,7 @@ def lexicographic(m, f, present, int_min):
     return jnp.argmax(ff, axis=-1), tied
 
 
-def judge(ops, layout: Layout, shape: model.Shape, stacked, sets, chunk):
+def judge(ops, layout: Layout, shape: model.Shape, stacked, sets, chunk, reads_planner: int = 0):
     """Per set, per member: errors of the lexicographic pick (worst tie and first of equals).
 
     `stacked` are the members' layers (quantized for `INT`). Returns `{set: dict of arrays}`.
@@ -90,12 +118,22 @@ def judge(ops, layout: Layout, shape: model.Shape, stacked, sets, chunk):
         present, _, dominated = label_masks(rows, layout)
 
         def one(layers):
-            m, f = model2.forward(ops, layers, rows, layout, shape, 0)
+            m, f = model2.forward(ops, layers, rows, layout, shape, reads_planner)
             first, tied = lexicographic(m, f, present, int_min)
             wrong_first = jnp.take_along_axis(dominated, first[:, None], axis=-1)[:, 0]
             wrong_worst = (tied & dominated).any(axis=-1)
             ties = tied.sum(axis=-1) > 1
-            return wrong_first, wrong_worst, ties
+            # Planner departure (`planner_front` in mana_census4): the planner is undominated, the
+            # undominated candidates span >= 2 groups, and the pick's group is not the planner's.
+            _, planner, group = planner_masks(rows, layout)
+            undominated = present & ~dominated
+            planner_group = jnp.sum(jnp.where(planner, group, 0), axis=-1)
+            pick_group = jnp.take_along_axis(group, first[:, None], axis=-1)[:, 0]
+            low = jnp.min(jnp.where(undominated, group, 1 << 20), axis=-1)
+            high = jnp.max(jnp.where(undominated, group, -1), axis=-1)
+            incomparable = (planner & undominated).any(axis=-1) & (low != high)
+            departure = incomparable & (pick_group != planner_group)
+            return wrong_first, wrong_worst, ties, departure, incomparable
 
         return jax.vmap(one)(stacked)
 
@@ -104,7 +142,8 @@ def judge(ops, layout: Layout, shape: model.Shape, stacked, sets, chunk):
         _, dominated = decode(rows, layout)[:2]
         open_rows = dominated.any(axis=1)
         parts = [run(stacked, jnp.asarray(rows[at : at + chunk])) for at in range(0, len(rows), chunk)]
-        first, worst, ties = (np.concatenate([np.asarray(p[i]) for p in parts], axis=1) for i in range(3))
+        first, worst, ties, departure, incomparable = (
+            np.concatenate([np.asarray(p[i]) for p in parts], axis=1) for i in range(5))
         asked = max(int(open_rows.sum()), 1)
         out[name] = {
             "open": int(open_rows.sum()),
@@ -113,6 +152,8 @@ def judge(ops, layout: Layout, shape: model.Shape, stacked, sets, chunk):
             "errors_worst": (worst & open_rows).sum(axis=1),
             "ties_in_errors": ((worst & ties) & open_rows).sum(axis=1),
             "wrong_rows": worst & open_rows,
+            "planner_front_rows": int(incomparable[0].sum()),
+            "planner_departures": departure.sum(axis=1),
         }
     return out
 
@@ -214,6 +255,12 @@ def main() -> None:
     parser.add_argument("--log-every", type=int, default=500)
     parser.add_argument("--parity-rows", type=int, default=1000)
     parser.add_argument("--host-data", action="store_true", help="keep the rows in host memory")
+    parser.add_argument("--planner-prior", action="store_true",
+                        help="loss target: the front members in the planner's walk group when the planner is in the front")
+    parser.add_argument("--reads-planner", action="store_true",
+                        help="the net reads the planner flag (also the header flag of the .bmn)")
+    parser.add_argument("--checkpoint-dir", type=Path, help="write the training state here, and go on from it when it is found")
+    parser.add_argument("--checkpoint-seconds", type=float, default=300.0)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -230,13 +277,24 @@ def main() -> None:
         flush=True,
     )
     ops = model.STE if args.ops == "ste" else model.FLOAT
+    reads = int(args.reads_planner)
     count = args.population
     rng = np.random.default_rng(args.seed)
     hypers = {"rate": jnp.asarray(10 ** rng.uniform(-3.5, -2.3, count), jnp.float32)}
     members = jax.vmap(lambda own: new_member(own, shape, layout))(jax.random.split(jax.random.key(args.seed), count))
     data = train_rows if args.host_data else jnp.asarray(train_rows)
+    checkpoint = None
+    if args.checkpoint_dir is not None:
+        # What a checkpoint must agree with; the schedule and the batches follow from it.
+        fingerprint = json.dumps(
+            {name: str(value) for name, value in sorted(vars(args).items())
+             if name not in ("out", "checkpoint_dir", "checkpoint_seconds", "parity_rows", "train", "val")}
+            | {"rows": len(train_rows)}
+        )
+        checkpoint = Checkpoint(args.checkpoint_dir, "members", fingerprint, args.checkpoint_seconds)
     began = time.time()
-    members = train.train(ops, layout, shape, members, hypers, data, args, loss_fn=loss_of(ops, layout, shape))
+    members = train.train(ops, layout, shape, members, hypers, data, args, checkpoint=checkpoint,
+                          loss_fn=loss_of(ops, layout, shape, args.planner_prior, reads))
     train_seconds = time.time() - began
 
     nets = [jax.tree.map(lambda leaf, at=at: np.asarray(leaf[at]), members["net"]) for at in range(count)]
@@ -249,10 +307,10 @@ def main() -> None:
     if args.ops == "ste":
         quantized = [model2.quantize(net, shape) for net in nets]
         stacked = jax.tree.map(lambda *leaves: jnp.stack([jnp.asarray(x) for x in leaves]), *quantized)
-        judged = judge(model.INT, layout, shape, stacked, sets, 1024)
+        judged = judge(model.INT, layout, shape, stacked, sets, 1024, reads)
     else:
         stacked = jax.tree.map(lambda *leaves: jnp.stack(leaves), *[jax.tree.map(jnp.asarray, net) for net in nets])
-        judged = judge(model.FLOAT, layout, shape, stacked, sets, 1024)
+        judged = judge(model.FLOAT, layout, shape, stacked, sets, 1024, reads)
     mean = np.mean([judged[n]["worst"] for n in sets], axis=0)
     best = int(np.argmin(mean))
     report["best_member"] = best
@@ -264,17 +322,20 @@ def main() -> None:
                      "rate_first_of_equals": float(result["first"][best]),
                      "errors_that_are_ties": int(result["ties_in_errors"][best])},
             "median_rate": float(np.median(result["worst"])),
+            "planner_front_rows": result["planner_front_rows"],
+            "planner_departures_best": int(result["planner_departures"][best]),
+            "planner_departures_per_member": result["planner_departures"].tolist(),
             **breakdown(sets[name], result["wrong_rows"][best], layout),
             "input_twins_floor": input_twins(sets[name], layout),
         }
     if args.ops == "ste":
-        model2.write_bmn2(args.out / "net.bmn", quantized[best], shape, reads_planner=False)
-        export_parity(args, layout, shape, quantized[best], sets)
+        model2.write_bmn2(args.out / "net.bmn", quantized[best], shape, reads_planner=args.reads_planner)
+        export_parity(args, layout, shape, quantized[best], sets, reads)
     (args.out / "report.json").write_text(json.dumps(report, indent=1))
     print(json.dumps({n: s["best"] for n, s in report["sets"].items()}, indent=1))
 
 
-def export_parity(args, layout, shape, layers, sets) -> None:
+def export_parity(args, layout, shape, layers, sets, reads_planner: int = 0) -> None:
     """Rows, M and F per slot, and the pick of the JAX integer forward: the Rust test's fixture.
 
     The rows are chosen so that the lexicographic path is exercised: every kind of row, among them
@@ -282,7 +343,7 @@ def export_parity(args, layout, shape, layers, sets) -> None:
     """
     layers = [(jnp.asarray(w), jnp.asarray(b)) for w, b in layers]
     pool = np.concatenate([rows[: args.parity_rows] for rows in sets.values()])
-    m, f = model2.forward(model.INT, layers, jnp.asarray(pool), layout, shape, 0)
+    m, f = model2.forward(model.INT, layers, jnp.asarray(pool), layout, shape, reads_planner)
     present, _, _ = decode(pool, layout)
     m, f = np.asarray(m), np.asarray(f)
     mm = np.where(present, m, IMIN)

@@ -265,3 +265,83 @@ fn unsafe_challenge_execution_modes_are_refused_before_the_first_hand() {
         "adaptive search is not a frozen policy"
     );
 }
+
+/// A challenge whose house paid with a net pick that is not the planner's
+/// resumes only when the table seats the same Mana-AI before the record is
+/// replayed: the house's answers are recomputed on the way, and they are the
+/// net's. (The host seats it in `resume_for_execution_prepared`.)
+#[test]
+fn a_challenge_paid_by_the_net_resumes_only_with_the_net_seated_first() {
+    use baylee_ai::mana::{Engine, ManaSeat, Payment, model};
+    let mut preset = setup();
+    // Two classes that pay alike: the contrary net never plays the planner's.
+    let land = |name| DeckEntry {
+        card: baylee_cards::decks::by_name(name).expect("a land"),
+        print: PrintRef::new(0),
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+    };
+    preset.seats[1].starting_battlefield = vec![
+        land("Mountain"),
+        land("Mountain"),
+        land("Snow-Covered Mountain"),
+        land("Snow-Covered Mountain"),
+    ];
+    let seat = || {
+        ManaSeat::on(
+            Engine::with(model::Model::unverified(&model::contrary(16))),
+            Payment::Net,
+            Some(0),
+        )
+    };
+    let played = seat();
+    let mut session = recorded(&preset);
+    session.set_mana_seat(&played);
+    let human = PlayerId::new(0);
+    let mut record = Vec::new();
+    for _ in 0..256 {
+        session.pump_at_most(32);
+        record.extend(session.take_record());
+        if matches!(session.pending(), Pending::GameOver(_)) {
+            break;
+        }
+        if session.table().view_for(human).is_none() {
+            continue;
+        }
+        let action = session.house_action(human).unwrap();
+        session.act_slice(human, action, 0).unwrap();
+        record.extend(session.take_record());
+    }
+    assert!(matches!(session.pending(), Pending::GameOver(_)));
+    let counts = session.mana_counts().expect("the Mana-AI is seated");
+    assert!(
+        counts.disagreements > 0 && counts.played_net > 0,
+        "the house paid with a pick of the net's that is not the planner's: {counts:?}"
+    );
+
+    // The planner's payment against the recorded net's: the replay refuses.
+    assert!(
+        matches!(
+            Session::resume_recorded(&record),
+            Err(crate::record::ReplayError::Refused { .. })
+        ),
+        "the planner would pay differently from the record"
+    );
+    // The net seated before the replay: the record resumes, to the same game.
+    let mut resumed = Session::resume_prepared(&record, |table: &mut Session| {
+        table.set_mana_seat(&seat());
+    })
+    .expect("the same Mana-AI replays the same answers");
+    assert_eq!(resumed.snapshot_hash(), session.snapshot_hash());
+    // What the replay asked is not the table's to count again.
+    assert!(
+        resumed
+            .mana_counts()
+            .is_some_and(|counts| counts.decisions > 0)
+    );
+    resumed.forget_mana_counts();
+    assert_eq!(
+        resumed.mana_counts(),
+        Some(baylee_ai::mana::Counts::default())
+    );
+}

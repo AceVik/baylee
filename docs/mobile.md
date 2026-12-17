@@ -2,9 +2,13 @@
 
 ## Signed ARM64 test builds
 
-From 0.4.0-beta.o1 the release includes a signed Android APK and an iOS
-Ad Hoc build for registered devices. Both require on-device PGO from the
-release commit. The desktop gates still run independently. Browser support
+While `MOBILE_RELEASE` in `.github/workflows/release.yml` is `on`, the
+release includes a signed Android APK and an iOS Ad Hoc build for
+registered devices. Both require on-device PGO from the release commit.
+It is `off` for 0.4.0-beta.o1, which ships desktop only (owner,
+15.12.2026): iOS signing is not set up yet, and Android follows together
+with it. Switching it is a commit, so do it before the release commit
+is trained. The desktop gates still run independently. Browser support
 remains experimental.
 
 ### Prepare the signing host once

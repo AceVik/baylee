@@ -1705,7 +1705,7 @@ impl HeuristicAgent {
     ) -> Option<PlayerAction> {
         let reserve = self.reserve(view, own_main_phase(view));
         self.spend_on(view, legal, reserve, |view, id, card, _| {
-            if self.times_instants() && !self.instant_moment(view, card) {
+            if self.times_instants() && !self.instant_moment(view, legal, id, card) {
                 return None;
             }
             Some(self.spell_score(view, card) + self.noise(view, id))
@@ -1751,7 +1751,12 @@ impl HeuristicAgent {
     /// nothing ([`Self::bad_removal_exchange`]), or it is an instant whose
     /// moment this is not ([`Self::instant_moment`]). What a search does not
     /// try as a spell at a root from [`crate::AIProfile::SOUND_ROOTS`].
-    pub(crate) fn wasted_cast(&self, view: &PlayerView, card: ObjectId) -> bool {
+    pub(crate) fn wasted_cast(
+        &self,
+        view: &PlayerView,
+        legal: &LegalActions,
+        card: ObjectId,
+    ) -> bool {
         let Some(printed) = identity(view, card) else {
             return false;
         };
@@ -1761,17 +1766,61 @@ impl HeuristicAgent {
         let spells = baylee_cards::by_index(printed.index).map_or(&[][..], |def| {
             def.abilities_for_face(usize::from(printed.face))
         });
-        self.bad_removal_exchange(view, printed, f, spells) || !self.instant_moment(view, printed)
+        self.bad_removal_exchange(view, printed, f, spells)
+            || !self.instant_moment(view, legal, card, printed)
+    }
+
+    /// Whether the face `card` that object `id` shows, which prints no
+    /// flash, is offered now where a sorcery could not be cast: an effect
+    /// lets it be cast as though it had flash (Sigarda's Aid's Equipment,
+    /// CR 601.3b; a type a Leyline names). The engine asked that timing,
+    /// grants included, so its offer of the ordinary way is the reading
+    /// (`timing::offered_ordinary`), and nothing here reads a grant off a
+    /// card. Inside a sorcery window the offer cannot tell, and the card is
+    /// cast there as a sorcery-speed one is. From
+    /// [`crate::AIProfile::GRANTED_FLASH`].
+    pub(crate) fn flash_granted_now(
+        &self,
+        view: &PlayerView,
+        legal: &LegalActions,
+        id: ObjectId,
+        card: CardIdentity,
+    ) -> bool {
+        self.profile.plays(crate::AIProfile::GRANTED_FLASH)
+            && !baylee_client_core::timing::sorcery_window(view)
+            && identity(view, id) == Some(card)
+            && baylee_client_core::timing::offered_ordinary(view, legal, id)
+    }
+
+    /// Whether `card`, the face object `id` is cast as, is cast at instant
+    /// speed now: printed ([`has_instant_speed`]) or granted
+    /// ([`Self::flash_granted_now`]).
+    fn instant_speed_now(
+        &self,
+        view: &PlayerView,
+        legal: &LegalActions,
+        id: ObjectId,
+        card: CardIdentity,
+        f: &FaceDef,
+    ) -> bool {
+        has_instant_speed(card, f) || self.flash_granted_now(view, legal, id, card)
     }
 
     /// Whether now is `card`'s moment ([`crate::timing`]): always for a
     /// card the engine offers at sorcery speed alone, and for an
-    /// instant-speed one when what it is for can happen now.
-    fn instant_moment(&self, view: &PlayerView, card: CardIdentity) -> bool {
+    /// instant-speed one, printed or granted, when what it is for can
+    /// happen now. `card` is the face object `id` is cast as.
+    fn instant_moment(
+        &self,
+        view: &PlayerView,
+        legal: &LegalActions,
+        id: ObjectId,
+        card: CardIdentity,
+    ) -> bool {
         let Some(f) = face(card) else {
             return true;
         };
-        if !has_instant_speed(card, f) {
+        if !self.instant_speed_now(view, legal, id, card, f) {
             return true;
         }
         let spells = baylee_cards::by_index(card.index).map_or(&[][..], |def| {

@@ -51,17 +51,29 @@ static COUNTING: Counting = Counting;
 /// `Vec`s), `classes_of` (its string keys) and the price of a spell
 /// (`spell_price`), which the house shares.
 const MEASURED: usize = 126;
+/// The same question put to the shipped v3 net: the second static input (the
+/// pay bits after the resolution) and the amounts after, 139 measured.
+const MEASURED_V3: usize = 139;
 
 /// E3: the same question a hundred times: as many allocations each time
 /// from the second on, no more than the first, and within the bound.
 #[test]
 fn an_assessment_reuses_its_buffers() {
+    // The v2 fallback, and the shipped v3 net (which reads a second static
+    // input, the one after the resolution).
+    reuses(
+        Engine::with(baylee_ai::mana::model::Model::fallback_v2()),
+        MEASURED,
+    );
+    reuses(Engine::embedded(), MEASURED_V3);
+}
+
+fn reuses(mut engine: Engine, measured: usize) {
     let scene = common::s1();
     let card = scene.card("Elvish Visionary");
     let plan = scene.plan(card).expect("a plan");
     let cost = scene.price(card);
     let question = scene.question(card, &cost);
-    let mut engine = Engine::embedded();
     let mut counts = Vec::with_capacity(100);
     for _ in 0..100 {
         let before = ALLOCATIONS.load(Ordering::SeqCst);
@@ -79,10 +91,10 @@ fn an_assessment_reuses_its_buffers() {
         "the same from the second call on: {counts:?}"
     );
     assert!(counts[1] <= counts[0], "{counts:?}");
-    let bound = MEASURED + MEASURED / 10;
+    let bound = measured + measured / 10;
     assert!(
         counts[1] <= bound,
-        "{} allocations an assessment, the bound is {bound} ({MEASURED} measured and 10 %)",
+        "{} allocations an assessment, the bound is {bound} ({measured} measured and 10 %)",
         counts[1]
     );
 }

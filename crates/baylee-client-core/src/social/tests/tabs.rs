@@ -787,3 +787,86 @@ fn the_last_whisper_partner_is_the_last_one_who_whispered_me_and_a_tag_resolves_
     );
     assert_eq!(alice.social.table().map(|t| t.game.as_str()), Some("g1"));
 }
+
+/// Alice says `text` in the public lobby channel and Bob hears it; `names_bob`
+/// makes the line a mention of Bob.
+fn lobby_line_reaches(gw: &mut Gateway, bob: &mut Client, id: u64, text: &str, names_bob: bool) {
+    use crate::social::convs::BodyMention;
+    let body = Body {
+        text: text.into(),
+        mentions: if names_bob {
+            vec![BodyMention {
+                at: [0, 12],
+                tag: BOB.into(),
+            }]
+        } else {
+            Vec::new()
+        },
+        ..Body::default()
+    };
+    let frame = Down::Global {
+        id: crate::social::sealing::uuid_v7(bob.now + id, &mut bob.rng),
+        at: bob.now + id,
+        from: baylee_protocol::social::Sender {
+            tag: ALICE.into(),
+            handle: "Alice#af03".into(),
+            device: "d1".into(),
+            guest: false,
+        },
+        body: serde_json::to_string(&body).expect("a body"),
+    };
+    bob.feed(gw, frame);
+}
+
+#[test]
+fn the_public_lobby_channel_counts_no_unread_unless_it_mentions_this_player() {
+    let (mut gw, _alice, mut bob) = evening();
+    lobby_line_reaches(&mut gw, &mut bob, 1, "anyone for a game?", false);
+    assert_eq!(
+        bob.social
+            .conversation(&Conv::Global)
+            .map(|c| c.lines.len()),
+        Some(1),
+        "the line is kept and shown"
+    );
+    assert_eq!(bob.social.unread_total(), 0, "but it is not counted");
+    assert_eq!(
+        bob.social.unread_where(&std_filter(ChatTab::All)),
+        (0, false)
+    );
+    assert_eq!(
+        bob.social.unread_where(&std_filter(ChatTab::Global)),
+        (0, false)
+    );
+
+    lobby_line_reaches(&mut gw, &mut bob, 2, "[@Bob#0012] you there?", true);
+    assert_eq!(
+        bob.social.unread_where(&std_filter(ChatTab::Global)),
+        (1, true),
+        "a mention is counted, and urgent"
+    );
+    assert_eq!(bob.social.unread_total(), 1);
+}
+
+#[test]
+fn opening_a_tab_clears_its_unread_count() {
+    let (mut gw, mut alice, mut bob) = evening();
+    lobby_line_reaches(&mut gw, &mut bob, 1, "[@Bob#0012] hello", true);
+    alice.say(&mut gw, "/w Bob psst");
+    bob.deliver(&mut gw);
+    assert_eq!(bob.social.unread_total(), 2);
+
+    bob.act(&mut gw, Intent::Panel(Some(dm())));
+    assert_eq!(
+        bob.social.unread_where(&std_filter(ChatTab::Private)),
+        (0, false),
+        "the whisper tab is cleared"
+    );
+    assert_eq!(
+        bob.social.unread_where(&std_filter(ChatTab::Global)),
+        (1, true),
+        "the other tab is not"
+    );
+    bob.act(&mut gw, Intent::Panel(Some(Conv::Global)));
+    assert_eq!(bob.social.unread_total(), 0);
+}

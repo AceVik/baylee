@@ -103,3 +103,51 @@ fn the_commander_tax_is_part_of_what_the_client_plans_for() {
         "and five do"
     );
 }
+
+/// Sigarda's Aid on the battlefield, as a permanent that grants flash by a
+/// filter (`Modifier::GrantFlash`), for the command zone and the graveyard
+/// paths of `reachable`.
+fn with_a_flash_grant(duel: &mut Duel) {
+    let mut aid = token(60, 0, "Sigarda's Aid", 0, 0);
+    aid.types = baylee_core::types::TypeSet::ENCHANTMENT;
+    aid.power = None;
+    aid.toughness = None;
+    aid.rules = Some(baylee_view::RulesFace {
+        card: baylee_core::generated::index::SIGARDA_S_AID,
+        face: 0,
+    });
+    duel.view.as_mut().expect("the view").battlefield.push(aid);
+}
+
+/// On another player's turn a sorcery-speed commander is not reached for;
+/// with a flash grant by filter in play the engine's `payable`, which asked
+/// the timing with the grant, lets it through, as it does a hand card
+/// (deb2677718). The command zone was one of the paths left out.
+#[test]
+fn a_flash_grant_by_filter_reaches_a_commander_on_another_turn() {
+    let mut duel = table_with(3, 0);
+    duel.view.as_mut().expect("the view").active = PlayerId::new(1);
+    let commander = duel.view.as_ref().unwrap().seats[0].commanders[0].object;
+    assert!(
+        !reachable(&duel).contains(&commander),
+        "a creature commander is cast at sorcery speed"
+    );
+    with_a_flash_grant(&mut duel);
+    assert!(reachable(&duel).contains(&commander));
+}
+
+/// The same for a card the engine offers out of the seat's graveyard: the
+/// graveyard path read printed flash only.
+#[test]
+fn a_flash_grant_by_filter_reaches_a_graveyard_card_on_another_turn() {
+    let mut duel = table_with(3, 0);
+    let view = duel.view.as_mut().expect("the view");
+    view.active = PlayerId::new(1);
+    let card = view.command[0].remove(0);
+    view.seats[0].commanders.clear();
+    let id = card.id;
+    view.graveyards[0].push(card);
+    assert!(!reachable(&duel).contains(&id));
+    with_a_flash_grant(&mut duel);
+    assert!(reachable(&duel).contains(&id));
+}

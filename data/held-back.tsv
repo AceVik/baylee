@@ -62,7 +62,6 @@ c918baa5-0e7c-4df2-8567-64a7fbef4df8	Forked-Branch Garami	reader-gap: dual Souls
 5cdb69e5-9395-4ef6-be18-71e3dd70df66	Swashbuckler's Whip	reader-gap: dual granted ability sentence leaves GrantActivated without a printed line in generated_lines.rs (Pass E10)
 997f5a5a-9ee1-4b66-9ffc-d1a2e996e615	Reroute	reader-gap: scriptgen emits nonexistent TargetSpec::ActivatedAbility instead of TargetSpec::AbilityOnStack with an activated-ability filter (Pass E11)
 45284633-8aab-4078-ae5c-7b0d75efe2f5	Rikala, Homarid King	reader-gap: corpus script marks mandatory upkeep tide-counter trigger optional (Effect::MayDo) despite no "you may" in Oracle (Pass E12)
-b10ad415-0aae-4d70-82e6-a4055a40cbe4	Sword of War and Peace	reader-gap: DealsCombatDamageToPlayer lowered damage recipient as TargetSpec::EventObject instead of DamagedPlayer (this_object_tests Beat 17 audit)
 d0868a52-5b19-4429-acf1-399f3ae8308c	Furnace Scamp	reader-gap: DealsCombatDamageToPlayer lowered sacrifice-then-damage recipient as TargetSpec::EventObject instead of DamagedPlayer (this_object_tests Beat 17 audit)
 a0f25ffa-0e53-4e38-8001-d595fd2c2045	Temporal Firestorm	reader-gap: DealDamageEach emitted inside ChooseCard.then instead of after ChooseCard so unkicked deals 0 and double-kicked deals 10 (this_object_tests Beat 17 audit)
 955abada-aba2-41c2-96ff-58e3679ad7e5	Taborax, Hope's Demise	reader-gap: MayDo wraps unconditional draw(1) outside IfCondition(Cleric) so non-Cleric death still draws (this_object_tests Beat 17 audit)
@@ -109,8 +108,6 @@ b1c38b70-575d-4d87-bc50-0b77b48ee823	Clash of the Eikons	engine-gap: lore counte
 852edc00-9d98-427c-9869-7d0c8c121118	Graf Rats	reader-gap: meld card defines inline TokenDef { which fails tokens::tests::no_card_file_defines_its_own_token
 14221c18-7801-49c9-a2c8-53b8c5181d63	Cytoshape	engine-gap: BecomeCopy { subject: First, original: EventObject } unread by engine in this_object_tests
 64720167-b88b-47f7-bfc1-d5e005c9fd68	Geier Reach Bandit // Vildin-Pack Alpha	engine-gap: SetState { subject: StateSubject::EventObject } unread by engine in this_object_tests
-4f5f2792-0cc4-4caa-b798-2ee9597f2524	Sigarda's Aid	engine-gap: AttachObject { object: EventObject } unread by engine in this_object_tests
-e3955573-3db5-490e-903e-65e0172a9202	Hammer of Nazahn	engine-gap: AttachObject { object: EventObject } unread by engine in this_object_tests
 06607cba-76ba-4145-a5b5-24d3428142ac	Rhuk, Hexgold Nabber	engine-gap: AttachLtbAttachments { of: EventObject } unread by engine in this_object_tests
 f4497af5-8b81-46b3-bb52-eaed1999809b	Unexpected Request	engine-gap: Unattach { target: EventObject } unread by engine in this_object_tests
 fc25ca51-f351-4877-a092-525fb48524a1	Captive Audience	lint-gap: departed_control_tests flags "enters under the control of an opponent" as player control

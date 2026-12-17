@@ -625,6 +625,8 @@ pub mod ragamuffin_raptor;
 pub mod raiding_schemes;
 #[path = "ecc/rain_slicked_copse.rs"]
 pub mod rain_slicked_copse;
+#[path = "tmt/raph_leo_sibling_rivals.rs"]
+pub mod raph_leo_sibling_rivals;
 #[path = "tmt/raph_mikey_troublemakers.rs"]
 pub mod raph_mikey_troublemakers;
 #[path = "tmc/raph_s_bravado.rs"]
