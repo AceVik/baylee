@@ -246,7 +246,9 @@ jobs:
           path: ${{ runner.temp }}/engine-key/key
           if-no-files-found: error
           overwrite: true
-          retention-days: 1
+          # Three days: a version commit's "re-run failed jobs" a day later
+          # needs what the halves that passed handed on (as `handoff-*`).
+          retention-days: 3
       - if: inputs.release && env.HALF == 'renderer'
         name: Wait for the engine half's key
         shell: bash
@@ -347,7 +349,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
           compression-level: 0
-          retention-days: 1
+          retention-days: 3
       # From here the row is packed, by its renderer on GitHub's image
       # (`PACK`); `package` runs the same steps (the anchors) for a row whose
       # renderer was built on the owner's machines.
@@ -544,7 +546,9 @@ jobs:
           path: target/engine-component
       - if: inputs.source-run != '' && inputs.release
         shell: bash
-        run: cargo tools release verify-component target/engine-component "$PACKAGE_NAME"
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
+        run: cargo tools release verify-component target/engine-component "$PACKAGE_NAME" out "$PACKAGE_VERSION"
       # The packaged renderer starts here (`release check-engine`), so it
       # needs the libraries it links.
       - if: env.PACK == 'true'

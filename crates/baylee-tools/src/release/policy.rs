@@ -138,15 +138,45 @@ pub(super) fn gh(path: &str) -> Result<Value> {
     serde_json::from_slice(&output.stdout).context("invalid GitHub API JSON")
 }
 
+#[cfg(test)]
 pub(super) fn trusted_run(run: &Value, identity: &Identity) -> bool {
+    trusted_origin(run, identity) && run["conclusion"].as_str() == Some("success")
+}
+
+/// A finished main push of this repository at this commit, run by
+/// `ci.yml`: where a release may come from, however it ended.
+fn trusted_origin(run: &Value, identity: &Identity) -> bool {
     run["head_sha"].as_str() == Some(&identity.commit)
         && run["head_branch"].as_str() == Some("main")
         && run["event"].as_str() == Some("push")
         && run["status"].as_str() == Some("completed")
-        && run["conclusion"].as_str() == Some("success")
         && run["path"].as_str() == Some(".github/workflows/ci.yml")
         && run["repository"]["full_name"].as_str() == Some(&identity.repository)
         && run["head_repository"]["full_name"].as_str() == Some(&identity.repository)
+}
+
+/// A server package's job of a version commit's run (`ci.yml`).
+fn server_job(name: &str) -> bool {
+    name == "server-package"
+        || name
+            .strip_prefix("server-build (")
+            .and_then(|rest| rest.strip_suffix(')'))
+            .is_some_and(|part| SERVER_PARTS.contains(&part))
+}
+
+/// The one way a run that did not succeed still serves a client release: it
+/// failed, and every job that neither passed nor was skipped is a server
+/// package's. A failed server package holds no client back (#619), and its
+/// parts keep `fail-fast` (one failed part cancels the rest rather than
+/// leaving them hours on acenb's one runner), so their failure is the run's.
+/// Every client job is still held to having passed, by name
+/// (`REQUIRED_JOBS`, and `release_evidence` for a tag).
+fn only_the_server_package_failed(run: &Value, jobs: &[Value]) -> bool {
+    run["conclusion"].as_str() == Some("failure")
+        && jobs
+            .iter()
+            .filter(|job| !matches!(job["conclusion"].as_str(), Some("success" | "skipped")))
+            .all(|job| job["name"].as_str().is_some_and(server_job))
 }
 
 pub(super) fn pages(
@@ -213,11 +243,18 @@ pub(super) fn verify_run_for(
         "invalid CI run ID"
     );
     let base = format!("repos/{}/actions/runs/{run}", identity.repository);
+    let source = api(&base)?;
     ensure!(
-        trusted_run(&api(&base)?, identity),
+        trusted_origin(&source, identity),
         "source must be a successful main push CI run for this repository and commit"
     );
     let jobs = pages(api, &format!("{base}/jobs?filter=latest"), "jobs")?;
+    ensure!(
+        source["conclusion"].as_str() == Some("success")
+            || only_the_server_package_failed(&source, &jobs),
+        "source must be a successful main push CI run for this repository and commit \
+         (a failed server package is the one failure a client release passes over)"
+    );
     let missing = unproven_jobs(&jobs);
     ensure!(
         missing.is_empty(),
@@ -369,14 +406,14 @@ pub(super) fn resolve_for(
     evidence: Evidence,
 ) -> Result<String> {
     let response = api(&format!(
-        "repos/{}/actions/workflows/ci.yml/runs?head_sha={}&event=push&branch=main&status=success&per_page=100",
+        "repos/{}/actions/workflows/ci.yml/runs?head_sha={}&event=push&branch=main&status=completed&per_page=100",
         identity.repository, identity.commit
     ))?;
     let runs = response["workflow_runs"]
         .as_array()
         .context("missing workflow_runs list")?;
     for run in runs {
-        if trusted_run(run, identity) {
+        if trusted_origin(run, identity) {
             let id = run["id"]
                 .as_u64()
                 .context("invalid workflow run ID")?

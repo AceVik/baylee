@@ -338,7 +338,7 @@ it, and a test holds every condition to that one field. Every half packs
 its programs, the renderer's symbols and who built it into one archive
 (`release handoff pack`). A renderer on GitHub's image then packs its row
 itself: it waits for its own engine half's part (`release handoff await`,
-artifact `handoff-engine-<target>`, kept for a day; a half that ended
+artifact `handoff-engine-<target>`, kept three days; a half that ended
 without one ends the wait), so a row no longer waits for every half of
 every row. Run 49906552709, behind one `package` job, had its rows done after
 53 minutes, 11 more than before the halves. A renderer built on the
@@ -847,10 +847,36 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
   Linux x64, `baylee-bigace` for Windows x64; `OWN_RUNNERS` in
   `baylee-tools`, held to the workflow by a test), as the jobs API reports
   them; each profile was trained by hand or on its row's training runner;
-  every manifest says `dist`. The Mac rows are built on that Mac while
-  `MACOS_RELEASE_RUNNER` is `self-hosted`, in the same throwaway VM from the
-  image pinned by digest, and are signed afterwards on GitHub's Ubuntu
-  runner like every other row.
+  every manifest says `dist`; every engine component is the engine its
+  row's package ships (`release verify-component`: the same bytes, or on
+  macOS, where packing re-signs it, the same compiled-in key). The Mac rows
+  are built on that Mac while `MACOS_RELEASE_RUNNER` is `self-hosted`, in
+  the same throwaway VM from the image pinned by digest, and are signed
+  afterwards on GitHub's Ubuntu runner like every other row. What that does
+  and does not prove (review of #621, 17.12.2026):
+  - **The boundary is every runner of the run.** An artifact is bound to its
+    run, not to the job that uploaded it: any job of the version commit's
+    run could upload or overwrite a name another leg's promotion takes. So
+    the trust a tag rests on is every runner any job of that run touched
+    (GitHub's, the Mac VMs, bigace, acenb's container, and a training runner
+    once switched on), and the YAML at the tagged commit that routes them;
+    "each leg on its row's runner" bounds where the legs ran, not which job
+    wrote which artifact.
+  - **A write token for hours.** The run's `client-profile` waits for the
+    hand-trained profiles in the draft `client-profiles`, which only write
+    access can read, so it holds `contents: write` for up to 5 h 40 min and
+    runs `baylee-tools` built from this commit (in `release-tools`, where no
+    token is). Until the job ends that token could create, change or delete
+    releases and their assets, and push commits to any branch, `main`
+    included (its ruleset forbids only force pushes and deletion), though a
+    push by it starts no workflow; it cannot push a `v*` tag, which only an
+    admin may. The job checks nothing out and compiles nothing, and reads
+    only the draft and this run's artifacts.
+  - **What starts a release run.** A push to `main` whose head commit
+    starts with `chore(release)`. A later one cancels the earlier run, and
+    with it the profiles awaited or trained there, so a fix after the
+    version commit must not use that prefix unless it is meant to be
+    tagged instead.
 
 When the Mac is away, `gh variable delete MACOS_RUNNER` (and
 `MACOS_RELEASE_RUNNER` before a tag). A job already queued for `baylee-vm`
@@ -1280,9 +1306,13 @@ for the parts, acenb's 22.04 container), takes its package and packer and
 puts the package through the same check against the tag itself before
 `server-sign` sees it: the manifest must name this tag, version and
 commit, and `run` names the CI run that built it. In the version commit's
-run `server-build` and `server-package` may fail without failing the run
-(`continue-on-error`), so a failed server package holds no client release
-back; the tag's `--server` check still wants each of them passed.
+run no client job needs the server's, and one failed part cancels the
+others (`fail-fast`) rather than leaving them hours on acenb's one jammy
+runner ahead of the Linux client row. Its failure fails the run, and
+`release verify-run` passes over exactly that for the client release:
+a run that failed, in which every job that neither passed nor was skipped
+is a server package's, still serves the tag's clients, whose jobs are each
+required by name. The tag's `--server` check wants every server job passed.
 `baylee-server-package build` does the five parts one after the
 other on one machine.
 
@@ -1876,13 +1906,18 @@ A release with a profile, from the top:
 2. The run's `client-profile` takes what its `pgo` rows trained and waits for
    the rest in the draft (`release profiles-await`, at most 5 h 40 min), the
    one job with write access, running a `baylee-tools` built in
-   `release-tools`, so no dependency's build script runs beside the token. It
-   hands all three on as the artifact `client-profile`, kept 14 days with the
-   packages. The rows build only once it passed.
+   `release-tools` (kept three days), so no dependency's build script runs
+   beside the token. A listing or download that fails or comes short is
+   tried again at the next look, ten in a row end the wait; a whole file
+   whose digest is not the draft's is refused. It hands all three on as the
+   artifact `client-profile`, kept 14 days with the packages. The rows build
+   only once it passed.
 3. A missing profile fails that job; upload it and re-run the run's failed
    jobs. The tag later takes the profiles and records from this run
-   (`release.yml`'s `client-profile`), and `release verify-run --release
-   --profiled` refuses a run without them.
+   (`release.yml`'s `client-profile`, which proves the run again and holds
+   no write token; only `mobile-input` reads the draft with one, while
+   `MOBILE_RELEASE` is on), and `release verify-run --release --profiled`
+   refuses a run without them.
 4. The rows with a `profile` (today `aarch64-apple-darwin` and, since 0.3.2,
    `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`) run
    `cargo tools pgo client ship <profile> --target <row's target>`, which stops the

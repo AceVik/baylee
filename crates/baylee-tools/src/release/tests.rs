@@ -1724,9 +1724,10 @@ fn a_version_commit_trains_beside_the_tests_and_builds_the_server_package() {
             block.contains("if: needs.changes.outputs.server-package == 'on'"),
             "{block}"
         );
-        // A server package that fails holds no client release back: the run
-        // stays green for the tag, and `--server` still wants each passed.
-        assert!(block.contains("continue-on-error: true\n"), "{block}");
+        // A failed part cancels the others (no `continue-on-error`, which
+        // would undo `fail-fast`); `verify-run` passes over that failure for
+        // the client release (`only_the_server_package_failed`).
+        assert!(!block.contains("continue-on-error"), "{block}");
         assert!(!block.contains("secrets.") && !block.contains("contents: write"));
     }
     let build = code(jobs, "server-build");
@@ -1738,6 +1739,7 @@ fn a_version_commit_trains_beside_the_tests_and_builds_the_server_package() {
         "{build}"
     );
     assert!(build.contains("name: server-build (${{ matrix.part }})"));
+    assert!(build.contains("fail-fast: true"), "{build}");
     let pack = code(jobs, "server-package");
     assert!(pack.contains("needs: [changes, server-build]"));
     assert!(pack.contains(
@@ -1784,15 +1786,37 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
     );
     // The profiles (about 300 MB) are copied beside the rows, for the notes.
     assert!(build.contains("needs: version\n"), "{build}");
-    assert!(code(jobs, "notes").contains("needs: [version, build, sign, client-profile]"));
+    let notes = code(jobs, "notes");
+    assert!(notes.contains("needs: [version, build, sign, client-profile, mobile-input]"));
+    assert!(
+        notes.contains("if: ${{ !cancelled() && !failure() }}"),
+        "{notes}"
+    );
     assert!(!jobs.contains("\n  legacy-archives:\n") && !jobs.contains("\n  server-build:\n"));
     let sign = code(jobs, "sign");
     assert!(sign.contains("needs: [version, build, signer]\n"), "{sign}");
 
+    // The profiles are copied without a write token, from the run proven
+    // there once more; only `mobile-input`, while the mobile switch is on,
+    // reads the draft with one.
     let profile = code(jobs, "client-profile");
+    assert!(!profile.contains("contents: write"), "{profile}");
+    let proven = profile
+        .find("cargo tools release verify-run --release --profiled \"$SOURCE_RUN\"")
+        .expect("client-profile proves its source run");
+    assert!(proven < profile.find("run-id:").unwrap(), "{profile}");
+    let mobile = code(jobs, "mobile-input");
+    assert!(
+        mobile.contains("if: needs.version.outputs.mobile == 'on'"),
+        "{mobile}"
+    );
+    assert!(mobile.contains("contents: write"), "{mobile}");
     for compiles in ["cargo ", "rust-toolchain", "actions/checkout"] {
-        assert!(!profile.contains(compiles), "{compiles} in client-profile");
+        assert!(!mobile.contains(compiles), "{compiles} in mobile-input");
     }
+    assert!(version.contains(
+        "if [ \"$MOBILE_RELEASE\" = on ]; then echo \"mobile=on\" >> \"$GITHUB_OUTPUT\"; fi"
+    ));
     assert_eq!(
         profile
             .matches("run-id: ${{ needs.version.outputs.ci-run }}")
@@ -2016,4 +2040,65 @@ fn every_package_cache_read_has_a_writer() {
         ["desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}"]
     );
     assert_eq!(saves(package), ["false"]);
+}
+
+/// A version commit's run that failed only in its server package still
+/// serves the tag's client release, which a failed server package must not
+/// hold back; any other failure, or a cancelled run, does not, and the tag's
+/// server check refuses it all the same.
+#[test]
+fn a_failed_server_package_alone_holds_no_client_release_back() {
+    let failed_run = || {
+        let mut run = run();
+        run["conclusion"] = json!("failure");
+        run
+    };
+    let with_server = |part_conclusion: &str| -> Vec<Value> {
+        let mut jobs = release_jobs();
+        for part in SERVER_PARTS {
+            jobs.push(leg(
+                &format!("server-build ({part})"),
+                "cancelled",
+                &["ubuntu-22.04"],
+            ));
+        }
+        let last = jobs.len() - 1;
+        jobs[last]["conclusion"] = json!(part_conclusion);
+        jobs.push(leg("server-package", "skipped", &["ubuntu-24.04"]));
+        jobs
+    };
+    let check = |run: Value, jobs: &[Value], evidence: Evidence| {
+        let mut artifacts = release_artifacts();
+        artifacts.push(json!({"name": "server-package", "expired": false}));
+        artifacts.push(json!({"name": "server-packer", "expired": false}));
+        verify_run_for(
+            "123",
+            &identity(),
+            &mut api(vec![
+                run,
+                json!({"jobs": jobs}),
+                json!({"artifacts": artifacts}),
+            ]),
+            evidence,
+        )
+    };
+    let profiled = Evidence::Release { profiled: true };
+    check(failed_run(), &with_server("failure"), profiled).unwrap();
+    check(failed_run(), &with_server("failure"), Evidence::Promotion).unwrap();
+    assert!(check(failed_run(), &with_server("failure"), Evidence::Server).is_err());
+    // Any other job that did not pass is no server package's.
+    let mut jobs = with_server("failure");
+    jobs.push(leg("web-feedback-extra", "failure", &["ubuntu-24.04"]));
+    assert!(check(failed_run(), &jobs, profiled).is_err());
+    let mut jobs = with_server("failure");
+    jobs.push(leg(
+        "server-build (elsewhere)",
+        "failure",
+        &["ubuntu-22.04"],
+    ));
+    assert!(check(failed_run(), &jobs, profiled).is_err());
+    // A cancelled run is not a failed server package.
+    let mut cancelled = run();
+    cancelled["conclusion"] = json!("cancelled");
+    assert!(check(cancelled, &with_server("failure"), profiled).is_err());
 }

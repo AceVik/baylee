@@ -583,7 +583,9 @@ jobs:
           name: release-tools
           path: target/tools/baylee-tools
           if-no-files-found: error
-          retention-days: 1
+          # Three days: `client-profile` may wait 5 h 40 min, and a re-run of
+          # its failed job the next day needs this from the run.
+          retention-days: 3
 
   # Every profiled target's profile of this commit in one artifact,
   # `client-profile`, which the profiled rows build from and a tag publishes:
@@ -667,16 +669,18 @@ jobs:
   # parts and the Linux client row one after the other. No secret and no
   # write token reach these jobs.
   #
-  # A server package that fails holds no client back (#619): these two jobs
-  # may fail without failing the run, whose success is what a tag's client
-  # release needs (`trusted_run`). The tag's `release verify-run --server`
-  # still asks each of them to have passed, so a failed part only means no
-  # server package for that tag: the server waits, or builds it itself.
+  # A server package that fails holds no client back (#619). No client job
+  # needs these two, and `server-package` runs only when every part passed;
+  # one failed part cancels the others (`fail-fast`) rather than leaving them
+  # for hours on acenb's one jammy runner, ahead of the Linux client row.
+  # Their failure fails the run, and `release verify-run` lets a tag's client
+  # release pass over exactly that failure (every job that did not pass is a
+  # server package's) while still requiring every client job by name; the
+  # tag's `--server` check wants each of them passed.
   server-build:
     name: server-build (${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.server-package == 'on'
-    continue-on-error: true
     runs-on: ${{ vars.SERVER_RELEASE_RUNNER == 'self-hosted' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || 'ubuntu-22.04' }}
     timeout-minutes: 360
     permissions:
@@ -757,7 +761,6 @@ jobs:
   server-package:
     needs: [changes, server-build]
     if: needs.changes.outputs.server-package == 'on'
-    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

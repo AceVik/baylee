@@ -128,6 +128,9 @@ jobs:
       ci-run: ${{ steps.v.outputs.ci-run }}
       client-profile: ${{ steps.v.outputs.client-profile }}
       server-package: ${{ steps.v.outputs.server-package }}
+      # `on`: this tag ships the mobile packages (`MOBILE_RELEASE`), and
+      # `mobile-input` fetches them.
+      mobile: ${{ steps.v.outputs.mobile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -182,6 +185,7 @@ jobs:
               if [ "$CLIENT_PROFILES" = on ]; then
                 run=$(cargo tools release resolve --release --profiled)
                 echo "client-profile=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+                if [ "$MOBILE_RELEASE" = on ]; then echo "mobile=on" >> "$GITHUB_OUTPUT"; fi
               else
                 run=$(cargo tools release resolve --release)
               fi
@@ -202,21 +206,34 @@ jobs:
 
   # The client's profiles and the record of what each profiled row built
   # from, taken from the version commit's run (`ci.yml`, `client-profile`
-  # and the rows' `profile-build-<target>`), which `version` proved: the
-  # notes check each profile against its row's record and publish both. A
-  # job of its own, beside the rows' promotion, with no checkout and no
-  # build. While `MOBILE_RELEASE` is `on` it also fetches the mobile inputs
-  # from the draft `client-profiles`, which only write access can read, so
-  # it holds that token; nothing here compiles. It always runs, because a
-  # skipped job would skip everything after it.
+  # and the rows' `profile-build-<target>`) after proving that run once more
+  # here, as each row's promotion does: the notes check each profile against
+  # its row's record and publish both. Beside the rows' promotion, with no
+  # write token. It always runs, because a skipped job would skip everything
+  # after it.
   client-profile:
     needs: version
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
       actions: read
     steps:
+      - if: needs.version.outputs.client-profile != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.version.outputs.client-profile != ''
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: stable
+      - if: needs.version.outputs.client-profile != ''
+        name: Prove the run the profiles come from
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ needs.version.outputs.ci-run }}
+        run: cargo tools release verify-run --release --profiled "$SOURCE_RUN"
       - if: needs.version.outputs.client-profile != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -247,10 +264,22 @@ jobs:
           path: profile-build-source/
           if-no-files-found: error
           retention-days: 3
+
+  # The signed Android package and the iOS record of this commit, from the
+  # draft `client-profiles`, which only write access can read: a job of its
+  # own, which runs only while `MOBILE_RELEASE` is `on` (`version`'s
+  # `mobile`), so no tag holds that token otherwise; nothing here compiles.
+  mobile-input:
+    needs: version
+    if: needs.version.outputs.mobile == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
       # Each exact download fails independently. Never request an IPA, profile
       # or provisioning data. The staging job verifies both build records.
-      - if: needs.version.outputs.client-profile != '' && env.MOBILE_RELEASE == 'on'
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           COMMIT: ${{ needs.version.outputs.client-profile }}
@@ -258,8 +287,7 @@ jobs:
           gh release download client-profiles --pattern "mobile-android-$COMMIT.apk" --dir mobile-input
           gh release download client-profiles --pattern "mobile-android-$COMMIT.json" --dir mobile-input
           gh release download client-profiles --pattern "mobile-ios-$COMMIT.json" --dir mobile-input
-      - if: needs.version.outputs.client-profile != '' && env.MOBILE_RELEASE == 'on'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mobile-input
           path: mobile-input/
@@ -482,7 +510,10 @@ jobs:
   # files listed here (`assets.txt`). A dry run writes them too, and shows the
   # notes and that list in its summary: what a tag at this commit would publish.
   notes:
-    needs: [version, build, sign, client-profile]
+    needs: [version, build, sign, client-profile, mobile-input]
+    # `mobile-input` is skipped while `MOBILE_RELEASE` is off; anything that
+    # failed or was cancelled still stops the notes.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ${{ vars.LINUX_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && fromJSON('["self-hosted","Linux","X64","baylee-acenb"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions:

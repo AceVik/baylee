@@ -254,8 +254,17 @@ mod tests {
         );
         assert_eq!(
             release.matches("&& env.MOBILE_RELEASE == 'on'").count(),
-            4,
-            "every mobile step asks the switch"
+            2,
+            "every mobile step of `notes` asks the switch"
         );
+        // The draft, which only write access reads, is read in `mobile-input`
+        // alone, which runs only while the switch is on.
+        assert_eq!(
+            release
+                .matches("if: needs.version.outputs.mobile == 'on'")
+                .count(),
+            1
+        );
+        assert!(release.contains("if [ \"$MOBILE_RELEASE\" = on ]; then echo \"mobile=on\""));
     }
 }

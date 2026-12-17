@@ -308,13 +308,23 @@ pub(super) fn component_from_prepared(
     pack(&component, archive, &mut engine)
 }
 
-/// `verify-component DIR TARGET`: what a tag promotes from the version
-/// commit's run (`client-engine-component-<target>`) is one component of
-/// this target, named by the key its descriptor names, holding the
-/// descriptor and one engine and nothing else. It is signed afterwards with
-/// the packages, and a later release reuses it only on an exact key match
-/// (`reuse`).
-pub(super) fn verify_component(dir: &Path, target: &str) -> Result<()> {
+/// `verify-component DIR TARGET PACKAGES VERSION`: what a tag promotes from
+/// the version commit's run (`client-engine-component-<target>`) is one
+/// component of this target, named by the key its descriptor names, holding
+/// the descriptor and one engine and nothing else, and that engine is the
+/// one the row's promoted package (`PACKAGES`, at `VERSION`) ships: the same
+/// bytes on Linux and Windows; on macOS, where packing re-signs the engine
+/// ad hoc (`package.rs`, `mac_bundle`) and so changes its bytes, both carry
+/// the component's key, which the build compiles into the engine
+/// (`baylee-local-link`'s `RELEASE_ENGINE_KEY`). It is signed afterwards
+/// with the packages, and a later release reuses it only on an exact key
+/// match (`reuse`).
+pub(super) fn verify_component(
+    dir: &Path,
+    target: &str,
+    packages: &Path,
+    version: &str,
+) -> Result<()> {
     let files: Vec<_> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
     ensure!(
         files.len() == 1 && files[0].file_type()?.is_file(),
@@ -348,12 +358,81 @@ pub(super) fn verify_component(dir: &Path, target: &str) -> Result<()> {
         .read_to_end(&mut descriptor)?;
     let kept: Component<'_> = serde_json::from_slice(&descriptor)?;
     ensure!(kept == component, "{name} names other inputs inside");
-    let engine = archive.by_name(component.program())?;
+    let mut engine = archive.by_name(component.program())?;
     ensure!(
         engine.is_file() && (1..=MAX_ENGINE).contains(&engine.size()),
         "invalid local engine binary in {name}"
     );
+    let mut built = Vec::new();
+    engine.by_ref().take(MAX_ENGINE).read_to_end(&mut built)?;
+    let shipped = packaged_engine(packages, target, version, component.program())?;
+    if target.ends_with("-apple-darwin") {
+        let carries = |bytes: &[u8]| {
+            bytes
+                .windows(inputs.len())
+                .any(|window| window == inputs.as_bytes())
+        };
+        ensure!(
+            carries(&built) && carries(&shipped),
+            "{name} and the {target} package's engine do not both carry its key"
+        );
+    } else {
+        ensure!(
+            Sha256::digest(&built) == Sha256::digest(&shipped),
+            "{name} is not the engine the {target} package ships"
+        );
+    }
     Ok(())
+}
+
+/// The one `program` (the local engine) in the row's package archive under
+/// `packages`, whatever folder of the archive holds it.
+fn packaged_engine(packages: &Path, target: &str, version: &str, program: &str) -> Result<Vec<u8>> {
+    let archive = packages.join(super::artifacts::names(version, target)?.archive);
+    let file =
+        fs::File::open(&archive).with_context(|| format!("reading {}", archive.display()))?;
+    let named = |path: &str| path.rsplit('/').next() == Some(program);
+    let mut found: Vec<Vec<u8>> = Vec::new();
+    if archive.extension().is_some_and(|e| e == "zip") {
+        let mut zip = zip::ZipArchive::new(file)?;
+        for index in 0..zip.len() {
+            let mut entry = zip.by_index(index)?;
+            if entry.is_file() && named(entry.name()?.as_ref()) {
+                let mut bytes = Vec::new();
+                entry
+                    .by_ref()
+                    .take(MAX_ENGINE + 1)
+                    .read_to_end(&mut bytes)?;
+                found.push(bytes);
+            }
+        }
+    } else {
+        let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
+        for entry in tar.entries()? {
+            let mut entry = entry?;
+            let path = entry.path()?.to_string_lossy().into_owned();
+            if entry.header().entry_type().is_file() && named(&path) {
+                let mut bytes = Vec::new();
+                entry
+                    .by_ref()
+                    .take(MAX_ENGINE + 1)
+                    .read_to_end(&mut bytes)?;
+                found.push(bytes);
+            }
+        }
+    }
+    ensure!(
+        found.len() == 1,
+        "{} holds {} engines, not one",
+        archive.display(),
+        found.len()
+    );
+    let engine = found.remove(0);
+    ensure!(
+        (1..=MAX_ENGINE).contains(&(engine.len() as u64)),
+        "the packaged engine is empty or oversized"
+    );
+    Ok(engine)
 }
 
 fn pack(component: &Component<'_>, file: fs::File, engine: &mut impl Read) -> Result<()> {

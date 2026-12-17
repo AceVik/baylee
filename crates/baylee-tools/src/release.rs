@@ -44,7 +44,9 @@ Commands:
   legacy-archives DIR OUT VERSION RUN [TARGET]
                                   Rewrap verified x86 packages (or TARGET's alone)
                                   for pre-0.2.6 updaters
-  verify-component DIR TARGET     Check DIR holds one engine component of TARGET, named by its key
+  verify-component DIR TARGET PACKAGES VERSION
+                                  Check DIR holds one engine component of TARGET, named
+                                  by its key, whose engine the row's package ships
   profiles-await DIR COMMIT       Keep the client profiles of COMMIT the run trained in DIR
                                   and wait for the others in the draft client-profiles
   installer-sums DIR VERSION      Print all eight verified installer checksums
@@ -149,7 +151,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET|profiles-await DIR COMMIT|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|mobile-assets INPUT OUT COMMIT VERSION|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
+            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET PACKAGES VERSION|profiles-await DIR COMMIT|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|mobile-assets INPUT OUT COMMIT VERSION|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
         ),
     }
     Ok(())
@@ -192,14 +194,14 @@ fn provenance(root: &Path, words: &[&str]) -> Result<()> {
                 profile.first().copied(),
             )?;
         }
-        ["verify-component", directory, target] => {
-            engine::verify_component(&root.join(directory), target)?;
+        ["verify-component", directory, target, packages, version] => {
+            engine::verify_component(&root.join(directory), target, &root.join(packages), version)?;
         }
         ["profiles-await", directory, commit] => {
             draft::await_profiles(&root.join(directory), commit)?;
         }
         _ => bail!(
-            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET|profiles-await DIR COMMIT"
+            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET PACKAGES VERSION|profiles-await DIR COMMIT"
         ),
     }
     Ok(())
