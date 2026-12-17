@@ -32580,7 +32580,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nWhen this creature enters, reveal the top three cards of your library. Put all Island cards revealed this way into your hand and the rest on the bottom of your library in any order.",
     ],
-    &[],
+    // Mindbreak Trap
+    &[
+        "If an opponent cast three or more spells this turn, you may pay {0} rather than pay this spell's mana cost.\nExile any number of target spells.",
+    ],
     // Mindless Null
     &["This creature can't block unless you control a Vampire."],
     // Mire Blight

@@ -346,7 +346,10 @@ no leaves the card in exile. Below it the cast begins at once. The revision is f
 only when non-zero.
 Revision 3 completes Arcane Denial, a stub until then: its stub stays in
 `crates/cards/src/legacy` (`fixed_in` 3), so a game and the training
-encoding below revision 3 see the card as before.
+encoding below revision 3 see the card as before. Mindbreak Trap joins the
+pool in the same revision; a card added to the pool shifts the training
+vocabulary of every revision (`convert4 --rules-revision`), though every
+record replays as before.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

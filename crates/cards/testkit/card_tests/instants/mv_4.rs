@@ -44,6 +44,7 @@ mod last_word;
 mod lightning_blast;
 mod memory_deluge;
 mod might_of_oaks;
+mod mindbreak_trap;
 mod mystic_melting;
 mod nocturnal_raid;
 mod part_the_veil;

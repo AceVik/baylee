@@ -195,7 +195,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   once.
 /// - 3 (17.12.2026): Arcane Denial, a stub below it, plays its printed
 ///   rules (its stub stays in `crates/cards/src/legacy` for the training
-///   encoding of earlier revisions).
+///   encoding of earlier revisions). Mindbreak Trap joins the pool with it:
+///   a card added to the pool shifts the training vocabulary of every
+///   revision, so converted shards change although every record replays.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
