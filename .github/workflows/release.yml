@@ -101,11 +101,12 @@ env:
   # together), checks it against the tag, signs and publishes it; `off`:
   # none of it, and the production server builds the tag itself as before
   # (`docs/deploy-hooks.md` §"Release packages"). For 0.4.2 (owner,
-  # 16.12.2026), but `off` until the owner has made the server key and set
-  # BAYLEE_SERVER_SIGNING_KEY in `server-release` (`docs/releasing.md`
-  # §"The server key, once"): `on` before that, every tag would fail to sign
-  # the package.
-  SERVER_PACKAGES: 'off'
+  # 16.12.2026); `on` since the owner made the server key and set
+  # BAYLEE_SERVER_SIGNING_KEY in `server-release` (17.12.2026,
+  # `docs/releasing.md` §"The server key, once"). Without that secret or with
+  # a key `scripts/server/server-release-keys` does not list, a tag still
+  # publishes its clients but fails `server-sign`.
+  SERVER_PACKAGES: 'on'
 
 jobs:
   # `version` and `notes` hold no write token and no

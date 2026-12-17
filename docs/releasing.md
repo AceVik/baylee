@@ -961,8 +961,8 @@ machines below are for releases that should not wait at all.
   `0.3.0-beta.o1`. The machine has to be booted into Windows for it; a job
   queued while it is not waits up to 24 hours, so delete the variable before
   a version commit when bigace stays in Ubuntu or is off.
-- **Training runners** (not set up; the owner's yes is needed for each,
-  17.12.2026). A version commit's `pgo (<target>)` trains that target's
+- **Training runners** (the owner's yes is needed for each, 17.12.2026;
+  only bigace's is set up, below). A version commit's `pgo (<target>)` trains that target's
   client profile in the run while its variable is `self-hosted`, on the label
   its row names (`TRAINERS` in `baylee-tools`; `release verify-run` refuses
   a profile trained anywhere else): `MACOS_TRAINING_RUNNER` (`baylee-vm`, a
@@ -1010,6 +1010,21 @@ hand (acenb and bigace on 02.12.2026):
   Git's `bash` ahead of `C:\Windows\System32\bash.exe`, which is WSL's and
   would otherwise run every `shell: bash` step. Windows names its groups in
   the system's language (`Administratoren`), so the scripts grant by SID.
+  bigace's second runner, `bigace-gpu` (label `baylee-bigace-gpu`, the
+  `WINDOWS_TRAINING_RUNNER` trainer, 17.12.2026), runs in the owner's own
+  console session, under the owner's account by the owner's choice (a
+  separate account was offered): a scheduled task "Baylee bigace-gpu
+  runner" starts it at that account's logon, unelevated (`RunLevel
+  Limited`), through `C:\ProgramData\gh-runner-gpu\start.cmd`, which only
+  the administrators may change and which sets the same job-started hook
+  before `run.cmd`. The owner's automatic logon brings it back after a
+  restart; training needs the session unlocked. Everything else is in
+  `C:\gh-runner-gpu` (runner, `w`, its own Rust in `cargo` and `rustup`),
+  which only the administrators and the owner's account may touch:
+  `gh-runner` may not, because `C:\gh-runner` is that account's to write and
+  nothing of it may run in the owner's session (the same reason the two
+  runners share no Rust). The runner package came from the release, its
+  SHA-256 held to the release notes and the asset's digest.
 - **Registration.** `gh api -X POST
   repos/AceVik/baylee/actions/runners/registration-token --jq .token`, piped
   over ssh into the runner's `ACTIONS_RUNNER_INPUT_TOKEN`, never an argument
