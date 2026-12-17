@@ -1,0 +1,7 @@
+# Inga and Esika (cards 17.12.2026)
+note	Creatures you control have "{T}: Add one mana of any color. Spend this mana only to cast a creature spell." The line is granted to other objects; Inga and Esika is itself a creature that is offered it (self_granted).
+playable_eligible	+1
+playable_readable	+1
+creatures	+1
+granted_lines	+1
+self_granted	+1

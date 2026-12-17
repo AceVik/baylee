@@ -37,19 +37,20 @@ static DENIER_ABILITIES: &[AbilityDef] = &[free(
 )];
 
 fn denier_bench() -> Bench {
-    let mut defs: Vec<&'static CardDef> = Vec::new();
-    defs.push(card(
-        DENIER,
-        face("Denier", "{0}", TypeSet::ARTIFACT),
-        KeywordSet::EMPTY,
-        DENIER_ABILITIES,
-    ));
-    defs.push(card(
-        BEAR,
-        creature_face("Zero Bear", "{0}", 2, 2),
-        KeywordSet::EMPTY,
-        &[],
-    ));
+    let defs: Vec<&'static CardDef> = vec![
+        card(
+            DENIER,
+            face("Denier", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            DENIER_ABILITIES,
+        ),
+        card(
+            BEAR,
+            creature_face("Zero Bear", "{0}", 2, 2),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
     bench(
         7700,
         defs,
