@@ -160,6 +160,18 @@ pub struct ReportDesk {
 }
 
 impl ReportDesk {
+    fn finish_shot(&mut self, opening: u64, image: Option<bugreport::Screenshot>) {
+        if self.opening != opening {
+            return;
+        }
+        // A submission can outlive the sheet. Reopening while it is in
+        // flight keeps this same draft, but the encoder has already exited.
+        self.shooting = false;
+        if self.open {
+            self.gathered.screenshot = image;
+        }
+    }
+
     fn preparing(&self, consent: &Consent) -> bool {
         self.record_packing.is_some() || (self.shooting && consent.allows(Category::Screenshot))
     }
@@ -509,10 +521,7 @@ fn finish_preparing(mut desk: ResMut<ReportDesk>) {
         .and_then(|task| bevy::tasks::block_on(bevy::tasks::futures_lite::future::poll_once(task)));
     if let Some((opening, image)) = shot {
         desk.shot_encoding = None;
-        if desk.open && desk.opening == opening {
-            desk.shooting = false;
-            desk.gathered.screenshot = image;
-        }
+        desk.finish_shot(opening, image);
     }
     let record = desk
         .record_packing

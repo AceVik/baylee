@@ -124,9 +124,13 @@ pub(super) fn included(commands: &mut Commands, kit: Kit, said: &str, colour: Co
         tint,
     );
     let line = words(commands, tf(kit.fonts, kit.m.text), said, colour);
+    wrap(commands, line);
     commands.entity(line).entry::<Node>().and_modify(|mut n| {
+        // Text measures down to its longest word in a flex row. Allocate
+        // the space after the icon before laying out the checklist.
+        n.flex_basis = px(0.);
+        n.flex_grow = 1.;
         n.flex_shrink = 1.;
-        n.min_width = px(0.);
     });
     commands
         .spawn((row(kit), Pickable::IGNORE))
