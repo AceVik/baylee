@@ -10,7 +10,7 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use baylee_ai::mana::model::{LoadError, Model, checksum, contrary, sum_text};
+use baylee_ai::mana::model::{self, LoadError, Model, checksum, contrary, sum_text};
 use baylee_ai::mana::{
     Counts, Engine, INPUT_BYTES, Ledger, Outside, Payment, SAMPLE_MAGIC, SAMPLE_MOST, SAMPLES_KEPT,
     Sample,
@@ -936,4 +936,77 @@ fn a_commander_is_assessed_by_a_v3_net_and_left_by_a_v2_one() {
 
     let mut v2 = Engine::with(Model::fallback_v2());
     assert_eq!(v2.assess(&question, &plan), Err(Outside::NotFromHand));
+}
+
+/// A v3 net's disagreement is counted but keeps no sample (a sample holds the
+/// v2 inputs and could not be rescored from a v3 net's scores); a v2 net's
+/// disagreement still keeps one.
+#[test]
+fn a_v3_net_keeps_no_sample_and_a_v2_net_still_does() {
+    let scene = s0();
+    let card = scene.card("Wild Nacatl");
+    for (name, bytes, kept) in [
+        ("v2", model::contrary(16), 1),
+        ("v3", model::contrary3(16), 0),
+    ] {
+        let plan = scene.plan(card).expect("a plan");
+        let mut engine = Engine::with(Model::unverified(&bytes));
+        let mut calls = 0;
+        let _ = scene.decide(&mut engine, Payment::Net, card, Some(plan), &mut calls);
+        tied(&engine);
+        let counts = *engine.ledger().counts();
+        assert_eq!(counts.disagreements, 1, "{name} {counts:?}");
+        assert_eq!(engine.ledger().waiting(), kept, "{name}");
+    }
+}
+
+/// A commander keeps its object id across zones, so only one that stands in
+/// the command zone is read as a command-zone cast (tax and COMMAND); in the
+/// graveyard or in exile it is cast from there, at the price the table lists,
+/// with no tax (`mana_run::spell_cost` orders the zones the same way).
+#[test]
+fn a_commander_outside_the_command_zone_is_read_from_its_pile() {
+    use baylee_engine::choice::CastModeDesc;
+    use baylee_mana_net::shape3::from;
+    let scene = common::commander_scene();
+    let commander = scene.view.seat(common::ME).expect("seat").commanders[0].object;
+
+    // In the command zone, one earlier cast: the printed price and {2} more.
+    let mut taxed = scene.view.clone();
+    for seat in &mut taxed.seats {
+        for held in &mut seat.commanders {
+            held.casts = 1;
+        }
+    }
+    let home = baylee_ai::mana::spell_read(&taxed, &scene.legal, commander).expect("priced");
+    assert_eq!((home.source, home.price.cmc()), (from::COMMAND, 4));
+
+    // The same commander in a pile, the table offering a cast at {1}{G}: the
+    // pile is the source and the tax is not charged.
+    let printed = baylee_ai::mana::spell_read(&scene.view, &scene.legal, commander)
+        .expect("priced")
+        .price;
+    assert_eq!(printed.cmc(), 2);
+    let way = CastModeDesc {
+        index: 0,
+        kind: CastModeKind::Normal,
+        cost: printed,
+    };
+    let mut legal = scene.legal.clone();
+    legal.cast_ways.push((commander, way.clone()));
+    for (pile, source) in [(true, from::GRAVEYARD), (false, from::EXILE)] {
+        let mut view = taxed.clone();
+        let mut object = baylee_client_core::test_support::token(0, common::ME.get(), "C", 1, 1);
+        object.id = commander;
+        let zone = if pile {
+            &mut view.graveyards
+        } else {
+            &mut view.exile
+        };
+        zone.resize(view.seats.len().max(1), Vec::new());
+        zone[0].push(object);
+        let read = baylee_ai::mana::spell_read(&view, &legal, commander).expect("priced");
+        assert_eq!(read.source, source, "pile {pile}");
+        assert_eq!(read.price.cmc(), way.cost.cmc(), "no tax from a pile");
+    }
 }

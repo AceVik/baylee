@@ -192,8 +192,9 @@ pub struct Assessment {
     pub planner: usize,
     /// Multisets of taps the search visited.
     pub visited: usize,
-    /// Whether the static function ran on the reference (a situation past
-    /// the fast engine's sizes).
+    /// Whether a static function ran on the reference (a situation past the
+    /// fast engine's sizes): the one of the candidates, of the price search
+    /// for a spell outside the hand, or of the amount after (a v3 net).
     pub reference: bool,
     /// The abilities whose payability the demands past the cards ask about.
     pub asked: Vec<(ObjectId, u32)>,
@@ -436,7 +437,23 @@ impl Engine {
         (tapped == picked && plan.steps.len() == picked.len()).then_some(plan)
     }
 
+    /// Keeps the situation a v2 net and the heuristic parted in, for the
+    /// comparison and for rescoring.
+    ///
+    /// A v3 net keeps NO sample, for now: it scored the v3 inputs
+    /// ([`Assessment::v3`]: class tokens with the amount after, its own context
+    /// and candidates), while a sample holds the v2 ones next to those scores,
+    /// and an outside-hand cast has no card to name. Such a sample could not be
+    /// rescored. Until a v3 sample format exists the disagreement is still
+    /// counted in [`Counts::disagreements`], only no sample is kept for it.
     fn keep_sample(&mut self, question: &Question<'_>, played_net: bool) {
+        if self
+            .model
+            .as_ref()
+            .is_ok_and(|model| model.packed3().is_some())
+        {
+            return;
+        }
         let Ok(model) = self.model.as_ref().map(Model::id) else {
             return;
         };
@@ -649,6 +666,7 @@ impl Engine {
         // `census_spell_spec`), which any tap covers: those payments are found
         // with the price, and only read (the pay bits, what they leave) with the
         // census's demand. A hand spell has one demand for both.
+        let mut fits_search = true;
         let mut search = (read.source != shape3::from::HAND).then(|| {
             let priced = specs::priced_spell_spec(&price, spell);
             let facts = Facts {
@@ -656,7 +674,9 @@ impl Engine {
                 ..facts
             };
             let parts = Parts::new(&facts, &specs, Features::ALL);
-            options_of(&mut self.fast_search, &parts).1
+            let (fits, options) = options_of(&mut self.fast_search, &parts);
+            fits_search = fits;
+            options
         });
         // What a payment leaves payable once the spell has resolved: the same
         // function with every class pouring its amount after (a v3 net).
@@ -666,9 +686,12 @@ impl Engine {
             Vec::new()
         };
         let parts_after = v3.then(|| Parts::new_after(&facts, &specs, Features::ALL, Some(&after)));
-        let mut options_after = parts_after
-            .as_ref()
-            .map(|parts| options_of(&mut self.fast_after, parts).1);
+        let mut fits_after = true;
+        let mut options_after = parts_after.as_ref().map(|parts| {
+            let (fits, options) = options_of(&mut self.fast_after, parts);
+            fits_after = fits;
+            options
+        });
         // Taps per static class: the walk classes in order, then what floats.
         let mut stat = [0_u16; 64];
         let stat = &mut stat[..parts.classes.len().min(64)];
@@ -690,7 +713,9 @@ impl Engine {
         // The payments: the smallest multisets of taps that pay the spell,
         // by size and then by class, as the labeler's walk meets them.
         let work = &mut self.work;
-        work.reference = !fits;
+        // Any of the three static functions past the fast engine counts: the
+        // flag says that some of what the net read came off the reference.
+        work.reference = !(fits && fits_search && fits_after);
         self.found.clear();
         self.frontier.clear();
         self.frontier.push(([0; CLASSES], 0));

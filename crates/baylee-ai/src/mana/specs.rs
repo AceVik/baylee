@@ -1,6 +1,6 @@
 //! What the engine says a card costs now, as the demand the static function
 //! reads: one reader for the labeler and the runtime.
-use baylee_core::ids::ObjectId;
+use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
 use baylee_engine::choice::{CastModeKind, LegalActions, Spend};
 use baylee_view::{HandObject, PlayerView};
@@ -133,6 +133,20 @@ fn zone_source(view: &PlayerView, card: ObjectId) -> u8 {
     }
 }
 
+/// Whether `card` is in a pile a cast may come from: the graveyards, exile or
+/// the top of `caster`'s library (`mana_run::from_a_pile`).
+fn in_a_pile(view: &PlayerView, caster: PlayerId, card: ObjectId) -> bool {
+    view.graveyards
+        .iter()
+        .chain(&view.exile)
+        .flatten()
+        .any(|object| object.id == card)
+        || view
+            .library_tops
+            .iter()
+            .any(|top| top.id == card && top.owner == caster)
+}
+
 /// The spell `spell` as the labeler reads it (`mana_census4`'s `spell_of`):
 /// a hand card by its price; a commander from the command zone by its printed
 /// price and `{2}` more for each earlier cast; any other card the table
@@ -153,9 +167,16 @@ pub fn spell_read(view: &PlayerView, legal: &LegalActions, spell: ObjectId) -> O
         });
     }
     let actor = view.decision_player.unwrap_or(view.seat);
-    let commander = view
-        .seat(actor)
-        .and_then(|seat| seat.commanders.iter().find(|c| c.object == spell));
+    // A commander keeps its object id across zones, so it is read as a
+    // command-zone cast (tax and COMMAND) only where it stands in the command
+    // zone: one in the graveyard, in exile or on top of a library is cast from
+    // there, by the ways the table lists, as `mana_run::spell_cost` prices it.
+    let commander = if in_a_pile(view, actor, spell) {
+        None
+    } else {
+        view.seat(actor)
+            .and_then(|seat| seat.commanders.iter().find(|c| c.object == spell))
+    };
     if let Some(commander) = commander {
         let identity = commander.card?;
         let def = baylee_cards::by_index(identity.index)?;
