@@ -792,7 +792,10 @@ impl Plugin for UpdatePlugin {
             )
             .add_systems(
                 PostUpdate,
-                card::fit_toasts.before(bevy::ui::UiSystems::Layout),
+                (
+                    card::fit_toasts.before(bevy::ui::UiSystems::Layout),
+                    card::keep_reading_position.after(bevy::ui::UiSystems::Layout),
+                ),
             );
     }
 }
