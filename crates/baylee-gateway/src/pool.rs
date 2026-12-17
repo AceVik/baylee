@@ -135,10 +135,12 @@ pub(crate) fn body(
     lang: &str,
     by_card: &HashMap<String, baylee_catalog::CardTextEntry>,
     names: &[baylee_catalog::LocalName],
+    flavors: &[baylee_catalog::FlavorName],
 ) -> PoolBody {
     let mut cards = registry_rows().to_vec();
     enrich(&mut cards, by_card);
     name_cards(&mut cards, names, lang);
+    flavor_cards(&mut cards, flavors);
     PoolBody {
         total: cards.len(),
         pool_hash: format!("{:016x}", baylee_cards::pool_hash()),
@@ -192,10 +194,7 @@ fn enrich(cards: &mut [PoolCard], by_card: &HashMap<String, baylee_catalog::Card
 /// language goes to `foreign_names`, which a pasted deck line is read against
 /// and no search is.
 fn name_cards(cards: &mut [PoolCard], names: &[baylee_catalog::LocalName], lang: &str) {
-    let mut at: HashMap<&str, usize> = HashMap::with_capacity(cards.len());
-    for (i, card) in cards.iter().enumerate() {
-        at.entry(card.oracle_id).or_insert(i);
-    }
+    let at = rows_by_card(cards);
     for local in names {
         let Some(&i) = at.get(local.oracle_id.as_str()) else {
             continue;
@@ -215,6 +214,43 @@ fn name_cards(cards: &mut [PoolCard], names: &[baylee_catalog::LocalName], lang:
             list.push(local.name.clone());
         }
     }
+}
+
+/// Files every flavor name onto the card it belongs to: one no other card
+/// prints in `flavor_names`, one another card prints as well in
+/// `shared_flavor_names`.
+///
+/// Both are a way in and never a way the card is shown (`docs/protocol.md`
+/// §"`/pool`"): the row keeps its name and its picture. The catalog has
+/// already left out every flavor name that spells a real card's name, so
+/// nothing here can take a name away from the card that owns it; the
+/// sharing is decided there too, over every card it holds, because the
+/// other card may be one the pool lacks.
+fn flavor_cards(cards: &mut [PoolCard], flavors: &[baylee_catalog::FlavorName]) {
+    let at = rows_by_card(cards);
+    for flavor in flavors {
+        let Some(&i) = at.get(flavor.oracle_id.as_str()) else {
+            continue;
+        };
+        let card = &mut cards[i];
+        let list = if flavor.shared {
+            &mut card.shared_flavor_names
+        } else {
+            &mut card.flavor_names
+        };
+        if !list.contains(&flavor.name) {
+            list.push(flavor.name.clone());
+        }
+    }
+}
+
+/// Each card's row, by oracle id: the first, where two rows share one.
+fn rows_by_card(cards: &[PoolCard]) -> HashMap<&'static str, usize> {
+    let mut at = HashMap::with_capacity(cards.len());
+    for (i, card) in cards.iter().enumerate() {
+        at.entry(card.oracle_id).or_insert(i);
+    }
+    at
 }
 
 /// Query for `GET /printings`.
@@ -577,6 +613,38 @@ mod tests {
         assert_eq!(cards[0].foreign_names, vec!["対抗呪文"]);
     }
 
+    /// A flavor name goes on its own card and nowhere else, once, and into
+    /// the list that says whether another card prints it too. The card's
+    /// own name and printing stay what they were.
+    #[test]
+    fn a_flavor_name_is_filed_as_a_way_in_and_shared_apart() {
+        let mut cards = vec![find("Valakut, the Molten Pinnacle"), find("Counterspell")];
+        let before = cards.clone();
+        let flavor = |oracle_id: &str, name: &str, shared: bool| baylee_catalog::FlavorName {
+            oracle_id: oracle_id.to_string(),
+            name: name.to_string(),
+            shared,
+        };
+        let valakut = cards[0].oracle_id;
+        flavor_cards(
+            &mut cards,
+            &[
+                flavor(valakut, "Volcano of Roku's Island", false),
+                // The same name from a second printing.
+                flavor(valakut, "Volcano of Roku's Island", false),
+                flavor(valakut, "Fixture Peak", true),
+                // A card the pool does not hold.
+                flavor("someone-else", "Fixture Hill", false),
+            ],
+        );
+        assert_eq!(cards[0].flavor_names, vec!["Volcano of Roku's Island"]);
+        assert_eq!(cards[0].shared_flavor_names, vec!["Fixture Peak"]);
+        assert_eq!(cards[0].name, before[0].name);
+        assert_eq!(cards[0].alt_names, before[0].alt_names);
+        assert_eq!(cards[0].scryfall_id, before[0].scryfall_id);
+        assert_eq!(cards[1], before[1], "another card is left alone");
+    }
+
     /// The largest field in the answer is the one most rows do not have, so
     /// it has to leave the wire entirely when it is empty.
     #[test]
@@ -584,6 +652,7 @@ mod tests {
         let plain = find("Forest");
         let json = serde_json::to_string(&plain).expect("serializes");
         assert!(!json.contains("alt_names"), "{json}");
+        assert!(!json.contains("flavor_names"), "{json}");
 
         let mut named = [plain];
         named[0].alt_names = vec!["Wald".to_string()];

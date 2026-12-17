@@ -40,7 +40,7 @@
 //! restart.
 
 use crate::pool;
-use baylee_catalog::{CardTextEntry, Catalog, LocalName};
+use baylee_catalog::{CardTextEntry, Catalog, FlavorName, LocalName};
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -78,7 +78,7 @@ impl Language {
         catalog: &Catalog,
         lang: &str,
         version: i64,
-        names: &[LocalName],
+        names: &Names,
     ) -> anyhow::Result<Self> {
         let by_card = catalog
             .text_by_card(pool_cards(), lang)
@@ -93,9 +93,9 @@ impl Language {
         version: i64,
         lang: String,
         by_card: HashMap<String, CardTextEntry>,
-        names: &[LocalName],
+        names: &Names,
     ) -> anyhow::Result<Self> {
-        let body = pool::body(&lang, &by_card, names);
+        let body = pool::body(&lang, &by_card, &names.local, &names.flavor);
         let pool = bytes::Bytes::from(serde_json::to_vec(&body)?);
         Ok(Self {
             version,
@@ -121,6 +121,16 @@ pub(crate) fn pool_cards() -> &'static [String] {
     })
 }
 
+/// Every name the pool's cards go by, which `/pool` sends whatever
+/// language it is asked in.
+pub(crate) struct Names {
+    /// Each card's name in every language it is printed in.
+    local: Vec<LocalName>,
+    /// The flavor names its printings carry, which only resolve what a
+    /// player types (`pool::flavor_cards`).
+    flavor: Vec<FlavorName>,
+}
+
 /// One language's slot. Its own async lock is what makes a burst of
 /// requests after a bump read the language once, while two languages read
 /// side by side.
@@ -136,8 +146,9 @@ pub struct TextCache {
     /// read at. `/pool` sends all of them whatever language it is asked
     /// in, so the languages share one copy: 24 961 names, about 4 MB
     /// apiece (measured 2026-09-24), would otherwise be held nineteen
-    /// times.
-    names: tokio::sync::Mutex<Option<(i64, Arc<Vec<LocalName>>)>>,
+    /// times. The flavor names ride with them: a few hundred, at the same
+    /// version.
+    names: tokio::sync::Mutex<Option<(i64, Arc<Names>)>>,
     /// How many times a whole language was read from the catalog: what
     /// the tests hold "once per version" against.
     reads: std::sync::atomic::AtomicU64,
@@ -204,18 +215,17 @@ impl TextCache {
     /// gives. A request that read the stamp just before it moved reads the
     /// names once more than it had to, which is cheaper than telling it
     /// apart here.
-    async fn names_at(
-        &self,
-        catalog: &Catalog,
-        version: i64,
-    ) -> anyhow::Result<Arc<Vec<LocalName>>> {
+    async fn names_at(&self, catalog: &Catalog, version: i64) -> anyhow::Result<Arc<Names>> {
         let mut held = self.names.lock().await;
         if let Some((at, names)) = held.as_ref()
             && *at == version
         {
             return Ok(Arc::clone(names));
         }
-        let names = Arc::new(catalog.names(pool_cards()).await?);
+        let names = Arc::new(Names {
+            local: catalog.names(pool_cards()).await?,
+            flavor: catalog.flavor_names(pool_cards()).await?,
+        });
         *held = Some((version, Arc::clone(&names)));
         Ok(names)
     }
@@ -484,6 +494,70 @@ mod tests {
         assert!(Arc::ptr_eq(&made_up, &english));
         assert_eq!(cache.slots.lock().len(), 1);
         assert_eq!(reads(&cache), 1);
+        sandbox.close().await;
+    }
+
+    /// The 0.4.1 smoke test typed "Volcano of Roku's Island" into the deck
+    /// builder and found nothing: the search projection knew the flavor
+    /// name, `/pool` did not. It does now, beside the card's own name and
+    /// picture, which do not change; and a name another card prints as well
+    /// is sent as shared, even when that card is not in the pool. The rows
+    /// are fixtures; the oracle id is the registry's own.
+    #[tokio::test]
+    async fn a_pool_row_carries_the_flavor_names_its_card_is_printed_under() {
+        let sandbox = Sandbox::open("flavor").await;
+        let catalog = &sandbox.catalog;
+        let valakut = baylee_cards::pool::rows()
+            .iter()
+            .find(|c| c.english_name == "Valakut, the Molten Pinnacle")
+            .expect("Valakut is in the pool");
+        let printing = |n: u32, oracle: &str, name: &str, flavor: &str| scryfall::Card {
+            id: format!("00000000-0000-4000-8000-{n:012}"),
+            oracle_id: Some(oracle.to_owned()),
+            lang: "en".to_owned(),
+            set: "tst".to_owned(),
+            collector_number: n.to_string(),
+            released_at: Some("2025-11-21".to_owned()),
+            layout: Some("normal".to_owned()),
+            name: name.to_owned(),
+            flavor_name: Some(flavor.to_owned()),
+            type_line: Some("Land".to_owned()),
+            ..scryfall::Card::default()
+        };
+        let other = "eeeeeeee-0000-4000-8000-0000000000f1";
+        catalog
+            .upsert(&[
+                printing(
+                    61,
+                    valakut.oracle_id,
+                    &valakut.english_name,
+                    "Volcano of Roku's Island",
+                ),
+                printing(62, valakut.oracle_id, &valakut.english_name, "Fixture Peak"),
+                printing(63, other, "Fixture Hill", "Fixture Peak"),
+            ])
+            .await
+            .expect("seeding");
+        let cache = TextCache::default();
+        let english = cache.get(catalog, "en").await.expect("reading");
+        let body: serde_json::Value =
+            serde_json::from_slice(&english.pool_json()).expect("the pool is JSON");
+        let row = body["cards"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|c| c["oracle_id"] == valakut.oracle_id)
+            .expect("Valakut's row");
+        assert_eq!(
+            row["flavor_names"],
+            serde_json::json!(["Volcano of Roku's Island"])
+        );
+        assert_eq!(
+            row["shared_flavor_names"],
+            serde_json::json!(["Fixture Peak"])
+        );
+        assert_eq!(row["name"], "Valakut, the Molten Pinnacle");
+        assert_eq!(row["scryfall_id"], valakut.scryfall_id, "our own picture");
         sandbox.close().await;
     }
 }
