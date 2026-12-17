@@ -281,9 +281,15 @@ def phase_fit(kit):
         for f in ("net.pt", "meta.json"):
             if not os.path.exists(f"{FIT}/{f}"): rc("copyto", f"{REMOTE}/fit/{f}", f"{FIT}/{f}")
         return
-    os.makedirs(FIT, exist_ok=True)
     resume = remote_has("fit/last.pt")
-    if resume and not os.path.exists(f"{FIT}/last.pt"): rc("copyto", f"{REMOTE}/fit/last.pt", f"{FIT}/last.pt")
+    if resume:
+        os.makedirs(FIT, exist_ok=True)
+        if not os.path.exists(f"{FIT}/last.pt"): rc("copyto", f"{REMOTE}/fit/last.pt", f"{FIT}/last.pt")
+    else:
+        # A fresh fit: train_rl4 refuses an existing --out ("Preserving existing full-PPO output"),
+        # so only the parent is made, and an empty FIT left by an earlier attempt is removed.
+        os.makedirs(os.path.dirname(FIT), exist_ok=True)
+        if os.path.isdir(FIT) and not os.listdir(FIT): os.rmdir(FIT)
     status("fit", resume=resume, critic=bool(kit.get("critic")))
     with Pusher(): run_logged(fit_cmd(kit, resume and os.path.exists(f"{FIT}/last.pt")), f"{W}/fit.log")
     if not os.path.exists(f"{FIT}/net.pt"): raise RuntimeError("the fit ended without net.pt")
