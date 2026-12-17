@@ -732,6 +732,29 @@ mod tests {
         assert_eq!(compare(bat, &card), Ok(()));
     }
 
+    /// Scryfall prints the Wilds of Eldraine Roles as flip cards that carry
+    /// two Roles at once ("Wicked // Cursed", layout `flip`, 17.12.2026), so
+    /// neither Role token may wear one: the card would stand for two tokens.
+    #[test]
+    fn a_flip_card_with_two_roles_is_no_token_picture() {
+        let cursed = GENERATED
+            .iter()
+            .copied()
+            .find(|t| t.name == "Cursed" && t.types == TypeSet::ENCHANTMENT)
+            .expect("the ledger holds the Cursed Role");
+        let mut card = printed(
+            "Wicked // Cursed",
+            "Token Enchantment \u{2014} Aura Role // Token Enchantment \u{2014} Aura Role",
+            &[],
+            ("0", "0"),
+            "",
+        );
+        card.layout = "flip".into();
+        card.power = None;
+        card.toughness = None;
+        assert!(compare(cursed, &card).is_err());
+    }
+
     /// Each characteristic on its own keeps a picture off the token: a wrong
     /// picture is worse than the text face.
     #[test]
