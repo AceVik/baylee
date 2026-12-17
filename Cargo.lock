@@ -948,7 +948,6 @@ dependencies = [
  "baylee-cards-pool",
  "baylee-core",
  "baylee-engine",
- "serde_json",
  "smallvec",
  "uuid",
 ]
@@ -2254,7 +2253,6 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "tempfile",
  "zeroize",
 ]
@@ -2634,30 +2632,18 @@ dependencies = [
 name = "baylee-realm"
 version = "0.4.1-beta.o1"
 dependencies = [
- "anyhow",
- "baylee-ai",
- "baylee-cards-pool",
- "baylee-core",
- "baylee-engine",
- "baylee-protocol",
  "baylee-realm-store",
- "baylee-view",
  "baylee-world-engine",
  "baylee-world-model",
  "baylee-world-protocol",
  "baylee-world-server",
- "clap",
- "futures-util",
- "prost",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "tokio",
- "tokio-tungstenite 0.30.0",
  "tracing",
  "tracing-subscriber",
- "ureq",
  "uuid",
 ]
 
@@ -3115,6 +3101,28 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-world-smoke"
+version = "0.4.1-beta.o1"
+dependencies = [
+ "anyhow",
+ "baylee-ai",
+ "baylee-cards-pool",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-protocol",
+ "baylee-view",
+ "baylee-world-protocol",
+ "clap",
+ "futures-util",
+ "prost",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "ureq",
  "uuid",
 ]
 

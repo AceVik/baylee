@@ -24,6 +24,18 @@
 // all. The lint cannot see that, and firing it on every system would bury the
 // cases where it is right.
 #![allow(clippy::needless_pass_by_value)]
+// macOS's linker says the test binary's `__eh_frame` is past the 16 MB a
+// compact unwind entry can point into (45.7 MB in a gate-profile client,
+// 16.12.2026). With panic=unwind, rustc's async unwind tables put CFI in
+// every epilogue, and LLVM gives compact unwind only to C++'s personality, so
+// nearly every function keeps a DWARF entry. That slows a panic's unwinding
+// and nothing else. The cure would change every macOS build's codegen
+// (`-Cforce-unwind-tables=no`), so the linker is heard everywhere but in this
+// crate's unwinding macOS test binary.
+#![cfg_attr(
+    all(test, target_os = "macos", panic = "unwind"),
+    allow(linker_messages)
+)]
 
 // The tests look cards up, so their binary holds the pool.
 #[cfg(test)]

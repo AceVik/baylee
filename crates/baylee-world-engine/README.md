@@ -209,7 +209,8 @@ one another and can walk directly to an NPC's position.
 
 The Echo Vault uses the same visibility graph for its three archways,
 side chambers, columns and patrols. To check a round trip on the
-[local Adventure stack](../../docs/adventure.md), run the realm's
-`world_smoke` example with `--dungeon --exploration-only`. The party walks
-through the northern forest gate, visits all three speakers, starts and
-declines a Bellkeeper challenge and returns through the southern arch.
+[local Adventure stack](../../docs/adventure.md), run
+`cargo run -p baylee-world-smoke -- --port <gateway port> --dungeon --exploration-only`.
+The party walks through the northern forest gate, visits all three
+speakers, starts and declines a Bellkeeper challenge and returns through
+the southern arch.
