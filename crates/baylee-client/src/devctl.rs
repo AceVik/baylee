@@ -135,9 +135,12 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
 /// `"leave"`, `"victory"`, `"resend"`): drives the offline Advent calendar dialog, 3D table, and HUD
 /// during `dev-control` verification. `"victory"` takes an optional `"submission"`
 /// (`"official_only"` by default, `"unavailable"`, `"closed"`, `"rejected"`, `"pending"`) so each
-/// answer of the gateway can be drawn without a server.
+/// answer of the gateway can be drawn without a server. "appearance" opens
+/// an offline, read-only deck with eight example designs.
 #[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::too_many_arguments)] // The fixture uses optional resources from separate plugins.
 fn stage_advent(
+    mut appearance: Option<ResMut<crate::lobby::deck_appearance::Page>>,
     mut control: ResMut<DevControl>,
     mut out: Option<MessageWriter<crate::advent_duel::AdventCommand>>,
     mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
@@ -176,6 +179,12 @@ fn stage_advent(
         };
         let answer = match serde_json::from_str::<Ask>(&job.body) {
             Ok(ask) => match ask.action.as_str() {
+                "appearance" => stage_gallery(
+                    book.as_deref_mut(),
+                    images.as_deref_mut(),
+                    appearance.as_deref_mut(),
+                    lobby.as_deref_mut(),
+                ),
                 "calendar" => {
                     if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
                     {
@@ -234,6 +243,26 @@ fn stage_advent(
             Err(why) => format!("{{\"error\":\"{why}\"}}"),
         };
         let _ = job.reply.send(answer);
+    }
+}
+
+/// A separate preview inventory without an account or persistence.
+#[cfg(not(target_arch = "wasm32"))]
+fn stage_gallery(
+    book: Option<&mut crate::lobby::advent::Book>,
+    images: Option<&mut Assets<Image>>,
+    page: Option<&mut crate::lobby::deck_appearance::Page>,
+    lobby: Option<&mut crate::lobby::LobbyState>,
+) -> String {
+    if let (Some(book), Some(images), Some(page), Some(lobby)) = (book, images, page, lobby)
+        && lobby.central_handle().is_none()
+    {
+        book.seed_gallery(images);
+        lobby.seeded_activities = true;
+        page.dev_gallery();
+        r#"{"ok":true,"screen":"appearance"}"#.to_string()
+    } else {
+        r#"{"error":"offline lobby required"}"#.to_string()
     }
 }
 
@@ -394,24 +423,14 @@ fn shell_knobs(
             }
             said.push(format!("\"lang\":{}", quoted(code)));
         }
-        match field(body, "input") {
-            Some("touch") => {
-                commands.insert_resource(crate::shellkit::size::PinnedInput(
-                    crate::shellkit::InputClass::Touch,
-                ));
-                said.push("\"input\":\"touch\"".to_string());
+        if let Some(input @ ("touch" | "pointer" | "auto")) = field(body, "input") {
+            use crate::shellkit::{InputClass, size::PinnedInput};
+            match input {
+                "touch" => commands.insert_resource(PinnedInput(InputClass::Touch)),
+                "pointer" => commands.insert_resource(PinnedInput(InputClass::Pointer)),
+                _ => commands.remove_resource::<PinnedInput>(),
             }
-            Some("pointer") => {
-                commands.insert_resource(crate::shellkit::size::PinnedInput(
-                    crate::shellkit::InputClass::Pointer,
-                ));
-                said.push("\"input\":\"pointer\"".to_string());
-            }
-            Some("auto") => {
-                commands.remove_resource::<crate::shellkit::size::PinnedInput>();
-                said.push("\"input\":\"auto\"".to_string());
-            }
-            _ => {}
+            said.push(format!("\"input\":{}", quoted(input)));
         }
         if let (Some(open), Some(gallery)) = (field(body, "gallery"), gallery.as_mut()) {
             gallery.open = open == "true";

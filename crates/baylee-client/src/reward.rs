@@ -48,6 +48,17 @@ pub(crate) fn dialog(
     z: i32,
     scroller: impl Bundle,
 ) -> Dialog {
+    dialog_with_height(c, kit, header, z, scroller, None)
+}
+
+pub(crate) fn dialog_with_height(
+    c: &mut Commands,
+    kit: Kit,
+    header: SheetHeader<'_, impl Bundle>,
+    z: i32,
+    scroller: impl Bundle,
+    height: Option<f32>,
+) -> Dialog {
     let body = c
         .spawn(Node {
             width: percent(100),
@@ -69,15 +80,28 @@ pub(crate) fn dialog(
             ..default()
         })
         .id();
-    let sheet = surfaces::sheet_box_headed_listed(
-        c,
-        kit,
-        SheetWidth::Large,
-        header,
-        &[body],
-        &[foot],
-        scroller,
-    );
+    let sheet = if let Some(height) = height {
+        surfaces::sheet_box_filled(
+            c,
+            kit,
+            SheetWidth::Large,
+            header,
+            &[body],
+            &[foot],
+            scroller,
+            height,
+        )
+    } else {
+        surfaces::sheet_box_headed_listed(
+            c,
+            kit,
+            SheetWidth::Large,
+            header,
+            &[body],
+            &[foot],
+            scroller,
+        )
+    };
     c.entity(sheet)
         .insert(BorderColor::all(tokens::GOLD.with_alpha(0.52)));
     let root = surfaces::scrim(c, kit, z, (), sheet);

@@ -11,6 +11,36 @@ use baylee_account::advent::Kind;
 use bevy::prelude::*;
 use uuid::Uuid;
 
+#[test]
+fn switching_slots_retains_previews_including_a_cleared_slot_without_equipping_them() {
+    let id = Uuid::now_v7();
+    let look = baylee_account::advent::Equipment {
+        sleeve: Some([1; 16]),
+        playmat: Some([2; 16]),
+    };
+    let mut page = super::Page {
+        origin: Some(super::Origin::Shelf(id)),
+        kind: Some(Kind::Sleeve),
+        selected: None,
+        gallery_index: Some(7),
+        deck: Some(super::Deck {
+            id,
+            name: "Sol".into(),
+            look,
+        }),
+        ..default()
+    };
+    page.switch(Kind::Playmat);
+    assert_eq!(page.selected, look.playmat);
+    assert_eq!(page.gallery_index, None);
+    page.selected = Some([3; 16]);
+    page.switch(Kind::Sleeve);
+    assert_eq!(page.selected, None);
+    page.switch(Kind::Playmat);
+    assert_eq!(page.selected, Some([3; 16]));
+    assert_eq!(page.deck.as_ref().unwrap().look, look);
+}
+
 fn reward_page() -> super::Page {
     let reward = [2; 16];
     super::Page {
@@ -171,7 +201,11 @@ fn collection_deck_picker_labels_ranked_designs_and_keeps_unknown_items_selectab
             ("Luna", "Rank reward · Diamond III")
         };
         assert!(text.iter().any(|s| s == source), "{text:?}");
-        assert!(text.contains(&format!("{name} · {source}")));
+        assert_eq!(
+            text.iter().filter(|s| s.as_str() == name).count(),
+            2,
+            "tile and preview"
+        );
         if kind == Kind::Sleeve {
             assert!(text.iter().any(|s| s == "Nova"));
             assert!(
