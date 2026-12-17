@@ -237,7 +237,7 @@ async fn register_device(
         dsig,
         label: body.label,
     };
-    match db::register_device(&state.db, caller.id, &new, max, caller.guest)
+    match db::register_device(&state.db, caller.id, account.tag, &new, max, caller.guest)
         .await
         .map_err(down)?
     {
@@ -247,7 +247,14 @@ async fn register_device(
             }
             keys_changed(&state, caller.id, &tag).await;
         }
+        db::Registered::Refreshed => keys_changed(&state, caller.id, &tag).await,
         db::Registered::Again => {}
+        db::Registered::TagChanged => {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "the device's statement does not hold",
+            ));
+        }
         db::Registered::Full => {
             return Err(err(
                 StatusCode::CONFLICT,

@@ -16,6 +16,10 @@ pub(super) enum Job {
         own: String,
         device: String,
     },
+    /// Account contacts can still be read when this device cannot register.
+    Contacts {
+        generation: u64,
+    },
     Http {
         own: String,
         tag: HttpTag,
@@ -39,6 +43,12 @@ pub(super) enum Job {
 pub(super) enum Reply {
     Connected {
         registration: Value,
+    },
+    /// Only the authenticated account worker can supply a replacement tag.
+    ProfileChanged(String),
+    Contacts {
+        generation: u64,
+        snapshot: wire::Snapshot,
     },
     Http {
         tag: HttpTag,
@@ -90,7 +100,27 @@ pub(super) fn judged(read: Result<wire::Snapshot, Error>) -> Result<Metadata, Er
 
 pub(super) fn run(account: &Account, job: &Job, retries: &Retries) -> Result<Reply, Error> {
     match job {
-        Job::Connect { own, device } => connect(account, own, device),
+        Job::Connect { own, device } => {
+            match http::tag(own).and_then(|_| connect(account, own, device)) {
+                Err(error @ (Error::Rejected | Error::Conflict)) => {
+                    // A manual tag change can invalidate the saved statement.
+                    // Refresh once, only on refusal, using Central's own export.
+                    // Paired sessions may lack a recent password proof for it.
+                    match account
+                        .profile_handle()
+                        .filter(|handle| changed_tag(own, handle))
+                    {
+                        Some(handle) => Ok(Reply::ProfileChanged(handle)),
+                        None => Err(error),
+                    }
+                }
+                result => result,
+            }
+        }
+        Job::Contacts { generation } => Ok(Reply::Contacts {
+            generation: *generation,
+            snapshot: mapping::snapshot(account)?,
+        }),
         Job::Http {
             own,
             tag,
@@ -132,6 +162,11 @@ pub(super) fn run(account: &Account, job: &Job, retries: &Retries) -> Result<Rep
         } => poll(account, device, *after, *generation, *metadata),
     }
 }
+pub(super) fn changed_tag(own: &str, profile: &str) -> bool {
+    baylee_client_core::social::tag_of(profile)
+        .is_some_and(|tag| tag != own && http::tag(tag).is_ok())
+}
+
 pub(super) fn status(error: Error) -> u16 {
     match error {
         Error::Rejected => 403,
