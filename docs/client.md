@@ -14541,6 +14541,40 @@ chosen").
   translated by `type_names`): a crewed Vehicle and an animated land say it
   too. Card types only, never a subtype gained, and nothing on a face-down
   permanent.
+- **A type the table gains together is said once (report 01a280a4,
+  16.12.2026).** Under a Mycosynth Lattice every permanent wore its own
+  "Jetzt: Artefaktkreatur — …" plate, and the owner found the table buried:
+  "Das mit den Infotexten müssen wir grundlegend eleganter hin kriegen."
+  `client-core::typechange` reads the view for card types permanents gained
+  together: a type a visible permanent's static ability adds to more than
+  itself or its host (`Modifier::AddType`, the animating modifiers; never
+  `Filter::This` or `AttachedToBySource`, never a permanent that lost its
+  abilities) and at least one permanent gained, or, with no such source in
+  sight, a type at least `SHARED_AT` (3) permanents gained. Each such change
+  is one capsule of the client's glass beside the dial, the table's common
+  ground (`hud::type_notice`, the layers' mark `glyph::LAYERS`): "Jetzt auch
+  Artefakt: alle Permanents · Mycosynth Lattice", or "… : 3 Permanents ·
+  Living Lands" where it reaches only some. It is placed by
+  `chosen_type::sync` before the labels, clear of every print, preview and
+  label. A permanent whose whole change that is (a type gained with others,
+  none lost) says nothing of it on its own label; where the notice does not
+  say "every permanent" it wears a short "+Kreatur" instead, so the cards it
+  means can be found. The whole line comes back where the player asks about a
+  card: on the hovered one, and on every one while the reading key (Cmd/Alt)
+  is held, whose preview face reads the line too. A change that is the
+  card's own keeps its label as before: a type lost (a god under its
+  devotion), a type nobody else gained (a crewed Vehicle beside a Lattice).
+- **A type line no card prints is still the player's language (report
+  01a280a4).** "Basic Artifact Land — Forest" stood in English beside
+  "Artefakt, Land": `type_names` translated a head only where some printing
+  had it whole, and returned the whole line, subtypes too, where none did.
+  Such a head is now composed of heads printings have (`composed_head`): the
+  supertypes with the longest run of card types they are printed with
+  ("Standardland"), the rest by the longest runs the vocabulary names, joined
+  as the language joins two names ("Artefakt, Standardland — Wald"); a head
+  that is not English type words is left as it came. The preview's text face
+  of a permanent whose types changed reads its line the same way
+  (`face::of_object`), where it used to read the engine's English words.
 - **Leaving a table (report 33).** The game menu's *Leave the table*
   (`MenuAction::LeaveGame`, two presses like the concession, disarmed by the
   same things) closes the table without conceding. At a networked table the

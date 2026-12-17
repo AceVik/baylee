@@ -3,6 +3,7 @@
 //! Room still locked (CR 709.5); for Class levels and level counters, and
 //! for a permanent that has lost all its abilities (report 21) or that an
 //! effect keeps from untapping (report 01a23845).
+use super::type_notice::{self, NoticeWords, TypeNotice, type_words};
 use super::{UiFonts, glyph, icon_tf, palette, tf};
 use crate::{Duel, settings::ClientSettings, table};
 use baylee_client_core::{
@@ -10,6 +11,7 @@ use baylee_client_core::{
     annotations::{self, Bounds},
     i18n::Phrase,
     type_names,
+    typechange::TypeChanges,
 };
 use baylee_core::{generated::subtypes, ids::ObjectId};
 use bevy::prelude::*;
@@ -42,7 +44,21 @@ fn counter_icon(object: &baylee_view::PublicObject) -> Option<char> {
     None
 }
 
+#[cfg(test)]
 fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option<String> {
+    words_with(object, lang, detail, true)
+}
+
+/// The label's words. `own_types` says whether it says the permanent's
+/// changed card types itself ("Now: Artifact — Treasure"): not where a
+/// notice at the table's middle already says the whole change
+/// (`typechange::TypeChanges::explained`, report 01a280a4).
+fn words_with(
+    object: &baylee_view::PublicObject,
+    lang: Lang,
+    detail: bool,
+    own_types: bool,
+) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
     // Lost every ability (report 21: Oko's Elk): its printed text, which
     // the preview still shows, no longer applies.
@@ -57,7 +73,8 @@ fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option
     // the artifacts' row with a creature's print and nothing to say why.
     // Against the face its rules come from, which is the print a copy is
     // drawn as (CR 707.2), and its own card's where it is no copy.
-    if let Some(rules) = object
+    if own_types
+        && let Some(rules) = object
         .rules
         .or(object.card.map(baylee_view::RulesFace::from))
         && let Some(face) =
@@ -255,6 +272,24 @@ type Geometry<'w, 's> = (
     >,
 );
 
+/// The table's notices of shared type changes (`type_notice`) and their words.
+type Notices<'w, 's> = (
+    Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static mut TypeNotice,
+            &'static mut Node,
+            &'static mut Visibility,
+            &'static Children,
+            &'static ComputedNode,
+        ),
+        Without<ChosenTypeLabel>,
+    >,
+    Query<'w, 's, &'static mut Text, (With<NoticeWords>, Without<ChosenTypeLabel>)>,
+);
+
 /// Follow the actual card pose without taking its pointer events. Only cards
 /// carrying a choice, a level, charge/age counters or no abilities get a label.
 #[allow(clippy::too_many_lines)]
@@ -278,6 +313,7 @@ pub fn sync(
         &ComputedNode,
     )>,
     mut icons: Query<&mut TextSpan, With<ChargeIcon>>,
+    (mut notices, mut notice_text): Notices<'_, '_>,
 ) {
     let lang = Lang::of(&settings.lang);
     let detail = mode.as_ref().is_some_and(|m| m.held);
@@ -287,12 +323,32 @@ pub fn sync(
             .ok()
             .map(|window| table::Lens::new(rig, crate::hud::scale::space(window, ui.as_deref())))
     });
-    let wanted = wanted_labels(&duel, lang, detail);
+    let changes = duel
+        .view
+        .as_ref()
+        .map(TypeChanges::of)
+        .unwrap_or_default();
+    let wanted = wanted_labels(&duel, &changes, lang, detail);
     for (entity, mark, _, _, _, _, _) in &mut labels {
         if !wanted.iter().any(|(id, _, _)| *id == mark.object) {
             commands.entity(entity).try_despawn();
         }
     }
+    let said = type_notice::wanted(duel.view.as_ref(), &changes, lang);
+    for (entity, notice, _, _, _, _) in &notices {
+        if notice.index >= said.len() {
+            commands.entity(entity).try_despawn();
+        }
+    }
+    // The dial's square: what the notices stand beside, the table's middle.
+    let dial = lens.and_then(|lens| {
+        let centre = lens.project(Vec2::ZERO)?;
+        let across = crate::dial::dial_px(&lens, crate::dial::settled_scale(&duel))?;
+        Some(Bounds {
+            min: centre - Vec2::splat(across * 0.5),
+            max: centre + Vec2::splat(across * 0.5),
+        })
+    });
     let boxes: Vec<_> = lens
         .into_iter()
         .flat_map(|lens| {
@@ -320,6 +376,66 @@ pub fn sync(
         .single()
         .ok()
         .map(|w| crate::hud::scale::space(w, ui.as_deref()));
+    // The notices first, so that the labels stand clear of them.
+    for (index, words) in said.into_iter().enumerate() {
+        let mut size = None;
+        for (_, mut notice, _, _, children, node) in &mut notices {
+            if notice.index != index {
+                continue;
+            }
+            let shown = children
+                .iter()
+                .find_map(|child| notice_text.get(child).ok())
+                .is_some_and(|text| text.0 == words);
+            if shown && node.size().x > 0.0 {
+                let actual = node.size() * node.inverse_scale_factor;
+                if notice.measured.0 != words || notice.measured.1 != actual {
+                    notice.measured = (words.clone(), actual);
+                }
+                size = Some(actual);
+            } else if notice.measured.0 == words && notice.measured.1.x > 0.0 {
+                size = Some(notice.measured.1);
+            }
+            break;
+        }
+        let size = size.unwrap_or_else(|| type_notice::estimated_size(&words));
+        let at = dial
+            .zip(window)
+            .and_then(|(dial, window)| annotations::anchor(dial, size, window, &occupied));
+        if let Some(at) = at {
+            occupied.push(Bounds {
+                min: at,
+                max: at + size,
+            });
+        }
+        let visible = if at.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if let Some((_, _, mut node, mut visibility, children, _)) = notices
+            .iter_mut()
+            .find(|(_, notice, _, _, _, _)| notice.index == index)
+        {
+            for child in children {
+                if let Ok(mut text) = notice_text.get_mut(*child)
+                    && text.0 != words
+                {
+                    text.0.clone_from(&words);
+                }
+            }
+            if *visibility != visible {
+                *visibility = visible;
+            }
+            if let Some(at) = at
+                && (node.left != px(at.x) || node.top != px(at.y))
+            {
+                place(&mut node, at);
+            }
+        } else {
+            type_notice::spawn(&mut commands, &fonts, index, words, at);
+        }
+    }
     let slot = usize::from(detail);
     for (id, label, icon_glyph) in wanted {
         let mut size = None;
@@ -415,7 +531,12 @@ fn estimated_size(label: &str, has_icon: bool) -> Vec2 {
     )
 }
 
-fn wanted_labels(duel: &Duel, lang: Lang, detail: bool) -> Vec<(ObjectId, String, Option<char>)> {
+fn wanted_labels(
+    duel: &Duel,
+    changes: &TypeChanges,
+    lang: Lang,
+    detail: bool,
+) -> Vec<(ObjectId, String, Option<char>)> {
     let Some(view) = duel.view.as_ref() else {
         return Vec::new();
     };
@@ -429,7 +550,17 @@ fn wanted_labels(duel: &Duel, lang: Lang, detail: bool) -> Vec<(ObjectId, String
         )
         .filter_map(|object| {
             let icon = (!detail).then(|| counter_icon(object)).flatten();
-            let mut parts: Vec<_> = words(object, lang, detail).into_iter().collect();
+            // A change the table's notice says whole is said here only where
+            // the player asks about this card: hovered, or every card while
+            // the reading key is held (report 01a280a4).
+            let own_types =
+                detail || duel.hovered == Some(object.id) || !changes.explained(object.id);
+            let mut parts: Vec<_> = words_with(object, lang, detail, own_types)
+                .into_iter()
+                .collect();
+            if !own_types && let Some(types) = changes.mark(object.id) {
+                parts.insert(0, Phrase::HudTypeMark.fill(lang, &[&type_words(types, lang)]));
+            }
             if let Some(protector) = object.battle_protector {
                 let called = super::seatbar::called(
                     lang,
@@ -573,6 +704,13 @@ fn place(node: &mut Node, at: Vec2) {
 mod tests {
     use super::*;
 
+    fn changes_of(duel: &Duel) -> TypeChanges {
+        duel.view
+            .as_ref()
+            .map(TypeChanges::of)
+            .unwrap_or_default()
+    }
+
     #[test]
     fn battle_label_distinguishes_defense_and_protector_from_controller() {
         use baylee_client_core::test_support::{ViewBuilder, token};
@@ -587,11 +725,11 @@ mod tests {
         }];
         let mut duel = Duel::default();
         duel.receive_view(ViewBuilder::new(2).with_battlefield(0, [object]).build());
-        let english = wanted_labels(&duel, Lang::En, false);
+        let english = wanted_labels(&duel, &changes_of(&duel), Lang::En, false);
         assert!(english[0].1.contains("Defense 4"));
         assert!(english[0].1.contains("Protected by"));
         assert!(english[0].1.contains('1'));
-        let german = wanted_labels(&duel, Lang::De, false);
+        let german = wanted_labels(&duel, &changes_of(&duel), Lang::De, false);
         assert!(german[0].1.contains("Verteidigung 4"));
         assert!(german[0].1.contains("Beschützt von"));
     }
@@ -606,7 +744,7 @@ mod tests {
             .build();
         let mut duel = Duel::default();
         duel.receive_view(view);
-        let labels = wanted_labels(&duel, Lang::En, false);
+        let labels = wanted_labels(&duel, &changes_of(&duel), Lang::En, false);
         assert_eq!(labels.len(), 1);
         assert!(
             labels[0].1.contains('1'),
@@ -619,7 +757,7 @@ mod tests {
         opponent.display_name = "Mira".into();
         statics.seats.push(opponent);
         duel.statics = Some(statics);
-        assert_eq!(wanted_labels(&duel, Lang::En, false)[0].1, "Mira");
+        assert_eq!(wanted_labels(&duel, &changes_of(&duel), Lang::En, false)[0].1, "Mira");
     }
 
     /// Report 01a27b3afa14: Vraska, the Silencer returned an opponent's
@@ -656,6 +794,171 @@ mod tests {
         });
         clone.types = TypeSet::ARTIFACT.union(TypeSet::CREATURE);
         assert_eq!(words(&clone, Lang::En, false), None);
+    }
+
+    /// Report 01a280a4: under a Mycosynth Lattice every permanent said "Now:
+    /// Artifact …" beside its print. The table's notice says it once; a
+    /// permanent's own label is gone, back where it is hovered or the reading
+    /// key is held, and kept for a change that is that card's alone.
+    #[test]
+    fn a_change_the_table_shares_is_said_once_and_a_card_s_own_stays() {
+        use baylee_client_core::test_support::ViewBuilder;
+        use baylee_core::types::TypeSet;
+        // As the engine projects it: the print's supertypes and subtypes, and
+        // the Lattice's artifact over its card types.
+        let artifact = |mut o: baylee_view::PublicObject| {
+            let index = o.card.expect("a printed card").index;
+            let face = &baylee_cards::by_index(index).expect("in the pool").faces[0];
+            o.supertypes = face.supertypes;
+            o.subtypes = baylee_core::types::SubtypeSet::EMPTY;
+            for subtype in face.subtypes {
+                o.subtypes.insert(*subtype);
+            }
+            o.types = o.types.union(TypeSet::ARTIFACT);
+            o
+        };
+        let mut god = artifact(crate::registry_printed(4, 0, "Heliod, God of the Sun"));
+        god.types = god.types.difference(TypeSet::CREATURE);
+        let view = ViewBuilder::new(2)
+            .with_battlefield(
+                0,
+                vec![
+                    crate::registry_printed(1, 0, "Mycosynth Lattice"),
+                    artifact(crate::registry_printed(2, 0, "Forest")),
+                    artifact(crate::registry_printed(3, 0, "Llanowar Elves")),
+                    god,
+                ],
+            )
+            .build();
+        let mut duel = Duel::default();
+        duel.receive_view(view);
+        let id = |slot| baylee_core::ids::ObjectId::new(slot, 0);
+        let said = |duel: &Duel, detail| {
+            wanted_labels(duel, &changes_of(duel), Lang::De, detail)
+                .into_iter()
+                .map(|(id, words, _)| (id, words))
+                .collect::<Vec<_>>()
+        };
+        // The god lost its creature type: its own line, as before.
+        let labels = said(&duel, false);
+        assert_eq!(labels.len(), 1, "{labels:?}");
+        assert_eq!(labels[0].0, id(4));
+        assert!(labels[0].1.starts_with("Jetzt: "), "{labels:?}");
+        // The notice says the rest once, naming the Lattice.
+        let notices =
+            type_notice::wanted(duel.view.as_ref(), &changes_of(&duel), Lang::De);
+        assert_eq!(
+            notices,
+            vec!["Jetzt auch Artefakt: alle Permanents · Mycosynth Lattice".to_string()]
+        );
+        // Hovered, the Forest says its whole line; held, every card does.
+        duel.hovered = Some(id(2));
+        let labels = said(&duel, false);
+        assert!(labels.iter().any(|(at, words)| *at == id(2)
+            && words == "Jetzt: Artefakt, Standardland — Wald"), "{labels:?}");
+        duel.hovered = None;
+        assert_eq!(said(&duel, true).len(), 3);
+    }
+
+    /// The notice stands beside the dial, and a table at rest writes it once:
+    /// placed every frame, written only where it moves or its words change.
+    #[test]
+    fn the_notice_stands_beside_the_dial_and_is_written_once_at_rest() {
+        use crate::table::{CameraRig, Canvas, ShownRig};
+        use baylee_client_core::layout::TableLayout;
+        use baylee_client_core::test_support::ViewBuilder;
+        use baylee_core::{ids::PlayerId, types::TypeSet};
+        #[derive(Resource, Default)]
+        struct Writes(usize);
+        fn count(
+            nodes: Query<
+                (),
+                (
+                    Or<(Changed<Node>, Changed<Text>, Changed<Visibility>)>,
+                    Or<(With<TypeNotice>, With<NoticeWords>)>,
+                ),
+            >,
+            mut writes: ResMut<Writes>,
+        ) {
+            writes.0 += nodes.iter().count();
+        }
+        let mut app = App::new();
+        let window = Window::default();
+        let size = Vec2::new(window.width(), window.height());
+        app.world_mut().spawn(window);
+        let canvas = Canvas::hud(size);
+        let seats = [PlayerId::new(0), PlayerId::new(1)];
+        let layout = TableLayout::new(&seats, canvas.aspect(), None);
+        let rig = CameraRig::home(&layout, canvas);
+        let mut forest = crate::registry_printed(2, 0, "Forest");
+        forest.types = forest.types.union(TypeSet::ARTIFACT);
+        let view = ViewBuilder::new(2)
+            .with_battlefield(
+                0,
+                vec![crate::registry_printed(1, 0, "Mycosynth Lattice"), forest],
+            )
+            .build();
+        let duel = Duel {
+            layout: Some(layout),
+            view: Some(view),
+            ..Duel::default()
+        };
+        app.insert_resource(duel)
+            .insert_resource(ShownRig::standing(rig))
+            .init_resource::<ClientSettings>()
+            .insert_resource(UiFonts {
+                text: default(),
+                medium: default(),
+                bold: default(),
+                italic: default(),
+                medium_italic: default(),
+                serif: default(),
+                serif_italic: default(),
+                icons: default(),
+                mana: default(),
+            })
+            .init_resource::<Writes>()
+            .add_systems(Update, (sync, count).chain());
+        app.update();
+        app.update();
+        let (node, visibility) = app
+            .world_mut()
+            .query_filtered::<(&Node, &Visibility), With<TypeNotice>>()
+            .single(app.world())
+            .expect("one notice for the Lattice");
+        assert_eq!(*visibility, Visibility::Inherited, "it has its place");
+        let Val::Px(left) = node.left else {
+            panic!("placed: {node:?}");
+        };
+        let lens = table::Lens::new(rig, size);
+        let dial = lens.project(Vec2::ZERO).expect("the dial is in view");
+        assert!(left > dial.x, "beside the dial, to its right: {left} vs {dial}");
+        let words = app
+            .world_mut()
+            .query_filtered::<&Text, With<NoticeWords>>()
+            .single(app.world())
+            .expect("its words")
+            .0
+            .clone();
+        assert_eq!(words, "Now also Artifact: every permanent · Mycosynth Lattice");
+        let settled = app.world().resource::<Writes>().0;
+        app.update();
+        app.update();
+        assert_eq!(app.world().resource::<Writes>().0, settled, "rewritten at rest");
+        // The Lattice gone, the notice goes with it.
+        app.world_mut().resource_mut::<Duel>().view = Some(
+            ViewBuilder::new(2)
+                .with_battlefield(0, vec![crate::registry_printed(2, 0, "Forest")])
+                .build(),
+        );
+        app.update();
+        assert_eq!(
+            app.world_mut()
+                .query_filtered::<(), With<TypeNotice>>()
+                .iter(app.world())
+                .count(),
+            0
+        );
     }
 
     /// Quest counters (Quest for the Holy Relic) and credit counters
@@ -1000,10 +1303,10 @@ mod tests {
         dungeon.toughness = None;
         let mut duel = Duel::default();
         duel.receive_view(ViewBuilder::new(2).with_command(0, vec![dungeon]).build());
-        let short = wanted_labels(&duel, Lang::En, false);
+        let short = wanted_labels(&duel, &changes_of(&duel), Lang::En, false);
         assert_eq!(short.len(), 1);
         assert_eq!(short[0].1, "4/5 Oubliette");
-        let detailed = wanted_labels(&duel, Lang::En, true);
+        let detailed = wanted_labels(&duel, &changes_of(&duel), Lang::En, true);
         assert_eq!(
             detailed[0].1,
             "4/5 Oubliette — Discard a card and sacrifice a creature, an artifact, and a land."
@@ -1052,7 +1355,7 @@ mod tests {
                 .with_exile(0, vec![island])
                 .build(),
         );
-        let labels = wanted_labels(&duel, Lang::En, false);
+        let labels = wanted_labels(&duel, &changes_of(&duel), Lang::En, false);
         assert_eq!(labels.len(), 1);
         assert_eq!(labels[0].1, "Island");
     }

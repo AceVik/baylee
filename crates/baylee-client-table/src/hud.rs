@@ -1709,6 +1709,7 @@ mod card;
 pub struct DetachedHud;
 
 pub mod chosen_type;
+pub mod type_notice;
 pub mod controlbanner;
 mod finish;
 mod hand;
