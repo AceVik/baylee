@@ -11,7 +11,7 @@ use std::sync::{
     mpsc,
 };
 
-fn synthetic() -> (AssetMeta, Vec<u8>) {
+pub(super) fn synthetic() -> (AssetMeta, Vec<u8>) {
     let mut bytes = Vec::new();
     image::codecs::webp::WebPEncoder::new_lossless(&mut bytes)
         .encode(&[78; 18], 3, 2, image::ExtendedColorType::Rgb8)
@@ -109,6 +109,53 @@ fn a_full_art_queue_replaces_an_existing_slot_without_growing() {
 }
 
 #[test]
+fn all_six_collection_tiles_load_once_and_release_their_extra_slots_on_exit() {
+    let book = super::super::collection::tests::collection();
+    let page: Vec<_> = (1..=6)
+        .map(|id| {
+            let mut item = book.inventory()[0].clone();
+            item.id = [id; 16];
+            item
+        })
+        .collect();
+    let mut media = Library::default();
+    media.collection(&page);
+    media.collection(&page);
+    assert_eq!(media.queue.len(), 6);
+    while let Some(task) = media.queue.pop_front() {
+        media.insert_ready_for_test(task.scope, task.meta, Handle::default());
+    }
+    let other = AssetScope::Owned { item: [8; 16] };
+    for id in 7..=8 {
+        media.insert_ready_for_test(
+            AssetScope::Owned { item: [id; 16] },
+            page[0].asset,
+            Handle::default(),
+        );
+    }
+    media.collection(&page);
+    assert_eq!(media.ready.len(), 7);
+    assert!(media.image(&other, &page[0].asset).is_some());
+    for entry in &page {
+        assert!(
+            media
+                .image(&AssetScope::Owned { item: entry.id }, &entry.asset)
+                .is_some()
+        );
+    }
+    assert!(media.queue.is_empty());
+    media.collection(&[]);
+    assert_eq!(media.ready.len(), 4);
+    media.retain(|_| false);
+    media.failed(
+        AssetScope::Owned { item: page[0].id },
+        super::Error::Unavailable,
+    );
+    media.collection(&page);
+    assert_eq!(media.queue.len(), 5);
+}
+
+#[test]
 fn a_ready_equipped_playmat_notifies_the_table_catalogue() {
     #[derive(Resource, Default)]
     struct Borrowed(bool);
@@ -155,7 +202,7 @@ fn a_ready_equipped_playmat_notifies_the_table_catalogue() {
         cancelled: Arc::new(AtomicBool::new(false)),
         rx: Mutex::new(receive),
     });
-    send.send(Ok(decode(&bytes, meta).unwrap())).unwrap();
+    assert!(send.send(super::Decoded::read(&bytes, meta)).is_ok());
 
     app.update();
     assert!(app.world().resource::<Borrowed>().0);

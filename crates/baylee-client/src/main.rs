@@ -42,9 +42,11 @@ fn main() {
         if mcp_if_requested() {
             return;
         }
-        // A moving profile picture is decoded by this executable started
-        // again as a child (`portraits::helper`); it opens nothing else.
-        if baylee_client::portraits::helper_if_asked() {
+        // Network AVIFs are decoded by this executable started again as a
+        // child. Neither helper opens the client, the updater or a window.
+        if baylee_client::portraits::helper_if_asked()
+            || baylee_client::cosmetic_frames::helper_if_asked()
+        {
             return;
         }
         // What the updater's first check is timed from.

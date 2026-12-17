@@ -11,6 +11,11 @@ use bevy::{
 pub struct CosmeticPreview(pub(super) Paint);
 
 impl CosmeticPreview {
+    /// The shared image that a visible inventory, card or reward preview samples.
+    pub fn image_id(&self) -> AssetId<Image> {
+        self.0.image.id()
+    }
+
     /// A preview of an authorized image with the surface finish `finish`.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new(

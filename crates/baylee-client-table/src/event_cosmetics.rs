@@ -41,6 +41,19 @@ struct MatPaint {
 pub struct Worn([Seat; 8]);
 
 impl Worn {
+    /// Only admitted participant art can request playback on the table.
+    pub fn wears(&self, image: AssetId<Image>) -> bool {
+        self.0.iter().any(|seat| {
+            seat.sleeve
+                .as_ref()
+                .is_some_and(|(paint, _)| paint.image.id() == image)
+                || seat
+                    .mat
+                    .as_ref()
+                    .is_some_and(|mat| mat.paint.image.id() == image)
+        })
+    }
+
     /// The card material of `seat`'s sleeve, if it wears one.
     pub fn sleeve(&self, seat: PlayerId) -> Option<&Handle<crate::cardmat::CardMaterial>> {
         self.0

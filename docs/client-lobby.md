@@ -293,6 +293,31 @@ or damaged entry triggers a normal authorized download, and a denied or
 failed check reveals no image. A failed disk write leaves the current
 preview usable. Leaving a table still releases its textures.
 
+A sleeve or playmat may carry an AVIF loop in a single trailing `BAV1`
+chunk after its static WebP picture. The same authorization and digest
+cover the complete file. On desktop, deck banners, gallery thumbnails,
+reward sheets, shader previews, card backs and playmats share one animated
+texture for identical verified artwork. All six tiles on the open collection
+page request their own authorized images and hold them across redraws.
+Leaving the collection restores the ordinary four-item inventory cache.
+The calendar backdrop supports the same loop in its own seasonal scope.
+The [player](../crates/baylee-client/src/lobby/advent/assets/motion.rs)
+prioritizes the largest visible previews and equipped table surfaces.
+Up to sixteen streams share a budget of 17 million source pixels, 5.2 million
+uploaded pixels per render and 64 MiB for retained encoded files. The first
+upload slot rotates each frame. When the visible
+designs exceed that budget, one priority slot rotates every two seconds
+so small previews also get a turn. Each stream has
+one frame ready ahead of the display. The client never decodes an entire
+loop into memory or makes a second request for the animation.
+
+The [desktop helper](../crates/baylee-client/src/cosmetic_frames.rs)
+isolates AV1 decoding in a child process. An invalid sequence or a failed
+helper leaves the poster on screen. The poster also stands when the
+window is hidden, the application suspends, the image leaves view,
+or the player chooses reduced motion. Automatic quality settings and low
+ambient effects leave these loops running. Mobile uses the poster.
+
 The collection and calendar use the same reward sheet. A
 `reward::ShowReward` event names an inventory item and works independently
 of a season. The sheet reserves space while the preview loads. Applying
