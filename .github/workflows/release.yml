@@ -604,9 +604,14 @@ jobs:
             out/*.ipa.sha256
           if-no-files-found: error
 
+  # Not the implicit success(): `notes` needs `mobile-input`, which is
+  # skipped while MOBILE_RELEASE is off, and a skipped job anywhere up the
+  # chain skips every job below it that does not say otherwise. v0.4.2's tag
+  # run built, signed and listed everything and then published nothing (run
+  # 50279877441; published by hand from its artifacts).
   publish:
     needs: [version, build, sign, notes]
-    if: github.ref_type == 'tag'
+    if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
