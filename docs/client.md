@@ -14569,7 +14569,7 @@ Pairing opens a per-chair MCP setup sheet with registration commands,
 JSON, a game prompt and the current approval request. The public address
 and executable path come from the live pairing and current client. The
 prompt refers only to the server name. Closing the sheet keeps the grant.
-See [Game Seat setup](client-mcp.md) for all four registration options.
+See [Game Seat setup](client-mcp.md) for all six registration options.
 
 The Seating view selects a destination on the numbered roster. The host
 can select a different source, lock or release an assignment, or exchange

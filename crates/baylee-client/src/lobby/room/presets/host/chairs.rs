@@ -271,8 +271,10 @@ fn companion(
         {
             (Phrase::RoomMcpPair.text(lang).into(), M::Pair(place))
         }
-        C::CopyPair if pair.is_some() => (Phrase::RoomMcpCopy.text(lang).into(), M::Copy(place)),
-        C::CopyConfig if pair.is_some() => {
+        C::CopyPair if pair.as_ref().is_some_and(|p| p.api.is_none()) => {
+            (Phrase::RoomMcpCopy.text(lang).into(), M::Copy(place))
+        }
+        C::CopyConfig if pair.as_ref().is_some_and(|p| p.api.is_none()) => {
             (Phrase::RoomMcpJson.text(lang).into(), M::CopyConfig(place))
         }
         C::Approve => {

@@ -252,6 +252,8 @@ pub(crate) fn register(app: &mut App) {
     crate::shellkit::focus::register(
         app,
         &[
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            &super::room::api::ORDER,
             #[cfg(not(target_arch = "wasm32"))]
             &super::deck_appearance::ORDER,
             #[cfg(not(target_arch = "wasm32"))]

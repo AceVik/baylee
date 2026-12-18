@@ -218,6 +218,7 @@ baylee-world-protocol.workspace = true
 baylee-engine-local = { workspace = true, optional = true }
 baylee-local-host.workspace = true
 baylee-client-mcp.workspace = true
+baylee-keyring = { path = "../baylee-keyring" }
 baylee-update.workspace = true
 baylee-worker.workspace = true
 tokio.workspace = true

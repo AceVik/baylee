@@ -156,7 +156,7 @@ async fn assign_private_deck(first: &Companion, second: &Companion) -> Result<()
     let imported = first
         .call(
             "seat_deck_import",
-            json!({"document":"60 Forest", "name":"Independent Grove"}),
+            json!({"document":"60 Island", "name":"Island Alternative"}),
         )
         .await?;
     ensure!(imported["status"] == "imported", "{imported}");
@@ -164,6 +164,18 @@ async fn assign_private_deck(first: &Companion, second: &Companion) -> Result<()
     ensure!(second.call("seat_deck_select", choice.clone()).await?["status"] == "unknown_deck");
     let selected = first.call("seat_deck_select", choice).await?;
     ensure!(selected["status"] == "updated", "{selected}");
+    ensure!(selected["deck"] == "Island Alternative");
+    let replaced = first
+        .call(
+            "seat_deck_set",
+            json!({"name":"Independent Grove", "document":"60 Forest"}),
+        )
+        .await?;
+    ensure!(
+        replaced["status"] == "updated" && replaced["deck"] == "Independent Grove",
+        "{replaced}"
+    );
+    ensure!(first.call("seat_setup", json!({})).await?["deck"] == "Independent Grove");
     let named = first
         .call("seat_profile", json!({"name":"Canopy", "icon":"star"}))
         .await?;
@@ -279,6 +291,30 @@ async fn revoke_first_chair(client: &mut Client, second: &Companion) -> Result<(
 #[ignore = "opens a client window against an owned Central and gateway fixture"]
 fn online_room_pairs_two_agents_and_applies_real_gateway_answers() {
     let fixture = fixture().expect("owned online test fixture");
+    // A freshly provisioned local stack has no starter decks.
+    if std::env::var_os("BAYLEE_E2E_ONLINE_NATIVE_FIXTURE").is_none() {
+        let mut account = baylee_account::Account::login(
+            baylee_account::Endpoint::development(&fixture.central).unwrap(),
+            fixture.username.clone(),
+            fixture.password.to_string(),
+            vec![],
+        )
+        .expect("sign in to owned Central");
+        if account.list_decks().unwrap().is_empty() {
+            account
+                .save_deck(
+                    None,
+                    None,
+                    baylee_account::decks::DeckDraft {
+                        name: "Island test".into(),
+                        format: "freeform".into(),
+                        cards: vec!["60 Island".into()],
+                        ..Default::default()
+                    },
+                )
+                .expect("seed empty test library");
+        }
+    }
     e2e::run_with(
         Launch::new()
             .lang("en")
@@ -293,6 +329,10 @@ fn online_room_pairs_two_agents_and_applies_real_gateway_answers() {
                 .is_none()
             {
                 client.click(press("Play(CreateTable)"))?;
+                client.wait_until("the table configuration", |s| {
+                    s.control("Play(Open)").is_some()
+                })?;
+                client.click(press("Play(Template(Mixed))"))?;
                 client.click(press("Play(Players(3))"))?;
                 client.click(press("Play(Open)"))?;
             }

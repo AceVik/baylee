@@ -7,6 +7,7 @@ pub(in crate::lobby) fn close(state: &mut LobbyState) {
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     {
         state.room_mcp_sheet = None;
+        state.api = None;
     }
     state.room_detail = None;
     state.room_target = None;
@@ -82,8 +83,15 @@ pub(super) fn draw(
     let lang = kit.lang();
     let game = &state.lobby.games()[index];
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if let Some(sheet) = &state.api
+        && game.id == sheet.game
+    {
+        c.entity(body).despawn();
+        api::draw(c, root, kit, m, scroll, sheet, state);
+        return;
+    }
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if let Some(sheet) = &state.room_mcp_sheet
-        && game.yours
         && game.id == sheet.game
     {
         c.entity(body).despawn();

@@ -48565,6 +48565,9 @@ components:
     LobbyChair:
       type: object
       properties:
+        mcp_offer:
+          $ref: "#/components/schemas/McpOffer"
+          description: Local agent offered by a seated player, visible to that player and the host.
         ai:
           type:
           - string
@@ -48835,6 +48838,29 @@ components:
       - "Off"
       default: RunOnceThenBreak
       description: "Automatic repetition handling: `Off`, `RunOnceThenBreak`, or `CompRulesDraw`. New ordinary tables use `Off`."
+    McpOffer:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Revision required to approve, dismiss or claim.
+        from:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Zero-based seat of the offering account.
+        api:
+          type: boolean
+          description: Whether this is a local API adapter instead of a paired MCP companion.
+        approved:
+          type: boolean
+          description: Whether the host has approved this revision.
+      required:
+      - id
+      - from
+      - api
+      - approved
+      description: An offer to run an agent on a player's device.
     Member:
       type: object
       properties:

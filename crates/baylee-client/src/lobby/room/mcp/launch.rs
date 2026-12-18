@@ -7,6 +7,8 @@ pub(crate) enum Format {
     #[default]
     Codex,
     Claude,
+    Agy,
+    Gemini,
     Stdio,
     Json,
 }
@@ -79,6 +81,13 @@ fn registration(format: Format, seat: u8, id: &str, bin: &str, shell: Shell) -> 
                 companion()
             )
         }
+        Format::Agy => format!("agy mcp add {name} {separator} {}", companion()),
+        // Gemini parses the executable before its option terminator.
+        Format::Gemini => format!(
+            "gemini mcp add {name} {} {separator} --mcp-seat {}",
+            shell.quote(bin),
+            shell.quote(id)
+        ),
         Format::Stdio => format!("{invoke}{}", companion()),
         Format::Json => serde_json::json!({
             "mcpServers": {(name): {"command": bin, "args": ["--mcp-seat", id]}}
@@ -122,6 +131,21 @@ mod tests {
             render(Format::Claude),
             format!("claude mcp add --transport stdio baylee-p8 '--' {command}")
         );
+    }
+
+    #[test]
+    fn agent_flags_are_forwarded_to_the_companion_by_each_cli() {
+        for (shell, sep) in [(Shell::PowerShell, "'--'"), (Shell::Posix, "--")] {
+            let render = |f| registration(f, 2, "seat.2.3", "/My Games/Baylee", shell);
+            assert_eq!(
+                render(Format::Agy),
+                format!("agy mcp add baylee-p3 {sep} '/My Games/Baylee' --mcp-seat 'seat.2.3'")
+            );
+            assert_eq!(
+                render(Format::Gemini),
+                format!("gemini mcp add baylee-p3 '/My Games/Baylee' {sep} --mcp-seat 'seat.2.3'")
+            );
+        }
     }
 
     #[test]

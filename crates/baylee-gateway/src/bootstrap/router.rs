@@ -146,7 +146,11 @@ fn chair_routes() -> Router<Shared> {
         .route("/lobby/games/{id}/chairs/{seat}/ticket", post(chair::mint))
         .route(
             "/lobby/games/{id}/chairs/{seat}/mcp",
-            post(chair::reserve_mcp),
+            post(chair::reserve_mcp).layer(axum::extract::DefaultBodyLimit::max(512)),
+        )
+        .route(
+            "/lobby/games/{id}/chairs/{seat}/mcp-offer",
+            post(chair::offer_mcp).layer(axum::extract::DefaultBodyLimit::max(512)),
         )
         .route(
             "/lobby/games/{id}/chairs/{seat}/redeem",

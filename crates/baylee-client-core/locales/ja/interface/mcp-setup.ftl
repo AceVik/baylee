@@ -13,4 +13,4 @@ McpSetupApproved = アクセスを許可しました。エージェントはデ�
 McpSetupDone = この席は準備完了です。ウィンドウを閉じ、全員の準備ができたら対戦を開始してください。
 McpSetupRetry = セッションを再起動し、プロンプトをもう一度送ってください。必要に応じてサーバー設定を確認してください。
 McpSetupNoPath = アプリのフルパスを取得できません。インストール済みのデスクトップアプリを再起動してください。
-McpSetupPrompt = { $server } を使い、私に割り当てられた席だけでプレイしてください。seat_ready を呼び出して私の承認を待ってください。選択済みのデッキはそのまま使ってください。deck_required が返ったら seat_setup で条件を確認し、適切なデッキを seat_deck_import で取り込み、seat_deck_select で選んでください。seat_ready で準備完了を伝えてください。待ち時間があっても、対戦が終了するかアクセスが取り消されるまで、seat_next と seat_submit を使ってプレイを続けてください。
+McpSetupPrompt = { $server } で自分の席だけを操作してください。setup_only=true で seat_ready を呼び出し、承認を待ってください。seat_setup でルールを確認し、私がデッキを指定しない限り、seat_deck_set でデッキ名（name）と有効なリスト（document）を設定してください。seat_setup で確認し、エラーを修正してから引数なしで seat_ready を呼び出してください。対戦終了かアクセス取り消しまで seat_next と seat_submit でプレイしてください。

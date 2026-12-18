@@ -446,6 +446,17 @@ fn build_with_deck(
             ),
             Expect::Moved,
         ),
+        LobbyRequest::McpOffer {
+            game_id,
+            seat,
+            command,
+        } => (
+            json_post(
+                &format!("{base}/lobby/games/{game_id}/chairs/{seat}/mcp-offer"),
+                &serde_json::json!(command),
+            ),
+            Expect::Moved,
+        ),
         LobbyRequest::Seating { game_id, command } => (
             json_post(
                 &format!("{base}/lobby/games/{game_id}/seating"),

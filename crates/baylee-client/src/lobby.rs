@@ -248,6 +248,8 @@ pub struct LobbyState {
     /// Only the pairing dialog. Closing it leaves the agent's chair intact.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     room_mcp_sheet: Option<room::mcp::Sheet>,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    api: Option<room::api::Sheet>,
     /// Bundled card catalogue and public starters before choosing a gateway.
     pub(crate) local_decks: Option<offline::Offline>,
     /// The header popover that is open (WP0b-3).
@@ -457,7 +459,7 @@ impl LobbyState {
     pub(crate) fn mcp_sheet_open(&self) -> bool {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         {
-            self.room_mcp_sheet.is_some()
+            self.room_mcp_sheet.is_some() || self.api.is_some()
         }
         #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
         {
@@ -711,6 +713,8 @@ impl LobbyState {
             online_mcp: room::mcp::Online::default(),
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             room_mcp_sheet: None,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            api: None,
             local_decks: None,
             header_menu: None,
             feed_down: false,

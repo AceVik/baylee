@@ -234,11 +234,13 @@ fn seat_card(
     // The local AI's pairing action is also the first item of its menu.
     // Two rows need the height of that duplicate shortcut for the decks.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    let setup = game.yours
-        && (online_status.is_some_and(|s| s != Phrase::RoomMcpOnlineRetiring)
-            || state.offline.as_ref().is_some_and(|o| {
-                o.mcp_opening() == Some(at) || o.mcp().and_then(|table| table.pairing(at)).is_some()
-            }));
+    let setup = online_card.as_ref().is_some_and(|(s, p)| {
+        *s != Phrase::RoomMcpOnlineRetiring && p.as_ref().is_some_and(|p| p.api.is_none())
+    }) || state.offline.as_ref().is_some_and(|o| {
+        o.mcp()
+            .and_then(|table| table.pairing(at))
+            .is_some_and(|p| p.api.is_none())
+    });
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let pair_shortcut = setup
         || offer_online
@@ -284,12 +286,57 @@ fn seat_card(
         walk(commands, link);
         commands.entity(agents).add_child(link);
     }
-    if (game.yours && empty && !lobby.offline()) || pair_shortcut {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    let proposal = mcp::online::proposal(state, game, seat) && online_status.is_none();
+    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+    let proposal = false;
+    if proposal {
+        let (caption, hint) = if let Some(o) = seat.mcp_offer {
+            let source = format!(
+                "P{} · {}",
+                o.from.saturating_add(1),
+                if o.api { "API" } else { "MCP" }
+            );
+            let status = if o.approved {
+                Phrase::AgentApproved
+            } else {
+                Phrase::AgentPending
+            };
+            (source, status.text(lang))
+        } else {
+            ("MCP / API".into(), Phrase::AgentPropose.text(lang))
+        };
+        let link = controls::button_with_icon(
+            commands,
+            kit,
+            if seat.mcp_offer.is_some_and(|o| o.approved) {
+                '\u{f00c}'
+            } else {
+                '\u{f0c1}'
+            },
+            &caption,
+            if seat.mcp_offer.is_some() {
+                Weight::Primary
+            } else {
+                Weight::Ghost
+            },
+            Live::Yes,
+            None,
+            Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(at))),
+        );
+        controls::attach_tooltip(commands, link, kit, hint);
+        walk(commands, link);
+        commands.entity(agents).add_child(link);
+        if state.menu == Some(ShellMenu::Seat(at)) {
+            anchor = Some((at, link, false));
+        }
+    }
+    if (game.yours && empty && !lobby.offline()) || pair_shortcut || proposal {
         commands.entity(card).add_child(agents);
     } else {
         commands.entity(agents).despawn();
     }
-    if game.yours && (!empty || offer_online) {
+    if (game.yours && (!empty || offer_online)) || online_status.is_some() {
         let more = crate::lobby::parts::icon_button(
             commands,
             kit,
@@ -298,7 +345,7 @@ fn seat_card(
         );
         crate::lobby::widgets::elevate_hit_button(commands, more);
         walk(commands, more);
-        if !empty || state.menu == Some(ShellMenu::Seat(at)) {
+        if !proposal && (!empty || state.menu == Some(ShellMenu::Seat(at))) {
             anchor = Some((at, more, false));
         }
         commands.entity(tools).add_child(more);

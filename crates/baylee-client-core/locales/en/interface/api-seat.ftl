@@ -1,0 +1,11 @@
+ApiSeatSetup = Set up API
+ApiSeatDisclosure = Seating sends this seat’s game state to the endpoint below, even at offline tables. Usage may cost money. The house plays on failure.
+ApiSeatInvalid = Check the HTTPS address and model.
+ApiSeatFailure = Check your deck, key and credential store.
+ApiSeatCustom = Custom
+ApiSeatAwsKey = Paste a long-term AWS API key
+ApiAuthError = Key rejected · House AI takes over
+ApiQuotaError = API limit reached · House AI takes over
+ApiNetworkError = API unreachable · House AI takes over
+ApiAnswerError = Invalid reply · House AI steps in
+ApiSeatKeyStore = Cannot access the key. Unlock the system credential store and try again.

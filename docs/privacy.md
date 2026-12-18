@@ -8,6 +8,22 @@ the pointers, because line numbers move.
 
 "Kept until deleted by hand" means no code path removes it.
 
+## Desktop API chairs
+
+The person supplying a model chooses its HTTPS endpoint and authorizes
+the [API chair](client-mcp.md#bring-your-own-api-key). This includes local
+rules games. The desktop sends that seat's narrator text (including visible
+cards, the seat's own hand and legal choices), model and generation settings
+to the endpoint. Provider retention and billing apply. The gateway receives
+ordinary seat actions and deck setup. It never needs the API token.
+
+The desktop stores API credentials in its native credential store under
+`baylee-api-seat-v1`, indexed by adapter and a digest of the normalized
+destination including port and path. They remain until forgotten. There is
+no plaintext storage fallback. A worker owns an in-memory copy for the
+running seat. Close or revoke the chair to stop further decisions. The
+dialog does not call a model to populate its lists.
+
 ## Global ranked games and private decks
 
 The signed-in Ranked desk automatically requests a private Elo preview for
@@ -154,6 +170,7 @@ from sync and normal history pruning and remain until removed locally.
 | Adventure encounter correlation | gateway `world_encounter` (encounter UUID, game UUID, party size), realm encounter UUID and roster until settlement, then a receipt digest in place of the roster | retained to prevent duplicate launches and rewards | settlement removes the roster, no automatic expiry for the identifiers and receipt |
 | Socket ticket (hash only) | gateway memory | ≤ 45 s (`BAYLEE_WS_TICKET_SECS`), or until used | use, the ticket sweep, a restart |
 | Chair ticket (hash only), with the room, chair and host account it is for | gateway memory | ≤ 120 s (`BAYLEE_CHAIR_TICKET_SECS`), or until used | use, its host leaving the room or being deleted, the ticket sweep, a restart |
+| Participant's agent offer (revision, host and provider accounts, source and target seats, API or MCP, approval). Only the two parties see the offer, without account IDs | gateway memory | at most the room lifetime, visible while waiting | claim, dismissal, seat takeover, host change, provider leaving, room cleanup or restart |
 | Rate-limit keys (IP, typed login name) | gateway memory | a window (300 s), then until the next check | the limiter itself |
 | Chat devices (public keys, the OS family as a label, when added and last seen) | Postgres `social_device` | until removed | the player (Settings → Chat & privacy), or the account's deletion |
 | Blocks (from before Central; Central's blocks do not reach the gateway, so these still keep a blocked player's table chat away) | Postgres `social_block` | until the account's deletion | the account's deletion, or the operator on request (the client sends new blocks to Central) |

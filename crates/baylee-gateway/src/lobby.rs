@@ -75,6 +75,8 @@ pub struct LobbySeat {
     pub seat_token_hash: Option<String>,
     /// Retired MCP bearer, accepted only to retry a still-unconfirmed persistence write.
     pub(crate) mcp_retirement: Option<String>,
+    /// Ephemeral offer, never persisted or inherited by a rematch.
+    pub(crate) mcp_offer: Option<crate::chair::Proposal>,
     /// Central-backed session that authorized this capability. A newly authenticated
     /// device must reclaim the seat; an old capability never inherits the new session.
     pub central_session: Option<Vec<u8>>,
@@ -193,6 +195,7 @@ impl LobbySeat {
             account_id: None,
             seat_token_hash: None,
             mcp_retirement: None,
+            mcp_offer: None,
             central_session: None,
             socket_pending: None,
             socket_owner: None,
@@ -285,6 +288,7 @@ impl LobbySeat {
         Self {
             seat_token_hash: None,
             mcp_retirement: None,
+            mcp_offer: None,
             central_session: None,
             socket_pending: None,
             socket_owner: None,
@@ -604,7 +608,11 @@ impl LobbyGame {
     #[must_use]
     pub fn all_ready(&self) -> bool {
         !self.places.offers.iter().any(|o| o.setup)
-            && self.seats.iter().all(|seat| self.seat_ready(seat))
+            && self.seats.iter().all(|seat| {
+                self.seat_ready(seat)
+                    && (seat.occupied()
+                        || !seat.mcp_offer.as_ref().is_some_and(|o| o.view.approved))
+            })
     }
 
     /// A room: `chairs` seats, the host in the first one, the rest open.
@@ -671,6 +679,9 @@ impl LobbyGame {
             .min_by_key(|s| s.joined_seq.unwrap_or(u64::MAX));
         match next.and_then(|s| s.account_id.clone()) {
             Some(account_id) => {
+                for seat in &mut self.seats {
+                    seat.mcp_offer = None;
+                }
                 self.host = Some(account_id);
                 true
             }
@@ -695,10 +706,18 @@ impl LobbyGame {
             return false;
         };
         self.places.vacate(chair.seat);
+        let departing = chair.seat;
         chair.vacate();
         // A seat bridge it seated goes with it: nobody is left at the table
         // to answer for the chair (`chair.rs`).
         for seat in &mut self.seats {
+            if seat
+                .mcp_offer
+                .as_ref()
+                .is_some_and(|o| o.view.from == departing)
+            {
+                seat.mcp_offer = None;
+            }
             if seat.delegate.as_ref().is_some_and(|d| d.by == account_id) {
                 seat.vacate();
             }
@@ -1085,6 +1104,9 @@ impl Lobby {
         let mut sat = false;
         for game in self.games.values_mut() {
             for chair in &mut game.seats {
+                if chair.mcp_offer.as_ref().is_some_and(|o| o.by == account_id) {
+                    chair.mcp_offer = None;
+                }
                 // A chair it handed to a bridge goes with it: nobody is left
                 // to answer for it.
                 let vouched = chair.delegate.as_ref().is_some_and(|d| d.by == account_id);
@@ -1336,6 +1358,15 @@ impl Lobby {
                 .seats
                 .iter()
                 .map(|s| LobbyChair {
+                    mcp_offer: s
+                        .mcp_offer
+                        .as_ref()
+                        .filter(|o| {
+                            g.state == LobbyState::Waiting
+                                && !s.occupied()
+                                && (g.hosted_by(me) || o.owned_by(g, me))
+                        })
+                        .map(|o| o.view.clone()),
                     seat: s.seat,
                     kind: s.kind,
                     ai: s.ai.clone(),
@@ -1532,6 +1563,9 @@ impl TableRules {
     reason = "a chair's facts the listing states side by side"
 )]
 pub struct LobbyChair {
+    /// @description Local agent offered by a seated player, visible to that player and the host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp_offer: Option<crate::chair::McpOffer>,
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
     /// @description The AI's difficulty, for an AI chair; `null` for a
     /// person's. `seer` alone reads the other chairs' hidden cards.
@@ -1626,6 +1660,7 @@ mod tests {
             account_id: Some(account.into()),
             seat_token_hash: Some("hash".into()),
             mcp_retirement: None,
+            mcp_offer: None,
             central_session: Some(vec![7; 32]),
             socket_pending: Some(uuid::Uuid::now_v7()),
             socket_owner: Some(uuid::Uuid::now_v7()),

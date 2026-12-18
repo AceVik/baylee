@@ -366,6 +366,11 @@ its first call can be refused, and the seat then plays the house.
 
 ## An agent over MCP
 
+For casual games the desktop also has an in-process
+[API chair](client-mcp.md#bring-your-own-api-key). Its explicit key, model
+and endpoint selection are independent of bridge profiles and environment
+variables. Both types of chair can be offered for host approval.
+
 The bridge and the seats start no agent CLI (`claude`, `codex`, `agy`,
 `opencode`, `junie`, an ACP tool) as the model any more (owner, 08.12.2026:
 every agent now connects over MCP). The one exception is the operator's

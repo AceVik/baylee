@@ -1,3 +1,4 @@
+pub(super) mod api;
 mod binding;
 mod report;
 pub(super) mod setup;
@@ -33,6 +34,8 @@ const MAX_REPORTS: usize = 25;
 /// Non-secret pairing information for the local host.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pairing {
+    /// Present only on the desktop running this built-in adapter.
+    pub api: Option<api::ApiStatus>,
     /// Companion argument. The secret lives in the OS credential store.
     pub id: String,
     /// The approved instance has checked in recently.
@@ -187,10 +190,29 @@ impl Table {
     /// # Errors
     /// The chair is invalid, already registered, or its credential could not be stored.
     pub fn pair(&self, seat: u8, reports: bool) -> Result<Pairing, String> {
-        if !(1..8).contains(&seat) {
+        self.pair_with_agent(seat, reports, None)
+    }
+
+    /// A built-in adapter owns a private binding with no IPC credential.
+    ///
+    /// # Errors
+    /// Invalid or occupied seat, unavailable credentials or worker startup failure.
+    pub fn pair_with_agent(
+        &self,
+        seat: u8,
+        reports: bool,
+        agent: Option<api::ApiAgent>,
+    ) -> Result<Pairing, String> {
+        // A gateway can free seat zero after a host handover. The offline
+        // room checks its own keyboard chair before issuing a local pairing.
+        if seat >= 8 {
             return Err("Select an opponent chair to pair.".into());
         }
-        let key = ipc::secret()?;
+        let key = if agent.is_none() {
+            Some(ipc::secret()?)
+        } else {
+            None
+        };
         let id = {
             let mut state = self.hub.state();
             if state.closed {
@@ -211,7 +233,7 @@ impl Table {
                 generation,
             }
         };
-        let stored = id.store(&key);
+        let stored = key.as_ref().map_or(Ok(()), |key| id.store(key));
         let mut state = self.hub.state();
         let still_wanted = state.pairing.get(&seat) == Some(&id.generation);
         if still_wanted {
@@ -220,20 +242,25 @@ impl Table {
         stored?;
         if !still_wanted {
             drop(state);
-            id.remove();
+            if key.is_some() {
+                id.remove();
+            }
             return Err("The host withdrew this pairing.".into());
-        }
-        if let Some(generation) = state.live.get(&seat).copied() {
-            state.enqueue_replace(seat, generation, id.generation);
         }
         let mut binding = Binding::new(
             id,
-            Some(key),
-            reports && self.hub.report_destination.is_some(),
+            key,
+            agent.is_none() && reports && self.hub.report_destination.is_some(),
         );
         if let Some((format, deck)) = state.context.get(&seat) {
             binding.format = *format;
             binding.deck = deck.clone();
+        }
+        if let Some(agent) = agent {
+            agent.attach(&self.hub, &mut binding)?;
+        }
+        if let Some(generation) = state.live.get(&seat).copied() {
+            state.enqueue_replace(seat, generation, id.generation);
         }
         let details = binding.pairing();
         state.bindings.insert(seat, binding);
@@ -453,7 +480,9 @@ async fn listen(mut listener: ipc::Listener, hub: Arc<Hub>, mut closed: oneshot:
     connections.shutdown().await;
     let bindings = std::mem::take(&mut hub.state().bindings);
     for (_, binding) in bindings {
-        binding.id.remove();
+        if binding.key.is_some() {
+            binding.id.remove();
+        }
     }
 }
 
@@ -611,6 +640,7 @@ impl Hub {
             Call::Report(report) => self.report(id, report).await,
             Call::Setup(_) => self.setup_view(id),
             Call::Import(input) => self.import_deck(id, input).await,
+            Call::SetDeck(input) => self.set_deck(id, input).await,
             Call::Select(input) => self.select_deck(id, &input.deck_id).await,
             Call::Profile(input) => self.profile(id, input.into()).await,
             Call::Stops(input) => {
@@ -656,12 +686,23 @@ impl Hub {
             let _ = changes.borrow_and_update();
             {
                 let mut state = self.state();
+                // Replacement companions join an existing game. There is
+                // no setup phase for them, even with the waiting-room prompt.
+                let in_game = state.context.contains_key(&id.seat);
                 let Some(binding) = state.bindings.get_mut(&id.seat).filter(|b| b.id == id) else {
                     return status("expired");
                 };
                 if binding.approved == Some(instance) {
                     binding.last_seen = Some(Instant::now());
                     binding.changed();
+                    if options.setup_only && !in_game {
+                        binding.confirmed = false;
+                        return json!({
+                            "status":"configuring",
+                            "seat":format!("P{}", id.seat + 1),
+                            "reports":binding.reports,
+                        });
+                    }
                     if let Some(problem) = binding.setup.ready_problem() {
                         return status(problem);
                     }

@@ -2,7 +2,7 @@
 //! address enters the clipboard. Approval is tied to the displayed request.
 mod guide;
 mod launch;
-pub(super) mod online;
+pub(in crate::lobby) mod online;
 use super::super::{Press as LobbyPress, menus, parts};
 use super::{
     Kit, Lang, Live, LobbyRequest, LobbyState, Mailbox, MenuItem, Phrase, RoomPress, SeatKind,
@@ -35,6 +35,11 @@ fn action(press: Press) -> LobbyPress {
 }
 
 pub(super) fn status(pair: &Pairing) -> Phrase {
+    if let Some(api) = pair.api
+        && api != baylee_client_mcp::seat::ApiStatus::Active
+    {
+        return api_label(api);
+    }
     if pair.ready {
         Phrase::Ready
     } else if pair.approved && pair.connected {
@@ -48,25 +53,74 @@ pub(super) fn status(pair: &Pairing) -> Phrase {
     }
 }
 
+fn api_label(status: baylee_client_mcp::seat::ApiStatus) -> Phrase {
+    use baylee_client_mcp::seat::ApiStatus;
+    match status {
+        ApiStatus::Active => Phrase::Ready,
+        ApiStatus::Deck => Phrase::DeckPickerNotLegalHere,
+        ApiStatus::Authentication => Phrase::ApiAuthError,
+        ApiStatus::Configuration => Phrase::ApiSeatInvalid,
+        ApiStatus::Quota => Phrase::ApiQuotaError,
+        ApiStatus::Network => Phrase::ApiNetworkError,
+        ApiStatus::InvalidReply => Phrase::ApiAnswerError,
+    }
+}
+
 pub(super) fn menu(
     items: &mut Vec<MenuItem<'static, LobbyPress>>,
     lang: Lang,
     seat: u8,
     kind: SeatKind,
     index: usize,
+    api: bool,
 ) {
     if kind == SeatKind::Ai {
         items.push(pair_item(lang, seat));
+        items.push(api_item(lang, seat));
     } else {
-        items.push(menus::item(
-            Phrase::McpSetupTitle.text(lang),
-            action(Press::Setup(seat)),
-        ));
+        if !api {
+            items.push(menus::item(
+                Phrase::McpSetupTitle.text(lang),
+                action(Press::Setup(seat)),
+            ));
+        }
         items.push(menus::danger(
-            Phrase::RoomMcpRevoke.text(lang),
+            if api {
+                Phrase::RoomMcpRevokeLive
+            } else {
+                Phrase::RoomMcpRevoke
+            }
+            .text(lang),
             LobbyPress::Room(RoomPress::SeatKind(index, u32::from(seat), SeatKind::Ai)),
         ));
     }
+}
+
+fn api_item(lang: Lang, seat: u8) -> MenuItem<'static, LobbyPress> {
+    menus::item(
+        Phrase::ApiSeatSetup.text(lang),
+        super::api::action(super::api::Press::Open(seat)),
+    )
+}
+
+pub(super) fn start_api(
+    state: &mut LobbyState,
+    seat: u8,
+    config: crate::seat_api::Config,
+    key: zeroize::Zeroizing<String>,
+    document: Option<String>,
+) -> bool {
+    let mut agent = crate::seat_api::agent(config, key);
+    if let Some(deck) = document {
+        agent = agent.with_deck(deck);
+    }
+    if let Some(offline) = state.offline.as_mut() {
+        return offline.pair_agent(seat, Some(agent)).is_ok();
+    }
+    let Some(game) = online::current_game(state) else {
+        return false;
+    };
+    online::reserve(state, game.id.clone(), seat, Some(agent))
 }
 
 fn pair_item(lang: Lang, seat: u8) -> MenuItem<'static, LobbyPress> {
@@ -83,6 +137,17 @@ pub(super) fn controls(
     walk: &mut impl FnMut(&mut Commands, Entity),
 ) {
     let guide = super::panel(commands, card, kit, tokens::ACCENT);
+    if let Some(api) = pair.api {
+        let label = parts::line(
+            commands,
+            kit,
+            api_label(api).text(lang),
+            kit.m.small,
+            tokens::INK,
+        );
+        commands.entity(guide).add_child(label);
+        return;
+    }
     let row = parts::row(commands, kit, true);
     let status = parts::badge_with(
         commands,
@@ -161,7 +226,8 @@ pub(super) fn handle(
     let Some(offline) = state.offline.as_mut() else {
         online::handle(press, state);
         if let Press::Pair(seat) = press
-            && super::host_game(state).is_some_and(|game| online::card(state, game, seat).is_some())
+            && online::current_game(state)
+                .is_some_and(|game| online::card(state, game, seat).is_some())
         {
             guide::open(state, seat, scroll);
         }
@@ -203,14 +269,21 @@ pub(in crate::lobby) fn sync(
     mailbox: Res<Mailbox>,
     mut previous: Local<SeatStatuses>,
 ) {
-    if let Some(failed) = online::sync(state.bypass_change_detection()) {
+    if let Some(update) = online::sync(state.bypass_change_detection()) {
         state.set_changed();
-        if failed {
-            state.lobby.tell(Phrase::RoomMcpOnlineFailed, &[]);
-        }
         if state.offline.is_none() && !state.connected && state.lobby.table().is_some() {
             let query = state.lobby.query();
             dispatch(&mut state, &mailbox, Some(LobbyRequest::ListGames(query)));
+        }
+        if let Err((seat, reason)) = update {
+            if state
+                .room_mcp_sheet
+                .as_ref()
+                .is_some_and(|s| s.seat == seat)
+            {
+                state.room_mcp_sheet = None;
+            }
+            state.lobby.tell_refusal(reason, &[]);
         }
     }
     let redraw = state.is_changed();
@@ -276,7 +349,11 @@ pub(crate) fn live_controls(commands: &mut Commands, root: Entity, state: &Lobby
     for seat in seats {
         let row = parts::row(commands, kit, true);
         commands.entity(root).add_child(row);
-        let name = Phrase::RoomMcpSeat.fill(lang, &[&(seat + 1).to_string()]);
+        let name = if table.pairing(seat).is_some_and(|p| p.api.is_some()) {
+            format!("API · P{}", seat + 1)
+        } else {
+            Phrase::RoomMcpSeat.fill(lang, &[&(seat + 1).to_string()])
+        };
         let label = parts::line(commands, kit, &name, kit.m.text, tokens::INK);
         commands.entity(row).add_child(label);
         if let Some(pair) = table.pairing(seat) {
@@ -297,7 +374,9 @@ pub(crate) fn live_controls(commands: &mut Commands, root: Entity, state: &Lobby
                 action(Press::Revoke(seat)),
             );
             commands.entity(row).add_children(&[status, revoke]);
-            controls(commands, root, kit, lang, seat, &pair, &mut |_, _| {});
+            if pair.api.is_none() {
+                controls(commands, root, kit, lang, seat, &pair, &mut |_, _| {});
+            }
         } else if offline.mcp_opening() == Some(seat) {
             let status = parts::line(
                 commands,

@@ -9,7 +9,9 @@ pub(super) struct Empty {}
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Import {
-    /// Deck document text. Plain count-and-card rows, Baylee, Moxfield text, JSON and YAML are accepted.
+    /// Up to 250 cards. Use one count and English card name per line,
+    /// with Commander, Deck and Sideboard section headers as needed.
+    /// Baylee, Moxfield text, JSON and YAML exports also work.
     pub document: String,
     /// Optional name overriding the document name. Up to 64 UTF-8 bytes.
     pub name: Option<String>,

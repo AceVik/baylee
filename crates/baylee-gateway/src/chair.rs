@@ -62,6 +62,8 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 mod mcp;
+mod offer;
+pub(crate) use offer::{McpOffer, Proposal, change as offer_mcp};
 mod mcp_setup;
 pub(crate) use mcp::restore as restore_mcp;
 pub(crate) use mcp::retired as retired_mcp;
@@ -458,6 +460,7 @@ pub(crate) async fn redeem(
             guard.admit(&deck)?;
         }
         game.places.vacate(seat);
+        chair.mcp_offer = None;
         chair.delegate = Some(lobby::Delegate {
             mcp: false,
             by: host,
@@ -763,7 +766,7 @@ pub(crate) async fn leave(
             ));
         };
         if game.state == lobby::LobbyState::Waiting {
-            let keep_deck = delegate.mcp;
+            let keep_deck = delegate.mcp && game.host.as_ref() == Some(&delegate.by);
             let deck = keep_deck.then(|| std::mem::take(&mut chair.deck)).flatten();
             let deck_name = keep_deck.then(|| std::mem::take(&mut chair.deck_name));
             let off_list = chair.off_list;

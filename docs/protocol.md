@@ -6381,8 +6381,8 @@ in memory and uses it for the normal chair and game socket routes. Its
 separately approved companion uses a local MCP grant.
 
 The same operator switch and host rate limit apply as for minting chair
-tickets. Neither guest accounts nor people outside the host role can
-reserve a chair. The room starts only after the delegate marks readiness
+tickets. Guests cannot reserve a chair. A seated non-host account first
+needs a matching host approval (below). The room starts only after the delegate marks readiness
 using the ordinary chair ready route. A waiting MCP chair must have a legal
 deck before the gateway accepts readiness.
 
@@ -6395,10 +6395,34 @@ and gateway card blocks. `PUT …/chair/mcp-profile` changes its name and built-
 icon under the gateway-assigned marker. Both changes reset chair readiness.
 
 A waiting MCP chair's bearer can release it via `POST …/chair/leave`,
-preserving the chosen deck. During play the same call retires that
+preserving a host delegate's deck only. During play the same call retires that
 bearer and signals the engine that the house can take over. The roster
 keeps its original name for disclosure. A restored game retires MCP
 capabilities from the previous process incarnation.
+
+#### Offering a local agent to the host
+
+A signed-in participant at a casual waiting table may send
+`POST /lobby/games/{id}/chairs/{seat}/mcp-offer` with
+`{"action":"offer_mcp"}` or `{"action":"offer_api"}`. One offer fits an
+empty or house chair. Only the player and host see its optional
+`mcp_offer` in the listing, containing `id` (UUIDv7), `from` (the provider's
+zero-based seat), `api` and `approved`. The host sends
+`{"action":"approve","id":"…"}` to that same endpoint. Either may send
+`{"action":"dismiss","id":"…"}`. These operations return 204. Approval
+blocks starting with the previous house model until claimed or dismissed.
+Changing host or the offering player leaving clears unclaimed offers.
+
+The approved player claims the chair with `{"offer_id":"…"}` on
+`POST …/chairs/{seat}/mcp`. The host's own reservations still take an
+empty body. The gateway checks the current room, both parties, seat and
+revision under the lobby lock and consumes the offer once. No preselected
+private deck is handed to another player's delegate. Its desktop supplies
+the deck. The offering account answers for the delegate (`delegated_by`,
+session, reporting, leave). The host can revoke a waiting delegate by
+setting the chair kind to `human`. The provider can release it via
+`…/chair/leave`. The API flag describes the offered transport. The gateway
+does not attest the local program or receive provider credentials.
 
 **Its report.** The bridge has no session, so its language model's bug
 report about the game goes on its seat token (`…/chair/report`, owner,

@@ -136,8 +136,30 @@ pub struct OfferRow {
 /// "hh:mm" of `unix` at `offset` seconds east of UTC.
 #[must_use]
 pub fn clock(unix: i64, offset: i32) -> String {
-    let day = (unix + i64::from(offset)).rem_euclid(86_400);
+    let day = (unix.rem_euclid(86_400) + i64::from(offset)).rem_euclid(86_400);
     format!("{:02}:{:02}", day / 3600, day % 3600 / 60)
+}
+
+impl HostedProfile {
+    fn reason(&self, lang: Lang, offset: i32) -> String {
+        let reason = match self.state.as_str() {
+            "busy" => Phrase::HostedBusy,
+            "exhausted" => Phrase::HostedLimit,
+            "probing" => Phrase::HostedChecking,
+            "disabled" => Phrase::HostedOff,
+            "needs_login" => Phrase::HostedAuth,
+            "failing" => Phrase::HostedCheckFailed,
+            _ => Phrase::HostedNotNow,
+        }
+        .text(lang);
+        match self.until_unix {
+            Some(until) => format!(
+                "{reason} · {}",
+                Phrase::HostedBackAt.fill(lang, &[&clock(until, offset)])
+            ),
+            None => reason.to_owned(),
+        }
+    }
 }
 
 impl Lobby {
@@ -191,12 +213,7 @@ impl Lobby {
                     _ => None,
                 },
                 available: p.available,
-                why: (!p.available).then(|| {
-                    p.until_unix.map_or_else(
-                        || Phrase::HostedNotNow.text(lang).to_string(),
-                        |until| Phrase::HostedBackAt.fill(lang, &[&clock(until, offset)]),
-                    )
-                }),
+                why: (!p.available).then(|| p.reason(lang, offset)),
             })
             .collect()
     }
@@ -239,7 +256,7 @@ impl Lobby {
         seat: u32,
         profile: &str,
     ) -> Option<LobbyRequest> {
-        if self.busy || !self.may_order_hosted() {
+        if self.busy || !self.offers_hosted() {
             return None;
         }
         if !self
