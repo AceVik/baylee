@@ -90,6 +90,7 @@ pub mod hand_order;
 pub mod harness;
 pub mod host;
 pub mod hud;
+pub use hud::logpanel::citations::{LogCitations, LogMarkKind};
 pub mod input;
 pub mod insignia;
 pub mod itemart;

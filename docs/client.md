@@ -6431,6 +6431,21 @@ Both answers are untrusted plain text. Neither can issue a game action,
 prevent reporting or submit a report. A cancelled start reply must be
 discarded even if the player has already asked another question.
 
+The session offer selects `log_explanation` when Central has loaded its
+printing catalog. Otherwise the existing `game_log` path remains available.
+Both screens share one question dialog, excerpt builder and citation state.
+The structured excerpt covers three turns by default. It freezes the last
+included event and carries turn, phase and visible printing references.
+The player can emphasize up to eight of those printings. Central resolves
+the exact Oracle ID, printing ID and finish against its catalog. The client
+uses only permitted art for that same tuple. UB links stay text-only.
+
+Both ends check replies against the request. Cause, effect, error and note
+spans use one-based inclusive rows. The client maps them to the frozen book
+before unfolding and scrolling. A changed reader or rewritten book cancels
+the question. A request for older turns offers a metered follow-up only
+when additional events fit, up to nine turns with the same size limits.
+
 The player's own words become a search filter or a table's settings
 (owner, 2.12.2026). Baylee Central does the work: it holds the provider,
 its key and the prompts, asks the model and checks the answer against the

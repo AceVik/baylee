@@ -64,6 +64,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::logpanel::focus::Focus>()
         .init_resource::<hud::log_search::LogSearch>()
         .init_resource::<hud::LogFolds>()
+        .init_resource::<crate::LogCitations>()
         .init_resource::<hud::StepPace>()
         .init_resource::<hud::WaitPace>()
         .init_resource::<hud::StepLights>()
@@ -711,6 +712,16 @@ impl Plugin for DuelPlugin {
             // covers the way to `Closed` too, so it needs no line in the
             // teardown below.
             .add_systems(OnEnter(DuelPhase::Finished), hud::spawn_finish)
+            .add_systems(OnEnter(DuelPhase::Closed), hud::logpanel::citations::clear)
+            .add_systems(
+                Update,
+                hud::logpanel::citations::prepare
+                    .after(hud::keep_the_folds)
+                    .after(hud::log_search::finished_keys)
+                    .before(hud::sync_log)
+                    .before(hud::sync_finish_log)
+                    .run_if(in_state(DuelPhase::Playing).or_else(in_state(DuelPhase::Finished))),
+            )
             .add_systems(
                 Update,
                 hud::logpanel::frame::animate_turn

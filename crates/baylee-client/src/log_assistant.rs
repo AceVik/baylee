@@ -1,6 +1,10 @@
 //! Read-only questions and optional bug reviews share the account worker.
 //! The provider receives only a bounded window of the seat's rendered log.
+mod cards;
 pub(crate) mod dialog;
+mod excerpt;
+use crate::{LogCitations, LogMarkKind};
+use excerpt::Excerpt;
 
 use crate::{
     Duel, DuelPhase,
@@ -23,6 +27,13 @@ pub(crate) fn install(app: &mut App) {
         .init_resource::<Review>()
         .add_systems(Update, sync);
     dialog::install(app);
+    cards::install(app);
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum CitationAction {
+    Clear,
+    Jump(usize),
 }
 
 #[derive(Resource, Default)]
@@ -38,6 +49,15 @@ pub(crate) struct Questions {
     latest: u32,
     requested: bool,
     cancel: bool,
+    turns: u32,
+    more: Option<u32>,
+    cards: Vec<cards::Card>,
+    selected: Vec<usize>,
+    answer_cards: Vec<usize>,
+    evidence: Vec<(usize, usize, LogMarkKind)>,
+    evidence_text: Vec<String>,
+    excerpt: Option<Excerpt>,
+    citation: Option<CitationAction>,
 }
 impl Questions {
     fn send(&mut self) {
@@ -49,7 +69,7 @@ impl Questions {
             self.requested = true;
             // An answer still belongs to this turn if play advances while we wait.
             self.turn.get_or_insert(self.latest);
-            self.answer = None;
+            self.clear_answer();
             self.error = None;
             self.progress = Some((0, 0));
         }
@@ -115,18 +135,25 @@ fn single(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn bounded_text(mut line: String) -> String {
+    if let Some((at, _)) = line.char_indices().nth(399)
+        && line[at..].chars().nth(1).is_some()
+    {
+        line.truncate(at);
+        line.push('…');
+    }
+    line
+}
+
+const MAX_LOG_LINES: usize = 100;
+const MAX_LOG_CHARS: usize = 12_000;
+
 /// Newest first in, chronological out. Bound work before formatting a long game.
 fn window(rows: impl Iterator<Item = (u32, String)>) -> Vec<String> {
-    let mut budget = 12_000;
+    let mut budget = MAX_LOG_CHARS;
     let mut lines = Vec::new();
-    for (turn, row) in rows.take(100) {
-        let mut line = format!("T{turn} · {}", single(&row));
-        if let Some((at, _)) = line.char_indices().nth(399)
-            && line[at..].chars().nth(1).is_some()
-        {
-            line.truncate(at);
-            line.push('…');
-        }
+    for (turn, row) in rows.take(MAX_LOG_LINES) {
+        let line = bounded_text(format!("T{turn} · {}", single(&row)));
         let size = line.chars().count();
         if size > budget {
             break;
@@ -138,14 +165,18 @@ fn window(rows: impl Iterator<Item = (u32, String)>) -> Vec<String> {
     lines
 }
 
-fn context(duel: &Duel, turn: Option<u32>) -> Vec<String> {
-    let wording = Wording {
+fn anonymous(duel: &Duel) -> Wording<'static> {
+    Wording {
         lang: Lang::En,
         seat: duel.reader(),
         // No roster. The log writer uses seat numbers and "you".
         statics: None,
         texts: &crate::hud::logpanel::LogTexts(None),
-    };
+    }
+}
+
+fn context(duel: &Duel, turn: Option<u32>) -> Vec<String> {
+    let wording = anonymous(duel);
     window(
         duel.log
             .entries()
@@ -170,6 +201,7 @@ fn transmit(assist: &mut Assist, ask: Ask, keys: &bugreport::Keyring) -> Result<
         return Err(Phrase::AssistFailed);
     }
     assist.finding = None;
+    assist.explanation = None;
     assist
         .send(task, ask)
         .then_some(())
@@ -189,10 +221,12 @@ fn receive(assist: &mut Assist, task: Task) -> Result<LogAnswer, Phrase> {
 pub(crate) struct Scope {
     session: Option<u64>,
     table: bool,
+    book: Option<(String, Option<baylee_core::ids::PlayerId>, u32, usize)>,
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct Sources<'w> {
+    marks: Option<ResMut<'w, LogCitations>>,
     report: Option<Res<'w, crate::report::ReportDesk>>,
     settings: Option<Res<'w, crate::settings::ClientSettings>>,
     host: Option<Res<'w, crate::InstalledHost>>,
@@ -240,7 +274,7 @@ pub(crate) fn sync(
     mut q: ResMut<Questions>,
     mut review: ResMut<Review>,
     mut scope: Local<Scope>,
-    sources: Sources,
+    mut sources: Sources,
 ) {
     let table = matches!(phase.get(), DuelPhase::Playing | DuelPhase::Finished);
     let session = state
@@ -248,16 +282,33 @@ pub(crate) fn sync(
         .filter(crate::lobby::central::Handle::is_active)
         .map(|_| state.lobby.session_serial());
     let state = state.bypass_change_detection();
-    if scope.session != session || scope.table != table {
-        *scope = Scope { session, table };
+    if scope.session != session || scope.table != table || scope.changed(duel.as_deref()) {
+        scope.session = session;
+        scope.table = table;
+        scope.remember(duel.as_deref());
+        if let Some(marks) = sources.marks.as_deref_mut() {
+            marks.clear();
+        }
         q.close();
         let id = review.id;
         review.cancel(id);
         review.id = review.id.wrapping_add(1);
         state.assist.finding = None;
+        state.assist.explanation = None;
+    }
+    if q.citation.is_some()
+        && let Some(marks) = sources.marks.as_deref_mut()
+        && let Some(action) = q.citation.take()
+    {
+        match action {
+            CitationAction::Clear => marks.clear(),
+            CitationAction::Jump(index) => marks.jump(index),
+        }
     }
     if q.cancel || (!table && q.open) {
         state.assist.call_off(Task::GameLog);
+        state.assist.call_off(Task::LogExplanation);
+        state.assist.explanation = None;
         *q = Questions::default();
     }
     if review.cancel {
@@ -283,24 +334,44 @@ pub(crate) fn sync(
     if !q.open {
         return;
     }
-    let Some(duel) = duel else {
+    let Some(duel) = duel.as_deref() else {
         q.close();
         return;
     };
+    sync_question(q, state, &mut sources, duel, via);
+}
+
+fn sync_question(
+    mut q: ResMut<Questions>,
+    state: &mut LobbyState,
+    sources: &mut Sources,
+    duel: &Duel,
+    via: String,
+) {
     let latest = duel.log.entries().last().map_or(0, |e| e.turn);
+    let rich = if q.progress.is_some() {
+        q.excerpt.is_some()
+    } else {
+        state.assist.core.offered(Task::LogExplanation)
+    };
+    if q.excerpt.is_some() != rich {
+        q.reset_context();
+    }
+    if rich && q.needs_excerpt(duel, latest) {
+        q.refresh(duel, latest);
+    }
+    let task = if rich {
+        Task::LogExplanation
+    } else {
+        Task::GameLog
+    };
     if q.requested {
         q.requested = false;
         let result = if q.via != via {
             Err(Phrase::AssistUnavailable)
         } else if let Some(keys) = sources.keys(state) {
-            transmit(
-                &mut state.assist,
-                Ask::GameLog(LogAsk {
-                    prompt: single(&q.prompt),
-                    lines: context(&duel, q.turn),
-                }),
-                &keys,
-            )
+            q.ask(duel)
+                .and_then(|ask| transmit(&mut state.assist, ask, &keys))
         } else {
             Err(Phrase::AssistUnavailable)
         };
@@ -309,17 +380,17 @@ pub(crate) fn sync(
             q.progress = None;
         }
     }
-    let progress = state.assist.progress(Task::GameLog);
-    if q.progress.is_some() && progress.is_none() {
-        match receive(&mut state.assist, Task::GameLog) {
-            Ok(answer) => q.answer = Some(answer.explanation),
-            Err(reason) => q.error = Some(reason),
-        }
+    let progress = state.assist.progress(task);
+    if q.progress.is_some()
+        && progress.is_none()
+        && let Err(reason) = q.land(&mut state.assist, sources.marks.as_deref_mut(), duel)
+    {
+        q.error = Some(reason);
     }
     let hold = state
         .assist
-        .off(Task::GameLog)
-        .or_else(|| state.assist.core.hold(Task::GameLog))
+        .off(task)
+        .or_else(|| state.assist.core.hold(task))
         .or_else(|| duel.log.is_empty().then_some(Phrase::GameLogEmpty));
     if q.latest != latest || q.progress != progress || q.hold != hold || q.via != via {
         q.latest = latest;

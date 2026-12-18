@@ -145,6 +145,13 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+The structured log SDK pins `5ad177d112367f8d9cdbe0d01764f33c17b49793`.
+Compared with the previous log pin, central-crypto changes only its hpke
+manifest requirement from 0.15.2 to 0.15.3. The crate tree is
+`09c4427e0baa415cb689a9e5da58f80222d23d7d`. The locked all-feature reverse
+tree for crypto-bigint 0.5.5 still runs through elliptic-curve 0.13.8
+in the voprf and opaque-ke chain.
+
 The game log SDK pin `b317ad69c7e69af10d767a33759b72c6d1a8e136` adds
 only the two assistant tasks in central-api/src/assistant.rs over the artwork
 pin below. The central-crypto tree is still

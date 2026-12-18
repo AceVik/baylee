@@ -36,6 +36,8 @@ use baylee_client_core::i18n::{Lang, Phrase};
 pub(crate) struct Assist {
     /// Validated plain text for one open log question or report review.
     pub(crate) finding: Option<(Task, baylee_client_core::assistant::LogAnswer)>,
+    /// Validated against the exact excerpt, never interpreted as an action.
+    pub(crate) explanation: Option<baylee_client_core::assistant::Explanation>,
     /// What Central offers, the one job and the sentence it left.
     pub(crate) core: Assistant,
     /// The deck builder's search.

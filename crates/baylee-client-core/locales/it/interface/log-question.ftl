@@ -1,3 +1,10 @@
 LogQuestionHint = Perché è successo? Indica una carta o descrivi la giocata.
 LogQuestionConsent = Central e il suo fornitore di IA ricevono la domanda e fino a 100 eventi visibili fino al turno scelto. I numeri dei posti sostituiscono i nomi nel registro. La chat è esclusa.
 LogQuestionCaution = L’IA può sbagliare. Controlla il registro e il testo delle carte.
+LogCause = Causa
+LogEffect = Effetto
+LogError = Possibile errore
+LogNote = Nota
+LogLinkPrint = Collega le stampe di questo estratto · { $n } / 8
+LogExpand = Turni precedenti (+{ $n }) · 1 richiesta
+LogRichConsent = Central e il fornitore IA ricevono la domanda, fino a 100 eventi visibili di 3 turni e le stampe associate. I numeri sostituiscono i nomi. Chat esclusa. Ogni estensione costa una richiesta, fino a 9 turni in totale.

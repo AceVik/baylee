@@ -345,6 +345,7 @@ fn readable(answer: &Answer) -> bool {
         !s.chars().any(|c| matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
     };
     match answer {
+        Answer::LogExplanation(plan) => clean(&plan.explanation),
         Answer::GameLog(plan) | Answer::BugReview(plan) => clean(&plan.explanation),
         Answer::Room(plan) => {
             use baylee_client_core::assistant::RoomPlan;
@@ -380,6 +381,10 @@ pub(super) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left:
         state.assist.core.said = Some((job.task, Phrase::AssistUnreadable));
         return;
     }
+    if let Answer::LogExplanation(plan) = answer {
+        state.assist.explanation = Some(plan);
+        return;
+    }
     if let Answer::GameLog(plan) | Answer::BugReview(plan) = answer {
         state.assist.finding = Some((job.task, plan));
         return;
@@ -389,7 +394,8 @@ pub(super) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left:
         return;
     }
     match answer {
-        Answer::Room(_) | Answer::GameLog(_) | Answer::BugReview(_) => {}
+        Answer::Room(_) | Answer::GameLog(_) | Answer::BugReview(_) | Answer::LogExplanation(_) => {
+        }
         Answer::Search(plan) => search::land(state, &plan),
         Answer::Table(plan) => table::land(state, &plan),
         Answer::Deck(plan) => deck::land(state, &plan),

@@ -117,6 +117,7 @@ checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
  "const-random",
+ "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -334,7 +335,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -4943,7 +4944,7 @@ dependencies = [
 [[package]]
 name = "central-api"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -4956,7 +4957,7 @@ dependencies = [
 [[package]]
 name = "central-client"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -4968,7 +4969,7 @@ dependencies = [
 [[package]]
 name = "central-crypto"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "argon2",
  "base64ct",
@@ -4994,7 +4995,7 @@ dependencies = [
 [[package]]
 name = "central-funding"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "central-api",
  "form_urlencoded",
@@ -5008,7 +5009,7 @@ dependencies = [
 [[package]]
 name = "central-http"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -5039,7 +5040,7 @@ dependencies = [
 [[package]]
 name = "central-identity"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -5057,7 +5058,7 @@ dependencies = [
 [[package]]
 name = "central-mail"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "central-api",
  "getrandom 0.4.4",
@@ -5070,7 +5071,7 @@ dependencies = [
 [[package]]
 name = "central-migration"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "sea-orm",
 ]
@@ -5078,7 +5079,7 @@ dependencies = [
 [[package]]
 name = "central-outbound"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "ureq",
 ]
@@ -5086,7 +5087,7 @@ dependencies = [
 [[package]]
 name = "central-picture"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "sha2 0.11.3",
 ]
@@ -5094,12 +5095,12 @@ dependencies = [
 [[package]]
 name = "central-policy"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 
 [[package]]
 name = "central-postgres"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=b317ad69c7e69af10d767a33759b72c6d1a8e136#b317ad69c7e69af10d767a33759b72c6d1a8e136"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=5ad177d112367f8d9cdbe0d01764f33c17b49793#5ad177d112367f8d9cdbe0d01764f33c17b49793"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -6169,7 +6170,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6647,7 +6648,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 9.0.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6938,9 +6939,9 @@ checksum = "62adaabb884c94955b19907d60019f4e145d091c75345379e70d1ee696f7854f"
 
 [[package]]
 name = "hpke"
-version = "0.15.2"
+version = "0.15.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34d620bb85b79e01a3447fa82ac496a7b8e1c4e63d961c18593f0a80f2f4741b"
+checksum = "3b4701beb608543585b5bfe6bb8e8b3cad9ed9164146917f438d40bd02878b38"
 dependencies = [
  "aead",
  "chacha20poly1305",
@@ -7046,9 +7047,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-util"
-version = "0.1.21"
+version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
+checksum = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
 dependencies = [
  "bytes",
  "futures-channel",
@@ -7060,6 +7061,7 @@ dependencies = [
  "libc",
  "pin-project-lite",
  "socket2",
+ "sync_wrapper",
  "tokio",
  "tower-service",
  "tracing",
@@ -8144,7 +8146,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -9783,9 +9785,9 @@ dependencies = [
 
 [[package]]
 name = "roxmltree"
-version = "0.21.2"
+version = "0.21.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
 dependencies = [
  "memchr",
 ]
@@ -9851,14 +9853,14 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
 name = "rustls"
-version = "0.23.48"
+version = "0.23.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
+checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
  "log",
  "once_cell",
@@ -9908,7 +9910,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -10535,7 +10537,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -11019,10 +11021,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -11185,9 +11187,9 @@ checksum = "c7c4ceeeca15c8384bbc3e011dbd8fccb7f068a440b752b7d9b32ceb0ca0e2e8"
 
 [[package]]
 name = "tokio"
-version = "1.54.1"
+version = "1.54.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
 dependencies = [
  "bytes",
  "libc",
@@ -12390,7 +12392,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -13160,7 +13162,7 @@ dependencies = [
  "memchr",
  "nix",
  "typed-path",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "zeroize",
 ]
 

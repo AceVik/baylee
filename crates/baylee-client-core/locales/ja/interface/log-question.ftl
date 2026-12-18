@@ -1,3 +1,10 @@
 LogQuestionHint = なぜこうなったの？ カード名や行動を入力してください。
 LogQuestionConsent = 質問すると、質問文と選択したターンまでの表示可能なイベント最大100件がCentralとAI提供元に送信されます。ログ内の名前は座席番号に置き換えられます。チャットは送信されません。
 LogQuestionCaution = AIの説明には誤りが含まれる場合があります。ログとカードのテキストを確認してください。
+LogCause = 原因
+LogEffect = 結果
+LogError = エラーの可能性
+LogNote = 注記
+LogLinkPrint = このログの印刷版をリンク · { $n } / 8
+LogExpand = 前のターンを含める (+{ $n }) · 1 回分
+LogRichConsent = Central と AI 提供者に質問、3 ターン分の公開範囲のイベント最大 100 件と該当の印刷版を送ります。名前は席番号に置換され、チャットは含みません。拡張ごとに 1 回分を使用し、合計最大 9 ターンまでです。

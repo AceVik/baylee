@@ -644,6 +644,59 @@ fn panel_over(lines: u32) -> (App, Entity) {
 }
 
 #[test]
+fn citations_jump_by_event_index_through_filters_folds_and_repeats() {
+    use crate::{LogCitations, LogMarkKind};
+    use baylee_client_core::gamelog::Topic;
+    let mut entries = tail(0, 800);
+    for (index, line) in entries.entries.iter_mut().enumerate() {
+        line.turn = if index < 600 { 1 } else { 2 };
+        if matches!(index, 0 | 600) {
+            line.event = LogEvent::TurnStarted {
+                active: PlayerId::new(0),
+            };
+        }
+    }
+    entries.entries[401].repeat = 17;
+    let (mut app, _) = panel_with(&entries, None);
+    app.init_resource::<LogCitations>()
+        .init_resource::<LogFolds>()
+        .add_systems(Update, citations::prepare.before(sync_log));
+    app.world_mut().resource_mut::<search::LogSearch>().topic = Some(Topic::Damage);
+    app.world_mut().resource_mut::<LogCitations>().replace([
+        (401, 402, LogMarkKind::Cause),
+        (402, 402, LogMarkKind::Effect),
+        (403, 403, LogMarkKind::Note),
+        (404, 404, LogMarkKind::Error),
+    ]);
+    app.update();
+    assert!(app.world().resource::<search::LogSearch>().active());
+    app.world_mut().resource_mut::<LogCitations>().jump(400);
+    app.update();
+    assert!(app.world().resource::<search::LogSearch>().active());
+    app.world_mut().resource_mut::<LogCitations>().jump(401);
+    app.update();
+    assert!(!app.world().resource::<search::LogSearch>().active());
+    assert!(app.world().resource::<LogFolds>().open(1, false));
+    let mut lists = app
+        .world_mut()
+        .query_filtered::<(&LogFollow, &ScrollPosition), With<LogList>>();
+    let (follow, scroll) = lists.single(app.world()).unwrap();
+    assert!(!follow.stuck && scroll.y > 1000.0);
+    let mark = glyph::LINK.to_string();
+    let links = |app: &mut App| {
+        let mut labels = app.world_mut().query::<&Text>();
+        labels
+            .iter(app.world())
+            .filter(|text| text.0 == mark)
+            .count()
+    };
+    assert_eq!(links(&mut app), 2);
+    app.world_mut().resource_mut::<LogCitations>().clear();
+    app.update();
+    assert_eq!(links(&mut app), 0);
+}
+
+#[test]
 fn assistant_button_requests_the_dialog_without_closing_the_log() {
     let (mut app, _) = panel_over(3);
     app.add_message::<crate::OpenLogAssistant>();
