@@ -3,9 +3,9 @@
 
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
+use crate::adventure_marks::AdventureCardLink;
 use crate::cardmat::{CardUiMaterial, UiCardMaterials};
 use baylee_client_core::images::{ArtSize, ImageKey};
-use baylee_client_world_ui::AdventureCardLink;
 use baylee_view::CardIdentity;
 
 /// Adventure sends bracketed names only. Resolve the name locally before
@@ -286,7 +286,7 @@ pub(super) fn sync(
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
     roots: Query<Entity, With<ChatPreview>>,
     mut shown: Local<Option<ShownKey>>,
-    world_camera: Query<Entity, With<baylee_client_world::WorldCamera>>,
+    world_camera: Query<Entity, With<crate::adventure_marks::WorldCamera>>,
 ) {
     let canvas = windows.iter().next().map_or(Vec2::new(1280.0, 720.0), |w| {
         crate::hud::scale::space(w, scale.as_deref())

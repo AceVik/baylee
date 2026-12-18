@@ -4,7 +4,7 @@
 //! pass is made fast; this one is the same pass over the v3 inputs: a class
 //! token of 25, a context of 28, seven scalars in head F, eight board fields
 //! in head M).
-use super::kernel::{self, Kernel, Mat, padded};
+use super::kernel::{Kernel, Mat, padded};
 use super::{BITS, Layer, Round, Scratch, activate, add_column, columns, demand_tokens, pooled};
 use crate::net2::Score;
 use crate::net2::{clamp, input, signed_input};
@@ -131,19 +131,19 @@ impl PackedNet3 {
         // vectorised with it and the kernel is inlined into them.
         match kernel.kind() {
             #[cfg(target_arch = "x86_64")]
-            kernel::Kind::Avx2 => {
+            super::kernel::Kind::Avx2 => {
                 // SAFETY: a `Kernel` of this kind exists only where AVX2 was
                 // detected (`Kernel::get`).
                 unsafe { self.scores_avx2(kernel, at, scratch) }
             }
             #[cfg(target_arch = "x86_64")]
-            kernel::Kind::Avx512Vnni => {
+            super::kernel::Kind::Avx512Vnni => {
                 // SAFETY: a `Kernel` of this kind exists only where AVX2 and
                 // AVX-512 VNNI and VL were detected (`Kernel::get`).
                 unsafe { self.scores_vnni(kernel, at, scratch) }
             }
             #[cfg(target_arch = "aarch64")]
-            kernel::Kind::NeonDot => {
+            super::kernel::Kind::NeonDot => {
                 // SAFETY: a `Kernel` of this kind exists only where NEON and
                 // the dot product were detected (`Kernel::get`).
                 unsafe { self.scores_dot(kernel, at, scratch) }

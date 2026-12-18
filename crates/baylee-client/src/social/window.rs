@@ -1821,7 +1821,7 @@ fn skeleton(commands: &mut Commands, fonts: &UiFonts, frame: Frame, lang: Lang) 
 
 type NewLobbyLink = (
     Added<rows::ChatCardLink>,
-    Without<baylee_client_world_ui::AdventureCardLink>,
+    Without<crate::adventure_marks::AdventureCardLink>,
 );
 
 /// In the lobby a chat card link previews as a pool row does (§12.3): the
