@@ -251,7 +251,7 @@ pub(super) fn act(
     match press {
         DeskPress::Review(revision) => {
             desk.review
-                .request(revision, desk.opening, desk.form.text.text())
+                .request(revision, desk.opening, desk.form.text.text());
         }
         DeskPress::RemoveReview => desk.form.clear_review(),
         DeskPress::Kind(kind) => {

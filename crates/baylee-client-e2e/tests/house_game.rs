@@ -35,8 +35,9 @@ fn log_assistant_survives_the_transition_to_results() {
         client.settled()?.expect_shows("AI assistant")?;
         client.press("L")?;
         client.wait_until("log closed", |s| !s.shows("AI assistant"))?;
-        client.press("Escape")?;
+        client.click(text("\u{f0c9}"))?;
         client.wait_until("game menu", |s| s.shows("Concede"))?;
+        client.settled()?;
         client.click(text("Concede"))?;
         client.wait_until("confirm", |s| s.shows("Concede? Press again"))?;
         client.click(text("Concede? Press again"))?;
