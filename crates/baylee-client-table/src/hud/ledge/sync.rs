@@ -63,66 +63,77 @@ pub fn sync_ledge(
     } else {
         Controls::default()
     };
-    let next = LedgeRevision {
-        chosen_index: duel
-            .interaction
-            .as_ref()
-            .and_then(baylee_client_core::Interaction::chosen_index),
-        decision_id: duel
-            .interaction
-            .as_ref()
-            .and_then(baylee_client_core::Interaction::decision_id),
-        hand_order: duel.hand_order,
-        // After elimination these buttons answer a local question. Another
-        // player's action between mouse-down and mouse-up must not replace
-        // the button under the pointer. The prompt tracks the choice itself.
-        seq: duel
-            .board
-            .as_ref()
-            .filter(|_| !duel.my_seat_eliminated())
-            .map(|b| b.seq),
-        over,
-        prompt,
-        error: duel.last_error.clone().filter(|_| !over),
-        link_note: duel.link_note.filter(|_| !over),
-        clock: duel.clock.shown().is_some() && !over,
-        waiting,
-        elsewhere,
-        selected: duel
-            .interaction
-            .as_ref()
-            .map_or_default(|i| i.selected().collect()),
-        selected_players: duel
-            .interaction
-            .as_ref()
-            .map_or_default(|i| i.selected_players().collect()),
-        declared: duel
-            .interaction
-            .as_ref()
-            .map_or(0, baylee_client_core::Interaction::declared),
-        armed: duel.armed.clone(),
-        staged: duel.pay_staged.clone(),
-        suggestion: if duel.drafting() {
-            duel.owed_plan.clone()
-        } else {
-            None
-        },
-        cast_menu: duel.cast_menu.is_some() && !over,
-        holdable: duel.can_hold_for_stack(),
-        can_offer_draw: duel.can_offer_draw(),
-        concede_armed: duel.concede_armed,
-        menu_open: duel.game_menu,
-        priority_held: duel.priority_held(),
-        autopilot: duel.autopilot.is_some(),
-        lang: Some(lang),
-        // Compared in place below and cloned only for a rebuild: a keymap is
-        // a map of lists, and copying it to compare it was ~70 allocations
-        // on every frame of a table at rest.
-        keys: None,
-        window_w,
-        controls,
-        replay: duel.replay.is_some(),
-        switches: super::switches::SWITCHES.map(|rule| rule.get(prefs.auto())),
+    // Both spectator choices are local. Changes in a survivor's stack,
+    // priority, clock or decision between press and release must not replace
+    // the UI entity that owns the click.
+    let next = if duel.my_seat_eliminated() {
+        LedgeRevision {
+            over,
+            prompt,
+            error: duel.last_error.clone().filter(|_| !over),
+            link_note: duel.link_note.filter(|_| !over),
+            waiting: true,
+            menu_open: duel.game_menu,
+            lang: Some(lang),
+            window_w,
+            controls,
+            ..default()
+        }
+    } else {
+        LedgeRevision {
+            chosen_index: duel
+                .interaction
+                .as_ref()
+                .and_then(baylee_client_core::Interaction::chosen_index),
+            decision_id: duel
+                .interaction
+                .as_ref()
+                .and_then(baylee_client_core::Interaction::decision_id),
+            hand_order: duel.hand_order,
+            seq: duel.board.as_ref().map(|b| b.seq),
+            over,
+            prompt,
+            error: duel.last_error.clone().filter(|_| !over),
+            link_note: duel.link_note.filter(|_| !over),
+            clock: duel.clock.shown().is_some() && !over,
+            waiting,
+            elsewhere,
+            selected: duel
+                .interaction
+                .as_ref()
+                .map_or_default(|i| i.selected().collect()),
+            selected_players: duel
+                .interaction
+                .as_ref()
+                .map_or_default(|i| i.selected_players().collect()),
+            declared: duel
+                .interaction
+                .as_ref()
+                .map_or(0, baylee_client_core::Interaction::declared),
+            armed: duel.armed.clone(),
+            staged: duel.pay_staged.clone(),
+            suggestion: if duel.drafting() {
+                duel.owed_plan.clone()
+            } else {
+                None
+            },
+            cast_menu: duel.cast_menu.is_some() && !over,
+            holdable: duel.can_hold_for_stack(),
+            can_offer_draw: duel.can_offer_draw(),
+            concede_armed: duel.concede_armed,
+            menu_open: duel.game_menu,
+            priority_held: duel.priority_held(),
+            autopilot: duel.autopilot.is_some(),
+            lang: Some(lang),
+            // Compared in place below and cloned only for a rebuild: a keymap is
+            // a map of lists, and copying it to compare it was ~70 allocations
+            // on every frame of a table at rest.
+            keys: None,
+            window_w,
+            controls,
+            replay: duel.replay.is_some(),
+            switches: super::switches::SWITCHES.map(|rule| rule.get(prefs.auto())),
+        }
     };
     // The second half of the gate is what covers a shelf that was spawned
     // afresh with the revision still describing the tree before it. Everything
