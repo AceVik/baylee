@@ -34,7 +34,7 @@ fn two_players() -> Box<Snapshot> {
             name: "Sky".into(),
             zone: Zone::Town,
             ready: false,
-            people: Default::default(),
+            people: baylee_world_protocol::People::default(),
             battling: false,
         },
         Member {
@@ -42,7 +42,7 @@ fn two_players() -> Box<Snapshot> {
             name: "Rae".into(),
             zone: Zone::Town,
             ready: false,
-            people: Default::default(),
+            people: baylee_world_protocol::People::default(),
             battling: false,
         },
     ];

@@ -65,6 +65,10 @@ fn constrain(origin: Vec2, extent: Vec2, space: Vec2, desired: Vec2) -> Vec2 {
     (origin + desired).clamp(margin, room - margin) - origin
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system: each parameter is a resource or query it reads"
+)]
 pub(crate) fn position(
     draft: Res<Draft>,
     outside: Res<baylee_client_table::outside::OuterKeys>,

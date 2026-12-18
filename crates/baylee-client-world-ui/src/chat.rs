@@ -399,6 +399,7 @@ impl Controls<'_, '_> {
     }
 }
 
+#[allow(clippy::too_many_lines, reason = "one chat frame, read top to bottom")]
 fn handle(
     client: Option<ResMut<WorldClient>>,
     draft: Res<Draft>,

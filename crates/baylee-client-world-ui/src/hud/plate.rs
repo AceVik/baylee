@@ -37,9 +37,13 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
-        for (extent, image) in [
-            (85., self.art.portrait(people)),
-            (100., self.art.bezel.clone()),
+        for (extent, image, tint) in [
+            (85., self.art.portrait(people), Color::WHITE),
+            (
+                100.,
+                self.art.bezel.clone(),
+                Color::srgba(0.83, 0.87, 0.92, 0.83),
+            ),
         ] {
             let layer = self.node(
                 mount,
@@ -52,11 +56,7 @@ impl Canvas<'_, '_, '_> {
                 },
             );
             self.cmd.entity(layer).insert(ImageNode {
-                color: if extent == 100. {
-                    Color::srgba(0.83, 0.87, 0.92, 0.83)
-                } else {
-                    Color::WHITE
-                },
+                color: tint,
                 ..ImageNode::new(image)
             });
         }

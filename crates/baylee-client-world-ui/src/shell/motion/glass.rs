@@ -34,9 +34,13 @@ type Closing = (
     &'static mut BorderColor,
 );
 
+/// The veil behind an open window, which no departing window is.
+type VeilLayer<'w, 's> =
+    Query<'w, 's, (Entity, &'static mut BackgroundColor), (With<Veil>, Without<Departure>)>;
+
 #[derive(SystemParam)]
 pub(crate) struct Effects<'w, 's> {
-    veil: Query<'w, 's, (Entity, &'static mut BackgroundColor), (With<Veil>, Without<Departure>)>,
+    veil: VeilLayer<'w, 's>,
     departing: Query<'w, 's, Closing, Without<Piece>>,
 }
 
@@ -66,6 +70,10 @@ impl Effects<'_, '_> {
         }
     }
 
+    #[allow(
+        clippy::float_cmp,
+        reason = "a step that did not move returns the same number, exactly"
+    )]
     pub(super) fn close(
         &mut self,
         commands: &mut Commands,

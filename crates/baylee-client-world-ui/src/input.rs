@@ -666,6 +666,10 @@ fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
 }
 
 #[derive(Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "one flag for each shortcut the frame saw"
+)]
 struct Shortcuts {
     amount: Vec<trade::Edit>,
     interact: bool,

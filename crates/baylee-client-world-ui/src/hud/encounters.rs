@@ -19,7 +19,7 @@ use crate::{
 
 impl Canvas<'_, '_, '_> {
     /// Keep the live portrait beside the speaker's words. While the camera
-    /// warms up, speaker_text gives the same space to the greeting alone.
+    /// warms up, `speaker_text` gives the same space to the greeting alone.
     fn greeting_band(&mut self, parent: Entity, view: &Snapshot, speaker: &Npc) {
         let m = self.kit.m;
         let (role, ink) = match speaker.role {

@@ -16,6 +16,10 @@ use crate::{
 };
 
 impl Canvas<'_, '_, '_> {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the bag grid and its slots, drawn in one pass"
+    )]
     pub(super) fn bags(&mut self, parent: Entity, me: &Character, npc: Option<u16>) {
         let m = self.kit.m;
         let slots = me.bag_slots();

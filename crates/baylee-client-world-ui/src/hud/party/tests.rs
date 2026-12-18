@@ -269,7 +269,7 @@ fn the_full_group_fits_above_chat_without_covering_the_quest_or_portal() {
             "{last:?} {quest:?} {chat:?}"
         );
         assert!(
-            portal.min.y > chat.max.y && portal.max.y <= height as f32,
+            portal.min.y > chat.max.y && portal.max.y <= UVec2::new(width, height).as_vec2().y,
             "{portal:?}"
         );
     }

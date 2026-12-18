@@ -82,6 +82,7 @@ impl Canvas<'_, '_, '_> {
             BackgroundColor(Color::srgba(0.01, 0.015, 0.03, 0.88)),
             BorderColor::all(tokens::GOLD.with_alpha(0.46)),
         ));
+        #[allow(clippy::cast_precision_loss)] // a bar's fill, exact to a pixel well below 2^24
         let percent = if total == 0 {
             100.
         } else {
@@ -103,12 +104,12 @@ impl Canvas<'_, '_, '_> {
                 ColorStop::percent(color.darker(0.18), 100.),
             ])));
         if ticks {
-            for i in 1..10 {
+            for i in 1..10_u8 {
                 let tick = self.node(
                     track,
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Percent(10. * i as f32),
+                        left: Val::Percent(10. * f32::from(i)),
                         height: Val::Percent(100.),
                         width: px_fixed(1.),
                         ..default()

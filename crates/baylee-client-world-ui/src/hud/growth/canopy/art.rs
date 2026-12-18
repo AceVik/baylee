@@ -1,4 +1,5 @@
 //! Two original image sheets shared by the graph and its inspector.
+#[allow(clippy::wildcard_imports)] // the canopy's shared vocabulary
 use super::*;
 use baylee_world_protocol::rpg::Rune;
 
@@ -21,6 +22,11 @@ impl Motif {
         })
     }
 
+    #[allow(
+        clippy::enum_glob_use,
+        clippy::match_same_arms,
+        reason = "one row per talent: a table, and two talents may share a picture"
+    )]
     pub(super) fn for_node(me: &Character, node: Talent) -> Self {
         use Motif::{Branch as B, Sigil as S};
         use Talent::*;

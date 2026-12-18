@@ -73,7 +73,7 @@ fn log_zone_and_party_text_fit_the_scroll_view_in_camera_space() {
                 name: "Rae".into(),
                 zone: Zone::Town,
                 ready: true,
-                people: Default::default(),
+                people: baylee_world_protocol::People::default(),
                 battling: false,
             },
             Member {
@@ -81,7 +81,7 @@ fn log_zone_and_party_text_fit_the_scroll_view_in_camera_space() {
                 name: "Mika".into(),
                 zone: Zone::Town,
                 ready: true,
-                people: Default::default(),
+                people: baylee_world_protocol::People::default(),
                 battling: false,
             },
         ];
@@ -525,7 +525,7 @@ fn another_audience_never_inherits_a_draft() {
         id: view.actors[0].id,
         zone: Zone::Forest,
         ready: true,
-        people: Default::default(),
+        people: baylee_world_protocol::People::default(),
         battling: false,
     };
     view.party = vec![member];

@@ -134,7 +134,7 @@ impl Editor {
         {
             let recipient = ChatPhrase::WriteWhisper.fill(kit.lang(), &[name]);
             commands.entity(*entity).insert(Text::new(recipient));
-            *shown = name.to_owned();
+            name.clone_into(shown);
         }
         if !self
             .track
@@ -154,9 +154,7 @@ impl Editor {
         if self.shown_count != count {
             self.shown_count = count;
             commands.entity(self.count).insert(Text::new(
-                count
-                    .map(|n| format!("{n}/{CHAT_LIMIT}"))
-                    .unwrap_or_default(),
+                count.map_or_default(|n| format!("{n}/{CHAT_LIMIT}")),
             ));
         }
     }

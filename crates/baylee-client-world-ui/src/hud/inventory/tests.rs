@@ -244,7 +244,7 @@ fn sale_quantity_and_total_stay_inside_the_desktop_shop() {
     let quantity = bounds(game.world(), quantity);
     let commit = bounds(game.world(), commit);
     for rect in [quantity, commit] {
-        assert!(rect.min.x >= 0. && rect.max.x <= size.x as f32);
+        assert!(rect.min.x >= 0. && rect.max.x <= size.as_vec2().x);
     }
     assert!(quantity.max.x <= commit.min.x || quantity.max.y <= commit.min.y);
     assert!(game.world().resource::<WorldClient>().outbox.is_empty());

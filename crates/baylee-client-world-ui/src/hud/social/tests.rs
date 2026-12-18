@@ -192,7 +192,7 @@ fn only_a_nearby_opponent_can_be_challenged_and_each_response_is_explicit() {
                     name: "Rae".into(),
                     zone: Zone::Town,
                     ready: false,
-                    people: Default::default(),
+                    people: baylee_world_protocol::People::default(),
                     battling: false,
                 },
             })),
@@ -226,7 +226,7 @@ fn a_delayed_click_cannot_accept_a_new_challenge_from_the_same_player() {
                 name: "Rae".into(),
                 zone: Zone::Town,
                 ready: false,
-                people: Default::default(),
+                people: baylee_world_protocol::People::default(),
                 battling: false,
             },
         }))

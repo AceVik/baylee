@@ -178,6 +178,10 @@ fn connection_message(failure: Option<ConnectionFailure>) -> Phrase {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "the whole shell drawn in one pass, top to bottom"
+)]
 pub(crate) fn draw(
     mut commands: Commands,
     screen: Screen,

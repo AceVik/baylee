@@ -16,7 +16,7 @@ use crate::{
 };
 
 fn lore(people: People) -> Option<(Phrase, Phrase)> {
-    use People::*;
+    use People::{Catfolk, Dwarf, Elf, Foxfolk, Human, Riverfolk, Stoneborn, Vampire};
     Some(match people {
         Human => (Phrase::OriginHuman, Phrase::StoryHuman),
         Elf => (Phrase::OriginElf, Phrase::StoryElf),

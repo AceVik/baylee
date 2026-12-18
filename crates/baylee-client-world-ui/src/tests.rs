@@ -516,6 +516,7 @@ fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // one scenario, read top to bottom
 fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
     let nearby_heading = |game: &mut App| {
         let world = game.world_mut();
@@ -532,7 +533,7 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
         name: "Rae".into(),
         zone: Zone::Town,
         ready: true,
-        people: Default::default(),
+        people: People::default(),
         battling: false,
     };
     show(&mut game, UpdateEvent::View(view.clone()));
@@ -569,7 +570,7 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
             name: "Sky".into(),
             zone: Zone::Town,
             ready: false,
-            people: Default::default(),
+            people: People::default(),
             battling: false,
         },
     ];

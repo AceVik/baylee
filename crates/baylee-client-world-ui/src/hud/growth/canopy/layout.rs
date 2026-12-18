@@ -1,10 +1,12 @@
 //! The graph is drawn in a stable local coordinate space. Its topology
 //! always comes from the shared catalogue, never from the artwork.
+#[allow(clippy::wildcard_imports)] // the canopy's shared vocabulary
 use super::*;
 use std::f32::consts::FRAC_PI_3;
 
 pub(super) const EXTENT: Vec2 = Vec2::new(1200., 720.);
 
+#[allow(clippy::enum_glob_use, reason = "each ring names its talents")]
 pub(super) fn point(node: Talent) -> Vec2 {
     use Talent::*;
     let (radius, offset) = match node {

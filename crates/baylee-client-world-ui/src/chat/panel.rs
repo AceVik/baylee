@@ -241,6 +241,10 @@ fn tab_button(commands: &mut Commands, kit: Kit, row: Entity, tab: Tab, wide: bo
 }
 
 #[derive(Clone, Copy, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "what the panel was drawn from, compared whole to know when to redraw"
+)]
 struct Shape {
     owner: Option<uuid::Uuid>,
     wide: bool,
