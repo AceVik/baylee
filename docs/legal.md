@@ -507,7 +507,12 @@ not a broader legal approval.
    `docs/images/readme/` and `web/site/img/` say that the card images in
    their files are Wizards of the Coast's, provided by Scryfall, and not
    under this repository's licence. No card image is committed as an asset
-   of its own.
+   of its own. Such a picture is dealt from the showcase decks
+   (`data/decks/showcase/`; owner, 18.12.2026: "Am besten für die Bilder
+   Presettings wählen, wo definitiv keine drin sind"), whose every printing
+   `cargo tools site showcase` holds to the same Universes Beyond rule as
+   the site's card status before the picture is committed
+   (`docs/dev/media.md` §"Pictures for publication").
 
    **Nothing we paint lies on a card image** (#274). Scryfall asks that an
    image is not covered, cropped, blurred, sharpened, desaturated, colour-shifted

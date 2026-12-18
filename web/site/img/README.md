@@ -53,3 +53,11 @@ The client was built from the tag with the `dev-control` harness
 1440×844 window at scale 2. Each 2880×1688 frame loses its bottom pixel
 row and is scaled uniformly (Lanczos). AVIF: ffmpeg with `libsvtav1`
 (preset 4; stills CRF 18, loops CRF 26; yuv420p). WebP: `cwebp -q 80 -m 6`.
+
+## Making new ones
+
+Since 18.12.2026 a new picture with cards is dealt from the showcase decks
+(`data/decks/showcase/`), whose every printing is pinned and is no Universes
+Beyond card, and `cargo tools site showcase --fetch-bulk` passes before the
+picture is committed. The commands for a four-player ring and a duel are in
+`docs/dev/media.md` §"Pictures for publication".

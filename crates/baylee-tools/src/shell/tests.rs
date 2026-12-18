@@ -669,6 +669,77 @@ fn semantic_click_waits_for_geometry_then_prehover_then_fresh_geometry_before_pr
     );
 }
 
+/// `shell press` stops at a control that never appears, naming it, after
+/// its bounded wait, and presses nothing.
+#[test]
+fn a_scripted_press_stops_at_a_control_that_never_appears() {
+    let state = json!({"lobby_controls":[{"press":"Front(PlayOffline)","at_x":100,"at_y":200}]});
+    let m = mock(vec![Reply {
+        status: 200,
+        body: state,
+    }]);
+    let d = Devctl::new(m.port).unwrap();
+    let names = ["Play(CreateTable)".to_owned(), "Play(Open)".to_owned()];
+    let error = d.press_each(&names, 0.0).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("Play(CreateTable) did not appear"),
+        "{error:#}"
+    );
+    m.worker.join().unwrap();
+    let requests = m.requests.lock().unwrap();
+    assert!(
+        requests.iter().all(|r| r.starts_with("GET /state ")),
+        "nothing pressed"
+    );
+}
+
+/// `shell press` presses each control once it is listed and moves on as
+/// soon as the screen answers: the first is gone, so it is not pressed
+/// again, and the second is pressed exactly once.
+#[test]
+fn a_scripted_press_presses_each_control_once_when_it_is_listed() {
+    let health = json!({"width":800,"height":600});
+    let shown = |name: &str| json!({"lobby_controls":[{"press":name,"at_x":100,"at_y":200}]});
+    let ok = json!({"ok":true});
+    let a_press = |name: &str| {
+        vec![
+            health.clone(),
+            shown(name),
+            health.clone(),
+            shown(name),
+            ok.clone(),
+            health.clone(),
+            shown(name),
+            ok.clone(),
+        ]
+    };
+    let mut replies = vec![shown("Front(PlayOffline)")];
+    replies.extend(a_press("Front(PlayOffline)"));
+    replies.push(shown("Play(PlayHouse)"));
+    replies.push(shown("Play(PlayHouse)"));
+    replies.extend(a_press("Play(PlayHouse)"));
+    let m = mock(
+        replies
+            .into_iter()
+            .map(|body| Reply { status: 200, body })
+            .collect(),
+    );
+    let d = Devctl::new(m.port).unwrap();
+    let names = [
+        "Front(PlayOffline)".to_owned(),
+        "Play(PlayHouse)".to_owned(),
+    ];
+    d.press_each(&names, 5.0).unwrap();
+    m.worker.join().unwrap();
+    let requests = m.requests.lock().unwrap();
+    let presses = requests
+        .iter()
+        .filter(|r| r.starts_with("POST /pointer ") && r.contains("\"press\":true"))
+        .count();
+    assert_eq!(presses, 2, "one press per control");
+    assert_eq!(requests.len(), 19, "and nothing after the last press");
+}
+
 #[test]
 fn waits_are_bounded_and_missing_conditions_do_not_succeed() {
     let mut calls = 0;

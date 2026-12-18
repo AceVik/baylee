@@ -570,6 +570,25 @@ pub(super) fn impressum(root: &Path, check: &str) -> Result<()> {
     Ok(())
 }
 
+/// The showcase decks' offline half (`showcase::offline`): every row pins a
+/// printing outside the crossover and Secret Lair sets. Their printings are
+/// held to Scryfall's bulk data by `site showcase`, which reads the network.
+pub(super) fn showcase(root: &Path) -> Result<()> {
+    let decks = super::showcase::read_all(root)?;
+    ensure!(!decks.is_empty(), "no showcase deck");
+    let problems: Vec<String> = decks
+        .iter()
+        .flat_map(super::showcase::offline)
+        .map(|p| p.to_string())
+        .collect();
+    ensure!(
+        problems.is_empty(),
+        "showcase decks:\n{}",
+        problems.join("\n")
+    );
+    Ok(())
+}
+
 pub(super) fn run(root: &Path) -> Result<()> {
     for name in PAGES {
         for check in [
@@ -604,6 +623,7 @@ pub(super) fn run(root: &Path) -> Result<()> {
         impressum(root, check)?;
     }
     stamp::run(root, true)?;
-    println!("site catalog, pages, privacy and stamps checked offline");
+    showcase(root)?;
+    println!("site catalog, pages, privacy, stamps and showcase decks checked offline");
     Ok(())
 }

@@ -1,0 +1,77 @@
+# A showcase deck: what published pictures are dealt from (docs/dev/media.md, "Pictures for publication").
+# Every row pins a printing that is no Universes Beyond and no Secret Lair card;
+# `cargo tools site showcase --fetch-bulk` proves it. An original selection.
+[deck:Apocalypse]
+1 Sheoldred, the Apocalypse (DMU) 107 scryfall=d67be074-cdd4-41d9-ac89-0a0456c4e4b2
+1 Blood Artist (SOC) 209 scryfall=b5275d76-2947-4219-be21-614c7421614a
+1 Zulaport Cutthroat (BFZ) 126 scryfall=5c963d97-c948-45d9-84cc-58e246d35970
+1 Viscera Seer (SOC) 229 scryfall=f511830b-1c1f-4d30-aa5d-4314726d142e
+1 Massacre Wurm (FDN) 754 scryfall=670a36cc-34e1-4d11-808e-1b6bc88eb5d8
+1 Bloodthirsty Conqueror (FDN) 58 scryfall=ce860ed4-a5bd-4347-9eab-dd716ea84db1
+1 Yawgmoth, Thran Physician (DMR) 110 scryfall=b5a79f5d-d0df-4799-ac3a-84305e3af0c9
+1 Ayara, First of Locthwain (ELD) 75 scryfall=ed0ace28-9a33-4f0d-b8c8-f5517f20ccf1
+1 Midnight Reaper (FDN) 609 scryfall=f229b0e6-1ffd-410e-b04b-a0afc179c58c
+1 Ravenous Chupacabra (RIX) 82 scryfall=02551196-ecea-472f-9547-3c9658d0489e
+1 Rune-Scarred Demon (FDN) 184 scryfall=1eae3165-554d-4759-8f18-794e2a7d8464
+1 Dark Confidant (J25) 114 scryfall=c74e9388-460d-4dbf-934e-f3ecb48af6e8
+1 Vampire Nighthawk (FDN) 757 scryfall=7aff07f9-9528-4149-9af0-f4e3c66c9dc5
+1 Doom Whisperer (GRN) 69 scryfall=0a11ee0d-ff8d-4648-8b4e-29440c135c30
+1 Razaketh, the Foulblooded (HOU) 73 scryfall=e14adff9-33cc-467e-b782-068854c5e7b7
+1 Harvester of Souls (J25) 453 scryfall=3e02dd03-cced-43b7-ba8f-cdcf9083252a
+1 Nighthawk Scavenger (ZNR) 115 scryfall=eb348f07-1d48-4877-8a56-60655d64a3f7
+1 Falkenrath Noble (J25) 441 scryfall=2d97757e-f1fb-4ce6-9e14-3deedda7a03a
+1 Kokusho, the Evening Star (IMA) 95 scryfall=ab56cedb-1bcd-48a5-8503-a8e324e236ad
+1 Sanctum Seeker (XLN) 120 scryfall=72150779-0bb6-4d20-a898-cda93a66e7cd
+1 Solemn Simulacrum (FDN) 257 scryfall=5383f45e-3da2-40fb-beee-801448bbb60f
+1 Nirkana Revenant (VOC) 134 scryfall=96da0a4c-2865-4383-875a-9f5d6503baee
+1 Ob Nixilis, the Fallen (TDC) 192 scryfall=dc9d3ada-9d0d-489a-89b7-08f53f6601e1
+1 Sol Ring (FRC) 21 scryfall=8ee443cc-e17a-493b-9c93-1f9e141a30e4
+1 Arcane Signet (ELD) 331 scryfall=84128e98-87d6-4c2f-909b-9435a7833e63
+1 Mind Stone (FDC) 271 scryfall=62901ae9-98dd-466b-8358-f5abd765b3c0
+1 Charcoal Diamond (FDC) 248 scryfall=970593fe-747f-48d3-a964-e18a1fa2cf0f
+1 Thought Vessel (FDC) 292 scryfall=ddd26152-5e1f-4c48-99e0-a4fdc5155d98
+1 Fellwar Stone (FRC) 57 scryfall=bc99f300-29c0-44e7-9560-7bbd1dda7556
+1 Dark Ritual (A25) 82 scryfall=95f27eeb-6f14-4db3-adb9-9be5ed76b34b
+1 Jet Medallion (MH3) 292 scryfall=d423365c-a32c-4060-b178-3221e3200387
+1 Demonic Tutor (CMM) 150 scryfall=a24b4cb6-cebb-428b-8654-74347a6a8d63
+1 Vampiric Tutor (DMR) 108 scryfall=34a0203f-9cce-43a4-9cb7-8ce6647895cd
+1 Diabolic Tutor (KLD) 75 scryfall=06750380-a9a9-4ab4-a03b-d4d35a31132a
+1 Night's Whisper (FDC) 119 scryfall=b7d4377e-d96f-475b-9512-0a1c4fbcd4e3
+1 Sign in Blood (M15) 114 scryfall=9f9cead6-7806-4c51-abd1-62c3b8f366b5
+1 Read the Bones (ORI) 114 scryfall=0cc51b90-7f1e-4e20-bc36-e3a198bc71bf
+1 Phyrexian Arena (FDN) 180 scryfall=0784b6f0-9ebf-43d2-ba0f-a6bc93ba0c48
+1 Necropotence (IMA) 98 scryfall=c89c6895-b0f8-444a-9c89-c6b4fd027b3e
+1 Syphon Mind (M3C) 206 scryfall=452d2040-49f1-4fa4-bfd2-0c4011d903ee
+1 Greed (MH2) 274 scryfall=851f8d1f-163c-4c4f-beee-431b64ec8a99
+1 Toxic Deluge (SOC) 120 scryfall=a1c2a8da-56b0-4cab-b07b-10cac92c72c5
+1 Damnation (2X2) 73 scryfall=d3c0aac5-b9f1-4446-bfea-3e1dd1cf1f2f
+1 Deadly Rollick (CMM) 147 scryfall=0e13f735-54fa-42b6-aea4-ced33811d7d4
+1 Infernal Grasp (MID) 107 scryfall=17824929-f131-4b8d-addb-66c25323155e
+1 Go for the Throat (BRO) 102 scryfall=94117b09-d852-4f2e-be8e-68ee0ee3c3d8
+1 Snuff Out (GVL) 53 scryfall=75bbe89f-09af-494e-b58e-271f64bde4b5
+1 Dismember (MM2) 79 scryfall=3d286cf6-3e16-4941-9326-1818b1e06d69
+1 Murder (DSK) 110 scryfall=2c249609-9cf7-46f1-b94c-9329add966bb
+1 Hero's Downfall (FDN) 175 scryfall=ad2c01d9-8f54-46c0-9dc9-d4d4764ce1c9
+1 Doom Blade (IMA) 87 scryfall=90699423-2556-40f7-b8f5-c9d82f22d52e
+1 Bitter Triumph (LCI) 91 scryfall=05bdd22c-3e11-4c29-bdfa-d3dfc0e90a9f
+1 Crux of Fate (FRF) 65 scryfall=e1d45374-a41b-4b3f-a7c8-3eb5ca767cf6
+1 Reanimate (DSC) 155 scryfall=368b6903-5fc4-43e7-bd44-46b8107c8bb4
+1 Animate Dead (SOC) 207 scryfall=cc0c2bab-4392-4e7b-9d14-2901f4ffbae8
+1 Victimize (TDC) 198 scryfall=ee008d81-df28-49a8-917d-44f66527e469
+1 Living Death (TDC) 185 scryfall=4ac29c46-f8ee-42ba-a98c-d785ba65485e
+1 Dance of the Dead (ICE) 118 scryfall=e7c53ba4-9956-4cd6-85ca-2d6b61a5127c
+1 Unearth (2X2) 96 scryfall=b1f73271-b70f-40ae-be64-f8de7805923a
+1 Underworld Dreams (THB) 121 scryfall=03919c86-1c4a-43b0-a2db-54ca6ae1ac57
+1 Grave Pact (CMM) 165 scryfall=f5a4970b-2ba6-4c91-a301-369369cdf360
+1 Black Market (CLB) 739 scryfall=78c80c6d-f3ae-48d3-ba6a-b9b738e1affb
+1 No Mercy (DMR) 95 scryfall=63c5e1dd-2fe6-4734-8406-7bcdf17aa60c
+1 Cabal Coffers (MH2) 301 scryfall=e1efb0d3-2c72-46ff-bdc1-1069967365a0
+1 Castle Locthwain (ELD) 241 scryfall=195383c1-4723-40b0-ba53-298dfd8e30d0
+1 Bojuka Bog (FDC) 296 scryfall=3999a519-bfd5-43cf-b7b1-40ed5eb0a05a
+1 Takenuma, Abandoned Mire (NEO) 278 scryfall=499037cc-a577-41cb-8ca2-5e117945634f
+1 Barren Moor (FDC) 295 scryfall=b4f6c5d3-9dce-48dc-aa0c-9324d6e2e77f
+1 Urborg, Tomb of Yawgmoth (M15) 248 scryfall=fa48b15c-7312-4f3f-b7aa-b2ad98234bf1
+1 Reliquary Tower (M19) 254 scryfall=81766fd6-c7e0-4527-a63e-512d126c0421
+30 Swamp (M15) 258 scryfall=719b570c-1773-4a0c-8ea3-e75b1c14c35f
+[commander]
+Sheoldred, the Apocalypse

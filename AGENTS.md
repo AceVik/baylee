@@ -152,6 +152,6 @@ unofficial, non-commercial fan project.
 | The interface's words, translations (Fluent files) | `crates/baylee-client-core/locales/`, `docs/client.md` §"The interface's own words" |
 | The client's lobby, keys, mobile | `docs/client-lobby.md`, `docs/keyboard-map.md`, `docs/mobile.md` |
 | Releases, CI, deploys | `docs/releasing.md`, `docs/deploy-hooks.md` |
-| Signed media, Central cosmetics, login and lobby movies, offline stills | [docs/dev/media.md](docs/dev/media.md) |
+| Signed media, Central cosmetics, login and lobby movies, offline stills; pictures for publication (showcase decks, no Universes Beyond) | [docs/dev/media.md](docs/dev/media.md) |
 | Designs not built yet | `docs/proposals/` |
 | Dated reports, handovers, measurements | `docs/history/` |

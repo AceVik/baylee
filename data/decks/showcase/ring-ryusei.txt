@@ -1,0 +1,76 @@
+# A showcase deck: what published pictures are dealt from (docs/dev/media.md, "Pictures for publication").
+# Every row pins a printing that is no Universes Beyond and no Secret Lair card;
+# `cargo tools site showcase --fetch-bulk` proves it. An original selection.
+[deck:Dragon's Hoard]
+1 Ryusei, the Falling Star (CLB) 806 scryfall=68d57ab8-fbe0-4f01-b7f7-2a5cccd2d13a
+1 Thundermaw Hellkite (SCD) 164 scryfall=7a517c33-b516-4ad9-8cd8-d2ca27310252
+1 Shivan Dragon (FDN) 763 scryfall=702c4781-670b-49ae-b511-90ed119841b0
+1 Red Dragon (AFR) 160 scryfall=7cf57369-b8e2-481c-89d4-c83c617499a3
+1 Hellkite Igniter (MOC) 284 scryfall=dc03ad3e-8113-432c-bff6-3ced73af8728
+1 Thunder Dragon (CLB) 810 scryfall=9ff75ff4-495f-4a0c-9d98-69eff1b3fa32
+1 Avaricious Dragon (ORI) 131 scryfall=354255d7-dc29-403b-aa90-9044cde669d0
+1 Kilnmouth Dragon (DDG) 59 scryfall=67bbc1c3-8806-49d4-9111-a2334c66e5ec
+1 Furnace Whelp (M15) 279 scryfall=d44f74e9-aaa6-41d3-8070-bf0ead4a7d77
+1 Imperial Hellkite (MKC) 155 scryfall=cffb1feb-9368-4d91-bd4b-36a24fe849e6
+1 Volcanic Dragon (M20) 336 scryfall=f35574c7-c21c-4d07-87b5-9935b8da9832
+1 Rorix Bladewing (CMM) 251 scryfall=32668329-2f62-48ed-8da3-3cb0c3692ed9
+1 Dragon Whelp (DMU) 120 scryfall=d13d40b9-319b-4630-a5cd-228ff2f24367
+1 Shivan Hellkite (AFC) 139 scryfall=d33cfe2d-150d-4ab7-990a-c8b0b6ff4d37
+1 Velukan Dragon (MB2) 145 scryfall=1ef829f1-eaa7-43e7-acef-5bb688ca6077
+1 Scourge of Kher Ridges (FUT) 107 scryfall=bede410a-8b5c-48c0-8f5d-d8bd17e0b86b
+1 Hellkite Punisher (M21) 151 scryfall=7bf663d3-850b-4a24-8e4b-08311adf4ed0
+1 Fledgling Dragon (MH3) 280 scryfall=c1b9e213-992a-45f8-8c4d-3ca0250a2061
+1 Predator Dragon (ALA) 109 scryfall=352c3c86-1662-4055-b814-026826632cff
+1 Two-Headed Dragon (8ED) 229★ scryfall=105068c1-a5e5-4248-82b6-a521ba1e5205
+1 Scion of Ugin (DTK) 1 scryfall=302d62d6-8abf-4693-974c-bef6841b394f
+1 Rakdos Pit Dragon (RVR) 120 scryfall=6afb2e91-a864-4f77-9da5-2bae3f66a8a6
+1 Skyship Stalker (KLD) 130 scryfall=7a35be7b-d693-4433-9b13-8e019adc594e
+1 Shivan Devastator (DMU) 143 scryfall=1f5d274c-3a03-4f0d-97e8-7eef6508105d
+1 Dragon Mage (FDN) 621 scryfall=5525cfde-a92b-4fb5-8f15-a05efebecd3d
+1 Firespitter Whelp (FDN) 761 scryfall=ddcc3c1b-b564-4444-9a1a-0f62f8e6b8bb
+1 Tarox Bladewing (FUT) 123 scryfall=0b06bd73-c45a-4560-bd8d-413608c5f89e
+1 Dragonspeaker Shaman (FDC) 154 scryfall=a44dbac8-756e-40a2-baed-2c7f4e20a962
+1 Solemn Simulacrum (FDN) 257 scryfall=5383f45e-3da2-40fb-beee-801448bbb60f
+1 Fury (ECC) 50 scryfall=932d0fb9-382d-464a-9427-b91fa2398cdb
+1 Anger (FDC) 137 scryfall=ed8d665e-9df6-4ae9-a567-977c687fa8e2
+1 Sol Ring (FRC) 21 scryfall=8ee443cc-e17a-493b-9c93-1f9e141a30e4
+1 Arcane Signet (ELD) 331 scryfall=84128e98-87d6-4c2f-909b-9435a7833e63
+1 Mind Stone (FDC) 271 scryfall=62901ae9-98dd-466b-8358-f5abd765b3c0
+1 Fire Diamond (FDC) 257 scryfall=340770d5-20de-4bd4-85f1-ab7341f3f5a0
+1 Thought Vessel (FDC) 292 scryfall=ddd26152-5e1f-4c48-99e0-a4fdc5155d98
+1 Fellwar Stone (FRC) 57 scryfall=bc99f300-29c0-44e7-9560-7bbd1dda7556
+1 Ruby Medallion (MH3) 295 scryfall=630febf5-58ff-4dab-a5a8-575ebc5435a6
+1 Thran Dynamo (BLC) 290 scryfall=6455b185-aa5e-45e1-951e-f6eef517daf2
+1 Commander's Sphere (FDC) 250 scryfall=a2f126c3-ef62-421b-8d3e-2ae2f2d4f000
+1 Lightning Bolt (FDC) 163 scryfall=0852f9f3-d7ef-4d31-93e3-93bc7c5a4ec9
+1 Abrade (FDN) 188 scryfall=548947dc-a5ca-43b5-9531-bcef20fa4ae5
+1 Fireball (CLB) 175 scryfall=df45a43e-a5b7-4fd4-873b-7b3c021be198
+1 Comet Storm (CMR) 411 scryfall=bb5f586d-6bf0-4590-ad73-2d46b2a45b1a
+1 Starstorm (BLC) 203 scryfall=a5f3ab82-2a24-4c6c-bdd9-f2bd5adca144
+1 Lightning Strike (DFT) 136 scryfall=30077b49-b825-4dbb-a0c7-f3992f647df0
+1 Incinerate (JVC) 51 scryfall=f23dff46-e040-4cba-890a-97c2899701f2
+1 Earthquake (CM2) 95 scryfall=7cf2f3c7-66b2-48f6-97ef-09150903df7e
+1 Pyrokinesis (EMA) 143 scryfall=25f98f02-9ada-4561-93fd-9cfcb0f48b5d
+1 Burst Lightning (FDN) 192 scryfall=aec5d380-d354-4750-931a-6c91853e2edc
+1 Faithless Looting (SOC) 244 scryfall=fc019ffa-4461-4f3d-ab8d-e4d20e77ca0c
+1 Wheel of Fortune (LEB) 184 scryfall=9052369f-840f-438e-b86d-e2f8d6339585
+1 Gamble (DMR) 121 scryfall=8e37fae5-ddd0-4e16-8581-71579f89d9c5
+1 Sarkhan's Triumph (DTK) 154 scryfall=f9a0ff4d-060e-41dc-8b79-1fa42838adf2
+1 Seething Song (C21) 179 scryfall=f493ce26-005c-4ddc-80f0-47bea4fd013a
+1 Mana Geyser (FDC) 165 scryfall=40ce8b51-49a0-49b0-a07b-6530e252ad35
+1 Swiftfoot Boots (FDN) 258 scryfall=41040541-b129-4cf4-9411-09b1d9d32c19
+1 Lightning Greaves (SOC) 350 scryfall=08005be9-fbf4-43e6-a742-b1fb8196c4a5
+1 Sarkhan's Unsealing (M19) 155 scryfall=edfa8c8c-8013-46d5-8e80-3d9285fe81c8
+1 Crucible of Fire (M15) 139 scryfall=cdd0f742-5cdc-4fa9-b995-df6380c1755e
+1 Fervor (M13) 129 scryfall=a88515c2-4b4f-4d16-9f50-149ef012e961
+1 Deflecting Swat (CMM) 214 scryfall=b4b36435-55b3-4615-8812-af41d4fc64d9
+1 Magma Jet (JMP) 346 scryfall=2975ce11-589a-4da8-a016-854bbaeb869c
+1 Shinka, the Bloodsoaked Keep (CHK) 282 scryfall=d2d5f30e-cc3a-46c1-82a9-2cd73705b2f5
+1 Castle Embereth (ELD) 239 scryfall=8bb8512e-6913-4be6-8828-24cfcbec042e
+1 Forgotten Cave (FDC) 301 scryfall=3c5b7833-1b94-4cc9-8695-f87de3d31393
+1 Smoldering Crater (DMR) 257 scryfall=ddcfaaed-c139-4787-946f-59800bde71e4
+1 Rogue's Passage (FDN) 264 scryfall=a2a424ea-ef32-4ac5-8f8c-3ea1839f01d4
+1 Myriad Landscape (EOC) 169 scryfall=a0e2098f-1d94-491a-a7e9-a45a9f69e3a8
+31 Mountain (CMA) 305 scryfall=75d30961-0285-4554-846c-7c4b0ea9b1da
+[commander]
+Ryusei, the Falling Star

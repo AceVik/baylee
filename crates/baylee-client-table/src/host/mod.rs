@@ -131,6 +131,12 @@ pub fn demo_duel(deck_file: &str, seed: u64) -> Option<GamePreset> {
 /// on a name it cannot find — a typo that quietly dealt nothing would turn
 /// "this mark does not animate" into a conclusion about the shader.
 ///
+/// A dealt card wears the printing its seat's own deck holds of it
+/// ([`wear_the_decks_printings`]), and only the registry's when the deck has
+/// none. With `BAYLEE_DEV_DECKS` set (the showcase decks a published picture
+/// is dealt from) a dealt card the seat's deck does not hold is refused: its
+/// printing would be the registry's, which is often Universes Beyond.
+///
 /// # Panics
 ///
 /// On a card name no printing in the registry answers to, or a seat this game
@@ -138,9 +144,103 @@ pub fn demo_duel(deck_file: &str, seed: u64) -> Option<GamePreset> {
 /// that reports a measurement of a board it never dealt.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub fn deal_the_dev_board(preset: &mut GamePreset) {
+    let showcase = std::env::var_os("BAYLEE_DEV_DECKS").is_some();
+    // A showcase table holds the room's own starting board to its decks too.
+    let before = held(preset, !showcase);
     deal_the_dev_zone(preset, "BAYLEE_DEV_SEAT_BOARD", DevZone::Battlefield);
     deal_the_dev_zone(preset, "BAYLEE_DEV_SEAT_HAND", DevZone::Hand);
     deal_the_dev_zone(preset, "BAYLEE_DEV_SEAT_COMMANDER", DevZone::Command);
+    if let Err(why) = wear_the_decks_printings(preset, &before, showcase) {
+        panic!("BAYLEE_DEV_SEAT_*: {why}");
+    }
+}
+
+/// How many entries one seat held in each zone a board is dealt into.
+#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Held {
+    field: usize,
+    hand: usize,
+    command: usize,
+}
+
+/// What every seat held before a board was dealt into it. Without `boards`
+/// its starting battlefield and hand count as empty, so what a room's rules
+/// put there (`decks::apply_room_setup`) is held to the decks as well; the
+/// deck's own commanders always count.
+#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+pub(crate) fn held(preset: &GamePreset, boards: bool) -> Vec<Held> {
+    preset
+        .seats
+        .iter()
+        .map(|seat| Held {
+            field: if boards {
+                seat.starting_battlefield.len()
+            } else {
+                0
+            },
+            hand: if boards {
+                seat.starting_hand.as_ref().map_or(0, Vec::len)
+            } else {
+                0
+            },
+            command: seat.commanders.len(),
+        })
+        .collect()
+}
+
+/// Gives each card dealt since `before` the printing its seat's own deck
+/// (library, sideboard or command zone) holds of it.
+///
+/// `baylee_cards::decks::deal_named` deals the registry's printing, the only
+/// one a name says; but a deck may name another, and a dealt board that
+/// draws a card unlike the same card in its own deck is a picture of a game
+/// nobody plays. The showcase decks pin every printing so that a published
+/// picture shows no Universes Beyond card, and the registry's printing often
+/// is one: with `strict`, a dealt card its seat's deck does not hold is an
+/// error, so such a picture cannot be dealt at all.
+///
+/// # Errors
+/// With `strict`, the first dealt card its seat's deck does not hold.
+#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+pub(crate) fn wear_the_decks_printings(
+    preset: &mut GamePreset,
+    before: &[Held],
+    strict: bool,
+) -> Result<(), String> {
+    for (at, seat) in preset.seats.iter_mut().enumerate() {
+        let held = before.get(at).copied().unwrap_or_default();
+        let own: Vec<_> = seat
+            .deck
+            .iter()
+            .chain(&seat.sideboard)
+            .chain(&seat.commanders[..held.command.min(seat.commanders.len())])
+            .map(|e| (e.card, e.print, e.rule_print))
+            .collect();
+        let dealt = seat
+            .starting_battlefield
+            .iter_mut()
+            .skip(held.field)
+            .chain(seat.starting_hand.iter_mut().flatten().skip(held.hand))
+            .chain(seat.commanders.iter_mut().skip(held.command));
+        for entry in dealt {
+            match own.iter().find(|(card, ..)| *card == entry.card) {
+                Some(&(_, print, rule_print)) => {
+                    entry.print = print;
+                    entry.rule_print = rule_print;
+                }
+                None if strict => {
+                    let name = baylee_cards::by_index(entry.card).map_or("?", |def| def.name());
+                    return Err(format!(
+                        "seat {at}'s deck holds no {name}, so it would be drawn in the \
+                         registry's printing; a showcase board deals only its seats' own cards"
+                    ));
+                }
+                None => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The half of [`deal_the_dev_board`] that reads one variable into one zone.

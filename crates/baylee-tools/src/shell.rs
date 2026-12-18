@@ -111,6 +111,15 @@ enum Command {
         #[arg(default_value="lobby",value_parser=["lobby","room","all"])]
         which: String,
     },
+    /// Press lobby controls by name, in order, each once it is on screen
+    /// (`Front(PlayOffline)` `Play(CreateTable)` …), as `/state` names them.
+    Press {
+        #[arg(required = true)]
+        names: Vec<String>,
+        /// Seconds to wait for each control to appear.
+        #[arg(long, default_value_t = 30.0)]
+        wait: f64,
+    },
     /// Ten settings sections plus unsaved model-profile sheet (no model calls).
     Settings { out: PathBuf },
     /// Keyboard-only W2/W3/W6/W7 (default: w6 w7 w3).
@@ -229,6 +238,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             ReportCommand::Dump { out } => report::dump(&d, &out),
         },
         Command::Screens { out, which } => screens::sweep(&d, &out, &which),
+        Command::Press { names, wait } => d.press_each(&names, wait),
         Command::Settings { out } => settings::run(&d, &out),
         Command::Walks { which } => walks::run(&d, &which),
     }

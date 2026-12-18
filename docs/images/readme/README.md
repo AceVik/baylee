@@ -10,3 +10,8 @@ under Wizards of the Coast's
 as the game draws them and only scaled, and no Universes Beyond card appears
 in them. The front door, the lobby, the room and the update card show no
 card.
+
+A new recording with cards is dealt from the showcase decks
+(`data/decks/showcase/`, every printing pinned and none Universes Beyond),
+and `cargo tools site showcase --fetch-bulk` passes before it is committed
+(`docs/dev/media.md` §"Pictures for publication").

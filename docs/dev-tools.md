@@ -167,6 +167,14 @@ cargo run --profile tools -p baylee-tools -- site check
 ```
 
 ```bash
+cargo run --profile tools -p baylee-tools -- site showcase --fetch-bulk
+```
+
+`site showcase` proves the showcase decks every published picture is dealt
+from hold no Universes Beyond printing (`docs/dev/media.md` §"Pictures for
+publication").
+
+```bash
 cargo run --profile tools -p baylee-tools -- site qr https://ko-fi.com/acevik /tmp/ko-fi.svg
 ```
 

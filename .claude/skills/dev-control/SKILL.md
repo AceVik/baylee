@@ -111,22 +111,49 @@ A `dev-control` client deals a position into every local game it starts
 | `BAYLEE_DEV_SEAT_HAND` | The opening hand; it **replaces** the deal. |
 | `BAYLEE_DEV_SEAT_COMMANDER` | A card into the command zone as a commander, beside the deck's own. |
 | `BAYLEE_DEV_SEED` | The game's seed, so a board plays the same game again. |
+| `BAYLEE_DEV_DECKS` | The showcase decks (`data/decks/showcase/`) by key, `;`-separated, in place of the built-in decks: the player's chair takes the first, a room's other chairs the next. |
 
 Lists are **semicolon**-separated card names (commas are part of names),
 each optionally prefixed with a zero-based seat: `0:` is the player at
 the house duel and the host's chair in a room, `1:` the next chair. An unknown
 name is refused loudly. Both built-in decks (Allytifact, Victory) are
 Commander decks, so a house duel is a Commander game at the current rules
-revision. Lands dealt this way are untapped and creatures are not summoning
-sick on turn one; the opening hand still asks keep or mulligan (`K`). A
-gateway built with `dev-table` reads only `BAYLEE_DEV_SEAT_BOARD`. For
-example, a commander that a cost, a put-back and a draw ask home:
+revision; with `BAYLEE_DEV_DECKS` the built-ins are the decks it names. A
+dealt card takes the printing its seat's deck pins, and with
+`BAYLEE_DEV_DECKS` a card the seat's deck does not hold is refused, the
+room's own starting board included. Lands dealt this way are untapped and
+creatures are not summoning sick on turn one; the opening hand still asks
+keep or mulligan (`K`). A gateway built with `dev-table` reads only
+`BAYLEE_DEV_SEAT_BOARD`. For example, a commander that a cost, a put-back and a draw ask home:
 
 ```bash
 BAYLEE_DEV_SEED=4242 BAYLEE_DEV_SEAT_COMMANDER="0:Llanowar Elves" \
 BAYLEE_DEV_SEAT_BOARD="0:Forest;0:Forest;0:Island;0:Island;0:Swamp;0:Swamp;0:Mountain;0:Wirewood Symbiote" \
 BAYLEE_DEV_SEAT_HAND="0:Brainstorm;0:Demonic Tutor;0:Unsummon;0:Thunderous Wrath;0:Island;0:Forest;0:Swamp"
 ```
+
+### Pictures for publication
+
+A screenshot or recording for the website, the README or the repository
+shows no Universes Beyond card (owner, 18.12.2026), and the registry's
+printings often are one (every basic land). Deal such a picture from the
+showcase decks and run `cargo tools site showcase --fetch-bulk` before you
+commit it (`docs/dev/media.md` §"Pictures for publication"). Launch the
+client as above with the decks and a seed, then press through the lobby:
+
+```bash
+# four-player ring
+BAYLEE_DEV_DECKS="ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred" BAYLEE_DEV_SEED=1218
+cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Play(CreateTable)' \
+  'Play(Players(4))' 'Play(Open)' 'Room(StartRoom(0))'
+# duel against the house
+BAYLEE_DEV_DECKS="duel-stompy;duel-skies" BAYLEE_DEV_SEED=1218
+cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Play(PlayHouse)'
+```
+
+Deal a board only from cards the seat's own deck holds. Keep the deck
+builder's pool and card search out of the picture, since they show the
+registry's printings.
 
 Read what the board became from `/state.cards` (`object`, `name`, `zone`
 `hand`/`table`, `at_x`/`at_y`, `count` for a pile), the engine's offer from
