@@ -357,7 +357,9 @@ fn sync_question(
     via: String,
 ) {
     let latest = duel.log.entries().last().map_or(0, |e| e.turn);
-    let rich = if q.progress.is_some() {
+    // A provider can temporarily withdraw its offer. Keep the last checked
+    // reply and the draft visible, and let the task hold disable sending.
+    let rich = if q.progress.is_some() || q.answer.is_some() {
         q.excerpt.is_some()
     } else {
         state.assist.core.offered(Task::LogExplanation)

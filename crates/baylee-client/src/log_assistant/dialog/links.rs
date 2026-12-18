@@ -165,7 +165,16 @@ pub(super) fn response(commands: &mut Commands, kit: Kit, q: &Questions, answer:
         false,
         Action::CopyAnswer,
     );
-    commands.entity(heading).add_children(&[title, copy]);
+    let reply = controls::chip(
+        commands,
+        kit,
+        Phrase::LogReply.text(kit.lang()),
+        false,
+        None,
+        false,
+        Action::Focus,
+    );
+    commands.entity(heading).add_children(&[title, reply, copy]);
     let text = paragraph(commands, kit, answer, false);
     if !q.thread.current.is_empty() {
         let prompt = paragraph(commands, kit, &q.thread.current, true);

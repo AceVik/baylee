@@ -334,6 +334,82 @@ fn cancelled_review_cannot_attach_to_a_later_draft() {
 }
 
 #[test]
+fn result_screen_follow_up_goes_through_the_account_job_and_respects_remaining_quota() {
+    let mut state = LobbyState::new();
+    state.assist = offered();
+    state
+        .assist
+        .core
+        .offer
+        .as_mut()
+        .unwrap()
+        .tasks
+        .push(Task::LogExplanation);
+    let mut app = App::new();
+    app.insert_resource(State::new(DuelPhase::Playing))
+        .insert_resource(live())
+        .insert_resource(state)
+        .init_resource::<crate::settings::ClientSettings>()
+        .init_resource::<Questions>()
+        .init_resource::<Review>()
+        .add_systems(Update, sync);
+    app.update();
+    app.world_mut().resource_mut::<Questions>().open = true;
+    app.update();
+    let mut q = app.world_mut().resource_mut::<Questions>();
+    q.prompt = "Why did Private name#1212 draw?".into();
+    q.send();
+    app.update();
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    let task = Task::LogExplanation;
+    assert!(state.assist.core.running(task));
+    state.assist.core.done(1).unwrap();
+    state.assist.explanation = reply(vec![], 0).explanation;
+    app.update();
+    app.insert_resource(State::new(DuelPhase::Finished));
+    app.update();
+    let mut q = app.world_mut().resource_mut::<Questions>();
+    assert_eq!(q.answer.as_deref(), Some("Check the turn."));
+    assert!(q.hold.is_none() && q.prompt.is_empty());
+    q.prompt = "Would that also apply in combat?".into();
+    q.send();
+    app.update();
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    let job = state.assist.core.done(0).expect("one follow-up in flight");
+    let Ask::LogExplanation(ask) = job.ask else {
+        panic!("structured log")
+    };
+    assert!(ask.prompt.contains("Why did [player] draw?"));
+    assert!(ask.prompt.ends_with("Would that also apply in combat?"));
+    assert_eq!(ask.lines.len(), 3);
+    state.assist.explanation = reply(vec![], 0).explanation;
+    app.update();
+    let mut q = app.world_mut().resource_mut::<Questions>();
+    assert_eq!(q.thread.history.len(), 1);
+    assert!(q.hold == Some(Phrase::AssistExhausted));
+    q.prompt = "Anything else?".into();
+    q.send();
+    app.update();
+    assert!(
+        app.world()
+            .resource::<LobbyState>()
+            .assist
+            .core
+            .job
+            .is_none()
+    );
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .assist
+        .core
+        .offer = None;
+    app.update();
+    let q = app.world().resource::<Questions>();
+    assert!(q.hold.is_some() && q.answer.is_some());
+    assert_eq!(q.prompt, "Anything else?");
+}
+
+#[test]
 fn finishing_keeps_question_but_leaving_erases_it() {
     let mut app = App::new();
     app.insert_resource(State::new(DuelPhase::Playing))
