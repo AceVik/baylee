@@ -292,10 +292,14 @@ pub(crate) fn sync(
     mut sources: Sources,
 ) {
     let table = matches!(phase.get(), DuelPhase::Playing | DuelPhase::Finished);
+    #[cfg(not(target_arch = "wasm32"))]
     let session = state
         .central_handle()
         .filter(crate::lobby::central::Handle::is_active)
         .map(|_| state.lobby.session_serial());
+    // A browser has no Central session to ask (`lobby::central`).
+    #[cfg(target_arch = "wasm32")]
+    let session: Option<u64> = None;
     let state = state.bypass_change_detection();
     if scope.session != session || scope.table != table || scope.changed(duel.as_deref()) {
         scope.session = session;
