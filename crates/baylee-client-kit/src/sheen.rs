@@ -146,14 +146,22 @@ pub fn dress(
     }
 }
 
+/// A lit face: the warmth the pointer left on it, its surface, and the
+/// pulse a click left, when one did.
+type LitFaces<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Ref<'static, Feel>,
+        &'static SheenSurface,
+        Option<Ref<'static, crate::feel::ClickPulse>>,
+    ),
+>;
+
 /// Writes a button's light where the pointer's warmth on it changed, or the
 /// motion preference did; never at rest.
 pub fn drive(
-    faces: Query<(
-        Ref<Feel>,
-        &SheenSurface,
-        Option<Ref<crate::feel::ClickPulse>>,
-    )>,
+    faces: LitFaces,
     materials: Option<ResMut<Assets<SheenMaterial>>>,
     reduce: Option<Res<crate::motion::ReduceMotion>>,
 ) {
@@ -163,7 +171,7 @@ pub fn drive(
     let switched = reduce.as_ref().is_some_and(Res::is_changed);
     let still = crate::motion::ReduceMotion::on(reduce.as_deref());
     for (feel, surface, pulse) in &faces {
-        if !feel.is_changed() && !switched && !pulse.as_ref().is_some_and(|p| p.is_changed()) {
+        if !feel.is_changed() && !switched && !pulse.as_ref().is_some_and(Ref::is_changed) {
             continue;
         }
         let mut want = params(feel.warmth, still);
