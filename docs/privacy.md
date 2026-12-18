@@ -464,6 +464,11 @@ configured. What goes out, by place:
   the selected turn. The client formats these without roster names, chat,
   wall times, screenshots or a replay. A player's own question may still
   identify them. The log can include cards that player saw privately.
+  With the structured explanation task each event includes its turn,
+  phase and any linked Oracle IDs, printing IDs and finishes. Central adds
+  English card names and Oracle text. The initial window covers up to
+  three turns. Only player confirmation sends an expanded excerpt of up
+  to nine turns as another metered request.
 - **Bug review** sends the draft on explicit request. Only with the log
   selected does it include the same bounded context from the frozen
   report log. The player can remove the model's

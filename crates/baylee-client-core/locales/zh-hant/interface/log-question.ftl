@@ -1,3 +1,10 @@
 LogQuestionHint = 為何會這樣？請輸入牌名或描述操作。
 LogQuestionConsent = 提問時，你的問題及截至所選回合的最多 100 筆可見事件將傳給 Central 和其 AI 服務商。紀錄中的玩家名稱會替換為座位號，不傳送聊天內容。
 LogQuestionCaution = AI 可能出錯。請核對紀錄和牌面文字。
+LogCause = 原因
+LogEffect = 結果
+LogError = 可能的錯誤
+LogNote = 提示
+LogLinkPrint = 連結紀錄中的印刷版本 · { $n } / 8
+LogExpand = 包含之前的回合 (+{ $n }) · 1 次請求
+LogRichConsent = Central 和 AI 供應商將收到問題、3 個回合內最多 100 條可見事件及相關印刷版本。座位號取代姓名，不含聊天。每次擴充消耗 1 次請求，合計最多 9 個回合。

@@ -22,8 +22,9 @@ pub use central_api::assistant::room::{
     CardControl, Exchange, RoomAsk, RoomPlan, SeatControl, TableControl,
 };
 pub use central_api::assistant::{
-    Answer, Ask, Cause, DeckAsk, DeckPlan, DeckRow, DeckSource, Declined, Language, LogAnswer,
-    LogAsk, MAX_CHOICE_CHARS, MAX_CHOICES, MAX_PROMPT_CHARS, MAX_TEXT_CHARS, Offer, SearchAsk,
+    Answer, Ask, Cause, DeckAsk, DeckPlan, DeckRow, DeckSource, Declined, Explanation,
+    ExplanationAsk, ExplanationLine, Language, LogAnswer, LogAsk, LogCard, LogFinish, LogMark,
+    MAX_CHOICE_CHARS, MAX_CHOICES, MAX_PROMPT_CHARS, MAX_TEXT_CHARS, MarkKind, Offer, SearchAsk,
     SearchPlan, Section, Surface, TableAsk, TableLoops, TablePlan, TableTemplate, Task, Tier,
     TierOffer,
 };

@@ -773,6 +773,7 @@ pub fn sync_finish_log(
     nodes: Query<&ComputedNode>,
     mut spacers: Query<&mut Node, With<virtual_list::LogSpacer>>,
     folds: Option<Res<super::LogFolds>>,
+    citations: Option<Res<crate::LogCitations>>,
     mut bars: Query<
         (&crate::hud::ledge::log::OnDemandScrollbar, &mut Visibility),
         Without<crate::hud::LogPanel>,
@@ -841,6 +842,7 @@ pub fn sync_finish_log(
         {
             log.rows.fold_with(folds, next_scroll.y);
         }
+        log.rows.cite(citations.as_deref(), &mut next_follow);
         log.rows.sync(
             &mut commands,
             list,
@@ -1305,6 +1307,34 @@ mod tests {
                     .is_some_and(|t| t.0.starts_with(label.text(Lang::En)))
             }));
         }
+    }
+
+    #[test]
+    fn finished_log_shows_and_can_clear_cited_ranges() {
+        use crate::{LogCitations, LogMarkKind};
+        let mut app = App::new();
+        app.insert_resource(logged(7))
+            .insert_resource(crate::settings::ClientSettings::default())
+            .insert_resource(fonts())
+            .add_systems(Startup, spawn_finish)
+            .add_systems(Update, sync_finish_log)
+            .init_resource::<LogCitations>()
+            .init_resource::<super::super::LogFolds>()
+            .init_resource::<search::LogSearch>()
+            .add_systems(
+                Update,
+                crate::hud::logpanel::citations::prepare.before(sync_finish_log),
+            );
+        app.world_mut()
+            .resource_mut::<LogCitations>()
+            .replace([(1, 2, LogMarkKind::Cause)]);
+        app.world_mut().resource_mut::<LogCitations>().jump(1);
+        app.update();
+        let mark = crate::hud::glyph::LINK.to_string();
+        assert_eq!(lines(&mut app).iter().filter(|s| **s == mark).count(), 2);
+        app.world_mut().resource_mut::<LogCitations>().clear();
+        app.update();
+        assert!(!lines(&mut app).contains(&mark));
     }
 
     #[test]

@@ -8,10 +8,16 @@ use crate::shellkit::controls::{self, Disabled, Kit, Live, Weight};
 use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::textbuf::{Dir, Step, TextBuffer};
+use baylee_client_kit::tokens;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 
+mod links;
+mod motion;
+
 pub(super) fn install(app: &mut App) {
+    motion::install(app);
+    app.add_systems(Update, links::tint);
     app.add_message::<crate::OpenLogAssistant>()
         .add_message::<KeyboardInput>()
         .init_resource::<ButtonInput<KeyCode>>()
@@ -20,7 +26,7 @@ pub(super) fn install(app: &mut App) {
         .add_observer(press)
         .add_systems(PreUpdate, claim.after(bevy::input::InputSystems))
         .add_systems(Update, keys.before(crate::outside::TellTheTable))
-        .add_systems(Update, draw.after(keys));
+        .add_systems(Update, draw.after(keys).after(super::sync));
 }
 
 /// Includes the frame when Escape closes the sheet.
@@ -65,6 +71,9 @@ enum Action {
     Later,
     Latest,
     Ask,
+    Jump(usize),
+    Select(usize),
+    Expand,
     Close,
 }
 
@@ -85,7 +94,10 @@ fn act(q: &mut Questions, action: Action) {
     }
     let turn = ending(q);
     match action {
-        Action::Ask if q.hold.is_none() && !q.prompt.trim().is_empty() => {
+        Action::Jump(index) if index < q.evidence.len() => return q.jump(index),
+        Action::Select(index) if index < q.cards.len() => return q.toggle_card(index),
+        Action::Expand if q.more.is_some() && q.hold.is_none() => return q.expand(),
+        Action::Ask if q.more.is_none() && q.hold.is_none() && !q.prompt.trim().is_empty() => {
             q.send();
             return;
         }
@@ -94,7 +106,7 @@ fn act(q: &mut Questions, action: Action) {
         Action::Latest => q.turn = None,
         _ => return,
     }
-    q.answer = None;
+    q.reset_context();
     q.error = None;
 }
 
@@ -129,7 +141,8 @@ fn insert(text: &mut TextBuffer, input: &str) {
 fn sync(q: &mut Questions, text: &TextBuffer) {
     if q.prompt != text.text() {
         text.text().clone_into(&mut q.prompt);
-        q.answer = None;
+        q.clear_answer();
+        q.turns = super::excerpt::INITIAL;
         q.error = None;
     }
 }
@@ -209,6 +222,9 @@ fn keys(
 #[derive(Component)]
 struct Root;
 
+#[derive(Component, PartialEq, Eq)]
+struct Context(u32, bool, bool);
+
 #[allow(clippy::too_many_arguments)] // Bevy resources for the current viewport and sheet.
 fn draw(
     mut commands: Commands,
@@ -220,9 +236,10 @@ fn draw(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
     roots: Query<Entity, With<Root>>,
+    scroll: Query<(&Context, &ScrollPosition)>,
     mut previous: Local<Option<(Vec2, f32, InputClass, Lang)>>,
 ) {
-    if !q.open && roots.is_empty() {
+    if !q.open {
         return;
     }
     let size = windows.single().map_or(Vec2::new(1280.0, 800.0), |w| {
@@ -243,19 +260,25 @@ fn draw(
     for root in &roots {
         commands.entity(root).try_despawn();
     }
-    if !q.open {
-        return;
-    }
     let Some(fonts) = fonts else {
         return;
     };
     *previous = Some(view);
     let kit = crate::report::form::kit_for(&fonts, size, input, lang, ui);
-    let sheet = sheet(&mut commands, kit, &q, &editor.text);
+    let context = Context(ending(&q), q.answer.is_some(), q.progress.is_some());
+    let offset = scroll
+        .single()
+        .ok()
+        .filter(|(seen, _)| **seen == context)
+        .map_or_else(ScrollPosition::default, |(_, pos)| pos.clone());
+    let sheet = sheet(&mut commands, kit, &q, &editor.text, (context, offset));
     let root = surfaces::sheet(&mut commands, sheet);
-    commands
-        .entity(root)
-        .insert((Root, super::PrivateText, GlobalZIndex(980)));
+    commands.entity(root).insert((
+        Root,
+        super::PrivateText,
+        GlobalZIndex(980),
+        surfaces::ModalKey(0x10_6a),
+    ));
 }
 
 fn turn_control(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
@@ -271,8 +294,16 @@ fn turn_control(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
             ..default()
         })
         .id();
-    let title = Phrase::ChallengeFactTurn.fill(lang, &[&turn.to_string()]);
-    let label = surfaces::heading(commands, kit, &title);
+    let start = turn
+        .saturating_sub(q.turns.max(super::excerpt::INITIAL) - 1)
+        .max(1);
+    let span = if q.excerpt.is_some() && turn > start {
+        format!("{start}–{turn}")
+    } else {
+        turn.to_string()
+    };
+    let title = Phrase::ChallengeFactTurn.fill(lang, &[&span]);
+    let label = controls::pill(commands, kit, Some(tokens::ACCENT), &title, false, ());
     commands.entity(row).add_child(label);
     if q.progress.is_none() {
         for (text, action, visible) in [
@@ -285,15 +316,7 @@ fn turn_control(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
             ),
         ] {
             if visible {
-                let button = controls::button(
-                    commands,
-                    kit,
-                    text,
-                    Weight::Secondary,
-                    Live::Yes,
-                    None,
-                    action,
-                );
+                let button = controls::chip(commands, kit, text, false, None, false, action);
                 commands.entity(row).add_child(button);
             }
         }
@@ -324,18 +347,61 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
         }
     };
     let words = paragraph(commands, kit, &value, text.is_empty());
-    let count =
-        Phrase::AssistCount.fill(kit.lang(), &[&q.prompt.chars().count().to_string(), "400"]);
+    let length = q.prompt.chars().count();
+    let count = Phrase::AssistCount.fill(kit.lang(), &[&length.to_string(), "400"]);
     let counter = surfaces::prose(commands, kit, &count, true);
-    commands.entity(panel).add_children(&[words, counter]);
+    let ink = if length == 400 {
+        tokens::GOLD
+    } else {
+        tokens::ACCENT
+    };
+    let fill = commands
+        .spawn((
+            Node {
+                width: percent(f32::from(u16::try_from(length).unwrap_or(400).min(400)) * 0.25),
+                height: percent(100),
+                ..default()
+            },
+            BackgroundColor(ink),
+        ))
+        .id();
+    let rail = commands
+        .spawn((
+            Node {
+                height: px(3),
+                flex_grow: 1.,
+                ..default()
+            },
+            BackgroundColor(ink.with_alpha(0.20)),
+        ))
+        .add_child(fill)
+        .id();
+    let meter = commands
+        .spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: px(12),
+            ..default()
+        })
+        .add_children(&[rail, counter])
+        .id();
+    commands
+        .entity(panel)
+        .insert(BorderColor::all(ink.with_alpha(0.42)))
+        .add_children(&[words, meter]);
     panel
 }
 
-fn sheet(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) -> Entity {
+fn sheet(
+    commands: &mut Commands,
+    kit: Kit,
+    q: &Questions,
+    text: &TextBuffer,
+    marker: impl Bundle,
+) -> Entity {
     let lang = kit.lang();
     let mut body = Vec::new();
     if let Some(answer) = &q.answer {
-        body.push(paragraph(commands, kit, answer, false));
+        body.push(links::response(commands, kit, q, answer));
         body.push(paragraph(
             commands,
             kit,
@@ -352,7 +418,7 @@ fn sheet(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
     if let Some((elapsed, limit)) = q.progress {
         let progress =
             Phrase::AssistProgress.fill(lang, &[&elapsed.to_string(), &limit.to_string()]);
-        body.push(paragraph(commands, kit, &progress, false));
+        body.insert(0, motion::waiting(commands, kit, &progress));
         footer.push(controls::button(
             commands,
             kit,
@@ -366,9 +432,16 @@ fn sheet(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
         body.push(paragraph(
             commands,
             kit,
-            Phrase::LogQuestionConsent.text(lang),
+            if q.excerpt.is_some() {
+                Phrase::LogRichConsent.text(lang)
+            } else {
+                Phrase::LogQuestionConsent.text(lang)
+            },
             true,
         ));
+        if !q.cards.is_empty() {
+            body.push(links::picker(commands, kit, q));
+        }
         let live = if let Some(reason) = q.hold {
             Live::No(reason.text(lang))
         } else if q.prompt.trim().is_empty() {
@@ -376,29 +449,33 @@ fn sheet(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
         } else {
             Live::Yes
         };
+        let more = q.more.is_some();
+        let caption = q
+            .more
+            .map(|n| Phrase::LogExpand.fill(lang, &[&n.to_string()]));
         footer.push(controls::button_with_icon(
             commands,
             kit,
             glyph::ASSIST,
-            Phrase::StartAsk.text(lang),
+            caption.as_deref().unwrap_or(Phrase::StartAsk.text(lang)),
             Weight::Primary,
             live,
             None,
-            Action::Ask,
+            if more { Action::Expand } else { Action::Ask },
         ));
     }
     surfaces::sheet_box_headed_listed(
         commands,
         kit,
         SheetWidth::Medium,
-        SheetHeader::new(Phrase::AssistName.text(lang))
+        SheetHeader::new(Phrase::StartAssistant.text(lang))
             .icon(glyph::ASSIST)
             .subtitle(&q.via)
             .meta(Phrase::GameLogTitle.text(lang))
             .close(Action::Close),
         &body,
         &footer,
-        (),
+        marker,
     )
 }
 
@@ -469,6 +546,23 @@ mod tests {
     }
 
     #[test]
+    fn another_turn_request_requires_its_own_confirmation() {
+        let mut q = Questions {
+            open: true,
+            turns: 3,
+            more: Some(2),
+            prompt: "Why?".into(),
+            ..default()
+        };
+        act(&mut q, Action::Ask);
+        assert!(q.progress.is_none());
+        assert_eq!(q.turns, 3);
+        q.hold = Some(Phrase::AssistExhausted);
+        act(&mut q, Action::Expand);
+        assert!(q.progress.is_none());
+    }
+
+    #[test]
     fn narrow_sheet_keeps_consent_and_treats_the_reply_as_inert_text() {
         let fonts = UiFonts::default();
         let kit = crate::report::form::kit_for(
@@ -485,10 +579,18 @@ mod tests {
             via: "Central".into(),
             latest: 7,
             answer: Some(reply.into()),
+            evidence: vec![(3, 5, crate::LogMarkKind::Cause)],
+            evidence_text: vec!["Draw a card".into()],
             ..default()
         };
         let mut world = World::new();
-        sheet(&mut world.commands(), kit, &q, &TextBuffer::new(&q.prompt));
+        sheet(
+            &mut world.commands(),
+            kit,
+            &q,
+            &TextBuffer::new(&q.prompt),
+            (),
+        );
         world.flush();
         for expected in [
             Phrase::LogQuestionConsent.text(Lang::De),
@@ -502,6 +604,20 @@ mod tests {
                     .any(|line| line.0 == expected)
             );
         }
+        assert_eq!(
+            world
+                .query::<&Action>()
+                .iter(&world)
+                .filter(|a| matches!(a, Action::Jump(0)))
+                .count(),
+            1
+        );
+        assert!(
+            world
+                .query::<&Text>()
+                .iter(&world)
+                .any(|s| s.0.contains("#3–5"))
+        );
         assert_eq!(
             world
                 .query::<&Action>()

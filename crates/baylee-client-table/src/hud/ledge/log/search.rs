@@ -52,6 +52,15 @@ pub struct LogSearch {
     )>,
 }
 impl LogSearch {
+    /// A citation addresses the complete book even under an unrelated filter.
+    pub(super) fn reveal_citation(&mut self) {
+        self.field.clear();
+        self.filter = LogFilter::All;
+        self.topic = None;
+        self.focused = false;
+        self.epoch = self.epoch.wrapping_add(1);
+    }
+
     /// Whether this field owns the keyboard.
     pub const fn focused(&self) -> bool {
         self.focused

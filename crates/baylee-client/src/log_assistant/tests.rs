@@ -1,6 +1,6 @@
 use super::*;
 use baylee_client_core::{
-    assistant::{Offer, Tier, TierOffer},
+    assistant::{Explanation, LogMark, MarkKind, Offer, Tier, TierOffer},
     test_support::{ViewBuilder, statics},
 };
 use baylee_core::ids::PlayerId;
@@ -50,6 +50,85 @@ fn offered() -> Assist {
         daily: 10,
     });
     a
+}
+
+fn question(duel: &Duel) -> Questions {
+    let mut q = Questions {
+        open: true,
+        prompt: "Why?".into(),
+        latest: 4,
+        ..default()
+    };
+    q.refresh(duel, 4);
+    q
+}
+
+fn reply(marks: Vec<LogMark>, more_turns: u8) -> Assist {
+    let mut assist = offered();
+    assist.explanation = Some(Explanation {
+        explanation: "Check the turn.".into(),
+        marks,
+        more_turns,
+        cards: vec![],
+        art: vec![],
+    });
+    assist
+}
+
+#[test]
+fn citations_use_the_sent_excerpt_not_the_current_turn() {
+    let duel = live();
+    let mut q = question(&duel);
+    q.prompt = "Why did Private name#1212 draw?".into();
+    let Ask::LogExplanation(ask) = q.ask(&duel).unwrap() else {
+        panic!()
+    };
+    assert_eq!(ask.prompt, "Why did [player] draw?");
+    assert_eq!(
+        ask.lines.iter().map(|l| l.turn).collect::<Vec<_>>(),
+        [2, 3, 4]
+    );
+    assert!(
+        ask.lines
+            .iter()
+            .all(|l| !l.phase.is_empty() && !l.text.contains("Private"))
+    );
+    let mut marks = LogCitations::default();
+    let mark = |last| LogMark {
+        first: 1,
+        last,
+        kind: MarkKind::Cause,
+    };
+    assert!(
+        q.land(&mut reply(vec![mark(4)], 0), Some(&mut marks), &duel)
+            .is_err()
+    );
+    assert!(q.evidence.is_empty());
+    q.land(&mut reply(vec![mark(2)], 0), Some(&mut marks), &duel)
+        .unwrap();
+    q.jump(0);
+    assert_eq!(q.citation, Some(CitationAction::Jump(1)));
+}
+
+#[test]
+fn expanding_is_explicit_bounded_and_requires_older_events() {
+    let duel = live();
+    let mut q = question(&duel);
+    assert!(q.land(&mut reply(vec![], 7), None, &duel).is_err());
+    q.land(&mut reply(vec![], 1), None, &duel).unwrap();
+    assert!(!q.requested);
+    q.expand();
+    assert!(q.requested);
+    q.refresh(&duel, 5);
+    let Ask::LogExplanation(ask) = q.ask(&duel).unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        ask.lines.iter().map(|l| l.turn).collect::<Vec<_>>(),
+        [1, 2, 3, 4]
+    );
+    q.land(&mut reply(vec![], 1), None, &duel).unwrap();
+    assert_eq!(q.more, None);
 }
 
 #[test]
@@ -154,6 +233,12 @@ fn finishing_keeps_question_but_leaving_erases_it() {
     app.insert_resource(State::new(DuelPhase::Finished));
     app.update();
     assert!(app.world().resource::<Questions>().open);
+    let unchanged = app.world().resource_ref::<Questions>().last_changed();
+    app.update();
+    assert_eq!(
+        app.world().resource_ref::<Questions>().last_changed(),
+        unchanged
+    );
     app.insert_resource(State::new(DuelPhase::Closed));
     app.update();
     let q = app.world().resource::<Questions>();

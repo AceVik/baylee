@@ -4991,3 +4991,10 @@ ReportAiFailed
 ReportAiWarning
 ReportAiAttached
 ReportAiRemove
+LogCause
+LogEffect
+LogError
+LogNote
+LogLinkPrint
+LogExpand
+LogRichConsent

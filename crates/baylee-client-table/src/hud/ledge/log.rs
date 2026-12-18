@@ -70,6 +70,7 @@ use bevy::ui::ScrollPosition;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use std::collections::BTreeMap;
 
+pub(crate) mod citations;
 pub mod focus;
 pub(crate) mod frame;
 pub(crate) mod insights;
@@ -452,6 +453,7 @@ pub fn sync_log(
     mut spacers: Query<&mut Node, With<virtual_list::LogSpacer>>,
     folds: Option<Res<LogFolds>>,
     search: Res<search::LogSearch>,
+    citations: Option<Res<crate::LogCitations>>,
 ) {
     let Ok((panel, standing, mut fold, mut node)) = panel.single_mut() else {
         return;
@@ -573,6 +575,7 @@ pub fn sync_log(
             rev.rows.fold_with(folds, next_scroll.y);
         }
         if len > 0 && rev.empty_note.is_none() {
+            rev.rows.cite(citations.as_deref(), &mut next_follow);
             rev.rows.sync(
                 &mut commands,
                 list,
@@ -636,6 +639,7 @@ pub fn sync_log(
     }
     if len > 0 && !no_results {
         let mut follow = LogFollow::default();
+        rows.cite(citations.as_deref(), &mut follow);
         let mut scroll = ScrollPosition::default();
         rows.sync(
             &mut commands,
