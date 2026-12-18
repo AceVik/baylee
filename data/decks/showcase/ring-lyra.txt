@@ -1,0 +1,76 @@
+# A showcase deck: what published pictures are dealt from (docs/dev/media.md, "Pictures for publication").
+# Every row pins a printing that is no Universes Beyond and no Secret Lair card;
+# `cargo tools site showcase --fetch-bulk` proves it. An original selection.
+[deck:Dawn of Angels]
+1 Lyra Dawnbringer (FDN) 738 scryfall=f9fa30b6-3a33-46fd-8b32-ac1cfa41500d
+1 Avacyn, Angel of Hope (CMM) 14 scryfall=317f1133-7cf8-4b7a-919e-88c45f8c2c3a
+1 Angel of the Ruins (FDC) 12 scryfall=3a3f00d5-5847-4fc8-8c76-81ea11ce4376
+1 Karmic Guide (SOC) 151 scryfall=b26d50dd-54a1-43ce-9884-3999f698d97b
+1 Sephara, Sky's Blade (M20) 36 scryfall=bc95881b-8fbf-4d82-b631-5e4404ccc28a
+1 Restoration Angel (INR) 38 scryfall=f17f85d3-58e5-4128-90c5-98b524256af8
+1 Giada, Font of Hope (FDN) 141 scryfall=8ae6fc26-cfad-4da8-98d9-49c27c24d293
+1 Inspiring Overseer (FDN) 736 scryfall=79016cf3-6eea-4b21-9ff3-f187d606e19a
+1 Platinum Angel (CN2) 214 scryfall=ca7f4fd6-e268-4d15-bfbf-d9f0f95864fc
+1 Archangel of Tithes (OTJ) 2 scryfall=c853d04c-864b-491c-8c6f-72d2d4874d2f
+1 Serra's Emissary (FRC) 32 scryfall=0a69b668-7b7c-4da9-af49-e8cbc13797cc
+1 Youthful Valkyrie (FDN) 149 scryfall=9d795f79-c3a5-4ea1-a5cf-1ce73d6837b6
+1 Herald of War (FDC) 34 scryfall=5bba2910-975b-46d4-9d50-4d9a83caaa77
+1 Angel of Serenity (C21) 83 scryfall=60301fbc-1bd4-4c37-ad19-660d625a090a
+1 Sunblast Angel (FDC) 52 scryfall=2b5e1bb7-14a3-4737-bdac-8da4c3746e7d
+1 Akroma, Angel of Wrath (C20) 73 scryfall=bf1ef8ec-d915-41f2-b087-3d6d82e3db85
+1 Baneslayer Angel (M21) 6 scryfall=4bd3014b-94bb-4a9f-92cf-239a2dcc7e97
+1 Serra Angel (FDN) 740 scryfall=b8c5e74c-96e7-4a1f-93b7-14d776fe4b2d
+1 Resolute Archangel (M15) 28 scryfall=e37b31b8-d868-4dff-9ab0-723ce41ee7e4
+1 Seraph of Dawn (CMR) 44 scryfall=64bf33ea-2d2d-476d-ab1d-fba204fd034b
+1 Shattered Angel (MOC) 206 scryfall=58e4fb9b-76bc-4daf-b0a3-4bf62757902d
+1 Exalted Angel (MKC) 63 scryfall=7a6b087b-a3ac-4c4d-a519-ec5584b4b42d
+1 Adarkar Valkyrie (C18) 60 scryfall=fc2a4abc-85da-46a6-a616-9aa607ce7372
+1 Reya Dawnbringer (FDC) 42 scryfall=8384c346-17f5-458f-bd56-6b0f04d6f375
+1 Emancipation Angel (J22) 55 scryfall=2d5927be-dd6b-4ebb-a7f9-affd66d78b3a
+1 Sun Titan (SOC) 178 scryfall=3d6eacf2-f6c7-4ede-b5a5-7463602699ae
+1 Mother of Runes (CLB) 702 scryfall=a5e19147-e459-43a6-8ef0-e37968a462e3
+1 Esper Sentinel (MH2) 12 scryfall=f3537373-ef54-4578-9d05-6216420ee349
+1 Wall of Omens (TDC) 138 scryfall=3d134bb2-17ec-4e65-976e-f06fa983f3fb
+1 Selfless Savior (M21) 36 scryfall=6911759c-7177-402c-a95a-f9f46efaf521
+1 Archon of Emeria (ZNR) 4 scryfall=228c1650-da3c-4099-91b6-18e3873c9cdb
+1 Solemn Simulacrum (FDN) 257 scryfall=5383f45e-3da2-40fb-beee-801448bbb60f
+1 Sol Ring (FRC) 21 scryfall=8ee443cc-e17a-493b-9c93-1f9e141a30e4
+1 Arcane Signet (ELD) 331 scryfall=84128e98-87d6-4c2f-909b-9435a7833e63
+1 Mind Stone (FDC) 271 scryfall=62901ae9-98dd-466b-8358-f5abd765b3c0
+1 Fellwar Stone (FRC) 57 scryfall=bc99f300-29c0-44e7-9560-7bbd1dda7556
+1 Thought Vessel (FDC) 292 scryfall=ddd26152-5e1f-4c48-99e0-a4fdc5155d98
+1 Marble Diamond (FDC) 267 scryfall=103029b9-4b0e-47c7-a714-ff93fc2ba66b
+1 Commander's Sphere (FDC) 250 scryfall=a2f126c3-ef62-421b-8d3e-2ae2f2d4f000
+1 Thran Dynamo (BLC) 290 scryfall=6455b185-aa5e-45e1-951e-f6eef517daf2
+1 Pearl Medallion (MH3) 294 scryfall=1225264f-b298-4b56-b208-c5da87bd6867
+1 Swiftfoot Boots (FDN) 258 scryfall=41040541-b129-4cf4-9411-09b1d9d32c19
+1 Lightning Greaves (SOC) 350 scryfall=08005be9-fbf4-43e6-a742-b1fb8196c4a5
+1 Sword of Feast and Famine (2XM) 296 scryfall=c7710eb5-c56a-437b-8847-2a829c404d47
+1 Swords to Plowshares (FRC) 37 scryfall=f7e12477-d59f-442b-a678-1be746d0b7be
+1 Path to Exile (FRC) 30 scryfall=22e08a78-55b7-46b0-bd1a-a51548fc1861
+1 Wrath of God (CMM) 70 scryfall=537d2b05-3f52-45d6-8fe3-26282085d0c6
+1 Day of Judgment (FDN) 140 scryfall=96e84bdc-8a9a-4c58-ba8b-9f052fd60069
+1 Austere Command (FDC) 18 scryfall=a47d6756-400c-4d45-8708-8a8e95c926c8
+1 Farewell (NEO) 13 scryfall=e1068723-d1ef-4007-97d9-b10dccdbade4
+1 Valorous Stance (FDN) 583 scryfall=bc4c47e3-04b6-4760-9a80-b6acef1e4524
+1 Disenchant (FDN) 572 scryfall=7ac43e16-8b14-46f2-877a-600ea918766b
+1 Settle the Wreckage (XLN) 34 scryfall=9cbd346e-098a-4cf6-a72f-468376fd2e8f
+1 Teferi's Protection (2X2) 32 scryfall=483fa1cb-1e35-44f2-a143-98c0f107f5ca
+1 Flawless Maneuver (FRC) 25 scryfall=3ffe82a4-584e-4ebd-9551-a745bed01e26
+1 Heliod's Intervention (THB) 19 scryfall=8f1c16dd-38e9-4974-b570-8678c114a549
+1 Gods Willing (M20) 19 scryfall=90883bac-bcd8-4fa9-a17c-c2402fb0714e
+1 Enlightened Tutor (DMR) 6 scryfall=1c9675fb-1a89-420f-aea8-50e0642f549c
+1 Land Tax (SOC) 153 scryfall=c70d3706-9d28-49ac-8718-4a516413e727
+1 Secret Rendezvous (STX) 26 scryfall=39528cf0-343e-499b-a69f-c5c3c2898c25
+1 True Conviction (SCD) 38 scryfall=e3afc893-58bb-4620-94e9-ed544e93d830
+1 Ephemerate (MH1) 7 scryfall=2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa
+1 Open the Armory (SOI) 32 scryfall=07dc0c44-908f-40e9-9c6a-e1ef699e6d2e
+1 Eiganjo, Seat of the Empire (NEO) 268 scryfall=c375a022-5b57-496d-a802-e4ea8376e9e4
+1 Emeria, the Sky Ruin (SOC) 368 scryfall=90f148e6-1a5e-46fc-9557-40c5c0038069
+1 Secluded Steppe (FDC) 312 scryfall=095bbeb1-edf4-485e-bd2f-2b8f48b7aaa3
+1 Rogue's Passage (FDN) 264 scryfall=a2a424ea-ef32-4ac5-8f8c-3ea1839f01d4
+1 Myriad Landscape (EOC) 169 scryfall=a0e2098f-1d94-491a-a7e9-a45a9f69e3a8
+1 Reliquary Tower (M19) 254 scryfall=81766fd6-c7e0-4527-a63e-512d126c0421
+31 Plains (M15) 250 scryfall=40e211fe-e843-4d05-a97d-b208b616179a
+[commander]
+Lyra Dawnbringer

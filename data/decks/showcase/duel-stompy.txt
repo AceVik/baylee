@@ -1,0 +1,17 @@
+# A showcase deck: what published pictures are dealt from (docs/dev/media.md, "Pictures for publication").
+# Every row pins a printing that is no Universes Beyond and no Secret Lair card;
+# `cargo tools site showcase --fetch-bulk` proves it. An original selection.
+[deck:Green Stompy]
+4 Llanowar Elves (FDN) 227 scryfall=6a0b230b-d391-4998-a3f7-7b158a0ec2cd
+4 Elvish Mystic (M15) 173 scryfall=deb5ca6a-f91d-443d-ad84-6fe1e80bfb51
+4 Strangleroot Geist (DKA) 127 scryfall=bf1fb137-205c-480f-b6dc-dfa137793ae3
+4 Questing Beast (ELD) 171 scryfall=e41cf82d-3213-47ce-a015-6e51a8b07e4f
+4 Ravenous Baloth (JMP) 424 scryfall=2f48df6c-8d5d-4d8a-b98a-793f6a56184d
+2 Thrun, the Last Troll (MBS) 92 scryfall=5d393da0-4cb6-4ae8-b747-8e6d0fa7f55a
+2 Hexdrinker (MH1) 168 scryfall=89f5cc05-5d9d-4709-b3c5-a6249c294acc
+4 Rancor (2X2) 156 scryfall=86d6b411-4a31-4bfc-8dd6-e19f553bb29b
+4 Giant Growth (FDN) 223 scryfall=bd0bf74e-14c1-4428-88d8-2181a080b5d0
+3 Garruk's Uprising (FDN) 220 scryfall=4805c303-e73b-443b-a09f-49d2c2c88bb5
+3 Heroic Intervention (M21) 188 scryfall=43c037e3-7d1a-48ca-8ecc-276696592f62
+2 Treetop Village (J22) 827 scryfall=3e9d39df-aaab-4733-b7c4-f33c9b4fb10c
+20 Forest (M15) 266 scryfall=283d6124-1678-46b1-a12a-69644c689e29

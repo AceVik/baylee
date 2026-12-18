@@ -1,0 +1,19 @@
+# A showcase deck: what published pictures are dealt from (docs/dev/media.md, "Pictures for publication").
+# Every row pins a printing that is no Universes Beyond and no Secret Lair card;
+# `cargo tools site showcase --fetch-bulk` proves it. An original selection.
+[deck:Azorius Skies]
+4 Leonin Skyhunter (FDN) 498 scryfall=218e0009-5f11-4348-97b8-4bc7b41f80b8
+4 Flying Men (TSB) 20 scryfall=0656ed76-4c8e-4094-8edd-9b49780cadf7
+4 Serendib Efreet (JMP) 175 scryfall=30032a0b-dece-42a4-9309-fa9e9e277603
+3 Vendilion Clique (J22) 368 scryfall=0208c551-a4de-43c7-bd4c-12d24ae179c1
+3 Serra Angel (FDN) 740 scryfall=b8c5e74c-96e7-4a1f-93b7-14d776fe4b2d
+2 Restoration Angel (INR) 38 scryfall=f17f85d3-58e5-4128-90c5-98b524256af8
+4 Counterspell (FDC) 61 scryfall=83390164-f00b-4be1-9cec-5de088c9debc
+4 Swords to Plowshares (FRC) 37 scryfall=f7e12477-d59f-442b-a678-1be746d0b7be
+4 Opt (FDN) 512 scryfall=58d26b54-0093-4e90-a2b1-b57c64340f9c
+2 Mana Leak (2X2) 58 scryfall=179236d9-6fe2-4db6-bdfb-f851e8d531a2
+2 Bonesplitter (CMR) 458 scryfall=690972a8-72df-4050-a353-16e45589167c
+4 Glacial Fortress (XLN) 255 scryfall=cef133d9-26d2-4a1e-8d6a-829f1067c169
+4 Hallowed Fountain (ECL) 265 scryfall=e056b55f-82ed-4fe0-ab0c-bb20fa4a218a
+8 Plains (M15) 250 scryfall=40e211fe-e843-4d05-a97d-b208b616179a
+8 Island (M20) 265 scryfall=fe7f4393-38f9-43b5-873b-58246183b874
