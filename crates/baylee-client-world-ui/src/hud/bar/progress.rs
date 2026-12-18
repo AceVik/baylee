@@ -82,7 +82,10 @@ impl Canvas<'_, '_, '_> {
             BackgroundColor(Color::srgba(0.01, 0.015, 0.03, 0.88)),
             BorderColor::all(tokens::GOLD.with_alpha(0.46)),
         ));
-        #[allow(clippy::cast_precision_loss)] // a bar's fill, exact to a pixel well below 2^24
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "a bar's fill: counts far below 2^24 convert exactly"
+        )]
         let percent = if total == 0 {
             100.
         } else {

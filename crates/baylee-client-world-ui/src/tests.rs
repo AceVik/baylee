@@ -516,7 +516,7 @@ fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
 }
 
 #[test]
-#[allow(clippy::too_many_lines)] // one scenario, read top to bottom
+#[allow(clippy::too_many_lines, reason = "one scenario, read top to bottom")]
 fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
     let nearby_heading = |game: &mut App| {
         let world = game.world_mut();

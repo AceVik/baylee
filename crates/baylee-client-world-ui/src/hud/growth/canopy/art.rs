@@ -1,5 +1,8 @@
 //! Two original image sheets shared by the graph and its inspector.
-#[allow(clippy::wildcard_imports)] // the canopy's shared vocabulary
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the canopy's shared vocabulary, as in hud/sheet.rs"
+)]
 use super::*;
 use baylee_world_protocol::rpg::Rune;
 

@@ -1,6 +1,9 @@
 //! The graph is drawn in a stable local coordinate space. Its topology
 //! always comes from the shared catalogue, never from the artwork.
-#[allow(clippy::wildcard_imports)] // the canopy's shared vocabulary
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the canopy's shared vocabulary, as in hud/sheet.rs"
+)]
 use super::*;
 use std::f32::consts::FRAC_PI_3;
 
