@@ -50,17 +50,21 @@ mod native {
     }
 
     pub(crate) fn network_allowed() -> bool {
-        if cfg!(test) || !crate::settings::store_is_open() {
-            return false;
-        }
-        #[cfg(feature = "dev-control")]
-        if crate::harness::passive()
+        !cfg!(test) && crate::settings::store_is_open() && !harness_keeps_offline()
+    }
+
+    /// A passive harness pointed at the dead gateway port fetches no
+    /// scene, unless the vista's end-to-end test asks it to.
+    #[cfg(feature = "dev-control")]
+    fn harness_keeps_offline() -> bool {
+        crate::harness::passive()
             && std::env::var("BAYLEE_GATEWAY").as_deref() == Ok("http://127.0.0.1:9")
             && std::env::var("BAYLEE_E2E_VISTA_FETCH").as_deref() != Ok("1")
-        {
-            return false;
-        }
-        true
+    }
+
+    #[cfg(not(feature = "dev-control"))]
+    const fn harness_keeps_offline() -> bool {
+        false
     }
 
     fn home() -> Option<PathBuf> {

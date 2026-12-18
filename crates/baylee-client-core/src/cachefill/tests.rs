@@ -449,7 +449,7 @@ fn shared_tokens_and_emblems_add_just_their_front_in_each_round() {
     for reach in Reach::ALL {
         let planned = plan_with_extras(SCRYFALL_CDN, &sources, reach, &extras);
         assert_eq!(planned.len(), 1 + 3 * usize::from(reach.rounds()));
-        for (i, round) in planned[1..].chunks_exact(3).enumerate() {
+        for (i, round) in planned[1..].as_chunks::<3>().0.iter().enumerate() {
             let size = [ArtSize::Small, ArtSize::Normal][i];
             for (picture, id) in round.iter().zip([&card, &token, &emblem]) {
                 assert_eq!(

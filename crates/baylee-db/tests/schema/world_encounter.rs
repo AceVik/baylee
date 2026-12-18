@@ -135,7 +135,7 @@ async fn unequal_teams_recover_the_exact_winning_side_and_only_the_travellers_ev
         };
         // The size of either the opposing team or half the table can
         // differ from the expected prefix.
-        for wrong in [foes, (party + foes) / 2]
+        for wrong in [foes, u8::midpoint(party, foes)]
             .into_iter()
             .filter(|&n| n != party)
         {
