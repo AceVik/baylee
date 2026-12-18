@@ -87,17 +87,16 @@ fn the_parchment_covers_the_padding_it_lies_under() {
         "there is no parchment on it"
     );
 
-    for (name, source) in [("the hover preview", include_str!("../slip.rs"))] {
-        assert!(
-            source.contains("sheet_surface(sheets)"),
-            "{name} draws no parchment surface"
-        );
-        assert!(
-            !source.contains(".insert(sheet("),
-            "{name} wears the sheet as its own image again, which leaves \
-             its padding flat"
-        );
-    }
+    let preview = include_str!("../slip.rs");
+    assert!(
+        preview.contains("sheet_surface(sheets)"),
+        "the hover preview draws no parchment surface"
+    );
+    assert!(
+        !preview.contains(".insert(sheet("),
+        "the hover preview wears the sheet as its own image again, which \
+         leaves its padding flat"
+    );
     assert!(
         !concat!(
             include_str!("../sheet.rs"),
