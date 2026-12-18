@@ -78,8 +78,11 @@ an earlier submission again. Closed, rejected or duplicate triage statuses
 leave the counter unchanged. A new submission about the same issue and a
 technical retry are different operations. This path never credits anonymous
 or earlier submissions. Separately, Central can accept a manually confirmed
-2026 starting count per consenting human account. It becomes visible at the
-same cutoff and never changes the reports or links them in the database.
+2026 starting count for a human account whose holder asked for it: set once,
+never raised or changed, removed only with the account (Central's
+`legal/privacy.*.md` § 3, approved by the owner on 18.12.2026). It becomes
+visible at the same cutoff and never changes the reports or links them in
+the database.
 
 Deploy Central's matching intake and database migration first, then the
 gateway, then the client. A Central release unaware of the proof rejects
