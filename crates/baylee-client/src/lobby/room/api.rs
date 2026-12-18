@@ -1,5 +1,6 @@
 //! A local API chair. Only a deliberate Seat press may read a stored key.
 //! The sheet owns all secrets, pending clipboard reads and worker replies.
+mod icons;
 #[cfg(test)]
 mod tests;
 mod typing;
@@ -41,6 +42,7 @@ pub(crate) enum Press {
     Model(usize),
     Effort(usize),
     Deck(usize),
+    AgentDeck,
     Focus(Field),
     Save,
     Forget,
@@ -156,13 +158,29 @@ enum Reply {
     Deck(String, String),
     Key(Zeroizing<String>),
 }
+/// A failed library read must not silently switch to a paid deck request.
+/// A locked list already belongs to the authority and is never resubmitted.
+enum DeckChoice {
+    Agent,
+    Locked(String),
+    Library { name: String, document: String },
+}
+
+impl DeckChoice {
+    fn document(&self) -> Option<String> {
+        match self {
+            Self::Library { document, .. } => Some(document.clone()),
+            Self::Locked(_) | Self::Agent => None,
+        }
+    }
+}
 type ResultRx = Mutex<mpsc::Receiver<Result<Reply, Phrase>>>;
 pub(in crate::lobby) struct Sheet {
     pub(super) game: String,
     session: u64,
     offer: Option<uuid::Uuid>,
     seat: u8,
-    deck: Option<(String, Option<String>)>,
+    deck: Option<DeckChoice>,
     preset: usize,
     adapter: Adapter,
     base: TextBuffer,
@@ -189,7 +207,7 @@ impl Sheet {
             session,
             offer: None,
             seat,
-            deck: None,
+            deck: Some(DeckChoice::Agent),
             preset,
             adapter,
             base: TextBuffer::new(base),
@@ -288,6 +306,12 @@ impl Sheet {
                         chair.seat == u32::from(self.seat)
                             && !chair.you
                             && chair.mcp_offer.map(|o| o.id) == self.offer
+                            && match &self.deck {
+                                Some(DeckChoice::Locked(name)) => {
+                                    chair.mcp_deck_locked && name == &chair.deck
+                                }
+                                _ => !chair.mcp_deck_locked,
+                            }
                             && (state.offline.is_some()
                                 || mcp::online::can_offer_api(state, room, chair))
                     })
@@ -295,58 +319,70 @@ impl Sheet {
     }
 }
 
+fn open(seat: u8, state: &mut LobbyState, scroll: &mut Scrolled) {
+    let Some(ticket) = state.lobby.awaiting() else {
+        return;
+    };
+    let mut sheet = Sheet::new(
+        ticket.game_id.clone(),
+        state.lobby.session_serial(),
+        seat,
+        0,
+    );
+    if let Some(chair) = state
+        .lobby
+        .games()
+        .iter()
+        .find(|room| room.id == sheet.game)
+        .and_then(|room| {
+            room.seats
+                .iter()
+                .find(|chair| chair.seat == u32::from(seat))
+        })
+    {
+        sheet.offer = chair.mcp_offer.map(|o| o.id);
+        if chair.mcp_deck_locked {
+            sheet.deck = Some(DeckChoice::Locked(chair.deck.clone()));
+        }
+    }
+    if state.mcp_sheet_open() || !sheet.current(state) {
+        return;
+    }
+    presets::close(state);
+    panes::close(state);
+    state.menu = None;
+    sheet.check();
+    state.api = Some(sheet);
+    scroll.set(List::ChairSheet, 0.);
+}
+
 pub(super) fn handle(press: Press, state: &mut LobbyState, scroll: &mut Scrolled) {
     if let Press::Open(seat) = press {
-        let Some(ticket) = state.lobby.awaiting() else {
-            return;
-        };
-        let mut sheet = Sheet::new(
-            ticket.game_id.clone(),
-            state.lobby.session_serial(),
-            seat,
-            0,
-        );
-        sheet.offer = mcp::online::current_game(state)
-            .and_then(|room| {
-                room.seats
-                    .iter()
-                    .find(|chair| chair.seat == u32::from(seat))
-            })
-            .and_then(|chair| chair.mcp_offer)
-            .map(|o| o.id);
-        if state.mcp_sheet_open() || !sheet.current(state) {
-            return;
-        }
-        presets::close(state);
-        panes::close(state);
-        state.menu = None;
-        if let Some(chair) = state
-            .lobby
-            .games()
-            .iter()
-            .find(|room| room.id == sheet.game && room.yours)
-            .and_then(|room| {
-                room.seats
-                    .iter()
-                    .find(|chair| chair.seat == u32::from(seat) && !chair.deck.is_empty())
-            })
-        {
-            sheet.deck = Some((chair.deck.clone(), None));
-        }
-        sheet.check();
-        state.api = Some(sheet);
-        scroll.set(List::ChairSheet, 0.);
+        open(seat, state, scroll);
         return;
     }
     state.menu = None;
     if let Press::Deck(i) = press {
-        pick_deck(state, i);
+        if state
+            .api
+            .as_ref()
+            .is_some_and(|s| !matches!(s.deck, Some(DeckChoice::Locked(_))))
+        {
+            pick_deck(state, i);
+        }
         return;
     }
     let Some(s) = state.api.as_mut().filter(|s| s.pending.is_none()) else {
         return;
     };
     match press {
+        Press::AgentDeck if !matches!(s.deck, Some(DeckChoice::Locked(_))) => {
+            s.focus(None);
+            s.deck = Some(DeckChoice::Agent);
+            if s.failure == Some(Phrase::LibraryReadFailed) {
+                s.failure = None;
+            }
+        }
         Press::Menu(menu) => {
             s.focus(None);
             state.menu = Some(menu);
@@ -421,11 +457,12 @@ pub(in crate::lobby) fn poll(state: &mut ResMut<LobbyState>) {
     s.pending = None;
     match answer {
         Ok(Reply::Presence(present)) => s.kept = Some(present),
-        Ok(Reply::Deck(name, document)) => s.deck = Some((name, Some(document))),
+        Ok(Reply::Deck(name, document)) => s.deck = Some(DeckChoice::Library { name, document }),
         Ok(Reply::Key(key)) => {
             let seat = s.seat;
             let config = s.config();
-            let document = s.deck.as_ref().and_then(|(_, doc)| doc.clone());
+            let Some(deck) = &s.deck else { return };
+            let document = deck.document();
             if mcp::start_api(state, seat, config, key, document) {
                 state.api = None;
             } else if let Some(s) = state.api.as_mut() {
@@ -456,7 +493,10 @@ fn pick_deck(state: &mut LobbyState, i: usize) {
         if let Some(rows) = offline.api_deck(&deck.id) {
             let mut editor = DeckBuilder::new();
             editor.open_version_export(rows);
-            s.deck = Some((deck.name.clone(), Some(editor.export(FormatId::Json).text)));
+            s.deck = Some(DeckChoice::Library {
+                name: deck.name.clone(),
+                document: editor.export(FormatId::Json).text,
+            });
             s.failure = None;
         }
         return;

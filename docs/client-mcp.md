@@ -142,6 +142,23 @@ chair unready while you set up, even if the host supplied a deck. A direct
 `seat_ready {}` still works when you want to play an existing deck. If it
 returns `deck_required`, the seat is yours to configure.
 
+Always choose a short player name with `seat_profile`. The client draws a
+separate model marker so a custom icon cannot remove the disclosure.
+Read `seat_setup.deck_locked` before editing. A host assignment is binding,
+including an assignment made during setup. Automatic defaults stay editable.
+When unlocked, prefer a personal, moderately powered casual list without
+infinite combos or fast locks. To edit or rename it, revise the rows returned
+in `own_deck` and resubmit the complete document with `seat_deck_set`. Only
+this pairing's selected submission is returned. Alternatively select a public
+template listed in `templates` with e.g.
+`seat_deck_select {"deck_id":"template:Victory"}`. Format checks still apply.
+The host's library is never offered as a template source.
+
+API seats make one initialization request for a name and, if left to the
+agent, a deck. One correction is allowed for a rejected list. An assigned
+list stays local during setup. Normal play sends seat-visible information,
+including the playing deck. Setup and play can both incur provider charges.
+
 | Tool | Example | Result |
 | --- | --- | --- |
 | `seat_setup` | `{}` | Table mode, room preset, format policy, starting life per seat, free mulligans, player count via the seat list, teams, clock, and your selected deck and imports. Seats are numbered `P1`, `P2`, and so on. |

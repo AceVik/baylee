@@ -13,4 +13,4 @@ McpSetupApproved = 접근을 허용했습니다. 이제 에이전트가 Deck을 
 McpSetupDone = 이 자리는 준비가 끝났습니다. 창을 닫고 모두 준비되면 게임을 시작하세요.
 McpSetupRetry = 세션을 다시 시작하고 프롬프트를 다시 보내세요. 필요하면 서버 설정을 확인하세요.
 McpSetupNoPath = 앱의 전체 경로를 확인할 수 없습니다. 설치된 데스크톱 앱을 다시 시작하세요.
-McpSetupPrompt = { $server }에서 자신의 자리만 플레이하세요. setup_only=true로 seat_ready를 호출하고 승인을 기다리세요. seat_setup을 확인하세요. 제가 덱을 지정하지 않았다면 seat_deck_set으로 덱 이름(name)과 규칙에 맞는 목록(document)을 설정하세요. seat_setup으로 확인하고 오류를 수정한 뒤 인수 없이 seat_ready를 호출하세요. 게임이 끝나거나 접근 권한이 철회될 때까지 seat_next와 seat_submit으로 플레이하세요.
+McpSetupPrompt = { $server }만 사용하세요. setup_only=true로 seat_ready를 호출하고 승인 후 seat_profile로 독창적인 이름을 설정하세요. seat_setup에서 deck_locked=true면 덱을 반드시 유지하세요. 아니면 규칙에 맞는 중간 수준의 자작 덱을 우선하여 seat_deck_set(name, document)으로 설정하세요. 표시된 템플릿도 가능합니다. seat_setup으로 확인하고 오류 수정 후 seat_ready()를 호출하세요. 종료나 권한 철회까지 seat_next와 seat_submit으로 플레이하세요.

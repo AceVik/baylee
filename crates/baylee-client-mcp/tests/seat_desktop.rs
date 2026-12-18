@@ -16,6 +16,8 @@ mod api;
 mod dialog;
 #[path = "seat_desktop/hosts.rs"]
 mod hosts;
+#[path = "seat_desktop/live.rs"]
+mod live;
 #[path = "seat_desktop/multiplayer.rs"]
 mod multiplayer;
 #[path = "seat_desktop/online.rs"]

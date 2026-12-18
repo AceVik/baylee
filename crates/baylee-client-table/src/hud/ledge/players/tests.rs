@@ -57,6 +57,27 @@ fn the_row_gives_way_by_tier_and_not_by_height() {
 }
 
 #[test]
+fn profile_icons_never_replace_a_delegates_model_disclosure() {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    for name in [
+        "LLM-sonnet",
+        "LLM-MCP-P2",
+        "LLM-MCP-P2 ★ Canopy",
+        "MCP-Agent · Platz 2",
+    ] {
+        let mut seat = seat_facts(&mut view, 1, name, false);
+        seat.role = SeatRole::Present;
+        assert_eq!(seat.name_mark(Tier::Full), Some(glyph::AI_MODEL));
+        assert_eq!(seat.name_mark(Tier::Compact), Some(glyph::AI_MODEL));
+        if name.contains('★') {
+            assert_ne!(seat.portrait_mark(), glyph::AI_MODEL);
+        } else {
+            assert_eq!(seat.portrait_mark(), glyph::AI_MODEL);
+        }
+    }
+}
+
+#[test]
 fn house_chips_put_the_robot_in_the_portrait_and_keep_the_seat_number() {
     let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
     let facts = seat_facts(&mut view, 1, "Solide 3", false);

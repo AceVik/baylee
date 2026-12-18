@@ -54,6 +54,19 @@ fn api_menu_renders_all_providers_and_never_renders_the_token() {
     app.update();
     let s = app.world().resource::<LobbyState>().api.as_ref().unwrap();
     assert_eq!(s.model.text(), s.models()[1]);
+    press(&mut app, action(Press::Menu(ShellMenu::ChairDeck)));
+    app.update();
+    press(&mut app, action(Press::Deck(0)));
+    app.update();
+    let s = app.world().resource::<LobbyState>().api.as_ref().unwrap();
+    assert!(s.deck.as_ref().unwrap().document().is_some());
+    press(&mut app, action(Press::Menu(ShellMenu::ChairDeck)));
+    app.update();
+    press(&mut app, action(Press::AgentDeck));
+    app.update();
+    let s = app.world().resource::<LobbyState>().api.as_ref().unwrap();
+    assert!(matches!(s.deck, Some(super::DeckChoice::Agent)));
+    assert!(s.deck.as_ref().unwrap().document().is_none());
     press(&mut app, LobbyPress::Room(RoomPress::CloseDetail));
     assert!(app.world().resource::<LobbyState>().api.is_none());
 }

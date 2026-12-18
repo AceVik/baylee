@@ -6391,7 +6391,12 @@ preset, clock, format policy, and numbered chairs with team and starting life.
 The table projection has no account names or deck lists. The ordinary `deck`
 field remains scoped to the bearer. While waiting, `PUT …/chair/mcp-deck`
 assigns a submitted deck for this bearer alone and applies the room's ban list
-and gateway card blocks. `PUT …/chair/mcp-profile` changes its name and built-in
+and gateway card blocks. An agent may replace its own uploads. Host assignment
+before or after pairing protects that deck on both desktop and hosted MCP
+chairs. The chair status and waiting room listing mark it with
+`mcp_deck_locked: true` (absent when false). The gateway checks again under
+the lobby lock and rejects attempts to overwrite a host assignment with 403.
+`PUT …/chair/mcp-profile` changes its name and built-in
 icon under the gateway-assigned marker. Both changes reset chair readiness.
 
 A waiting MCP chair's bearer can release it via `POST …/chair/leave`,
@@ -6416,9 +6421,10 @@ Changing host or the offering player leaving clears unclaimed offers.
 The approved player claims the chair with `{"offer_id":"…"}` on
 `POST …/chairs/{seat}/mcp`. The host's own reservations still take an
 empty body. The gateway checks the current room, both parties, seat and
-revision under the lobby lock and consumes the offer once. No preselected
-private deck is handed to another player's delegate. Its desktop supplies
-the deck. The offering account answers for the delegate (`delegated_by`,
+revision under the lobby lock and consumes the offer once. A host-assigned
+deck prevents player offers and cancels outstanding ones. To share a deck
+with another player's agent, the host may explicitly assign it after the
+agent claims the chair. The offering account answers for the delegate (`delegated_by`,
 session, reporting, leave). The host can revoke a waiting delegate by
 setting the chair kind to `human`. The provider can release it via
 `…/chair/leave`. The API flag describes the offered transport. The gateway

@@ -102,7 +102,7 @@ pub(crate) async fn change(
         .get(seat)
         .filter(|_| seat < 8)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such chair"))?;
-    if chair.occupied() {
+    if chair.occupied() || chair.mcp_deck_locked() {
         return Err(conflict());
     }
     let next = match (body.action.as_str(), body.id) {

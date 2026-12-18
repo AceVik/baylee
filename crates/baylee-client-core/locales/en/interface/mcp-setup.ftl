@@ -15,4 +15,4 @@ McpSetupRetry = Restart the session and send the prompt again. Check the server 
 McpSetupNoPath = The full path to the app is unavailable. Restart the installed desktop app.
 # The agent receives this text in chat. Keep the tool names and result code intact.
 # Arguments: server
-McpSetupPrompt = Play only your seat on { $server }. Call seat_ready with setup_only=true and wait for approval. Check seat_setup. Unless I ask you to keep the deck, use seat_deck_set with a deck name (name) and a legal deck list (document). Verify in seat_setup, correct errors, then call seat_ready with no arguments. Keep playing with seat_next and seat_submit until game over or access is revoked.
+McpSetupPrompt = Use only { $server }. Call seat_ready with setup_only=true. After approval set a creative name via seat_profile. Check seat_setup. If deck_locked=true, keep the deck. Otherwise prefer your own legal mid-power deck via seat_deck_set(name, document). A visible template is fine. Verify in seat_setup, fix errors, then call seat_ready(). Play via seat_next and seat_submit until game over or revoked.

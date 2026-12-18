@@ -197,6 +197,9 @@ pub struct ChairStatus {
     /// Whether the room's list currently refuses this MCP chair's deck.
     #[serde(default)]
     pub mcp_deck_blocked: bool,
+    /// A host-assigned deck cannot be replaced by the delegated seat.
+    #[serde(default)]
+    pub mcp_deck_locked: bool,
     /// Whether this waiting chair has confirmed readiness at the gateway.
     #[serde(default)]
     pub ready: bool,
@@ -1086,6 +1089,21 @@ mod tests {
     fn an_id_is_escaped_for_an_address() {
         assert_eq!(escape("0193-abc_d"), "0193-abc_d");
         assert_eq!(escape("a b/c?"), "a%20b%2Fc%3F");
+    }
+
+    #[test]
+    fn mcp_chair_distinguishes_host_assignment_from_a_ban_or_default() {
+        let legacy: ChairStatus =
+            serde_json::from_value(serde_json::json!({"state":"waiting"})).unwrap();
+        assert!(!legacy.mcp_deck_locked);
+        for locked in [true, false] {
+            let current: ChairStatus = serde_json::from_value(serde_json::json!({
+                "state":"waiting", "mcp_deck_locked":locked, "mcp_deck_blocked":!locked
+            }))
+            .unwrap();
+            assert_eq!(current.mcp_deck_locked, locked);
+            assert_eq!(current.mcp_deck_blocked, !locked);
+        }
     }
 
     #[tokio::test]

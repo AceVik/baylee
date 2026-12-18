@@ -738,6 +738,8 @@ pub(crate) async fn set_seat(
                 guard.admit(&deck)?;
             }
             chair.deck_name = deck_name;
+            chair.mcp_offer = None;
+            chair.mcp_upload = None;
             chair.deck = Some(deck);
             chair.off_list = false;
             // A deck they have not seen yet is not a deck they said yes to.

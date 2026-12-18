@@ -273,11 +273,12 @@ async fn wait_for_start(
         if let Ok(ChairAnswer::Status(mut status)) = lobby.chair(chair).await {
             refused = 0;
             if let Some(rules) = status.mcp_table.take() {
-                table.publish_setup(
+                table.publish_setup_with_lock(
                     seat,
                     rules,
                     status.deck.as_ref().map(|deck| deck.name.clone()),
                     status.mcp_deck_blocked,
+                    status.mcp_deck_locked,
                 );
             }
             match status.state.as_str() {

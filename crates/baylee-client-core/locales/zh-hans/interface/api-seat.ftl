@@ -9,3 +9,4 @@ ApiQuotaError = 已达 API 限额 · 由内置 AI 接管
 ApiNetworkError = API 不可用 · 由内置 AI 接管
 ApiAnswerError = 回复无效 · 由内置 AI 代为操作
 ApiSeatKeyStore = 无法访问密钥。请解锁系统凭据存储，然后重试。
+ApiSeatAgentDeck = 由智能体自行选择套牌

@@ -38,12 +38,54 @@ pub fn mcp_profile(label: &str) -> Option<(char, String)> {
     Some((icon, name))
 }
 
+/// A delegate's gateway disclosure or the local seat label saved with a game.
+/// Account handles retain their tag here. Match before stripping that tag
+/// and before shortening names. Profiles may append a symbol, a name or both.
+#[must_use]
+pub fn model_seat(label: &str) -> bool {
+    if label.contains('#') {
+        return false;
+    }
+    if let Some(model) = label.strip_prefix("LLM-") {
+        return !model.trim().is_empty();
+    }
+    // A replay can use another language. The local RoomMcpSeat format in
+    // every locale has this separator and seat number. Avoid loading all
+    // Fluent bundles on the render thread just to recognise that marker.
+    label.split_once(" · ").is_some_and(|(agent, seat)| {
+        agent.contains("MCP") && seat.contains(['1', '2', '3', '4', '5', '6', '7', '8'])
+    })
+}
+
 /// Read a profile icon from a game's MCP-marked roster name.
 #[must_use]
 pub fn mcp_roster_profile(label: &str) -> Option<(char, String)> {
-    (label.starts_with("LLM-MCP-") || label.starts_with("MCP"))
+    (label.contains("MCP") && model_seat(label))
         .then(|| mcp_profile(label))
         .flatten()
+}
+
+#[test]
+fn models_keep_their_mark_across_profiles_and_locales() {
+    use baylee_client_core::i18n::{Lang, Phrase};
+    for lang in Lang::ALL {
+        let label = Phrase::RoomMcpSeat.fill(lang, &["2"]);
+        assert!(model_seat(&label));
+        assert!(model_seat(&format!("{label} Canopy")));
+        assert!(mcp_roster_profile(&format!("{label} ★ Canopy")).is_some());
+    }
+    assert!(model_seat("LLM-MCP-P2"));
+    assert!(model_seat("LLM-MCP-P2 ★ Canopy"));
+    assert!(model_seat("LLM-sonnet"));
+    for name in [
+        "LLM-Canopy#1234",
+        "MCP ★ Canopy",
+        "LLM-",
+        "House AI",
+        "NET-test",
+    ] {
+        assert!(!model_seat(name));
+    }
 }
 /// Arrow left: return to the previous page.
 pub const ARROW_LEFT: char = '\u{f060}';

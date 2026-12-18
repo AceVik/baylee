@@ -50,8 +50,6 @@ async fn player_offers_require_the_hosts_approval_of_the_exact_revision() {
         .0,
         200
     );
-    let private = deck(port, &host);
-    assign(port, &host, &game, 2, &private);
     assert_eq!(offer(&player, json!({"action":"offer_api"})), 204);
     let stale = revision();
     assert!(stale.is_string());
@@ -102,6 +100,59 @@ async fn player_offers_require_the_hosts_approval_of_the_exact_revision() {
         200
     );
     assert_eq!(http(port, "GET", &chair, Some(token), "").0, 401);
+    assert_eq!(offer(&player, json!({"action":"offer_api"})), 204);
+    let replaced = revision();
+    assert_eq!(offer(&host, json!({"action":"approve","id":replaced})), 204);
+    assign(port, &host, &game, 2, &deck(port, &host));
+    assert!(revision().is_null());
+    assert_eq!(claim(&player, &replaced).0, 403);
+    assert_eq!(offer(&player, json!({"action":"offer_api"})), 409);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_agent_upload_is_replaceable_and_host_assignment_wins() {
+    let gw = spawn_gateway("mcp_deck_lock");
+    let port = gw.port;
+    let _agent = attach_agent(&gw).await;
+    let host = login(port, "lockhost", "Host");
+    let game = room(port, &host, 3);
+    let selected = deck(port, &host);
+    assign(port, &host, &game, 2, &selected);
+    let assigned = grant(port, &host, &game, 2);
+    let open = grant(port, &host, &game, 1);
+    let chair = format!("/lobby/games/{game}/chair");
+    let status = |token: &str| {
+        let (code, body) = http(port, "GET", &chair, Some(token), "");
+        assert_eq!(code, 200);
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    let upload = |token: &str, name: &str| {
+        http(
+            port,
+            "PUT",
+            &format!("{chair}/mcp-deck"),
+            Some(token),
+            &json!({"name":name, "cards":["60 Island"]}).to_string(),
+        )
+        .0
+    };
+    assert_eq!(status(&assigned)["mcp_deck_locked"], true);
+    assert_eq!(upload(&assigned, "Forbidden"), 403);
+    assert_eq!(status(&assigned)["deck"]["cards"], json!(["60 Forest"]));
+    assert_eq!(upload(&open, "First"), 204);
+    assert_eq!(upload(&open, "Second"), 204);
+    assert_eq!(status(&open)["deck"]["name"], "Second");
+    assert_eq!(
+        http(port, "POST", &format!("{chair}/leave"), Some(&open), "{}").0,
+        204
+    );
+    let repaired = grant(port, &host, &game, 1);
+    assert_eq!(upload(&repaired, "Third"), 204);
+    assign(port, &host, &game, 1, &selected);
+    assert_eq!(row(port, &host, &game)["seats"][1]["mcp_deck_locked"], true);
+    assert_eq!(status(&repaired)["mcp_deck_locked"], true);
+    assert_eq!(upload(&repaired, "Forbidden"), 403);
+    assert_eq!(status(&repaired)["deck"]["cards"], json!(["60 Forest"]));
 }
 
 fn reserve(port: u16, bearer: &str, room: &str, seat: u32) -> (u16, String) {

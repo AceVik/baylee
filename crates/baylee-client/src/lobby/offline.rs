@@ -197,6 +197,9 @@ struct Chair {
     ai: String,
     /// The deck this chair brings, by the id [`Offline::decks`] lists.
     deck: Option<String>,
+    /// True only after a deliberate deck assignment. The initial house
+    /// deck is a fallback and a companion can replace it.
+    deck_locked: bool,
     ready: bool,
     /// The side this chair plays for, numbered from 1. `None` is a chair on
     /// its own side, which is what a free-for-all is.
@@ -625,6 +628,7 @@ impl Offline {
             for chair in &mut room.chairs {
                 if chair.deck.as_deref() == Some(id) {
                     chair.deck = None;
+                    chair.deck_locked = false;
                     chair.ready = false;
                 }
             }
@@ -776,6 +780,7 @@ impl Offline {
             kind: SeatKind::Human,
             ai: String::new(),
             deck: (!deck_id.is_empty()).then(|| deck_id.to_string()),
+            deck_locked: !deck_id.is_empty(),
             ready: false,
             team: None,
         });
@@ -790,6 +795,7 @@ impl Offline {
                     .get(at % self.decks.len().max(1))
                     .map(|d| d.id.clone())
                     .or_else(|| fallback.clone()),
+                deck_locked: false,
                 ready: true,
                 team: None,
             });
@@ -858,13 +864,14 @@ impl Offline {
         let changed = ai.as_ref().is_some_and(|a| *a != chair.ai)
             || deck_id
                 .as_ref()
-                .is_some_and(|d| chair.deck.as_ref() != Some(d))
+                .is_some_and(|d| !chair.deck_locked || chair.deck.as_ref() != Some(d))
             || team.is_some_and(|t| chair.team != (t != 0).then_some(t));
         if let Some(ai) = ai {
             chair.ai = ai;
         }
         if let Some(deck) = deck_id {
             chair.deck = Some(deck);
+            chair.deck_locked = true;
             room.mcp_decks.remove(&(seat as usize));
         }
         // Zero means "off a side", which is how the gateway spells it too, so
@@ -937,6 +944,7 @@ impl Offline {
                 kind: SeatKind::Ai,
                 ai: "steady".into(),
                 deck: self.decks.first().map(|d| d.id.clone()),
+                deck_locked: false,
                 ready: true,
                 team: None,
             });
@@ -1070,6 +1078,7 @@ impl Offline {
                     host: at == room.keyboard,
                     delegated_by: None,
                     mcp_offer: None,
+                    mcp_deck_locked: chair.deck_locked,
                     hosted: None,
                     deck: self
                         .chair_deck(room, at, chair)
@@ -1547,6 +1556,40 @@ mod tests {
             panic!("listing a game answers a listing")
         };
         listing.games.into_iter().next().expect("the offline room")
+    }
+
+    #[test]
+    fn offline_agent_defaults_are_replaceable_until_the_host_assigns_even_the_same_deck() {
+        let mut offline = with_a_room(3);
+        let initial = listed(&offline);
+        assert!(!initial.seats[1].deck.is_empty());
+        assert!(!initial.seats[1].mcp_deck_locked);
+        let room = offline.room.as_mut().unwrap();
+        let original = room.chairs[1].deck.clone().unwrap();
+        room.chairs[1].kind = SeatKind::Human;
+        room.mcp_decks.insert(
+            1,
+            StoredDeck {
+                name: "Agent deck".into(),
+                ..StoredDeck::default()
+            },
+        );
+        assert_eq!(listed(&offline).seats[1].deck, "Agent deck");
+        assert!(matches!(
+            offline.set_seat(1, None, None, Some(original.clone()), None),
+            LobbyEvent::Moved
+        ));
+        let assigned = listed(&offline);
+        assert_eq!(assigned.seats[1].deck, initial.seats[1].deck);
+        assert!(assigned.seats[1].mcp_deck_locked);
+        assert!(!assigned.seats[2].mcp_deck_locked);
+        assert!(matches!(
+            offline.set_seat(1, Some(SeatKind::Ai), None, None, None),
+            LobbyEvent::Moved
+        ));
+        assert!(listed(&offline).seats[1].mcp_deck_locked);
+        offline.forget_deck(&original);
+        assert!(!listed(&offline).seats[1].mcp_deck_locked);
     }
 
     /// `ListGames` needs `&mut` and nothing about it changes anything, which

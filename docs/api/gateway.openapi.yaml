@@ -749,7 +749,7 @@ paths:
     put:
       summary: Choose a deck for an MCP seat
       description: |-
-        Validates and replaces this waiting delegate's deck.
+        Validates and replaces this waiting delegate's own deck.
         The delegate confirms readiness again after changing its deck.
       operationId: configure_mcp_deck
       tags:
@@ -785,7 +785,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "403":
-          description: The seat is not an MCP delegate
+          description: The seat is not an MCP delegate or the host assigned the deck
           content:
             application/json:
               schema:
@@ -8044,6 +8044,9 @@ components:
         mcp_deck_blocked:
           type: boolean
           description: Whether the room's ban list currently refuses this MCP chair's deck.
+        mcp_deck_locked:
+          type: boolean
+          description: True when a host-assigned deck is protected from MCP replacement.
         decide_secs:
           type: integer
           format: int64
@@ -10600,6 +10603,9 @@ components:
     LobbyChair:
       type: object
       properties:
+        mcp_deck_locked:
+          type: boolean
+          description: The host assigned a deck. A local agent cannot replace it.
         mcp_offer:
           $ref: "#/components/schemas/McpOffer"
           description: Local agent offered by a seated player, visible to that player and the host.

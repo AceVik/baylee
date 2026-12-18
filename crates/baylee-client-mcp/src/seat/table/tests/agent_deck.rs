@@ -42,10 +42,11 @@ async fn wait<T>(mut read: impl FnMut() -> Option<T>) -> T {
 async fn private_agent_replaces_the_default_only_after_authority_acceptance() {
     for accepted in [false, true] {
         let table = Table::open(None).unwrap();
-        let agent = api::ApiAgent::new(|_| panic!("no model call during setup"))
+        let agent = api::ApiAgent::new(|_| Ok(r#"{"name":"Cloud"}"#.into()))
             .with_deck("About\nName Local Canopy\n\nDeck\n60 Forest".into());
         table.pair_with_agent(1, false, Some(agent)).unwrap();
-        table.publish_setup(1, rules(true), Some("Host choice".into()), false);
+        table.publish_setup_with_lock(1, rules(true), Some("Host choice".into()), false, false);
+        confirm_profile(&table).await;
         let request = wait(|| table.take_setup(1)).await;
         assert!(table.owns_setup(&request));
         assert!(!table.pairing(1).unwrap().ready);
@@ -84,6 +85,12 @@ async fn private_agent_plays_host_deck_or_hands_over_on_bad_key() {
         let table = Table::open(None).unwrap();
         let (send, received) = mpsc::channel();
         let agent = api::ApiAgent::new(move |text| {
+            if text.starts_with("Seat setup") {
+                assert!(!text.contains("Host Islands"));
+                return Ok(
+                    r#"{"name":"Cloud","document":"60 Mountain","deck_name":"Ignore"}"#.into(),
+                );
+            }
             send.send(text.to_owned()).unwrap();
             if auth_error {
                 Err(api::ApiStatus::Authentication)
@@ -92,9 +99,9 @@ async fn private_agent_plays_host_deck_or_hands_over_on_bad_key() {
             }
         });
         table.pair_with_agent(1, false, Some(agent)).unwrap();
-        table.publish_setup(1, rules(online), None, false);
         assert!(!table.pairing(1).unwrap().ready);
         table.publish_setup(1, rules(online), Some("Host Islands".into()), false);
+        confirm_profile(&table).await;
         wait(|| table.pairing(1).unwrap().ready.then_some(())).await;
         assert!(table.take_setup(1).is_none());
         assert!(received.try_recv().is_err());
@@ -155,4 +162,69 @@ async fn private_agent_plays_host_deck_or_hands_over_on_bad_key() {
         assert!(table.pairing(1).is_none());
         table.close();
     }
+}
+
+async fn confirm_profile(table: &Table) {
+    let request = wait(|| table.take_setup(1)).await;
+    let setup::Edit::Profile(profile) = &request.edit else {
+        panic!("expected name")
+    };
+    assert_eq!(profile.name.as_deref(), Some("Cloud"));
+    table.finish_setup(request, Ok(()));
+}
+
+#[tokio::test]
+async fn agent_can_correct_its_own_list_but_cannot_replace_a_late_assignment() {
+    let table = Table::open(None).unwrap();
+    let agent = api::ApiAgent::new(|question| {
+        if question.starts_with("Seat setup") {
+            Ok(r#"{"name":"Cloud","deck_name":"Pines","document":"60 Forest"}"#.into())
+        } else {
+            assert!(question.contains("Pines"));
+            Ok(r#"{"deck_name":"River","document":"60 Island"}"#.into())
+        }
+    });
+    table.pair_with_agent(1, false, Some(agent)).unwrap();
+    table.publish_setup(1, rules(false), None, false);
+    confirm_profile(&table).await;
+    let first = wait(|| table.take_setup(1)).await;
+    table.finish_setup(first, Err("revise".into()));
+    let revised = wait(|| table.take_setup(1)).await;
+    assert!(matches!(&revised.edit, setup::Edit::Deck(d) if d.name == "River"));
+    table.finish_setup(revised, Ok(()));
+    wait(|| table.pairing(1).unwrap().ready.then_some(())).await;
+    let id = table.hub.state().bindings[&1].id;
+    assert_eq!(
+        table.hub.setup_view(id)["own_deck"]["cards"][0],
+        "60 Island"
+    );
+    let (selected, ()) = tokio::join!(table.hub.select_deck(id, "template:Victory"), async {
+        let template = wait(|| table.take_setup(1)).await;
+        assert!(matches!(&template.edit, setup::Edit::Deck(d) if d.name == "Victory"));
+        table.publish_setup(1, rules(false), Some("River".into()), false);
+        assert!(!table.owns_setup(&template));
+        table.finish_setup(template, Ok(()));
+    });
+    assert_eq!(selected["status"], "deck_locked");
+    let view = table.hub.setup_view(id);
+    assert_eq!(view["deck_locked"], true);
+    assert!(view["own_deck"].is_null());
+    assert_eq!(view["deck"], "River");
+    assert_eq!(
+        table.hub.select_deck(id, "template:Victory").await["status"],
+        "deck_locked"
+    );
+    let input = crate::seat::setup_tools::Import {
+        document: "60 Mountain".into(),
+        name: None,
+    };
+    assert_eq!(
+        table.hub.set_deck(id, input.clone()).await["status"],
+        "deck_locked"
+    );
+    assert_eq!(
+        table.hub.import_deck(id, input).await["status"],
+        "deck_locked"
+    );
+    table.close();
 }

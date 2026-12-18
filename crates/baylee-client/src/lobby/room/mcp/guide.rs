@@ -156,7 +156,11 @@ mod tests {
             let (_, setup) = brief.split_once("setup_only=true").unwrap();
             // Some languages put the command after its arguments.
             let (fields, finish) = setup.rsplit_once("seat_setup").unwrap();
-            for field in ["seat_deck_set", "name", "document"] {
+            let (before_set, _) = fields.split_once("seat_deck_set").unwrap();
+            for field in ["seat_profile", "seat_setup", "deck_locked=true"] {
+                assert!(before_set.contains(field), "{lang:?}: missing {field}");
+            }
+            for field in ["name", "document"] {
                 assert!(fields.contains(field), "{lang:?}: missing {field}");
             }
             assert!(finish.contains("seat_ready"));

@@ -48565,6 +48565,9 @@ components:
     LobbyChair:
       type: object
       properties:
+        mcp_deck_locked:
+          type: boolean
+          description: The host assigned a deck. A local agent cannot replace it.
         mcp_offer:
           $ref: "#/components/schemas/McpOffer"
           description: Local agent offered by a seated player, visible to that player and the host.

@@ -62,6 +62,9 @@ impl Offline {
                     if room.playing || chair.kind != SeatKind::Human || !table.owns_setup(&request)
                     {
                         Err("The seat is no longer waiting for setup.".into())
+                    } else if chair.deck_locked && matches!(&request.edit, Edit::Deck(_)) {
+                        // The host may have assigned a deck since the broker queued this edit.
+                        Err("The host assigned this deck. Keep the assigned deck.".into())
                     } else {
                         if let Edit::Deck(deck) = &request.edit {
                             room.mcp_decks.insert(
@@ -128,11 +131,12 @@ impl Offline {
                 .filter(|(i, _)| *i != room.keyboard)
             {
                 if chair.kind == SeatKind::Human {
-                    table.publish_setup(
+                    table.publish_setup_with_lock(
                         at as u8,
                         rules.clone(),
                         self.chair_deck(room, at, chair).map(|d| d.name.clone()),
                         false,
+                        chair.deck_locked,
                     );
                 }
             }

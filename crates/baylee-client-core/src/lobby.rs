@@ -551,6 +551,9 @@ pub struct GameSeat {
     /// A participant's pending or accepted delegation proposal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_offer: Option<McpOffer>,
+    /// The host explicitly chose a deck. Automatic defaults remain replaceable.
+    #[serde(default)]
+    pub mcp_deck_locked: bool,
     /// A hosted model ordered for this chair (`hosted`), as the gateway
     /// says it stands; `None` for every other chair.
     #[serde(default)]
@@ -670,6 +673,7 @@ impl GameSummary {
             None => self.yours,
             Some(offer) => {
                 !self.yours
+                    && !chair.mcp_deck_locked
                     && offer.api == api
                     && offer.approved
                     && self.my_seat() == Some(offer.from)
@@ -685,6 +689,7 @@ impl GameSummary {
             return false;
         };
         if chair.taken
+            || chair.mcp_deck_locked
             || chair.seat >= 8
             || chair.seat == me
             || chair

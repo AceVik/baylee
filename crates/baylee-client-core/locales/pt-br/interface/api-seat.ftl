@@ -9,3 +9,4 @@ ApiQuotaError = Limite da API atingido · A IA da casa assume
 ApiNetworkError = API inacessível · A IA da casa assume
 ApiAnswerError = Resposta inválida · A IA da casa intervém
 ApiSeatKeyStore = Não foi possível acessar a chave. Desbloqueie o cofre de credenciais do sistema e tente novamente.
+ApiSeatAgentDeck = Deixar o agente escolher o deck

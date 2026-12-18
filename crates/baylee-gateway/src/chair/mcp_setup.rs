@@ -9,7 +9,7 @@ use baylee_protocol::MCP_CHAIR_PREFIX;
 /// @route PUT /lobby/games/{id}/chair/mcp-deck
 /// @scope public
 /// @summary Choose a deck for an MCP seat
-/// @description Validates and replaces this waiting delegate's deck.
+/// @description Validates and replaces this waiting delegate's own deck.
 /// The delegate confirms readiness again after changing its deck.
 /// @tag Chairs
 /// @operation-id `configure_mcp_deck`
@@ -19,7 +19,7 @@ use baylee_protocol::MCP_CHAIR_PREFIX;
 /// @return 204: "Deck assigned"
 /// @return 400: `$ErrorBody` "Invalid deck"
 /// @return 401: `$ErrorBody` "Invalid seat capability"
-/// @return 403: `$ErrorBody` "The seat is not an MCP delegate"
+/// @return 403: `$ErrorBody` "The seat is not an MCP delegate or the host assigned the deck"
 /// @return 409: `$ErrorBody` "The room has started or the deck does not meet its rules"
 /// @return 429: `$ErrorBody` "Too many chair changes"
 pub(crate) async fn set_deck(
@@ -40,11 +40,17 @@ pub(crate) async fn set_deck(
         let mut lobby = state.lobby.lock();
         let (game, seat) = by_seat_token(&mut lobby, &id, &headers)?;
         check(game, seat)?;
+        // Check at commit, after all awaits. A simultaneous host selection
+        // takes precedence even if this upload started first.
+        if game.seats[seat].mcp_deck_locked() {
+            return Err(err(StatusCode::FORBIDDEN, "the host assigned this deck"));
+        }
         if let Some(guard) = &guard {
             guard.admit(&deck)?;
         }
         let chair = &mut game.seats[seat];
         chair.deck_name.clone_from(&deck.name);
+        chair.mcp_upload = Some(deck.id.clone());
         chair.deck = Some(deck);
         chair.off_list = false;
         if let Some(delegate) = chair.delegate.as_mut() {
