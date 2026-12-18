@@ -277,8 +277,10 @@ fn the_release_workflow_signs_before_it_publishes() {
         publish.contains("needs: [version, build, sign, notes]"),
         "{publish}"
     );
+    // Tags only, and not the implicit success(): a skipped `mobile-input`
+    // above `notes` must not skip the publication (v0.4.2).
     assert!(
-        publish.contains("if: github.ref_type == 'tag'"),
+        publish.contains("if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}"),
         "{publish}"
     );
     assert!(
