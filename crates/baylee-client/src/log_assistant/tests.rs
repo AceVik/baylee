@@ -436,3 +436,20 @@ fn finishing_keeps_question_but_leaving_erases_it() {
     let q = app.world().resource::<Questions>();
     assert!(!q.open && q.prompt.is_empty());
 }
+
+#[test]
+fn short_names_and_pasted_controls_never_push_a_question_past_centrals_limit() {
+    use baylee_client_core::assistant::MAX_PROMPT_CHARS;
+    let mut duel = live();
+    duel.statics.as_mut().unwrap().seats[0].display_name = "Bo".into();
+    let mut q = question(&duel);
+    // Typed up to the limit, then every short name grows into `[player]`.
+    q.prompt = format!("{}\u{7}?", "Bo ".repeat(132));
+    assert!(q.prompt.chars().count() <= MAX_PROMPT_CHARS);
+    let Ask::LogExplanation(ask) = q.ask(&duel).unwrap() else {
+        panic!("structured question")
+    };
+    assert!(ask.prompt.chars().count() <= MAX_PROMPT_CHARS);
+    assert!(!ask.prompt.contains("Bo") && !ask.prompt.contains('\u{7}'));
+    assert!(Ask::LogExplanation(ask).check().is_ok());
+}

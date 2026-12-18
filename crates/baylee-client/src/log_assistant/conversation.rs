@@ -86,12 +86,17 @@ impl Questions {
                 }
             }
         }
-        // Never truncate the player's new words. Central counts Unicode scalars.
+        // The earlier question gives way first. Central counts Unicode
+        // scalars; only a draft that grew past the limit while its names were
+        // replaced loses its own end.
         let previous = Self::anonymous_prompt(duel, question);
         let suffix = format!("»{refs} | Follow-up: {draft}");
         let prefix = "Earlier question: «";
         let space = MAX_PROMPT_CHARS.saturating_sub(prefix.chars().chain(suffix.chars()).count());
-        format!("{prefix}{}{suffix}", clip(&previous, space))
+        clip(
+            &format!("{prefix}{}{suffix}", clip(&previous, space)),
+            MAX_PROMPT_CHARS,
+        )
     }
 
     /// Archive only on success. A rejected request leaves both the previous

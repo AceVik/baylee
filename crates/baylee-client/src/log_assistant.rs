@@ -139,8 +139,15 @@ impl Review {
     }
 }
 
+/// One line as Central's `one_line` accepts it: whitespace runs folded to a
+/// space, and any other control character (a pasted bell or escape) dropped
+/// rather than letting the whole ask be refused.
 fn single(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    text.split_whitespace()
+        .map(|word| word.chars().filter(|c| !c.is_control()).collect::<String>())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn bounded_text(mut line: String) -> String {

@@ -4,7 +4,9 @@ use super::{
     Ask, Assist, Duel, Lang, LogAsk, LogCitations, LogMarkKind, Phrase, Questions, Scope, Task,
     cards, context, receive, single,
 };
-use baylee_client_core::assistant::{Answer, ExplanationAsk, ExplanationLine, MarkKind};
+use baylee_client_core::assistant::{
+    Answer, ExplanationAsk, ExplanationLine, MAX_PROMPT_CHARS, MarkKind,
+};
 
 pub(super) const INITIAL: u32 = 3;
 const MAX_TURNS: u32 = 9;
@@ -245,7 +247,9 @@ impl Questions {
                 prompt = prompt.replace(&name, "[player]");
             }
         }
-        prompt
+        // A short name grows into its placeholder, so a question typed up to
+        // the limit can outgrow it here; Central would refuse the whole ask.
+        super::conversation::clip(&prompt, MAX_PROMPT_CHARS)
     }
 
     fn structured(&self, duel: &Duel) -> Result<Ask, Phrase> {
