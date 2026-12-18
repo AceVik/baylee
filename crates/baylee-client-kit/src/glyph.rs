@@ -65,28 +65,6 @@ pub fn mcp_roster_profile(label: &str) -> Option<(char, String)> {
         .flatten()
 }
 
-#[test]
-fn models_keep_their_mark_across_profiles_and_locales() {
-    use baylee_client_core::i18n::{Lang, Phrase};
-    for lang in Lang::ALL {
-        let label = Phrase::RoomMcpSeat.fill(lang, &["2"]);
-        assert!(model_seat(&label));
-        assert!(model_seat(&format!("{label} Canopy")));
-        assert!(mcp_roster_profile(&format!("{label} ★ Canopy")).is_some());
-    }
-    assert!(model_seat("LLM-MCP-P2"));
-    assert!(model_seat("LLM-MCP-P2 ★ Canopy"));
-    assert!(model_seat("LLM-sonnet"));
-    for name in [
-        "LLM-Canopy#1234",
-        "MCP ★ Canopy",
-        "LLM-",
-        "House AI",
-        "NET-test",
-    ] {
-        assert!(!model_seat(name));
-    }
-}
 /// Arrow left: return to the previous page.
 pub const ARROW_LEFT: char = '\u{f060}';
 /// Arrow right: advance to the next page or start playing.
@@ -331,3 +309,31 @@ pub const UNDO: char = '\u{f2ea}';
 /// gained together, said once at its middle (report 01a280a4) — the type
 /// layer (CR 613.1d) laid over all of them at once.
 pub const LAYERS: char = '\u{f5fd}';
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn models_keep_their_mark_across_profiles_and_locales() {
+        use baylee_client_core::i18n::{Lang, Phrase};
+        for lang in Lang::ALL {
+            let label = Phrase::RoomMcpSeat.fill(lang, &["2"]);
+            assert!(model_seat(&label));
+            assert!(model_seat(&format!("{label} Canopy")));
+            assert!(mcp_roster_profile(&format!("{label} ★ Canopy")).is_some());
+        }
+        assert!(model_seat("LLM-MCP-P2"));
+        assert!(model_seat("LLM-MCP-P2 ★ Canopy"));
+        assert!(model_seat("LLM-sonnet"));
+        for name in [
+            "LLM-Canopy#1234",
+            "MCP ★ Canopy",
+            "LLM-",
+            "House AI",
+            "NET-test",
+        ] {
+            assert!(!model_seat(name));
+        }
+    }
+}
