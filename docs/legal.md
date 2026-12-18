@@ -452,7 +452,8 @@ not a broader legal approval.
    rights and trademark line, and "Card data and images provided by
    Scryfall". What the page publishes itself is the ledger's own facts
    (name, set) plus our status, the Scryfall identifiers needed to show
-   and link a picture (`oracle_id`, a printing id) and Scryfall's set
+   and link a picture (`oracle_id`, a printing id, that printing's
+   Scryfall page) with its artist's name as the credit, and Scryfall's set
    names; no card text, price or other Scryfall field. Pictures are shown
    only for cards in the pool and never for Universes Beyond cards, whose
    properties are not Wizards' to permit: `crates/baylee-tools/src/site/card_status.rs`
