@@ -266,7 +266,9 @@ ReportGoesGateway = Goes to { $gateway } with your session
 # Visible on the form and its mandatory review before account-linked bugs are sent.
 ReportAccountBug = Baylee links this bug report to your account. From 1 January 2027 at 00:00 CET, each new bug report counts once.
 ReportAiAsk = Check with AI
+# Arguments: provider
 ReportAiConsent = Only on request, Central shares your description and a log excerpt with { $provider }. Omit personal data. The AI note is attached unless removed.
+# Arguments: provider
 ReportAiDraftConsent = Central sends only your description to { $provider }. Omit personal data. The AI note is attached unless removed.
 ReportAiPending = Checking… You can send now without the result.
 ReportAiFailed = AI check unavailable. You can still send.

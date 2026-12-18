@@ -386,7 +386,7 @@ fn result_screen_follow_up_goes_through_the_account_job_and_respects_remaining_q
     app.update();
     let mut q = app.world_mut().resource_mut::<Questions>();
     assert_eq!(q.thread.history.len(), 1);
-    assert!(q.hold == Some(Phrase::AssistExhausted));
+    assert_eq!(q.hold, Some(Phrase::AssistExhausted));
     q.prompt = "Anything else?".into();
     q.send();
     app.update();
