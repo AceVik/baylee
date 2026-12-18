@@ -33,6 +33,34 @@ pub struct Deck {
 }
 
 impl Deck {
+    /// Apply the model card pool independently of the table's format and bans.
+    ///
+    /// # Errors
+    /// Names incomplete cards so the agent can fix its list in one revision.
+    pub fn check_agent_pool(&self) -> Result<(), String> {
+        let incomplete = self
+            .list
+            .main
+            .iter()
+            .chain(&self.list.sideboard)
+            .chain(&self.list.commanders)
+            .filter(|row| !crate::deckbuild::check::complete(row.card))
+            .map(|row| {
+                baylee_cards::by_index(row.card)
+                    .and_then(|def| def.faces.first())
+                    .map_or("unknown", |face| face.name)
+            })
+            .collect::<Vec<_>>();
+        if incomplete.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "Replace {}. Choose Implemented or Generated cards.",
+                incomplete.join(", ")
+            ))
+        }
+    }
+
     /// One of the acceptance decks, by name (`Allytifact`, `Victory`).
     ///
     /// # Errors

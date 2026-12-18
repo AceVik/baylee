@@ -6391,7 +6391,9 @@ preset, clock, format policy, and numbered chairs with team and starting life.
 The table projection has no account names or deck lists. The ordinary `deck`
 field remains scoped to the bearer. While waiting, `PUT …/chair/mcp-deck`
 assigns a submitted deck for this bearer alone and applies the room's ban list
-and gateway card blocks. An agent may replace its own uploads. Host assignment
+and gateway card blocks. Each card in the main deck, sideboard and command
+zone must have Implemented or Generated coverage. Both tiers may be mixed.
+An agent may replace its own uploads. Host assignment
 before or after pairing protects that deck on both desktop and hosted MCP
 chairs. The chair status and waiting room listing mark it with
 `mcp_deck_locked: true` (absent when false). The gateway checks again under

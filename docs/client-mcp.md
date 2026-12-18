@@ -146,6 +146,8 @@ Always choose a short player name with `seat_profile`. The client draws a
 separate model marker so a custom icon cannot remove the disclosure.
 Read `seat_setup.deck_locked` before editing. A host assignment is binding,
 including an assignment made during setup. Automatic defaults stay editable.
+Both `Implemented` and `Generated` cards are available across the whole
+pool subject to room restrictions. Template lists are examples only.
 When unlocked, prefer a personal, moderately powered casual list without
 infinite combos or fast locks. To edit or rename it, revise the rows returned
 in `own_deck` and resubmit the complete document with `seat_deck_set`. Only
@@ -278,6 +280,13 @@ seat aliases for players. Chat, screenshots and client controls belong
 outside the Game Seat tool catalog.
 
 ## Save a private report
+
+The desktop API adapter accepts an optional sibling of the move, e.g.
+`{"pick":["keep"],"report":{"observed":"…","expected":"…"}}`.
+The adapter supplies the decision and request IDs itself. An invalid report
+does not invalidate the move. Both desktop transports use the same local
+draft directory and evidence checks. Only gateway-managed seats with
+forwarding enabled can send claims directly to the gateway.
 
 Call `report_bug` with a decision ID previously
 delivered to this agent, a positive report request ID, and `observed` and

@@ -9,6 +9,29 @@ mod agent_deck;
 mod casting;
 
 #[test]
+fn agent_pool_accepts_implemented_and_generated_together() {
+    use baylee_cards::dsl::Coverage;
+    let example = |coverage| {
+        baylee_cards::all()
+            .find_map(|card| {
+                let face = card.faces.first()?;
+                (card.coverage == coverage
+                    && baylee_cards::decks::by_name(face.name) == Some(card.index))
+                .then_some(face.name)
+            })
+            .expect("a resolvable card in this coverage")
+    };
+    let first = example(Coverage::Implemented);
+    let second = example(Coverage::Generated);
+    let deck = setup::parse_deck(super::super::setup_tools::Import {
+        document: format!("1 {first}\n1 {second}"),
+        name: Some("Two statuses".into()),
+    })
+    .unwrap();
+    assert_eq!(deck.list.main.len(), 2);
+}
+
+#[test]
 fn named_decks_keep_their_commander_and_count_sideboard_and_leader_once() {
     let read = |lands: usize| {
         setup::parse_deck(super::super::setup_tools::Import {
