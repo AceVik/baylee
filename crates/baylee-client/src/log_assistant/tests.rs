@@ -521,6 +521,19 @@ fn a_refused_question_is_asked_again_without_links_then_as_the_plain_question() 
         panic!("the plain question")
     };
     assert_eq!(plain.prompt, "Why?");
+    // The lines the sheet showed, not the wider legacy context.
+    assert_eq!(plain.lines.len(), first.lines.len());
+    assert!(
+        plain
+            .lines
+            .iter()
+            .zip(&first.lines)
+            .all(|(sent, row)| sent.ends_with(&row.text))
+    );
+    assert_eq!(
+        q.legacy.as_ref().map(|(_, _, lines)| lines),
+        Some(&plain.lines)
+    );
     assert!(Ask::GameLog(plain).check().is_ok());
     assert!(!q.refused(), "nothing is left to fall back to");
 }

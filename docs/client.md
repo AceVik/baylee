@@ -6446,6 +6446,13 @@ included event and carries turn, phase and visible printing references.
 The player can emphasize up to eight of those printings. Central resolves
 the exact Oracle ID, printing ID and finish against its catalog. The client
 uses only permitted art for that same tuple. UB links stay text-only.
+Tokens and printings in a language Central's catalog does not hold are
+never linked. Central refuses the whole question before it runs when one
+link is still unknown to it (a digital or unlisted printing, or a finish
+that printing never had). The client then asks the same question once more
+without links and, if that is refused too, as the plain `game_log` question
+about the same lines. It says why only when that fails as well; the sheet
+keeps this until it closes (`log_assistant::Fallback`).
 
 Both ends check replies against the request. Cause, effect, error and note
 spans use one-based inclusive rows. The client maps them to the frozen book

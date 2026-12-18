@@ -259,19 +259,29 @@ impl Questions {
     /// catalog does not list (a token, a digital or unlisted printing, a
     /// finish that printing never had) does that, and would block every
     /// question about this window. Ask the same question again without
-    /// links, then as the plain log question, for as long as the sheet stays
-    /// open. False when it was already the plain question.
+    /// links, then as the plain log question about the same lines the
+    /// player saw, for as long as the sheet stays open. False when it was
+    /// already the plain question.
     pub(super) fn refused(&mut self) -> bool {
-        if self.excerpt.is_none() {
+        let Some(excerpt) = self.excerpt.as_ref() else {
             return false;
-        }
+        };
         if self.fallback == super::Fallback::Linked && self.linked() {
             self.fallback = super::Fallback::Unlinked;
             self.unlink();
         } else {
+            // The window the sheet showed, newest first as `window` wants
+            // it, and never the wider legacy context.
+            let lines = super::window(
+                excerpt
+                    .rows
+                    .iter()
+                    .rev()
+                    .map(|row| (row.turn, row.text.clone())),
+            );
+            self.legacy = Some((excerpt.until, excerpt.end, lines));
             self.fallback = super::Fallback::Plain;
             self.excerpt = None;
-            self.legacy = None;
             self.preview = None;
             self.unlink();
         }
