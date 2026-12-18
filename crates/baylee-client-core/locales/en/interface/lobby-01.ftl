@@ -64,14 +64,14 @@ RoomLlmRemove = Remove the model
 RoomLlmStarting = Its bridge takes the chair once the room lists it open.
 
 # An open chair's entry for a model the gateway runs.
-HostedEntry = Hosted model
+HostedEntry = Gateway agent
 
 # The hosted-model sheet's title.
 # Arguments: seat
-HostedTitle = Hosted model for chair { $seat }
+HostedTitle = Gateway agent for chair { $seat }
 
 # Over the hosted-model list.
-HostedIntro = A model the gateway runs plays this chair. Pick one:
+HostedIntro = Choose an agent. The gateway sends this seat’s game data to the selected provider.
 
 # While the list is asked for.
 HostedAsking = Asking the gateway…
@@ -304,3 +304,9 @@ PlayFormatOldschool = Old School
 PlayFormatPauper = Pauper
 PlayFormatPauperCommander = Pauper Commander
 PlayFormatPenny = Penny Dreadful
+HostedBusy = All slots occupied
+HostedLimit = Quota reached
+HostedChecking = Checking connection
+HostedOff = Disabled by the gateway
+HostedAuth = Gateway sign-in required
+HostedCheckFailed = Connection check failed

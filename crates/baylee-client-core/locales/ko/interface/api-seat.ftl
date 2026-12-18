@@ -1,0 +1,11 @@
+ApiSeatSetup = API 설정
+ApiSeatDisclosure = 자리에 배정하면 오프라인 테이블에서도 이 자리의 게임 정보가 아래 API로 전송됩니다. 요금이 발생할 수 있습니다. 실패 시 기본 AI가 대신합니다.
+ApiSeatInvalid = HTTPS 주소와 모델을 확인하세요.
+ApiSeatFailure = 덱, 키, 자격 증명 저장소를 확인하세요.
+ApiSeatCustom = 사용자 지정
+ApiSeatAwsKey = 장기 AWS API 키 붙여넣기
+ApiAuthError = 키 거부됨 · 하우스 AI가 이어서 플레이합니다
+ApiQuotaError = API 한도 도달 · 하우스 AI가 이어서 플레이합니다
+ApiNetworkError = API 연결 실패 · 하우스 AI가 이어서 플레이합니다
+ApiAnswerError = 잘못된 응답 · 하우스 AI가 대신합니다
+ApiSeatKeyStore = 키에 접근할 수 없습니다. 시스템 자격 증명 저장소를 잠금 해제한 후 다시 시도하세요.

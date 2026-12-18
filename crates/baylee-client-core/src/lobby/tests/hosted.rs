@@ -43,9 +43,30 @@ fn available_profiles_come_first_and_the_rest_say_when_they_are_back() {
     assert_eq!(rows[0].words, "Alpha · Anthropic");
     assert!(rows[0].available && rows[0].why.is_none());
     assert!(!rows[2].available);
-    assert_eq!(rows[2].why.as_deref(), Some("not available now"));
+    assert_eq!(rows[2].why.as_deref(), Some("Quota reached"));
     // 14:05 UTC, one hour east.
-    assert_eq!(rows[3].why.as_deref(), Some("back from 15:05"));
+    assert_eq!(
+        rows[3].why.as_deref(),
+        Some("Quota reached · back from 15:05")
+    );
+}
+
+#[test]
+fn disabled_models_explain_their_status_and_cannot_be_ordered() {
+    for (state, reason) in [
+        ("busy", "All slots occupied"),
+        ("disabled", "Disabled by the gateway"),
+        ("probing", "Checking connection"),
+        ("failing", "Connection check failed"),
+        ("needs_login", "Gateway sign-in required"),
+        ("unknown", "not available now"),
+    ] {
+        let mut row = profile("one", "One", false, None);
+        row.state = state.to_owned();
+        let mut lobby = answered(vec![row]);
+        assert_eq!(lobby.hosted_offer(0)[0].why.as_deref(), Some(reason));
+        assert_eq!(lobby.order_hosted("g", 2, "one"), None);
+    }
 }
 
 #[test]

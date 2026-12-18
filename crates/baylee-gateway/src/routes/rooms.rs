@@ -384,6 +384,7 @@ pub(crate) async fn join_game(
                 .find(|s| free(s))
                 .ok_or_else(|| err(StatusCode::CONFLICT, "the table is full"))?,
         };
+        chair.mcp_offer = None;
         chair.account_id = Some(account_id);
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
         chair.central_session = central_session;
@@ -657,6 +658,13 @@ pub(crate) async fn set_seat(
             }
             match kind.as_str() {
                 "ai" => {
+                    if chair
+                        .delegate
+                        .as_ref()
+                        .is_some_and(|d| d.mcp && d.by != account_id)
+                    {
+                        chair.deck = None;
+                    }
                     let deck = chair.deck.take();
                     let deck_name = std::mem::take(&mut chair.deck_name);
                     let profile = chair.ai.take();
@@ -975,6 +983,9 @@ pub(crate) async fn hand_over(
             return Err(err(StatusCode::CONFLICT, "nobody is sitting there"));
         };
         game.places.changed();
+        for seat in &mut game.seats {
+            seat.mcp_offer = None;
+        }
         game.host = Some(new_host);
     }
     // The chairs it handed out and nobody took yet were the host's to give.

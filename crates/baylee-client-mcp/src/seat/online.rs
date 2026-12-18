@@ -38,6 +38,7 @@ pub enum OnlinePhase {
 struct Progress {
     phase: OnlinePhase,
     table: Option<Table>,
+    refusal: Option<super::ReservationFailure>,
 }
 
 /// Lifecycle of one local invitation and its corresponding gateway chair.
@@ -59,12 +60,36 @@ impl OnlineSeat {
         seat: u8,
         reports: PathBuf,
     ) -> std::io::Result<Self> {
+        Self::spawn_with_agent(gateway, host, room, seat, reports, None, None)
+    }
+
+    /// Reserve one delegated chair. Offers are bound to their current approval.
+    ///
+    /// # Errors
+    /// The desktop could not spawn the chair worker.
+    pub fn spawn_with_agent(
+        gateway: String,
+        host: String,
+        room: String,
+        seat: u8,
+        reports: PathBuf,
+        agent: Option<super::ApiAgent>,
+        offer: Option<Uuid>,
+    ) -> std::io::Result<Self> {
         let (stop, cancelled) = watch::channel(false);
         let (progress, visible) = watch::channel(Progress::default());
         std::thread::Builder::new()
             .name("baylee-mcp-online".into())
             .spawn(move || {
-                let phase = run(&gateway, host, &room, seat, reports, cancelled, &progress);
+                let phase = run(
+                    &gateway,
+                    host,
+                    &room,
+                    seat,
+                    (reports, agent, offer),
+                    cancelled,
+                    &progress,
+                );
                 progress.send_modify(|current| {
                     if phase != OnlinePhase::Ended
                         && let Some(table) = current.table.take()
@@ -95,6 +120,12 @@ impl OnlineSeat {
         } else {
             phase
         }
+    }
+
+    /// A sanitised gateway refusal, if the reservation failed.
+    #[must_use]
+    pub fn refusal(&self) -> Option<super::ReservationFailure> {
+        self.progress.borrow().refusal
     }
 
     /// Read the public invitation and current instance request.
@@ -134,7 +165,7 @@ fn run(
     host: String,
     room: &str,
     seat: u8,
-    reports: PathBuf,
+    (reports, agent, offer): (PathBuf, Option<super::ApiAgent>, Option<Uuid>),
     mut cancelled: watch::Receiver<bool>,
     progress: &watch::Sender<Progress>,
 ) -> OnlinePhase {
@@ -144,7 +175,7 @@ fn run(
             .build()
             .ok()?;
         let table = Table::open(Some(reports)).ok()?;
-        table.pair(seat, true).ok()?;
+        table.pair_with_agent(seat, true, agent).ok()?;
         Some(runtime.block_on(async {
             if *cancelled.borrow() {
                 return OnlinePhase::Retired;
@@ -153,13 +184,21 @@ fn run(
             let host = Session::from_token(host);
             // Finish the reservation if UI cancellation races this request.
             // Then return the chair using its bearer before exiting.
-            let Ok(chair) = lobby.reserve_mcp(&host, room, seat).await else {
-                return OnlinePhase::Failed;
+            let chair = match lobby
+                .reserve_mcp(&host, room, seat, offer.map(|id| id.to_string()).as_deref())
+                .await
+            {
+                Ok(chair) => chair,
+                Err(reason) => {
+                    progress.send_modify(|current| current.refusal = Some(reason));
+                    return OnlinePhase::Failed;
+                }
             };
             drop(host);
             progress.send_replace(Progress {
                 phase: OnlinePhase::Pairing,
                 table: Some(table.clone()),
+                refusal: None,
             });
             let result = tokio::select! {
                 biased;

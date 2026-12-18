@@ -546,6 +546,7 @@ impl Offline {
                 }
             }
             LobbyRequest::ConfigureRoom { update, .. } => self.configure_room(update),
+            LobbyRequest::McpOffer { .. } => LobbyEvent::Failed(Phrase::PlaceChanged.text(lang).into()),
             LobbyRequest::Seating { game_id, command } => {
                 if game_id == ROOM
                     && self.room.as_mut().and_then(|r| r.seating(command)).is_some()
@@ -1066,6 +1067,7 @@ impl Offline {
                     you: at == room.keyboard,
                     host: at == room.keyboard,
                     delegated_by: None,
+                    mcp_offer: None,
                     hosted: None,
                     deck: self
                         .chair_deck(room, at, chair)

@@ -68,6 +68,8 @@ pub mod portraits;
 pub mod report;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod reward;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+mod seat_api;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod seatbin;
 pub mod seatpanel;

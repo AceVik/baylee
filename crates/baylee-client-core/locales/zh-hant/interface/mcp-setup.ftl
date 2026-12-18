@@ -13,4 +13,4 @@ McpSetupApproved = 已授予存取權。代理程式現在可以選擇 Deck 並�
 McpSetupDone = 此席位已準備就緒。請關閉視窗，等所有人都準備好後開始對戰。
 McpSetupRetry = 請重新啟動工作階段，再次傳送提示詞。必要時請檢查伺服器設定。
 McpSetupNoPath = 無法取得應用程式的完整路徑。請重新啟動已安裝的桌面應用程式。
-McpSetupPrompt = 請透過 { $server } 進行對戰，只操作分配給我的席位。呼叫 seat_ready 並等我核准。保留已選的 Deck。若收到 deck_required，請先用 seat_setup 查看要求，再用 seat_deck_import 匯入合適的 Deck，並用 seat_deck_select 選取它。呼叫 seat_ready 確認準備就緒。即使需要等待，也請繼續使用 seat_next 和 seat_submit 進行對戰，直到對戰結束或存取權遭撤銷。
+McpSetupPrompt = 請透過 { $server } 只操作你的席位。呼叫 seat_ready，傳入 setup_only=true 並等待核准。用 seat_setup 查看規則。除非我指定了套牌，否則用 seat_deck_set 設定套牌名稱（name）和符合規則的牌表（document）。用 seat_setup 核對並修正錯誤，再呼叫 seat_ready，不帶參數。用 seat_next 和 seat_submit 繼續遊戲，直到遊戲結束或權限被撤銷。

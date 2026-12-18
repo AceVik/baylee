@@ -970,13 +970,15 @@ pub(super) fn ask_for_house(
 /// Forgets having stepped away from a room once there is no room (M-7): the
 /// next chair is shown its room.
 pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    super::room::api::poll(&mut state);
     // Pairing itself changes the chair. Keep the dialog across those updates,
-    // but never carry it to another room, a new host or the running game.
+    // but never carry it to another room or the running game.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if let Some(sheet) = &state.room_mcp_sheet
         && (state.room_away
             || !matches!(state.lobby.screen(), Screen::Table)
-            || super::room::host_game(&state).is_none_or(|game| {
+            || super::room::mcp::online::current_game(&state).is_none_or(|game| {
                 game.id != sheet.game
                     || !game
                         .seats

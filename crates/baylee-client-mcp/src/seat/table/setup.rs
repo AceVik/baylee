@@ -46,6 +46,9 @@ pub(super) struct Setup {
 }
 
 impl Setup {
+    pub(super) fn published(&self) -> bool {
+        self.rules.is_some()
+    }
     pub(super) fn started(&mut self, format: baylee_core::preset::FormatId) {
         if let Some(rules) = &mut self.rules {
             rules.waiting = false;
@@ -87,6 +90,9 @@ impl Table {
             binding.setup.rules = Some(rules);
             binding.setup.current_deck = deck;
             binding.setup.deck_blocked = deck_blocked;
+            if binding.api.is_some() {
+                binding.changed();
+            }
         }
     }
 
@@ -125,15 +131,18 @@ impl Table {
         binding.setup.busy = false;
         let reply = match result {
             Ok(()) => {
+                binding.confirmed = false;
                 match request.edit {
                     Edit::Deck(deck) => {
                         binding.setup.current_deck = Some(deck.name);
                         binding.setup.deck_blocked = false;
+                        json!({"status":"updated", "deck":binding.setup.current_deck})
                     }
-                    Edit::Profile(profile) => binding.setup.profile = profile,
+                    Edit::Profile(profile) => {
+                        binding.setup.profile = profile;
+                        status("updated")
+                    }
                 }
-                binding.confirmed = false;
-                status("updated")
             }
             Err(reason) => json!({
                 "status": "setup_refused",
@@ -180,29 +189,42 @@ impl Hub {
             "table": rules,
             "deck": binding.setup.current_deck,
             "deck_blocked": binding.setup.deck_blocked,
+            "setup_pending": binding.setup.busy,
             "profile": binding.setup.profile,
             "imported_decks": decks,
         })
     }
 
-    pub(super) async fn import_deck(&self, id: ipc::Id, input: Import) -> Value {
-        if let Some(problem) = Self::import_problem(&self.state(), id) {
-            return status(problem);
+    pub(super) async fn set_deck(&self, id: ipc::Id, input: Import) -> Value {
+        let deck = match self.read_deck(id, input, false).await {
+            Ok(deck) => deck,
+            Err(reply) => return reply,
+        };
+        self.edit(id, |_| Some(Edit::Deck(Box::new(deck)))).await
+    }
+
+    async fn read_deck(&self, id: ipc::Id, input: Import, store: bool) -> Result<Deck, Value> {
+        if let Some(problem) = Self::import_problem(&self.state(), id, store) {
+            return Err(status(problem));
         }
         let Ok(parsed) = tokio::task::spawn_blocking(move || parse_deck(input)).await else {
-            return status("invalid_deck");
+            return Err(status("invalid_deck"));
         };
-        let deck = match parsed {
+        parsed.map_err(|reason| {
+            json!({
+                "status": "invalid_deck",
+                "reason": baylee_protocol::refusal::clean_text(&reason),
+            })
+        })
+    }
+
+    pub(super) async fn import_deck(&self, id: ipc::Id, input: Import) -> Value {
+        let deck = match self.read_deck(id, input, true).await {
             Ok(deck) => deck,
-            Err(reason) => {
-                return json!({
-                    "status": "invalid_deck",
-                    "reason": baylee_protocol::refusal::clean_text(&reason),
-                });
-            }
+            Err(reply) => return reply,
         };
         let mut state = self.state();
-        if let Some(problem) = Self::import_problem(&state, id) {
+        if let Some(problem) = Self::import_problem(&state, id, true) {
             return status(problem);
         }
         let binding = state
@@ -215,7 +237,7 @@ impl Hub {
         reply
     }
 
-    fn import_problem(state: &super::State, id: ipc::Id) -> Option<&'static str> {
+    fn import_problem(state: &super::State, id: ipc::Id, store: bool) -> Option<&'static str> {
         let Some(binding) = state
             .bindings
             .get(&id.seat)
@@ -223,9 +245,11 @@ impl Hub {
         else {
             return Some("expired");
         };
-        if !binding.setup.waiting() {
+        if binding.setup.rules.is_none() && !state.context.contains_key(&id.seat) {
+            Some("waiting")
+        } else if !binding.setup.waiting() {
             Some("setup_closed")
-        } else if binding.setup.decks.len() >= MAX_DECKS {
+        } else if store && binding.setup.decks.len() >= MAX_DECKS {
             Some("deck_limit")
         } else {
             None
@@ -287,9 +311,9 @@ impl Hub {
     }
 }
 
-fn parse_deck(input: Import) -> Result<Deck, String> {
-    let mut deck =
-        Deck::from_text(&input.document, "Imported deck").map_err(|why| why.to_string())?;
+pub(super) fn parse_deck(input: Import) -> Result<Deck, String> {
+    let mut deck = Deck::from_text_bounded(&input.document, "Imported deck", 250)
+        .map_err(|why| why.to_string())?;
     if let Some(name) = input.name {
         deck.name = name;
     }
@@ -303,17 +327,6 @@ fn parse_deck(input: Import) -> Result<Deck, String> {
     }
     if deck.list.main.is_empty() || deck.list.commanders.len() > 2 {
         return Err("A deck needs a main deck and can have at most two commanders.".into());
-    }
-    let cards: u64 = deck
-        .list
-        .main
-        .iter()
-        .chain(&deck.list.sideboard)
-        .chain(&deck.list.commanders)
-        .map(|card| u64::from(card.count))
-        .sum();
-    if cards > 250 {
-        return Err("A deck can have at most 250 cards.".into());
     }
     deck.list.name.clone_from(&deck.name);
     Ok(deck)

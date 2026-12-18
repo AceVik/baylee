@@ -10,6 +10,10 @@ use crate::shellkit::{Frame as ShellFrame, Role, px_fixed, tokens};
 use baylee_client_core::lobby::room::Adjustment;
 use baylee_client_core::social::ChatPhrase;
 mod cards;
+mod hosted;
+use hosted::hosted_sheet;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub(super) mod api;
 mod chair;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) mod mcp;
@@ -194,12 +198,20 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
     let mut items = Vec::new();
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if state.offline.is_some() && game.yours && !chair.you && seat != 0 && game.state == "waiting" {
-        mcp::menu(&mut items, lang, seat, chair.kind, index);
+        let api = state
+            .offline
+            .as_ref()
+            .and_then(|o| o.mcp()?.pairing(seat)?.api)
+            .is_some();
+        mcp::menu(&mut items, lang, seat, chair.kind, index, api);
     }
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let mcp_owned = mcp::online::menu(&mut items, state, game, chair, seat, lang);
     #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
     let mcp_owned = false;
+    if !game.yours {
+        return items;
+    }
     // A hosted model on its way is not a person to hand the room to.
     let hosted = chair
         .hosted
@@ -242,118 +254,6 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
     }
     items
 }
-/// The hosted-model sheet: the gateway's profiles for an open chair,
-/// available ones first, the rest greyed with when they are back; a press
-/// orders one. Every platform: the bridge runs beside the gateway.
-fn hosted_sheet(
-    commands: &mut Commands,
-    root: Entity,
-    state: &LobbyState,
-    kit: Kit,
-    index: usize,
-    chair: u32,
-) {
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    let column = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px_fixed(kit.m.gap),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let offer = lobby.hosted_offer(super::parts::local_offset());
-    let intro = if !lobby.hosted_listed() {
-        Phrase::HostedAsking
-    } else if offer.is_empty() {
-        Phrase::HostedNone
-    } else {
-        Phrase::HostedIntro
-    };
-    let line = super::parts::line(commands, kit, intro.text(lang), kit.m.text, tokens::MUTED);
-    commands.entity(column).add_child(line);
-    for (at, row) in offer.iter().enumerate() {
-        let item = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: kit.m.px(2.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let press = if row.available {
-            RoomPress::HostedOrder(index, chair, at)
-        } else {
-            RoomPress::HostedNothing
-        };
-        let button = controls::button(
-            commands,
-            kit,
-            &row.words,
-            Weight::Secondary,
-            if !row.available || lobby.busy() {
-                Live::No(
-                    row.why
-                        .as_deref()
-                        .unwrap_or_else(|| Phrase::VeilTalking.text(lang)),
-                )
-            } else {
-                Live::Yes
-            },
-            None,
-            Press::Room(press),
-        );
-        super::orders::item(commands, button, &super::orders::CHAIR, "controls", at);
-        commands.entity(item).add_child(button);
-        let details: Vec<&str> = [row.kind.as_deref(), row.model_caption.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect();
-        if !details.is_empty() {
-            let meta = super::parts::line(
-                commands,
-                kit,
-                &details.join(" · "),
-                kit.m.small,
-                tokens::MUTED,
-            );
-            commands.entity(item).add_child(meta);
-        }
-        commands.entity(column).add_child(item);
-    }
-    let cancel = controls::button(
-        commands,
-        kit,
-        Phrase::SheetCancel.text(lang),
-        Weight::Secondary,
-        Live::Yes,
-        None,
-        Press::Room(RoomPress::CloseChair),
-    );
-    super::orders::stop(commands, cancel, &super::orders::CHAIR, "cancel");
-    let surface = crate::shellkit::surfaces::sheet_box(
-        commands,
-        kit,
-        crate::shellkit::surfaces::SheetWidth::Medium,
-        &Phrase::HostedTitle.fill(lang, &[&(chair + 1).to_string()]),
-        &[column],
-        &[cancel],
-    );
-    let scrim = crate::shellkit::surfaces::sheet(commands, surface);
-    commands
-        .entity(scrim)
-        .insert(Press::Room(RoomPress::CloseChair));
-    commands
-        .entity(surface)
-        .insert(Press::Shared(SharedPress::PickerNothing));
-    commands.entity(root).add_child(scrim);
-}
-
 fn add_heading(commands: &mut Commands, parent: Entity, fonts: &UiFonts, m: Metrics, text: &str) {
     let e = heading(commands, fonts, m, text);
     commands.entity(parent).add_child(e);
@@ -418,6 +318,10 @@ pub(crate) enum RoomPress {
     ResetDeckFilters,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     Mcp(mcp::Press),
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    McpOffer(u8, client_core::lobby::McpOfferAction),
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    Api(api::Press),
     /// A control of the chair sheet (a language model's adapter, model,
     /// effort and deck, its key box, Seat): the room's index.
     Chair(usize, crate::tableseats::ChairPress),
@@ -480,6 +384,7 @@ pub(crate) enum RoomPress {
     CloseChair,
     /// The chair sheet listing the gateway's hosted models for a chair.
     HostedOpen(usize, u32),
+    HostedRefresh,
     /// Order the hosted model at this row of the sheet's offer.
     HostedOrder(usize, u32, usize),
     /// Take a hosted chair back before the game.
@@ -564,6 +469,13 @@ impl RoomPress {
             }
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             RoomPress::Mcp(press) => mcp::handle(press, state, mailbox, scrolled),
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            RoomPress::McpOffer(seat, command) => {
+                let request = state.lobby.mcp_offer(seat, command);
+                dispatch(state, mailbox, request);
+            }
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            RoomPress::Api(press) => api::handle(press, state, scrolled),
             RoomPress::RoomCardAdd(seat, slot, printing) => {
                 let count = state
                     .lobby
@@ -865,15 +777,21 @@ impl RoomPress {
                 let request = state.lobby.list_hosted();
                 dispatch(state, mailbox, request);
             }
+            RoomPress::HostedRefresh => {
+                if state.hosted_sheet {
+                    let request = state.lobby.list_hosted();
+                    dispatch(state, mailbox, request);
+                }
+            }
             RoomPress::HostedOrder(index, seat, row) => {
                 let game = state.lobby.games().get(index).map(|g| g.id.clone());
                 let offer = state.lobby.hosted_offer(super::parts::local_offset());
                 let profile = offer.get(row).filter(|r| r.available).map(|r| r.id.clone());
                 if let (Some(game), Some(profile)) = (game, profile) {
                     // Not ours to run: no bridge of this client's here.
-                    state.llm.unplan(seat);
                     let request = state.lobby.order_hosted(&game, seat, &profile);
                     if request.is_some() {
+                        state.llm.unplan(seat);
                         state.chair_sheet = None;
                         state.hosted_sheet = false;
                     }

@@ -7,6 +7,103 @@ use serde_json::{Value, json};
 #[path = "hosted.rs"]
 mod hosted;
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn player_offers_require_the_hosts_approval_of_the_exact_revision() {
+    let gw = spawn_gateway("mcp_offer");
+    let port = gw.port;
+    let _agent = attach_agent(&gw).await;
+    let host = login(port, "offerhost", "Host");
+    let player = login(port, "provider", "Provider");
+    let other = login(port, "observer", "Observer");
+    let game = room(port, &host, 3);
+    let path = mcp_chair_path(&game, 2);
+    let offer = |caller: &str, body: Value| {
+        http(
+            port,
+            "POST",
+            &format!("{path}-offer"),
+            Some(caller),
+            &body.to_string(),
+        )
+        .0
+    };
+    let revision = || row(port, &host, &game)["seats"][2]["mcp_offer"]["id"].clone();
+    let claim = |caller: &str, id: &Value| {
+        http(
+            port,
+            "POST",
+            &path,
+            Some(caller),
+            &json!({"offer_id":id}).to_string(),
+        )
+    };
+    assert_eq!(offer(&player, json!({"action":"offer_api"})), 403);
+    let join = json!({"deck_id":deck(port, &player),"seat":1});
+    assert_eq!(
+        http(
+            port,
+            "POST",
+            &format!("/lobby/games/{game}/join"),
+            Some(&player),
+            &join.to_string()
+        )
+        .0,
+        200
+    );
+    let private = deck(port, &host);
+    assign(port, &host, &game, 2, &private);
+    assert_eq!(offer(&player, json!({"action":"offer_api"})), 204);
+    let stale = revision();
+    assert!(stale.is_string());
+    assert_eq!(
+        row(port, &player, &game)["seats"][2]["mcp_offer"]["api"],
+        true
+    );
+    assert!(row(port, &other, &game)["seats"][2]["mcp_offer"].is_null());
+    assert_eq!(offer(&player, json!({"action":"approve","id":stale})), 403);
+    assert_eq!(claim(&player, &stale).0, 403);
+    assert_eq!(offer(&host, json!({"action":"approve","id":stale})), 204);
+    assert_eq!(offer(&player, json!({"action":"dismiss","id":stale})), 204);
+    assert_eq!(offer(&player, json!({"action":"offer_mcp"})), 204);
+    let id = revision();
+    assert_ne!(id, stale);
+    assert_eq!(offer(&host, json!({"action":"approve","id":stale})), 409);
+    assert_eq!(offer(&host, json!({"action":"approve","id":id})), 204);
+    assert_eq!(claim(&player, &stale).0, 403);
+    assert_eq!(claim(&other, &id).0, 403);
+    assert_eq!(reserve(port, &player, &game, 2).0, 403);
+    let (status, body) = claim(&player, &id);
+    assert_eq!(status, 200);
+    assert_eq!(claim(&player, &id).0, 403);
+    let token = json_field(&body, "seat_token");
+    let chair = format!("/lobby/games/{game}/chair");
+    let (status, view) = http(port, "GET", &chair, Some(token), "");
+    assert_eq!(status, 200);
+    assert!(serde_json::from_str::<Value>(&view).unwrap()["deck"].is_null());
+    let chosen = r#"{"name":"Provider Islands","cards":["60 Island"]}"#;
+    assert_eq!(
+        http(
+            port,
+            "PUT",
+            &format!("{chair}/mcp-deck"),
+            Some(token),
+            chosen
+        )
+        .0,
+        204
+    );
+    assert_eq!(
+        row(port, &host, &game)["seats"][2]["deck"],
+        "Provider Islands"
+    );
+    let revoke = format!("/lobby/games/{game}/seats/2");
+    assert_eq!(
+        http(port, "POST", &revoke, Some(&host), r#"{"kind":"human"}"#).0,
+        200
+    );
+    assert_eq!(http(port, "GET", &chair, Some(token), "").0, 401);
+}
+
 fn reserve(port: u16, bearer: &str, room: &str, seat: u32) -> (u16, String) {
     http(
         port,

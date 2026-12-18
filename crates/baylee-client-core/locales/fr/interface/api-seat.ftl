@@ -1,0 +1,11 @@
+ApiSeatSetup = Configurer l’API
+ApiSeatDisclosure = Une fois le siège attribué, sa vue de jeu est envoyée à cette API, même hors ligne. Des frais sont possibles. En cas d’échec, l’IA locale prend le relais.
+ApiSeatInvalid = Vérifiez l’adresse HTTPS et le modèle.
+ApiSeatFailure = Vérifiez le deck, la clé et le trousseau.
+ApiSeatCustom = Personnalisé
+ApiSeatAwsKey = Collez une clé API AWS à long terme
+ApiAuthError = Clé refusée · L’IA prend le relais
+ApiQuotaError = Limite API atteinte · L’IA prend le relais
+ApiNetworkError = API inaccessible · L’IA prend le relais
+ApiAnswerError = Réponse invalide · L’IA intervient
+ApiSeatKeyStore = Clé inaccessible. Déverrouillez le trousseau du système et réessayez.

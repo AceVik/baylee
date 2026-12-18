@@ -293,6 +293,9 @@ fn touch_two_row_table_keeps_pairing_in_each_ai_seat_menu() {
         press(&mut app, more);
         app.update();
         assert!(presses(&mut app).contains(&pair(seat)));
+        assert!(presses(&mut app).contains(&Press::Room(RoomPress::Api(
+            crate::lobby::room::api::Press::Open(seat),
+        ))));
         press(&mut app, more);
         app.update();
     }

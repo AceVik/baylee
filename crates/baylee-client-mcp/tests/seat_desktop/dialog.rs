@@ -96,7 +96,7 @@ pub(super) fn read_invite(
 
 /// Check each displayed registration against the same public address and
 /// the same absolute executable. Never run shell text obtained from the UI.
-pub(super) fn examples(client: &Client, invite: &Invitation) -> Result<()> {
+pub(super) fn examples(client: &mut Client, invite: &Invitation) -> Result<()> {
     let screen = reopen(client, 1)?;
     let sep = if cfg!(windows) { "'--'" } else { "--" };
     let prefix = format!("codex mcp add baylee-p2 {sep} ");
@@ -125,6 +125,12 @@ pub(super) fn examples(client: &Client, invite: &Invitation) -> Result<()> {
     choose("Claude")?;
     let claude = format!("claude mcp add --transport stdio baylee-p2 {sep} {command}");
     client.wait_until("Claude's stdio registration", |s| s.shows(&claude))?;
+    choose("Agy")?;
+    let agy = format!("agy mcp add baylee-p2 {sep} {command}");
+    client.wait_until("Antigravity registration", |s| s.shows(&agy))?;
+    choose("Gemini")?;
+    let gemini = format!("gemini mcp add baylee-p2 {executable} {sep} --mcp-seat {id}");
+    client.wait_until("Gemini CLI registration", |s| s.shows(&gemini))?;
     choose("Stdio")?;
     let stdio = format!("{invoke}{command}");
     client.wait_until("the standalone stdio command", |s| {
@@ -157,7 +163,23 @@ pub(super) fn examples(client: &Client, invite: &Invitation) -> Result<()> {
     );
     choose("Codex")?;
     let codex = format!("{prefix}{command}");
-    client.wait_until("the original Codex registration", |s| s.shows(&codex))?;
+    let screen = client.wait_until("the original Codex registration", |s| s.shows(&codex))?;
+    ensure!(screen.shows("seat_deck_set") && screen.shows("setup_only=true"));
+    // At maximum scroll the last step must still be in the viewport.
+    // Measuring long paths at min-content width used to leave blank space.
+    let (x, y) = screen.window().centre();
+    client.scroll(at(x, y), 100.)?;
+    client.wait_until("approval instructions at the end of the sheet", |s| {
+        s.nodes().iter().enumerate().any(|(i, node)| {
+            !node.hidden
+                && node
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains("Approve only your own agent"))
+                && s.clipped_by(i).is_none()
+        })
+    })?;
+    client.screenshot("mcp-chair-scroll-end")?;
     close(client, 1)
 }
 

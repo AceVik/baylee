@@ -229,6 +229,24 @@ pub enum ChairAnswer {
     Refused,
 }
 
+/// Safe reservation failure categories. Never forward a gateway response body
+/// into the lobby or the local companion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReservationFailure {
+    /// Connection error, malformed response or unsupported route.
+    Gateway,
+    /// The account session ended.
+    Session,
+    /// Delegation was disabled by the gateway operator.
+    Disabled,
+    /// The host has not authorised this delegate or the account cannot play.
+    Denied,
+    /// The offer or seat changed.
+    Changed,
+    /// Too many recent reservation attempts by this account.
+    Limited,
+}
+
 /// The name a mind sits under: `prefix` + `name`, held to the gateway's
 /// display-name rule (3 to 16 of `A-Z a-z 0-9 _ -`, a letter or digit at
 /// each end).
@@ -701,20 +719,37 @@ impl Lobby {
         host: &Session,
         game_id: &str,
         seat: u8,
-    ) -> anyhow::Result<Chair> {
+        offer_id: Option<&str>,
+    ) -> Result<Chair, ReservationFailure> {
+        use ReservationFailure as Failure;
         let path = baylee_protocol::mcp_chair_path(&escape(game_id), u32::from(seat));
         let answer = self
-            .call("POST", &path, Some(host.bearer()), None)
-            .await?
-            .expect_ok("reserve the local MCP chair")?;
-        anyhow::ensure!(
-            answer.number("seat")? == usize::from(seat) && answer.string("game_id")? == game_id,
-            "unexpected chair assignment"
-        );
+            .call(
+                "POST",
+                &path,
+                Some(host.bearer()),
+                offer_id.map(|id| serde_json::json!({"offer_id":id})),
+            )
+            .await
+            .map_err(|_| Failure::Gateway)?;
+        match answer.status {
+            200 if answer.number("seat").ok() == Some(usize::from(seat))
+                && answer.string("game_id").ok().as_deref() == Some(game_id) => {}
+            401 => return Err(Failure::Session),
+            403 if answer.body.get("error").and_then(serde_json::Value::as_str)
+                == Some("this gateway hands no chair to a seat bridge") =>
+            {
+                return Err(Failure::Disabled);
+            }
+            403 => return Err(Failure::Denied),
+            409 => return Err(Failure::Changed),
+            429 => return Err(Failure::Limited),
+            _ => return Err(Failure::Gateway),
+        }
         Ok(Chair {
             game_id: game_id.into(),
             seat: usize::from(seat),
-            seat_token: answer.string("seat_token")?,
+            seat_token: answer.string("seat_token").map_err(|_| Failure::Gateway)?,
         })
     }
 
@@ -1051,5 +1086,51 @@ mod tests {
     fn an_id_is_escaped_for_an_address() {
         assert_eq!(escape("0193-abc_d"), "0193-abc_d");
         assert_eq!(escape("a b/c?"), "a%20b%2Fc%3F");
+    }
+
+    #[tokio::test]
+    async fn mcp_claim_uses_the_user_session_and_exact_approved_offer() {
+        use axum::{
+            Router,
+            body::Bytes,
+            http::{HeaderMap, StatusCode},
+            routing::post,
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let lobby = Lobby::new(&format!("http://{}", listener.local_addr().unwrap()));
+        let app = Router::new().route(
+            "/lobby/games/g1/chairs/2/mcp",
+            post(|headers: HeaderMap, body: Bytes| async move {
+                assert_eq!(headers["authorization"], "Bearer local-fixture");
+                if !body.is_empty() {
+                    let claim: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                    if claim != serde_json::json!({"offer_id":"approved"}) {
+                        return (
+                            StatusCode::FORBIDDEN,
+                            axum::Json(serde_json::json!({"error":"private text"})),
+                        );
+                    }
+                }
+                (
+                    StatusCode::OK,
+                    axum::Json(
+                        serde_json::json!({"seat":2,"game_id":"g1","seat_token":"chair-fixture"}),
+                    ),
+                )
+            }),
+        );
+        let serving = tokio::spawn(async move { axum::serve(listener, app).await });
+        let session = Session::from_token("local-fixture".into());
+        for id in [None, Some("approved")] {
+            let chair = lobby.reserve_mcp(&session, "g1", 2, id).await.unwrap();
+            assert_eq!(chair.seat, 2);
+            assert_eq!(chair.seat_token, "chair-fixture");
+        }
+        assert!(matches!(
+            lobby.reserve_mcp(&session, "g1", 2, Some("stale")).await,
+            Err(ReservationFailure::Denied)
+        ));
+        serving.abort();
+        let _ = serving.await;
     }
 }
