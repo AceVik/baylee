@@ -78,17 +78,20 @@ Each frame loses its bottom pixel row and is scaled uniformly (Lanczos) to
   dealt with `BAYLEE_DEV_SEAT_BOARD` and `BAYLEE_DEV_SEAT_HAND`
   (`BAYLEE_DEV_SEED=4242`). The pool's default printing of every basic
   land and of several staples is a Universes Beyond one (Star Trek,
-  Marvel), so the dealt cards are vanilla creatures and Vintage Masters
-  dual lands; the printing of every card in the frame was looked up on
-  Scryfall from the game record. The own seat has no land, because the
-  combat line above the hand would otherwise lie over the bottom of the
-  own land row. The frame is the own priority right after the attack was
-  declared, with an empty stack and no dialog open.
-- `shot-table-entrance`: the same offline room, two seconds into the
-  five-second entrance. For this run the card-image host was unreachable
-  (an HTTPS proxy on a closed loopback port), so every deck tile shows its
-  crest, as for a player without a connection; with the host reachable
-  the own deck's tile shows a cropped piece of its commander's art.
+  Marvel), so the battlefields hold only vanilla creatures and Vintage
+  Masters dual lands, and the dealt hand only spells whose default
+  printing is an ordinary one; the printing of every card in the frame,
+  including the one drawn, was looked up on Scryfall from the game record
+  (set and security stamp). The attack goes at one opponent: with two
+  defenders the combat line grows over the bottom of the own land row.
+  The frame is the own priority right after the attack was declared, with
+  an empty stack and no dialog open.
+- `shot-table-entrance`: the same offline room, during the five-second
+  entrance's countdown ("Entering in 2 s"). For this run the card-image
+  host was unreachable (an HTTPS proxy on a closed loopback port), so every
+  deck tile shows its crest, as for a player without a connection; with
+  the host reachable the own deck's tile shows a cropped piece of its
+  commander's art.
 - `shot-adventure`: a local guest stack
   (`BAYLEE_TERMS_PATH=off cargo dev stack up --world --gate-profile --no-client --gateway-port 28776`,
   an Adventure realm and two zone workers on loopback), a guest named
@@ -98,9 +101,12 @@ Each frame loses its bottom pixel row and is scaled uniformly (Lanczos) to
 AVIF: ffmpeg 9.1 with `libsvtav1` (SVT-AV1 4.3.0; preset 4, CRF 18,
 yuv420p, no metadata). WebP: `cwebp -q 80 -m 6` (1.6.0).
 
-A gallery of sleeves and playmats was not recorded: those designs are
-private artwork served only by the live Baylee Central, a local stack has
-none of them, and the website allowance of 18.12.2026 does not name them.
+A gallery of sleeves and playmats was not recorded. The real designs are
+private artwork that only the live Baylee Central serves, so a local stack
+has none of them. The client's offline appearance fixture shows example
+designs cut from the world art, under made-up names, and none of them is
+an item anyone can own. A real gallery is to be recorded from the live
+Central.
 
 ## How the older scenes were made
 
