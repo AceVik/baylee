@@ -145,6 +145,12 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+The game log SDK pin `b317ad69c7e69af10d767a33759b72c6d1a8e136` adds
+only the two assistant tasks in central-api/src/assistant.rs over the artwork
+pin below. The central-crypto tree is still
+`247d20fd65e4bd0ee252b10e6ea5ab42bfd48e79`. The locked all-feature
+reverse tree and the manifests are unchanged.
+
 On 17.12.2026 the single-representation artwork transport pins Central at
 `a7e98dbd84fe6f281da12f4376e16c6f5592c680`. Against the pin below the
 changes are limited to artwork authorization, variants, the related

@@ -1024,6 +1024,8 @@ pub(super) fn leave_clicks(
 #[allow(clippy::too_many_arguments)] // a Bevy system: the keys, the sheet and where each way goes
 pub(super) fn leave_keys(
     keys: Res<ButtonInput<KeyCode>>,
+    search: Option<Res<crate::hud::log_search::LogSearch>>,
+    assistant: Option<Res<crate::log_assistant::dialog::Held>>,
     prefs: Res<crate::prefs::Prefs>,
     exits: Query<&Press, With<super::DuelExit>>,
     mut state: ResMut<LobbyState>,
@@ -1033,6 +1035,9 @@ pub(super) fn leave_keys(
     mailbox: Res<Mailbox>,
 ) {
     use baylee_client_core::prefs::Action;
+    if search.is_some_and(|s| s.holds_finish_keys()) || assistant.is_some_and(|held| held.0) {
+        return;
+    }
     // The report form opens over the end screen too (F8, the corner
     // button): while it is up, `Esc` shuts the form and `Enter` is a line
     // break in its text, and neither is an answer to this sheet.

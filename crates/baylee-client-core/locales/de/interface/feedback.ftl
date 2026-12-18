@@ -84,6 +84,14 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = Geht mit deiner Sitzung an { $gateway }
 ReportAccountBug = Baylee ordnet diese Fehlermeldung deinem Konto zu. Ab dem 1. Januar 2027 um 00:00 Uhr MEZ zählt jede neue Fehlermeldung einmal.
+ReportAiAsk = Mit KI prüfen
+ReportAiConsent = Nur auf Wunsch übermittelt Central Beschreibung und Protokollauszug an { $provider }. Lass persönliche Daten weg. Der KI-Hinweis wird angehängt, bis du ihn entfernst.
+ReportAiDraftConsent = Central sendet nur deine Beschreibung an { $provider }. Lass persönliche Daten weg. Der KI-Hinweis wird angehängt, bis du ihn entfernst.
+ReportAiPending = Prüfung läuft … Du kannst sofort ohne Ergebnis senden.
+ReportAiFailed = KI-Prüfung nicht möglich. Du kannst trotzdem senden.
+ReportAiWarning = Mögliches Regelmissverständnis · Ungeprüfter KI-Hinweis angehängt. Du kannst trotzdem senden.
+ReportAiAttached = KI-Einschätzung angehängt · Ungeprüft
+ReportAiRemove = KI-Hinweis entfernen
 ReportOpen = Problem melden
 ReportTopic = Kategorie
 ReportDescription = Beschreibung

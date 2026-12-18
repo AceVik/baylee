@@ -4980,3 +4980,14 @@ ApiNetworkError
 ApiAnswerError
 ApiSeatKeyStore
 ApiSeatAgentDeck
+LogQuestionHint
+LogQuestionConsent
+LogQuestionCaution
+ReportAiAsk
+ReportAiConsent
+ReportAiDraftConsent
+ReportAiPending
+ReportAiFailed
+ReportAiWarning
+ReportAiAttached
+ReportAiRemove

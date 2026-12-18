@@ -90,6 +90,12 @@ the new metadata. Do not retry by dropping the proof or switching sinks.
 
 ### Attachments and responses
 
+The optional `client.assistant_review` object holds an `explanation`
+(plain text up to 1,200 characters) and a `possible_misunderstanding`
+boolean. Like the rest of `client`, anyone can fabricate it. Keep it
+separate from human remarks. Never use it to classify, suppress, award or
+execute anything. The normal client object carries it on either route.
+
 Every attachment a report can carry (system details, the table, the game
 log, settings, the picture of the Baylee window, and a local record) starts
 selected when the form opens (owner, 10.10.2026); the player can untick any

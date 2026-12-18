@@ -76,8 +76,13 @@ fn doors_by_key(
     duel: Option<ResMut<Duel>>,
     phase: Option<Res<State<DuelPhase>>>,
     desk: Option<Res<crate::report::ReportDesk>>,
+    questions: Option<Res<crate::log_assistant::dialog::Held>>,
     lobby: Option<Res<crate::LobbyState>>,
 ) {
+    if questions.is_some_and(|held| held.0) {
+        typed.clear();
+        return;
+    }
     if ui.typing || !host.active() {
         return;
     }
@@ -174,7 +179,12 @@ fn typing(
     mut paste: ResMut<Paste>,
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
     phase: Option<Res<State<DuelPhase>>>,
+    questions: Option<Res<crate::log_assistant::dialog::Held>>,
 ) {
+    if questions.is_some_and(|held| held.0) {
+        typed.clear();
+        return;
+    }
     let ui = &mut *ui;
     // A paste the clipboard answered.
     if let Some(result) = paste

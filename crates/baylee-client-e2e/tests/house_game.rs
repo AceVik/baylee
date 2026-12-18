@@ -2,6 +2,57 @@
 //! the pointer, and the table at the desktop sizes.
 use baylee_client_e2e::prelude::*;
 
+/// Exercise both log surfaces without spending quota or sending a real game.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn log_assistant_survives_the_transition_to_results() {
+    e2e::run(|client| {
+        client.play_the_house()?;
+        client.press("K")?;
+        client.wait_until("hand kept", |s| s.control("Keep").is_none())?;
+        client.press("L")?;
+        client.wait_until("live log", |s| s.shows("AI assistant"))?;
+        let screen = client.settled()?;
+        let (x, y) = screen.locate(&text("\u{f0b2}"))?.centre();
+        client.drag(at(x, y), at(x - 90.0, y + 20.0))?;
+        let moved = client.settled()?;
+        client.screenshot("table-log")?;
+        ensure!(
+            moved.locate(&text("\u{f0b2}"))?.centre().0 < x - 30.0,
+            "log did not move"
+        );
+        let (left, top) = moved.locate(&text("\u{f424}"))?.centre();
+        client.drag(at(left, top), at(left - 72.0, top))?;
+        let grown = client.settled()?;
+        ensure!(
+            grown.locate(&text("\u{f424}"))?.centre().0 < left - 25.0,
+            "log did not grow"
+        );
+        client.click(text("AI assistant"))?;
+        client.settled()?;
+        client.screenshot("log-question")?;
+        client.press("Escape")?;
+        client.settled()?.expect_shows("AI assistant")?;
+        client.press("L")?;
+        client.wait_until("log closed", |s| !s.shows("AI assistant"))?;
+        client.press("Escape")?;
+        client.wait_until("game menu", |s| s.shows("Concede"))?;
+        client.click(text("Concede"))?;
+        client.wait_until("confirm", |s| s.shows("Concede? Press again"))?;
+        client.click(text("Concede? Press again"))?;
+        client.wait_until("results with log", |s| {
+            s.shows("AI assistant") && s.shows("Search log")
+        })?;
+        client.settled()?;
+        client.screenshot("finished-log")?;
+        client.click(text("AI assistant"))?;
+        client.settled()?;
+        client.screenshot("finished-question")?;
+        client.press("Escape")?;
+        client.settled()?.expect_shows("AI assistant")
+    });
+}
+
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn the_house_game_opens_at_the_opening_hand() {

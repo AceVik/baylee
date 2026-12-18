@@ -83,7 +83,7 @@ pub(crate) fn update(
     mut totals: Query<(&mut Totals, &mut Hint)>,
     mut texts: Query<&mut Text>,
 ) {
-    if !duel.log_open {
+    if !duel.log_open && duel.ending().is_none() {
         return;
     }
     for (mut count, mut hint) in &mut totals {
@@ -109,7 +109,7 @@ pub(crate) fn update(
     }
 }
 
-pub(super) fn topics(
+pub(crate) fn topics(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,

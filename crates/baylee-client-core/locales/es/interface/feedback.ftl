@@ -88,6 +88,14 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = Se envía a { $gateway } con tu sesión
 ReportAccountBug = Baylee vincula este informe de error a tu cuenta. A partir del 1 de enero de 2027 a las 00:00 (hora de Berlín), cada nuevo informe cuenta una sola vez.
+ReportAiAsk = Consultar a la IA
+ReportAiConsent = Si lo pides, Central envía la descripción y parte del registro a { $provider }. Omite datos personales. Se adjunta el análisis salvo que lo quites.
+ReportAiDraftConsent = Central solo envía tu descripción a { $provider }. Omite datos personales. Se adjunta el análisis salvo que lo quites.
+ReportAiPending = Analizando… Puedes enviar sin esperar.
+ReportAiFailed = IA no disponible. Puedes enviar igualmente.
+ReportAiWarning = Posible confusión de reglas · Análisis de IA sin verificar adjunto. Puedes enviar igualmente.
+ReportAiAttached = Análisis de IA adjunto · Sin verificar
+ReportAiRemove = Quitar análisis
 ReportOpen = Informar de un problema
 ReportTopic = Categoría
 ReportDescription = Descripción

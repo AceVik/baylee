@@ -643,6 +643,34 @@ fn panel_over(lines: u32) -> (App, Entity) {
     panel_with(&tail(0, lines), None)
 }
 
+#[test]
+fn assistant_button_requests_the_dialog_without_closing_the_log() {
+    let (mut app, _) = panel_over(3);
+    app.add_message::<crate::OpenLogAssistant>();
+    let mut labels = app.world_mut().query::<(&Text, &ChildOf)>();
+    let button = labels
+        .iter(app.world())
+        .find(|(t, _)| t.0 == glyph::ASSIST.to_string())
+        .map(|(_, parent)| parent.parent())
+        .expect("assistant entry point");
+    app.world_mut().trigger(at(
+        button,
+        crate::test_pointer::Click {
+            button: bevy::picking::pointer::PointerButton::Primary,
+            hit: bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        },
+    ));
+    assert_eq!(
+        app.world()
+            .resource::<Messages<crate::OpenLogAssistant>>()
+            .len(),
+        1
+    );
+    assert!(app.world().resource::<Duel>().log_open);
+}
+
 /// A panel over a book of `entries`, read by seat 0 with `statics` as
 /// its roster.
 fn panel_with(entries: &LogTail, statics: Option<GameStatic>) -> (App, Entity) {

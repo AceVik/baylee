@@ -42,11 +42,17 @@ pub(super) struct Io {
     offered_at: Option<f64>,
     offering: Option<Inbox<Result<Offer, Error>>>,
     asking: Option<Inbox<Result<Started, Error>>>,
+    discard: bool,
     polling: Option<Polling>,
     polled_at: f64,
 }
 
 impl Io {
+    /// An old start reply must never become the handle of a newer question.
+    pub(super) fn discard_start(&mut self) {
+        self.discard = self.asking.is_some();
+    }
+
     /// Whether the offer belongs to a Central session: without one the
     /// controls ask the player to sign in.
     pub(super) const fn signed_in(&self) -> bool {
@@ -68,7 +74,7 @@ pub(super) fn install(app: &mut App) {
         Update,
         tick.after(super::super::poll)
             .before(super::super::ui)
-            .run_if(in_state(DuelPhase::Closed)),
+            .before(crate::log_assistant::sync),
     );
 }
 
@@ -104,17 +110,21 @@ fn tick(
     mut state: ResMut<LobbyState>,
     time: Res<Time>,
     mut settings: Option<ResMut<ClientSettings>>,
+    phase: Res<State<DuelPhase>>,
+    report: Option<Res<crate::report::ReportDesk>>,
 ) {
     let now = time.elapsed_secs_f64();
     let session = state
         .central_handle()
         .filter(Handle::is_active)
         .map(|_| state.lobby.session_serial());
-    let wanted = wanted(&state);
+    let at_table = *phase.get() != DuelPhase::Closed;
+    let wanted = at_table || wanted(&state) || report.is_some_and(|desk| desk.holds_keyboard());
     let assist = &state.assist;
     let busy = assist.core.job.is_some()
         || !assist.dropping.is_empty()
         || assist.io.offering.is_some()
+        || assist.io.asking.is_some()
         || assist.io.session != session
         || (wanted && offer_due(&assist.io, now))
         || assist.core.said.is_some()
@@ -153,6 +163,9 @@ fn tick(
         poll(lobby, &handle, now);
     } else {
         lobby.assist.dropping.clear();
+    }
+    if at_table {
+        return;
     }
     let in_builder = matches!(lobby.lobby.screen(), Screen::Build);
     presets::settle(lobby);
@@ -221,12 +234,13 @@ fn ask(state: &mut LobbyState, handle: &Handle) {
         && let Some(answer) = taken(inbox)
     {
         state.assist.io.asking = None;
-        let asking = state
-            .assist
-            .core
-            .job
-            .as_ref()
-            .is_some_and(|job| job.stage == Stage::Asking);
+        let asking = !std::mem::take(&mut state.assist.io.discard)
+            && state
+                .assist
+                .core
+                .job
+                .as_ref()
+                .is_some_and(|job| job.stage == Stage::Asking);
         match answer {
             Some(Ok(Started::Job { job, within_secs })) if asking => {
                 state.assist.core.started(job, within_secs);
@@ -331,6 +345,7 @@ fn readable(answer: &Answer) -> bool {
         !s.chars().any(|c| matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
     };
     match answer {
+        Answer::GameLog(plan) | Answer::BugReview(plan) => clean(&plan.explanation),
         Answer::Room(plan) => {
             use baylee_client_core::assistant::RoomPlan;
             match plan {
@@ -365,12 +380,16 @@ pub(super) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left:
         state.assist.core.said = Some((job.task, Phrase::AssistUnreadable));
         return;
     }
+    if let Answer::GameLog(plan) | Answer::BugReview(plan) = answer {
+        state.assist.finding = Some((job.task, plan));
+        return;
+    }
     if presets::pending(state) {
         presets::land(state, &answer);
         return;
     }
     match answer {
-        Answer::Room(_) => {} // A cancelled or closed room has no receiver.
+        Answer::Room(_) | Answer::GameLog(_) | Answer::BugReview(_) => {}
         Answer::Search(plan) => search::land(state, &plan),
         Answer::Table(plan) => table::land(state, &plan),
         Answer::Deck(plan) => deck::land(state, &plan),
@@ -381,4 +400,83 @@ pub(super) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left:
 fn end(state: &mut LobbyState, sentence: Phrase) {
     state.assist.core.ended(sentence);
     state.assist.since = None;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_client_core::assistant::{Ask, LogAnswer, LogAsk, Task, Tier, TierOffer};
+
+    fn pending() -> LobbyState {
+        let mut state = LobbyState::new();
+        state.assist.core.offer = Some(Offer {
+            tasks: vec![Task::GameLog, Task::BugReview],
+            provider: "Test".into(),
+            tiers: vec![TierOffer {
+                tier: Tier::Low,
+                within_secs: 20,
+            }],
+            left: 10,
+            daily: 10,
+        });
+        assert!(state.assist.send(Task::GameLog, Ask::GameLog(input())));
+        state
+    }
+
+    fn input() -> LogAsk {
+        LogAsk {
+            prompt: "Why?".into(),
+            lines: vec!["T1 · You passed.".into()],
+        }
+    }
+
+    #[test]
+    fn late_start_cannot_claim_a_new_draft() {
+        let mut state = pending();
+        let (send, recv) = mpsc::sync_channel(1);
+        state.assist.io.asking = Some(Mutex::new(recv));
+        state.assist.call_off(Task::GameLog);
+        assert!(state.assist.send(Task::BugReview, Ask::BugReview(input())));
+        assert!(
+            send.send(Ok(Started::Job {
+                job: [5; 16],
+                within_secs: 20
+            }))
+            .is_ok()
+        );
+        ask(&mut state, &Handle::unavailable_for_test());
+        assert_eq!(state.assist.dropping, [[5; 16]]);
+        assert_eq!(state.assist.core.job.as_ref().unwrap().stage, Stage::Asking);
+        assert!(state.assist.core.running(Task::BugReview));
+    }
+
+    #[test]
+    fn a_review_cannot_answer_a_question_or_deliver_active_content() {
+        let answer = |text: &str| LogAnswer {
+            explanation: text.to_owned(),
+            misunderstanding: false,
+        };
+        for reply in [
+            Answer::BugReview(answer("not for this question")),
+            Answer::GameLog(answer("https://example.invalid")),
+            Answer::GameLog(answer("reverse\u{202e}text")),
+        ] {
+            let mut s = pending();
+            s.assist.core.started([1; 16], 20);
+            finish(&mut s, [1; 16], reply, 9);
+            assert!(s.assist.finding.is_none());
+            assert_eq!(
+                s.assist.core.said(Task::GameLog),
+                Some(Phrase::AssistUnreadable)
+            );
+        }
+        let mut s = pending();
+        s.assist.core.started([1; 16], 20);
+        finish(&mut s, [2; 16], Answer::GameLog(answer("other")), 9);
+        assert!(s.assist.finding.is_none());
+        finish(&mut s, [1; 16], Answer::GameLog(answer("observed")), 9);
+        let (task, checked) = s.assist.finding.unwrap();
+        assert_eq!(task, Task::GameLog);
+        assert_eq!(checked.explanation, "observed");
+    }
 }

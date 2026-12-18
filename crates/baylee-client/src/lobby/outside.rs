@@ -47,6 +47,7 @@ pub(crate) fn tell_the_table(
     chat: Option<Res<crate::social::ChatUi>>,
     social: Option<Res<crate::social::SocialHost>>,
     desk: Option<Res<crate::report::ReportDesk>>,
+    questions: Option<Res<crate::log_assistant::dialog::Held>>,
     lobby: Option<Res<super::LobbyState>>,
     entrance: Option<Res<super::entrance::Entrance>>,
     #[cfg(not(target_arch = "wasm32"))] advent: Option<Res<crate::advent_duel::AdventDuel>>,
@@ -65,7 +66,8 @@ pub(crate) fn tell_the_table(
             .is_some_and(crate::social::ChatUi::holds_keyboard),
         report: desk
             .as_deref()
-            .is_some_and(crate::report::ReportDesk::holds_keyboard),
+            .is_some_and(crate::report::ReportDesk::holds_keyboard)
+            || questions.is_some_and(|held| held.0),
         profile,
         account,
         settings_over_table: super::table_settings::covers_the_table(lobby.as_deref()),
