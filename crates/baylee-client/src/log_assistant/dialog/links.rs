@@ -88,9 +88,9 @@ pub(super) fn picker(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity
     for (i, card) in q.cards.iter().enumerate() {
         let selected = q.selected.contains(&i);
         let title = if selected {
-            format!("✓  {}", card.label())
+            format!("✓  {}", card.label(kit.lang()))
         } else {
-            card.label()
+            card.label(kit.lang())
         };
         let enabled = selected || q.selected.len() < 8;
         let tint = if selected {
@@ -191,7 +191,14 @@ pub(super) fn response(commands: &mut Commands, kit: Kit, q: &Questions, answer:
         let group = group(commands);
         for &index in &q.answer_cards {
             if let Some(card) = q.cards.get(index) {
-                let button = link(commands, kit, &card.label(), tokens::GOLD, true, ());
+                let button = link(
+                    commands,
+                    kit,
+                    &card.label(kit.lang()),
+                    tokens::GOLD,
+                    true,
+                    (),
+                );
                 cards::wire_answer(commands, button, card);
                 commands.entity(group).add_child(button);
             }

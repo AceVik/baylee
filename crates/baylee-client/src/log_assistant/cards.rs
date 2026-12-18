@@ -8,7 +8,7 @@ use crate::{
 use baylee_client_core::{
     assistant::{LogCard, LogFinish},
     gamelog::LogLine,
-    i18n::Lang,
+    i18n::{Lang, Phrase},
     images::{self, ArtSize, ImageKey},
     layout::CARD_ASPECT,
 };
@@ -52,12 +52,13 @@ impl Card {
         })
     }
 
-    pub(super) fn label(&self) -> String {
+    pub(super) fn label(&self, lang: Lang) -> String {
         let finish = match self.link.finish {
-            LogFinish::Nonfoil => "nonfoil",
-            LogFinish::Foil => "foil",
-            LogFinish::Etched => "etched",
-        };
+            LogFinish::Nonfoil => Phrase::FinishPlain,
+            LogFinish::Foil => Phrase::FinishFoil,
+            LogFinish::Etched => Phrase::FinishEtched,
+        }
+        .text(lang);
         format!(
             "{} · {} · {}",
             self.name,
@@ -322,7 +323,7 @@ mod tests {
         let mut card = Card::from_visible(&game, bolt(0)).unwrap();
         assert_eq!(other.link.finish, LogFinish::Foil);
         assert_eq!(card.link.finish, LogFinish::Etched);
-        assert_ne!(other.label(), card.label());
+        assert_ne!(other.label(Lang::En), card.label(Lang::En));
         // Same Oracle, but only the other printing was approved for pictures.
         // Central leaves UB out of the list even when the link is valid.
         card.authorize(&[other.link]);
