@@ -1,10 +1,7 @@
 //! Private, frozen Adventure setup. No runtime callbacks or scripted rules.
 
 use super::{CardLookup, GameState, SetupError};
-use crate::{
-    object::{ObjectKind, Status},
-    zone::ZoneLocation,
-};
+use crate::{object::ObjectKind, zone::ZoneLocation};
 use baylee_core::{
     ids::PlayerId,
     preset::{AdventureStart, AdventureToken},
@@ -75,8 +72,9 @@ impl GameState {
                 let object = self.object_mut(id).expect("new opening token exists");
                 object.token = Some(token);
                 object.base = base;
+                // Through the door, so a projection that reads `Tapped` sees it.
                 if kind == AdventureToken::Treasure {
-                    object.status.insert(Status::TAPPED);
+                    self.set_tapped(id, true);
                 }
             }
         }
