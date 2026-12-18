@@ -231,6 +231,52 @@ impl Questions {
             .collect();
         self.cards = cards;
         self.excerpt = Some(excerpt);
+        if self.fallback == super::Fallback::Unlinked {
+            self.unlink();
+        }
+    }
+
+    /// Whether the structured ask names any printing.
+    fn linked(&self) -> bool {
+        !self.selected.is_empty()
+            || self
+                .excerpt
+                .as_ref()
+                .is_some_and(|e| e.rows.iter().any(|row| !row.cards.is_empty()))
+    }
+
+    fn unlink(&mut self) {
+        self.selected.clear();
+        self.cards.clear();
+        if let Some(excerpt) = &mut self.excerpt {
+            for row in &mut excerpt.rows {
+                row.cards.clear();
+            }
+        }
+    }
+
+    /// Central refused the structured ask before running it. A printing its
+    /// catalog does not list (a token, a digital or unlisted printing, a
+    /// finish that printing never had) does that, and would block every
+    /// question about this window. Ask the same question again without
+    /// links, then as the plain log question, for as long as the sheet stays
+    /// open. False when it was already the plain question.
+    pub(super) fn refused(&mut self) -> bool {
+        if self.excerpt.is_none() {
+            return false;
+        }
+        if self.fallback == super::Fallback::Linked && self.linked() {
+            self.fallback = super::Fallback::Unlinked;
+            self.unlink();
+        } else {
+            self.fallback = super::Fallback::Plain;
+            self.excerpt = None;
+            self.legacy = None;
+            self.preview = None;
+            self.unlink();
+        }
+        self.requested = true;
+        true
     }
 
     pub(super) fn anonymous_prompt(duel: &Duel, input: &str) -> String {

@@ -38,6 +38,9 @@ pub(crate) struct Assist {
     pub(crate) finding: Option<(Task, baylee_client_core::assistant::LogAnswer)>,
     /// Validated against the exact excerpt, never interpreted as an action.
     pub(crate) explanation: Option<baylee_client_core::assistant::Explanation>,
+    /// The task whose last ask Central refused before running it
+    /// (`Declined::NotOffered`), for a place that can ask another way.
+    pub(crate) refused: Option<Task>,
     /// What Central offers, the one job and the sentence it left.
     pub(crate) core: Assistant,
     /// The deck builder's search.
@@ -155,6 +158,7 @@ impl Assist {
         if !self.core.ask(task, ask) {
             return false;
         }
+        self.refused = None;
         if let Some(provider) = self.core.offer.as_ref().map(|offer| offer.provider.clone()) {
             self.told = provider;
         }

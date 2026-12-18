@@ -37,6 +37,18 @@ enum CitationAction {
     Jump(usize),
 }
 
+/// What a refused structured question is asked as next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Fallback {
+    /// Structured, with the printings it names.
+    #[default]
+    Linked,
+    /// Structured, without links: one was not in Central's catalog.
+    Unlinked,
+    /// The plain game-log question.
+    Plain,
+}
+
 #[derive(Resource, Default)]
 pub(crate) struct Questions {
     open: bool,
@@ -59,6 +71,9 @@ pub(crate) struct Questions {
     evidence: Vec<(usize, usize, LogMarkKind)>,
     evidence_text: Vec<String>,
     excerpt: Option<Excerpt>,
+    // How far Central's refusals have taken this sheet, until it closes
+    // (`Questions::refused`).
+    fallback: Fallback,
     // Keep the older task's preview identical to what is sent, even if a
     // new event arrives between the preview and the press.
     legacy: Option<(usize, u32, Vec<String>)>,
@@ -373,7 +388,7 @@ fn sync_question(
     let rich = if q.progress.is_some() || q.answer.is_some() {
         q.excerpt.is_some()
     } else {
-        state.assist.core.offered(Task::LogExplanation)
+        state.assist.core.offered(Task::LogExplanation) && q.fallback != Fallback::Plain
     };
     if q.excerpt.is_some() != rich {
         q.reset_context();
@@ -409,11 +424,19 @@ fn sync_question(
         }
     }
     let progress = state.assist.progress(task);
-    if q.progress.is_some()
-        && progress.is_none()
-        && let Err(reason) = q.land(&mut state.assist, sources.marks.as_deref_mut(), duel)
-    {
-        q.failed(reason);
+    if q.progress.is_some() && progress.is_none() {
+        let refused = task == Task::LogExplanation
+            && state
+                .assist
+                .refused
+                .take_if(|refused| *refused == Task::LogExplanation)
+                .is_some();
+        // Asked again on the next pass, without links or as the plain question.
+        if !(refused && q.refused())
+            && let Err(reason) = q.land(&mut state.assist, sources.marks.as_deref_mut(), duel)
+        {
+            q.failed(reason);
+        }
     }
     let hold = state
         .assist

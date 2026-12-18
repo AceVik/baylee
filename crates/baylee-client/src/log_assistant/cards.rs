@@ -23,6 +23,11 @@ pub(super) struct Card {
     permitted: bool,
 }
 
+/// The printing languages Central's card catalog holds.
+const CATALOG_LANGS: [&str; 11] = [
+    "en", "de", "fr", "it", "es", "pt", "ru", "ja", "ko", "zhs", "zht",
+];
+
 fn canonical(value: &str) -> Option<String> {
     let id = uuid::Uuid::parse_str(value).ok()?;
     (!id.is_nil() && value.len() == 36).then(|| id.hyphenated().to_string())
@@ -31,6 +36,15 @@ fn canonical(value: &str) -> Option<String> {
 impl Card {
     fn from_visible(statics: &GameStatic, identity: CardIdentity) -> Option<Self> {
         let entry = statics.print(identity.print)?;
+        // Central lists printings in these languages only (its catalog's
+        // `supported_lang`). A print without a code is left to Central.
+        if !entry.lang.is_empty()
+            && !CATALOG_LANGS
+                .iter()
+                .any(|lang| entry.lang.eq_ignore_ascii_case(lang))
+        {
+            return None;
+        }
         let definition = baylee_cards::by_index(identity.index)?;
         let name = definition.faces.get(usize::from(identity.face))?.name;
         let finish = match entry.finish {
@@ -90,7 +104,14 @@ impl Card {
 pub(super) fn visible(duel: &Duel, line: &LogLine) -> Vec<Card> {
     let mut cards = Vec::<Card>::new();
     if let Some(statics) = duel.statics.as_ref() {
-        for id in line.names.iter().filter_map(|n| n.card) {
+        // A token's printing is not in Central's catalog, and one unknown
+        // link refuses the whole question.
+        for id in line
+            .names
+            .iter()
+            .filter(|n| n.token.is_none())
+            .filter_map(|n| n.card)
+        {
             if let Some(card) = Card::from_visible(statics, id)
                 && !cards.iter().any(|c| c.link == card.link)
             {
@@ -396,5 +417,47 @@ mod tests {
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].name, "Lightning Bolt");
         assert_eq!(links[0].identity.print, PrintRef::new(1));
+    }
+
+    #[test]
+    fn tokens_and_printings_central_does_not_list_are_never_linked() {
+        let mut game = statics(2);
+        for (lang, linked) in [("PH", false), ("grc", false), ("zhs", true), ("", true)] {
+            lang.clone_into(&mut game.prints[1].as_mut().unwrap().lang);
+            assert_eq!(
+                Card::from_visible(&game, bolt(1)).is_some(),
+                linked,
+                "{lang}"
+            );
+        }
+        let mut duel = Duel {
+            statics: Some(game),
+            ..default()
+        };
+        let mut entry = revealed_line(0, 1, 1);
+        let LogEvent::Revealed { cards, .. } = &mut entry.event else {
+            unreachable!()
+        };
+        let LogObject::Known { card, token, .. } = &mut cards[0] else {
+            unreachable!()
+        };
+        *card = Some(bolt(1));
+        *token = Some(3);
+        duel.log.append(
+            &LogTail {
+                from: 0,
+                entries: vec![entry],
+            },
+            &ViewBuilder::new(2).build(),
+        );
+        let words = Wording {
+            lang: Lang::En,
+            seat: None,
+            statics: None,
+            texts: &crate::hud::logpanel::LogTexts(None),
+        };
+        let line = duel.log.line(0, &words).unwrap();
+        assert_eq!(line.names.len(), 1);
+        assert!(visible(&duel, &line).is_empty());
     }
 }

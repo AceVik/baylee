@@ -250,6 +250,7 @@ fn ask(state: &mut LobbyState, handle: &Handle) {
             Some(Ok(Started::Declined(reason))) if asking => {
                 if reason == core::Declined::NotOffered {
                     state.assist.io.offered_at = None;
+                    state.assist.refused = state.assist.core.job.as_ref().map(|job| job.task);
                 }
                 end(state, core::declined(reason));
             }
@@ -454,6 +455,24 @@ mod tests {
         assert_eq!(state.assist.dropping, [[5; 16]]);
         assert_eq!(state.assist.core.job.as_ref().unwrap().stage, Stage::Asking);
         assert!(state.assist.core.running(Task::BugReview));
+    }
+
+    #[test]
+    fn only_a_refusal_before_the_run_is_kept_for_its_task() {
+        for (reason, refused) in [
+            (core::Declined::NotOffered, Some(Task::GameLog)),
+            (core::Declined::Busy, None),
+        ] {
+            let mut state = pending();
+            let (send, recv) = mpsc::sync_channel(1);
+            state.assist.io.asking = Some(Mutex::new(recv));
+            assert!(send.send(Ok(Started::Declined(reason))).is_ok());
+            ask(&mut state, &Handle::unavailable_for_test());
+            assert!(state.assist.core.job.is_none());
+            assert_eq!(state.assist.refused, refused);
+            assert!(state.assist.send(Task::BugReview, Ask::BugReview(input())));
+            assert_eq!(state.assist.refused, None, "a new ask starts clean");
+        }
     }
 
     #[test]

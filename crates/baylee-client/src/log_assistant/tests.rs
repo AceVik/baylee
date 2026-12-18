@@ -453,3 +453,123 @@ fn short_names_and_pasted_controls_never_push_a_question_past_centrals_limit() {
     assert!(!ask.prompt.contains("Bo") && !ask.prompt.contains('\u{7}'));
     assert!(Ask::LogExplanation(ask).check().is_ok());
 }
+
+/// A table whose fourth line reveals a Lightning Bolt the reader may see.
+fn linked() -> Duel {
+    use baylee_core::ids::PrintRef;
+    use baylee_view::{CardIdentity, LogObject};
+    let view = ViewBuilder::new(2).build();
+    let mut entries: Vec<LogEntry> = (1..=3)
+        .map(|turn| LogEntry {
+            turn,
+            step: None,
+            at: 1_765_002_310_000,
+            phase: None,
+            repeat: 1,
+            event: LogEvent::TurnStarted {
+                active: PlayerId::new(0),
+            },
+        })
+        .collect();
+    let mut reveal = baylee_client_core::test_support::revealed_line(0, 1, 1);
+    if let LogEvent::Revealed { cards, .. } = &mut reveal.event
+        && let LogObject::Known { card, .. } = &mut cards[0]
+    {
+        *card = Some(CardIdentity {
+            index: baylee_cards::decks::by_name("Lightning Bolt").unwrap(),
+            print: PrintRef::new(1),
+            face: 0,
+        });
+    }
+    entries.push(reveal);
+    let mut duel = Duel {
+        statics: Some(statics(2)),
+        watching: true,
+        ..Duel::default()
+    };
+    duel.log.append(&LogTail { from: 0, entries }, &view);
+    duel.view = Some(view);
+    duel
+}
+
+#[test]
+fn a_refused_question_is_asked_again_without_links_then_as_the_plain_question() {
+    let duel = linked();
+    let mut q = Questions {
+        open: true,
+        prompt: "Why?".into(),
+        latest: 3,
+        ..default()
+    };
+    q.refresh(&duel, 3);
+    let Ask::LogExplanation(first) = q.ask(&duel).unwrap() else {
+        panic!("structured question")
+    };
+    assert!(first.lines.iter().any(|l| !l.cards.is_empty()));
+    assert!(q.refused());
+    let Ask::LogExplanation(bare) = q.ask(&duel).unwrap() else {
+        panic!("still structured, without links")
+    };
+    assert!(bare.cards.is_empty() && bare.lines.iter().all(|l| l.cards.is_empty()));
+    assert_eq!(bare.lines.len(), first.lines.len());
+    assert!(Ask::LogExplanation(bare).check().is_ok());
+    // A later pass over the same window keeps the links out.
+    q.refresh(&duel, 3);
+    assert!(q.cards.is_empty());
+    assert!(q.refused());
+    let Ask::GameLog(plain) = q.ask(&duel).unwrap() else {
+        panic!("the plain question")
+    };
+    assert_eq!(plain.prompt, "Why?");
+    assert!(Ask::GameLog(plain).check().is_ok());
+    assert!(!q.refused(), "nothing is left to fall back to");
+}
+
+#[test]
+fn central_refusing_the_structured_question_brings_the_plain_one_and_then_says_why() {
+    let mut state = LobbyState::new();
+    state.assist = offered();
+    state
+        .assist
+        .core
+        .offer
+        .as_mut()
+        .unwrap()
+        .tasks
+        .push(Task::LogExplanation);
+    let mut app = App::new();
+    app.insert_resource(State::new(DuelPhase::Playing))
+        .insert_resource(live())
+        .insert_resource(state)
+        .init_resource::<crate::settings::ClientSettings>()
+        .init_resource::<Questions>()
+        .init_resource::<Review>()
+        .add_systems(Update, sync);
+    app.update();
+    app.world_mut().resource_mut::<Questions>().open = true;
+    app.update();
+    let mut q = app.world_mut().resource_mut::<Questions>();
+    q.prompt = "Why?".into();
+    q.send();
+    app.update();
+    let refuse = |app: &mut App, task: Task| {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        assert!(state.assist.core.running(task));
+        state.assist.refused = Some(task);
+        state.assist.core.ended(Phrase::AssistUnavailable);
+    };
+    refuse(&mut app, Task::LogExplanation);
+    app.update();
+    app.update();
+    let job = app.world().resource::<LobbyState>().assist.core.job.clone();
+    let Some(Ask::GameLog(ask)) = job.map(|job| job.ask) else {
+        panic!("asked again as the plain question")
+    };
+    assert_eq!(ask.prompt, "Why?");
+    assert!(app.world().resource::<Questions>().error.is_none());
+    refuse(&mut app, Task::GameLog);
+    app.update();
+    let q = app.world().resource::<Questions>();
+    assert_eq!(q.error, Some(Phrase::AssistUnavailable));
+    assert_eq!(q.prompt, "Why?");
+}
