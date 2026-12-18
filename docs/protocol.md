@@ -292,7 +292,7 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 
 `HouseRules.rules_revision` names the rules a game plays by
 (`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026,
-3 from 17.12.2026).
+3 from 17.12.2026, 4 from 18.12.2026).
 A rule or card fix that changes play is written for a revision, and a game
 below it plays as
 before, so a record replays exactly, every engine hash included (owner,
@@ -355,6 +355,19 @@ record replays as before. Mana remembers whether a creature made it
 more mana from creatures was spent") at every revision; the provenance
 digest takes the fact in only from revision 3, so every hash of a game below
 it is the hash it had.
+Revision 4 changes CR 903.9b's question for a commander that a cost or an
+effect would return. When one cost returns several commanders (Gush), their
+owners answer in APNAP order (CR 101.4, 616.1). Below revision 4 they
+answered in the order the permanents were chosen. A commander that an exile
+replacement sends to exile (unearth, `Modifier::ExileInsteadOfLeavingBattlefield`)
+is not asked: the replacement wins in either order (CR 616.1f, 614.5), so it
+is exiled and CR 903.9a's state-based question follows. Below revision 4 a
+yes sent it to the command zone past the exile
+(`GameState::exile_replaces_departure`). A cast reversed after a player left
+the game meanwhile, such as an owner who concedes while asked about their
+commander, keeps the leaving (CR 104.3a, 800.4a; `Engine::rewind_cast`).
+Below revision 4 the rewind to the start of the cast took the leaving back.
+No prompt, view or protocol changes: view 116 and protocol 70 stay.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
@@ -363,8 +376,8 @@ a table with a compatibility switch off (`colorless_pays_generic_first`,
 (owner, 08.12.2026; in a doc comment the marker stands in backticks, for
 Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
 together once the records below that revision are retired. A revision that
-has not shipped yet (3 until the next release; 1 shipped with 0.4.0, 2 with
-0.4.1) may still
+has not shipped yet (4 until the next release; 1 shipped with 0.4.0, 2 with
+0.4.1, 3 with 0.4.2) may still
 take further fixes; one that has shipped is closed, and a later fix is written
 for the next.
 

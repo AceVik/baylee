@@ -448,6 +448,14 @@ pub(super) fn ask_commander_replace(
 ) -> Option<Pending> {
     let mut remaining: Vec<(PlayerId, ObjectId, bool)> = Vec::new();
     for &(root, to) in moves {
+        // From rules revision 4 an exile replacement on the permanent wins
+        // in either order, so its owner is not asked
+        // (`GameState::exile_replaces_departure`, CR 616.1f).
+        // COMPAT(rules_revision 3): below it the owner was asked, and a yes
+        // sent the commander home past the exile.
+        if state.rules_revision >= 4 && state.exile_replaces_departure(root, to) {
+            continue;
+        }
         for id in state.merged_components(root) {
             // Each physical commander chooses independently; the other cards
             // still go to the destination of the merged permanent.

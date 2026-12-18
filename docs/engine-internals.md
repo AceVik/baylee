@@ -1527,6 +1527,23 @@ it: `Engine::finish_resolution` takes back whatever a refused payment left
 (a mana ability's resolution excepted, which can come in the middle of an
 activation's payment).
 
+From rules revision 4, when one cost returns several commanders (Gush
+returning two "Islands"), `commander_to_ask_home` asks their owners in
+APNAP order (CR 101.4, 616.1). Below revision 4 it asked in the order the
+permanents were chosen. Neither a cost nor a resolution
+(`answers::ask_commander_replace`) asks about a permanent that an exile
+replacement already sends to exile (`GameState::exile_replaces_departure`):
+the replacement wins in either order (CR 616.1f, 614.5), the commander is
+exiled, and CR 903.9a's state-based question follows. Below revision 4 the
+owner was asked, and a yes sent the commander to the command zone past the
+exile (`COMPAT(rules_revision 3)`). From revision 4 a cast that is reversed
+after a player left the game meanwhile no longer rewinds to its start
+(`Engine::rewind_cast`): an owner who concedes while asked about another
+player's return cost stays out of the game. Below revision 4 the rewind
+took the concession back with the cast. `commander_tests::return_costs`
+plays these rules with Gush. A resolution still asks in the order of its
+moves.
+
 What it does **not** reach: a card Sylvan Library sends back because the
 life total cannot cover it. Its question's minimum already makes the player
 name every such card, so the branch is a safety net no game should reach,

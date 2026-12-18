@@ -140,7 +140,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     /// Puts the game back as `wizard`'s cast began, when it began from
-    /// priority and nothing since touched a library (CR 734.1). Returns
+    /// priority, nothing since touched a library and, from rules revision 4,
+    /// no player left the game meanwhile (CR 734.1). Returns
     /// whether it did. Either way the commander answers its cost was given
     /// are taken back (`Engine::drop_cost_commander_answers`).
     pub(super) fn rewind_cast(&mut self, wizard: &super::cast_wizard::CastWizard) -> bool {
@@ -171,6 +172,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             )
         });
         if touched_a_library {
+            return false;
+        }
+        // From rules revision 4 a player who left the game since the cast
+        // began stays out of it. Leaving is the game's event, not part of
+        // the cast (CR 104.3a, 800.4a): a commander's owner who concedes
+        // while asked about another player's return cost
+        // (`commander_tests::return_costs`) left the cast unpayable, and the
+        // rewind used to take the concession back with the cast.
+        // COMPAT(rules_revision 3): below it the rewind went back past the
+        // leaving too.
+        if self.state.rules_revision >= 4
+            && since
+                .iter()
+                .any(|entry| matches!(entry.event, GameEvent::PlayerLost { .. }))
+        {
             return false;
         }
         self.state.roll_back_to(&start.game);
