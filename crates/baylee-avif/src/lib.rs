@@ -1,13 +1,14 @@
-//! Plays AVIF image sequences (`avis`): the format Central stores a moving
-//! profile picture in, and the format the front door's two loops ship in.
+//! Plays AVIF image sequences and HEVC renditions of animated artwork.
+//! Profile pictures always use the isolated AVIF-only path.
 //!
-//! Two halves, and only one of them trusts anything:
+//! Trust boundaries:
 //!
 //! | What | Where | Reads outside input |
 //! | --- | --- | --- |
 //! | The file's boxes and sample tables, every length checked against its parent and the [`Bounds`] before it is used | [`Sequence::read`] | yes, safe Rust only |
 //! | The AV1 decoder (rav1d, the owner's choice of 12.11.2026) | [`Player`] over the private `dav1d` module | yes, through rav1d's C interface |
 //! | A decoded picture's planes and their conversion to RGBA | [`Frame`] | no |
+//! | Hardware loop selection and fallback | [`MotionPlayer`] | trusted backgrounds or the isolated cosmetic helper |
 //!
 //! A picture from another player reaches this crate only after Central has
 //! decoded, bounded and re-encoded it itself (another player chooses pixels,
@@ -22,8 +23,9 @@
 //! aborted `rav1d` 1.1.0 on damaged bitstreams
 //! (`tests/real_file.rs::a_damaged_frame_is_an_error_and_never_a_panic`), and
 //! enables ARM64 NEON assembly on `aarch64`. As defense in depth, [`Player`]
-//! is opened in the client's own process only on assets shipped with the
-//! client ([`Bounds::SHIPPED_LOOP`]). Untrusted profile pictures from the
+//! is opened in the client's own process only on embedded assets or loops
+//! matching a digest compiled into the client ([`Bounds::SHIPPED_LOOP`]).
+//! Untrusted profile pictures from the
 //! network ([`Bounds::PICTURE`]) touch only the 100% safe [`Sequence::read`]
 //! there; their frames are decoded by [`Player`] in a child process of their
 //! own (`baylee-client`'s `portraits::helper`, the PM's decision of
@@ -36,15 +38,40 @@
 
 #![deny(unsafe_code)]
 
+#[cfg(any(test, target_os = "android"))]
+mod android_video;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod apple;
 mod boxes;
+mod cosmetics;
 #[cfg(not(target_arch = "wasm32"))]
 mod dav1d;
 mod frame;
+mod hevc;
+#[cfg(target_os = "linux")]
+mod linux_video;
+#[cfg(not(target_arch = "wasm32"))]
+mod motion;
+#[cfg(any(
+    test,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_os = "android"
+))]
+mod nv12;
 #[cfg(not(target_arch = "wasm32"))]
 mod player;
 mod sequence;
+#[cfg(any(target_os = "windows", test))]
+mod windows_video;
 
+pub use cosmetics::{CosmeticTracks, cosmetic_loop, cosmetic_sequence, cosmetic_tracks};
 pub use frame::{AlignedPlanes, Frame, Matrix, ROW_ALIGNMENT};
+pub use hevc::Hevc;
+#[cfg(not(target_arch = "wasm32"))]
+pub use motion::{Backend, MotionPlayer, preferred_backend, probe_backend};
 #[cfg(not(target_arch = "wasm32"))]
 pub use player::Player;
 pub use sequence::{MIN_FRAME_MS, Sample, Sequence, Track};
@@ -56,6 +83,8 @@ pub struct Bounds {
     pub max_bytes: usize,
     /// Each side of a frame, in pixels.
     pub max_side: u32,
+    /// Limit on decoded frame area, independent of aspect ratio.
+    pub pixel_limit: u32,
     /// Frames in one track.
     pub max_samples: u32,
     /// One pass through the sequence, in milliseconds.
@@ -72,25 +101,50 @@ impl Bounds {
     pub const PICTURE: Self = Self {
         max_bytes: 512 * 1024,
         max_side: 256,
+        pixel_limit: 256 * 256,
         max_samples: 100,
         max_duration_ms: 10_000,
         exact_side: Some(256),
     };
 
-    /// A loop the client ships itself: trusted, but held to the size it was
-    /// made at so a wrong file is refused rather than played at any cost.
+    /// A separately provisioned sleeve or playmat. Its carrier and its
+    /// sequence each have to fit under the same transfer ceiling.
+    pub const COSMETIC: Self = Self {
+        max_bytes: 16 * 1024 * 1024,
+        max_side: 2048,
+        pixel_limit: 2_000_000,
+        max_samples: 300,
+        max_duration_ms: 10_000,
+        exact_side: None,
+    };
+
+    /// An embedded clip or a loop authenticated against a digest compiled
+    /// into the client. A wrong file still has to fail within these bounds.
     pub const SHIPPED_LOOP: Self = Self {
         max_bytes: 32 * 1024 * 1024,
         max_side: 3840,
+        pixel_limit: 3840 * 3840,
         max_samples: 2_400,
         max_duration_ms: 30_000,
         exact_side: None,
     };
 
+    /// Validate frame geometry without allocating or trusting a wrapping area.
+    #[must_use]
+    pub fn contains_frame(&self, width: u32, height: u32) -> bool {
+        (1..=self.max_side).contains(&width)
+            && (1..=self.max_side).contains(&height)
+            && width
+                .checked_mul(height)
+                .is_some_and(|area| area <= self.max_pixels())
+    }
+
     /// The most pixels one frame may hold, which the decoder is told.
     #[must_use]
     pub fn max_pixels(&self) -> u32 {
-        self.max_side.saturating_mul(self.max_side)
+        self.max_side
+            .saturating_mul(self.max_side)
+            .min(self.pixel_limit)
     }
 }
 

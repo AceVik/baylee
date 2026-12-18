@@ -7,11 +7,15 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 pub(super) enum Order {
+    Watch {
+        session: Uuid,
+        encounter: Uuid,
+        requested: std::time::Instant,
+    },
     Launch {
         encounter: Uuid,
         players: Vec<Entrant>,
-        tier: u8,
-        rival: baylee_world_protocol::Rival,
+        foe: super::duel::Foe,
     },
     Reconcile {
         encounter: Uuid,
@@ -32,13 +36,19 @@ impl Orders {
             while let Some(order) = self.0.recv().await {
                 let Some(state) = state.upgrade() else { break };
                 match order {
+                    Order::Watch {
+                        session,
+                        encounter,
+                        requested,
+                    } => {
+                        super::watching::authorize(&state, session, encounter, requested);
+                    }
                     Order::Launch {
                         encounter,
                         players,
-                        tier,
-                        rival,
+                        foe,
                     } => {
-                        super::duel::launch(state, encounter, players, tier, rival).await;
+                        super::duel::launch(state, encounter, players, foe).await;
                     }
                     Order::Reconcile { encounter } => {
                         super::duel::reconcile(state, encounter).await;

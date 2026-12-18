@@ -137,6 +137,7 @@ pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str>
             "room_sheet",
             screen == Context::Room
                 && (state.room_detail.is_some()
+                    || state.mcp_sheet_open()
                     || state.room_target.is_some()
                     || state.room_deck_seat.is_some()
                     || state.room_setup_seat.is_some()

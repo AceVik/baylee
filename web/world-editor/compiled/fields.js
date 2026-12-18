@@ -1,5 +1,5 @@
-import { allNpcs, blocker, bytes, catalogue, footprint, gear, items, models, move, roles, zones, } from "./world.js";
-import { origin, ancestry, assignOrigin } from "./costume.js";
+import { allNpcs, blocker, bytes, catalogue, destination, enemyOpenings, footprint, gear, items, models, move, roles, zoneRadius, zones, } from "./world.js";
+import { ancestry, assignBeard, assignGender, assignOrigin, beards, canGrowBeard, facePresets, hairstyle, origin, } from "./costume.js";
 import { portrait } from "./emblem.js";
 export function el(tag, cls = "", text) {
     const node = document.createElement(tag);
@@ -13,14 +13,33 @@ export function button(text, run, cls = "") {
     node.onclick = run;
     return node;
 }
+// Only reveal a panel on navigation. Edits can rebuild the same controls
+// many times during a drag, without changing where the user is working.
+const reveals = new WeakMap();
+export function revealPanel(panel) {
+    reveals.get(panel)?.cancel();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduced.matches || document.hidden || !panel.animate)
+        return;
+    const animation = panel.animate([{ opacity: 0.62, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }], { duration: 135, easing: "cubic-bezier(0.22, 0.8, 0.3, 1)", id: "editor-panel" });
+    reveals.set(panel, animation);
+    const stop = () => animation.cancel();
+    reduced.addEventListener("change", stop);
+    animation.onfinish = animation.oncancel = () => {
+        reduced.removeEventListener("change", stop);
+        if (reveals.get(panel) === animation)
+            reveals.delete(panel);
+    };
+}
 function row(...children) {
     const box = el("div", "row");
     box.append(...children);
     return box;
 }
-export function inspector(root, scene, lang, change, tool, trash, showSolids, fitActor) {
+export function inspector(root, scene, lang, change, tool, trash, showSolids, fitActor, followGate) {
     const world = scene.world;
     const region = world[scene.zone];
+    const limit = zoneRadius(world, scene.zone);
     const selection = scene.selected;
     root.replaceChildren();
     const heading = (name, subtitle, image) => {
@@ -61,6 +80,30 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
         box.append(input);
         return box;
     };
+    const lootOverride = (name, loot, key, min, max) => {
+        const box = el("label", "", name);
+        const input = el("input");
+        input.type = "number";
+        input.min = String(min);
+        input.max = String(max);
+        input.placeholder = "Nach Schwierigkeit";
+        input.value = loot[key]?.toString() ?? "";
+        input.oninput = () => {
+            if (!input.validity.valid)
+                return;
+            change(() => {
+                if (input.value === "")
+                    delete loot[key];
+                else
+                    loot[key] = input.valueAsNumber;
+            }, input);
+        };
+        input.onblur = () => {
+            input.value = loot[key]?.toString() ?? "";
+        };
+        box.append(input);
+        return box;
+    };
     const text = (name, value, set, max, lines = 1) => {
         const box = el("label", "", name);
         const input = lines === 1 ? el("input") : el("textarea");
@@ -89,11 +132,21 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
         box.append(input, name);
         return box;
     };
-    const coords = (p, fn = (q) => Object.assign(p, q)) => row(number("X · dm", p.x, (x) => fn({ x, z: p.z }), -240, 240), number("Z · dm", p.z, (z) => fn({ x: p.x, z }), -240, 240));
+    const coords = (p, fn = (q) => Object.assign(p, q)) => row(number("X · dm", p.x, (x) => fn({ x, z: p.z }), -limit, limit), number("Z · dm", p.z, (z) => fn({ x: p.x, z }), -limit, limit));
+    const portal = () => {
+        const at = el("output");
+        at.id = "portalPosition";
+        return [
+            at,
+            hint("Die Welt berechnet ein Portal pro Region in der Nähe des Startpunkts. " +
+                "Von hier aus können Helden in bereits besuchte Regionen reisen."),
+        ];
+    };
     if (!selection) {
-        heading(zones[scene.zone], "Region · 48 × 48 m");
-        root.append(hint("Wähle ein Objekt in der Karte oder in der Liste aus. Ziehen verschiebt es. Die rechte Maustaste bewegt die Karte."), title("Startpunkt"), coords(region.spawn), title("Übergänge"));
-        region.exits.forEach((g, index) => root.append(hint("Nach " + zones[g.to.toLowerCase()]), coords(g.at, (p) => move(region, { kind: "exit", index }, p)), ...(world.version === 1 ? [] : [hint("Übergang am Rand"), coords(g.edge)])));
+        const side = limit / 5;
+        heading(zones[scene.zone], "Region · " + side + " × " + side + " m");
+        root.append(hint("Wähle ein Objekt in der Karte oder in der Liste aus. Ziehen verschiebt es. Die rechte Maustaste bewegt die Karte."), title("Startpunkt"), coords(region.spawn), title("Regionsportal"), ...portal(), title("Fußwege"));
+        region.exits.forEach((g, index) => root.append(hint("Nach " + zones[destination(g)]), coords(g.at, (p) => move(region, { kind: "exit", index }, p, limit)), ...(world.version === 1 ? [] : [hint("Grenzpunkt"), coords(g.edge)])));
         return;
     }
     const { kind, index } = selection;
@@ -113,19 +166,24 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
         const id = n.id;
         const tier = region.tiers?.find((t) => t.id === id);
         const loot = region.loot?.find((p) => p.id === id);
-        root.append(title("Begegnung"), select("Stufe", String(tier?.tier ?? 0), { 0: "Normal", 1: "Elite", 2: "Boss" }, (s) => {
+        root.append(title("Begegnung"), select("Schwierigkeit", String(tier?.tier ?? 0), { 0: "Normal", 1: "Elite", 2: "Boss" }, (s) => {
             if (tier)
                 tier.tier = Number(s);
             else
                 (region.tiers ??= []).push({ id, tier: Number(s) });
-        }), title("Beute und Rückkehr"));
+        }));
         if (loot) {
-            root.append(row(number("Gold", loot.gold, (n) => (loot.gold = n), 1), number("Rückkehr · s", loot.respawn_secs, (n) => (loot.respawn_secs = n), 1, 3600)), select("Ausrüstung", loot.gear ?? "", { "": "Keine", ...Object.fromEntries(gear.map((key) => [key, items[key]])) }, (s) => (loot.gear = s || null)), checkbox("Starterkarte", loot.card, (b) => (loot.card = b)), action("Standard verwenden", () => {
+            root.append(row(lootOverride("Gegner · Stufe", loot, "level", 1, 50), lootOverride("Gegner · Startleben", loot, "enemy_life", 1, 30)), select("Gegner · Startvorteil", loot.enemy_opening ?? "", { "": "Nach Schwierigkeit", ...enemyOpenings }, (s) => {
+                if (s)
+                    loot.enemy_opening = s;
+                else
+                    delete loot.enemy_opening;
+            }), title("Beute und Rückkehr"), row(number("Gold", loot.gold, (n) => (loot.gold = n), 1), number("Rückkehr · s", loot.respawn_secs, (n) => (loot.respawn_secs = n), 1, 3600)), row(lootOverride("Sieg · Basis-EP", loot, "xp", 0, 65535), lootOverride("Niederlage · Lebensverlust", loot, "risk", 1, 99)), hint("Leere Felder verwenden die Basiswerte der Schwierigkeit."), select("Ausrüstung", loot.gear ?? "", { "": "Keine", ...Object.fromEntries(gear.map((key) => [key, items[key]])) }, (s) => (loot.gear = s || null)), checkbox("Starterkarte", loot.card, (b) => (loot.card = b)), action("Standard verwenden", () => {
                 region.loot = region.loot.filter((p) => p.id !== id);
             }));
         }
         else {
-            root.append(hint("Standard · 6 Gold, Rückkehr nach 30 Sekunden"), action("Beute festlegen", () => {
+            root.append(title("Beute und Rückkehr"), hint("Standard · 6 Gold, Rückkehr nach 30 Sekunden"), action("Beute festlegen", () => {
                 (region.loot ??= []).push({ id, gold: 6, card: false, respawn_secs: 30 });
             }));
         }
@@ -199,7 +257,11 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
         });
         if ((patrol?.route.length ?? 0) < 16)
             root.append(button("+ Wegpunkt auf Karte", () => tool("waypoint")));
-        root.append(hint("Der letzte Wegpunkt führt zurück zum Start der Figur."), title("Aussehen"), row(select("Volk", origin(n), ancestry, (s) => assignOrigin(n, s)), select("Gestalt", look.gender ?? "Neutral", { Neutral: "Neutral", Masculine: "Männlich", Feminine: "Weiblich" }, (s) => (look.gender = s))), row(number("Größe in %", 100 + (look.height ?? 0), (s) => (look.height = s - 100), 75, 125), number("Körperfülle", look.fullness ?? 0, (s) => (look.fullness = s), -50, 50)), row(number("Körperbau", look.physique ?? 0, (s) => (look.physique = s), 0, 2), number("Gesicht", look.face ?? 0, (s) => (look.face = s), 0, 3)), row(number("Haut", look.skin, (s) => (look.skin = s), 0, 5), number("Augen", look.eyes, (s) => (look.eyes = s), 0, 5)), row(number("Haarfarbe", look.hair, (s) => (look.hair = s), 0, 5), number("Frisur", look.style, (s) => (look.style = s), 0, 3)), number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5));
+        const [style, cuts] = hairstyle(n);
+        const preset = (name, value, labels, set) => select(name, String(value), Object.fromEntries(labels.entries()), (s) => set(Number(s)));
+        root.append(hint("Der letzte Wegpunkt führt zurück zum Start der Figur."), title("Aussehen"), row(select("Volk", origin(n), ancestry, (s) => assignOrigin(n, s)), select("Geschlecht", look.gender ?? "Masculine", { Masculine: "Männlich", Feminine: "Weiblich" }, (s) => assignGender(n, s === "Feminine" ? "Feminine" : "Masculine"))), row(number("Größe in %", 100 + (look.height ?? 0), (s) => (look.height = s - 100), 75, 125), number("Körperfülle", look.fullness ?? 0, (s) => (look.fullness = s), -50, 50)), row(number("Körperbau", look.physique ?? 0, (s) => (look.physique = s), 0, 2), preset("Gesicht", look.face ?? 0, facePresets(n), (s) => (look.face = s))), row(number("Haut", look.skin, (s) => (look.skin = s), 0, 5), number("Augen", look.eyes, (s) => (look.eyes = s), 0, 5)), row(number("Haarfarbe", look.hair, (s) => (look.hair = s), 0, 5), number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5)), preset(style, look.style, cuts, (s) => (look.style = s)));
+        if (canGrowBeard(n))
+            root.append(preset("Bart", look.beard ?? 0, beards, (s) => assignBeard(n, s)));
         const slot = (label) => {
             const group = gear.filter((id) => catalogue[id][1] === label);
             const current = n.equipped?.find((item) => group.includes(item));
@@ -259,9 +321,9 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
             prop.scale = s;
             dimensions();
         }, 25, 300)), action("Um 90° drehen", () => (prop.yaw = (prop.yaw + 90) % 360)), title("Grundfläche"), area);
-        if (blocker(prop)) {
+        if (blocker(prop, limit)) {
             const add = action("+ Sperrfläche ableiten", () => {
-                const index = region.obstacles.push(blocker(prop)) - 1;
+                const index = region.obstacles.push(blocker(prop, limit)) - 1;
                 scene.selected = { kind: "obstacle", index };
                 showSolids();
             });
@@ -282,13 +344,20 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
     }
     if (kind === "exit") {
         const gate = region.exits[index];
-        heading("Nach " + zones[gate.to.toLowerCase()], "Übergang");
-        root.append(title("Tor"), coords(gate.at, (p) => move(region, selection, p)), ...(world.version === 1 ? [] : [title("Grenzpunkt"), coords(gate.edge)]));
+        heading("Nach " + zones[destination(gate)], "Fußweg");
+        const reverse = button("Rückweg öffnen →", followGate, "wide");
+        reverse.id = "oppositeGate";
+        root.append(reverse, title("Wegpunkt"), coords(gate.at, (p) => move(region, selection, p, limit)), ...(world.version === 1 ? [] : [title("Grenzpunkt"), coords(gate.edge)]));
     }
     if (kind === "spawn") {
         heading("Startpunkt", zones[scene.zone]);
-        root.append(coords(region.spawn));
+        root.append(coords(region.spawn), title("Regionsportal"), ...portal());
     }
-    if (kind !== "spawn" && kind !== "exit")
+    if (kind === "portal") {
+        heading("Regionsportal", zones[scene.zone]);
+        root.append(...portal(), hint("Die Position wird nach jeder Prüfung aktualisiert. " +
+            "Zum Anpassen den Startpunkt oder die umliegenden Sperrflächen bearbeiten."));
+    }
+    if (kind !== "spawn" && kind !== "exit" && kind !== "portal")
         root.append(button("Entfernen", trash, "danger wide"));
 }

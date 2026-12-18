@@ -5,6 +5,13 @@ use baylee_client_core::combat::LineEnd;
 use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
+mod ribbons;
+
+/// Time until the leading tip arrives, shared by the visual contact, its
+/// sound and any combat damage reported in the same frame.
+pub(super) const APPROACH: f32 = 0.16;
+const MAX_TRAIL: f32 = 2.45;
+
 fn sparks() -> Mesh {
     let mut positions = Vec::with_capacity(27);
     for i in 0..9 {
@@ -26,8 +33,8 @@ fn sparks() -> Mesh {
 
 pub(super) fn geometry(meshes: &mut Assets<Mesh>) -> [Handle<Mesh>; 4] {
     [
-        meshes.add(Annulus::new(0.30, 0.34)),
-        meshes.add(Rectangle::new(1.0, 1.0)),
+        meshes.add(ribbons::halo()),
+        meshes.add(ribbons::blade()),
         meshes.add(sparks()),
         meshes.add(Circle::new(0.074)),
     ]
@@ -36,7 +43,7 @@ pub(super) fn geometry(meshes: &mut Assets<Mesh>) -> [Handle<Mesh>; 4] {
 #[derive(Clone, Copy)]
 pub(super) enum Shape {
     Ring,
-    Slash,
+    Sweep { start: Vec3, end: Vec3 },
     Sparks(f32),
     Life { start: Vec3, end: Vec3 },
 }
@@ -44,14 +51,27 @@ pub(super) enum Shape {
 impl Shape {
     pub(super) fn pose(self, at: &mut Transform, t: f32, still: bool) -> f32 {
         let mut alpha = (1. - t).powi(2) * 0.85;
-        let grow = 0.4 + t * 1.2;
         at.scale = match self {
-            Self::Slash if still => Vec3::new(1.25, 0.04, 1.),
             Self::Ring if still => Vec3::ONE,
-            Self::Ring => Vec3::splat(grow),
-            Self::Slash => Vec3::new(grow * 1.25, 0.045 * (1. - t), 1.),
-            Self::Sparks(_) | Self::Life { .. } if still => return 0.,
-            Self::Sparks(size) => Vec3::splat((0.23 + 1.23 * (1. - (1. - t).powi(3))) * size),
+            Self::Ring => Vec3::splat(0.85 + 1.70 * (1. - (1. - t).powi(4))),
+            _ if still => return 0.,
+            Self::Sweep { start, end } => {
+                // Reciprocal hits pass on opposite sides, even on a rotated
+                // table. Let the tail catch up once the tip reaches the ring.
+                let travel = (2. * t).min(1.);
+                let fade = (2. * (1. - t)).min(1.);
+                let axis = (end - start) * Vec3::new(1., 0., 1.);
+                let side = Vec3::Y.cross(axis).normalize_or_zero() * axis.length().min(2.) * 0.12;
+                let bow = 4. * travel * (1. - travel);
+                at.translation = start.lerp(end, travel) + (side + Vec3::Y * 0.2) * bow;
+                let tangent = axis + side * (4. - 8. * travel);
+                let angle = (-tangent.z).atan2(tangent.x);
+                at.rotation = Quat::from_rotation_y(angle) * Quat::from_rotation_x(-FRAC_PI_2);
+                alpha = (travel * 3.).min(1.) * fade.powi(2);
+                let length = (axis.length() * travel).min(MAX_TRAIL);
+                Vec3::new((length * fade).max(0.001), 0.55 + 0.45 * fade, 1.)
+            }
+            Self::Sparks(size) => Vec3::splat((0.44 + 1.50 * (1. - (1. - t).powi(3))) * size),
             Self::Life { start, end } => {
                 let arc = 4. * t * (1. - t);
                 let side = Vec3::Y.cross(end - start).normalize_or_zero();
@@ -80,7 +100,7 @@ impl Painter<'_, '_, '_> {
         self.room -= 1;
         let kind = match hit.shape {
             Shape::Ring => 0,
-            Shape::Slash => 1,
+            Shape::Sweep { .. } => 1,
             Shape::Sparks(_) => 2,
             Shape::Life { .. } => 3,
         };
@@ -93,11 +113,9 @@ impl Painter<'_, '_, '_> {
             MeshMaterial3d(self.materials.add(StandardMaterial {
                 base_color: ink.with_alpha(0.0),
                 unlit: true,
-                alpha_mode: if kind >= 2 {
-                    AlphaMode::Add
-                } else {
-                    AlphaMode::Blend
-                },
+                // A delayed spark must be invisible before its start and
+                // fade completely at the end, even on dark table finishes.
+                alpha_mode: AlphaMode::Blend,
                 ..default()
             })),
             Transform {
@@ -108,20 +126,50 @@ impl Painter<'_, '_, '_> {
         ));
     }
 
-    pub fn strike(&mut self, target: Vec3, started: f32, duration: f32, first: bool, cue: bool) {
-        for shape in [Shape::Ring, Shape::Slash] {
+    pub fn strike(
+        &mut self,
+        source: Option<Vec3>,
+        target: Vec3,
+        started: f32,
+        duration: f32,
+        first: bool,
+        cue: bool,
+    ) {
+        let delay = if let Some(from) = source {
+            let delay = APPROACH / self.speed;
             self.emit(
                 Impact {
                     started,
-                    duration,
+                    duration: 2. * delay,
                     first,
-                    cue: cue && matches!(shape, Shape::Ring),
-                    shape,
+                    cue: false,
+                    shape: Shape::Sweep {
+                        start: raised(from),
+                        end: raised(target),
+                    },
                 },
-                target,
-                impact_color(first),
+                from,
+                if first {
+                    Color::srgb(1., 0.94, 0.68)
+                } else {
+                    Color::srgb(1., 0.68, 0.29)
+                },
             );
-        }
+            delay
+        } else {
+            0.
+        };
+        self.emit(
+            Impact {
+                started: started + delay,
+                duration: duration - delay,
+                first,
+                cue,
+                shape: Shape::Ring,
+            },
+            target,
+            impact_color(first),
+        );
     }
 
     pub fn confirmed(
@@ -137,7 +185,12 @@ impl Painter<'_, '_, '_> {
             let Some(point) = locate(hit.target) else {
                 continue;
             };
-            let started = now + if hit.combat { 0.08 / self.speed } else { 0. };
+            let started = now
+                + if hit.combat {
+                    APPROACH / self.speed
+                } else {
+                    0.
+                };
             let energy = f32::from(hit.amount.min(12) as u8).sqrt();
             let ink = if hit.combat {
                 Color::srgb(1., 0.52, 0.17)
@@ -178,12 +231,43 @@ impl Painter<'_, '_, '_> {
 }
 
 fn raised(p: Vec3) -> Vec3 {
-    Vec3::new(p.x, p.y.max(TABLE_Y) + 0.055, p.z)
+    // Both cards lift by up to 0.075 during reciprocal strikes. Keep the
+    // flash clear of their opaque faces, including when both pulses overlap.
+    Vec3::new(p.x, p.y.max(TABLE_Y) + 0.17, p.z)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reciprocal_sweeps_part_then_arrive_at_the_exact_contact_points() {
+        let start = Vec3::new(-1., 0.1, 5.);
+        let end = Vec3::new(1., 0.2, -3.);
+        let attack = Shape::Sweep { start, end };
+        let block = Shape::Sweep {
+            start: end,
+            end: start,
+        };
+        let mut a = Transform::IDENTITY;
+        let mut b = Transform::IDENTITY;
+        assert!(attack.pose(&mut a, 0., false).abs() < f32::EPSILON);
+        assert_eq!(a.translation, start);
+        attack.pose(&mut a, 0.25, false);
+        block.pose(&mut b, 0.25, false);
+        assert!(a.translation.distance(b.translation) > 0.4);
+        assert!(a.translation.y > end.y);
+        assert!(a.scale.x <= MAX_TRAIL && a.rotation.is_finite());
+        assert!(attack.pose(&mut a, 0.5, false) > 0.99);
+        block.pose(&mut b, 0.5, false);
+        assert!(a.translation.abs_diff_eq(end, 1e-5));
+        assert!(b.translation.abs_diff_eq(start, 1e-5));
+        assert!(attack.pose(&mut a, 1., false).abs() < f32::EPSILON);
+        assert!(attack.pose(&mut b, 0.5, true).abs() < f32::EPSILON);
+        let same = Shape::Sweep { start, end: start };
+        same.pose(&mut a, 0.25, false);
+        assert!(a.rotation.is_finite() && a.scale.is_finite());
+    }
 
     #[test]
     fn life_arc_joins_its_exact_endpoints_and_disappears_under_reduced_motion() {

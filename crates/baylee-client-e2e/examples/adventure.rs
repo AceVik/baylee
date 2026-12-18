@@ -3,8 +3,12 @@
 
 #[path = "adventure/expedition.rs"]
 mod expedition;
+#[path = "adventure/frontier.rs"]
+mod frontier;
 #[path = "adventure/party.rs"]
 mod party;
+#[path = "adventure/talents.rs"]
+mod talents;
 #[path = "adventure/ui.rs"]
 mod ui;
 
@@ -20,10 +24,16 @@ use std::{
 use ui::{click, photograph, talk, walk};
 
 enum Scenario {
+    Portraits,
     Journey,
     Duel,
     Party,
+    Seal,
+    Roster,
     Expedition,
+    Frontier,
+    Highlands,
+    Talents,
 }
 
 fn main() -> Result<()> {
@@ -32,13 +42,33 @@ fn main() -> Result<()> {
         .next()
         .context("pass the local stack's gateway port")?
         .parse()?;
+    let mut args = args.peekable();
+    let viewport = match args.peek().map(String::as_str) {
+        Some("--laptop") => {
+            args.next();
+            Viewport::LAPTOP
+        }
+        Some("--small") => {
+            args.next();
+            Viewport::DESKTOP_FLOOR
+        }
+        _ => Viewport::FULL_HD,
+    };
     let scenario = match (args.next().as_deref(), args.next()) {
         (None, None) => Scenario::Journey,
         (Some("--duel"), None) => Scenario::Duel,
         (Some("--party"), None) => Scenario::Party,
+        (Some("--seal"), None) => Scenario::Seal,
+        (Some("--portraits"), None) => Scenario::Portraits,
+        (Some("--roster"), None) => Scenario::Roster,
         (Some("--expedition"), None) => Scenario::Expedition,
+        (Some("--frontier"), None) => Scenario::Frontier,
+        (Some("--highlands"), None) => Scenario::Highlands,
+        (Some("--talents"), None) => Scenario::Talents,
         _ => {
-            bail!("expected the loopback port followed by optional --duel, --party or --expedition")
+            bail!(
+                "expected a loopback port, optional --laptop or --small and optional --duel, --party, --seal, --portraits, --roster, --expedition, --frontier, --highlands or --talents"
+            )
         }
     };
     let gateway = Devctl::new(port);
@@ -76,7 +106,7 @@ fn main() -> Result<()> {
 
     let origin = format!("http://127.0.0.1:{port}");
     let launch = Launch::new()
-        .viewport(Viewport::FULL_HD)
+        .viewport(viewport)
         .lang("de")
         .setting("gateways", json!([origin]))
         .env("BAYLEE_GATEWAY", &origin)
@@ -89,8 +119,16 @@ fn main() -> Result<()> {
     // Keep an unrelated checkout's .env out of the seat handover too.
     env::set_current_dir(&dir)?;
     let result = match scenario {
-        Scenario::Party => party::run(&binary, &launch, &dir),
-        Scenario::Expedition => visit(&binary, &launch, &dir, expedition::run),
+        Scenario::Party => party::run(&binary, &launch, &dir, false),
+        Scenario::Seal => party::run(&binary, &launch, &dir, true),
+        Scenario::Portraits => visit(&binary, &launch, &dir, portraits),
+        Scenario::Talents => visit(&binary, &launch, &dir, talents::run),
+        Scenario::Frontier | Scenario::Highlands => visit(&binary, &launch, &dir, |client| {
+            frontier::run(client, matches!(scenario, Scenario::Highlands))
+        }),
+        Scenario::Roster | Scenario::Expedition => visit(&binary, &launch, &dir, |client| {
+            expedition::run(client, matches!(scenario, Scenario::Expedition))
+        }),
         Scenario::Journey | Scenario::Duel => visit(&binary, &launch, &dir, |client| {
             journey(client, matches!(scenario, Scenario::Duel))
         }),
@@ -210,9 +248,111 @@ fn enter(client: &Client) -> Result<Screen> {
     })
 }
 
+fn portraits(client: &mut Client) -> Result<()> {
+    guest(client, "Arven")?;
+    ui::name_hero(client, "Arven")?;
+    click(client, "zoom", 0)?;
+    click(client, "zoom", 0)?;
+    client.wait_until("face framing", |s| s.at("/adventure/zoom") == 4.0)?;
+    photograph(client, "portrait")?;
+    click(client, "cut-before", 0)?;
+    click(client, "beard", 0)?;
+    click(client, "face", 0)?;
+    client.wait_until("braids", |s| {
+        s.at("/adventure/draft/beard") == 7 && s.at("/adventure/draft/style") == 9
+    })?;
+    photograph(client, "flechtbart")?;
+    click(client, "beard", 0)?;
+    click(client, "face", 0)?;
+    click(client, "cut-before", 0)?;
+    photograph(client, "vollbart")?;
+    click(client, "gender", 1)?;
+    client.wait_until("long waves", |s| {
+        s.at("/adventure/draft/beard").is_null() && ui::legible(s, "Lange Wellen")
+    })?;
+    photograph(client, "wellen")?;
+    click(client, "cut-after", 0)?;
+    click(client, "face", 1)?;
+    photograph(client, "flechtkrone")?;
+    click(client, "people", 2)?;
+    click(client, "cut-before", 0)?;
+    click(client, "cut-before", 0)?;
+    click(client, "face", 0)?;
+    click(client, "face", 0)?;
+    photograph(client, "elfin")?;
+    click(client, "sculpt", 0)?;
+    ui::slide(client, "sculpt-width", 0.73)?;
+    click(client, "sculpt-reset", 0)?;
+    client.wait_until("reset facial proportions", |s| {
+        s.at("/adventure/draft/sculpt").is_null()
+    })?;
+    ui::slide(client, "sculpt-jaw", 0.32)?;
+    ui::slide(client, "sculpt-cheeks", 0.81)?;
+    click(client, "sculpt-after", 0)?;
+    ui::slide(client, "sculpt-eye-size", 0.67)?;
+    photograph(client, "gesicht")?;
+    click(client, "sculpt-after", 0)?;
+    ui::slide(client, "sculpt-lips", 0.76)?;
+    client.wait_until("sculpted portrait", |s| {
+        let offsets = s.at("/adventure/draft/sculpt");
+        [1, 3, 4, 11]
+            .iter()
+            .all(|&i: &usize| offsets[i].as_i64().is_some_and(|x| x != 0))
+    })?;
+    click(client, "sculpt-back", 0)?;
+    click(client, "people", 1)?;
+    photograph(client, "katzenvolk")?;
+    for (index, key, title) in [
+        (4, "Foxfolk", "kitsune"),
+        (5, "Riverfolk", "meervolk"),
+        (6, "Vampire", "vampir"),
+    ] {
+        click(client, "people", index)?;
+        client.wait_until(key, |s| s.at("/adventure/draft/people") == key)?;
+        photograph(client, title)?;
+    }
+    ui::slide(client, "age", 0.86)?;
+    client.wait_until("older vampire", |s| {
+        s.at("/adventure/draft/age")
+            .as_u64()
+            .is_some_and(|age| age > 64)
+    })?;
+    photograph(client, "alter")?;
+    click(client, "people", 3)?;
+    click(client, "gender", 0)?;
+    click(client, "beard", 0)?;
+    client.wait_until("dwarf beard", |s| s.at("/adventure/draft/beard") == 7)?;
+    photograph(client, "zwergenbart")?;
+    let preview = client.wait_until("older dwarf", |s| {
+        s.at("/adventure/draft/people") == "Dwarf"
+            && s.at("/adventure/draft/beard") == 7
+            && s.at("/adventure/draft/sculpt").is_array()
+            && s.at("/adventure/draft/age")
+                .as_u64()
+                .is_some_and(|age| age > 64)
+    })?;
+    let town = enter(client)?;
+    ensure!(
+        town.at("/adventure/player/appearance") == preview.at("/adventure/draft"),
+        "realm changed the selected portrait"
+    );
+    photograph(client, "ankunft")?;
+    let window = client.screen()?.window();
+    for _ in 0..4 {
+        client.scroll(at(window.w * 0.5, window.h * 0.5), 4.)?;
+    }
+    photograph(client, "fernsicht")?;
+    return_to_hub(client)
+}
+
 fn create(client: &mut Client) -> Result<()> {
     ui::name_hero(client, "Liora")?;
     photograph(client, "mensch")?;
+    click(client, "gender", 0)?;
+    client.wait_until("feminine preview", |s| {
+        s.at("/adventure/draft/gender") == "Feminine"
+    })?;
+    photograph(client, "heldin")?;
     for (index, people, picture) in [(2, "Elf", "elf"), (3, "Dwarf", "zwerg")] {
         click(client, "people", index)?;
         client.wait_until(people, |s| s.at("/adventure/draft/people") == people)?;
@@ -229,7 +369,7 @@ fn create(client: &mut Client) -> Result<()> {
     ] {
         click(client, name, index)?;
     }
-    let selected = json!({"people":"Catfolk", "skin":1, "hair":1, "eyes":3, "cloak":1, "style":1});
+    let selected = json!({"people":"Catfolk", "gender":"Feminine", "skin":1, "hair":1, "eyes":3, "cloak":1, "style":1});
     client.wait_until("all character choices applied", |s| {
         s.at("/adventure/draft") == &selected && s.at("/adventure/starter") == 1
     })?;
@@ -244,7 +384,40 @@ fn create(client: &mut Client) -> Result<()> {
             && town.at("/adventure/player/starter") == 1,
         "the created character differs from the preview"
     );
-    photograph(client, "sonnenhain")
+    photograph(client, "sonnenhain")?;
+    client.press("Escape")?;
+    client.wait_until("menu", |s| ui::visible(s, "resume", 0))?;
+    photograph(client, "spielmenue")?;
+    click(client, "settings", 0)?;
+    client.wait_until("audio", |s| {
+        [
+            "Dialoge",
+            "Gesamtlautstärke",
+            "Umgebungsgeräusche",
+            "Soundeffekte",
+        ]
+        .iter()
+        .all(|label| ui::legible(s, label))
+    })?;
+    click(client, "dialogue", 0)?;
+    client.wait_until("music and dialogue at half volume", |s| {
+        s.nodes()
+            .iter()
+            .filter(|n| n.text.as_deref() == Some("50 %"))
+            .count()
+            == 2
+    })?;
+    photograph(client, "audio")?;
+    client.press("Escape")?;
+    click(client, "graphics", 0)?;
+    client.wait_until("graphics", |s| ui::visible(s, "shadows", 0))?;
+    click(client, "bloom", 0)?;
+    client.wait_until("bloom at half intensity", |s| ui::legible(s, "50 %"))?;
+    photograph(client, "grafik")?;
+    client.press("Escape")?;
+    click(client, "resume", 0)?;
+    client.wait_until("resume exploration", |s| ui::visible(s, "journal", 0))?;
+    Ok(())
 }
 
 // Exercise the real listing transaction and restore the ring for the duel.
@@ -263,6 +436,9 @@ fn town_services(client: &mut Client) -> Result<()> {
     client.settled()?;
     click(client, "market-tab", 1)?;
     click(client, "market-row", 0)?;
+    // The price controls move with the order sheet on its first layout.
+    client.wait_until("ring price controls", |s| ui::visible(s, "market-price", 5))?;
+    client.settled()?;
     click(client, "market-price", 5)?;
     client.wait_until("adjusted buyout price", |s| s.shows("12 Gold"))?;
     photograph(client, "auktionshaus")?;
@@ -278,9 +454,33 @@ fn town_services(client: &mut Client) -> Result<()> {
     click(client, "close", 0)
 }
 
+fn move_sheet(client: &Client) -> Result<()> {
+    // On small displays a wide merchant panel can inherit a conversation's
+    // offset and already touch the left margin. Drag towards free space.
+    client.settled()?;
+    let before = client.wait_until("window header", |s| ui::visible(s, "close", 0))?;
+    let close = ui::matches(&before, "close", 0)[0];
+    let direction = if close.right() + 58. < before.window().right() {
+        1.
+    } else {
+        -1.
+    };
+    let (x, y) = (close.x - 86., close.centre().1);
+    client.drag(at(x, y), at(x + direction * 58., y + 14.))?;
+    client.wait_until("moving the title moves the whole window", |s| {
+        ui::matches(s, "close", 0)
+            .first()
+            .is_some_and(|r| direction * (r.x - close.x) > 12.)
+    })?;
+    Ok(())
+}
+
 fn market(client: &mut Client) -> Result<()> {
     talk(client, 1, "Mira")?;
+    move_sheet(client)?;
     photograph(client, "mira")?;
+    click(client, "quest-detail", 0)?;
+    photograph(client, "mira-quest")?;
     click(client, "quests", 0)?;
     client.wait_until("Mira's bridge quest accepted", |s| {
         s.at("/adventure/player/active") == 1
@@ -295,19 +495,21 @@ fn market(client: &mut Client) -> Result<()> {
     // Click a clear path to the west of the fountain before targeting Fen.
     walk(client, -32, 18)?;
     talk(client, 3, "Fen")?;
-    client.wait_until("Fen’s stock and both empty bags", |s| {
+    client.wait_until("Fen’s stock and one empty starter bag", |s| {
         ui::visible(s, "offers", 0)
-            && ["Tauring", "Pfadstiefel", "Beutel 1", "Beutel 2", "0 / 32"]
+            && !ui::legible(s, "Beutel 2")
+            && ["Tauring", "Pfadstiefel", "Beutel 1", "0 / 8"]
                 .into_iter()
                 .all(|label| ui::legible(s, label))
     })?;
+    move_sheet(client)?;
     photograph(client, "markt")?;
     click(client, "offers", 0)?;
     client.wait_until("ring purchased", |s| {
         s.at("/adventure/player/inventory/0") == "Band"
             && s.at("/adventure/player/gold") == 7
             && ui::visible(s, "bag-item", 0)
-            && ui::legible(s, "1 / 32")
+            && ui::legible(s, "1 / 8")
     })?;
     click(client, "close", 0)?;
     town_services(client)?;
@@ -325,17 +527,25 @@ fn market(client: &mut Client) -> Result<()> {
         [
             "Tauring",
             "Normal",
-            "+1 Startleben",
+            "Maximale LeP +1",
             "Rechtsklick zum Anlegen",
         ]
         .into_iter()
         .all(|label| ui::legible(s, label))
     })?;
+    client.press("Enter")?;
+    client.wait_until("inventory chat", |s| ui::visible(s, "chat-send", 0))?;
+    client.right_click(at(x, y))?;
+    client.wait_until("linked ring stays in its bag", |s| {
+        ui::legible(s, "[Tauring]") && s.at("/adventure/player/inventory/0") == "Band"
+    })?;
+    client.press("Escape")?;
+    client.wait_until("back to bag", |s| !ui::visible(s, "chat-send", 0))?;
     client.right_click(at(x, y))?;
     client.wait_until("ring worn and bag slot released", |s| {
         s.at("/adventure/player/equipped/0") == "Band"
             && ui::legible(s, "Angelegt")
-            && ui::legible(s, "0 / 32")
+            && ui::legible(s, "0 / 8")
     })?;
     ring(client)?;
     client.wait_until("worn ring details", |s| {
@@ -356,6 +566,53 @@ fn journey(client: &mut Client, duel: bool) -> Result<()> {
     guest(client, "Liora").context("guest entry")?;
     create(client).context("character creation")?;
     market(client).context("first quest and purchase")?;
+    // The ring raises the cap, but swapping equipment cannot heal a hero.
+    client.press("C")?;
+    client.wait_until("growth sheet with a missing life point", |s| {
+        s.at("/adventure/player/life") == 6
+            && s.at("/adventure/player/max_life") == 7
+            && ui::visible(s, "growth-rest", 0)
+    })?;
+    photograph(client, "talente")?;
+    // The guest is level one. Inspecting the outer branches and runes is
+    // available before the first point and must not mutate the hero.
+    let hero = client.screen()?.at("/adventure/player").clone();
+    click(client, "growth-node", 33)?; // Archmage
+    client.wait_until("mastery connects both arms", |s| {
+        ui::visible(s, "growth-parent", 29) && ui::visible(s, "growth-parent", 30)
+    })?;
+    photograph(client, "meisterschaft")?;
+    click(client, "growth-plan", 0)?;
+    click(client, "growth-plan-path", 33)?;
+    click(client, "growth-node", 41)?;
+    click(client, "growth-plan-path", 41)?;
+    click(client, "growth-node", 32)?;
+    click(client, "growth-learn", 32)?;
+    client.wait_until("a two-mastery plan", |s| {
+        ui::legible(s, "Meisterschaft   2 / 2")
+    })?;
+    photograph(client, "build")?;
+    click(client, "growth-node", 34)?; // Survival socket
+    click(client, "growth-learn", 34)?;
+    click(client, "growth-rune", 1)?;
+    client.wait_until("socket previews its matching rune", |s| {
+        ui::legible(s, "Resonanz") && ui::visible(s, "growth-rune-out", 0)
+    })?;
+    click(client, "growth-zoom", 2)?;
+    click(client, "growth-zoom", 2)?;
+    photograph(client, "runensockel")?;
+    click(client, "growth-zoom", 1)?;
+    click(client, "growth-plan", 0)?;
+    client.wait_until("preview ended", |s| ui::visible(s, "growth-rest", 0))?;
+    ensure!(
+        client.screen()?.at("/adventure/player") == &hero,
+        "browsing talents modified the character"
+    );
+    click(client, "growth-rest", 0)?;
+    client.wait_until("town rest fills the new life cap", |s| {
+        s.at("/adventure/player/life") == 7
+    })?;
+    click(client, "close", 0)?;
     to_forest(client)?;
     if duel {
         encounter(client).context("solo forest encounter")?;
@@ -371,7 +628,7 @@ fn sell_at_sols(client: &mut Client) -> Result<()> {
     client.press("T")?;
     client.wait_until("back in town with the reward", |s| {
         s.at("/adventure/player/zone") == "Town"
-            && s.at("/adventure/player/gold") == 12
+            && s.at("/adventure/player/gold") == 13
             && !s.flag("/adventure/player/paused")
     })?;
     click(client, "inventory", 0)?;
@@ -388,7 +645,7 @@ fn sell_at_sols(client: &mut Client) -> Result<()> {
     })?;
     click(client, "offers", 4)?;
     client.wait_until("one spare Treetop Village", |s| {
-        s.at("/adventure/player/gold") == 1
+        s.at("/adventure/player/gold") == 2
             && ui::visible(s, "sell-card", 1)
             && ui::legible(s, "×1")
     })?;
@@ -396,13 +653,13 @@ fn sell_at_sols(client: &mut Client) -> Result<()> {
     photograph(client, "kartenverkauf")?;
     click(client, "sell", 0)?;
     client.wait_until("the spare copy sold exactly once", |s| {
-        s.at("/adventure/player/gold") == 3 && !ui::visible(s, "sell-card", 1)
+        s.at("/adventure/player/gold") == 4 && !ui::visible(s, "sell-card", 1)
     })?;
     click(client, "bag-item", 0)?;
     photograph(client, "ringverkauf")?;
     click(client, "sell", 0)?;
     client.wait_until("ring sold and empty bag", |s| {
-        s.at("/adventure/player/gold") == 5
+        s.at("/adventure/player/gold") == 6
             && s.at("/adventure/player/inventory/0").is_null()
             && !ui::visible(s, "sell", 0)
     })?;
@@ -417,10 +674,13 @@ fn to_forest(client: &mut Client) -> Result<()> {
     walk(client, 0, -160)?;
     talk(client, 2, "Juna")?;
     photograph(client, "juna")?;
+    click(client, "quest-detail", 0)?;
+    photograph(client, "juna-quest")?;
     click(client, "quests", 0)?;
     client.wait_until("Juna pays the reward and offers the next quest", |s| {
         s.at("/adventure/player/completed/0") == 1
-            && s.at("/adventure/player/gold") == 12
+            && s.at("/adventure/player/gold") == 13
+            && s.at("/adventure/player/xp") == 50
             && s.at("/adventure/player/active").is_null()
             && s.at("/adventure/dialogue") == 2
             && ui::visible(s, "quests", 0)
@@ -431,11 +691,12 @@ fn to_forest(client: &mut Client) -> Result<()> {
     client.wait_until("forest quest accepted", |s| {
         s.at("/adventure/player/active") == 2 && s.at("/adventure/dialogue").is_null()
     })?;
-    walk(client, 0, -210)?;
+    // Keep the north road closer than Juna for the interaction key.
+    walk(client, 12, -194)?;
     client.wait_until("at the forest gate", |s| {
         s.flag("/adventure/player/near_exit")
     })?;
-    click(client, "interact", 0)?;
+    client.press("E")?;
     client.wait_until("Whisperwood", |s| {
         s.at("/adventure/player/zone") == "Forest" && !s.flag("/adventure/player/paused")
     })?;
@@ -445,15 +706,14 @@ fn to_forest(client: &mut Client) -> Result<()> {
 
 fn town_portal(client: &mut Client) -> Result<()> {
     let before = client.wait_until("recall available outside town", |s| {
-        ui::visible(s, "town-portal", 0) && ui::legible(s, "Stadtportal")
+        ui::visible(s, "town-portal", 0) && s.at("/adventure/player/zone") == "Forest"
     })?;
     let away = before.at("/adventure/player");
-    client.press("T")?;
+    click(client, "town-portal", 0)?;
     client.wait_until("the town portal opens beside the traveller", |s| {
         s.at("/adventure/player/zone") == "Town"
             && !s.flag("/adventure/player/paused")
             && ui::visible(s, "town-portal", 0)
-            && ui::legible(s, "Rückkehrportal")
     })?;
     photograph(client, "stadtportal")?;
     client.press("T")?;
@@ -461,10 +721,18 @@ fn town_portal(client: &mut Client) -> Result<()> {
         s.at("/adventure/player/zone") == "Forest"
             && !s.flag("/adventure/player/paused")
             && ui::visible(s, "town-portal", 0)
-            && ui::legible(s, "Stadtportal")
     })?;
     let returned = after.at("/adventure/player");
-    for field in ["at", "active", "completed", "equipped", "gold"] {
+    for field in [
+        "at",
+        "active",
+        "completed",
+        "equipped",
+        "gold",
+        "xp",
+        "life",
+        "max_life",
+    ] {
         ensure!(
             away[field] == returned[field],
             "portal round trip changed {field}"
@@ -474,6 +742,7 @@ fn town_portal(client: &mut Client) -> Result<()> {
 }
 
 fn return_to_hub(client: &Client) -> Result<()> {
+    click(client, "menu", 0)?;
     click(client, "exit", 0)?;
     client.wait_until("back in the hub", |s| {
         s.at("/adventure").is_null() && s.control("Hub(Adventure)").is_some()
@@ -498,10 +767,19 @@ fn encounter(client: &mut Client) -> Result<()> {
                 .at("/view/seats")
                 .as_array()
                 .is_some_and(|seats| seats.len() == 2)
-            && table.at("/view/seats/0/life") == 13,
-        "expected the ring to give the human player 13 life at a two-seat table"
+            && table.at("/view/seats/0/life") == 7
+            && table.at("/view/seats/1/life") == 5,
+        "the rested hero and the forest scout must start at seven and five life respectively"
     );
     photograph(client, "duell")?;
+    // Turn zero is an unscored technical closure. Wait until both seats
+    // have finished their opening choices before testing a scored loss.
+    client.click(press("Keep"))?;
+    client.wait_until("a scored turn after the opening hand", |s| {
+        s.control("Keep").is_none()
+            && s.at("/view/turn").as_u64().is_some_and(|turn| turn > 0)
+            && s.at_rest()
+    })?;
     client.click(press("ToggleGameMenu"))?;
     client.wait_until("concede in the table menu", |s| {
         s.control("Concede").is_some()
@@ -530,7 +808,10 @@ fn encounter(client: &mut Client) -> Result<()> {
                 && s.at("/adventure/player/equipped/0") == "Band"
                 && s.at("/adventure/player/completed/0") == 1
                 && s.at("/adventure/player/active") == 2
-                && s.at("/adventure/player/gold") == 12
+                && s.at("/adventure/player/gold") == 13
+                && s.at("/adventure/player/life") == 6
+                && s.at("/adventure/player/max_life") == 7
+                && s.at("/adventure/player/xp") == 50
                 && ui::visible(s, "journal", 0)
         },
     )?;

@@ -2,7 +2,7 @@
 //! the system's beep on every key.
 //!
 //! The window is created hidden and shown once frames are drawn
-//! (`standalone::show_the_window`). On the way winit shows it for a moment:
+//! (`standalone::opening`). On the way winit shows it for a moment:
 //! `ShowWindow(SW_MAXIMIZE)` on a hidden window makes it visible, and winit
 //! hides it again with `SW_HIDE`. A process with the right to the foreground
 //! loses its active window there, and the last `SW_SHOW` activates it afresh,

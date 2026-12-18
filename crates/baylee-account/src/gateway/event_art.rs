@@ -16,6 +16,53 @@ struct Look {
     event_playmat: Option<AssetMeta>,
 }
 
+// Omit the selection fields on ordinary reads. Pre-variant gateways reject
+// unknown fields with HTTP 422 before they serve a page.
+#[derive(Serialize)]
+struct Page {
+    seat: u8,
+    kind: Kind,
+    offset: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cached: Option<advent::Digest>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    variants: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    digest: Option<advent::Digest>,
+}
+
+impl Page {
+    fn new((seat, kind): (u8, Kind)) -> Self {
+        Self {
+            seat,
+            kind,
+            offset: 0,
+            cached: None,
+            variants: None,
+            digest: None,
+        }
+    }
+}
+
+fn checked_variants(reply: &advent::Response) -> Result<(AssetMeta, Option<AssetMeta>), Error> {
+    let advent::Response::Variants { asset, hevc } = reply else {
+        return Err(Error::Rejected);
+    };
+    asset.validate()?;
+    if let Some(other) = hevc {
+        other.validate()?;
+        let expected = AssetMeta {
+            digest: other.digest,
+            size: other.size,
+            ..*asset
+        };
+        if *other != expected || other.digest == asset.digest {
+            return Err(Error::Rejected);
+        }
+    }
+    Ok((*asset, *hevc))
+}
+
 fn eligible(game: Uuid, seat_token: &str) -> Result<(), Error> {
     if game.get_version_num() != 7
         || game.get_variant() != uuid::Variant::RFC4122
@@ -78,38 +125,133 @@ impl GatewayHttp {
         meta: &AssetMeta,
         active: impl Fn() -> bool,
     ) -> Result<Vec<u8>, Error> {
-        #[derive(Serialize)]
-        struct Page {
-            seat: u8,
-            kind: Kind,
-            offset: u32,
+        self.advent_table_asset_if_changed(game, seat_token, (seat, kind), meta, None, active)?
+            .ok_or(Error::Rejected)
+    }
+
+    /// Ask the home table to authorize this exact slot again. Only a confirmed
+    /// digest at offset zero returns `None`. A full reply still works on a hit.
+    ///
+    /// # Errors
+    /// Refuses revoked seats, unsolicited cache hits, changed metadata and invalid images.
+    pub fn advent_table_asset_if_changed(
+        &self,
+        game: Uuid,
+        seat_token: &str,
+        slot: (u8, Kind),
+        meta: &AssetMeta,
+        cached: Option<advent::Digest>,
+        active: impl Fn() -> bool,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let mut query = Page::new(slot);
+        query.cached = cached;
+        self.transfer_art(game, seat_token, query, meta, active)
+    }
+
+    /// Ask for the authorized primary and optional HEVC descriptors without
+    /// transferring image data. An older gateway rejects this query before
+    /// serving a page, reported as `Ok(None)` for a standard read.
+    ///
+    /// # Errors
+    /// Refuses revoked seats, unsolicited pages and invalid descriptors.
+    pub fn advent_table_variants(
+        &self,
+        game: Uuid,
+        seat_token: &str,
+        slot: (u8, Kind),
+    ) -> Result<Option<(AssetMeta, Option<AssetMeta>)>, Error> {
+        eligible(game, seat_token)?;
+        if slot.0 >= 8 {
+            return Err(Error::Rejected);
         }
+        let mut query = Page::new(slot);
+        query.variants = Some(true);
+        let url = format!("{}/games/{game}/event-art", self.origin);
+        let reply = self.art_request(&url, seat_token, &query)?;
+        if reply.status().as_u16() == 422 {
+            return Ok(None);
+        }
+        checked_variants(&crate::http::decode_response(reply)?).map(Some)
+    }
+
+    /// Fetch or reauthorize just the selected rendition, pinned by digest
+    /// on every page. Never retry with the other rendition.
+    ///
+    /// # Errors
+    /// Refuses revoked seats, unsolicited cache hits, changed metadata and invalid images.
+    pub fn advent_table_variant_if_changed(
+        &self,
+        game: Uuid,
+        seat_token: &str,
+        slot: (u8, Kind),
+        meta: &AssetMeta,
+        cached: Option<advent::Digest>,
+        active: impl Fn() -> bool,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let mut query = Page::new(slot);
+        query.cached = cached;
+        query.digest = Some(meta.digest);
+        self.transfer_art(game, seat_token, query, meta, active)
+    }
+
+    fn art_request(
+        &self,
+        url: &str,
+        seat_token: &str,
+        query: &Page,
+    ) -> Result<ureq::http::Response<ureq::Body>, Error> {
+        let body = central_api::encode(query)?;
+        self.agent
+            .post(url)
+            .header(advent::framing::CAPABILITY_HEADER, "1")
+            .header("Authorization", format!("Bearer {seat_token}"))
+            .header("Content-Type", "application/json")
+            .send(body.as_slice())
+            .map_err(|_| Error::Unavailable)
+    }
+
+    fn transfer_art(
+        &self,
+        game: Uuid,
+        seat_token: &str,
+        mut query: Page,
+        meta: &AssetMeta,
+        active: impl Fn() -> bool,
+    ) -> Result<Option<Vec<u8>>, Error> {
         eligible(game, seat_token)?;
         meta.validate()?;
-        if seat >= 8 {
+        if query.seat >= 8 || query.cached.is_some_and(|digest| digest != meta.digest) {
             return Err(Error::Rejected);
         }
         let mut bytes = Vec::new();
-        bytes
-            .try_reserve_exact(meta.size as usize)
-            .map_err(|_| Error::Busy)?;
         let url = format!("{}/games/{game}/event-art", self.origin);
         while bytes.len() < meta.size as usize {
             if !active() {
                 return Err(Error::Conflict);
             }
-            let offset = u32::try_from(bytes.len()).map_err(|_| Error::Rejected)?;
-            let body = central_api::encode(&Page { seat, kind, offset })?;
-            let reply = self
-                .agent
-                .post(&url)
-                .header(advent::framing::CAPABILITY_HEADER, "1")
-                .header("Authorization", format!("Bearer {seat_token}"))
-                .header("Content-Type", "application/json")
-                .send(body.as_slice())
-                .map_err(|_| Error::Unavailable)?;
-            let advent::Response::Asset { page } = crate::http::decode_response(reply)? else {
+            if !baylee_media::approved(&meta.digest) {
                 return Err(Error::Rejected);
+            }
+            let offset = u32::try_from(bytes.len()).map_err(|_| Error::Rejected)?;
+            query.offset = offset;
+            if offset > 0 {
+                query.cached = None;
+            }
+            let reply = self.art_request(&url, seat_token, &query)?;
+            let response = crate::http::decode_response(reply)?;
+            if !active() {
+                return Err(Error::Conflict);
+            }
+            let page = match response {
+                advent::Response::Cached { asset } if offset == 0 && query.cached.is_some() => {
+                    return if asset == *meta && baylee_media::approved(&asset.digest) {
+                        Ok(None)
+                    } else {
+                        Err(Error::Conflict)
+                    };
+                }
+                advent::Response::Asset { page } => page,
+                _ => return Err(Error::Rejected),
             };
             if page.asset != *meta {
                 return Err(Error::Conflict);
@@ -119,9 +261,75 @@ impl GatewayHttp {
             {
                 return Err(Error::Rejected);
             }
+            if offset == 0 {
+                bytes
+                    .try_reserve_exact(meta.size as usize)
+                    .map_err(|_| Error::Busy)?;
+            }
             bytes.extend_from_slice(&page.bytes);
         }
         crate::check_advent_image(meta, &bytes)?;
-        Ok(bytes)
+        Ok(Some(bytes))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn primary_requests_remain_compatible_and_metadata_never_asks_for_a_page() {
+        let mut query = Page::new((1, Kind::Playmat));
+        assert_eq!(json!(query), json!({"seat":1,"kind":"playmat","offset":0}));
+        query.variants = Some(true);
+        assert_eq!(
+            json!(query),
+            json!({"seat":1,"kind":"playmat","offset":0,"variants":true})
+        );
+        query.variants = None;
+        let digest = [2_u8; 32];
+        query.digest = Some(digest);
+        query.offset = advent::PAGE_BYTES;
+        assert_eq!(
+            json!(query),
+            json!({"seat":1,"kind":"playmat","offset":advent::PAGE_BYTES,"digest":digest})
+        );
+    }
+
+    #[test]
+    fn one_design_must_have_equivalent_descriptors_with_distinct_digests() {
+        let asset = AssetMeta {
+            tier: advent::Finish::Standard,
+            mat_framing: None,
+            digest: [1; 32],
+            size: 12,
+            width: 256,
+            height: 128,
+            mime: advent::Mime::Webp,
+        };
+        let other = AssetMeta {
+            digest: [2; 32],
+            size: 17,
+            ..asset
+        };
+        let check = |hevc| checked_variants(&advent::Response::Variants { asset, hevc });
+        assert_eq!(check(None), Ok((asset, None)));
+        assert_eq!(check(Some(other)), Ok((asset, Some(other))));
+        for bad in [
+            asset,
+            AssetMeta {
+                width: 128,
+                ..other
+            },
+            AssetMeta { size: 0, ..other },
+            AssetMeta {
+                tier: advent::Finish::Finale,
+                ..other
+            },
+        ] {
+            assert!(check(Some(bad)).is_err());
+        }
+        assert!(checked_variants(&advent::Response::Cached { asset }).is_err());
     }
 }

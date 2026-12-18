@@ -456,6 +456,22 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         {
             return;
         }
+        // A release or keyboard activation can still target the previous
+        // tree in the frame that opened the sheet. Higher layers keep priority.
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if state.mcp_sheet_open()
+            && state.confirmation.is_none()
+            && !state.pairing_up()
+            && !state.terms.up()
+            && !state.settings_open()
+            && !matches!(
+                press,
+                Press::Room(RoomPress::Mcp(_) | RoomPress::CloseDetail)
+                    | Press::Shared(SharedPress::PickerNothing | SharedPress::CloseRefusal)
+            )
+        {
+            return;
+        }
         // Anything pressed but the menu's own controls closes the language picker,
         // the veil around it included.
         if state.front_menu
@@ -479,7 +495,9 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
                 Press::Header(_)
                     | Press::Shared(SharedPress::PickerNothing)
                     | Press::Settings(SettingsPress::Fill(
-                        super::card_fill::FillPress::Pause | super::card_fill::FillPress::TryAgain
+                        super::card_fill::FillPress::Pause
+                            | super::card_fill::FillPress::TryAgain
+                            | super::card_fill::FillPress::Budget(_)
                     ))
             )
         {

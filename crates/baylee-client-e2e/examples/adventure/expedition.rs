@@ -10,16 +10,23 @@ use ui::{click, legible, photograph, talk, visible, walk};
 const ELF: &str = "Sivra";
 const DWARF: &str = "Torven";
 
-pub(super) fn run(client: &mut Client) -> Result<()> {
+pub(super) fn run(client: &mut Client, visit_vault: bool) -> Result<()> {
     guest(client, "Liora").context("guest entry")?;
     create(client, ELF).context("first named hero")?;
-    let original = client.screen()?.at("/adventure/player/appearance").clone();
+    let first = client.screen()?;
+    let original = first.at("/adventure/player/appearance");
+    let starters = first.at("/adventure/player/decks");
     steer(client).context("keyboard steering")?;
     revisit(client).context("Mira's return greeting")?;
-    decks(client).context("deck editor and bar")?;
+    let edited = decks(client).context("deck editor and bar")?;
     mantle(client).context("merchant and paper doll")?;
-    to_forest(client).context("town gate")?;
-    dungeon(client).context("expedition into the vault")?;
+    let destination = if visit_vault {
+        to_forest(client).context("town gate")?;
+        dungeon(client).context("expedition into the vault")?;
+        "Dungeon"
+    } else {
+        "Town"
+    };
     return_to_hub(client)?;
     open_adventure(client)?;
     client.wait_until("saved elf on the roster", |s| {
@@ -29,6 +36,10 @@ pub(super) fn run(client: &mut Client) -> Result<()> {
     photograph(client, "heldenauswahl")?;
     click(client, "hero-new", 0)?;
     create(client, DWARF).context("second named hero")?;
+    ensure!(
+        client.screen()?.at("/adventure/player/decks") == starters,
+        "the second adventurer did not receive independent starter lists"
+    );
     return_to_hub(client)?;
     open_adventure(client)?;
     client.wait_until("both names on one roster", |s| {
@@ -46,11 +57,11 @@ pub(super) fn run(client: &mut Client) -> Result<()> {
         Duration::from_secs(60),
         |s| {
             let player = s.at("/adventure/player");
-            player["zone"] == "Dungeon"
-                && player["appearance"] == original
+            player["zone"] == destination
+                && &player["appearance"] == original
                 && player["equipped"][0] == "Mantle"
                 && player["met"][0] == 1
-                && edited_deck(player)
+                && edited_deck(player, &edited)
                 && legible(s, ELF)
                 && visible(s, "journal", 0)
         },
@@ -65,7 +76,7 @@ fn create(client: &mut Client, name: &str) -> Result<()> {
         ELF => (
             2,
             0,
-            json!({"people":"Elf","gender":"Feminine","face":3,"physique":1}),
+            json!({"people":"Elf","gender":"Feminine","face":7,"physique":1}),
             "sivra",
             "brunnen",
         ),
@@ -78,9 +89,11 @@ fn create(client: &mut Client, name: &str) -> Result<()> {
         ),
         _ => bail!("unknown adventurer"),
     };
+    if name == ELF {
+        click(client, "gender", 0)?;
+    }
     for (stop, index) in [
         ("people", people),
-        ("gender", direction),
         ("face", direction),
         ("build", 1 - direction),
         ("cut-after", 0),
@@ -113,12 +126,13 @@ fn create(client: &mut Client, name: &str) -> Result<()> {
     let player = town.at("/adventure/player");
     ensure!(
         player["appearance"] == *editor.at("/adventure/draft")
-            && player["starter"] == 0
+            && player["level"] == 1
+            && player["xp"] == 0
             && player["gold"] == 12
             && player["met"] == json!([])
             && player["equipped"] == json!([])
             && player["inventory"] == json!([])
-            && player["decks"] == json!([[], [], []]),
+            && expected_replacement(player).is_some(),
         "expected the chosen appearance and an independent new character"
     );
     client.wait_until("hero name on the plaza", |s| legible(s, name))?;
@@ -175,6 +189,7 @@ fn revisit(client: &mut Client) -> Result<()> {
     talk(client, 1, "Mira")?;
     client.wait_until("Mira remembers this hero", |s| reunion(&first, s))?;
     photograph(client, "wiedersehen")?;
+    click(client, "quest-detail", 0)?;
     click(client, "quests", 0)?;
     client.wait_until("bridge quest accepted", |s| {
         s.at("/adventure/player/active") == 1 && visible(s, "decks", 0)
@@ -199,14 +214,38 @@ fn reunion(first: &Screen, current: &Screen) -> bool {
         && current.at("/adventure/player/met") == &json!([1])
 }
 
-// The first slot starts with 60 green cards. Plains is catalogue key 13,
-// irrespective of the builder's search order or display language.
-fn edited_deck(player: &Value) -> bool {
-    player["starter"] == 0
-        && player["decks"][0].as_array().is_some_and(|list| {
-            list.get(13).is_some_and(|n| n == 1)
-                && list.iter().map(Value::as_u64).sum::<Option<u64>>() == Some(61)
-        })
+// Realm catalogue keys are independent of the builder's display order.
+const CARD_KEYS: usize = 215;
+const COMMANDERS: [usize; 3] = [8, 21, 28];
+const LLANOWAR: usize = 2;
+const FYNDHORN: usize = 36;
+
+fn expected_replacement(player: &Value) -> Option<Value> {
+    let lists = player["decks"].as_array()?;
+    if player["starter"] != 0 || lists.len() != COMMANDERS.len() {
+        return None;
+    }
+    for (list, commander) in lists.iter().zip(COMMANDERS) {
+        let counts = list.as_array()?;
+        if counts.len() != CARD_KEYS
+            || counts[commander] != 1
+            || counts.iter().map(Value::as_u64).sum::<Option<u64>>()? != 40
+        {
+            return None;
+        }
+    }
+    if lists[0][LLANOWAR] != 1 || lists[0][FYNDHORN] != 0 {
+        return None;
+    }
+    // Compare every count after saving, including both untouched slots.
+    let mut expected = player["decks"].clone();
+    expected[0][LLANOWAR] = 0.into();
+    expected[0][FYNDHORN] = 1.into();
+    Some(expected)
+}
+
+fn edited_deck(player: &Value, expected: &Value) -> bool {
+    player["starter"] == 0 && &player["decks"] == expected
 }
 
 const SEARCH: &str = "Build(FocusBuild(Search))";
@@ -216,43 +255,63 @@ const BACK: &str = "Build(CloseBuilder)";
 fn starter_editor(screen: &Screen) -> bool {
     let editor = screen.at("/account/builder");
     editor["scoped"] == true
-        && editor["main"] == 60
+        && editor["commander_identity"] == "G"
+        && editor["main"] == 40
         && editor["side"] == 0
         && editor["dirty"] == false
+        && editor["saveable"] == true
         && editor["query"] == ""
-        && editor["results"] == 35
+        && editor["results"] == 37
         && screen.control(SEARCH).is_some()
         && screen.control(BACK).is_some()
 }
 
-fn decks(client: &mut Client) -> Result<()> {
-    let before = client.screen()?;
-    client.press("B")?;
-    client.wait_until("Adventure's starter in the deck editor", starter_editor)?;
-
-    // Both names are searchable in a regular library. Only Plains belongs
-    // to the three starter lists this character can draw from.
+fn search(client: &Client, query: &str, results: usize) -> Result<()> {
     client.click(press(SEARCH))?;
     client.wait_until("deck search has the caret", |s| {
         s.at("/account/builder/nav") == "Field"
     })?;
-    client.type_text("Lightning Bolt")?;
-    client.wait_until("unowned card excluded from the pool", |s| {
-        s.at("/account/builder/query") == "Lightning Bolt" && s.at("/account/builder/results") == 0
+    client.type_text(query)?;
+    client.wait_until(&format!("{results} results for {query}"), |s| {
+        s.at("/account/builder/query") == query && s.at("/account/builder/results") == results
+    })?;
+    Ok(())
+}
+
+fn decks(client: &mut Client) -> Result<Value> {
+    let before = client.screen()?;
+    let expected = expected_replacement(before.at("/adventure/player"))
+        .context("three 39-card starters with their fixed commanders")?;
+    client.press("B")?;
+    client.wait_until("Adventure's starter in the deck editor", starter_editor)?;
+
+    // Unowned, outside green identity, and banned respectively.
+    for excluded in ["Lightning Bolt", "Plains", "Heroic Intervention"] {
+        search(client, excluded, 0)?;
+        client.press("Escape")?;
+        client.wait_until("the complete green collection", starter_editor)?;
+    }
+    search(client, "Llanowar Elves", 1)?;
+    client.press("ArrowDown")?;
+    client.wait_until("Llanowar Elves selected", |s| {
+        s.at("/account/builder/nav") == "Pool(0)"
+    })?;
+    client.press("Minus")?;
+    client.wait_until("incomplete list cannot be saved", |s| {
+        s.at("/account/builder/main") == 39
+            && s.flag("/account/builder/dirty")
+            && s.at("/account/builder/saveable") == false
     })?;
     client.press("Escape")?;
-    client.wait_until("the complete starter collection", starter_editor)?;
-    client.click(press(SEARCH))?;
-    client.wait_until("deck search is active after clearing", |s| {
-        s.at("/account/builder/nav") == "Field"
+    client.wait_until("clear the selected card search", |s| {
+        s.at("/account/builder/query") == ""
     })?;
-    client.type_text("Plains")?;
-    client.wait_until("one matching basic land", |s| {
-        s.at("/account/builder/query") == "Plains" && s.at("/account/builder/results") == 1
-    })?;
+    search(client, "Fyndhorn Elves", 1)?;
     client.press("Enter")?;
-    client.wait_until("saveable 61-card list", |s| {
-        s.at("/account/builder/main") == 61
+    client.wait_until("replacement restores a legal 39 + 1 list", |s| {
+        s.at("/account/builder/main") == 40
+            && s.at("/account/builder/side") == 0
+            && s.at("/account/builder/commander_identity") == "G"
             && s.flag("/account/builder/dirty")
             && s.flag("/account/builder/saveable")
             && s.control(SAVE).is_some()
@@ -264,7 +323,7 @@ fn decks(client: &mut Client) -> Result<()> {
     photograph(client, "deckbau")?;
     client.click(press(SAVE))?;
     client.wait_until("edited list confirmed by the realm", |s| {
-        edited_deck(s.at("/adventure/player"))
+        edited_deck(s.at("/adventure/player"), &expected)
             && s.at("/account/builder/dirty") == false
             && s.control(BACK).is_some()
     })?;
@@ -277,7 +336,14 @@ fn decks(client: &mut Client) -> Result<()> {
             && legible(s, ELF)
             && visible(s, "deck-pick", 1)
     })?;
-    for key in ["main", "side", "dirty", "query", "results"] {
+    for key in [
+        "main",
+        "side",
+        "dirty",
+        "query",
+        "results",
+        "commander_identity",
+    ] {
         ensure!(
             before.at("/account/builder")[key] == plaza.at("/account/builder")[key],
             "Adventure changed the regular deck editor's {key}"
@@ -285,14 +351,14 @@ fn decks(client: &mut Client) -> Result<()> {
     }
     click(client, "deck-pick", 1)?;
     client.wait_until("second deck from the bar", |s| {
-        s.at("/adventure/player/starter") == 1
+        s.at("/adventure/player/starter") == 1 && s.at("/adventure/player/decks") == &expected
     })?;
     photograph(client, "deckleiste")?;
     client.press("Digit1")?;
     client.wait_until("first custom deck from the keyboard", |s| {
-        edited_deck(s.at("/adventure/player"))
+        edited_deck(s.at("/adventure/player"), &expected)
     })?;
-    Ok(())
+    Ok(expected)
 }
 
 fn mantle(client: &mut Client) -> Result<()> {
@@ -318,11 +384,23 @@ fn mantle(client: &mut Client) -> Result<()> {
     photograph(client, "am-markt")
 }
 
+// At laptop widths the long diagonal legs would hit the minimap or
+// chat. Each new region starts with the camera at its default zoom.
+fn frame_route(client: &Client) -> Result<()> {
+    if client.viewport().width < Viewport::FULL_HD.width {
+        let window = client.settled()?.window();
+        client.scroll(at(window.w * 0.5, window.h * 0.5), 7.)?;
+    }
+    Ok(())
+}
+
 fn dungeon(client: &mut Client) -> Result<()> {
-    // Stay clear of patrols when clicking through the forest.
+    frame_route(client)?;
+    // Click past the scout and the messenger's patrol. On the eastern
+    // verge the messenger's nameplate can cover the trail.
     for (x, z) in [
         (0, 145),
-        (32, 90),
+        (4, 54),
         (9, 35),
         (9, -12),
         (-11, -43),
@@ -333,17 +411,23 @@ fn dungeon(client: &mut Client) -> Result<()> {
         walk(client, x, z)?;
     }
     photograph(client, "waldtor")?;
-    // The arch catches clicks beyond its raised silhouette. Walk to its
-    // centre and hold W through the crossing until the handoff arrives.
-    walk(client, 0, -210)?;
+    // Continue north beyond the interactive gate to the outer treeline.
+    // These clicks stay in sight even at the default Full HD zoom.
+    for (x, z) in [(0, -256), (0, -322), (0, -374), (21, -432)] {
+        walk(client, x, z)?;
+    }
+    photograph(client, "waldgrenze")?;
+    // W follows the camera. From the last waypoint it covers about
+    // 19 dm west over the 43 dm north to the crossing at (0, -475).
     hold(client, "KeyW", |s| {
         s.at("/adventure/player/zone") == "Dungeon"
     })?;
     client.wait_for("vault entrance", Duration::from_secs(60), |s| {
         s.at("/adventure/player/zone") == "Dungeon" && !s.flag("/adventure/player/paused")
     })?;
-    // Clear the tall arrival arch before turning toward the first hall.
+    // Clear the arrival point before turning toward the first hall.
     walk(client, 0, 145)?;
+    frame_route(client)?;
     photograph(client, "echogewoelbe")?;
     // The three stone partitions open on the left, right and centre.
     for (route, photo) in [
@@ -371,7 +455,8 @@ mod tests {
     fn never_edit_the_regular_library_or_an_unexpected_pool() {
         let mut state = json!({
             "account": {"builder": {
-                "scoped":true, "main":60, "side":0, "dirty":false, "query":"", "results":35
+                "scoped":true, "main":40, "side":0, "dirty":false, "query":"", "results":37,
+                "commander_identity":"G", "saveable":true
             }},
             "lobby_controls":[{"press":SEARCH},{"press":BACK}]
         });
@@ -380,7 +465,9 @@ mod tests {
         for (field, value) in [
             ("scoped", false.into()),
             ("results", 36.into()),
-            ("main", 61.into()),
+            ("main", 39.into()),
+            ("commander_identity", "W".into()),
+            ("saveable", false.into()),
             ("dirty", true.into()),
             ("query", "Plains".into()),
         ] {
@@ -419,21 +506,27 @@ mod tests {
     }
 
     #[test]
-    fn require_the_added_card_and_the_active_slot() {
+    fn require_the_exact_replacement_and_the_active_slot() {
         let mut player = json!({"starter":0, "decks":[[],[],[]]});
-        assert!(!edited_deck(&player));
-        let mut counts = vec![0_u8; 35];
-        counts[0] = 60;
-        counts[13] = 1;
-        player["decks"][0] = json!(counts);
-        assert!(edited_deck(&player));
+        assert!(expected_replacement(&player).is_none());
+        for (slot, (commander, basic)) in COMMANDERS.into_iter().zip([0, 13, 24]).enumerate() {
+            let mut counts = vec![0_u8; CARD_KEYS];
+            counts[commander] = 1;
+            counts[basic] = 39;
+            player["decks"][slot] = json!(counts);
+        }
+        player["decks"][0][0] = 38.into();
+        player["decks"][0][LLANOWAR] = 1.into();
+        let expected = expected_replacement(&player).unwrap();
+        assert!(!edited_deck(&player, &expected));
+        player["decks"][0][LLANOWAR] = 0.into();
+        player["decks"][0][FYNDHORN] = 1.into();
+        assert!(edited_deck(&player, &expected));
         player["starter"] = 1.into();
-        assert!(!edited_deck(&player));
+        assert!(!edited_deck(&player, &expected));
         player["starter"] = 0.into();
-        player["decks"][0][0] = 59.into();
-        assert!(!edited_deck(&player));
-        player["decks"][0][0] = 61.into();
-        player["decks"][0][13] = 0.into();
-        assert!(!edited_deck(&player));
+        player["decks"][1][COMMANDERS[1]] = 0.into();
+        player["decks"][1][13] = 40.into();
+        assert!(!edited_deck(&player, &expected));
     }
 }

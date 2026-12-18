@@ -1,5 +1,5 @@
-//! The one door to rav1d, whose only interface is dav1d's C ABI. Everything
-//! `unsafe` in this crate is here, and every call keeps the same three
+//! The one door to rav1d, whose only interface is dav1d's C ABI.
+//! Every call keeps the same three
 //! promises dav1d asks for: the context is one `dav1d_open` made and nobody
 //! has closed, every pointer handed in points at a value of its type that
 //! lives for the call, and a picture or data buffer is unreferenced exactly
@@ -29,6 +29,44 @@ use crate::frame::{AlignedPlanes, Frame, Matrix};
 /// dav1d's "try again": the decoder wants its output taken first (on
 /// sending) or more input (on getting).
 const AGAIN: i32 = -libc::EAGAIN;
+
+/// Check the actual coded dimensions before a native API can allocate a
+/// surface. Called in a decoder worker, never in the network-facing reader.
+pub(crate) fn check_header(obu: &[u8], width: u32, height: u32) -> Result<(), Error> {
+    use rav1d::include::dav1d::headers::Dav1dSequenceHeader;
+    use std::mem::MaybeUninit;
+    if obu.is_empty() {
+        return Err(Error::Truncated("AV1 header"));
+    }
+    let mut output = MaybeUninit::<Dav1dSequenceHeader>::uninit();
+    // SAFETY: rav1d reads `obu.len()` bytes from the given pointer, which
+    // comes from the whole slice (not its first byte) and so may reach all of
+    // them, and writes a single sequence header to its aligned output on
+    // success. Neither pointer escapes.
+    let status = unsafe {
+        rav1d::src::lib::dav1d_parse_sequence_header(
+            NonNull::new(output.as_mut_ptr()),
+            Some(NonNull::from(obu).cast::<u8>()),
+            obu.len(),
+        )
+    };
+    if status.0 != 0 {
+        return Err(Error::Decode("invalid AV1 sequence header"));
+    }
+    // SAFETY: the successful call initialized all fields above.
+    let header = unsafe { output.assume_init() };
+    if header.profile != 0
+        || header.hbd != 0
+        || header.layout != DAV1D_PIXEL_LAYOUT_I420
+        || header.color_range != 0
+        || header.mtrx != 1
+        || u32::try_from(header.max_width) != Ok(width)
+        || u32::try_from(header.max_height) != Ok(height)
+    {
+        return Err(Error::Unsupported("unexpected AV1 hardware output"));
+    }
+    Ok(())
+}
 
 /// Owns a referenced `Dav1dPicture` so `dav1d_picture_unref` runs once on drop.
 struct PictureGuard(Dav1dPicture);
@@ -141,13 +179,13 @@ impl Decoder {
     /// Decodes one sample (a temporal unit) into `frame`, writing its planes
     /// in place so a frame kept between calls is reused. An alpha track's
     /// sample is decoded with `luma_only`: its luma is the opacity, and it may
-    /// be monochrome.
+    /// be monochrome. Late frames pass the same checks without copying pixels.
     pub(crate) fn decode(
         &mut self,
         sample: &[u8],
         width: u32,
         height: u32,
-        frame: &mut Frame,
+        frame: Option<&mut Frame>,
         luma_only: bool,
     ) -> Result<(), Error> {
         let guard = self.decode_picture(sample)?;
@@ -192,7 +230,7 @@ fn copy_out(
     picture: &Dav1dPicture,
     width: u32,
     height: u32,
-    frame: &mut Frame,
+    frame: Option<&mut Frame>,
     luma_only: bool,
 ) -> Result<(), Error> {
     let shape = &picture.p;
@@ -211,6 +249,12 @@ fn copy_out(
     }
     let Some(luma) = picture.data[0] else {
         return Err(Error::Decode("a plane is missing"));
+    };
+    let Some(frame) = frame else {
+        if !luma_only && (picture.data[1].is_none() || picture.data[2].is_none()) {
+            return Err(Error::Decode("a plane is missing"));
+        }
+        return Ok(());
     };
     frame.width = width;
     frame.height = height;

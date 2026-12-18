@@ -1,5 +1,5 @@
-//! Ephemeral Adventure messages. No player, account or session ID is accepted
-//! as part of a chat command. Names and tags come from the admitting gateway.
+//! Ephemeral Adventure messages. The sender is authenticated by the gateway.
+//! A private message addresses a public character ID.
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -16,6 +16,19 @@ pub enum ChatChannel {
     Party,
     /// Online members of this character's persistent guild.
     Guild,
+    /// One other active character in the same realm, across regions.
+    Whisper(Uuid),
+}
+
+impl ChatChannel {
+    /// Private destinations are character IDs, which are always `UUIDv7`.
+    #[must_use]
+    pub fn valid(self) -> bool {
+        match self {
+            Self::Whisper(target) => target.get_version_num() == 7,
+            _ => true,
+        }
+    }
 }
 
 /// Plain text only. Reject hard line breaks, directional overrides, invisible
@@ -55,6 +68,8 @@ impl ChatMessage {
     #[must_use]
     pub fn valid(&self) -> bool {
         self.author.get_version_num() == 7
+            && self.channel.valid()
+            && self.channel != ChatChannel::Whisper(self.author)
             && self.name.len() <= 128
             && !self.name.contains('#')
             && valid_chat(&self.name)
@@ -107,5 +122,22 @@ mod tests {
             message.tag = tag.into();
             assert!(!Event::Chat(message.clone()).valid());
         }
+    }
+
+    #[test]
+    fn whisper_has_a_public_character_destination_and_cannot_address_itself() {
+        let destination = Uuid::now_v7();
+        let mut line = ChatMessage {
+            channel: ChatChannel::Whisper(destination),
+            author: Uuid::now_v7(),
+            name: "Jan".into(),
+            tag: "00a1".into(),
+            text: "Hello".into(),
+        };
+        assert!(line.valid());
+        line.channel = ChatChannel::Whisper(line.author);
+        assert!(!line.valid());
+        line.channel = ChatChannel::Whisper(Uuid::nil());
+        assert!(!line.valid());
     }
 }

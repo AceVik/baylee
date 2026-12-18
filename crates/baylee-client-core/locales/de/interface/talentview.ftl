@@ -1,0 +1,9 @@
+GrowthBuild = Bilanz
+GrowthInvested = Investierte Punkte
+GrowthBenefits = Gesamtwirkung
+GrowthAvailable = Lernbar
+GrowthLearned = Erlernt
+GrowthFindNone = Keine passenden Talente.
+GrowthViewSelection = Zum ausgewählten Talent zoomen
+GrowthPointsFree = Freie Talentpunkte
+GrowthFocusSlots = Aktives Deck

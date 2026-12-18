@@ -2,24 +2,25 @@ use super::{Lang, Phrase, RankArt, SeasonStats, Seat};
 use crate::feltmat::ranked_tier_index;
 use crate::lobby::{
     LobbyState,
-    central::Handle,
-    ranked::{format_name, league_name, native::RankedSocket, rank_name},
+    central::Handle as CentralHandle,
+    ranked::{
+        format_name, league_name,
+        native::{RankedSocket, RoomRating},
+        rank_name,
+    },
     ranked_profile::{Book, Profile},
 };
-use baylee_account::ranked::{
-    DeckPreview, Format, Id, League, PreviewSource, Rank, Standing, Track,
-};
+use baylee_account::ranked::{DeckPreview, Format, Id, League, PreviewSource, Rank, Standing};
 use baylee_client_core::{aiplayers::AiBadge, lobby::GameSeat};
 use bevy::prelude::*;
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc;
 
 pub(super) type Sources<'w, 's> = (
     Option<Res<'w, RankedSocket>>,
     Option<Res<'w, Book>>,
     Local<'s, DeckRead>,
+    Option<Res<'w, RoomRating>>,
 );
-
-struct DeckPreviewReply(Option<DeckPreview>);
 
 /// One optional Central read for the exact local deck. When the Ranked desk
 /// preview is preserved across queue join (`ArrivalDeck.rating`), this settles
@@ -27,8 +28,8 @@ struct DeckPreviewReply(Option<DeckPreview>);
 /// and mutates the reserved deck slot in place without rebuilding the DOM.
 #[derive(Default)]
 pub(in crate::arrival) struct DeckRead {
-    bound: Option<(Id, Handle)>,
-    pending: Option<Arc<Mutex<Option<DeckPreviewReply>>>>,
+    bound: Option<(Id, CentralHandle)>,
+    pending: Option<mpsc::Receiver<Option<DeckPreview>>>,
     rating: Option<DeckPreview>,
     tried: bool,
     retry_at: f64,
@@ -46,7 +47,7 @@ impl DeckRead {
             .zip(
                 lobby
                     .and_then(LobbyState::central_handle)
-                    .filter(Handle::is_active),
+                    .filter(CentralHandle::is_active),
             )
             .map(|((socket, deck), owner)| (socket, deck, owner))
         else {
@@ -65,36 +66,48 @@ impl DeckRead {
         }
         if let Some(rating) = deck.rating {
             self.rating = Some(rating);
+            self.pending = None;
+            self.tried = true;
             return;
         }
-        if let Some(pending) = &self.pending
-            && let Some(DeckPreviewReply(rating)) =
-                pending.try_lock().ok().and_then(|mut slot| slot.take())
-        {
-            self.rating = rating;
-            self.pending = None;
-        }
+        self.collect_reply();
         if self.tried || now < self.retry_at {
             return;
         }
         let format = socket.format;
         let pool = deck.pool.clone();
-        let pending: Arc<Mutex<Option<DeckPreviewReply>>> = Arc::default();
-        let inbox = pending.clone();
+        let (reply, pending) = mpsc::sync_channel(1);
         if owner.submit(move |account| {
             let result = account
                 .preview_ranked_deck(format, pool.to_vec())
                 .ok()
                 .filter(|preview| preview.format == format);
-            if let Ok(mut slot) = inbox.lock() {
-                *slot = Some(DeckPreviewReply(result));
-            }
+            let _ = reply.send(result);
         }) {
             self.pending = Some(pending);
             self.tried = true;
         } else {
             self.retry_at = now + 0.5;
         }
+    }
+
+    // A worker exiting without a reply must settle the optional read too.
+    fn collect_reply(&mut self) {
+        let Some(pending) = &self.pending else {
+            return;
+        };
+        match pending.try_recv() {
+            Ok(rating) => self.rating = rating,
+            Err(mpsc::TryRecvError::Disconnected) => (),
+            Err(mpsc::TryRecvError::Empty) => return,
+        }
+        self.pending = None;
+    }
+
+    pub(super) fn pending(&self) -> bool {
+        // A full Central queue schedules a retry. Keep it inside the same
+        // bounded staging window, even while no receiver has been installed.
+        self.pending.is_some() || (!self.tried && self.retry_at > 0.)
     }
 
     pub(super) fn value(&self) -> Option<DeckPreview> {
@@ -106,10 +119,40 @@ pub(super) struct Details<'a> {
     pub(super) socket: Option<&'a RankedSocket>,
     pub(super) book: Option<&'a Book>,
     pub(super) deck: Option<DeckPreview>,
+    pub(super) deck_pending: bool,
+    pub(super) room_rating: Option<(&'a RoomRating, &'a str)>,
     pub(super) lobby: Option<&'a LobbyState>,
 }
 
+pub(super) fn confirmed_pair(seats: &[Seat]) -> bool {
+    matches!(seats, [a, b] if a.own != b.own)
+        && seats
+            .iter()
+            .all(|seat| seat.is_ranked && !matches!(super::display_handle(seat).trim(), "" | "…"))
+}
+
 impl Details<'_> {
+    /// A valid profile can have no standings. Use the book's read state, never
+    /// a blank rank label, to decide whether more data can arrive before reveal.
+    pub(super) fn pending(&self, seats: &[Seat]) -> bool {
+        let Some(lobby) = self.lobby else {
+            return false;
+        };
+        let ranked = self.socket.is_some();
+        if !ranked && (lobby.lobby.offline() || lobby.lobby.table().is_some_and(|hand| hand.local))
+        {
+            return false;
+        }
+        if ranked && self.deck_pending && self.deck.is_none() && seats.iter().any(|seat| seat.own) {
+            return true;
+        }
+        self.book.is_some_and(|book| {
+            seats
+                .iter()
+                .any(|seat| book.arrival_pending(&seat.handle, ranked && seat.own))
+        })
+    }
+
     pub(super) fn waiting_seats(&self, lang: Lang) -> Vec<Seat> {
         let Some(socket) = self.socket else {
             return Vec::new();
@@ -170,24 +213,56 @@ impl Details<'_> {
                 book.arrival_profile(&seat.handle)
             }
         });
-        let standing = self.book.and_then(|book| {
-            if let Some(format) = rank_format.filter(|_| seat.own) {
-                book.own_player(format)
-            } else {
-                book.arrival_player(&seat.handle, format)
-            }
-        });
+        let standing = profile.and_then(|p| p.player_standing(rank_format));
 
         apply_player_standing(seat, standing, rank_format.is_none(), lang);
-        apply_deck_section(
-            seat,
-            self.socket,
-            self.deck,
-            profile,
-            self.lobby,
-            format,
-            lang,
-        );
+        self.deck_section(seat, listed, lang);
+    }
+
+    fn deck_section(&self, seat: &mut Seat, listed: Option<&GameSeat>, lang: Lang) {
+        // A public profile describes a player's best deck, never the one
+        // selected for this table. It cannot supply this deck's record.
+        clear_deck_rating(seat);
+        if !seat.own {
+            seat.deck_art_path = None;
+            if self.socket.is_some() {
+                seat.deck_private = true;
+                seat.deck_name = Phrase::ArrivalPrivateDeck.text(lang).into();
+            }
+            return;
+        }
+        if seat.deck_private {
+            seat.deck_art_path = None;
+            return;
+        }
+        let (name, format, preview) = if let Some(socket) = self.socket {
+            // A Ranked queue freezes a separate deck. Ignore the lobby's
+            // last selected casual deck even on the first loading frame.
+            seat.deck_art_path = None;
+            let Some(deck) = socket.arrival_deck.as_ref() else {
+                seat.deck_name = Phrase::ArrivalDeckUndisclosed.text(lang).into();
+                return;
+            };
+            if deck.name.is_empty() {
+                seat.deck_name = Phrase::ArrivalDeckUndisclosed.text(lang).into();
+            } else {
+                seat.deck_name.clone_from(&deck.name);
+            }
+            (deck.name.as_str(), socket.format.as_str(), self.deck)
+        } else if let Some(chair) = listed.filter(|chair| !chair.deck.is_empty()) {
+            let preview = self.room_rating.and_then(|(rating, game)| {
+                rating.for_seat(game, chair.seat, &chair.deck, &chair.format)
+            });
+            (chair.deck.as_str(), chair.format.as_str(), preview)
+        } else {
+            return;
+        };
+        if let Some(preview) = preview.filter(|p| p.format.as_str() == format) {
+            apply_preview(seat, preview, lang);
+        }
+        if let Some(lobby) = self.lobby {
+            seat.deck_art_path = selected_art(lobby.lobby.decks(), name, format);
+        }
     }
 }
 
@@ -237,154 +312,53 @@ fn apply_player_standing(
     });
 }
 
-fn apply_deck_section(
-    seat: &mut Seat,
-    socket: Option<&RankedSocket>,
-    deck_preview: Option<DeckPreview>,
-    profile: Option<&Profile>,
-    lobby: Option<&LobbyState>,
-    format: Option<Format>,
-    lang: Lang,
-) {
-    let best_deck = profile.and_then(|p| {
-        p.formats
-            .iter()
-            .filter(|s| s.track == Track::Deck)
-            .filter(|s| format.is_none_or(|f| s.format == f))
-            .max_by_key(|s| (s.rank.league, s.elo))
-    });
-
-    if let Some(socket) = socket {
-        if seat.own {
-            if let Some(deck) = &socket.arrival_deck
-                && !deck.name.is_empty()
-            {
-                seat.deck_name.clone_from(&deck.name);
-            }
-            seat.deck_private = false;
-            if let Some(preview) = deck_preview {
-                seat.deck_badge = badge(preview.rank, true);
-                seat.deck_tier_index = Some(ranked_tier_index(preview.rank.league));
-                if preview.rank.league == League::Unranked {
-                    seat.deck_rank = if preview.placement_games > 0 {
-                        Phrase::RankedPlacements.fill(lang, &[&preview.placement_games.to_string()])
-                    } else {
-                        Phrase::RankedUnranked.text(lang).into()
-                    };
-                    seat.deck_elo.clear();
-                } else {
-                    seat.deck_rank = rank_name(preview.rank, lang);
-                    seat.deck_elo = Phrase::RankedElo.fill(lang, &[&preview.elo.to_string()]);
-                }
-                if preview.source == PreviewSource::Recorded
-                    && let Some(d) = best_deck
-                    && d.games > 0
-                {
-                    seat.deck_stats = Some(SeasonStats {
-                        games: d.games,
-                        wins: d.wins,
-                        losses: d.losses,
-                        draws: d.draws,
-                    });
-                    seat.deck_subtitle.clear();
-                } else {
-                    seat.deck_stats = None;
-                    seat.deck_subtitle = if preview.source == PreviewSource::Recorded {
-                        format_name(preview.format, lang).into()
-                    } else {
-                        Phrase::ArrivalDeckRating.text(lang).into()
-                    };
-                }
-            } else if let Some(d) = best_deck {
-                apply_deck_standing(seat, d, lang);
-            } else {
-                seat.deck_rank = format_name(socket.format, lang).into();
-                seat.deck_elo.clear();
-            }
-        } else {
-            seat.deck_name = Phrase::ArrivalPrivateDeck.text(lang).into();
-            seat.deck_private = true;
-            seat.deck_art_path = None;
-            if let Some(d) = best_deck {
-                apply_deck_standing(seat, d, lang);
-            } else {
-                seat.deck_rank = format_name(socket.format, lang).into();
-                seat.deck_elo.clear();
-            }
-        }
-    } else if let Some(d) = best_deck {
-        apply_deck_standing(seat, d, lang);
-    } else if let Some(format) = format {
-        seat.deck_rank = format_name(format, lang).into();
-        seat.deck_elo.clear();
+/// Resolve only a unique match on the local player's shelf. A listing
+/// carries a name and format, with no globally unique deck identifier.
+fn selected_art(
+    decks: &[baylee_client_core::lobby::DeckSummary],
+    name: &str,
+    format: &str,
+) -> Option<String> {
+    if name.is_empty() {
+        return None;
     }
-
-    // Resolve featured/commander card artwork for non-private local decks when available.
-    resolve_local_deck_art(seat, lobby);
+    let mut matching = decks
+        .iter()
+        .filter(|deck| deck.name == name && deck.format == format);
+    let selected = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    Some(selected.art()?.url)
 }
 
-fn resolve_local_deck_art(seat: &mut Seat, lobby: Option<&LobbyState>) {
-    if seat.deck_private || seat.deck_art_path.is_some() {
-        return;
-    }
-    let Some(lobby) = lobby else {
-        return;
-    };
-    let matched = if seat.own {
-        lobby
-            .lobby
-            .played_deck()
-            .or_else(|| lobby.lobby.next_deck())
-            .filter(|d| seat.deck_name.is_empty() || d.name == seat.deck_name)
-            .or_else(|| {
-                lobby
-                    .lobby
-                    .decks()
-                    .iter()
-                    .find(|d| d.name == seat.deck_name)
-            })
-            .or_else(|| {
-                lobby
-                    .lobby
-                    .played_deck()
-                    .or_else(|| lobby.lobby.next_deck())
-            })
-    } else {
-        lobby
-            .lobby
-            .decks()
-            .iter()
-            .find(|d| !seat.deck_name.is_empty() && d.name == seat.deck_name)
-    };
-    if let Some(art) = matched.and_then(baylee_client_core::lobby::DeckSummary::art) {
-        seat.deck_art_path = Some(art.url);
-    }
+fn clear_deck_rating(seat: &mut Seat) {
+    seat.deck_rank.clone_from(&seat.format_label);
+    seat.deck_elo.clear();
+    seat.deck_subtitle.clear();
+    seat.deck_stats = None;
+    seat.deck_tier_index = None;
+    seat.deck_badge = None;
 }
 
-fn apply_deck_standing(seat: &mut Seat, d: &Standing, lang: Lang) {
-    seat.deck_badge = badge(d.rank, true);
-    seat.deck_tier_index = Some(ranked_tier_index(d.rank.league));
-    if d.rank.league == League::Unranked {
-        seat.deck_rank = if d.placement_games > 0 {
-            Phrase::RankedPlacements.fill(lang, &[&d.placement_games.to_string()])
+fn apply_preview(seat: &mut Seat, preview: DeckPreview, lang: Lang) {
+    let elo = Phrase::RankedElo.fill(lang, &[&preview.elo.to_string()]);
+    if preview.source != PreviewSource::Recorded {
+        // The narrow two-line plate omits the subtitle, so the estimate
+        // marker must travel with the number too.
+        seat.deck_rank = format!("≈ {elo}");
+        seat.deck_subtitle = Phrase::ArrivalDeckRating.text(lang).into();
+    } else if preview.rank.league == League::Unranked {
+        seat.deck_rank = if preview.placement_games > 0 {
+            Phrase::RankedPlacements.fill(lang, &[&preview.placement_games.to_string()])
         } else {
-            format_name(d.format, lang).into()
+            Phrase::RankedUnranked.text(lang).into()
         };
-        seat.deck_elo.clear();
     } else {
-        seat.deck_rank = rank_name(d.rank, lang);
-        seat.deck_elo = Phrase::RankedElo.fill(lang, &[&d.elo.to_string()]);
-    }
-    seat.deck_stats = (d.games > 0).then_some(SeasonStats {
-        games: d.games,
-        wins: d.wins,
-        losses: d.losses,
-        draws: d.draws,
-    });
-    if seat.deck_stats.is_none() {
-        seat.deck_subtitle = format_name(d.format, lang).into();
-    } else {
-        seat.deck_subtitle.clear();
+        seat.deck_badge = badge(preview.rank, true);
+        seat.deck_tier_index = Some(ranked_tier_index(preview.rank.league));
+        seat.deck_rank = rank_name(preview.rank, lang);
+        seat.deck_elo = elo;
     }
 }
 
@@ -397,18 +371,13 @@ pub(super) fn badge(rank: Rank, deck: bool) -> Option<RankArt> {
     )
 }
 
-pub(super) fn warm_seat_art(seats: &[Seat], server: &AssetServer) {
-    for seat in seats {
-        if let Some(art) = seat.player_badge {
-            let _ = art.warm(server);
-        }
-        if let Some(art) = seat.player_frame {
-            let _ = art.warm(server);
-        }
-        if let Some(art) = seat.deck_badge {
-            let _ = art.warm(server);
-        }
-    }
+pub(super) fn warm_seat_art(seats: &[Seat], server: &AssetServer) -> Vec<Handle<Image>> {
+    seats
+        .iter()
+        .flat_map(|seat| [seat.player_badge, seat.player_frame, seat.deck_badge])
+        .flatten()
+        .filter_map(|art| art.warm(server))
+        .collect()
 }
 
 #[cfg(feature = "dev-control")]
@@ -460,7 +429,7 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
         };
         let (pw, pl, pd) = f.p_record;
         let (dw, dl, dd) = f.d_record;
-        Seat {
+        let mut seat = Seat {
             handle: f.handle.into(),
             own: f.own,
             ai: f.ai,
@@ -503,7 +472,11 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
                 p_rank.champion_place.map(u32::from),
             ),
             deck_badge: badge(d_rank, true),
+        };
+        if f.deck_private {
+            clear_deck_rating(&mut seat);
         }
+        seat
     };
 
     let roster = [
@@ -668,4 +641,289 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
         .take(usize::from(mode.count()))
         .map(build)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_account::ranked::Track;
+
+    #[test]
+    fn queue_backpressure_counts_as_a_pending_preview_until_the_retry_settles() {
+        let mut deck = DeckRead::default();
+        assert!(!deck.pending());
+        deck.retry_at = 0.5;
+        assert!(deck.pending());
+        deck.tried = true;
+        assert!(!deck.pending());
+    }
+
+    #[test]
+    fn an_empty_reply_or_lost_worker_settles_the_optional_preview() {
+        for reply in [false, true] {
+            let (send, receive) = mpsc::sync_channel(1);
+            let mut deck = DeckRead {
+                pending: Some(receive),
+                tried: true,
+                ..DeckRead::default()
+            };
+            deck.collect_reply();
+            assert!(deck.pending());
+            if reply {
+                send.send(None).expect("receiver is alive");
+            }
+            drop(send);
+            deck.collect_reply();
+            assert!(!deck.pending());
+            assert!(deck.value().is_none());
+            assert!(deck.tried);
+        }
+    }
+
+    fn standard_socket() -> RankedSocket {
+        RankedSocket {
+            generation: 1,
+            look: None,
+            match_id: *uuid::Uuid::now_v7().as_bytes(),
+            game_id: *uuid::Uuid::now_v7().as_bytes(),
+            protected: true,
+            seat: 0,
+            opponent_ai: None,
+            format: Format::Standard,
+            arrival_deck: Some(crate::lobby::ranked::native::ArrivalDeck {
+                name: "Test".into(),
+                rating: None,
+                pool: std::sync::Arc::default(),
+            }),
+        }
+    }
+
+    fn preview(source: PreviewSource) -> DeckPreview {
+        DeckPreview {
+            format: Format::Standard,
+            source,
+            elo: 1745,
+            edit_loss: 0,
+            rank: Rank {
+                league: League::Gold,
+                division: Some(2),
+                champion_place: None,
+            },
+            placement_games: 10,
+            changed_copies: 0,
+            compared_copies: 60,
+        }
+    }
+
+    #[test]
+    fn only_a_recorded_rating_for_the_active_ranked_deck_can_paint_its_frame() {
+        let socket = standard_socket();
+        let mut details = Details {
+            socket: Some(&socket),
+            book: None,
+            deck: Some(preview(PreviewSource::Recorded)),
+            deck_pending: false,
+            room_rating: None,
+            lobby: None,
+        };
+        let mut seat = super::super::seat("Hero", true, false, None, None, Lang::En);
+        seat.deck_art_path = Some("old-casual-deck.png".into());
+        details.seat(&mut seat, None, None, Lang::En);
+        assert_eq!(seat.deck_name, "Test");
+        assert!(seat.deck_art_path.is_none());
+        assert!(seat.deck_badge.is_some());
+        assert_eq!(seat.deck_badge, RankArt::badge("gold", Some(2), true, None));
+        assert!(seat.deck_stats.is_none());
+        for source in [PreviewSource::New, PreviewSource::Inherited] {
+            details.deck = Some(preview(source));
+            details.seat(&mut seat, None, None, Lang::En);
+            assert!(seat.deck_badge.is_none() && seat.deck_tier_index.is_none());
+            assert!(seat.deck_elo.is_empty());
+            assert!(seat.deck_rank.starts_with('≈') && seat.deck_rank.contains("1745"));
+            assert_eq!(seat.deck_subtitle, Phrase::ArrivalDeckRating.text(Lang::En));
+        }
+        details.deck = Some(DeckPreview {
+            format: Format::Commander,
+            ..preview(PreviewSource::Recorded)
+        });
+        details.seat(&mut seat, None, None, Lang::En);
+        assert!(seat.deck_badge.is_none());
+        assert!(seat.deck_subtitle.is_empty());
+        assert_eq!(seat.deck_rank, format_name(Format::Standard, Lang::En));
+    }
+
+    #[test]
+    fn artwork_requires_one_local_match_in_the_chosen_format() {
+        let deck = baylee_client_core::lobby::DeckSummary {
+            name: "Test".into(),
+            format: "standard".into(),
+            signature: Some(baylee_core::deckdigest::Leader {
+                scryfall_id: uuid::Uuid::now_v7().to_string(),
+                artist: "Example".into(),
+                ..default()
+            }),
+            ..default()
+        };
+        let shelf = std::slice::from_ref(&deck);
+        assert!(selected_art(shelf, "Test", "standard").is_some());
+        assert!(selected_art(shelf, "Test", "commander").is_none());
+        assert!(selected_art(shelf, "Other", "standard").is_none());
+        assert!(selected_art(&[deck.clone(), deck], "Test", "standard").is_none());
+    }
+
+    fn profile_with_an_unrelated_deck(handle: &str) -> Book {
+        use baylee_account::ranked::{Record, Season};
+        let standard = Standing {
+            format: Format::Standard,
+            track: Track::Player,
+            deck: None,
+            elo: 1470,
+            games: 3,
+            wins: 1,
+            losses: 2,
+            draws: 0,
+            career: Record::default(),
+            placement_games: 3,
+            rank: Rank {
+                league: League::Unranked,
+                division: None,
+                champion_place: None,
+            },
+        };
+        let commander = Standing {
+            format: Format::Commander,
+            placement_games: 10,
+            rank: Rank {
+                league: League::Silver,
+                division: Some(2),
+                champion_place: None,
+            },
+            ..standard.clone()
+        };
+        let mut book = Book::default();
+        book.seed_public(
+            handle.into(),
+            Profile {
+                account: [1; 16],
+                season: Season {
+                    id: [2; 16],
+                    name: "S1".into(),
+                    starts: 0,
+                    ends: None,
+                },
+                formats: vec![
+                    Standing {
+                        track: Track::Deck,
+                        format: Format::Standard,
+                        ..commander.clone()
+                    },
+                    standard,
+                    commander,
+                ],
+                awards: vec![],
+                ai: None,
+            },
+        );
+        book
+    }
+
+    #[test]
+    fn casual_loading_keeps_the_best_player_frame_when_a_different_deck_is_listed() {
+        let handle = "Hero#0042";
+        let book = profile_with_an_unrelated_deck(handle);
+        let mut detail = Details {
+            socket: None,
+            book: Some(&book),
+            deck: None,
+            deck_pending: false,
+            room_rating: None,
+            lobby: None,
+        };
+        let chair = GameSeat {
+            deck: "Test".into(),
+            format: "standard".into(),
+            ..default()
+        };
+        let make = || super::super::seat(handle, false, false, None, Some(&chair), Lang::En);
+        let mut casual = make();
+        detail.seat(&mut casual, Some(&chair), None, Lang::En);
+        assert_eq!(casual.player_frame, RankArt::frame("silver", Some(2), None));
+        assert_eq!(casual.deck_rank, format_name(Format::Standard, Lang::En));
+        assert!(casual.deck_badge.is_none());
+        assert!(casual.deck_stats.is_none());
+        assert!(casual.deck_elo.is_empty());
+        let socket = standard_socket();
+        detail.socket = Some(&socket);
+        detail.deck = Some(preview(PreviewSource::Recorded));
+        let mut own = make();
+        own.own = true;
+        detail.seat(&mut own, Some(&chair), None, Lang::En);
+        assert!(own.deck_badge.is_some());
+        assert!(
+            own.deck_stats.is_none(),
+            "a profile record belongs to a different deck"
+        );
+        let mut ranked = make();
+        ranked.deck_art_path = Some("unrelated.png".into());
+        detail.seat(&mut ranked, Some(&chair), None, Lang::En);
+        assert!(ranked.deck_private);
+        assert!(ranked.deck_art_path.is_none());
+        assert_eq!(ranked.deck_name, Phrase::ArrivalPrivateDeck.text(Lang::En));
+        assert!(ranked.deck_tier_index.is_none());
+        assert!(ranked.deck_badge.is_none());
+        assert!(ranked.deck_stats.is_none());
+        assert!(ranked.deck_elo.is_empty());
+        assert_eq!(ranked.player_frame, RankArt::frame("unranked", None, None));
+        assert_eq!(
+            ranked.player_rank,
+            Phrase::RankedPlacements.fill(Lang::En, &["3"])
+        );
+    }
+
+    #[cfg(feature = "dev-control")]
+    #[test]
+    fn eight_seat_preview_retains_visible_decks_and_neutral_private_plates() {
+        let mode = crate::arrival::DevPreviewMode::Seats {
+            count: 8,
+            teams: [0; 8],
+        };
+        let seats = dev_preview_seats(mode, Lang::En);
+        assert_eq!(seats.len(), 8);
+        assert!(
+            seats
+                .iter()
+                .any(|s| !s.deck_private && s.deck_badge.is_some())
+        );
+        assert!(seats.iter().any(|s| s.deck_private));
+        for seat in seats.iter().filter(|s| s.deck_private) {
+            assert!(seat.deck_stats.is_none() && seat.deck_elo.is_empty());
+            assert!(seat.deck_art_path.is_none() && seat.deck_badge.is_none());
+            assert!(seat.deck_tier_index.is_none());
+        }
+    }
+
+    #[test]
+    fn only_a_local_ranked_seat_waits_for_its_preview() {
+        let socket = standard_socket();
+        let lobby = LobbyState::default();
+        let mut details = Details {
+            socket: Some(&socket),
+            book: None,
+            deck: None,
+            deck_pending: true,
+            room_rating: None,
+            lobby: Some(&lobby),
+        };
+        let mut seats = details.waiting_seats(Lang::En);
+        assert!(!confirmed_pair(&seats));
+        seats[0].handle = "First#0001".into();
+        assert!(!confirmed_pair(&seats));
+        seats[1].handle = "Second#0002".into();
+        assert!(confirmed_pair(&seats));
+        assert!(!confirmed_pair(&seats[1..]));
+        assert!(details.pending(&seats));
+        assert!(!details.pending(&seats[1..]));
+        details.deck_pending = false;
+        assert!(!details.pending(&seats));
+    }
 }

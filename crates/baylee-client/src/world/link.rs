@@ -77,9 +77,9 @@ impl Link {
         for event in transport::drain_socket(&self.receiver) {
             match event {
                 WsEvent::Opened | WsEvent::Message(WsMessage::Ping(_) | WsMessage::Pong(_)) => {}
-                WsEvent::Message(WsMessage::Text(text)) => {
-                    budget = budget.checked_sub(text.len()).ok_or(Fault::Invalid)?;
-                    let event = decode(&text)?;
+                WsEvent::Message(WsMessage::Binary(bytes)) => {
+                    budget = budget.checked_sub(bytes.len()).ok_or(Fault::Invalid)?;
+                    let event = decode(&bytes)?;
                     match &event {
                         Event::Create | Event::Roster(_) | Event::View(_) => self.projected = true,
                         Event::Notice(_) => {}
@@ -117,20 +117,20 @@ impl Link {
         if !self.projected {
             return Err(Fault::Unreachable);
         }
-        let text = serde_json::to_string(command).map_err(|_| Fault::Invalid)?;
-        if text.len() > MAX_CLIENT {
+        let bytes = baylee_world_protocol::wire::encode(command).map_err(|_| Fault::Invalid)?;
+        if bytes.len() > MAX_CLIENT {
             return Err(Fault::Invalid);
         }
-        self.sender.send(WsMessage::Text(text));
+        self.sender.send(WsMessage::Binary(bytes));
         Ok(())
     }
 }
 
-pub(super) fn decode(text: &str) -> Result<Event, Fault> {
-    if text.len() > MAX_FRAME {
+pub(super) fn decode(bytes: &[u8]) -> Result<Event, Fault> {
+    if bytes.len() > MAX_FRAME {
         return Err(Fault::Invalid);
     }
-    serde_json::from_str::<Event>(text)
+    baylee_world_protocol::wire::decode::<Event>(bytes)
         .ok()
         .filter(Event::valid)
         .ok_or(Fault::Invalid)

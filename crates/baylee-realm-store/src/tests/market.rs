@@ -32,6 +32,37 @@ async fn browse(db: &Store, owner: &str, hero: &Character) -> MarketView {
 }
 
 #[tokio::test]
+async fn both_starhaven_districts_share_the_book_but_outdoor_saves_cannot_trade() {
+    isolated(|db| async move {
+        let owner = "a".repeat(64);
+        let mut hero = seller(&db, &owner, 1).await;
+        let (listed, book) = db.market(&owner, &hero, goods(5)).await.unwrap();
+        hero = listed;
+        for zone in Zone::ALL {
+            hero = Character {
+                zone,
+                ..next(&hero)
+            };
+            db.save(&owner, &hero).await.unwrap();
+            if matches!(zone, Zone::Town | Zone::Capital | Zone::Harbor) {
+                assert_eq!(browse(&db, &owner, &hero).await, book);
+            } else {
+                assert_eq!(db.market(&owner, &hero, Browse).await, Err(Error::Invalid));
+                let forged = Character {
+                    zone: Zone::Capital,
+                    ..hero.clone()
+                };
+                assert_eq!(
+                    db.market(&owner, &forged, Browse).await,
+                    Err(Error::Conflict)
+                );
+            }
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn one_purchase_credits_an_offline_frozen_hero_then_collects_exactly_once() {
     isolated(|db| async move {
         let a = "a".repeat(64);

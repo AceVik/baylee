@@ -4,6 +4,86 @@ use baylee_client_e2e::prelude::*;
 
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
+fn login_cover_flows_into_the_ready_form() {
+    e2e::run(|client| {
+        client.settled()?;
+        let stage = |client: &Client, spec: &str| -> Result<()> {
+            let reply = client
+                .devctl()
+                .post("seed", &serde_json::json!({"arrival_preview":spec}))?;
+            ensure!(reply["ok"] != false, "cannot stage {spec}");
+            Ok(())
+        };
+        stage(client, "login:3")?;
+        client.wait_until("the held login cover", |s| {
+            s.at("/loading/destination") == "login"
+                && s.at("/loading/milestone").as_u64() == Some(3)
+                && s.at("/loading/progress").as_f64() == Some(0.)
+        })?;
+        client.screenshot("loading")?;
+        stage(client, "login:reveal")?;
+        client.wait_until("an intermediate frame of the login handoff", |s| {
+            s.at("/loading/destination") == "login"
+                && s.at("/loading/progress")
+                    .as_f64()
+                    .is_some_and(|p| p > 0.2 && p < 1.)
+        })?;
+        client.screenshot("handoff")?;
+        let form = client.wait_until("the uncovered login form", |s| {
+            s.at_rest() && s.control("Front(PlayOffline)").is_some()
+        })?;
+        form.expect_layout_ok()?;
+        client.screenshot("login")?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn scenery_toggles_on_login_gateways_and_lobby() {
+    e2e::run(|client| {
+        let gateways = "Front(WithoutAccount)";
+        let back = "Front(BackToCentral)";
+        scenery_round_trip(client, "login", gateways)?;
+        client.click(press(gateways))?;
+        client.wait_until("the gateway picker", |s| s.control(back).is_some())?;
+        scenery_round_trip(client, "gateways", back)?;
+        client.click(press(back))?;
+        client.wait_until("the sign-in form", |s| s.control(gateways).is_some())?;
+        client.settled()?;
+        client.play_offline()?;
+        scenery_round_trip(client, "lobby", "Play(ChangeDeck)")
+    });
+}
+
+fn scenery_round_trip(client: &mut Client, name: &str, action: &str) -> Result<()> {
+    let toggle = Key::named("KeyH").ctrl().shift();
+    client.hover(at(4.0, 4.0))?;
+    client.settled()?.locate(&press(action))?;
+    client.screenshot(&format!("{name}-before"))?;
+    client.press(toggle.clone())?;
+    client.wait_until("the unobstructed background", |s| {
+        s.at("/presentation/scenery").as_f64() == Some(1.0)
+    })?;
+    client.screenshot(&format!("{name}-scenery"))?;
+    // Click through the cover at the retained control's coordinates.
+    // The very same control must still be there when the cover lifts.
+    client.click(press(action))?;
+    client.type_text("ignored")?;
+    client.press("Tab")?;
+    client.hover(at(4.0, 4.0))?;
+    ensure!(client.settled()?.at("/presentation/scenery").as_f64() == Some(1.0));
+    client.press(toggle)?;
+    client.wait_until("the restored interface", |s| {
+        s.at("/presentation/scenery").as_f64() == Some(0.0)
+    })?;
+    client.settled()?.locate(&press(action))?;
+    client.screenshot(&format!("{name}-restored"))?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
 fn the_front_door_fits_every_viewport() {
     e2e::run(|client| {
         client.across(Viewport::ALL, |client, _| {
@@ -103,8 +183,8 @@ fn a_central_that_never_approves() -> Result<String> {
     Ok(origin)
 }
 
-fn answer_a_pairing(mut stream: std::net::TcpStream) -> std::io::Result<()> {
-    use std::io::{Read as _, Write as _};
+fn read_post(stream: &mut std::net::TcpStream, limit: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
     let mut head = Vec::new();
     let mut byte = [0];
@@ -118,9 +198,14 @@ fn answer_a_pairing(mut stream: std::net::TcpStream) -> std::io::Result<()> {
         .find_map(|line| line.strip_prefix("content-length:"))
         .and_then(|n| n.trim().parse::<usize>().ok())
         .unwrap_or(0)
-        .min(65_536);
+        .min(limit);
     let mut body = vec![0; length];
     stream.read_exact(&mut body)?;
+    Ok(body)
+}
+
+fn answer_a_pairing(mut stream: std::net::TcpStream) -> std::io::Result<()> {
+    let body = read_post(&mut stream, 65_536)?;
     let body = String::from_utf8_lossy(&body);
     let (status, reply) = if body.contains(r#""operation":"pair_claim""#) {
         (
@@ -132,11 +217,79 @@ fn answer_a_pairing(mut stream: std::net::TcpStream) -> std::io::Result<()> {
     } else {
         ("503 Service Unavailable", "")
     };
+    respond(&mut stream, status, reply)
+}
+
+fn respond(stream: &mut std::net::TcpStream, status: &str, reply: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
     write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
         reply.len()
     )
+}
+
+/// A private, one-use feedback service. The test only acknowledges a
+/// submission after the client has shown its waiting state.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn report_review_wait_and_receipt() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let launch = Launch::new().lang("de").setting("report_url", url.into());
+    e2e::run_with(launch, |client| {
+        let draft = "Beim Öffnen der Karte verschiebt sich die Ansicht.";
+        client.press("F8")?;
+        client.wait_until("report sheet", |s| s.control("Attachments").is_some())?;
+        client.type_text(draft)?;
+        client.wait_until("report draft", |s| s.state()["report"]["text"] == draft)?;
+        // The review button keeps its position while attachments are
+        // prepared. A stable hit target alone does not mean it is enabled.
+        client.wait_until("attachments prepared", |s| {
+            s.shows("Prüfen") && !s.shows("Anhänge werden vorbereitet")
+        })?;
+        client.steady_control("Send")?;
+        client.screenshot("bericht")?;
+        client.click(press("Send"))?;
+        let review = client.steady_control("ConfirmSend")?;
+        ensure!(
+            review.nodes().iter().any(|node| {
+                !node.hidden
+                    && node
+                        .text
+                        .as_deref()
+                        .is_some_and(|s| s.starts_with("Dein Text ("))
+                    && node.lines == 1
+            }),
+            "the report checklist must use the width of the sheet"
+        );
+        client.screenshot("pruefen")?;
+        client.press("Escape")?;
+        client.wait_until("draft retained", |s| {
+            s.control("Send").is_some() && s.state()["report"]["text"] == draft
+        })?;
+        client.click(press("Send"))?;
+        client.steady_control("ConfirmSend")?;
+        client.click(press("ConfirmSend"))?;
+        client.wait_until("delivery in progress", |s| s.shows("Wird gesendet"))?;
+        client.screenshot("versand")?;
+        listener.set_nonblocking(true)?;
+        let (mut stream, _) = listener.accept()?;
+        stream.set_nonblocking(false)?;
+        let body = read_post(&mut stream, 2 * 1024 * 1024)?;
+        let sent: serde_json::Value = serde_json::from_slice(&body)?;
+        ensure!(sent["text"] == draft, "review and submission differ");
+        respond(&mut stream, "201 Created", r#"{"report_id":"test-4831"}"#)?;
+        let receipt = client.steady_control("CopyId")?;
+        ensure!(
+            receipt.state()["report"]["text"] == "",
+            "receipt did not clear the text"
+        );
+        client.screenshot("bestaetigung")?;
+        client.press("Escape")?;
+        client.wait_until("closed sheet", |s| s.control("CopyId").is_none())?;
+        Ok(())
+    });
 }
 
 /// Whether `words` is a comparison code: `XXX-XXX` in Crockford's base32.

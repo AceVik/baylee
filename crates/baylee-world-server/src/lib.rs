@@ -52,7 +52,7 @@ pub enum Error {
     /// WebSocket was closed or the lower-level transport failed.
     #[error("gateway disconnected")]
     Lost,
-    /// Unexpected binary message, oversize frame or invalid JSON.
+    /// Unexpected text message, oversize frame or invalid CBOR.
     #[error("invalid or oversized world frame")]
     Frame,
 }
@@ -148,7 +148,7 @@ pub struct Link {
 }
 
 impl Link {
-    /// Receive one JSON message. Safe to cancel in a tick loop. The idle
+    /// Receive one CBOR message. Safe to cancel in a tick loop. The idle
     /// deadline belongs to the link and survives a cancelled read.
     ///
     /// # Errors
@@ -165,28 +165,28 @@ impl Link {
                 })?;
             self.read_by = Instant::now() + READ_LIMIT;
             match frame {
-                Message::Text(json) => {
-                    return serde_json::from_slice(json.as_bytes()).map_err(|_| Error::Frame);
+                Message::Binary(bytes) => {
+                    return baylee_world_protocol::wire::decode(&bytes).map_err(|_| Error::Frame);
                 }
                 // Tungstenite queues the automatic pong. It is flushed when
                 // next read or written, even if a tick cancels this call.
                 Message::Ping(_) | Message::Pong(_) => {}
                 Message::Close(_) => return Err(Error::Lost),
-                Message::Binary(_) | Message::Frame(_) => return Err(Error::Frame),
+                Message::Text(_) | Message::Frame(_) => return Err(Error::Frame),
             }
         }
     }
 
-    /// Send a single JSON message. This operation never queues a later retry.
+    /// Send a single CBOR message. This operation never queues a later retry.
     ///
     /// # Errors
     /// Oversized messages, serialization failures and stalled or lost links.
     pub async fn send<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
-        let text = serde_json::to_string(value).map_err(|_| Error::Frame)?;
-        if text.len() > MAX_FRAME {
+        let bytes = baylee_world_protocol::wire::encode(value).map_err(|_| Error::Frame)?;
+        if bytes.len() > MAX_FRAME {
             return Err(Error::Frame);
         }
-        timeout(WRITE_LIMIT, self.socket.send(Message::Text(text.into())))
+        timeout(WRITE_LIMIT, self.socket.send(Message::Binary(bytes.into())))
             .await
             .map_err(|_| Error::Timeout)?
             .map_err(|_| Error::Lost)

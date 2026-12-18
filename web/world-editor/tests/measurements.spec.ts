@@ -10,6 +10,8 @@ test("costumed meshes stay grounded and follow the sliders for every ancestry", 
   const count = await page.evaluate(async () => {
     const catalogue = "/costume.js";
     const { ancestry, assignOrigin, dress, presets } = await import(catalogue);
+    const preview = "/preview.js";
+    const { decodeFigure } = await import(preview);
     const sample = async (body: object) => fetch("/api/figure", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Baylee-Editor": "1" },
@@ -37,18 +39,8 @@ test("costumed meshes stay grounded and follow the sliders for every ancestry", 
           const response = await sample(npc);
           const label = origin + " / " + style + " / " + height + " / " + fullness;
           if (!response.ok) throw Error(label + " · status " + response.status);
-          const bytes = await response.arrayBuffer();
-          const view = new DataView(bytes);
-          const vertices = view.getUint32(0, true);
-          const indices = view.getUint32(4, true);
-          if (!vertices || !indices || 8 + vertices * 36 + indices * 4 !== bytes.byteLength)
-            throw Error(label + " · truncated geometry");
-          let floor = Infinity, top = -Infinity;
-          for (let i = 0; i < vertices; i++) {
-            const y = view.getFloat32(12 + i * 36, true);
-            floor = Math.min(floor, y);
-            top = Math.max(top, y);
-          }
+          const mesh = decodeFigure(await response.arrayBuffer());
+          const floor = mesh.floor, top = floor + mesh.height;
           if (!(Math.abs(floor) < 0.002 && top > 0.4 && top < 4))
             throw Error(label + " · vertical bounds " + floor + " to " + top);
           heights.push(top);
@@ -62,5 +54,5 @@ test("costumed meshes stay grounded and follow the sliders for every ancestry", 
     }
     return pairs;
   });
-  expect(count).toBe(23 * 12);
+  expect(count).toBe(27 * 12);
 });

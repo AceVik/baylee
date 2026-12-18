@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 pub(super) fn head(p: &Palette, avatar: Avatar, bare: bool) -> (Sculpt, Sculpt) {
     let mut skull = face::head(p);
     if bare {
-        hair::dress(&mut skull, p, avatar.appearance.style, None);
+        hair::dress(&mut skull, p, avatar);
     }
     let accent = match avatar.costume.species {
         Species::Angel => {

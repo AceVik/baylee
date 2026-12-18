@@ -7,13 +7,15 @@ use std::{
 
 use baylee_realm_store::Error;
 use baylee_world_engine::ZoneSpec;
-use baylee_world_protocol::{Disposition, NpcOrder, Point, RealmOut, WorkerDown, Zone};
+use baylee_world_protocol::{
+    Disposition, NpcOrder, Point, RealmOut, WorkerDown, Zone, rpg::MAX_AGGRO_PERCENT,
+};
 use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::{player::Refusal, realm::Realm};
 
-const SIGHT: i64 = 40;
+pub(super) const SIGHT: i64 = 40;
 const PURSUIT: i64 = 75;
 const LEASH: i64 = 95;
 const CONTACT: i64 = 14;
@@ -27,6 +29,14 @@ struct Traveller {
     session: Uuid,
     actor: Uuid,
     at: Point,
+    aggro_percent: u8,
+}
+
+impl Traveller {
+    fn within_enemy_radius(&self, from: Point, radius: i64) -> bool {
+        let percent = 100 - i64::from(self.aggro_percent.min(MAX_AGGRO_PERCENT));
+        from.distance_squared(self.at) * 100_i64.pow(2) <= (radius * percent).pow(2)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -44,6 +54,10 @@ pub(super) struct Behaviour {
 }
 
 impl Behaviour {
+    pub fn pursued(&self, session: Uuid) -> bool {
+        self.chases.values().any(|chase| chase.target == session)
+    }
+
     pub fn forget(&mut self, session: Uuid) {
         self.grace.remove(&session);
         self.chases.retain(|id, chase| {
@@ -75,7 +89,7 @@ impl Behaviour {
         }
         if let Some(&chase) = self.chases.get(&id) {
             if let Some(target) = visitors.iter().find(|p| p.session == chase.target)
-                && at.distance_squared(target.at) <= PURSUIT.pow(2)
+                && target.within_enemy_radius(at, PURSUIT)
                 && chase.origin.distance_squared(target.at) <= LEASH.pow(2)
                 && area.traversable(at, target.at)
             {
@@ -88,7 +102,7 @@ impl Behaviour {
         }
         let target = visitors
             .iter()
-            .filter(|p| at.distance_squared(p.at) <= SIGHT.pow(2) && area.traversable(at, p.at))
+            .filter(|p| p.within_enemy_radius(at, SIGHT) && area.traversable(at, p.at))
             .min_by_key(|p| (at.distance_squared(p.at), p.actor))?;
         self.chases.insert(
             id,
@@ -118,14 +132,6 @@ impl Realm<'_> {
             }
             if let Some(check) = self.groups.proposed(session) {
                 held.insert(check.enemy);
-                // Give a party time to withdraw even after a late refusal.
-                if self
-                    .world
-                    .npc(check.enemy)
-                    .is_some_and(|(_, npc)| npc.disposition == Disposition::Aggressive)
-                {
-                    self.behaviour.recover(session, now);
-                }
                 continue;
             }
             if self
@@ -138,6 +144,7 @@ impl Realm<'_> {
                     session,
                     actor: player.c.id,
                     at: player.c.at,
+                    aggro_percent: player.c.effects().aggro_percent,
                 });
             }
         }
@@ -218,11 +225,6 @@ impl Realm<'_> {
             match self.ambush(session, enemy, now).await {
                 Ok(()) => {
                     tracing::debug!(?zone, enemy, "initiated automatic enemy encounter");
-                    if self.groups.proposed(session).is_some() {
-                        for &member in self.groups.roster(session) {
-                            self.behaviour.recover(member, now);
-                        }
-                    }
                 }
                 Err(Refusal::Storage(error)) => return Err(error),
                 Err(Refusal::Intent(_)) => self.behaviour.recover(session, now),

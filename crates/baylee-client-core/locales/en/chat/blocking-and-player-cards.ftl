@@ -166,7 +166,7 @@ WhoMayWhisper = Who may whisper me
 WhispersFriends = Friends only
 
 # A setting's value.
-WhispersTables = Friends and players at my table
+WhispersTables = Friends, my table and my Adventure realm
 
 # A setting.
 AcceptRequests = Accept friend requests

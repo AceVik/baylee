@@ -4,7 +4,7 @@
 use baylee_client_kit::px_fixed;
 use baylee_client_world::{WorldCamera, WorldPositions, ground};
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::NpcRole;
+use baylee_world_protocol::{Npc, NpcRole, Point, Zone};
 use bevy::prelude::*;
 
 use super::ink;
@@ -14,27 +14,30 @@ pub(super) struct Chart {
     pub(super) size: Vec2,
     pub(super) mini: bool,
     pixels: f32,
+    radius: i16,
 }
 
 impl Chart {
-    pub(super) fn travelling(factor: f32) -> Self {
+    pub(super) fn travelling(factor: f32, radius: i16) -> Self {
         Self {
-            size: Vec2::new(192., 148.) * factor,
+            size: Vec2::new(284., 206.) * factor,
             mini: true,
-            pixels: 9. * factor,
+            pixels: if radius > Point::COMPACT { 6.5 } else { 9. } * factor,
+            radius,
         }
     }
 
-    pub(super) fn region(side: f32) -> Self {
+    pub(super) fn region(side: f32, radius: i16) -> Self {
         Self {
             size: Vec2::splat(side),
             mini: false,
-            pixels: side / ink::METRES,
+            pixels: side / ink::span(radius),
+            radius,
         }
     }
 
     pub(super) fn terrain(self, commands: &mut Commands, plot: Entity) -> Entity {
-        let length = px_fixed(ink::METRES * self.pixels);
+        let length = px_fixed(ink::span(self.radius) * self.pixels);
         let square = Node {
             position_type: PositionType::Absolute,
             width: length,
@@ -80,6 +83,7 @@ pub(super) enum Subject {
     North,
     Me,
     Portal,
+    Waypoint,
     Player(usize),
     Inhabitant(usize),
     Exit(usize),
@@ -87,7 +91,7 @@ pub(super) enum Subject {
 
 #[derive(Component)]
 pub(super) struct Anchor {
-    chart: Chart,
+    pub(super) chart: Chart,
     pub(super) subject: Subject,
     pub(super) objective: bool,
 }
@@ -152,10 +156,20 @@ impl Anchor {
             });
         }
         let delta = orientation.screen(offset);
-        if chart.mini && (self.objective || self.subject == Subject::Portal) {
+        let route = matches!(self.subject, Subject::Exit(_)) && chart.radius > Point::COMPACT;
+        if chart.mini
+            && (self.objective
+                || matches!(self.subject, Subject::Portal | Subject::Waypoint)
+                || route)
+        {
             // Intersect the ray with the inset frame. Clamping x and y
             // independently would send distant objectives into the corners.
-            let rim = chart.size * 0.5 - Vec2::splat(chart.pixels * 1.9);
+            let inset = if chart.radius > Point::COMPACT {
+                2.6
+            } else {
+                1.9
+            };
+            let rim = chart.size * 0.5 - Vec2::splat(chart.pixels * inset);
             let outside = (delta.abs() / rim).max_element();
             if outside > 1. {
                 let edge = delta / outside;
@@ -178,16 +192,43 @@ impl Anchor {
     }
 }
 
+/// A patrol can cross the distance bisector every few frames. Keep the
+/// current pointer until the alternative is half a metre closer. Only the
+/// existing target gets the margin, so despawns switch immediately.
+fn nearest_patrol(
+    npcs: &[Npc],
+    here: Vec2,
+    at: impl Fn(&Npc) -> Vec2,
+    previous: Option<u16>,
+) -> Option<u16> {
+    npcs.iter()
+        .filter(|npc| npc.role == NpcRole::Enemy)
+        .map(|npc| {
+            let distance = at(npc).distance_squared(here);
+            let score = if previous == Some(npc.id) {
+                (distance.sqrt() - 0.5).max(0.).powi(2)
+            } else {
+                distance
+            };
+            (score, npc.id)
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+        .map(|(_, id)| id)
+}
+
 pub(super) fn follow(
     client: Option<Res<WorldClient>>,
     positions: WorldPositions,
     cameras: Query<&Transform, With<WorldCamera>>,
     mut anchors: Query<(&Anchor, &mut UiTransform, &mut Visibility)>,
+    mut previous: Local<Option<(Zone, u16)>>,
 ) {
     if anchors.is_empty() {
+        *previous = None;
         return;
     }
     let Some(view) = client.as_ref().and_then(|c| c.view.as_deref()) else {
+        *previous = None;
         return;
     };
     let bearings = cameras
@@ -197,26 +238,20 @@ pub(super) fn follow(
     // have advanced this frame. Keep the snapshot as a fallback for the
     // frame a new region or actor arrives before its model.
     let here = positions.hero().unwrap_or_else(|| ground(view.me.at)).xz();
-    let inhabitant = |npc: &baylee_world_protocol::Npc| {
+    let inhabitant = |npc: &Npc| {
         positions
             .resident(npc.id)
             .unwrap_or_else(|| ground(npc.at))
             .xz()
     };
-    // All eligible patrols on the chart keep their gold marks. If they
-    // are beyond its edge one pointer to the nearest opponent is enough.
-    let quarry = view.quest.as_ref().and_then(|quest| quest.enemy);
-    let closest = view
-        .npcs
-        .iter()
-        .filter(|n| n.role == NpcRole::Enemy && quarry.is_none_or(|id| n.id == id))
-        .map(|npc| (inhabitant(npc).distance_squared(here), npc.id))
-        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
-        .map(|(_, id)| id);
+    // Only an open hunt needs the extra search. A named foe, a route
+    // or a normal conversation already has a unique objective pin.
+    let mut closest = None;
     for (anchor, mut transform, mut visible) in &mut anchors {
         let mut pin_to_edge = true;
         let at = match anchor.subject {
             Subject::Me => here,
+            Subject::Waypoint => ground(view.waypoint()).xz(),
             Subject::Portal => {
                 let Some(place) = view.me.portal else {
                     visible.set_if_neq(Visibility::Hidden);
@@ -228,7 +263,7 @@ pub(super) fn follow(
                 let Some(exit) = view.exits.get(index) else {
                     continue;
                 };
-                ground(exit.at).xz()
+                ground(exit.trail_end()).xz()
             }
             Subject::Player(index) => {
                 let Some(actor) = view.actors.get(index) else {
@@ -243,7 +278,19 @@ pub(super) fn follow(
                 let Some(npc) = view.npcs.get(index) else {
                     continue;
                 };
-                pin_to_edge = npc.role != NpcRole::Enemy || closest == Some(npc.id);
+                if anchor.chart.mini
+                    && anchor.objective
+                    && npc.role == NpcRole::Enemy
+                    && view.quest.as_ref().is_some_and(|q| q.enemy.is_none())
+                {
+                    let chosen = closest.get_or_insert_with(|| {
+                        let last = previous
+                            .filter(|(zone, _)| *zone == view.me.zone)
+                            .map(|(_, id)| id);
+                        nearest_patrol(&view.npcs, here, inhabitant, last).unwrap_or(npc.id)
+                    });
+                    pin_to_edge = *chosen == npc.id;
+                }
                 inhabitant(npc)
             }
             Subject::Slope | Subject::Ground | Subject::North => Vec2::ZERO,
@@ -255,6 +302,7 @@ pub(super) fn follow(
             visible.set_if_neq(Visibility::Hidden);
         }
     }
+    *previous = closest.map(|id| (view.me.zone, id));
 }
 
 #[cfg(test)]
@@ -276,7 +324,7 @@ mod tests {
     fn travelling_chart_and_markers_match_the_orthographic_camera() {
         let pose = Transform::from_xyz(8.7, 19.5, 20.).looking_at(Vec3::ZERO, Vec3::Y);
         let bearings = Bearings::camera(&pose);
-        let chart = Chart::travelling(1.);
+        let chart = Chart::travelling(1., Point::COMPACT);
         let here = Vec2::new(-4.023, 1.283);
         let landmark = Vec2::new(1.055, -3.012);
         let relative = landmark - here;
@@ -309,7 +357,12 @@ mod tests {
         let start = Vec2::new(1.22, 1.77);
         let goal = Vec2::new(2., 2.);
         let step = Vec2::new(0.012, -0.003);
-        for chart in [Chart::travelling(1.), Chart::region(560.)] {
+        for chart in [
+            Chart::travelling(1., 240),
+            Chart::region(560., 240),
+            Chart::travelling(1., 480),
+            Chart::region(560., 480),
+        ] {
             let pin = |subject, here, at| {
                 let anchor = chart.anchor(subject, false);
                 translation(anchor.pose(camera, here, at, true).unwrap())
@@ -332,8 +385,28 @@ mod tests {
     }
 
     #[test]
+    fn a_wilderness_gate_stays_on_the_rim_and_the_atlas_matches_the_pack() {
+        let camera = Bearings::NORTH_UP;
+        let gate = Vec2::new(45., 0.);
+        let pin = |chart: Chart, at: Vec2| {
+            chart
+                .anchor(Subject::Exit(0), false)
+                .pose(camera, Vec2::ZERO, at, true)
+                .map(translation)
+        };
+        let region = Chart::region(560., Point::LIMIT);
+        let old = Chart::region(560., Point::COMPACT);
+        assert_eq!(pin(region, gate), Some(Vec2::new(225., 0.)));
+        assert_eq!(pin(region, gate * 2. / 5.), pin(old, gate / 5.));
+        let chart = Chart::travelling(1., Point::LIMIT);
+        let east = pin(chart, gate).unwrap();
+        assert!(east.x < chart.size.x / 2. && east.x > chart.size.x * 0.4);
+        assert!(pin(Chart::travelling(1., Point::COMPACT), gate).is_none());
+    }
+
+    #[test]
     fn an_offscreen_objective_preserves_direction_while_the_atlas_stays_north_up() {
-        let chart = Chart::travelling(1.);
+        let chart = Chart::travelling(1., Point::COMPACT);
         let edge = chart.anchor(Subject::Exit(0), true);
         let here = Vec2::new(24., 24.);
         let gate = Vec2::new(0., -21.);
@@ -349,7 +422,7 @@ mod tests {
                 .distance(Vec2::new(-24., -45.).normalize())
                 < 0.001
         );
-        let atlas = Chart::region(560.).anchor(Subject::Exit(0), true);
+        let atlas = Chart::region(560., 240).anchor(Subject::Exit(0), true);
         let rotated = Bearings {
             yaw: Rot2::degrees(90.),
             vertical: 0.5,

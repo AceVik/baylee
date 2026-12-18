@@ -1,6 +1,5 @@
-//! A moving profile picture decoded by the real client executable started as
-//! its decoder (`portraits::helper`), the way the client does it: the file
-//! read and bounded by the parent, the frames out of the child.
+//! Animated portraits and cosmetics decoded by the real client executable
+//! started as a decoder. The parent bounds the file and reads the frames.
 
 use std::process::Command;
 
@@ -72,4 +71,50 @@ fn the_decoder_takes_no_other_arguments() {
         .status()
         .expect("it ran");
     assert!(!status.success());
+}
+
+#[test]
+fn cosmetic_frames_repeat_on_demand_and_exit_at_eof() {
+    use baylee_worker::frame;
+    use std::io::Write as _;
+    use std::process::Stdio;
+
+    let mut command = Command::new(env!("CARGO_BIN_EXE_baylee-client"));
+    command
+        .arg("--cosmetic-frames")
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        command.env("SystemRoot", root);
+    }
+    let mut child = command.spawn().expect("a decoder");
+    {
+        let mut input = child.stdin.take().unwrap();
+        frame::write(&mut input, MOVING, baylee_avif::Bounds::COSMETIC.max_bytes).unwrap();
+        // One full pass of this fixture and the first frame of the next.
+        input.write_all(&[1; 7]).unwrap();
+    }
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success());
+    let mut frames = result.stdout.as_slice();
+    // The parent infers all plane sizes from the validated track. The
+    // first byte carries only the matrix and range.
+    let bytes = 1 + 256 * 256 + 2 * 128 * 128;
+    let first = frame::read(&mut frames, bytes).unwrap();
+    assert_eq!(first.len(), bytes);
+    assert!(first[0] <= 3);
+    let mut player =
+        baylee_avif::Player::open_static(MOVING, &baylee_avif::Bounds::COSMETIC, 1).unwrap();
+    let mut decoded = baylee_avif::Frame::default();
+    player.advance(&mut decoded).unwrap();
+    assert_eq!(&first[1..], [decoded.y, decoded.u, decoded.v].concat());
+    assert_ne!(frame::read(&mut frames, bytes).unwrap(), first);
+    for _ in 2..6 {
+        assert_eq!(frame::read(&mut frames, bytes).unwrap().len(), bytes);
+    }
+    assert_eq!(frame::read(&mut frames, bytes).unwrap(), first);
+    assert!(frames.is_empty());
 }

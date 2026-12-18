@@ -1,14 +1,14 @@
 //! Render only local templates. No content paths, model requests or world
 //! writes belong here. The browser sends the visible fields of one NPC.
 use axum::{
-    Json,
-    http::{StatusCode, header},
+    body::Bytes,
+    http::{HeaderMap, StatusCode, header},
     response::IntoResponse,
 };
 use baylee_world_protocol::{Appearance, Item, NpcCostume, NpcRole};
 use serde::Deserialize;
 
-use super::{Data, Failure, work};
+use super::{Data, Failure, transport, work};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,8 +36,14 @@ impl Figure {
 
 pub(super) async fn preview(
     state: Data,
-    Json(figure): Json<Figure>,
+    headers: HeaderMap,
+    body: Bytes,
 ) -> Result<impl IntoResponse, Failure> {
+    let figure: Figure = if transport::binary(&headers) {
+        baylee_world_protocol::wire::decode(&body).map_err(|_| transport::malformed())?
+    } else {
+        serde_json::from_slice(&body).map_err(|_| transport::malformed())?
+    };
     // Dropping a browser fetch cannot cancel an already running blocking
     // worker. The worker must own the permit until the last vertex is baked.
     let permit = state.previews.clone().try_acquire_owned().map_err(|_| {
@@ -67,7 +73,9 @@ mod tests {
             "costume":{"species":"Owl","coat":"Oracle","trim":"Silver"}
         });
         let figure = from_value::<Figure>(request.clone()).unwrap();
-        assert!(figure.bake().unwrap().len() > 1024);
+        let mesh = figure.bake().unwrap();
+        assert_eq!(&mesh[..4], b"BFM3");
+        assert!(mesh.len() > 1024);
         request["equipped"] = json!(["Crown", "Hood"]);
         assert_eq!(
             from_value::<Figure>(request.clone())

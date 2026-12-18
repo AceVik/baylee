@@ -70,12 +70,7 @@ pub(super) fn turn_preview(client: &Client) -> Result<()> {
         .as_f64()
         .context("missing preview angle")?;
     let window = before.window();
-    let x = window.w
-        * if visible(&before, "hero-name", 0) {
-            0.56
-        } else {
-            0.65
-        };
+    let x = window.w * 0.50;
     let y = window.h * 0.46;
     client.drag(at(x, y), at(x + 54., y))?;
     client.wait_until("drag changed only preview facing", |s| {
@@ -141,13 +136,32 @@ fn aim(client: &Client, screen: &Screen, [x, y]: [f32; 2]) -> Result<()> {
     client.click(at(x, y))
 }
 
-pub(super) fn walk(client: &Client, x: i16, z: i16) -> Result<()> {
+pub(super) fn town_waypoint(client: &mut Client) -> Result<()> {
+    let screen = still(client)?;
+    photograph(client, "portal")?;
+    aim(
+        client,
+        &screen,
+        point(screen.at("/adventure/ground/waypoint"))?,
+    )?;
+    client.wait_until("portal opens destinations", |s| visible(s, "atlas-trip", 0))?;
+    photograph(client, "portalziele")?;
+    click(client, "atlas-trip", 0)
+}
+
+/// Start a walk on visible ground. At a region edge the realm transfers
+/// the hero before the destination is reached, so wait for the other map.
+pub(super) fn start_walk(client: &Client, x: i16, z: i16) -> Result<()> {
     let screen = still(client)?;
     aim(
         client,
         &screen,
         floor(screen.at("/adventure/ground"), x, z)?,
-    )?;
+    )
+}
+
+pub(super) fn walk(client: &Client, x: i16, z: i16) -> Result<()> {
+    start_walk(client, x, z)?;
     client.wait_until(&format!("arrival at ({x}, {z})"), |s| {
         let at = s.at("/adventure/player/at");
         at["x"].as_i64().is_some_and(|v| v.abs_diff(x.into()) <= 2)
@@ -167,6 +181,17 @@ fn resident(screen: &Screen, speaker: u16, name: &str) -> Result<[f32; 2]> {
     point(&npc["screen"])
 }
 
+pub(super) fn hover_enemy(client: &Client, id: u16, name: &str) -> Result<()> {
+    let screen = still(client)?;
+    let [x, y] = resident(&screen, id, name)?;
+    ensure!(screen.window().holds(x, y), "{name} outside the viewport");
+    client.hover(at(x, y))?;
+    client.wait_until("neutral enemy card without dialogue", |s| {
+        s.at("/adventure/dialogue").is_null() && s.shows("Neutral") && s.shows(name)
+    })?;
+    Ok(())
+}
+
 pub(super) fn inspect_enemy(
     client: &mut Client,
     id: u16,
@@ -174,12 +199,7 @@ pub(super) fn inspect_enemy(
     photo: &str,
     challenge: bool,
 ) -> Result<()> {
-    let screen = still(client)?;
-    let [x, y] = resident(&screen, id, name)?;
-    client.hover(at(x, y))?;
-    client.wait_until("neutral enemy card without dialogue", |s| {
-        s.at("/adventure/dialogue").is_null() && s.shows("Neutral") && s.shows(name)
-    })?;
+    hover_enemy(client, id, name)?;
     capture(client, photo)?;
     if challenge {
         // A patrol keeps moving while inspected. Pick its new location.

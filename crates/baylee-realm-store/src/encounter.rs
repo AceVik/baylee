@@ -25,7 +25,7 @@ impl Store {
     /// Invalid input, unavailable character, competing duel, reused encounter,
     /// exhausted recovery capacity or database failure.
     pub async fn reserve(&self, encounter: Uuid, members: &[String]) -> Result<(), Error> {
-        self.claim(encounter, members, vec![], None)
+        self.claim(encounter, members, vec![], None, false)
             .await?
             .commit()
             .await?;
@@ -44,11 +44,43 @@ impl Store {
         encounter: Uuid,
         snapshots: &[(String, Character)],
     ) -> Result<(), Error> {
-        self.freeze(encounter, snapshots, None).await
+        self.freeze(encounter, snapshots, None, false).await
     }
 
-    /// Reserve an enemy, the reward offered at launch and every seat atomically.
-    /// A retry must match all three, even after the world pack is replaced.
+    /// Reserve exactly two characters for a consensual, unscored practice duel.
+    ///
+    /// # Errors
+    /// As for [`Self::reserve_at`], including a mismatching reservation mode.
+    pub async fn reserve_duel_at(
+        &self,
+        encounter: Uuid,
+        snapshots: &[(String, Character)],
+    ) -> Result<(), Error> {
+        if snapshots.len() != 2 {
+            return Err(Error::Invalid);
+        }
+        self.freeze(encounter, snapshots, None, true).await
+    }
+
+    /// Read the durable settlement mode, including after a coordinator restart.
+    ///
+    /// # Errors
+    /// Unknown or closed reservation, corrupt mode or database failure.
+    pub async fn is_duel(&self, encounter: Uuid) -> Result<bool, Error> {
+        let row = self
+            .db
+            .query_one_raw(self.statement(
+                "SELECT duel FROM @realm.encounters WHERE id=$1 AND receipt IS NULL",
+                vec![encounter.into()],
+            ))
+            .await?
+            .ok_or(Error::Conflict)?;
+        column(&row, "duel")
+    }
+
+    /// Reserve the enemy team, its single reward and all players atomically.
+    /// A retry must match both seat orders and the original reward, even
+    /// after the world pack is replaced.
     ///
     /// # Errors
     /// All [`Self::reserve_at`] failures, invalid reward or unavailable enemy.
@@ -61,7 +93,7 @@ impl Store {
         if !loot.valid() {
             return Err(Error::Invalid);
         }
-        self.freeze(encounter, snapshots, Some(loot)).await
+        self.freeze(encounter, snapshots, Some(loot), false).await
     }
 
     async fn freeze(
@@ -69,13 +101,24 @@ impl Store {
         encounter: Uuid,
         snapshots: &[(String, Character)],
         loot: Option<Loot>,
+        duel: bool,
     ) -> Result<(), Error> {
         if !(1..=PARTY_LIMIT).contains(&snapshots.len()) {
             return Err(Error::Invalid);
         }
+        // A frozen contact site has no separate region. The characters'
+        // common zone determines its bounds, even after a content update.
+        if let Some(reward) = loot {
+            let zone = snapshots[0].1.zone;
+            if snapshots.iter().any(|(_, hero)| hero.zone != zone)
+                || reward.site.is_some_and(|at| !at.within(zone.radius()))
+            {
+                return Err(Error::Invalid);
+            }
+        }
         let members: Vec<_> = snapshots.iter().map(|(owner, _)| owner.clone()).collect();
         let ids = snapshots.iter().map(|(_, c)| c.id).collect();
-        let tx = self.claim(encounter, &members, ids, loot).await?;
+        let tx = self.claim(encounter, &members, ids, loot, duel).await?;
         // The claim has locked the characters, or the existing reservation
         // whose row lock excludes settlement. A mismatch rolls back all seats.
         let rows = tx
@@ -104,6 +147,7 @@ impl Store {
         members: &[String],
         ids: Vec<Uuid>,
         loot: Option<Loot>,
+        duel: bool,
     ) -> Result<DatabaseTransaction, Error> {
         if !valid_uuid(encounter) || !valid_party(members) {
             return Err(Error::Invalid);
@@ -114,12 +158,13 @@ impl Store {
         self.lock(&tx, "admit").await?;
         if let Some(row) = tx
             .query_one_raw(self.statement(
-                "SELECT members FROM @realm.encounters WHERE id=$1 FOR UPDATE",
+                "SELECT members, duel FROM @realm.encounters WHERE id=$1 FOR UPDATE",
                 vec![encounter.into()],
             ))
             .await?
         {
             if column::<Option<Vec<String>>>(&row, "members")?.as_deref() != Some(members)
+                || column::<bool>(&row, "duel")? != duel
                 || self.reserved_loot(&tx, encounter).await? != loot
             {
                 return Err(Error::Conflict);
@@ -130,10 +175,15 @@ impl Store {
         let limit = i64::try_from(MAX_PENDING).map_err(|_| Error::Schema)?;
         let admitted = tx
             .execute_raw(self.statement(
-                "INSERT INTO @realm.encounters(id,members)
-                 SELECT $1,$2 WHERE
+                "INSERT INTO @realm.encounters(id,members,duel)
+                 SELECT $1,$2,$4 WHERE
                    (SELECT COUNT(*) FROM @realm.encounters WHERE receipt IS NULL) < $3",
-                vec![encounter.into(), members.to_vec().into(), limit.into()],
+                vec![
+                    encounter.into(),
+                    members.to_vec().into(),
+                    limit.into(),
+                    duel.into(),
+                ],
             ))
             .await?;
         if admitted.rows_affected() != 1 {
@@ -221,17 +271,22 @@ impl Store {
             .map(|(owner, character)| Snapshot::new(owner, character))
             .collect::<Result<Vec<_>, _>>()?;
         snapshots.sort_unstable_by_key(|s| s.owner);
-        let receipt = receipt(encounter, result, &snapshots)?;
+        let receipt = settlement_digest(encounter, result, &snapshots, Receipt::Binary)?;
         let tx = self.transaction().await?;
         let row = tx
             .query_one_raw(self.statement(
-                "SELECT members, receipt FROM @realm.encounters WHERE id=$1 FOR UPDATE",
+                "SELECT members, receipt, duel FROM @realm.encounters WHERE id=$1 FOR UPDATE",
                 vec![encounter.into()],
             ))
             .await?
             .ok_or(Error::Conflict)?;
         if let Some(stored) = column::<Option<Vec<u8>>>(&row, "receipt")? {
-            if stored != receipt {
+            // COMPAT(realm JSON records): old receipts cannot be rewritten
+            // because the roster is erased on settlement. Check the original
+            // hash only on a retry that failed the current digest check.
+            if stored != receipt
+                && stored != settlement_digest(encounter, result, &snapshots, Receipt::LegacyJson)?
+            {
                 return Err(Error::Conflict);
             }
             tx.commit().await?;
@@ -249,21 +304,63 @@ impl Store {
         {
             return Err(Error::Conflict);
         }
+        if column::<bool>(&row, "duel")? {
+            self.check_duel(&tx, encounter, &snapshots).await?;
+        }
         for snapshot in snapshots {
             snapshot.persist(self, &tx, Some(encounter)).await?;
         }
         self.release_enemy(&tx, encounter, result).await?;
         tx.execute_raw(self.statement(
-            "UPDATE @realm.encounters SET receipt=$2, members=NULL WHERE id=$1",
+            "UPDATE @realm.encounters SET receipt=$2, members=NULL, duel=false WHERE id=$1",
             vec![encounter.into(), receipt.into()],
         ))
         .await?;
         tx.commit().await?;
         Ok(())
     }
+
+    // The coordinator cannot accidentally apply a future PvE reward or
+    // penalty to either reserved player. Only the revision may advance.
+    async fn check_duel(
+        &self,
+        tx: &DatabaseTransaction,
+        encounter: Uuid,
+        snapshots: &[Snapshot<'_>],
+    ) -> Result<(), Error> {
+        let rows = tx
+            .query_all_raw(self.statement(
+                "SELECT owner, id, revision, snapshot, name_key FROM @realm.characters
+                 WHERE reserved_by=$1 ORDER BY owner",
+                vec![encounter.into()],
+            ))
+            .await?;
+        if rows.len() != 2 || snapshots.len() != 2 {
+            return Err(Error::Corrupt);
+        }
+        for (row, next) in rows.iter().zip(snapshots) {
+            let mut original = decode(row)?;
+            original.revision = original.revision.checked_add(1).ok_or(Error::Invalid)?;
+            if column::<String>(row, "owner")? != next.owner || &original != next.character {
+                return Err(Error::Conflict);
+            }
+        }
+        Ok(())
+    }
 }
 
-fn receipt(encounter: Uuid, result: Outcome, snapshots: &[Snapshot<'_>]) -> Result<Vec<u8>, Error> {
+#[derive(Clone, Copy)]
+enum Receipt {
+    LegacyJson,
+    Binary,
+}
+
+fn settlement_digest(
+    encounter: Uuid,
+    result: Outcome,
+    snapshots: &[Snapshot<'_>],
+    format: Receipt,
+) -> Result<Vec<u8>, Error> {
     let tag = match result {
         Outcome::Active => return Err(Error::Invalid),
         Outcome::Victory => 1,
@@ -272,13 +369,21 @@ fn receipt(encounter: Uuid, result: Outcome, snapshots: &[Snapshot<'_>]) -> Resu
         Outcome::Aborted => 4,
     };
     let mut digest = Sha256::new();
-    digest.update(b"baylee/realm/settle/v1");
+    digest.update(match format {
+        Receipt::LegacyJson => b"baylee/realm/settle/v1",
+        Receipt::Binary => b"baylee/realm/settle/v2",
+    });
     digest.update(encounter.as_bytes());
     digest.update([tag]);
     for snapshot in snapshots {
         // Fixed-width owner digest and fixed-width snapshot digest.
         digest.update(snapshot.owner.as_bytes());
-        digest.update(Sha256::digest(&snapshot.bytes));
+        digest.update(match format {
+            Receipt::Binary => Sha256::digest(&snapshot.bytes),
+            Receipt::LegacyJson => {
+                Sha256::digest(serde_json::to_vec(snapshot.character).map_err(|_| Error::Invalid)?)
+            }
+        });
     }
     Ok(digest.finalize().to_vec())
 }

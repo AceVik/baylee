@@ -39,6 +39,7 @@ fn a_local_world_can_be_rechecked_but_only_confirmation_enables_entry() {
     }
     settle(&mut app);
     assert!(labels(&mut app).contains(&Phrase::AdventureUnavailable.text(lang).to_owned()));
+    assert!(!labels(&mut app).contains(&Phrase::AdventurePreAlpha.text(lang).to_owned()));
     assert!(presses(&mut app).contains(&retry));
     assert!(!presses(&mut app).contains(&enter));
     press(&mut app, retry);
@@ -54,6 +55,9 @@ fn a_local_world_can_be_rechecked_but_only_confirmation_enables_entry() {
     settle(&mut app);
     assert!(presses(&mut app).contains(&enter));
     assert!(!presses(&mut app).contains(&retry));
+    let words = labels(&mut app);
+    assert!(words.contains(&Phrase::AdventurePreAlpha.text(lang).to_owned()));
+    assert!(words.contains(&Phrase::AdventureIntro.text(lang).to_owned()));
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         state.gateway_epoch += 1;
@@ -63,6 +67,7 @@ fn a_local_world_can_be_rechecked_but_only_confirmation_enables_entry() {
     settle(&mut app);
     assert!(!presses(&mut app).contains(&retry));
     assert!(!presses(&mut app).contains(&enter));
+    assert!(!labels(&mut app).contains(&Phrase::AdventureIntro.text(lang).to_owned()));
 }
 
 #[test]

@@ -137,6 +137,9 @@ impl DeckBuilder {
     pub fn sections(&self, zone: Zone, grouping: Grouping) -> Vec<Section> {
         let mut out: Vec<Section> = Vec::new();
         for (at, entry) in self.entries(zone).iter().enumerate() {
+            if self.fixed_commander(entry.slot) {
+                continue;
+            }
             let Some(card) = self.pool.get(entry.slot) else {
                 continue;
             };

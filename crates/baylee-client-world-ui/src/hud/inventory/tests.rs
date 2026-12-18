@@ -30,6 +30,7 @@ fn drag_drop_and_secondary_click_send_only_valid_loadout_requests() {
     assert!(view.me.grant(Item::Boots));
     assert!(view.me.grant(Item::Beeswax));
     assert!(view.me.grant(Item::Beeswax));
+    view.me.set_life(1, 0);
     show(&mut game, UpdateEvent::View(view.clone()));
     press(&mut game, "inventory", 0);
     let world = game.world_mut();
@@ -65,6 +66,14 @@ fn drag_drop_and_secondary_click_send_only_valid_loadout_requests() {
         duration: default(),
         count: 1,
     });
+    world.trigger(PointerClick {
+        entity: wax,
+        pointer: pointer.clone(),
+        button: PointerButton::Secondary,
+        hit: hit.clone(),
+        duration: default(),
+        count: 1,
+    });
     game.update();
     let client = game.world().resource::<WorldClient>();
     let wear = Intent::Equip {
@@ -81,7 +90,11 @@ fn drag_drop_and_secondary_click_send_only_valid_loadout_requests() {
                 count: 2,
                 item: Item::Beeswax
             },
-            wear
+            wear,
+            Intent::Consume {
+                slot: 1,
+                item: Item::Beeswax,
+            }
         ]
     );
     assert_eq!(client.view.as_ref().unwrap().me, view.me);
@@ -103,6 +116,29 @@ fn drag_drop_and_secondary_click_send_only_valid_loadout_requests() {
             slot: 17
         })
     );
+}
+
+#[test]
+fn selected_supply_can_be_used_until_world_life_is_full() {
+    let mut game = app();
+    let mut view = snapshot();
+    assert!(view.me.grant(Item::MoonPetal));
+    view.me.set_life(1, 0);
+    show(&mut game, UpdateEvent::View(view.clone()));
+    press(&mut game, "inventory", 0);
+    press(&mut game, "bag-item", 0);
+    assert!(game.world().resource::<WorldClient>().outbox.is_empty());
+    press(&mut game, "bag-consume", 0);
+    assert_eq!(
+        game.world().resource::<WorldClient>().outbox.back(),
+        Some(&Intent::Consume {
+            slot: 0,
+            item: Item::MoonPetal,
+        })
+    );
+    view.me.set_life(view.me.max_life(), 0);
+    show(&mut game, UpdateEvent::View(view));
+    assert!(control(&mut game, "bag-consume", 0).is_none());
 }
 
 #[test]
@@ -187,6 +223,34 @@ fn merchant_sales_bind_a_stack_and_only_unreserved_cards_are_listed() {
 }
 
 #[test]
+fn sale_quantity_and_total_stay_inside_the_desktop_shop() {
+    use crate::tests::layout::{bounds, layout, one_line};
+
+    let size = UVec2::new(1280, 720);
+    let mut game = layout(size);
+    let mut view = snapshot();
+    for _ in 0..3 {
+        assert!(view.me.grant(Item::Beeswax));
+    }
+    show(&mut game, UpdateEvent::View(view));
+    show(&mut game, UpdateEvent::Dialogue(18));
+    press(&mut game, "bag-item", 0);
+    press(&mut game, "sell-all", 0);
+    game.update();
+    game.update();
+    one_line(&mut game, "Verkaufen  ·  3 Gold");
+    let quantity = control(&mut game, "sell-more", 0).unwrap();
+    let commit = control(&mut game, "sell", 0).unwrap();
+    let quantity = bounds(game.world(), quantity);
+    let commit = bounds(game.world(), commit);
+    for rect in [quantity, commit] {
+        assert!(rect.min.x >= 0. && rect.max.x <= size.as_vec2().x);
+    }
+    assert!(quantity.max.x <= commit.min.x || quantity.max.y <= commit.min.y);
+    assert!(game.world().resource::<WorldClient>().outbox.is_empty());
+}
+
+#[test]
 fn ground_item_and_card_details_follow_hover_and_clear_on_capture() {
     use baylee_world_client_core::GroundHover;
     let mut game = app();
@@ -223,13 +287,20 @@ fn comparison_popover_stays_inside_the_window_and_never_owns_the_pointer() {
         .unwrap()
         .set_cursor_position(Some(Vec2::new(1279., 719.)));
     let mut view = snapshot();
+    view.me.rpg.xp = baylee_world_protocol::rpg::xp_for(10);
     view.me.inventory = vec![Item::Mantle];
     view.me.equipped = vec![Item::Mantle];
+    let life = view.me.current_life();
+    let constitution =
+        view.me.attributes()[baylee_world_protocol::rpg::Attribute::Constitution.index()];
     game.insert_resource(GroundHover(Some(Prize::Gear(Item::Pauldrons))));
     show(&mut game, UpdateEvent::View(view));
     game.update();
     game.update();
-    assert!(visible(&mut game, "Start-LeP  13 → 14"));
+    let preview = format!("Leben nach dem Anlegen {life} / {}", life + 1);
+    assert!(visible(&mut game, &preview));
+    let stats = format!("Konstitution  {constitution} → {}", constitution + 2);
+    assert!(visible(&mut game, &stats));
     let world = game.world_mut();
     let (overlay, picking) = world
         .query_filtered::<(Entity, &Pickable), With<Overlay>>()

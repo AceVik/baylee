@@ -38,6 +38,7 @@ mod printings;
 mod ranked;
 mod remembrance;
 mod report;
+mod scenery;
 mod settings;
 mod shortcuts;
 #[cfg(not(target_arch = "wasm32"))]

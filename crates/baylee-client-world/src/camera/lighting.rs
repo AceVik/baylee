@@ -8,10 +8,22 @@ use bevy::prelude::*;
 use super::{View, field_camera};
 use crate::scene::Landmark;
 
+/// Only the light on the outline takes its colour from the selected homeland.
+#[derive(Component)]
+pub(crate) struct PortraitRim;
+
 /// Direction towards the light. The fog volumes share this axis.
 pub(super) fn shaft_axis(zone: Zone) -> Vec3 {
     match zone {
-        Zone::Town | Zone::Forest => Vec3::new(-11.0, 12.0, -6.5),
+        Zone::Town | Zone::Forest | Zone::Meadow => Vec3::new(-11.0, 12.0, -6.5),
+        Zone::Fen => Vec3::new(8.7, 12.6, -16.),
+        Zone::Ridge => Vec3::new(-9.0, 8.5, -4.4),
+        Zone::Capital => Vec3::new(-7.0, 15.5, -12.),
+        Zone::Harbor => Vec3::new(-11.0, 9.0, -7.0),
+        Zone::Frost => Vec3::new(7., 9., -14.),
+        Zone::Gorge => Vec3::new(-10., 15., -7.),
+        Zone::Bloom => Vec3::new(-6., 11., -7.),
+        Zone::Summit => Vec3::new(8., 13., -16.),
         Zone::Dungeon => Vec3::new(-7.0, 14.0, -6.5),
     }
 }
@@ -23,6 +35,15 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         View::Explore(Zone::Town, _) => (Color::srgb(1.0, 0.845, 0.65), 8_450.0, 462.0),
         View::Explore(Zone::Forest, _) => (Color::srgb(1.0, 0.86, 0.67), 6_440.0, 375.0),
         View::Explore(Zone::Dungeon, _) => (Color::srgb(0.52, 0.745, 1.0), 2_720.0, 295.0),
+        View::Explore(Zone::Meadow, _) => (Color::srgb(1.0, 0.87, 0.62), 9_200., 480.),
+        View::Explore(Zone::Fen, _) => (Color::srgb(0.70, 0.96, 1.0), 5_300., 425.),
+        View::Explore(Zone::Ridge, _) => (Color::srgb(1., 0.67, 0.46), 6_800., 365.),
+        View::Explore(Zone::Capital, _) => (Color::srgb(1., 0.89, 0.73), 8_350., 530.),
+        View::Explore(Zone::Harbor, _) => (Color::srgb(1., 0.73, 0.55), 7_550., 545.),
+        View::Explore(Zone::Frost, _) => (Color::srgb(0.92, 0.96, 1.), 7_100., 610.),
+        View::Explore(Zone::Gorge, _) => (Color::srgb(1., 0.82, 0.59), 10_400., 510.),
+        View::Explore(Zone::Bloom, _) => (Color::srgb(0.75, 0.67, 1.), 4_520., 433.),
+        View::Explore(Zone::Summit, _) => (Color::srgb(0.59, 0.85, 1.), 5_770., 407.),
         View::Create => (Color::srgb(1.0, 0.924, 0.81), 6_200.0, 890.0),
         View::Away => return,
     };
@@ -30,7 +51,7 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         shaft_axis(zone)
     } else {
         // Front light keeps the colour swatches in the creator reproducible.
-        Vec3::new(-11.0, 13.0, 10.0)
+        Vec3::new(-8.0, 9.0, 13.0)
     };
     // With an orthographic lens the pixel footprint is constant. One map
     // covers the ground, including the far edge at maximum zoom out.
@@ -41,6 +62,7 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
             "Adventure · sunlight"
         }),
         ChildOf(parent),
+        crate::WorldSun,
         DirectionalLight {
             color,
             illuminance,
@@ -54,7 +76,7 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         CascadeShadowConfigBuilder {
             num_cascades: 1,
             minimum_distance: if portrait { 14.0 } else { 9.0 },
-            maximum_distance: if portrait { 22.0 } else { 46.0 },
+            maximum_distance: if portrait { 22.0 } else { 54.0 },
             ..default()
         }
         .build(),
@@ -63,7 +85,7 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         sun.insert(VolumetricLight);
     }
 
-    commands.spawn((
+    let mut rim = commands.spawn((
         ChildOf(parent),
         Name::new("Adventure · reflected light"),
         DirectionalLight {
@@ -84,6 +106,9 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         }
         .looking_at(Vec3::ZERO, Vec3::Y),
     ));
+    if portrait {
+        rim.insert(PortraitRim);
+    }
     commands.entity(camera).insert(AmbientLight {
         color: if portrait {
             Color::srgb(0.82, 0.89, 1.0)
@@ -148,16 +173,14 @@ fn glow(
     ));
 }
 
-/// A separate pool for every arch, including both ends of a transit zone.
-pub(crate) fn portal_glow(commands: &mut Commands, parent: Entity, at: Vec3) {
-    glow(
-        commands,
-        parent,
-        at + Vec3::Y * 1.45,
-        Color::srgb(0.32, 1.0, 0.94),
-        72_000.0,
-        5.2,
-    );
+/// The opening owns one pool of light, including during a private return.
+pub(crate) fn portal_glow(commands: &mut Commands, parent: Entity, gold: bool) {
+    let color = if gold {
+        Color::srgb(1., 0.64, 0.23)
+    } else {
+        Color::srgb(0.32, 1.0, 0.94)
+    };
+    glow(commands, parent, Vec3::Y * 1.01, color, 34_000.0, 3.6);
 }
 
 /// The flame inside the mesh cannot light the front of the glass itself.
@@ -187,7 +210,7 @@ pub(crate) fn window_glow(
         Landmark::Tavern => &[(-1.8, 1.24, 2.175), (1.8, 1.24, 2.175)],
         Landmark::Townhouse => &[(-1.38, 1.25, 1.75), (1.38, 1.25, 1.75), (0.0, 3.44, 1.91)],
         Landmark::Clock => &[(-2.4, 1.4, 1.86), (2.4, 1.4, 1.86)],
-        Landmark::Fountain | Landmark::Lamp | Landmark::Portal | Landmark::Ruin => return,
+        Landmark::Fountain | Landmark::Lamp | Landmark::Ruin => return,
     };
     for &(x, y, z) in windows {
         glow(

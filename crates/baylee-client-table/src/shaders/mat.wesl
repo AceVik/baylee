@@ -374,12 +374,28 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if decoration.x > 0u {
         let surface_uv = field_p / (field_half * 2.0) + vec2<f32>(0.5);
         let uv = viewport.xy + surface_uv * viewport.zw;
-        let image_inset = min(uv, vec2<f32>(1.0) - uv);
-        let feather = max(fwidth(uv), vec2<f32>(0.00001));
-        let ink_area = clamp(min(image_inset.x / feather.x, image_inset.y / feather.y) + 0.5, 0.0, 1.0);
-        let art = textureSampleLevel(artwork, art_sampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0);
-        let pigment = varnish(art.rgb, uv, time, decoration.x - 1u);
-        let paint = 0.86 * art.a * sqrt(params.accent.w) * ink_area;
+        var art = textureSampleLevel(artwork, art_sampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0);
+        // An authored safe rectangle can forbid a full crop. Extend only
+        // the exposed edges with a softer, darker cover of this same frame.
+        // Both projections use one uniform scale in the seat's own plane.
+        let overflow = max(-viewport.xy, viewport.xy + viewport.zw - vec2<f32>(1.0));
+        if max(overflow.x, overflow.y) > 0.00001 {
+            let edge = min(uv, vec2<f32>(1.0) - uv);
+            let weight = min(select(1.0, smoothstep(0.0, 0.05, edge.x), overflow.x > 0.00001),
+                             select(1.0, smoothstep(0.0, 0.05, edge.y), overflow.y > 0.00001));
+            if weight < 1.0 {
+                let span = viewport.zw / max(viewport.z, viewport.w);
+                let pos = vec2<f32>(0.5) + (surface_uv - vec2<f32>(0.5)) * span;
+                let step_uv = vec2<f32>(4.0) / vec2<f32>(textureDimensions(artwork));
+                let soft = textureSampleLevel(artwork, art_sampler, pos - step_uv, 0.0)
+                    + textureSampleLevel(artwork, art_sampler, pos + step_uv, 0.0)
+                    + textureSampleLevel(artwork, art_sampler, pos + step_uv * vec2<f32>(1.0, -1.0), 0.0)
+                    + textureSampleLevel(artwork, art_sampler, pos + step_uv * vec2<f32>(-1.0, 1.0), 0.0);
+                art = mix(soft * vec4<f32>(0.14, 0.14, 0.14, 0.25), art, weight);
+            }
+        }
+        let pigment = varnish(art.rgb, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), time, decoration.x - 1u);
+        let paint = 0.86 * art.a * sqrt(params.accent.w);
         let opacity = alpha + (1.0 - alpha) * paint;
         // Warm fireflies on amber prints, cool crystals on blue prints.
         let tint = mix(vec3<f32>(0.46, 0.84, 1.0), vec3<f32>(1.0, 0.68, 0.24), smoothstep(-0.08, 0.08, pigment.r - pigment.b));

@@ -8,6 +8,7 @@ use baylee_world_protocol::Point;
 
 use crate::ZoneSpec;
 
+#[derive(Default)]
 pub(crate) struct Navigation {
     nodes: Vec<Point>,
     edges: Vec<Vec<(usize, u32)>>,

@@ -223,6 +223,32 @@ fn what_the_gateway_says_of_the_player_is_new_only_once() {
 }
 
 #[test]
+fn gateway_totals_expire_on_loss_and_after_a_duel() {
+    let mut lobby = seated_lobby();
+    let totals = strips::LobbyStats {
+        players_online: 12,
+        ..Default::default()
+    };
+    lobby.set_stats(totals);
+    let before_push = lobby.stats_generation();
+    assert!(!lobby.set_stats(totals));
+    assert_ne!(before_push, lobby.stats_generation());
+    let issued = lobby.stats_generation();
+    lobby.apply(LobbyEvent::GatewayLost);
+    assert_ne!(issued, lobby.stats_generation());
+    assert!(lobby.unreachable());
+    assert_eq!(lobby.stats(), None);
+    // A reply to a different question can't resurrect the old count.
+    lobby.apply(LobbyEvent::Games(GameListing::default()));
+    assert!(!lobby.unreachable());
+    assert_eq!(lobby.stats(), None);
+    lobby.set_stats(totals);
+    assert!(lobby.watch_table("g"));
+    lobby.stand_up(Phrase::SignedOut, &[]);
+    assert_eq!(lobby.stats(), None);
+}
+
+#[test]
 fn an_account_central_holds_is_deleted_without_a_password_of_this_gateway() {
     let mut lobby = seated_lobby();
     assert!(lobby.deletion_needs_password());

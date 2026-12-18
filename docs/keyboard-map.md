@@ -19,6 +19,12 @@ Two consequences worth knowing before changing anything here:
   bindings, and the keymap tells them apart — which is why the input handler
   has no `if !shift` guards in it any more.
 
+On the login screen, at gateway selection and in the lobby,
+`Ctrl`+`Shift`+`H` (Control on macOS) fades out the whole interface to
+show the animated background. Repeat the chord or press `Esc` to return.
+The shortcut is fixed. Typing and clicking while viewing the scenery leave
+the form and its draft alone. Reduced motion skips the fade.
+
 | Action | Default | Status |
 |---|---|---|
 | The click (a sheet holding the question → card under cursor → phase toggle → pass) | `Enter` | implemented |
@@ -118,14 +124,23 @@ The table's configurable card cursor takes over during encounters.
 
 | Input | Effect in the region |
 |---|---|
+| Escape | Dismiss the current input or panel first. From exploration open the game menu. Escape backs out of settings, then resumes. The online world continues to run. |
+| Tab, arrows, Shift + arrows, Home / End | Focus a settings slider, adjust by one or ten percentage points, or jump to its limits. |
 | Hold `W` / `S` | Walk towards the top / bottom of the view. |
 | Hold `A` / `D` | Walk towards the left / right of the view. |
 | Two directions | Move diagonally at the same speed limit. Opposite directions cancel. |
 | Release the movement keys | Stop at the worker's current position. |
 | `1` / `2` / `3` | Select a deck for the next encounter. |
+| `I` | Open or close your equipment and bags. The Talents button opens your character sheet. |
+| `C` | Open or close your character sheet. Spend attribute and talent points, then assign focus to each deck. In town you can also rest, reset points and change your unlocked tradition. |
 | `H` | Open or close the fixed-price Auction House. Trade in Sonnenhain. |
+| `P` / `F` / `G` | Open or close the party, friends or guild panel. |
+| Click a player or right-click a profile entry or chat name | Open player actions. |
 | `T` | Recall to Sonnenhain. In town, walk to your portal, then press again within reach to return. Taking a normal exit closes the portal. |
-| Click the return portal | Walk to your private portal and return automatically on arrival. Choose another destination to cancel the approach. |
+| Click a portal | Open the map, then choose a connected region or your private return route. Your hero approaches the chosen portal and travels on arrival. |
+| `E` | Interact with the nearest available target in reach. |
+| Enter | Begin writing to the current chat channel or send the draft. In inventory, shops, trade and the auction house, the chat window appears while writing. |
+| Right-click an item or card while writing | Insert its catalogue link at the caret. The item stays in place. Escape keeps the draft for later. |
 | `B` | Open the existing deck builder for the active slot. Save with `Ctrl`/`Cmd`+`S` and return to Adventure with Back. |
 | Click the ground or an inhabitant | Replace keyboard steering with a destination or an approach for conversation. Hold on the ground to steer with the pointer. |
 

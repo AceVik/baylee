@@ -2,6 +2,8 @@
 //! into one texture, including veins, edge highlights and mottling. Both
 //! the lit pass and the shadow depth pass sample the same silhouettes.
 
+mod branches;
+
 use std::f32::consts::PI;
 
 use bevy::{
@@ -14,15 +16,17 @@ use bevy::{
 use super::Scatter;
 
 const CELL: usize = 128;
-const WIDTH: usize = 4 * CELL;
-const HEIGHT: usize = 2 * CELL;
+const COLS: usize = 4;
+const ROWS: usize = 3;
+const WIDTH: usize = COLS * CELL;
+const HEIGHT: usize = ROWS * CELL;
 // Half a texel at the coarsest (8 × 8 per cell) mip keeps bilinear
 // filtering inside the correct species even on a grazing blade of grass.
 const EDGE: f32 = 0.0625;
 const SCALE: f32 = 1.0 - 2.0 * EDGE;
 
 #[derive(Clone, Copy)]
-pub(super) enum Print {
+pub(in crate::scene) enum Print {
     Solid,
     Oak,
     Copper,
@@ -31,14 +35,18 @@ pub(super) enum Print {
     Grass,
     Ivy,
     Petal,
+    Bark,
+    Birch,
+    Needles,
+    Raceme,
 }
 
 impl Print {
     pub fn uv(self, u: f32, v: f32) -> [f32; 2] {
         let cell = self as usize;
         [
-            ((cell % 4) as f32 + EDGE + SCALE * u) * 0.25,
-            ((cell / 4) as f32 + EDGE + SCALE * v) * 0.5,
+            ((cell % COLS) as f32 + EDGE + SCALE * u) / COLS as f32,
+            ((cell / COLS) as f32 + EDGE + SCALE * v) / ROWS as f32,
         ]
     }
 }
@@ -131,19 +139,24 @@ impl Brush<'_> {
                     self.pixels[i..i + 4 * CELL].fill(255);
                 }
             }
-            Print::Oak => self.frond(5, 14., 6.),
-            Print::Copper => self.frond(7, 10.1, -8.),
-            Print::Pine => self.frond(23, 3.15, 2.),
+            Print::Oak => self.branch(3, 6.22, 8.),
+            Print::Copper => self.branch(4, 5.17, -9.),
+            Print::Birch => self.branch(4, 4.95, 4.),
+            Print::Pine => self.spruce(6, 2.26),
+            Print::Needles => self.spruce(7, 2.05),
+            Print::Bark => self.bark(),
+            Print::Raceme => self.raceme(),
             Print::Fern => self.frond(12, 4.96, -2.),
             Print::Grass => {
                 for blade in -5..=5 {
                     let x = blade as f32 * 5.;
-                    let high = self.seed.range(84., 125.) - x.abs();
+                    let high = self.seed.range(67., 125.) - x.abs();
+                    let curl = self.seed.range(-9., 9.) + x * 0.2;
                     self.stroke(
                         vec2(64. + x, 0.),
                         vec2(64. + 2.32 * x, high),
-                        -4.6,
-                        0.27 * x,
+                        -3.49,
+                        curl,
                         228.,
                     );
                 }
@@ -169,6 +182,7 @@ pub(super) fn atlas() -> Image {
     // Bleed a neutral tint into clear areas to avoid black rims on small
     // leaves. Stop at eight texels per cell so mips never mix two species.
     let mut pixels = [218, 228, 213, 0].repeat(WIDTH * HEIGHT);
+    let mut branches = [false; COLS * ROWS];
     for print in [
         Print::Solid,
         Print::Oak,
@@ -178,11 +192,24 @@ pub(super) fn atlas() -> Image {
         Print::Grass,
         Print::Ivy,
         Print::Petal,
+        Print::Bark,
+        Print::Birch,
+        Print::Needles,
+        Print::Raceme,
     ] {
         let cell = print as usize;
+        branches[cell] = matches!(
+            print,
+            Print::Oak
+                | Print::Copper
+                | Print::Birch
+                | Print::Pine
+                | Print::Needles
+                | Print::Raceme
+        );
         Brush {
             pixels: &mut pixels,
-            origin: 4 * CELL * (cell % 4 + cell / 4 * WIDTH),
+            origin: 4 * CELL * (cell % COLS + cell / COLS * WIDTH),
             seed: Scatter(0x54f1_d76b),
         }
         .paint(print);
@@ -202,19 +229,30 @@ pub(super) fn atlas() -> Image {
     let data = image.data.as_mut().expect("new foliage has pixels");
     data.reserve(data.len() / 3);
     let mut width = WIDTH;
-    while width > 32 {
-        let height = width / 2;
+    while width > COLS * 8 {
+        let height = width / COLS * ROWS;
         let start = data.len() - 4 * width * height;
         for y in (0..height).step_by(2) {
             for x in (0..width).step_by(2) {
                 let a = start + 4 * (y * width + x);
                 let b = a + 4 * width;
+                // A 39% depth cutout otherwise closes the spaces
+                // between neighbouring leaves at game camera distance.
+                // Compensate only once and only on the leafy cells.
+                let cell = x / CELL + y / CELL * COLS;
+                let leaves = width == WIDTH && branches[cell];
                 for i in 0..4 {
                     let total = [a, a + 4, b, b + 4]
                         .map(|p| u16::from(data[p + i]))
                         .into_iter()
                         .sum::<u16>();
-                    data.push(((total + 2) / 4) as u8);
+                    let average = (total + 2) / 4;
+                    let sample = if leaves && i == 3 {
+                        (average * 86 + 50) / 100
+                    } else {
+                        average
+                    };
+                    data.push(sample as u8);
                 }
             }
         }
@@ -229,12 +267,54 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_masks_have_holes_and_coverage_and_keep_the_solid_cell_white() {
+    fn distant_masks_retain_their_cutouts_and_bark_stays_opaque() {
+        let image = atlas();
+        let data = image.data.unwrap();
+        let mut start = 0;
+        for level in 0..image.texture_descriptor.mip_level_count {
+            let size = CELL >> level;
+            let width = COLS * size;
+            for print in [
+                Print::Solid,
+                Print::Bark,
+                Print::Oak,
+                Print::Birch,
+                Print::Copper,
+                Print::Pine,
+                Print::Needles,
+                Print::Raceme,
+            ] {
+                let cell = print as usize;
+                let origin = start + 4 * size * (cell % COLS + cell / COLS * width);
+                let mut visible = 0;
+                for y in 0..size {
+                    for x in 0..size {
+                        let i = origin + 4 * (y * width + x);
+                        // The material cuts out fragments below 0.39 alpha.
+                        visible += usize::from(data[i + 3] >= 100);
+                    }
+                }
+                if matches!(print, Print::Solid | Print::Bark) {
+                    assert_eq!(visible, size * size);
+                } else {
+                    assert!(
+                        (1..size * size).contains(&visible),
+                        "cell {cell} mip {level}"
+                    );
+                }
+            }
+            start += 4 * width * size * ROWS;
+        }
+        assert_eq!(start, data.len());
+    }
+
+    #[test]
+    fn each_leaf_has_holes_and_coverage_at_full_resolution() {
         let image = atlas();
         assert_eq!(image.texture_descriptor.mip_level_count, 5);
         let pixels = image.data.unwrap();
-        for cell in 0..8 {
-            let origin = 4 * CELL * (cell % 4 + cell / 4 * WIDTH);
+        for cell in 0..COLS * ROWS {
+            let origin = 4 * CELL * (cell % COLS + cell / COLS * WIDTH);
             let mut opaque = 0;
             for y in 0..CELL {
                 for x in 0..CELL {
@@ -243,7 +323,7 @@ mod tests {
                     }
                 }
             }
-            if cell == 0 {
+            if cell == Print::Solid as usize || cell == Print::Bark as usize {
                 assert_eq!(opaque, CELL * CELL);
             } else {
                 assert!(

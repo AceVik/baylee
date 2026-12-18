@@ -1,5 +1,8 @@
 //! Vendor sales. Check the entire credit before removing any property.
-use baylee_world_protocol::{Character, Item, Notice, Npc, NpcRole, decks};
+use baylee_world_protocol::{
+    Character, Item, Notice, Npc, NpcRole,
+    rpg::economy::{card_sale_price, item_sale_price},
+};
 
 #[cfg(test)]
 mod tests;
@@ -20,7 +23,7 @@ pub(crate) fn sell(
     item: Item,
     count: u8,
 ) -> Result<(), Notice> {
-    let gold = payout(c, npc, item.value(), count)?;
+    let gold = payout(c, npc, item_sale_price(c, item), count)?;
     if !c.withdraw(slot, item, count) {
         return Err(Notice::Unavailable);
     }
@@ -29,7 +32,7 @@ pub(crate) fn sell(
 }
 
 pub(crate) fn sell_card(c: &mut Character, npc: &Npc, index: u16) -> Result<(), Notice> {
-    let gold = payout(c, npc, decks::sale_price(index), 1)?;
+    let gold = payout(c, npc, card_sale_price(c, index), 1)?;
     if !c.sell_card(index) {
         return Err(Notice::Unavailable);
     }

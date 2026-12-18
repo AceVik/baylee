@@ -16,6 +16,9 @@ pub(super) struct Sculpt {
     colors: Vec<[f32; 4]>,
     triangles: Vec<u32>,
     surfaces: Vec<Surface>,
+    locks: Vec<Surface>,
+    coat_vertices: usize,
+    skin_vertices: usize,
 }
 
 /// Ranges of broad, continuous quad grids, excluding their end caps.
@@ -57,6 +60,24 @@ impl Surface {
 }
 
 impl Sculpt {
+    /// Alter the cut before computing normals. A hat can share its mesh
+    /// with the face without changing any of the vertices underneath.
+    pub fn shape_layer(&mut self, add: impl FnOnce(&mut Self), cut: impl Fn(Vec3) -> Vec3) {
+        let start = self.positions.len();
+        add(self);
+        self.reshape_from(start, cut);
+    }
+
+    pub fn reshape(&mut self, cut: impl Fn(Vec3) -> Vec3) {
+        self.reshape_from(0, cut);
+    }
+
+    fn reshape_from(&mut self, start: usize, cut: impl Fn(Vec3) -> Vec3) {
+        for point in &mut self.positions[start..] {
+            *point = cut(Vec3::from(*point)).to_array();
+        }
+    }
+
     /// Blend from the hem's width at the belt to the rib cage higher up.
     /// Fitting the complete jacket also fits the straps and buckles to it.
     pub fn fit_waist(&mut self, build: super::motion::Build) {
@@ -79,6 +100,70 @@ impl Sculpt {
             .iter()
             .map(|&[x, y, z]| [3.8 * x + 1.9 * z, 3.8 * y - 1.32 * z + 0.33 * x])
             .collect::<Vec<_>>();
+        self.finish(grain)
+    }
+
+    /// Mark the skull before attaching lids, ear jewellery or other fittings.
+    pub fn coat(&mut self) {
+        self.coat_vertices = self.positions.len();
+    }
+
+    /// Only the anatomical surface gets pores. Details attached later
+    /// (lids, lips, jewellery and brows) keep their authored colour.
+    pub fn skin(&mut self) {
+        self.skin_vertices = self.positions.len();
+    }
+
+    /// Project in head space before posing. A cylindrical projection
+    /// keeps the temples from stretching when the player turns the face.
+    /// Zero is reserved for untextured vertices in the NPC editor.
+    pub fn complexion(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
+        self.positions
+            .iter()
+            .enumerate()
+            .map(|(index, &[x, y, z])| {
+                if index >= self.skin_vertices {
+                    return [0.; 2];
+                }
+                let u = 0.5 + 0.5 * x.atan2(0.19 + z.max(0.));
+                [u.clamp(0.04, 0.96), (0.54 - y * 1.78).clamp(0.04, 0.96)]
+            })
+    }
+
+    /// Roots and tips share poles. Mirror a band around the lock so its
+    /// seam keeps the original shared normals. Skin and fibres occupy
+    /// separate halves of one atlas and share a single draw per joint.
+    pub fn portrait_mesh(mut self) -> Mesh {
+        let mut uv = vec![[0.75, 0.]; self.positions.len()];
+        for (tex, [u, v]) in uv[..self.skin_vertices].iter_mut().zip(self.complexion()) {
+            *tex = [0.5 * u, v];
+        }
+        for colour in &mut self.colors[..self.skin_vertices] {
+            for value in &mut colour[..3] {
+                *value *= super::grain::SKIN_SCALE;
+            }
+        }
+        // Sweep short fibres out from the bridge and down over both cheeks.
+        // Continuous projected coordinates avoid seams at the temples.
+        for (tex, &[x, y, z]) in uv[..self.coat_vertices].iter_mut().zip(&self.positions) {
+            let sweep = x * (1. + 0.24 * (y * 17.).sin() + 0.32 * z);
+            *tex = [0.75 + (sweep * 3.4).tanh() * 0.24, 0.59 - y * 1.48];
+        }
+        for &Surface { start, sides, rows } in &self.locks {
+            uv[start - 2] = [0.75, 0.2];
+            uv[start - 1] = [0.75, 0.98];
+            for row in 0..rows {
+                let t = row as f32 / (rows - 1).max(1) as f32;
+                for col in 0..sides {
+                    let u = (2. * col as f32 / sides as f32 - 1.).abs();
+                    uv[start + row * sides + col] = [0.51 + 0.48 * u, 0.2 + 0.78 * t];
+                }
+            }
+        }
+        self.finish(uv)
+    }
+
+    fn finish(self, grain: Vec<[f32; 2]>) -> Mesh {
         let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
@@ -324,6 +409,13 @@ impl Sculpt {
         };
         let pointed = last > 1 && points[last].1 < 0.46 && points[last - 1].1 > points[last].1 * 2.;
         let start = usize::from(last > 2 && points[0].1 < 0.37 && points[1].1 > points[0].1 * 2.);
+        if hair {
+            self.locks.push(Surface {
+                start: self.positions.len() + 2,
+                sides: usize::from(sides),
+                rows: points.len() - start - usize::from(pointed),
+            });
+        }
         self.painted_rings(
             sides,
             points.len() - start - usize::from(pointed),
@@ -338,7 +430,7 @@ impl Sculpt {
                     let t = i as f32 / last as f32;
                     let highlight = (t * PI).sin();
                     let lines = (a * 5. + t).cos() + 0.6 * (a * 3.).cos();
-                    0.52 + highlight * (0.53 + 0.41 * lines)
+                    0.62 + highlight * (0.63 + 0.30 * lines)
                 } else {
                     0.79 + 0.27 * (a * 2. + 0.3).cos() + 0.08 * (a * 3.).sin()
                 };

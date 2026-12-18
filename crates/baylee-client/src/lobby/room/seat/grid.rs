@@ -53,6 +53,13 @@ pub(in crate::lobby::room) fn draw(
         return anchors;
     };
     let middle = rows.len().div_ceil(2);
+    // Let a duel breathe in the centre of a wide table. Four columns leave
+    // the same room for the portrait controls on an eight-player table.
+    let pitch = match width {
+        1 | 2 => 356.,
+        3 => 336.,
+        _ => 318.,
+    };
     let mut tracks = vec![GridTrack::fr(1.); rows.len()];
     if teams::drag::shown(game) {
         tracks.insert(middle, GridTrack::auto());
@@ -63,7 +70,7 @@ pub(in crate::lobby::room) fn draw(
                 display: Display::Grid,
                 width: percent(100),
                 align_self: AlignSelf::Center,
-                max_width: kit.m.px(318. * width as f32),
+                max_width: kit.m.px(pitch * width as f32),
                 min_width: px_fixed(0.),
                 flex_shrink: 0.,
                 grid_template_columns: vec![RepeatedGridTrack::flex(
@@ -71,8 +78,8 @@ pub(in crate::lobby::room) fn draw(
                     1.,
                 )],
                 grid_template_rows: tracks,
-                column_gap: kit.m.px(10.),
-                row_gap: kit.m.px(if two_touch_rows(kit, game) { 4. } else { 8. }),
+                column_gap: kit.m.px(if width >= 4 { 10. } else { 14. }),
+                row_gap: kit.m.px(if two_touch_rows(kit, game) { 4. } else { 10. }),
                 ..default()
             },
             Pickable::IGNORE,
@@ -129,6 +136,10 @@ mod tests {
     }
 
     fn full_room_at(host: bool, m: ShellMetrics) -> (App, f32) {
+        room_at(host, m, 8)
+    }
+
+    fn room_at(host: bool, m: ShellMetrics, count: u8) -> (App, f32) {
         let (mut app, fonts) = crate::face::testing::layout_app();
         let mut state = LobbyState::default();
         state.lobby.set_lang(Lang::De);
@@ -143,7 +154,7 @@ mod tests {
                 state: "waiting".into(),
                 yours: host,
                 places: Some(default()),
-                seats: (0_u8..8)
+                seats: (0..count)
                     .map(|i| GameSeat {
                         seat: u32::from(i),
                         taken: true,
@@ -268,6 +279,41 @@ mod tests {
             assert!((chair.min.y - chairs[(i / 4) * 4].min.y).abs() <= 1.);
         }
         assert!(chairs[4].min.y - chairs[0].max.y >= hit);
+    }
+
+    #[test]
+    fn duels_and_multiplayer_tables_keep_equal_tiles_and_a_centred_last_row() {
+        let m = ShellMetrics::of(Viewport::desktop(1280., 720.), TextSize::M);
+        for count in 2..=8 {
+            let (mut app, _) = room_at(true, m, count);
+            let world = app.world_mut();
+            let mut query = world.query::<(&Press, &ChildOf)>();
+            let mut seats = vec![Rect::default(); usize::from(count)];
+            for (press, parent) in query.iter(world) {
+                if let Press::Room(RoomPress::Inspect(at)) = press {
+                    let card = world.get::<ChildOf>(parent.parent()).unwrap().parent();
+                    let location = world.get::<bevy::ui::UiGlobalTransform>(card).unwrap();
+                    let size = world.get::<ComputedNode>(card).unwrap().size();
+                    seats[usize::from(*at)] = Rect::from_center_size(location.translation, size);
+                }
+            }
+            for seat in &seats {
+                assert!(
+                    seat.width() > 200. && seat.height() > 150.,
+                    "{count}: {seat:?}"
+                );
+                assert!((seat.height() - seats[0].height()).abs() <= 1.);
+                assert!((seat.width() - seats[0].width()).abs() <= 1.);
+            }
+            for row in arcs(seats.len(), 4) {
+                let first = seats[row[0]];
+                let last = seats[row[row.len() - 1]];
+                assert!(
+                    (f32::midpoint(first.min.x, last.max.x) - 450.).abs() <= 1.,
+                    "{count}: {seats:?}"
+                );
+            }
+        }
     }
 
     #[test]

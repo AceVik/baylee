@@ -17,7 +17,17 @@ use baylee_world_protocol::{
     Actor, Appearance, Character, Command as Intent, Event as UpdateEvent, Item, Member, Notice,
     Npc, NpcRole, Offer, People, Point, Position, Quest, Snapshot, Words, Zone,
 };
-use bevy::{input::keyboard::KeyboardInput, prelude::*, window::PrimaryWindow};
+use bevy::{
+    camera::{ManualTextureViewHandle, NormalizedRenderTarget},
+    input::keyboard::KeyboardInput,
+    picking::{
+        backend::HitData,
+        events::{Pointer, PointerClick, PointerPress},
+        pointer::{Location, PointerButton, PointerId},
+    },
+    prelude::*,
+    window::PrimaryWindow,
+};
 use uuid::Uuid;
 
 use crate::{
@@ -40,6 +50,57 @@ pub(crate) fn app() -> App {
         .add_plugins((UiButtonPlugin, WorldUiPlugin));
     app.world_mut().spawn((Window::default(), PrimaryWindow));
     app
+}
+
+#[test]
+fn minimap_report_uses_one_host_request_for_mouse_or_keyboard_without_opening_the_map() {
+    use crate::RequestReport;
+    use baylee_client_kit::controls::{FocusTooltip, Tooltip};
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    let entity = control(&mut game, "report", 0).unwrap();
+    assert!(game.world().get::<AccessibleLabel>(entity).is_some());
+    assert!(game.world().get::<Tooltip>(entity).is_some());
+    assert!(game.world().get::<FocusTooltip>(entity).is_some());
+    let pointer = || {
+        Pointer::new(
+            PointerId::Mouse,
+            Location {
+                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                position: Vec2::new(4., 4.),
+            },
+        )
+    };
+    let hit = || HitData::new(Entity::PLACEHOLDER, 0., None, None);
+    game.world_mut().trigger(PointerPress {
+        entity,
+        pointer: pointer(),
+        button: PointerButton::Primary,
+        hit: hit(),
+        count: 1,
+    });
+    game.world_mut().trigger(PointerClick {
+        entity,
+        pointer: pointer(),
+        button: PointerButton::Primary,
+        hit: hit(),
+        duration: default(),
+        count: 1,
+    });
+    let check = |game: &mut App| {
+        let mut requests = game.world_mut().resource_mut::<Messages<RequestReport>>();
+        assert_eq!(requests.drain().count(), 1);
+        assert!(client(game).blocked && client(game).keyboard_blocked);
+        assert!(client(game).outbox.is_empty());
+        assert_eq!(game.world().resource::<Draft>().panel, Panel::None);
+    };
+    game.update();
+    check(&mut game);
+    press(&mut game, "report", 0);
+    check(&mut game);
+    press(&mut game, "map", 0);
+    assert_eq!(game.world().resource::<Draft>().panel, Panel::Map);
+    assert!(control(&mut game, "report", 0).is_none());
 }
 
 pub(crate) fn show(app: &mut App, event: UpdateEvent) {
@@ -65,6 +126,18 @@ pub(crate) fn control(app: &mut App, id: &'static str, index: u8) -> Option<Enti
     found
 }
 
+pub(crate) fn interact(game: &mut App) {
+    game.world_mut().write_message(KeyboardInput {
+        key_code: KeyCode::KeyE,
+        logical_key: bevy::input::keyboard::Key::Character("e".into()),
+        state: bevy::input::ButtonState::Pressed,
+        text: None,
+        repeat: false,
+        window: Entity::PLACEHOLDER,
+    });
+    game.update();
+}
+
 pub(crate) fn press(app: &mut App, id: &'static str, item: u8) {
     let entity = control(app, id, item).unwrap_or_else(|| panic!("missing {id} {item}"));
     app.world_mut().write_message(Activated {
@@ -73,6 +146,25 @@ pub(crate) fn press(app: &mut App, id: &'static str, item: u8) {
         by_key: true,
     });
     app.update();
+}
+
+pub(crate) fn secondary(game: &mut App, stop: &'static str) {
+    let entity = control(game, stop, 0).unwrap();
+    game.world_mut().trigger(PointerClick {
+        entity,
+        pointer: Pointer::new(
+            PointerId::Mouse,
+            Location {
+                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                position: Vec2::new(4., 4.),
+            },
+        ),
+        button: PointerButton::Secondary,
+        hit: HitData::new(Entity::PLACEHOLDER, 0., None, None),
+        duration: default(),
+        count: 1,
+    });
+    game.update();
 }
 
 fn sent(app: &mut App) -> Intent {
@@ -92,6 +184,12 @@ fn words(name: &str) -> Words {
 
 pub(crate) fn snapshot() -> Box<Snapshot> {
     Box::new(Snapshot {
+        routes: baylee_world_protocol::RegionMap::new([
+            (Zone::Town, Zone::Forest),
+            (Zone::Forest, Zone::Town),
+            (Zone::Forest, Zone::Dungeon),
+            (Zone::Dungeon, Zone::Forest),
+        ]),
         exits: vec![baylee_world_protocol::Exit {
             at: Point { x: 0, z: -100 },
             to: Zone::Forest,
@@ -99,10 +197,14 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
         }],
         obstacles: vec![],
         scenery: vec![],
+        enemy_setup: vec![],
+        enemy_rpg: vec![],
         quest_zone: Some(Zone::Town),
         me: Character {
             name: String::new(),
+            rpg: baylee_world_protocol::rpg::Rpg::default(),
             decks: Default::default(),
+            archived_decks: Default::default(),
             met: vec![],
             tale: vec![],
             id: Uuid::now_v7(),
@@ -167,6 +269,7 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
             card: true,
         }),
         party: vec![],
+        arenas: vec![],
         invitation: None,
         proposal: None,
         trade: None,
@@ -232,6 +335,9 @@ fn editor_projects_the_selected_preview_then_sends_a_single_create() {
         (0, People::Human),
         (2, People::Elf),
         (3, People::Dwarf),
+        (4, People::Foxfolk),
+        (5, People::Riverfolk),
+        (6, People::Vampire),
         (1, People::Catfolk),
     ] {
         press(&mut game, "people", index);
@@ -247,7 +353,7 @@ fn editor_projects_the_selected_preview_then_sends_a_single_create() {
     press(&mut game, "rotate", 0);
     let preview = Appearance {
         people: People::Catfolk,
-        style: 3,
+        style: Appearance::STYLES - 1,
         skin: 3,
         hair: 5,
         eyes: 4,
@@ -343,14 +449,15 @@ fn movement_uses_live_reach_without_replacing_unaffected_controls() {
         npcs: vec![],
     };
     show(&mut game, motion(30));
-    let button = control(&mut game, "interact", 0).unwrap();
+    assert!(control(&mut game, "interact", 0).is_none());
+    let button = control(&mut game, "journal", 0).unwrap();
     show(&mut game, motion(29));
-    assert_eq!(control(&mut game, "interact", 0), Some(button));
-    press(&mut game, "interact", 0);
+    assert_eq!(control(&mut game, "journal", 0), Some(button));
+    interact(&mut game);
     assert_eq!(sent(&mut game), Intent::Talk(18));
     assert!(client(&game).dialogue.is_none());
     show(&mut game, motion(-100));
-    press(&mut game, "interact", 0);
+    interact(&mut game);
     assert_eq!(sent(&mut game), Intent::Travel);
 }
 
@@ -373,6 +480,7 @@ fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
         }
     );
     assert_eq!(client(&game).view.as_ref().unwrap().me, view.me);
+    press(&mut game, "quest-detail", 0);
     press(&mut game, "quests", 0);
     assert_eq!(sent(&mut game), Intent::Accept(21));
     assert_eq!(sent(&mut game), Intent::EndDialogue(18));
@@ -399,6 +507,7 @@ fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
     assert!(!client(&game).blocked);
     show(&mut game, UpdateEvent::Dialogue(18));
     assert!(control(&mut game, "offers", 0).is_none(), "already owned");
+    press(&mut game, "quest-detail", 0);
     assert!(control(&mut game, "quests", 0).is_none(), "not yet won");
     view.me.won = true;
     show(&mut game, UpdateEvent::View(view));
@@ -407,6 +516,7 @@ fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "one scenario, read top to bottom")]
 fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
     let nearby_heading = |game: &mut App| {
         let world = game.world_mut();
@@ -423,6 +533,8 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
         name: "Rae".into(),
         zone: Zone::Town,
         ready: true,
+        people: People::default(),
+        battling: false,
     };
     show(&mut game, UpdateEvent::View(view.clone()));
     press(&mut game, "party", 0);
@@ -434,13 +546,19 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
         game.world().resource::<Draft>().message,
         Some(Notice::Invited)
     );
-    view.invitation = Some(leader.clone());
+    let invitation = Uuid::now_v7();
+    view.invitation = Some(baylee_world_protocol::PartyInvitation {
+        id: invitation,
+        leader: leader.clone(),
+        size: 1,
+    });
     show(&mut game, UpdateEvent::View(view.clone()));
     press(&mut game, "answer", 0);
     assert_eq!(
         sent(&mut game),
         Intent::Answer {
             leader: leader.id,
+            invitation,
             accept: true
         }
     );
@@ -452,6 +570,8 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
             name: "Sky".into(),
             zone: Zone::Town,
             ready: false,
+            people: People::default(),
+            battling: false,
         },
     ];
     view.npcs[0].role = NpcRole::Enemy;
@@ -464,17 +584,36 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
     assert!(game.world().resource::<Draft>().message.is_none());
     press(&mut game, "close", 0);
     show(&mut game, UpdateEvent::Dialogue(18));
-    assert!(control(&mut game, "interact", 0).is_none(), "non-leader");
+    assert!(
+        control(&mut game, "interact", 0).is_some(),
+        "all members can initiate"
+    );
+    press(&mut game, "interact", 0);
+    assert_eq!(sent(&mut game), Intent::Challenge(18));
+    assert_eq!(sent(&mut game), Intent::EndDialogue(18));
     let check = Uuid::now_v7();
     view.proposal = Some(baylee_world_protocol::ReadyCheck {
+        initiator: view.party[0].id,
+        seconds: baylee_world_protocol::JOIN_SECONDS,
         id: check,
         enemy: 18,
     });
+    view.enemy_rpg.push((18, 5, 80, 2));
     show(&mut game, UpdateEvent::View(view));
+    let world = game.world_mut();
+    for label in ["Stufe 5", "+80 EP", "20 % deiner EP"] {
+        assert!(
+            world
+                .query::<&Text>()
+                .iter(world)
+                .any(|t| t.0.contains(label)),
+            "{label}"
+        );
+    }
     assert_eq!(client(&game).dialogue, None);
-    assert_eq!(sent(&mut game), Intent::EndDialogue(18));
+    assert!(!client(&game).keyboard_blocked);
     assert!(client(&game).outbox.is_empty());
-    press(&mut game, "answer", 0);
+    press(&mut game, "party-join", 0);
     assert_eq!(
         sent(&mut game),
         Intent::Ready {
@@ -512,6 +651,44 @@ fn hover_over_a_hud_control_blocks_world_picking_until_the_pointer_leaves() {
 }
 
 #[test]
+fn sheets_retain_the_hud_but_never_register_background_shortcuts() {
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    let check = |game: &mut App| {
+        let world = game.world_mut();
+        let mut names = world.query::<&Name>();
+        for expected in [
+            "Adventure · action bar",
+            "Adventure · minimap",
+            "Adventure chat",
+        ] {
+            assert_eq!(
+                names.iter(world).filter(|n| n.as_str() == expected).count(),
+                1,
+                "{expected}"
+            );
+        }
+        let mut stops = world.query::<&Stop>();
+        assert!(!stops.iter(world).any(|s| matches!(
+            s.id,
+            "deck-pick" | "quest-tracker" | "chat-write" | "map" | "report"
+        )));
+        assert!(control(game, "close", 0).is_some());
+    };
+    for id in ["inventory", "journal", "party", "map", "menu"] {
+        press(&mut game, id, 0);
+        check(&mut game);
+        press(&mut game, "close", 0);
+        assert!(control(&mut game, "deck-pick", 0).is_some());
+    }
+    show(&mut game, UpdateEvent::Dialogue(18));
+    check(&mut game);
+    press(&mut game, "quest-detail", 0);
+    check(&mut game);
+    assert!(client(&game).outbox.is_empty());
+}
+
+#[test]
 fn escape_belongs_to_the_frontmost_surface() {
     use bevy::input::{ButtonState, keyboard::Key};
     let mut game = app();
@@ -534,7 +711,23 @@ fn escape_belongs_to_the_frontmost_surface() {
     game.update();
     assert_eq!(client(&game).dialogue, None);
     assert!(!client(&game).exit);
+    game.world_mut().write_message(escape.clone());
+    game.update();
+    assert!(!client(&game).exit);
+    assert!(client(&game).keyboard_blocked);
+    press(&mut game, "settings", 0);
+    let world = game.world_mut();
+    assert!(
+        world
+            .query_filtered::<&Stop, With<crate::menu::Level>>()
+            .iter(world)
+            .any(|s| s.id == "dialogue")
+    );
+    game.world_mut().write_message(escape.clone());
+    game.update();
+    assert!(control(&mut game, "resume", 0).is_some());
     game.world_mut().write_message(escape);
     game.update();
-    assert!(client(&game).exit);
+    assert!(control(&mut game, "resume", 0).is_none());
+    assert!(!client(&game).exit);
 }

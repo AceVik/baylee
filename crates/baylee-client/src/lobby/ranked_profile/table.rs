@@ -47,6 +47,7 @@ impl Record {
         socket: Option<&RankedSocket>,
         handle: &str,
         seat: u8,
+        casual: Option<DeckPreview>,
     ) -> Self {
         let local = socket.filter(|s| s.seat == seat);
         let profile = local
@@ -54,7 +55,8 @@ impl Record {
             .or_else(|| book.arrival_profile(handle));
         let preview = local
             .and_then(|s| s.arrival_deck.as_ref()?.rating)
-            .filter(|p| Some(p.format) == socket.map(|s| s.format));
+            .filter(|p| Some(p.format) == socket.map(|s| s.format))
+            .or_else(|| casual.filter(|_| socket.is_none()));
         Self::from_profile(profile, socket.map(|s| s.format), preview)
     }
 
@@ -70,7 +72,7 @@ impl Record {
                 .filter(|s| s.track == track && format.is_none_or(|f| f == s.format))
                 .max_by_key(|s| (s.rank.league, s.elo))
         };
-        let player = standing(Track::Player, format);
+        let player = profile.and_then(|p| p.player_standing(format));
         let deck = preview
             .map(|p| Rating {
                 rank: p.rank,
@@ -78,7 +80,11 @@ impl Record {
                 placements: p.placement_games,
             })
             .or_else(|| {
-                standing(Track::Deck, format.or_else(|| player.map(|s| s.format))).map(Rating::from)
+                // Preserve the existing deck ladder independently of the
+                // cross-format portrait (which also considers divisions).
+                let deck_format =
+                    format.or_else(|| standing(Track::Player, None).map(|s| s.format));
+                standing(Track::Deck, deck_format).map(Rating::from)
             });
         let award = profile
             .and_then(|p| {
@@ -107,7 +113,12 @@ impl Record {
     pub(in crate::lobby) fn decoration(self) -> Decoration {
         Decoration {
             player: self.player.and_then(|p| model::frame(p.rank)),
-            deck: self.deck.and_then(|d| model::deck_frame(d.rank)),
+            // A public profile's best deck belongs in the labelled history,
+            // never on the library of an unidentified or estimated deck.
+            deck: self
+                .deck
+                .filter(|_| self.source == Some(PreviewSource::Recorded))
+                .and_then(|d| model::deck_frame(d.rank)),
         }
     }
 }

@@ -1,13 +1,65 @@
 mod finishes;
+mod framing;
+mod gestures;
 mod proportions;
 mod stride;
 
 use std::f32::consts::TAU;
 
-use baylee_world_protocol::People;
+use baylee_world_protocol::{Gender, People};
 use bevy::mesh::VertexAttributeValues::Float32x3;
 
 use super::*;
+
+#[test]
+fn hair_fibres_stay_off_the_face_including_at_the_lock_tips() {
+    let paint = Palette::new(default());
+    let mut head = Sculpt::default();
+    head.bead(paint.skin, Vec3::ZERO, Vec3::ONE);
+    let mut skin = Sculpt::default();
+    skin.bead(paint.skin, Vec3::ZERO, Vec3::ONE);
+    let start = skin.mesh().count_vertices();
+    head.lock(
+        paint.hair,
+        1.,
+        &[(Vec3::ZERO, 1.), (Vec3::Y, 1.), (Vec3::Y * 2., 0.1)],
+    );
+    let mesh = head.portrait_mesh();
+    let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv)) =
+        mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+    else {
+        panic!()
+    };
+    assert!(start > 0 && uv.len() > start);
+    assert!(uv[..start].iter().all(|p| p[1].abs() < f32::EPSILON));
+    assert!(
+        uv[start..]
+            .iter()
+            .all(|p| (0.2..=1.).contains(&p[1]) && (0.0..=1.).contains(&p[0]))
+    );
+}
+
+#[test]
+fn short_fur_is_confined_to_the_catfolk_skull() {
+    for people in [People::Human, People::Catfolk] {
+        let palette = Palette::new(Appearance {
+            people,
+            ..default()
+        });
+        let mesh = face::head(&palette).portrait_mesh();
+        let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv)) =
+            mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+        else {
+            panic!()
+        };
+        assert!(uv.iter().flatten().all(|v| (0.0..=1.).contains(v)));
+        // The first row belongs to the skull. Accessories sample the
+        // unpainted band even when the underlying skin carries a coat.
+        assert_eq!(uv[0][0] > 0.5, people == People::Catfolk);
+        assert!(uv[0][1] > 0.19);
+        assert!(uv.iter().any(|v| v[1].abs() < f32::EPSILON));
+    }
+}
 
 #[test]
 fn narrow_trim_reflects_radially_without_pull_from_the_end_caps() {
@@ -37,61 +89,72 @@ fn narrow_trim_reflects_radially_without_pull_from_the_end_caps() {
 
 #[test]
 fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
-    for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
-        for style in 0..4 {
-            for role in [
-                None,
-                Some(NpcRole::Warden),
-                Some(NpcRole::Merchant),
-                Some(NpcRole::Villager),
-                Some(NpcRole::Guide),
-                Some(NpcRole::Enemy),
-            ] {
-                let mut look = Avatar::player(Appearance {
-                    people,
-                    style,
-                    ..default()
-                })
-                .equipped(&[Item::Band, Item::Charm, Item::Boots]);
-                look.role = role;
-                let pose = Pose::sample(look, &ActorMotion::default(), 0., true);
-                let mut highest = 0_f32;
-                let mut lowest = 1_f32;
-                let mut triangles = 0;
-                for (joint, surface) in look.parts() {
-                    let mesh = surface.mesh();
-                    let indices = mesh.indices().unwrap();
-                    triangles += indices.len() / 3;
-                    let Some(Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
-                        panic!("missing joint positions");
-                    };
-                    assert!(indices.iter().all(|i| i < vertices.len()));
-                    for point in vertices {
-                        let p = pose.at(joint).transform_point(Vec3::from(*point));
-                        assert!(p.is_finite() && p.x.abs() < 0.64 && p.z.abs() < 0.85, "{p}");
-                        highest = highest.max(p.y);
-                        lowest = lowest.min(p.y);
+    for people in People::ALL {
+        for style in 0..Appearance::STYLES {
+            for gender in [Gender::Masculine, Gender::Feminine] {
+                for role in [
+                    None,
+                    Some(NpcRole::Warden),
+                    Some(NpcRole::Merchant),
+                    Some(NpcRole::Villager),
+                    Some(NpcRole::Guide),
+                    Some(NpcRole::Enemy),
+                ] {
+                    let mut look = Avatar::player(Appearance {
+                        people,
+                        style,
+                        gender,
+                        ..default()
+                    })
+                    .equipped(&[Item::Band, Item::Charm, Item::Boots]);
+                    look.role = role;
+                    let pose = Pose::sample(look, &ActorMotion::default(), 0., true);
+                    let mut highest = 0_f32;
+                    let mut lowest = 1_f32;
+                    let mut triangles = 0;
+                    for (joint, surface) in look.parts() {
+                        let mesh = surface.mesh();
+                        let indices = mesh.indices().unwrap();
+                        triangles += indices.len() / 3;
+                        let Some(Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+                        else {
+                            panic!("missing joint positions");
+                        };
+                        assert!(indices.iter().all(|i| i < vertices.len()));
+                        for point in vertices {
+                            let p = pose.at(joint).transform_point(Vec3::from(*point));
+                            assert!(p.is_finite() && p.x.abs() < 0.64 && p.z.abs() < 0.85, "{p}");
+                            highest = highest.max(p.y);
+                            lowest = lowest.min(p.y);
+                        }
+                        let Some(Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL)
+                        else {
+                            panic!("missing joint normals");
+                        };
+                        assert_eq!(normals.len(), vertices.len());
+                        for (&n, &pos) in normals.iter().zip(vertices) {
+                            assert!(Vec3::from(n).is_normalized(), "vertex {pos:?} has {n:?}");
+                        }
                     }
-                    let Some(Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else {
-                        panic!("missing joint normals");
+                    assert!(
+                        triangles < 24000,
+                        "{triangles} triangles in {role:?} {people:?} {gender:?} style {style}"
+                    );
+                    let height = match people {
+                        People::Dwarf => 1.35..1.59,
+                        People::Human
+                        | People::Elf
+                        | People::Catfolk
+                        | People::Foxfolk
+                        | People::Riverfolk
+                        | People::Stoneborn
+                        | People::Vampire => 1.63..1.96,
                     };
-                    assert_eq!(normals.len(), vertices.len());
-                    for (&n, &pos) in normals.iter().zip(vertices) {
-                        assert!(Vec3::from(n).is_normalized(), "vertex {pos:?} has {n:?}");
-                    }
+                    assert!(
+                        lowest.abs() < 0.001 && height.contains(&highest),
+                        "{lowest}..{highest} {people:?} {gender:?} style {style}"
+                    );
                 }
-                assert!(
-                    triangles < 24000,
-                    "{triangles} triangles in {role:?} {people:?}"
-                );
-                let height = match people {
-                    People::Dwarf => 1.35..1.59,
-                    People::Human | People::Elf | People::Catfolk => 1.63..1.96,
-                };
-                assert!(
-                    lowest.abs() < 0.001 && height.contains(&highest),
-                    "{lowest}..{highest}"
-                );
             }
         }
     }
@@ -99,8 +162,8 @@ fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
 
 #[test]
 fn gait_keeps_ankles_and_knees_connected_and_boot_soles_above_ground() {
-    for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
-        for gender in [Gender::Masculine, Gender::Feminine, Gender::Neutral] {
+    for people in People::ALL {
+        for gender in [Gender::Masculine, Gender::Feminine] {
             for physique in 0..3 {
                 check_stride(Avatar::player(Appearance {
                     people,
@@ -145,7 +208,7 @@ fn check_stride(look: Avatar) {
 
 #[test]
 fn each_planted_boot_holds_its_world_position_in_walk_and_run() {
-    for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
+    for people in People::ALL {
         let look = Avatar::player(Appearance {
             people,
             ..default()
@@ -276,9 +339,16 @@ fn appearance_controls_and_equipment_change_the_rendered_model() {
     for style in 1..4 {
         assert!(model(Appearance { style, ..base }, &[]).0 != initial.0);
     }
-    for gender in [Gender::Masculine, Gender::Feminine] {
-        assert!(model(Appearance { gender, ..base }, &[]).0 != initial.0);
-    }
+    let feminine = Appearance {
+        gender: Gender::Feminine,
+        ..base
+    };
+    let legacy = Appearance {
+        gender: Gender::Legacy,
+        ..base
+    };
+    assert!(model(feminine, &[]).0 != initial.0);
+    assert_eq!(model(legacy, &[]), initial);
     for face in 1..4 {
         assert!(model(Appearance { face, ..base }, &[]).0 != initial.0);
     }
@@ -293,8 +363,8 @@ fn appearance_controls_and_equipment_change_the_rendered_model() {
 
 #[test]
 fn each_build_has_distinct_shoulders_and_fits_the_portrait_wearing_a_full_set() {
-    for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
-        for gender in [Gender::Masculine, Gender::Feminine, Gender::Neutral] {
+    for people in People::ALL {
+        for gender in [Gender::Masculine, Gender::Feminine] {
             let shoulder = |physique| {
                 let look = Avatar::player(Appearance {
                     people,
@@ -444,7 +514,11 @@ fn conversation_shares_the_speakers_costume_and_releases_it_on_a_scene_change() 
     npc.costume.coat = Coat::Astral;
     let speaker = app
         .world_mut()
-        .spawn((Avatar::resident(npc), ActorMotion::default()))
+        .spawn((
+            Avatar::resident(npc),
+            ActorMotion::default(),
+            Person::Inhabitant(id),
+        ))
         .id();
     app.insert_resource(WorldClient {
         phase: Phase::Exploring,
@@ -452,6 +526,9 @@ fn conversation_shares_the_speakers_costume_and_releases_it_on_a_scene_change() 
         dialogue: Some(id),
         ..default()
     });
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(440));
     app.update();
     let world = app.world_mut();
     let doll = world
@@ -463,6 +540,12 @@ fn conversation_shares_the_speakers_costume_and_releases_it_on_a_scene_change() 
         &world.get::<Rig>(doll).unwrap().costume,
         &world.get::<Rig>(speaker).unwrap().costume
     ));
+    let active = world.get::<Rig>(speaker).unwrap();
+    let preview = world.get::<Rig>(doll).unwrap();
+    assert!(active.attention.engaged > 0.9 && preview.attention.engaged > 0.9);
+    for ((_, a), (_, b)) in active.joints.iter().zip(&preview.joints) {
+        assert_eq!(world.get::<Transform>(*a), world.get::<Transform>(*b));
+    }
     assert!(!world.contains_resource::<CharacterPortrait>());
     {
         let mut client = world.resource_mut::<WorldClient>();
@@ -494,7 +577,9 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
     let b = app.world_mut().spawn((look, ActorMotion::default())).id();
     let name = app.world_mut().spawn(ChildOf(a)).id();
     app.update();
-    assert_eq!(app.world().resource::<Assets<Image>>().len(), 1);
+    // Both actors share a fabric weave, head albedo and head roughness.
+    let shared = app.world().resource::<Assets<Image>>().len();
+    assert_eq!(shared, 3);
     let outfit = |actor| Arc::downgrade(&app.world().get::<Rig>(actor).unwrap().costume);
     let old = outfit(a);
     assert!(old.ptr_eq(&outfit(b)));
@@ -521,7 +606,12 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
             ..default()
         }));
     app.update();
-    assert_eq!(app.world().get::<Children>(a).unwrap().len(), 17);
+    let replaced = app.world().get::<Rig>(a).unwrap();
+    assert_eq!(app.world().resource::<Assets<Image>>().len(), shared);
+    assert_eq!(
+        app.world().get::<Children>(a).unwrap().len(),
+        replaced.joints.len() + 1
+    );
     assert!(app.world().entities().contains(name));
     app.world_mut().despawn(b);
     app.update();

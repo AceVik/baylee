@@ -1,9 +1,9 @@
 //! Exercise the shipped worker as a separate process against a local relay.
 
-use std::{process::Stdio, time::Duration};
+use std::{path::Path, process::Stdio, time::Duration};
 
 use baylee_world_engine::World;
-use baylee_world_protocol::{Point, Position, VERSION, WorkerDown, WorkerUp, Zone};
+use baylee_world_protocol::{Point, Position, VERSION, WorkerDown, WorkerUp, Zone, wire};
 use futures_util::{SinkExt, StreamExt};
 use tokio::{
     net::{TcpListener, TcpStream},
@@ -23,12 +23,10 @@ const BINARY: &str = env!("CARGO_BIN_EXE_baylee-world-server");
 
 #[test]
 fn operator_can_check_content_without_credentials_or_a_running_realm() {
+    let path = Path::new("../baylee-world-engine/content/sonnenhain.json");
     let result = std::process::Command::new(BINARY)
         .env_clear()
-        .env(
-            "BAYLEE_WORLD_CONTENT",
-            "../baylee-world-engine/content/sonnenhain.json",
-        )
+        .env("BAYLEE_WORLD_CONTENT", path)
         .arg("--check-content")
         .output()
         .unwrap();
@@ -36,7 +34,7 @@ fn operator_can_check_content_without_credentials_or_a_running_realm() {
     assert!(
         String::from_utf8(result.stdout)
             .unwrap()
-            .contains(&World::builtin().unwrap().digest())
+            .contains(&World::load(path).unwrap().digest())
     );
 }
 
@@ -57,17 +55,16 @@ impl Callback for Upgrade {
 }
 
 async fn receive(peer: &mut WebSocketStream<TcpStream>) -> WorkerUp {
-    let message = peer.next().await.unwrap().unwrap();
-    assert!(message.is_text());
-    serde_json::from_slice(&message.into_data()).unwrap()
+    let Message::Binary(payload) = peer.next().await.unwrap().unwrap() else {
+        panic!("expected a binary worker message");
+    };
+    wire::decode(&payload).unwrap()
 }
 
 async fn send(peer: &mut WebSocketStream<TcpStream>, message: WorkerDown) {
-    peer.send(Message::Text(
-        serde_json::to_string(&message).unwrap().into(),
-    ))
-    .await
-    .unwrap();
+    peer.send(Message::Binary(wire::encode(&message).unwrap().into()))
+        .await
+        .unwrap();
 }
 
 async fn exercise(listener: &TcpListener) {
@@ -84,7 +81,7 @@ async fn exercise(listener: &TcpListener) {
         assert_eq!(
             receive(&mut peer).await,
             WorkerUp::Hello {
-                capacity: 1,
+                capacity: u8::try_from(Zone::ALL.len()).unwrap(),
                 content: world.digest()
             }
         );
@@ -110,6 +107,7 @@ async fn exercise(listener: &TcpListener) {
                 epoch,
                 id,
                 at,
+                speed_percent: 0,
             },
         )
         .await;
@@ -149,7 +147,6 @@ async fn reconnects_with_empty_roster_after_mid_walk_disconnect() {
             "BAYLEE_WORLD_GATEWAY",
             format!("ws://{}", listener.local_addr().unwrap()),
         )
-        .env("BAYLEE_WORLD_CAPACITY", "1")
         .env("BAYLEE_WORLD_TOKEN", "x".repeat(32))
         .stdin(Stdio::null())
         .stderr(Stdio::null())

@@ -93,4 +93,14 @@ ReportConfirmPlayerNames =
        *[other] { $count } имени игрока
     }
 ReportGoesGateway = Отправляется на { $gateway } с вашим сеансом
+ReportAccountBug = Baylee привязывает это сообщение об ошибке к вашей учётной записи. С 1 января 2027 года, 00:00 по берлинскому времени, каждое новое сообщение учитывается один раз.
 ReportOpen = Сообщить о проблеме
+ReportTopic = Категория
+ReportDescription = Описание
+ReportReview = Проверить
+ReportRetry = Повторить
+ReportDelivered = Отчёт отправлен
+ReportCopyId = Скопировать ID отчёта
+ReportCopyFailed = Не удалось скопировать в буфер обмена.
+ReportDeliveryFailed = Отчёт не отправлен
+ReportSavedDraft = Черновик сохранится до конца сеанса.

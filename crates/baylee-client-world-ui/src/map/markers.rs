@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use super::track::{Chart, Subject};
 use crate::{
-    projection::{Goal, words, zone_name},
+    projection::{Goal, district, words},
     shell::Canvas,
 };
 
@@ -28,6 +28,7 @@ enum Symbol {
     Enemy,
     Aggressive,
     Gate,
+    Waypoint,
     Portal,
     Objective(Goal, Disposition),
 }
@@ -51,7 +52,8 @@ impl Symbol {
             Self::Merchant => Phrase::WorldMapMerchant,
             Self::Enemy => Phrase::WorldNeutralEnemy,
             Self::Aggressive => Phrase::WorldAggressiveEnemy,
-            Self::Gate => Phrase::WorldMapGate,
+            Self::Gate => Phrase::WorldWaypointWalk,
+            Self::Waypoint => Phrase::WorldWaypoint,
             Self::Portal => Phrase::WorldReturnPortal,
             Self::Objective(..) => Phrase::WorldMapTarget,
         }
@@ -70,9 +72,10 @@ impl Symbol {
             Self::Aggressive | Self::Objective(Goal::Win(_), Disposition::Aggressive) => {
                 (glyph::SKULL, Color::srgb_u8(255, 99, 86))
             }
-            Self::Gate => (glyph::COMPASS, Color::srgb(0.82, 0.71, 1.)),
+            Self::Gate => (glyph::AWAY, Color::srgb(0.82, 0.79, 0.69)),
+            Self::Waypoint => (glyph::ENERGY, super::PATINA),
             Self::Portal => (glyph::COMPASS, Color::srgb(1., 0.58, 0.22)),
-            Self::Objective(Goal::Travel(_), _) => (glyph::COMPASS, GOLD),
+            Self::Objective(Goal::Travel(_), _) => (glyph::AWAY, GOLD),
             Self::Objective(Goal::Accept(_), _) => ('!', GOLD),
             Self::Objective(Goal::Complete(_), _) => (glyph::CHECK, GOLD),
         }
@@ -105,7 +108,7 @@ impl Canvas<'_, '_, '_> {
                 .any(|a| a.id != view.me.id && a.zone == zone)
                 .then_some(Symbol::Party),
         ];
-        let size = self.kit.m.scaled(18.);
+        let size = self.kit.m.scaled(14.);
         for mark in marks.into_iter().flatten() {
             let slot = self.node(row, centred(size));
             self.symbol(slot, mark, size);
@@ -123,6 +126,7 @@ impl Canvas<'_, '_, '_> {
             Symbol::Enemy,
             Symbol::Aggressive,
             Symbol::Gate,
+            Symbol::Waypoint,
             Symbol::Portal,
         ];
         for symbol in goal.into_iter().chain(symbols) {
@@ -183,7 +187,21 @@ impl Canvas<'_, '_, '_> {
             } else {
                 Symbol::inhabitant(npc)
             };
-            let label = (words(&npc.name, self.lang()), label_on_left(npc.at.x));
+            let name = words(&npc.name, self.lang());
+            let detailed;
+            let caption = if !chart.mini
+                && let Some(&(_, level, _, _)) = view.enemy_rpg.iter().find(|row| row.0 == npc.id)
+            {
+                let rank = Phrase::WorldRpgLevel.fill(self.lang(), &[&level.to_string()]);
+                detailed = format!("{name} · {rank}");
+                &detailed
+            } else {
+                name
+            };
+            let label = (
+                caption,
+                label_on_left(npc.at.x, view.routes.radius(view.me.zone)),
+            );
             self.pin(plot, chart, Subject::Inhabitant(i), symbol, Some(label));
         }
         for (i, exit) in view.exits.iter().enumerate() {
@@ -193,13 +211,24 @@ impl Canvas<'_, '_, '_> {
             } else {
                 Symbol::Gate
             };
-            let label = (self.tr(zone_name(exit.to)), exit.at.x > 0);
+            let label = (self.tr(district(exit.to)), exit.trail_end().x > 0);
             self.pin(plot, chart, Subject::Exit(i), symbol, Some(label));
         }
+        let label = (
+            self.tr(Phrase::WorldWaypoint),
+            label_on_left(view.waypoint().x, view.routes.radius(view.me.zone)),
+        );
+        self.pin(
+            plot,
+            chart,
+            Subject::Waypoint,
+            Symbol::Waypoint,
+            Some(label),
+        );
         if let Some(place) = view.me.portal {
             let label = (
                 self.tr(Phrase::WorldReturnPortal),
-                label_on_left(place.town.x),
+                label_on_left(place.town.x, view.routes.radius(view.me.zone)),
             );
             self.pin(plot, chart, Subject::Portal, Symbol::Portal, Some(label));
         }
@@ -216,9 +245,8 @@ impl Canvas<'_, '_, '_> {
     ) {
         let m = self.kit.m;
         let diameter = match symbol {
-            Symbol::Hero => 19.,
+            Symbol::Hero | Symbol::Objective(..) | Symbol::Waypoint => 22.,
             Symbol::Player => 14.,
-            Symbol::Objective(..) => 22.,
             _ => 20.,
         };
         let size = m.scaled(diameter) * if chart.mini { 0.8 } else { 1. };
@@ -232,37 +260,94 @@ impl Canvas<'_, '_, '_> {
         let order = match symbol {
             Symbol::Hero => 3,
             Symbol::Objective(..) => 2,
-            Symbol::Party => 1,
+            Symbol::Party | Symbol::Waypoint | Symbol::Portal => 1,
             _ => 0,
         };
         self.cmd
             .entity(anchor)
             .insert((chart.anchor(subject, symbol.objective()), ZIndex(order)));
+        if symbol.objective() || matches!(symbol, Symbol::Hero | Symbol::Waypoint) {
+            let ink = if matches!(symbol, Symbol::Hero | Symbol::Waypoint) {
+                super::PATINA
+            } else {
+                GOLD
+            };
+            let halo = self.node(
+                anchor,
+                Node {
+                    position_type: PositionType::Absolute,
+                    border: UiRect::all(px_fixed(1.)),
+                    border_radius: BorderRadius::MAX,
+                    ..centred(size * 1.65)
+                },
+            );
+            self.cmd.entity(halo).insert((
+                BackgroundColor(ink.with_alpha(0.20)),
+                BorderColor::all(ink.with_alpha(0.86)),
+            ));
+        }
         self.symbol(anchor, symbol, size);
         if !chart.mini
             && let Some((name, left)) = label
         {
-            let offset = px_fixed(size + m.scaled(5.));
-            let panel = self.node(
-                anchor,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: if left { Val::Auto } else { offset },
-                    right: if left { offset } else { Val::Auto },
-                    padding: UiRect::axes(m.px(6.), m.px(1.)),
-                    border_radius: BorderRadius::all(m.px(3.)),
-                    ..default()
-                },
-            );
-            self.cmd.entity(panel).insert(BackgroundColor(tokens::MIST));
-            let ink = if symbol.objective() {
-                GOLD
-            } else {
-                tokens::INK
-            };
-            let text = controls::label(self.cmd, self.kit, name, m.scaled(14.), ink);
-            self.cmd.entity(panel).add_child(text);
+            self.inscription(anchor, subject, symbol, size, name, left);
         }
+    }
+
+    fn inscription(
+        &mut self,
+        anchor: Entity,
+        subject: Subject,
+        symbol: Symbol,
+        size: f32,
+        name: &str,
+        left: bool,
+    ) {
+        let m = self.kit.m;
+        // A covered name still belongs to the pin. Hovering the pin
+        // reveals even a very long name in the shared tooltip.
+        self.cmd
+            .entity(anchor)
+            .insert((Pickable::default(), AccessibleLabel::new(name.to_owned())));
+        controls::attach_tooltip(self.cmd, anchor, self.kit, name);
+        let offset = px_fixed(size + m.scaled(if symbol.objective() { 9. } else { 4. }));
+        let panel = self.node(
+            anchor,
+            Node {
+                position_type: PositionType::Absolute,
+                left: if left { Val::Auto } else { offset },
+                right: if left { offset } else { Val::Auto },
+                padding: UiRect::axes(m.px(7.), m.px(2.)),
+                border_radius: BorderRadius::MAX,
+                border: UiRect::all(px_fixed(1.)),
+                ..default()
+            },
+        );
+        let ink = if symbol.objective() {
+            GOLD
+        } else {
+            symbol.mark().1
+        };
+        self.cmd.entity(panel).insert((
+            super::labels::Caption {
+                priority: match symbol {
+                    Symbol::Objective(..) => 0,
+                    Symbol::Gate | Symbol::Portal | Symbol::Waypoint => 1,
+                    Symbol::Merchant => 2,
+                    Symbol::Enemy | Symbol::Aggressive => 3,
+                    _ => 4,
+                },
+                index: match subject {
+                    Subject::Waypoint => 0,
+                    Subject::Inhabitant(i) | Subject::Exit(i) => i + 1,
+                    _ => usize::MAX,
+                },
+            },
+            BackgroundColor(Color::srgba(0.02, 0.038, 0.052, 0.89)),
+            BorderColor::all(ink.with_alpha(if symbol.objective() { 0.95 } else { 0.38 })),
+        ));
+        let text = controls::label(self.cmd, self.kit, name, m.scaled(15.), ink);
+        self.cmd.entity(panel).add_child(text);
     }
 
     fn symbol(&mut self, parent: Entity, symbol: Symbol, size: f32) {
@@ -341,21 +426,22 @@ impl Canvas<'_, '_, '_> {
                 ..centred(size)
             },
         );
-        self.cmd
-            .entity(frame)
-            .insert((BackgroundColor(tokens::MIST), BorderColor::all(IVORY)));
+        self.cmd.entity(frame).insert((
+            BackgroundColor(tokens::OPAQUE),
+            BorderColor::all(super::PATINA.with_alpha(0.7)),
+        ));
         let needle = self.node(frame, centred(size));
         self.cmd
             .entity(needle)
             .insert(chart.anchor(Subject::North, false));
-        self.icon(needle, glyph::CHEVRON_UP, size * 0.53, IVORY);
+        self.icon(needle, glyph::CHEVRON_UP, size * 0.53, super::PATINA);
         let label = self.node(
             frame,
             Node {
                 position_type: PositionType::Absolute,
                 left: px_fixed(size + m.scaled(3.)),
                 padding: UiRect::horizontal(m.px(3.)),
-                border_radius: BorderRadius::all(m.px(2.)),
+                border_radius: BorderRadius::all(m.px(6.)),
                 ..default()
             },
         );
@@ -366,8 +452,8 @@ impl Canvas<'_, '_, '_> {
 
 // Face away from the central path and the hero's arrival point, but
 // turn inscriptions back into the chart in the outer chambers.
-fn label_on_left(x: i16) -> bool {
-    if x.unsigned_abs() >= 110 {
+fn label_on_left(x: i16, radius: i16) -> bool {
+    if x.unsigned_abs() >= radius.unsigned_abs() * 11 / 24 {
         x > 0
     } else {
         x < 0

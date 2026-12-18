@@ -42,9 +42,9 @@ pub(crate) fn corners(obstacle: Obstacle, out: &mut Vec<Point>) {
 impl ZoneSpec {
     /// A click inside scenery aims at its near edge. Preserve an open goal on
     /// the far side so the worker can still route around the obstacle. Only
-    /// in-bounds clicks are projected, advancing by at most 480 decimetres.
+    /// in-bounds clicks are projected, advancing by at most one map width.
     pub fn approach(&self, from: Point, to: Point) -> Option<Point> {
-        if !from.in_bounds() || !to.in_bounds() {
+        if !from.within(self.radius()) || !to.within(self.radius()) {
             return None;
         }
         let line = Line::new(to, from);
@@ -60,7 +60,9 @@ impl ZoneSpec {
 
     /// Can an actor take this step without crossing a barrier?
     pub fn traversable(&self, a: Point, b: Point) -> bool {
-        a.in_bounds() && b.in_bounds() && self.obstacles.iter().all(|block| !block.blocks(a, b, 0))
+        a.within(self.radius())
+            && b.within(self.radius())
+            && self.obstacles.iter().all(|block| !block.blocks(a, b, 0))
     }
 
     /// Exact straight-line visibility including intermediate rounding. Most

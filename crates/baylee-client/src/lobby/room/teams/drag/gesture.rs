@@ -39,6 +39,7 @@ impl Held {
         !state.room_away
             && (!state.lobby.busy() || state.lobby.refreshing())
             && state.room_detail.is_none()
+            && !state.mcp_sheet_open()
             && state.room_target.is_none()
             && state.place_picker.is_none()
             && state.room_setup_seat.is_none()

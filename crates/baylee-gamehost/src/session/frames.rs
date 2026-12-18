@@ -1,6 +1,6 @@
 use super::{SeatKind, Session, challenge, frames_of, seat_byte};
 use baylee_core::ids::PlayerId;
-use baylee_engine::choice::Pending;
+use baylee_engine::{choice::Pending, state::Player};
 use baylee_protocol::v1;
 use baylee_protocol::v1::Envelope;
 use baylee_view::{GameStatic, LogTail, PlayerView, SeatIdentity, StaticFrame, ViewFrame};
@@ -16,6 +16,24 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     #[must_use]
     pub fn winning_seats(&self, result: baylee_engine::win::GameResult) -> Vec<PlayerId> {
         self.table().winning_seats(result)
+    }
+
+    /// End-of-game life in the same seat order as the preset. A team win
+    /// includes eliminated teammates, even those who conceded with life
+    /// remaining. They have no surviving life to carry into the world.
+    #[must_use]
+    pub fn final_life(&self) -> Vec<i32> {
+        self.state()
+            .players
+            .iter()
+            .map(|seat| if seat.has_lost() { 0 } else { seat.life })
+            .collect()
+    }
+
+    /// Whether each seat has lost, regardless of its life or team result.
+    #[must_use]
+    pub fn eliminated(&self) -> Vec<bool> {
+        self.state().players.iter().map(Player::has_lost).collect()
     }
 
     /// Names the table for the payload clients are sent.

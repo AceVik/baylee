@@ -2,24 +2,36 @@
 //! Positions are metres. Positive z points south, the river runs
 //! east–west and north is the far side of the player's screen.
 
+pub(super) mod arena;
+mod armillary;
+mod city;
 pub(crate) mod drops;
 mod dungeon;
 pub(super) mod fire;
 mod garden;
 mod geometry;
+pub(super) mod highlands;
+mod homeland;
 mod kit;
+pub(super) mod lod;
 mod magic;
 mod market;
+mod outskirts;
+mod reveal;
 mod shore;
 mod terrain;
 mod town;
+pub(super) mod trails;
+pub(super) mod wilds;
 mod wood;
+pub use terrain::map_roads;
 
 use baylee_world_protocol::Zone;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 pub(super) use garden::GardenPlugin;
 use geometry::{Patch, Scatter, radial};
+pub(super) use homeland::frame_portrait;
 use terrain::Surface;
 pub(super) use terrain::{TerrainAssets, TerrainPlugin};
 
@@ -31,12 +43,11 @@ const INK: u32 = 0x19_3b_4a;
 const GOLD: u32 = 0xe9_ad_52;
 const BRONZE: u32 = 0x76_50_34;
 
-const MODELS: [&[u8]; 8] = [
+const MODELS: [&[u8]; 7] = [
     include_bytes!("../../../baylee-client/assets/world/models/fountain.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/lamp.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/house.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/tavern.bin"),
-    include_bytes!("../../../baylee-client/assets/world/models/portal.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/ruin.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/clock.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/townhouse.bin"),
@@ -48,7 +59,6 @@ pub(crate) enum Landmark {
     Lamp,
     House,
     Tavern,
-    Portal,
     Ruin,
     Clock,
     Townhouse,
@@ -59,6 +69,29 @@ pub(super) struct Cover {
     radius: f32,
     height: f32,
     transparent: bool,
+}
+
+impl Cover {
+    fn crossed(
+        &self,
+        wall: Option<&dungeon::Wall>,
+        delta: Vec2,
+        horizontal: Vec2,
+        rise: f32,
+    ) -> bool {
+        // Clear the original sight line immediately. Require another 12 cm
+        // of clearance before restoring a canopy, wall and its fixtures so
+        // short position corrections cannot flash the opaque mesh back on.
+        let margin = if self.transparent { 0.12 } else { 0.0 };
+        if let Some(wall) = wall {
+            return wall.crossed(delta, horizontal, rise, self.height, margin);
+        }
+        let ahead = delta.dot(horizontal);
+        let radius = self.radius + margin;
+        ahead > -margin
+            && delta.perp_dot(horizontal).abs() < radius + 0.32
+            && (ahead - radius).max(0.0) * rise < self.height
+    }
 }
 
 #[derive(Component)]
@@ -170,13 +203,6 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
             Landmark::Fountain => {
                 self.building(mesh, pose, 1.15, 2.45);
             }
-            Landmark::Portal => {
-                let arch = self.building(mesh, pose, 3.0, 5.2);
-                self.threshold(at);
-                magic::gate(self, arch);
-                crate::camera::portal_glow(self.commands, self.parent, at);
-                fire::gate(self, arch, at);
-            }
             Landmark::Ruin => {
                 self.building(mesh, pose, 0.79, 4.0);
             }
@@ -195,6 +221,7 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
     }
 
     fn threshold(&mut self, at: Vec3) {
+        let scale = 0.48;
         let mut inlay = Patch::default();
         for (r, outer, hue) in [
             (1.57, 1.64, GOLD),
@@ -203,10 +230,10 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
             (2.81, 2.88, TEAL),
             (2.88, 2.91, GOLD),
         ] {
-            inlay.band(Vec3::ZERO, r, outer, 84, hue);
+            inlay.band(Vec3::ZERO, r * scale, outer * scale, 84, hue);
         }
         for i in 0..28 {
-            let dir = radial(i, 28);
+            let dir = radial(i, 28) * scale;
             let w = Vec3::Y.cross(dir) * 0.08;
             let mid = dir * 2.18;
             let tip = dir * if i % 7 == 0 { 2.76 } else { 2.47 };
@@ -215,16 +242,6 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
             inlay.band(dir * 1.744 + Vec3::Y * 0.003, 0.0, 0.053, 4, IVORY);
         }
         self.inlay(inlay, at + Vec3::Y * 0.016);
-    }
-
-    fn sparkle(&mut self, patch: Patch, motion: Drift) {
-        let mat = self.materials.add(StandardMaterial {
-            unlit: true,
-            ..matte()
-        });
-        let mesh = self.meshes.add(patch.mesh());
-        let id = self.prop(mesh, mat, Transform::from_translation(motion.origin));
-        self.commands.entity(id).insert((NotShadowCaster, motion));
     }
 }
 
@@ -275,22 +292,41 @@ pub(super) fn paint(
 ) {
     let mut draw = Painter::new(commands, parent, meshes, materials);
     match view {
-        View::Explore(zone, exit) => {
+        View::Explore(zone, _) => {
             let Some(snapshot) = snapshot else { return };
-            terrain::paint(&mut draw, zone, terrain);
-            magic::weather(&mut draw, zone);
+            terrain::paint(&mut draw, zone, snapshot, terrain);
+            magic::weather(&mut draw, zone, snapshot.routes.radius(zone));
             match zone {
                 Zone::Town => town::paint(&mut draw),
-                Zone::Forest => wood::paint(&mut draw),
+                Zone::Forest => wood::paint(&mut draw, snapshot),
                 Zone::Dungeon => dungeon::paint(&mut draw, &snapshot.obstacles),
+                Zone::Meadow | Zone::Fen | Zone::Ridge | Zone::Frost | Zone::Gorge => {
+                    wilds::paint(
+                        &mut draw,
+                        zone,
+                        &snapshot.obstacles,
+                        snapshot.routes.radius(zone),
+                        &snapshot.scenery,
+                    );
+                }
+                Zone::Bloom | Zone::Summit => {
+                    highlands::paint(&mut draw, zone, &snapshot.obstacles);
+                }
+                Zone::Capital | Zone::Harbor => {
+                    city::paint(&mut draw, zone, &snapshot.obstacles);
+                    if zone == Zone::Capital {
+                        armillary::paint(&mut draw);
+                    }
+                }
             }
             kit::paint(&mut draw, &snapshot.scenery);
-            draw.landmark(Landmark::Portal, crate::ground(exit), 0.0);
-            for passage in snapshot.exits.iter().skip(1) {
-                draw.landmark(Landmark::Portal, crate::ground(passage.at), 0.0);
-            }
+            draw.threshold(crate::ground(snapshot.waypoint()));
+            trails::paint(&mut draw, &snapshot.exits, snapshot.waypoint());
         }
-        View::Create => garden::portrait(&mut draw, &mut terrain.images),
+        View::Create => {
+            garden::portrait(&mut draw);
+            homeland::mount(&mut draw, &mut terrain.images);
+        }
         View::Away => {}
     }
 }
@@ -299,11 +335,13 @@ pub(super) fn animate(
     settings: Res<MotionSettings>,
     time: Res<Time>,
     mut motes: Query<(&Drift, &mut Transform)>,
-    current: Query<&MeshMaterial3d<Surface>>,
+    current: Query<Ref<MeshMaterial3d<Surface>>>,
     mut surfaces: ResMut<Assets<Surface>>,
 ) {
     for material in &current {
-        terrain::flow(&mut surfaces, &material.0, settings.reduced);
+        if settings.is_changed() || material.is_changed() {
+            terrain::flow(&mut surfaces, &material.0, settings.reduced);
+        }
     }
     for (spec, mut pose) in &mut motes {
         if settings.reduced {
@@ -316,48 +354,38 @@ pub(super) fn animate(
     }
 }
 
-/// Fade geometry crossed by the line of sight to the player. Behind the
-/// player the occluder can immediately recover, even in narrow alleys.
+/// Clear the line of sight to the player immediately. Masonry comes back
+/// softly as the hero emerges from behind it.
 pub(super) fn occlusion(
-    camera: Query<&Transform, With<super::WorldCamera>>,
-    player: Query<&Transform, With<super::actors::Hero>>,
+    camera: Query<Ref<Transform>, With<super::WorldCamera>>,
+    player: Query<Ref<Transform>, With<super::actors::Hero>>,
     mut houses: Query<(Entity, &Transform, &mut Cover, Option<&dungeon::Wall>)>,
-    finishes: Query<&MeshMaterial3d<StandardMaterial>>,
+    moved_cover: Query<(), (With<Cover>, Changed<Transform>)>,
     mut fittings: Query<(&fire::Mount, &mut Visibility)>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut masonry: reveal::Masonry,
 ) {
+    masonry.advance();
     let (Ok(camera), Ok(hero)) = (camera.single(), player.single()) else {
         return;
     };
+    // The region's blockers are static. A return portal can still appear
+    // while stationary, and must be checked on the frame it is mounted.
+    if !hero.is_changed() && !camera.is_changed() && moved_cover.is_empty() {
+        return;
+    }
     let direction = camera.back().as_vec3();
     let horizontal = direction.xz().normalize_or_zero();
     let rise = direction.y / direction.xz().length().max(0.01);
     for (entity, pose, mut cover, wall) in &mut houses {
         let delta = pose.translation.xz() - hero.translation.xz();
-        let crossed = if let Some(wall) = wall {
-            wall.crossed(delta, horizontal, rise, cover.height)
-        } else {
-            let ahead = delta.dot(horizontal);
-            ahead > 0.0
-                && delta.perp_dot(horizontal).abs() < cover.radius + 0.32
-                && (ahead - cover.radius).max(0.0) * rise < cover.height
-        };
+        let crossed = cover.crossed(wall, delta, horizontal, rise);
         if crossed == cover.transparent {
             continue;
         }
         // The garden shares one masked and one translucent material. Its
         // plugin picks the matching handle after this visibility pass.
         cover.transparent = crossed;
-        if let Ok(handle) = finishes.get(entity)
-            && let Some(mut mat) = materials.get_mut(&handle.0)
-        {
-            mat.alpha_mode = if crossed {
-                AlphaMode::Blend
-            } else {
-                AlphaMode::Opaque
-            };
-            mat.base_color.set_alpha(if crossed { 0.13 } else { 1.0 });
-        }
+        masonry.crossed(entity, crossed);
     }
     // Hide the fixture with its support. Keep the warm pool of light
     // continuous as the character walks through the opening.
@@ -377,37 +405,52 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_forest_gates_cast_light_and_leave_with_the_region() {
-        let mut world = World::new();
-        let parent = world.spawn_empty().id();
+    fn one_forest_waypoint_lights_the_region_and_retires_with_its_signposts() {
+        let mut app = App::new();
+        let parent = app.world_mut().spawn_empty().id();
+        let forest = crate::tests::snapshot(Zone::Forest);
+        let at = forest.waypoint();
+        let posts = forest
+            .exits
+            .iter()
+            .flat_map(|gate| trails::posts(gate, at))
+            .count();
         let mut meshes = Assets::<Mesh>::default();
         let mut materials = Assets::<StandardMaterial>::default();
-        let ends = [Vec3::Z * 20.0, Vec3::Z * -21.0];
         {
-            let mut commands = world.commands();
+            let mut commands = app.world_mut().commands();
             let mut draw = Painter::new(&mut commands, parent, &mut meshes, &mut materials);
-            for centre in ends {
-                draw.landmark(Landmark::Portal, centre, 0.0);
-            }
+            draw.threshold(crate::ground(at));
+            trails::paint(&mut draw, &forest.exits, at);
         }
-        world.flush();
-        let mut lights = world.query::<(&PointLight, &Transform)>();
-        for centre in ends {
-            let (mut teal, mut amber) = (0, 0);
-            for (light, pose) in lights.iter(&world) {
-                if centre.distance(pose.translation) < light.range {
-                    let color = light.color.to_linear();
-                    if color.blue > color.red {
-                        teal += 1;
-                    } else {
-                        amber += 1;
-                    }
-                }
-            }
-            assert_eq!((teal, amber), (1, 2));
-        }
+        app.world_mut().flush();
+        app.insert_resource(meshes)
+            .init_resource::<Time>()
+            .init_resource::<MotionSettings>()
+            .insert_resource(crate::Stage {
+                root: Some(parent),
+                view: View::Explore(Zone::Forest, forest.exit),
+                ..default()
+            })
+            .insert_resource(baylee_world_client_core::WorldClient {
+                view: Some(Box::new(forest)),
+                ..default()
+            });
+        magic::install(&mut app);
+        app.update();
+        let world = app.world_mut();
+        let mut lights = world.query::<(&PointLight, &ChildOf)>();
+        let (light, owner) = lights.single(world).unwrap();
+        let color = light.color.to_linear();
+        assert!(color.blue > color.red);
+        assert_eq!(
+            world.get::<Transform>(owner.parent()).unwrap().translation,
+            crate::ground(at)
+        );
+        assert_eq!(world.query::<&Cover>().iter(world).count(), posts + 1);
         world.despawn(parent);
-        assert!(lights.iter(&world).next().is_none());
+        assert!(lights.iter(world).next().is_none());
+        assert!(world.query::<&Cover>().iter(world).next().is_none());
     }
 
     #[test]

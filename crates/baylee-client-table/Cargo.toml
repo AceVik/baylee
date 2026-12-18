@@ -10,6 +10,7 @@ description = "The duel half of the Bevy client: table renderer, HUD, input, hos
 workspace = true
 
 [dependencies]
+baylee-media.workspace = true
 # Its programs look cards up, so they hold the pool (`baylee-cards-pool`).
 baylee-cards-pool.workspace = true
 uuid.workspace = true

@@ -1,8 +1,8 @@
 //! Pointer picks are player intent only. The server owns the path, arrival
 //! and interaction. A route lives on the zone's marker and dies with it.
 
-use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{Command as Intent, NpcRole, Point, REACH, Snapshot};
+use baylee_world_client_core::{AtlasTrip, WorldClient};
+use baylee_world_protocol::{Command as Intent, NpcRole, Point, REACH, Snapshot, Zone};
 use bevy::{
     ecs::system::SystemParam,
     input::mouse::{MouseScrollUnit, MouseWheel},
@@ -10,15 +10,18 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
+use uuid::Uuid;
 
 use super::{
     Stage, View, WorldCamera,
     actors::{Label, Person, ground},
     avatar::Avatar,
     camera,
+    scene::{arena::Battlefields, trails},
 };
 
 mod collect;
+pub(super) mod follow;
 mod keyboard;
 mod mark;
 mod portal;
@@ -33,8 +36,8 @@ const TIMEOUT: f64 = 15.0;
 #[derive(Default, Component)]
 pub(super) struct Route {
     follow: Option<Person>,
-    pickup: Option<uuid::Uuid>,
-    portal: Option<baylee_world_protocol::ReturnPortal>,
+    pickup: Option<Uuid>,
+    portal: Option<AtlasTrip>,
     last: Option<Point>,
     pending: Option<Point>,
     pressed: Option<(Vec2, f64)>,
@@ -83,6 +86,7 @@ pub(super) struct Pointer<'w, 's> {
             &'static InheritedVisibility,
         ),
     >,
+    battlefields: Option<Res<'w, Battlefields>>,
     mouse: Res<'w, ButtonInput<MouseButton>>,
     keys: Option<Res<'w, ButtonInput<KeyCode>>>,
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
@@ -90,31 +94,59 @@ pub(super) struct Pointer<'w, 's> {
     wheel: MessageReader<'w, 's, MouseWheel>,
 }
 
-fn coordinate(metres: f32) -> i16 {
+fn coordinate(metres: f32, radius: i16) -> i16 {
     // At zone edges a held pointer can run off the map. Stop at the boundary.
-    (metres * 10.0).round().clamp(-240.0, 240.0) as i16
+    (metres * 10.0)
+        .round()
+        .clamp(-f32::from(radius), f32::from(radius)) as i16
 }
 
-fn tile(p: Vec3) -> Point {
+fn tile(p: Vec3, radius: i16) -> Point {
     Point {
-        x: coordinate(p.x),
-        z: coordinate(p.z),
+        x: coordinate(p.x, radius),
+        z: coordinate(p.z, radius),
     }
 }
 
-// Tap a tall gate to approach its interaction point. Holding and dragging
-// through the arch still aims at the ground beyond the crossing.
+// Only a tap on a vortex opens the atlas. Dragging still aims at the ground.
 fn portal(ray: Ray3d, world: &Snapshot) -> Option<Point> {
+    let at = world.waypoint();
+    let centre = ground(at) + Vec3::Y - ray.origin;
+    let distance = ray.direction.cross(centre).length_squared();
+    (distance < 0.96 * 0.96 && ray.direction.dot(centre) > 0.0).then_some(at)
+}
+
+fn signpost(ray: Ray3d, world: &Snapshot) -> Option<Zone> {
     world
         .exits
         .iter()
-        .filter_map(|gate| {
-            let centre = ground(gate.at) + Vec3::Y * 1.45 - ray.origin;
+        .flat_map(|gate| trails::posts(gate, world.waypoint()).map(move |post| (gate, post)))
+        .filter_map(|(gate, post)| {
+            let centre = post.translation + Vec3::Y * 1.36 - ray.origin;
             let distance = ray.direction.cross(centre).length_squared();
-            (distance < 2.2 * 2.2 && ray.direction.dot(centre) > 0.0).then_some((distance, gate.at))
+            (distance < 0.67 * 0.67 && ray.direction.dot(centre) > 0.0)
+                .then_some((distance, gate.to))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, at)| at)
+        .map(|(_, zone)| zone)
+}
+
+// A ground tap can round to the exact tile of a sign or waypoint.
+// Only an actual hit on its geometry may start a trip or open the map.
+#[derive(Clone, Copy)]
+enum Pick {
+    Walk(Point, Option<Person>),
+    Waypoint,
+    Trail(Zone),
+}
+
+impl Pick {
+    fn walk(self) -> Option<(Point, Option<Person>)> {
+        match self {
+            Self::Walk(at, person) => Some((at, person)),
+            _ => None,
+        }
+    }
 }
 
 impl Pointer<'_, '_> {
@@ -136,13 +168,16 @@ impl Pointer<'_, '_> {
             .sum()
     }
 
-    fn pick(
-        &self,
-        cursor: Vec2,
-        scale: f32,
-        world: &Snapshot,
-        click: bool,
-    ) -> Option<(Point, Option<Person>)> {
+    fn watch(&self, cursor: Vec2, person: Option<Person>) -> Option<Uuid> {
+        let fields = self.battlefields.as_deref()?;
+        if let Some(person) = person {
+            return fields.participant(person);
+        }
+        let (camera, pose) = self.camera.single().ok()?;
+        fields.beneath(camera.viewport_to_world(pose, cursor).ok()?)
+    }
+
+    fn pick(&self, cursor: Vec2, scale: f32, world: &Snapshot, click: bool) -> Option<Pick> {
         let (camera, pose) = self.camera.single().ok()?;
         let ray = camera.viewport_to_world(pose, cursor).ok()?;
         let contact =
@@ -179,10 +214,13 @@ impl Pointer<'_, '_> {
             if let Some(person) = actor
                 && let Some(at) = person.at(world)
             {
-                return Some((at, Some(person)));
+                return Some(Pick::Walk(at, Some(person)));
             }
-            if let Some(at) = portal(ray, world) {
-                return Some((at, None));
+            if portal(ray, world).is_some() {
+                return Some(Pick::Waypoint);
+            }
+            if let Some(to) = signpost(ray, world) {
+                return Some(Pick::Trail(to));
             }
         }
         // Steering back onto the rendered hero brakes at the confirmed
@@ -192,9 +230,12 @@ impl Pointer<'_, '_> {
                 *who == Person::Me && pose.translation.distance_squared(contact) < 0.36 * 0.36
             })
         {
-            return Some((world.me.at, None));
+            return Some(Pick::Walk(world.me.at, None));
         }
-        Some((tile(contact), None))
+        Some(Pick::Walk(
+            tile(contact, world.routes.radius(world.me.zone)),
+            None,
+        ))
     }
 }
 
@@ -220,6 +261,60 @@ impl Route {
         self.pressed.is_some_and(|(start, since)| {
             now - since >= HOLD_DELAY || cursor.distance_squared(start) >= 25.0
         })
+    }
+
+    fn select_guest(
+        &mut self,
+        client: &mut WorldClient,
+        visible: &mut Visibility,
+        id: Uuid,
+        at: Point,
+    ) {
+        let moving = self.last.is_some_and(|last| last != at);
+        self.suspend(true);
+        *visible = Visibility::Hidden;
+        client.social = Some(id);
+        if moving {
+            client.send(Intent::Steer(Point::default()));
+        }
+    }
+
+    fn select(
+        &mut self,
+        pointer: &Pointer,
+        client: &mut WorldClient,
+        visible: &mut Visibility,
+        cursor: Vec2,
+        pick: Option<Pick>,
+        focused: bool,
+    ) -> bool {
+        let person = pick.and_then(Pick::walk).and_then(|(_, person)| person);
+        if let Some(id) = pointer.watch(cursor, person) {
+            self.suspend(true);
+            *visible = Visibility::Hidden;
+            client.send(Intent::Watch(id));
+        } else if let Some(Person::Guest(id)) = person
+            && let Some(world) = client.view.as_deref()
+        {
+            let at = world.me.at;
+            self.select_guest(client, visible, id, at);
+        } else if focused && let Some(world) = client.view.as_deref() {
+            if matches!(pick, Some(Pick::Waypoint)) {
+                client.open_atlas = true;
+                client.send(Intent::Steer(Point::default()));
+            } else if let Some(Pick::Trail(to)) = pick {
+                // Clicking a trail sign takes the same walk as the atlas.
+                client.atlas_trip = Some(AtlasTrip::Exit(world.me.zone, to));
+            } else {
+                return false;
+            }
+            self.suspend(true);
+            *visible = Visibility::Hidden;
+            client.following = None;
+        } else {
+            return false;
+        }
+        true
     }
 
     fn keyboard(
@@ -343,11 +438,17 @@ pub(super) fn inspect(
         if pointer.drop_at(cursor, world).is_some() {
             return None;
         }
-        let (_, Some(Person::Inhabitant(id))) =
+        let Pick::Walk(_, Some(Person::Inhabitant(id))) =
             pointer.pick(cursor, window.scale_factor(), world, true)?
         else {
             return None;
         };
+        if pointer
+            .watch(cursor, Some(Person::Inhabitant(id)))
+            .is_some()
+        {
+            return None;
+        }
         world
             .npcs
             .iter()
@@ -374,37 +475,28 @@ pub(super) fn navigate(
     else {
         return;
     };
-    let Some(world) = client
+    if !client
         .view
         .as_ref()
-        .filter(|view| stage.view == View::Explore(view.me.zone, view.exit))
-    else {
+        .is_some_and(|view| stage.view == View::Explore(view.me.zone, view.exit))
+    {
+        client.atlas_trip = None;
         return;
-    };
-    let Some((window, focused)) = pointer.primary() else {
-        return;
-    };
-    let click = pointer.mouse.just_pressed(MouseButton::Left);
-    let now = time.elapsed_secs_f64();
-    let inactive = client.exit || world.paused || world.battling;
-    let locked = inactive || client.dialogue.is_some() || world.proposal.is_some();
-    // HUD input runs first. Mute held directions normally, but never let
-    // the corresponding key-up replace the route just requested with T.
-    let hud_route = client.keyboard_blocked
-        && matches!(
-            client.outbox.back(),
-            Some(Intent::Move(_) | Intent::TownPortal)
-        );
-    let captured = locked || client.keyboard_blocked || !focused || click;
-    if let Some(direction) = route.keyboard(&mut drive, &pointer, captured, world.me.at, now) {
-        visible.set_if_neq(Visibility::Hidden);
-        if !inactive && !hud_route {
-            client.send(Intent::Steer(direction));
-        }
     }
-    if locked || hud_route || client.blocked {
-        route.suspend(locked || hud_route || click);
-        visible.set_if_neq(Visibility::Hidden);
+    let Some((window, focused)) = pointer.primary() else {
+        client.atlas_trip = None;
+        return;
+    };
+    let now = time.elapsed_secs_f64();
+    if !accept_ground_input(
+        &mut client,
+        &pointer,
+        &mut route,
+        &mut drive,
+        &mut visible,
+        focused,
+        now,
+    ) {
         return;
     }
     if scroll != 0.0 {
@@ -421,15 +513,14 @@ pub(super) fn navigate(
     if let Some(mut hover) = hover {
         hover.0 = drop.map(|d| d.prize);
     }
+    let click = pointer.mouse.just_pressed(MouseButton::Left);
     if !click && route.until <= 0.0 {
         return;
     }
-    let clicked_portal =
-        click && focused && cursor.is_some_and(|pos| pointer.portal_at(pos, world));
-    if let Some(intents) = route
-        .collect(world, now, click, drop)
-        .or_else(|| route.through_portal(world, now, click, clicked_portal))
-    {
+    if click {
+        route.portal = None;
+    }
+    if let Some(intents) = route.collect(world, now, click, drop) {
         visible.set_if_neq(Visibility::Hidden);
         for intent in intents {
             client.send(intent);
@@ -441,6 +532,16 @@ pub(super) fn navigate(
     let pick = cursor
         .filter(|&pos| click || ((down || release) && route.steering(pos, now)))
         .and_then(|pos| pointer.pick(pos, window.scale_factor(), world, click));
+    if click
+        && let Some(cursor) = cursor
+        && route.select(&pointer, &mut client, &mut visible, cursor, pick, focused)
+    {
+        return;
+    }
+    let Some(world) = client.view.as_deref() else {
+        return;
+    };
+    let pick = pick.and_then(Pick::walk);
     let intents = route.step(world, now, click, pick);
     if !down {
         route.pressed = None;
@@ -456,35 +557,112 @@ pub(super) fn navigate(
         visible,
         pose,
     );
+    if click && pick.is_some() {
+        client.following = None;
+    }
     for intent in intents {
         client.send(intent);
     }
+}
+
+/// Give keyboard steering, map travel and modal UI first refusal each frame.
+fn accept_ground_input(
+    client: &mut WorldClient,
+    pointer: &Pointer,
+    route: &mut Route,
+    drive: &mut Drive,
+    visible: &mut Mut<'_, Visibility>,
+    focused: bool,
+    now: f64,
+) -> bool {
+    let trip = client.atlas_trip.take();
+    let Some(world) = client.view.as_deref() else {
+        return false;
+    };
+    let click = pointer.mouse.just_pressed(MouseButton::Left);
+    let inactive = client.exit || world.paused || world.battling;
+    let locked = inactive || client.dialogue.is_some() || world.committed();
+    // HUD input runs first. Mute held directions normally, but never let
+    // the corresponding key-up replace the route just requested with T.
+    let hud_route = client.keyboard_blocked
+        && matches!(
+            client.outbox.back(),
+            Some(Intent::Move(_) | Intent::TownPortal)
+        );
+    let captured = locked || client.keyboard_blocked || !focused || click;
+    if let Some(direction) = route.keyboard(drive, pointer, captured, world.me.at, now) {
+        visible.set_if_neq(Visibility::Hidden);
+        if !inactive && !hud_route {
+            client.send(Intent::Steer(direction));
+        }
+    }
+    // The map closes over the HUD. A stationary cursor may now be above
+    // a tracker or chat. Neither owns the arrival the player already chose.
+    // Check an existing journey before the pointer hover guard, but still
+    // respect modal capture, focus loss, fresh clicks and keyboard takeover.
+    if !locked
+        && (trip.is_some() || (!captured && route.portal.is_some()))
+        && let Some(view) = client.view.as_deref()
+    {
+        visible.set_if_neq(Visibility::Hidden);
+        let intents = route.through_portal(view, now, trip.is_some(), trip);
+        client.following = None;
+        for intent in intents.unwrap_or_default() {
+            client.send(intent);
+        }
+        return false;
+    }
+    if locked || hud_route || client.blocked {
+        route.suspend(locked || hud_route || click);
+        visible.set_if_neq(Visibility::Hidden);
+        return false;
+    }
+    true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::tests::snapshot;
-    use baylee_world_protocol::{Footprint, Zone, near};
+    use baylee_world_protocol::{Footprint, near};
 
     #[test]
     fn protocol_positions_and_clicks_match_even_at_map_edges() {
-        for x in -240..=240 {
-            let p = Point { x, z: -x };
-            assert_eq!(tile(ground(p)), p);
+        for radius in [Point::COMPACT, Point::LIMIT] {
+            for x in -radius..=radius {
+                let p = Point { x, z: -x };
+                assert_eq!(tile(ground(p), radius), p);
+            }
+            assert_eq!(
+                tile(Vec3::new(54.0, 0.0, -49.0), radius),
+                Point {
+                    x: radius,
+                    z: -radius
+                }
+            );
         }
-        assert_eq!(tile(Vec3::new(31.0, 0.0, -29.0)), Point { x: 240, z: -240 });
     }
 
     #[test]
-    fn both_forest_portals_approach_the_arch_and_ground_clicks_pass_through() {
-        let view = snapshot(Zone::Forest);
-        assert_eq!(view.exits.len(), 2);
-        let above = |at| Ray3d::new(ground(at) + Vec3::Y * 10.0, Dir3::NEG_Y);
-        for gate in &view.exits {
-            assert_eq!(portal(above(gate.at), &view), Some(gate.at));
+    fn only_the_waypoint_opens_the_atlas_and_signposts_keep_the_lane_clear() {
+        let above = |at| Ray3d::new(at + Vec3::Y * 10.0, Dir3::NEG_Y);
+        for zone in Zone::ALL {
+            let view = snapshot(zone);
+            let at = view.waypoint();
+            assert_eq!(portal(above(ground(at)), &view), Some(at), "{zone:?}");
+            for gate in &view.exits {
+                let lane = above(ground(gate.at));
+                assert_eq!(portal(lane, &view), None, "{zone:?}");
+                assert_eq!(signpost(lane, &view), None, "{zone:?}");
+                for sign in trails::posts(gate, at) {
+                    let direction = ground(gate.edge) - ground(gate.at);
+                    assert!(sign.right().dot(direction) > 0.);
+                    let hit = above(sign.translation);
+                    assert_eq!(portal(hit, &view), None, "{zone:?}");
+                    assert_eq!(signpost(hit, &view), Some(gate.to), "{zone:?}");
+                }
+            }
         }
-        assert_eq!(portal(above(Point::default()), &view), None);
     }
 
     #[test]

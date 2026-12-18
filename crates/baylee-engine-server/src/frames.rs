@@ -74,6 +74,8 @@ pub(crate) fn ended(game_id: &str, reason: &str) -> Envelope {
             reason: reason.to_string(),
             turn: 0,
             challenge: None,
+            final_life: Vec::new(),
+            eliminated: Vec::new(),
         })),
     }
 }

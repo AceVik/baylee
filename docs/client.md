@@ -4,28 +4,58 @@ Bevy 2.5D duel client. Three crates, split by what can be tested without a GPU.
 
 On desktop the lobby also opens [Adventure](adventure.md). The native
 client owns the authenticated world socket. `baylee-world-client-core`
-holds shared state, `baylee-client-world` renders the town, forest and
+holds shared state, `baylee-client-world` renders the twelve regions and
 avatars, and `baylee-client-world-ui` produces player intents. A private
 encounter uses the ordinary duel client. Keep rules, prices, quest gates,
 movement authority and encounter settlement on the server.
 
-The recorded Adventure score crossfades between Sonnenhain, Whisperwood and
-the Echo Vault. The regular Music control also applies here. Atmosphere
-controls the market, woods, vault, running water and nearby fires. Interface
-controls the spoken dialogue. Each hero hears a recording once per visit
+The recorded Adventure score has one instrumental loop per region.
+Region changes blend tracks over 1.2 seconds. Each loop overlaps its own
+tail by 3.5 seconds. The regular Music control also applies here. Atmosphere
+controls the market, woods, vault, running water and nearby fires. Dialogue
+has its own level. Both follow master volume, background mute and account
+sound independently of the effects fader. Escape opens the Adventure menu
+after dismissing text entry or a sheet. The menu captures local input while
+the realm continues. Bloom and vignette scale each region's authored levels.
+The shadow toggle applies only to the Adventure sun.
+Each hero hears a recording once per visit
 in the selected language. A quest offer takes priority over an introduction
 when its speaker cue and visible objective match the local recording.
 Personalised reunions stay in text. The [audio register](../art/baylee/world/audio/README.md)
 lists the cast, takes and source terms.
 
-An Adventure seat supplies a game ID, the opponent's name in both
-languages and the encounter zone. On opening the table, the client
-applies `TableTheme::Adventure` for the town, forest or vault to the
-playing surface, sky and rail decorations. Only the matching game's
-opposing house seats get the localized NPC name. Further copies in a
-party encounter carry II, III and IV in seat order. A seat reclaimed
-through the ordinary lobby without the Adventure ticket retains the
-host's English labels and standard table.
+The regional map reads roads, waypoint positions, discoveries and
+opponent ranges from the server. It draws only the
+regions in the loaded pack. A route to a distant objective highlights the
+first exit in the current area. Crossing it requires the usual movement
+and reach checks. Signposts identify roads. A single portal opens the
+waypoint list. In a town, the map offers immediate travel to any other
+discovered region. Elsewhere the client approaches the local portal
+before requesting the jump. A private return turns the Sonnenhain
+portal gold until departure. Town recall always leads to Sonnenhain.
+
+On the v4 map a wilderness square measures 96 metres across. The scene
+and atlas share road geometry. Ground picks use the active map's extent.
+The map darkens unexplored ground and clears it around confirmed hero
+positions. Fog is local to this session. Waypoints persist per hero.
+Snow, sunlit dust, falling petals and storm light distinguish the four
+highland regions. Reduced motion also governs these effects.
+
+The Amberfields mill and the winding house share the same rotating
+mechanism. The marsh ponds occupy the server's rectangular obstacles.
+The sea replaces the ground south of the quay at both terrain detail
+levels. Three piers carry the walkable paths into the harbour. Each
+district combines independent building fades with distant skyline
+sectors. The brass instrument in High Town shares one finish across
+its rotating frames, so it fades as one when it hides the hero.
+
+An Adventure seat supplies a game ID, the encounter zone and the names of
+the opponent and any reinforcements in both languages. On opening the table,
+the client applies `TableTheme::Adventure` for the town, forest or vault to
+the playing surface, sky and rail decorations. The client localizes the
+opposing seats in seat order. A practice duel localizes the other hero
+regardless of which seat the player holds. A seat reclaimed through the
+ordinary lobby uses the host's roster and standard table.
 
 The Adventure camera has its own HDR, shadow, fog and bloom settings.
 They belong to the region hierarchy and disappear on a switch to the
@@ -38,17 +68,42 @@ same rig. See the [art register](../art/baylee/world/README.md).
 The private portrait camera frames the whole character for equipment and
 the current speaker's face during dialogue. A new conversation discards
 the previous portrait. NPC anatomy and wardrobe choices apply only to the
-named inhabitant. The separate world editor bakes a resting pose from the
-same geometry and vertex colours for its turntable.
+named inhabitant. The speaker and the conversation portrait share an
+animation clock. The separate world editor reads the same geometry,
+vertex colours, skin coordinates and joint information for its turntable.
+Only the skull uses the complexion map. UVs follow the unposed head
+through turns and animations. The desktop material packs linear pigment
+and hair side by side and reads perceptual roughness from a second map.
+The WebGL preview samples the same skin tile. Mip levels filter out pores
+at a distance. Fur, eyes, brows and ornaments keep their own surfaces.
 
 The Adventure interface owns chat focus and modal panels. It handles
 these before the scene reads a pointer click, a drag or the wheel.
+Click another player's avatar or nameplate to open their social actions.
+Follow sends the chosen character ID to the realm. The realm uses
+confirmed positions to stay nearby and stops when the target disappears.
+Taking over movement or losing the target ends the follow.
 The map uses the same server quest step as the journal. Both maps move
 markers with the current projection. The chat composer keeps plain text
 separate from structured personal events. The equipment panel displays
 confirmed possessions and the cheapest local offer for a missing piece.
-An ancestry painting illustrates the choice while the 3D preview
-reflects the player's individual appearance.
+Each ancestry has a painted landscape, reflected light and a characteristic
+idle motion. The portrait follows the pointer while facing the viewer.
+Face sculpting holds the rig and hair still for precise adjustments.
+
+Adventure motion uses the shared reduced-motion preference. The world
+surface keeps separate layers for the HUD, a foreground window and
+short-lived notices and enemy inspections. Inspecting a creature leaves
+the other controls in place. Switching sheets retains the disabled HUD,
+but opening or closing the first sheet replaces its input shield. A
+realm revision invalidates the displayed character and its controls.
+Opening progress follows the logical window across those rebuilds.
+Closing removes the contents and their input targets immediately and
+fades a non-interactive glass outline for 100 ms. Reopening cancels it.
+The 3D scene continues to interpolate distant actors at the locations
+approved by the server, postponing costume assembly and joint animation
+outside the camera and its shadow margin. The hero, the current speaker
+and portraits remain active.
 
 The character chooser can open a saved hero or create another. Character
 and guild name fields and chat own keyboard focus before steering or deck
@@ -180,6 +235,15 @@ table more closely. A seat without any designated commanders reclaims the
 left command strip only while its command
 zone is empty. A Tower consumable, emblem or dungeon reserves the same strip
 as a commander; its right-hand piles and the camera's footprint remain fixed.
+
+While choosing blockers, each pick steps forward without reshuffling the
+row under the pointer. On confirmation, the ordinary card glide brings
+blockers opposite their visible attackers. Several blockers fan out around
+one attacker. A creature covering several attackers aims for their centre.
+The formation uses the defending seat's axis and the spare width of its lane.
+Section boundaries, pile footprints and attachment gaps take precedence.
+Scrolling defenders keep their original cells and combat arrows. Attackers
+outside their row window or on a parked mat do not pull blockers sideways.
 
 The entire player summary accepts player targeting, including its life and
 hand cells. Legal targets receive a gold outline and selected players remain
@@ -569,11 +633,11 @@ On a 1920×1080 Ring with UI scale 1, a duel seat has about 4.86:1 of
 paintable space with its command strip, or 5.08:1 when that space is reclaimed.
 On a 390×844 canvas these values are about 2.36:1 and 2.62:1.
 
-With no framing metadata, the whole image rests on the resident felt.
+With no framing metadata, a centered, uniform crop fills the entire field.
 An optional focus positions the print within the seat and an optional
 safe rectangle limits the crop. When a wide or narrow seat cannot fill its
-pane without cutting the protected region, the remaining area shows the
-felt. The campaign artist can supply up to eight alternate compositions keyed by total
+pane without cutting the protected region, the edges blend into a dimmed
+full-field crop from the same frame. The campaign artist can supply up to eight alternate compositions keyed by total
 seats, own team size including the owner, and number of sides. In a 3v2
 game, the trio uses (5, 3, 2) and the pair uses (5, 2, 2). Each unteamed
 seat counts as a side. Every unmatched arrangement inherits the duel
@@ -2506,12 +2570,14 @@ keep attack and block paths readable without hiding card faces.
 
 `client-core::strike::between` reads damage-step edges, using the previous
 battlefield so creatures killed by that damage still participate. A first
-snapshot and repeated snapshots are silent. `combatfx` presents first strike
-as a short gold slash and normal strike as an amber impact with a heavier
-recorded cue. The card's lunge is a temporary offset to its glide goal;
-there is no accumulating transform or rules change. Live impact geometry is
-capped at 48 entities. Reduced motion keeps the cards still and sound continues
-to respect the sound preference.
+snapshot and repeated snapshots are silent. `combatfx` sends a tapered gold
+arc for first strike and an amber one for normal damage. Reciprocal strikes
+pass on opposite sides. The impact ring and sound coincide with the arriving
+tip. The lunge holds the visible combat poses through contact before letting
+the cards glide home or into a pile. The camera stays put.
+Only confirmed hits emit sparks and lifelink can send light back. Each batch
+draws up to 24 strikes within a shared limit of 64 live effects. Reduced
+motion keeps a stationary fading ring. Sound respects the player's preference.
 
 The stack, zone browser and ability menu share the table's dark surface and
 gold accents. The stack's plus/minus button animates a clipped, scrollable body;
@@ -2985,6 +3051,58 @@ more to read. The hover is the invitation and the full row's ellipsis is the
 honest sign; a glyph saying "more" on six rows at once would be the wall of
 text the ramp exists to prevent.
 
+## Animated event sleeves and playmats
+
+The [collection](client-lobby.md#the-advent-calendar) and table use one
+authorized representation per download. A RIFF WebP contains a static VP8 or
+VP8L poster and at most one animation, either an AVIF sequence in `BAV1`
+or a silent HEVC MP4 in `BHVC`. The digest covers that entire file.
+Both Central and the home gateway must supply a rendition that is in the
+[approved inventory](dev/media.md). The client checks the independent
+approval and the received bytes before parsing the poster or animation,
+including on cache reads. Missing approval leaves the ordinary design in
+place. The inventory includes only opaque SHA-256 values for private art.
+It confers no ownership, access to a table, or right to open an asset.
+Third-party card images and player avatars have separate validation paths.
+On the first media job the client tests embedded synthetic frames on a worker.
+Hardware AV1 selects the primary file. Only a working HEVC decoder without
+hardware AV1 requests alternative metadata, then the selected file. Without
+either accelerator the client uses the primary file and software AV1.
+The inventory and match keep their canonical item metadata, while transfers,
+cache entries and texture reuse use the chosen file's digest. Every page
+requires authorization. A failed transfer or a later decoder failure never
+triggers a second codec download. Mobile and browser builds use the poster.
+
+On desktop, [the player](../crates/baylee-client/src/lobby/advent/assets/motion.rs)
+keeps the poster in the original Bevy image. It selects visible designs within a
+sixteen-stream budget and uploads at most 5.2 million pixels per render.
+The [render system](../crates/baylee-client/src/lobby/advent/assets/motion/upload.rs)
+takes ownership of the batch and writes directly into matching GPU textures
+after asset preparation. Playback avoids per-frame asset clones and UI
+invalidation. Stopping, reduced motion and suspension restore the poster
+with one asset event. Each stream holds at most one ready frame and one
+spare upload buffer. When the display lags, the decoder advances up to eight
+samples per demand and copies only the last. When decoding itself takes
+the whole frame interval, it resumes with a single sample to bound catch-up.
+The [decoder child](../crates/baylee-client/src/cosmetic_frames.rs) receives
+only media bytes on its pipe. Each frame is requested explicitly, has a
+deadline and carries tightly packed 8-bit 4:2:0 samples, optional full-size
+alpha and a two-bit colour tag. The parent determines every length from
+the verified track and poster and rejects unknown bits. A single compute
+dispatch converts the due images into pitched RGBA and writes them into
+the original sRGB textures. The worker converts on the CPU if compute
+is unavailable. The container is
+limited to 16 MiB, each side to 2048 pixels, the area to two million pixels
+and each pass to 300 frames and ten seconds. A malformed or unavailable
+animation leaves the still usable.
+
+For private acceptance runs, point `BAYLEE_E2E_COSMETICS` at an absolute
+directory with `Sleeve.webp` and `Spielmatte.webp` outside the checkout.
+`cargo test -p baylee-avif --test cosmetics -- --ignored` checks both
+eight-second, 30 fps loops using the shipping decoder. The dev-control
+`local_cosmetics` test uses offline gallery and table fixtures. Keep its
+captures private alongside the original assets.
+
 ## Images and memory
 
 Keyed by printing id — no API call is needed to render a board.
@@ -3265,27 +3383,36 @@ registry, the ones this build does not play yet too (owner, 02.12.2026: the
 builder lists them and a player looks them up; until then it was
 `Coverage::Implemented` only), at the printing a row that picks nothing shows,
 in two rounds. First `small`, front and back, which is what a row and the table
-draw; then `normal`, which is what a preview and the card window draw. And the
-printed back at `normal`. One card measured 13.6 kB `small` and 97 kB `normal`,
-so for about 27 000 cards some 370 MB and 2.6 GB. Inside a round it is the
-basic lands, then the cards this build plays (`Source::playable`), then the
-rest, each in the builder's own list order (`Sort::Name`): the default 2 GB
-`Budget` holds every thumbnail and the large pictures of the playable cards, and
-only `Five` the whole pool. The registry holds no date and no count of decks, so
-"newest" and "most used" are not to be had cheaply.
+draw. Then `normal`, which is what a preview and the card window draw.
+The common printed back is fetched once at `normal`. Each round starts
+with basic lands, then cards this build plays (`Source::playable`), then the
+rest, each in the builder's own list order (`Sort::Name`). Printed tokens
+and emblems follow in both sizes. They use the table's printing IDs, and
+several tokens sharing a printing require only one download per size.
+Pictures of those objects and of reverse faces count in the file total,
+while each card contributes just its front to the round's card count.
+
+The former default of 2 GB could stop a download partway through the
+second round. The percentage counts files while the limit counts bytes.
+At 13.6 kB per thumbnail and 97 kB per preview (one sample), 28 000 fronts
+alone need about 3.1 GB. File sizes vary, and mirror shelves use part of
+the same allowance. The test
+`the_default_covers_the_current_pool_backs_tokens_and_emblems` checks the
+actual compiled pool and reports an estimate without contacting the CDN.
 
 Left out, with the reason. `GET /printings` and `GET /pool` are a gateway's, and
 none of the fill reaches a gateway, so the builder's first opening still waits
 for `/pool` as it did. `GET /catalog/text` is not read by the builder at all,
 which takes its text from `/pool`. A card's other printings are many times as
-many pictures, for a dialog opened now and then. Tokens and deck art bands are
-not in the plan.
+many pictures, for a dialog opened now and then. Those printings and deck
+art bands load on demand. Objects without a known printing keep their
+locally drawn face.
 
 *It goes straight to Scryfall*: `cards.scryfall.io` and `backs.scryfall.io`,
 signed in or not, and so also at the front door. No fill traffic reaches a
 gateway, the fill shows no session, and its URLs are built from ids the client
 holds, so there is no call to `api.scryfall.com` either. That works because the
-name of a cached picture does not depend on the host: `cachefill::plan` builds
+name of a cached picture does not depend on the host: `cachefill::plan_with_extras` builds
 with the functions a draw uses, `artreader::fill_one` is the reader's own
 allowlist, `download`, limits, User-Agent, `key` and `store`, and the mirror's
 path is Scryfall's. Its bytes go to the file and no further: nothing is decoded
@@ -3315,7 +3442,9 @@ player's own line: 1, 2 or 3 by pace, 2 by default. Within it the next picture
 starts when the last is done.
 
 *When a server objects.* `Retry-After`, seconds or a date, keeps the fill away for
-as long as it says, up to an hour. A 429 or 503 that names no time costs it at
+as long as it says, up to an hour. A retry or a settings change can check
+the disk again but must still wait before the next request, even if a reply
+arrives after its plan was replaced. A 429 or 503 that names no time costs it at
 least a minute; other failures wait 2 s, doubling to 5 min, a quarter of that
 stretched per client so a server coming back up is not asked by everybody in one
 second. Eight failures in a row stop the fill with the reason, and a refusal
@@ -3330,12 +3459,14 @@ whenever the reach changes, it lists the cache and plans around what is there
 (an empty file is missing, as the reader says). The listing also clears a
 `.part` over an hour old.
 
-*It never fills the disk.* It stops when the cache reaches the budget (1, 2 or
-5 GB, 2 by default, which holds the pool and what a player looks at) or the
-disk has 2 GB left, read when it plans and every minute, wanted pictures
-included. Those stops are the fill's alone: a draw still downloads and keeps its
-picture, and a cache that cannot be written stops the fill at the first failed
-write and costs a draw nothing, as before.
+*Disk limits.* The background download stops at the device limit (1, 2, 5
+or 10 GB) or when the volume has 2 GB left. A device without a saved limit
+starts at 5 GB. Existing limits remain in force until the player changes
+them. The workers check space when planning and every minute, including
+pictures fetched on demand. A draw can still fetch and keep a picture.
+On Windows the volume lookup handles verbatim drive paths. A temporary
+file lock on the final rename allows four short retries on the worker
+thread, reusing the synced file. A persistent write failure stops the fill.
 
 *What the player sees*: Settings › Network & Gateway, device rows
 (`ClientSettings::card_fill`). The switch, on by default on a desktop, because
@@ -3348,13 +3479,18 @@ reason, a bar, cards done of this round's, bytes, time at work, the current spee
 and the cache's size against its budget (`lobby::card_fill`, written in place
 twice a second, like the update card, and not read during a game); then Pause,
 Resume or Try again, *Empty the cache* (two presses), and the three choices.
-The header shows the download share and keeps the control available when the
-player pauses a download or there is a recoverable stop. Hover shows the current
-round, cached and unavailable pictures, speed with its recent history,
-estimated time remaining, active time, downloaded bytes and cache usage.
-Clicking opens the same readings with Pause, Resume or Try again and a shortcut
-to the network settings. The panel keeps its own UI tree while the readings
-and lobby update.
+The bar and percentage count pictures on disk. A provider miss leaves
+the bar below 100% and the control available in amber for another attempt.
+Hover shows the active round, cached and planned files, pending and missing
+pictures, disk budget, speed with a 24-second history, and estimated time
+remaining. It indicates when a foreground image has priority. The estimate
+disappears if no new picture has arrived for ten seconds. Clicking pins the
+panel and shows active requests, pictures and bytes downloaded during this
+run, elapsed time and free disk space where known. The panel offers Pause,
+Resume, Try again or an explicit increase of a reached budget, and a shortcut
+to the network settings. Increasing the limit checks the cache again and
+resumes with the missing files. The panel keeps its own UI tree while the
+readings and lobby update.
 
 
 Board cards are fetched `small` (146×204); only the focused card is fetched
@@ -4976,6 +5112,24 @@ wait only appears at a table of two or more players.
 A networked table does not start until every seat has drawn it
 (docs/protocol.md §"The curtain"). The client's half:
 
+- **It prepares the lineup behind the cover.** The room, local deck and
+  Ranked handover let the client start layout and load art early. The
+  validated local room (including one-click duels) and a Ranked pairing
+  with both identities can appear before the first engine view. Other
+  provisional seats wait for the authoritative list before reveal. The
+  client gives optional profile, deck and picture reads up to one second
+  after receiving seats. A failure keeps the ordinary fallback. A late
+  reply can update the existing slots without restarting the entrance.
+- **It leaves five seconds to read.** The lineup dissolves in as one group.
+  Five seconds of reading time start after that entrance. For a fresh network
+  game, the client can signal readiness after 3.5 seconds and the server's
+  1.5-second lead covers the rest. Local games, early curtain messages and
+  rescheduled starts share the earliest departure time. The portal flight
+  follows. Errors and cancellation remain available without this wait.
+  If a late network seat sees an open curtain and its own decision clock
+  already running before its first ready, it resumes with a short dissolve
+  instead of replaying the opening.
+
 - **It says so after rendering.** `arrival::prepare` calls `DuelHost::ready`
   after fonts, visible card textures, GPU images/meshes and render pipelines
   are prepared (`Duel::ready_sent`). A fresh `Static` before the table opens
@@ -5311,14 +5465,17 @@ navigation with its breadcrumb, editable deck name, compact icon actions
 unsaved-draft confirmation and shortcuts still apply. Both headers and the
 seated strip use the same subtly translucent animated surface, with no opaque
 backing behind it. The lobby adds Play · Decks · Replays. The right end
-carries the gateway pill (its reach
-dot, `/info`'s name, and `GET /lobby/stats`'s tables and players, or the
-listing's waiting tables until it answers), the gear that opens Settings, the
+carries the gateway pill with the gateway name, online players, waiting
+tables and running games. The narrow layout keeps the online count. Its
+popover separates gateway totals from seats on the current page. Unknown
+counts stay distinct from zero. The other controls are the settings gear, the
 bell, and the account pill (`GET /me`'s handle; offline, no account: the
 gateway pill's menu is the way back to the gateways). `/me` and the stats
 are side questions off the lobby's one-request chain (`http::ask_aside`,
-dropped by the gateway epoch, a `401` ends the session), the stats every
-20 s on the hub, `/info` every five minutes so an upgrade under a running
+dropped by the gateway epoch, a `401` ends the session). The lobby feed
+includes the three totals with its table page. `GET /lobby/stats` supplies
+the fallback when the feed is down. The client checks `/info` every five
+minutes so an upgrade under a running
 client turns into the "Update required" strip. Only the side behind is
 named (`gateway_info::Warning::behind`): a client newer than its gateway
 is told that its games open once the gateway is updated, never to update
@@ -5399,12 +5556,44 @@ curled-up Baylee sleeps on a separate cloud with garden birds, pigeons and flowe
 Both wordmark and icon include her. Asset provenance, exact generation calls
 and photo mapping are in `art/baylee/README.md`.
 
-Each scene moves (`vista::loops`, updated 12.12.2026). Native builds embed
-the world and tavern as AVIF sequences. Desktop uses 3840 × 2160 at 60 fps,
+Press **Control + Shift + H** during sign-in, gateway selection or in the
+lobby to see the artwork unobstructed. The same shortcut or Escape returns
+to the retained controls and drafts. The 320 ms fade can reverse partway
+and respects reduced motion. The cover shares the current animation clock
+and textures. It suppresses input to the controls beneath it.
+
+Each scene moves (`vista::loops`, updated 17.12.2026). Native builds embed
+the first still of the world and tavern. An off-thread decoder test picks a
+single video per scene. [The download worker](../crates/baylee-client-table/src/vista/loops/download.rs)
+checks each cached file against an approved SHA-256 digest and length on
+every launch. The built-in catalog supplies the minimum revision. With a
+provisioned media key, one small anonymous catalog request can also update
+the list independently of app releases. A cached movie starts without
+waiting for this check. Changes to a running scene are staged for the next
+launch. On a cold start, the worker
+fetches the login movie first and hands it to playback before fetching
+the tavern. Cached files take priority over network requests.
+The loader uses anonymous HTTPS GETs to the public
+`raw.githubusercontent.com/AceVik/baylee` repository. The first release
+has immutable source paths. Later scenes use content-addressed paths on
+the dedicated `media-v1` branch. The client never uses a server-supplied URL.
+After a failure, later retries run in the background. A stalled request
+can delay the arrival screen by at most twelve seconds. Cached movies work
+offline. The bundled still remains usable on a fresh offline installation.
+
+On the initial handoff to login, the loading mark follows the laid-out
+front-door emblem in logical screen coordinates. The rail and captions
+fade first. Light opens at the sides before the central form is revealed.
+An absent destination mark or reduced motion keeps the loading mark still.
+The transition uses the existing departure time and adds no startup wait.
+
+Desktop uses 3840 × 2160 at 60 fps,
 Android and iOS use 1280 × 720 at 30 fps. The `baylee-avif` decoder fills
 a lock-free SPSC ring (eight desktop slots, four phone slots) and uploads
 via reusable staging buffers as three 8-bit planes into three `R8` textures that
-`vista.wesl` turns into colour. A loop plays by the scene's own clock, not by
+`vista.wesl` turns into colour. The first upload seeds the running and
+reference textures from one staging buffer. The ring holds frame zero
+until all six textures are ready. A loop plays by the scene's own clock, not by
 the renderer's frames. Each scene takes eight seconds at 30, 60 or 120 fps
 and decodes nothing under `reduce_motion`, at ambient `Low`, or when the window
 is minimized or occluded. Menus run up to `MENU_ACTIVE_FPS` = 120 (capped to the
@@ -5416,6 +5605,17 @@ below 30 fps even when unfocused). A surface shows its matching 3840 × 2160 fra
 first frame is on the GPU, then the loop comes in over 0.6 s; an unseen loop
 parks at once and drops both its decoder and its ring buffers (`0` bytes held
 during duels) after 4 s. Browsers show the stills.
+
+[MotionPlayer](../crates/baylee-avif/src/motion.rs) prefers hardware
+AV1, then hardware HEVC, then software AV1. If AV1 hardware fails
+during playback, software can resume at the same sample from the
+same file. HEVC failure leaves the still visible. Unsupported layouts
+such as separate alpha use software. The adapters use VideoToolbox on Apple,
+Media Foundation and D3D11 on Windows, MediaCodec on Android 10+ and
+system FFmpeg (libavcodec 61–63) with VA-API or CUDA on Linux. Custom
+loader or driver paths can disable the Linux adapter. Hardware decode
+still involves a transfer of frame planes through host memory.
+
 Before, the client piped 3840 × 2160 RGBA from a player's own `ffmpeg`, which
 players do not have (`docs/perf-client.md` has both measurements).
 
@@ -5430,9 +5630,19 @@ rest). Both loops run at 1.0× wall-clock tempo. The existing
 forms, legal footer, QR and authentication logic remain unchanged. Hub panels
 leave a 180-pixel strip of sky clear for Baylee and her caption, so their hit
 areas cannot cover the cloud at narrow widths or XL text size.
-The existing passage timings remain; a feathered light aperture reveals the
-lobby after accepted authentication. Rejected credentials and offline entry
-never start that flight. Reduced motion uses the existing short colour change.
+While the startup screen is visible, the login scene and its animation
+prepare in parallel. On native builds the initial reveal waits up to
+12 seconds from the start of loading for the first uploaded animation frame.
+The window and music can already start during this time. A disabled or
+unavailable animation leaves the still visible without that extra wait.
+The deadline applies only to initial login, never to joining a table.
+
+A feathered light aperture reveals the lobby after accepted authentication.
+The 1.65-second flight gives a pending tavern animation up to 600 ms extra
+between 20% and 35% progress, before the aperture opens. The flight keeps
+moving and resumes its usual speed as soon as the tavern is ready. Rejected
+credentials and offline entry never start that flight. Reduced motion uses
+the existing short colour change.
 
 `lobby::memorial` draws the approved cloud as an accessible button. Its portrait
 UVs remain fixed; warm contour light and botanical engraving respond to hover
@@ -5902,6 +6112,12 @@ gaining a single character.
 and playmat for each saved private deck through the builder header. From an
 earned reward, *Apply to a deck* opens the same sheet with that design selected.
 Previewing a design leaves the deck untouched until the player applies it.
+The gallery opens on the equipped design and sorts by date or localized name.
+A green check marks the equipped design, an eye marks a different preview.
+Switching between sleeves, mats and the private banner remembers each draft
+until the sheet closes. Undo restores the active slot, including banner framing.
+Applying only commits the active slot. Four thumbnails and the large preview
+reserve their space before loading. Arrival of an image fills its existing node.
 *Standard design* clears just the selected slot. The account worker verifies
 ownership and updates the encrypted deck revision, preserving edits to cards
 or the other slot. A conflicting change to that same slot asks the player to
@@ -9792,6 +10008,11 @@ a quiet game hears none and one lethal swing exactly one. While a stinger
 sounds the combat bed ducks by 7 dB (80 ms down, 1.2 s back); stingers play
 only at the table.
 
+On desktop, `music::Instruments` prepares the synthesiser and resamples its
+instruments on a worker while the renderer starts. The first player spawns
+at zero gain after both the instruments and the first visible frame are
+ready. Its usual gain envelope then brings in the music at the user's level.
+
 The recordings play inside the same stream as the orchestra, so the music
 volume, mute, background silence, the paused sink and the priority cue's duck
 apply unchanged, and the orchestra rests while they play. The Opus decoder
@@ -11793,12 +12014,29 @@ official gateway in a release) name, else the feedback service the settings
 `https`, or `http` to this machine), else none: the form then says it needs a gateway and has no
 Send. A direct report goes under `report_device`, a random id made with
 the first (`kept_device_id`, `getrandom`), fitted to the service's 1 MiB
-(`Submission::sealed_direct`). A direct report and any report carrying a
-record first show a confirmation (`form::confirmation`, from
+(`Submission::sealed_direct`). Direct reports, account-linked bugs and
+reports carrying a record first show a confirmation (`form::confirmation`, from
 `ReportForm::parts`: where it goes, the words, each ticked part, the
 record in the danger colour, the device id); keys do not edit the words
 under it, `Esc` goes back, and only "Send now" sends
 (`docs/feedback.md` §"Straight from a client").
+
+A manual Bug filed through the official gateway while signed in with
+an active Central account has a separate account notice. The form shows
+the notice below the destination and repeats it at the top of the required
+review. Only the reviewed submission sends `bughunter_request_id`, a UUIDv7
+outside the diagnostic `client` object. The preview shows the same field.
+The client sends no account identifier in the report. The gateway determines
+the account from the authenticated session. A change of login invalidates
+the review. A failed or ambiguous response keeps the draft's ID for retry
+in that session. A valid receipt retires the ID. Guests, direct reports,
+other gateways, other topics and automatic crash reports keep the previous
+envelope.
+
+Central decides the cutoff for the account counter. New eligible reports
+count once from 1 January 2027 at 00:00 in Berlin (31 December 2026 at
+23:00 UTC). An earlier submission cannot gain credit by a later retry.
+See [reports and crash reports](privacy.md#reports-and-crash-reports-309-310-314).
 
 Crashes: `report::install_panic_hook`, called by `standalone::run` right
 after the store opens, writes `crash-report.json` and chains the previous
@@ -11839,14 +12077,20 @@ has — open until a player closes it, and then closed on this device's
 next report too (`ClientSettings.report_attachments_closed`). The count
 is redrawn in place with a tick, like the ticks themselves, so a tick
 never rebuilds the form. Signed in, a line says where it goes ("Goes to
-<gateway> with your session"); "Show what is sent" is the preview of the
-exact body. None of this touches the payload: the builder and its tests
-in client-core are unchanged.
+<gateway> with your session"). "Show what is sent" previews the body,
+with image and recording data represented by their sizes.
 
-The sheet shows the delivery result before the kind selector. Sending and
-receiving a reply each return the sheet to the top once, so a player who
-last reviewed the final attachment can see the receipt or the retry message.
-Editing a draft keeps the scroll position. A refusal keeps the draft intact.
+Category and description have their own headings on larger displays.
+The attachment count stays visible while packing runs. A spinner marks
+preparation and delivery. A direct submission or a local record first
+offers Review with a bounded excerpt and the destination. A status card
+above the category shows the outcome. Both sending and receiving a reply
+return the sheet to the top once. A valid receipt clears the draft and
+offers a button to copy its ID. A refusal or a malformed receipt keeps
+the draft. Closing during delivery keeps the same request locked across
+reopens. A reply received in the background gets a five-second notice
+without the report text, ID or server response. Reopening shows the details.
+Reduced motion leaves both indicators and transitions still.
 
 ### The report sheet on the kit, and its references (window B)
 
@@ -12503,6 +12747,14 @@ A client that quits in the middle is a pause: the next start continues the
 download. A download that fails is said as such ("tried again at the next
 check"); the next check, or "Try again", continues it.
 
+The update card keeps its four steps and controls in place across progress
+samples. Only the fill transform animates between samples and reduced motion
+applies immediately. Pausing freezes the speed graph. During a retry the
+wait replaces the previous rate and time estimate. Open details follow
+the transfer. Paused downloads can be discarded, and a failed check on
+resume returns to a recoverable state. A manual check reveals a hidden
+transfer without queuing a duplicate.
+
 **Installing on exit.** The public executable is a permanent launcher; the
 real client is `baylee-runtime`. On exit the updater places the verified
 release in an immutable generation and atomically selects it with
@@ -12627,12 +12879,22 @@ update is staged or fetched in the lobby, a four-step indicator
   cancelled, and the release notes; **Updated to X** after an update, with
   its release notes.
 
-In the lobby, collapsible **What's new** (simplified plain-text release
-notes from the release body) and **Details** (old → new version, target,
-archive size, publication date, Ed25519 + SHA-256 verified badge once past
-verification, elapsed transfer time, average/peak speed, streams, retries)
-folds stand under the card's text and scroll inside the card body while the
-actions stay pinned.
+In the lobby **What's new** shows up to 40 lines of simplified release
+notes. **Details** lists the installed and offered versions, build target,
+archive size and publication date. Its transfer summary follows elapsed
+time, average and peak speeds, parallel streams, resumed bytes and retries
+while open. The final sample stays visible at restart. The signature badge
+appears only once verification succeeds.
+
+Each section can open independently. Toggling it keeps its header, the
+other section, the meter and the buttons in place in the UI tree. Opening
+an overflowing section reveals its start once. The slim scrollbar uses the
+existing padding, so it leaves line widths unchanged. A stage or scale
+change preserves the reading position for the same release. Closing a
+section or enlarging the window clamps that position to the new range.
+The restart and install-on-quit actions share a row where they fit, with
+the reminder below in the lobby. Narrow windows stack the buttons, and
+short windows let the pinned footer scroll separately from the text.
 
 Every card but the ready one has a close mark, which hides it for the
 session; **Install on quit** and **Remind me later** do that for the ready
@@ -12646,11 +12908,17 @@ update X · 45%"), and the settings' status line says the whole download line
 or how long ago the last check finished. The pages open only over `https`,
 or a loopback stub.
 
-A reading writes only the bar's width (in tenths of a percent), the two
-numbers, the statistics/retry line and the sparkline bar heights, compared
-before writing; `UpdateNotice::progress`, `speeds` and `retry` stand beside
-`shown`, so the card, the table menu and its revision rebuild only when the
-stage or folds change, and a download relays nothing else out. The settings
+A reading updates the bar's width in tenths of a percent, its caption,
+the statistics, the sparkline and any open transfer summary. Each part
+compares before writing. Between readings a transform eases the fill
+from its last visible position unless reduced motion is enabled. The card
+reserves space for the first percentage and graph captions. An unknown
+archive size shows a connecting state. During a retry the stale rate and
+ETA disappear and the countdown advances even without a new reading.
+`UpdateNotice::progress`, `speeds` and `retry` live separately from
+`shown` so samples leave the card and table-menu controls intact.
+
+The settings
 screen has "Check for updates automatically" (off: no request at all, until
 "Check for updates" is pressed), "Update automatically", "Parallel
 downloads" (on by default; off forces a single stream), and "Check for
@@ -12660,7 +12928,8 @@ updates" with the last-checked timestamp, kept per device in `update.json`.
 `POST /shell {"update":{"stage":…}}` feeds the card the reports the thread
 would send, by the same path (`update/native/dev.rs`): `offered` (`size`,
 `notes`), `found`, `downloading` (`received`, `total`, `rate`, `left`,
-`streams`, `reused`, `retries`, `sparkline`), `retrying` (`attempt`, `of`,
+`average`, `peak`, `elapsed_ms`, `streams`, `reused`, `retries`, `sparkline`),
+`retrying` (`attempt`, `of`,
 `wait_secs`, `why`), `paused` (`received`, `total`), `cancelled`,
 `verifying`, `unpacking`, `staged`, `failed` (`reason`), `nospace` (`need`,
 `free`), `available` (`why`: `dev`, `off`, `unsigned`, `folder`, `cancelled`,
@@ -14065,23 +14334,32 @@ native build calls — is an explicit no-op in winit's web backend. So a
 browser window that fills the screen is Chrome's own window doing it. Framing
 the canvas is a change to that stylesheet and to nothing in Rust.
 
-**The desktop window opens hidden and is shown on its third frame**
-(`standalone::show_the_window`). Bevy shows a window at its default size and
-maximizes it on the first frame, so whatever that frame costs used to stand on
-screen as a small white window; created hidden, it appears maximized with the
-front door in it. A browser's canvas and a phone's surface are the page's and
-the system's to show, and keep `visible` as bevy sets it. A minimised window
+**The desktop waits for a rendered arrival screen** (`standalone::opening`).
+The window opens hidden so winit can position and maximise it first. On
+Windows and Linux, the renderer checks for a presented frame with a drawable
+arrival material and a compiled blit to the window format. A GPU queue
+completion callback then releases the window. Metal skips drawable acquisition
+for an invisible window, so macOS shows a native Baylee logo on that same
+window during startup. The callback crossfades it into the rendered arrival
+screen over 140 ms, immediately with reduced motion. Neither path waits on
+network probes or the animated background. Drivers that need a mapped window
+get one within three seconds. The GPU watchdog gives them eight seconds from
+the first visible update to finish drawing before releasing the cover and
+music. Stalled frames that outlast the crossfade skip it. Logs distinguish `window
+shown on frame N`, `arrival visible on frame N` and the watchdog warning.
+
+A browser's canvas and a phone's surface are the page's and the system's
+to show, and keep `visible` as bevy sets it. A minimised window
 draws no frames: Windows sends no occlusion for it but resizes it to
 nothing, which `quality::window_minimised` reads (`docs/perf-client.md`
 §"Windows"). The hidden window is never paced as minimised or occluded
 (`quality::pace`): Windows sends a hidden window no event at all, not even
-the redraw winit asks for, so a loop paused at 0 fps before the third frame
+the redraw winit asks for, so a loop paused at 0 fps before first paint
 could sleep for good with the window hidden. The pause came with 84b743bca
 (15.11.2026); 0.2.3-beta.o1, the first release with it, was seen that way on
 Windows: music, a process in the Task Manager, no window and no taskbar
 button (28.11.2026;
 `standalone::tests::the_pacer_never_parks_the_window_before_it_is_shown`).
-The client logs `window shown on frame N` when it shows the window.
 
 ## Verification
 
@@ -14143,6 +14421,16 @@ preparation of the login behind it. A failed gateway probe is a terminal result:
 the login can show that gateway as unavailable and still offer offline play.
 Auth configuration has the same bounded timeout as the gateway probes.
 
+On macOS an AppKit panel draws the sky, mountains, logo and renderer
+milestones while Metal warms up. The login cover carries the same theme
+through gateway and scene preparation, with a shortcut hint. Real events
+advance the indicators. The orchestra waits for the visible window and the
+first submission callback, with a recovery timeout for an occluded drawable.
+The login reveal starts only once the native cover has stepped aside.
+The orbit opens, the landscape appears from the edges and the logo moves
+to the measured position and size of the login mark. Reduced motion fades
+the stationary logo away before revealing the form.
+
 For a game, the cover appears on the frame that grants a seat. The actual table
 renders beneath it in `DuelPhase::Opening`; required opening art must either
 arrive or produce its established constructed-face fallback. GPU image/mesh
@@ -14153,8 +14441,9 @@ specified in `docs/protocol.md` under “The curtain”.
 
 The original `loading.wesl` draws a suspended brass instrument, etched rings,
 converging particles and three readiness lights. The shared portal accelerates
-into that centre and reveals the already rendered destination. It uses one UI
-material pass and no bitmap, particle entities, extra render targets or blur.
+into that centre and reveals the already rendered destination. The same UI
+material briefly covers the roster during its entrance and exit so every
+slot fades together. This needs no extra render target or blur.
 It stops drawing after entry. Reduced motion keeps the artwork still and uses
 a fade over the same synchronized interval. Text is in the regular EN/DE phrase
 catalogue. A preparation failure offers return to the lobby; Escape works
@@ -14266,9 +14555,11 @@ credentials stay in their ordinary forms. Before confirmation the client
 resolves the target again, including the table, draft, pending pairing and
 selection identity. Ordinary consent and host decisions still apply.
 
-The MCP companion's command
-or JSON can be copied after pairing begins. Both use the public address
-only and leave approval to the host.
+Pairing opens a per-chair MCP setup sheet with registration commands,
+JSON, a game prompt and the current approval request. The public address
+and executable path come from the live pairing and current client. The
+prompt refers only to the server name. Closing the sheet keeps the grant.
+See [Game Seat setup](client-mcp.md) for all four registration options.
 
 The Seating view selects a destination on the numbered roster. The host
 can select a different source, lock or release an assignment, or exchange
@@ -14289,6 +14580,37 @@ decision clock, free mulligans and the loop rule with its explanation.
 The four template tiles keep their hover hints. The assistant stands above
 the form and marks the fields it filled. Compact frames stack captions
 above their controls and put two tiles in each row.
+
+On wide desktops the draft also previews the seat count and opening
+rules. The waiting room tracks deck choice and readiness by seat. Its
+grid centres incomplete rows and keeps the seats the same size. A change
+of team, occupancy, deck availability or readiness briefly lights the
+edge. The room clock survives a listing refresh, so changing one slot
+does not animate the whole room again. Reduced motion skips the entry
+and pulse.
+
+Waiting-room player tiles and the player plates on the loading screen
+share the [rank engravings](../art/baylee/ranks/README.md) with the
+table. Their corner ornaments, metal, centre gem and light follow the
+player's league, division and Champion podium place. An unplaced or guest
+seat keeps its ordinary rim. Casual games show the strongest published
+player standing across formats. Ranked games use the match's format.
+Deck selection never changes the player's frame. Changes to a public
+profile update its tile in place. The frame uses no extra hit region.
+
+The selected deck has its own frame in the room, picker, ranked desk
+and loading lineup. Only a recorded rating of this exact deck revision
+earns the corresponding league metal and division clasp. Placement,
+unknown and estimated decks use a plain card mount. The best deck in a
+public profile is a separate historical statistic. A public seat name
+and format cannot establish which private deck revision another player
+submitted. Their history never decorates the unknown deck.
+
+On an ordinary table the client's private rating is bound to the local
+seat and a confirmed account deck revision. Reuse a recent rating from
+the same account session when available. Opening the picker sends no
+card information. The owner can request a preview there after reading
+the disclosure about card identities and copy counts.
 
 The three direct-entry fields select their contents on focus. Life takes
 1–999, free mulligans 0–7. The clock accepts seconds, minutes with an

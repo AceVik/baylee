@@ -6,7 +6,7 @@ use std::time::Duration;
 use baylee_realm_store::{EnemyClaim, Error, Store};
 use baylee_world_engine::{Loot, World};
 use baylee_world_protocol::{
-    Actor, Character, Event, GatewayIn, Member, Notice, Point, RealmOut, Snapshot, Zone,
+    Actor, Character, Event, GatewayIn, Member, Notice, Point, RealmOut, RegionMap, Snapshot, Zone,
 };
 use tokio::time::Instant;
 use tracing::info;
@@ -43,21 +43,29 @@ impl Player {
 pub(super) struct Reservation {
     pub owners: Vec<String>,
     pub check_at: Instant,
+    /// Only an explicit practice reservation may be displayed as `PvP`.
+    pub duel: bool,
     /// Old reservations predate per-enemy payouts.
     pub loot: Option<Loot>,
 }
 
 pub(super) struct Realm<'a> {
     pub world: &'a World,
+    routes: RegionMap,
     pub db: &'a Store,
     pub assignments: Assignments,
     pub players: BTreeMap<Uuid, Player>,
+    pub walk_speeds: BTreeMap<Uuid, crate::zones::WalkSpeed>,
     pub editors: BTreeMap<Uuid, crate::player::Editor>,
     pub positions: BTreeMap<u16, Point>,
     pub behaviour: crate::behaviour::Behaviour,
     pub groups: Groups,
     pub guilds: crate::guild::Guilds,
+    pub friends: crate::friends::Directories,
+    pub follows: BTreeMap<Uuid, crate::player::Follow>,
+    pub rallies: &'a mut crate::player::Rallies,
     pub trades: crate::trades::Trades,
+    pub duels: crate::encounters::Invitations,
     pub pending: BTreeMap<Uuid, Reservation>,
     pub spawns: Spawns,
     pub stories: crate::story::Planner<'a>,
@@ -67,12 +75,13 @@ pub(super) struct Realm<'a> {
 }
 
 impl<'a> Realm<'a> {
-    pub fn new(
+    pub async fn new(
         world: &'a World,
         db: &'a Store,
         recovered: Vec<(Uuid, Vec<String>)>,
         claims: Vec<EnemyClaim>,
         writer: &'a mut crate::story::Writer,
+        rallies: &'a mut crate::player::Rallies,
     ) -> Result<Self, Error> {
         info!(pending = recovered.len(), "rehydrating reservations");
         let now = Instant::now();
@@ -84,23 +93,37 @@ impl<'a> Realm<'a> {
                     Reservation {
                         owners,
                         check_at: now,
+                        duel: false,
                         loot: None,
                     },
                 )
             })
             .collect();
         let spawns = Spawns::recover(&mut pending, claims, now)?;
+        // Old PvE reservations may lack an enemy. Never infer practice
+        // status from the number of seats or a missing loot record.
+        for (&id, reservation) in &mut pending {
+            if reservation.loot.is_none() {
+                reservation.duel = db.is_duel(id).await?;
+            }
+        }
         Ok(Self {
             world,
+            routes: world.atlas(),
             db,
             assignments: Assignments::new(world.regions()),
             players: BTreeMap::new(),
+            walk_speeds: BTreeMap::new(),
             editors: BTreeMap::new(),
             positions: BTreeMap::new(),
             behaviour: crate::behaviour::Behaviour::default(),
             groups: Groups::default(),
             guilds: crate::guild::Guilds::default(),
+            friends: crate::friends::Directories::default(),
+            follows: BTreeMap::new(),
+            rallies,
             trades: crate::trades::Trades::default(),
+            duels: crate::encounters::Invitations::default(),
             pending,
             spawns,
             stories: crate::story::Planner::new(writer),
@@ -138,7 +161,15 @@ impl<'a> Realm<'a> {
                 self.assignments.lost(worker);
                 self.redistribute(now);
             }
-            GatewayIn::Outcome { encounter, result } => self.settle(encounter, result, now).await?,
+            GatewayIn::Outcome {
+                encounter,
+                result,
+                final_life,
+                eliminated,
+            } => {
+                self.settle(encounter, result, &final_life, &eliminated, now)
+                    .await?;
+            }
         }
         self.publish(now);
         Ok(())
@@ -146,6 +177,7 @@ impl<'a> Realm<'a> {
 
     pub async fn tick(&mut self, now: Instant) -> Result<(), Error> {
         self.redistribute(now);
+        self.rallies.expire(now);
         for id in self.spawns.respawn(now) {
             if let Some((zone, _)) = self.world.npc(id) {
                 self.refresh_zone(zone);
@@ -154,8 +186,14 @@ impl<'a> Realm<'a> {
         if self.groups.expire(now) {
             self.refresh_all();
         }
+        for host in self.groups.due(now) {
+            self.launch(host, now).await?;
+        }
         for &zone in self.world.regions() {
             self.react(zone, now).await?;
+            // Idle workers omit empty frames. Finish a throttled retarget
+            // even if the other hero stopped during the last interval.
+            self.track_followers(zone, now);
         }
         // Bound recovery traffic after an outage. A result always refers to
         // the immutable reservation even if all its people have gone away.
@@ -210,6 +248,7 @@ impl<'a> Realm<'a> {
 
     fn publish(&mut self, now: Instant) {
         self.prune_trades(now);
+        self.prune_duels(now);
         let ready = self.assignments.ready();
         if self.published != ready {
             self.published = ready;
@@ -221,11 +260,12 @@ impl<'a> Realm<'a> {
             if let Some(player) = self.players.get(&session) {
                 self.send(
                     session,
-                    Event::View(Box::new(self.snapshot(session, player))),
+                    Event::View(Box::new(self.snapshot(session, player, now))),
                 );
             }
         }
         self.guilds.publish(&self.players, now, &mut self.out);
+        self.publish_friends();
     }
 
     pub fn session_for(&self, avatar: Uuid) -> Option<Uuid> {
@@ -235,30 +275,22 @@ impl<'a> Realm<'a> {
             .map(|(&id, _)| id)
     }
 
-    fn member(&self, session: Uuid) -> Option<Member> {
+    pub(super) fn member(&self, session: Uuid) -> Option<Member> {
         let p = self.players.get(&session)?;
         Some(Member {
             id: p.c.id,
             name: p.identity.character_name(&p.c).to_owned(),
             zone: p.c.zone,
-            ready: self.groups.ready(session),
+            ready: false,
+            people: p.c.appearance.people,
+            battling: p.busy,
         })
     }
 
-    fn snapshot(&self, session: Uuid, player: &Player) -> Snapshot {
+    fn snapshot(&self, session: Uuid, player: &Player, now: Instant) -> Snapshot {
         let zone = player.c.zone;
         let area = self.world.zone(zone);
-        let mut npcs: Vec<_> = area
-            .npcs
-            .iter()
-            .filter(|npc| self.available(npc.id))
-            .cloned()
-            .collect();
-        for npc in &mut npcs {
-            if let Some(&at) = self.positions.get(&npc.id) {
-                npc.at = at;
-            }
-        }
+        let (arenas, npcs) = self.battlefield(zone);
         let actors = self
             .players
             .values()
@@ -287,12 +319,30 @@ impl<'a> Realm<'a> {
             };
             self.world.npc(target).map(|(zone, _)| zone)
         });
+        let mut enemy_rpg = Vec::new();
+        let mut enemy_setup = Vec::new();
+        for npc in npcs
+            .iter()
+            .filter(|n| n.role == baylee_world_protocol::NpcRole::Enemy)
+        {
+            enemy_rpg.push(progression::encounter_rewards(self.world, &me, npc.id));
+            if let Some(loot) = self.world.loot(npc.id)
+                && loot.enemy_setup() != baylee_world_protocol::EnemySetup::default()
+            {
+                enemy_setup.push((npc.id, loot.enemy_setup()));
+            }
+        }
+        let proposal = self.groups.prompt(session, now);
         Snapshot {
+            enemy_rpg,
+            enemy_setup,
             me,
             actors,
+            arenas,
             npcs,
             exit: area.exit,
             exits: area.exits.clone(),
+            routes: self.routes,
             scenery: area.scenery.clone(),
             obstacles: area.obstacles.clone(),
             quest: quest.cloned(),
@@ -301,13 +351,20 @@ impl<'a> Realm<'a> {
                 .groups
                 .roster(session)
                 .iter()
-                .filter_map(|&id| self.member(id))
+                .filter_map(|&id| {
+                    let mut member = self.member(id)?;
+                    member.ready = proposal.is_some() && self.groups.ready_for(session, id);
+                    Some(member)
+                })
                 .collect(),
-            invitation: self
-                .groups
-                .invitation(session)
-                .and_then(|id| self.member(id)),
-            proposal: self.groups.proposed(session),
+            invitation: self.groups.invitation(session).and_then(|offer| {
+                Some(baylee_world_protocol::PartyInvitation {
+                    id: offer.id,
+                    leader: self.member(offer.leader)?,
+                    size: offer.size,
+                })
+            }),
+            proposal,
             trade: self.trade(session),
             battling: player.busy,
             paused: self.assignments.get(zone).is_none(),

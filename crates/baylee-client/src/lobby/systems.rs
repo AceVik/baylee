@@ -10,6 +10,19 @@ use super::*;
 
 // --------------------------------------------------------------- systems
 
+/// Both the retained header and its details read the totals in place.
+/// Only recovery changes which controls the player can use.
+fn update_stats(
+    state: &mut ResMut<LobbyState>,
+    totals: baylee_client_core::lobby::strips::LobbyStats,
+) {
+    let recovering = state.lobby.unreachable();
+    state.bypass_change_detection().lobby.set_stats(totals);
+    if recovering {
+        state.set_changed();
+    }
+}
+
 /// Lends the deck builder's pool to the table while a card is being named: it
 /// is what the name chooser searches in the client's own language. Asked for
 /// then and not before, because most games never name a card. A write only
@@ -252,14 +265,18 @@ pub(super) fn poll(
                             && listing.games == state.lobby.games()
                             && listing.total == state.lobby.total()
                             && listing.offset == state.lobby.offset()
-                            && (listing.stats.is_none()
-                                || listing.stats == state.lobby.stats().copied())
                         {
+                            if let Some(stats) = listing.stats {
+                                update_stats(&mut state, stats);
+                            }
                             continue;
                         }
+                        // Entering a gateway from Central can leave Hub::Gateways
+                        // selected while the Play screen (and its indexed rows)
+                        // is visible. Keep the same predicate as the screen.
                         let shows_tables = matches!(state.lobby.screen(), Screen::Table)
                             && !state.settings_open()
-                            && matches!(state.hub, Hub::Play | Hub::Tables);
+                            && state.showing_play();
                         if !shows_tables
                             && state.header_menu != Some(super::header::HeaderMenu::Gateway)
                             && !state.lobby.busy()
@@ -341,6 +358,14 @@ pub(super) fn poll(
                     }
                     let next = state.lobby.apply(event);
                     if state.lobby.awaiting().is_none() {
+                        #[cfg(not(any(
+                            target_arch = "wasm32",
+                            target_os = "android",
+                            target_os = "ios"
+                        )))]
+                        {
+                            state.room_mcp_sheet = None;
+                        }
                         state.place_picker = None;
                         state.room_detail = None;
                         state.room_target = None;
@@ -457,13 +482,9 @@ pub(super) fn poll(
                         state.lobby.set_me(me);
                     }
                 }
-                Reply::Stats(stats) => {
-                    if state.lobby.stats() != Some(&stats) {
-                        if state.header_menu == Some(super::header::HeaderMenu::Gateway) {
-                            state.lobby.set_stats(stats);
-                        } else {
-                            state.bypass_change_detection().lobby.set_stats(stats);
-                        }
+                Reply::Stats(generation, stats) => {
+                    if generation == state.lobby.stats_generation() {
+                        update_stats(&mut state, stats);
                     }
                 }
                 Reply::Terms(reply) => {
@@ -1293,6 +1314,13 @@ mod tests {
     fn background_stats_games_and_unchanged_gateway_probes_do_not_churn_echoes_state() {
         let mut app = App::new();
         let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+        // Without a Central account Hub::Challenges renders the table
+        // browser. Exercise a real hidden feed, as the Tower requires.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            crate::lobby::central::restored_for_test(&mut state, Vec::new());
+            state.gateway_selected = true;
+        }
         state.gateway = "http://127.0.0.1:1".into();
         state
             .probes
@@ -1308,6 +1336,11 @@ mod tests {
         let _ = state.lobby.apply(LobbyEvent::Games(GameListing::default()));
         state.hub = Hub::Challenges;
         state.echoes.opened = true;
+        #[cfg(target_arch = "wasm32")]
+        {
+            state.hub = Hub::Decks;
+        }
+        assert!(!state.showing_play());
 
         app.init_resource::<Mailbox>()
             .init_resource::<crate::prefs::Prefs>()
@@ -1320,15 +1353,23 @@ mod tests {
         let tick = app.world().read_change_tick();
         {
             let epoch = app.world().resource::<LobbyState>().gateway_epoch;
+            let generation = app
+                .world()
+                .resource::<LobbyState>()
+                .lobby
+                .stats_generation();
             let mailbox = app.world().resource::<Mailbox>().clone();
             let mut box_ = mailbox.0.lock().expect("mailbox");
             box_.push(Reply::Remote(
                 epoch,
-                Box::new(Reply::Stats(LobbyStats {
-                    players_online: 7,
-                    tables_waiting: 2,
-                    games_running: 3,
-                })),
+                Box::new(Reply::Stats(
+                    generation,
+                    LobbyStats {
+                        players_online: 7,
+                        tables_waiting: 2,
+                        games_running: 3,
+                    },
+                )),
             ));
             box_.push(Reply::Remote(
                 epoch,

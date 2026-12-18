@@ -14,6 +14,7 @@ struct Surface {
     settings: vec4<f32>,
     boat: vec4<f32>,
     wake: vec4<f32>,
+    tint: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var<uniform> surface: Surface;
 
@@ -43,11 +44,49 @@ fn ground(base: PbrInput, w: vec4<f32>) -> PbrInput {
     let path = smoothstep(0.08, 0.92, w.g + grain);
     let crown = smoothstep(0.045, 0.18, flag.g);
     let joint = smoothstep(0.1, 0.88, w.r + (crown - 0.5) * 0.46);
-    let meadow = moss * vec3(0.91,1.31,1.57);
-    let trail = mix(dirt, vec3(dirt.g), 0.19) * vec3(0.94,1.16,1.2);
-    let stone = flag * vec3(0.88,1.04,1.22);
-    let damp = smoothstep(0.35, 0.95, w.a + grain * 0.36);
-    let diffuse = mix(mix(meadow, trail, path), stone, joint);
+    var meadow = moss * vec3(0.91,1.31,1.57);
+    var trail = mix(dirt, vec3(dirt.g), 0.19) * vec3(0.94,1.16,1.2);
+    var stone = flag * vec3(0.88,1.04,1.22);
+    // One uniform branch per landscape. Reuse the grain fields so the
+    // detail has the same mip filtering and cost at every camera height.
+    let biome = surface.settings.z;
+    var ridge = 0.;
+    var polish = 0.;
+    if biome == 1. {
+        let wind = sin(dot(p,vec2(4.3,1.8)) + curl.x*2.7 + dirt.g*5.);
+        let frost = smoothstep(0.01,0.22,moss.g + 0.034*wind);
+        meadow = mix(vec3(0.33,0.47,0.62),vec3(0.81,0.90,0.93),frost);
+        trail = vec3(0.25,0.37,0.48)*(0.71+dirt.r*1.6);
+        stone = vec3(0.073,0.13,0.19)+flag.g*vec3(0.51,0.92,1.24);
+        ridge = 0.004*wind*(1.-path);
+        polish = 0.18*path;
+    } else if biome == 2. {
+        let dunes = sin(dot(p,vec2(6.4,11.9)) + curl.y*2.2 + dirt.r*3.);
+        let rust = smoothstep(0.04,0.35,dirt.r + 0.029*dunes + 0.12*w.a);
+        meadow = mix(vec3(0.32,0.09,0.045),vec3(0.78,0.41,0.17),rust);
+        trail = vec3(0.92,0.59,0.32)*(0.28 + dirt.r);
+        stone = flag.r*vec3(1.34,0.63,0.35);
+        ridge = 0.006*dunes*(1.-path);
+    } else if biome == 3. {
+        let dew = smoothstep(0.12,0.27,moss.g+0.03*curl.y);
+        let petals = dew*smoothstep(0.22,0.34,dirt.r)*(1.-path);
+        meadow = mix(vec3(0.033,0.045,0.083),vec3(0.21,0.11,0.31),dew);
+        meadow += petals*vec3(0.47,0.23,0.34);
+        trail = vec3(0.39,0.31,0.54)*(0.27 + 1.47*dirt.r);
+        stone = flag.g*vec3(0.82,1.16,1.71);
+        s.material.emissive = vec4(vec3(0.35,0.1,0.27)*petals,0.);
+    } else if biome == 4. {
+        let seam = 1.-smoothstep(0.002,0.019,abs(flag.g-0.059));
+        let copper = smoothstep(0.11,0.34,dirt.r+0.046*curl.x);
+        meadow = vec3(0.024,0.039,0.062) + moss.g*vec3(0.26,0.34,0.46);
+        trail = mix(vec3(0.066,0.084,0.115),vec3(0.38,0.24,0.135),copper);
+        stone = flag.g*vec3(0.61,0.81,0.97) + path*vec3(0.061,0.058,0.052);
+        let charged = seam*smoothstep(0.64,1.,w.a)*(1.-copper);
+        s.material.emissive = vec4(vec3(0.016,0.37,0.41)*charged,0.);
+        polish = 0.07*joint;
+    }
+    let damp = smoothstep(0.35, 0.95, (w.a + grain * 0.36) * surface.tint.a);
+    let diffuse = mix(mix(meadow, trail, path), stone, joint) * surface.tint.rgb;
     let stain = mix(vec3(1.0), vec3(0.63,0.73,0.82), damp);
     // Broad soft-edged cloud shadows travel with the high wind. Keep
     // the sheltered interior of the vault in its own cool light.
@@ -58,8 +97,8 @@ fn ground(base: PbrInput, w: vec4<f32>) -> PbrInput {
         veil = mix(vec3(0.71,0.81,0.93),vec3(1.055,1.04,1.0),smoothstep(-1.3,0.44,cloud));
     }
     s.material.base_color = vec4(diffuse * stain * veil * w.b, 1.0);
-    s.material.perceptual_roughness = mix(0.87, 0.72, joint) - damp * (0.22 + 0.025 * joint);
-    let height = mix(0.015 * diffuse.g, 0.005 * crown + 0.007 * flag.g, joint);
+    s.material.perceptual_roughness = mix(0.87, 0.72, joint) - damp * (0.22 + 0.025 * joint) - polish;
+    let height = mix(0.015 * diffuse.g + ridge, 0.005 * crown + 0.007 * flag.g, joint);
     s.N = relief(s.world_position.xyz, s.N, height);
     return s;
 }
@@ -189,10 +228,55 @@ fn river(base: PbrInput, t: f32, vertex: vec4<f32>) -> PbrInput {
     return s;
 }
 
+// The open sea has long cross-swell and copper flecks below the sun.
+// The smaller marsh pools are shaded by willows and catch rain rings.
+fn open_water(base: PbrInput, time: f32) -> PbrInput {
+    var s = base;
+    let sea = surface.settings.x > 2.5;
+    let p = s.world_position.xz;
+    let t = time * select(0.32,0.86,sea);
+    let swell = sin(p.y*2.35 + t*1.85 + sin(p.x*0.81 - t));
+    let wave = waves(p*select(1.21,0.76,sea), t, 0.);
+    let slope = wave.xy*select(0.52,0.96,sea) + vec2(0.,swell*select(0.012,0.064,sea));
+    let normal = normalize(vec3(slope.x,1.,slope.y));
+    let ray = reflect(-s.V,normal);
+    let fresnel = 0.13+0.68*smoothstep(0.17,0.73,1.-dot(s.V,normal));
+    let cloud = sin(p.x*0.68+ray.x*7.) + cos(p.y*1.14+ray.z*13.);
+    var body = select(vec3(0.019,0.18,0.15),vec3(0.012,0.107,0.17),sea);
+    var sky = select(vec3(0.19,0.64,0.60),vec3(0.54,0.58,0.83),sea);
+    var spark = select(vec3(0.35,0.99,0.85),vec3(1.,0.61,0.32),sea);
+    if surface.settings.z == 2. {
+        body = vec3(0.019,0.292,0.298);
+        sky = vec3(0.42,0.77,0.68);
+        spark = vec3(1.,0.78,0.36);
+    } else if surface.settings.z == 3. {
+        body = vec3(0.083,0.067,0.26);
+        sky = vec3(0.57,0.44,0.94);
+        spark = vec3(0.84,0.55,0.95);
+    }
+    let reflected = sky * fresnel * (0.46+0.54*smoothstep(-1.6,1.97,cloud));
+    let sand = textureSample(loam,repeating,p*0.28 + slope*0.34).r;
+    let bank = min(p.y-4.,max(min(abs(p.x),abs(abs(p.x)-12.))-2.,p.y-16.));
+    let wash = bank + wave.z*0.68 + swell*0.046;
+    let lace = (1.-smoothstep(0.06,0.38,abs(wash))) * smoothstep(0.08,0.31,sand);
+    let ripple = length(fract(p*0.41)-0.5);
+    let phase = fract(t*0.62+dot(floor(p*0.41),vec2(0.71,0.37)));
+    let circle = (1.-smoothstep(0.004,0.025,abs(ripple-0.39*phase)))*(1.-phase);
+    let foam = select(circle*0.084,lace*0.51,sea);
+    let glint = smoothstep(0.956,1.,dot(ray,normalize(vec3(-0.74,0.68,-0.6))));
+    s.material.base_color = vec4(mix(body*(0.6+sand),sky,foam),1.);
+    s.material.emissive = vec4(reflected + spark*(glint*glint*0.85+foam*0.21),0.);
+    s.material.perceptual_roughness = select(0.34,0.25,sea)+0.25*foam;
+    s.N = normal;
+    return s;
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
     var s = pbr_input_from_standard_material(in, front);
-    if surface.settings.x > 0.5 {
+    if surface.settings.x > 1.5 {
+        s = open_water(s, globals.time * surface.settings.y);
+    } else if surface.settings.x > 0.5 {
         s = river(s, globals.time * surface.settings.y, in.color);
     } else {
         s = ground(s, in.color);

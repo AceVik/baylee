@@ -87,7 +87,7 @@ pub(super) fn install(
             } else {
                 0.42
             },
-            center: Vec2::new(if portrait { 0.65 } else { 0.50 }, 0.5),
+            center: Vec2::splat(0.5),
             radius: 0.73,
             smoothness: 1.65,
             ..default()
@@ -95,9 +95,18 @@ pub(super) fn install(
     ));
     let View::Explore(zone, _) = view else { return };
     let (haze, distance) = match zone {
-        Zone::Town => (Color::srgb_u8(91, 124, 146), 57.0),
-        Zone::Forest => (Color::srgb_u8(56, 103, 113), 49.0),
-        Zone::Dungeon => (Color::srgb_u8(39, 67, 96), 43.0),
+        Zone::Town => (Color::srgb_u8(91, 124, 146), 73.0),
+        Zone::Forest => (Color::srgb_u8(56, 103, 113), 67.0),
+        Zone::Dungeon => (Color::srgb_u8(39, 67, 96), 59.0),
+        Zone::Meadow => (Color::srgb_u8(157, 157, 120), 78.),
+        Zone::Fen => (Color::srgb_u8(48, 123, 123), 56.),
+        Zone::Ridge => (Color::srgb_u8(131, 72, 65), 63.),
+        Zone::Capital => (Color::srgb_u8(142, 149, 161), 76.),
+        Zone::Harbor => (Color::srgb_u8(166, 131, 149), 69.),
+        Zone::Frost => (Color::srgb_u8(151, 188, 213), 60.),
+        Zone::Gorge => (Color::srgb_u8(201, 140, 85), 68.),
+        Zone::Bloom => (Color::srgb_u8(99, 69, 149), 56.),
+        Zone::Summit => (Color::srgb_u8(47, 86, 126), 53.),
     };
     commands.entity(camera).insert((
         ColorGrading {
@@ -139,12 +148,14 @@ pub(super) fn install(
         unlit: true,
         fog_enabled: false,
         alpha_mode: AlphaMode::Blend,
-        // The beam mesh carries the warm spectrum of sunlight. Filter it
-        // to the blue of the vault without recolouring the separate fire.
-        base_color: if underground {
-            Color::linear_rgba(0.16, 0.7, 3.8, 0.82)
-        } else {
-            Color::linear_rgba(1.0, 0.96, 0.97, 0.90)
+        // Filter warm dust to match the local sky. Fire and lanterns
+        // keep their own spectrum even under moonlight.
+        base_color: match zone {
+            Zone::Dungeon => Color::linear_rgba(0.16, 0.7, 3.8, 0.82),
+            Zone::Bloom => Color::linear_rgba(0.61, 0.63, 3.45, 0.74),
+            Zone::Frost | Zone::Summit => Color::linear_rgba(0.4, 0.95, 3.1, 0.74),
+            Zone::Fen => Color::linear_rgba(0.65, 1.08, 2.2, 0.75),
+            _ => Color::linear_rgba(1.0, 0.96, 0.97, 0.90),
         },
         ..default()
     });
@@ -161,15 +172,8 @@ pub(super) fn install(
 /// Locations on the ground, width across the sun and distance up to the
 /// canopy. Keep the volumes narrow along the line of sight so a short ray
 /// march resolves their edges without temporal jitter.
-fn shafts(
-    commands: &mut Commands,
-    parent: Entity,
-    zone: Zone,
-    mist: Handle<Image>,
-    beam: Handle<Mesh>,
-    dust: Handle<StandardMaterial>,
-) {
-    let openings: &[(f32, f32, f32, f32)] = match zone {
+fn canopy_openings(zone: Zone) -> &'static [(f32, f32, f32, f32)] {
+    match zone {
         Zone::Town => &[
             (-1.9, 5.7, 4.7, 9.8),
             (2.85, 3.15, 3.4, 10.6),
@@ -186,6 +190,61 @@ fn shafts(
             (3.8, -8.2, 4.95, 10.9),
             (-0.6, -14.1, 5.25, 10.2),
         ],
+        Zone::Meadow => &[
+            (-16., 1., 5., 10.),
+            (-7., -4., 4.5, 12.),
+            (2., 8., 4., 9.),
+            (1., -16., 6., 12.),
+            (15., 0., 4., 11.),
+        ],
+        Zone::Fen => &[
+            (-14., 6., 5., 10.),
+            (-6., -8., 6., 12.),
+            (1., 10., 4., 10.),
+            (9., 7., 4., 11.),
+            (8., -3., 5., 11.),
+            (17., -13., 5., 12.),
+        ],
+        Zone::Ridge => &[(-12., 1., 5., 11.), (8., -5., 4., 9.), (0., 13., 5., 10.)],
+        Zone::Frost => &[
+            (-7., 35., 7., 12.),
+            (2., 19., 4., 13.),
+            (22., 2., 6., 10.),
+            (-19., -22., 5., 12.),
+        ],
+        Zone::Gorge => &[
+            (-36., -6., 5., 11.),
+            (-19., 3., 6., 12.),
+            (1., 18., 5., 10.),
+            (20., -23., 6., 14.),
+        ],
+        Zone::Bloom => &[
+            (1., -37., 4., 11.),
+            (8., -18., 5., 12.),
+            (-2., -2., 5., 13.),
+            (-34., 2., 5., 10.),
+            (0., 25., 4., 12.),
+            (23., 17., 4., 10.),
+        ],
+        Zone::Summit => &[
+            (1., -31., 6., 14.),
+            (5., -4., 6., 13.),
+            (-28., 2., 5., 11.),
+            (26., -13., 4., 14.),
+        ],
+        Zone::Capital => &[
+            (-12., 0., 4., 10.),
+            (4., 1., 4., 11.),
+            (-2., -11., 4., 10.),
+            (0., 12., 5., 11.),
+            (12., -7., 3., 10.),
+        ],
+        Zone::Harbor => &[
+            (-13., 5., 4., 12.),
+            (1., 2., 5., 13.),
+            (13., 8., 5., 11.),
+            (0., -11., 4., 11.),
+        ],
         Zone::Dungeon => &[
             (2.65, 18.45, 3.8, 9.0),
             (-12.7, 9.1, 2.45, 7.6),
@@ -195,11 +254,21 @@ fn shafts(
             (0.25, -10.8, 2.75, 8.6),
             (-1.25, -17.5, 5.0, 12.2),
         ],
-    };
+    }
+}
+
+fn shafts(
+    commands: &mut Commands,
+    parent: Entity,
+    zone: Zone,
+    mist: Handle<Image>,
+    beam: Handle<Mesh>,
+    dust: Handle<StandardMaterial>,
+) {
     let up = shaft_axis(zone).normalize();
     let across = up.cross(VIEW_DIRECTION).normalize();
     let rotation = Quat::from_mat3(&Mat3::from_cols(across, up, across.cross(up)));
-    for &(x, z, width, length) in openings {
+    for &(x, z, width, length) in canopy_openings(zone) {
         let rest = Transform {
             translation: Vec3::new(x, 0.0, z) + up * (length * 0.5 - 0.7),
             rotation,
@@ -218,8 +287,10 @@ fn shafts(
                 phase: x * 0.52 + z * 0.18,
                 strength: match zone {
                     Zone::Dungeon => 0.19,
-                    Zone::Town => 0.75,
-                    Zone::Forest => 1.32,
+                    Zone::Town | Zone::Meadow | Zone::Capital | Zone::Harbor => 0.75,
+                    Zone::Forest | Zone::Fen | Zone::Bloom => 1.32,
+                    Zone::Ridge | Zone::Gorge => 0.45,
+                    Zone::Frost | Zone::Summit => 0.84,
                 },
             },
             FogVolume {
@@ -229,14 +300,17 @@ fn shafts(
                 scattering: 0.47,
                 scattering_asymmetry: 0.0,
                 light_intensity: match zone {
-                    Zone::Town => 3.35,
-                    Zone::Forest => 4.7,
+                    Zone::Town | Zone::Meadow | Zone::Capital | Zone::Harbor => 3.35,
+                    Zone::Forest | Zone::Fen | Zone::Bloom => 4.7,
+                    Zone::Ridge | Zone::Gorge | Zone::Frost | Zone::Summit => 3.7,
                     Zone::Dungeon => 5.8,
                 },
-                light_tint: if zone == Zone::Dungeon {
-                    Color::srgb(0.6, 0.9, 1.0)
-                } else {
-                    Color::srgb(1.0, 0.94, 0.79)
+                light_tint: match zone {
+                    Zone::Dungeon | Zone::Fen => Color::srgb(0.6, 0.9, 1.0),
+                    Zone::Ridge => Color::srgb(1., 0.57, 0.34),
+                    Zone::Bloom => Color::srgb(0.86, 0.58, 1.),
+                    Zone::Summit | Zone::Frost => Color::srgb(0.71, 0.87, 1.),
+                    _ => Color::srgb(1.0, 0.94, 0.79),
                 },
                 ..default()
             },
@@ -259,7 +333,9 @@ fn profile(across: f32, height: f32) -> f32 {
         + 0.79 * falloff((x - 0.15) / 0.17)
         + 0.32 * falloff((x - 0.48) / 0.09)
         + 0.12 * falloff((x - 0.68) / 0.05);
-    veil * (4.0 * height * (1.0 - height)).sqrt()
+    // The ground can intersect the billboards above their lower rim.
+    // Fade their slope to zero at both ends to avoid a bright straight cut.
+    veil * (4.0 * height * (1.0 - height)).powi(2)
 }
 
 /// Two thin layers at different depths let the near side of a beam
@@ -411,6 +487,16 @@ mod tests {
             *peak = peak.max(red * alpha);
         }
         assert!(peaks.into_iter().all(|v| (0.08..0.15).contains(&v)));
+    }
+
+    #[test]
+    fn shafts_are_already_faint_where_the_ground_cuts_the_rays() {
+        for height in [0.08, 0.92] {
+            let peak = (0..=96)
+                .map(|column| profile(column as f32 / 48. - 1., height))
+                .fold(0.0, f32::max);
+            assert!(peak < 0.1);
+        }
     }
 
     #[test]

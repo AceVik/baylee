@@ -113,6 +113,18 @@ fn team_tiles(client: &mut Client) -> Result<()> {
         );
     }
     client.screenshot("room-teams")?;
+    client.resize(Viewport::FULL_HD)?;
+    let ranked = client.wait_until("the ranked player tiles", |s| {
+        s.shows("Champion #1") && s.shows("Diamant II") && s.shows("Bronze III")
+    })?;
+    for honour in ["Champion #2", "Champion #3", "Gold IV", "Platin I"] {
+        ranked.expect_shows(honour)?;
+    }
+    // The local deck is Diamond I, independently of its Champion owner.
+    ranked.expect_shows("Diamant I · 2101 Elo")?;
+    client.settled()?.expect_layout_ok()?;
+    client.screenshot("room-ranks")?;
+    client.resize(Viewport::LAPTOP)?;
     client.click(press("Room(Inspect(0))"))?;
     client.settled()?.expect_shows("TEAM AUSWÄHLEN")?;
     client.press(Key::named("Escape"))?;

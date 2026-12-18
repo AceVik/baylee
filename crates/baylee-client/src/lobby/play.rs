@@ -37,6 +37,7 @@ use client_core::lobby::shelf;
 use client_core::lobby::strips::{self, Strip};
 use create::create_sheet;
 use hero::hero;
+pub(super) use tables::TableWindow;
 use tables::tables;
 
 /// What the Play screen remembers between rebuilds that the lobby's model
@@ -969,6 +970,22 @@ pub(super) fn ask_for_house(
 /// Forgets having stepped away from a room once there is no room (M-7): the
 /// next chair is shown its room.
 pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
+    // Pairing itself changes the chair. Keep the dialog across those updates,
+    // but never carry it to another room, a new host or the running game.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if let Some(sheet) = &state.room_mcp_sheet
+        && (state.room_away
+            || !matches!(state.lobby.screen(), Screen::Table)
+            || super::room::host_game(&state).is_none_or(|game| {
+                game.id != sheet.game
+                    || !game
+                        .seats
+                        .iter()
+                        .any(|seat| seat.seat == u32::from(sheet.seat))
+            }))
+    {
+        state.room_mcp_sheet = None;
+    }
     if state.play.password_for.as_ref().is_some_and(|id| {
         state.lobby.awaiting().is_some() || !state.lobby.games().iter().any(|game| &game.id == id)
     }) {

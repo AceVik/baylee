@@ -554,11 +554,92 @@ pub struct UpdateNotice {
 }
 
 impl UpdateNotice {
+    fn clear_transfer(&mut self) {
+        self.progress = None;
+        self.last = None;
+        self.retry = None;
+        self.speeds = Speeds::default();
+        self.folds = Folds::default();
+        self.copied = false;
+    }
+
+    fn displayed_progress(&self) -> Option<Progress> {
+        let mut reading = self.progress.filter(|p| p.total > 0)?;
+        if self.retry.is_some() {
+            reading.rate = None;
+            reading.left = None;
+        }
+        Some(reading)
+    }
+
+    /// The worker checks the release again on Resume or Check now.
+    /// Keep a paused offset, but never show an old speed while waiting.
+    fn begin_check(&mut self) -> bool {
+        if matches!(
+            self.shown,
+            Some(Shown::Fetching { .. } | Shown::Failed { .. } | Shown::Available { .. })
+        ) {
+            self.hidden = false;
+        }
+        if self.asked == Some(Asked::Checking)
+            || matches!(
+                self.shown,
+                Some(Shown::Fetching {
+                    stage: Fetch::Downloading | Fetch::Verifying | Fetch::Unpacking,
+                    ..
+                })
+            )
+        {
+            return false;
+        }
+        self.asked = Some(Asked::Checking);
+        self.copied = false;
+        if let Some(
+            Shown::Fetching {
+                stage: Fetch::Paused,
+                version,
+                page,
+            }
+            | Shown::Available {
+                why: Why::Cancelled,
+                version,
+                page,
+            },
+        ) = self.shown.clone()
+        {
+            self.retry = None;
+            self.speeds = Speeds::default();
+            self.last = None;
+            self.show(Shown::Fetching {
+                version,
+                page,
+                stage: Fetch::Downloading,
+            });
+        }
+        true
+    }
+
     /// Shows `next`. The card comes back after the player hid it only for
     /// news: another version, or one that has become ready to install. A
     /// download moving on to its next stage, or the six-hourly check saying
     /// the same thing again, is not news.
     pub fn show(&mut self, next: Shown) {
+        let changed_release = self
+            .shown
+            .as_ref()
+            .is_some_and(|now| now.version() != next.version());
+        if changed_release {
+            // Readings, expanded notes and copied diagnostics belong to a
+            // particular archive. A new offer can precede its first byte.
+            self.clear_transfer();
+        }
+        if self
+            .offered
+            .as_ref()
+            .is_some_and(|o| o.version != next.version())
+        {
+            self.offered = None;
+        }
         let news = self.shown.as_ref().is_none_or(|now| {
             now.version() != next.version()
                 || (matches!(next, Shown::Ready { .. }) && !matches!(now, Shown::Ready { .. }))
@@ -570,13 +651,7 @@ impl UpdateNotice {
             self.retry = None;
         }
         if self.shown.as_ref() != Some(&next) {
-            if self
-                .shown
-                .as_ref()
-                .is_some_and(|now| std::mem::discriminant(now) != std::mem::discriminant(&next))
-            {
-                self.copied = false;
-            }
+            self.copied = false;
             self.shown = Some(next);
         }
         if news {
@@ -700,6 +775,8 @@ impl Plugin for UpdatePlugin {
                     card::scroll_toasts,
                     card::show_toast,
                     card::show_progress,
+                    card::transfer::animate,
+                    card::transfer::refresh_details,
                     card::follow_the_menu_line,
                     settings::show_settings,
                     settings::show_place,
@@ -715,9 +792,10 @@ impl Plugin for UpdatePlugin {
             )
             .add_systems(
                 PostUpdate,
-                (card::fit_toasts, card::fit_toast_bodies)
-                    .chain()
-                    .after(bevy::ui::UiSystems::Layout),
+                (
+                    card::fit_toasts.before(bevy::ui::UiSystems::Layout),
+                    card::keep_reading_position.after(bevy::ui::UiSystems::Layout),
+                ),
             );
     }
 }
@@ -736,11 +814,11 @@ fn press(
 ) {
     // A click, or Enter / Space on a focused button (the settings screen's
     // Updates section walks with the keys, WP5).
-    let pressed: Vec<Entity> = clicks
+    let pressed = clicks
         .read()
+        .filter(|click| click.button == bevy::picking::pointer::PointerButton::Primary)
         .map(|click| click.entity)
-        .chain(keyed.read().filter(|hit| hit.by_key).map(|hit| hit.entity))
-        .collect();
+        .chain(keyed.read().filter(|hit| hit.by_key).map(|hit| hit.entity));
     for entity in pressed {
         if let Ok(fold) = folds.get(entity) {
             match fold {
@@ -772,22 +850,21 @@ fn press(
             UpdateButton::Pause => {
                 requests.write(UpdateRequest::Pause);
             }
-            UpdateButton::Resume => {
-                // Said at once: the thread's own reports follow.
-                if let Some(
-                    Shown::Fetching { version, page, .. } | Shown::Available { version, page, .. },
-                ) = notice.shown.clone()
+            UpdateButton::Cancel => {
+                // The worker has already stopped when paused. Discarding
+                // its partial file sends no further download outcome.
+                if let Some(Shown::Fetching {
+                    version,
+                    page,
+                    stage: Fetch::Paused,
+                }) = notice.shown.clone()
                 {
-                    notice.retry = None;
-                    notice.show(Shown::Fetching {
+                    notice.show(Shown::Available {
                         version,
                         page,
-                        stage: Fetch::Downloading,
+                        why: Why::Cancelled,
                     });
                 }
-                requests.write(UpdateRequest::Resume);
-            }
-            UpdateButton::Cancel => {
                 requests.write(UpdateRequest::Cancel);
             }
             UpdateButton::Defer => {
@@ -798,9 +875,15 @@ fn press(
                 let text = words::diagnostics(&notice, std::time::SystemTime::now());
                 notice.copied = copy_text(text, clipboard.as_deref_mut());
             }
-            UpdateButton::CheckNow | UpdateButton::TryAgain => {
-                notice.asked = Some(Asked::Checking);
-                requests.write(UpdateRequest::CheckNow);
+            UpdateButton::Resume | UpdateButton::CheckNow | UpdateButton::TryAgain => {
+                let resume = matches!(button, UpdateButton::Resume);
+                if notice.begin_check() {
+                    requests.write(if resume {
+                        UpdateRequest::Resume
+                    } else {
+                        UpdateRequest::CheckNow
+                    });
+                }
             }
             UpdateButton::Move(to) => {
                 requests.write(UpdateRequest::Move(*to));
@@ -835,28 +918,28 @@ fn copy_text(text: String, clipboard: Option<&mut bevy::clipboard::Clipboard>) -
 /// `http` one (a stub a development build was pointed at).
 fn open(page: &str) {
     if !openable(page) {
-        warn!("updates: not opening {page}");
+        warn!("updates: refused invalid release link");
         return;
     }
     #[cfg(test)]
     tests::opened().push(page.to_owned());
     #[cfg(not(test))]
     if let Err(err) = webbrowser::open(page) {
-        warn!("could not open {page}: {err}");
+        warn!("could not open update page: {}", err.kind());
     }
 }
 
 /// Whether [`open`] opens `page`.
 fn openable(page: &str) -> bool {
-    page.starts_with("https://")
-        || [
-            "http://127.0.0.1:",
-            "http://127.0.0.1/",
-            "http://localhost:",
-            "http://localhost/",
-        ]
-        .iter()
-        .any(|prefix| page.starts_with(prefix))
+    let Ok(url) = url::Url::parse(page) else {
+        return false;
+    };
+    url.username().is_empty()
+        && url.password().is_none()
+        && url.has_host()
+        && (url.scheme() == "https"
+            || (url.scheme() == "http"
+                && matches!(url.host_str(), Some("127.0.0.1" | "localhost"))))
 }
 
 #[cfg(test)]

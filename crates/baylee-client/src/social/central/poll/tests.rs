@@ -35,6 +35,105 @@ fn unreadable(generation: u64) -> Reply {
 }
 
 #[test]
+fn a_profile_correction_needs_a_new_valid_tag_and_the_same_account_worker() {
+    assert!(worker::changed_tag("0007", "Player#1337"));
+    for profile in ["Other#0007", "Player", "Player#0000", "Player#ffffffff"] {
+        assert!(!worker::changed_tag("0007", profile));
+    }
+    for same_account in [true, false] {
+        let mut host = host();
+        let bridge = host.central.as_mut().unwrap();
+        let epoch = bridge.handle.library_epoch();
+        let connect = bridge.jobs.pop_front().unwrap();
+        complete(
+            &mut host,
+            connect,
+            Ok(Reply::ProfileChanged("Player#1337".into())),
+            100,
+        );
+        let current = if same_account {
+            epoch
+        } else {
+            epoch.wrapping_add(1)
+        };
+        assert_eq!(
+            super::super::refreshed_profile(&mut host, || Some(current)).as_deref(),
+            same_account.then_some("Player#1337"),
+        );
+        assert!(super::super::refreshed_profile(&mut host, || Some(epoch)).is_none());
+    }
+}
+
+#[test]
+fn a_refused_chat_registration_still_loads_incoming_requests_without_opening_chat() {
+    let mut host = host();
+    let connect = host.central.as_mut().unwrap().jobs.pop_front().unwrap();
+    complete(&mut host, connect, Err(Error::Conflict), 100);
+    tick(&mut host, 2100);
+    let bridge = host.central.as_mut().unwrap();
+    let job = bridge.jobs.pop_front().expect("an account read");
+    let Job::Contacts { generation } = job else {
+        panic!("no inbox request before the device is registered");
+    };
+    let mut snapshot = wire::Snapshot::default();
+    for tag in ["0008", "0009"] {
+        snapshot.incoming.push(wire::Person {
+            tag: tag.into(),
+            handle: format!("Player#{tag}"),
+            guest: false,
+        });
+    }
+    complete(
+        &mut host,
+        job,
+        Ok(Reply::Contacts {
+            generation,
+            snapshot,
+        }),
+        2200,
+    );
+    assert!(host.central_contacts_loaded());
+    assert_eq!(host.machine().unwrap().friends().incoming.len(), 2);
+    tick(&mut host, 2300);
+    let bridge = host.central.as_ref().unwrap();
+    assert!(
+        bridge.jobs.is_empty(),
+        "bounded by the normal metadata timer"
+    );
+    assert!(!bridge.ready && !bridge.welcomed && !bridge.game_registered());
+    assert!(bridge.game_registration.is_none());
+    assert_eq!(bridge.cursor, 0);
+
+    host.act(baylee_client_core::social::Intent::Accept { tag: "0008".into() });
+    assert!(matches!(
+        host.central.as_ref().unwrap().jobs.front(),
+        Some(Job::Http { tag: HttpTag::Friendship(tag), .. }) if tag == "0008"
+    ));
+}
+
+#[test]
+fn a_late_contacts_only_read_cannot_reopen_a_paused_session() {
+    let mut host = host();
+    let bridge = host.central.as_mut().unwrap();
+    let generation = bridge.generation;
+    bridge.jobs.clear();
+    assert!(bridge.queue(Job::Contacts { generation }));
+    bridge.pause();
+    assert!(bridge.jobs.is_empty());
+    bridge.resume();
+    complete(
+        &mut host,
+        Job::Contacts { generation },
+        Ok(Reply::Contacts {
+            generation,
+            snapshot: wire::Snapshot::default(),
+        }),
+        100,
+    );
+    assert!(!host.central_contacts_loaded());
+}
+
+#[test]
 fn adventure_waits_for_actual_central_blocks_even_after_a_welcome() {
     let mut host = host();
     host.central.as_mut().unwrap().welcomed = true;

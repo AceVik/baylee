@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-256 -256 512 512">
+  <defs>
+    <radialGradient id="halo">
+      <stop stop-color="#070d1c" stop-opacity=".72"/>
+      <stop offset=".64" stop-color="#0a172a" stop-opacity=".25"/>
+      <stop offset=".9" stop-color="#66928e" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#66928e" stop-opacity="0"/>
+    </radialGradient>
+    <g id="point" fill="#ebca87">
+      <path d="M0 -251 3 -229 10 -224 3 -221 0 -204 -3 -221 -10 -224 -3 -229Z"/>
+      <path fill="none" stroke="#e9c681" opacity=".7" d="M0 -241 14 -224 0 -208 -14 -224Z"/>
+    </g>
+  </defs>
+  <circle r="256" fill="url(#halo)"/>
+  <g fill="none" stroke="#ebcc91">
+    <circle r="224" stroke-width="1" opacity=".49"/>
+    <circle r="218" stroke-width="1" opacity=".18"/>
+    <circle r="213" stroke-width="4" stroke-dasharray="1 9.139" opacity=".43"/>
+    <circle r="196" stroke-width=".75" opacity=".2"/>
+    <path opacity=".70" d="M-148 -169 A224 224 0 0 1 148 -169M-148 169 A224 224 0 0 0 148 169"/>
+    <path opacity=".45" d="M-222 0 Q-148 -157 0 -224 Q148 -157 222 0 Q148 157 0 224 Q-148 157 -222 0Z"/>
+    <circle r="240" stroke-width="1.2" stroke-dasharray="2 29.416" opacity=".5"/>
+  </g>
+  <use href="#point"/><use href="#point" transform="rotate(90)"/>
+  <use href="#point" transform="rotate(180)"/><use href="#point" transform="rotate(270)"/>
+  <g fill="#f3d69c">
+    <circle cx="-158.4" cy="-158.4" r="2.8"/><circle cx="158.4" cy="-158.4" r="2.8"/>
+    <circle cx="-158.4" cy="158.4" r="2.8"/><circle cx="158.4" cy="158.4" r="2.8"/>
+  </g>
+</svg>

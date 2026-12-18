@@ -22,6 +22,42 @@ wait in this speculative queue. These are policy thresholds, not measured
 frame rates. The optional `render_health` checks are described in
 [`dev/e2e.md`](dev/e2e.md).
 
+## Animated artwork (17 December 2026)
+
+For a 1,800 × 720 opaque mat and a 750 × 1,050 opaque sleeve at 30 Hz,
+the decoder pipe previously carried 250.02 MB/s of RGBA. Tightly packed
+4:2:0 plus one byte for the matrix and range costs 93.76 MB/s, excluding
+the unchanged length prefix. The render world takes the upload batch by
+swapping vectors. This avoids another 250.02 MB/s of CPU image clones at
+full cadence. The compute path transfers packed planes plus dispatch
+metadata to the GPU (about 93.85 MB/s for this pair) and converts to
+RGBA there. Its two reusable buffers take about 11.19 MiB for this batch.
+On Metal, reading back 24 frames per design from the destination textures
+gave 39 differences across 200,016,000 components, all within one level
+of the CPU result. A worker still supplies RGBA on devices without compute.
+
+On M1 Max the hardware integration test decoded the six HEVC variants
+through the loop boundary (1,920 frames). To repeat on a provisioned
+device, set `BAYLEE_E2E_COSMETICS` as described in [client.md](client.md#animated-event-sleeves-and-playmats)
+and run the ignored `actual_hardware_decodes_all_six_pairs_through_the_seam`
+test in `baylee-avif`. On Linux run the compiled test binary directly
+with the system loader paths. Cargo may set a custom library search path.
+
+On M1 Max an isolated optimized conversion of 100 warm synthetic frames
+had median times of 4.55 → 0.98 ms for the mat and 2.74 → 0.60 ms for the
+sleeve. These timings cover colour conversion only. A separate comparison
+alternated the old and new decoder processes on the same two private
+sequences. All 481 consecutive RGBA frames per design matched byte for byte,
+including two wraps. Under concurrent workspace builds, the latency of
+individual pipe reads varied widely. Use the offline `local_cosmetics`
+check in [dev/e2e.md](dev/e2e.md) for the actual client. Its motion probes
+sample only frames written to the render queue.
+
+The two desktop vista loops no longer allocate and upload 49,766,400 bytes
+of initial black planes. Each active loop uses eight aligned frame slots,
+saving one 12,718,080-byte reference copy. Frame zero seeds both texture
+sets from the same slot. The still covers retries until submission succeeds.
+
 ## How it was measured
 
 - **Machine.** M1 Max, 64 GB, macOS. Two displays were used on the day and the
@@ -322,8 +358,9 @@ baseline that hour was 21.1 W.
   default size and maximises it on the first frame, so those seconds stood on
   screen as a white box. The buffers are now one task each on the compute
   pool (`sound::collect_the_voices` fills `Voices`), and the desktop window
-  is created hidden and shown on its third frame
-  (`standalone::show_the_window`). What is left of the first second:
+  was created hidden and shown on its third frame for this measurement.
+  The current `standalone::opening` uses GPU completion to time the reveal
+  (see `docs/client.md`). What was left of the first second:
   `RenderPlugin`'s build 0.54 s, the Vulkan surface 0.30 s and the mark
   atlas's bake 0.27 s on the main thread when the font arrives.
 - **The console.** A release runtime was a console program, so starting it

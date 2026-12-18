@@ -1,4 +1,5 @@
-//! An option's taps through a cost beyond the tap: Lazotep Quarry's "{T},
+//! An option's taps, cast and targets in one reply, even through a cost
+//! beyond the tap. Lazotep Quarry's "{T},
 //! Sacrifice a creature: Add one mana of any color" asks what to sacrifice
 //! as it is tapped (CR 605.3a, 601.2h), and the seat dropped the option's
 //! taps there, with the cast never made and the mana floating away (Carbon
@@ -15,7 +16,8 @@ use baylee_gamehost::Session;
 
 /// Seat 0's question as the bridge hands it to the mind, numbered `question`.
 fn asked(session: &Session, question: u64) -> Request {
-    let (pending, view) = session.view_for(ME).expect("seat 0 is asked");
+    // Include the authorized casting and target context carried by the socket.
+    let (pending, view) = session.view_for_with_context(ME).expect("seat 0 is asked");
     let mut request = request(view, pending, empty_log());
     request.question = question;
     request
@@ -68,6 +70,44 @@ async fn play_until(
             .expect("the table takes what the seat sends");
     }
     panic!("the plan never got there");
+}
+
+/// Play the system prompt's example using the ids the engine actually dealt.
+/// The engine asks for each tap, the spell and a target separately.
+#[tokio::test]
+async fn one_cast_pick_taps_both_mountains_and_targets_the_opponent_in_one_call() {
+    let (mut session, view, _) = position(&["Mountain", "Mountain"], &["Lightning Strike"], &[]);
+    let strike = view.hand[0].id;
+    let pick = option(&asked(&session, 1), "Cast Lightning Strike");
+    let (base, provider) = stand_in().await;
+    provider.script(decides(json!({
+        "ask": "q1", "pick": [pick], "then": {"targets": ["P2"]}
+    })));
+    let mind = mind(&base, Provider::Anthropic, |_| {});
+    play_until(&mind, &mut session, 1, &|session| {
+        session.observe_view(ME).stack.iter().any(|spell| {
+            spell.id == strike && spell.targets == [baylee_view::TargetRef::Player(THEM)]
+        })
+    })
+    .await;
+    assert_eq!(provider.seen().len(), 1, "both taps, cast and target");
+    let menu = told(&provider, 0);
+    assert!(
+        menu.lines()
+            .any(|line| line.contains("Cast Lightning Strike")
+                && line.contains("(taps Mountain #")
+                && line.contains(", Mountain #")),
+        "the offered cast names both sources: {menu}"
+    );
+    let after = session.observe_view(ME);
+    assert_eq!(
+        after
+            .battlefield
+            .iter()
+            .filter(|o| o.name.as_ref() == "Mountain" && o.status.is_tapped())
+            .count(),
+        2
+    );
 }
 
 /// The board of the report, smaller: the Dragon's `{R}` is only Lazotep

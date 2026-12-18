@@ -22,7 +22,7 @@ pub(super) struct Discovery {
 fn online(response: ehttp::Result<ehttp::Response>) -> bool {
     response.is_ok_and(|response| {
         response.status == 200
-            && serde_json::from_slice::<Status>(&response.bytes)
+            && baylee_world_protocol::wire::decode::<Status>(&response.bytes)
                 .is_ok_and(|s| s.version == VERSION && s.online)
     })
 }
@@ -58,6 +58,7 @@ impl Discovery {
             let mut request = ehttp::Request::get(format!("{gateway}/world/status"))
                 .with_timeout(Some(Duration::from_secs(8)));
             let token = state.lobby.token()?;
+            request.headers = ehttp::Headers::new(&[("Accept", "application/cbor")]);
             request
                 .headers
                 .insert("Authorization", format!("Bearer {token}"));
@@ -104,7 +105,7 @@ pub(super) fn discover(
 
 #[cfg(test)]
 mod tests {
-    use super::{Discovery, LobbyState, MIN_RETRY, REFRESH, VERSION, online};
+    use super::{Discovery, LobbyState, MIN_RETRY, REFRESH, Status, VERSION, online};
     use baylee_client_core::lobby::LobbyEvent;
     use std::{sync::Arc, time::Duration};
 
@@ -153,10 +154,7 @@ mod tests {
                 status,
                 status_text: String::new(),
                 headers: ehttp::Headers::new(&[]),
-                bytes: serde_json::to_vec(
-                    &serde_json::json!({"version": version, "online": online}),
-                )
-                .unwrap(),
+                bytes: baylee_world_protocol::wire::encode(&Status { version, online }).unwrap(),
             })
         };
         assert!(online(response(200, VERSION, true)));

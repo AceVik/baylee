@@ -183,15 +183,7 @@ pub(super) fn dispatch(state: &mut LobbyState, mailbox: &Mailbox, request: Optio
     let (request, expect) = build(&state.gateway, token, &state.lang, request);
     #[cfg(not(target_arch = "wasm32"))]
     let expect = recover.map_or(expect, |selection| Expect::Submitted(Box::new(selection)));
-    fetch(
-        request,
-        expect,
-        state.lobby.lang(),
-        token.is_some(),
-        state.gateway_epoch,
-        mailbox,
-        login,
-    );
+    fetch(request, expect, state, mailbox, login);
 }
 
 /// The HTTP call one lobby request becomes, and what to make of its answer.
@@ -613,16 +605,41 @@ pub(super) fn bearer(mut request: ehttp::Request, token: Option<&str>) -> ehttp:
     request
 }
 
+/// Interprets an unsuccessful response in the context of the original request.
+fn refused_reply(response: &ehttp::Response, expect: &Expect, signed: bool, lang: Lang) -> Reply {
+    // Only a signed 401 ends a session. The sign-in form may simply have
+    // submitted the wrong password.
+    if signed && response.status == 401 {
+        return Reply::Expired;
+    }
+    if let Some(event) = client_core::lobby::account_refusal(response.status, &response.bytes) {
+        return Reply::Event(event);
+    }
+    match response.status {
+        502 | 504 => Reply::Event(LobbyEvent::GatewayLost),
+        // A gateway older than hosted seats (beta.7) offers no profiles.
+        404 if matches!(expect, Expect::HostedProfiles) => {
+            Reply::Event(LobbyEvent::HostedProfiles(Vec::new()))
+        }
+        _ => Reply::Event(deck_refusal(response).map_or_else(
+            || LobbyEvent::Failed(gateway_error(lang, response)),
+            LobbyEvent::DeckRefused,
+        )),
+    }
+}
+
 /// Sends a request and posts its outcome to the mailbox.
 fn fetch(
     request: ehttp::Request,
     expect: Expect,
-    lang: Lang,
-    signed: bool,
-    epoch: u64,
+    state: &LobbyState,
     mailbox: &Mailbox,
     mut login: Option<crate::social::vault_access::Login>,
 ) {
+    let lang = state.lobby.lang();
+    let signed = state.lobby.token().is_some();
+    let epoch = state.gateway_epoch;
+    let generation = state.lobby.stats_generation();
     let box_ = Arc::clone(&mailbox.0);
     #[cfg(not(target_arch = "wasm32"))]
     let (expect, submitted) = match expect {
@@ -653,34 +670,9 @@ fn fetch(
             }
             _ => None,
         };
-        let refused = match &result {
-            Ok(response) if !response.ok => {
-                client_core::lobby::account_refusal(response.status, &response.bytes)
-            }
-            _ => None,
-        };
         let reply = match result {
             Ok(response) if response.ok => Reply::Event(decode(lang, expect, &response)),
-            // Only a *signed* 401 means the token is spent; on the sign-in
-            // form it means the password was wrong.
-            Ok(response) if signed && response.status == 401 => Reply::Expired,
-            // A ban, or a password an admin reset (beta.8): the account's
-            // own answer, said in the player's words.
-            Ok(_) if refused.is_some() => Reply::Event(refused.unwrap_or(LobbyEvent::GatewayLost)),
-            // A proxy answering for a gateway that is not behind it.
-            Ok(response) if matches!(response.status, 502 | 504) => {
-                Reply::Event(LobbyEvent::GatewayLost)
-            }
-            // A gateway older than hosted seats (beta.7) has no such list,
-            // so it offers none: no refusal to say in a room that asked by
-            // itself as it opened (D5).
-            Ok(response) if response.status == 404 && matches!(expect, Expect::HostedProfiles) => {
-                Reply::Event(LobbyEvent::HostedProfiles(Vec::new()))
-            }
-            Ok(response) => Reply::Event(deck_refusal(&response).map_or_else(
-                || LobbyEvent::Failed(gateway_error(lang, &response)),
-                LobbyEvent::DeckRefused,
-            )),
+            Ok(response) => refused_reply(&response, &expect, signed, lang),
             Err(err) if addressed => {
                 debug!(err, "the gateway did not answer");
                 Reply::Event(LobbyEvent::GatewayLost)
@@ -689,7 +681,7 @@ fn fetch(
                 Phrase::GatewayNoAnswer.fill(lang, &[&err]),
             )),
         };
-        let reply = match reply {
+        let mut reply = match reply {
             Reply::Event(event @ LobbyEvent::Pool { .. }) if pool => {
                 Reply::PoolLanguage(lang, event)
             }
@@ -705,6 +697,17 @@ fn fetch(
             other => other,
         };
         if let Ok(mut box_) = box_.lock() {
+            // HTTP can complete after a newer push. The page must still
+            // resolve the player's request, but its totals use the same
+            // freshness check as a stand-alone /lobby/stats answer.
+            if let Reply::Event(LobbyEvent::Games(listing)) = &mut reply
+                && let Some(stats) = listing.stats.take()
+            {
+                box_.push(Reply::Remote(
+                    epoch,
+                    Box::new(Reply::Stats(generation, stats)),
+                ));
+            }
             if let Some(stale) = stale {
                 box_.push(Reply::Remote(
                     epoch,
@@ -1355,7 +1358,7 @@ pub(super) fn ask_aside<T: serde::de::DeserializeOwned + Send + 'static>(
     token: &str,
     epoch: u64,
     mailbox: &Mailbox,
-    reply: fn(T) -> Reply,
+    reply: impl FnOnce(T) -> Reply + Send + 'static,
 ) {
     let url = format!("{}{path}", gateway.trim_end_matches('/'));
     let request = bearer(

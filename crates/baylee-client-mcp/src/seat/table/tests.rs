@@ -5,6 +5,8 @@ use baylee_seat::WakeFilter;
 use rmcp::{ServiceExt, model::CallToolRequestParams};
 use tokio::time::{sleep, timeout};
 
+mod casting;
+
 fn test_chair(table: &Table, seat: u8, reports: bool) -> (ipc::Id, super::super::Seat) {
     let mut state = table.hub.state();
     state.generation += 1;
@@ -22,12 +24,16 @@ fn test_chair(table: &Table, seat: u8, reports: bool) -> (ipc::Id, super::super:
 }
 
 fn setup() -> baylee_gamehost::Session {
+    baylee_gamehost::Session::new(&preset()).unwrap()
+}
+
+fn preset() -> baylee_core::preset::GamePreset {
     use baylee_core::{
         card_metadata::{DeckChoices, RulesMetadata},
         ids::PrintRef,
         preset::*,
     };
-    let forest = baylee_cards::by_oracle_id("b2c6aa39-2d2a-459c-a555-fb48ba993373")
+    let island = baylee_cards::by_oracle_id("b2c6aa39-2d2a-459c-a555-fb48ba993373")
         .unwrap()
         .index;
     let chair = SeatSpec {
@@ -35,7 +41,7 @@ fn setup() -> baylee_gamehost::Session {
         capabilities: SeatCapabilities::default(),
         deck: vec![
             DeckEntry {
-                card: forest,
+                card: island,
                 print: PrintRef::new(0),
                 rule_print: None,
                 choices: DeckChoices::default()
@@ -50,7 +56,7 @@ fn setup() -> baylee_gamehost::Session {
         emblems: vec![],
         team: None,
     };
-    baylee_gamehost::Session::new(&GamePreset {
+    GamePreset {
         rules: RulesMetadata::default(),
         format: FormatId::Freeform,
         seed: 11,
@@ -62,8 +68,7 @@ fn setup() -> baylee_gamehost::Session {
             finish: Finish::Normal,
         }],
         seats: vec![chair.clone(), chair.clone(), chair.clone(), chair],
-    })
-    .unwrap()
+    }
 }
 
 fn args(value: Value) -> serde_json::Map<String, Value> {
@@ -71,6 +76,34 @@ fn args(value: Value) -> serde_json::Map<String, Value> {
         panic!("tool arguments must be an object");
     };
     args
+}
+
+#[test]
+fn seat_submit_accepts_a_voluntary_concession_once_for_the_current_decision() {
+    let game = setup();
+    let seat = PlayerId::new(1);
+    let id = ipc::Id {
+        table: Uuid::now_v7(),
+        seat: seat.get(),
+        generation: 1,
+    };
+    let mut binding = Binding::new(id, Some(ipc::secret().unwrap()), false);
+    binding.statics = Some(Box::new(game.game_static(seat)));
+    let (choice, view) = game.view_for(seat).unwrap();
+    binding.observe(Box::new(view), Some((20, Box::new(choice))));
+    let offer = binding.reply(&Read::default(), None, None).unwrap();
+    let mut submit: Submit = serde_json::from_value(json!({
+        "decision_id": 19, "request_id": 1,
+        "answer": {"concede": "No path to a win or draw remains."}
+    }))
+    .unwrap();
+    assert_eq!(binding.prepare(&submit), Err("stale"));
+    submit.decision_id = offer["decision_id"].as_u64().unwrap();
+    assert!(matches!(
+        binding.prepare(&submit),
+        Ok(Some((_, PlayerAction::Concede)))
+    ));
+    assert_eq!(binding.prepare(&submit), Ok(None));
 }
 
 #[test]

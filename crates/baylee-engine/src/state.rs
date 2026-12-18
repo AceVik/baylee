@@ -32,6 +32,7 @@ mod hidden_exile;
 mod life_gain;
 mod lifetimes;
 pub use life_gain::PendingLifeGain;
+mod adventure;
 mod extensions;
 mod merged;
 mod moves;
@@ -104,6 +105,13 @@ pub trait CardLookup {
     fn token_id(&self, _token: &baylee_cards_dsl::TokenDef) -> Option<u16> {
         None
     }
+    /// Resolve a closed Adventure loadout against compiled token rules.
+    fn adventure_token(
+        &self,
+        _kind: baylee_core::preset::AdventureToken,
+    ) -> Option<&'static baylee_cards_dsl::TokenDef> {
+        None
+    }
     /// Original custom-mode supply definition. A lookup that does not support
     /// these objects refuses the preset rather than silently dropping items.
     fn tower_supply(
@@ -144,6 +152,12 @@ impl<L: CardLookup> CardLookup for RevisedLookup<L> {
     }
     fn token_id(&self, token: &baylee_cards_dsl::TokenDef) -> Option<u16> {
         self.inner.token_id(token)
+    }
+    fn adventure_token(
+        &self,
+        kind: baylee_core::preset::AdventureToken,
+    ) -> Option<&'static baylee_cards_dsl::TokenDef> {
+        self.inner.adventure_token(kind)
     }
     fn tower_supply(
         &self,

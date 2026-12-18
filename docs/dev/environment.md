@@ -265,7 +265,7 @@ separate development installation provision them per process.
 | `BAYLEE_REALM_TOKEN` | coordinator | Match the gateway's coordinator credential. |
 | `BAYLEE_WORLD_TOKEN` | worker | Match the gateway's worker credential. |
 | `DATABASE_URL` | coordinator and erase utility | Dedicated realm database. See [database](database.md#adventure). |
-| `BAYLEE_WORLD_CONTENT` | both | Optional path to the same validated JSON pack on all hosts. Defaults to bundled Sonnenhain. |
+| `BAYLEE_WORLD_CONTENT` | both | Optional path to the same validated binary or JSON pack on all hosts. Defaults to the bundled twelve-region world. |
 | `BAYLEE_REALM_STORY_MODEL` | coordinator | Optional installed Ollama name, `lmstudio:baylee-story`, `deepseek:deepseek-flash` or `deepseek:deepseek-v4-pro` for [NPC dialogue and personal epilogues](../adventure-stories.md). Unset by default. Without it, both use authored text and send no requests. |
 | `BAYLEE_REALM_STORY_REMOTE_LIMIT` | coordinator | Maximum DeepSeek attempts per process, default 10, zero disables. A gateway reconnect retains the count. |
 | `BAYLEE_ADVENTURE_ENV_FILE` | local stack, coordinator, standalone editor | Absolute path to a private [Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix), for example `$HOME/.config/baylee/adventure/Adventure.env` after shell expansion. Requires an explicit DeepSeek model such as `deepseek:deepseek-v4-pro`. A regular file owned by the user, mode `0600`, no symlinks, at most 4096 bytes. Exactly one unquoted `BAYLEE_ADVENTURE_DEEPSEEK_KEY=` assignment with its value and optional `#` comment lines. An invalid file disables this source without fallback. |
@@ -273,7 +273,7 @@ separate development installation provision them per process.
 | `BAYLEE_ADVENTURE_DEEPSEEK_KEY` | standalone coordinator or editor only | Process-scoped credential for an explicit DeepSeek selection without Keychain or a credential file. Keep unset for `cargo dev stack` to avoid inheritance by unrelated processes. |
 | `BAYLEE_TEST_LIVE_DIALOGUE` | ignored realm test only | `1` permits the explicitly invoked `live_deepseek_greeting` test to send one paid V4 Pro request with fictional context. No effect during normal gameplay. |
 | `BAYLEE_DEV_WORLD_GATEWAY` | desktop debug client | The local `--world` launcher sets this to its own numeric loopback origin. Enables a picker shortcut only when it matches `BAYLEE_GATEWAY`. |
-| `BAYLEE_WORLD_CAPACITY` | worker | Maximum number of simultaneous zones, 1–3 (default 3). |
+| `BAYLEE_WORLD_CAPACITY` | worker | Maximum number of simultaneous zones, 1–12 (default 12). Leave unset on each host to cover the full starter pack during failover. |
 | `BAYLEE_WORLD_LOG`, `BAYLEE_REALM_LOG` | worker, coordinator respectively | A single tracing level for service diagnostics, default `info`. |
 
 ## Gateway: friends and chat
@@ -423,6 +423,11 @@ and cleanup rules are unchanged (`../tower.md`).
 ## Client (`baylee-client`)
 
 - `BAYLEE_E2E_RANKED_FIXTURE=1` enables the renderer-only private ranked examples in a passive `dev-control` harness. The fixture paints a synthetic queue and promotion without installing credentials or a game host.
+- `BAYLEE_E2E_COSMETICS` names an absolute directory outside the checkout containing `Sleeve.webp` and `Spielmatte.webp` for the [optional motion test](e2e.md#multiplayer-and-visual-checks). Only the passive, offline desktop `dev-control` fixture reads these files. The harness protocol cannot supply a path.
+- `BAYLEE_E2E_VISTA_FETCH=1` explicitly allows the passive offline desktop test client to download the public signed media inventory and vista clips into its isolated cache. By default the offline harness can read cached clips but never requests them.
+- `BAYLEE_MEDIA_SIGNING_KEY` is an Actions secret restricted to the signing step in the main-only `media` environment. No server, app build, test runner or deployment job needs it. See [publishing media](media.md).
+- `BAYLEE_E2E_UHD` adds a 3840 × 2160 screenshot to that test when set. Use only on a display that fits the full window at scale 1.
+- `BAYLEE_E2E_POSTERS_ONLY` selects layout screenshots for still artwork before animation. This run omits video capture and motion assertions.
 - `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (default `150`) is how long that fixture session takes to answer a Daily or Weekly page's request (`docs/client-lobby.md` §"Global Daily and Weekly challenges"): raise it to see what a page shows while an answer is out.
 
 - `BAYLEE_GATEWAY` + `BAYLEE_GAME`, `BAYLEE_SEAT_TOKEN`, optional `BAYLEE_SEAT`; in a browser `?game=…&token=…`.

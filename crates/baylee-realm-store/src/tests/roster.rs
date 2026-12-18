@@ -3,13 +3,64 @@
 use super::{
     Character, ConnectionTrait, Error, Outcome, Store, Uuid, character, endpoint, isolated, next,
 };
-use baylee_world_protocol::{HERO_LIMIT, Item};
+use baylee_world_protocol::{HERO_LIMIT, Item, Zone};
 
 fn named(name: &str) -> Character {
     Character {
         name: name.to_owned(),
         ..character()
     }
+}
+
+#[tokio::test]
+async fn waypoint_discovery_is_part_of_one_character_revision_even_during_recovery() {
+    isolated(|db| async move {
+        let owner = "a".repeat(64);
+        let scout = named("Scout");
+        let sibling = named("Sage");
+        db.save(&owner, &scout).await.unwrap();
+        db.save(&owner, &sibling).await.unwrap();
+        let encounter = Uuid::now_v7();
+        db.reserve_at(encounter, &[(owner.clone(), scout.clone())])
+            .await
+            .unwrap();
+        let mut candidate = next(&scout);
+        candidate.zone = Zone::Frost;
+        candidate.discover_waypoint(Zone::Frost);
+        assert_eq!(db.save(&owner, &candidate).await, Err(Error::Conflict));
+        let fresh = Store::open(&endpoint(), &db.schema).await.unwrap();
+        assert_eq!(
+            fresh.reserved(&owner, encounter).await,
+            Ok(Some(scout.clone()))
+        );
+        let settled = next(&scout);
+        fresh
+            .settle(
+                encounter,
+                Outcome::Aborted,
+                &[(owner.clone(), settled.clone())],
+            )
+            .await
+            .unwrap();
+        // The rejected transition cannot be replayed against a later revision.
+        assert_eq!(db.save(&owner, &candidate).await, Err(Error::Conflict));
+        assert_eq!(
+            db.roster(&owner).await,
+            Ok(vec![settled.clone(), sibling.clone()])
+        );
+        let mut travelled = next(&settled);
+        travelled.zone = Zone::Frost;
+        travelled.discover_waypoint(Zone::Frost);
+        db.save(&owner, &travelled).await.unwrap();
+        let mut home = next(&travelled);
+        home.zone = Zone::Town;
+        db.save(&owner, &home).await.unwrap();
+        let roster = fresh.roster(&owner).await.unwrap();
+        assert_eq!(roster, [home, sibling]);
+        assert!(roster[0].has_waypoint(Zone::Frost));
+        assert!(!roster[1].has_waypoint(Zone::Frost));
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -133,15 +184,7 @@ async fn migration_preserves_a_legacy_snapshot_even_during_an_encounter() {
     isolated(|db| async move {
         // Recreate version one in this test's private schema, leaving the
         // original digest installed. Seed an old snapshot with no name field.
-        let reset = "DROP TABLE @realm.market_listings, @realm.market_purses;
-                     DROP TABLE @realm.guild_members, @realm.guilds;
-                     DROP TABLE @realm.enemy_claims, @realm.characters, @realm.encounters;
-                     DELETE FROM @realm.schema_version WHERE version>1;";
-        db.db
-            .execute_unprepared(&db.sql(reset))
-            .await
-            .map_err(|_| ())
-            .unwrap();
+        super::reset_fixture(&db, 1).await;
         db.db
             .execute_unprepared(&db.sql(include_str!("../schema.sql")))
             .await
@@ -180,6 +223,7 @@ async fn migration_preserves_a_legacy_snapshot_even_during_an_encounter() {
             .map_err(|_| ())
             .unwrap();
         let restarted = Store::open(&endpoint(), &db.schema).await.unwrap();
+        assert_eq!(restarted.is_duel(duel).await, Ok(false));
         assert_eq!(
             restarted.reserved(&owner, duel).await,
             Ok(Some(old.clone()))

@@ -1,6 +1,7 @@
 //! The woodland uses one canopy per grove. The darker evergreen silhouettes
 //! make the copper path and the half-buried jade gates easy to read.
 
+use baylee_world_protocol::{Point, Snapshot, Zone};
 use bevy::prelude::*;
 
 use super::{Landmark, Painter, Patch, Scatter, garden, geometry::rgb, radial};
@@ -44,32 +45,81 @@ pub(super) fn slate(art: &mut Patch, at: Vec3, radii: Vec3, rng: &mut Scatter) {
     }
 }
 
+/// A snap near the trail exposes the pale heartwood of a windfall.
+/// The two broken limbs and a fern obscure its other end in the moss.
+fn windfall(
+    herbs: &mut garden::Planting,
+    floor: &mut Patch,
+    start: Vec3,
+    inward: Vec3,
+    rng: &mut Scatter,
+) {
+    let axis = (inward + Vec3::Z * rng.range(-0.49, 0.49)).normalize();
+    let a = start + Vec3::Y * 0.27;
+    let b = a + axis * 2.43 - Vec3::Y * 0.18;
+    garden::limb::<10>(herbs, &[(a, 0.23), (a.lerp(b, 0.5), 0.19), (b, 0.15)]);
+    for (r, color) in [
+        (0.214, 0x61_3e_2a),
+        (0.193, 0xb5_85_55),
+        (0.134, 0x99_68_3c),
+        (0.117, 0xa9_77_49),
+        (0.079, 0x8c_5a_41),
+    ] {
+        floor.stem(a, a - axis * (0.018 - r * 0.061), r, r, 12, color);
+    }
+    for (t, sign) in [(0.27, -1.), (0.69, 1.)] {
+        let p = a.lerp(b, t);
+        let v = axis * 0.24 + Vec3::Y * 0.35 + Vec3::Z * sign * 0.34;
+        floor.stem(p, p + v, 0.087, 0.033, 6, 0x53_3d_31);
+        floor.stem(p + v, p + v * 1.029, 0.029, 0.023, 5, 0xd2_a7_67);
+        garden::tuft(herbs, p + Vec3::Z * sign * 0.21 - Vec3::Y * p.y, 1.32, rng);
+    }
+    garden::shrub(herbs, b - Vec3::Y * b.y, 0.91, rng);
+}
+
 fn grove(draw: &mut Painter, centre: Vec3, rng: &mut Scatter) {
     let mut grove = garden::Planting::default();
     let mut bushes = garden::Planting::default();
     let mut floor = Patch::default();
+    let clearing = rng.pick(&[-1, 0, 1]);
+    let inward = Vec3::X * centre.x.signum();
+    let gap = Vec3::Z * (clearing as f32 * 2.05) - inward * 5.41;
+    windfall(&mut bushes, &mut floor, gap, inward, rng);
     for x in -2..=2 {
         for z in -2..=2 {
+            if z == clearing && x as f32 * inward.x < 0. {
+                continue;
+            }
             let tree = Vec3::new(
-                x as f32 * 2.41 + rng.range(-0.55, 0.55),
+                x as f32 * 2.37 + rng.range(-0.78, 0.78),
                 0.0,
-                z as f32 * 2.05 + rng.range(-0.48, 0.48),
+                z as f32 * 2.03 + rng.range(-0.76, 0.76),
             );
-            let size = rng.range(0.92, 1.38);
+            let outer = tree.x.abs() > 3.7 || tree.z.abs() > 3.85;
+            let size = if outer {
+                rng.range(0.59, 1.21)
+            } else {
+                rng.range(1.02, 1.37)
+            };
             if rng.unit() < 0.35 {
-                garden::tree(
-                    &mut grove,
-                    tree,
-                    size,
+                let palette = rng.pick(&[
                     [0x12_30_2d, 0x28_54_41, 0x76_93_4d],
-                    rng,
-                );
+                    [0x18_30_25, 0x53_74_39, 0xbc_b6_5c],
+                    [0x11_2c_30, 0x36_62_51, 0x8a_a8_69],
+                ]);
+                garden::tree(&mut grove, tree, size, palette, rng);
+                if outer {
+                    garden::leaf_litter(&mut bushes, tree, rng);
+                }
             } else {
                 garden::pine(&mut grove, tree, size, rng);
             }
-            let size = rng.range(0.49, 1.12);
-            let rock = Vec3::new(1.17, rng.range(0.44, 1.29), 1.03) * size;
-            slate(&mut floor, tree, rock, rng);
+            if rng.unit() < 0.62 {
+                let size = rng.range(0.34, 1.05);
+                let rock = Vec3::new(1.02, rng.range(0.32, 0.95), 0.91) * size;
+                let offset = radial(rng.0 % 27, 27) * 0.63;
+                slate(&mut floor, tree + offset, rock, rng);
+            }
         }
     }
     for _ in 0..52 {
@@ -152,13 +202,19 @@ fn sanctuary(draw: &mut Painter, rng: &mut Scatter) {
     }
 }
 
-pub(super) fn paint(draw: &mut Painter) {
+pub(super) fn paint(draw: &mut Painter, snapshot: &Snapshot) {
+    let expanded = snapshot.routes.radius(Zone::Forest) > Point::COMPACT;
     let mut rng = Scatter(0x5cf1_9537);
     for sign in [-1.0, 1.0] {
         for row in ROWS {
             grove(draw, Vec3::new(COPSE_X * sign, 0.0, row), &mut rng);
         }
-        let mut rim = garden::Planting::default();
+        if expanded {
+            continue;
+        }
+        // The rim used to wrap two sides of the zone in one very large
+        // batch. Cull and simplify each stretch of five or six pines.
+        let mut edges: [[garden::Planting; 2]; 5] = default();
         // The south and east borders are between the lens and the player.
         // Leave the walkable square visible even at z=24. Scale the southern
         // silhouettes so the tallest crowns sit below the hero's sight line.
@@ -168,13 +224,19 @@ pub(super) fn paint(draw: &mut Painter) {
             (0.0, 0.0, 1.0)
         };
         for j in -13..14 {
+            let [vertical, horizontal] = &mut edges[((j + 13) / 6) as usize];
             let at = Vec3::new(sign * rng.range(25.5, 28.5) + east, 0.0, j as f32 * 2.9);
-            garden::pine(&mut rim, at, rng.range(0.95, 1.62), &mut rng);
+            garden::pine(vertical, at, rng.range(0.95, 1.62), &mut rng);
             let at = Vec3::new(j as f32 * 2.62, 0.0, sign * rng.range(25.6, 28.5) + south);
-            garden::pine(&mut rim, at, rng.range(1.15, 1.8) * height, &mut rng);
+            garden::pine(horizontal, at, rng.range(1.15, 1.8) * height, &mut rng);
         }
-        garden::bed(draw, rim, Vec3::ZERO);
+        for grove in edges.into_iter().flatten() {
+            garden::bed(draw, grove, Vec3::ZERO);
+        }
     }
     clearing(draw, &mut rng);
     sanctuary(draw, &mut rng);
+    if expanded {
+        super::outskirts::paint(draw, snapshot);
+    }
 }

@@ -29,6 +29,7 @@ use bevy::prelude::*;
 mod errors;
 #[cfg(any(test, baylee_mobile_pgo))]
 mod mobile_pgo;
+pub(crate) mod opening;
 
 /// Builds the app and runs it. Returns when the window closes.
 pub fn run() {
@@ -255,7 +256,7 @@ fn client_app(training: bool) -> App {
     #[cfg(target_os = "macos")]
     app.add_systems(Startup, super::app_icon::install);
     if HIDDEN_UNTIL_DRAWN {
-        app.add_systems(Update, show_the_window);
+        opening::install(&mut app);
     }
     #[cfg(windows)]
     app.add_systems(Update, crate::keyboard_focus::keep_the_keyboard);
@@ -312,7 +313,7 @@ fn primary_window() -> Window {
         window.mode =
             bevy::window::WindowMode::BorderlessFullscreen(bevy::window::MonitorSelection::Primary);
     }
-    // Hidden until it has frames to show (`show_the_window`):
+    // Hidden during monitor placement and initial setup (`opening`):
     // bevy shows a window at its default size and maximizes it
     // on the first frame, so a slow first frame stood as a white,
     // small window on Windows (3.7 s, `docs/perf-client.md`
@@ -405,36 +406,8 @@ fn open_duel(mut commands: MessageWriter<DuelCommand>) {
     commands.write(DuelCommand::Open);
 }
 
-/// Whether this build opens its window hidden and shows it once frames are
-/// drawn (`show_the_window`): a desktop's, which owns its window.
+/// Only the desktop owns its window. See [`opening`] for first presentation.
 const HIDDEN_UNTIL_DRAWN: bool = crate::quality::DESKTOP_WINDOW;
-
-/// Frames run before the window is shown. Rendering is pipelined, so the
-/// first frame is presented while the second runs; the third is bevy's own
-/// choice in its `window_settings` example for the same flash.
-const FRAMES_BEFORE_SHOWN: u32 = 3;
-
-/// Shows the primary window once it has frames to show. It was created
-/// hidden, and maximized meanwhile, so it appears at its size with the front
-/// door in it rather than as a white box that grows.
-fn show_the_window(
-    frames: Res<bevy::diagnostic::FrameCount>,
-    mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
-) {
-    if frames.0 < FRAMES_BEFORE_SHOWN {
-        return;
-    }
-    for mut window in &mut windows {
-        // Read before writing: a write marks the window changed, and bevy
-        // then compares every field of it against the OS window again.
-        if !window.visible {
-            window.visible = true;
-            // What a start check can wait for: the log's earlier lines are
-            // written whether or not a window ever appears.
-            info!("window shown on frame {}", frames.0);
-        }
-    }
-}
 
 /// Where the asset server looks.
 ///
@@ -517,14 +490,15 @@ fn watching_from_the_workspace_root() -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// The window stays hidden for the frames before the first is drawn and
-    /// is shown after them, once. Red if it were never shown: the frame
-    /// count is what shows it.
+    /// Simulate a renderer which allows drawing into an invisible window.
+    /// The first frame can arrive well after the third app update.
     #[test]
-    fn the_window_is_shown_once_frames_are_drawn() {
+    fn the_window_is_shown_once_a_frame_is_drawn() {
         let mut app = App::new();
-        app.add_plugins(MinimalPlugins)
-            .add_systems(Update, show_the_window);
+        app.add_plugins(MinimalPlugins).insert_resource(
+            bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_millis(16)),
+        );
+        opening::install(&mut app);
         app.world_mut().spawn((
             Window {
                 visible: false,
@@ -539,21 +513,53 @@ mod tests {
                 .expect("one window")
                 .visible
         };
-        // `FrameCount` counts in `Last`, so `Update` reads the frames
-        // finished before it: 0, 1, 2 on the first three updates.
-        for _ in 0..FRAMES_BEFORE_SHOWN {
+        for _ in 0..12 {
             app.update();
             assert!(!visible(&mut app), "shown before a frame was drawn");
         }
+        app.world().resource::<opening::FirstPaint>().complete();
         app.update();
         assert!(visible(&mut app), "never shown");
+        assert!(app.world().contains_resource::<opening::FirstPaint>());
+        app.update();
+        assert!(!app.world().contains_resource::<opening::FirstPaint>());
+    }
+
+    /// The first few cold updates can each cost seconds under load. The
+    /// mapped window gets its own chance to acquire a Metal drawable, even
+    /// if the entire mapping deadline elapsed inside one startup update.
+    #[test]
+    fn a_slow_first_update_cannot_release_the_orchestra() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins).insert_resource(
+            bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs(4)),
+        );
+        opening::install(&mut app);
+        let window = app
+            .world_mut()
+            .spawn((
+                Window {
+                    visible: false,
+                    ..default()
+                },
+                bevy::window::PrimaryWindow,
+            ))
+            .id();
+        app.update();
+        app.update();
+        assert!(app.world().get::<Window>(window).unwrap().visible);
+        app.update();
+        let paint = app.world().resource::<opening::FirstPaint>();
+        paint.complete();
+        app.update();
+        assert!(!app.world().contains_resource::<opening::FirstPaint>());
     }
 
     /// The join with the pacer (`quality::QualityPlugin`): the window waiting
     /// for its frames is never paced as hidden. Windows sends a hidden window
     /// no event at all, not even the redraw winit asks for, so once the pacer
-    /// paused it at 0 fps the loop could sleep before `show_the_window`
-    /// reached its frame: 0.2.3-beta.o1 on Windows played its music in a
+    /// paused it at 0 fps the loop could sleep before the first paint
+    /// arrived. 0.2.3-beta.o1 on Windows played its music in a
     /// process with no window on screen and none in the taskbar (28.11.2026;
     /// the pause came with 84b743bca, 15.11.2026). The loop below is winit's
     /// as it stood there: the app updates again only while its own wait can
@@ -570,7 +576,10 @@ mod tests {
             .insert_resource(WinitSettings::game())
             .insert_resource(crate::settings::ClientSettings::default())
             .add_plugins(crate::quality::QualityPlugin)
-            .add_systems(Update, show_the_window);
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(100),
+            ));
+        opening::install(&mut app);
         app.world_mut().spawn((
             Window {
                 visible: false,
@@ -597,9 +606,18 @@ mod tests {
                 "paced to sleep after {updates} updates with the window still hidden: \
                  nothing would ever wake it"
             );
-            assert!(updates <= FRAMES_BEFORE_SHOWN, "never shown");
+            assert!(
+                updates < 40,
+                "a missing GPU signal must not hide the client forever"
+            );
             app.update();
             updates += 1;
         }
+        app.update();
+        assert!(app.world().contains_resource::<opening::FirstPaint>());
+        for _ in 0..85 {
+            app.update();
+        }
+        assert!(!app.world().contains_resource::<opening::FirstPaint>());
     }
 }

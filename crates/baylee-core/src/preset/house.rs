@@ -140,6 +140,10 @@ pub struct HouseRules {
     /// and then omitted, so other presets and record hashes keep their bytes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub idle_guard_seats: Vec<u8>,
+    /// Private seat-ordered Adventure opening effects. Ordinary tables
+    /// and all historical presets retain their exact serialization.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub adventure: Vec<super::AdventureStart>,
 }
 
 /// Seconds a seat has to answer one question unless the table says
@@ -258,6 +262,7 @@ impl Default for HouseRules {
             rule_pack: None,
             scenario: None,
             idle_guard_seats: Vec::new(),
+            adventure: Vec::new(),
         }
     }
 }

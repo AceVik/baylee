@@ -30,6 +30,7 @@ use bevy::{
 use crate::{Duel, DuelCommand, DuelPhase, InstalledHost, hud::UiFonts};
 
 pub(crate) mod lineup;
+mod login;
 
 const INK: Color = Color::srgb(0.84, 0.79, 0.68);
 const GOLD_PILL: Color = Color::srgb(0.91, 0.74, 0.44);
@@ -100,7 +101,7 @@ impl Prepared {
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
-struct PassageMaterial {
+pub(crate) struct PassageMaterial {
     #[uniform(0)]
     params: PassageParams,
 }
@@ -111,6 +112,9 @@ struct PassageParams {
     scene: Vec4,
     // actual preparation milestone, table/login, ranked prestige flag, league tier (0..11)
     state: Vec4,
+    // Login emblem height, progress rail width, error, orbit radius (height units).
+    // At the table x is layer opacity, y is the initial light-up.
+    login: Vec4,
 }
 
 impl UiMaterial for PassageMaterial {
@@ -121,6 +125,8 @@ impl UiMaterial for PassageMaterial {
 
 #[derive(Component)]
 struct Cover;
+#[derive(Component)]
+struct LineupVeil;
 #[derive(Component)]
 struct Words(u8);
 #[derive(Component)]
@@ -162,7 +168,13 @@ pub(crate) fn install(app: &mut App) {
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         PostUpdate,
-        (cover_requests, paint, lineup::sync, lineup::motion::animate)
+        (
+            cover_requests,
+            lineup::sync,
+            paint,
+            login::update,
+            lineup::motion::animate,
+        )
             .chain()
             .before(crate::rank_art::Dress)
             .before(bevy::ui::UiSystems::Prepare),
@@ -170,7 +182,13 @@ pub(crate) fn install(app: &mut App) {
     #[cfg(target_arch = "wasm32")]
     app.add_systems(
         PostUpdate,
-        (cover_requests, paint, lineup::sync, lineup::motion::animate)
+        (
+            cover_requests,
+            lineup::sync,
+            paint,
+            login::update,
+            lineup::motion::animate,
+        )
             .chain()
             .before(bevy::ui::UiSystems::Prepare),
     );
@@ -321,6 +339,17 @@ fn play_after_table_arrival(duel: &Duel, next: &mut NextState<DuelPhase>) {
     }
 }
 
+/// Optional scenery loads concurrently with the normal scene. Give only the
+/// initial login reveal a bounded wait, measured from the start of loading.
+/// A pending download can never stop a table or interrupt an ongoing flight.
+#[cfg(not(target_arch = "wasm32"))]
+fn wait_for_scenery(journey: &Journey, elapsed: f64, ready: bool) -> bool {
+    journey.destination == Destination::Login
+        && journey.departure.is_none()
+        && !ready
+        && elapsed < 12.0
+}
+
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_lines)] // startup readiness includes fonts, login art and destination assets
 fn prepare(
@@ -330,6 +359,7 @@ fn prepare(
     assets: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
     vista_art: Option<Res<crate::vista::VistaArt>>,
+    #[cfg(not(target_arch = "wasm32"))] loops: Option<Res<crate::vista::Loops>>,
     meshes: Query<&Mesh3d>,
     textures: Res<crate::textures::CardTextures>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
@@ -337,7 +367,10 @@ fn prepare(
     host: Option<ResMut<InstalledHost>>,
     mut next: ResMut<NextState<DuelPhase>>,
     phase: Res<State<DuelPhase>>,
-    time: Res<Time<Real>>,
+    (time, first_paint): (
+        Res<Time<Real>>,
+        Option<Res<crate::standalone::opening::FirstPaint>>,
+    ),
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
         Res<DevPreview>,
     >,
@@ -433,17 +466,50 @@ fn prepare(
     if !prepared.ready() {
         return;
     }
+    // Keep rendering and acknowledging the scene under the loading screen.
+    // This leaves the window reveal and the initial music fade independent.
+    #[cfg(not(target_arch = "wasm32"))]
+    if wait_for_scenery(
+        &journey,
+        now - since,
+        loops
+            .as_deref()
+            .is_none_or(crate::vista::Loops::arrival_ready),
+    ) {
+        return;
+    }
     if journey.milestone != 3 {
         journey.milestone = 3;
     }
     if journey.destination == Destination::Login {
+        // The scene can finish before the native cover is dismissed. Keep
+        // preparing underneath it, but spend the animation on visible frames.
+        // FirstPaint already owns a watchdog for an occluded drawable.
+        if first_paint.is_some() {
+            return;
+        }
         journey.departure.get_or_insert(now);
     } else {
         if !duel.ready_sent
+            && (duel.curtain_up || journey.can_signal_ready(now))
             && let Some(mut host) = host
         {
             if !duel.curtain_up {
                 host.0.ready();
+            } else if journey.departure.is_none()
+                && !duel.watching
+                && host.0.link() == crate::host::LinkState::Up
+                && duel
+                    .statics
+                    .as_ref()
+                    .zip(duel.view.as_ref())
+                    .is_some_and(|(game, view)| {
+                        view.clocks.iter().any(|clock| clock.seat == game.your_seat)
+                    })
+            {
+                // A fresh table cannot be playing before our first ready.
+                // Never spend a returning player's live clock on a second intro.
+                journey.resuming = true;
             }
             duel.ready_sent = true;
         }
@@ -465,7 +531,12 @@ fn prepare(
 }
 
 #[allow(clippy::too_many_lines)]
-fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>) {
+fn spawn(
+    mut commands: Commands,
+    mut materials: ResMut<Assets<PassageMaterial>>,
+    assets: Res<AssetServer>,
+    images: Option<Res<Assets<Image>>>,
+) {
     commands
         .spawn((
             Cover,
@@ -481,7 +552,7 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
             },
             GlobalZIndex(500),
             Visibility::Hidden,
-            BackgroundColor(Color::srgb(0.009, 0.013, 0.029)),
+            BackgroundColor(login::INK),
         ))
         .with_children(|root| {
             root.spawn((
@@ -496,9 +567,29 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
                 MaterialNode(materials.add(PassageMaterial { params: default() })),
                 Pickable::IGNORE,
             ));
+            if images.is_some() {
+                login::mount(root, assets.load("brand/baylee-logo.png"));
+            }
             lineup::mount(root);
+            // Same material and coordinates as the backdrop. Only draw this
+            // second layer during the short roster fades, below all controls.
+            root.spawn((
+                LineupVeil,
+                Node {
+                    display: Display::None,
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                MaterialNode(materials.add(PassageMaterial { params: default() })),
+                Pickable::IGNORE,
+            ));
             // Top header: brand mark + optional Ranked/Format prestige badge.
             root.spawn((
+                login::Layer::Table,
                 Node {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -552,6 +643,7 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
             // Cancel button anchored cleanly below the astrolabe and lineup
             // across 1280x720, 1440x900, and 1920x1080 with zero overlap.
             root.spawn((
+                login::Layer::Table,
                 Node {
                     width: Val::Percent(92.0),
                     flex_direction: FlexDirection::Column,
@@ -662,7 +754,15 @@ fn paint(
         Res<DevPreview>,
     >,
     mut root: Query<(&mut Visibility, &mut BackgroundColor, &mut Node), With<Cover>>,
-    surface: Query<(&ComputedNode, &MaterialNode<PassageMaterial>)>,
+    mut surface: Query<
+        (
+            &ComputedNode,
+            &MaterialNode<PassageMaterial>,
+            Has<LineupVeil>,
+            &mut Node,
+        ),
+        Without<Cover>,
+    >,
     mut materials: ResMut<Assets<PassageMaterial>>,
     (mut words, mut mode_pills, mut mode_texts, mut exit): (
         Query<
@@ -691,7 +791,7 @@ fn paint(
         >,
         Query<(&mut Text, &mut TextFont, &mut TextColor), (With<ModePillText>, Without<Words>)>,
         Query<
-            &mut Visibility,
+            (&mut Visibility, &mut BorderColor, &mut BackgroundColor),
             (
                 With<Exit>,
                 Without<Cover>,
@@ -714,7 +814,7 @@ fn paint(
     }
     let now = time.elapsed_secs_f64();
     let progress = journey.progress(now);
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let still = journey.resuming || prefs.is_some_and(|p| p.all().reduce_motion);
     let table = journey.destination == Destination::Table;
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
     let canvas = windows.single().map_or(Vec2::new(1280.0, 720.0), |w| {
@@ -768,7 +868,7 @@ fn paint(
                             Phrase::RoomRulesPlayers.fill(lang, &["Commander", &count.to_string()]),
                         ),
                     ),
-                    None => (false, 11u8, None),
+                    Some(DevPreviewMode::Login { .. }) | None => (false, 11u8, None),
                 }
                 #[cfg(not(feature = "dev-control"))]
                 {
@@ -784,7 +884,29 @@ fn paint(
         }
     };
 
-    for (size, handle) in &surface {
+    let veil = lineup::motion::veil(now, journey.lineup_since, progress, still);
+    let light = if still || journey.error.is_some() {
+        1.
+    } else {
+        journey.since.map_or(0., |start| {
+            let t = ((now - start) / 0.26).clamp(0., 1.) as f32;
+            t * t * (3. - 2. * t)
+        })
+    };
+    for (size, handle, over, mut node) in &mut surface {
+        if over {
+            let draw = table
+                && journey.lineup_since.is_some()
+                && progress < lineup::motion::EXIT
+                && veil > 0.;
+            let display = if draw { Display::Flex } else { Display::None };
+            if node.display != display {
+                node.display = display;
+            }
+            if !draw {
+                continue;
+            }
+        }
         // Use the primary window aspect ratio until `ComputedNode` finishes its
         // first layout pass so frame 1 never squashes the astrolabe to 0.1.
         let aspect = if size.size().x >= 1.0 && size.size().y >= 1.0 {
@@ -805,6 +927,11 @@ fn paint(
                 if table && ranked_backdrop { 1.0 } else { 0.0 },
                 f32::from(ranked_tier),
             ),
+            login: if table {
+                Vec4::new(if over { veil } else { 1. }, light, 0., 0.)
+            } else {
+                login::geometry(canvas, journey.error.is_some())
+            },
         };
         if materials
             .get(&handle.0)
@@ -815,28 +942,33 @@ fn paint(
         }
     }
     // Opaque even before the shader has compiled. Reveal only after readiness.
-    backdrop.set_if_neq(BackgroundColor(
-        Color::srgb(0.009, 0.013, 0.029).with_alpha(if progress > 0.0 { 0.0 } else { 1.0 }),
-    ));
+    let ink = if table {
+        Color::srgb(0.009, 0.013, 0.029)
+    } else {
+        login::INK
+    };
+    backdrop.set_if_neq(BackgroundColor(ink.with_alpha(if progress > 0.0 {
+        0.0
+    } else {
+        1.0
+    })));
+    if !table {
+        return;
+    }
     let title = if journey.error.is_some() {
         Phrase::ArrivalHeld
-    } else if table {
-        Phrase::ArrivalTable
     } else {
-        Phrase::ArrivalLogin
+        Phrase::ArrivalTable
     };
     let status = status(&journey, now, lang);
-    let fade = (1.0 - progress * 3.0).clamp(0.0, 1.0);
+    // The title and controls arrive with the dial, including when a slow
+    // connection still holds back the seats. Everything leaves together.
+    let fade = light * (1. - lineup::motion::departure(progress));
     for (word, mut text, mut font, mut color, mut word_vis) in &mut words {
         let value = match word.0 {
             0 => title.text(lang),
             1 => status.as_str(),
-            2 => if table {
-                Phrase::ArrivalTableSteps
-            } else {
-                Phrase::ArrivalLoginSteps
-            }
-            .text(lang),
+            2 => Phrase::ArrivalTableSteps.text(lang),
             4 => "B A Y L E E",
             _ => if lobby.is_some() {
                 Phrase::ArrivalLeave
@@ -867,7 +999,7 @@ fn paint(
     let bold_ready = fonts
         .as_deref()
         .filter(|f| assets.is_loaded_with_dependencies(f.bold.id()));
-    let show_pill = table && progress == 0.0 && pill_label.is_some() && bold_ready.is_some();
+    let show_pill = fade > 0. && pill_label.is_some() && bold_ready.is_some();
     let pill_accent = if ranked_backdrop {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -902,12 +1034,19 @@ fn paint(
         }
     }
 
-    for mut visibility in &mut exit {
-        visibility.set_if_neq(if table && progress == 0.0 {
+    for (mut visibility, mut border, mut bg) in &mut exit {
+        visibility.set_if_neq(if fade > 0. {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
+        border.set_if_neq(BorderColor::all(Color::srgba(
+            0.65,
+            0.52,
+            0.35,
+            0.38 * fade,
+        )));
+        bg.set_if_neq(BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.72 * fade)));
     }
 }
 
@@ -919,7 +1058,7 @@ fn status(journey: &Journey, now: f64, lang: Lang) -> String {
         return Phrase::ArrivalPortal.text(lang).into();
     }
     let table = journey.destination == Destination::Table;
-    if table && let Some(departure) = journey.departure.filter(|at| *at > now) {
+    if table && let Some(departure) = journey.visible_departure().filter(|at| *at > now) {
         return Phrase::ArrivalCountdown.fill(lang, &[&(departure - now).ceil().to_string()]);
     }
     if journey.milestone == 3 && table && journey.total > 0 {
@@ -972,6 +1111,24 @@ fn cancel(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn optional_scenery_only_delays_the_initial_reveal_and_has_a_deadline() {
+        let mut journey = Journey {
+            destination: Destination::Login,
+            ..default()
+        };
+        assert!(wait_for_scenery(&journey, 0.1, false));
+        assert!(wait_for_scenery(&journey, 11.99, false));
+        assert!(!wait_for_scenery(&journey, 12.0, false));
+        assert!(!wait_for_scenery(&journey, 0.1, true));
+        journey.departure = Some(0.5);
+        assert!(!wait_for_scenery(&journey, 0.6, false));
+        journey.departure = None;
+        journey.destination = Destination::Table;
+        assert!(!wait_for_scenery(&journey, 0.1, false));
+    }
 
     #[test]
     fn stale_render_acknowledgements_do_not_release_the_next_table() {
@@ -1033,6 +1190,7 @@ mod tests {
     fn synchronization_cancels_and_reschedules_a_flight_without_accumulating_time() {
         let mut journey = Journey {
             destination: Destination::Table,
+            lineup_since: Some(5.0),
             ..default()
         };
         journey.synchronize(2, 2, Some(1.5), 10.0);

@@ -6,7 +6,27 @@ fn traveller(x: i16, z: i16) -> Traveller {
         session: Uuid::now_v7(),
         actor: Uuid::now_v7(),
         at: Point { x, z },
+        aggro_percent: 0,
     }
+}
+
+#[test]
+fn reduced_aggro_applies_to_acquisition_and_pursuit() {
+    let world = World::builtin().unwrap();
+    let area = world.zone(Zone::Forest);
+    let mut behaviour = Behaviour::default();
+    let origin = Point { x: -55, z: 33 };
+    let mut visitor = traveller(-24, 33);
+    visitor.aggro_percent = MAX_AGGRO_PERCENT;
+    assert!(area.traversable(origin, visitor.at));
+    assert!(behaviour.target(19, origin, area, &[visitor]).is_none());
+    visitor.at.x -= 1;
+    assert!(behaviour.target(19, origin, area, &[visitor]).is_some());
+
+    visitor.at.x = -23;
+    let enemy = Point { x: 34, z: 33 };
+    assert!(area.traversable(enemy, visitor.at));
+    assert!(behaviour.target(19, enemy, area, &[visitor]).is_none());
 }
 
 #[test]

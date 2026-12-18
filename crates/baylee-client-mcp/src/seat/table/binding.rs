@@ -9,7 +9,8 @@ use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_local_link::external::ExternalStatus;
 use baylee_seat::{
     DeckList, GameContext, Request, WakeFilter,
-    narrator::{Act, Decision, Narrator},
+    llm::{NamedTargets, Payment},
+    narrator::{Decision, Narrator},
     wake::{Orders, Verdict, stop_id, stop_row},
 };
 use baylee_view::{GameStatic, PlayerView};
@@ -24,16 +25,37 @@ pub(super) struct Receipt {
     pub(super) decision: u64,
     answer: Answer,
     pub(super) status: Option<ExternalStatus>,
-    pub(super) mana_step: bool,
-    worker_request: u64,
+    pub(super) effect: Option<&'static str>,
+    // One companion request can span several separately guarded actions.
+    // Between an accepted tap and the next offer both fields (status and
+    // worker_request) are empty. No other answer can start in that gap.
+    worker_request: Option<u64>,
+    worker_decision: u64,
 }
 
-struct StandingOrders {
-    request: u64,
-    view: PlayerView,
-    teams: Vec<Option<u8>>,
-    action: PlayerAction,
-    orders: Orders,
+impl Receipt {
+    pub(super) fn first_pending(&self) -> bool {
+        self.worker_request.is_some() && self.worker_decision == self.decision
+    }
+}
+
+/// Stage the small filter instead of copying the entire board for each
+/// tap. Only an accepted action commits it.
+fn after_action(
+    rail: Option<&WakeFilter>,
+    request: &Request,
+    action: &PlayerAction,
+    orders: Option<Orders>,
+) -> Option<WakeFilter> {
+    let mut rail = rail?.clone();
+    if request.pending.asked() != Some(request.view.seat) {
+        return None;
+    }
+    if orders.is_some() {
+        rail.apply_orders(None, orders, 0, &request.view, &request.context.teams);
+    }
+    rail.heard(&request.view, action);
+    Some(rail)
 }
 
 pub(super) struct Offer {
@@ -63,9 +85,13 @@ pub(super) struct Binding {
     pub(super) terminal: Option<Value>,
     highest_request: u64,
     pub(super) moves: BTreeMap<u64, Receipt>,
+    payment: Payment,
+    targets: NamedTargets,
+    paused_at: Option<u64>,
+    payment_note: Option<String>,
     sequence: u64,
     pub(super) rail: Option<WakeFilter>,
-    pending_orders: Option<StandingOrders>,
+    pending_rail: Option<WakeFilter>,
     automatic: Option<(u64, u64)>,
     automatic_count: u32,
     pub(super) evidence: BTreeMap<u64, Evidence>,
@@ -94,9 +120,13 @@ impl Binding {
             terminal: None,
             highest_request: 0,
             moves: BTreeMap::new(),
+            payment: Payment::default(),
+            targets: NamedTargets::default(),
+            paused_at: None,
+            payment_note: None,
             sequence: 0,
             rail: None,
-            pending_orders: None,
+            pending_rail: None,
             automatic: None,
             automatic_count: 0,
             evidence: BTreeMap::new(),
@@ -131,13 +161,32 @@ impl Binding {
         if self
             .offer
             .as_ref()
-            .is_some_and(|offer| offer.request.question == question)
+            .is_some_and(|offer| question <= offer.request.question)
         {
             return;
         }
         let Some(statics) = &self.statics else {
             return;
         };
+        // A replay of an already accepted action cannot advance a payment.
+        if self
+            .moves
+            .get(&self.highest_request)
+            .is_some_and(|receipt| {
+                question < receipt.worker_decision
+                    || (question == receipt.worker_decision
+                        && receipt.worker_request.is_none()
+                        && receipt.status.is_none_or(|s| s == ExternalStatus::Accepted))
+            })
+        {
+            return;
+        }
+        if self.paused_at.is_some_and(|id| id != question) {
+            // The question that needed a choice went away without an answer.
+            self.payment = Payment::default();
+            self.targets = NamedTargets::default();
+            self.paused_at = None;
+        }
         let context = Arc::new(GameContext {
             game_id: self.id.table.to_string(),
             seat: view.seat,
@@ -174,6 +223,9 @@ impl Binding {
     }
 
     pub(super) fn standing(&mut self) -> Option<Command> {
+        if self.submitting() || self.payment_note.is_some() || self.payment.active() {
+            return None;
+        }
         let offer = self.offer.as_mut()?;
         if offer.rail_checked
             || offer.wake.is_some()
@@ -219,24 +271,132 @@ impl Binding {
             }
             return;
         }
-        if let Some(receipt) = self
+        let Some(receipt) = self
             .moves
-            .values_mut()
-            .find(|r| r.worker_request == request)
-        {
+            .get_mut(&self.highest_request)
+            .filter(|r| r.worker_request == Some(request))
+        else {
+            return;
+        };
+        receipt.worker_request = None;
+        let continued = receipt.worker_decision != receipt.decision;
+        if status == ExternalStatus::Accepted {
+            if continued {
+                self.automatic_count = self.automatic_count.saturating_add(1);
+            }
+            if self
+                .offer
+                .as_ref()
+                .is_some_and(|o| o.request.question == receipt.worker_decision)
+            {
+                self.offer = None;
+            }
+            if !self.payment.active() && !self.targets.active() {
+                receipt.status = Some(status);
+            }
+        } else {
             receipt.status = Some(status);
+            self.payment = Payment::default();
+            self.targets = NamedTargets::default();
+            if continued {
+                receipt.effect = Some("payment_interrupted");
+                self.payment_note = Some("The table refused a follow-up action. Check the current mana pool and available actions before choosing again.".into());
+            }
         }
-        if self
-            .pending_orders
-            .as_ref()
-            .is_some_and(|orders| orders.request == request)
-            && let Some(orders) = self.pending_orders.take()
+        if let Some(after) = self.pending_rail.take()
             && status == ExternalStatus::Accepted
-            && let Some(rail) = self.rail.as_mut()
+            && self.rail.is_some()
         {
-            rail.apply_orders(None, Some(orders.orders), 0, &orders.view, &orders.teams);
-            rail.heard(&orders.view, &orders.action);
+            self.rail = Some(after);
         }
+    }
+
+    fn submitting(&self) -> bool {
+        self.moves
+            .get(&self.highest_request)
+            .is_some_and(|r| r.status.is_none())
+    }
+
+    pub(super) fn finish(&mut self, result: Value) {
+        self.terminal = Some(result);
+        self.offer = None;
+        self.pending_rail = None;
+        if let Some(receipt) = self.moves.get_mut(&self.highest_request)
+            && receipt.status.is_none()
+        {
+            if self.payment.active() || self.targets.active() {
+                receipt.effect = Some("payment_interrupted");
+            }
+            // A receipt in this batch can still settle the matching action.
+            receipt.status = Some(if receipt.worker_request.is_some() {
+                ExternalStatus::OutcomeUnknown
+            } else {
+                ExternalStatus::Accepted
+            });
+        }
+        self.payment = Payment::default();
+        self.targets = NamedTargets::default();
+    }
+
+    /// Either frame can arrive first. Only the pair of an accepted action
+    /// and a newer offer can produce the next guarded command.
+    pub(super) fn continue_payment(&mut self) -> Option<Command> {
+        let receipt = self.moves.get_mut(&self.highest_request)?;
+        if receipt.status.is_some() || receipt.worker_request.is_some() {
+            return None;
+        }
+        let offer = self.offer.as_ref()?;
+        let next = &offer.request;
+        if next.question <= receipt.worker_decision {
+            return None;
+        }
+        let paying = self.payment.active();
+        let step = if paying {
+            self.payment.advance(next)
+        } else {
+            self.targets.advance(next).map_err(str::to_owned)
+        };
+        let action = match step {
+            Ok(Some(action)) => action,
+            Ok(None) if paying => {
+                receipt.status = Some(ExternalStatus::Accepted);
+                receipt.effect = Some("payment_choice");
+                self.paused_at = Some(next.question);
+                return None;
+            }
+            Ok(None) => {
+                // Another choice (e.g. mode or X) precedes targeting. Hand
+                // control back before using hints on a different cast.
+                self.targets = NamedTargets::default();
+                receipt.status = Some(ExternalStatus::Accepted);
+                return None;
+            }
+            Err(note) => {
+                self.targets = NamedTargets::default();
+                self.payment_note = Some(note);
+                receipt.status = Some(ExternalStatus::Accepted);
+                receipt.effect = Some(if paying {
+                    "payment_interrupted"
+                } else {
+                    "choose_targets"
+                });
+                return None;
+            }
+        };
+        if let Some(narrator) = &mut self.navigator {
+            narrator.note_priority(next);
+        }
+        self.sequence += 1;
+        receipt.worker_request = Some(self.sequence);
+        receipt.worker_decision = next.question;
+        self.pending_rail = after_action(self.rail.as_ref(), next, &action, None);
+        Some(Command::Submit {
+            seat: PlayerId::new(self.id.seat),
+            generation: self.id.generation,
+            decision: next.question,
+            request: self.sequence,
+            action,
+        })
     }
 
     pub(super) fn reply(
@@ -248,12 +408,11 @@ impl Binding {
         if let Some(result) = &self.terminal {
             return Some(json!({ "status": "terminal", "result": result }));
         }
+        if self.submitting() || self.automatic.is_some() {
+            return None;
+        }
         let offer = self.offer.as_mut()?;
-        if after == Some(offer.request.question)
-            || self
-                .automatic
-                .is_some_and(|(_, q)| q == offer.request.question)
-        {
+        if after == Some(offer.request.question) {
             return None;
         }
         let narrator = self
@@ -270,9 +429,13 @@ impl Binding {
         if offer.wake.is_none() {
             offer.base = basis;
         }
-        let wake = offer
-            .wake
-            .get_or_insert_with(|| narrator.wake(&offer.request, &[], None));
+        let wake = offer.wake.get_or_insert_with(|| {
+            let note = self
+                .payment_note
+                .clone()
+                .or_else(|| self.payment.paused().map(str::to_owned));
+            narrator.wake(&offer.request, note.as_slice(), None)
+        });
         self.delivered = Some(offer.request.question);
         if let Some(destination) = destination.filter(|_| self.reports) {
             self.evidence
@@ -318,6 +481,9 @@ impl Binding {
         if submit.request_id <= self.highest_request {
             return Err("outcome_unknown");
         }
+        if self.submitting() || self.automatic.is_some() {
+            return Err("receipt_pending");
+        }
         let offer = self
             .offer
             .as_ref()
@@ -338,21 +504,29 @@ impl Binding {
             return Err("priority_rail_disabled");
         }
         let resolved = menu.resolve(&decision).map_err(|_| "illegal")?;
-        let mana_step = matches!(&resolved.act, Act::Taps { steps, .. } if !steps.is_empty());
-        let action = resolved.act.first();
-        self.sequence += 1;
-        if self.rail.is_some() && offer.request.pending.asked() == Some(offer.request.view.seat) {
-            self.pending_orders = Some(StandingOrders {
-                request: self.sequence,
-                view: offer.request.view.clone(),
-                teams: offer.request.context.teams.clone(),
-                action: action.clone(),
-                orders: Orders {
-                    until: resolved.until,
-                    react: resolved.react,
-                },
-            });
+        self.payment_note = None;
+        if self.paused_at.take().is_none() {
+            self.targets = NamedTargets::new(resolved.hint, &offer.request.view);
+            if let Some(narrator) = &mut self.navigator {
+                narrator.note_way(&offer.request.view, resolved.way);
+            }
         }
+        let action = self
+            .payment
+            .start(resolved.act, resolved.label, &offer.request.view);
+        if matches!(action, PlayerAction::Concede) {
+            self.targets = NamedTargets::default();
+        }
+        self.sequence += 1;
+        self.pending_rail = after_action(
+            self.rail.as_ref(),
+            &offer.request,
+            &action,
+            Some(Orders {
+                until: resolved.until,
+                react: resolved.react,
+            }),
+        );
         self.highest_request = submit.request_id;
         self.moves.insert(
             submit.request_id,
@@ -360,8 +534,9 @@ impl Binding {
                 decision: submit.decision_id,
                 answer: submit.answer.clone(),
                 status: None,
-                mana_step,
-                worker_request: self.sequence,
+                effect: None,
+                worker_request: Some(self.sequence),
+                worker_decision: submit.decision_id,
             },
         );
         while self.moves.len() > RECEIPTS {
@@ -391,6 +566,9 @@ impl Binding {
         if let Some(stops) = written {
             let rail = self.rail.get_or_insert_with(WakeFilter::default);
             rail.apply_stops(Some(&stops));
+            if let Some(pending) = &mut self.pending_rail {
+                pending.apply_stops(Some(&stops));
+            }
             let now = rail.stops();
             for (mine, name) in input.names() {
                 let side = if mine { &now.mine } else { &now.theirs };

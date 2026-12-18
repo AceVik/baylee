@@ -1,33 +1,20 @@
 //! Private victory rewards. The realm freezes one row at launch so a content
 //! update during a duel cannot change the party's payout or respawn delay.
-use super::{ContentError, NpcRole, World, Zone, ZoneSpec};
-use baylee_world_protocol::{Item, Point, Rarity};
-use serde::{Deserialize, Serialize};
+use super::{ContentError, Loot, NpcRole, World, Zone, ZoneSpec};
+use baylee_world_protocol::{EnemySetup, Item, Point, Rarity, rpg::MAX_LEVEL};
 use std::collections::BTreeSet;
 
-/// One guaranteed reward for every member of a victorious party.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Loot {
-    /// Globally unique enemy in this zone.
-    pub id: u16,
-    /// Gold per player.
-    pub gold: u16,
-    /// An additional item if the player does not already own it.
-    pub gear: Option<Item>,
-    /// Unlock the starter's signature card.
-    pub card: bool,
-    /// Time after settlement before the next party can challenge this enemy.
-    pub respawn_secs: u16,
-    /// Position frozen by the realm at launch, absent in older reservations.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub site: Option<Point>,
-    /// Opponent difficulty frozen by the realm for the victory roll.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tier: Option<u8>,
-}
-
 impl Loot {
+    /// Primary enemy followed by the other reserved combatants.
+    pub fn enemies(&self) -> impl Iterator<Item = u16> + '_ {
+        std::iter::once(self.id).chain(
+            self.reinforcements
+                .iter()
+                .copied()
+                .take_while(|id| *id != 0),
+        )
+    }
+
     /// Older content can omit the loot table.
     #[must_use]
     pub fn standard(id: u16) -> Self {
@@ -39,6 +26,12 @@ impl Loot {
             respawn_secs: 30,
             site: None,
             tier: None,
+            level: None,
+            xp: None,
+            risk: None,
+            enemy_life: None,
+            enemy_opening: None,
+            reinforcements: [0; 3],
         }
     }
 
@@ -46,11 +39,31 @@ impl Loot {
     #[must_use]
     pub fn valid(self) -> bool {
         self.id != 0
+            && self.reinforcements.iter().enumerate().all(|(i, &id)| {
+                id == 0
+                    || (id != self.id
+                        && !self.reinforcements[..i].contains(&id)
+                        && !self.reinforcements[..i].contains(&0))
+            })
             && self.gold > 0
             && (1..=3600).contains(&self.respawn_secs)
             && self.gear.is_none_or(Item::equippable)
             && self.site.is_none_or(Point::in_bounds)
             && self.tier.is_none_or(|tier| tier < 3)
+            && self
+                .level
+                .is_none_or(|level| (1..=MAX_LEVEL).contains(&level))
+            && self.risk.is_none_or(|risk| (1..=99).contains(&risk))
+            && self.enemy_setup().valid()
+    }
+
+    /// Settings for each enemy seat in the duel.
+    #[must_use]
+    pub fn enemy_setup(self) -> EnemySetup {
+        EnemySetup {
+            life: self.enemy_life,
+            opening: self.enemy_opening,
+        }
     }
 
     /// Resolve a uniformly sampled 32-bit word from the realm into one
@@ -104,7 +117,37 @@ impl ZoneSpec {
     pub(super) fn validate_loot(&self, zone: Zone) -> Result<(), ContentError> {
         let mut enemies = BTreeSet::new();
         for row in &self.loot {
+            if row
+                .level
+                .is_some_and(|level| !(1..=MAX_LEVEL).contains(&level))
+            {
+                return Err(ContentError::Invalid {
+                    zone,
+                    id: row.id,
+                    reason: "enemy level must be 1..50",
+                });
+            }
+            if !row.enemy_setup().valid() {
+                return Err(ContentError::Invalid {
+                    zone,
+                    id: row.id,
+                    reason: "enemy starting life must be 1..30",
+                });
+            }
+            if row.risk.is_some_and(|risk| !(1..=99).contains(&risk)) {
+                return Err(ContentError::Invalid {
+                    zone,
+                    id: row.id,
+                    reason: "defeat risk must be 1..99 life",
+                });
+            }
             if !row.valid()
+                || row.enemies().skip(1).any(|id| {
+                    !self
+                        .npcs
+                        .iter()
+                        .any(|npc| npc.id == id && npc.role == NpcRole::Enemy)
+                })
                 || row.site.is_some()
                 || row.tier.is_some()
                 || !enemies.insert(row.id)

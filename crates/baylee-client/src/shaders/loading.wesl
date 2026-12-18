@@ -3,7 +3,7 @@
 // (`p.state.z > 0.5`, `p.state.w` = tier 0..11). One UI pass, zero textures.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 
-struct PassageParams { scene: vec4<f32>, state: vec4<f32> }
+struct PassageParams { scene: vec4<f32>, state: vec4<f32>, login: vec4<f32> }
 @group(1) @binding(0) var<uniform> p: PassageParams;
 const TAU: f32 = 6.28318530718;
 fn hash(x: f32) -> f32 { return fract(sin(x * 127.1 + 31.7) * 43758.5453); }
@@ -26,19 +26,124 @@ fn tier_accent(tier: f32) -> vec3<f32> {
     return vec3<f32>(0.88, 0.69, 0.36);
 }
 
+// The same ink, deep blue and antique gold as the native launch window.
+// The orbit is decorative. Only real readiness advances the three marks.
+fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
+    let aspect = max(p.scene.x, 0.1);
+    let t = p.scene.y;
+    let q = (uv - vec2<f32>(0.5, 0.41)) * vec2<f32>(aspect, 1.0);
+    let flight = clamp(p.scene.z, 0.0, 1.0);
+    let motion = 1.0 - p.scene.w;
+    let opening = smoothstep(0.04, 0.79, flight) * motion;
+    let radius = max(0.02, p.login.w) * (1.0 + opening * (0.36 + opening * 0.58));
+    let r = length(q);
+    let aa = max(fwidth(q.x), 0.00028);
+    let gold = vec3<f32>(0.815, 0.565, 0.220);
+    let ink = vec3<f32>(0.0021, 0.0040, 0.0116);
+    let indigo = vec3<f32>(0.006, 0.0185, 0.0545);
+    let teal = vec3<f32>(0.0176, 0.074, 0.102);
+    let sky = uv - vec2<f32>(0.5, 0.42);
+    let light = exp(-dot(sky, sky) * 6.3);
+    var c = mix(ink, indigo, light);
+    let spill = q - vec2<f32>(0.02, -0.035);
+    c = mix(c, teal, exp(-dot(spill,spill) * 9.0) * 0.85);
+    // A very light star field over the same three receding ridges as
+    // the launch panel. All details stay fixed with reduced motion.
+    if (uv.y < 0.56) {
+        let tile = q * 13.0;
+        let seed = dot(floor(tile), vec2<f32>(1.0, 71.0));
+        let offset = vec2<f32>(hash(seed), hash(seed + 11.0));
+        let star = length(fract(tile) - 0.15 - offset * 0.7);
+        c += vec3<f32>(0.44, 0.61, 0.72) * (1.0 - smoothstep(0.003, 0.024, star))
+            * (0.26 + 0.09 * sin(t * 0.76 + seed));
+    }
+    if (uv.y > 0.3) {
+        let side = abs(uv.x - 0.5);
+        let peaks = abs(fract(uv.x * 7.5) - 0.5) + 0.25 * abs(fract(uv.x * 22.0) - 0.5);
+        let ridge = 0.60 - 0.39 * side + 0.13 * peaks;
+        let shoulder = 0.66 - 1.1 * side * side + 0.08 * (0.6 - peaks);
+        let vale = 0.71 - 1.04 * side * side + 0.065 * peaks;
+        c = mix(c, vec3<f32>(0.010, 0.028, 0.061), smoothstep(ridge, ridge + aa, uv.y));
+        c = mix(c, vec3<f32>(0.005, 0.014, 0.038), smoothstep(shoulder, shoulder + aa, uv.y));
+        c = mix(c, ink, smoothstep(vale, vale + aa, uv.y) * 0.7);
+        c = mix(c, ink, smoothstep(0.67, 1.0, uv.y));
+    }
+    let sky_before_orbit = c;
+    let normal = q / max(r, 0.0001);
+    let phase = t * 0.76 + opening * 1.15;
+    let head = dot(normal, vec2<f32>(cos(phase), sin(phase)));
+    let glint = pow(max(0.0, head), 22.0);
+    let breath = 0.5 + 0.5 * sin(t * 1.35);
+    let arc = r - radius;
+    let edge = line(arc, aa * 0.32, aa);
+    let echo = line(arc + radius * 0.027, aa * 0.25, aa) + line(arc + radius * 0.125, aa * 0.18, aa) * 0.55;
+    c += gold * (edge * (0.13 + glint * 0.58) + echo * (0.07 + 0.09 * breath));
+    c += gold * exp(-abs(arc) * 115.0) * (0.009 + glint * 0.12);
+    let cut = abs(vec2<f32>(max(abs(q.x), abs(q.y)) - radius, min(abs(q.x), abs(q.y))));
+    let gem = cut.x + cut.y * 1.5;
+    c += gold * (0.76 * (1.0 - smoothstep(0.008, 0.008 + aa, gem))
+        + 0.26 * line(gem - 0.016, aa * 0.28, aa));
+    // Two small cut stones, with quiet light behind the moving one.
+    let orbit = radius * vec2<f32>(cos(phase), sin(phase));
+    let d = min(length(q - orbit), length(q + orbit));
+    c += gold * (exp(-d * 125.0) * 0.23 + (1.0 - smoothstep(0.0022, 0.0022 + aa, d)) * 0.83);
+    let orbit_fade = mix(smoothstep(0.02, 0.34, flight), smoothstep(0.11, 0.56, flight), motion);
+    c = mix(c, sky_before_orbit, orbit_fade);
+    let rail_y = uv.y - 0.826;
+    if (p.login.z < 0.5 && abs(rail_y) < 0.09 && abs(q.x) < p.login.y * 0.5 + 0.09) {
+        let segment = p.login.y / 3.0;
+        let half_span = 0.445 * segment;
+        let sweep = 0.39 * sin(t * 2.3);
+        // Each capsule contributes beyond both tips. Its light can overlap
+        // the next one without being clipped to a rectangular segment.
+        for (var i = 0; i < 3; i += 1) {
+            let id = f32(i);
+            let local_x = q.x - (id - 1.0) * segment;
+            let nearest = clamp(local_x, -half_span, half_span);
+            let dist = length(vec2<f32>(local_x - nearest, rail_y));
+            let offset = nearest / max(segment, 0.001) - sweep;
+            let shine = exp(-offset * offset * 21.0);
+            let active_light = 0.32 + 0.64 * shine;
+            let intensity = select(select(0.065, active_light, id == p.state.x), 0.9, id < p.state.x);
+            let glow = exp(-dist * 185.0) * 0.115 + exp(-dist * dist * 3700.0) * 0.021;
+            c += gold * intensity * (line(dist, 0.0014, aa) + glow) * (1.0 - smoothstep(0.0, 0.3, flight));
+        }
+    }
+    let noise = hash(dot(pixel, vec2<f32>(0.067, 0.113))) - 0.5;
+    c += noise * 0.0006;
+    // Let daylight in at the sides first. The centre stays opaque until
+    // the moving logo has landed on the actual mark above the login form.
+    let outer = smoothstep(0.16, 0.56, abs(uv.x - 0.5) + 0.22 * abs(uv.y - 0.28));
+    let dawn = smoothstep(0.12, 0.52, flight) * (1.0 - smoothstep(0.52, 0.91, flight)) * motion;
+    let haze = exp(-abs(uv.y - 0.50 + 0.10 * outer) * 7.0);
+    c += dawn * (vec3<f32>(0.016, 0.046, 0.084) + vec3<f32>(0.19, 0.105, 0.036) * haze);
+    let start = mix(0.58, 0.18, outer);
+    let end = mix(1.0, 0.86, outer);
+    // With reduced motion the stationary emblem fades out by 0.34 (login.rs).
+    // The form's logo must never show through it at a different position.
+    let reveal = mix(smoothstep(0.35, 0.98, flight), smoothstep(start, end, flight), motion);
+    return vec4<f32>(c, 1.0 - reveal);
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
+    // The derivative before any return: Tint refuses one after a branch's.
     let aspect = max(p.scene.x, 0.1);
+    let uv = (in.uv - vec2<f32>(0.5, 0.44)) * vec2<f32>(aspect, 1.0);
+    let screen_r = length(uv);
+    let aa = max(fwidth(screen_r), 0.0004);
+    if (p.state.y < 0.5) {
+        return login_scene(in.uv, in.position.xy);
+    }
     let flight = p.scene.z;
     let t = p.scene.y + flight * flight * 12.0 * (1.0 - p.scene.w);
     let still = p.scene.w;
     let ranked = smoothstep(0.25, 0.75, p.state.z);
-    let uv = (in.uv - vec2<f32>(0.5, 0.44)) * vec2<f32>(aspect, 1.0);
-    let screen_r = length(uv);
-    let aa = max(fwidth(screen_r), 0.0004);
     let max_r = length(vec2<f32>(0.5 * aspect, 0.56)) + 0.04;
-    let reveal = smoothstep(0.42, 1.0, flight) * max_r;
-    let alpha = select(select(1.0, smoothstep(reveal - 0.03, reveal + 0.02, screen_r), flight > 0.42), 1.0 - flight, still > 0.5);
+    // Begin with the entire aperture outside the picture, then feather
+    // both edges continuously. No one-frame hole at the centre.
+    let reveal = mix(-0.06, max_r + 0.06, smoothstep(0.40, 1.0, flight));
+    let alpha = select(smoothstep(reveal - 0.065, reveal + 0.05, screen_r), 1.0 - smoothstep(0.28, 1.0, flight), still > 0.5);
     if (alpha < 0.002) { return vec4<f32>(0.0); }
     let zoom = 1.0 + pow(flight, 2.7) * 13.0 * (1.0 - still);
     let q = uv / zoom;
@@ -155,5 +260,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     c += light * exp(-abs(screen_r - reveal) * 85.0) * smoothstep(0.42, 0.56, flight) * 0.45;
     // Dither only the original backdrop, never the table being revealed.
     c += (hash(dot(in.position.xy, vec2<f32>(0.067, 0.113))) - 0.5) / 255.0;
-    return vec4<f32>(c, alpha);
+    // Keep a dim impression of the dial on the first frame; no black cut.
+    let lit = mix(vec3<f32>(0.004, 0.008, 0.022) + 0.25 * c, c, p.login.y);
+    return vec4<f32>(lit, alpha * p.login.x);
 }

@@ -42,7 +42,7 @@ fn automatic_pieces_preserve_the_original_profession_and_equipment() {
         let parts = garments(avatar);
         assert_eq!(parts.len(), 13);
         for (joint, piece) in parts {
-            let legacy = match joint {
+            let mut legacy = match joint {
                 Joint::Body => {
                     let mut torso = outfit::tunic(p, avatar.role, avatar.worn, true);
                     if let Some(finish) = mantle {
@@ -66,6 +66,7 @@ fn automatic_pieces_preserve_the_original_profession_and_equipment() {
                 Joint::Shoe(_) => limbs::shoe(p, avatar.worn),
                 _ => panic!("unexpected garment joint"),
             };
+            fit::garment(&mut legacy, joint, p.gender);
             same_piece(piece, legacy);
         }
     }
@@ -243,5 +244,67 @@ fn textile_and_fitting_colours_are_independent() {
         );
         assert!(!metals.contains(&p.gold.linear()));
         metals.push(p.gold.linear());
+    }
+}
+
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "the vertices an item leaves alone are the same numbers, exactly"
+)]
+fn wearable_models_change_cut_even_before_the_rig_scales_them() {
+    use baylee_world_protocol::Gender;
+
+    // Compare each added layer in joint space. Comparing the dressed
+    // character alone would pass even with identical jewellery and armour.
+    for item in Item::ALL
+        .into_iter()
+        .filter(|item| item.model() == Some(*item))
+    {
+        let added = |gender| {
+            let actor = Avatar::player(Appearance {
+                gender,
+                ..default()
+            });
+            let positions = |look: Avatar| {
+                let (_, part) = look
+                    .parts()
+                    .into_iter()
+                    .find(|(joint, _)| {
+                        matches!(
+                            (item, joint),
+                            (Item::Crown | Item::Hood, Joint::Head)
+                                | (Item::Charm | Item::Mantle, Joint::Body)
+                                | (Item::Pauldrons, Joint::Sleeve(0))
+                                | (Item::Band, Joint::Wrist(1))
+                                | (Item::Boots, Joint::Shoe(0))
+                        )
+                    })
+                    .expect("wearable model needs a joint");
+                let mesh = part.mesh();
+                let Some(Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                    panic!("no geometry for {item:?}");
+                };
+                points.clone()
+            };
+            let bare = positions(actor);
+            let dressed = positions(actor.equipped(&[item]));
+            let start = bare
+                .iter()
+                .zip(&dressed)
+                .take_while(|(a, b)| a == b)
+                .count();
+            let suffix = bare[start..]
+                .iter()
+                .rev()
+                .zip(dressed[start..].iter().rev())
+                .take_while(|(a, b)| a == b)
+                .count();
+            dressed[start..dressed.len() - suffix].to_vec()
+        };
+        let masculine = added(Gender::Masculine);
+        let feminine = added(Gender::Feminine);
+        assert!(!masculine.is_empty() && !feminine.is_empty(), "{item:?}");
+        assert_ne!(masculine, feminine, "{item:?}");
     }
 }

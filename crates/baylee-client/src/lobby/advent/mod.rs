@@ -30,6 +30,7 @@ pub(crate) use seasonal::ShaderProbe;
 
 /// Duration of the hinged door-opening animation before entering the 3D puzzle table.
 pub(super) const DOOR_OPEN_DURATION: f32 = 0.50;
+const COLLECTION_PAGE_SIZE: usize = 6;
 
 /// Active door-opening animation sequence running right inside the calendar mosaic.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,6 +65,7 @@ pub(crate) struct LoadScoped {
 pub(crate) struct DecodeCasual {
     pub scope: AssetScope,
     pub asset: AssetMeta,
+    pub rendition: AssetMeta,
     pub bytes: Vec<u8>,
 }
 #[derive(Message)]
@@ -375,7 +377,7 @@ impl Book {
     }
     fn max_page(&self) -> usize {
         match self.screen {
-            Screen::Gallery => self.inventory.len().saturating_sub(1) / 6,
+            Screen::Gallery => self.inventory.len().saturating_sub(1) / COLLECTION_PAGE_SIZE,
             Screen::Door(door) => self
                 .puzzle
                 .as_ref()
@@ -483,6 +485,8 @@ pub(super) fn install(app: &mut App) {
         .add_message::<ShowReward>()
         .add_message::<crate::advent_duel::AdventCommand>();
     seasonal::install(app);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    assets::motion::install(app);
     app.add_systems(Update, (tick, assets::poll).chain().after(super::poll));
     app.add_systems(
         Update,

@@ -47,6 +47,37 @@ fn my_priority_on_their_turn() -> (PlayerView, Pending) {
     (view, pending)
 }
 
+/// At the same decision the model may still play on. Only an explicit
+/// concession by the model ends the seat's game.
+#[tokio::test]
+async fn conceding_a_lost_position_is_the_seats_own_choice() {
+    for (tool, input, expected) in [
+        (
+            "decide",
+            json!({"ask": "q12", "pick": ["p"]}),
+            PlayerAction::PassPriority,
+        ),
+        (
+            "concede",
+            json!({"ask": "q12", "reason": "Lethal damage is unavoidable."}),
+            PlayerAction::Concede,
+        ),
+    ] {
+        let (base, provider) = stand_in().await;
+        provider.script(Scripted::ok(claude(&[("toolu_1", tool, input)])));
+        let answer = mind(&base, Provider::Anthropic, |_| {})
+            .decide(a_priority())
+            .await
+            .unwrap();
+        assert_eq!(answer.action, expected);
+        let seen = provider.seen();
+        assert_eq!(seen.len(), 1);
+        let system = seen[0].body["system"][0]["text"].as_str().unwrap();
+        assert!(system.contains("you may call concede instead of decide"));
+        assert!(system.contains("If unsure, play on."));
+    }
+}
+
 /// A concession for P2 is no answer: the model is told why in the same
 /// conversation and answers again, and no concession is ever sent.
 #[tokio::test]

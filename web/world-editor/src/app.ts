@@ -1,15 +1,19 @@
 import { Atlas, icon } from "./map.js";
+import { binary, cbor, encodePacket, isPacket, negotiate, packet } from "./cbor.js";
 import { armory } from "./armory.js";
+import { balance } from "./balance.js";
 import { wardrobe } from "./wardrobe.js";
 import { origin, type Ancestry } from "./costume.js";
 import { portrait as thumbnail } from "./emblem.js";
 import { planner, planFor } from "./construction.js";
-import { inspector, button, el } from "./fields.js";
+import { inspector, button, el, revealPanel } from "./fields.js";
 import { localPrompt, promptFor, propose } from "./draft.js";
 import {
   allNpcs,
   bytes,
+  captions,
   decode,
+  destination,
   encode,
   equal,
   History,
@@ -17,11 +21,15 @@ import {
   models,
   move,
   nextId,
+  oppositeGate,
   place,
   point,
   position,
+  previewWaypoints,
   remove,
   roles,
+  within,
+  zoneRadius,
   zones,
 } from "./world.js";
 import type { Model, Page, Scene, Target, Tool, Words, World, Zone } from "./world.js";
@@ -54,16 +62,26 @@ function status(text: string, error = false) {
   get("message").textContent = text;
   get("message").classList.toggle("bad", error);
 }
-async function post(path: string, body: string, headers: Record<string, string> = {}) {
+async function submit(path: string, body: string | File, headers: Record<string, string> = {}) {
+  const usePacket = binary && path !== "draft";
+  const file = typeof body !== "string";
+  const type = file ? "application/octet-stream" : usePacket ? cbor : "application/json";
+  const accept = path === "export" ? "application/octet-stream" : usePacket ? cbor : "*/*";
   const response = await fetch("/api/" + path, {
     method: "POST",
-    body,
-    headers: { "X-Baylee-Editor": "1", "Content-Type": "application/json", ...headers },
+    body: usePacket && !file ? encodePacket(JSON.parse(body)) : body,
+    headers: { "X-Baylee-Editor": "1", "Content-Type": type, Accept: accept, ...headers },
   });
-  const result = await response.text();
   if (!response.ok)
-    throw Error(response.status === 413 ? "Datei größer als 512 KiB." : failure(result));
-  return result;
+    throw Error(response.status === 413 ? "Datei größer als 512 KiB." : failure(await response.text()));
+  return response;
+}
+async function post(path: string, body: string, headers: Record<string, string> = {}) {
+  const response = await submit(path, body, headers);
+  if (!isPacket(response)) return response.text();
+  const value = await packet(response);
+  if (typeof value !== "string") throw Error("Ungültiger Dateistand.");
+  return value;
 }
 // Keep identifiers and the original engine diagnostic for unknown reasons.
 function failure(message: string) {
@@ -84,21 +102,33 @@ function failure(message: string) {
     "invalid prop or scene budget exceeded (192 props, 40 complex kits, 8 fires)":
       "Maximal 192 Bauteile, darunter 40 Häuser, Stände oder Bäume und 8 Feuerschalen.",
     "spawn, gate or trail edge obstructed or disconnected":
-      "Weg vom Start zum Tor und von dort zur Grenze freihalten.",
+      "Fußweg vom Start über den Wegpunkt bis zur Grenze freihalten.",
     "a trail edge overlaps an arrival point":
-      "Zwischen Tor oder Start und Grenzpunkt mehr als 1,5 m Abstand halten.",
+      "Zwischen Wegpunkt oder Start und Grenzpunkt mehr als 1,5 m Abstand halten.",
     "duplicate destination or overlapping gates":
-      "Übergänge liegen zu dicht oder führen in dieselbe Region.",
+      "Fußwege liegen zu dicht oder führen in dieselbe Region.",
+    "missing return gate in neighbouring region":
+      "In der Nachbarregion fehlt der Rückweg.",
+    "expected a primary gate and at most one gate per neighbour":
+      "Einen Hauptweg und höchstens einen Fußweg pro Nachbarregion eintragen.",
+    "region unreachable from starting town":
+      "Von Sonnenhain aus fehlt eine durchgehende Verbindung zu dieser Region.",
+    "missing region required by package version": "Diese Region fehlt im Weltpaket.",
+    "unexpected region for package version":
+      "Diese Region gehört nicht zu dieser Paketversion.",
+    "enemy level must be 1..50": "Die Gegnerstufe muss zwischen 1 und 50 liegen.",
     "expected 1 to 128 quests": "Zwischen 1 und 128 Quests anlegen.",
     "unavailable quest giver or recipient":
       "Auftraggeber und Empfänger müssen freundliche Figuren sein.",
     "a named target requires a victory against an enemy":
       "Das Ziel muss ein Gegner sein und einen Sieg erfordern.",
     "no forest opponent for the victory objective": "Es fehlt ein Gegner im Flüsterwald.",
+    "defeat risk must be 1..99 life": "Für eine Niederlage sind 1 bis 99 Lebenspunkte zulässig.",
+    "enemy starting life must be 1..30": "Das Startleben des Gegners muss zwischen 1 und 30 liegen.",
     "invalid title or description": "Titel und Beschreibung in beiden Sprachen prüfen.",
   };
   const match = message.match(
-    /^(Town, content ID|Forest, content ID|Dungeon, content ID|quest) (\d+): (.+)$/,
+    /^([A-Z][a-z]+, content ID|quest) (\d+): (.+)$/,
   );
   if (!match)
     return message.replace(
@@ -106,31 +136,44 @@ function failure(message: string) {
       "Ungültiges Weltpaket, Zeile $1, Spalte $2.",
     );
   const region = match[1].split(",")[0].toLowerCase();
+  if (region !== "quest" && !Object.hasOwn(zones, region)) return message;
   const label = region === "quest" ? "Quest" : zones[region as Zone];
   return (
     label + (match[2] === "0" ? "" : " #" + match[2]) + " · " + (reasons[match[3]] ?? match[3])
   );
 }
-async function check() {
+function showWaypoint() {
+  const at = map.waypoints.get(scene.zone);
+  const output = document.getElementById("portalPosition");
+  if (output) output.textContent = at ? "X " + at.x + " · Z " + at.z + " dm" : "Position nach erfolgreicher Prüfung";
+}
+async function check(silent = false) {
   const serial = ++validation;
   const source = encode(scene.world);
   try {
-    await post("check", source);
-    if (validation === serial)
-      status("✓  Paket gültig  ·  " + Math.ceil(bytes(source) / 1024) + " KiB");
+    const response = await submit("check", source, { Accept: cbor, "X-Baylee-Preview": "waypoints" });
+    const value = isPacket(response) ? await packet(response) : await response.text();
+    if (validation !== serial) return;
+    map.waypoints = previewWaypoints(value, scene.world);
+    showWaypoint();
+    map.draw();
+    if (!silent) status("✓  Paket gültig  ·  " + Math.ceil(bytes(source) / 1024) + " KiB");
   } catch (e) {
     if (validation === serial) status("Prüfung fehlgeschlagen · " + msg(e), true);
   }
 }
 function schedule() {
   validation++;
+  map.waypoints.clear();
+  showWaypoint();
+  map.draw();
   window.clearTimeout(timer);
   status("Änderungen werden geprüft …");
-  timer = window.setTimeout(check, 450);
+  timer = window.setTimeout(() => void check(), 450);
 }
-function download(text: string, file: string, type = "application/json") {
+function download(data: BlobPart, file: string, type = "application/json") {
   const link = el("a");
-  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.href = URL.createObjectURL(new Blob([data], { type }));
   link.download = file;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -144,14 +187,22 @@ async function write(exporting = false) {
   const source = encode(scene.world);
   try {
     if (exporting) {
-      await post("check", source);
-      download(source, name);
+      if (/\.json$/i.test(name)) {
+        await post("check", source);
+        download(source, name);
+      } else {
+        const binary = await (await submit("export", source)).blob();
+        download(binary, /\.bayworld$/i.test(name) ? name : name + ".bayworld", "application/octet-stream");
+      }
       status("Geprüftes Weltpaket exportiert.");
     } else {
       revision = await post("pack", source, { "If-Match": revision });
       saved = source;
       status("Gespeichert · " + revision.slice(0, 12));
     }
+    // Saving cancels scheduled validation. Recover its read-only preview
+    // without replacing the save confirmation or checking a newer draft.
+    if (!map.waypoints.size && source === encode(scene.world)) void check(true);
   } catch (e) {
     status(msg(e), true);
   } finally {
@@ -191,13 +242,15 @@ function edit(fn: () => void, field?: HTMLElement) {
 }
 function travel(redo = false) {
   if (map.drag) return;
+  const { world, zone } = scene;
   scene = stack.travel(scene, redo);
+  if (zone !== scene.zone || zoneRadius(world, zone) !== zoneRadius(scene.world, scene.zone)) map.fit();
   tool = "select";
   render();
   schedule();
 }
 function trash() {
-  if (!scene.selected || ["exit", "spawn"].includes(scene.selected.kind)) return;
+  if (!scene.selected || ["exit", "spawn", "portal"].includes(scene.selected.kind)) return;
   edit(() => {
     remove(scene);
     tool = "select";
@@ -210,19 +263,33 @@ function choose(next: Tool) {
   render();
 }
 function select(target: Target | null) {
+  const changed = target ? !equal(scene.selected, target) : scene.selected !== null;
   tool = "select";
   scene.selected = target ? { kind: target.kind, index: target.index } : null;
   if (target?.kind === "quest") scene.page = "quests";
   if (target?.kind === "obstacle") input("solids").checked = true;
   get("details").scrollTop = 0;
   render();
+  if (changed) revealPanel(get("details"));
 }
-function region(key: Zone) {
+function region(key: Zone, gateIndex?: number) {
+  if (map.drag) return;
+  const changed = key !== scene.zone;
   scene.zone = key;
   scene.selected = null;
-  scene.page = "actors";
+  scene.page = gateIndex === undefined ? "actors" : "objects";
+  get("catalog").scrollTop = 0;
   map.fit();
-  select(scene.world[key].npcs.length ? { kind: "npc", index: 0 } : null);
+  if (gateIndex === undefined) select(scene.world[key].npcs.length ? { kind: "npc", index: 0 } : null);
+  else select({ kind: "exit", index: gateIndex });
+  if (changed) revealPanel(get("catalog"));
+}
+function followGate() {
+  if (scene.selected?.kind !== "exit") return;
+  const reverse = oppositeGate(scene.world, scene.zone, scene.selected.index);
+  if (!reverse) return status("Der Rückweg fehlt.", true);
+  region(reverse.zone, reverse.index);
+  get("oppositeGate")?.focus({ preventScroll: true });
 }
 function newQuest() {
   const qs = scene.world.quests;
@@ -333,10 +400,12 @@ function catalog() {
       entry({ kind: "quest", index }, q.title[lang], String(index + 1).padStart(2, "0")),
     );
   } else {
-    heading("Übergänge");
+    heading("Start und Schnellreise");
     entry({ kind: "spawn", index: 0 }, "Startpunkt", "✦");
+    entry({ kind: "portal", index: 0 }, "Regionsportal", "◎");
+    heading("Fußwege");
     region.exits.forEach((g, index) =>
-      entry({ kind: "exit", index }, "Nach " + zones[g.to.toLowerCase() as Zone], "◇"),
+      entry({ kind: "exit", index }, "Nach " + zones[destination(g)], "→"),
     );
     heading("Bauteile");
     region.scenery?.forEach((m, index) =>
@@ -352,12 +421,17 @@ function catalog() {
 function render() {
   lastField = undefined;
   const region = scene.world[scene.zone];
+  document.body.classList.toggle("expanded-world", scene.world.version >= 3);
+  document.body.classList.toggle("highlands", scene.world.version >= 4);
+  get("regionBanner").dataset.zone = scene.zone;
   get("regionTitle").textContent = zones[scene.zone];
   get("regionInfo").textContent =
     region.npcs.length + " Figuren   ·   " + region.obstacles.length + " Sperrflächen";
   for (const k of keys) {
     active(k, k === scene.zone);
     get(k).hidden = !scene.world[k];
+    if (k === scene.zone) get(k).setAttribute("aria-current", "location");
+    else get(k).removeAttribute("aria-current");
   }
   for (const k in pages) active(k, k === scene.page);
   for (const k of ["de", "en"]) active(k, lang === k);
@@ -403,9 +477,10 @@ function render() {
       download: (prompt) => download(prompt, "bau-auftrag.txt", "text/plain"),
     });
   } else {
-    inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true), fitActor);
+    inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true), fitActor, followGate);
   }
   details.scrollTop = scroll;
+  showWaypoint();
   map.draw();
 }
 function setupFiles() {
@@ -417,8 +492,11 @@ function setupFiles() {
     const original = encode(scene.world);
     try {
       if (file.size > 524288) throw Error("Datei größer als 512 KiB.");
-      const text = await file.text();
-      await post("check", text);
+      const legacy = /\.json$/i.test(file.name);
+      const imported = legacy ? undefined : await submit("import", file);
+      const text = !imported ? await file.text() : isPacket(imported)
+        ? JSON.stringify(await packet(imported)) : await imported.text();
+      if (legacy) await post("check", text);
       const world = decode(text);
       if (original !== encode(scene.world))
         throw Error("Entwurf inzwischen verändert. Import wiederholen.");
@@ -484,7 +562,7 @@ function assistant() {
     dialog.showModal();
   });
   click("close", () => dialog.close());
-  dialog.onclose = clear;
+  dialog.onclose = () => { if (!dialog.open) clear(); };
   click("prompt", () => download(prompt(), "quest-auftrag.txt", "text/plain"));
   proposal.oninput = clear;
   for (const id of ["steps", "revise", "idea"]) input(id).oninput = clear;
@@ -611,36 +689,43 @@ function keysDown(e: KeyboardEvent) {
   const d = scene.selected;
   if (d && e.key.startsWith("Arrow")) {
     const r = scene.world[scene.zone],
-      at = position(r, d);
+      limit = zoneRadius(scene.world, scene.zone),
+      at = position(r, d, limit);
     if (!at) return;
     e.preventDefault();
     const step = Number(input("snap").value);
     const x = at.x + (k === "arrowleft" ? -step : k === "arrowright" ? step : 0);
     const z = at.z + (k === "arrowup" ? -step : k === "arrowdown" ? step : 0);
-    if (Math.max(Math.abs(x), Math.abs(z)) <= 240) edit(() => move(r, d, point(x, z)));
+    const target = point(x, z);
+    if (within(target, limit)) edit(() => move(r, d, target, limit));
   }
 }
 async function start() {
-  const response = await fetch("/api/pack");
+  const response = await fetch("/api/pack", { headers: { Accept: cbor } });
   if (!response.ok) throw Error("Weltpaket nicht verfügbar.");
-  const pack = await response.json();
+  negotiate(response);
+  const pack = binary ? await packet(response) : await response.json();
   revision = pack.revision;
   model = pack.model;
   remote = pack.remote === true;
   name = pack.name;
-  const world = decode(pack.source);
+  const world = decode(binary ? JSON.stringify(pack.source) : pack.source);
   scene = { world, zone: "town", page: "actors", selected: null };
   saved = encode(world);
   for (const k of keys) {
-    const node = button(zones[k], () => region(k));
+    const node = button(captions[k], () => region(k));
     node.id = k;
+    node.title = zones[k];
+    node.setAttribute("aria-label", zones[k]);
     get("regions").append(node);
   }
   for (const [k, title] of Object.entries(pages)) {
     const node = button(title, () => {
+      const changed = k !== scene.page;
       scene.page = k as Page;
       get("catalog").scrollTop = 0;
       choose("select");
+      if (changed) revealPanel(get("catalog"));
     });
     node.id = k;
     get("pages").append(node);
@@ -655,8 +740,10 @@ async function start() {
       solids: input("solids").checked,
     }),
     status: (p, zoom) => {
-      get("coords").textContent = "X " + p.x + "  ·  Z " + p.z + " dm";
-      get("fit").textContent = Math.round(zoom * 100) + " %";
+      const coords = "X " + p.x + "  ·  Z " + p.z + " dm";
+      const scale = Math.round(zoom * 100) + " %";
+      if (get("coords").textContent !== coords) get("coords").textContent = coords;
+      if (get("fit").textContent !== scale) get("fit").textContent = scale;
     },
     select,
     changed,
@@ -681,8 +768,10 @@ async function start() {
   click("out", () => map.scale(0.8));
   for (const k of ["de", "en"] as const)
     click(k, () => {
+      if (k === lang) return;
       lang = k;
       render();
+      revealPanel(get("details"));
     });
   for (const k of ["paths", "solids", "grid"]) input(k).onchange = () => map.draw();
   window.onkeydown = keysDown;
@@ -705,6 +794,7 @@ async function start() {
     (source) => post("check", source),
     (world) => edit(() => { scene.world = world; }),
   );
+  balance();
   region("town");
   await check();
 }

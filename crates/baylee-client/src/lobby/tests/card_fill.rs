@@ -2,18 +2,17 @@
 //! Network & Gateway, the header's mark, and what the lobby tells the fill.
 
 use super::super::card_fill::{
-    FillBar, FillBoard, FillButtons, FillMark, FillPress, Readout, steering,
+    FillBar, FillBoard, FillButtons, FillMark, FillPress, Readout, fixture::running, steering,
 };
 use super::settings::settings_at;
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_client_core::cachefill::{
-    Budget, FillChoices, Pace, Progress, Reach, Round, Source, Status, Stop, Why, plan, words,
+    Budget, FillChoices, Pace, Progress, Reach, Source, Status, Stop, Why, plan, words,
 };
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::settings_map::Section;
 use std::collections::HashSet;
-use std::time::Duration;
 
 /// A press on the block.
 fn fill_press(press: FillPress) -> Press {
@@ -25,25 +24,6 @@ fn board(app: &mut App, progress: Progress) {
     let mut board = app.world_mut().resource_mut::<FillBoard>();
     board.progress = progress;
     board.read_at = f64::MAX;
-}
-
-fn running() -> Progress {
-    Progress {
-        status: Status::Running,
-        round: Some(Round::Thumbnails),
-        rounds: 2,
-        cards_done: 4_210,
-        cards_total: 10_754,
-        pictures_done: 5_433,
-        pictures_total: 21_729,
-        bytes: 412_000_000,
-        cached: Some(1_130_000_000),
-        budget: 2_000_000_000,
-        elapsed: Duration::from_mins(72),
-        speed: Some(1_240_000),
-        left: Some(Duration::from_secs(2_410)),
-        ..Progress::default()
-    }
 }
 
 /// What a row, a preview and the table ask for, with the base taken off:
@@ -242,8 +222,8 @@ fn the_choices_are_kept_for_this_device() {
     assert_eq!(choices(&app).pace, Pace::Brisk);
     press(&mut app, fill_press(FillPress::Reach(Reach::Thumbnails)));
     assert_eq!(choices(&app).reach, Reach::Thumbnails);
-    press(&mut app, fill_press(FillPress::Budget(Budget::Five)));
-    assert_eq!(choices(&app).budget, Budget::Five);
+    press(&mut app, fill_press(FillPress::Budget(Budget::One)));
+    assert_eq!(choices(&app).budget, Budget::One);
     press(&mut app, fill_press(FillPress::Toggle));
     assert!(!choices(&app).on);
 }
@@ -455,4 +435,100 @@ fn the_marks_hint_says_how_far() {
         said,
         "Card pictures: Downloading · 4,210 of 10,754 cards · thumbnails, round 1 of 2"
     );
+}
+
+#[test]
+fn cached_count_and_percentage_exclude_missing_pictures_and_leave_a_retry() {
+    let mut app = headless();
+    stocked(&mut app);
+    sized(&mut app, 1400.);
+    settle(&mut app);
+    let incomplete = Progress {
+        status: Status::Finished,
+        pictures_done: 50_000,
+        pictures_total: 50_000,
+        missing: 1,
+        ..Progress::default()
+    };
+    board(&mut app, incomplete);
+    app.update();
+    let mut marks = app.world_mut().query_filtered::<&Node, With<FillMark>>();
+    assert_eq!(marks.single(app.world()).unwrap().display, Display::Flex);
+    press(&mut app, Press::Header(HeaderPress::CardFill));
+    app.update();
+    let shown = labels(&mut app);
+    for line in [
+        "99%",
+        "49,999 / 50,000",
+        Phrase::CardFillIncomplete.text(Lang::En),
+    ] {
+        assert!(shown.iter().any(|text| text == line), "missing {line}");
+    }
+    let mut controls = app.world_mut().query::<(&Press, &Node)>();
+    assert!(controls.iter(app.world()).any(|(press, node)| {
+        *press == fill_press(FillPress::TryAgain) && node.display == Display::Flex
+    }));
+    let mut bars = app.world_mut().query_filtered::<&Node, With<FillBar>>();
+    assert_eq!(bars.single(app.world()).unwrap().width, Val::Percent(99.9));
+    board(
+        &mut app,
+        Progress {
+            missing: 0,
+            ..incomplete
+        },
+    );
+    app.update();
+    assert_eq!(bars.single(app.world()).unwrap().width, Val::Percent(100.));
+    assert!(labels(&mut app).iter().any(|text| text == "100%"));
+}
+
+#[test]
+fn a_budget_stop_offers_real_headroom_and_the_panel_explains_the_queue() {
+    let mut app = headless();
+    stocked(&mut app);
+    sized(&mut app, 1400.);
+    settle(&mut app);
+    board(&mut app, running());
+    app.update();
+    press(&mut app, Press::Header(HeaderPress::CardFill));
+    app.update();
+    let mut readings = app.world_mut().query::<(&Readout, &Text)>();
+    for (name, value) in [
+        (Readout::Queued, "16,294"),
+        (Readout::InFlight, "2"),
+        (Readout::DownloadedSize, "1,234 · 412 MB"),
+        (Readout::DiskFree, "26 GB"),
+    ] {
+        assert!(
+            readings
+                .iter(app.world())
+                .any(|(kind, text)| *kind == name && text.0 == value),
+            "{name:?}"
+        );
+    }
+    board(
+        &mut app,
+        Progress {
+            status: Status::Stopped(Stop::Budget),
+            pictures_done: 74,
+            pictures_total: 100,
+            budget: Budget::One.bytes(),
+            cached: Some(Budget::Two.bytes() + 1),
+            ..Progress::default()
+        },
+    );
+    app.update();
+    let mut controls = app.world_mut().query::<(&Press, &Node)>();
+    let visible: Vec<Press> = controls
+        .iter(app.world())
+        .filter_map(|(action, node)| {
+            (matches!(
+                action,
+                Press::Settings(SettingsPress::Fill(FillPress::Budget(_)))
+            ) && node.display == Display::Flex)
+                .then_some(*action)
+        })
+        .collect();
+    assert_eq!(visible, [fill_press(FillPress::Budget(Budget::Five))]);
+    assert!(labels(&mut app).iter().any(|text| text == "74%"));
 }

@@ -4,6 +4,10 @@ use super::*;
 use crate::lobby::parts;
 
 pub(in crate::lobby) fn close(state: &mut LobbyState) {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    {
+        state.room_mcp_sheet = None;
+    }
     state.room_detail = None;
     state.room_target = None;
     state.room_setup_seat = None;
@@ -77,6 +81,15 @@ pub(super) fn draw(
 ) {
     let lang = kit.lang();
     let game = &state.lobby.games()[index];
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if let Some(sheet) = &state.room_mcp_sheet
+        && game.yours
+        && game.id == sheet.game
+    {
+        c.entity(body).despawn();
+        mcp::draw(c, root, state, kit, scroll, game, sheet);
+        return;
+    }
     let mut width = surfaces::SheetWidth::Large;
     let mut close = RoomPress::CloseDetail;
     let (title, icon) = if state.place_picker.is_some() && game.places.is_some() {
@@ -155,19 +168,23 @@ pub(super) fn draw(
             orders::item(c, button, &orders::ROOM, "team-actions", 2 + i);
             c.entity(body).add_child(button);
         }
-        let title = if team == 0 {
-            Phrase::RoomTeamFree.text(lang).to_owned()
-        } else if kit.m.touch() && !game.seats.iter().any(|s| s.team == Some(team)) {
-            Phrase::RoomTeamNew.text(lang).to_owned()
-        } else {
-            teams::label(game, lang, team)
-        };
-        (title, '\u{f0c0}')
+        (team_title(game, kit, team), '\u{f0c0}')
     } else {
         c.entity(body).despawn();
         return;
     };
     show(c, root, body, kit, scroll, &title, icon, close, width);
+}
+
+fn team_title(game: &GameSummary, kit: Kit, team: u8) -> String {
+    let lang = kit.lang();
+    if team == 0 {
+        Phrase::RoomTeamFree.text(lang).to_owned()
+    } else if kit.m.touch() && !game.seats.iter().any(|s| s.team == Some(team)) {
+        Phrase::RoomTeamNew.text(lang).to_owned()
+    } else {
+        teams::label(game, lang, team)
+    }
 }
 
 fn profile(
@@ -208,7 +225,7 @@ fn profile(
         && s.delegated_by.is_none()
     {
         let avatar = crate::shellkit::avatar::disc(c, kit.fonts, handle, kit.m.scaled(66.));
-        let ribbon = crate::lobby::ranked_profile::ribbon(c, kit, handle);
+        let ribbon = crate::lobby::ranked_profile::ribbon(c, kit, handle, None);
         for e in [avatar, title] {
             c.entity(e).insert((
                 Pickable::default(),

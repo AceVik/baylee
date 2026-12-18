@@ -272,6 +272,8 @@ async fn exit_status_does_not_overtake_an_attached_engines_final_messages() {
                 reason: "test ending".into(),
                 turn: 1,
                 challenge: None,
+                final_life: Vec::new(),
+                eliminated: Vec::new(),
             })),
         },
     )

@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn provisional_seats_never_flash_and_late_profiles_get_a_layout_pass() {
+    let mut stage = Staging::default();
+    assert!(!stage.ready(0., false, true, false));
+    assert!(!stage.ready(4., false, false, false));
+    assert!(!stage.ready(5., true, true, true));
+    assert!(!stage.ready(5.2, true, false, true));
+    assert!(!stage.ready(5.3, true, true, false));
+    assert!(!stage.ready(5.4, true, false, false));
+    assert!(stage.ready(5.5, true, false, false));
+}
+
+#[test]
+fn optional_data_has_a_deadline_per_table() {
+    let mut stage = Staging::default();
+    assert!(!stage.ready(0., true, true, true));
+    assert!(!stage.ready(0.999, true, false, true));
+    assert!(stage.ready(1., true, false, true));
+    assert!(!stage.ready(2., false, true, true));
+    assert!(!stage.ready(8., true, true, true));
+}
+
+#[test]
 fn offline_team_names_are_bound_to_the_local_projection_only_for_its_handover() {
     let room = GameSummary {
         id: "offline".into(),
@@ -352,6 +374,19 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
         .collect();
     assert_eq!(original_cards.len(), 2);
 
+    #[cfg(not(target_arch = "wasm32"))]
+    let deck_plate = {
+        use crate::rank_art::table::SeatFrame;
+        let (entity, _, frame) = app
+            .world_mut()
+            .query::<(Entity, &SeatSlot, &SeatFrame)>()
+            .iter(app.world())
+            .find(|(_, slot, _)| slot.seat == 0 && slot.field == SlotField::DeckSubPlate)
+            .expect("the selected deck has its own mount");
+        assert!(matches!(frame, SeatFrame::Deck(None)));
+        entity
+    };
+
     // Simulate async stats, rank, Elo, and deck arrival updating strictly in place:
     let before = initial.clone();
     let name = app
@@ -373,6 +408,7 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
     #[cfg(not(target_arch = "wasm32"))]
     {
         initial[0].player_frame = RankArt::frame("silver", Some(1), None);
+        initial[0].deck_badge = RankArt::badge("platinum", Some(1), true, None);
     }
     initial[0].player_rank = "Diamant II".into();
     initial[0].player_elo = "1942 Elo".into();
@@ -407,6 +443,16 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
     }
     system_state.apply(app.world_mut());
     assert_eq!(app.world().get::<Text>(name).unwrap().0, "Vik…");
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use crate::rank_art::table::SeatFrame;
+        let frame = app
+            .world()
+            .get::<SeatFrame>(deck_plate)
+            .expect("same deck mount");
+        assert!(matches!(frame, SeatFrame::Deck(Some(_))));
+        assert!(*frame == SeatFrame::deck(initial[0].deck_badge));
+    }
 
     for (index, disc) in original_portraits {
         if index == 0 {

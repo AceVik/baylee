@@ -16,7 +16,9 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use uuid::Uuid;
 
-use crate::{ActorMotion, Stage, View, WorldCamera, avatar::Avatar, input::Route};
+use crate::{
+    ActorMotion, Stage, View, WorldCamera, avatar::Avatar, input::Route, scene::arena::Battlefields,
+};
 
 mod plates;
 mod travel;
@@ -52,7 +54,7 @@ pub fn ground(p: Point) -> Vec3 {
 /// Players often arrive on the exact same tile. Give nearby guests distinct
 /// places around it, ordered by public ID. Blend out over the first metre.
 /// Interaction, following, and reach continue to use the real coordinates.
-fn guest_position(snapshot: &Snapshot, id: Uuid, at: Point) -> Vec3 {
+pub(super) fn guest_position(snapshot: &Snapshot, id: Uuid, at: Point) -> Vec3 {
     let mut distance = at.distance_squared(snapshot.me.at);
     let mut ahead = usize::from(distance < 100);
     for other in &snapshot.actors {
@@ -450,6 +452,7 @@ type WalkingActors<'w, 's> = Query<
 pub(super) fn glide(
     time: Res<Time>,
     client: Option<Res<WorldClient>>,
+    battlefields: Option<Res<Battlefields>>,
     routes: Query<&Route>,
     mut actors: WalkingActors,
 ) {
@@ -467,10 +470,13 @@ pub(super) fn glide(
         } else if let Some(view) = client.view.as_deref()
             && let Some(at) = id.at(view)
         {
-            let target = match id {
-                Person::Guest(guest) => guest_position(view, *guest, at),
-                _ => ground(at),
-            };
+            let battlefields = battlefields.as_deref();
+            let target = battlefields
+                .and_then(|fields| fields.position(*id))
+                .unwrap_or_else(|| match id {
+                    Person::Guest(guest) => guest_position(view, *guest, at),
+                    _ => ground(at),
+                });
             if pose.translation != target || gait.speed > 0.0 || travel.is_pending(target) {
                 travel.walk(
                     &mut pose,
@@ -481,13 +487,11 @@ pub(super) fn glide(
                 );
             }
             if gait.speed <= 0.18
-                && let Some(at) = look_at(*id, view, client.dialogue, preview)
+                && let Some(at) = battlefields
+                    .and_then(|fields| fields.facing(*id))
+                    .or_else(|| look_at(*id, view, client.dialogue, preview).map(ground))
             {
-                let yaw = facing(
-                    pose.rotation,
-                    ground(at) - pose.translation,
-                    time.delta_secs(),
-                );
+                let yaw = facing(pose.rotation, at - pose.translation, time.delta_secs());
                 if yaw != pose.rotation {
                     pose.rotation = yaw;
                 }

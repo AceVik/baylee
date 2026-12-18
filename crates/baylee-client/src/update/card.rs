@@ -29,6 +29,7 @@
 
 mod draw;
 mod look;
+pub(super) mod transfer;
 
 use super::{
     Asked, Fetch, Folds, Offered, Progress, Retrying, Shown, UpdateButton, UpdateNotice,
@@ -70,6 +71,11 @@ pub(super) struct CardSize {
 /// The text and actions scroll independently when a small window needs it.
 #[derive(Component)]
 pub(super) struct ToastScroll;
+
+/// Scroll a just-opened section into view once. Progress and subsequent
+/// resizes must not chase the reader up and down the release notes.
+#[derive(Component)]
+pub(super) struct RevealSection;
 
 /// The card's row of actions, which stays in view while the text scrolls.
 #[derive(Component)]
@@ -120,6 +126,7 @@ pub(super) struct Drawn {
     /// What was offered (notes, target, archive size): rebuilding once
     /// notes arrive shows "What's new".
     offered: Option<Offered>,
+    current: String,
     folds: Folds,
     copied: bool,
     lang: Lang,
@@ -158,7 +165,7 @@ fn metrics(
 /// networked table it waits for the game's end unless the restart would bring
 /// the seat back (`resume::restart_keeps_a_networked_seat`). The menu's line
 /// says the rest there.
-#[allow(clippy::too_many_arguments)] // one card, drawn from everything it depends on
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one card, drawn from everything it depends on
 pub(super) fn show_toast(
     mut commands: Commands,
     notice: Res<UpdateNotice>,
@@ -175,7 +182,7 @@ pub(super) fn show_toast(
     input: Option<Res<InputClass>>,
     ui: Option<Res<UiScale>>,
     windows: Query<&Window>,
-    toasts: Query<Entity, With<UpdateToast>>,
+    mut parts: draw::Parts,
     mut drawn: Local<Option<Drawn>>,
     mut offer: Local<RestartOffer>,
 ) {
@@ -203,27 +210,75 @@ pub(super) fn show_toast(
         settings.as_deref(),
         input.as_deref(),
     );
-    let wanted = (in_corner || at_table).then(|| Drawn {
-        shown: notice.shown.clone(),
-        place: place.clone(),
-        retrying: notice
-            .asked
-            .filter(|_| matches!(notice.shown, Some(Shown::Failed { .. }))),
-        offered: notice.offered.clone(),
-        folds: notice.folds,
-        copied: notice.copied,
-        lang,
-        at_table,
-        size: (m.step, m.input, (m.scale * 8.0).round() as i32),
+    let retrying = notice
+        .asked
+        .filter(|_| matches!(notice.shown, Some(Shown::Failed { .. })));
+    let size = (m.step, m.input, (m.scale * 8.0).round() as i32);
+    // Offered precedes Found. Do not mix the next release's notes or
+    // archive size into the previous version while its card is still up.
+    let offered = notice.offered.as_ref().filter(|details| {
+        notice
+            .shown
+            .as_ref()
+            .is_some_and(|shown| shown.version() == details.version)
     });
-    if *drawn == wanted && (wanted.is_none() || !toasts.is_empty()) {
+    // The full release notes can be several pages. Borrow them for a
+    // comparison on a quiet frame; snapshot them only when drawing.
+    let visible = in_corner || at_table;
+    if !visible && parts.toasts.is_empty() {
+        *drawn = None;
         return;
     }
-    for toast in &toasts {
-        commands.entity(toast).despawn();
+    let retained = visible
+        && !parts.toasts.is_empty()
+        && drawn.as_ref().is_some_and(|last| {
+            last.lang == lang
+                && last.size == size
+                && last.at_table == at_table
+                && last.retrying == retrying
+                && last.current == notice.running()
+                && last.shown == notice.shown
+                && last.place == *place
+                && last.offered.as_ref() == offered
+        });
+    if retained
+        && drawn
+            .as_ref()
+            .is_some_and(|last| last.folds == notice.folds && last.copied == notice.copied)
+    {
+        return;
     }
-    (*drawn).clone_from(&wanted);
-    let (Some(want), Some(fonts)) = (wanted, fonts) else {
+    let mut offset = ScrollPosition::default();
+    if !retained {
+        // A stage change or a new scale can redraw a page of release
+        // notes mid-read. Keep its scroll offset for this release only.
+        if visible
+            && drawn.as_ref().is_some_and(|last| {
+                last.at_table == at_table
+                    && last.shown.as_ref().map(Shown::version)
+                        == notice.shown.as_ref().map(Shown::version)
+            })
+            && let Ok(position) = parts.body.single()
+        {
+            offset.clone_from(position);
+        }
+        for toast in &parts.toasts {
+            commands.entity(toast).despawn();
+        }
+        *drawn = visible.then(|| Drawn {
+            shown: notice.shown.clone(),
+            place: place.clone(),
+            retrying,
+            offered: offered.cloned(),
+            current: notice.running().to_owned(),
+            folds: notice.folds,
+            copied: notice.copied,
+            lang,
+            at_table,
+            size,
+        });
+    }
+    let (Some(want), Some(fonts)) = (drawn.as_mut(), fonts) else {
         return;
     };
     let kit = Kit {
@@ -231,21 +286,27 @@ pub(super) fn show_toast(
         m,
         language: want.lang,
     };
+    let reading = notice.displayed_progress();
     let card = Card {
         shown: want.shown.as_ref(),
         place: &want.place,
         retrying: want.retrying,
-        progress: notice.progress.as_ref(),
-        reading: notice.reading(),
+        progress: reading.as_ref(),
         speeds: &notice.speeds,
         retry: notice.retry.as_ref(),
         offered: want.offered.as_ref(),
-        folds: want.folds,
-        copied: want.copied,
+        folds: notice.folds,
+        copied: notice.copied,
         current: notice.running(),
         at_table: want.at_table,
     };
-    let toast = spawn_card(&mut commands, kit, want.lang, &card);
+    if retained {
+        parts.refresh(&mut commands, kit, &card, want.folds, want.copied);
+        want.folds = notice.folds;
+        want.copied = notice.copied;
+        return;
+    }
+    let toast = spawn_card(&mut commands, kit, want.lang, &card, offset);
     if want.at_table {
         commands.entity(toast).insert((
             ToastPlacement(true),
@@ -263,6 +324,11 @@ pub(super) fn meter(
     lang: Lang,
 ) -> (f32, String, String) {
     match stage {
+        Fetch::Downloading if progress.is_none_or(|p| p.total == 0) => (
+            0.0,
+            String::new(),
+            Phrase::UpdateConnecting.text(lang).to_owned(),
+        ),
         Fetch::Downloading => progress.map_or((0.0, String::new(), String::new()), |p| {
             (
                 words::fill(p),
@@ -334,6 +400,8 @@ fn fill_width(fill: f32) -> Val {
 pub(super) fn show_progress(
     notice: Res<UpdateNotice>,
     settings: Option<Res<ClientSettings>>,
+    time: Option<Res<Time<Real>>>,
+    mut countdown: Local<transfer::Countdown>,
     fresh: Query<(), Added<ProgressFill>>,
     mut fills: Query<&mut Node, (With<ProgressFill>, Without<SparkBar>)>,
     mut bars: Query<(&SparkBar, &mut Node), Without<ProgressFill>>,
@@ -362,14 +430,19 @@ pub(super) fn show_progress(
         ),
     >,
 ) {
-    if fills.is_empty() || (!notice.is_changed() && fresh.is_empty()) {
+    let tick = countdown.tick(
+        notice.retry.as_ref(),
+        time.as_deref().map_or_default(Time::elapsed),
+    );
+    if fills.is_empty() || (!tick && !notice.is_changed() && fresh.is_empty()) {
         return;
     }
     let Some(Shown::Fetching { stage, .. }) = &notice.shown else {
         return;
     };
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
-    let (fill, share, line) = meter(*stage, notice.progress.as_ref(), lang);
+    let reading = notice.displayed_progress();
+    let (fill, share, line) = meter(*stage, reading.as_ref(), lang);
     let width = fill_width(fill);
     for mut node in &mut fills {
         if node.width != width {
@@ -386,11 +459,11 @@ pub(super) fn show_progress(
             text.0.clone_from(&line);
         }
     }
-    let said = stats_text(notice.progress.as_ref(), notice.retry.as_ref(), lang);
+    let said = countdown.text(notice.progress.as_ref(), lang);
     let tint = if notice.retry.is_some() {
         tokens::GOLD
     } else {
-        tokens::MUTED
+        tokens::INK.with_alpha(0.86)
     };
     for (mut text, mut color) in &mut stats {
         if text.0 != said {
@@ -451,7 +524,10 @@ pub(super) fn fit_toasts(
             right: if placement.0 {
                 Val::Auto
             } else {
-                px_fixed(TOAST_GAP + drawer_room)
+                // In a narrow window the tray may not have room for the
+                // whole card. Never move a card's actions off the left edge.
+                let spare = (window.x - size.width - 2.0 * TOAST_GAP).max(0.0);
+                px_fixed(TOAST_GAP + drawer_room.min(spare))
             },
             top: if placement.0 { px(top) } else { Val::Auto },
             bottom: if placement.0 { Val::Auto } else { px(bottom) },
@@ -481,49 +557,42 @@ pub(super) fn fit_toasts(
     }
 }
 
-/// A scrolling flex child has no intrinsic minimum height. Measure its
-/// complete text instead: short notices show their whole explanation, while
-/// long failures use the space left above the persistent actions.
-#[allow(clippy::type_complexity)] // disjoint body and root Node access
-pub(super) fn fit_toast_bodies(
-    roots: Query<&Node, (With<UpdateToast>, Without<ToastScroll>)>,
-    actions: Query<(&ChildOf, &ComputedNode), With<ToastActions>>,
-    measured: Query<&ComputedNode>,
-    mut bodies: Query<
-        (&ChildOf, &Children, &mut Node),
+/// The layout engine clamps the *drawn* scroll amount. Keep its input in
+/// range too, so that closing a long section or making the window bigger
+/// never leaves the first wheel ticks scrolling through invisible space.
+pub(super) fn keep_reading_position(
+    mut commands: Commands,
+    sections: Query<(Entity, &ChildOf, &ComputedNode, &UiGlobalTransform), With<RevealSection>>,
+    mut panels: Query<
         (
-            With<ToastScroll>,
-            Without<ToastActions>,
-            Without<UpdateToast>,
+            Entity,
+            &mut ScrollPosition,
+            &ComputedNode,
+            &UiGlobalTransform,
         ),
+        With<ToastScroll>,
     >,
 ) {
-    for (parent, children, mut body) in &mut bodies {
-        let Ok(root) = roots.get(parent.parent()) else {
+    for (entity, mut position, node, at) in &mut panels {
+        let view = node.size().y;
+        if view <= 0. {
             continue;
-        };
-        let (Val::Px(limit), Val::Px(padding)) = (root.max_height, root.padding.top) else {
-            continue;
-        };
-        let action_height = actions
-            .iter()
-            .find(|(owner, _)| owner.parent() == parent.parent())
-            .map_or(0.0, |(_, node)| {
-                node.size().y * node.inverse_scale_factor() + ROW_GAP
-            });
-        let mut natural = 0.0;
-        for (at, child) in children.iter().enumerate() {
-            if let Ok(node) = measured.get(child) {
-                natural += node.size().y * node.inverse_scale_factor();
-                if at > 0 {
-                    natural += ROW_GAP;
-                }
-            }
         }
-        let available = (limit - 2.0 * (padding + TOAST_BORDER) - action_height).max(0.0);
-        let height = px(natural.min(available));
-        if body.height != height {
-            body.height = height;
+        let scale = node.inverse_scale_factor();
+        let mut by = 0.0;
+        for (group, parent, section, location) in &sections {
+            if parent.parent() != entity {
+                continue;
+            }
+            // Bring the whole group into view if it fits. For a page of
+            // notes align its header instead of jumping to its final line.
+            let top = location.translation.y - at.translation.y + (view - section.size().y) * 0.5;
+            by = (top + section.size().y - view).max(0.).min(top) * scale;
+            commands.entity(group).remove::<RevealSection>();
+        }
+        let next = crate::hud::scrolled(position.y, by, view, node.content_size().y, scale);
+        if (next - position.y).abs() > f32::EPSILON {
+            position.y = next;
         }
     }
 }
@@ -604,7 +673,7 @@ fn asked(duel: &crate::Duel) -> Option<u64> {
 /// The notice in one line of the table's menu: the headline and, while it
 /// downloads, how far.
 pub(super) fn menu_text(notice: &UpdateNotice, lang: Lang) -> String {
-    match (&notice.shown, &notice.progress) {
+    match (&notice.shown, &notice.displayed_progress()) {
         (
             Some(
                 shown @ Shown::Fetching {
@@ -626,7 +695,7 @@ pub(super) fn menu_text(notice: &UpdateNotice, lang: Lang) -> String {
 /// The settings' status line while there is something under way or gone
 /// wrong: the download's whole line, or the stage, or the failure.
 pub(super) fn status_text(notice: &UpdateNotice, lang: Lang) -> Option<String> {
-    match (&notice.shown, &notice.progress) {
+    match (&notice.shown, &notice.displayed_progress()) {
         (
             Some(
                 shown @ Shown::Fetching {
@@ -718,6 +787,9 @@ pub(super) fn keep_the_menu_line(
     settings: Option<Res<ClientSettings>>,
     slots: Query<(Entity, Option<&FilledFrom>), With<crate::hud::UpdateSlot>>,
 ) {
+    if slots.is_empty() {
+        return;
+    }
     let shown = notice.as_ref().and_then(|n| n.shown.clone());
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
     for (slot, filled) in &slots {

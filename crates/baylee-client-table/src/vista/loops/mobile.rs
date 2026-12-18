@@ -1,6 +1,8 @@
 //! Reduced decode and upload cost for the same eight-second vista animations.
 //! Desktop tests cover the actual phone tracks without embedding them in desktop builds.
+#[cfg(test)]
 pub(super) const WORLD: &[u8] = include_bytes!("world-mobile.avif");
+#[cfg(test)]
 pub(super) const TAVERN: &[u8] = include_bytes!("tavern-mobile.avif");
 pub(super) const THREADS: u32 = 2;
 

@@ -568,6 +568,56 @@ fn each_answer_of_the_gateway_is_said_in_the_form() {
     );
 }
 
+#[test]
+fn closing_and_reopening_in_flight_cannot_duplicate_or_edit_the_report() {
+    let mut app = with_settings();
+    open_form(&mut app);
+    keys(&mut app, [typed('o'), typed('w')]);
+    desk_mut(&mut app).form_mut().status = Status::Sending;
+    app.update();
+    click_desk(&mut app, "close", |p| matches!(p, DeskPress::Close));
+    open_form(&mut app);
+    keys(&mut app, [typed('!')]);
+    assert_eq!(desk(&app).form().text.text(), "ow");
+    assert_eq!(desk(&app).form().status, Status::Sending);
+    assert!(!desk(&app).form().can_send(true));
+    gateway_answers(app.world(), 502, "");
+    app.update();
+    let text = form_words(&mut app);
+    assert!(text.contains(Phrase::ReportDeliveryFailed.text(Lang::En)));
+    assert!(text.contains(Phrase::ReportSavedDraft.text(Lang::En)));
+    assert_eq!(desk(&app).form().text.text(), "ow");
+    assert!(desk(&app).form().can_send(true));
+}
+
+#[test]
+fn a_late_receipt_is_visible_and_can_be_copied_on_return() {
+    let mut app = with_settings();
+    open_form(&mut app);
+    keys(&mut app, [typed('o'), typed('w')]);
+    desk_mut(&mut app).form_mut().status = Status::Sending;
+    app.update();
+    click_desk(&mut app, "close", |p| matches!(p, DeskPress::Close));
+    gateway_answers(app.world(), 201, r#"{"report_id":"r-late"}"#);
+    app.update();
+    let delivered = Phrase::ReportDelivered.text(Lang::En);
+    let mut labels = app.world_mut().query::<&Text>();
+    assert!(labels.iter(app.world()).any(|t| t.0 == delivered));
+    assert!(!labels.iter(app.world()).any(|t| t.0.contains("r-late")));
+    open_form(&mut app);
+    let receipt = form_words(&mut app);
+    assert!(receipt.contains("r-late") && receipt.contains(delivered));
+    click_desk(&mut app, "copy id", |p| matches!(p, DeskPress::CopyId));
+    // This headless app has no OS clipboard. A copy failure is not a
+    // delivery failure, and must leave the receipt in place.
+    let words = form_words(&mut app);
+    assert!(words.contains(Phrase::ReportCopyFailed.text(Lang::En)));
+    assert!(words.contains("r-late"));
+    keys(&mut app, [typed('a')]);
+    assert_eq!(desk(&app).form().text.text(), "a");
+    assert!(!form_words(&mut app).contains("r-late"));
+}
+
 /// A send the size limit trimmed says so under the status line.
 #[test]
 fn a_trimmed_send_says_what_was_left_out() {

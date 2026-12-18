@@ -1,0 +1,121 @@
+# Independent of application releases. Protect the media environment so
+# only main can enter it. Store the signing seed only in that environment.
+name: media
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - media/revision
+      - media/approved.sha256
+      - 'crates/baylee-client-table/src/vista/loops/*.avif'
+      - 'crates/baylee-client-table/src/vista/loops/*.mp4'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish-public-media-v1-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'AceVik/baylee' && github.ref == 'refs/heads/main' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      parent: ${{ steps.plan.outputs.parent }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - run: cargo build --locked --profile tools -p baylee-media --features operator --bin media-publish --bin media-deploy
+      - run: target/tools/media-publish prepare prepared
+      - name: Authenticate current branch and refuse rollback or revision reuse
+        id: plan
+        run: target/tools/media-deploy >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: media-signer
+          path: target/tools/media-publish
+          retention-days: 1
+          if-no-files-found: error
+      - if: steps.plan.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: media-scenes
+          path: prepared/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: media
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: media-signer
+          path: tools
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: media-scenes
+          path: prepared
+      - run: chmod 700 tools/media-publish
+      - name: Sign only this build's approved catalog
+        env:
+          BAYLEE_MEDIA_SIGNING_KEY: ${{ secrets.BAYLEE_MEDIA_SIGNING_KEY }}
+        run: tools/media-publish sign prepared
+      - run: tools/media-publish check prepared
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-media
+          path: prepared/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    needs: [build, sign]
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # No source checkout, compiled tools or signing key in the writer.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-media
+          path: prepared
+      - run: git init --initial-branch=media-v1
+      - run: git remote add origin https://github.com/AceVik/baylee.git
+      # The first commit has no parent. Later commits extend exactly the
+      # reviewed tip. Preserve previous digest URLs without checking them out.
+      - if: needs.build.outputs.parent != ''
+        env:
+          PARENT: ${{ needs.build.outputs.parent }}
+        run: git fetch --depth=1 --no-tags --filter=blob:none origin "$PARENT"
+      - if: needs.build.outputs.parent != ''
+        run: git update-ref refs/heads/media-v1 FETCH_HEAD
+      - if: needs.build.outputs.parent != ''
+        run: git read-tree HEAD
+      - working-directory: prepared
+        run: git --git-dir=../.git --work-tree=. add -f -- *.avif *.mp4 catalog.bin
+      - run: git -c 'user.name=github-actions[bot]' -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Publish public Baylee media for $GITHUB_SHA"
+      # A concurrent update makes this ordinary fast-forward push fail.
+      - name: Publish media-v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' push origin HEAD:refs/heads/media-v1

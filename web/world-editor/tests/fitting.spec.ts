@@ -6,11 +6,13 @@ import { readFile } from "node:fs/promises";
 // in-memory draft changes. This test never submits a pack to the save route.
 test("inspect residents and fit every silhouette in the local wardrobe", async ({ page }, info) => {
   test.skip(info.project.name !== "local", "Needs the disposable local editor");
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const errors: string[] = [];
+  let textures = 0;
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", (response) => {
-    if (response.url().endsWith("/api/figure") && !response.ok())
+    if (response.url().endsWith("/complexion.rgba")) textures++;
+    if (/\/(api\/figure|homelands-\w\.png|complexion\.rgba)$/.test(response.url()) && !response.ok())
       errors.push("Vorschau " + response.status());
   });
   const click = (id: string) => page.locator("#" + id).click();
@@ -33,15 +35,42 @@ test("inspect residents and fit every silhouette in the local wardrobe", async (
   await page.goto("http://127.0.0.1:28797/");
   await expect(page.locator("#filename")).toContainText("editor-qa.json");
   await click("openWardrobe");
-  await ready();
+  await capture("mira");
+  await click("wardTab-face");
+  await capture("mira-face");
+  const hardware = (await figure.getAttribute("data-preview")) === "ready";
+  if (hardware) {
+    const pose = page.locator("#wardPose");
+    await expect(pose).toBeEnabled();
+    const frame = () => figure.evaluate((node: HTMLCanvasElement) =>
+      new Promise<string>((done) => requestAnimationFrame(() => done(node.toDataURL()))));
+    await pose.selectOption("still");
+    await click("wardIn");
+    await click("wardIn");
+    await capture("mira-complexion");
+    await click("wardCamera");
+    const neutral = await frame();
+    await pose.selectOption("gesture");
+    await expect.poll(async () => neutral === await frame()).toBe(false);
+    await pose.selectOption("idle");
+    const idle = await frame();
+    await expect.poll(async () => idle === await frame()).toBe(false);
+    await capture("mira-pose");
+  }
+  await click("wardTab-looks");
   await click("wardActor-4");
   await capture("sol");
   await click("wardTab-species");
   await click("wardActor-3");
+  await page.locator("#wardHomeland summary").click();
   await capture("fen");
+  await page.locator("#wardHomeland summary").click();
   await click("wardActor-5");
   await click("wardTab-clothing");
   await capture("arel");
+  await page.setViewportSize({ width: 900, height: 680 });
+  await capture("arel-compact");
+  await page.setViewportSize({ width: 1440, height: 900 });
   await click("wardActor-12");
   await click("wardTab-body");
   const height = page.locator("#wardBody-height");
@@ -86,7 +115,7 @@ test("inspect residents and fit every silhouette in the local wardrobe", async (
   await ready();
   await click("wardTab-species");
   const choices = page.locator('[id^="wardSpecies-"]');
-  await expect(choices).toHaveCount(23);
+  await expect(choices).toHaveCount(27);
   const seen = new Set<string>();
   for (const id of await choices.evaluateAll((els) => els.map((el) => el.id))) {
     await click(id);
@@ -96,7 +125,7 @@ test("inspect residents and fit every silhouette in the local wardrobe", async (
     const bytes = await figure.screenshot({ path: info.outputPath(species + ".png") });
     seen.add(createHash("sha256").update(bytes).digest("hex"));
   }
-  expect(seen.size).toBe(23);
+  expect(seen.size).toBe(27);
   await click("wardSpecies-Angel");
   await click("wardTab-looks");
   await capture("sonnenwache");
@@ -144,5 +173,6 @@ test("inspect residents and fit every silhouette in the local wardrobe", async (
   await expect(page.locator("#wardSlot-head")).toHaveValue("Circlet");
   await click("wardCancel");
   await click("undo");
+  expect(textures).toBe(hardware ? 1 : 0);
   expect(errors).toEqual([]);
 });

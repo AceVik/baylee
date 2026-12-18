@@ -44,6 +44,7 @@ pub(super) fn spawn_deck_content_row(
     let has_deck_elo = !seat.deck_elo.is_empty();
     let has_deck_stats = seat.deck_stats.is_some_and(|st| st.games > 0);
     let d_stats = seat.deck_stats.unwrap_or_default();
+    let note = slots::deck_note(seat, lang);
 
     let center_col = commands
         .spawn((
@@ -113,7 +114,7 @@ pub(super) fn spawn_deck_content_row(
                         seat: seat_idx,
                         field: SlotField::DeckRank,
                     },
-                    Text::new(deck_rank_display(seat)),
+                    Text::new(slots::deck_rating(seat, lang)),
                     tf_bold(fonts, s.deck_rank_sz),
                     TextColor(deck_acc),
                     TextLayout::no_wrap(),
@@ -195,18 +196,14 @@ pub(super) fn spawn_deck_content_row(
                             field: SlotField::DeckSubtitle,
                         },
                         Node {
-                            display: if has_deck_stats {
+                            display: if has_deck_stats || note.is_empty() {
                                 Display::None
                             } else {
                                 Display::Flex
                             },
                             ..default()
                         },
-                        Text::new(if seat.deck_subtitle.is_empty() {
-                            seat.format_label.as_str()
-                        } else {
-                            seat.deck_subtitle.as_str()
-                        }),
+                        Text::new(note),
                         tf(fonts, s.deck_stat_sz),
                         TextColor(palette::MUTED.with_alpha(0.75)),
                         TextLayout::no_wrap(),

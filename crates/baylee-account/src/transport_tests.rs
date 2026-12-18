@@ -293,6 +293,7 @@ fn the_last_bearer_is_remembered_until_the_session_signs_out() {
 
 fn intake() -> crate::reports::ReportIntake {
     crate::reports::ReportIntake {
+        bughunter: None,
         gateway: crate::reports::GatewaySays::default(),
         channel: crate::reports::Channel::Gateway,
         reporter: HEX.into(),
@@ -325,6 +326,39 @@ fn a_filed_report_answers_with_the_number_central_gave_it() {
     assert_eq!(seen[0].header("Baylee-Central-Protocol"), Some("3"));
     let sent: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
     assert_eq!(sent, serde_json::to_value(intake()).unwrap());
+    assert!(sent.get("bughunter").is_none());
+}
+
+#[test]
+fn bughunter_proof_is_redacted_and_identical_on_busy_retries() {
+    use crate::reports::{BugHunterAttribution, Channel, ReportKind};
+    let request = *uuid::uuid!("0192d0c5-7b50-7a1f-8c2d-3e4f5a6b7c01").as_bytes();
+    let sid = "ab".repeat(16);
+    let proof = BugHunterAttribution::new(&sid, request).unwrap();
+    assert_eq!(format!("{proof:?}"), "BugHunterAttribution([REDACTED])");
+    assert!(BugHunterAttribution::new(&sid.to_uppercase(), request).is_none());
+    assert!(BugHunterAttribution::new(&"0".repeat(32), request).is_none());
+    assert!(BugHunterAttribution::new(&sid, [0; 16]).is_none());
+    let mut bug = intake();
+    bug.bughunter = Some(proof);
+    assert!(!bug.validate(), "a crash cannot be credited");
+    bug.kind = ReportKind::Bug;
+    bug.channel = Channel::Direct;
+    assert!(!bug.validate(), "a direct bug cannot be credited");
+    bug.channel = Channel::Gateway;
+    assert!(bug.validate());
+    let filed = format!("{{\"report_id\":\"{}\"}}", "ab".repeat(16));
+    let server = Server::new(vec![Reply::new(429), Reply::json(201, filed)]);
+    assert_eq!(server.central().file_report(&bug, &token()), Ok(REPORT));
+    let seen = server.seen();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[0].body, seen[1].body);
+    let sent: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
+    assert_eq!(
+        sent["bughunter"],
+        serde_json::json!({"sid": vec![0xab_u8; 16], "request_id": request})
+    );
+    assert!(sent["client"].is_null());
 }
 
 #[test]
@@ -822,6 +856,111 @@ mod seats {
             let bearer = format!("Bearer {HEX}");
             assert_eq!(asked.header("Authorization"), Some(bearer.as_str()));
         }
+    }
+
+    #[test]
+    fn a_table_cache_hit_still_requires_the_exact_current_seat_and_metadata() {
+        let art = picture().0;
+        let hit = |asset| {
+            Reply::json(
+                200,
+                serde_json::to_vec(&crate::advent::Response::Cached { asset }).unwrap(),
+            )
+        };
+        let ask = |cached, response| {
+            let server = Server::new(vec![response]);
+            let answer = server.gateway().advent_table_asset_if_changed(
+                Uuid::now_v7(),
+                HEX,
+                (2, Kind::Playmat),
+                &art,
+                cached,
+                || true,
+            );
+            (answer, server.seen())
+        };
+        let (answer, seen) = ask(Some(art.digest), hit(art));
+        assert_eq!(answer, Ok(None));
+        assert_eq!(seen.len(), 1);
+        let body: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "seat": 2, "kind": Kind::Playmat, "offset": 0, "cached": art.digest
+            })
+        );
+        let bearer = format!("Bearer {HEX}");
+        assert_eq!(seen[0].header("Authorization"), Some(bearer.as_str()));
+        assert_eq!(ask(None, hit(art)).0, Err(Error::Rejected));
+        let changed = AssetMeta {
+            width: art.width + 1,
+            ..art
+        };
+        assert_eq!(ask(Some(art.digest), hit(changed)).0, Err(Error::Conflict));
+        assert!(ask(Some(art.digest), Reply::json(403, "{}")).0.is_err());
+    }
+
+    #[test]
+    fn unsigned_art_does_not_send_any_request_even_for_a_seat_with_a_sealed_copy() {
+        let server = Server::new(Vec::new());
+        let art = meta(15);
+        let gateway = server.gateway();
+        let slot = (2, Kind::Playmat);
+        for cached in [None, Some(art.digest)] {
+            assert_eq!(
+                gateway.advent_table_asset_if_changed(
+                    Uuid::now_v7(),
+                    HEX,
+                    slot,
+                    &art,
+                    cached,
+                    || true
+                ),
+                Err(Error::Rejected)
+            );
+            assert_eq!(
+                gateway.advent_table_variant_if_changed(
+                    Uuid::now_v7(),
+                    HEX,
+                    slot,
+                    &art,
+                    cached,
+                    || true
+                ),
+                Err(Error::Rejected)
+            );
+        }
+        assert!(server.seen().is_empty());
+    }
+
+    #[test]
+    fn the_digest_is_only_offered_for_the_first_page_and_never_ends_a_partial_transfer() {
+        let (meta, bytes) = picture();
+        let cut = crate::advent::PAGE_BYTES as usize;
+        let page1 = || page(meta, 0, &bytes[..cut]);
+        let ask = |last| {
+            let server = Server::new(vec![page1(), last]);
+            let answer = server.gateway().advent_table_asset_if_changed(
+                Uuid::now_v7(),
+                HEX,
+                (0, Kind::Sleeve),
+                &meta,
+                Some(meta.digest),
+                || true,
+            );
+            let seen = server.seen();
+            assert_eq!(seen.len(), 2);
+            let body: serde_json::Value = serde_json::from_slice(&seen[1].body).unwrap();
+            assert!(body.get("cached").is_none());
+            answer
+        };
+        let hit = crate::advent::Response::Cached { asset: meta };
+        assert_eq!(
+            ask(Reply::json(200, serde_json::to_vec(&hit).unwrap())),
+            Err(Error::Rejected)
+        );
+        let assembled = ask(page(meta, crate::advent::PAGE_BYTES, &bytes[cut..])).unwrap();
+        assert_eq!(assembled, Some(bytes));
     }
 
     #[test]

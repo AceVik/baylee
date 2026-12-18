@@ -708,8 +708,15 @@ fn a_session_that_ended_lands_on_the_front_door_with_the_draft_kept() {
     assert_eq!(state.lobby.builder().name(), "Weltenbaum");
 }
 
-/// The account pill names `/me`'s handle; connection statistics belong in
-/// the explicit popover, leaving the primary header compact.
+fn stats_generation(app: &App) -> u64 {
+    app.world()
+        .resource::<LobbyState>()
+        .lobby
+        .stats_generation()
+}
+
+/// The account pill names `/me`'s handle. The three compact totals and
+/// the labeled details both reflect the same signed-in gateway.
 #[test]
 fn the_pills_read_me_and_the_stats() {
     let mut app = headless();
@@ -722,7 +729,9 @@ fn the_pills_read_me_and_the_stats() {
     }
     window(&mut app, 1920.0, 1080.0);
     app.update();
-    assert!(!labels(&mut app).iter().any(|l| l == "0 waiting"));
+    let pending = labels(&mut app);
+    assert!(pending.iter().any(|l| l == "— online"), "{pending:?}");
+    assert!(!pending.iter().any(|l| l == "0 online"));
     {
         let mailbox = app.world().resource::<Mailbox>().clone();
         let epoch = app.world().resource::<LobbyState>().gateway_epoch;
@@ -736,11 +745,14 @@ fn the_pills_read_me_and_the_stats() {
         ));
         box_.push(Reply::Remote(
             epoch,
-            Box::new(Reply::Stats(LobbyStats {
-                players_online: 12,
-                tables_waiting: 3,
-                games_running: 4,
-            })),
+            Box::new(Reply::Stats(
+                stats_generation(&app),
+                LobbyStats {
+                    players_online: 12,
+                    tables_waiting: 3,
+                    games_running: 4,
+                },
+            )),
         ));
     }
     app.update();
@@ -749,10 +761,8 @@ fn the_pills_read_me_and_the_stats() {
     // The pill writes the name and, quieter after it, the tag.
     assert!(drawn.iter().any(|l| l == "AceVik"), "{drawn:?}");
     assert!(drawn.iter().any(|l| l == "#0007"), "{drawn:?}");
-    assert!(
-        !drawn.iter().any(|l| l == "3 tables · 12 online"),
-        "{drawn:?}"
-    );
+    assert!(drawn.iter().any(|l| l == "12 online"), "{drawn:?}");
+    assert!(!drawn.iter().any(|l| l == "Connection"));
     // A second, equal answer changes nothing (no rebuild).
     let before = app.world().resource::<UiRebuilds>().total;
     {
@@ -760,11 +770,14 @@ fn the_pills_read_me_and_the_stats() {
         let epoch = app.world().resource::<LobbyState>().gateway_epoch;
         mailbox.0.lock().expect("mailbox").push(Reply::Remote(
             epoch,
-            Box::new(Reply::Stats(LobbyStats {
-                players_online: 12,
-                tables_waiting: 3,
-                games_running: 4,
-            })),
+            Box::new(Reply::Stats(
+                stats_generation(&app),
+                LobbyStats {
+                    players_online: 12,
+                    tables_waiting: 3,
+                    games_running: 4,
+                },
+            )),
         ));
     }
     app.update();
@@ -777,9 +790,172 @@ fn the_pills_read_me_and_the_stats() {
     );
     press(&mut app, Press::Header(HeaderPress::Gateway));
     let details = labels(&mut app);
-    for value in ["12", "3", "4"] {
+    for value in [
+        "12",
+        "3",
+        "4",
+        Phrase::GatewayOnlinePlayers.text(Lang::En),
+        Phrase::GatewayWaitingLabel.text(Lang::En),
+        Phrase::GatewayRunningLabel.text(Lang::En),
+        Phrase::GatewayListedTables.text(Lang::En),
+        Phrase::GatewayWatchable.text(Lang::En),
+    ] {
         assert!(details.iter().any(|label| label == value), "{details:?}");
     }
+}
+
+#[test]
+fn gateway_metrics_update_while_the_header_and_page_stay_mounted() {
+    use crate::shellkit::header::GatewayMetric;
+
+    let mut app = headless();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(16),
+    ));
+    stocked(&mut app);
+    // Let poll bind the signed-in preferences and draw the first page
+    // before measuring the cost of a stats-only reply.
+    let epoch = app.world().resource::<LobbyState>().gateway_epoch;
+    let mailbox = app.world().resource::<Mailbox>().clone();
+    mailbox.0.lock().unwrap().push(Reply::Remote(
+        epoch,
+        Box::new(Reply::Event(LobbyEvent::Games(GameListing::default()))),
+    ));
+    window(&mut app, 1920., 1080.);
+    for _ in 0..4 {
+        app.update();
+    }
+    let mut metrics = app.world_mut().query::<(Entity, &GatewayMetric, &Text)>();
+    let mut read = |app: &App| {
+        metrics
+            .iter(app.world())
+            .find(|(_, kind, _)| **kind == GatewayMetric::Online)
+            .map(|(e, _, label)| (e, label.0.clone()))
+            .expect("online metric")
+    };
+    let (before, initial) = read(&app);
+    assert_eq!(initial, "— online");
+    let rebuilds = app.world().resource::<UiRebuilds>().total;
+    for (count, label) in [(0, "0 online"), (1, "1 online"), (2500, "2,500 online")] {
+        let stats = LobbyStats {
+            players_online: count,
+            ..Default::default()
+        };
+        let reply = if count == 1 {
+            Reply::Event(LobbyEvent::Games(GameListing {
+                stats: Some(stats),
+                ..GameListing::default()
+            }))
+        } else {
+            Reply::Stats(stats_generation(&app), stats)
+        };
+        mailbox
+            .0
+            .lock()
+            .unwrap()
+            .push(Reply::Remote(epoch, Box::new(reply)));
+        app.update();
+        app.update();
+        assert_eq!(read(&app), (before, label.to_owned()));
+        let draws = app.world().resource::<UiRebuilds>();
+        assert_eq!(
+            draws.total, rebuilds,
+            "{label}: state {} prefs {} cast {} frame {}",
+            draws.state, draws.prefs, draws.cast, draws.frame,
+        );
+    }
+}
+
+#[test]
+fn gateway_details_follow_pushes_in_place_and_ignore_late_http_totals() {
+    let mut app = headless();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(16),
+    ));
+    stocked(&mut app);
+    window(&mut app, 1920., 1080.);
+    let mailbox = app.world().resource::<Mailbox>().clone();
+    let epoch = app.world().resource::<LobbyState>().gateway_epoch;
+    let post = |reply| {
+        mailbox
+            .0
+            .lock()
+            .unwrap()
+            .push(Reply::Remote(epoch, Box::new(reply)));
+    };
+    post(Reply::Event(LobbyEvent::Games(GameListing::default())));
+    for _ in 0..4 {
+        app.update();
+    }
+    press(&mut app, Press::Header(HeaderPress::Gateway));
+    app.update();
+    let hint = app
+        .world_mut()
+        .query::<(Entity, &Text)>()
+        .iter(app.world())
+        .find(|(_, words)| words.0 == Phrase::GatewayStatsPending.text(Lang::En))
+        .expect("waiting for gateway totals")
+        .0;
+    let stale = stats_generation(&app);
+    let totals = |count| LobbyStats {
+        players_online: count,
+        tables_waiting: 14,
+        games_running: 15,
+    };
+    post(Reply::Event(LobbyEvent::Games(GameListing {
+        stats: Some(totals(42)),
+        ..GameListing::default()
+    })));
+    post(Reply::Stats(stale, totals(99)));
+    app.update();
+    assert_eq!(
+        app.world().get::<Text>(hint).expect("panel retained").0,
+        Phrase::GatewayPresenceHint.text(Lang::En)
+    );
+    let drawn = labels(&mut app);
+    for value in ["42 online", "42", "14", "15"] {
+        assert!(drawn.iter().any(|label| label == value), "{drawn:?}");
+    }
+    let issued = stats_generation(&app);
+    post(Reply::Event(LobbyEvent::GatewayLost));
+    post(Reply::Stats(issued, totals(99)));
+    app.update();
+    assert!(app.world().resource::<LobbyState>().lobby.stats().is_none());
+    assert!(presses(&mut app).contains(&Press::Header(HeaderPress::RetryNow)));
+    post(Reply::Stats(stats_generation(&app), totals(23)));
+    app.update();
+    let drawn = labels(&mut app);
+    assert!(drawn.iter().any(|label| label == "23 online"), "{drawn:?}");
+    assert!(!presses(&mut app).contains(&Press::Header(HeaderPress::RetryNow)));
+}
+
+#[test]
+fn a_narrow_header_shows_the_player_count_and_replaces_it_when_unreachable() {
+    use crate::shellkit::header::GatewayMetric;
+    let mut app = headless();
+    stocked(&mut app);
+    let state = &mut app.world_mut().resource_mut::<LobbyState>().lobby;
+    state.apply(LobbyEvent::Games(GameListing {
+        stats: Some(LobbyStats {
+            players_online: 31,
+            tables_waiting: 2,
+            games_running: 4,
+        }),
+        ..GameListing::default()
+    }));
+    window(&mut app, 920., 720.);
+    app.update();
+    let mut readings = app.world_mut().query::<(&GatewayMetric, &Text)>();
+    let (kind, text) = readings.single(app.world()).expect("one compact statistic");
+    assert_eq!((*kind, text.0.as_str()), (GatewayMetric::Compact, "31"));
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .apply(LobbyEvent::GatewayLost);
+    app.update();
+    assert!(readings.iter(app.world()).next().is_none());
+    press(&mut app, Press::Header(HeaderPress::Gateway));
+    assert!(presses(&mut app).contains(&Press::Header(HeaderPress::RetryNow)));
 }
 
 /// The bell rings for somebody sitting down at the player's table: its count

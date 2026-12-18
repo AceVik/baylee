@@ -71,7 +71,12 @@ impl Drop for Form {
 
 pub(super) fn install(app: &mut App) {
     app.init_resource::<Form>()
-        .add_systems(PreUpdate, typing.after(bevy::input::InputSystems))
+        .add_systems(
+            PreUpdate,
+            typing
+                .after(bevy::input::InputSystems)
+                .after(crate::lobby::scenery::SceneryInput),
+        )
         .add_systems(
             Update,
             (presses, draw).chain().run_if(resource_exists::<UiFonts>),

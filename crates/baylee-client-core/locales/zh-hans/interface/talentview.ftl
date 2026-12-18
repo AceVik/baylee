@@ -1,0 +1,9 @@
+GrowthBuild = 总览
+GrowthInvested = 已投入点数
+GrowthBenefits = 总效果
+GrowthAvailable = 可学习
+GrowthLearned = 已学习
+GrowthFindNone = 没有符合条件的天赋。
+GrowthViewSelection = 放大选中的天赋
+GrowthPointsFree = 剩余天赋点
+GrowthFocusSlots = 当前套牌

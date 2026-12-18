@@ -84,17 +84,18 @@ impl Reach {
 pub enum Budget {
     /// One gigabyte: every thumbnail and part of the large pictures.
     One,
-    /// Two: every thumbnail and the large pictures of the cards this build
-    /// plays, which the plan puts first, and room for what a player looks at.
-    #[default]
+    /// Two: the former default, retained for devices that selected this cap.
     Two,
-    /// Five: the whole pool, every card at both sizes.
+    /// Five: room for the default printings of the pool at both sizes.
+    #[default]
     Five,
+    /// Ten: extra room for growth, chosen printings and gateway mirrors.
+    Ten,
 }
 
 impl Budget {
     /// Every budget, as the settings offer them.
-    pub const ALL: [Self; 3] = [Self::One, Self::Two, Self::Five];
+    pub const ALL: [Self; 4] = [Self::One, Self::Two, Self::Five, Self::Ten];
 
     /// The size, in bytes as a file manager counts them.
     #[must_use]
@@ -103,6 +104,7 @@ impl Budget {
             Self::One => 1_000_000_000,
             Self::Two => 2_000_000_000,
             Self::Five => 5_000_000_000,
+            Self::Ten => 10_000_000_000,
         }
     }
 }

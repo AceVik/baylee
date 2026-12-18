@@ -59,7 +59,7 @@ impl Hero {
         self.id.get_version_num() == 7
             && self.id.get_variant() == uuid::Variant::RFC4122
             && valid_name(&self.name)
-            && self.appearance.valid()
+            && self.appearance.valid_player()
             && self.starter < 3
     }
 }

@@ -59,6 +59,7 @@ impl Lobby {
         }
         match event {
             LobbyEvent::GatewayLost => {
+                self.invalidate_stats();
                 self.room_saving = false;
                 self.health.unreachable = true;
                 self.refuse(Phrase::GatewayUnreachable);
@@ -81,6 +82,7 @@ impl Lobby {
                 // through Central (`set_central_bound`), after this event.
                 self.central_bound = false;
                 self.session_serial += 1;
+                self.invalidate_stats();
                 self.observations.clear();
                 self.renew_in = None;
                 self.performer = Performer::Gateway(token);
@@ -273,7 +275,7 @@ impl Lobby {
                 }
                 self.health.no_agents = !listing.agents_available;
                 if let Some(stats) = listing.stats {
-                    self.stats = Some(stats);
+                    self.set_stats(stats);
                 }
                 let kept_own = (!self.search.text().trim().is_empty())
                     .then(|| {

@@ -371,6 +371,28 @@ impl VistaArt {
     }
 }
 
+/// Puts the two poster frames, [`interior::WORLD`] and [`interior::TAVERN`],
+/// in memory under `embedded://baylee_client_table/stills/`. They are the
+/// client's `assets/scenes` files, which the browser fetches by name, so
+/// this crate holds no copy of them.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn embed_stills(registry: &bevy::asset::io::embedded::EmbeddedAssetRegistry) {
+    macro_rules! still {
+        ($name:literal) => {
+            registry.insert_asset(
+                bevy::asset::io::embedded::watched_path(
+                    file!(),
+                    concat!("../../baylee-client/assets/scenes/", $name),
+                ),
+                std::path::Path::new(concat!("baylee_client_table/stills/", $name)),
+                include_bytes!(concat!("../../baylee-client/assets/scenes/", $name)).as_slice(),
+            );
+        };
+    }
+    still!("baylees-world.png");
+    still!("tavern-lobby.png");
+}
+
 impl Plugin for VistaPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FrontScene>()
@@ -381,9 +403,13 @@ impl Plugin for VistaPlugin {
         if !app.world().contains_resource::<AssetServer>() {
             return;
         }
+        // Register the exact poster frames before requesting either movie.
+        // An offline launch has no dependency on an HTTP server or cache.
+        #[cfg(not(target_arch = "wasm32"))]
+        embed_stills(app.world().resource());
         let assets = app.world().resource::<AssetServer>();
         let art = VistaArt(vec![
-            assets.load("scenes/baylees-world.png"),
+            assets.load(interior::WORLD),
             // The browser's lobby requests this portrait when it is revealed.
             #[cfg(not(target_arch = "wasm32"))]
             assets.load("scenes/baylee-cloud.png"),
@@ -391,13 +417,13 @@ impl Plugin for VistaPlugin {
             // In the browser the tavern is a separate 7.6 MB transfer.
             // The interior loads it itself when the player signs in.
             #[cfg(not(target_arch = "wasm32"))]
-            assets.load("scenes/tavern-lobby.png"),
+            assets.load(interior::TAVERN),
         ]);
         app.insert_resource(art).init_resource::<Moving>();
         if cfg!(target_arch = "wasm32") {
             app.add_systems(Update, interior::reveal.after(paint));
         }
-        // Native clients decode the two tracks embedded for their target.
+        // Native clients request just the verified rendition for their device.
         #[cfg(not(target_arch = "wasm32"))]
         loops::install(app);
         embedded_asset!(app, "shaders/vista.wesl");
@@ -693,11 +719,13 @@ pub fn paint(
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Moving(pub bool);
 
-/// Both embedded phone tracks use this presentation rate.
+/// Both phone tracks use this presentation rate.
 pub(crate) const PHONE_FILM_FPS: u32 = 30;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod loops;
+#[cfg(not(target_arch = "wasm32"))]
+pub use loops::Loops;
 
 #[cfg(test)]
 mod tests;

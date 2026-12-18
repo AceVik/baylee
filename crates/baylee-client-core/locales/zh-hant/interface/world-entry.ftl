@@ -1,5 +1,6 @@
 AdventureEntry = 冒險
-AdventureIntro = 獨自探索世界，或組成最多四人的隊伍一起冒險。
+AdventurePreAlpha = 早期原型
+AdventureIntro = 支援 1 至 4 人遊玩。開發才剛起步，許多功能尚未實作。
 AdventureReturn = 返回冒險世界
 AdventureChecking = 正在檢查本機世界是否就緒…
 AdventureUnavailable = 本機閘道暫時無法提供冒險模式。請檢查世界伺服器後再試一次。

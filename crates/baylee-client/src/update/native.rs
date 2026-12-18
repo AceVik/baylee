@@ -577,6 +577,11 @@ pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
             size,
         }) => {
             info!("updates: downloading {version} ({size} bytes)");
+            // Resume checks the release again before reporting the actual
+            // offsets. Avoid flashing 0% between the pause and that reading.
+            let retained = notice.progress.filter(|p| {
+                p.total == size && matches!(&notice.shown, Some(Shown::Fetching { version: current, .. }) if *current == version)
+            });
             notice.retry = None;
             notice.speeds = Speeds::default();
             notice.show(Shown::Fetching {
@@ -584,10 +589,10 @@ pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
                 page,
                 stage: Fetch::Downloading,
             });
-            notice.progress = Some(Progress {
+            notice.progress = Some(retained.unwrap_or(Progress {
                 total: size,
                 ..Progress::default()
-            });
+            }));
         }
         Report::Stage(Stage::Downloading(reading)) => {
             let reading = Progress {
@@ -650,24 +655,47 @@ fn onto(notice: &mut UpdateNotice, stage: Fetch) {
     }
 }
 
+/// No release or an unavailable feed must also finish any provisional
+/// transfer shown by Resume. A locally staged update remains installable.
+fn no_offer(notice: &mut UpdateNotice, result: Asked) {
+    if notice.asked == Some(Asked::Checking) {
+        notice.asked = Some(result);
+    }
+    if result == Asked::UpToDate {
+        if matches!(
+            notice.shown,
+            Some(Shown::Fetching { .. } | Shown::Failed { .. } | Shown::Available { .. })
+        ) {
+            notice.shown = None;
+            notice.offered = None;
+            notice.clear_transfer();
+        }
+    } else if let Some(Shown::Fetching {
+        version,
+        page,
+        stage: Fetch::Downloading,
+    }) = notice.shown.clone()
+    {
+        notice.show(Shown::Failed {
+            version,
+            page,
+            reason: "release check failed".to_owned(),
+            fault: Fault::Other,
+        });
+    }
+}
+
 /// A check's end into the notice: what it found, and how the check the
 /// player asked for went. A failed download is said as one, and the next
 /// check tries it again.
 pub(crate) fn finish(notice: &mut UpdateNotice, outcome: Outcome) {
     let asked = notice.asked == Some(Asked::Checking);
+    let mut paused = None;
     let found = match outcome {
-        Outcome::UpToDate => {
-            if asked {
-                notice.asked = Some(Asked::UpToDate);
-            }
-            return;
-        }
+        Outcome::UpToDate => return no_offer(notice, Asked::UpToDate),
         Outcome::Unknown(why) => {
             info!("updates: could not check: {why}");
-            if asked {
-                notice.asked = Some(Asked::Failed);
-            }
-            return;
+            return no_offer(notice, Asked::Failed);
         }
         Outcome::Staged { version, page } => {
             info!("updates: {version} is staged and installs on exit");
@@ -686,12 +714,7 @@ pub(crate) fn finish(notice: &mut UpdateNotice, outcome: Outcome) {
         } => {
             info!("updates: {version} paused ({received}/{total} bytes)");
             notice.retry = None;
-            let mut progress = notice.progress.unwrap_or_default();
-            progress.received = received;
-            progress.total = total;
-            progress.rate = None;
-            progress.left = None;
-            notice.progress = Some(progress);
+            paused = Some((received, total));
             Shown::Fetching {
                 version,
                 page,
@@ -751,6 +774,13 @@ pub(crate) fn finish(notice: &mut UpdateNotice, outcome: Outcome) {
         notice.asked = Some(Asked::Found);
     }
     notice.show(found);
+    if let Some((received, total)) = paused {
+        let progress = notice.progress.get_or_insert_default();
+        progress.received = received;
+        progress.total = total;
+        progress.rate = None;
+        progress.left = None;
+    }
 }
 
 fn why_of(manual: &Manual) -> Why {

@@ -36,11 +36,23 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         // Reflect a single engraving around all four corners. The edge
         // lights use physical distances so a taller panel keeps its trim.
         let unit = min(in.size.x, in.size.y);
-        let corner = px / max(1.0, unit * 0.158);
+        let is_tile = params.signals.w > 1.5;
+        let grade = params.trim.w;
+        let is_deck = params.signals.w > 2.5;
+        // The four-row lineup has no vertical clearance above a long
+        // name or below the last statistic. Keep its gems in the wire.
+        // Aspect ratio follows the available padding at any UI scale.
+        let compression = smoothstep(4.5, 6.8, in.size.x / max(1.0, unit));
+        // The large upper corners carry the player's crest. Leave the
+        // lower corners slender where the separate deck mount meets them.
+        let scale = select(1.0, 0.57, uv.y > 0.5 && in.size.x < 2.4 * unit);
+        let span = select(0.158, (0.112 + 0.056 * grade) * scale, is_tile);
+        let extent = select(unit * span, min(unit, 90.0) * (0.25 + 0.078 * grade), is_deck);
+        let corner = px / max(1.0, extent);
         let sample_at = origin + 0.5 + clamp(corner, vec2<f32>(0.0), vec2<f32>(1.0)) * 127.0;
         let ornament = textureSampleLevel(engraving, linear_sampler, sample_at / vec2<f32>(2048.0, 640.0), 0.0);
         let coverage = select(0.0, ornament.a, max(corner.x, corner.y) < 1.0 && tile > 0.0);
-        let radius = in.size.x * 0.04;
+        let radius = select(in.size.x * 0.04, min(in.size.x * 0.06, unit * 0.10), is_tile);
         let q = radius - px;
         let distance = radius - length(max(q, vec2<f32>(0.0))) - min(max(q.x, q.y), 0.0);
         let wire = 1.0 - smoothstep(0.5, 1.5, abs(distance - 1.6));
@@ -48,7 +60,49 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         let tint = params.metal.rgb * (0.9 + sheen) + vec3<f32>(0.045, 0.055, 0.073);
         let edge_alpha = 0.96 * wire + 0.44 * inner + 0.12 * exp(-abs(distance) * 32.0 / unit);
         let inside = smoothstep(-0.75, 0.75, distance);
-        return vec4<f32>(mix(tint, ornament.rgb * (1.0 + sheen), coverage), max(coverage, inside * min(1.0, edge_alpha)));
+        let relief = mix(tint, ornament.rgb * (1.0 + sheen), coverage);
+        if is_deck {
+            // Folded corners keep the compact deck recognizable below
+            // its owner. Only a recorded rank earns metal and a clasp.
+            let k = clamp(unit * 0.016, 1.0, 2.0);
+            let fold = (1.0 - smoothstep(0.2, 1.5, abs(px.x + px.y - 10.0 * k)))
+                * smoothstep(1.0, 3.0, min(px.x, px.y));
+            let rim = inside * (0.68 * wire + 0.11 * inner) * (1.0 - 0.35 * compression);
+            if tile < 0.5 {
+                return vec4<f32>(tint, max(0.40 * fold, 0.28 * rim));
+            }
+            let rail = vec2<f32>(abs(uv.x - 0.5) * in.size.x, (1.0 - uv.y) * in.size.y) / k;
+            let r = mix(1.7 + 1.55 * grade, 1.1, compression);
+            let facet = abs(rail.y - r) + 0.55 * rail.x;
+            let socket = 1.0 - smoothstep(r - 0.4, r + 0.7, facet);
+            let fillet = 1.0 - smoothstep(0.4, 1.4, abs(rail.y - 2.2));
+            let tail = fillet * (1.0 - smoothstep(2.0, 12.0, rail.x / r));
+            let stone = mix(tint, params.interaction.rgb * (1.2 + sheen),
+                1.0 - smoothstep(r - 1.7, r - 0.6, facet));
+            let alpha = max(max(rim, coverage * 0.93), max(socket, tail * 0.7));
+            return vec4<f32>(mix(relief, stone, socket), alpha);
+        }
+        if is_tile {
+            // Inset the gem into the top rail. The two shorter flanking
+            // stones grow with the division without moving the player UI.
+            let k = max(1.0, unit * 0.0048);
+            let rail = vec2<f32>(abs(uv.x - 0.5) * in.size.x, uv.y * in.size.y) / k;
+            let cut = mix(2.4 + 2.8 * grade + 0.23 * params.trim.z, 1.15, compression);
+            let y = rail.y - cut;
+            let stone = rail.x * 0.64 + abs(y);
+            let facets = min(stone, abs(rail.x - cut * 2.25) + abs(y) + cut * 0.50);
+            let mount = 1.0 - smoothstep(cut - 0.6, cut + 0.5, facets);
+            let face = 1.0 - smoothstep(cut - 2.2, cut - 1.3, facets);
+            let jewel = params.interaction.rgb * (select(1.18, 0.48, y > 0.0) + sheen)
+                + vec3<f32>(0.28) * max(0.0, 1.0 - stone / cut);
+            let wings = smoothstep(0.15, 0.95, grade) *
+                (1.0 - smoothstep(0.15, 1.0, abs(y + rail.x * 0.12))) *
+                (1.0 - smoothstep(2.0, 7.0, rail.x / cut));
+            let bevel = min(1.0, edge_alpha * min(0.90, 0.39 + 0.41 * grade));
+            let alpha = max(coverage, inside * bevel * (1.0 - 0.5 * compression));
+            return vec4<f32>(mix(relief, mix(tint, jewel, face), mount), max(alpha, max(mount, wings)));
+        }
+        return vec4<f32>(relief, max(coverage, inside * min(1.0, edge_alpha)));
     }
     let frame = 1.0 - smoothstep(0.005, 0.04, abs(edge));
     let plane = mix(vec3<f32>(0.023, 0.043, 0.070), vec3<f32>(0.005, 0.010, 0.023), uv.y);

@@ -254,6 +254,7 @@ pub(super) struct Believed<'w, 's> {
     /// Never `null`: there is always a phase, so a missing one would be a
     /// fault in the probe rather than an answer from it.
     phase: Option<Res<'w, State<crate::DuelPhase>>>,
+    scenery: Option<Res<'w, crate::lobby::scenery::Scenery>>,
     journey: Option<Res<'w, crate::arrival::Journey>>,
     entrance: Option<Res<'w, crate::lobby::entrance::Entrance>>,
     real_time: Option<Res<'w, Time<Real>>>,
@@ -1303,6 +1304,7 @@ fn presentation_json(believed: &Believed) -> serde_json::Value {
         .map(|(name, node, place)| (name.to_string(), bounds(node, place)))
         .collect();
     serde_json::json!({"ui_scale":believed.ui(),"touch":touch,"legal":legal,"music_controls":music,"preview_hints":preview_hints,
+        "scenery":believed.scenery.as_deref().map_or(0.0, |view| view.progress),
         "volume":believed.settings.as_ref().map(|s|s.music.volume()),
         "muted":believed.settings.as_ref().map(|s|s.music.muted()),
         "score":believed.score.as_ref().map(|heard| score_json(heard.0))})

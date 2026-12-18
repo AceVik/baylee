@@ -1,3 +1,6 @@
+mod origins;
+mod sculpt;
+
 use crate::tests::{
     app, control,
     layout::{bounds, layout},
@@ -64,6 +67,42 @@ fn slider(game: &mut App, id: &str) -> Entity {
         .find(|(_, stop)| stop.id == id)
         .unwrap()
         .0
+}
+
+#[test]
+fn ancestry_preview_uses_the_selected_peoples_starting_attributes() {
+    use baylee_client_core::Lang;
+    use baylee_client_table::settings::ClientSettings;
+    use baylee_world_protocol::rpg::{Attribute, attributes};
+
+    let mut game = app();
+    game.world_mut().resource_mut::<ClientSettings>().lang = "en".into();
+    show(&mut game, UpdateEvent::Create);
+    for (index, people) in (0u8..).zip(People::PLAYABLE) {
+        press(&mut game, "people", index);
+        let expected = attributes(people, 1, [0; Attribute::ALL.len()]);
+        let world = game.world_mut();
+        let mut labels = world.query::<(&Text, &ChildOf)>();
+        for attribute in Attribute::ALL {
+            let name = crate::rpg::attribute_name(attribute).text(Lang::En);
+            let (_, label) = labels
+                .iter(world)
+                .find(|(text, _)| text.0 == name)
+                .expect("attribute label");
+            let row = world.get::<ChildOf>(label.parent()).unwrap().parent();
+            let value = world
+                .get::<Children>(row)
+                .unwrap()
+                .iter()
+                .find_map(|entity| world.get::<Text>(entity))
+                .expect("attribute value");
+            assert_eq!(
+                value.0,
+                expected[attribute.index()].to_string(),
+                "{people:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -184,6 +223,32 @@ fn drag_and_keyboard_shape_only_the_draft_until_entering() {
 }
 
 #[test]
+fn facial_hair_and_cuts_wrap_and_incompatible_choices_are_cleared() {
+    let mut game = app();
+    show(&mut game, UpdateEvent::Create);
+    press(&mut game, "cut-before", 0);
+    press(&mut game, "beard", 0);
+    assert_eq!(client(&game).appearance.style, 9);
+    assert_eq!(client(&game).appearance.beard, 7);
+    press(&mut game, "gender", 1);
+    assert_eq!(client(&game).appearance.beard, 0);
+    assert!(control(&mut game, "beard", 0).is_none());
+    press(&mut game, "cut-after", 0);
+    assert_eq!(client(&game).appearance.style, 0);
+    press(&mut game, "gender", 1);
+    press(&mut game, "beard", 1);
+    press(&mut game, "people", 4);
+    assert!(control(&mut game, "beard", 0).is_none());
+    assert_eq!(client(&game).appearance.beard, 0);
+    press(&mut game, "people", 0);
+    press(&mut game, "beard", 1);
+    press(&mut game, "people", 1);
+    assert!(control(&mut game, "beard", 0).is_none());
+    assert_eq!(client(&game).appearance.beard, 0);
+    assert!(client(&game).appearance.valid());
+}
+
+#[test]
 fn edit_unicode_after_validation_redraw_then_confirm_the_preview() {
     let mut game = app();
     show(&mut game, UpdateEvent::Create);
@@ -200,12 +265,17 @@ fn edit_unicode_after_validation_redraw_then_confirm_the_preview() {
     key(&mut game, Key::Escape);
     assert!(!client(&game).exit);
     assert_eq!(client(&game).name, "Élia");
+    assert_eq!(client(&game).appearance.gender, Gender::Masculine);
+    press(&mut game, "gender", 1);
+    assert_eq!(client(&game).appearance.gender, Gender::Feminine);
+    press(&mut game, "gender", 1);
+    assert_eq!(client(&game).appearance.gender, Gender::Masculine);
     press(&mut game, "gender", 0);
     press(&mut game, "face", 0);
     press(&mut game, "build", 1);
     let appearance = Appearance {
         gender: Gender::Feminine,
-        face: 3,
+        face: 7,
         physique: 1,
         ..default()
     };
@@ -272,16 +342,45 @@ fn name_stays_below_the_preview_and_both_selectors_remain_visible() {
         );
         assert!(start.min.y > screen.y * 0.82 && start.max.y < screen.y);
         let enter = control(&mut game, "enter", 0).unwrap();
-        assert!(bounds(game.world(), enter).max.x < start.min.x);
+        let submit = bounds(game.world(), enter);
+        assert!(submit.min.y > start.max.y && submit.max.y <= screen.y);
+        assert!((submit.center().x - start.center().x).abs() <= 1.);
+        assert!((submit.center().x - screen.x * 0.5).abs() <= 1.);
+        for (id, index) in [
+            ("look-random", 0),
+            ("look-reset", 0),
+            ("cloak", 5),
+            ("beard", 1),
+            ("cut-before", 0),
+        ] {
+            let entity = control(&mut game, id, index).unwrap();
+            let rect = bounds(game.world(), entity);
+            let mut cursor = entity;
+            while let Some(parent) = game.world().get::<ChildOf>(cursor) {
+                cursor = parent.parent();
+                if game.world().get::<baylee_client_kit::Role>(cursor)
+                    == Some(&baylee_client_kit::Role::Scroll)
+                {
+                    let clip = bounds(game.world(), cursor);
+                    assert!(clip.contains(rect.center()), "{id} {rect:?} in {clip:?}");
+                }
+            }
+        }
         let world = game.world_mut();
+        // The disabled start button has an identically worded tooltip.
+        // Only the input's own hint is expected to occupy the field.
+        let mut children = world.query::<&Children>();
+        let field_nodes: Vec<_> = children.query(world).iter_descendants(field).collect();
         let mut text = world.query::<(Entity, &Text, &TextLayoutInfo)>();
         let (hint, _, glyphs) = text
             .iter(world)
-            .find(|(_, label, layout)| label.0 == "Namen wählen" && !layout.glyphs.is_empty())
+            .find(|(id, label, _)| label.0 == "Namen wählen" && field_nodes.contains(id))
             .expect("required-name hint");
         let rect = bounds(world, hint);
         assert!(
             !glyphs.glyphs.is_empty()
+                && rect.width() > 0.
+                && rect.height() > 0.
                 && rect.min.cmpge(start.min).all()
                 && rect.max.cmple(start.max).all(),
             "hint {rect:?} in {start:?}"

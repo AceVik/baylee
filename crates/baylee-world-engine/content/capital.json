@@ -1,0 +1,366 @@
+{
+  "spawn": { "x": 0, "z": 48 },
+  "exit": { "x": -210, "z": 10 },
+  "exits": [
+    { "at": { "x": -210, "z": 10 }, "to": "Meadow", "edge": { "x": -235, "z": 10 } },
+    { "at": { "x": 0, "z": -210 }, "to": "Ridge", "edge": { "x": 0, "z": -235 } },
+    { "at": { "x": 0, "z": 210 }, "to": "Harbor", "edge": { "x": 0, "z": 235 } }
+  ],
+  "obstacles": [
+    { "Disc": { "center": { "x": 0, "z": 0 }, "radius": 23 } },
+    { "Rect": { "min": { "x": -218, "z": -218 }, "max": { "x": -148, "z": -146 } } },
+    { "Rect": { "min": { "x": -95, "z": -218 }, "max": { "x": -35, "z": -146 } } },
+    { "Rect": { "min": { "x": 35, "z": -218 }, "max": { "x": 95, "z": -146 } } },
+    { "Rect": { "min": { "x": 148, "z": -218 }, "max": { "x": 218, "z": -146 } } },
+    { "Rect": { "min": { "x": -218, "z": -94 }, "max": { "x": -148, "z": -49 } } },
+    { "Rect": { "min": { "x": -95, "z": -94 }, "max": { "x": -35, "z": -49 } } },
+    { "Rect": { "min": { "x": 35, "z": -94 }, "max": { "x": 95, "z": -49 } } },
+    { "Rect": { "min": { "x": 148, "z": -94 }, "max": { "x": 218, "z": -49 } } },
+    { "Rect": { "min": { "x": -218, "z": 49 }, "max": { "x": -148, "z": 94 } } },
+    { "Rect": { "min": { "x": -95, "z": 49 }, "max": { "x": -35, "z": 94 } } },
+    { "Rect": { "min": { "x": 35, "z": 49 }, "max": { "x": 95, "z": 94 } } },
+    { "Rect": { "min": { "x": 148, "z": 49 }, "max": { "x": 218, "z": 94 } } },
+    { "Rect": { "min": { "x": -218, "z": 146 }, "max": { "x": -148, "z": 218 } } },
+    { "Rect": { "min": { "x": -95, "z": 146 }, "max": { "x": -35, "z": 218 } } },
+    { "Rect": { "min": { "x": 35, "z": 146 }, "max": { "x": 95, "z": 218 } } },
+    { "Rect": { "min": { "x": 148, "z": 146 }, "max": { "x": 218, "z": 218 } } },
+    { "Rect": { "min": { "x": -92, "z": -35 }, "max": { "x": -64, "z": -19 } } },
+    { "Rect": { "min": { "x": 64, "z": -35 }, "max": { "x": 92, "z": -19 } } },
+    { "Rect": { "min": { "x": -92, "z": 19 }, "max": { "x": -64, "z": 35 } } },
+    { "Rect": { "min": { "x": 64, "z": 19 }, "max": { "x": 92, "z": 35 } } }
+  ],
+  "npcs": [
+    {
+      "id": 200, "role": "Guide", "name": { "de": "Stadtführerin Eline", "en": "Eline the City Guide" },
+      "at": { "x": -178, "z": -16 },
+      "appearance": { "people": "Foxfolk", "gender": "Feminine", "skin": 2, "hair": 3, "eyes": 1, "cloak": 2, "style": 4, "age": 31, "face": 4, "height": 4 },
+      "costume": { "coat": "Falconer", "head": "Bare", "shoulders": "Scarf", "arms": "Leather", "feet": "Highboots", "back": "Pennant", "dye": "Lagoon", "trim": "Brass" },
+      "dialogue": {
+        "de": "Willkommen in Sternhafen! Am Markt teilt sich der Weg. Im Süden riecht’s nach Seetang, im Norden nach Schwefel. Wer zum Hafen will, folgt der Nase.",
+        "en": "Welcome to Starhaven! The road forks at the market. Seaweed to the south, sulphur to the north. If you want the docks, follow your nose."
+      },
+      "offers": []
+    },
+    {
+      "id": 201, "role": "Merchant", "name": { "de": "Kartenhändler Selko", "en": "Selko the Card Dealer" },
+      "at": { "x": -78, "z": -11 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 3, "hair": 1, "eyes": 4, "cloak": 1, "style": 2, "age": 57, "physique": 2, "fullness": 18 },
+      "costume": { "species": "Owl", "coat": "Astral", "head": "Bare", "shoulders": "Scarf", "arms": "Gilded", "legs": "Breeches", "feet": "Sandals", "dye": "Indigo", "trim": "Brass" },
+      "dialogue": {
+        "de": "Saubere Kanten, trockenes Papier. Nur diese Ecke hier hat ein Eselsohr. Die Karte behalte ich. Sie war meine erste.",
+        "en": "Clean edges, dry paper. Just one bent corner here. I’m keeping that card. It was my first."
+      },
+      "offers": [
+        { "item": "TreetopVillage", "price": 11 },
+        { "item": "FaerieConclave", "price": 11 },
+        { "item": "Hexdrinker", "price": 23 }
+      ]
+    },
+    {
+      "id": 202, "role": "Merchant", "name": { "de": "Goldschmiedin Sella", "en": "Sella the Goldsmith" },
+      "at": { "x": 78, "z": -11 },
+      "appearance": { "people": "Dwarf", "gender": "Feminine", "skin": 4, "hair": 2, "eyes": 5, "cloak": 4, "style": 7, "age": 46, "face": 5, "physique": 1, "sculpt": [8,12,4,0,2,0,0,5,8,2,6,0] },
+      "costume": { "coat": "Pilgrim", "head": "Circlet", "shoulders": "Bare", "arms": "Leather", "feet": "Turnshoes", "dye": "Rose", "trim": "Brass" },
+      "dialogue": {
+        "de": "Streck die Hand aus. Ah, du mischst selbst! Dann fass ich dir den Stein flach, sonst bleibt er an den Karten hängen.",
+        "en": "Hold out your hand. Ah, you shuffle your own deck! I’ll set the stone low so it won’t catch on the cards."
+      },
+      "offers": [
+        { "item": "Band", "price": 5 },
+        { "item": "Charm", "price": 8 },
+        { "item": "FrostSignet", "price": 15 },
+        { "item": "BriarBand", "price": 29 },
+        { "item": "StarCirclet", "price": 33 }
+      ]
+    },
+    {
+      "id": 203, "role": "Merchant", "name": { "de": "Apothekerin Hele", "en": "Hele the Apothecary" },
+      "at": { "x": -78, "z": 11 },
+      "appearance": { "people": "Elf", "gender": "Feminine", "skin": 1, "hair": 5, "eyes": 2, "cloak": 4, "style": 6, "age": 66, "face": 7, "height": -6 },
+      "costume": { "species": "Dryad", "coat": "Oracle", "head": "Bare", "shoulders": "Bare", "arms": "Wraps", "feet": "Sandals", "dye": "Moss", "trim": "Copper" },
+      "dialogue": {
+        "de": "Salbe für kleine Schrammen, Blütentrank für tiefere Wunden. Das Elixier schmeckt wie ein brennender Stiefel, aber es hilft.",
+        "en": "Salve for scrapes, blossom tonic for deeper cuts. The elixir tastes like a boot on fire, but it works."
+      },
+      "offers": [
+        { "item": "Beeswax", "price": 3 },
+        { "item": "MoonPetal", "price": 5 },
+        { "item": "FirePlume", "price": 9 }
+      ]
+    },
+    {
+      "id": 204, "role": "Merchant", "name": { "de": "Plattner Warff", "en": "Warff the Armourer" },
+      "at": { "x": 78, "z": 11 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 4, "hair": 0, "eyes": 1, "cloak": 2, "style": 1, "age": 42, "physique": 2, "height": 5, "fullness": 10 },
+      "costume": { "species": "Orc", "coat": "Scale", "head": "Bare", "shoulders": "Spaulders", "arms": "Studded", "legs": "Tassets", "feet": "Sabatons", "dye": "Graphite", "trim": "Copper" },
+      "dialogue": {
+        "de": "Heb den Arm. Höher! Wenn die Schulterplatte jetzt am Ohr scheppert, kommt sie zurück auf meinen Amboss.",
+        "en": "Raise your arm. Higher! If that shoulder plate rattles against your ear, it goes straight back on my anvil."
+      },
+      "offers": [
+        { "item": "Mantle", "price": 5 },
+        { "item": "Pauldrons", "price": 28 },
+        { "item": "StormGuard", "price": 31 },
+        { "item": "GriffinGuard", "price": 72 }
+      ]
+    },
+    {
+      "id": 205, "role": "Villager", "name": { "de": "Sternleserin Lysa", "en": "Lysa the Stargazer" },
+      "at": { "x": 28, "z": -124 },
+      "appearance": { "people": "Riverfolk", "gender": "Feminine", "skin": 2, "hair": 0, "eyes": 4, "cloak": 3, "style": 8, "age": 37, "face": 3, "height": 6, "fullness": -8 },
+      "costume": { "coat": "Cathedral", "head": "Circlet", "shoulders": "Sunburst", "arms": "Gilded", "back": "Cape", "dye": "Indigo", "trim": "Silver" },
+      "dialogue": {
+        "de": "Sobald der erste Stern zwischen den Messingringen steht, zündet meine Schwester Nele unten das Leuchtfeuer an. Bei Nebel muss ich pfeifen.",
+        "en": "When the first star slips between the brass rings, my sister Nele lights the beacon below. In fog I have to whistle."
+      },
+      "offers": []
+    },
+    {
+      "id": 206, "role": "Villager", "name": { "de": "Archivar Greve", "en": "Archivist Greve" },
+      "at": { "x": -123, "z": -184 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 1, "hair": 0, "eyes": 3, "cloak": 1, "style": 0, "age": 74, "physique": 0, "fullness": -18 },
+      "costume": { "species": "Raven", "coat": "Pilgrim", "head": "Cowl", "shoulders": "Fur", "arms": "Wraps", "feet": "Turnshoes", "dye": "Heather", "trim": "Silver" },
+      "dialogue": {
+        "de": "Hier oben lagern die ältesten Seekarten. Auf der ersten ist der ganze Marktplatz noch blau.",
+        "en": "We keep the oldest sea charts up here. On the first one the whole market square is still blue."
+      },
+      "offers": []
+    },
+    {
+      "id": 207, "role": "Guide", "name": { "de": "Auktionatorin Annis", "en": "Auctioneer Annis" },
+      "at": { "x": 117, "z": -42 },
+      "appearance": { "people": "Vampire", "gender": "Feminine", "skin": 0, "hair": 1, "eyes": 5, "cloak": 0, "style": 9, "age": 44, "face": 6, "physique": 1, "sculpt": [-8,0,7,9,0,0,6,10,0,0,4,0] },
+      "costume": { "coat": "Astral", "head": "Bare", "shoulders": "Scarf", "arms": "Gilded", "legs": "Breeches", "feet": "Highboots", "dye": "Oxblood", "trim": "Brass" },
+      "dialogue": {
+        "de": "Das Auktionshaus erreichst du hier in der Stadt über dein Inventar. Fünf Angebote auf einmal, jedes zum Festpreis. Und vergiss nicht, dein Gold abzuholen!",
+        "en": "You can open the Auction House from your inventory here in town. Five listings at a time, each at a fixed price. Remember to collect your gold!"
+      },
+      "offers": []
+    },
+    {
+      "id": 208, "role": "Warden", "name": { "de": "Torwache Kord", "en": "Gate Warden Kord" },
+      "at": { "x": 21, "z": -182 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 5, "hair": 0, "eyes": 0, "cloak": 3, "style": 3, "age": 38, "face": 6, "physique": 2, "beard": 5 },
+      "costume": { "coat": "Sentinel", "head": "Sallet", "shoulders": "Lamellar", "arms": "Gauntlets", "legs": "Greaves", "feet": "Sabatons", "back": "Pennant", "dye": "Lagoon", "trim": "Brass" },
+      "dialogue": {
+        "de": "Der Glutkamm liegt hinter diesem Tor. Da draußen hält selbst ein guter Stiefel kaum eine Saison.",
+        "en": "Embercrest lies beyond this gate. Out there even a good pair of boots barely lasts a season."
+      },
+      "offers": []
+    },
+    {
+      "id": 209, "role": "Villager", "name": { "de": "Tintenkocherin Rika", "en": "Rika the Ink Maker" },
+      "at": { "x": -127, "z": -112 },
+      "appearance": { "people": "Catfolk", "gender": "Feminine", "skin": 3, "hair": 2, "eyes": 4, "cloak": 2, "style": 2, "age": 26, "face": 1, "height": -12 },
+      "costume": { "coat": "Linen", "head": "Turban", "shoulders": "Bare", "arms": "Wraps", "legs": "Quilted", "feet": "Turnshoes", "dye": "Azure", "trim": "Jade" },
+      "dialogue": {
+        "de": "Keine Sorge, die blauen Pfoten sind Absicht. Wenn die Farbe nach drei Wäschen noch hält, ist die Tinte reif fürs Archiv.",
+        "en": "Blue paws? Quite deliberate. If the colour holds through three washes, the ink is ready for the archive."
+      },
+      "offers": []
+    },
+    {
+      "id": 210, "role": "Villager", "name": { "de": "Münzmeister Ruhn", "en": "Mint Master Ruhn" },
+      "at": { "x": -121, "z": 176 },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "skin": 2, "hair": 5, "eyes": 0, "cloak": 2, "style": 3, "age": 63, "face": 7, "physique": 2 },
+      "costume": { "coat": "Brigand", "head": "Bare", "shoulders": "Leather", "arms": "Leather", "legs": "Chaps", "feet": "Highboots", "dye": "Umber", "trim": "Brass" },
+      "dialogue": {
+        "de": "Unsere erste Münze zeigte einen Fisch. Zu leicht zu fälschen! Jede zweite Schuppe sah schon aus wie ein halbes Vermögen.",
+        "en": "Our first coins bore a fish. Too easy to forge! Every other scale looked like a small fortune."
+      },
+      "offers": []
+    },
+    {
+      "id": 211, "role": "Villager", "name": { "de": "Glasbläserin Amba", "en": "Amba the Glassblower" },
+      "at": { "x": 125, "z": 183 },
+      "appearance": { "people": "Dwarf", "gender": "Feminine", "skin": 5, "hair": 4, "eyes": 2, "cloak": 4, "style": 1, "age": 55, "face": 0, "physique": 2, "fullness": 26 },
+      "costume": { "coat": "Hide", "head": "Bare", "shoulders": "Bare", "arms": "Leather", "legs": "Breeches", "feet": "Highboots", "dye": "Amber", "trim": "Obsidian" },
+      "dialogue": {
+        "de": "Grünes Glas für den Wein, blaues für Yssas Tassen. Das klare Glas, das wirklich klare, kommt in den Leuchtturm.",
+        "en": "Green glass for the wine, blue for Yssa’s cups. The clear glass, the really clear stuff, goes in the lighthouse."
+      },
+      "offers": []
+    },
+    {
+      "id": 212, "role": "Villager", "name": { "de": "Eilbotin Pella", "en": "Pella the Courier" },
+      "at": { "x": -20, "z": 78 },
+      "appearance": { "people": "Human", "gender": "Feminine", "skin": 4, "hair": 5, "eyes": 2, "cloak": 1, "style": 1, "age": 22, "height": -10 },
+      "costume": { "species": "Hare", "coat": "Ranger", "head": "Bare", "shoulders": "Scarf", "arms": "Wraps", "legs": "Breeches", "feet": "Turnshoes", "back": "Pennant", "dye": "Amber", "trim": "Copper" },
+      "dialogue": {
+        "de": "Die Briefe vom Hafen duften nach Zimt. Manchmal rieche ich schon durch die Tasche, welches Schiff eingelaufen ist.",
+        "en": "The letters from the docks smell of cinnamon. Sometimes I can tell which ship came in just by sniffing my satchel."
+      },
+      "offers": []
+    },
+    {
+      "id": 213, "role": "Warden", "name": { "de": "Zollwache Jale", "en": "Customs Warden Jale" },
+      "at": { "x": 24, "z": 182 },
+      "appearance": { "people": "Elf", "gender": "Feminine", "skin": 4, "hair": 1, "eyes": 0, "cloak": 2, "style": 5, "age": 48, "face": 5, "height": -2, "physique": 1 },
+      "costume": { "coat": "Sentinel", "head": "Bare", "shoulders": "Lamellar", "arms": "Gauntlets", "legs": "Greaves", "feet": "Sabatons", "back": "Pennant", "dye": "Lagoon", "trim": "Brass" },
+      "dialogue": {
+        "de": "Durchs Südtor kommst du direkt zum Hafen. Hier zahlt nur Zoll, wer ein ganzes Fass Wein hinunterrollt. Ein Schluck gilt als Wegzehrung.",
+        "en": "Straight through the south gate for the docks. I only charge duty if you roll a whole cask of wine down there. A sip counts as provisions."
+      },
+      "offers": []
+    },
+    {
+      "id": 214, "role": "Villager", "name": { "de": "Winzer Belun", "en": "Belun the Vintner" },
+      "at": { "x": 111, "z": 37 },
+      "appearance": { "people": "Elf", "gender": "Masculine", "skin": 3, "hair": 4, "eyes": 0, "cloak": 3, "style": 6, "age": 55, "face": 3, "physique": 1, "fullness": 15 },
+      "costume": { "species": "Satyr", "coat": "Linen", "head": "Bare", "shoulders": "Bare", "arms": "Wraps", "legs": "Breeches", "feet": "Sandals", "dye": "Oxblood", "trim": "Copper" },
+      "dialogue": {
+        "de": "Der diesjährige Weiße hat etwas Salz auf der Zunge. Herrlich zum Fisch. Leider besteht mein Bruder darauf, dazu Flöte zu spielen.",
+        "en": "A hint of salt on the tongue in this year’s white. Lovely with fish. My brother insists on pairing it with a flute solo."
+      },
+      "offers": []
+    },
+    {
+      "id": 215, "role": "Villager", "name": { "de": "Flötist Tillo", "en": "Tillo the Piper" },
+      "at": { "x": 40, "z": 17 },
+      "appearance": { "people": "Elf", "gender": "Masculine", "skin": 3, "hair": 2, "eyes": 0, "cloak": 1, "style": 4, "age": 49, "face": 1, "height": -5 },
+      "costume": { "species": "Satyr", "coat": "Pilgrim", "head": "Bare", "shoulders": "Scarf", "arms": "Gilded", "legs": "Breeches", "feet": "Sandals", "dye": "Rose", "trim": "Brass" },
+      "dialogue": {
+        "de": "Weißwein klingt nach Es-Dur. Mein Bruder Belun findet, Wein soll überhaupt nicht klingen. Er hat kein Ohr für die feinen Dinge.",
+        "en": "White wine sounds like E-flat major. My brother Belun thinks wine ought to be silent. No ear for the finer things."
+      },
+      "offers": []
+    },
+    {
+      "id": 216, "role": "Villager", "name": { "de": "Lehrling Joriël", "en": "Apprentice Joriël" },
+      "at": { "x": -36, "z": -15 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 1, "hair": 1, "eyes": 4, "cloak": 3, "style": 8, "age": 19, "face": 4, "physique": 0, "fullness": -16 },
+      "costume": { "coat": "Astral", "head": "Bare", "shoulders": "Scarf", "arms": "Wraps", "legs": "Breeches", "feet": "Turnshoes", "dye": "Indigo", "trim": "Silver" },
+      "dialogue": {
+        "de": "Ich soll hier jeden Schatten der Sternensphäre abzeichnen. Den kurzen dicken da kannst du vergessen. Das ist meiner.",
+        "en": "I’m supposed to sketch every shadow the celestial sphere casts. Ignore the short, fat one. That’s mine."
+      },
+      "offers": []
+    },
+    {
+      "id": 217, "role": "Warden", "name": { "de": "Marktvogt Tars", "en": "Market Reeve Tars" },
+      "at": { "x": -120, "z": -46 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 2, "hair": 3, "eyes": 1, "cloak": 4, "style": 2, "age": 47, "physique": 1, "height": -4 },
+      "costume": { "species": "Hawk", "coat": "Mail", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Greaves", "feet": "Highboots", "back": "Pennant", "dye": "Lagoon", "trim": "Brass" },
+      "dialogue": {
+        "de": "Wenn du etwas verkaufst, zähl das Wechselgeld nach. Auch bei meiner Mutter. Vor allem bei meiner Mutter.",
+        "en": "When you sell something, count your change. Even if you’re dealing with my mother. Especially then."
+      },
+      "offers": []
+    },
+    {
+      "id": 218, "role": "Villager", "name": { "de": "Buchbinderin Ves", "en": "Ves the Bookbinder" },
+      "at": { "x": -54, "z": -127 },
+      "appearance": { "people": "Human", "gender": "Feminine", "skin": 3, "hair": 4, "eyes": 2, "cloak": 5, "style": 9, "age": 68, "face": 7, "physique": 1, "fullness": 14 },
+      "costume": { "coat": "Linen", "head": "Bare", "shoulders": "Scarf", "arms": "Leather", "legs": "Quilted", "feet": "Turnshoes", "dye": "Pearl", "trim": "Jade" },
+      "dialogue": {
+        "de": "Ein Logbuch nähe ich mit gewachstem Garn. Geht es über Bord, hält der Rücken länger als so manches Boot.",
+        "en": "I sew a ship’s log with waxed thread. If it goes overboard the spine will outlast a fair few boats."
+      },
+      "offers": []
+    },
+    {
+      "id": 219, "role": "Villager", "name": { "de": "Bäcker Nohm", "en": "Nohm the Baker" },
+      "at": { "x": 185, "z": 25 },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "skin": 3, "hair": 5, "eyes": 2, "cloak": 0, "style": 5, "age": 40, "face": 5, "beard": 3, "physique": 2, "fullness": 25 },
+      "costume": { "coat": "Linen", "head": "Turban", "shoulders": "Bare", "arms": "Wraps", "legs": "Breeches", "feet": "Turnshoes", "dye": "Pearl", "trim": "Copper" },
+      "dialogue": {
+        "de": "Die ersten Brote gehen runter an den Kai. Dafür bekomme ich einen Eimer Salz und die Neuigkeiten vom anderen Ufer.",
+        "en": "The first loaves go down to the quay. In return I get a pail of salt and the news from the far shore."
+      },
+      "offers": []
+    }
+  ],
+  "patrols": [
+    { "id": 205, "route": [{ "x": 112, "z": -124 }, { "x": 119, "z": -199 }, { "x": 132, "z": -113 }] },
+    { "id": 208, "route": [{ "x": 17, "z": -159 }, { "x": -17, "z": -159 }, { "x": -17, "z": -182 }] },
+    { "id": 209, "route": [{ "x": -201, "z": -112 }, { "x": -203, "z": -128 }, { "x": -132, "z": -128 }] },
+    { "id": 210, "route": [{ "x": -121, "z": 118 }, { "x": -204, "z": 118 }, { "x": -135, "z": 131 }] },
+    { "id": 212, "route": [{ "x": 18, "z": 76 }, { "x": 18, "z": 115 }, { "x": -18, "z": 115 }] },
+    { "id": 213, "route": [{ "x": 24, "z": 145 }, { "x": -24, "z": 145 }, { "x": -24, "z": 182 }] },
+    { "id": 214, "route": [{ "x": 109, "z": 112 }, { "x": 211, "z": 112 }, { "x": 130, "z": 123 }] },
+    { "id": 217, "route": [{ "x": -120, "z": 33 }] },
+    { "id": 219, "route": [{ "x": 154, "z": 24 }, { "x": 151, "z": -20 }, { "x": 195, "z": -18 }] }
+  ],
+  "profiles": [
+    {
+      "id": 200, "personality": { "de": "herzlich, erklärt Wege anhand von Gerüchen", "en": "warm, gives directions by scent" },
+      "history": { "de": "Als die Straßenschilder im Sturm davonflogen, fanden meine Gäste trotzdem zum Hafen.", "en": "When the street signs blew away in a gale, my guests still found their way to the docks." }
+    },
+    {
+      "id": 201, "personality": { "de": "behutsam, rückt beim Reden die Stapel gerade", "en": "gentle, squares up piles of cards as he talks" },
+      "history": { "de": "Meine erste Karte lag zwischen den Seiten eines alten Fahrplans.", "en": "I found my first card tucked inside an old sailing schedule." }
+    },
+    {
+      "id": 202, "personality": { "de": "praktisch, bemerkt jede kleine Druckstelle", "en": "practical, notices the slightest pinch" },
+      "history": { "de": "Bei einem Turnier blieb ich mit meinem ersten Ring an der letzten Karte hängen.", "en": "At a tournament my first ring snagged on the very last card." }
+    },
+    {
+      "id": 203, "personality": { "de": "unverblümt und fürsorglich", "en": "candid and caring" },
+      "history": { "de": "Ich habe eine Saison lang die wunden Hände der Seiler am Kai versorgt.", "en": "I spent a season tending the rope makers’ sore hands on the quay." }
+    },
+    {
+      "id": 204, "personality": { "de": "knapp, prüft jede Naht zweimal", "en": "terse, checks every seam twice" },
+      "history": { "de": "Meinen ersten Harnisch habe ich für einen Tänzer geschmiedet. Die Gelenke mussten jede Drehung mitmachen.", "en": "I made my first suit of armour for a dancer. The joints had to follow every turn." }
+    },
+    {
+      "id": 205, "personality": { "de": "beobachtet leise und pfeift erstaunlich laut", "en": "a quiet observer with a piercing whistle" },
+      "history": { "de": "Meine Schwester Nele und ich übten unsere Signale zwischen den Molen. Heute reichen sie von der Sterngilde bis zum Leuchtturm.", "en": "My sister Nele and I practised signals between the piers. Now they carry from the Star Guild to the lighthouse." }
+    },
+    {
+      "id": 206, "personality": { "de": "trocken, kennt jede alte Küstenlinie", "en": "dry wit, knows every former shoreline" },
+      "history": { "de": "Beim Bau der neuen Regale stießen wir auf einen Anker im Boden des Archivs.", "en": "While fitting the new shelves we found an anchor under the archive floor." }
+    },
+    {
+      "id": 207, "personality": { "de": "geschäftig, achtet auf den letzten Heller", "en": "brisk, accounts for every last penny" },
+      "history": { "de": "Früher rief ich am Kai die Fischpreise aus. Die Stimme trägt noch heute über den ganzen Markt.", "en": "I used to call out fish prices on the quay. My voice still carries across the market." }
+    },
+    {
+      "id": 208, "personality": { "de": "wortkarg, schätzt gute Stiefel", "en": "a man of few words with a fondness for good boots" },
+      "history": { "de": "Ich war sieben Jahre bei den Bergleuten am Glutkamm.", "en": "I spent seven years with the miners of Embercrest." }
+    },
+    {
+      "id": 209, "personality": { "de": "experimentierfreudig, lacht über eigene Pannen", "en": "experimental, laughs at her own mishaps" },
+      "history": { "de": "Meine erste Tinte färbte die Wäsche des ganzen Hauses blau.", "en": "My first ink turned the whole household’s washing blue." }
+    },
+    {
+      "id": 210, "personality": { "de": "bedächtig, liebt trockene Scherze", "en": "deliberate, fond of dry jokes" },
+      "history": { "de": "Als Lehrling wog ich jede Münze der ersten Prägung einzeln.", "en": "As an apprentice I weighed every coin of the first minting by hand." }
+    },
+    {
+      "id": 211, "personality": { "de": "geduldig, erkennt Glas am Klang", "en": "patient, identifies glass by its ring" },
+      "history": { "de": "Für die Linse im Leuchtturm schmolz ich zwölf misslungene Rohlinge wieder ein.", "en": "I melted down twelve failed blanks before I got the lighthouse lens right." }
+    },
+    {
+      "id": 212, "personality": { "de": "neugierig, wahrt das Briefgeheimnis", "en": "curious, respects a sealed letter" },
+      "history": { "de": "Seit der ersten Gewürzfahrt meines Bruders erkenne ich Zimt auf zwanzig Schritt.", "en": "Ever since my brother’s first spice voyage I’ve recognised cinnamon at twenty paces." }
+    },
+    {
+      "id": 213, "personality": { "de": "streng mit Fässern, milde mit Reisenden", "en": "strict with barrels, gentle with travellers" },
+      "history": { "de": "Ich habe früher die Fassreifen auf dem Weinhof geschmiedet.", "en": "I used to forge barrel hoops for the winery." }
+    },
+    {
+      "id": 214, "personality": { "de": "genießt Stille und frischen Fisch", "en": "enjoys silence and fresh fish" },
+      "history": { "de": "Mein Bruder Tillo spielte bei meiner ersten Weinlese drei Tage lang dasselbe Lied.", "en": "My brother Tillo played the same tune for three days during my first harvest." }
+    },
+    {
+      "id": 215, "personality": { "de": "verspielt, hört Farben und Aromen als Töne", "en": "playful, hears colours and flavours as notes" },
+      "history": { "de": "Meine erste Flöte schnitzte ich aus einem Fassspund meines Bruders Belun.", "en": "I carved my first whistle from the bung of my brother Belun’s wine cask." }
+    },
+    {
+      "id": 216, "personality": { "de": "lerneifrig, kann über sich lachen", "en": "eager to learn, happy to laugh at himself" },
+      "history": { "de": "Lysa nahm mich in die Sterngilde auf, nachdem ich ihr eine Karte der Dachschatten zeigte.", "en": "Lysa admitted me to the Star Guild after I showed her a chart of rooftop shadows." }
+    },
+    {
+      "id": 217, "personality": { "de": "aufmerksam, misstraut jeder schnellen Rechnung", "en": "watchful, distrusts hasty sums" },
+      "history": { "de": "Meine Mutter brachte mir am Fischstand das Kopfrechnen bei. Fehler kosteten mich mein Taschengeld.", "en": "My mother taught me mental arithmetic at the fish stall. Mistakes cost me my pocket money." }
+    },
+    {
+      "id": 218, "personality": { "de": "sorgfältig, stolz auf haltbare Arbeit", "en": "meticulous, proud of work that lasts" },
+      "history": { "de": "Ein Fischer brachte mir ein verschollenes Logbuch zurück. Mein Garn hielt noch nach neun Wintern.", "en": "A fisher brought back a lost ship’s log. My stitching still held after nine winters." }
+    },
+    {
+      "id": 219, "personality": { "de": "gesellig, kennt alle Hafenklatschgeschichten", "en": "sociable, knows all the waterfront gossip" },
+      "history": { "de": "Als Schiffskoch lernte ich bei schwerer See Teig zu kneten.", "en": "I learnt to knead dough in heavy seas as a ship’s cook." }
+    }
+  ]
+}

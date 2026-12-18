@@ -156,13 +156,17 @@ mod tests {
     #[test]
     fn all_translated_cjk_glyphs_are_available_in_the_selected_face() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../baylee-client-core/locales");
+        // Every miss in every face, not the first: one run names them all.
+        let mut missing = Vec::new();
         for lang in Lang::ALL {
             let Some(file) = face(lang) else { continue };
             let data = bytes(file);
             let map = swash::FontRef::from_index(&data, 0).unwrap().charmap();
-            let check = |text: &str, source: &str| {
+            let mut check = |text: &str, source: &str| {
                 for c in text.chars().filter(|c| matches!(u32::from(*c), 0x3000..=0xd7ff | 0xf900..=0xfaff | 0xff01..=0xffef | 0x20000..=0x323af)) {
-                    assert_ne!(map.map(c), 0, "{source} missing {c} in {file}");
+                    if map.map(c) == 0 {
+                        missing.push(format!("{source} missing {c} in {file}"));
+                    }
                 }
             };
             for table in ["interface", "chat", "replay", "server"] {
@@ -179,5 +183,6 @@ mod tests {
                 }
             }
         }
+        assert!(missing.is_empty(), "{missing:#?}");
     }
 }

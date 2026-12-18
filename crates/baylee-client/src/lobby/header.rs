@@ -432,15 +432,15 @@ pub(crate) struct RetainedHeader(pub String);
 /// tab switches do not.
 pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
     let lobby = &state.lobby;
-    let gateway = Phrase::ChallengeConnection.text(lobby.lang());
-    let counts = "";
+    // The counters patch in place, even when a background listing bypasses
+    // the lobby's change detection. Only the name and reach alter the bar.
+    let gateway = activity::name(state);
     format!(
-        "{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
+        "{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
         lobby.offline(),
         state.central_without_gateway(),
-        state.feed_down,
+        activity::reach(state),
         gateway,
-        counts,
         handle(state),
         seated(state).is_some(),
         state.bell.unread(),
@@ -473,15 +473,8 @@ fn discard_detached(
 fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seated: bool) {
     let lang = state.lobby.lang();
     {
-        let reach = if state.lobby.offline() || state.central_without_gateway() {
-            Reach::Offline
-        } else if state.feed_down {
-            Reach::Down
-        } else {
-            Reach::Up
-        };
-        let gateway = Phrase::ChallengeConnection.text(lang);
-        let counts = "";
+        let reach = activity::reach(state);
+        let gateway = activity::name(state);
         let handle = handle(state);
         let mut bar_tools = Vec::new();
         if matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast) {
@@ -509,8 +502,8 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
             nav: &nav_labels,
             active: active(state),
             reach,
-            gateway,
-            counts,
+            gateway: &gateway,
+            counts: state.lobby.stats().copied(),
             unread: state.bell.unread() + state.social_unread,
             handle: handle.as_deref(),
             return_pill: seated.then(|| Phrase::ShellReturn.text(lang)),
@@ -890,157 +883,7 @@ fn strips(
     }
 }
 
-/// Builds the rich Gateway statistics & server info popover card.
-#[allow(clippy::too_many_lines)] // one popover: status badge, 5-cell breakdown grid, address & version rows
-fn gateway_popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
-    let lang = state.lobby.lang();
-    let name = state
-        .gateway_name()
-        .unwrap_or_else(|| Phrase::ChallengeConnection.text(lang).to_string());
-    let bd = strips::gateway_breakdown(state.lobby.stats(), &state.lobby);
-    let card = commands
-        .spawn((
-            crate::shellkit::role::Role::Opaque,
-            Node {
-                width: kit.m.px(300.0),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px_fixed(kit.m.pad)),
-                row_gap: kit.m.px(10.0),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim(),
-            surfaces::popover_shadow(),
-            GlobalZIndex(tokens::z::POPOVER),
-            Press::Shared(SharedPress::PickerNothing),
-        ))
-        .id();
-    let title = commands
-        .spawn((
-            Text::new(name),
-            crate::hud::tf_bold(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let addr = commands
-        .spawn((
-            Text::new(state.gateway.clone()),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let grid = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: kit.m.px(8.0),
-                row_gap: kit.m.px(8.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let items = [
-        (
-            Phrase::GatewayOnlinePlayers.text(lang),
-            bd.online.to_string(),
-            tokens::ACCENT,
-        ),
-        (
-            Phrase::GatewayInLobby.text(lang),
-            bd.in_lobby.to_string(),
-            tokens::INK,
-        ),
-        (
-            Phrase::GatewayInGames.text(lang),
-            bd.playing.to_string(),
-            tokens::GOLD,
-        ),
-        (
-            Phrase::GatewayWaitingTables.text(lang),
-            bd.tables_waiting.to_string(),
-            tokens::INK,
-        ),
-        (
-            Phrase::GatewayRunningGames.text(lang),
-            bd.games_running.to_string(),
-            tokens::INK,
-        ),
-    ];
-    for (label_text, val_text, val_color) in items {
-        let cell = commands
-            .spawn((
-                Node {
-                    min_width: kit.m.px(82.0),
-                    flex_grow: 1.0,
-                    flex_direction: FlexDirection::Column,
-                    padding: UiRect::axes(kit.m.px(8.0), kit.m.px(6.0)),
-                    row_gap: kit.m.px(2.0),
-                    border: UiRect::all(px_fixed(1.0)),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                    ..default()
-                },
-                BackgroundColor(tokens::CONTROL.with_alpha(0.75)),
-                BorderColor::all(tokens::BORDER),
-                surfaces::elevation_subcard(),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let val = commands
-            .spawn((
-                Text::new(val_text),
-                crate::hud::tf_bold(kit.fonts, kit.m.text),
-                TextColor(val_color),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let cap = commands
-            .spawn((
-                Text::new(label_text),
-                crate::hud::tf(kit.fonts, kit.m.small * 0.9),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(cell).add_children(&[val, cap]);
-        commands.entity(grid).add_child(cell);
-    }
-    let client_line = format!(
-        "{} {}",
-        Phrase::ShellThisClient.text(lang),
-        baylee_build::short()
-    );
-    let client = commands
-        .spawn((
-            Text::new(client_line),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands
-        .entity(card)
-        .add_children(&[title, addr, grid, client]);
-    if state.central_ready() {
-        let switch = controls::button_compact(
-            commands,
-            kit,
-            Some('\u{f0ec}'),
-            Phrase::ShellSwitchGateway.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            Press::Header(HeaderPress::SwitchGateway),
-        );
-        commands.entity(card).add_child(switch);
-    }
-    card
-}
+mod activity;
 
 /// An open header popover, centered under its trigger button with a
 /// speech-bubble pointer (`Sprechblasen-Nippel`) and full-screen click-catcher.
@@ -1087,7 +930,7 @@ pub(super) fn popover(
                 action: Press::Header(HeaderPress::Nav(0)),
             }],
         ),
-        HeaderMenu::Gateway => gateway_popover(commands, state, kit),
+        HeaderMenu::Gateway => activity::popover(commands, state, kit),
         HeaderMenu::Language => super::languages::header(commands, state, kit),
         HeaderMenu::CardFill => {
             let body = super::card_fill::popover(commands, lang, kit, interactive);
@@ -1095,14 +938,10 @@ pub(super) fn popover(
                 .spawn((
                     crate::shellkit::role::Role::Opaque,
                     Node {
-                        width: px_fixed(if kit.m.frame == ShellFrame::Phone {
-                            282.0
-                        } else {
-                            522.0
-                        }),
+                        width: kit.m.px(if interactive { 468.0 } else { 404.0 }),
                         max_width: percent(100),
                         flex_direction: FlexDirection::Column,
-                        padding: UiRect::all(px_fixed(kit.m.pad)),
+                        padding: UiRect::all(kit.m.px(14.0)),
                         border: UiRect::all(px_fixed(1.0)),
                         border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                         ..default()
@@ -1375,8 +1214,12 @@ impl LobbyState {
     }
 }
 
-/// How often the gateway pill's counts are asked again.
-const STATS_EVERY: f32 = 20.0;
+/// Give the websocket and the initial HTTP listing first chance at the
+/// totals. A lost socket gets the same short grace while it reconnects.
+const STATS_GRACE: f32 = 2.0;
+/// Stand-alone reads only when neither transport is delivering totals.
+/// Space retries by the HTTP deadline so a stalled read cannot pile up.
+const STATS_EVERY: f32 = http::PROBE_TIMEOUT.as_secs_f32();
 /// How often a signed-in client asks its gateway's `/info` again, to notice
 /// an upgrade under it.
 const INFO_EVERY: f32 = 300.0;
@@ -1384,9 +1227,50 @@ const INFO_EVERY: f32 = 300.0;
 /// What [`follow_the_account`] has asked, and when it asks next.
 #[derive(Default)]
 pub(super) struct Asked {
-    me_for: Option<u64>,
+    me_for: Option<(u64, u64)>,
     stats_in: f32,
+    last_stats: Option<u64>,
     info_in: f32,
+}
+
+impl Asked {
+    fn stats_due(&mut self, elapsed: f32, live: bool, generation: Option<u64>) -> bool {
+        let fresh = generation.is_some() && self.last_stats != generation;
+        self.last_stats = generation;
+        if live && generation.is_some() {
+            self.stats_in = STATS_GRACE;
+            return false;
+        }
+        if fresh {
+            self.stats_in = STATS_EVERY;
+            return false;
+        }
+        self.stats_in -= elapsed;
+        if self.stats_in > 0. {
+            return false;
+        }
+        self.stats_in = STATS_EVERY;
+        true
+    }
+}
+
+#[test]
+fn gateway_stats_fallback_defers_to_both_live_and_requested_listings() {
+    let mut asked = Asked {
+        stats_in: STATS_GRACE,
+        ..Default::default()
+    };
+    assert!(!asked.stats_due(1., false, None));
+    assert!(asked.stats_due(1., false, None));
+    assert!(!asked.stats_due(STATS_EVERY - 1., false, None));
+    // A page from the waiting-room HTTP poll also carries fresh totals.
+    assert!(!asked.stats_due(2., false, Some(1)));
+    assert!(!asked.stats_due(STATS_EVERY - 1., false, Some(1)));
+    assert!(asked.stats_due(1., false, Some(1)));
+    // A healthy socket supersedes all standalone polling.
+    assert!(!asked.stats_due(3600., true, Some(2)));
+    assert!(!asked.stats_due(3600., true, Some(2)));
+    assert!(asked.stats_due(STATS_GRACE, false, None));
 }
 
 /// Asks `GET /me` once a session, and only falls back to polling
@@ -1394,20 +1278,20 @@ pub(super) struct Asked {
 /// connected (while connected, `/lobby/ws` pushes `stats` and `agents_available`
 /// on every change).
 pub(super) fn follow_the_account(
-    time: Res<Time>,
+    time: Res<Time<Real>>,
     state: Res<LobbyState>,
     mailbox: Res<Mailbox>,
     feed: Option<Res<super::feed::Feed>>,
     mut asked: Local<Asked>,
 ) {
     let token = match state.lobby.token() {
-        Some(token) if !state.lobby.offline() && !state.gateway.is_empty() => token.to_string(),
+        Some(token) if !state.lobby.offline() && !state.gateway.is_empty() => token,
         _ => {
             *asked = Asked::default();
             return;
         }
     };
-    let session = state.lobby.session_serial();
+    let session = (state.gateway_epoch, state.lobby.session_serial());
     if asked.me_for != Some(session) {
         // A new session: who it is, at once; `/lobby/ws` pushes the counts on
         // connect, so the fallback timers wait unless the feed is down.
@@ -1415,7 +1299,7 @@ pub(super) fn follow_the_account(
             http::ask_aside(
                 &state.gateway,
                 "/me",
-                &token,
+                token,
                 state.gateway_epoch,
                 &mailbox,
                 Reply::Me,
@@ -1423,29 +1307,32 @@ pub(super) fn follow_the_account(
         }
         *asked = Asked {
             me_for: Some(session),
-            stats_in: STATS_EVERY,
+            stats_in: STATS_GRACE,
+            last_stats: None,
             info_in: INFO_EVERY,
         };
     }
-    if !matches!(state.lobby.screen(), Screen::Table) {
+    if !matches!(state.lobby.screen(), Screen::Table | Screen::Build) || state.terms.up() {
         return;
     }
-    if feed.as_ref().is_some_and(|f| f.live()) {
-        asked.stats_in = STATS_EVERY;
-        asked.info_in = INFO_EVERY;
-        return;
-    }
-    asked.stats_in -= time.delta_secs();
-    if asked.stats_in <= 0.0 {
-        asked.stats_in = STATS_EVERY;
+    let live = feed
+        .as_ref()
+        .is_some_and(|f| f.epoch == state.gateway_epoch && f.live());
+    let generation = state.lobby.stats_generation();
+    let observed = state.lobby.stats().map(|_| generation);
+    if asked.stats_due(time.delta_secs(), live, observed) {
         http::ask_aside(
             &state.gateway,
             "/lobby/stats",
-            &token,
+            token,
             state.gateway_epoch,
             &mailbox,
-            Reply::Stats,
+            move |stats| Reply::Stats(generation, stats),
         );
+    }
+    if live {
+        asked.info_in = INFO_EVERY;
+        return;
     }
     asked.info_in -= time.delta_secs();
     if asked.info_in <= 0.0 {
@@ -2166,7 +2053,8 @@ pub(super) fn install(app: &mut App) {
             Update,
             (
                 (
-                    follow_the_account,
+                    follow_the_account.after(super::systems::poll),
+                    activity::refresh.after(super::shell::ui),
                     ring_the_bell,
                     toast_lane.after(ring_the_bell).after(super::shell::ui),
                     stand_over_the_update_card.after(toast_lane),

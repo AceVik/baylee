@@ -2,6 +2,8 @@ use super::*;
 use baylee_account::{RankedDeck, RankedSeat, ranked::Assignment};
 use baylee_client_core::aiplayers::Opponents;
 
+mod refresh;
+
 fn frozen() -> deck::Frozen {
     let id = Uuid::now_v7();
     deck::Frozen {
@@ -94,6 +96,51 @@ fn queue_keeps_its_operation_and_deck_after_an_ambiguous_reply() {
     finish(&mut w, 7, Reply::Queue(request, Ok(assigned(key))));
     assert!(w.intent.is_none());
     assert!(!w.needs_deck);
+}
+
+#[test]
+fn assignment_asks_for_the_opponent_once_without_waiting_for_the_next_poll() {
+    let (handle, jobs) = central::Handle::queued_for_test();
+    let mut worker = Worker::default();
+    worker.session(Some(handle));
+    let assignment = assigned(*Uuid::now_v7().as_bytes());
+    finish(
+        &mut worker,
+        0,
+        Reply::Queue(Request::Status, Ok(assignment.clone())),
+    );
+    assert!(worker.next.is_some_and(|at| at <= Instant::now()));
+    let (match_id, _) = worker.unnamed_match().expect("new match");
+    dispatch(&mut worker, true, false, None);
+    assert!(jobs.try_recv().is_ok());
+    assert!(worker.unnamed_match().is_none());
+    worker.inbox = None;
+    let opponent = Opponent {
+        match_id,
+        name: Some("Sam#0012".into()),
+        ai: None,
+    };
+    finish(&mut worker, 0, Reply::Opponent(match_id, Ok(opponent)));
+    assert_eq!(worker.active_opponent_handle(), Some("Sam#0012"));
+    finish(
+        &mut worker,
+        0,
+        Reply::Queue(Request::Status, Ok(assignment)),
+    );
+    assert!(worker.unnamed_match().is_none());
+    assert!(jobs.try_recv().is_err());
+}
+
+#[test]
+fn a_busy_account_mailbox_does_not_consume_the_opponent_lookup() {
+    let (handle, jobs) = central::Handle::queued_for_test();
+    drop(jobs);
+    let mut worker = Worker::default();
+    worker.session(Some(handle));
+    worker.observe(assigned(*Uuid::now_v7().as_bytes()));
+    dispatch(&mut worker, true, false, None);
+    assert!(worker.inbox.is_none());
+    assert!(worker.unnamed_match().is_some());
 }
 
 #[test]

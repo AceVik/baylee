@@ -1,4 +1,19 @@
-export const zones = { town: "Sonnenhain", forest: "Flüsterwald", dungeon: "Echogewölbe" };
+export const zones = {
+    town: "Sonnenhain",
+    forest: "Flüsterwald",
+    dungeon: "Echogewölbe",
+    meadow: "Goldauen",
+    fen: "Schilfbruch",
+    ridge: "Glutkamm",
+    capital: "Sternhafen · Oberstadt",
+    harbor: "Sternhafen · Hafenviertel",
+    frost: "Frosthain",
+    gorge: "Sonnenklamm",
+    bloom: "Mondblütenhain",
+    summit: "Sturmkrone",
+};
+// Keep the full names for search, inspectors and accessible button names.
+export const captions = { ...zones, capital: "Oberstadt", harbor: "Hafenviertel" };
 export const keys = Object.keys(zones);
 export const roles = {
     Guide: "Wegweiser",
@@ -7,7 +22,16 @@ export const roles = {
     Villager: "Bewohner",
     Enemy: "Gegner",
 };
-export const people = { Human: "Mensch", Catfolk: "Katzenvolk", Elf: "Elf", Dwarf: "Zwerg" };
+export const people = {
+    Human: "Mensch",
+    Catfolk: "Katzenvolk",
+    Elf: "Elf",
+    Dwarf: "Zwerg",
+    Foxfolk: "Kitsune",
+    Riverfolk: "Meervolk",
+    Stoneborn: "Elementar",
+    Vampire: "Vampir",
+};
 export const grade = {
     Normal: "#FFFFFF", Magisch: "#66B8FF", Selten: "#FFD058", Legendär: "#FF8F40", Mythisch: "#CD8CFF",
 };
@@ -71,12 +95,60 @@ export const models = {
     Brazier: "Feuerschale",
     Stall: "Marktstand",
 };
+export const enemyOpenings = {
+    Vanguard: "Mit einem 1/1-Spielstein beginnen",
+    Supplies: "Mit einem Speise-Spielstein beginnen",
+    Treasure: "Mit einem getappten Schatz-Spielstein beginnen",
+    Insight: "Hellsicht 2 nach Annahme der Starthand",
+    Wisdom: "Eine zusätzliche Karte in der Starthand",
+    Fortune: "Ein zusätzlicher kostenloser Mulligan",
+};
+/** Years, including the implicit age of residents created before this field existed. */
+export const ages = { min: 18, max: 80, default: 30 };
 export const point = (x, z) => ({ x, z });
-export const clamp = (n, min = -240, max = 240) => Math.min(max, Math.max(min, n));
-export const coord = (n) => clamp(Math.round(n));
+export const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+export const coord = (n, limit) => clamp(Math.round(n), -limit, limit);
+export const within = (p, limit) => Math.max(Math.abs(p.x), Math.abs(p.z)) <= limit;
+// Match the worker's ZoneSpec::radius(). The radius is derived, never
+// serialized, so old packages retain the position and scale of every piece.
+const radii = {
+    town: 240, forest: 480, dungeon: 240, meadow: 480, fen: 480, ridge: 480,
+    capital: 240, harbor: 240, frost: 480, gorge: 480, bloom: 480, summit: 480,
+};
+export const zoneRadius = (world, zone) => world.version >= 4 ? radii[zone] : 240;
 export const equal = (a, b) => a?.kind === b.kind && a.index === b.index;
 export const available = (w) => keys.filter((k) => w[k]);
 export const allNpcs = (w) => available(w).flatMap((k) => w[k].npcs);
+export const destination = (gate) => gate.to.toLowerCase();
+// Validation metadata stays out of the editable world, undo history and exports.
+export function previewWaypoints(value, world) {
+    const found = new Map();
+    const invalid = () => Error("Ungültige Portalvorschau.");
+    if (typeof value === "string")
+        return found; // Digest-only validator.
+    if (!value || typeof value !== "object" || !("waypoints" in value) ||
+        !Array.isArray(value.waypoints) || value.waypoints.length !== available(world).length)
+        throw invalid();
+    for (const pair of value.waypoints) {
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string")
+            throw invalid();
+        const zone = pair[0].toLowerCase();
+        const at = pair[1];
+        if (!Object.hasOwn(zones, zone) || !world[zone] || found.has(zone) || !at ||
+            !Number.isInteger(at.x) || !Number.isInteger(at.z) || !within(at, zoneRadius(world, zone)))
+            throw invalid();
+        found.set(zone, point(at.x, at.z));
+    }
+    return found;
+}
+/** Match by name. Exits can be listed in different orders on the two banks. */
+export function oppositeGate(world, from, index) {
+    const zone = destination(world[from].exits[index]);
+    const reverse = world[zone]?.exits.findIndex((gate) => destination(gate) === from);
+    if (reverse === undefined || reverse < 0)
+        return;
+    return { zone, index: reverse };
+}
 // Visual extents of the client's modular kit in decimetres. Tree canopies
 // extend beyond their collidable trunk, arches and roofs remain passable.
 const extents = {
@@ -102,7 +174,7 @@ export function footprint(prop) {
         turn: (-prop.yaw * Math.PI) / 180,
     };
 }
-export function blocker(prop) {
+export function blocker(prop, limit) {
     if (prop.model === "Roof" || prop.model === "Arch")
         return;
     const { x, z, turn } = footprint(prop);
@@ -112,11 +184,18 @@ export function blocker(prop) {
     }
     const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
     const dx = Math.max(1, Math.round((c * x + s * z) / 2)), dz = Math.max(1, Math.round((s * x + c * z) / 2));
-    const corner = (sign) => point(coord(prop.at.x + sign * dx), coord(prop.at.z + sign * dz));
+    const corner = (sign) => point(coord(prop.at.x + sign * dx, limit), coord(prop.at.z + sign * dz, limit));
     return { Rect: { min: corner(-1), max: corner(1) } };
 }
 export function decode(text) {
-    const world = JSON.parse(text);
+    // Match the client's legacy appearance without changing neutral enemy behaviour.
+    const world = JSON.parse(text, (key, value) => {
+        if (key === "gender" && value === "Neutral")
+            return "Masculine";
+        if (key === "age" && (value === 0 || value === ages.default))
+            return undefined;
+        return value;
+    });
     // Match the engine's compatibility view for legacy two-zone packages.
     if (world.version === 1) {
         for (const zone of ["town", "forest"]) {
@@ -129,7 +208,16 @@ export function decode(text) {
     return world;
 }
 export function encode(world) {
-    const omit = (key, value) => world.version === 1 && key === "exits" ? undefined : value;
+    const omit = (key, value) => {
+        if (world.version === 1 && key === "exits")
+            return undefined;
+        if (key === "age" && (value === 0 || value === ages.default))
+            return undefined;
+        if (key === "sculpt" && Array.isArray(value) && value.length === 12 &&
+            value.every((offset) => offset === 0))
+            return undefined;
+        return value;
+    };
     const pretty = JSON.stringify(world, omit, 2) + "\n";
     return bytes(pretty) > 524288 ? JSON.stringify(world, omit) : pretty;
 }
@@ -152,7 +240,7 @@ export function center(obstacle) {
     const { min, max } = obstacle.Rect;
     return point(Math.round((min.x + max.x) / 2), Math.round((min.z + max.z) / 2));
 }
-export function position(region, { kind, index, part }) {
+export function position(region, { kind, index, part }, limit) {
     switch (kind) {
         case "npc": {
             const n = region.npcs[index];
@@ -163,6 +251,7 @@ export function position(region, { kind, index, part }) {
         case "spawn":
             return region.spawn;
         case "quest":
+        case "portal":
             return undefined;
         case "scenery":
             return region.scenery?.[index].at;
@@ -174,15 +263,17 @@ export function position(region, { kind, index, part }) {
                 return o.Rect[part];
             if ("Disc" in o && part === "radius") {
                 const { center, radius } = o.Disc;
-                return point(center.x + (center.x + radius > 240 ? -radius : radius), center.z);
+                return point(center.x + (center.x + radius > limit ? -radius : radius), center.z);
             }
             return center(o);
         }
     }
 }
-export function move(region, handle, to) {
+export function move(region, handle, to, limit) {
+    if (!within(to, limit))
+        throw Error("Ziel liegt außerhalb der Region.");
     const { kind, index, part } = handle;
-    const here = position(region, handle);
+    const here = position(region, handle, limit);
     if (!here)
         return;
     if (kind === "obstacle") {
@@ -191,11 +282,11 @@ export function move(region, handle, to) {
             const { min, max } = obstacle.Rect;
             for (const axis of ["x", "z"]) {
                 if (part === "min")
-                    min[axis] = clamp(to[axis], -240, max[axis] - 1);
+                    min[axis] = clamp(to[axis], -limit, max[axis] - 1);
                 else if (part === "max")
-                    max[axis] = clamp(to[axis], min[axis] + 1, 240);
+                    max[axis] = clamp(to[axis], min[axis] + 1, limit);
                 else {
-                    const delta = clamp(to[axis] - here[axis], -240 - min[axis], 240 - max[axis]);
+                    const delta = clamp(to[axis] - here[axis], -limit - min[axis], limit - max[axis]);
                     min[axis] += delta;
                     max[axis] += delta;
                 }
@@ -221,11 +312,14 @@ export function newNpc(w, role, at) {
         name: { de: roles[role] + " " + id, en: role + " " + id },
         dialogue: { de: "Willkommen.", en: "Welcome." },
         offers: role === "Merchant" ? [{ item: "Band", price: 5 }] : [],
-        appearance: { people: "Human", skin: 1, hair: 1, eyes: 2, cloak: 3, style: 1 },
+        appearance: { people: "Human", skin: 1, hair: 1, eyes: 2, cloak: 3, style: 1, gender: "Masculine" },
     };
 }
 export function place(scene, tool, at) {
     const region = scene.world[scene.zone];
+    const limit = zoneRadius(scene.world, scene.zone);
+    if (!within(at, limit))
+        throw Error("Position liegt außerhalb der Region.");
     if (tool in models) {
         const index = (region.scenery ??= []).push({ at, model: tool, scale: 100, yaw: 0 }) - 1;
         scene.selected = { kind: "scenery", index };
@@ -235,7 +329,7 @@ export function place(scene, tool, at) {
         scene.selected = { kind: "npc", index };
     }
     else if (tool === "rect" || tool === "disc") {
-        const min = point(clamp(at.x - 15, -240, 210), clamp(at.z - 10, -240, 220));
+        const min = point(clamp(at.x - 15, -limit, limit - 30), clamp(at.z - 10, -limit, limit - 20));
         const obstacle = tool === "rect"
             ? { Rect: { min, max: point(min.x + 30, min.z + 20) } }
             : { Disc: { center: at, radius: 12 } };

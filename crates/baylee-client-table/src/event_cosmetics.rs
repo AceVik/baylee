@@ -12,7 +12,7 @@ mod inlay;
 mod preview;
 #[cfg(test)]
 mod tests;
-pub use preview::CosmeticPreview;
+pub use preview::{CosmeticPreview, PaintPreviews};
 
 /// The baked image and the authored, UV-locked surface finish (0, 1, or 2).
 #[derive(Clone, PartialEq)]
@@ -41,6 +41,19 @@ struct MatPaint {
 pub struct Worn([Seat; 8]);
 
 impl Worn {
+    /// Only admitted participant art can request playback on the table.
+    pub fn wears(&self, image: AssetId<Image>) -> bool {
+        self.0.iter().any(|seat| {
+            seat.sleeve
+                .as_ref()
+                .is_some_and(|(paint, _)| paint.image.id() == image)
+                || seat
+                    .mat
+                    .as_ref()
+                    .is_some_and(|mat| mat.paint.image.id() == image)
+        })
+    }
+
     /// The card material of `seat`'s sleeve, if it wears one.
     pub fn sleeve(&self, seat: PlayerId) -> Option<&Handle<crate::cardmat::CardMaterial>> {
         self.0

@@ -32,7 +32,7 @@ pub(super) fn install(app: &mut App) {
 
 #[derive(Asset, AsBindGroup, Reflect, Clone, Debug)]
 struct Light {
-    // Speed, visibility through an occluding arch, opening time, gold variant.
+    // Speed, visibility, opening time, gold variant.
     #[uniform(0)]
     clock: Vec4,
 }
@@ -58,8 +58,11 @@ impl Material for Light {
     }
 }
 
-#[derive(Component)]
-struct TownPortal(Point);
+#[derive(Component, PartialEq, Eq)]
+struct Waypoint {
+    at: Point,
+    gold: bool,
+}
 
 #[derive(Component)]
 struct Glow {
@@ -93,60 +96,52 @@ fn illuminate(
     }
 }
 
-/// A player's own return path may appear or expire while a town is already
-/// mounted. Its pedestal owns both the light and the visible opening.
+/// A private return path turns the region's one opening gold. Keep the
+/// opening, its light and its cover together even if it expires in town.
 fn arrival(
     mut commands: Commands,
     stage: Res<Stage>,
     client: Option<Res<WorldClient>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    previous: Query<(Entity, &TownPortal, &ChildOf)>,
+    previous: Query<(Entity, &Waypoint, &ChildOf)>,
 ) {
     let target = client
-        .and_then(|c| c.view.as_ref()?.me.portal.as_ref().map(|p| p.town))
-        .filter(|_| matches!(stage.view, View::Explore(Zone::Town, _)));
+        .as_deref()
+        .and_then(|c| c.view.as_deref())
+        .filter(|v| stage.view == View::Explore(v.me.zone, v.exit))
+        .map(|v| Waypoint {
+            at: v.waypoint(),
+            gold: v.me.zone == Zone::Town && v.me.portal.is_some(),
+        });
     let mut found = false;
     for (id, portal, owner) in &previous {
-        if target == Some(portal.0) && Some(owner.parent()) == stage.root && !found {
+        if target.as_ref() == Some(portal) && Some(owner.parent()) == stage.root && !found {
             found = true;
         } else {
             commands.entity(id).try_despawn();
         }
     }
-    let (Some(at), Some(parent), false) = (target, stage.root, found) else {
+    let (Some(portal), Some(parent), false) = (target, stage.root, found) else {
         return;
     };
+    let Waypoint { at, gold } = portal;
     let base = commands
         .spawn((
-            Name::new("Adventure · return portal"),
-            TownPortal(at),
+            Name::new("Adventure · waypoint"),
+            portal,
             ChildOf(parent),
             Transform::from_translation(crate::ground(at))
                 .with_rotation(Quat::from_rotation_y(0.35)),
             Visibility::default(),
             Cover {
-                radius: 1.13,
-                height: 2.89,
+                radius: 0.88,
+                height: 2.15,
                 transparent: false,
             },
         ))
         .id();
-    commands.spawn((
-        ChildOf(base),
-        PointLight {
-            color: Color::srgb(1., 0.64, 0.23),
-            intensity: 37_000.,
-            range: 3.9,
-            radius: 0.52,
-            ..default()
-        },
-        Transform::from_xyz(0., 1.12, 0.12),
-    ));
-    spawn(&mut commands, base, &mut meshes, opening(true), true);
-}
-
-pub(super) fn gate(draw: &mut Painter, arch: Entity) {
-    spawn(draw.commands, arch, draw.meshes, opening(false), false);
+    crate::camera::portal_glow(&mut commands, base, gold);
+    spawn(&mut commands, base, &mut meshes, opening(gold), gold);
 }
 
 fn spawn(
@@ -179,8 +174,8 @@ struct Batch {
 
 const CORNERS: [[f32; 2]; 4] = [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]];
 
-/// Six equally spaced values in the fourth colour channel. The shader
-/// separates them at the half steps, even with packed vertex colours.
+/// The fourth colour channel distinguishes the different sprite animations
+/// in a shared draw. Keep the thresholds in magic.wesl in sync.
 #[derive(Clone, Copy)]
 enum Layer {
     Mote,
@@ -189,6 +184,7 @@ enum Layer {
     Spark,
     Seal,
     Vortex,
+    Snow,
 }
 
 impl Batch {
@@ -196,7 +192,10 @@ impl Batch {
         let first = self.positions.len() as u16;
         self.positions.extend(positions.map(|v| v.to_array()));
         let mut tone = rgb(paint);
-        tone[3] = f32::from(kind as u8) / 5.;
+        tone[3] = match kind {
+            Layer::Snow => 0.125,
+            _ => f32::from(kind as u8) / 5.,
+        };
         self.tones.extend([tone; 4]);
         self.corners.extend(CORNERS);
         self.indices.extend([0, 1, 2, 2, 3, 0].map(|i| first + i));
@@ -217,11 +216,10 @@ impl Batch {
 fn opening(gold: bool) -> Mesh {
     let mut batch = Batch::default();
     let mut rng = Scatter(0xecef_3576);
-    let scale = if gold { 0.69 } else { 1. };
-    // The veil leans slightly away from the viewer, behind the traveller
-    // and the suspended quartz in the arch.
+    let scale = if gold { 0.46 } else { 0.52 };
+    // Lean the upper edge away from the viewer for a rounder silhouette.
     batch.push(
-        CORNERS.map(|[x, y]| Vec3::new(2.13 * x, 2.05 + 2.67 * y, -0.26 - 0.21 * y) * scale),
+        CORNERS.map(|[x, y]| Vec3::new(2.13 * x, 2.05 + 2.67 * y, -0.45 * y) * scale),
         0xff_ff_ff,
         Layer::Vortex,
     );
@@ -246,27 +244,52 @@ fn opening(gold: bool) -> Mesh {
     batch.mesh()
 }
 
-pub(super) fn weather(draw: &mut Painter, zone: Zone) {
+pub(super) fn weather(draw: &mut Painter, zone: Zone, radius: i16) {
+    let mesh = airborne(zone, radius).mesh();
+    spawn(draw.commands, draw.parent, draw.meshes, mesh, false);
+}
+
+fn airborne(zone: Zone, radius: i16) -> Batch {
     let mut batch = Batch::default();
     let mut rng = Scatter(0xebe1_537b);
     let (width, count, palette) = match zone {
         Zone::Town => (25., 340, [0xff_cb_6a, 0xff_f2_8c, 0xff_ec_d0]),
         Zone::Forest => (11., 310, [0xc1_ff_63, 0xff_e9_8c, 0x71_ff_f7]),
         Zone::Dungeon => (23., 410, [0xb1_cd_ff, 0x72_e6_ff, 0xb7_ae_ff]),
+        Zone::Meadow => (25., 380, [0xff_e8_86, 0xff_f8_c8, 0xff_ae_5d]),
+        Zone::Fen => (25., 495, [0x62_ff_db, 0xb4_ff_b2, 0x58_cc_fc]),
+        Zone::Ridge => (25., 350, [0xff_83_26, 0xff_cb_6a, 0xe9_55_1c]),
+        Zone::Capital => (25., 220, [0xfc_e7_b0, 0x5e_ec_ef, 0x00ff_c264]),
+        Zone::Harbor => (25., 165, [0xfb_e0_be, 0xe8_fc_ff, 0x8c_c6_ff]),
+        Zone::Frost => (25., 1050, [0xe3_f6_ff, 0xff_ff_ff, 0xc3_ee_ff]),
+        Zone::Gorge => (25., 240, [0xff_e1_9f, 0xff_d8_92, 0xff_f4_e6]),
+        Zone::Bloom => (25., 535, [0xf8_96_ff, 0xd5_ee_ff, 0x9c_eb_f2]),
+        Zone::Summit => (25., 285, [0x93_d9_ff, 0xca_fa_ff, 0x74_b9_ff]),
+    };
+    let extent = f32::from(radius) * 0.1 + 1.;
+    // Keep density in the new outer districts without spawning entities
+    // per flake. With 4,200 quads even the blizzard fits the u16 mesh.
+    let (width, count) = if radius > Point::COMPACT {
+        (extent, count * 4)
+    } else {
+        (width, count)
     };
     for i in 0..count {
         let at = Vec3::new(
             rng.range(-width, width),
             rng.range(0.22, 3.8),
-            rng.range(-25., 25.),
+            rng.range(-extent, extent),
         );
-        let leaf = i % 4 == 0 && zone != Zone::Dungeon;
-        let paint = if leaf {
-            rng.pick(&[0xc0_71_24, 0xff_ad_32u32, 0xc0_b3_44])
-        } else {
-            rng.pick(&palette)
+        let (paint, layer) = match zone {
+            Zone::Frost if i % 9 != 0 => (rng.pick(&palette), Layer::Snow),
+            Zone::Bloom if i % 3 == 0 => (rng.pick(&[0xff_ae_f0, 0xcd_93_ff]), Layer::Leaf),
+            Zone::Forest | Zone::Town | Zone::Meadow if i % 4 == 0 => (
+                rng.pick(&[0xc0_71_24, 0xff_ad_32u32, 0xc0_b3_44]),
+                Layer::Leaf,
+            ),
+            _ => (rng.pick(&palette), Layer::Mote),
         };
-        batch.push([at; 4], paint, if leaf { Layer::Leaf } else { Layer::Mote });
+        batch.push([at; 4], paint, layer);
     }
     if zone == Zone::Town {
         for impact in shore::impacts() {
@@ -276,7 +299,7 @@ pub(super) fn weather(draw: &mut Painter, zone: Zone) {
             }
         }
     }
-    spawn(draw.commands, draw.parent, draw.meshes, batch.mesh(), false);
+    batch
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-import { button, el } from "./fields.js";
+import { button, el, revealPanel } from "./fields.js";
 import { allNpcs, available, catalogue, encode, grade, items, templates, zones } from "./world.js";
 import type { Item, Npc, World } from "./world.js";
 
@@ -163,8 +163,10 @@ export function armory(
       const count = rows.filter((s) =>
         s.gear === key || s.stock.some((o) => o.item === key && o.enabled)).length;
       const select = button("", () => {
+        if (item === key) return;
         item = key;
         render(select.id);
+        revealPanel(summary);
       }, key === item ? "active" : "");
       select.id = "item-" + key;
       select.setAttribute("aria-pressed", String(key === item));

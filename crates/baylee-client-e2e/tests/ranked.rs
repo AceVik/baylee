@@ -12,6 +12,7 @@ use std::time::Duration;
 
 struct PublicLadder {
     origin: String,
+    result: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     task: Option<std::thread::JoinHandle<()>>,
 }
@@ -22,16 +23,19 @@ impl PublicLadder {
         let addr = listener.local_addr().unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
+        let result = Arc::new(AtomicBool::new(false));
+        let published = result.clone();
         let task = std::thread::spawn(move || {
             while let Ok((stream, _)) = listener.accept() {
                 if stopping.load(Ordering::Acquire) {
                     break;
                 }
-                let _ = respond(stream);
+                let _ = respond(stream, published.load(Ordering::Acquire));
             }
         });
         Self {
             origin: format!("http://{addr}"),
+            result,
             stop,
             task: Some(task),
         }
@@ -47,11 +51,11 @@ impl Drop for PublicLadder {
     }
 }
 
-fn respond(mut stream: TcpStream) -> std::io::Result<()> {
+fn read_request(stream: &TcpStream) -> std::io::Result<Value> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     let mut body = Vec::new();
     {
-        let mut reader = BufReader::new(&stream).take(65536);
+        let mut reader = BufReader::new(stream).take(65536);
         let mut len = 0;
         loop {
             let mut line = String::new();
@@ -67,7 +71,11 @@ fn respond(mut stream: TcpStream) -> std::io::Result<()> {
         body.resize(len, 0);
         reader.read_exact(&mut body)?;
     }
-    let request: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    Ok(serde_json::from_slice(&body).unwrap_or(Value::Null))
+}
+
+fn respond(mut stream: TcpStream, result: bool) -> std::io::Result<()> {
+    let request = read_request(&stream)?;
     let current = json!({"id":vec![1u8;16],"name":"Solstice","starts":1_782_864_000,"ends":null});
     let past =
         json!({"id":vec![2u8;16],"name":"Equinox","starts":1_767_225_600,"ends":1_782_864_000});
@@ -116,7 +124,15 @@ fn respond(mut stream: TcpStream) -> std::io::Result<()> {
         // Whom the board lists (protocol 3): an absent `players` is everyone.
         let players = query["players"].as_str().unwrap_or("everyone");
         let entries: Vec<_> = range
-            .map(|n| standing(query, n))
+            .map(|n| {
+                let mut row = standing(query, n);
+                if result && n == 1 {
+                    row["name"] = json!("Saffron-01");
+                    row["standing"]["elo"] = json!(3046);
+                    row["account"] = json!(vec![73u8; 16]);
+                }
+                row
+            })
             .filter(|row| match players {
                 "ai" => row.get("ai").is_some(),
                 "people" => row.get("ai").is_none(),
@@ -428,6 +444,58 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
 
 #[test]
 #[ignore = "opens a passive client window: cargo dev e2e"]
+fn ranked_updates_the_first_open_board_without_a_tab_switch() {
+    let fixture = PublicLadder::new();
+    let launch = Launch::new()
+        .viewport(Viewport::LAPTOP)
+        .lang("de")
+        .env("BAYLEE_CENTRAL_DEV_ENDPOINT", &fixture.origin)
+        .env("BAYLEE_E2E_RANKED_FIXTURE", "1");
+    e2e::run_with(launch, |client| {
+        let reply = client
+            .devctl()
+            .post("shell", &json!({"ranked_lobby": true}))?;
+        anyhow::ensure!(reply["ranked_lobby"] == true);
+        client.wait_until("the ranked tile", |s| {
+            s.control("Ranked(Open)").is_some()
+                && s.at_rest()
+                && !s.flag("/account/entrance_active")
+                && !s.flag("/account/journey_active")
+        })?;
+        client.click(press("Ranked(Open)"))?;
+        client.wait_until("first deck and standings on entry", |s| {
+            s.shows("Morgenrot") && s.shows("Mistral-01")
+        })?;
+        let first = client.steady_control("Ranked(Refresh)")?;
+        let header = first.locate(&press("Ranked(Refresh)"))?;
+        client.screenshot("on-entry")?;
+        fixture.result.store(true, Ordering::Release);
+        let blank = std::cell::Cell::new(false);
+        let updated = client.wait_for(
+            "a new leader without any input",
+            Duration::from_secs(30),
+            |s| {
+                let new = s.shows("Saffron-01");
+                if !new && !s.shows("Mistral-01") {
+                    blank.set(true);
+                }
+                new
+            },
+        )?;
+        anyhow::ensure!(
+            !blank.get(),
+            "the current ladder vanished during the background read"
+        );
+        updated.expect_not_shown("Mistral-01")?;
+        updated.expect_shows("Morgenrot")?;
+        anyhow::ensure!(updated.locate(&press("Ranked(Refresh)"))? == header);
+        client.screenshot("after-result")?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a passive client window: cargo dev e2e"]
 fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
     let fixture = PublicLadder::new();
     let launch = Launch::new()
@@ -513,7 +581,8 @@ fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
 
 /// No Central URL: the isolated desk answers with a known deck rating.
 /// Inspect the real rendered text before opening the picker, after choosing
-/// another deck and while waiting. No step presses a rating control.
+/// another deck, while waiting and when switching from an estimate to a
+/// recorded deck with the same score. No step presses a rating control.
 #[test]
 #[ignore = "opens a passive client window: cargo dev e2e"]
 fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
@@ -534,8 +603,8 @@ fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
         })?;
         capture(client, "ranked-play-tables")?;
         client.click(press("Ranked(Open)"))?;
-        client.wait_until("the first deck already has a rating", |s| {
-            s.shows("Morgenrot") && s.shows("1463 Elo") && s.shows("Gold II")
+        client.wait_until("the first deck already has an estimated rating", |s| {
+            s.shows("Morgenrot") && s.shows("Deck (Schätzung) · 1463 Elo · Gold II")
         })?;
         client.settled()?;
         capture(client, "initial-rating")?;
@@ -564,6 +633,23 @@ fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
         client.wait_until("the selection survives cancellation", |s| {
             s.control("Ranked(Join)").is_some() && s.shows("Waldwache") && s.shows("1463 Elo")
         })?;
+        // The score alone cannot detect a stale Standard preview.
+        client.click(press("Ranked(Format(Highlander))"))?;
+        let rated = client.wait_until("the saved Highlander deck rating", |s| {
+            s.shows("Sternenmeer")
+                && s.shows("Deck-Wertung · 1463 Elo · Gold II")
+                && s.shows("Diese exakte Deckversion behält ihre gespeicherte Wertung.")
+        })?;
+        rated.expect_not_shown("Deck (Schätzung)")?;
+        rated.expect_not_shown("Waldwache")?;
+        client.settled()?;
+        capture(client, "highlander-recorded")?;
+        client.click(press("Ranked(ToggleDecks)"))?;
+        client.wait_until("the recorded rating in the Highlander picker", |s| {
+            s.shows("Sternenmeer") && s.shows("Gold II · 1463 Elo")
+        })?;
+        client.settled()?;
+        capture(client, "highlander-recorded-picker")?;
         Ok(())
     });
 }

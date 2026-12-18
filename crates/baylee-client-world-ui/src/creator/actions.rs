@@ -2,6 +2,7 @@
 use baylee_client_core::Phrase;
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::{Appearance, Command as Intent, Gender, HERO_LIMIT, valid_name};
+use std::hash::{BuildHasher, RandomState};
 use uuid::Uuid;
 
 use crate::input::{Action, Dye};
@@ -12,8 +13,15 @@ pub(crate) enum Pick {
     New,
     Roster,
     Name,
-    Gender(bool),
+    Randomize,
+    Reset,
+    ToggleGender,
     Face(bool),
+    Sculpt,
+    SculptPage(bool),
+    SculptReset,
+    SculptBack,
+    Beard(bool),
     Build(bool),
 }
 
@@ -25,18 +33,11 @@ fn cycle(current: u8, forward: bool, count: u8) -> u8 {
     }
 }
 
-fn gender(current: Gender, next: bool) -> Gender {
-    match (current, next) {
-        (Gender::Neutral, true) | (Gender::Feminine, false) => Gender::Masculine,
-        (Gender::Masculine, true) | (Gender::Neutral, false) => Gender::Feminine,
-        (Gender::Feminine, true) | (Gender::Masculine, false) => Gender::Neutral,
-    }
-}
-
 /// Every adventurer needs a name, using the same comparison as the realm.
 pub(super) fn name_error(client: &WorldClient) -> Option<Phrase> {
     let name = client.name.trim();
-    if name.is_empty() {
+    // Keep the 2–20 character hint steady while typing the first letter.
+    if name.chars().count() < 2 {
         return Some(Phrase::WorldHeroRequired);
     }
     if !valid_name(name) {
@@ -68,6 +69,7 @@ fn enter(client: &mut WorldClient) {
 }
 
 fn preview(client: &mut WorldClient, id: Uuid) {
+    client.close_face_editor();
     if let Some(hero) = client.roster.iter().find(|hero| hero.id == id) {
         client.selected = Some(hero.id);
         client.appearance = hero.appearance;
@@ -84,7 +86,15 @@ pub(crate) fn edit(client: &mut WorldClient, action: Action) {
             client.preview_yaw =
                 (client.preview_yaw + std::f32::consts::FRAC_PI_4) % std::f32::consts::TAU;
         }
-        Action::Zoom => client.preview_zoom = if client.preview_zoom > 1.5 { 1.0 } else { 2.0 },
+        Action::Zoom => {
+            client.preview_zoom = if client.preview_zoom > 3. {
+                1.0
+            } else if client.preview_zoom > 1.5 {
+                4.0
+            } else {
+                2.0
+            }
+        }
         Action::Enter => enter(client),
         Action::Creator(Pick::Hero(id)) if client.selected.is_some() => preview(client, id),
         Action::Creator(Pick::Roster) => {
@@ -107,10 +117,38 @@ pub(crate) fn edit(client: &mut WorldClient, action: Action) {
 }
 
 fn customize(client: &mut WorldClient, action: Action) {
+    if let Action::Creator(pick) = action
+        && super::sculpt::edit(client, pick)
+    {
+        return;
+    }
     let avatar = &mut client.appearance;
     match action {
-        Action::Creator(Pick::Gender(next)) => avatar.gender = gender(avatar.gender, next),
-        Action::Creator(Pick::Face(next)) => avatar.face = cycle(avatar.face, next, 4),
+        Action::Creator(pick @ (Pick::Randomize | Pick::Reset)) if client.face_editor.is_none() => {
+            *avatar = if pick == Pick::Randomize {
+                variation(*avatar)
+            } else {
+                Appearance {
+                    people: avatar.people,
+                    gender: avatar.gender,
+                    ..Appearance::default()
+                }
+            };
+            // Deliberately remount the slider thumbs as well as the portrait.
+            client.revision = client.revision.wrapping_add(1);
+        }
+        Action::Creator(Pick::ToggleGender) => {
+            avatar.gender = match avatar.gender {
+                Gender::Masculine | Gender::Legacy => Gender::Feminine,
+                Gender::Feminine => Gender::Masculine,
+            };
+        }
+        Action::Creator(Pick::Face(next)) => {
+            avatar.face = cycle(avatar.face, next, Appearance::FACES);
+        }
+        Action::Creator(Pick::Beard(next)) if avatar.supports_beard() => {
+            avatar.beard = cycle(avatar.beard, next, Appearance::BEARDS);
+        }
         Action::Creator(Pick::Build(next)) => avatar.physique = cycle(avatar.physique, next, 3),
         Action::People(people) => avatar.people = people,
         Action::Dye(dye, index) => match dye {
@@ -119,8 +157,42 @@ fn customize(client: &mut WorldClient, action: Action) {
             Dye::Eyes => avatar.eyes = index,
             Dye::Cloak => avatar.cloak = index,
         },
-        Action::Haircut(next) => avatar.style = cycle(avatar.style, next, 4),
+        Action::Haircut(next) => avatar.style = cycle(avatar.style, next, Appearance::STYLES),
         Action::Starter(next) => client.starter = cycle(client.starter, next, 3),
         _ => {}
+    }
+    if !avatar.supports_beard() {
+        avatar.beard = 0;
+    }
+}
+
+/// Local cosmetic suggestions only. Keep ancestry, gender and deck intact
+/// and stay near the artist's default landmark proportions.
+fn variation(base: Appearance) -> Appearance {
+    let seed = RandomState::new();
+    let mut draw = 0;
+    let mut pick = |count: u8| {
+        draw += 1;
+        seed.hash_one(draw).to_le_bytes()[0] % count
+    };
+    Appearance {
+        people: base.people,
+        gender: base.gender,
+        skin: pick(6),
+        hair: pick(6),
+        eyes: pick(6),
+        cloak: pick(6),
+        style: pick(Appearance::STYLES),
+        face: pick(Appearance::FACES),
+        beard: if base.supports_beard() {
+            pick(Appearance::BEARDS)
+        } else {
+            0
+        },
+        physique: pick(3),
+        age: Appearance::MIN_AGE + pick(Appearance::MAX_AGE - Appearance::MIN_AGE + 1),
+        height: i8::try_from(pick(21)).unwrap_or_default() - 10,
+        fullness: i8::try_from(pick(41)).unwrap_or_default() - 20,
+        sculpt: std::array::from_fn(|_| i8::try_from(pick(41)).unwrap_or_default() - 20),
     }
 }

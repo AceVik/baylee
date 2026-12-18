@@ -8,6 +8,7 @@
   --dim: #9fafad;
   --gold: #efc580;
   --mint: #88d9bb;
+  --settle: cubic-bezier(0.22, 0.8, 0.3, 1);
   font:
     13px/1.45 system-ui,
     sans-serif;
@@ -85,6 +86,13 @@ button:hover:not(:disabled),
 select:hover {
   background: #2c403e;
   border-color: #698679;
+}
+button:not(:disabled):active {
+  box-shadow: inset 0 0 0 1px #e6d3ac50, inset 0 2px 6px #0005;
+}
+summary:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
 }
 button.active {
   color: var(--gold);
@@ -194,6 +202,74 @@ header {
   color: var(--gold);
   border-bottom-color: var(--gold);
 }
+/* All districts remain one click away, including on laptop displays.
+   Leave the original three-tab layout in place for older packages. */
+.expanded-world > header > .actions {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.expanded-world #regions {
+  gap: clamp(4px, 1vw, 16px);
+}
+.expanded-world #regions button {
+  white-space: nowrap;
+}
+@media (min-width: 1180px) and (max-width: 1599px) {
+  .expanded-world #regions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 6px;
+    width: min(100%, 550px);
+  }
+  .expanded-world #regions button {
+    min-height: 0;
+    font-size: 12px;
+    padding: 0 2px;
+  }
+}
+@media (max-width: 1179px) {
+  .expanded-world {
+    grid-template-rows: 94px minmax(0, 1fr);
+  }
+  .expanded-world > header {
+    display: grid;
+    grid-template: 54px 38px / 1fr auto;
+    gap: 0;
+  }
+  .expanded-world #regions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: space-evenly;
+  }
+}
+@media (max-width: 2149px) {
+  .highlands #regions {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0 6px;
+    width: min(100%, 930px);
+  }
+  .highlands #regions button {
+    min-height: 0;
+    font-size: 12px;
+    padding: 0 2px;
+  }
+}
+@media (max-width: 1399px) {
+  .highlands {
+    grid-template-rows: 118px minmax(0, 1fr);
+  }
+  .highlands > header {
+    display: grid;
+    grid-template: 54px 62px / 1fr auto;
+    gap: 0;
+  }
+  .highlands #regions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+}
 main {
   display: grid;
   min-height: 0;
@@ -210,6 +286,9 @@ aside {
 }
 .banner {
   min-height: 108px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   padding: 18px;
   display: flex;
   justify-content: end;
@@ -225,6 +304,38 @@ aside {
 }
 .banner h2 {
   font-size: 26px;
+}
+/* Use one centred cell from the game's two region atlases. */
+.banner:is([data-zone="capital"], [data-zone="harbor"]) h2 {
+  font-size: 20px;
+  text-wrap: balance;
+}
+.banner[data-zone="meadow"] { --landscape: 0% 0%; }
+.banner[data-zone="fen"] { --landscape: 100% 0%; }
+.banner[data-zone="ridge"] { --landscape: 0% 50%; }
+.banner[data-zone="capital"] { --landscape: 100% 50%; }
+.banner[data-zone="harbor"] { --landscape: 0% 100%; }
+.banner[data-zone="frost"] { --landscape: 0% 0%; }
+.banner[data-zone="gorge"] { --landscape: 100% 0%; }
+.banner[data-zone="bloom"] { --landscape: 0% 100%; }
+.banner[data-zone="summit"] { --landscape: 100% 100%; }
+.banner[data-zone="bloom"] h2 { font-size: 22px; }
+.banner:is([data-zone="frost"], [data-zone="gorge"], [data-zone="bloom"], [data-zone="summit"]) {
+  --atlas: url("/highlands.png");
+  --rows: 200%;
+  --cell: 1;
+}
+.expanded-world .banner:not([data-zone="town"], [data-zone="forest"], [data-zone="dungeon"])::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 103%;
+  aspect-ratio: var(--cell, 3 / 2);
+  background:
+    linear-gradient(0deg, #101d20fa 8%, #101d2080 64%, #15212312),
+    var(--atlas, url("/regions.png")) var(--landscape) / 200% var(--rows, 300%);
 }
 #pages {
   height: 44px;
@@ -330,14 +441,14 @@ aside {
 #armory {
   width: min(1050px, 96vw);
   height: min(776px, 95dvh);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
   padding: 0;
   border-color: #74694f;
   box-shadow: 0 25px 100px #000b;
 }
 #armory[open] {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  overflow: hidden;
 }
 #armory > * { margin: 0; }
 #armory > .row {
@@ -534,6 +645,14 @@ input[type="checkbox"] {
 #atlas.pan {
   cursor: grab;
 }
+#atlas.inspect {
+  cursor: pointer;
+}
+#portalPosition {
+  display: block;
+  color: #9deaff;
+  font-variant-numeric: tabular-nums;
+}
 #coords,
 .zoom,
 #help {
@@ -626,8 +745,15 @@ dialog > * {
 .identity small {
   color: var(--gold);
 }
+.identity > div {
+  min-width: 0;
+  flex: 1;
+  container-type: inline-size;
+}
 .identity h2 {
   margin-top: 3px;
+  font-size: clamp(16px, 9.5cqi, 24px);
+  hyphens: auto;
 }
 .row {
   align-items: end;
@@ -682,6 +808,154 @@ dialog {
 }
 dialog::backdrop {
   background: #061113ca;
+}
+
+/* Applying a modal edit rebuilds both scroll panes while the document is
+   inert. Explicitly tie their state to the modal so Chromium restores hit
+   testing after the dialog closes, including on an immediate region switch. */
+body:has(dialog:modal) :is(#catalog, #details) {
+  interactivity: inert;
+}
+
+/* Preserve native close, Escape, returnValue and focus. The browser
+   handles any exit fade, with immediate close on older engines. */
+dialog:not([open]),
+dialog:not([open])::backdrop {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button, select, summary, input:not([type="range"]), textarea, .armory-source {
+    transition: color 110ms, background-color 120ms, border-color 120ms,
+      box-shadow 110ms, opacity 100ms;
+  }
+  button:not(:disabled):active {
+    transition-duration: 45ms;
+  }
+  :is(#regions, #pages, #wardTabs) button {
+    position: relative;
+  }
+  :is(#regions, #pages, #wardTabs) button::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -2px;
+    background: currentColor;
+    height: 2px;
+    pointer-events: none;
+    opacity: 0;
+    transform: scaleX(0.15);
+    transition: transform 160ms var(--settle), opacity 120ms;
+  }
+  :is(#regions, #pages, #wardTabs) button:is(.active, :hover, :focus-visible)::after {
+    transform: scaleX(1);
+    opacity: 0.5;
+  }
+  #regions button.active, #pages button.active {
+    border-bottom-color: transparent;
+  }
+  :is(#regions, #pages, #wardTabs) button.active::after {
+    opacity: 1;
+  }
+  dialog[open] {
+    animation: editor-enter 155ms var(--settle);
+  }
+  dialog[open]::backdrop {
+    animation: editor-veil 140ms ease-out;
+  }
+  @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+    dialog:not([open]), dialog:not([open])::backdrop {
+      opacity: 0;
+      transition: opacity 115ms ease-in, display 115ms allow-discrete,
+        overlay 115ms allow-discrete;
+    }
+  }
+  #balanceBody details[open] > :not(summary),
+  #wardHomeland[open] p,
+  #changes:not(:empty) {
+    animation: editor-enter 135ms var(--settle);
+  }
+}
+@keyframes editor-enter {
+  from { opacity: 0; transform: translateY(5px); }
+}
+@keyframes editor-veil {
+  from { opacity: 0; }
+}
+#balance {
+  width: min(1050px, 94vw);
+}
+.balance-level {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3ch;
+  gap: 12px;
+  align-items: center;
+  color: var(--text);
+}
+.balance-level input {
+  accent-color: var(--mint);
+  padding: 0;
+}
+.balance-summary {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.balance-table {
+  overflow: auto;
+  margin: 8px 0;
+}
+.balance-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.balance-table :is(th, td) {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--rim);
+  text-align: left;
+}
+.balance-table th {
+  color: var(--text);
+  font-weight: 600;
+}
+.balance-table thead {
+  background: #213635;
+}
+.balance-trees small {
+  display: block;
+  letter-spacing: 0.6px;
+}
+.balance-trees :is(strong, small) {
+  color: var(--gold);
+}
+.balance-link {
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  border: none;
+  background: none;
+  color: var(--mint);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.balance-trees tr:focus {
+  background: #29423d;
+  outline: 1px solid var(--mint);
+  outline-offset: -1px;
+}
+#balanceBody h3 {
+  margin-top: 20px;
+}
+#balanceBody details {
+  margin-top: 8px;
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+#balanceBody summary {
+  color: var(--mint);
+  cursor: pointer;
 }
 dialog .row {
   justify-content: space-between;

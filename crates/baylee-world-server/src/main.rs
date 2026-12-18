@@ -19,8 +19,8 @@ const HELP: &str = "baylee-world-server [--check-content | --help]
 Host Adventure regions over an outbound connection to the gateway.
   BAYLEE_WORLD_GATEWAY   gateway origin (default ws://127.0.0.1:28766)
   BAYLEE_WORLD_TOKEN     required bearer, from the environment only
-  BAYLEE_WORLD_CONTENT   path to a version 1 or 2 package (default bundled Sonnenhain)
-  BAYLEE_WORLD_CAPACITY  simultaneous regions (1 to 3, default 3)
+  BAYLEE_WORLD_CONTENT   path to a version 1, 2 or 3 package (default bundled Sonnenhain)
+  BAYLEE_WORLD_CAPACITY  simultaneous regions (default all)
   BAYLEE_WORLD_LOG       error, warn, info, debug or trace (default info)
 --check-content validates the package and prints its digest without connecting.";
 
@@ -38,13 +38,10 @@ type Failure = Box<dyn std::error::Error>;
 
 impl Settings {
     fn read(world: World) -> Result<Self, Failure> {
-        let capacity = setting("BAYLEE_WORLD_CAPACITY", "3")?;
-        let capacity = match capacity.as_str() {
-            "1" => 1,
-            "2" => 2,
-            "3" => 3,
-            _ => return Err("BAYLEE_WORLD_CAPACITY must be 1, 2 or 3".into()),
-        };
+        let capacity = parse_capacity(&setting(
+            "BAYLEE_WORLD_CAPACITY",
+            &Zone::ALL.len().to_string(),
+        )?)?;
         let origin = setting("BAYLEE_WORLD_GATEWAY", "ws://127.0.0.1:28766")?;
         let token = env::var("BAYLEE_WORLD_TOKEN").map_err(|_| "missing BAYLEE_WORLD_TOKEN")?;
         let gateway = Endpoint::new(&origin, &format!("/world/worker?version={VERSION}"), &token)?;
@@ -54,6 +51,14 @@ impl Settings {
             gateway,
         })
     }
+}
+
+fn parse_capacity(value: &str) -> Result<u8, Failure> {
+    value
+        .parse::<u8>()
+        .ok()
+        .filter(|&n| n > 0 && usize::from(n) <= Zone::ALL.len())
+        .ok_or_else(|| format!("BAYLEE_WORLD_CAPACITY must be 1 to {}", Zone::ALL.len()).into())
 }
 
 fn setting(name: &str, fallback: &str) -> Result<String, Failure> {
@@ -98,7 +103,9 @@ async fn serve(config: &Settings, mut link: Link) -> Result<(), Interrupted> {
                 }
             }
             received = link.recv::<WorkerDown>() => {
-                hosting.apply(&received?)?;
+                if let Some(applied) = hosting.apply(&received?)? {
+                    link.send(&applied).await?;
+                }
                 live_until = Instant::now() + MAX_SILENCE;
             }
         }
@@ -146,14 +153,12 @@ async fn run() -> Result<(), Failure> {
         World::builtin()?
     };
     if check {
-        println!(
-            "SHA-256 {} | town {} | forest {} | dungeon {} | quests {}",
-            world.digest(),
-            world.zone(Zone::Town).npcs.len(),
-            world.zone(Zone::Forest).npcs.len(),
-            world.zone(Zone::Dungeon).npcs.len(),
-            world.quests().len()
-        );
+        print!("SHA-256 {}", world.digest());
+        for &zone in world.regions() {
+            let label = format!("{zone:?}").to_ascii_lowercase();
+            print!(" | {label} {}", world.zone(zone).npcs.len());
+        }
+        println!(" | quests {}", world.quests().len());
         return Ok(());
     }
     let level: tracing::Level = setting("BAYLEE_WORLD_LOG", "info")?
@@ -185,5 +190,21 @@ async fn main() -> ExitCode {
             eprintln!("baylee-world-server: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn operator_can_offer_every_supported_capacity() {
+        for n in 1..=Zone::ALL.len() {
+            assert_eq!(usize::from(parse_capacity(&n.to_string()).unwrap()), n);
+        }
+        for invalid in ["", "-1", "0", "256", "4.5", "all"] {
+            assert!(parse_capacity(invalid).is_err());
+        }
+        assert!(parse_capacity(&(Zone::ALL.len() + 1).to_string()).is_err());
     }
 }

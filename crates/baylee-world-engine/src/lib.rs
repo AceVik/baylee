@@ -8,11 +8,13 @@
 
 mod content;
 mod details;
-pub use details::Profile;
 mod geometry;
 mod navigation;
 mod simulation;
 
-pub use content::{ContentError, Loot, World, ZoneSpec};
+pub use content::{
+    ContentError, Loot, MAX_PACK_BYTES, PackFormat, Profile, STARTER_PACK, World, ZoneSpec,
+    pack_digest,
+};
 pub use geometry::Obstacle;
-pub use simulation::{Motion, PATROL_STEP, Simulation, TICK_MILLIS, WALK_STEP};
+pub use simulation::{Motion, PATROL_STEP, Simulation, TICK_MILLIS, WALK_STEP, walk_step_bound};

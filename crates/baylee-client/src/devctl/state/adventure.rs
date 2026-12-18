@@ -45,6 +45,11 @@ impl Probe<'_, '_> {
             "decks": me.decks,
             "met": me.met,
             "gold": me.gold,
+            "life": me.current_life(),
+            "max_life": me.max_life(),
+            "level": me.level(),
+            "xp": me.rpg.xp,
+            "recovery": me.rpg.recovery,
             "inventory": me.inventory,
             "equipped": me.equipped,
             "active": me.active,
@@ -67,6 +72,7 @@ impl Probe<'_, '_> {
             "origin": project(Point::default(), 0.0),
             "east": project(Point { x: 10, z: 0 }, 0.0),
             "south": project(Point { x: 0, z: 10 }, 0.0),
+            "waypoint": project(view.waypoint(), 1.0),
         });
         state["npcs"] = Value::Array(
             view.npcs

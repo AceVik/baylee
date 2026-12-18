@@ -14,11 +14,87 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+mod local;
+
 const DAY: i64 = 86_400;
 const OPEN: i64 = 1_796_083_200;
 const CLOSE: i64 = OPEN + 37 * DAY;
+// The two designs already equipped by Page::dev_gallery.
+const SLEEVE: (u8, &str, &str) = (2, "Sonnenwacht", "Sunwatch");
+const PLAYMAT: (u8, &str, &str) = (3, "Gezeitenpalast", "Tidal Palace");
 
 impl Book {
+    /// Eight different designs for the offline picker, made from Baylee's own
+    /// scenery. The normal calendar fixture deliberately has only four images.
+    pub(crate) fn seed_gallery(&mut self, images: &mut Assets<Image>) {
+        *self = Self::default();
+        self.dev_owner = true;
+        let sheets: [(&[u8], Kind, [_; 4]); 2] = [
+            (
+                include_bytes!("../../../assets/world/homelands-a.png"),
+                Kind::Sleeve,
+                [
+                    SLEEVE,
+                    (6, "Smaragdhain", "Emerald Grove"),
+                    (9, "Glutkamm", "Ember Ridge"),
+                    (12, "Goldene Weite", "Golden Expanse"),
+                ],
+            ),
+            (
+                include_bytes!("../../../assets/world/homelands-b.png"),
+                Kind::Playmat,
+                [
+                    PLAYMAT,
+                    (8, "Nachtwache", "Night Watch"),
+                    (10, "Ahornpfad", "Maple Path"),
+                    (14, "Kristallgipfel", "Crystal Peak"),
+                ],
+            ),
+        ];
+        for (bytes, kind, titles) in sheets {
+            let Ok(sheet) = image::load_from_memory(bytes) else {
+                continue;
+            };
+            let (w, h) = (sheet.width() / 2, sheet.height() / 2);
+            for (n, (door, de, en)) in (0u32..).zip(titles) {
+                let mut item = dev_reward(
+                    door,
+                    de,
+                    en,
+                    kind,
+                    if n == 1 {
+                        Finish::Special
+                    } else {
+                        Finish::Standard
+                    },
+                );
+                item.asset.width *= 2;
+                item.asset.height *= 2;
+                let cell = sheet.crop_imm(w * (n % 2) + 3, h * (n / 2) + 3, w - 6, h - 6);
+                let image = cell.resize_to_fill(
+                    item.asset.width.into(),
+                    item.asset.height.into(),
+                    image::imageops::FilterType::Triangle,
+                );
+                let handle = images.add(Image::from_dynamic(
+                    image,
+                    true,
+                    RenderAssetUsages::RENDER_WORLD,
+                ));
+                self.media.insert_ready_for_test(
+                    AssetScope::Owned { item: item.id },
+                    item.asset,
+                    handle,
+                );
+                self.inventory.push(item);
+            }
+        }
+        self.inventory_loaded = true;
+        self.inventory_revision += 1;
+        self.touch();
+    }
+
     /// Render a seeded inventory item in the victory sheet. No collection
     /// mutation and no completion request are involved.
     pub(crate) fn dev_prize(&self, door: u8) -> Option<baylee_account::advent::Reward> {

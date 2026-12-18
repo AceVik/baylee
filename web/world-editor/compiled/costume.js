@@ -1,5 +1,5 @@
 // Stable wire keys in protocol order. Translations are only used in the editor.
-import { allNpcs, people } from "./world.js";
+import { ages, allNpcs, people } from "./world.js";
 export const species = {
     Orc: "Ork",
     Goblin: "Goblin",
@@ -22,6 +22,55 @@ export const species = {
     Dryad: "Dryade",
 };
 export const ancestry = { ...people, ...species };
+const scenes = {
+    Human: ["a", 0, 0], Elf: ["a", 1, 1], Dwarf: ["a", 2, 2], Catfolk: ["a", 3, 3],
+    Riverfolk: ["b", 0, 4], Vampire: ["b", 1, 5], Foxfolk: ["b", 2, 6], Stoneborn: ["b", 3, 7],
+    Orc: ["c", 0, 6], Goblin: ["c", 1, 4], Troll: ["c", 2, 4],
+    Ogre: ["c", 3, 2], Demon: ["c", 4, 5], Raven: ["c", 5, 7],
+    Owl: ["c", 6, 4], Hawk: ["c", 7, 3], Lizard: ["c", 8, 1],
+    Drake: ["d", 0, 2], Wolf: ["d", 1, 4], Fox: ["d", 2, 6],
+    Hare: ["d", 3, 0], Stag: ["d", 4, 6], Boar: ["d", 5, 3],
+    Minotaur: ["d", 6, 3], Satyr: ["d", 7, 1], Dryad: ["d", 8, 7],
+    Angel: ["e", 0, 0],
+};
+// Local writing prompts only. They are never assigned to the NPC or sent to the server.
+export const places = {
+    Human: ["Sonnenhain", "Die Fährleute erkennen ihre Fahrgäste am Schritt auf den Planken. Seit Wochen fährt einer von ihnen abends mit einem leeren Boot hinaus und kassiert den vollen Fahrpreis."],
+    Elf: ["Silberfälle", "Unter dem Rauschen der Fälle hört man noch die Lieder der ersten Brückenbauer. Eine junge Sängerin kennt die fehlende Strophe."],
+    Dwarf: ["Glutgrat", "Jeder Lehrling schmiedet einen Schlüssel, ehe er den Berg verlässt. Erst bei der Rückkehr erfährt er, welche Tür sich damit öffnen lässt."],
+    Catfolk: ["Weiße Säulen", "Die Schatten der Säulen weisen bei Tagesanbruch zur nächsten Quelle. Heute hat jemand einen der Steine versetzt."],
+    Riverfolk: ["Leuchtriff", "Nach jedem Sturm sammeln die Taucher leuchtende Muscheln für die Palastfenster. Eine davon flüstert den Namen eines verschollenen Kindes."],
+    Vampire: ["Dämmerdom", "Wer eine Schuld begleicht, darf im Dom eine rote Kerze löschen. Auf der Empore brennt seit drei Jahrhunderten dieselbe Flamme."],
+    Foxfolk: ["Rotahornpass", "An jeder Kehre hüten die Kitsune ein Licht für verirrte Wanderer. Wenn Nebel aufzieht, wandert das letzte Licht den Berg hinab."],
+    Stoneborn: ["Amethystkamm", "Bei Frost singen die Kristalle im Fels. Seit der letzten Schneeschmelze fehlt dem Chor eine Stimme."],
+    Orc: ["Rotwindfeste", "Jedes Banner am Tor steht für ein gegebenes Wort. Wer das älteste lösen will, muss erst den letzten Zeugen finden."],
+    Goblin: ["Funkensteg", "Die Goblins der Grotte vermieten ihre Stege bei Nacht an den Meistbietenden. Ein Fremder bezahlt seit Jahren für einen Steg, der im Nichts endet."],
+    Troll: ["Steinbogen", "Die Brückenhüter zählen im Frühling jeden Stein, den der Fluss fortträgt. Dieses Jahr haben sie einen zu viel."],
+    Ogre: ["Rauchklippen", "Über den Feuerstellen der Höhlen hängen Töpfe für unerwartete Gäste. Seit gestern kocht im verlassenen oberen Dorf wieder eine Suppe."],
+    Angel: ["Morgenpforte", "Auf der Treppe über den Wolken legen Boten ihre Flügel ab, bevor sie unter Sterbliche treten. Ein Paar wartet schon lange auf seine Besitzerin."],
+    Demon: ["Schwarzglut", "Die Schmiede am Lavastrom gießen gebrochene Versprechen in schwarzes Glas. Manchmal hört man die Stimmen der Schuldner darin."],
+    Raven: ["Sturmglocke", "Wenn die Glocke der Ruine schlägt, bringen die Raben Nachrichten aus dem Moor. Seit dem letzten Blitzschlag fehlt der Glocke der Klöppel."],
+    Owl: ["Mondforst", "Unter den verschneiten Kiefern bewahren die Eulen die Träume der Winterschläfer. Ein Traum hat sich davongemacht."],
+    Hawk: ["Sonnengipfel", "Die Falken kennen jeden Aufwind über dem Wolkenmeer. Seit Tagen kreisen sie über einer Stelle, an der der Wind plötzlich abwärts zieht."],
+    Lizard: ["Fluttempel", "Bei Niedrigwasser führen die Stufen ins Innere des Tempels. Die Echsen lesen in den feuchten Fußspuren, wer vor ihnen dort war."],
+    Drake: ["Aschenkrone", "Im Krater schlüpfen die Jungen, wenn die ersten Kristalle glühen. Die älteste Hüterin wärmt immer noch ein Ei aus ihrer eigenen Brutzeit."],
+    Wolf: ["Blaufichten", "Vor Einbruch der Nacht ruft das Rudel seine Streuner heim. Gestern antwortete eine vertraute Stimme von jenseits des Gletschers."],
+    Fox: ["Wurzelstube", "Im hohlen Stamm tauschen Reisende Geschichten gegen ein trockenes Lager. Wer dieselbe Geschichte zweimal erzählt, muss sie zu Ende bringen."],
+    Hare: ["Kleeweiden", "An den Feldwegen markieren Gänseblümchen die Eingänge zu den Bauen. Eine frische Spur führt mitten durch die alte Steinmauer."],
+    Stag: ["Bernsteinsee", "Wenn das erste Birkenblatt fällt, treffen sich die Hirsche am See. Im Wasser spiegelt sich ein Geweih mehr, als am Ufer steht."],
+    Boar: ["Dornbruch", "Im Schlamm unter den Dornen wühlen die Keiler nach süßen Wurzeln. Heute kam ein versiegelter Krug voller Eicheln aus Silber zum Vorschein."],
+    Minotaur: ["Mittagslabyrinth", "Bei Sonnenhöchststand verraten die Schatten der Mauern den kürzesten Weg hinaus. Ein alter Führer kennt einen längeren Weg, den er nur Freunden zeigt."],
+    Satyr: ["Rebenbucht", "Zur Weinlese spielen die Satyrn von den Terrassen aus den Booten zum Tanz. Dieses Jahr antwortet eine Flöte vom Meeresgrund."],
+    Dryad: ["Blauregenhof", "Die Dryaden binden Erinnerungen in die Blütentrauben über dem Wasser. Wer eine Blüte pflückt, trägt für einen Tag ein fremdes Leben mit sich."],
+};
+export function homeland(ancestry) {
+    const [sheet, tile, light] = scenes[ancestry];
+    const anchors = sheet === "e" ? ["center"] : sheet === "a" || sheet === "b"
+        ? ["start", "end"] : ["start", "center", "end"];
+    return {
+        sheet, light, column: anchors[tile % anchors.length], row: anchors[Math.floor(tile / anchors.length)],
+    };
+}
 // Keep the six browser swatches aligned with avatar/palette.rs and
 // avatar/lineage.rs. Paint mixes in linear light before display conversion.
 const pigments = {
@@ -46,6 +95,10 @@ const pigments = {
 export const bodyColors = {
     skin: ["#e6a06f", "#ffcfa5", "#ce8557", "#a96140", "#7e432f", "#562f2a"],
     fur: ["#da7d35", "#f0dab7", "#8392a1", "#905c3f", "#56424b", "#313441"],
+    fox: ["#ce5320", "#f5d8b0", "#a35330", "#754139", "#5b5965", "#312d39"],
+    river: ["#5faca5", "#a9d3c2", "#69a1be", "#6b7ead", "#448182", "#3a556f"],
+    vampire: ["#d6bcb7", "#e9d7d1", "#b69895", "#957070", "#6b4e53", "#473640"],
+    stone: ["#8b8a96", "#c1ae92", "#99735b", "#767e82", "#675b6e", "#4b4b53"],
     hair: ["#5f2c24", "#261f2d", "#b84321", "#e8ad4e", "#dae1ee", "#5e468b"],
     eyes: ["#25ad9a", "#4d9dd4", "#8563c8", "#e59937", "#7d4c34", "#87ae4d"],
     cloak: ["#237377", "#a12934", "#593d7f", "#31588c", "#4c6e43", "#b85a25"],
@@ -53,6 +106,14 @@ export const bodyColors = {
 export function skinPalette(lineage) {
     if (lineage === "Catfolk")
         return bodyColors.fur;
+    if (lineage === "Foxfolk")
+        return bodyColors.fox;
+    if (lineage === "Riverfolk")
+        return bodyColors.river;
+    if (lineage === "Vampire")
+        return bodyColors.vampire;
+    if (lineage === "Stoneborn")
+        return bodyColors.stone;
     if (!Object.hasOwn(pigments, lineage))
         return bodyColors.skin;
     const linear = (byte) => {
@@ -333,6 +394,124 @@ export function origin(n) {
     const lineage = n.costume?.species;
     return lineage && lineage !== "Base" ? lineage : n.appearance.people;
 }
+export const faces = [
+    "Ausgewogen", "Kantig", "Sanft", "Gezeichnet", "Oval", "Herzförmig", "Markant", "Sommersprossen",
+];
+export const beards = [
+    "Automatisch", "Glatt rasiert", "Dreitagebart", "Schnurrbart",
+    "Kinnbart", "Kurzbart", "Vollbart", "Geflochtener Bart",
+];
+const cuts = {
+    Masculine: [
+        "Seitenscheitel", "Pagenschnitt", "Samurai-Knoten", "Kriegerzöpfe", "Bürstenschnitt",
+        "Irokesenschnitt", "Lockenkopf", "Pferdeschwanz", "Wellen", "Geflochtener Kamm",
+    ],
+    Feminine: [
+        "Seitenschwung", "Bob", "Hochsteckfrisur", "Doppelzopf", "Pixie",
+        "Undercut", "Lockenkranz", "Hoher Pferdeschwanz", "Lange Wellen", "Flechtkrone",
+    ],
+};
+export function hairstyle(n) {
+    switch (origin(n)) {
+        case "Hawk":
+        case "Raven":
+        case "Owl":
+            return ["Federkrone", ["Kurz", "Leicht erhöht", "Hoch", "Sehr hoch"], "Federn"];
+        case "Lizard":
+        case "Drake":
+            return ["Kopfkamm", ["Einzelspitze", "Fächer", "Hoher Kamm", "Breiter Kamm"], "Kammfarbe"];
+        case "Orc":
+        case "Goblin":
+        case "Troll":
+            return ["Haarkamm", ["Kurz", "Mittel", "Hoch", "Sehr hoch"], "Haare"];
+        case "Ogre":
+            return ["Haarknoten", ["Zurückgelegt", "Links", "Hochgesteckt", "Rechts"], "Haare"];
+        case "Wolf":
+        case "Fox":
+        case "Hare":
+        case "Stag":
+        case "Boar":
+        case "Minotaur":
+            return ["Stirnlocke", ["Natürlich", "Seitlich", "Aufgestellt", "Geflochten"], "Mähne"];
+        default:
+            return ["Frisur", cuts[n.appearance.gender ?? "Masculine"], "Haare"];
+    }
+}
+export function canGrowBeard(n) {
+    return n.appearance.gender !== "Feminine" &&
+        ["Human", "Dwarf", "Elf", "Riverfolk", "Stoneborn", "Vampire"].includes(origin(n));
+}
+// The same head rig supplies both the extended hair and face catalogues.
+export function facePresets(n) {
+    return hairstyle(n)[1].length === 4 ? faces.slice(0, 4) : faces;
+}
+// Keep indices aligned with the twelve offsets carried by Appearance.sculpt.
+export const faceGroups = {
+    contour: {
+        title: "Kontur",
+        sliders: [
+            [0, "Gesichtsbreite", "Schmal", "Breit"],
+            [1, "Kieferbreite", "Schmal", "Breit"],
+            [2, "Kinnlänge", "Kurz", "Lang"],
+            [3, "Wangenknochen", "Weich", "Markant"],
+        ],
+    },
+    eyes: {
+        title: "Augen",
+        sliders: [
+            [4, "Augengröße", "Klein", "Groß"],
+            [5, "Augenabstand", "Eng", "Weit"],
+            [6, "Augenwinkel", "Fallend", "Steigend"],
+            [7, "Brauenhöhe", "Tief", "Hoch"],
+        ],
+    },
+    profile: {
+        title: "Nase & Mund",
+        sliders: [
+            [8, "Nasenbreite", "Schmal", "Breit"],
+            [9, "Nasenlänge", "Kurz", "Lang"],
+            [10, "Mundbreite", "Schmal", "Breit"],
+            [11, "Lippenfülle", "Schmal", "Voll"],
+        ],
+    },
+};
+export function canSculpt(n) {
+    const lineage = origin(n);
+    return Object.hasOwn(people, lineage) || ["Angel", "Demon", "Satyr", "Dryad"].includes(lineage);
+}
+export function assignAge(n, years) {
+    if (!Number.isInteger(years) || years < ages.min || years > ages.max)
+        throw new RangeError("Das Alter muss zwischen 18 und 80 ganzen Jahren liegen.");
+    if (years === ages.default)
+        delete n.appearance.age;
+    else
+        n.appearance.age = years;
+}
+export function sculptFace(n, axis, offset) {
+    if (!canSculpt(n))
+        return;
+    if (!Number.isInteger(offset) || Math.abs(offset) > 50)
+        throw new RangeError("Gesichtsregler erwarten ganze Zahlen von −50 bis +50.");
+    const values = n.appearance.sculpt
+        ? [...n.appearance.sculpt]
+        : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    values[axis] = offset;
+    if (values.some(Boolean))
+        n.appearance.sculpt = values;
+    else
+        delete n.appearance.sculpt;
+}
+export function assignGender(n, gender) {
+    n.appearance.gender = gender;
+    if (!canGrowBeard(n))
+        delete n.appearance.beard;
+}
+export function assignBeard(n, index) {
+    if (index && canGrowBeard(n))
+        n.appearance.beard = index;
+    else
+        delete n.appearance.beard;
+}
 export function assignOrigin(n, key) {
     if (Object.hasOwn(people, key)) {
         n.appearance.people = key;
@@ -345,6 +524,12 @@ export function assignOrigin(n, key) {
     }
     if (n.costume && !Object.keys(n.costume).length)
         delete n.costume;
+    if (!canGrowBeard(n))
+        delete n.appearance.beard;
+    if (n.appearance.style >= hairstyle(n)[1].length)
+        n.appearance.style = 0;
+    if ((n.appearance.face ?? 0) >= facePresets(n).length)
+        delete n.appearance.face;
 }
 export function outfit(n) {
     const copy = { ...n.costume };
@@ -386,8 +571,11 @@ function identity(n) {
         a.hair,
         a.cloak,
         a.style,
-        a.gender ?? "Neutral",
+        a.gender ?? "Masculine",
         a.face ?? 0,
+        a.age ?? ages.default,
+        a.sculpt?.some(Boolean) ? a.sculpt : null,
+        a.beard ?? 0,
         a.physique ?? 0,
         a.height ?? 0,
         a.fullness ?? 0,

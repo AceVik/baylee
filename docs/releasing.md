@@ -2,6 +2,12 @@
 
 The PM owns releases and the workspace version (`docs/dictionary.md`, Revier).
 
+For a compatible sleeve, playmat or online login or lobby movie, follow the
+[media runbook](dev/media.md). After the initial client rollout, a signed
+media revision is sufficient. No application tag, PGO run or private release
+key is required. Updating the embedded offline images still takes a client
+release.
+
 ## What a release is
 
 A push to `main` builds the desktop packages, alongside the CI checks: in

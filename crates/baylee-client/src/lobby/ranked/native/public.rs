@@ -1,14 +1,17 @@
 //! Only one public board read is in flight. Changes of filter replace the
 //! queued read (canceling any in-flight smart probe), and an old reply can
 //! never replace the newly selected board.
-use super::{Error, Request, Response, Worker};
+use super::{super::Ui, Error, Request, Response, Worker};
 use baylee_account::ranked::{Cursor, Format, Id, League, Season, Track, ai::BoardPlayers};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
+use std::time::{Duration, Instant};
 
 const MAX_SELF_PAGES: usize = 25;
+const REFRESH: Duration = Duration::from_secs(15);
+const RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ResolvedBoard {
@@ -155,25 +158,59 @@ pub(super) fn request_jump_to_last(
     );
 }
 
-pub(super) fn poll(worker: &mut Worker) {
+/// User actions own `board_busy`. A timer read shares their worker and
+/// cancellation path but leaves the rows, spinner and controls untouched.
+pub(super) fn next_job(worker: &mut Worker, page: Option<&Ui>, now: Instant) -> Option<BoardJob> {
+    let live = page.filter(|ui| ui.selected_season.is_none() && !ui.browsing_seasons);
     if let Some(inbox) = &worker.reading {
-        let done = inbox.try_lock().ok().and_then(|mut slot| slot.take());
-        let Some(done) = done else { return };
+        let done = inbox.try_lock().ok()?.take()?;
         worker.reading = None;
         worker.read_cancel = None;
-        if !std::mem::take(&mut worker.discard_read) {
-            worker.board_busy = false;
-            match done {
-                Ok(outcome) => {
-                    worker.board = Some(outcome.response);
-                    worker.board_resolved = outcome.resolved;
-                }
-                Err(error) => unavailable(worker, error),
-            }
-            worker.changed();
+        if !std::mem::take(&mut worker.discard_read) && (worker.board_busy || live.is_some()) {
+            complete(worker, done, now);
         }
     }
     if let Some(job) = worker.read_wanted.take() {
+        return Some(job);
+    }
+    let ui = live?;
+    if worker.board_busy
+        || worker.next_board_refresh? > now
+        || (worker.board.is_none() && worker.board_error.is_none())
+    {
+        return None;
+    }
+    Some(BoardJob::Direct(ui.board_request()))
+}
+
+fn complete(worker: &mut Worker, result: Result<BoardOutcome, Error>, now: Instant) {
+    let foreground = std::mem::take(&mut worker.board_busy);
+    match result {
+        Ok(outcome) => {
+            worker.next_board_refresh = Some(now + REFRESH);
+            if !foreground && worker.board.as_ref() == Some(&outcome.response) {
+                return;
+            }
+            worker.board = Some(outcome.response);
+            worker.board_resolved = outcome.resolved;
+            worker.board_error = None;
+        }
+        Err(error) => {
+            worker.next_board_refresh = Some(now + RETRY);
+            if !foreground {
+                return;
+            }
+            worker.board = None;
+            worker.board_error = Some(error);
+            worker.board_resolved = None;
+        }
+    }
+    worker.changed();
+}
+
+pub(super) fn poll(worker: &mut Worker, page: Option<&Ui>) {
+    let now = Instant::now();
+    if let Some(job) = next_job(worker, page, now) {
         let inbox: Inbox = Arc::default();
         let writer = Arc::clone(&inbox);
         let cancel = Arc::new(AtomicBool::new(false));
@@ -195,8 +232,7 @@ pub(super) fn poll(worker: &mut Worker) {
             worker.reading = Some(inbox);
             worker.read_cancel = Some(cancel);
         } else {
-            unavailable(worker, Error::Unavailable);
-            worker.changed();
+            complete(worker, Err(Error::Unavailable), now);
         }
     }
 }
@@ -572,11 +608,4 @@ pub(super) fn resolve_jump_to_last(
 
     let (resp, pages, resp_season) = last_ok.ok_or(Error::Unavailable)?;
     Ok(query.outcome(resp, pages, false, true, resp_season))
-}
-
-fn unavailable(worker: &mut Worker, error: Error) {
-    worker.board = None;
-    worker.board_error = Some(error);
-    worker.board_busy = false;
-    worker.board_resolved = None;
 }

@@ -47,6 +47,8 @@ pub use baylee_client_table::*;
 pub(crate) mod advent_duel;
 mod arrival;
 pub mod buildui;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub mod cosmetic_frames;
 pub(crate) mod cursor;
 // How the player paid for things, sent to the game's gateway for the Mana-AI (#574).
 /// The dev-control harness. Native dev builds only; see the module docs for

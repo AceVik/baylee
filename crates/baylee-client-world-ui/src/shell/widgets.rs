@@ -4,7 +4,7 @@ use baylee_client_core::{Lang, Phrase};
 use baylee_client_kit::{
     Role,
     controls::{self, Live, Weight},
-    fonts::{icon_tf, tf, tf_bold, tf_serif},
+    fonts::{icon_tf, tf, tf_bold},
     glass::{self, Density},
     px_fixed,
     scroll::WheelScrolls,
@@ -73,13 +73,11 @@ impl Canvas<'_, '_, '_> {
             .spawn((
                 Node {
                     border: UiRect::all(px_fixed(1.)),
-                    border_radius: BorderRadius::all(self.kit.m.px(6.)),
+                    border_radius: BorderRadius::all(self.kit.m.px(21.)),
                     ..node
                 },
                 Role::Panel,
-                glass::ground(Density::Solid),
-                frame::rim(),
-                surfaces::elevation_card(),
+                glass::pane(Density::Reading),
                 Pickable::default(),
                 ChildOf(parent),
             ))
@@ -181,12 +179,12 @@ impl Canvas<'_, '_, '_> {
         ));
     }
     pub(crate) fn body(&mut self, parent: Entity, value: &str) {
-        self.text(
-            parent,
-            value,
-            tf(self.kit.fonts, self.kit.m.text),
-            tokens::INK,
-        );
+        let line = surfaces::prose(self.cmd, self.kit, value, false);
+        self.cmd.entity(line).insert(Node {
+            min_width: px_fixed(0.),
+            ..default()
+        });
+        self.cmd.entity(parent).add_child(line);
     }
     pub(crate) fn bold(&mut self, parent: Entity, value: &str, ink: Color) {
         self.text(parent, value, tf_bold(self.kit.fonts, self.kit.m.text), ink);
@@ -201,12 +199,12 @@ impl Canvas<'_, '_, '_> {
         self.cmd.entity(parent).add_child(label);
     }
     pub(crate) fn title(&mut self, parent: Entity, value: &str) {
-        self.text(
-            parent,
-            value,
-            tf_serif(self.kit.fonts, self.kit.m.head, 650),
-            tokens::INK,
-        );
+        let title = surfaces::heading(self.cmd, self.kit, value);
+        self.cmd.entity(title).insert(Node {
+            min_width: px_fixed(0.),
+            ..default()
+        });
+        self.cmd.entity(parent).add_child(title);
     }
     pub(crate) fn icon(&mut self, parent: Entity, icon: char, size: f32, ink: Color) {
         self.cmd.spawn((
@@ -219,16 +217,20 @@ impl Canvas<'_, '_, '_> {
         ));
     }
     pub(crate) fn headline(&mut self, parent: Entity, icon: char, text: &str) {
-        let row = self.row(parent, 12.);
-        let m = self.kit.m;
-        self.icon(row, icon, m.h1, tokens::GOLD);
-        let heading = self.column(row, 0.);
-        self.text(
-            heading,
-            text,
-            tf_serif(self.kit.fonts, m.h1, 670),
-            Color::srgb(1., 0.88, 0.66),
+        let header = surfaces::dialog_header(
+            self.cmd,
+            self.kit,
+            surfaces::SheetHeader::new(text).icon(icon),
         );
+        // Adventure sheets already inset their content and place their rules.
+        self.cmd
+            .entity(header)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.padding = UiRect::all(px_fixed(0.));
+                node.border = UiRect::all(px_fixed(0.));
+            });
+        self.cmd.entity(parent).add_child(header);
     }
 
     pub(crate) fn section(&mut self, parent: Entity, text: &str, count: &str) {
@@ -237,8 +239,8 @@ impl Canvas<'_, '_, '_> {
         // otherwise measures as its longest word even with space to spare.
         self.cmd.spawn((
             Text::new(text),
-            tf_serif(self.kit.fonts, self.kit.m.text, 590),
-            TextColor(tokens::GOLD),
+            tf_bold(self.kit.fonts, self.kit.m.text),
+            TextColor(tokens::INK),
             TextLayout::no_wrap(),
             Node {
                 flex_shrink: 0.,
@@ -259,7 +261,7 @@ impl Canvas<'_, '_, '_> {
             ChildOf(row),
         ));
         if !count.is_empty() {
-            self.badge(row, count, tokens::INK);
+            self.badge(row, count, tokens::MUTED);
         }
     }
     pub(crate) fn compact(&mut self, parent: Entity, icon: char, label: &str, action: impl Bundle) {

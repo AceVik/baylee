@@ -3,6 +3,38 @@ use baylee_world_protocol::ReturnPortal;
 use bevy::mesh::VertexAttributeValues::Float32x3;
 
 #[test]
+fn weather_reaches_each_outer_quadrant_with_one_bounded_sprite_batch() {
+    for zone in Zone::ALL {
+        let batch = airborne(zone, zone.radius());
+        assert!(batch.positions.len() < usize::from(u16::MAX));
+        assert_eq!(batch.tones.len(), batch.positions.len());
+        assert!(
+            batch
+                .indices
+                .iter()
+                .all(|&i| usize::from(i) < batch.positions.len())
+        );
+        let snow = batch
+            .tones
+            .iter()
+            .any(|rgba| (0.1..0.16).contains(&rgba[3]));
+        assert_eq!(snow, zone == Zone::Frost);
+        if zone.is_wilderness() {
+            for dx in [-1., 1.] {
+                for dz in [-1., 1.] {
+                    assert!(
+                        batch
+                            .positions
+                            .iter()
+                            .any(|p| p[0] * dx > 34. && p[2] * dz > 34.)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn each_aperture_faces_the_camera_with_one_bounded_batch_of_sparks() {
     for gold in [true, false] {
         let mesh = opening(gold);
@@ -56,10 +88,10 @@ fn gateway_and_weather_vertex_and_fragment_passes_validate() {
 }
 
 #[test]
-fn opening_follows_the_private_return_point_and_honours_reduced_motion() {
+fn private_return_replaces_one_opening_in_place_and_honours_reduced_motion() {
     let mut app = App::new();
     let mut snapshot = crate::tests::snapshot(Zone::Town);
-    let destination = Point { x: 25, z: 42 };
+    let destination = snapshot.waypoint();
     snapshot.me.portal = Some(ReturnPortal {
         origin: Zone::Forest,
         at: Point { x: 0, z: 190 },
@@ -72,7 +104,7 @@ fn opening_follows_the_private_return_point_and_honours_reduced_motion() {
         .init_resource::<Assets<Light>>()
         .insert_resource(Stage {
             root: Some(root),
-            view: View::Explore(Zone::Town, Point::default()),
+            view: View::Explore(Zone::Town, snapshot.exit),
             ..default()
         })
         .insert_resource(WorldClient {
@@ -84,7 +116,7 @@ fn opening_follows_the_private_return_point_and_honours_reduced_motion() {
     app.update();
     let world = app.world_mut();
     let (base, at) = world
-        .query_filtered::<(Entity, &Transform), With<TownPortal>>()
+        .query_filtered::<(Entity, &Transform), With<Waypoint>>()
         .single(world)
         .unwrap();
     assert_eq!(at.translation, crate::ground(destination));
@@ -106,7 +138,18 @@ fn opening_follows_the_private_return_point_and_honours_reduced_motion() {
         .portal = None;
     app.update();
     let world = app.world_mut();
-    assert!(world.query::<&TownPortal>().iter(world).next().is_none());
+    let (portal, at) = world
+        .query::<(&Waypoint, &Transform)>()
+        .single(world)
+        .unwrap();
+    assert!(!portal.gold);
+    assert_eq!(at.translation, crate::ground(destination));
+    assert!(world.query::<&PointLight>().single(world).is_ok());
+    assert!(!world.query::<&Glow>().single(world).unwrap().gold);
+    world.resource_mut::<WorldClient>().view = None;
+    app.update();
+    let world = app.world_mut();
+    assert!(world.query::<&Waypoint>().iter(world).next().is_none());
     assert!(world.query::<&PointLight>().iter(world).next().is_none());
     assert!(world.query::<&Glow>().iter(world).next().is_none());
 }

@@ -42,7 +42,11 @@ pub(super) fn deck_rating(state: &LobbyState) -> Option<(Format, Uuid, api::Deck
         api::DeckPreview {
             format,
             elo: 1463,
-            source: api::PreviewSource::Inherited,
+            source: if format == Format::Highlander {
+                api::PreviewSource::Recorded
+            } else {
+                api::PreviewSource::Inherited
+            },
             edit_loss: 7,
             changed_copies: 2,
             compared_copies: 60,
@@ -54,6 +58,38 @@ pub(super) fn deck_rating(state: &LobbyState) -> Option<(Format, Uuid, api::Deck
             placement_games: 10,
         },
     ))
+}
+
+/// A different deck league under the champion player in the test room.
+pub(crate) fn room_deck(
+    state: &LobbyState,
+    game: &str,
+    seat: u32,
+    name: &str,
+) -> Option<api::DeckPreview> {
+    if !fixture_session(state)
+        || !enabled()
+        || std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT").is_some()
+        || state.lobby.awaiting()?.game_id != game
+        || seat != 0
+        || name != ROOM_DECKS[0]
+    {
+        return None;
+    }
+    Some(api::DeckPreview {
+        format: Format::Commander,
+        elo: 2101,
+        source: api::PreviewSource::Recorded,
+        edit_loss: 0,
+        changed_copies: 0,
+        compared_copies: 99,
+        placement_games: 10,
+        rank: Rank {
+            league: League::Diamond,
+            division: Some(1),
+            champion_place: None,
+        },
+    })
 }
 
 /// Exercise a real import dialog without borrowing the user's clipboard.
@@ -347,6 +383,7 @@ fn seat_an_ai(mut state: ResMut<LobbyState>) {
 const HOUSE_NAME: &str = "KI-Haus-Expert#6699";
 
 pub(crate) fn populate(state: &mut LobbyState) -> bool {
+    use baylee_client_core::lobby::gateway_info::{GatewayInfo, Probe};
     if !enabled() || state.central_ready() || state.lobby.token().is_some() {
         return false;
     }
@@ -418,9 +455,23 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
             ..default()
         })
         .collect();
-    state
-        .lobby
-        .apply(LobbyEvent::Games(GameListing::of(tables)));
+    let mut listing = GameListing::of(tables);
+    listing.stats = Some(baylee_client_core::lobby::strips::LobbyStats {
+        players_online: 127,
+        tables_waiting: 2,
+        games_running: 36,
+    });
+    state.lobby.apply(LobbyEvent::Games(listing));
+    state.probes.insert(
+        state.gateway.clone(),
+        Probe::Known(GatewayInfo {
+            name: Some("Baylee · Testrealm".into()),
+            version: env!("CARGO_PKG_VERSION").into(),
+            protocol_version: baylee_protocol::PROTOCOL_VERSION,
+            view_version: baylee_view::VIEW_VERSION,
+            ..default()
+        }),
+    );
     true
 }
 
@@ -434,6 +485,30 @@ fn seat(n: u32, who: Option<&str>, you: bool) -> GameSeat {
         ..default()
     }
 }
+
+// Include a full-length legal handle. Longer names are rejected by Central
+// and would silently skip the profile, rank ribbon and engraved frame.
+const ROOM_PLAYERS: [&str; 8] = [
+    "Laurel",
+    "Iria",
+    "Silberwandererin",
+    "Onyx",
+    "Altair",
+    "Mondfeder",
+    "Linn",
+    "Nachtwanderer",
+];
+
+const ROOM_DECKS: [&str; 8] = [
+    "Kristallflut",
+    "Dornengarten",
+    "Wintersonne",
+    "Ruf der Tiefe",
+    "Sternenwind",
+    "Mosaik",
+    "Waldwache",
+    "Ein ausgesprochen langer Name für ein Commander-Deck",
+];
 
 /// Seats the fixture's account as the host of a waiting room with one guest
 /// and two open chairs: the room page and its chair sheets, with no gateway
@@ -498,20 +573,19 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
             });
     }
     if matches!(scene, "eight" | "eight_teams") {
-        room.seats = (0..8)
-            .map(|i| {
-                let mut s = seat(
-                    i,
-                    Some(&format!("NachtwandererAmSilbersee{}#1234", i + 1)),
-                    i == 0,
-                );
+        room.seats = ROOM_PLAYERS
+            .into_iter()
+            .zip(ROOM_DECKS)
+            .zip(0_u32..)
+            .map(|((name, deck), i)| {
+                let mut s = seat(i, Some(&format!("{name}#1234")), i == 0);
                 s.team = if scene == "eight_teams" {
                     u8::try_from(i + 1).ok()
                 } else {
                     Some(if i % 2 == 0 { 1 } else { 2 })
                 };
                 s.ready = i != 0;
-                s.deck = "Ein ausgesprochen langer Name für ein Commander-Deck".into();
+                s.deck = deck.into();
                 s.format = "commander".into();
                 s
             })

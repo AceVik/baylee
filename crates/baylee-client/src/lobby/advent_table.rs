@@ -1,5 +1,7 @@
 //! Event cosmetics are scoped to the current participant. Ranked never opens
 //! the host origin, while an ordinary guest uses only the original home seat.
+pub(super) mod cache;
+
 use super::{
     LobbyState,
     advent::{DecodeCasual, ForgetMatch, LoadScoped},
@@ -24,6 +26,18 @@ use std::{
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+// Always run on a media worker. Probe real frames once, before requesting
+// any artwork. Only the resulting codec preference leaves this process.
+fn prefer_hevc() -> bool {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        baylee_avif::preferred_backend() == baylee_avif::Backend::HardwareHevc
+    }
+    // Mobile inventory displays the primary poster.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    false
+}
+
 /// Run on the image thread. Each page occupies a single account-worker job so
 /// presence, gameplay and chat can run between pages even on a slow connection.
 pub(super) fn load_asset(
@@ -31,26 +45,17 @@ pub(super) fn load_asset(
     scope: AssetScope,
     meta: &AssetMeta,
     cancelled: &AtomicBool,
-) -> Result<Vec<u8>, Error> {
-    meta.validate()?;
-    let (actual, bytes) = baylee_account::sdk::advent::read_asset(scope, None, |request| {
-        if cancelled.load(Ordering::Acquire) {
-            return Err(Error::Conflict);
-        }
-        let response = account.call(move |a| a.advent(request))?;
-        if let advent::Response::Asset { page } = &response
-            && page.asset != *meta
-        {
-            return Err(Error::Conflict);
-        }
-        Ok(response)
-    })?;
-    if cancelled.load(Ordering::Acquire) || !account.is_active() || actual != *meta {
-        return Err(Error::Conflict);
-    }
-    let bytes = bytes.ok_or(Error::Rejected)?;
-    baylee_account::check_advent_image(meta, &bytes)?;
-    Ok(bytes)
+) -> Result<(AssetMeta, Vec<u8>), Error> {
+    // Loading the independent media approval list may block. Do this on
+    // the image thread before scheduling anything on the account worker.
+    crate::media::refresh();
+    account.cosmetics.selected(
+        scope,
+        meta,
+        !matches!(scope, AssetScope::Calendar { .. }) && prefer_hevc(),
+        || !cancelled.load(Ordering::Acquire) && account.is_active(),
+        |request| account.call(move |a| a.advent(request)),
+    )
 }
 
 #[derive(Resource)]
@@ -118,11 +123,62 @@ enum Reply {
         presented: bool,
     },
     File {
-        slot: Box<Slot>,
+        selection: Box<(Slot, AssetMeta)>,
         bytes: Vec<u8>,
     },
+    Unapproved(Box<Slot>),
 }
 type Answer = Result<Reply, Error>;
+
+fn home_art(
+    http: &GatewayHttp,
+    origin: &str,
+    cache: &cache::Cache,
+    game: Uuid,
+    token: &str,
+    slot @ (seat, kind, asset): Slot,
+    active: &AtomicBool,
+) -> Answer {
+    let current = || active.load(Ordering::Acquire);
+    if !current() {
+        return Err(Error::Conflict);
+    }
+    // This worker also serves guests with no account or local media cache.
+    crate::media::refresh();
+    if !current() {
+        return Err(Error::Conflict);
+    }
+    let rendition = if prefer_hevc()
+        && let Some((primary, variant)) = http.advent_table_variants(game, token, (seat, kind))?
+    {
+        cache::select(&asset, primary, variant)?
+    } else {
+        asset
+    };
+    if !crate::media::approved(&rendition.digest) {
+        // The design is unavailable. Leave the default appearance in place
+        // without resetting every other authorized seat on this table.
+        return Ok(Reply::Unapproved(Box::new(slot)));
+    }
+    let bytes = cache.home(origin, &rendition, current, |cached| {
+        if rendition == asset {
+            http.advent_table_asset_if_changed(game, token, (seat, kind), &asset, cached, current)
+        } else {
+            http.advent_table_variant_if_changed(
+                game,
+                token,
+                (seat, kind),
+                &rendition,
+                cached,
+                current,
+            )
+        }
+    })?;
+    Ok(Reply::File {
+        selection: Box::new((slot, rendition)),
+        bytes,
+    })
+}
 
 #[derive(Resource, Default)]
 struct Bridge {
@@ -212,8 +268,8 @@ impl Bridge {
                 }
                 self.next = Some(now + Duration::from_secs(5));
             }
-            Ok(Reply::File { slot, bytes }) if self.known.contains(slot.as_ref()) => {
-                let (seat, kind, asset) = *slot;
+            Ok(Reply::File { selection, bytes }) if self.known.contains(&selection.0) => {
+                let ((seat, kind, asset), rendition) = *selection;
                 out.decode.write(DecodeCasual {
                     scope: AssetScope::Equipped {
                         match_id: table,
@@ -221,11 +277,17 @@ impl Bridge {
                         kind,
                     },
                     asset,
+                    rendition,
                     bytes,
                 });
                 self.delivered.push((seat, kind, asset));
             }
             Ok(Reply::File { .. }) => {}
+            Ok(Reply::Unapproved(slot)) => {
+                if self.known.contains(&slot) {
+                    self.delivered.push(*slot);
+                }
+            }
             Err(_) => {
                 self.forget(out);
                 self.next = Some(now + Duration::from_secs(5));
@@ -277,6 +339,11 @@ impl Bridge {
             Scope::Home(..) => {
                 let Some(home) = home else { return };
                 let http = home.http.clone();
+                let origin = home.origin.clone();
+                let cache = self
+                    .account
+                    .as_ref()
+                    .map_or_default(|a| a.cosmetics.clone());
                 let game = home.game;
                 let token = home.bearer.clone();
                 let active = self.active.clone();
@@ -296,14 +363,9 @@ impl Bridge {
                                         presented: false,
                                     })
                             }
-                            Some(slot @ (seat, kind, asset)) => http
-                                .advent_table_asset(game, &token, seat, kind, &asset, || {
-                                    active.load(Ordering::Acquire)
-                                })
-                                .map(|bytes| Reply::File {
-                                    slot: Box::new(slot),
-                                    bytes,
-                                }),
+                            Some(slot) => {
+                                home_art(&http, &origin, &cache, game, &token, slot, &active)
+                            }
                         };
                         let _ = send.send(result);
                     })

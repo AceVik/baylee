@@ -1,0 +1,9 @@
+WorldWaypoint = Punto de viaje
+WorldWaypointSeen = Descubierto
+WorldWaypointUnknown = Por descubrir
+WorldWaypointWalk = A pie
+WorldWaypointRide = Viaje por portal
+WorldWaypointNear = Primero irás al punto de viaje.
+WorldWaypointTown = Puedes viajar desde cualquier lugar de la ciudad.
+WorldWaypointHere = Puedes viajar desde este punto.
+WorldWaypointUnlock = Entra a pie en una región para desbloquear su punto de viaje.

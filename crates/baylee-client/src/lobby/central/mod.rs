@@ -5,7 +5,8 @@
 #![forbid(unsafe_code)]
 
 use super::{
-    Field, LeftCentral, Lobby, LobbyEvent, LobbyState, Mailbox, Registration, Reply, http,
+    Field, LeftCentral, Lobby, LobbyEvent, LobbyState, Mailbox, Registration, Reply,
+    advent_table::cache::Cache as Cosmetics, http,
 };
 use baylee_account::{Account, Endpoint, Error};
 use baylee_client_core::{
@@ -93,6 +94,7 @@ struct PendingSave {
 #[derive(Clone)]
 pub(crate) struct Handle {
     pub(crate) public_id: Option<baylee_account::ranked::Id>,
+    pub(super) cosmetics: Cosmetics,
     draft_store: Option<crate::buildui::draft::private::Private>,
     library: Arc<Mutex<decks::Versions>>,
     library_epoch: u64,
@@ -184,6 +186,7 @@ impl Handle {
     fn from_sender(send: mpsc::SyncSender<Job>) -> Self {
         Self {
             public_id: None,
+            cosmetics: Cosmetics::default(),
             draft_store: None,
             library: Arc::default(),
             library_epoch: decks::new_epoch(),
@@ -370,6 +373,7 @@ impl Handle {
         let (send, receive) = mpsc::sync_channel::<Job>(64);
         let handle = Self {
             public_id: Some(public_id),
+            cosmetics: Cosmetics::for_account(&account),
             draft_store: Some(draft_store),
             ..Self::from_sender(send)
         };

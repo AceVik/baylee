@@ -51,7 +51,7 @@ fn original<M: Goal>(
     for (motion, mut transform, recoil, seen, floating) in &mut cards {
         let mut target = motion.target();
         if !still && let Some(recoil) = recoil {
-            target.translation += recoil.offset(time.elapsed_secs());
+            target = recoil.goal(target, time.elapsed_secs());
         }
         let there = transform.translation.distance_squared(target.translation) < 0.0008 * 0.0008
             && (transform.rotation.abs_diff_eq(target.rotation, 0.0008)

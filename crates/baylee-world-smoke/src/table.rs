@@ -10,22 +10,72 @@ use baylee_engine::{
     win::Victor,
 };
 use baylee_protocol::v1::{self, Envelope, envelope::Msg};
-use baylee_view::{GameStatic, ViewReader};
-use baylee_world_protocol::{BASE_LIFE, Notice, Rival};
+use baylee_view::{GameStatic, PlayerView, ViewReader};
+use baylee_world_protocol::{Notice, Rival};
 use futures_util::{SinkExt, StreamExt};
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::Message;
 
-// The built-in forest boss (NPC 9) fields a tier-two team. Only the
-// party leader wears gear, either the original ring or the traded boots.
+// The built-in forest boss (NPC 9) fields a tier-two team. Each guest
+// brings the life recorded in their own reserved world snapshot.
 const BOSS_LIFE: i32 = 13;
 
-fn opening_life(size: usize) -> Vec<i32> {
-    let allies = (0..size).map(|i| i32::from(BASE_LIFE) + i32::from(i == 0));
-    allies.chain(std::iter::repeat_n(BOSS_LIFE, size)).collect()
+#[derive(Clone, Copy)]
+pub(super) enum Encounter<'a> {
+    Boss(&'a [u8]),
+    Wild(&'a [i32]),
+    Practice([u8; 2]),
+}
+
+fn opening_life(entries: &[u8]) -> Vec<i32> {
+    let allies = entries.iter().copied().map(i32::from);
+    allies.chain([BOSS_LIFE]).collect()
+}
+
+fn check_opening(view: &PlayerView, seat: &Seat, encounter: Encounter<'_>) -> Result<()> {
+    let number = seat.number;
+    ensure!(view.seat.get() == number, "seat received a foreign view");
+    ensure!(
+        view.seats
+            .iter()
+            .all(|s| s.commanders.len() == 1
+                && s.hand_count.checked_add(s.library_count) == Some(39)),
+        "expected one commander and 39 other cards per starter"
+    );
+    let life: Vec<_> = view.seats.iter().map(|s| s.life).collect();
+    let (size, expected) = match encounter {
+        Encounter::Boss(entries) => {
+            let mut values = opening_life(entries);
+            for rival in &seat.reinforcements {
+                values.push(match rival.name.en.as_str() {
+                    "Thorn keeper" | "Moss runner" => 8,
+                    "Shadow scout" => 5,
+                    _ => bail!("unexpected forest escort"),
+                });
+            }
+            (entries.len(), values)
+        }
+        Encounter::Wild(entries) => {
+            ensure!(
+                life.starts_with(entries)
+                    && life.len() == entries.len() + 1 + seat.reinforcements.len(),
+                "wrong ambush roster"
+            );
+            return Ok(());
+        }
+        Encounter::Practice(entries) => (1, entries.map(i32::from).to_vec()),
+    };
+    ensure!(
+        life == expected,
+        "seat {number} got opening life {life:?}, expected {expected:?}"
+    );
+    let foes = expected.len() - size;
+    println!("Seat {number} joined the {size}v{foes} table, opening life {life:?}");
+    Ok(())
 }
 
 pub(super) struct Seat {
+    pub reinforcements: Vec<Rival>,
     pub game: String,
     pub token: String,
     pub number: u8,
@@ -37,6 +87,7 @@ pub(super) fn check_grants(seats: &[Seat]) -> Result<()> {
     for (i, seat) in seats.iter().enumerate() {
         ensure!(
             seat.game == first.game
+                && seat.reinforcements == first.reinforcements
                 && seat.rival == first.rival
                 && usize::from(seat.number) == i
                 && seats[..i].iter().all(|other| other.token != seat.token),
@@ -64,7 +115,7 @@ fn result(winner: Option<Victor>) -> Result<Notice> {
     }
 }
 
-fn agent_for(seat: &Seat, statics: &[u8], size: usize) -> Result<HeuristicAgent> {
+fn agent_for(seat: &Seat, statics: &[u8], encounter: Encounter<'_>) -> Result<HeuristicAgent> {
     let roster: GameStatic = wire::decode(statics)?;
     ensure!(
         roster.view_version == baylee_view::VIEW_VERSION,
@@ -74,23 +125,29 @@ fn agent_for(seat: &Seat, statics: &[u8], size: usize) -> Result<HeuristicAgent>
         roster.game_id == seat.game && roster.your_seat.get() == seat.number,
         "wrong private seat"
     );
+    let (size, house) = match encounter {
+        Encounter::Boss(entries) => (entries.len(), true),
+        Encounter::Wild(entries) => (entries.len(), true),
+        Encounter::Practice(_) => (1, false),
+    };
     ensure!(
-        roster.seats.len() == size * 2
+        roster.seats.len() == size + 1 + seat.reinforcements.len()
             && roster
                 .seats
                 .iter()
                 .enumerate()
                 .all(|(i, identity)| identity.team == Some(u8::from(i >= size))
-                    && identity.is_ai == (i >= size)),
-        "expected the party allied against an equal number of house seats"
+                    && identity.is_ai == (house && i >= size)),
+        "unexpected human, house or team assignment"
     );
     ensure!(
-        roster
-            .seats
-            .iter()
-            .skip(size)
-            .enumerate()
-            .all(|(i, foe)| foe.display_name == seat.rival.label(false, i)),
+        !house
+            || roster
+                .seats
+                .iter()
+                .skip(size)
+                .zip(std::iter::once(&seat.rival).chain(&seat.reinforcements))
+                .all(|(foe, rival)| foe.display_name == rival.name.en),
         "host did not label the opposing seats with the challenged NPC"
     );
     Ok(HeuristicAgent::new(AIProfile::SHARP)
@@ -138,8 +195,32 @@ fn declaration(concede: bool) -> Msg {
     })
 }
 
+pub(super) struct Terminal {
+    pub outcome: Notice,
+    pub life: i32,
+    pub eliminated: bool,
+}
+
+fn terminal(reader: &ViewReader, number: u8, outcome: Notice) -> Result<Terminal> {
+    let own = reader
+        .view()
+        .and_then(|v| v.seats.iter().find(|s| s.player.get() == number))
+        .context("missing terminal seat")?;
+    let eliminated = own.loss.is_some();
+    Ok(Terminal {
+        outcome,
+        life: if eliminated { 0 } else { own.life },
+        eliminated,
+    })
+}
+
 /// Verify both halves of the grant and the public terminal outcome.
-pub(super) async fn play(local: &Local, seat: &Seat, size: usize, concede: bool) -> Result<Notice> {
+pub(super) async fn play(
+    local: &Local,
+    seat: &Seat,
+    encounter: Encounter<'_>,
+    concede: bool,
+) -> Result<Terminal> {
     let mut socket = local.table(&seat.game, &seat.token).await?;
     let mut reader = ViewReader::default();
     let mut agent = None;
@@ -156,7 +237,7 @@ pub(super) async fn play(local: &Local, seat: &Seat, size: usize, concede: bool)
         match Envelope::decode(data)?.msg {
             Some(Msg::HelloAck(_)) => bail!("incompatible table protocol"),
             Some(Msg::GameStatic(msg)) if agent.is_none() => {
-                agent = Some(agent_for(seat, &msg.statics, size)?);
+                agent = Some(agent_for(seat, &msg.statics, encounter)?);
                 send(&mut socket, declaration(concede)).await?;
                 send(&mut socket, Msg::SeatReady(v1::SeatReady {})).await?;
             }
@@ -165,21 +246,7 @@ pub(super) async fn play(local: &Local, seat: &Seat, size: usize, concede: bool)
                 if let Some(view) = reader.read(&delta.view_frame)?
                     && opening
                 {
-                    ensure!(
-                        view.seat.get() == seat.number,
-                        "seat received a foreign view"
-                    );
-                    let life: Vec<_> = view.seats.iter().map(|s| s.life).collect();
-                    let expected = opening_life(size);
-                    ensure!(
-                        life == expected,
-                        "seat {} got opening life {life:?}, expected {expected:?}",
-                        seat.number
-                    );
-                    println!(
-                        "Seat {} joined the {size}v{size} table, opening life {life:?}",
-                        seat.number
-                    );
+                    check_opening(view, seat, encounter)?;
                 }
             }
             Some(Msg::ChoiceRequest(question)) => {
@@ -190,7 +257,7 @@ pub(super) async fn play(local: &Local, seat: &Seat, size: usize, concede: bool)
                         "unconfirmed player action"
                     );
                     println!("Seat {} saw the end after {actions} actions", seat.number);
-                    return result(done.winner);
+                    return terminal(&reader, seat.number, result(done.winner)?);
                 }
                 // During simultaneous decisions the other guest can change
                 // the view while this seat still owes the same answer.
@@ -240,15 +307,16 @@ pub(super) async fn play(local: &Local, seat: &Seat, size: usize, concede: bool)
 mod tests {
     use super::*;
     #[test]
-    fn only_the_first_guest_has_equipment_against_the_forest_boss() {
-        assert_eq!(opening_life(2), [13, 12, 13, 13]);
-        assert_eq!(opening_life(4), [13, 12, 12, 12, 13, 13, 13, 13]);
+    fn the_forest_boss_faces_the_reserved_life_of_each_guest() {
+        assert_eq!(opening_life(&[5, 6]), [5, 6, 13]);
+        assert_eq!(opening_life(&[3, 6, 5, 4]), [3, 6, 5, 4, 13]);
     }
 
     #[test]
     fn grants_are_private_and_ordered_for_one_game() {
         let mut seats: Vec<_> = (0..4)
             .map(|number| Seat {
+                reinforcements: vec![],
                 number,
                 game: "same".to_owned(),
                 token: format!("mock-{number}"),

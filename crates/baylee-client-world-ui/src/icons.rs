@@ -10,11 +10,21 @@ use bevy::{
 
 #[derive(Resource)]
 pub(crate) struct ItemArt {
+    pub(crate) world_tree: Handle<Image>,
+    pub(crate) talismans: Handle<Image>,
+    pub(crate) branches: Handle<Image>,
+    pub(crate) plaque: Handle<Image>,
+    pub(crate) bezel: Handle<Image>,
+    pub(crate) actions: Handle<Image>,
     items: [Handle<Image>; Item::ALL.len()],
     human: Handle<Image>,
     catfolk: Handle<Image>,
     elf: Handle<Image>,
     dwarf: Handle<Image>,
+    foxfolk: Handle<Image>,
+    riverfolk: Handle<Image>,
+    stoneborn: Handle<Image>,
+    vampire: Handle<Image>,
 }
 
 impl FromWorld for ItemArt {
@@ -53,11 +63,39 @@ impl FromWorld for ItemArt {
             };
         }
         Self {
+            world_tree: load(
+                "talent-tree",
+                include_bytes!("../../baylee-client/assets/world/talent-tree.png"),
+            ),
+            talismans: load(
+                "talent-icons",
+                include_bytes!("../../baylee-client/assets/world/talent-icons.png"),
+            ),
+            branches: load(
+                "talent-branch",
+                include_bytes!("../../baylee-client/assets/world/talent-branch.png"),
+            ),
+            plaque: load(
+                "plaque",
+                include_bytes!("../../baylee-client/assets/world/plaque.png"),
+            ),
+            bezel: load(
+                "bezel",
+                include_bytes!("../../baylee-client/assets/world/bezel.png"),
+            ),
+            actions: load(
+                "actions",
+                include_bytes!("../../baylee-client/assets/world/actions.png"),
+            ),
             items: Item::ALL.map(|item| load(item.key(), baylee_client_world::item_png(item))),
             human: icon!("human"),
             catfolk: icon!("catfolk"),
             elf: icon!("elf"),
             dwarf: icon!("dwarf"),
+            foxfolk: icon!("foxfolk"),
+            riverfolk: icon!("riverfolk"),
+            stoneborn: icon!("stoneborn"),
+            vampire: icon!("vampire"),
         }
     }
 }
@@ -74,6 +112,10 @@ impl ItemArt {
             People::Catfolk => self.catfolk.clone(),
             People::Elf => self.elf.clone(),
             People::Dwarf => self.dwarf.clone(),
+            People::Foxfolk => self.foxfolk.clone(),
+            People::Riverfolk => self.riverfolk.clone(),
+            People::Stoneborn => self.stoneborn.clone(),
+            People::Vampire => self.vampire.clone(),
         }
     }
 }
@@ -84,9 +126,15 @@ fn each_item_and_ancestry_has_a_distinct_square_painting() {
     world.init_resource::<Assets<Image>>();
     let art = ItemArt::from_world(&mut world);
     let images = world.resource::<Assets<Image>>();
+    for sheet in [&art.talismans, &art.branches] {
+        assert_eq!(images.get(sheet).unwrap().size(), UVec2::splat(1254));
+    }
+    assert_eq!(
+        images.get(&art.world_tree).unwrap().size(),
+        UVec2::new(1536, 1024)
+    );
     let items = Item::ALL.map(|item| art.item(item));
-    let portraits = [People::Human, People::Catfolk, People::Elf, People::Dwarf]
-        .map(|people| art.portrait(people));
+    let portraits = People::ALL.map(|people| art.portrait(people));
     let mut seen = Vec::new();
     for handle in items.into_iter().chain(portraits) {
         let painting = images.get(&handle).expect("decoded Adventure painting");

@@ -1,13 +1,15 @@
 //! An ordinary player projection. Keep full personal state private to this
 //! socket, and consume movement frames between business acknowledgements.
 use crate::{
-    local::{Guest, Socket},
-    table::Seat,
+    local::{Guest, Local, Socket},
+    table::{self, Seat},
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use baylee_world_protocol::{
-    Appearance, ChatChannel, Command, Event, Item, Notice, People, Point, Prize, Snapshot, Zone,
-    near,
+    Appearance, ChatChannel, Command, Event, Item, Notice, Outcome, People, Point, Prize, Snapshot,
+    Zone,
+    decks::{self, expedition},
+    near, rpg, wire,
 };
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
@@ -22,8 +24,9 @@ pub(super) struct Player {
 }
 
 async fn send(socket: &mut Socket, command: &Command) -> Result<()> {
+    let bytes = wire::encode(command).map_err(|_| anyhow!("could not encode a world command"))?;
     socket
-        .send(Message::Text(serde_json::to_string(command)?.into()))
+        .send(Message::Binary(bytes.into()))
         .await
         .map_err(|_| anyhow!("could not send a world command"))
 }
@@ -31,12 +34,15 @@ async fn send(socket: &mut Socket, command: &Command) -> Result<()> {
 async fn receive(socket: &mut Socket) -> Result<Event> {
     while let Some(frame) = socket.next().await {
         match frame.map_err(|_| anyhow!("world socket failed"))? {
-            Message::Text(payload) => {
-                return serde_json::from_str(&payload).map_err(|_| anyhow!("invalid world event"));
+            Message::Binary(payload) => {
+                let event: Event =
+                    wire::decode(&payload).map_err(|_| anyhow!("invalid world event"))?;
+                ensure!(event.valid(), "invalid world event");
+                return Ok(event);
             }
             Message::Ping(_) | Message::Pong(_) => {}
             Message::Close(_) => break,
-            _ => bail!("unexpected non-text world message"),
+            _ => bail!("expected a binary world message"),
         }
     }
     bail!("world closed the player socket")
@@ -74,10 +80,20 @@ impl Player {
             view.me.valid()
                 && view.me.name == name
                 && view.me.zone == Zone::Town
+                && Zone::ALL
+                    .into_iter()
+                    .all(|zone| view.me.has_waypoint(zone) == (zone == Zone::Town))
                 && view.me.appearance == appearance
                 && view.me.starter == starter
                 && !view.battling,
             "new character mismatch"
+        );
+        ensure!(
+            view.me
+                .decks
+                .iter()
+                .all(|deck| expedition::size(deck) == Some(40)),
+            "new character did not receive all three 40-card Expedition decks"
         );
         Ok(Self { socket, view })
     }
@@ -92,9 +108,9 @@ impl Player {
     // Keep the original in-memory projection for comparison after switching
     // back. The next trade and encounter now run with a multi-hero owner.
     async fn second_character(&mut self, guest: &Guest<'_>) -> Result<()> {
-        let name = "Willow";
+        let name = crate::unique_name("Willow");
         self.command(Command::CreateNamed {
-            name: name.into(),
+            name: name.clone(),
             appearance: Appearance::default(),
             starter: 2,
         })
@@ -337,12 +353,13 @@ impl Player {
             .as_ref()
             .filter(|q| q.id == id)
             .context("unexpected current quest")?;
-        let gold = self.view.me.gold + u32::from(quest.gold);
+        let gold = self.view.me.gold + self.view.me.quest_gold(quest.gold);
+        let xp = self.view.me.rpg.xp + self.view.me.boosted_xp(rpg::quest_xp());
         self.command(Command::Complete(id)).await?;
         self.until("quest turn-in", |v| v.me.completed.contains(&id))
             .await?;
         ensure!(
-            self.view.me.gold == gold && self.view.me.active.is_none(),
+            self.view.me.gold == gold && self.view.me.rpg.xp == xp && self.view.me.active.is_none(),
             "quest reward mismatch"
         );
         Ok(())
@@ -368,7 +385,11 @@ impl Player {
             .view
             .me
             .gold
-            .checked_sub(u32::from(price))
+            .checked_sub(u32::from(baylee_world_protocol::offer_price(
+                &self.view.me,
+                Item::Band,
+                price,
+            )))
             .context("starter cannot afford ring")?;
         self.command(offer.clone()).await?;
         self.until("ring purchase", |s| s.me.inventory.contains(&Item::Band))
@@ -400,30 +421,43 @@ impl Player {
     }
 
     pub async fn travel(&mut self, zone: Zone) -> Result<()> {
-        ensure!(self.view.me.zone != zone, "already at destination");
-        let at = self
+        let origin = self.view.me.zone;
+        ensure!(origin != zone, "already at destination");
+        let gate = self
             .view
             .exits
             .iter()
             .find(|gate| gate.to == zone)
-            .context("no gate to region")?
-            .at;
-        if !near(self.view.me.at, at) {
-            self.walk(at).await?;
+            .copied()
+            .context("no gate to region")?;
+        if !near(self.view.me.at, gate.at) {
+            self.walk(gate.at).await?;
         }
-        self.command(Command::Travel).await?;
+        let action = if gate.trail_end() == gate.at {
+            Command::Travel
+        } else {
+            Command::Move(gate.edge)
+        };
+        self.command(action).await?;
         self.until("zone change", |s| s.me.zone == zone && !s.paused)
-            .await
+            .await?;
+        ensure!(
+            self.view.me.has_waypoint(origin),
+            "lost discovery of {origin:?} after leaving for {zone:?}"
+        );
+        Ok(())
     }
 
     pub async fn seat(&mut self) -> Result<Seat> {
         self.wait("private seat", |_, event| match event {
             Event::Seat {
+                reinforcements,
                 game,
                 token,
                 seat: number,
                 rival,
             } => Some(Seat {
+                reinforcements,
                 game,
                 token,
                 number,
@@ -434,11 +468,15 @@ impl Player {
         .await
     }
 
-    pub async fn settlement(&mut self) -> Result<Notice> {
-        let before = self.view.me.clone();
+    async fn settlement(&mut self) -> Result<Notice> {
+        let revision = self.view.me.revision;
         ensure!(
-            self.view.npcs.iter().all(|n| n.id != 9),
-            "reserved enemy still visible"
+            self.view.battling
+                && self.view.npcs.iter().any(|n| n.id == 9)
+                && self.view.arenas.iter().any(|arena| {
+                    arena.enemy == Some(9) && arena.players.contains(&self.view.me.id)
+                }),
+            "missing boss or hero in the active arena"
         );
         let notice = loop {
             match self.event().await? {
@@ -449,19 +487,46 @@ impl Player {
             }
         };
         self.until("settled projection", |s| {
-            !s.battling && s.me.revision > before.revision
+            !s.battling && s.me.revision > revision
         })
         .await?;
-        let mut expected = before;
+        ensure!(
+            self.view
+                .arenas
+                .iter()
+                .all(|arena| !arena.players.contains(&self.view.me.id)),
+            "settled hero still in an arena"
+        );
+        Ok(notice)
+    }
+
+    pub async fn duel(
+        &mut self,
+        local: &Local,
+        seat: &Seat,
+        entries: &[u8],
+        concede: bool,
+    ) -> Result<Notice> {
+        let mut expected = self.view.me.clone();
+        let (end, notice) = tokio::try_join!(
+            table::play(local, seat, table::Encounter::Boss(entries), concede),
+            self.settlement(),
+        )?;
+        ensure!(end.outcome == notice, "world and seat results differ");
+        let result = match notice {
+            Notice::Victory => Outcome::Victory,
+            Notice::Defeat => Outcome::Defeat,
+            Notice::Draw => Outcome::Draw,
+            _ => bail!("expected a terminal world outcome"),
+        };
+        let life = expected.battle_life(result, end.life, expected.risk(2));
+        ensure!(life.life > 0, "fresh party should survive one encounter");
+        expected.set_life(life.life, life.recovery);
         expected.revision += 1;
         if notice == Notice::Victory {
             expected.victories += 1;
-            expected.gold += 14
-                + expected
-                    .equipped
-                    .iter()
-                    .map(|item| u32::from(item.gold_bonus()))
-                    .sum::<u32>();
+            expected.gold += expected.victory_gold(14);
+            expected.rpg.xp += expected.encounter_xp(rpg::victory_xp(2), 10, end.eliminated);
             expected.earned = true;
             expected.drops.clone_from(&self.view.me.drops);
             ensure!(
@@ -471,13 +536,26 @@ impl Player {
                     .any(|d| d.prize == Prize::Gear(Item::Hood)),
                 "missing hood drop"
             );
-            ensure!(
-                expected
-                    .drops
-                    .iter()
-                    .any(|d| matches!(d.prize, Prize::Card(_))),
-                "missing card drop"
-            );
+            let size = expedition::size(&expected.decks[usize::from(expected.starter)])
+                .context("missing reserved Expedition deck size")?;
+            let foe = decks::enemy_starter(2, expected.starter).context("missing house slot")?;
+            let library = expedition::starter(foe, size).context("missing house deck")?;
+            let commander = u16::from(expedition::commander(foe).context("missing house leader")?);
+            let basic = u16::from(expedition::basic(foe).context("missing house basic")?);
+            let mut cards = 0;
+            for drop in &expected.drops {
+                if let Prize::Card(index) = drop.prize {
+                    ensure!(
+                        usize::from(index) < decks::CARDS.len()
+                            && index != commander
+                            && index != basic
+                            && library[usize::from(index)] > 0,
+                        "unexpected card drop {index}"
+                    );
+                    cards += 1;
+                }
+            }
+            ensure!((1..=2).contains(&cards), "expected one or two card drops");
             expected.won = true;
         }
         ensure!(

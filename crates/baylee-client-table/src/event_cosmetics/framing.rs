@@ -82,14 +82,14 @@ impl Default for Framing {
     fn default() -> Self {
         Self {
             focus: Vec2::splat(0.5),
-            protected: Rect::from_corners(Vec2::ZERO, Vec2::ONE),
+            protected: Rect::from_corners(Vec2::splat(0.5), Vec2::splat(0.5)),
         }
     }
 }
 
 impl Framing {
-    /// UV at the field's top left and its UV span. UVs outside the image reveal
-    /// the resident felt. Prefer filling the field, up to the magnification at
+    /// UV at the field's top left and its UV span. The default is centered
+    /// cover, limited only by the magnification at
     /// which a protected edge would fall outside its pane.
     pub(super) fn viewport(self, quad: Vec2, pixels: Vec2, corner: f32) -> Vec4 {
         let field = quad - Vec2::new(0.0, baylee_client_core::tabletop::MAT_SHELF_DEPTH);

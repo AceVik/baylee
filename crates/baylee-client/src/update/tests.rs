@@ -1,6 +1,8 @@
 //! The updater's face in a headless app: the notice appears where it
 //! should, its buttons do what they say, and the switches reach the thread.
 
+mod workflow;
+
 use super::card::*;
 use super::settings::*;
 use super::*;
@@ -67,6 +69,10 @@ fn button(app: &mut App, wanted: &UpdateButton) -> Entity {
 
 /// One click, as the picking backend reports it.
 fn click(app: &mut App, entity: Entity) {
+    click_with(app, entity, bevy::picking::pointer::PointerButton::Primary);
+}
+
+fn click_with(app: &mut App, entity: Entity, button: bevy::picking::pointer::PointerButton) {
     use bevy::camera::NormalizedRenderTarget;
     use bevy::picking::pointer::{Location, PointerId};
     use bevy::window::{PrimaryWindow, WindowRef};
@@ -89,7 +95,7 @@ fn click(app: &mut App, entity: Entity) {
         position: Vec2::ZERO,
     };
     let event = crate::test_pointer::Click {
-        button: bevy::picking::pointer::PointerButton::Primary,
+        button,
         hit: bevy::picking::backend::HitData::new(camera, 0.0, None, None),
         duration: std::time::Duration::from_millis(10),
         count: 1,
@@ -596,6 +602,8 @@ fn only_a_web_page_is_opened() {
     assert!(openable("http://127.0.0.1:8080/release"));
     assert!(!openable("http://github.com/AceVik/baylee/releases"));
     assert!(!openable("http://127.0.0.1.evil.example/"));
+    assert!(!openable("http://localhost:80@other.invalid/"));
+    assert!(!openable("https://"));
     assert!(!openable("file:///etc/passwd"));
     assert!(!openable("javascript:alert(1)"));
 }
@@ -1448,7 +1456,7 @@ fn the_sparkline_and_retry_chip_update_in_place() {
     let stats_entity = marked::<ProgressStats>(&mut app);
     assert_eq!(
         text_of(&app, stats_entity),
-        "avg 3.0 MB/s · peak 4.0 MB/s · 4 connections · resumed at 10 MB"
+        "avg 3.0 MB/s · peak 4.0 MB/s\n4 connections · resumed at 10 MB"
     );
     let bar_count = app
         .world_mut()

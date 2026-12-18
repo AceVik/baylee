@@ -25,6 +25,10 @@ mod preview;
 pub(crate) use preview::{clear_preview, matches_deck, preview};
 pub(crate) mod public;
 mod replication;
+mod room_rating;
+pub(crate) use room_rating::{
+    RoomRating, install_room_rating, request_room_rating, room_rating_status,
+};
 
 enum Reply {
     Frozen(u64, Result<deck::Frozen, deck::FreezeError>),
@@ -104,6 +108,7 @@ pub(crate) struct Worker {
     pub(crate) preview_busy: bool,
     pub(crate) preview_error: Option<Error>,
     preview_jobs: preview::Jobs,
+    room_ratings: room_rating::Session,
     pub(crate) revision: u64,
     pub(crate) played: Option<Id>,
     table: Table,
@@ -130,6 +135,8 @@ pub(crate) struct Worker {
     reading: Option<public::Inbox>,
     read_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     discard_read: bool,
+    /// Set when a public read finishes. The initial selection owns the first read.
+    next_board_refresh: Option<Instant>,
     /// Whom the next ticket this worker mints accepts, as the person chose.
     pub(crate) ai: AiOpponents,
     /// Whom the ticket this worker minted accepts, by its key: a retry sends
@@ -190,6 +197,7 @@ impl Default for Worker {
             preview_busy: false,
             preview_error: None,
             preview_jobs: preview::Jobs::default(),
+            room_ratings: room_rating::Session::default(),
             revision: 0,
             played: None,
             table: Table::default(),
@@ -216,6 +224,7 @@ impl Default for Worker {
             reading: None,
             read_cancel: None,
             discard_read: false,
+            next_board_refresh: None,
             ai: AiOpponents::None,
             ticket_ai: None,
             switch: None,
@@ -536,6 +545,7 @@ impl Worker {
         if matches!(&queue, QueueState::Finished { .. }) && self.queue != queue {
             // A settlement changes the rating even when the list is unchanged.
             preview::clear(self);
+            self.room_ratings = room_rating::Session::default();
         }
         self.needs_deck = match &queue {
             QueueState::Waiting { .. } => self.frozen.is_none(),
@@ -614,6 +624,7 @@ impl Worker {
             self.preview_busy = false;
             self.preview_error = None;
             self.preview_jobs = preview::Jobs::default();
+            self.room_ratings = room_rating::Session::default();
             self.ticket_ai = None;
             self.switch = None;
             self.skew = 0;
@@ -899,14 +910,14 @@ pub(crate) fn poll(
         .is_none_or(|p| *p.get() == DuelPhase::Closed);
     consent::sync(&mut lobby, scrolled.as_mut(), settings.as_deref(), closed);
     let state = lobby.bypass_change_detection();
-    public::poll(&mut state.ranked_net);
+    let desk_open = closed && state.hub == crate::lobby::Hub::Ranked;
+    public::poll(&mut state.ranked_net, desk_open.then_some(&state.ranked));
     if !state.has_central_account() || state.central_terms_pending() {
         if socket.is_some() && !closed {
             opening.write(DuelCommand::Close);
         }
         return;
     }
-    let desk_open = closed && state.hub == crate::lobby::Hub::Ranked;
     if desk_open {
         preview::follow(state);
     }
@@ -1119,10 +1130,11 @@ fn dispatch(
     // the seat is taken: the desk names the opponent by its handle, and an
     // AI by its handle with its badge beside it.
     if let Some((match_id, seat)) = worker.unnamed_match() {
-        worker.asked_opponent = Some(match_id);
-        worker.submit(move |account| {
+        if worker.submit(move |account| {
             Reply::Opponent(match_id, replication::opponent(account, match_id, seat))
-        });
+        }) {
+            worker.asked_opponent = Some(match_id);
+        }
         return;
     }
     if let Some((epoch, format, source)) = worker.selecting {
@@ -1232,13 +1244,17 @@ fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
                 worker.learn_clock(&request, &queue);
                 worker.observe(queue);
                 worker.delay = POLL;
-                if worker.intent.is_some() || worker.selecting.is_some() {
+                // Start resolving the assigned opponent immediately, so the profile
+                // can load while the gameplay connection is being established.
+                if worker.intent.is_some()
+                    || worker.selecting.is_some()
+                    || worker.unnamed_match().is_some()
+                {
                     worker.next = Some(now);
                 } else if !active {
                     // Idle; while a search moves, `rejoin` joins again from
-                    // the next frame's poll, with no read in between. A
-                    // settled game not yet named asks who it was against.
-                    worker.next = worker.unnamed_match().map(|_| now);
+                    // the next frame's poll, with no read in between.
+                    worker.next = None;
                 } else if let Some(at) = worker.fill_in_at() {
                     // Fill-in happens inside this account's own poll, so
                     // near the time it asks on the second (Central

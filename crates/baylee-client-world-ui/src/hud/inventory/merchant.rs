@@ -4,13 +4,18 @@ use baylee_client_core::Phrase;
 use baylee_client_kit::{
     Role,
     controls::{self, Disabled, Live, Weight},
+    feel::Feel,
     glyph, px_fixed, tokens,
 };
-use baylee_world_protocol::{Character, Command as Intent, Npc, Offer, Snapshot, decks};
+use baylee_world_protocol::{
+    Character, Command as Intent, Npc, Offer, Snapshot, decks,
+    rpg::economy::{card_sale_price, item_sale_price},
+};
 use bevy::prelude::*;
 
 use super::{
     details::Preview,
+    item_panel,
     sale::{Goods, Sale},
 };
 use crate::{
@@ -26,7 +31,8 @@ impl Canvas<'_, '_, '_> {
             stock,
             Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: self.kit.m.px(7.),
+                row_gap: self.kit.m.px(9.),
+                flex_shrink: 0.,
                 ..default()
             },
         );
@@ -35,7 +41,7 @@ impl Canvas<'_, '_, '_> {
             self.tr(Phrase::WorldStock),
             &speaker.offers.len().to_string(),
         );
-        let columns = if self.size.x < self.kit.m.scaled(1050.) {
+        let columns = if self.size.x < self.kit.m.scaled(1110.) {
             1
         } else {
             2
@@ -47,8 +53,12 @@ impl Canvas<'_, '_, '_> {
             }
             self.shop_tile(row, speaker.id, index, offer, &view.me);
         }
+        // Keep the last tile aligned with the column above it.
+        if columns == 2 && !speaker.offers.len().is_multiple_of(2) {
+            self.spacer(row);
+        }
         self.bags(bags, &view.me, Some(speaker.id));
-        self.rule(bags);
+        self.section(bags, self.tr(Phrase::WorldBagSell), "");
         if let Some(
             sale @ Sale {
                 goods: Goods::Stack { .. },
@@ -56,7 +66,7 @@ impl Canvas<'_, '_, '_> {
             },
         ) = self.selection.sale
         {
-            self.confirm_sale(bags, sale);
+            self.confirm_sale(bags, sale, &view.me);
         } else {
             self.note(bags, self.tr(Phrase::WorldBagSellHint), tokens::SILVER);
         }
@@ -79,6 +89,7 @@ impl Canvas<'_, '_, '_> {
                 slot.is_none_or(|stack| stack.item == item && stack.count < item.stack_limit())
             });
         let tint = rarity_color(item.rarity());
+        let available = !owned && !poor && !full;
         let tile = self.node(
             row,
             Node {
@@ -87,8 +98,12 @@ impl Canvas<'_, '_, '_> {
                 flex_grow: 1.,
                 align_self: AlignSelf::Stretch,
                 align_items: AlignItems::Center,
-                border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(m.px(6.)),
+                min_height: m.px(80.),
+                border: UiRect {
+                    left: m.px(3.),
+                    ..UiRect::all(px_fixed(1.))
+                },
+                border_radius: BorderRadius::all(m.px(12.)),
                 column_gap: m.px(8.),
                 padding: UiRect::all(m.px(8.)),
                 ..default()
@@ -98,18 +113,27 @@ impl Canvas<'_, '_, '_> {
             Pickable::default(),
             Role::Tile,
             Preview::Stock(item, asking),
-            BackgroundColor(tint.with_alpha(0.052)),
-            BorderColor::all(tint.with_alpha(0.37)),
+            item_panel(tint),
         ));
-        self.item_art(tile, item, 56., true);
-        let label = self.column(tile, 2.);
+        self.item_art(tile, item, 56., available);
+        let label = self.column(tile, 3.);
         self.bold(label, self.tr(item_name(item)), tint);
         let cost = self.row(label, 6.);
         self.icon(cost, glyph::COINS, m.small, tokens::GOLD);
         let price = format!("{} {}", asking, self.tr(Phrase::EchoesGold));
-        self.badge(cost, &price, tokens::GOLD);
+        self.badge(
+            cost,
+            &price,
+            if poor && !owned {
+                tokens::DANGER
+            } else {
+                tokens::GOLD
+            },
+        );
         if owned {
-            self.note(label, self.tr(Phrase::WorldOwned), tokens::GAIN);
+            let status = self.row(label, 5.);
+            self.icon(status, glyph::CHECK, m.small, tokens::GAIN);
+            self.badge(status, self.tr(Phrase::WorldOwned), tokens::GAIN);
         } else {
             let buy = Intent::Buy { npc, item };
             self.cmd
@@ -124,28 +148,76 @@ impl Canvas<'_, '_, '_> {
                 };
                 self.note(label, self.tr(reason), tokens::DANGER);
             } else {
-                self.note(label, self.tr(Phrase::WorldBuy), tokens::INK);
+                self.cmd.entity(tile).insert((
+                    BackgroundColor(tint.with_alpha(0.06)),
+                    Feel::tinting_to(tint.with_alpha(0.06), tint.with_alpha(0.28)),
+                ));
+                let buy = self.row(label, 5.);
+                self.icon(buy, glyph::TAG, m.small, tokens::GAIN);
+                self.badge(buy, self.tr(Phrase::WorldBuy), tokens::GAIN);
             }
         }
     }
 
-    fn confirm_sale(&mut self, parent: Entity, sale: Sale) {
-        let (label, total) = match sale.goods {
+    fn confirm_sale(&mut self, parent: Entity, sale: Sale, me: &Character) {
+        let (item, label, total) = match sale.goods {
             Goods::Stack { stack, count, .. } => (
+                Some(stack.item),
                 self.tr(item_name(stack.item)),
-                u32::from(stack.item.value()) * u32::from(count),
+                u32::from(item_sale_price(me, stack.item)) * u32::from(count),
             ),
             Goods::Card(index) => (
+                None,
                 decks::CARDS[usize::from(index)],
-                u32::from(decks::sale_price(index)),
+                u32::from(card_sale_price(me, index)),
             ),
         };
-        let row = self.row(parent, 8.);
-        let name = self.column(row, 0.);
+        let m = self.kit.m;
+        let tray = self.node(
+            parent,
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(7.),
+                padding: UiRect::all(m.px(8.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(m.px(12.)),
+                ..default()
+            },
+        );
+        self.cmd.entity(tray).insert(item_panel(tokens::GOLD));
+        let header = self.row(tray, 8.);
+        if let Some(item) = item {
+            self.item_art(header, item, 38., true);
+        } else {
+            self.icon(header, glyph::LIBRARY, m.text, tokens::ACCENT);
+        }
+        let name = self.column(header, 0.);
         self.bold(name, label, tokens::INK);
+        if let Goods::Stack { stack, count, .. } = sale.goods
+            && count > 1
+        {
+            let unit = item_sale_price(me, stack.item);
+            self.note(
+                name,
+                &format!("{count} × {unit} {}", self.tr(Phrase::EchoesGold)),
+                tokens::GOLD,
+            );
+        }
+        let row = self.node(
+            tray,
+            Node {
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: m.px(8.),
+                row_gap: m.px(5.),
+                ..default()
+            },
+        );
         if let Goods::Stack { slot, stack, count } = sale.goods
             && stack.count > 1
         {
+            let controls = self.row(row, 6.);
             let quantity = |count| {
                 Action::Sale(Sale {
                     goods: Goods::Stack { slot, stack, count },
@@ -153,20 +225,20 @@ impl Canvas<'_, '_, '_> {
                 })
             };
             self.compact(
-                row,
+                controls,
                 glyph::MINUS,
                 "",
                 button("sell-less", quantity(count.saturating_sub(1).max(1))),
             );
-            self.badge(row, &format!("{count} / {}", stack.count), tokens::INK);
+            self.badge(controls, &format!("{count} / {}", stack.count), tokens::INK);
             self.compact(
-                row,
+                controls,
                 glyph::PLUS,
                 "",
                 button("sell-more", quantity((count + 1).min(stack.count))),
             );
             self.compact(
-                row,
+                controls,
                 glyph::LIBRARY,
                 self.tr(Phrase::BrowseAll),
                 button("sell-all", quantity(stack.count)),
@@ -198,7 +270,18 @@ impl Canvas<'_, '_, '_> {
                 continue;
             }
             any = true;
-            let row = self.row(parent, 8.);
+            let m = self.kit.m;
+            let row = self.node(
+                parent,
+                Node {
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(m.px(8.), m.px(4.)),
+                    column_gap: m.px(7.),
+                    border: UiRect::all(px_fixed(1.)),
+                    border_radius: BorderRadius::all(m.px(11.)),
+                    ..default()
+                },
+            );
             self.icon(row, glyph::LIBRARY, self.kit.m.text, tokens::ACCENT);
             let name = self.column(row, 0.);
             self.bold(name, label, tokens::INK);
@@ -208,9 +291,15 @@ impl Canvas<'_, '_, '_> {
                 goods: Goods::Card(index),
             };
             let selected = self.selection.sale == Some(sale);
+            let edge = if selected {
+                tokens::GOLD
+            } else {
+                tokens::ACCENT
+            };
+            self.cmd.entity(row).insert(item_panel(edge));
             let price = format!(
                 "{} {}",
-                decks::sale_price(index),
+                card_sale_price(me, index),
                 self.tr(Phrase::EchoesGold)
             );
             let select = choice(
@@ -231,7 +320,7 @@ impl Canvas<'_, '_, '_> {
             // A long collection can scroll the bag out of view. Confirm
             // right below this row without replacing its selection target.
             if selected {
-                self.confirm_sale(parent, sale);
+                self.confirm_sale(parent, sale, me);
             }
         }
         if !any {

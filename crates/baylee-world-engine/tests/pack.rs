@@ -1,7 +1,9 @@
 //! A package loads completely or never becomes reachable.
 
-use baylee_world_engine::{ContentError, Simulation, World};
-use baylee_world_protocol::{Item, Point, Zone};
+use baylee_world_engine::{
+    ContentError, MAX_PACK_BYTES, PackFormat, STARTER_PACK, Simulation, World,
+};
+use baylee_world_protocol::{Appearance, BossOpening, Character, Item, Point, Zone, rpg};
 use serde_json::{Value, json};
 
 const SOURCE: &[u8] = include_bytes!("../content/sonnenhain.json");
@@ -10,6 +12,35 @@ fn change(change: impl FnOnce(&mut Value)) -> Result<World, ContentError> {
     let mut file: Value = serde_json::from_slice(SOURCE).unwrap();
     change(&mut file);
     World::from_json(&serde_json::to_vec(&file).unwrap())
+}
+
+#[test]
+fn only_the_embedded_world_shares_validated_data() {
+    let first = World::builtin().unwrap();
+    let second = World::builtin().unwrap();
+    let area = first.zone(Zone::Town);
+    assert!(std::ptr::eq(area, second.zone(Zone::Town)));
+    let id = uuid::Uuid::now_v7();
+    let mut one = Simulation::new(&first, Zone::Town);
+    let mut two = Simulation::new(&second, Zone::Town);
+    assert!(one.enter(id, area.spawn));
+    assert!(!two.move_to(id, area.spawn));
+    assert!(two.enter(id, area.spawn));
+    assert!(two.move_to(id, area.spawn));
+
+    // Replacing a file at the same path must invalidate its old contents.
+    let path = std::env::temp_dir().join(format!("baylee-world-{id}.json"));
+    std::fs::write(&path, SOURCE).unwrap();
+    let custom = World::load(&path).unwrap();
+    assert_ne!(custom.digest(), first.digest());
+    std::fs::write(&path, b"{}").unwrap();
+    let rejected = World::load(&path);
+    std::fs::remove_file(path).unwrap();
+    assert!(rejected.is_err());
+    assert!(std::ptr::eq(
+        area,
+        World::builtin().unwrap().zone(Zone::Town)
+    ));
 }
 
 #[test]
@@ -33,7 +64,8 @@ fn authored_quests_cannot_overlap_personal_story_ids() {
 fn adding_an_inhabitant_requires_only_authored_data() {
     let builtin = World::builtin().unwrap();
     let same = World::load(std::path::Path::new("content/sonnenhain.json")).unwrap();
-    assert_eq!(same.digest(), builtin.digest());
+    assert_ne!(same.digest(), builtin.digest());
+    assert_eq!(same.quests(), builtin.quests());
     assert_eq!(builtin.digest().len(), 64);
     let extra = change(|data| {
         let mut npc = data["town"]["npcs"][4].clone();
@@ -53,6 +85,33 @@ fn adding_an_inhabitant_requires_only_authored_data() {
     assert_eq!(npc.name.de, "Mole");
     assert!(extra.zone(zone).patrols(npc.id));
     assert!(builtin.npc(50).is_none());
+}
+
+#[test]
+fn compiled_and_editor_packages_match_and_reject_bad_frames() {
+    let bytes = STARTER_PACK.to_vec();
+    assert!(bytes.starts_with(b"BAYWORLD\x01"));
+    let json = PackFormat::Json.convert(&bytes).unwrap();
+    assert_eq!(PackFormat::Binary.convert(&json).unwrap(), bytes);
+    for len in [0, 7, 8, 9, bytes.len() - 1] {
+        assert!(World::from_bytes(&bytes[..len]).is_err());
+    }
+    let mut invalid = bytes;
+    invalid.push(0);
+    assert!(matches!(
+        World::from_bytes(&invalid),
+        Err(ContentError::Binary)
+    ));
+    invalid[8] = 9;
+    assert!(matches!(
+        World::from_bytes(&invalid),
+        Err(ContentError::Format(9))
+    ));
+    invalid.resize(MAX_PACK_BYTES + 1, 0);
+    assert!(matches!(
+        World::from_bytes(&invalid),
+        Err(ContentError::TooLarge)
+    ));
 }
 
 #[test]
@@ -76,6 +135,7 @@ fn rewards_are_unique_to_local_enemies_and_bound_the_respawn_time() {
     let world = World::builtin().unwrap();
     let boss = world.loot(24).unwrap();
     assert_eq!(boss.gear, Some(Item::Crown));
+    assert_eq!(boss.level, Some(15));
     assert!(boss.card);
     assert_eq!(world.loot(20), None);
     let plain = change(|data| {
@@ -90,8 +150,81 @@ fn rewards_are_unique_to_local_enemies_and_bound_the_respawn_time() {
         ("gold", 0),
         ("respawn_secs", 0),
         ("respawn_secs", 3601),
+        ("level", 0),
+        ("level", 51),
+        ("xp", -1),
+        ("xp", 65_536),
+        ("risk", 0),
+        ("risk", 100),
+        ("enemy_life", 0),
+        ("enemy_life", 31),
     ] {
         assert!(change(|data| data["forest"]["loot"][0][field] = json!(invalid)).is_err());
+    }
+}
+
+#[test]
+fn progression_overrides_survive_binary_export() {
+    let mut source: Value = serde_json::from_slice(SOURCE).unwrap();
+    source["forest"]["loot"][0]["level"] = json!(50);
+    source["forest"]["loot"][0]["xp"] = json!(0);
+    source["forest"]["loot"][0]["risk"] = json!(99);
+    source["forest"]["loot"][0]["enemy_life"] = json!(30);
+    source["forest"]["loot"][0]["enemy_opening"] = json!("Insight");
+    let binary = PackFormat::Binary
+        .convert(&serde_json::to_vec(&source).unwrap())
+        .unwrap();
+    let world = World::from_bytes(&binary).unwrap();
+    let loot = world.loot(7).unwrap();
+    assert_eq!(loot.level, Some(50));
+    assert_eq!((loot.xp, loot.risk), (Some(0), Some(99)));
+    assert_eq!(loot.enemy_life, Some(30));
+    assert_eq!(loot.enemy_opening, Some(BossOpening::Insight));
+    let legacy_world = change(|data| {
+        data["forest"]["loot"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("level");
+    })
+    .unwrap();
+    let legacy = legacy_world.loot(7).unwrap();
+    assert_eq!(legacy.level, None);
+    assert_eq!((legacy.xp, legacy.risk), (None, None));
+    assert_eq!((legacy.enemy_life, legacy.enemy_opening), (None, None));
+    assert!(change(|data| data["forest"]["loot"][0]["enemy_opening"] = json!("Unknown")).is_err());
+}
+
+#[test]
+fn repeatable_encounters_award_experience_at_every_level_before_the_cap() {
+    let world = World::builtin().unwrap();
+    let enemies: Vec<_> = world
+        .regions()
+        .iter()
+        .flat_map(|&zone| &world.zone(zone).npcs)
+        .filter_map(|npc| world.loot(npc.id))
+        .map(|loot| {
+            let tier = world.tier(loot.id);
+            (
+                loot.level.unwrap_or_else(|| rpg::enemy_level(tier)),
+                loot.xp.map_or_else(|| rpg::victory_xp(tier), u32::from),
+            )
+        })
+        .collect();
+    let mut hero: Character = serde_json::from_value(json!({
+        "id": uuid::Uuid::now_v7(), "revision": 1, "appearance": Appearance::default(),
+        "starter": 0, "zone": "Town", "at": Point::default(), "gold": 12,
+        "inventory": [], "equipped": [], "completed": [], "active": null,
+        "won": false, "earned": false, "victories": 0
+    }))
+    .unwrap();
+    for level in 1..rpg::MAX_LEVEL {
+        hero.rpg.xp = rpg::xp_for(level);
+        assert!(
+            enemies.iter().any(|&(enemy, base)| {
+                enemy <= level + 5 && hero.encounter_xp(base, enemy, false) > 0
+            }),
+            "no repeatable XP source near hero level {level}"
+        );
     }
 }
 
@@ -148,7 +281,7 @@ fn patrols_leave_space_to_pick_individual_speakers() {
         let mut sim = Simulation::new(&world, zone);
         let mut people = world.zone(zone).npcs.clone();
         // Every shipped route makes at least one full circuit in 500 ticks.
-        for _ in 0..500 {
+        for tick in 1..=500 {
             for step in sim.tick().npcs {
                 people.iter_mut().find(|n| n.id == step.id).unwrap().at = step.at;
             }
@@ -156,9 +289,11 @@ fn patrols_leave_space_to_pick_individual_speakers() {
                 for b in &people[i + 1..] {
                     assert!(
                         a.at.distance_squared(b.at) >= 20 * 20,
-                        "{} and {} are less than two metres apart",
+                        "{zone:?} tick {tick}: {} at {:?} and {} at {:?} are less than two metres apart",
                         a.name.en,
-                        b.name.en
+                        a.at,
+                        b.name.en,
+                        b.at
                     );
                 }
             }
@@ -173,15 +308,19 @@ fn reject_ambiguous_malformed_or_oversized_data() {
         Err(ContentError::TooLarge)
     ));
     assert!(matches!(
-        change(|data| data["version"] = json!(3)),
-        Err(ContentError::Version(3))
+        change(|data| data["version"] = json!(5)),
+        Err(ContentError::Version(5))
     ));
     assert!(matches!(
         change(|data| data["unknown"] = json!("field")),
         Err(ContentError::Json { .. })
     ));
     assert!(change(|data| data["forest"]["npcs"][1]["id"] = json!(1)).is_err());
-    assert!(change(|data| data["town"]["npcs"][0]["appearance"]["style"] = json!(4)).is_err());
+    assert!(
+        change(|data| data["town"]["npcs"][0]["appearance"]["style"] =
+            json!(baylee_world_protocol::Appearance::STYLES))
+        .is_err()
+    );
     assert!(change(|data| data["town"]["npcs"][0]["voice"] = json!("../bad")).is_err());
     assert!(change(|data| data["forest"]["npcs"][0]["dialogue"]["en"] = json!("")).is_err());
     assert!(change(|data| data["town"]["npcs"][2]["offers"][1]["item"] = json!("Band")).is_err());
@@ -190,7 +329,9 @@ fn reject_ambiguous_malformed_or_oversized_data() {
 
 #[test]
 fn two_region_packs_retain_explicit_travel_and_original_arrivals() {
-    let world = change(|data| {
+    let mut legacy: Value = serde_json::from_slice(SOURCE).unwrap();
+    {
+        let data = &mut legacy;
         data["version"] = json!(1);
         data.as_object_mut().unwrap().remove("dungeon");
         data["quests"].as_array_mut().unwrap().truncate(11);
@@ -200,8 +341,12 @@ fn two_region_packs_retain_explicit_travel_and_original_arrivals() {
                 area.remove(key);
             }
         }
-    })
-    .unwrap();
+    }
+    let json = serde_json::to_vec(&legacy).unwrap();
+    let binary = PackFormat::Binary.convert(&json).unwrap();
+    let world = World::from_bytes(&binary).unwrap();
+    let restored = PackFormat::Json.convert(&binary).unwrap();
+    assert_eq!(World::from_json(&restored).unwrap().regions().len(), 2);
     assert_eq!(world.regions(), [Zone::Town, Zone::Forest]);
     let forest = world.zone(Zone::Forest);
     assert_eq!(forest.gate(forest.exit), Some(Zone::Town));

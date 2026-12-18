@@ -5,11 +5,33 @@ use baylee_world_engine::World;
 use baylee_world_protocol::{
     Appearance, BAG_SIZE,
     Item::{Amber, Band, Boots, Crown, HeroicIntervention, Hood, MoonPetal, Pearl, SunSeal},
-    Offer, Point, Stack, bonus_life, offer_price,
+    Offer, POUCH_SIZE, Point, Stack, bonus_life, decks, offer_price,
+    rpg::{Talent, TalentEdit, xp_for},
 };
 
 fn traveller() -> Character {
     create(Appearance::default(), 0, Point::default()).unwrap()
+}
+
+fn legacy() -> Character {
+    let mut hero = traveller();
+    hero.bag.clear();
+    hero
+}
+
+#[test]
+fn new_characters_have_one_pouch_and_cannot_use_an_empty_socket() {
+    let mut c = traveller();
+    assert_eq!(c.bag, vec![None; 8]);
+    give(&mut c, Boots, 8);
+    let full = c.clone();
+    assert!(!c.grant(Band));
+    assert!(!c.move_item(0, 8, 1, Boots));
+    assert_eq!(c, full);
+    c.bag.resize(48, None);
+    assert!(c.valid());
+    c.bag.resize(56, None);
+    assert!(!c.valid());
 }
 
 fn merchant(stock: &[(Item, u16)]) -> Npc {
@@ -35,7 +57,7 @@ fn stack(item: Item, count: u8) -> Option<Stack> {
 
 #[test]
 fn legacy_receipts_preserve_order_and_skip_worn_items_until_the_first_edit() {
-    let mut c = traveller();
+    let mut c = legacy();
     c.inventory = vec![Boots, Crown, Band];
     c.equipped = vec![Crown];
     let receipt = serde_json::to_value(&c).unwrap();
@@ -105,7 +127,7 @@ fn malformed_storage_never_passes_character_validation() {
 
 #[test]
 fn split_swap_and_merge_conserve_every_copy_and_the_unique_item_index() {
-    let mut c = traveller();
+    let mut c = legacy();
     give(&mut c, Amber, 9);
     give(&mut c, Boots, 1);
     let original = c.clone();
@@ -162,7 +184,7 @@ fn invalid_or_replayed_moves_are_atomic_even_at_the_stack_limit() {
 
 #[test]
 fn full_bag_swaps_gear_in_place_but_cannot_unequip_without_space() {
-    let mut c = traveller();
+    let mut c = legacy();
     give(&mut c, Hood, 1);
     equip(&mut c, Hood, true).unwrap();
     give(&mut c, Boots, BAG_SIZE - 1);
@@ -266,18 +288,19 @@ fn discounted_prices_never_let_a_customer_profit_from_immediate_resale() {
     c.completed = (1..=10).collect();
     c.victories = 10;
     c.gold = 200;
-    assert_eq!(offer_price(&c, SunSeal, 1), 18);
-    assert_eq!(offer_price(&c, HeroicIntervention, 1), 5);
-    assert_eq!(offer_price(&c, Amber, 100), 82);
+    assert_eq!(offer_price(&c, SunSeal, 1), 22);
+    assert_eq!(offer_price(&c, HeroicIntervention, 1), 6);
+    let amber_price = u32::from(offer_price(&c, Amber, 100));
+    assert_eq!(amber_price, 81);
     purchase(&mut c, &shop, SunSeal).unwrap();
     purchase(&mut c, &shop, HeroicIntervention).unwrap();
-    assert_eq!(c.gold, 177);
+    assert_eq!(c.gold, 172);
     sell(&mut c, &shop, 0, SunSeal, 1).unwrap();
     sell_card(&mut c, &shop, u16::from(HeroicIntervention.card().unwrap())).unwrap();
-    assert_eq!(c.gold, 200);
+    assert_eq!(c.gold, 195);
     purchase(&mut c, &shop, Amber).unwrap();
     purchase(&mut c, &shop, Amber).unwrap();
-    assert_eq!(c.gold, 36);
+    assert_eq!(c.gold, 195 - 2 * amber_price);
     assert_eq!(c.bag[0], stack(Amber, 2));
     let before = c.clone();
     assert_eq!(purchase(&mut c, &shop, Amber), Err(Notice::Poor));
@@ -286,11 +309,46 @@ fn discounted_prices_never_let_a_customer_profit_from_immediate_resale() {
 }
 
 #[test]
+fn a_barter_specialist_cannot_profit_by_reselling_another_heros_purchases() {
+    let shop = merchant(&[(SunSeal, 1), (HeroicIntervention, 1)]);
+    let mut buyer = traveller();
+    buyer.gold = 30;
+    let mut seller = traveller();
+    seller.rpg.xp = xp_for(5);
+    for node in [
+        Talent::Haggling,
+        Talent::Barter,
+        Talent::Barter,
+        Talent::Barter,
+    ] {
+        assert!(seller.rpg.talents.edit(
+            TalentEdit::Learn(node),
+            5,
+            seller.appearance.people,
+            seller.starter,
+        ));
+    }
+    let purse = buyer.gold + seller.gold;
+    let key = u16::from(HeroicIntervention.card().unwrap());
+    purchase(&mut buyer, &shop, SunSeal).unwrap();
+    purchase(&mut buyer, &shop, HeroicIntervention).unwrap();
+    assert!(buyer.withdraw(0, SunSeal, 1));
+    assert!(buyer.sell_card(key));
+    assert!(seller.grant(SunSeal));
+    assert!(seller.grant_card(key));
+    let before_sale = seller.gold;
+    sell(&mut seller, &shop, 0, SunSeal, 1).unwrap();
+    sell_card(&mut seller, &shop, key).unwrap();
+    assert_eq!(seller.gold - before_sale, 21 + 6);
+    assert!(buyer.gold + seller.gold <= purse);
+}
+
+#[test]
 fn bought_cards_bypass_bag_capacity_and_reach_their_own_limit() {
     let shop = merchant(&[(Hood, 6), (HeroicIntervention, 37)]);
     let mut c = traveller();
     c.gold = 100;
-    give(&mut c, Boots, BAG_SIZE);
+    give(&mut c, Boots, POUCH_SIZE);
     let full = c.clone();
     assert_eq!(purchase(&mut c, &shop, Hood), Err(Notice::BagFull));
     assert!(!c.grant(HeroicIntervention));
@@ -353,7 +411,7 @@ fn four_copy_limit_is_distinct_from_ownership_and_inactive_decks_protect_spares(
 
 #[test]
 fn barter_preserves_legacy_slots_and_never_uses_a_worn_copy() {
-    let mut c = traveller();
+    let mut c = legacy();
     c.inventory = vec![Crown, Band, Boots];
     c.equipped = vec![Crown];
     assert!(c.barter(Crown, Hood).is_none());
@@ -377,7 +435,7 @@ fn barter_in_a_full_bag_needs_a_vacancy_or_a_matching_partial_stack() {
     let mut c = traveller();
     give(&mut c, Amber, 2);
     give(&mut c, MoonPetal, 1);
-    give(&mut c, Boots, BAG_SIZE - 2);
+    give(&mut c, Boots, POUCH_SIZE - 2);
     assert!(c.barter(Amber, Amber).is_none());
     assert!(c.barter(Amber, Hood).is_none());
     let next = c.barter(Amber, MoonPetal).unwrap();

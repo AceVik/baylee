@@ -35,11 +35,12 @@ off.
 ## The gateway: `POST /reports` (#307)
 
 Signed-in players only (`Authorization: Bearer <session>`), guests included.
-The body, frozen:
+The body retains the previous shape when the optional retry ID is absent.
 
 ```json
 {
   "kind": "bug" | "improvement" | "feedback" | "crash" | "other",   // a gateway also sends "chat"
+  "bughunter_request_id": "…", // optional UUIDv7, only for a disclosed account bug
   "text": "…",                 // at most 20000 characters
   "game_id": "…" | null,        // the game the report is about, if any; at most 128 characters
   "client": { … },              // anything the client wants to say; at most 2 MiB serialized
@@ -49,6 +50,42 @@ The body, frozen:
   }
 }
 ```
+
+### Bughunter account credit
+
+Only a manual `bug` sent under an eligible Central login at the official
+gateway can carry `bughunter_request_id`. The client shows the account
+notice before sending and uses one lowercase hyphenated UUIDv7 for the
+submission, retaining it for a retry. The ID goes beside the body fields
+and never inside `client` or the record. A malformed ID or a request for
+credit through an ineligible route, account or category is a bad request.
+The ordinary flow remains available without the field, including for
+older clients. Unknown caller-supplied identity fields confer no authority.
+
+The official gateway authenticates the bearer and obtains the admission SID
+from its live Central session. Only the authenticated official bridge sends
+`bughunter: {sid, request_id}` in `POST /v1/reports`, as two 16-byte arrays.
+The gateway keeps these values out of the attachment encoder, uploaded
+parts and response. These submissions use a distinct HMAC alias scoped to
+one account and request. The stable alias on earlier reports never travels
+beside this proof.
+
+Central checks the admission and eligible account again. The first accepted
+submission determines its time. From **1 January 2027, 00:00 Europe/Berlin**
+(`2026-12-31T23:00:00Z`) each such submission counts once. The same retry
+ID is used before the cutoff too, so a retry across midnight cannot count
+an earlier submission again. Closed, rejected or duplicate triage statuses
+leave the counter unchanged. A new submission about the same issue and a
+technical retry are different operations. This path never credits anonymous
+or earlier submissions. Separately, Central can accept a manually confirmed
+2026 starting count per consenting human account. It becomes visible at the
+same cutoff and never changes the reports or links them in the database.
+
+Deploy Central's matching intake and database migration first, then the
+gateway, then the client. A Central release unaware of the proof rejects
+the new metadata. Do not retry by dropping the proof or switching sinks.
+
+### Attachments and responses
 
 Every attachment a report can carry (system details, the table, the game
 log, settings, the picture of the Baylee window, and a local record) starts
@@ -81,14 +118,14 @@ marked `record_origin: "client"`. A report carries a `game_id` or a
 | answer | when |
 | --- | --- |
 | `201 {"report_id": "…"}` | the service took it; the id is the service's |
-| `400` | not JSON, an unknown `kind`, no `text`, `client` not an object, `game_id` over 128 characters, a `local_record` beside a `game_id`, or one that is not base64 of gzip |
+| `400` | not JSON, an unknown `kind`, invalid or ineligible `bughunter_request_id`, no `text`, `client` not an object, `game_id` over 128 characters, a `local_record` beside a `game_id`, or one that is not base64 of gzip |
 | `401` | no session, or not a live one |
 | `413` | `text` over 20000 characters, `client` over 2 MiB, a `local_record` over 4 MiB, or the body over 7.58 MiB |
 | `429` | the account has sent its budget of reports in the last hour: 64, or what the operator set (`BAYLEE_REPORTS_PER_HOUR`, below); one the service did not take (`502`) is not counted |
 | `502` | the service did not take it (unreachable, refused, or no `report_id`); also a `local_record` the service found is no game record |
 | `503 {"error":"reports are not configured"}` | `BAYLEE_FEEDBACK_URL` is not set |
 
-What the gateway sends on, and nothing else:
+What the gateway sends to the feedback service:
 
 - `gateway`: `{name, url, version}`: `BAYLEE_GATEWAY_NAME`,
   `BAYLEE_PUBLIC_URL` (either may be `null`) and the build
@@ -270,11 +307,13 @@ changes is where the report goes and in what shape:
   memory), or when Central is past its budget for this gateway (120
   reports an hour). A report that was not taken costs the player nothing of
   their budget.
-- **Pseudonyms do not change:** made with `BAYLEE_FEEDBACK_KEY`, or the key
+- **Ordinary pseudonyms** use `BAYLEE_FEEDBACK_KEY`, or the key
   derived from `BAYLEE_FEEDBACK_TOKEN` as before, so a player's reports
   line up across the switch. With `central` and neither set, the gateway
   refuses to start: a key anybody could derive would make reporters
   linkable to accounts.
+- **Bughunter account credit** uses a separate per-submission alias and
+  transient proof as described [above](#bughunter-account-credit).
 - **A reported chat message still goes to the service** (§"A reported chat
   message"): Central does not take one, so `BAYLEE_FEEDBACK_URL` and
   `BAYLEE_FEEDBACK_TOKEN` stay set for it.

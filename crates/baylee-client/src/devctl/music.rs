@@ -4,6 +4,26 @@ use baylee_client_core::music::{Movement, SampleSet, Scene, Stinger, Theme};
 use bevy::prelude::*;
 use std::sync::atomic::{AtomicU8, Ordering};
 
+/// Keep `"adventure":true` for the town. Desktop auditions can also
+/// name a zone directly, for example `"adventure":"Gorge"`.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Adventure {
+    Enabled(bool),
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    Zone(baylee_world_protocol::Zone),
+}
+
+impl Adventure {
+    fn scene(self) -> Option<Scene> {
+        match self {
+            Self::Enabled(enabled) => enabled.then_some(Scene::Adventure),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            Self::Zone(zone) => Some(crate::music::AdventureMix::place_for(zone).into()),
+        }
+    }
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Preview {
@@ -19,7 +39,7 @@ struct Preview {
     tower: bool,
     /// The Adventure world uses the lobby movement with its own recording.
     #[serde(default)]
-    adventure: bool,
+    adventure: Option<Adventure>,
     /// Fire a stinger over the table's bed: `"call"` or `"epic"`.
     #[serde(default)]
     stinger: Option<Stinger>,
@@ -40,11 +60,11 @@ pub(super) fn preview(body: &str, commands: &mut Commands) -> String {
             let mut request = preview.movement.request(preview.theme);
             request.samples = preview.samples;
             request.recorded = preview.recorded && baylee_client_core::music::RECORDED;
-            if preview.adventure {
+            if let Some(scene) = preview.adventure.and_then(Adventure::scene) {
                 if preview.tower || request.scene != Scene::Lobby {
                     return serde_json::json!({"error":"adventure requires the lobby movement without tower"}).to_string();
                 }
-                request.scene = Scene::Adventure;
+                request.scene = scene;
             }
             if preview.tower && request.scene == Scene::Lobby {
                 request.scene = Scene::Tower;
@@ -90,10 +110,23 @@ mod tests {
         for invalid in [
             r#"{"theme":"ember","movement":"lobby","tower":true,"adventure":true}"#,
             r#"{"theme":"ember","movement":"combat","adventure":true}"#,
+            r#"{"theme":"ember","movement":"lobby","adventure":"Unknown"}"#,
         ] {
             let (reply, scene) = send(invalid);
             assert!(reply["error"].is_string());
             assert_eq!(scene, Some(Scene::Adventure));
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        for zone in baylee_world_protocol::Zone::ALL {
+            let body = serde_json::json!({
+                "theme":"ember", "movement":"lobby", "recorded":true, "adventure":zone
+            });
+            let (reply, scene) = send(&body.to_string());
+            assert_eq!(reply["ok"], true);
+            assert_eq!(
+                scene,
+                Some(crate::music::AdventureMix::place_for(zone).into())
+            );
         }
         assert_eq!(send(r#"{"auto":true}"#).1, None);
     }

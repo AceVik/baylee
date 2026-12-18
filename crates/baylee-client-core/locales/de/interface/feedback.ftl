@@ -49,9 +49,9 @@ ReportRecordNever = Nie anbieten, die Aufzeichnung eines Spiels anzuhängen
 ReportConfirmTitle = Diesen Bericht senden?
 ReportConfirmTo = An: { $url }
 ReportConfirmText = Dein Text ({ $count } Zeichen) und die Version dieses Builds
-ReportConfirmPart = und: { $label }
-ReportConfirmRecord = und die vollständige Aufzeichnung des Spiels, das dieses Gerät ausgerichtet hat ({ $kilobytes } KB): die Karten aller Plätze, auch die verdeckten
-ReportConfirmDevice = und eine zufällige Kennung, die dieses Gerät für Berichte erzeugt hat, damit sich Berichte eines Geräts zuordnen lassen; nie dein Name, dein Account oder deine Adresse
+ReportConfirmPart = { $label }
+ReportConfirmRecord = Die vollständige Aufzeichnung der lokal ausgerichteten Partie ({ $kilobytes } KB) enthält alle Karten aller Spieler, auch verdeckte Karten.
+ReportConfirmDevice = Eine zufällige Kennung ordnet Berichte demselben Gerät zu. Sie enthält weder deinen Namen noch dein Konto oder deine Adresse.
 ReportConfirmSend = Jetzt senden
 ReportConfirmBack = Zurück
 ReportRecordLeftOut = Die Aufzeichnung des Spiels war zu groß zum Anhängen und wurde weggelassen.
@@ -83,4 +83,14 @@ ReportConfirmPlayerNames =
        *[other] { $count } Spielernamen
     }
 ReportGoesGateway = Geht mit deiner Sitzung an { $gateway }
+ReportAccountBug = Baylee ordnet diese Fehlermeldung deinem Konto zu. Ab dem 1. Januar 2027 um 00:00 Uhr MEZ zählt jede neue Fehlermeldung einmal.
 ReportOpen = Problem melden
+ReportTopic = Kategorie
+ReportDescription = Beschreibung
+ReportReview = Prüfen
+ReportRetry = Erneut senden
+ReportDelivered = Bericht gesendet
+ReportCopyId = Berichts-ID kopieren
+ReportCopyFailed = Kopieren fehlgeschlagen.
+ReportDeliveryFailed = Bericht nicht gesendet
+ReportSavedDraft = Dein Entwurf bleibt in dieser Sitzung erhalten.

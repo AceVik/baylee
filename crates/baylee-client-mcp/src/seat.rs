@@ -133,6 +133,9 @@ struct Submit {
 struct Answer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pick: Option<Vec<String>>,
+    /// Optional targets for this cast or activation, checked when asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    then: Option<Then>,
     #[serde(skip_serializing_if = "Option::is_none")]
     attacks: Option<Vec<Attack>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,6 +148,8 @@ struct Answer {
     piles: Option<Vec<Vec<String>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    /// Concede your own seat. Give a brief reason using only public information.
+    /// Omit this field when playing on.
     #[serde(skip_serializing_if = "Option::is_none")]
     concede: Option<String>,
     /// Existing Baylee priority hold boundary. Requires `priority_rail`.
@@ -153,6 +158,13 @@ struct Answer {
     /// Existing Baylee reaction policy while `until` holds. Requires `priority_rail`.
     #[serde(skip_serializing_if = "Option::is_none")]
     react: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Then {
+    /// Ordered player or object ids visible now, e.g. `["P2"]`.
+    targets: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
@@ -281,7 +293,15 @@ fn catalog(reports: bool) -> Vec<Tool> {
         ),
         tool::<Submit>(
             "seat_submit",
-            "Answer the open decision and optionally wait for the next one. A spell listed more than once with different taps lets you choose which mana stays up: keep what an instant in your hand needs, or leave mana up as a bluff when that costs you little.",
+            "Answer the open decision and optionally wait for the next one. For a Cast option \
+             marked (taps ...), submit one pick with its id and wait_ms=25000. Baylee taps all \
+             listed sources and casts for you. You can include legal targets in the same \
+             answer, e.g. {\"pick\":[\"a2\"],\"then\":{\"targets\":[\"P2\"]}}. Continue from next. A spell listed more \
+             than once with different taps lets you choose which mana stays up: keep what an \
+             instant in your hand needs, or leave mana up as a bluff when that costs you little. \
+             On your own decision, you may instead submit answer={\"concede\":\"<brief public reason>\"} \
+             if your side has no realistic path to a win or draw. Check responses, blocks and \
+             draws you can reach in time. If unsure, play on. Answer draw offers with pick.",
             false,
         ),
         tool::<StopsInput>(

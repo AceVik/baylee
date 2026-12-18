@@ -84,4 +84,14 @@ ReportConfirmPlayerNames =
        *[other] プレイヤー名{ $count }件
     }
 ReportGoesGateway = セッションとともに{ $gateway }へ送信
+ReportAccountBug = Baylee はこの不具合報告をあなたのアカウントに紐付けます。2027年1月1日午前0時（ベルリン時間）から、新しい報告を1件ずつ数えます。
 ReportOpen = 問題を報告
+ReportTopic = カテゴリ
+ReportDescription = 説明
+ReportReview = 内容を確認
+ReportRetry = 再送信
+ReportDelivered = レポートを送信しました
+ReportCopyId = レポートIDをコピー
+ReportCopyFailed = クリップボードにコピーできませんでした。
+ReportDeliveryFailed = レポートを送信できませんでした
+ReportSavedDraft = このセッション中は下書きが保持されます。

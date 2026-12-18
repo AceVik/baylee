@@ -1,5 +1,6 @@
 AdventureEntry = Aventura
-AdventureIntro = Explora el mundo por tu cuenta o en un grupo de hasta cuatro.
+AdventurePreAlpha = PREALFA
+AdventureIntro = Primer prototipo para 1–4 jugadores. Aún faltan muchas funciones.
 AdventureReturn = Volver al mundo
 AdventureChecking = Comprobando si el mundo local está listo…
 AdventureUnavailable = Aventura no está disponible en la puerta de enlace local. Comprueba el servidor del mundo y vuelve a intentarlo.

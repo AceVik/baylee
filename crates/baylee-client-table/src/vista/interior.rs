@@ -2,13 +2,20 @@
 use super::{FrontScene, Vista, VistaMaterial};
 use bevy::{asset::LoadState, prelude::*};
 
-const TAVERN: &str = "scenes/tavern-lobby.png";
+#[cfg(target_arch = "wasm32")]
+pub(super) const WORLD: &str = "scenes/baylees-world.png";
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) const WORLD: &str = "embedded://baylee_client_table/stills/baylees-world.png";
+#[cfg(target_arch = "wasm32")]
+pub(super) const TAVERN: &str = "scenes/tavern-lobby.png";
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) const TAVERN: &str = "embedded://baylee_client_table/stills/tavern-lobby.png";
 
 pub(super) fn initial_path(kind: Vista, lazy: bool) -> &'static str {
     if kind == Vista::Interior && !lazy {
         TAVERN
     } else {
-        "scenes/baylees-world.png"
+        WORLD
     }
 }
 
@@ -49,6 +56,15 @@ mod tests {
     #[test]
     fn both_browser_layers_share_the_front_picture_until_entry() {
         let front = initial_path(Vista::Front, false);
+        assert_eq!(front, WORLD);
+        assert_eq!(
+            front.starts_with("embedded://"),
+            !cfg!(target_arch = "wasm32")
+        );
+        assert_eq!(
+            TAVERN.starts_with("embedded://"),
+            !cfg!(target_arch = "wasm32")
+        );
         assert_eq!(initial_path(Vista::Interior, true), front);
         assert_eq!(initial_path(Vista::Wait, false), front);
         assert_eq!(initial_path(Vista::Interior, false), TAVERN);
@@ -72,5 +88,24 @@ mod tests {
                 .get::<Pending>(layer)
                 .is_none_or(|p| p.0.is_some())
         );
+    }
+
+    /// Both stills are in the embedded source under the names the code
+    /// asks for. They are no files of this crate, so
+    /// `cardmat::tests::is_built_in_memory` lets `stills/` pass on the
+    /// strength of this read.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn both_stills_are_read_back_from_memory() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()));
+        crate::vista::embed_stills(app.world().resource());
+        let server = app.world().resource::<AssetServer>();
+        let embedded = server.get_source("embedded").unwrap();
+        for url in [WORLD, TAVERN] {
+            let path = url.strip_prefix("embedded://").expect("an embedded url");
+            let read = bevy::tasks::block_on(embedded.reader().read(std::path::Path::new(path)));
+            assert!(read.is_ok(), "{url} is not in the embedded source");
+        }
     }
 }

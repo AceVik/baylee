@@ -39,6 +39,7 @@ impl Plugin for LobbyPlugin {
         // Closing the application only disconnects. Explicit table actions
         // alone may depart; dropping the World must leave the seat resumable.
         crate::vista::install(app);
+        scenery::install(app);
         app.add_plugins((memorial::CloudPlugin, memorial::BookPlugin));
         // The same orchestra continues through the lobby and every table.
         crate::music::install(app);
@@ -78,6 +79,10 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         ranked::install(app);
         #[cfg(not(target_arch = "wasm32"))]
+        ranked::native::install_room_rating(app);
+        #[cfg(not(target_arch = "wasm32"))]
+        room::install_deck_frames(app);
+        #[cfg(not(target_arch = "wasm32"))]
         advent::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, http::submitted::worn::renew.after(poll));
@@ -87,6 +92,7 @@ impl Plugin for LobbyPlugin {
         crate::advent_duel::install(app);
         echoes::install(app);
         room::teams::drag::install(app);
+        room::motion::install(app);
         assistant::install(app);
         install_builder(app);
         // A `baylee:` link the lobby follows once it can (`links`): after

@@ -2,15 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  allNpcs,
+  available,
   blocker,
   decode,
   encode,
   History,
   move,
   nextId,
+  oppositeGate,
   place,
   point,
+  position,
+  previewWaypoints,
   remove,
+  zoneRadius,
 } from "../compiled/world.js";
 import { localPrompt, promptFor, propose } from "../compiled/draft.js";
 
@@ -20,7 +26,8 @@ const starter = readFileSync(
 );
 const scene = () => ({ world: decode(starter), selected: null, zone: "town", page: "actors" });
 
-test("current package and untouched legacy v1 packages round trip", () => {
+test("legacy v2 and untouched v1 packages round trip with their original regions", () => {
+  assert.deepEqual(available(decode(starter)), ["town", "forest", "dungeon"]);
   assert.deepEqual(JSON.parse(encode(decode(starter))), JSON.parse(starter));
   const old = JSON.parse(starter);
   old.version = 1;
@@ -28,28 +35,106 @@ test("current package and untouched legacy v1 packages round trip", () => {
   delete old.town.exits;
   delete old.forest.exits;
   const w = decode(JSON.stringify(old));
+  assert.deepEqual(available(w), ["town", "forest"]);
+  assert.deepEqual(oppositeGate(w, "town", 0), { zone: "forest", index: 0 });
   assert.equal(w.town.exits[0].to, "Forest");
   assert.deepEqual(JSON.parse(encode(w)), old);
   assert.match(promptFor(w, "town", "Lied"), /Lied/);
 });
 
+test("the return gate is matched by its zone even after reordering", () => {
+  const world = decode(starter);
+  world.forest.exits.reverse();
+  assert.deepEqual(oppositeGate(world, "town", 0), { zone: "forest", index: 1 });
+  assert.deepEqual(oppositeGate(world, "dungeon", 0), { zone: "forest", index: 0 });
+  world.forest.exits.pop();
+  assert.equal(oppositeGate(world, "town", 0), undefined);
+});
+
+test("the read-only portal preview covers each present region once and never enters a save", () => {
+  const { world } = scene();
+  const before = encode(world);
+  const waypoints = [
+    ["Town", point(18, 30)], ["Forest", point(-18, 20)], ["Dungeon", point(0, -180)],
+  ];
+  assert.deepEqual(previewWaypoints({ waypoints }, world).get("town"), point(18, 30));
+  assert.equal(encode(world), before);
+  assert.equal(previewWaypoints("legacy-digest", world).size, 0);
+  for (const invalid of [
+    waypoints.slice(1), [waypoints[1], waypoints[1], waypoints[2]],
+    [["Summit", point(0, 0)], ...waypoints.slice(1)],
+    [["Town", point(241, 0)], ...waypoints.slice(1)],
+    [["Town", point(5, 0.25)], ...waypoints.slice(1)],
+  ]) assert.throws(() => previewWaypoints({ waypoints: invalid }, world));
+});
+
+test("the complete cast participates in ID allocation and editing a district leaves other areas alone", () => {
+  const source = JSON.parse(starter);
+  source.version = 3;
+  for (const zone of ["meadow", "fen", "ridge", "capital", "harbor"]) {
+    const url = new URL(`../../../crates/baylee-world-engine/content/${zone}.json`, import.meta.url);
+    source[zone] = JSON.parse(readFileSync(url, "utf8"));
+  }
+  const scene = { world: decode(JSON.stringify(source)), selected: null, zone: "harbor", page: "actors" };
+  assert.deepEqual(available(scene.world),
+    ["town", "forest", "dungeon", "meadow", "fen", "ridge", "capital", "harbor"]);
+  for (const zone of available(scene.world)) assert.equal(zoneRadius(scene.world, zone), 240);
+  const cast = allNpcs(scene.world);
+  const known = new Set(cast.map((n) => n.id));
+  assert.equal(known.size, cast.length);
+  place(scene, "Villager", point(0, 0));
+  assert.ok(!known.has(scene.world.harbor.npcs.at(-1).id));
+  const after = decode(encode(scene.world));
+  assert.equal(allNpcs(after).length, cast.length + 1);
+  for (const key of available(scene.world).filter((k) => k !== "harbor"))
+    assert.deepEqual(after[key], scene.world[key]);
+  assert.deepEqual(after.quests, source.quests);
+});
+
 test("dragging and reshaping retain valid rectangles and the primary gate alias", () => {
   const r = scene().world.town;
   r.obstacles = [{ Rect: { min: point(-20, 10), max: point(10, 30) } }];
-  move(r, { kind: "obstacle", index: 0 }, point(240, -240));
+  move(r, { kind: "obstacle", index: 0 }, point(240, -240), 240);
   assert.deepEqual(r.obstacles[0].Rect, { min: point(210, -240), max: point(240, -220) });
-  move(r, { kind: "obstacle", index: 0, part: "min" }, point(240, -200));
+  move(r, { kind: "obstacle", index: 0, part: "min" }, point(240, -200), 240);
   assert.deepEqual(r.obstacles[0].Rect.min, point(239, -221));
-  move(r, { kind: "exit", index: 0 }, point(-15, -200));
+  move(r, { kind: "exit", index: 0 }, point(-15, -200), 240);
   assert.deepEqual(r.exit, r.exits[0].at);
+});
+
+test("v4 doubles only the outdoor bounds and never stores a derived radius", () => {
+  const { world } = scene();
+  world.version = 4;
+  for (const zone of ["town", "capital", "harbor", "dungeon"]) assert.equal(zoneRadius(world, zone), 240);
+  for (const zone of ["forest", "meadow", "fen", "ridge", "frost", "gorge", "bloom", "summit"])
+    assert.equal(zoneRadius(world, zone), 480);
+  const s = { world, zone: "forest", selected: null, page: "objects" };
+  const r = world.forest;
+  r.obstacles = [];
+  place(s, "rect", point(480, 480));
+  assert.deepEqual(r.obstacles[0].Rect, { min: point(450, 460), max: point(480, 480) });
+  move(r, s.selected, point(-480, -480), 480);
+  assert.deepEqual(r.obstacles[0].Rect, { min: point(-480, -480), max: point(-450, -460) });
+  place(s, "disc", point(315, 450));
+  const handle = { ...s.selected, part: "radius" };
+  assert.deepEqual(position(r, handle, 480), point(327, 450));
+  move(r, handle, point(-480, -480), 480);
+  assert.equal(r.obstacles[1].Disc.radius, 240);
+  assert.deepEqual(position(r, handle, 480), point(75, 450));
+  assert.throws(() => move(r, s.selected, point(481, 0), 480));
+  assert.throws(() => place(s, "Villager", point(0, -481)));
+  assert.throws(() => place({ ...s, zone: "town" }, "Villager", point(0, -241)));
+  assert.ok(!Object.hasOwn(JSON.parse(encode(world)).forest, "radius"));
+  world.version = 3;
+  assert.throws(() => place(s, "Villager", point(241, 0)));
 });
 
 test("kit footprints account for rotation, map edges, openings and tree trunks", () => {
   const house = { model: "House", at: point(10, 10), yaw: 90, scale: 100 };
-  assert.deepEqual(blocker(house), { Rect: { min: point(-15, -20), max: point(35, 40) } });
-  assert.deepEqual(blocker({ ...house, at: point(240, 240) }).Rect.max, point(240, 240));
-  assert.equal(blocker({ ...house, model: "Arch" }), undefined);
-  const tree = blocker({ ...house, model: "Pine", scale: 200 });
+  assert.deepEqual(blocker(house, 240), { Rect: { min: point(-15, -20), max: point(35, 40) } });
+  assert.deepEqual(blocker({ ...house, at: point(240, 240) }, 240).Rect.max, point(240, 240));
+  assert.equal(blocker({ ...house, model: "Arch" }, 240), undefined);
+  const tree = blocker({ ...house, model: "Pine", scale: 200 }, 240);
   assert.deepEqual(tree, { Disc: { center: point(10, 10), radius: 7 } });
   house.at.x = 15;
   assert.equal(tree.Disc.center.x, 10);

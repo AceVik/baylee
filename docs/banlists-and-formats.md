@@ -20,6 +20,16 @@ It does not relax `formats::check(Shape::Commander)`, which still requires 100
 cards. The Tower authority additionally enforces its owned pool and five-card
 sideboard limit. Published lists are frozen rather than regenerated at enrollment.
 
+Adventure's Expedition uses one commander and 40, 60, 80 or 100 cards including
+that leader. The realm freezes the deck and active duplicate allowance. The
+gateway verifies both against the character's progression and collection,
+then checks registry coverage, leader eligibility, color identity, print
+metadata and local blocks. Only the unlocked size and explicitly earned copies
+can depart from the standard Commander shape. Each house opponent uses a
+singleton list matching its paired player's size. Starting permanents move
+out of the approved list after these checks. The engine plays Commander with
+the hero's current life, its ordinary command zone and per-commander tax.
+
 House-rule overrides per lobby are out of scope for now: a lobby's host picks one
 list or none, and that is all a lobby can say about legality.
 

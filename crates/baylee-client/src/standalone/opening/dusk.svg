@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="42%" r="62%">
+      <stop stop-color="#224859"/><stop offset=".46" stop-color="#132944"/>
+      <stop offset=".85" stop-color="#0a1429"/><stop offset="1" stop-color="#070d1c"/>
+    </radialGradient>
+    <linearGradient id="mist" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#387080" stop-opacity="0"/><stop offset=".52" stop-color="#4c808d" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#1b3045" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="vale" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#0a192e" stop-opacity="0"/><stop offset=".53" stop-color="#0b1628"/>
+      <stop offset="1" stop-color="#060b17"/>
+    </linearGradient>
+    <linearGradient id="trim">
+      <stop stop-color="#bf9960" stop-opacity=".75"/><stop offset=".45" stop-color="#dcbc83" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#bf9960" stop-opacity=".75"/>
+    </linearGradient>
+    <path id="star" d="M0 -9 1.4 -1.6 7 0 1.4 1.6 0 9 -1.4 1.6 -7 0 -1.4 -1.6Z" fill="#f3d9a1"/>
+    <g id="dust" fill="#bddbe9">
+      <circle cx="19" cy="68" r="1.1"/><circle cx="74" cy="8" r="1.5"/><circle cx="208" cy="55" r=".9"/>
+      <circle cx="120" cy="103" r=".9"/><circle cx="9" cy="189" r="1.5"/><circle cx="180" cy="148" r="1.2"/>
+      <circle cx="89" cy="187" r="1"/><circle cx="264" cy="145" r="1.5"/><circle cx="343" cy="171" r="1.1"/>
+      <circle cx="365" cy="20" r="1.4"/><circle cx="291" cy="48" r="1"/><circle cx="300" cy="78" r=".7"/>
+    </g>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <!-- Two faint bands of light leading in from the peaks. -->
+  <path d="M0 152Q183 212 285 337T900 471Q483 580 265 449T0 398Z" fill="#49839a" opacity=".09"/>
+  <path d="M1600 67Q1350 276 1201 303T700 484Q1060 419 1271 377T1600 226Z" fill="#71adbf" opacity=".055"/>
+  <g opacity=".64">
+    <use href="#dust" x="48" y="46"/><use href="#dust" x="330" y="95"/><use href="#dust" x="738" y="36"/>
+    <use href="#dust" x="1192" y="89"/><use href="#dust" x="151" y="304"/>
+    <use href="#dust" x="1059" y="296"/><use href="#dust" x="1332" y="193"/>
+  </g>
+  <g opacity=".72">
+    <use href="#star" x="173" y="211"/><use href="#star" x="412" y="313"/><use href="#star" x="569" y="98"/>
+    <use href="#star" x="1183" y="252"/><use href="#star" x="1480" y="120"/><use href="#star" x="1371" y="317"/>
+  </g>
+  <rect y="292" width="1600" height="470" fill="url(#mist)"/>
+  <path fill="#192f46" d="M0 493 154 440 201 461 322 393 379 447 418 437 494 506 568 479 664 544 826 579 965 534 1020 511 1051 525 1181 456 1216 477 1280 422 1345 453 1502 392 1600 466V900H0Z"/>
+  <path fill="#436077" opacity=".45" d="M248 434 322 393 379 447 341 421 347 434 317 406 301 427 302 415ZM1198 493 1280 422 1345 453 1281 433 1267 458 1264 445Z"/>
+  <path fill="#102037" d="M0 350 40 395 106 415 164 492 193 476 227 493 310 517 421 492 491 548 549 546 658 598 871 616 1071 570 1192 507 1233 524 1363 476 1411 416 1447 447 1499 400 1555 389 1600 343V900H0Z"/>
+  <path fill="#0b172b" d="M0 413 120 546 161 527 201 556 303 582 338 564 422 595 549 630 1026 653 1201 597 1293 541 1334 560 1410 518 1470 528 1600 427V900H0Z"/>
+  <rect y="454" width="1600" height="446" fill="url(#vale)"/>
+  <g fill="#eac67e" opacity=".72">
+    <circle cx="235" cy="548" r="1.8"/><circle cx="259" cy="556" r="1.2"/><circle cx="267" cy="558" r="2"/>
+    <circle cx="301" cy="573" r="1.8"/><circle cx="1347" cy="540" r="1.7"/><circle cx="1357" cy="537" r="1.2"/>
+    <circle cx="1378" cy="524" r="2.1"/><circle cx="1386" cy="524" r="1.2"/>
+  </g>
+  <path fill="none" stroke="url(#trim)" stroke-width="1.2" d="M24 49 49 24H1551L1576 49V851L1551 876H49L24 851Z"/>
+  <path fill="none" stroke="#d3b070" opacity=".55" d="M24 53V24H53M1547 24H1576V53M24 847V876H53M1547 876H1576V847"/>
+  <use href="#star" x="37" y="37"/><use href="#star" x="1563" y="37"/>
+  <use href="#star" x="37" y="863"/><use href="#star" x="1563" y="863"/>
+</svg>

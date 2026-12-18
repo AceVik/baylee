@@ -24,11 +24,11 @@ WorldStormGuard = Ombreiras da tempestade
 WorldGriffinGuard = Ombreiras de grifo
 WorldPhoenixCloak = Manto de fênix
 WorldNightveil = Véu da noite
-WorldBeeswax = Cera de abelha
-WorldMoonPetal = Flor da lua
+WorldBeeswax = Bálsamo de cera de abelha
+WorldMoonPetal = Tônico de flor da lua
 WorldShard = Fragmento de cristal
 WorldAmber = Âmbar
-WorldFirePlume = Pena de pássaro de fogo
+WorldFirePlume = Elixir de pena de pássaro de fogo
 WorldEmberstone = Pedra de brasa
 WorldPearl = Pérola do crepúsculo
 

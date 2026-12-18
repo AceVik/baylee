@@ -11,6 +11,11 @@ use bevy::{
 pub struct CosmeticPreview(pub(super) Paint);
 
 impl CosmeticPreview {
+    /// The shared image that a visible inventory, card or reward preview samples.
+    pub fn image_id(&self) -> AssetId<Image> {
+        self.0.image.id()
+    }
+
     /// A preview of an authorized image with the surface finish `finish`.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new(
@@ -47,9 +52,17 @@ type PreviewSlot<'w> = (
     Option<&'w MaterialNode<Lacquer>>,
 );
 
+/// Run UI preview producers before this set so a replacement node has its
+/// finish on the very first frame it is visible.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PaintPreviews;
+
 pub(super) fn install(app: &mut App) {
     app.add_plugins(UiMaterialPlugin::<Lacquer>::default())
-        .add_systems(Update, show.after(super::apply_previews));
+        .add_systems(
+            Update,
+            show.after(super::apply_previews).in_set(PaintPreviews),
+        );
 }
 
 fn show(

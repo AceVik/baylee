@@ -1,6 +1,6 @@
 use super::*;
 use crate::tests::{app, control, press, show, snapshot};
-use baylee_world_protocol::Event as UpdateEvent;
+use baylee_world_protocol::{Event as UpdateEvent, Zone};
 use bevy::prelude::{App, Entity, KeyCode};
 use uuid::Uuid;
 
@@ -25,6 +25,24 @@ fn listing(mine: bool) -> Listing {
         price: 2,
         prize: Prize::Gear(Item::Band),
         mine,
+    }
+}
+
+#[test]
+fn both_districts_can_trade_and_leaving_town_discards_late_quotes() {
+    for zone in [Zone::Capital, Zone::Harbor] {
+        let mut game = app();
+        let mut view = snapshot();
+        view.me.zone = zone;
+        show(&mut game, UpdateEvent::View(view.clone()));
+        open(&mut game, MarketView::default());
+        assert!(control(&mut game, "market-refresh", 0).is_some());
+        assert!(game.world().resource::<WorldClient>().market.is_some());
+        view.me.zone = Zone::Ridge;
+        show(&mut game, UpdateEvent::View(view));
+        show(&mut game, UpdateEvent::Market(MarketView::default()));
+        assert!(game.world().resource::<WorldClient>().market.is_none());
+        assert!(control(&mut game, "market-refresh", 0).is_none());
     }
 }
 

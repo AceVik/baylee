@@ -369,7 +369,7 @@ impl Table {
             && state
                 .bindings
                 .get(&seat.get())
-                .is_none_or(|b| b.id.generation != *generation)
+                .is_none_or(|b| b.id.generation != *generation || b.terminal.is_some())
         {
             return;
         }
@@ -514,6 +514,11 @@ impl State {
         else {
             return;
         };
+        // The local worker publishes the final state before its receipt
+        // in the same frame. Only that acknowledgement can still matter.
+        if binding.terminal.is_some() && !matches!(event, ExternalEvent::Receipt { .. }) {
+            return;
+        }
         match event {
             ExternalEvent::Static { statics, .. } => binding.statics = Some(statics),
             ExternalEvent::State { view, decision, .. } => binding.observe(view, decision),
@@ -523,9 +528,14 @@ impl State {
                 binding.received(request, status);
             }
             ExternalEvent::Terminal { result, .. } => {
-                binding.offer = None;
-                binding.terminal = Some(serde_json::to_value(result).unwrap_or(Value::Null));
+                self.commands.retain(
+                    |cmd| !matches!(cmd, Command::Submit { seat: who, .. } if who.get() == seat),
+                );
+                binding.finish(serde_json::to_value(result).unwrap_or(Value::Null));
             }
+        }
+        if let Some(command) = binding.continue_payment() {
+            self.commands.push_back(command);
         }
         binding.changed();
     }
@@ -733,14 +743,6 @@ impl Hub {
             let Some(binding) = state.bindings.get_mut(&id.seat).filter(|b| b.id == id) else {
                 return status("expired");
             };
-            if binding
-                .moves
-                .values()
-                .any(|receipt| receipt.status.is_none())
-                && !binding.moves.contains_key(&submit.request_id)
-            {
-                return status("receipt_pending");
-            }
             match binding.prepare(&submit) {
                 Ok(Some((worker_request, action))) => state.commands.push_back(Command::Submit {
                     seat: PlayerId::new(id.seat),
@@ -753,31 +755,46 @@ impl Hub {
                 Err(why) => return status(why),
             }
         }
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
-        let (receipt, mana_step) = loop {
+        // Share the long-poll budget with a multi-action payment. Keep the
+        // whole call within the companion's 30 second IPC timeout.
+        let budget = Duration::from_millis(u64::from(submit.wait_ms.min(WAIT)));
+        let first = tokio::time::Instant::now() + Duration::from_secs(3);
+        let deadline = first + budget;
+        let (receipt, effect) = loop {
             let _ = changes.borrow_and_update();
-            {
+            let until = {
                 let state = self.state();
                 let Some(binding) = state.bindings.get(&id.seat).filter(|b| b.id == id) else {
                     return status("expired");
                 };
-                if let Some(receipt) = binding.moves.get(&submit.request_id)
-                    && let Some(status) = receipt.status
-                {
-                    break (status, receipt.mana_step);
+                let Some(receipt) = binding.moves.get(&submit.request_id) else {
+                    return status("outcome_unknown");
+                };
+                if let Some(status) = receipt.status {
+                    break (status, receipt.effect);
                 }
-            }
-            if !changed(changes, deadline).await {
+                if receipt.first_pending() {
+                    first
+                } else {
+                    deadline
+                }
+            };
+            if !changed(changes, until).await {
                 return status("receipt_pending");
             }
         };
         let accepted = receipt == ExternalStatus::Accepted;
+        let remaining = budget.min(deadline.saturating_duration_since(tokio::time::Instant::now()));
         let next = self
             .next(
                 id,
                 changes,
                 Read {
-                    wait_ms: if accepted { submit.wait_ms } else { 0 },
+                    wait_ms: if accepted {
+                        u32::try_from(remaining.as_millis()).unwrap_or(WAIT)
+                    } else {
+                        0
+                    },
                     full: false,
                     last_decision_id: Some(submit.decision_id),
                 },
@@ -785,8 +802,8 @@ impl Hub {
             )
             .await;
         let mut reply = json!({ "status": receipt_status(receipt), "request_id": submit.request_id, "next": next });
-        if accepted && mana_step {
-            reply["effect"] = json!("mana_step_only");
+        if let Some(effect) = effect {
+            reply["effect"] = json!(effect);
         }
         reply
     }

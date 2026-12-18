@@ -17,3 +17,8 @@ serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
+
+[build-dependencies]
+baylee-world-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true

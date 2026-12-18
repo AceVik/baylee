@@ -58,7 +58,17 @@ fn vertex(input: Vertex) -> Glimmer {
             intensity = 2.5;
         } else {
             let wind = 1.1*t + 0.27*centre.x + 0.18*centre.z;
-            if kind > 0.1 {
+            if kind > 0.1 && kind < 0.16 {
+                // Slow, broad drifts near the ground, faster flakes above.
+                let life = fract(seed + (0.117 + 0.106 * speed) * t);
+                let height = 5.2 * (1. - life);
+                let gust = sin(0.65 * t + centre.z * 0.085);
+                centre += vec3(life * 2.4 + 0.64 * gust + 0.21 * sin(wind),
+                               height - centre.y, 0.53 * cos(phase + t * 0.7));
+                size = vec2(0.022 + 0.036 * speed);
+                opacity *= 0.82 * smoothstep(0., 0.12, min(life, 1. - life));
+                intensity = 1.44;
+            } else if kind > 0.1 {
                 let life = fract(seed+t*(0.082+speed*0.074));
                 centre += vec3(life*2.7 + 0.51*sin(wind), 3.82*(1.-life)-centre.y, 0.58*cos(phase+t));
                 size = vec2(0.034+0.024*abs(cos(phase+2.7*t)),0.078);
@@ -129,7 +139,11 @@ fn portal(uv: vec2<f32>, ground: bool, pixel: f32, t: f32) -> vec4<f32> {
     let fill = smoothstep(-1.,1.,0.58*veil+0.32*stream+0.1*threads);
     let web = trace(stream-0.58*veil,0.19+pixel)*smoothstep(0.3,1.,fill);
     let whorl = trace(r-0.85,0.60) * (0.25*fill+0.16*web);
-    let liquid = core + body*mix(vec3(0.012,0.053,0.24),vec3(0.34,0.024,0.052),gold)*fill + glow*whorl;
+    // Nested light fronts sink toward an offset vanishing point.
+    let throat = length(p - vec2(0.10,-0.05)*(1.-body));
+    let fronts = pow(0.5+0.5*cos(24.*throat+3.1*t+0.65*veil), 6.);
+    let depth = fronts * smoothstep(0.09,0.42,throat) * (1.-smoothstep(0.53,0.91,throat));
+    let liquid = core + body*mix(vec3(0.012,0.053,0.24),vec3(0.34,0.024,0.052),gold)*fill + glow*(whorl+0.43*depth);
     let crest = 0.019*sin(5.*turn+1.61*t) + 0.018*sin(9.*turn+0.72*veil);
     let rim = r-0.93-crest;
     let wire = trace(rim,0.024+pixel);
@@ -152,7 +166,10 @@ fn fragment(in: Glimmer) -> @location(0) vec4<f32> {
         let sheet = portal(in.uv, in.kind < 0.9, pixel, globals.time*clock.x);
         return vec4(sheet.rgb,sheet.a*in.ink.a);
     }
-    if in.kind > 0.1 && in.kind < 0.3 {
+    if in.kind > 0.1 && in.kind < 0.16 {
+        return vec4(in.ink.rgb, in.ink.a * (1. - smoothstep(0.08, 1., dot(in.uv, in.uv))));
+    }
+    if in.kind > 0.16 && in.kind < 0.3 {
         let leaf = abs(in.uv.x) + in.uv.y * in.uv.y;
         let fold = select(0.67,1., in.uv.x>0.);
         return vec4(in.ink.rgb*fold,in.ink.a*(1.-smoothstep(0.72,1.,leaf)));

@@ -1,74 +1,26 @@
-//! Adventure keeps the shell's reading glass. The gold edge, corner mounts
-//! and inset portraits sit on top of it and never take pointer focus.
+//! Shared glass edges and flat insets for portraits and item art.
 
 use super::Canvas;
-use baylee_client_kit::{glyph, px_fixed, tokens};
+use baylee_client_kit::{glyph, px_fixed, surfaces, tokens};
 use baylee_world_protocol::{Item, People, Slot};
 use bevy::{
     prelude::*,
-    ui::{ColorStop, LinearGradient, UiTransform},
+    ui::{ColorStop, LinearGradient},
 };
 
-const BRASS: Color = Color::srgb(0.69, 0.51, 0.28);
-const BRONZE: Color = Color::srgb(0.33, 0.23, 0.15);
-
-pub(crate) fn rim() -> BorderColor {
-    BorderColor {
-        top: Color::srgb(0.86, 0.73, 0.48),
-        right: BRONZE,
-        bottom: Color::srgb(0.43, 0.31, 0.20),
-        left: BRASS,
-    }
-}
+pub(crate) use baylee_client_kit::glass::rim;
 
 pub(crate) fn hairline() -> BackgroundGradient {
     BackgroundGradient::from(LinearGradient::to_right(vec![
-        ColorStop::percent(BRASS.with_alpha(0.08), 0.),
-        ColorStop::percent(BRASS.with_alpha(0.8), 36.),
-        ColorStop::percent(tokens::GOLD, 50.),
-        ColorStop::percent(BRASS.with_alpha(0.8), 64.),
-        ColorStop::percent(BRASS.with_alpha(0.08), 100.),
+        ColorStop::percent(tokens::SHEET_EDGE, 0.),
+        ColorStop::percent(tokens::SHEET_EDGE.with_alpha(0.04), 100.),
     ]))
 }
 
 impl Canvas<'_, '_, '_> {
+    /// Lift a full sheet above the smaller plates behind it.
     pub(crate) fn engrave(&mut self, pane: Entity) {
-        let m = self.kit.m;
-        let trim = m.px(5.);
-        let frame = self.node(
-            pane,
-            Node {
-                position_type: PositionType::Absolute,
-                top: trim,
-                right: trim,
-                bottom: trim,
-                left: trim,
-                border: UiRect::all(px_fixed(1.)),
-                ..default()
-            },
-        );
-        self.cmd
-            .entity(frame)
-            .insert(BorderColor::all(BRASS.with_alpha(0.42)));
-        for (x, y) in [(0., 0.), (0., 100.), (100., 0.), (100., 100.)] {
-            self.cmd.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Percent(y),
-                    left: Val::Percent(x),
-                    margin: UiRect::all(m.px(-4.)),
-                    width: m.px(8.),
-                    height: m.px(8.),
-                    border: UiRect::all(px_fixed(1.)),
-                    ..default()
-                },
-                UiTransform::from_rotation(Rot2::radians(std::f32::consts::FRAC_PI_4)),
-                BackgroundColor(BRONZE),
-                rim(),
-                Pickable::IGNORE,
-                ChildOf(frame),
-            ));
-        }
+        self.cmd.entity(pane).insert(surfaces::elevation_floating());
     }
 
     pub(crate) fn portrait(&mut self, parent: Entity, people: People, side: f32) {
@@ -85,14 +37,7 @@ impl Canvas<'_, '_, '_> {
         let narrow = self.size.x * 0.48 < m.scaled(400.);
         let side = if narrow { 88. } else { 146. };
         let row = self.row(parent, 14.);
-        let frame = self.mount(row, side, 9., ImageNode::new(art.image.clone()));
-        self.cmd
-            .entity(frame)
-            .insert(BackgroundGradient::from(LinearGradient::to_bottom(vec![
-                ColorStop::percent(Color::srgb(0.25, 0.27, 0.31), 0.),
-                ColorStop::percent(Color::srgb(0.105, 0.155, 0.20), 60.),
-                ColorStop::percent(tokens::OPAQUE, 100.),
-            ])));
+        self.mount(row, side, 9., ImageNode::new(art.image.clone()));
         self.column(row, 8.)
     }
 
@@ -139,8 +84,12 @@ impl Canvas<'_, '_, '_> {
             Slot::Head => glyph::CROWN,
             Slot::Shoulders => glyph::SHIELD,
         };
-        let frame = self.setting(parent, side, BorderRadius::all(self.kit.m.px(5.)));
-        self.icon(frame, symbol, self.kit.m.scaled(side * 0.37), BRASS);
+        let frame = self.setting(
+            parent,
+            side,
+            BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+        );
+        self.icon(frame, symbol, self.kit.m.scaled(side * 0.37), tokens::MUTED);
     }
 
     fn mount(&mut self, parent: Entity, side: f32, curve: f32, image: ImageNode) -> Entity {
@@ -178,7 +127,7 @@ impl Canvas<'_, '_, '_> {
         );
         self.cmd
             .entity(frame)
-            .insert((BackgroundColor(tokens::OPAQUE), rim()));
+            .insert((BackgroundColor(tokens::CONTROL), rim()));
         frame
     }
 }

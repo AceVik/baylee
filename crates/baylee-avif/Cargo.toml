@@ -6,13 +6,29 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Plays AVIF image sequences: a bounded reader of their sample tables and a small wrapper round rav1d's decoder. Profile pictures from Central and the front door's loops both come through it."
+description = "Bounded AVIF sequences, optional HEVC loops and hardware-accelerated playback with a rav1d fallback."
 
 [lints]
 workspace = true
 
 [dependencies]
 thiserror.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Variant",
+] }
 
 # The decoder the owner chose for animated pictures (12.11.2026, Central's
 # `docs/dependency-proposal/profile-picture.md` §0.8): rav1d, the Rust port of

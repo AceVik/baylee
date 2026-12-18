@@ -4,9 +4,14 @@ use super::*;
 use crate::lobby::parts;
 
 mod deck;
+#[cfg(not(target_arch = "wasm32"))]
+mod deck_frame;
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::lobby) use deck_frame::install as install_deck_frames;
 mod frame;
 pub(super) mod grid;
 mod identity;
+pub(in crate::lobby) mod motion;
 pub(super) use identity::display_name;
 #[derive(Clone, Copy)]
 struct Chair<'a> {
@@ -86,11 +91,11 @@ fn seat_card(
     let header = parts::row(commands, kit, false);
     let left = frame::side(commands, chair, true);
     let tools = frame::side(commands, chair, false);
-    let (empty, name) = identity::draw(commands, left, header, chair, accent, online_status);
+    let (empty, name) = identity::draw(commands, left, header, card, chair, accent, online_status);
     teams::drag::source(commands, card, state, game, seat, &name);
     commands.entity(header).add_children(&[left, tools]);
     let line = frame::deck_row(commands, chair, accent);
-    commands.entity(card).add_children(&[header, line]);
+    commands.entity(card).add_child(line);
     if game.places.is_some() {
         let map = places::map_button(commands, kit, game, at);
         walk(commands, map);
@@ -229,7 +234,14 @@ fn seat_card(
     // The local AI's pairing action is also the first item of its menu.
     // Two rows need the height of that duplicate shortcut for the decks.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    let pair_shortcut = offer_online
+    let setup = game.yours
+        && (online_status.is_some_and(|s| s != Phrase::RoomMcpOnlineRetiring)
+            || state.offline.as_ref().is_some_and(|o| {
+                o.mcp_opening() == Some(at) || o.mcp().and_then(|table| table.pairing(at)).is_some()
+            }));
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    let pair_shortcut = setup
+        || offer_online
         || (!chair.two_rows
             && game.yours
             && state.offline.is_some()
@@ -240,13 +252,35 @@ fn seat_card(
     let pair_shortcut = false;
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if pair_shortcut {
-        let link = parts::icon_button(
+        let link = controls::button_with_icon(
             commands,
             kit,
             '\u{f0c1}',
-            Press::Room(RoomPress::Mcp(mcp::Press::Pair(at))),
+            if !compact && !empty {
+                Phrase::McpSetupTitle.text(lang)
+            } else {
+                "MCP"
+            },
+            Weight::Ghost,
+            Live::Yes,
+            None,
+            Press::Room(RoomPress::Mcp(if setup {
+                mcp::Press::Setup(at)
+            } else {
+                mcp::Press::Pair(at)
+            })),
         );
-        controls::attach_tooltip(commands, link, kit, "MCP");
+        controls::attach_tooltip(
+            commands,
+            link,
+            kit,
+            if setup {
+                Phrase::McpSetupTitle
+            } else {
+                Phrase::RoomMcpPair
+            }
+            .text(lang),
+        );
         walk(commands, link);
         commands.entity(agents).add_child(link);
     }
@@ -269,22 +303,7 @@ fn seat_card(
         }
         commands.entity(tools).add_child(more);
     }
-    // Keep the picker in the scrollable chair sheet.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if let Some(pair) = state
-        .offline
-        .as_ref()
-        .and_then(|o| o.mcp())
-        .and_then(|t| t.pairing(at))
-    {
-        mcp::controls(commands, card, kit, lang, at, &pair, &mut walk);
-    }
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if let Some((status, Some(pair))) = online_card
-        && status != Phrase::RoomMcpOnlineRetiring
-    {
-        mcp::controls(commands, card, kit, lang, at, &pair, &mut walk);
-    }
+    // The setup instructions live in a separate sheet. Reserve the card for the player and deck.
     deck::picker(commands, details, chair, &mut walk);
     // A language model of this client's in this chair: what it plays.
     if let Some(planned) = state.llm.planned(seat.seat).filter(|_| game.yours) {

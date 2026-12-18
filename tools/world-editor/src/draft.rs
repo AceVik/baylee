@@ -4,6 +4,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use baylee_world_model::Model;
+use baylee_world_protocol::{NPC_LIMIT, Zone};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -158,7 +159,7 @@ pub(super) async fn request(
         || !(1..=3).contains(&input.steps)
         || input.prompt.trim().is_empty()
         || input.speakers.is_empty()
-        || input.speakers.len() + input.enemies.len() > 192
+        || input.speakers.len() + input.enemies.len() > Zone::ALL.len() * NPC_LIMIT
     {
         return Err((
             StatusCode::BAD_REQUEST,

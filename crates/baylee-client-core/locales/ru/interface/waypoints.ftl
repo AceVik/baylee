@@ -1,0 +1,9 @@
+WorldWaypoint = Путевой камень
+WorldWaypointSeen = Открыто
+WorldWaypointUnknown = Не открыто
+WorldWaypointWalk = Пешком
+WorldWaypointRide = Через портал
+WorldWaypointNear = Сначала вы дойдёте до путевого камня.
+WorldWaypointTown = В городе можно отправиться в путь откуда угодно.
+WorldWaypointHere = Можно переместиться прямо отсюда.
+WorldWaypointUnlock = Войдите в область пешком, чтобы открыть путевой камень.

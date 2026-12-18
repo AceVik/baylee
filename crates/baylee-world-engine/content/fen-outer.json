@@ -1,0 +1,172 @@
+{
+  "obstacles":[
+    {"Rect":{"min":{"x":-423,"z":-316},"max":{"x":-329,"z":-249}}},
+    {"Rect":{"min":{"x":250,"z":-400},"max":{"x":318,"z":-315}}},
+    {"Rect":{"min":{"x":229,"z":317},"max":{"x":315,"z":399}}},
+    {"Disc":{"center":{"x":-407,"z":-398},"radius":6}},
+    {"Disc":{"center":{"x":-319,"z":-400},"radius":6}},
+    {"Disc":{"center":{"x":-441,"z":-236},"radius":10}},
+    {"Disc":{"center":{"x":-295,"z":-292},"radius":9}},
+    {"Disc":{"center":{"x":231,"z":-318},"radius":11}},
+    {"Disc":{"center":{"x":343,"z":-289},"radius":7}},
+    {"Disc":{"center":{"x":405,"z":-383},"radius":16}},
+    {"Disc":{"center":{"x":422,"z":-321},"radius":5}},
+    {"Disc":{"center":{"x":-397,"z":301},"radius":5}},
+    {"Disc":{"center":{"x":-325,"z":301},"radius":5}},
+    {"Disc":{"center":{"x":-345,"z":408},"radius":10}},
+    {"Disc":{"center":{"x":-239,"z":353},"radius":12}},
+    {"Disc":{"center":{"x":213,"z":401},"radius":11}},
+    {"Disc":{"center":{"x":330,"z":377},"radius":7}},
+    {"Disc":{"center":{"x":417,"z":218},"radius":17}}
+  ],
+  "scenery":[
+    {"model":"Pillar","at":{"x":-407,"z":-398},"yaw":22,"scale":110},
+    {"model":"Pillar","at":{"x":-319,"z":-400},"yaw":340,"scale":93},
+    {"model":"Pillar","at":{"x":-401,"z":-300},"yaw":128,"scale":67},
+    {"model":"Pillar","at":{"x":-345,"z":-271},"yaw":171,"scale":80},
+    {"model":"Stall","at":{"x":405,"z":-383},"yaw":0,"scale":81},
+    {"model":"Crate","at":{"x":423,"z":-380},"yaw":13,"scale":73},
+    {"model":"Brazier","at":{"x":422,"z":-321},"yaw":0,"scale":94},
+    {"model":"Brazier","at":{"x":-397,"z":301},"yaw":0,"scale":85},
+    {"model":"Brazier","at":{"x":-325,"z":301},"yaw":0,"scale":85},
+    {"model":"Boulder","at":{"x":417,"z":218},"yaw":28,"scale":125},
+    {"model":"Boulder","at":{"x":409,"z":207},"yaw":123,"scale":56},
+    {"model":"Boulder","at":{"x":306,"z":387},"yaw":60,"scale":63},
+    {"model":"Crate","at":{"x":239,"z":326},"yaw":25,"scale":54}
+  ],
+  "npcs":[
+    {
+      "id":460,"role":"Merchant","at":{"x":399,"z":-359},
+      "name":{"de":"Moorhändlerin Delle","en":"Delle the Bog Trader"},
+      "appearance":{"people":"Riverfolk","gender":"Feminine","skin":3,"hair":2,"eyes":4,"cloak":3,"style":7,"face":4,"age":54},
+      "costume":{"coat":"Pilgrim","head":"Bare","shoulders":"Scarf","arms":"Gilded","dye":"Lagoon","trim":"Silver"},
+      "dialogue":{"de":"In diesem Glas siehst du die Gezeiten. Selbst hier draußen, wo der Wind das Wasser schiebt.","en":"This glass shows the tide, even out here where the wind pushes the water about."},
+      "offers":[{"item":"MoonPetal","price":5},{"item":"FirePlume","price":9},{"item":"BoneTorc","price":15},{"item":"Tideglass","price":31}]
+    },
+    {
+      "id":461,"role":"Villager","at":{"x":352,"z":-343},
+      "name":{"de":"Reusenbinder Fil","en":"Fil the Trap Maker"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":3,"hair":4,"eyes":3,"cloak":4,"style":3,"age":41},
+      "costume":{"species":"Lizard","coat":"Linen","head":"Bare","arms":"Wraps","legs":"Chaps","dye":"Umber","trim":"Jade"},
+      "dialogue":{"de":"Die Aale finden jedes Loch im Geflecht. Man muss ihnen nur lange genug zusehen.","en":"Eels find every gap in the weave. You just have to watch them long enough."},
+      "offers":[]
+    },
+    {
+      "id":462,"role":"Warden","at":{"x":-360,"z":339},
+      "name":{"de":"Nebelwache Teda","en":"Teda the Mist Warden"},
+      "appearance":{"people":"Catfolk","gender":"Feminine","skin":1,"hair":2,"eyes":0,"cloak":1,"style":8,"face":5,"age":39},
+      "costume":{"coat":"Mail","head":"RangerCap","shoulders":"Leather","feet":"Highboots","back":"Pennant","dye":"Indigo","trim":"Brass"},
+      "dialogue":{"de":"Zwei Feuer nebeneinander, so erkennen die Fischer nachts den Heimweg. Einzelne Lichter führen oft ins tiefe Wasser.","en":"Two fires side by side show the fishers their way home at night. A lone light often leads into deep water."},
+      "offers":[]
+    },
+    {
+      "id":463,"role":"Enemy","at":{"x":-264,"z":295},
+      "name":{"de":"Teichhüpfer","en":"Pond Hopper"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":1,"hair":5,"eyes":4,"cloak":4,"style":2,"height":-10},
+      "costume":{"species":"Lizard","coat":"Ranger","head":"Bare","dye":"Moss","trim":"Jade"},
+      "dialogue":{"de":"Meine längsten Sprünge mache ich bei Regen.","en":"I make my longest jumps in the rain."},
+      "offers":[]
+    },
+    {
+      "id":464,"role":"Enemy","at":{"x":-360,"z":202},"disposition":"Aggressive",
+      "name":{"de":"Riedkeiler","en":"Reedbed Boar"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":5,"hair":1,"eyes":4,"cloak":0,"style":3,"physique":2},
+      "costume":{"species":"Boar","coat":"Hide","head":"Bare","shoulders":"Fur","dye":"Umber","trim":"Copper"},
+      "dialogue":{"de":"Platz da!","en":"Make way!"},
+      "offers":[]
+    },
+    {
+      "id":465,"role":"Enemy","at":{"x":-136,"z":350},
+      "name":{"de":"Seerosenweberin","en":"Lily Weaver"},
+      "appearance":{"people":"Elf","gender":"Feminine","skin":2,"hair":1,"eyes":0,"cloak":1,"style":5,"age":43},
+      "costume":{"species":"Dryad","coat":"Oracle","head":"Bare","shoulders":"Scarf","dye":"Rose","trim":"Jade"},
+      "dialogue":{"de":"Eine Blüte öffnet sich erst nach dem letzten Zug.","en":"One flower waits until the final turn to open."},
+      "offers":[]
+    },
+    {
+      "id":466,"role":"Enemy","at":{"x":174,"z":-329},
+      "name":{"de":"Aalritter Finn","en":"Finn the Eel Knight"},
+      "appearance":{"people":"Riverfolk","gender":"Masculine","skin":5,"hair":0,"eyes":3,"cloak":5,"style":5,"face":6,"age":36},
+      "costume":{"coat":"Scale","head":"Sallet","shoulders":"Lamellar","legs":"Greaves","dye":"Graphite","trim":"Silver"},
+      "dialogue":{"de":"In dieser Rüstung schwimme ich schneller als du läufst.","en":"I swim in this armour faster than you run."},
+      "offers":[]
+    },
+    {
+      "id":467,"role":"Enemy","at":{"x":331,"z":-164},
+      "name":{"de":"Sumpfohr","en":"Marsh Ear"},
+      "appearance":{"people":"Human","gender":"Feminine","skin":1,"hair":4,"eyes":1,"cloak":0,"style":0,"age":27},
+      "costume":{"species":"Hare","coat":"Falconer","head":"Bare","dye":"Heather","trim":"Brass"},
+      "dialogue":{"de":"Ich höre, wenn dir eine gute Karte in die Hand fällt.","en":"I can hear a good card slide into your hand."},
+      "offers":[]
+    },
+    {
+      "id":468,"role":"Enemy","at":{"x":-349,"z":-351},
+      "name":{"de":"Wächter der Untiefe","en":"Warden of the Shallows"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":0,"hair":1,"eyes":0,"cloak":3,"style":1,"height":7},
+      "costume":{"species":"Troll","coat":"Mail","head":"Bare","shoulders":"Spaulders","dye":"Lagoon","trim":"Obsidian"},
+      "dialogue":{"de":"Bis zu den Säulen kann ich stehen. Dahinter verliere selbst ich den Grund.","en":"I can stand as far as the columns. Beyond them even I lose my footing."},
+      "offers":[]
+    },
+    {
+      "id":469,"role":"Enemy","at":{"x":-229,"z":-342},"disposition":"Aggressive",
+      "name":{"de":"Schatten der Reuse","en":"Shadow of the Weir"},
+      "appearance":{"people":"Human","gender":"Feminine","skin":3,"hair":2,"eyes":1,"cloak":2,"style":2,"height":8},
+      "costume":{"species":"Hawk","coat":"Ranger","head":"Bare","arms":"Leather","dye":"Indigo","trim":"Copper"},
+      "dialogue":{"de":"Die Reuse ist schon besetzt!","en":"That trap is taken!"},
+      "offers":[]
+    },
+    {
+      "id":470,"role":"Enemy","at":{"x":380,"z":273},"disposition":"Aggressive",
+      "name":{"de":"Muschelräuber","en":"Shell Thief"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":3,"hair":3,"eyes":2,"cloak":2,"style":1,"height":-5},
+      "costume":{"species":"Goblin","coat":"Brigand","head":"Cowl","arms":"Studded","dye":"Moss","trim":"Silver"},
+      "dialogue":{"de":"Ich höre deine Münzen klirren.","en":"I hear coins jingling."},
+      "offers":[]
+    },
+    {
+      "id":471,"role":"Enemy","at":{"x":381,"z":355},
+      "name":{"de":"Iria vom Spiegelsee","en":"Iria of Mirror Lake"},
+      "appearance":{"people":"Human","gender":"Feminine","skin":3,"hair":5,"eyes":4,"cloak":2,"style":2,"height":13,"physique":2},
+      "costume":{"species":"Drake","coat":"Scale","head":"Bare","shoulders":"Sunburst","dye":"Lagoon","trim":"Brass"},
+      "dialogue":{"de":"Bei Windstille spiele ich gegen mein Spiegelbild. Bislang immer unentschieden.","en":"On still days I play my reflection. Every game has ended in a draw."},
+      "offers":[]
+    }
+  ],
+  "patrols":[
+    {"id":461,"route":[{"x":340,"z":-412},{"x":375,"z":-426}]},
+    {"id":462,"route":[{"x":-408,"z":377},{"x":-328,"z":365}]},
+    {"id":463,"route":[{"x":-225,"z":267},{"x":-187,"z":314}]},
+    {"id":464,"route":[{"x":-440,"z":175},{"x":-382,"z":132}]},
+    {"id":465,"route":[{"x":-146,"z":421}]},
+    {"id":466,"route":[{"x":205,"z":-406},{"x":144,"z":-390}]},
+    {"id":467,"route":[{"x":404,"z":-186},{"x":381,"z":-109}]},
+    {"id":469,"route":[{"x":-192,"z":-278},{"x":-169,"z":-391}]},
+    {"id":470,"route":[{"x":418,"z":307},{"x":437,"z":260}]}
+  ],
+  "tiers":[{"id":466,"tier":1},{"id":467,"tier":1},{"id":468,"tier":1},{"id":469,"tier":1},{"id":470,"tier":1},{"id":471,"tier":1}],
+  "loot":[
+    {"id":463,"level":4,"xp":72,"gold":7,"gear":"Swiftsteps","card":false,"respawn_secs":40,"enemy_life":7},
+    {"id":464,"level":4,"xp":72,"gold":7,"gear":"BoarCap","card":false,"respawn_secs":40,"enemy_life":7},
+    {"id":465,"level":4,"xp":72,"gold":7,"gear":"FrostSignet","card":false,"respawn_secs":40,"enemy_life":7,"enemy_opening":"Fortune"},
+    {"id":466,"level":5,"xp":80,"gold":9,"gear":"BoneTorc","card":false,"respawn_secs":45,"enemy_life":8},
+    {"id":467,"level":5,"xp":82,"gold":9,"gear":"MossCape","card":false,"respawn_secs":50,"enemy_life":8,"enemy_opening":"Insight"},
+    {"id":468,"level":5,"xp":80,"gold":9,"gear":"Irontreads","card":false,"respawn_secs":45,"enemy_life":8},
+    {"id":469,"level":6,"xp":90,"gold":10,"gear":"BriarBand","card":false,"respawn_secs":55,"enemy_life":9,"enemy_opening":"Fortune"},
+    {"id":470,"level":6,"xp":90,"gold":10,"gear":"StarCirclet","card":false,"respawn_secs":55,"enemy_life":9,"enemy_opening":"Treasure"},
+    {"id":471,"level":6,"xp":105,"gold":12,"gear":"Tideglass","card":false,"respawn_secs":85,"enemy_life":9,"enemy_opening":"Wisdom"}
+  ],
+  "profiles":[
+    {"id":460,"personality":{"de":"kennt jede Strömung","en":"knows every current"},"history":{"de":"Meine ersten Gläser kaufte ich in Sternhafen.","en":"I bought my first glassware in Starhaven."}},
+    {"id":461,"personality":{"de":"aufmerksam und still","en":"quietly observant"},"history":{"de":"Meine erste Reuse flocht ich aus Weidenruten.","en":"I wove my first trap from willow rods."}},
+    {"id":462,"personality":{"de":"bleibt bei Nebel ruhig","en":"calm in fog"},"history":{"de":"Bei dichtem Nebel stellte ich die beiden Feuerschalen auf.","en":"I set up the twin braziers in dense fog."}},
+    {"id":463,"personality":{"de":"begeistert von Regen","en":"delighted by rain"},"history":{"de":"Ich sprang im Sturm über drei Boote hinweg.","en":"I once leapt over three boats in a storm."}},
+    {"id":464,"personality":{"de":"jähzornig","en":"quick to anger"},"history":{"de":"Mein Pfad durchs Schilf ist älter als der Deich.","en":"My path through the reeds predates the dyke."}},
+    {"id":465,"personality":{"de":"sanft und rätselhaft","en":"gentle and mysterious"},"history":{"de":"Aus der ersten Seerose im Frühling flocht ich eine Krone.","en":"I wove a crown from the first water lily of spring."}},
+    {"id":466,"personality":{"de":"kühn und stolz","en":"bold and proud"},"history":{"de":"Die Fischer gaben mir meinen Namen nach dem großen Wettschwimmen.","en":"The fishers named me after the great swimming race."}},
+    {"id":467,"personality":{"de":"lauscht auf Papier","en":"listens for paper"},"history":{"de":"Ich erkannte drei Decks am Rascheln.","en":"I knew three decks by their rustle."}},
+    {"id":468,"personality":{"de":"vorsichtiger Riese","en":"cautious giant"},"history":{"de":"Früher ging ich trocken zwischen den Säulen hindurch.","en":"I once walked between those columns on dry land."}},
+    {"id":469,"personality":{"de":"eifersüchtige Jägerin","en":"jealous hunter"},"history":{"de":"Ich folgte einem Fischerboot bis ins Moor.","en":"I followed a fishing boat all the way into the bog."}},
+    {"id":470,"personality":{"de":"gierig nach Glanz","en":"craves shiny things"},"history":{"de":"Ich fand eine Münze in einer leeren Muschel.","en":"I found a coin in an empty shell."}},
+    {"id":471,"personality":{"de":"liebt stilles Wasser","en":"loves still water"},"history":{"de":"Ich schlüpfte zwischen den Wurzeln der Uferweide.","en":"I hatched among the roots of the lakeside willow."}}
+  ]
+}

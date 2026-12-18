@@ -38,6 +38,9 @@ GRANT SELECT, INSERT ON central_identity.audit_events TO central_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.social_contacts TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.social_blocks TO central_runtime;
 GRANT SELECT, INSERT, UPDATE ON central_identity.social_budgets TO central_runtime;
+-- Bughunter receipts are writable only through the session-bound recorder.
+GRANT SELECT ON central_identity.bughunter_totals, central_identity.bughunter_available TO central_runtime;
+GRANT EXECUTE ON FUNCTION central_identity.record_bughunter(uuid, bytea, bytea) TO central_runtime;
 -- Friend invites: runtime creates single-use invites and updates reservation, redemption or revocation.
 GRANT SELECT, INSERT ON central_identity.friend_invites TO central_runtime;
 GRANT UPDATE (pending_account_id, pending_until, redeemed_by, redeemed_at, revoked_at)
@@ -201,7 +204,7 @@ GRANT SELECT, INSERT (account_id,year,door) ON central_identity.advent_solutions
 GRANT SELECT, INSERT (account_id,year,door,art_id) ON central_identity.advent_entitlements TO central_runtime;
 GRANT SELECT ON central_identity.cosmetic_collection, central_identity.ranked_cosmetic_catalog,
   central_identity.ranked_cosmetic_unlocks TO central_runtime;
-GRANT SELECT, INSERT(account_id,art_id,advent_id,league,division) ON central_identity.cosmetic_equip_rights TO central_runtime;
+GRANT SELECT, INSERT(account_id,art_id,advent_id,league,division,bughunter_id) ON central_identity.cosmetic_equip_rights TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.advent_ranked_looks TO central_runtime;
 GRANT SELECT, DELETE, INSERT (proof,account_id,gateway_id,sid,game,seat,sleeve,playmat),
       UPDATE (confirmed,expires_at) ON central_identity.advent_table_looks TO central_runtime;

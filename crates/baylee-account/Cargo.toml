@@ -9,12 +9,16 @@ description = "Strict native Baylee Central transport and account data format"
 [lints]
 workspace = true
 
+[dev-dependencies]
+baylee-media = { workspace = true, features = ["fixture-art"] }
+
 [features]
 default = []
-client = ["dep:central-client", "dep:baylee-tower-api", "dep:time", "dep:baylee-core", "dep:image"]
+client = ["dep:central-client", "dep:baylee-tower-api", "dep:time", "dep:baylee-core", "dep:image", "dep:baylee-media"]
 tower-host = ["dep:baylee-tower-api", "dep:bytes", "dep:http-body-util", "dep:hyper", "dep:hyper-rustls", "dep:hyper-util", "dep:tokio"]
 
 [dependencies]
+baylee-media = { workspace = true, optional = true }
 baylee-core = { workspace = true, optional = true }
 central-api.workspace = true
 baylee-tower-api = { workspace = true, optional = true }

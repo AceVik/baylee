@@ -1,0 +1,165 @@
+{
+  "obstacles":[
+    {"Rect":{"min":{"x":-425,"z":-308},"max":{"x":-341,"z":-231}}},
+    {"Rect":{"min":{"x":-304,"z":270},"max":{"x":-222,"z":324}}},
+    {"Rect":{"min":{"x":256,"z":-445},"max":{"x":346,"z":-379}}},
+    {"Disc":{"center":{"x":354,"z":346},"radius":23}},
+    {"Disc":{"center":{"x":409,"z":296},"radius":16}},
+    {"Disc":{"center":{"x":405,"z":392},"radius":6}},
+    {"Disc":{"center":{"x":314,"z":275},"radius":12}},
+    {"Disc":{"center":{"x":318,"z":419},"radius":14}},
+    {"Disc":{"center":{"x":-370,"z":314},"radius":6}},
+    {"Disc":{"center":{"x":-416,"z":344},"radius":9}},
+    {"Disc":{"center":{"x":-356,"z":414},"radius":14}},
+    {"Disc":{"center":{"x":-440,"z":-349},"radius":13}},
+    {"Disc":{"center":{"x":-300,"z":-268},"radius":10}},
+    {"Disc":{"center":{"x":-320,"z":-411},"radius":9}},
+    {"Disc":{"center":{"x":266,"z":-344},"radius":12}},
+    {"Disc":{"center":{"x":393,"z":-302},"radius":6}},
+    {"Disc":{"center":{"x":327,"z":-302},"radius":6}}
+  ],
+  "scenery":[
+    {"model":"Stall","at":{"x":409,"z":296},"yaw":0,"scale":83},
+    {"model":"Crate","at":{"x":391,"z":302},"yaw":125,"scale":84},
+    {"model":"Crate","at":{"x":401,"z":392},"yaw":81,"scale":74},
+    {"model":"Crate","at":{"x":409,"z":393},"yaw":95,"scale":84},
+    {"model":"Brazier","at":{"x":-370,"z":314},"yaw":0,"scale":109},
+    {"model":"Brazier","at":{"x":393,"z":-302},"yaw":0,"scale":123},
+    {"model":"Brazier","at":{"x":327,"z":-302},"yaw":0,"scale":123}
+  ],
+  "npcs":[
+    {
+      "id":475,"role":"Merchant","at":{"x":412,"z":321},
+      "name":{"de":"Grubenschmiedin Ronja","en":"Ronja the Pit Smith"},
+      "appearance":{"people":"Dwarf","gender":"Feminine","skin":3,"hair":2,"eyes":0,"cloak":3,"style":3,"face":6,"age":48,"physique":2},
+      "costume":{"coat":"Hide","head":"Bare","shoulders":"Leather","arms":"Gauntlets","legs":"Chaps","feet":"Highboots","dye":"Oxblood","trim":"Copper"},
+      "dialogue":{"de":"Ein glühender Stein findet jede Lücke in der Rüstung. Am besten fangen wir bei den Stiefeln an.","en":"A glowing cinder will find every gap in your armour. Best start with the boots."},
+      "offers":[{"item":"Irontreads","price":28},{"item":"Pauldrons","price":30},{"item":"Firewalkers","price":64},{"item":"FirePlume","price":9}]
+    },
+    {
+      "id":476,"role":"Villager","at":{"x":351,"z":390},
+      "name":{"de":"Seilwart Yorr","en":"Yorr the Hoist Tender"},
+      "appearance":{"people":"Stoneborn","gender":"Masculine","skin":2,"hair":5,"eyes":2,"cloak":1,"style":3,"physique":1,"age":45},
+      "costume":{"coat":"Brigand","head":"Bare","arms":"Studded","feet":"Highboots","dye":"Graphite","trim":"Brass"},
+      "dialogue":{"de":"Wenn das Seil summt, stimmt die Spannung. Wenn es pfeift, hängt wieder zu viel Erz am Haken.","en":"A humming cable is just tight enough. If it whistles, there’s too much ore on the hook again."},
+      "offers":[]
+    },
+    {
+      "id":477,"role":"Warden","at":{"x":-118,"z":-357},
+      "name":{"de":"Grenzwache Asra","en":"Border Warden Asra"},
+      "appearance":{"people":"Human","gender":"Feminine","skin":2,"hair":0,"eyes":4,"cloak":0,"style":2,"age":38},
+      "costume":{"species":"Orc","coat":"Sentinel","head":"Sallet","shoulders":"Fur","arms":"Gauntlets","back":"Pennant","dye":"Indigo","trim":"Silver"},
+      "dialogue":{"de":"Die Nordstraße ist frei. Bei klarem Wetter sieht man von hier aus den ersten Schnee.","en":"The northern road is clear. On a fine day you can see the first snow from here."},
+      "offers":[]
+    },
+    {
+      "id":478,"role":"Enemy","at":{"x":266,"z":325},
+      "name":{"de":"Erzprüfer Kurt","en":"Kurt the Assayer"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":3,"hair":0,"eyes":4,"cloak":0,"style":4,"age":51,"beard":3,"face":7},
+      "costume":{"coat":"Brigand","head":"Bare","arms":"Leather","legs":"Chaps","dye":"Amber","trim":"Copper"},
+      "dialogue":{"de":"Ich sehe dir am Blick an, wie viel dir deine Hand wert ist.","en":"I can tell from your eyes how much that hand is worth to you."},
+      "offers":[]
+    },
+    {
+      "id":479,"role":"Enemy","at":{"x":-336,"z":351},
+      "name":{"de":"Glutesser","en":"Ember Eater"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":2,"hair":4,"eyes":5,"cloak":3,"style":1,"physique":2,"height":4},
+      "costume":{"species":"Ogre","coat":"Hide","head":"Bare","arms":"Wraps","dye":"Umber","trim":"Brass"},
+      "dialogue":{"de":"Die roten Stücke knistern am schönsten.","en":"The red pieces crackle best."},
+      "offers":[]
+    },
+    {
+      "id":480,"role":"Enemy","at":{"x":-326,"z":160},"disposition":"Aggressive",
+      "name":{"de":"Schwefelzahn","en":"Sulphur Fang"},
+      "appearance":{"people":"Human","gender":"Feminine","skin":4,"hair":1,"eyes":4,"cloak":5,"style":1,"height":4},
+      "costume":{"species":"Wolf","coat":"Scale","head":"Bare","shoulders":"Fur","dye":"Amber","trim":"Obsidian"},
+      "dialogue":{"de":"Ich wittere Fremde sogar im Rauch.","en":"I can smell strangers even in smoke."},
+      "offers":[]
+    },
+    {
+      "id":481,"role":"Enemy","at":{"x":-270,"z":401},
+      "name":{"de":"Schmugglerin Resa","en":"Resa the Smuggler"},
+      "appearance":{"people":"Foxfolk","gender":"Feminine","skin":1,"hair":1,"eyes":2,"cloak":4,"style":7,"face":3,"age":35},
+      "costume":{"coat":"Ranger","head":"Bare","shoulders":"Scarf","arms":"Studded","dye":"Heather","trim":"Obsidian"},
+      "dialogue":{"de":"Wie ich den Zoll umgehe? Ich gewinne mein Gold einfach auf dieser Seite des Passes.","en":"How do I avoid the toll? I win my gold on this side of the pass."},
+      "offers":[]
+    },
+    {
+      "id":482,"role":"Enemy","at":{"x":-364,"z":-359},
+      "name":{"de":"Rußschreiber Merl","en":"Merl the Soot Scribe"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":2,"hair":4,"eyes":0,"cloak":5,"style":1,"age":61},
+      "costume":{"species":"Owl","coat":"Astral","head":"Bare","shoulders":"Scarf","dye":"Graphite","trim":"Silver"},
+      "dialogue":{"de":"Jede Partie kommt ins Buch. Für die Tinte genügt ein Fingerstrich über den Fels.","en":"Every game goes in the book. A finger drawn across the rock gives me ink enough."},
+      "offers":[]
+    },
+    {
+      "id":483,"role":"Enemy","at":{"x":-257,"z":-328},"disposition":"Aggressive",
+      "name":{"de":"Grenzbrecher","en":"Border Breaker"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":3,"hair":4,"eyes":5,"cloak":1,"style":2,"physique":2},
+      "costume":{"species":"Minotaur","coat":"Mail","head":"Bare","shoulders":"Lamellar","legs":"Greaves","dye":"Oxblood","trim":"Copper"},
+      "dialogue":{"de":"Meine Hufe kennen keine Grenzen.","en":"My hooves know no borders."},
+      "offers":[]
+    },
+    {
+      "id":484,"role":"Enemy","at":{"x":370,"z":-175},
+      "name":{"de":"Kristallschleiferin Ada","en":"Ada the Crystal Cutter"},
+      "appearance":{"people":"Stoneborn","gender":"Feminine","skin":3,"hair":5,"eyes":3,"cloak":1,"style":1,"face":3,"age":37},
+      "costume":{"coat":"Cathedral","head":"Bare","shoulders":"Sunburst","arms":"Gilded","dye":"Lagoon","trim":"Silver"},
+      "dialogue":{"de":"Der kleinste Schnitt entscheidet, wo der Stein bricht.","en":"The slightest cut decides where the stone will split."},
+      "offers":[]
+    },
+    {
+      "id":485,"role":"Enemy","at":{"x":226,"z":-307},
+      "name":{"de":"Wächter der Schmelze","en":"Warden of the Smelter"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":4,"hair":0,"eyes":1,"cloak":4,"style":1,"physique":2,"height":8},
+      "costume":{"species":"Troll","coat":"Sentinel","head":"Bare","shoulders":"Spaulders","arms":"Gauntlets","dye":"Graphite","trim":"Brass"},
+      "dialogue":{"de":"Mein Schild hat schon heißere Tage gesehen.","en":"My shield has seen hotter days."},
+      "offers":[]
+    },
+    {
+      "id":486,"role":"Enemy","at":{"x":363,"z":-350},
+      "name":{"de":"Velka, Herrin der Esse","en":"Velka, Mistress of the Forge"},
+      "appearance":{"people":"Vampire","gender":"Feminine","skin":0,"hair":4,"eyes":5,"cloak":1,"style":8,"face":5,"height":11,"age":57},
+      "costume":{"species":"Demon","coat":"Cathedral","head":"Circlet","shoulders":"Sunburst","arms":"Gilded","back":"Cape","dye":"Oxblood","trim":"Brass"},
+      "dialogue":{"de":"Mein Feuer hat das Erz für die Sternensphäre geschmolzen. Welchen Einsatz bringst du an meinen Tisch?","en":"My fire smelted the ore for the celestial sphere. What stake do you bring to my table?"},
+      "offers":[]
+    }
+  ],
+  "patrols":[
+    {"id":476,"route":[{"x":383,"z":424},{"x":434,"z":375}]},
+    {"id":477,"route":[{"x":-69,"z":-430},{"x":-136,"z":-415}]},
+    {"id":478,"route":[{"x":237,"z":401},{"x":203,"z":351}]},
+    {"id":480,"route":[{"x":-420,"z":173},{"x":-381,"z":222}]},
+    {"id":481,"route":[{"x":-229,"z":365},{"x":-185,"z":417}]},
+    {"id":482,"route":[{"x":-396,"z":-391},{"x":-358,"z":-439}]},
+    {"id":483,"route":[{"x":-230,"z":-426},{"x":-187,"z":-386}]},
+    {"id":484,"route":[{"x":436,"z":-191},{"x":396,"z":-234}]},
+    {"id":485,"route":[{"x":274,"z":-258},{"x":303,"z":-310}]}
+  ],
+  "tiers":[{"id":478,"tier":1},{"id":479,"tier":1},{"id":480,"tier":1},{"id":481,"tier":1},{"id":482,"tier":1},{"id":483,"tier":1},{"id":484,"tier":1},{"id":485,"tier":2},{"id":486,"tier":2}],
+  "loot":[
+    {"id":478,"level":7,"xp":100,"gold":10,"gear":"Irontreads","card":false,"respawn_secs":50,"enemy_life":9,"enemy_opening":"Insight"},
+    {"id":479,"level":7,"xp":100,"gold":10,"gear":"FrostSignet","card":false,"respawn_secs":50,"enemy_life":9,"enemy_opening":"Supplies"},
+    {"id":480,"level":8,"xp":112,"gold":11,"gear":"BoarCap","card":false,"respawn_secs":55,"enemy_life":10,"enemy_opening":"Fortune"},
+    {"id":481,"level":8,"xp":115,"gold":11,"gear":"StarCirclet","card":false,"respawn_secs":55,"enemy_life":10,"enemy_opening":"Treasure"},
+    {"id":482,"level":9,"xp":128,"gold":12,"gear":"BriarBand","card":false,"respawn_secs":60,"enemy_life":11,"enemy_opening":"Wisdom"},
+    {"id":483,"level":9,"xp":125,"gold":12,"gear":"Pauldrons","card":false,"respawn_secs":60,"enemy_life":11,"enemy_opening":"Supplies"},
+    {"id":484,"level":9,"xp":135,"gold":13,"gear":"StormGuard","card":false,"respawn_secs":70,"enemy_life":11,"enemy_opening":"Insight"},
+    {"id":485,"level":10,"xp":150,"gold":15,"gear":"GriffinGuard","card":false,"respawn_secs":90,"enemy_life":12,"enemy_opening":"Vanguard"},
+    {"id":486,"level":10,"xp":175,"gold":19,"gear":"SunMask","card":true,"respawn_secs":120,"enemy_life":13,"enemy_opening":"Fortune","reinforcements":[485,0,0]}
+  ],
+  "profiles":[
+    {"id":475,"personality":{"de":"direkt und verlässlich","en":"direct and reliable"},"history":{"de":"Ich beschlug die Stiefel der ersten Bergwache.","en":"I shod the first mountain guard."}},
+    {"id":476,"personality":{"de":"kennt jeden Seilklang","en":"knows the sound of every cable"},"history":{"de":"Beim Bau des Förderturms schloss ich den ersten Haken an.","en":"I fitted the first hook when we built the hoist."}},
+    {"id":477,"personality":{"de":"liebt klare Sicht","en":"loves a clear view"},"history":{"de":"Vom ersten Schneefall an bewachte ich die Nordstraße.","en":"I guarded the northern road from the first snowfall."}},
+    {"id":478,"personality":{"de":"beobachtet jede Regung","en":"watches every twitch"},"history":{"de":"Mein erster Goldfund war Katzengold.","en":"My first gold strike was fool’s gold."}},
+    {"id":479,"personality":{"de":"hungrig und fröhlich","en":"hungry and cheerful"},"history":{"de":"Ich probierte einst kalte Kohlen. Einmal reichte.","en":"I tried cold coal once. Once was enough."}},
+    {"id":480,"personality":{"de":"spürt jede Fährte auf","en":"finds every trail"},"history":{"de":"Ein Zug von Grubenponys führte mich hierher.","en":"A train of pit ponies led me here."}},
+    {"id":481,"personality":{"de":"gewitzt, scheut den Zoll","en":"witty, avoids customs"},"history":{"de":"Meine erste Schmuggelfracht waren drei Fässer Wein.","en":"The first goods I smuggled were three casks of wine."}},
+    {"id":482,"personality":{"de":"zeichnet jede Partie auf","en":"records every game"},"history":{"de":"Im Archiv von Sternhafen lernte ich die Kurzschrift.","en":"I learnt shorthand in Starhaven’s archive."}},
+    {"id":483,"personality":{"de":"rasend vor Zorn","en":"blinded by rage"},"history":{"de":"Ich zertrümmerte den alten Schlagbaum mit einem Hieb.","en":"I smashed the old gate with one blow."}},
+    {"id":484,"personality":{"de":"ruhige Hand, scharfer Blick","en":"steady hand, keen eye"},"history":{"de":"Meine erste Linse ging an die Sterngilde.","en":"My first lens went to the Star Guild."}},
+    {"id":485,"personality":{"de":"loyal und unerschütterlich","en":"loyal and steadfast"},"history":{"de":"Velka goss meinen Schild aus dem letzten Erz des Winters.","en":"Velka cast my shield from the last ore of winter."}},
+    {"id":486,"personality":{"de":"stolz, prüft jeden Einsatz","en":"proud, weighs every wager"},"history":{"de":"Aus meinem ersten Barren wurden die Ringe der Sternensphäre.","en":"My first ingot became the rings of the celestial sphere."}}
+  ]
+}

@@ -73,9 +73,9 @@ fn process(bin_dir: &Path, binary: &str, port: u16) -> Command {
 
 fn worker(bin_dir: &Path, port: u16, credentials: &Credentials) -> Command {
     let mut cmd = process(bin_dir, "baylee-world-server", port);
-    // Either worker alone can cover all three starter zones after a failure.
-    cmd.env(WORKER_TOKEN, &credentials.worker)
-        .env("BAYLEE_WORLD_CAPACITY", "3");
+    // Let the worker use its full default capacity. Either local process
+    // can then host the complete pack if its peer is stopped.
+    cmd.env(WORKER_TOKEN, &credentials.worker);
     cmd
 }
 

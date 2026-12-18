@@ -73,12 +73,16 @@ fn log_zone_and_party_text_fit_the_scroll_view_in_camera_space() {
                 name: "Rae".into(),
                 zone: Zone::Town,
                 ready: true,
+                people: baylee_world_protocol::People::default(),
+                battling: false,
             },
             Member {
                 id: view.me.id,
                 name: "Mika".into(),
                 zone: Zone::Town,
                 ready: true,
+                people: baylee_world_protocol::People::default(),
+                battling: false,
             },
         ];
         show(&mut game, UpdateEvent::View(view.clone()));
@@ -129,6 +133,69 @@ fn key(game: &mut App, logical_key: Key) {
         window: Entity::PLACEHOLDER,
     });
     game.update();
+}
+
+#[test]
+fn private_replies_stay_in_the_whisper_channel_and_names_open_profiles() {
+    use super::feed::Author;
+    use bevy::{
+        camera::{ManualTextureViewHandle, NormalizedRenderTarget},
+        picking::{
+            backend::HitData,
+            events::{Pointer, PointerClick},
+            pointer::{Location, PointerButton, PointerId},
+        },
+    };
+
+    let mut game = app();
+    let view = snapshot();
+    let owner = view.me.id;
+    let sender = uuid::Uuid::now_v7();
+    show(&mut game, UpdateEvent::View(view));
+    show(
+        &mut game,
+        UpdateEvent::Chat(ChatMessage {
+            channel: ChatChannel::Whisper(owner),
+            author: sender,
+            name: "Rae".into(),
+            tag: "00a1".into(),
+            text: "Meet me at the gate?".into(),
+        }),
+    );
+    assert!(matches!(game.world().resource::<Chat>().tab, Tab::Zone));
+    press(&mut game, "chat-whisper");
+    let world = game.world_mut();
+    let name = world
+        .query_filtered::<Entity, With<Author>>()
+        .single(world)
+        .unwrap();
+    let click = |button| PointerClick {
+        entity: name,
+        pointer: Pointer::new(
+            PointerId::Mouse,
+            Location {
+                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                position: Vec2::ZERO,
+            },
+        ),
+        button,
+        hit: HitData::new(Entity::PLACEHOLDER, 0., None, None),
+        duration: default(),
+        count: 1,
+    };
+    world.trigger(click(PointerButton::Primary));
+    game.update();
+    key(&mut game, Key::Character("Yes.".into()));
+    key(&mut game, Key::Enter);
+    assert_eq!(
+        game.world().resource::<WorldClient>().outbox,
+        [Intent::Chat {
+            channel: ChatChannel::Whisper(sender),
+            text: "Yes.".into(),
+        }]
+    );
+    game.world_mut().trigger(click(PointerButton::Secondary));
+    assert_eq!(game.world().resource::<WorldClient>().social, Some(sender));
 }
 
 #[test]
@@ -285,6 +352,46 @@ fn guild_chat_keeps_the_audience_private_across_regions_and_leaving() {
 }
 
 #[test]
+fn the_report_owns_text_and_escape_without_sending_or_replaying_a_chat_draft() {
+    use baylee_client_table::outside::OuterKeys;
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    key(&mut game, Key::Enter);
+    key(&mut game, Key::Character("Hallo".into()));
+    assert!(game.world().resource::<Chat>().typing);
+    crate::tests::press(&mut game, "report", 0);
+    assert_eq!(
+        game.world()
+            .resource::<Messages<crate::RequestReport>>()
+            .len(),
+        1
+    );
+    game.world_mut().resource_mut::<OuterKeys>().report = true;
+    for event in [
+        Key::Character("m".into()),
+        Key::Character("e".into()),
+        Key::Enter,
+        Key::Escape,
+    ] {
+        key(&mut game, event);
+        let client = game.world().resource::<WorldClient>();
+        assert!(client.blocked && client.keyboard_blocked);
+        assert!(client.outbox.is_empty());
+        assert!(!game.world().resource::<Chat>().typing);
+    }
+    crate::tests::press(&mut game, "map", 0);
+    game.world_mut().resource_mut::<OuterKeys>().report = false;
+    game.update();
+    let draft = game.world().resource::<Draft>();
+    assert!(draft.menu.is_none());
+    assert_eq!(draft.panel, Panel::None);
+    let client = game.world().resource::<WorldClient>();
+    assert!(!client.blocked && !client.keyboard_blocked && !client.exit);
+    assert!(client.outbox.is_empty());
+    assert_eq!(game.world().resource::<Chat>().draft().text(), "Hallo");
+}
+
+#[test]
 fn the_caret_owns_shortcuts_and_escape_and_sends_only_one_intent() {
     let mut game = app();
     show(&mut game, UpdateEvent::View(snapshot()));
@@ -315,6 +422,63 @@ fn the_caret_owns_shortcuts_and_escape_and_sends_only_one_intent() {
     assert!(game.world().resource::<WorldChatFocus>().typing);
     game.update();
     assert!(!game.world().resource::<WorldChatFocus>().typing);
+}
+
+#[test]
+fn widening_the_header_keeps_the_caret_and_idle_outline() {
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    game.world_mut().resource_mut::<WorldClient>().reduce_motion = true;
+    key(&mut game, Key::Enter);
+    let editor = control(&mut game, "chat-write").unwrap();
+    let outline = game.world().get::<ChildOf>(editor).unwrap().parent();
+    let painted = |game: &App| {
+        game.world()
+            .entity(outline)
+            .get_ref::<BorderColor>()
+            .unwrap()
+            .last_changed()
+    };
+    let tick = painted(&game);
+    {
+        let mut chat = game.world_mut().resource_mut::<Chat>();
+        chat.placement
+            .begin(super::placement::Grip::Resize, Vec2::ZERO);
+        chat.placement.update(Vec2::new(280., 0.));
+        chat.placement.drag = None;
+    }
+    key(&mut game, Key::Character("x".into()));
+    game.update();
+    assert_eq!(control(&mut game, "chat-write"), Some(editor));
+    assert_eq!(game.world().resource::<Chat>().draft().text(), "x");
+    assert_eq!(painted(&game), tick);
+}
+
+#[test]
+fn channel_and_fold_keep_targets_and_snap_the_tint_under_reduced_motion() {
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    let zone = control(&mut game, "chat-zone").unwrap();
+    let fold = control(&mut game, "chat-minimize").unwrap();
+    let log = control(&mut game, "chat-log").unwrap();
+    let face = game.world().get::<Children>(log).unwrap()[0];
+    game.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(28));
+    press(&mut game, "chat-log");
+    let alpha = game.world().get::<BackgroundColor>(face).unwrap().0.alpha();
+    assert!(alpha > 0. && alpha < 0.14);
+    game.world_mut().resource_mut::<WorldClient>().reduce_motion = true;
+    game.update();
+    assert!(
+        (game.world().get::<BackgroundColor>(face).unwrap().0.alpha() - 0.14).abs() < f32::EPSILON
+    );
+    press(&mut game, "chat-minimize");
+    assert_eq!(control(&mut game, "chat-minimize"), Some(fold));
+    press(&mut game, "chat-zone");
+    assert_eq!(control(&mut game, "chat-zone"), Some(zone));
+    assert!(game.world().get::<BackgroundColor>(face).unwrap().0.alpha() < f32::EPSILON);
+    assert!(control(&mut game, "chat-write").is_some());
 }
 
 #[test]
@@ -361,6 +525,8 @@ fn another_audience_never_inherits_a_draft() {
         id: view.actors[0].id,
         zone: Zone::Forest,
         ready: true,
+        people: baylee_world_protocol::People::default(),
+        battling: false,
     };
     view.party = vec![member];
     show(&mut game, UpdateEvent::View(view.clone()));
@@ -437,20 +603,20 @@ fn reviewing_keeps_the_scroll_and_editor_and_blocking_removes_the_line() {
     assert!((game.world().get::<ScrollPosition>(list).unwrap().y - 75.).abs() < 0.1);
     press(&mut game, "chat-latest");
     assert!((game.world().get::<ScrollPosition>(list).unwrap().y - 400.).abs() < 0.1);
-    let spans = |game: &mut App| {
+    let messages = |game: &mut App| {
         let world = game.world_mut();
         world
-            .query::<&TextSpan>()
+            .query::<&Text>()
             .iter(world)
             .filter(|s| s.0 == "hello" || s.0 == "again")
             .count()
     };
-    assert_eq!(spans(&mut game), 2);
+    assert_eq!(messages(&mut game), 2);
     game.world_mut()
         .resource_mut::<WorldClient>()
         .retain_chat(|_| false);
     game.update();
-    assert_eq!(spans(&mut game), 0);
+    assert_eq!(messages(&mut game), 0);
 }
 
 #[test]
@@ -479,6 +645,80 @@ fn fold_shows_unread_and_the_log_uses_confirmed_events() {
     game.world_mut().resource_mut::<WorldClient>().phase = Phase::Off;
     game.update();
     assert!(game.world().resource::<Chat>().owner.is_none());
+}
+
+#[test]
+fn enter_over_inventory_links_instead_of_equipping_and_restores_the_sheet() {
+    use crate::hud::inventory::Preview;
+    use baylee_client_core::Lang;
+    use baylee_client_table::settings::ClientSettings;
+    use bevy::{
+        camera::{ManualTextureViewHandle, NormalizedRenderTarget},
+        picking::{
+            backend::HitData,
+            events::{Pointer, PointerClick},
+            pointer::{Location, PointerButton, PointerId},
+        },
+    };
+    let mut game = app();
+    let mut view = snapshot();
+    assert!(view.me.grant(Item::Boots));
+    show(&mut game, UpdateEvent::View(view));
+    crate::tests::press(&mut game, "inventory", 0);
+    assert!(control(&mut game, "chat-write").is_none());
+    key(&mut game, Key::Enter);
+    assert!(control(&mut game, "chat-send").is_some());
+    key(&mut game, Key::Character("Trade ".into()));
+    let world = game.world_mut();
+    let boots = world
+        .query::<(Entity, &Preview)>()
+        .iter(world)
+        .find(|(_, p)| matches!(p, Preview::Bag { .. }))
+        .unwrap()
+        .0;
+    world
+        .resource_mut::<bevy::input_focus::InputFocus>()
+        .clear();
+    game.update();
+    let world = game.world_mut();
+    assert!(world.resource::<Chat>().typing);
+    let card = world.spawn(Preview::Card(0)).id();
+    let secondary = |entity| PointerClick {
+        entity,
+        pointer: Pointer::new(
+            PointerId::Mouse,
+            Location {
+                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                position: Vec2::ZERO,
+            },
+        ),
+        button: PointerButton::Secondary,
+        hit: HitData::new(Entity::PLACEHOLDER, 0., None, None),
+        duration: default(),
+        count: 1,
+    };
+    world.trigger(secondary(boots));
+    world.trigger(secondary(card));
+    game.update();
+    let world = game.world();
+    let lang = Lang::of(&world.resource::<ClientSettings>().lang);
+    let text = format!(
+        "Trade {} {}",
+        super::links::item(Item::Boots, lang),
+        super::links::card(baylee_world_protocol::decks::CARDS[0])
+    );
+    assert!(world.resource::<WorldClient>().outbox.is_empty());
+    assert_eq!(world.resource::<Chat>().draft().text(), text);
+    key(&mut game, Key::Enter);
+    assert_eq!(
+        game.world().resource::<WorldClient>().outbox,
+        [Intent::Chat {
+            channel: ChatChannel::Zone,
+            text
+        }]
+    );
+    assert_eq!(game.world().resource::<Draft>().panel, Panel::Inventory);
+    assert!(control(&mut game, "chat-write").is_none());
 }
 
 #[test]

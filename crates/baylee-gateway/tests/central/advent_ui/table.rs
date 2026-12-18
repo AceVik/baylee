@@ -133,6 +133,25 @@ impl Table {
         let game = Uuid::parse_str(&self.id).unwrap();
         let seats = client.advent_table_looks(game, seat).unwrap();
         assert_eq!(seats[0].sleeve.as_ref(), Some(meta));
+        let slot = (0, advent::Kind::Sleeve);
+        assert_eq!(
+            client.advent_table_variants(game, seat, slot).unwrap(),
+            Some((*meta, None)),
+            "metadata for the ordinary fixture has only a primary descriptor"
+        );
+        assert!(
+            client
+                .advent_table_variant_if_changed(game, seat, slot, meta, Some(meta.digest), || true)
+                .unwrap()
+                .is_none()
+        );
+        let mut wrong = *meta;
+        wrong.digest[0] ^= 1;
+        assert!(
+            client
+                .advent_table_variant_if_changed(game, seat, slot, &wrong, None, || true)
+                .is_err()
+        );
         let bytes = client
             .advent_table_asset(game, seat, 0, advent::Kind::Sleeve, meta, || true)
             .unwrap();
@@ -145,6 +164,30 @@ impl Table {
         assert_eq!(
             self.page(seat, advent::Kind::Playmat, Some(meta.digest)).0,
             401
+        );
+    }
+    fn verify_revoked_guest(&self, meta: &advent::AssetMeta) {
+        for body in [
+            json!({"seat":0,"kind":"sleeve","offset":0,"variants":true}),
+            json!({"seat":0,"kind":"sleeve","offset":0,"digest":meta.digest,"cached":meta.digest}),
+        ] {
+            assert_eq!(
+                common::http(
+                    self.port,
+                    "POST",
+                    &self.path("event-art"),
+                    Some(&self.guest_seat),
+                    &body.to_string()
+                )
+                .0,
+                403,
+                "revoked seat must lose access to every rendition"
+            );
+        }
+        assert_eq!(
+            self.page(&self.guest_seat, advent::Kind::Sleeve, Some(meta.digest))
+                .0,
+            403
         );
     }
     fn reclaim(&self, session: &str) -> String {
@@ -271,12 +314,7 @@ pub(super) fn exercise(
     assert_eq!(table.page(&table.guest, advent::Kind::Sleeve, None).0, 403);
     table.verify_guest(&table.guest_seat, &meta);
     let new_guest = table.reclaim(&table.guest);
-    assert_eq!(
-        table
-            .page(&table.guest_seat, advent::Kind::Sleeve, Some(meta.digest))
-            .0,
-        403
-    );
+    table.verify_revoked_guest(&meta);
     let restored = signed(endpoint);
     let signed_in = restored.admit(origin).unwrap();
     let new_owner = table.reclaim(&signed_in.token);

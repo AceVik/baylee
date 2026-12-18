@@ -66,7 +66,7 @@ fn table(state: LobbyState, spectators: bool) -> LobbyGame {
 #[test]
 fn a_spectator_is_let_into_a_running_table_that_allows_one() {
     let refused = |state, spectators| {
-        may_watch(&table(state, spectators))
+        may_watch(&table(state, spectators), None)
             .err()
             .map(|(status, _)| status)
     };

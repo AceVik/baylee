@@ -2,6 +2,7 @@
 //! Coordinates themselves are never a reason to rebuild the view.
 
 use baylee_client_core::{Lang, i18n::Phrase};
+use baylee_world_client_core::AtlasTrip;
 use baylee_world_protocol::{
     Item, Notice, Npc, NpcRole, People, Quest, Rarity, Slot, Snapshot, Words, Zone,
 };
@@ -27,6 +28,24 @@ pub(crate) fn zone_name(zone: Zone) -> Phrase {
         Zone::Town => Phrase::WorldTown,
         Zone::Forest => Phrase::WorldForest,
         Zone::Dungeon => Phrase::WorldDungeon,
+        Zone::Meadow => Phrase::WorldMeadow,
+        Zone::Fen => Phrase::WorldFen,
+        Zone::Ridge => Phrase::WorldRidge,
+        Zone::Capital => Phrase::WorldCapital,
+        Zone::Harbor => Phrase::WorldHarbor,
+        Zone::Frost => Phrase::WorldFrost,
+        Zone::Gorge => Phrase::WorldGorge,
+        Zone::Bloom => Phrase::WorldBloom,
+        Zone::Summit => Phrase::WorldSummit,
+    }
+}
+
+/// Short district names for the portrait, map pins and illustrated cards.
+pub(crate) fn district(zone: Zone) -> Phrase {
+    match zone {
+        Zone::Capital => Phrase::WorldHighTown,
+        Zone::Harbor => Phrase::WorldDocks,
+        other => zone_name(other),
     }
 }
 
@@ -106,6 +125,10 @@ pub(crate) fn ancestry(people: People) -> Phrase {
         People::Catfolk => Phrase::WorldCatfolk,
         People::Elf => Phrase::WorldElf,
         People::Dwarf => Phrase::WorldDwarf,
+        People::Foxfolk => Phrase::WorldFoxfolk,
+        People::Riverfolk => Phrase::WorldRiverfolk,
+        People::Stoneborn => Phrase::WorldStoneborn,
+        People::Vampire => Phrase::WorldVampire,
     }
 }
 
@@ -131,11 +154,30 @@ pub(crate) fn notice(message: Notice) -> Phrase {
         Notice::Exchanged => Phrase::WorldExchanged,
         Notice::ChatInvalid => Phrase::WorldChatInvalid,
         Notice::ChatLimited => Phrase::WorldChatLimited,
+        Notice::DeckConflict => Phrase::ExpeditionConflict,
+        Notice::DuelSent => Phrase::WorldDuelSent,
+        Notice::DuelDeclined => Phrase::WorldDuelDeclined,
+        Notice::DuelWon => Phrase::WorldDuelWon,
+        Notice::DuelLost => Phrase::WorldDuelLost,
+        Notice::DuelDraw => Phrase::WorldDuelDraw,
+        Notice::WatchUnavailable => Phrase::WorldWatchUnavailable,
+        Notice::RallyUnavailable => Phrase::WorldRallyUnavailable,
     }
 }
 
 pub(crate) fn npc(view: &Snapshot, id: u16) -> Option<&Npc> {
     view.npcs.iter().find(|npc| npc.id == id)
+}
+
+/// Reserved opponents stay visible at the Duel Seal. The public participant
+/// identifies the table even when the targeted creature is a reinforcement.
+pub(crate) fn opponent_table(view: &Snapshot, id: u16) -> Option<uuid::Uuid> {
+    view.arenas
+        .iter()
+        .find(|arena| arena.enemy == Some(id) || arena.reinforcements.contains(&id))?
+        .players
+        .first()
+        .copied()
 }
 
 /// Prices can differ within one zone. A hint in an empty pack cell
@@ -165,13 +207,13 @@ pub(crate) enum Goal {
 
 impl Goal {
     pub(crate) fn for_quest(view: &Snapshot, quest: &Quest) -> Self {
-        // Prefer a crossing straight to the goal. In a connected realm of
-        // three regions the only alternative is through the third region.
+        // The realm's public graph also describes remote forks. A quest in
+        // the vault can be several crossings away, in either direction.
         if let Some(target) = view.quest_zone
-            && target != view.me.zone
-            && let Some(exit) = view.exits.iter().min_by_key(|exit| exit.to != target)
+            && let Some(next) = view.routes.next(view.me.zone, target)
+            && view.exits.iter().any(|exit| exit.to == next)
         {
-            return Self::Travel(exit.to);
+            return Self::Travel(next);
         }
         if view.me.active != Some(quest.id) {
             Self::Accept(quest.from)
@@ -221,7 +263,7 @@ pub(crate) fn portal_action(view: &Snapshot) -> Option<baylee_world_protocol::Co
         return Some(Command::TownPortal);
     }
     let place = view.me.portal?;
-    Some(if view.can_reach(place.town) {
+    Some(if view.can_reach_portal(place.town) {
         Command::TownPortal
     } else {
         Command::Move(place.town)
@@ -232,29 +274,47 @@ pub(crate) fn portal_action(view: &Snapshot) -> Option<baylee_world_protocol::Co
 pub(crate) enum Prompt {
     Talk(u16),
     Challenge(u16),
+    Watch(uuid::Uuid),
     Travel(Zone),
+    Trail(AtlasTrip),
     Portal(Zone),
+    Waypoint,
 }
 
 impl Prompt {
     pub(crate) fn nearby(view: &Snapshot) -> Option<Self> {
-        if view.paused || view.battling || view.proposal.is_some() {
+        if view.paused || view.battling || view.committed() {
             return None;
         }
         let here = view.me.at;
-        let gates = view
-            .exits
-            .iter()
-            .filter(|exit| view.can_reach(exit.at))
-            .map(|exit| (here.distance_squared(exit.at), 0, Self::Travel(exit.to)));
+        let waypoint = view.waypoint();
+        let public = view
+            .can_reach_portal(waypoint)
+            .then(|| (here.distance_squared(waypoint), 0, Self::Waypoint));
+        let gates = view.exits.iter().filter_map(|exit| {
+            let end = exit.trail_end();
+            // A signpost in the middle of an extended trail only starts
+            // the walk. The realm moves the hero across at the far border.
+            if end == exit.at {
+                return view
+                    .can_reach(end)
+                    .then(|| (here.distance_squared(end), 0, Self::Travel(exit.to)));
+            }
+            let walk = Self::Trail(AtlasTrip::Exit(view.me.zone, exit.to));
+            [exit.at, end]
+                .into_iter()
+                .filter(|&at| view.can_reach(at))
+                .map(|at| here.distance_squared(at))
+                .min()
+                .map(|distance| (distance, 0, walk))
+        });
         let locals = view
             .npcs
             .iter()
-            .filter(|npc| npc.role != NpcRole::Enemy || leader(view))
             .filter(|target| view.can_reach(target.at))
             .map(|npc| {
                 let action = if npc.role == NpcRole::Enemy {
-                    Self::Challenge(npc.id)
+                    opponent_table(view, npc.id).map_or(Self::Challenge(npc.id), Self::Watch)
                 } else {
                     Self::Talk(npc.id)
                 };
@@ -263,7 +323,7 @@ impl Prompt {
         let portal = view
             .me
             .portal
-            .filter(|place| view.can_reach(place.town))
+            .filter(|place| view.can_reach_portal(place.town))
             .map(|place| {
                 (
                     here.distance_squared(place.town),
@@ -275,6 +335,7 @@ impl Prompt {
         // right up to either one must offer the corresponding action.
         gates
             .chain(portal)
+            .chain(public)
             .chain(locals)
             .min_by_key(|&(distance, id, _)| (distance, id))
             .map(|(_, _, prompt)| prompt)

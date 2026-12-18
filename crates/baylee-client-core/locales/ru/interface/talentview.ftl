@@ -1,0 +1,9 @@
+GrowthBuild = Сводка
+GrowthInvested = Вложено очков
+GrowthBenefits = Общие эффекты
+GrowthAvailable = Доступные
+GrowthLearned = Изученные
+GrowthFindNone = Нет подходящих талантов.
+GrowthViewSelection = Приблизить выбранный талант
+GrowthPointsFree = Свободные очки талантов
+GrowthFocusSlots = Активная колода

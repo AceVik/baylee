@@ -103,7 +103,7 @@ pub(super) fn table_row(
     index: usize,
     game: &GameSummary,
     held_reason: Option<&str>,
-    walked: &mut usize,
+    position: usize,
 ) -> Entity {
     let compact = matches!(kit.m.frame, ShellFrame::Compact | ShellFrame::Phone);
     let info = Summary::new(game, state, compact);
@@ -179,8 +179,8 @@ pub(super) fn table_row(
     occupancy(commands, row, words, seats, kit, game, compact);
     let action = action(commands, state, kit, index, game, held_reason);
     if let Some(control) = action {
-        orders::item(commands, control, &orders::PLAY, "tables", *walked);
-        *walked += 1;
+        // Keep keyboard order stable when only the entering rows are mounted.
+        orders::item(commands, control, &orders::PLAY, "tables", position);
     }
     action_slot(commands, row, kit, action, compact);
     row

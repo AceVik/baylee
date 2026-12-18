@@ -5,7 +5,36 @@
 use super::*;
 use crate::cardmat::{CardUiMaterial, UiCardMaterials};
 use baylee_client_core::images::{ArtSize, ImageKey};
+use baylee_client_world_ui::AdventureCardLink;
 use baylee_view::CardIdentity;
+
+/// Adventure sends bracketed names only. Resolve the name locally before
+/// enabling the same hover, pin and modified click as ordinary chat.
+pub(super) fn adventure_links(
+    mut commands: Commands,
+    spans: Query<(Entity, &TextSpan), Added<AdventureCardLink>>,
+) {
+    for (entity, span) in &spans {
+        let Some(index) = span
+            .0
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+            .and_then(baylee_cards::decks::by_name)
+            .filter(|&id| baylee_cards::by_index(id).is_some())
+        else {
+            continue;
+        };
+        commands.entity(entity).try_insert((
+            rows::ChatCardLink {
+                card: index.get(),
+                face: 0,
+                print: None,
+            },
+            Pickable::default(),
+            TextColor(crate::shellkit::tokens::ACCENT),
+        ));
+    }
+}
 
 /// The chat link hovered now, independently of the game log's own links.
 #[derive(Resource, Default)]
@@ -160,6 +189,7 @@ pub(super) fn hover(
     mut overs: MessageReader<bevy::picking::events::PointerOver>,
     mut outs: MessageReader<bevy::picking::events::PointerOut>,
     links: Query<&rows::ChatCardLink>,
+    adventure: Query<(), (With<AdventureCardLink>, With<rows::ChatCardLink>)>,
     duel: Option<Res<Duel>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
@@ -168,7 +198,8 @@ pub(super) fn hover(
     ui: Option<Res<ChatUi>>,
     mut last_pin: Local<Option<Entity>>,
 ) {
-    let Some(duel) = duel.filter(|_| ui.is_none_or(|ui| ui.at_table)) else {
+    let Some(duel) = duel.filter(|_| ui.is_none_or(|ui| ui.at_table) || !adventure.is_empty())
+    else {
         overs.clear();
         outs.clear();
         hovered.0 = None;
@@ -255,6 +286,7 @@ pub(super) fn sync(
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
     roots: Query<Entity, With<ChatPreview>>,
     mut shown: Local<Option<ShownKey>>,
+    world_camera: Query<Entity, With<baylee_client_world::WorldCamera>>,
 ) {
     let canvas = windows.iter().next().map_or(Vec2::new(1280.0, 720.0), |w| {
         crate::hud::scale::space(w, scale.as_deref())
@@ -332,10 +364,16 @@ pub(super) fn sync(
                 ..default()
             },
             crate::shellkit::surfaces::elevation_popover(),
-            stacked(55),
             Pickable::IGNORE,
         ))
         .id();
+    if let Ok(camera) = world_camera.single() {
+        commands
+            .entity(root)
+            .insert((UiTargetCamera(camera), GlobalZIndex(230)));
+    } else {
+        commands.entity(root).insert(stacked(55));
+    }
     if let Some((key, image)) = picture {
         let finish = duel.statics.as_ref().map_or(
             baylee_client_core::images::FinishTreatment::Plain,

@@ -26,6 +26,24 @@ impl Page {
             .deck_labels
             .get(&deck.id.to_string())
             .and_then(|l| l.banner);
+        self.start_frame(original);
+        self.gallery_index = None;
+        self.problem = None;
+        self.saved = false;
+        if let Some(id) = self.selected {
+            images.write(LoadReward(id));
+        }
+    }
+
+    pub(super) fn banner_item(&self) -> Option<Id> {
+        self.framing?.original.map(|banner| banner.item)
+    }
+
+    pub(super) fn reset_banner(&mut self) {
+        self.start_frame(self.framing.and_then(|frame| frame.original));
+    }
+
+    fn start_frame(&mut self, original: Option<Banner>) {
         self.framing = Some(Framing {
             original,
             x: original.map_or(50, |b| b.x.min(100)),
@@ -33,12 +51,6 @@ impl Page {
             close: original.is_some_and(|b| b.close),
         });
         self.selected = original.map(|b| b.item);
-        self.list_index = 0;
-        self.problem = None;
-        self.saved = false;
-        if let Some(id) = self.selected {
-            images.write(LoadReward(id));
-        }
     }
 
     pub(super) fn current_banner(&self) -> Option<Banner> {
@@ -173,6 +185,8 @@ pub(super) fn paint(
         return;
     }
     let active = lobby.central_handle().is_some_and(|h| book.belongs_to(&h));
+    #[cfg(feature = "dev-control")]
+    let active = active || book.dev_prize(2).is_some();
     for (entity, node, place, clip, mut strip, current) in &mut strips {
         let target = node.size();
         let bounds = Rect::from_center_size(place.translation, target);

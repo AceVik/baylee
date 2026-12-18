@@ -9,13 +9,14 @@ mod link;
 #[cfg(test)]
 mod tests;
 
+use crate::host::LinkState;
 use crate::lobby::destination::{Destination, LobbyShown};
 use crate::{
     DuelCommand, DuelPhase, InstalledHost, LobbyState, NetworkHost, OpeningFormat, SeatTicket,
 };
 use baylee_core::ids::PlayerId;
 use baylee_world_client_core::{ConnectionFailure, Phase, WorldClient, WorldUiSet};
-use baylee_world_protocol::{ChatMessage, Command as Intent, Event, Notice};
+use baylee_world_protocol::{ChatMessage, Command as Intent, Event, Notice, Rival};
 use bevy::prelude::*;
 use link::{Fault, Link};
 use std::time::Duration;
@@ -31,10 +32,26 @@ pub(super) fn install(app: &mut App) {
         baylee_client_world_ui::WorldUiPlugin,
     ));
     audio::install(app);
+    app.add_systems(Update, request_report.after(WorldUiSet));
+}
+
+/// Adventure uses the same report form and consent flow as the lobby and table.
+fn request_report(
+    mut requests: MessageReader<baylee_client_world_ui::RequestReport>,
+    desk: Option<ResMut<crate::report::ReportDesk>>,
+) {
+    if !requests.is_empty() {
+        requests.clear();
+        if let Some(mut desk) = desk {
+            desk.asked = true;
+        }
+    }
 }
 
 fn install_bridge(app: &mut App) {
     app.init_resource::<WorldClient>()
+        .init_resource::<crate::quality::WorldPosition>()
+        .add_systems(PostUpdate, track_exploration)
         .init_resource::<Visit>()
         .init_resource::<discovery::Discovery>()
         .add_systems(
@@ -72,11 +89,33 @@ fn install_bridge(app: &mut App) {
             OnEnter(DuelPhase::Closed),
             return_from_table.run_if(in_state(Destination::Adventure)),
         )
+        .add_systems(
+            PostUpdate,
+            close_gallery.run_if(in_state(Destination::Adventure)),
+        )
         .add_systems(Update, receive.before(WorldUiSet).run_if(visiting))
         .add_systems(
             PostUpdate,
             (decks::synchronize, send).chain().run_if(visiting),
         );
+}
+
+/// A visit can survive a duel or an open deck builder. Only the visible
+/// world uses exploration pacing, and an unchanged hero can still idle.
+fn track_exploration(
+    destination: Res<State<Destination>>,
+    client: Res<WorldClient>,
+    mut position: ResMut<crate::quality::WorldPosition>,
+) {
+    let at = if *destination.get() == Destination::Adventure && client.phase == Phase::Exploring {
+        client
+            .view
+            .as_ref()
+            .map(|view| (view.me.at.x, view.me.at.z))
+    } else {
+        None
+    };
+    position.set_if_neq(crate::quality::WorldPosition(at));
 }
 
 fn visiting(destination: Res<State<Destination>>) -> bool {
@@ -97,9 +136,22 @@ struct Visit {
     /// reconnect to the realm and the game's settlement crossed in flight.
     last_game: Option<String>,
     /// Consumed once after the table plugin has initialized the fresh duel.
-    rival: Option<baylee_world_protocol::Rival>,
+    presentation: Option<EncounterPresentation>,
+    /// A participant's own game takes priority over an open gallery.
+    pending_seat: Option<EncounterSeat>,
+    watching: bool,
     /// Survives an interruption until the server confirms settlement.
     battling: bool,
+}
+
+struct EncounterPresentation {
+    rival: Rival,
+    reinforcements: Vec<Rival>,
+}
+
+struct EncounterSeat {
+    ticket: SeatTicket,
+    presentation: EncounterPresentation,
 }
 
 fn enter(
@@ -150,26 +202,33 @@ fn encounter_table(
     if client.phase != Phase::Duel {
         return;
     }
-    let Some(rival) = visit.rival.take() else {
+    let Some(presentation) = visit.presentation.take() else {
         return;
     };
     let Some(game) = visit.last_game.clone() else {
         return;
     };
-    duel.adventure_opponents(
-        game,
-        (0..baylee_world_protocol::PARTY_LIMIT)
-            .map(|i| rival.label(client.german, i))
-            .collect(),
-    );
-    theme.0 = TableTheme::Adventure(match rival.zone {
-        Zone::Town => Landscape::Town,
-        Zone::Forest => Landscape::Forest,
-        Zone::Dungeon => Landscape::Vault,
-    });
+    let arena = match presentation.rival.zone {
+        Zone::Town | Zone::Capital | Zone::Harbor => Landscape::Town,
+        Zone::Forest | Zone::Meadow | Zone::Fen | Zone::Frost | Zone::Bloom => Landscape::Forest,
+        Zone::Dungeon | Zone::Ridge | Zone::Gorge | Zone::Summit => Landscape::Vault,
+    };
+    let labels = std::iter::once(presentation.rival)
+        .chain(presentation.reinforcements)
+        .map(|opponent| {
+            if client.german {
+                opponent.name.de
+            } else {
+                opponent.name.en
+            }
+        })
+        .collect();
+    duel.adventure_opponents(game, labels);
+    theme.0 = TableTheme::Adventure(arena);
 }
 
-fn return_from_table(mut client: ResMut<WorldClient>) {
+fn return_from_table(mut visit: ResMut<Visit>, mut client: ResMut<WorldClient>) {
+    visit.watching = false;
     if client.phase == Phase::Duel {
         client.phase = if !client.roster.is_empty() {
             Phase::Editor
@@ -183,7 +242,63 @@ fn return_from_table(mut client: ResMut<WorldClient>) {
     }
 }
 
+// Let the gallery enter its own table state before closing it. The watch and
+// seat messages can arrive in the same frame, before the opening transition.
+fn close_gallery(
+    phase: Res<State<DuelPhase>>,
+    visit: Res<Visit>,
+    host: Option<Res<InstalledHost>>,
+    mut client: ResMut<WorldClient>,
+    mut duel: MessageWriter<DuelCommand>,
+) {
+    if !visit.watching || *phase.get() == DuelPhase::Closed {
+        return;
+    }
+    if visit.pending_seat.is_some() {
+        duel.write(DuelCommand::Close);
+    } else if *phase.get() == DuelPhase::Opening
+        && host.is_some_and(|host| {
+            matches!(
+                host.0.link(),
+                LinkState::Down | LinkState::Refused { .. } | LinkState::Closed(_)
+            )
+        })
+    {
+        // The game can end or the world grant can expire before the gallery opens.
+        client.apply(Event::Notice(Notice::WatchUnavailable));
+        duel.write(DuelCommand::Close);
+    }
+}
+
+fn open_table(client: &mut WorldClient, commands: &mut Commands, ticket: SeatTicket) -> bool {
+    let Ok(host) = NetworkHost::connect(ticket) else {
+        warn!("Adventure: could not start the table connection");
+        client.apply(Event::Notice(Notice::Interrupted));
+        return false;
+    };
+    client.phase = Phase::Duel;
+    client.outbox.clear();
+    client.dialogue = None;
+    client.revision = client.revision.wrapping_add(1);
+    commands.queue(move |world: &mut World| {
+        world.insert_resource(InstalledHost(Box::new(host)));
+        world.write_message(OpeningFormat(None));
+        world.write_message(DuelCommand::Open);
+    });
+    true
+}
+
 impl Visit {
+    fn sit(&mut self, client: &mut WorldClient, commands: &mut Commands, seat: EncounterSeat) {
+        self.battling = true;
+        let game = seat.ticket.game_id.clone();
+        if open_table(client, commands, seat.ticket) {
+            self.last_game = Some(game);
+            self.presentation = Some(seat.presentation);
+            debug!("Adventure: opening an encounter");
+        }
+    }
+
     fn current(&self, lobby: &LobbyState) -> bool {
         // A late reply to ordinary seat discovery can finish just after
         // entry. Let the lobby take that seat, including its loading cover.
@@ -232,6 +347,7 @@ impl Visit {
         client: &mut WorldClient,
         commands: &mut Commands,
         gateway: &str,
+        bearer: &str,
         event: Event,
     ) {
         match event {
@@ -240,35 +356,50 @@ impl Visit {
                 token,
                 seat,
                 rival,
+                reinforcements,
             } => {
-                if client.phase != Phase::Exploring || self.last_game.as_ref() == Some(&game) {
+                if self.last_game.as_ref() == Some(&game) {
                     return;
                 }
-                self.battling = true;
+                let seat = EncounterSeat {
+                    ticket: SeatTicket {
+                        gateway: gateway.to_owned(),
+                        game_id: game,
+                        seat: PlayerId::new(seat),
+                        seat_token: token,
+                        watch: false,
+                    },
+                    presentation: EncounterPresentation {
+                        rival,
+                        reinforcements,
+                    },
+                };
+                if self.watching {
+                    self.battling = true;
+                    self.pending_seat = Some(seat);
+                } else if client.phase == Phase::Exploring {
+                    self.sit(client, commands, seat);
+                }
+            }
+            Event::Watch { game } => {
+                if client.phase != Phase::Exploring
+                    || client.deck_builder
+                    || self.battling
+                    || self.pending_seat.is_some()
+                {
+                    return;
+                }
                 let ticket = SeatTicket {
                     gateway: gateway.to_owned(),
-                    game_id: game.clone(),
-                    seat: PlayerId::new(seat),
-                    seat_token: token,
-                    watch: false,
+                    game_id: game,
+                    seat: PlayerId::new(0),
+                    seat_token: bearer.to_owned(),
+                    watch: true,
                 };
-                let Ok(host) = NetworkHost::connect(ticket) else {
-                    warn!("Adventure: could not start the table connection");
-                    client.apply(Event::Notice(Notice::Interrupted));
-                    return;
-                };
-                self.last_game = Some(game);
-                self.rival = Some(rival);
-                client.phase = Phase::Duel;
-                client.outbox.clear();
-                client.dialogue = None;
-                client.revision = client.revision.wrapping_add(1);
-                commands.queue(move |world: &mut World| {
-                    world.insert_resource(InstalledHost(Box::new(host)));
-                    world.write_message(OpeningFormat(None));
-                    world.write_message(DuelCommand::Open);
-                });
-                debug!("Adventure: opening an encounter");
+                if open_table(client, commands, ticket) {
+                    self.watching = true;
+                    debug!("Adventure: opening a gallery");
+                }
             }
             Event::Create if client.phase == Phase::Duel => {}
             Event::Create | Event::Roster(_) | Event::View(_) => {
@@ -309,7 +440,15 @@ fn receive(
     mut client: ResMut<WorldClient>,
 ) {
     let now = time.elapsed();
-    if !visit.current(&lobby) || client.exit || now < visit.next {
+    if !visit.current(&lobby) || client.exit {
+        return;
+    }
+    if client.phase != Phase::Duel
+        && let Some(seat) = visit.pending_seat.take()
+    {
+        visit.sit(&mut client, &mut commands, seat);
+    }
+    if now < visit.next {
         return;
     }
     let Some(token) = lobby.lobby.token() else {
@@ -342,7 +481,7 @@ fn receive(
             {
                 return;
             }
-            visit.project(&mut client, &mut commands, &lobby.gateway, event);
+            visit.project(&mut client, &mut commands, &lobby.gateway, token, event);
         })?;
         Ok(link)
     });

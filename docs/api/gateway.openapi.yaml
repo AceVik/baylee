@@ -2003,7 +2003,10 @@ paths:
         game it names when the reporter sat at it (or the client's own record of
         a local game); never a name, address or IP. 64 reports an hour per
         account, or as many as the operator sets (`BAYLEE_REPORTS_PER_HOUR`);
-        one that was not taken is not counted.
+        one that was not taken is not counted. The optional
+        `bughunter_request_id` asks the official gateway to transmit a verified
+        session reference to Central for retry detection and account credit.
+        Credit starts at 2026-12-31T23:00:00Z by Central's first acceptance.
       operationId: send_report
       tags:
       - Reports
@@ -2023,7 +2026,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReportReceipt"
         "400":
-          description: "Not a report: not JSON, an unknown `kind`, no `text` (for Central: none left once what it does not show is taken out), `client` not an object, a `game_id` over 128 characters (for Central: or not printable ASCII), or a `local_record` beside a `game_id` or not base64 of gzip (for Central: or not a game record)"
+          description: "Not a report: not JSON, an unknown `kind`, an invalid or ineligible `bughunter_request_id`, no `text` (for Central: none left once what it does not show is taken out), `client` not an object, a `game_id` over 128 characters (for Central: or not printable ASCII), or a `local_record` beside a `game_id` or not base64 of gzip (for Central: or not a game record)"
           content:
             application/json:
               schema:
@@ -3236,8 +3239,8 @@ paths:
     post:
       summary: Read a current participant's equipped event image
       description: >-
-        Return a bounded range or validate an exact cache digest after checking the
-        viewer and wearer.
+        Return the available formats, one authorized page or a validated cache digest
+        after checking the viewer and wearer.
       operationId: read_event_art
       tags:
       - Lobby
@@ -3267,11 +3270,17 @@ paths:
         required: true
       responses:
         "200":
-          description: The authorized chunk or validated cache entry
+          description: The authorized descriptors, chunk or validated cache entry
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/EventArtReply"
+        "400":
+          description: The selected format, metadata or cache parameters conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "403":
           description: There is no current appearance for this seat
           content:
@@ -7091,7 +7100,8 @@ paths:
       description: |-
         Requires the gateway session in the Authorization header.
         An absent or recovering realm answers online=false. The world protocol
-        version is independent of the protocol used at a table.
+        version is independent of the protocol used at a table. Send
+        Accept: application/cbor for a binary status object.
       operationId: world_status
       tags:
       - Gateway
@@ -9232,6 +9242,18 @@ components:
           - $ref: "#/components/schemas/Digest"
           - type: "null"
           description: Optional digest of the previously authorized image at offset zero.
+        variants:
+          type:
+          - boolean
+          - "null"
+          description: Set true at offset zero without cached or digest to read metadata only.
+        digest:
+          anyOf:
+          - $ref: "#/components/schemas/Digest"
+          - type: "null"
+          description: >-
+            Select one authorized rendition by its digest on every page, including a cache
+            check.
       required:
       - seat
       - kind
@@ -9240,6 +9262,24 @@ components:
       description: A released appearance on one of the participants' chairs.
     EventArtReply:
       oneOf:
+      - type: object
+        required:
+        - variants
+        additionalProperties: false
+        properties:
+          variants:
+            type: object
+            required:
+            - asset
+            - hevc
+            additionalProperties: false
+            properties:
+              asset:
+                $ref: "#/components/schemas/AssetMeta"
+              hevc:
+                oneOf:
+                - $ref: "#/components/schemas/AssetMeta"
+                - type: "null"
       - type: object
         required:
         - asset
@@ -12253,6 +12293,14 @@ components:
         kind:
           $ref: "#/components/schemas/ReportKind"
           description: What it is about.
+        bughunter_request_id:
+          type:
+          - string
+          - "null"
+          description: >-
+            Optional lowercase hyphenated `UUIDv7` for one disclosed Bughunter submission
+            on the official gateway. Retain on retry. Only for a Central account's own bug.
+            Older clients omit it.
         text:
           type: string
           description: What the player says, at most 20000 characters.

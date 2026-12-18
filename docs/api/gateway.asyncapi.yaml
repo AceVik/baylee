@@ -563,6 +563,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -1482,6 +1489,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -2410,6 +2424,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -3280,6 +3301,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -4150,6 +4178,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -5024,6 +5059,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -5898,6 +5940,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -6827,6 +6876,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -7697,6 +7753,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -8567,6 +8630,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -9439,6 +9509,13 @@ channels:
               uint32 turn = 4;
               // Official frozen challenge only. Never accepted on a player's socket.
               ChallengeResult challenge = 5;
+              // Engine link only. Remaining life by seat, zero for an eliminated chair
+              // even when it lost on another condition. Empty on a technical closure.
+              repeated sint32 final_life = 6;
+              // Engine link only. Whether each seat lost, in the same order as final_life.
+              // An eliminated seat can still be on the winning team. Empty on older
+              // engines or a technical closure.
+              repeated bool eliminated = 7;
             }
 
             // Engine-authoritative evidence, after the complete record was streamed.
@@ -10477,8 +10554,8 @@ operations:
     summary: The single trusted Adventure coordinator
     description: |-
       Outbound from the realm. 401 on a disabled or incorrect role
-      credential, 409 on a protocol mismatch or occupied relay. Each message is
-      one JSON text frame of at most 262144 bytes. A disconnect ends every
+      credential, 409 on a protocol mismatch or occupied relay. Each binary
+      message carries one CBOR value of at most 262144 bytes. A disconnect ends every
       player and worker link in that generation.
   world_realm_receive:
     action: receive
@@ -10489,8 +10566,8 @@ operations:
     summary: The single trusted Adventure coordinator
     description: |-
       Outbound from the realm. 401 on a disabled or incorrect role
-      credential, 409 on a protocol mismatch or occupied relay. Each message is
-      one JSON text frame of at most 262144 bytes. A disconnect ends every
+      credential, 409 on a protocol mismatch or occupied relay. Each binary
+      message carries one CBOR value of at most 262144 bytes. A disconnect ends every
       player and worker link in that generation.
   world_worker_send:
     action: send
@@ -10502,8 +10579,8 @@ operations:
     description: |-
       An outbound connection from an operator-approved machine.
       The worker speaks only the simulation protocol. Requires an attached
-      coordinator. Frames are JSON text of at most 262144 bytes including
-      the routing wrapper on the realm link.
+      coordinator. Each binary message carries one CBOR value of at most
+      262144 bytes including the routing wrapper on the realm link.
   world_worker_receive:
     action: receive
     channel:
@@ -10514,8 +10591,8 @@ operations:
     description: |-
       An outbound connection from an operator-approved machine.
       The worker speaks only the simulation protocol. Requires an attached
-      coordinator. Frames are JSON text of at most 262144 bytes including
-      the routing wrapper on the realm link.
+      coordinator. Each binary message carries one CBOR value of at most
+      262144 bytes including the routing wrapper on the realm link.
   world_player_send:
     action: send
     channel:
@@ -10526,9 +10603,10 @@ operations:
     description: |-
       The native client uses a bearer header on upgrade. Refused
       with 401 or 403 for an invalid session, 409 on version mismatch, 429
-      at the socket limit and 503 without a ready realm. Every frame is one
-      JSON value. Client intents are limited to 4096 bytes, 60 in a burst
-      and 30 per second thereafter. Only a public display name, owner
+      at the socket limit and 503 without a ready realm. Each binary message
+      carries one CBOR value. Events are limited to 262144 bytes. Client intents
+      are limited to 4096 bytes, 60 in a burst and 30 per second thereafter.
+      Only a public display name, owner
       pseudonym and fresh link ID accompany admission to the coordinator.
   world_player_receive:
     action: receive
@@ -10540,9 +10618,10 @@ operations:
     description: |-
       The native client uses a bearer header on upgrade. Refused
       with 401 or 403 for an invalid session, 409 on version mismatch, 429
-      at the socket limit and 503 without a ready realm. Every frame is one
-      JSON value. Client intents are limited to 4096 bytes, 60 in a burst
-      and 30 per second thereafter. Only a public display name, owner
+      at the socket limit and 503 without a ready realm. Each binary message
+      carries one CBOR value. Events are limited to 262144 bytes. Client intents
+      are limited to 4096 bytes, 60 in a burst and 30 per second thereafter.
+      Only a public display name, owner
       pseudonym and fresh link ID accompany admission to the coordinator.
 components:
   messages:
@@ -11080,6 +11159,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -11956,6 +12042,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -12826,6 +12919,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -13696,6 +13796,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -14566,6 +14673,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -15436,6 +15550,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -16306,6 +16427,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -17176,6 +17304,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -18052,6 +18187,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -18922,6 +19064,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -19792,6 +19941,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -20662,6 +20818,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -21532,6 +21695,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -22402,6 +22572,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -23272,6 +23449,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -23616,7 +23800,7 @@ components:
       description: "What the gateway sends: `welcome` or `refused` after the `hello`, then `start_seat`, `stop_seat`, `profile_write`, `profile_delete`, `control` and `key_write`"
     GatewayIn:
       name: GatewayIn
-      contentType: application/json
+      contentType: application/cbor
       payload:
         type: object
         minProperties: 1
@@ -24167,6 +24351,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -25037,6 +25228,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -25907,6 +26105,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -26783,6 +26988,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -27653,6 +27865,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -28523,6 +28742,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -29393,6 +29619,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -30263,6 +30496,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -31133,6 +31373,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -32003,6 +32250,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -32341,7 +32595,7 @@ components:
       x-protobuf-message: baylee.v1.Envelope
     RealmOut:
       name: RealmOut
-      contentType: application/json
+      contentType: application/cbor
       payload:
         type: object
         minProperties: 1
@@ -32893,6 +33147,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -33763,6 +34024,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -34633,6 +34901,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -35503,6 +35778,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -36373,6 +36655,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -37243,6 +37532,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -38113,6 +38409,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -38983,6 +39286,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -39853,6 +40163,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -40723,6 +41040,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -41593,6 +41917,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -42463,6 +42794,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -43333,6 +43671,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -44203,6 +44548,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -45073,6 +45425,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -45943,6 +46302,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -46813,6 +47179,13 @@ components:
             uint32 turn = 4;
             // Official frozen challenge only. Never accepted on a player's socket.
             ChallengeResult challenge = 5;
+            // Engine link only. Remaining life by seat, zero for an eliminated chair
+            // even when it lost on another condition. Empty on a technical closure.
+            repeated sint32 final_life = 6;
+            // Engine link only. Whether each seat lost, in the same order as final_life.
+            // An eliminated seat can still be on the winning team. Empty on older
+            // engines or a technical closure.
+            repeated bool eliminated = 7;
           }
 
           // Engine-authoritative evidence, after the complete record was streamed.
@@ -47157,7 +47530,7 @@ components:
       description: "What the client sends: `hello` first and once, then `send`, `global`, `ack` and `presence`"
     WorkerDown:
       name: WorkerDown
-      contentType: application/json
+      contentType: application/cbor
       payload:
         oneOf:
         - type: string
@@ -47178,7 +47551,7 @@ components:
       description: Region assignments, movement, temporary NPC orders, or liveness probe.
     WorkerUp:
       name: WorkerUp
-      contentType: application/json
+      contentType: application/cbor
       payload:
         oneOf:
         - type: string
@@ -47194,7 +47567,7 @@ components:
       description: Capacity and content fingerprint, simulation update or liveness probe.
     WorldCommand:
       name: WorldCommand
-      contentType: application/json
+      contentType: application/cbor
       payload:
         oneOf:
         - type: string
@@ -47239,7 +47612,7 @@ components:
         Party or Guild channel and up to 240 characters of plain text.
     WorldEvent:
       name: WorldEvent
-      contentType: application/json
+      contentType: application/cbor
       payload:
         oneOf:
         - type: string

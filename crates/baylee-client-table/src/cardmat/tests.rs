@@ -2301,9 +2301,11 @@ fn wesl_files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
 /// A shader the Rust side builds in memory instead of embedding from `src/`
 /// (`rank_art::embed_art`), so it has no file under that name: the gallery's
 /// `finish.wgsl` and the rank pictures. The test above reads these back from
-/// the asset registry.
+/// the asset registry. The vista's two stills come the same way from the
+/// client's `assets/scenes` (`vista::embed_stills`), and
+/// `vista::interior`'s `both_stills_are_read_back_from_memory` reads them.
 fn is_built_in_memory(path: &str) -> bool {
-    path == "rank_art/finish.wesl" || path.starts_with("ranks/")
+    path == "rank_art/finish.wesl" || path.starts_with("ranks/") || path.starts_with("stills/")
 }
 
 /// An `import <crate>::…` in a shader and an `embedded://<crate>/…` literal in

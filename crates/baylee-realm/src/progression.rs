@@ -1,18 +1,32 @@
 //! Pure, server-owned transitions. A rejected request leaves its input untouched.
 use baylee_world_engine::{Loot, World};
 use baylee_world_protocol::{
-    Appearance, Character, Item, Notice, Npc, NpcRole, Outcome, Point, Quest, Zone,
+    Appearance, Character, Item, Notice, Npc, NpcRole, Outcome, Point, Quest, Zone, rpg,
 };
 use uuid::Uuid;
 
 pub(super) mod commerce;
 pub(super) mod drops;
+mod life;
+pub(crate) use life::{consume, encounter_rewards, settle};
 pub(super) mod portal;
+
+/// Keep the request bound to the deck that was active in the hero sheet.
+pub(super) fn progress(c: &mut Character, slot: u8, change: rpg::Progress) -> Result<(), Notice> {
+    if slot != c.starter {
+        return Err(Notice::Unavailable);
+    }
+    if change == rpg::Progress::Rest {
+        return life::rest(c);
+    }
+    change.apply(c).then_some(()).ok_or(Notice::Unavailable)
+}
 
 pub(super) fn create(appearance: Appearance, starter: u8, at: Point) -> Result<Character, Notice> {
     let c = Character {
         name: String::new(),
         decks: Default::default(),
+        archived_decks: Default::default(),
         met: vec![],
         tale: vec![],
         id: Uuid::now_v7(),
@@ -21,7 +35,8 @@ pub(super) fn create(appearance: Appearance, starter: u8, at: Point) -> Result<C
         starter,
         zone: Zone::Town,
         at,
-        gold: 12,
+        gold: rpg::starting_gold(appearance.people),
+        rpg: rpg::Rpg::default(),
         inventory: vec![],
         equipped: vec![],
         completed: vec![],
@@ -30,7 +45,8 @@ pub(super) fn create(appearance: Appearance, starter: u8, at: Point) -> Result<C
         earned: false,
         victories: 0,
         cards: vec![],
-        bag: vec![],
+        // An omitted vector belongs to a legacy character with 32 slots.
+        bag: vec![None; baylee_world_protocol::POUCH_SIZE],
         drops: vec![],
         portal: None,
     };
@@ -63,8 +79,10 @@ pub(super) fn complete(c: &mut Character, q: &Quest) -> Result<(), Notice> {
     }
     c.gold = c
         .gold
-        .checked_add(u32::from(q.gold))
+        .checked_add(c.quest_gold(q.gold))
         .ok_or(Notice::Unavailable)?;
+    let xp = c.boosted_xp(rpg::quest_xp());
+    life::advance(c, xp);
     c.earned |= q.card;
     c.completed.push(q.id);
     c.active = None;
@@ -113,7 +131,7 @@ pub(super) fn equip(c: &mut Character, item: Item, wear: bool) -> Result<(), Not
     }
 }
 
-pub(super) fn reward(
+fn reward(
     world: &World,
     c: &mut Character,
     result: Outcome,
@@ -125,15 +143,9 @@ pub(super) fn reward(
             c.victories = c.victories.saturating_add(1);
             // Before the per-enemy reservation migration every victory paid
             // six gold. It cannot prove a kill against a named target.
-            let bonus = c
-                .equipped
-                .iter()
-                .map(|item| u32::from(item.gold_bonus()))
-                .sum::<u32>();
             c.gold = c
                 .gold
-                .saturating_add(loot.map_or(6, |row| u32::from(row.gold)))
-                .saturating_add(bonus);
+                .saturating_add(c.victory_gold(loot.map_or(6, |row| row.gold)));
             if let Some(row) = loot {
                 c.earned |= row.card;
                 drops::scatter(world, c, row, encounter);
@@ -161,7 +173,9 @@ mod tests {
     #[test]
     fn replacing_shoulders_is_atomic_and_never_stacks_life() {
         let mut hero = create(Appearance::default(), 0, Point::default()).unwrap();
-        hero.inventory = vec![Item::Mantle, Item::Pauldrons, Item::Hood];
+        for item in [Item::Mantle, Item::Pauldrons, Item::Hood] {
+            assert!(hero.grant(item));
+        }
         equip(&mut hero, Item::Mantle, true).unwrap();
         equip(&mut hero, Item::Hood, true).unwrap();
         equip(&mut hero, Item::Pauldrons, true).unwrap();

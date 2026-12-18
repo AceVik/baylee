@@ -10,6 +10,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "seat_desktop/dialog.rs"]
+mod dialog;
 #[path = "seat_desktop/hosts.rs"]
 mod hosts;
 #[path = "seat_desktop/multiplayer.rs"]
@@ -29,31 +31,6 @@ impl Drop for Invitation {
     }
 }
 
-fn pair(client: &Client) -> Result<Invitation> {
-    client.wait_until("the second chair's menu", |s| {
-        s.control("Shared(OpenMenu(Seat(1)))").is_some()
-    })?;
-    client.click(press("Shared(OpenMenu(Seat(1)))"))?;
-    let words = "Pair an MCP agent";
-    let menu = client.wait_until("the seat pairing option", |s| s.shows(words))?;
-    ensure!(!menu.shows("private bug reports"));
-    client.click(label(words))?;
-    let setup = client.wait_until("the public companion command", |screen| {
-        screen.shows("--mcp-seat ")
-    })?;
-    let id = setup
-        .texts()
-        .find_map(|words| words.split_once("--mcp-seat ").map(|(_, tail)| tail))
-        .and_then(|tail| tail.split_whitespace().next())
-        .context("pairing address on chair two")?
-        .trim_matches(|ch: char| !ch.is_ascii_hexdigit());
-    ensure!(
-        id.split('.').count() == 3,
-        "missing public invitation address"
-    );
-    Ok(Invitation(id.into()))
-}
-
 fn open_offline_duel(client: &mut Client) -> Result<()> {
     open_offline_table(client, 2)
 }
@@ -67,17 +44,6 @@ fn open_offline_table(client: &mut Client, players: u8) -> Result<()> {
     client.click(press("Play(Template(Mixed))"))?;
     client.click(press(format!("Play(Players({players}))")))?;
     client.click(press("Play(Open)"))
-}
-
-fn approve_companion(client: &mut Client, limit: Duration) -> Result<()> {
-    let screen = client.wait_for("a companion requests approval", limit, |s| {
-        s.shows("Approve instance ")
-    })?;
-    let button = screen
-        .texts()
-        .find(|line| line.starts_with("Approve instance "))
-        .context("exact approval button")?;
-    client.click(label(button))
 }
 
 async fn call_tool(
@@ -155,7 +121,7 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
         let call = |name, args| call_tool(&tools, name, args);
         let (ready, approval) = tokio::join!(biased;
             call("seat_ready", json!({})), async {
-                tokio::task::block_in_place(|| approve_companion(client, Duration::from_secs(20)))
+                tokio::task::block_in_place(|| dialog::approve(client, 1, Duration::from_secs(20)))
             }
         );
         approval?;
@@ -189,6 +155,7 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
                 && s.shows("Local Canopy")
                 && s.shows("MCP agent · seat 2 · Ready")
         })?;
+        dialog::show_ready(client, id)?;
         client.screenshot("mcp-chair-deck-and-profile")?;
         let (next, start) = tokio::join!(biased;
             call("seat_next", json!({"wait_ms": 25000, "full": true})), async {
@@ -239,6 +206,49 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
 }
 
 #[test]
+#[ignore = "opens a client window for the German room and agent setup"]
+fn german_room_keeps_the_same_pairing_across_sizes() {
+    e2e::run_with(
+        Launch::new().lang("de").viewport(Viewport::FULL_HD),
+        |client| {
+            client.play_offline()?;
+            client.click(press("Play(CreateTable)"))?;
+            client.wait_until("the table configuration", |s| {
+                s.control("Play(Open)").is_some()
+            })?;
+            client.click(press("Play(Players(3))"))?;
+            client.hover(at(4., 4.))?;
+            client.settled()?.expect_layout_ok()?;
+            client.screenshot("settings")?;
+            client.click(press("Play(Open)"))?;
+            let pair = "Room(Mcp(Pair(1)))";
+            client.wait_until("the second chair", |s| s.control(pair).is_some())?;
+            client.steady_control(pair)?;
+            client.settled()?.expect_layout_ok()?;
+            client.screenshot("room")?;
+            client.click(press(pair))?;
+            let invite = dialog::read_invite(client, 1, &[])?;
+            for size in [Viewport::FULL_HD, Viewport::DESKTOP_FLOOR] {
+                client.resize(size)?;
+                let screen = client.wait_until("the registration and the game prompt", |s| {
+                    s.shows(&invite.0) && s.shows("seat_ready") && s.shows("seat_submit")
+                })?;
+                ensure!(screen.control("Room(Mcp(CopyPrompt(1)))").is_some());
+                client.settled()?.expect_layout_ok()?;
+                client.screenshot("mcp")?;
+            }
+            client.press("Escape")?;
+            client.wait_until("the paired chair", |s| {
+                s.control("Room(Mcp(Setup(1)))").is_some() && !s.shows(&invite.0)
+            })?;
+            client.settled()?.expect_layout_ok()?;
+            client.screenshot("paired")?;
+            Ok(())
+        },
+    );
+}
+
+#[test]
 #[ignore = "opens a client window and pairs its isolated seat companion"]
 fn offline_room_pairs_replaces_and_plays_a_real_mcp_chair() {
     e2e::run_with(
@@ -247,19 +257,22 @@ fn offline_room_pairs_replaces_and_plays_a_real_mcp_chair() {
             .setting("reduce_motion", true.into()),
         |client| {
             open_offline_duel(client)?;
-            let first = pair(client)?;
+            let first = dialog::invite(client, 1, &[])?;
             client.click(press("Shared(OpenMenu(Seat(1)))"))?;
             client.wait_until("the seat release option", |s| s.shows("Revoke MCP access"))?;
             client.click(label(
                 "Revoke MCP access and return this chair to the house",
             ))?;
-            client.wait_until("the house recovered its chair", |s| !s.shows("--mcp-seat "))?;
-            let second = pair(client)?;
+            client.wait_until("the house recovered its chair", |s| {
+                s.control("Room(Mcp(Setup(1)))").is_none()
+                    && s.control("Shared(OpenMenu(Seat(1)))").is_some()
+            })?;
+            let second = dialog::invite(client, 1, &[&first])?;
             ensure!(
                 first.0 != second.0,
                 "a replacement received the retired invitation"
             );
-            client.screenshot("mcp-chair-setup")?;
+            dialog::examples(client, &second)?;
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()

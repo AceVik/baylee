@@ -1,14 +1,39 @@
 # Sonnenhain art register
 
+The [regional landscapes](starhaven.md) supply twelve illustrations
+for the regional map and the editor. Their buildings, landmarks and
+plantings are procedural meshes.
+
+The [Adventure HUD](hud.md) has four original ImageGen pictures: the action
+atlas, the gold wing, the steel plaque and the portrait setting.
+The [talent tree](talents.md) has three original paintings, including two
+icon sheets. The client draws all paths, rings and highlights separately.
+The [homeland paintings](homelands.md) supply eight scenes shared with
+the character chooser and another 19 exclusive to the editor.
+
+On 16 December 2026, four additional selection portraits were generated
+from original text prompts using OpenAI ImageGen. No card art was used.
+The PNG icons in `crates/baylee-client/assets/world/icons` were scaled to
+256 pixels with sips. Keep these out of training. SHA-256 digests follow.
+
+```
+e3d066c0fcf5d8f316ecffafb3d8ad82ab5a79ae2b604f21ff2077feae844226  foxfolk.png
+14a3092893f24c4c89c2b576a777c34c5925169605d46a89a5c1ce5d2647d469  stoneborn.png
+f695285e498392c8bc44325730b4332d0d503697b394ca08c04c22826ba951de  riverfolk.png
+0f52d42189410d7c922814f305e7f9290147316761e3b08f5e5a868bfc437e32  vampire.png
+```
+
 These are original assets for Baylee's Adventure mode. The game loads
 versioned local assets. The realm sends identifiers, never media URLs.
 
 * The [resident models and wardrobe](../../../crates/baylee-client-world/src/avatar.rs)
   are original procedural geometry. The rig articulates the same painted
   meshes in the world and the conversation portraits. The separate editor
-  displays a resting pose with its own studio lights and original vector
+  animates the same geometry with its own lighting and original vector
   illustrations. The new anatomy, fabric, armour and crests use no
-  third-party models, textures or character art.
+  third-party models, textures or character art. The
+  [skin map](../../../crates/baylee-client-world/src/avatar/grain/complexion.rs)
+  is generated locally by Rust and shared with the NPC editor.
 * [Town and forest kit](models/README.md) covers Blender sources, exports
   and how to rebuild the client meshes.
 * [Score and voices](audio/README.md) records the ElevenLabs dialogue,

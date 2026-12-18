@@ -168,14 +168,14 @@ ReportConfirmText =
 
 # A ticked box, before its label.
 # Arguments: label
-ReportConfirmPart = and: { $label }
+ReportConfirmPart = { $label }
 
 # The record. `$kilobytes` is its size in kilobytes.
 # Arguments: kilobytes
-ReportConfirmRecord = and the whole record of the game this device hosted ({ $kilobytes } KB): every seat's cards, the hidden ones too
+ReportConfirmRecord = The full record of the game this device hosted ({ $kilobytes } KB) includes every player's cards, even hidden ones.
 
 # The device id, on a direct report.
-ReportConfirmDevice = and a random id this device made for reports, so reports from the same device can be linked; never your name, account or address
+ReportConfirmDevice = A random ID links reports from this device. It contains no name, account or address.
 
 # Sends after the confirmation.
 ReportConfirmSend = Send now
@@ -263,5 +263,35 @@ ReportConfirmPlayerNames =
 # Arguments: gateway
 ReportGoesGateway = Goes to { $gateway } with your session
 
+# Visible on the form and its mandatory review before account-linked bugs are sent.
+ReportAccountBug = Baylee links this bug report to your account. From 1 January 2027 at 00:00 CET, each new bug report counts once.
+
 # Opens the report form.
 ReportOpen = Report a problem
+
+# Heading above the report kind selector.
+ReportTopic = Category
+
+# Heading above the text field.
+ReportDescription = Description
+
+# Opens the confirmation before a report is sent.
+ReportReview = Review
+
+# Try sending a failed report again.
+ReportRetry = Retry
+
+# Heading on the receipt after the service accepts the report.
+ReportDelivered = Report sent
+
+# Copies the identifier on the receipt.
+ReportCopyId = Copy report ID
+
+# The clipboard did not accept the requested text.
+ReportCopyFailed = Could not copy to clipboard.
+
+# Heading when delivery fails or the report is blocked.
+ReportDeliveryFailed = Report not sent
+
+# A draft survives closing the sheet during this session.
+ReportSavedDraft = Your draft is kept for this session.

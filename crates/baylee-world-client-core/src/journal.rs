@@ -100,6 +100,7 @@ impl WorldClient {
         // The gateway authenticates the account handle. Only the public
         // avatar ID joins that handle to a possibly different hero name.
         let visible = match message.channel {
+            ChatChannel::Whisper(target) => target == view.me.id || message.author == view.me.id,
             ChatChannel::Guild => self
                 .guild
                 .as_ref()
@@ -139,11 +140,7 @@ impl WorldClient {
             self.record(LogEntry::Entered(next.me.zone));
             return;
         };
-        if old.me.id != next.me.id {
-            self.clear_history();
-            self.record(LogEntry::Entered(next.me.zone));
-            return;
-        }
+        debug_assert_eq!(old.me.id, next.me.id);
         let moved = old.me.zone != next.me.zone;
         let disbanded = old.party.first().map(|m| m.id) != next.party.first().map(|m| m.id);
         let mut changes = Vec::new();
@@ -156,7 +153,7 @@ impl WorldClient {
             self.retain_chat(|line| match line.channel {
                 ChatChannel::Zone => !moved,
                 ChatChannel::Party => !disbanded,
-                ChatChannel::Guild => true,
+                ChatChannel::Guild | ChatChannel::Whisper(_) => true,
             });
         }
         for entry in changes {
@@ -235,20 +232,13 @@ fn inventory(a: &Character, b: &Character, changes: &mut Vec<LogEntry>) {
     }
     // Count loose copies rather than comparing slot positions. Equipping,
     // rearranging and splitting stacks never credits a sale.
-    let before = a.bag_slots();
-    let after = b.bag_slots();
-    let count = |bag: &[Option<baylee_world_protocol::Stack>], item| {
-        bag.iter()
-            .flatten()
-            .filter(|s| s.item == item)
-            .map(|s| u16::from(s.count))
-            .sum::<u16>()
-    };
+    let before = loose_counts(a);
+    let after = loose_counts(b);
     let mut added = None;
     let mut removed = None;
     for item in Item::ALL {
-        let old = count(&before, item);
-        let new = count(&after, item);
+        let old = before[item as usize];
+        let new = after[item as usize];
         if old > new {
             removed = Some((item, old - new));
         } else if new > old {
@@ -273,11 +263,30 @@ fn inventory(a: &Character, b: &Character, changes: &mut Vec<LogEntry>) {
     }
 }
 
+/// One pass over occupied slots, with no materialized bags. Before bags
+/// existed each unworn inventory entry represented exactly one loose copy.
+fn loose_counts(hero: &Character) -> [u16; Item::ALL.len()] {
+    let mut counts = [0u16; Item::ALL.len()];
+    if hero.bag.is_empty() {
+        for &item in &hero.inventory {
+            if !hero.equipped.contains(&item) {
+                counts[item as usize] = 1;
+            }
+        }
+    } else {
+        for stack in hero.bag.iter().flatten() {
+            let count = &mut counts[stack.item as usize];
+            *count = count.saturating_add(u16::from(stack.count));
+        }
+    }
+    counts
+}
+
 fn party(old: &Snapshot, next: &Snapshot, changes: &mut Vec<LogEntry>) {
     if let Some(from) = &next.invitation
         && old.invitation.as_ref().map(|m| m.id) != Some(from.id)
     {
-        changes.push(LogEntry::Invitation(from.name.clone()));
+        changes.push(LogEntry::Invitation(from.leader.name.clone()));
     }
     if !old.party.is_empty() && next.party.is_empty() {
         changes.push(LogEntry::PartyEnded);
@@ -294,7 +303,7 @@ fn party(old: &Snapshot, next: &Snapshot, changes: &mut Vec<LogEntry>) {
         }
     }
     if let Some(check) = next.proposal
-        && old.proposal != Some(check)
+        && old.proposal.is_none_or(|previous| previous.id != check.id)
         && let Some(npc) = next.npcs.iter().find(|n| n.id == check.enemy)
     {
         changes.push(LogEntry::Challenge(npc.name.clone()));

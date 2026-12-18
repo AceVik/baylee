@@ -135,6 +135,8 @@ pub enum Grant {
         game_id: String,
         /// SHA-256 of the session token that asked.
         session: Vec<u8>,
+        /// A specific invitation on the spectator's active Adventure socket.
+        world: Option<crate::world::WatchPass>,
     },
     /// One open chair of one waiting room, handed by its host to a seat
     /// bridge (`chair.rs`): whoever redeems it sits there as the host's

@@ -1,5 +1,6 @@
 //! Ranked surface and portrait treatment for the two in-game seat palettes.
 use super::RankArt;
+mod tiles;
 use crate::ambience::{ClickPulse, Feel};
 use baylee_core::ids::PlayerId;
 use bevy::{
@@ -8,6 +9,7 @@ use bevy::{
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
+pub use tiles::SeatFrame;
 
 /// Public player and deck decoration associated with a seat.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -380,6 +382,13 @@ pub(crate) fn install(app: &mut App) {
         .resource::<AssetServer>()
         .load("embedded://baylee_client_table/ranks/table.png");
     app.insert_resource(Engravings(image));
+    app.add_systems(
+        PostUpdate,
+        tiles::dress
+            .in_set(super::Dress)
+            .before(bevy::asset::AssetEventSystems)
+            .before(bevy::ui::UiSystems::Prepare),
+    );
     app.add_plugins(UiMaterialPlugin::<PaletteMaterial>::default())
         .add_systems(
             PostUpdate,

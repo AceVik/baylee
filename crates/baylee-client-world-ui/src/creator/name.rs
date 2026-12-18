@@ -121,6 +121,7 @@ struct Controls<'w, 's> {
     focus: ResMut<'w, InputFocus>,
     remembered: ResMut<'w, Remembered>,
     holds: Res<'w, KitHolds>,
+    outside: Res<'w, baylee_client_table::outside::OuterKeys>,
 }
 
 fn handle(
@@ -131,6 +132,9 @@ fn handle(
 ) {
     let guild = draft.panel == input::Panel::Guild;
     let Some(mut client) = client.filter(|c| {
+        if draft.menu.is_some() {
+            return false;
+        }
         if guild {
             c.phase == Phase::Exploring && c.guild.as_ref().is_none_or(|v| v.guild.is_none())
         } else {
@@ -169,7 +173,7 @@ fn handle(
     for event in ui.activated.read() {
         active = Some(event.entity) == field;
     }
-    state.active = active && !ui.holds.0;
+    state.active = active && !ui.holds.0 && !ui.outside.report;
     state.typing = state.active;
     if !state.active {
         state.paste = None;

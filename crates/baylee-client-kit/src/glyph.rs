@@ -53,6 +53,8 @@ pub const ARROW_RIGHT: char = '\u{f061}';
 pub const REFRESH: char = '\u{f2f1}';
 /// Compass: discover an activity.
 pub const COMPASS: char = '\u{f14e}';
+/// Bug: report a problem.
+pub const BUG: char = '\u{f188}';
 /// Bullseye: precision improvements.
 pub const BULLSEYE: char = '\u{f140}';
 /// Heart (life total).

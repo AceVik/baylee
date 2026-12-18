@@ -24,11 +24,11 @@ WorldStormGuard = 폭풍 견갑
 WorldGriffinGuard = 그리핀 견갑
 WorldPhoenixCloak = 불사조 망토
 WorldNightveil = 밤의 장막
-WorldBeeswax = 밀랍
-WorldMoonPetal = 달꽃
+WorldBeeswax = 밀랍 연고
+WorldMoonPetal = 달꽃 강장제
 WorldShard = 수정 조각
 WorldAmber = 호박석
-WorldFirePlume = 불새 깃털
+WorldFirePlume = 불새 깃털 영약
 WorldEmberstone = 잿불석
 WorldPearl = 황혼의 진주
 

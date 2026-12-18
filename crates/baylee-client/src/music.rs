@@ -5,6 +5,7 @@
 //! independently of the user's volume. The recorded soundtrack (the default
 //! theme) plays inside the same stream, decoded on a worker thread, so the
 //! volume, the mute, the pause and the duck reach it unchanged.
+use crate::standalone::opening::FirstPaint;
 use crate::ui_button::UiButton;
 use crate::{Duel, DuelPhase, lobby::LobbyState, settings::ClientSettings};
 use baylee_client_core::lobby::Screen;
@@ -14,7 +15,13 @@ use bevy::audio::{
     Decodable, PlaybackSettings, Sample, SampleRate, Source, Volume,
 };
 use bevy::prelude::*;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 /// A shared conductor, held by the continuously playing audio asset.
 #[derive(Asset, TypePath, Clone, Debug, Default)]
@@ -91,6 +98,39 @@ pub use crate::sound::Duck;
 #[derive(Resource)]
 struct Installed;
 
+/// Warming the sample banks includes resampling the instruments. On desktop
+/// this can overlap renderer setup. Keep it off both the UI and audio threads.
+#[derive(Resource, Clone, Default)]
+struct Instruments(Arc<AtomicBool>);
+
+impl Instruments {
+    fn prepare(&self) {
+        music::prepare();
+        self.0.store(true, Ordering::Release);
+    }
+
+    fn start() -> Self {
+        let instruments = Self::default();
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        {
+            let worker = instruments.clone();
+            match std::thread::Builder::new()
+                .name("baylee-orchestra".into())
+                .spawn(move || worker.prepare())
+            {
+                Ok(_) => return instruments,
+                Err(error) => warn!("Preparing the orchestra on the main thread: {error}"),
+            }
+        }
+        instruments.prepare();
+        instruments
+    }
+}
+
+fn ready(paint: Option<Res<FirstPaint>>, instruments: Res<Instruments>) -> bool {
+    paint.is_none() && instruments.0.load(Ordering::Acquire)
+}
+
 /// Install the orchestra and the screen-independent quick-settings controls.
 pub fn install(app: &mut App) {
     if app.world().contains_resource::<Installed>() {
@@ -104,7 +144,7 @@ pub fn install(app: &mut App) {
     if !app.is_plugin_added::<AudioPlugin>() {
         return;
     }
-    music::prepare();
+    app.insert_resource(Instruments::start());
     let control = Arc::new(ScoreControl::default());
     app.add_audio_source::<LobbyTune>();
     let handle = app
@@ -112,7 +152,10 @@ pub fn install(app: &mut App) {
         .resource_mut::<Assets<LobbyTune>>()
         .add(LobbyTune(control.clone()));
     app.insert_resource(Conductor { handle, control })
-        .add_systems(Update, perform.after(crate::sound::play_the_cues))
+        .add_systems(
+            Update,
+            perform.after(crate::sound::play_the_cues).run_if(ready),
+        )
         .add_systems(
             PostUpdate,
             (navigation, crate::settingsui::keys::preview_channel),
@@ -321,6 +364,10 @@ fn perform(
         }
     }
     if !any {
+        info!(
+            "orchestra player created at zero gain after {:?}",
+            time.elapsed()
+        );
         commands.spawn((
             AudioPlayer(conductor.handle.clone()),
             PlaybackSettings::ONCE.with_volume(Volume::Linear(0.0)),
@@ -568,6 +615,39 @@ mod tests {
             bevy::ui::px(320)
         );
     }
+    #[test]
+    fn the_orchestra_needs_both_a_visible_frame_and_ready_instruments() {
+        for picture_first in [true, false] {
+            let mut app = App::new();
+            let instruments = Instruments::default();
+            app.add_plugins(MinimalPlugins)
+                .insert_resource(Conductor {
+                    handle: Handle::default(),
+                    control: Arc::new(ScoreControl::default()),
+                })
+                .init_resource::<Heard>()
+                .init_resource::<Duck>()
+                .init_resource::<FirstPaint>()
+                .insert_resource(instruments.clone())
+                .add_systems(Update, perform.run_if(ready));
+            let mut players = app.world_mut().query::<&Playing>();
+            app.update();
+            assert!(players.iter(app.world()).next().is_none());
+            for picture in [picture_first, !picture_first] {
+                assert!(players.iter(app.world()).next().is_none());
+                if picture {
+                    app.world_mut().remove_resource::<FirstPaint>();
+                } else {
+                    instruments.0.store(true, Ordering::Release);
+                }
+                app.update();
+            }
+            assert!(players.single(app.world()).unwrap().gain.abs() < f32::EPSILON);
+            app.update();
+            assert!(players.single(app.world()).is_ok());
+        }
+    }
+
     #[test]
     fn one_player_survives_tables_endings_and_mute() {
         let mut app = App::new();
@@ -887,6 +967,55 @@ mod tests {
     }
 
     #[test]
+    fn regional_music_obeys_the_same_master_slider_mute_and_theme() {
+        use baylee_client_core::music::{Movement, MusicTheme, Scene};
+        let mut app = music_app();
+        app.insert_resource(AdventureMix {
+            place: Some(Place::Gorge),
+            speech: 0.0,
+        });
+        {
+            let mut settings = app.world_mut().resource_mut::<ClientSettings>();
+            settings.audio.set_master(0.5);
+            settings.music.set_volume(0.5);
+            settings.music.set_theme(MusicTheme::Saga);
+        }
+        let settle = |app: &mut App| {
+            for _ in 0..24 {
+                app.update();
+            }
+            app.world_mut()
+                .query::<&Playing>()
+                .single(app.world())
+                .unwrap()
+                .gain
+        };
+        assert!((settle(&mut app) - 0.0625).abs() < SILENT_GAIN);
+        let control = app.world().resource::<Conductor>().control.clone();
+        assert_eq!(control.get().scene, Scene::Gorge);
+        assert_eq!(control.get().recorded, music::RECORDED);
+        app.world_mut()
+            .resource_mut::<ClientSettings>()
+            .music
+            .toggle();
+        app.world_mut().resource_mut::<AdventureMix>().place = Some(Place::Bloom);
+        assert!(settle(&mut app) < SILENT_GAIN);
+        assert_eq!(control.get().scene, Scene::Bloom);
+        {
+            let mut settings = app.world_mut().resource_mut::<ClientSettings>();
+            settings.music.toggle();
+            settings.music.set_theme(MusicTheme::Glass);
+        }
+        assert!((settle(&mut app) - 0.0625).abs() < SILENT_GAIN);
+        assert!(!control.get().recorded);
+        assert_eq!(control.get().theme, music::Theme::Glass);
+        assert_eq!(
+            Tune::with_control(control).position().movement,
+            Movement::Lobby
+        );
+    }
+
+    #[test]
     fn adventure_hands_the_same_player_to_a_duel_and_back_to_the_lobby() {
         use baylee_client_core::music::Scene;
         let mut app = music_app();
@@ -903,6 +1032,7 @@ mod tests {
         for (place, scene) in [
             (Place::Whisperwood, Scene::Whisperwood),
             (Place::EchoVault, Scene::EchoVault),
+            (Place::Summit, Scene::Summit),
         ] {
             app.world_mut().resource_mut::<AdventureMix>().place = Some(place);
             app.update();
@@ -911,7 +1041,7 @@ mod tests {
         for (phase, scene) in [
             (DuelPhase::Opening, Scene::Opening),
             (DuelPhase::Playing, Scene::Table),
-            (DuelPhase::Closed, Scene::EchoVault),
+            (DuelPhase::Closed, Scene::Summit),
         ] {
             app.world_mut()
                 .resource_mut::<NextState<DuelPhase>>()

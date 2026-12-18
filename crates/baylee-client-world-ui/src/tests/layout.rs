@@ -118,7 +118,14 @@ fn check_bounds(game: &mut App) {
         );
         if matches!(
             stop.id,
-            "people" | "deck-after" | "offers" | "equipment" | "height" | "fullness"
+            "people"
+                | "deck-after"
+                | "offers"
+                | "equipment"
+                | "height"
+                | "fullness"
+                | "age"
+                | "sculpt"
         ) {
             let mut cursor = entity;
             while let Some(parent) = world.get::<ChildOf>(cursor) {
@@ -129,7 +136,7 @@ fn check_bounds(game: &mut App) {
                         clip.contains(rect.center()),
                         "clipped {stop:?} {rect:?} in {clip:?}"
                     );
-                    if matches!(stop.id, "height" | "fullness") {
+                    if matches!(stop.id, "height" | "fullness" | "age") {
                         assert!(
                             rect.min.x >= clip.min.x + 10. && rect.max.y <= clip.max.y,
                             "clipped slider {stop:?} {rect:?} in {clip:?}"
@@ -144,14 +151,24 @@ fn check_bounds(game: &mut App) {
 // Checking a control's hit area misses a label whose width collapsed to
 // the longest word. Inspect the glyph layout at the default text step too.
 pub(crate) fn one_line(game: &mut App, label: &str) {
+    one_line_where(game, label, |_, _| true);
+}
+
+pub(crate) fn one_line_where(
+    game: &mut App,
+    label: &str,
+    matches: impl Fn(&World, Entity) -> bool,
+) {
     use bevy::text::{FontSize, TextLayoutInfo};
     let world = game.world_mut();
-    let mut labels = world.query::<(&Text, &TextFont, &TextLayoutInfo, &ComputedNode)>();
-    let (_, font, layout, node) = labels
+    let mut labels = world.query::<(Entity, &Text, &TextFont, &TextLayoutInfo, &ComputedNode)>();
+    let (_, _, font, layout, node) = labels
         .iter(world)
         // A disabled shop control also owns an initially hidden tooltip
         // containing the reason already printed in the offer.
-        .find(|(text, _, layout, _)| text.0 == label && !layout.glyphs.is_empty())
+        .find(|(id, text, _, layout, _)| {
+            text.0 == label && !layout.glyphs.is_empty() && matches(world, *id)
+        })
         .unwrap_or_else(|| panic!("missing visible label {label}"));
     let FontSize::Px(size) = font.font_size else {
         panic!("expected a logical font size")
@@ -214,16 +231,44 @@ fn guild_reputation_and_directory_labels_fit_the_sheet() {
     }
 }
 
+#[test]
+fn expedition_commander_and_experience_fit_the_profile() {
+    use baylee_world_protocol::decks::expedition;
+    for size in [UVec2::new(1280, 720), UVec2::new(1920, 1080)] {
+        let mut game = layout(size);
+        let mut view = snapshot();
+        view.me.starter = 1;
+        view.me.decks = [0, 1, 2].map(|slot| expedition::starter(slot, 40).unwrap().to_vec());
+        show(&mut game, UpdateEvent::View(view));
+        check_bounds(&mut game);
+        for label in [
+            "Loran of the Third Path · 40 Karten",
+            "Stufe 1",
+            "0 / 100 EP",
+        ] {
+            one_line(&mut game, label);
+        }
+    }
+}
+
 fn check_layout(size: UVec2) {
     let mut game = layout(size);
     show(&mut game, UpdateEvent::Create);
     check_bounds(&mut game);
     for label in [
         "Deine Figur",
+        "Thrun, the Last Troll",
         "Mensch",
         "Katzenvolk",
         "Elf",
         "Zwerg",
+        "Kitsune",
+        "Meervolk",
+        "Vampir",
+        "Maximale LeP  5",
+        "Vitalität  4",
+        "4 ist der Durchschnitt",
+        "Sichtbares Alter",
         "Größe",
         "100 %",
         "Körperfülle",
@@ -234,20 +279,43 @@ fn check_layout(size: UVec2) {
     let submit = control(&mut game, "enter", 0).unwrap();
     let swatch = control(&mut game, "cloak", 5).unwrap();
     let deck = control(&mut game, "deck-after", 0).unwrap();
+    let mut cursor = deck;
+    while let Some(parent) = game.world().get::<ChildOf>(cursor) {
+        cursor = parent.parent();
+        assert_ne!(game.world().get::<Role>(cursor), Some(&Role::Scroll));
+    }
     assert!(bounds(game.world(), submit).min.y > bounds(game.world(), deck).max.y);
-    assert!(bounds(game.world(), swatch).max.x < size.as_vec2().x / 2.);
+    assert!(bounds(game.world(), swatch).min.x > size.as_vec2().x / 2.);
     let mut view = snapshot();
     view.quest.as_mut().unwrap().title.de = "Eine dunkle Brücke".into();
     view.me.starter = 1;
     view.me.inventory = vec![Item::Band, Item::Charm];
     view.me.equipped.push(Item::Charm);
+    let starting_life = format!("Start-LeP  {}", view.me.current_life());
+    let quest_gold = format!("+{} Gold", view.me.quest_gold(7));
+    let quest_xp = format!(
+        "+{} EP",
+        view.me.boosted_xp(baylee_world_protocol::rpg::quest_xp())
+    );
     show(&mut game, UpdateEvent::View(view));
     check_bounds(&mut game);
     one_line(&mut game, "Eine dunkle Brücke");
+    let report = control(&mut game, "report", 0).unwrap();
+    let map = control(&mut game, "map", 0).unwrap();
+    let report = bounds(game.world(), report);
+    let map = bounds(game.world(), map);
+    assert!(
+        report.max.x < map.min.x,
+        "report {report:?} over map {map:?}"
+    );
+    assert!((report.min.y - map.min.y).abs() <= 1.);
     show(&mut game, UpdateEvent::Dialogue(18));
     check_bounds(&mut game);
+    press(&mut game, "quest-detail", 0);
+    check_bounds(&mut game);
     for label in [
-        "+7 Gold",
+        &quest_gold,
+        &quest_xp,
         "Pfadstiefel",
         "5 Gold",
         "16 Gold",
@@ -263,7 +331,7 @@ fn check_layout(size: UVec2) {
     for label in [
         "Kauf abgeschlossen.",
         "Treue Garde",
-        "Start-LeP  13",
+        &starting_life,
         "Siege  0",
         "Erledigte Aufträge  0",
         "Ausrüstung",
@@ -345,6 +413,7 @@ fn check_full_bag(game: &mut App) {
     ];
     assert!(view.me.grant(Item::Band));
     assert!(view.me.grant(Item::Charm));
+    let starting_life = format!("Start-LeP  {}", view.me.current_life());
     show(game, UpdateEvent::View(view));
     let portrait = game
         .world_mut()
@@ -367,7 +436,7 @@ fn check_full_bag(game: &mut App) {
         (rect.width() / rect.height() - 360. / 620.).abs() < 0.01,
         "stretched portrait {rect:?}"
     );
-    for label in ["Liora", "Start-LeP  18", "32 / 32"] {
+    for label in ["Liora", &starting_life, "32 / 32"] {
         one_line(game, label);
     }
     for index in 0..7 {

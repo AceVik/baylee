@@ -84,4 +84,14 @@ ReportConfirmPlayerNames =
        *[other] 플레이어 이름 { $count }개
     }
 ReportGoesGateway = 세션과 함께 { $gateway }에 전송
+ReportAccountBug = Baylee는 이 버그 신고를 회원님의 계정에 연결합니다. 2027년 1월 1일 00:00(베를린 시간)부터 새 신고는 각각 한 번만 집계됩니다.
 ReportOpen = 문제 보고
+ReportTopic = 카테고리
+ReportDescription = 설명
+ReportReview = 내용 확인
+ReportRetry = 다시 보내기
+ReportDelivered = 보고서를 보냈습니다
+ReportCopyId = 보고서 ID 복사
+ReportCopyFailed = 클립보드에 복사하지 못했습니다.
+ReportDeliveryFailed = 보고서를 보내지 못했습니다
+ReportSavedDraft = 이번 세션이 끝날 때까지 초안이 유지됩니다.

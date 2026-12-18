@@ -6,6 +6,7 @@ mod assignment;
 mod behaviour;
 mod chat;
 mod encounters;
+mod friends;
 mod groups;
 mod guild;
 mod player;
@@ -78,6 +79,7 @@ async fn run() -> Result<(), Fault> {
     })?;
     let db = Store::connect(&env("DATABASE_URL")?).await?;
     let mut writer = story::Writer::configured();
+    let mut rallies = player::Rallies::default();
     info!(version=VERSION,digest=%content.digest(),"realm ready to connect");
     let stopping = shutdown();
     tokio::pin!(stopping);
@@ -86,7 +88,7 @@ async fn run() -> Result<(), Fault> {
         let start = Instant::now();
         tokio::select! {
             result=&mut stopping=>return result.map_err(|_|Fault::Config("shutdown signal")),
-            result=serve(&endpoint,&content,&db,&mut writer)=> {
+            result=serve(&endpoint,&content,&db,&mut writer,&mut rallies)=> {
                 if let Err(failure)=result {
                     warn!(error=%failure, "realm link lost, reconnecting from durable state");
                 }
@@ -108,6 +110,7 @@ async fn serve(
     world: &World,
     db: &Store,
     writer: &mut story::Writer,
+    rallies: &mut player::Rallies,
 ) -> Result<(), Fault> {
     let mut link = endpoint.connect().await?;
     let mut realm = Realm::new(
@@ -116,7 +119,9 @@ async fn serve(
         db.pending().await?,
         db.enemy_claims().await?,
         writer,
-    )?;
+        rallies,
+    )
+    .await?;
     info!("coordinator connected to gateway");
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);

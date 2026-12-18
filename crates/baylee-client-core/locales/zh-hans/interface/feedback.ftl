@@ -84,4 +84,14 @@ ReportConfirmPlayerNames =
        *[other] { $count } 个玩家名称
     }
 ReportGoesGateway = 使用你的会话发送至 { $gateway }
+ReportAccountBug = Baylee 会将此错误报告关联到你的账号。从柏林时间 2027 年 1 月 1 日 00:00 起，每份新报告只计一次。
 ReportOpen = 报告问题
+ReportTopic = 类别
+ReportDescription = 描述
+ReportReview = 核对内容
+ReportRetry = 重试
+ReportDelivered = 报告已发送
+ReportCopyId = 复制报告 ID
+ReportCopyFailed = 无法复制到剪贴板。
+ReportDeliveryFailed = 报告未发送
+ReportSavedDraft = 草稿将保留至本次会话结束。

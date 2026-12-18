@@ -34,6 +34,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3 2 7l2 5 3-2-2 10h14l-2-10 3 2 2-5-5-4-5 5zM7 12l5 2 5-2M12 14v6"/></svg>
           Garderobe
         </button>
+        <button id="openBalance">RPG-Balance</button>
         <button id="ai" class="magic">
           <svg viewBox="0 0 24 24">
             <path d="m10 3 2 7 6 2-6 2-2 7-2-7-6-2 6-2ZM19 2v6m-3-3h6m-3 11v5m-2.5-2.5h5" /></svg
@@ -47,7 +48,7 @@
     </header>
     <main>
       <aside id="library">
-        <section class="banner">
+        <section class="banner" id="regionBanner">
           <span id="regionInfo"></span>
           <h2 id="regionTitle">Karte laden …</h2>
         </section>
@@ -62,7 +63,7 @@
           <div class="row">
             <button id="import">Importieren</button><button id="export">Exportieren</button>
           </div>
-          <input type="file" id="file" accept=".json,application/json" hidden />
+          <input type="file" id="file" accept=".bayworld,.json,application/json" hidden />
         </div>
       </aside>
       <section id="stage" aria-label="Kartenansicht">
@@ -115,7 +116,11 @@
     </main>
     <dialog id="wardrobe" aria-labelledby="wardrobeTitle">
       <header>
+        <button id="wardLibrary" aria-label="Figurenliste" aria-expanded="true" aria-controls="wardCast" title="Figurenliste ein- oder ausblenden">
+          <svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM10 4v16M6 8h1M6 12h1M6 16h1"/></svg>
+        </button>
         <h2 id="wardrobeTitle">Charaktereditor</h2>
+        <button id="wardCompare" aria-pressed="false">Original ansehen</button>
         <button id="wardUndo" aria-label="In der Garderobe rückgängig" title="Rückgängig (⌘/Strg Z)">
           <svg viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2" /></svg>
         </button>
@@ -126,20 +131,40 @@
         <button id="wardClose" aria-label="Garderobe schließen">×</button>
       </header>
       <div class="ward-workspace">
-        <section class="ward-library" aria-label="Alle Figuren">
-          <input type="search" id="wardSearch" aria-label="Figuren suchen" placeholder="Name, Volk oder Nummer">
+        <section id="wardCast" class="ward-library" aria-label="Alle Figuren">
+          <div class="ward-count">
+            <small id="wardCount"></small>
+            <button id="wardChanged" aria-pressed="false" title="Nur geänderte Figuren anzeigen">Geändert</button>
+          </div>
+          <input type="search" id="wardSearch" aria-label="Figuren suchen" placeholder="Name, Volk, Rolle, Ort, #">
           <div id="wardRoster"></div>
         </section>
-        <section class="fitting" aria-label="Figurenvorschau">
+        <section class="fitting" id="wardStage" aria-label="Figurenvorschau">
           <div class="fitting-heading">
-            <div><small id="wardOrigin"></small><h2 id="wardName"></h2></div>
-            <button id="wardCompare" aria-pressed="false">Original ansehen</button>
+            <small id="wardOrigin"></small><h2 id="wardName"></h2>
+            <details id="wardHomeland">
+              <summary title="Anregung für die Figur anzeigen">Heimat · <span id="wardPlace"></span></summary>
+              <p id="wardStory"></p>
+            </details>
           </div>
           <div class="fitting-body">
             <canvas id="figure" aria-label="3D-Vorschau. Ziehen zum Drehen, Mausrad zum Zoomen."></canvas>
+            <div class="stage-options" role="group" aria-label="Vorschauoptionen">
+              <button id="wardStudio" aria-pressed="false" aria-label="Neutrales Licht" title="Neutrales Studiolicht">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>
+              </button>
+              <button id="wardBare" aria-pressed="false" aria-label="Kopfbedeckung ausblenden" title="Kopfbedeckung nur in der Vorschau ausblenden">
+                <svg viewBox="0 0 24 24"><path d="M4 13c0-6 2-10 8-10s8 4 8 10v5l-5 3v-6l4-3-7-2-7 2 4 3v6l-5-3zM12 3v7"/></svg>
+              </button>
+            </div>
             <output id="figureStatus" aria-live="polite"></output>
           </div>
           <div class="fitting-controls">
+            <select id="wardPose" aria-label="Pose" title="Bewegung nur in der Vorschau">
+              <option value="idle">Lebendig</option>
+              <option value="still">Ruhepose</option>
+              <option value="gesture">Geste</option>
+            </select>
             <div role="group" aria-label="Bildausschnitt">
               <button data-frame="full">Ganzkörper</button>
               <button data-frame="chest">Oberkörper</button>
@@ -170,6 +195,13 @@
         <button id="wardCancel">Abbrechen</button>
         <button class="primary" id="wardApply">Prüfen &amp; übernehmen</button>
       </footer>
+    </dialog>
+    <dialog id="balance" aria-labelledby="balanceTitle">
+      <div class="row">
+        <h2 id="balanceTitle">RPG-Balance</h2>
+        <button id="balanceClose" aria-label="RPG-Balance schließen">×</button>
+      </div>
+      <div id="balanceBody"></div>
     </dialog>
     <dialog id="armory" aria-labelledby="armoryTitle">
       <div class="row">

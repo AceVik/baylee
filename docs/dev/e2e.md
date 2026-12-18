@@ -25,7 +25,12 @@ after a change to anything a player sees or presses.
 
 | Filter for `cargo dev e2e` | What it exercises |
 | --- | --- |
+| `report_review_wait` | On a German client, review a report, go back, then submit to a one-use loopback fixture. The test captures the draft, confirmation, wait and receipt. |
+| `gateway_activity_cache` | Open the gateway summary, hover and pin the image-cache readout, then reproduce the budget stop. |
+| `updater_progress_retry` | Check updater control positions, retry and pause with simulated downloads. |
 | `ranked_keeps` | The automatic rating before and after choosing a deck, while searching and after cancellation. The local fixture supplies a known rating and the queue replies. |
+| `ranked_updates` | Publish a new leader on the first open ladder. Check it updates without input, a blank interval or a moving header. |
+| `combat_stage` | Declare a flank attack, force a block and photograph the strike in slow motion. Verify damage and the two creatures' destinations. |
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
 | `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
 | `room_position` | The host handover, guest controls, seat exchanges, two aligned rows, eight teams and a reversible starting-position preview. |
@@ -38,6 +43,35 @@ second mana click, two pump timings, two priority settings and both land choices
 
 ## Multiplayer and visual checks
 
+`cargo dev e2e scenery_toggles_on_login_gateways_and_lobby` takes three
+screenshots per scene (normal, unobstructed, restored). It also sends a
+click, text and Tab while the controls are hidden.
+
+For an offline check of animated sleeve and playmat artwork, set
+`BAYLEE_E2E_COSMETICS` to an absolute directory outside the checkout with
+`Sleeve.webp` and `Spielmatte.webp` (WebP with one embedded animation,
+`BAV1` or `BHVC`). Use the selected representation for the test machine.
+For an explicit
+still-image framing review, set
+`BAYLEE_E2E_POSTERS_ONLY` and provide ordinary WebP files. That mode captures
+only screenshots and provides no evidence of motion. Run
+`cargo dev e2e local_cosmetics`. Without the fixture directory variable
+the case returns before opening a window. The passive desktop client uses
+the gallery's example identities, then lends the same textures to a local
+puzzle. The test samples changing upload data and saves five screenshots
+(Full HD, QHD and portrait, with a sixth at 4K when `BAYLEE_E2E_UHD` is set),
+`sleeve.mp4`, `playmat.mp4` and `table.mp4` in its artifacts directory. A local
+`catalog.json`, if present, supplies titles and expected digests. The native recorder
+also keeps its source frames in the system temporary directory. Keep both
+sets of captures private when testing unpublished artwork.
+
+In a passive client with `BAYLEE_E2E_RANKED_FIXTURE=1`, send
+`POST /shell {"ranked_lobby":true,"card_fill":"downloading"}` and wait for
+the 25% indicator. Hover `Header(CardFill)` to see the summary or click
+it for the full panel. Send `{"card_fill":"budget"}` to show a stop at 74%
+or `{"card_fill":"off"}` to remove the sample. These readings belong to
+the isolated Play session. They use no cache workers, network or disk.
+
 `cargo dev e2e table_8_separate` seats eight players offline, drags the
 chairs onto eight sides and starts a real game. The other cases in
 `tests/multiplayer.rs` cover three to seven seats, including an unassigned
@@ -48,10 +82,29 @@ test lets the house answer normally. It stops before playing a full match.
 `cargo dev e2e loading_lineups` holds the loading screen for ten different
 lineups at laptop and landscape-phone sizes. The digits in each image name
 are the teams in seat order, with zero for an independent player. These are
-synthetic previews. `cargo dev e2e offline_chat` uses a local conversation
+synthetic previews. Wait for a positive `loading.lineup_seconds` before
+capturing the settled roster. The four-seat offline table also checks that
+the scheduled departure is at least five seconds after `loading.lineup_since`.
+
+`cargo dev e2e login_cover_flows_into_the_ready_form` captures the loading
+cover, the handoff and the usable login form. It seeds
+`{"arrival_preview":"login:3"}` then `{"arrival_preview":"login:reveal"}`.
+The latter releases only the fixture override and runs normal readiness
+and the logo handoff. The
+`clear` command skips the transition.
+
+`cargo dev e2e offline_chat` uses a local conversation
 with fictional names and no credentials. `cargo dev e2e seek_and_open_history`
 uses the house-s7 bot recording to exercise replay seek, pause and the game
 log at both viewport sizes.
+
+The ignored `seat_desktop` integration tests in `baylee-client-mcp`
+require the desktop client built with `dev-control`. Run
+`german_room_keeps_the_same_pairing_across_sizes` for the setup sheet
+at two widths and `offline_room_pairs_replaces_and_plays_a_real_mcp_chair`
+to check registration examples, revocation, approval and the opening hand.
+The tests inspect displayed commands without executing them or overwriting
+the clipboard. They launch the companion with separate arguments.
 
 `cargo dev e2e all_locales_fit` checks the front door in all eleven
 languages and saves a PNG per language. To repeat a visual comparison,
@@ -95,20 +148,76 @@ Stop the stack with the last command even if the driver failed. The driver
 accepts a numeric port on `127.0.0.1` and verifies that the local guest
 gateway has no terms to accept and its realm is online. It uses a fresh,
 silent German client at 1920 × 1080. `BAYLEE_E2E_MONITOR` chooses the
-display. `BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
+display. For a smaller window, place `--laptop` (1440 × 900) or
+`--small` (1280 × 720) directly after the port and before any scenario.
+`BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
+
+For a quick solo check of the atlas and talent tree, run both sizes
+against the same guest stack before shutting it down.
+
+```bash
+BAYLEE_BUILD_STAMP=none cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776 --small --talents
+BAYLEE_BUILD_STAMP=none cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776 --talents
+```
+
+The hero stays in Sonnenhain. In the local build preview, the driver
+plans the Archmage and Immortal paths and activates Second Chance for
+the starter deck.
+It captures the town map, all six talent branches, the Foresight tooltip
+and the learned talents filter with the active talent. It discards the
+preview and verifies the starting hero is unchanged. The two runs write
+separate directories under `target/world-preview`.
+
+Append `--portraits` after the port to inspect both haircut catalogues,
+the seven playable ancestries with their homelands, apparent age, face
+sculpting and beard changes. The test enters the realm and compares the
+returned character with the final preview. It captures the Catfolk muzzle
+and ears up close and the town at normal and extended zoom.
+
+Append `--frontier` for the trade roads, for example
+`cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776 --small --frontier`.
+A fresh level-one hero takes the east road through Amberfields, turns
+north for Reedfen and visits Embercrest and both districts of Starhaven.
+The driver selects the routes by their
+visible map captions and checks each arrival at the reciprocal gate.
+It photographs the landscape, city streets and wharves. It inspects
+the level-ten shaft guard without challenging her, checks the armourer's
+stock and opens the auction house at the docks. The hero
+returns through the orchards to Sonnenhain with the same level, XP,
+life, gold, inventory, decks and quest progress.
+
+Use `--highlands` for the longer circuit from Embercrest to Starhaven's
+eastern gate. It follows the roads through Frostwood, Sunrift, Moonbloom
+and Stormcrown. It photographs the landmarks and maps,
+checks the level 30 opponent's name and defeat risk by hovering, then
+crosses High Town and returns through Amberfields. The same fresh hero
+can complete the circuit without a fight or quest.
+
+To check the eight outdoor environments without opening a desktop window,
+run `cargo test --profile gate -p baylee-client-world --lib capture_highland_landscapes -- --ignored --nocapture`.
+This GPU test writes 1280 × 720 PNGs to a fresh directory under
+`target/world-preview`. It uses local snapshots with the shipped meshes,
+weather and camera. It checks readback and rejects blank frames.
+Inspect the printed directory for framing and lighting. The interactive
+driver above covers the HUD, gateway and actual travel.
 
 The driver checks the stack's loopback shortcut, captures the gateway
 picker and enters through that shortcut. It clicks the Adventure tile, names
 the hero, previews four ancestries, turns the model with the mouse and
 checks the appearance and starter the server returns.
-It accepts Mira's quest, opens the objective map, buys a ring and checks
+It accepts Mira's quest, opens the objective map, verifies the eight-slot
+starter pouch, buys a ring and checks
 the guild and reputation panel. The buyer lists the ring at a chosen
 buyout, withdraws it and verifies the returned item and unchanged purse.
 The driver checks the bag tooltip, equips the ring with a right-click,
-reads its worn tooltip and the personal log, crosses the bridge, collects
+checks that the higher life cap alone does not heal and opens **C**.
+The level 50 preview follows two mastery paths, takes a bridge between
+schools, sockets a resonant Heart rune and zooms in. On leaving the
+preview, the driver checks that the original hero is unchanged. It rests,
+checks the resulting life, reads the personal log, crosses the bridge, collects
 Juna's reward, accepts her follow-up in the same conversation and travels
-to the forest. Pressing T brings the hero home and opens a private portal.
-The driver photographs it, presses T again and checks the exact forest
+to the forest. Clicking the recall slot brings the hero home and opens a private portal.
+The driver photographs it, presses T and checks the exact forest
 position, quests, equipment and gold on return. Pointer targets come from the
 HUD's focus stops and the camera projections in `/state.adventure`. Server
 responses confirm movement, gold, inventory, equipment and quest changes.
@@ -118,35 +227,47 @@ gold after every step and verifies starter copies remain protected.
 Append `--duel` after the port to inspect the neutral forest scout instead. The
 driver checks that hovering shows the enemy card without opening a
 conversation and starts the duel with one click. It also checks the
-ring's bonus life at a real two-seat table, concedes through
-the game menu and verifies the return to the forest with progress intact.
+ring's bonus life at a real two-seat table, keeps the opening hand and
+waits until a loss counts. It concedes through the game menu and checks
+the hero's life penalty, unchanged XP and return to the forest.
 
-Use `--expedition` to follow two named heroes on the same guest account
-and check mouse rotation in the saved roster.
+Use `--roster` to follow two named heroes on the same guest account
+and check mouse rotation in the saved roster. Use `--expedition` for
+the same checks with a dungeon visit before the hero switch.
 The driver drags the height and fullness sliders in opposite directions
 for the two heroes. It checks each resulting appearance on arrival and
 the first hero's measurements again after rejoining. The first hero
 chooses a face, gender and build, walks with held movement keys
 and talks to Mira twice. The return greeting must be visible and the
 realm must remember one meeting partner. The driver opens the existing
-deck builder, checks that unowned cards are absent and saves a change.
+deck builder, checks that unowned, off-colour and banned cards are absent,
+and replaces Llanowar Elves with Fyndhorn Elves. It checks that the
+incomplete list cannot be saved and the final list has 39 cards plus
+its original commander.
 It checks the ordinary library is intact, switches decks with the bar
-and keyboard, buys Fen's mantle and
-equips it in the inventory. It travels through the forest into the vault
-and photographs the forge, gallery, cantor and Bellkeeper. It inspects
-the Bellkeeper's enemy card without starting a duel. Back in the
-hub, the driver creates a second hero with fresh gear and decks, checks
-both names on the roster and resumes the first hero in the vault with
-the saved deck, equipment and memories.
+and keyboard, buys Fen's mantle and equips it in the inventory.
+With `--expedition` it walks beyond the forest gate to the northern
+boundary, crosses on foot with **W** into the vault and
+photographs the forge, gallery, cantor and Bellkeeper. It inspects
+the Bellkeeper's enemy card without starting a duel.
+
+Back in the hub, the driver creates a second hero with fresh gear and
+decks, checks both names on the roster and resumes the first hero in
+town or in the vault with the saved deck, equipment and memories.
 
 Use `--party` instead for the two-player run. Leave the local stack free of
 other guests in town. Two passive windows with independent profiles warm
 up at 1280 × 720 before the characters meet at the fountain. The driver
 returns both windows to Full HD for the shared plaza, checks delivery of
-a zone message, sends and accepts an invitation, checks both party panels
+a zone message, moves and resizes chat via its grips, opens the nearby player's profile, confirms a friend
+addition, sends and accepts a party invitation, checks both party panels
 and sends a party message in the other direction. Both sides must see
 the group dissolve when the second player leaves.
 Each window's captures are in its own `leader` or `friend` directory.
+Use `--seal` to extend the party run to a portal click and atlas selection,
+a forest rally, a declined invitation,
+the visible Duel Seal and the public spectator view while the other client
+has a private opening hand.
 Each screenshot is checked for size and contrast. The example runs separately
 from `cargo dev e2e` because it needs a live Adventure stack.
 
@@ -317,4 +438,6 @@ One client at a time is the default (`--jobs`, `BAYLEE_E2E_JOBS`): every
 client is a window and a GPU context, and a test timed out under load
 proves nothing. The window opens on the built-in display on macOS
 (`BAYLEE_E2E_MONITOR`; the launch checks `/monitors` agrees) behind the
-owner's windows, and comes up only while a screenshot is taken.
+owner's windows. A capture raises it temporarily without focusing it. If
+Metal withholds the first drawable behind other windows for 250 ms, the
+passive harness also raises it briefly to finish the startup handover.

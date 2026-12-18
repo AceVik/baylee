@@ -6,7 +6,9 @@ mod filters;
 mod row;
 #[cfg(test)]
 mod tests;
+mod window;
 use row::table_row;
+pub(in crate::lobby) use window::TableWindow;
 
 /// The tables panel: head, chips, rows, pager. Answers the Sort button.
 #[allow(clippy::too_many_lines)] // one panel, read top to bottom
@@ -192,7 +194,7 @@ pub(super) fn tables(
             metrics,
             kit,
             scrolled,
-            &order,
+            order,
             sort_anchor,
             offline,
         );
@@ -211,7 +213,7 @@ pub(super) fn tables(
         commands.entity(panel).add_child(line);
     }
     finish_tables(
-        commands, panel, state, metrics, kit, scrolled, &order, None, offline,
+        commands, panel, state, metrics, kit, scrolled, order, None, offline,
     )
 }
 
@@ -223,13 +225,12 @@ fn finish_tables(
     metrics: Metrics,
     kit: Kit,
     scrolled: &Scrolled,
-    order: &[usize],
+    order: Vec<usize>,
     sort_anchor: Option<Entity>,
     offline: bool,
 ) -> Option<Entity> {
     let lobby = &state.lobby;
     let lang = lobby.lang();
-    let held = strips::strip(lobby);
     // A scroll viewport has no intrinsic height. Fit a short listing to its
     // rows. A busy room needs a bounded viewport for virtual scrolling.
     let wide = matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
@@ -344,71 +345,8 @@ fn finish_tables(
             .entry::<Node>()
             .and_modify(|mut node| node.justify_content = JustifyContent::Center);
     }
-    // Lazy windowed virtualization for large table listings (> 24 rows),
-    // keeping DOM/ECS entity count bounded while preserving exact scroll height.
-    let lazy_window = 24usize;
-    let total_rows = order.len();
-    let row_stride = kit.m.scaled(discovery::row_stride(kit.m.frame));
-    let gap = kit.m.scaled(discovery::GAP);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let (start, end) = if total_rows > lazy_window {
-        let scroll_y = scrolled.get(List::Games).max(0.0);
-        let first = (scroll_y / row_stride).floor() as usize;
-        let s = first
-            .saturating_sub(4)
-            .min(total_rows.saturating_sub(lazy_window));
-        (s, (s + lazy_window).min(total_rows))
-    } else {
-        (0, total_rows)
-    };
-    #[allow(clippy::cast_precision_loss)]
-    if start > 0 {
-        let top_spacer = commands
-            .spawn((
-                Node {
-                    width: percent(100),
-                    height: px_fixed((start as f32 * row_stride - gap).max(0.0)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(list).add_child(top_spacer);
-    }
-    let mut walked = start;
-    let held_reason = held.as_ref().map(|s| match s {
-        Strip::Seated { table, .. } | Strip::Playing { table, .. } => {
-            Phrase::PlayJoinOff.fill(lang, &[table])
-        }
-    });
-    for &index in &order[start..end] {
-        let game = &lobby.games()[index];
-        let row = table_row(
-            commands,
-            state,
-            kit,
-            index,
-            game,
-            held_reason.as_deref(),
-            &mut walked,
-        );
-        commands.entity(list).add_child(row);
-    }
-    #[allow(clippy::cast_precision_loss)]
-    if end < total_rows {
-        let bottom_spacer = commands
-            .spawn((
-                Node {
-                    width: percent(100),
-                    height: px_fixed(((total_rows - end) as f32 * row_stride - gap).max(0.0)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(list).add_child(bottom_spacer);
+    if !order.is_empty() {
+        TableWindow::mount(commands, list, state, kit, order, scrolled.get(List::Games));
     }
     // The pager, only with more than one page.
     if lobby.total() > lobby.games().len() {

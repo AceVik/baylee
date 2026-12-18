@@ -218,6 +218,7 @@ struct HeadKey {
     commanders: Vec<usize>,
     commander_rows: Vec<Option<Entry>>,
     counts: (u32, u32, u32, u32, u32),
+    expedition_copies: Option<(u16, u16)>,
     tab: DeckTab,
     grouping: Grouping,
     grouping_menu: bool,
@@ -765,6 +766,7 @@ fn head_key(env: &Env) -> HeadKey {
             })
             .collect(),
         counts: counts(env),
+        expedition_copies: deck.expedition_copies(),
         tab: ui.tab,
         grouping: ui.grouping,
         grouping_menu: ui.menu == Some(BuildMenu::Grouping),

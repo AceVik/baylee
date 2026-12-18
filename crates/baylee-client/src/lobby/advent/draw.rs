@@ -206,7 +206,7 @@ fn open_gallery(book: &mut Book) {
             .iter()
             .position(|v| v.id == id)
             .unwrap_or_default()
-            / 6
+            / super::COLLECTION_PAGE_SIZE
     } else {
         0
     };
@@ -1109,7 +1109,7 @@ pub(super) fn gallery(commands: &mut Commands, parent: Entity, kit: Kit, book: &
         }
         return;
     }
-    let page = book.inventory_page.min((book.inventory.len() - 1) / 6);
+    let page = book.inventory_page.min(book.max_page());
     let columns = if matches!(kit.m.frame, Frame::Phone | Frame::Compact) {
         2
     } else {
@@ -1131,7 +1131,13 @@ pub(super) fn gallery(commands: &mut Commands, parent: Entity, kit: Kit, book: &
         ))
         .id();
     commands.entity(parent).add_child(grid);
-    for (i, item) in book.inventory.iter().skip(page * 6).take(6).enumerate() {
+    for (i, item) in book
+        .inventory
+        .iter()
+        .skip(page * super::COLLECTION_PAGE_SIZE)
+        .take(super::COLLECTION_PAGE_SIZE)
+        .enumerate()
+    {
         let tile = item_tile(commands, kit, book, item);
         commands.entity(tile).insert((
             Action::Item(item.id),
@@ -1144,7 +1150,7 @@ pub(super) fn gallery(commands: &mut Commands, parent: Entity, kit: Kit, book: &
         parent,
         kit,
         page,
-        book.inventory.len().div_ceil(6),
+        book.inventory.len().div_ceil(super::COLLECTION_PAGE_SIZE),
     );
 }
 

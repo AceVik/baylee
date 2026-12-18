@@ -60,6 +60,25 @@ struct Link {
     /// Whether a listing has arrived on it. Until one has, this socket has
     /// not replaced the polling it exists to make unnecessary.
     delivered: bool,
+    /// Browsers consume control frames internally. Native clients also
+    /// receive the gateway's ping every 20 seconds, even in an idle lobby.
+    #[cfg(not(target_arch = "wasm32"))]
+    silence: Silence,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+struct Silence(f32);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Silence {
+    /// A clean TCP close raises an event immediately. A vanished route
+    /// does not. Allow two missed pings and five seconds of scheduling
+    /// slack before replacing a half-open connection.
+    fn expired(&mut self, elapsed: f32, heard: bool) -> bool {
+        self.0 = if heard { 0. } else { self.0 + elapsed };
+        self.0 >= 45.
+    }
 }
 
 impl Feed {
@@ -94,20 +113,12 @@ impl Feed {
     }
 }
 
-/// Keeps the socket pointed at the page the player is reading, and posts what
-/// arrives on it into the mailbox.
-pub(super) fn feed(
-    time: Res<Time>,
-    state: Res<LobbyState>,
-    mailbox: Res<Mailbox>,
-    mut feed: ResMut<Feed>,
-) {
-    let feed = &mut *feed;
+/// Which session and page need a live subscription right now.
+fn subscription(state: &LobbyState) -> Option<(u64, GameQuery)> {
     // Without an endpoint there is no subscription to wait for. In particular,
     // a failed relative ticket URL must not start the list's loading animation.
     if state.gateway.is_empty() {
-        feed.hang_up();
-        return;
+        return None;
     }
     // Held on the table screen and in the deck builder: the socket is also
     // how the gateway knows this player is still here (`presence.rs`), and a
@@ -115,7 +126,7 @@ pub(super) fn feed(
     // sign-in screen has no token; a seated client has its seat's socket. A
     // session waiting on the terms buys no ticket: the gateway answers `403`
     // until they are accepted, which is no outage to warn the player of.
-    let wanted = match (state.lobby.token(), state.lobby.screen()) {
+    match (state.lobby.token(), state.lobby.screen()) {
         (Some(_), Screen::Table | Screen::Build) if !state.terms.up() => {
             let query = if state.room_away {
                 state.lobby.search_query()
@@ -125,12 +136,26 @@ pub(super) fn feed(
             Some((state.lobby.session_serial(), query))
         }
         _ => None,
-    };
-    let Some(wanted) = wanted else {
+    }
+}
+
+/// Keeps the socket pointed at the page the player is reading, and posts what
+/// arrives on it into the mailbox.
+pub(super) fn feed(
+    time: Res<Time<Real>>,
+    state: Res<LobbyState>,
+    mailbox: Res<Mailbox>,
+    mut feed: ResMut<Feed>,
+) {
+    let feed = &mut *feed;
+    let Some(wanted) = subscription(&state) else {
         feed.hang_up();
         return;
     };
-    if feed.asked.as_ref() != Some(&wanted) {
+    if feed.epoch != state.gateway_epoch || feed.asked.as_ref() != Some(&wanted) {
+        if feed.epoch != state.gateway_epoch {
+            feed.cooldown = 0.;
+        }
         feed.hang_up();
         if feed.cooldown > 0.0 {
             feed.cooldown -= time.delta_secs();
@@ -170,7 +195,12 @@ pub(super) fn feed(
         let Some(link) = held.as_mut() else {
             return;
         };
-        for event in crate::transport::drain_socket(&link.receiver) {
+        let events = crate::transport::drain_socket(&link.receiver);
+        #[cfg(not(target_arch = "wasm32"))]
+        if link.silence.expired(time.delta_secs(), !events.is_empty()) {
+            lost = true;
+        }
+        for event in events {
             say_why_it_closed(&event, &state, &mailbox);
             match event {
                 ewebsock::WsEvent::Message(ewebsock::WsMessage::Text(text)) => {
@@ -181,7 +211,7 @@ pub(super) fn feed(
                         serde_json::from_str::<baylee_client_core::lobby::GameListing>(&text)
                     {
                         link.delivered = true;
-                        post(&mailbox, LobbyEvent::Games(listing));
+                        post(&mailbox, feed.epoch, LobbyEvent::Games(listing));
                     } else {
                         debug!("the lobby feed sent something unreadable");
                     }
@@ -224,7 +254,7 @@ fn say_why_it_closed(event: &ewebsock::WsEvent, state: &LobbyState, mailbox: &Ma
                 box_.push(Reply::Remote(state.gateway_epoch, closed));
             }
         } else {
-            post(mailbox, LobbyEvent::Failed(said));
+            post(mailbox, state.gateway_epoch, LobbyEvent::Failed(said));
         }
     }
 }
@@ -301,9 +331,9 @@ pub(super) fn give_up(feed: &mut Feed, state: &LobbyState, mailbox: &Mailbox) {
 }
 
 /// Leaves an event where [`super::poll`] will find it next frame.
-fn post(mailbox: &Mailbox, event: LobbyEvent) {
+fn post(mailbox: &Mailbox, epoch: u64, event: LobbyEvent) {
     if let Ok(mut box_) = mailbox.0.lock() {
-        box_.push(Reply::Event(event));
+        box_.push(Reply::Remote(epoch, Box::new(Reply::Event(event))));
     }
 }
 
@@ -327,6 +357,8 @@ fn open(url: &str) -> Result<Link, String> {
         _sender: crate::net::wrap_sender(sender),
         receiver,
         delivered: false,
+        #[cfg(not(target_arch = "wasm32"))]
+        silence: Silence::default(),
     })
 }
 
@@ -345,7 +377,7 @@ pub(super) fn follow_the_feed(
     }
     let reading = state.lobby.token().is_some()
         && !state.lobby.offline()
-        && matches!(state.lobby.screen(), Screen::Table);
+        && matches!(state.lobby.screen(), Screen::Table | Screen::Build);
     let live = feed.live();
     if live || !reading {
         *was_live = live;
@@ -359,7 +391,21 @@ pub(super) fn follow_the_feed(
 #[cfg(test)]
 mod tests {
     use super::{Feed, LobbyEvent, LobbyState, Mailbox, feed};
-    use bevy::prelude::{App, Time, Update};
+    use bevy::prelude::{App, Real, Time, Update};
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_quiet_lobby_survives_regular_pings_but_not_a_silent_half_open_socket() {
+        let mut silence = super::Silence::default();
+        for _ in 0..10 {
+            assert!(!silence.expired(19., false));
+            assert!(!silence.expired(1., true));
+        }
+        assert!(!silence.expired(44., false));
+        // Frames queued during a stall are consumed before timing out.
+        assert!(!silence.expired(80., true));
+        assert!(silence.expired(45., false));
+    }
 
     /// No socket address this client builds carries a secret (#294): the
     /// lobby's feed is handed a ticket, and neither a token nor the
@@ -386,7 +432,7 @@ mod tests {
             username: None,
         });
         let mut app = App::new();
-        app.init_resource::<Time>()
+        app.init_resource::<Time<Real>>()
             .init_resource::<Mailbox>()
             .init_resource::<Feed>()
             .insert_resource(state)
@@ -411,7 +457,7 @@ mod tests {
         let lang = state.lobby.lang();
         let _ = state.terms.ask(lang);
         let mut app = App::new();
-        app.init_resource::<Time>()
+        app.init_resource::<Time<Real>>()
             .init_resource::<Mailbox>()
             .init_resource::<Feed>()
             .insert_resource(state)

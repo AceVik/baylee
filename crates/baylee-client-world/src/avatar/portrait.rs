@@ -29,7 +29,7 @@ pub struct SpeakerPortrait {
 }
 
 #[derive(Component)]
-pub(super) struct Doll(Option<u16>);
+pub(super) struct Doll(pub(super) Option<u16>);
 
 fn subject(client: &WorldClient) -> Option<(Option<u16>, Avatar)> {
     let view = client.view.as_deref()?;
@@ -37,7 +37,7 @@ fn subject(client: &WorldClient) -> Option<(Option<u16>, Avatar)> {
         || client.deck_builder
         || view.battling
         || view.paused
-        || view.proposal.is_some()
+        || view.committed()
     {
         return None;
     }

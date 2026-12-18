@@ -18,11 +18,20 @@ pub(super) fn counts(commands: &mut Commands, env: &Env, slot: usize) -> Entity 
         true,
     );
     let mut parts = vec![head];
+    if deck.fixed_commander(slot) {
+        parts.push(words(
+            commands,
+            kit,
+            Phrase::ExpeditionBuilderFixedCommander.text(lang),
+            m.small,
+            tokens::GOLD,
+        ));
+    }
     for (zone, label, id) in [
         (Zone::Main, Phrase::CardMain, "main"),
         (Zone::Side, Phrase::CardSide, "side"),
     ] {
-        if deck.adventure() && zone == Zone::Side {
+        if deck.fixed_commander(slot) || (deck.adventure() && zone == Zone::Side) {
             continue;
         }
         let label = cell(commands, kit, label.text(lang), m.small, tokens::INK, false);
@@ -78,10 +87,20 @@ pub(super) fn counts(commands: &mut Commands, env: &Env, slot: usize) -> Entity 
     }
     if let Some(owned) = rows::available(deck, slot) {
         let used = deck.count_of(slot, Zone::Main);
-        let summary = format!("{} · {used}/{owned}", Phrase::WorldDeckCopies.text(lang));
+        let label = if deck.expedition() {
+            Phrase::ExpeditionBuilderCopiesAllowed
+        } else {
+            Phrase::WorldDeckCopies
+        };
+        let summary = format!("{} · {used}/{owned}", label.text(lang));
         parts.push(words(commands, kit, &summary, m.small, tokens::GOLD));
     }
-    let row = wrap(commands, kit, &parts);
+    count_row(commands, kit, &parts)
+}
+
+fn count_row(commands: &mut Commands, kit: Kit, parts: &[Entity]) -> Entity {
+    let m = kit.m;
+    let row = wrap(commands, kit, parts);
     commands.entity(row).insert((
         Node {
             width: Val::Percent(100.0),

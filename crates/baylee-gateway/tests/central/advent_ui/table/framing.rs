@@ -133,6 +133,11 @@ pub(super) fn verify(
             fetch(table, guest, framed, None),
             json!({"0":{"event_sleeve":sleeve.asset,"event_playmat":expected}})
         );
+        let query = json!({"seat":0,"kind":"playmat","offset":0,"variants":true});
+        assert_eq!(
+            fetch(table, guest, framed, Some(query)),
+            json!({"variants":{"asset":expected,"hevc":null}})
+        );
         for cached in [None, Some(mat.asset.digest)] {
             let body = json!({"seat":0,"kind":"playmat","offset":0,"cached":cached});
             let response = fetch(table, guest, framed, Some(body));

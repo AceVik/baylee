@@ -38,6 +38,13 @@ whose standings appear (Central's `players`, protocol 3).
 The current list and its scroll position stay visible while a new selection
 loads. The replacement starts at the top, and a refresh of the same selection
 keeps its scroll position. An empty AI group has its own message.
+Opening Ranked revalidates the signed-in player's cached profile. Until
+the player chooses a league, division or page, a corrected standing can
+move the list to the player's current row. The visible current-season
+page refreshes 15 seconds after the last result. An unchanged page keeps
+its rows. A failed background read keeps the last result and retries
+after 30 seconds. Changing a filter takes priority over an outstanding
+read. A changed page boundary invalidates later cursors and the page count.
 Each row opens its player's public profile. Hovering over a row previews the
 rank, Elo, placement progress and public record beside the pointer.
 An unnamed account stays anonymous in the profile.
@@ -144,6 +151,11 @@ the separate network path through Central and the assigned game host.
 ## Tables and teams
 
 Table discovery keeps its filters and exposes full rooms separately.
+Scrolling a long list retains the viewport, scrollbar and any rows still
+in view. Only the rows entering and leaving the 24-row window and its
+spacers change. A different page, sort order or set of table IDs refreshes
+the list before any join action can use the previous indices.
+
 In the waiting room the host drags a portrait to a team, another member's
 tile, the new team button or the solo button. A floating label names the
 seat and destination. The source tile flashes in its new colour only once
@@ -182,6 +194,10 @@ reply belongs only to its original gateway and login. Where Play carries the
 Daily and Weekly tasks, the Adventure tile stands below them (owner,
 15.12.2026); `orders::PLAY` follows.
 
+The Adventure button and its gateway shortcut carry a **Pre-alpha** badge.
+When the realm is available, the caption describes the early prototype
+and its party size. Connection checks and retries retain their own messages.
+
 When launched by a local `--world` stack, the desktop debug client's
 gateway picker offers the matching loopback address above the list.
 Adding it uses the usual probe, and entering it is a separate choice.
@@ -193,10 +209,12 @@ player can use the illustrated **Switch gateway** shortcut to reopen the
 picker. It cannot start a world session.
 
 The client uses the gateway's bearer header for both discovery and
-`/world/ws`. It keeps the world connection during a duel. The existing
-`NetworkHost` takes the private seat and the normal duel controls handle the
-game. Closing that table returns to the latest projection of the world.
-No duel result grants a local reward. The realm sends the updated character.
+`/world/ws`. It keeps the world connection during a duel or while watching.
+`NetworkHost` takes a private seat when playing. To watch, it uses the
+current login to buy a single-use ticket for the read-only gallery. Stop
+watching or closing a finished table returns to the latest world projection.
+If the hero receives a seat while watching, the gallery closes and their own
+table opens. The realm sends any changes to the character after playing.
 
 On interruption the client discards queued actions and waits for a new
 projection before accepting further input. Retries start after one second
@@ -258,6 +276,49 @@ solution does (the witnesses live in the crate's tests). Earned artwork
 stays in the collection after the event closes. The client fetches the
 campaign illustration and earned designs through authorized Central
 requests and keeps decoded images in memory only.
+
+On native clients, signed-in accounts reuse the encoded artwork of earned
+sleeves and playmats and the event designs visible at their tables. The
+[cosmetics cache](../crates/baylee-client/src/lobby/advent_table/cache.rs)
+seals these bytes per account under `cosmetics/` in the user's cache. The
+files survive restarts and client upgrades without an expiry date. Guests
+and the seasonal campaign illustration use memory only.
+
+On a new load the image worker checks the file's authentication, length,
+SHA-256 digest and image dimensions. Central still checks the requested
+inventory item or ranked match slot. At an ordinary table the home gateway
+checks the current seat and equipped slot. Each home gateway has its own
+cache namespace. A confirmed digest saves the image transfer. An absent
+or damaged entry triggers a normal authorized download, and a denied or
+failed check reveals no image. A failed disk write leaves the current
+preview usable. Leaving a table still releases its textures.
+
+A sleeve or playmat may carry one AVIF (`BAV1`) or HEVC (`BHVC`) loop
+after its static WebP picture. The same authorization and digest cover
+the complete file. [The download choice](client.md#animated-event-sleeves-and-playmats)
+uses a local hardware test before requesting any image data. A second
+format stays on Central. On desktop, deck banners, gallery thumbnails,
+reward sheets, shader previews, card backs and playmats share one animated
+texture for identical verified artwork. All six tiles on the open collection
+page request their own authorized images and hold them across redraws.
+Leaving the collection restores the ordinary four-item inventory cache.
+The calendar backdrop supports the same loop in its own seasonal scope.
+The [player](../crates/baylee-client/src/lobby/advent/assets/motion.rs)
+prioritizes the largest visible previews and equipped table surfaces.
+Up to sixteen streams share a budget of 17 million source pixels, 5.2 million
+uploaded pixels per render and 64 MiB for retained encoded files. The first
+upload slot rotates each frame. When the visible
+designs exceed that budget, one priority slot rotates every two seconds
+so small previews also get a turn. Each stream has
+one frame ready ahead of the display. The client never decodes an entire
+loop into memory or makes a second request for the animation.
+
+The [desktop helper](../crates/baylee-client/src/cosmetic_frames.rs)
+isolates media decoding in a child process. An invalid sequence or a failed
+helper leaves the poster on screen. The poster also stands when the
+window is hidden, the application suspends, the image leaves view,
+or the player chooses reduced motion. Automatic quality settings and low
+ambient effects leave these loops running. Mobile uses the poster.
 
 The collection and calendar use the same reward sheet. A
 `reward::ShowReward` event names an inventory item and works independently
@@ -457,9 +518,24 @@ these is a rule for a change to them:
   (`native::tick` through `bypass_change_detection`), and the page is drawn
   again only if what it shows has changed (`State::sight`).
 
-The compact Connection control opens connection selection or its diagnostic
-popover; connection details do not occupy the home. Multiplayer leads to the
-existing table browser, asking for gateway selection when one is needed.
+Before gateway selection, Connection opens the picker. Once connected, the
+header shows the gateway's name, players online, waiting tables and running
+games. Narrow screens retain the player count. The live listing and the
+signed-in stats fallback update the numbers in place. A dash means no answer
+yet. The popover separates those gateway totals from public seats, open
+tables and games the player can watch on the current list page. It also shows
+the gateway address and both builds. A disconnected gateway offers Retry.
+The native client keeps the feed alive across lobby screens, including the
+deck editor. Without an initial snapshot it requests statistics after two
+seconds, then at ten-second intervals while the feed is unavailable. A live
+snapshot supersedes outstanding HTTP requests. Losing the connection or
+returning from a duel invalidates the old totals. On native builds a silent
+socket is dropped after 45 seconds. The browser does not expose ping frames.
+After a quiet period the gateway sends the first change immediately and
+coalesces further changes for at most a second before transmission. Network
+latency and detection of a dropped connection still affect what is shown.
+Multiplayer leads to the existing table browser and asks for gateway selection
+when one is needed.
 
 Play reserves with a retained UUIDv7, then re-reads the owned attempt and admits
 the player at the official host Central names. An ambiguous reply retries that

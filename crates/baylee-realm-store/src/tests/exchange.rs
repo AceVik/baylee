@@ -1,5 +1,8 @@
 use super::{Character, ConnectionTrait, Error, Store, Uuid, character, isolated, next};
-use baylee_world_protocol::Item::{Band, Boots, Charm};
+use baylee_world_protocol::{
+    Item::{Band, Boots, Charm},
+    TradeSide,
+};
 
 async fn party(db: &Store) -> [(String, Character); 2] {
     // The proposer sorts last by owner, and has other gear equipped.
@@ -100,7 +103,7 @@ async fn one_missing_or_reserved_member_blocks_the_whole_exchange() {
 }
 
 #[tokio::test]
-async fn recipient_write_failure_rolls_back_the_proposers_inventory() {
+async fn recipient_write_failure_rolls_back_the_proposers_inventory_and_gold() {
     isolated(|db| async move {
         let [(a, first), (b, second)] = party(&db).await;
         // A temporary constraint on the isolated fixture lets the first
@@ -113,12 +116,111 @@ async fn recipient_write_failure_rolls_back_the_proposers_inventory() {
             .await
             .map_err(|_| ())
             .unwrap();
+        let bundle = TradeSide {
+            item: Some(Charm),
+            gold: 1,
+        };
         assert_eq!(
-            db.exchange((&a, &first), (&b, &second), Charm, Boots).await,
+            db.exchange((&a, &first), (&b, &second), bundle, Boots)
+                .await,
             Err(Error::Unavailable)
         );
         assert_eq!(db.load(&a).await, Ok(Some(first)));
         assert_eq!(db.load(&b).await, Ok(Some(second)));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn buying_and_selling_a_loose_item_transfers_exactly_the_price() {
+    isolated(|db| async move {
+        let [(a, first), (b, second)] = party(&db).await;
+        let price = TradeSide::gold(second.gold);
+        let (seller, buyer) = db
+            .exchange((&a, &first), (&b, &second), Charm, price)
+            .await
+            .unwrap();
+        assert_eq!((seller.gold, buyer.gold), (first.gold + second.gold, 0));
+        assert!(!seller.can_give(Charm));
+        assert!(buyer.can_give(Charm));
+        assert_eq!(seller.equipped, first.equipped);
+        assert_eq!(buyer.equipped, second.equipped);
+        let (left, right) = db
+            .exchange((&a, &seller), (&b, &buyer), price, Charm)
+            .await
+            .unwrap();
+        assert_eq!((left.gold, right.gold), (first.gold, second.gold));
+        assert!(left.can_give(Charm));
+        assert!(!right.can_give(Charm));
+        assert!(right.can_give(Boots));
+        assert_eq!(db.load(&a).await, Ok(Some(left)));
+        assert_eq!(db.load(&b).await, Ok(Some(right)));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_gift_spending_the_entire_balance_can_commit_only_once() {
+    isolated(|db| async move {
+        let [(a, first), (b, second)] = party(&db).await;
+        let gold = TradeSide::gold(first.gold);
+        let nothing = TradeSide::default();
+        let pair = tokio::join!(
+            db.exchange((&a, &first), (&b, &second), gold, nothing),
+            db.exchange((&a, &first), (&b, &second), gold, nothing),
+        );
+        assert!(matches!(
+            pair,
+            (Ok(_), Err(Error::Conflict)) | (Err(Error::Conflict), Ok(_))
+        ));
+        let mut left = next(&first);
+        let mut right = next(&second);
+        right.gold += left.gold;
+        left.gold = 0;
+        assert_eq!(db.load(&a).await, Ok(Some(left)));
+        assert_eq!(db.load(&b).await, Ok(Some(right)));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn malformed_or_unfunded_terms_and_overflow_cannot_change_either_checkpoint() {
+    isolated(|db| async move {
+        let [(a, first), (b, second)] = party(&db).await;
+        let coin = TradeSide::gold(1);
+        let nothing = TradeSide::default();
+        for (give, receive) in [
+            (nothing, nothing),
+            (nothing, coin),
+            (coin, coin),
+            (TradeSide::gold(first.gold + 1), Boots.into()),
+            (Charm.into(), TradeSide::gold(second.gold + 1)),
+            (
+                TradeSide {
+                    item: Some(Charm),
+                    gold: 1,
+                },
+                Charm.into(),
+            ),
+        ] {
+            assert_eq!(
+                db.exchange((&a, &first), (&b, &second), give, receive)
+                    .await,
+                Err(Error::Invalid)
+            );
+        }
+        assert_eq!(db.load(&b).await, Ok(Some(second.clone())));
+        let full = Character {
+            gold: u32::MAX,
+            ..next(&second)
+        };
+        db.save(&b, &full).await.unwrap();
+        assert_eq!(
+            db.exchange((&a, &first), (&b, &full), coin, Boots).await,
+            Err(Error::Invalid)
+        );
+        assert_eq!(db.load(&a).await, Ok(Some(first)));
+        assert_eq!(db.load(&b).await, Ok(Some(full)));
     })
     .await;
 }

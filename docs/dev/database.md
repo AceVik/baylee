@@ -6,6 +6,18 @@ The [development realm](../adventure.md) owns a separate PostgreSQL 18
 database (`baylee_realm_dev` in the local stack). Its coordinator installs
 the versioned `baylee_realm` schema. The gateway's migration 39 stores
 only the encounter-to-game correlation and party size in `world_encounter`.
+Migration 40 adds nullable `game_record.world_life` and `world_eliminated`
+arrays. The record writer stores each seat's final life and elimination
+flag for the first team in launch order together with the authenticated
+winners, turn and reason. In a practice duel that team is the challenger.
+The realm keeps both seats in its reservation and ignores the life and
+elimination evidence for both players.
+Migration 41 adds `world_encounter.foes`. It backfills previous tables
+with their recorded party size. Each new table records the two independent
+seat counts at reservation. Recovery uses both to check the winning seats.
+Downgrading migration 41 fails if a row has unequal team sizes.
+Ordinary games and earlier records leave both arrays null. A new Adventure
+verdict requires a complete game record and evidence for the entire party.
 No cross-database queries are needed. Give the workers neither database
 credential. Read the [realm store runbook](../../crates/baylee-realm-store/README.md)
 before recovery, maintenance or erasure.

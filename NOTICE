@@ -201,7 +201,18 @@ Adventure (13–14 December 2026). Created in collaboration with ElevenLabs
 music are AI-generated. ElevenLabs provided the speech, effects and the
 music for Whisperwood and the Echo Vault. Higgsfield provided the town
 music generation, terrain textures, ancestry portraits, the selection
-vista and equipment artwork.
+vista and equipment artwork. OpenAI ImageGen provided the four additional
+ancestry portraits, the 27 homeland landscapes, the talent tree
+background and the ability icon sheets (16 December 2026), and the
+Adventure HUD's painted action atlas, gold wing, hammered-steel plaque and
+portrait setting (actions.png, wing.png, plaque.png, bezel.png under
+crates/baylee-client/assets/world/; original text prompts, the latter two
+with the wing as style reference; art/baylee/world/hud.md).
+Higgsfield generated the three regional map sheets from original text
+prompts and the first sheet (17 December 2026). See art/baylee/world/starhaven.md.
+Nine further instrumental region scores were generated with ElevenLabs
+Music v2 via Higgsfield on 17 December 2026. Source records and edits
+are in art/baylee/world/audio/highlands.md.
 See art/baylee/world/README.md and docs/legal.md in the source tree for
 asset sources and terms. These assets are for use in the game. Keep them
 out of model training. The code licence grants no separate rights to the

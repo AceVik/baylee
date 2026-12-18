@@ -1,0 +1,355 @@
+{
+  "spawn": { "x": 0, "z": -51 },
+  "exit": { "x": 0, "z": -210 },
+  "exits": [
+    { "at": { "x": 0, "z": -210 }, "to": "Capital", "edge": { "x": 0, "z": -235 } }
+  ],
+  "obstacles": [
+    { "Rect": { "min": { "x": -218, "z": -218 }, "max": { "x": -148, "z": -146 } } },
+    { "Rect": { "min": { "x": -95, "z": -218 }, "max": { "x": -35, "z": -146 } } },
+    { "Rect": { "min": { "x": 35, "z": -218 }, "max": { "x": 95, "z": -146 } } },
+    { "Rect": { "min": { "x": 148, "z": -218 }, "max": { "x": 218, "z": -146 } } },
+    { "Rect": { "min": { "x": -218, "z": -94 }, "max": { "x": -148, "z": -49 } } },
+    { "Rect": { "min": { "x": -95, "z": -94 }, "max": { "x": -35, "z": -49 } } },
+    { "Rect": { "min": { "x": 35, "z": -94 }, "max": { "x": 95, "z": -49 } } },
+    { "Rect": { "min": { "x": 148, "z": -94 }, "max": { "x": 218, "z": -49 } } },
+    { "Disc": { "center": { "x": 190, "z": 0 }, "radius": 24 } },
+    { "Rect": { "min": { "x": -240, "z": 40 }, "max": { "x": -140, "z": 160 } } },
+    { "Rect": { "min": { "x": -100, "z": 40 }, "max": { "x": -20, "z": 160 } } },
+    { "Rect": { "min": { "x": 20, "z": 40 }, "max": { "x": 100, "z": 160 } } },
+    { "Rect": { "min": { "x": 140, "z": 40 }, "max": { "x": 240, "z": 160 } } },
+    { "Rect": { "min": { "x": -240, "z": 160 }, "max": { "x": 240, "z": 240 } } }
+  ],
+  "npcs": [
+    {
+      "id": 230, "role": "Guide", "name": { "de": "Hafenmeisterin Bery", "en": "Harbourmaster Bery" },
+      "at": { "x": -24, "z": -174 },
+      "appearance": { "people": "Human", "gender": "Feminine", "skin": 5, "hair": 1, "eyes": 0, "cloak": 2, "style": 2, "age": 58, "face": 7, "physique": 2, "height": 5, "sculpt": [8,6,0,9,0,0,0,6,12,0,8,2] },
+      "costume": { "coat": "Falconer", "head": "RangerCap", "shoulders": "Scarf", "arms": "Leather", "legs": "Breeches", "feet": "Highboots", "back": "Pennant", "dye": "Lagoon", "trim": "Brass" },
+      "dialogue": {
+        "de": "Drei Stege hat Sternhafen. Am Weststeg geht’s um Fisch, in der Mitte ums Wetter und am Oststeg um alles, was einen Knoten hat.",
+        "en": "Starhaven has three piers. They talk fish on the west pier, weather in the middle and anything that takes a knot on the east pier."
+      },
+      "offers": []
+    },
+    {
+      "id": 231, "role": "Merchant", "name": { "de": "Strandgutsammlerin Dagna", "en": "Dagna the Beachcomber" },
+      "at": { "x": -177, "z": -34 },
+      "appearance": { "people": "Dwarf", "gender": "Feminine", "skin": 3, "hair": 1, "eyes": 4, "cloak": 0, "style": 4, "age": 52, "face": 6, "physique": 2, "height": 2, "fullness": 20 },
+      "costume": { "coat": "Hide", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Quilted", "feet": "Highboots", "back": "Pelt", "dye": "Umber", "trim": "Copper" },
+      "dialogue": {
+        "de": "Bei Ebbe gibt der Strand seine Schätze frei. Das Glas hier hat die Brandung so glatt geschliffen, dass du es direkt auf der Haut tragen kannst.",
+        "en": "At low tide the shore gives up its treasures. The surf polished this glass so smooth you can wear it against your skin."
+      },
+      "offers": [
+        { "item": "Charm", "price": 7 },
+        { "item": "BoneTorc", "price": 14 },
+        { "item": "Tideglass", "price": 29 },
+        { "item": "EmberHeart", "price": 76 }
+      ]
+    },
+    {
+      "id": 232, "role": "Merchant", "name": { "de": "Wirtin Yssa", "en": "Yssa the Innkeeper" },
+      "at": { "x": -64, "z": -36 },
+      "appearance": { "people": "Catfolk", "gender": "Feminine", "skin": 1, "hair": 3, "eyes": 2, "cloak": 3, "style": 5, "age": 47, "face": 2, "physique": 1, "fullness": 26 },
+      "costume": { "coat": "Linen", "head": "Bare", "shoulders": "Scarf", "arms": "Wraps", "legs": "Breeches", "feet": "Turnshoes", "dye": "Azure", "trim": "Silver" },
+      "dialogue": {
+        "de": "Willkommen in der Blauen Tasse! Die Salbe hilft gegen aufgescheuerte Hände. Den Blütentrank bekommst du zum Mitnehmen. Die Tasse bleibt hier.",
+        "en": "Welcome to the Blue Cup! The salve helps with rope burns. You can take the blossom tonic with you. The cup stays here."
+      },
+      "offers": [
+        { "item": "Beeswax", "price": 3 },
+        { "item": "MoonPetal", "price": 5 },
+        { "item": "FirePlume", "price": 9 }
+      ]
+    },
+    {
+      "id": 233, "role": "Merchant", "name": { "de": "Kartenspieler Kalin", "en": "Kalin the Card Player" },
+      "at": { "x": 64, "z": -36 },
+      "appearance": { "people": "Foxfolk", "gender": "Masculine", "skin": 4, "hair": 2, "eyes": 1, "cloak": 1, "style": 6, "age": 34, "face": 3, "height": 3, "fullness": -8 },
+      "costume": { "coat": "Pilgrim", "head": "Bare", "shoulders": "Scarf", "arms": "Gilded", "legs": "Breeches", "feet": "Turnshoes", "dye": "Oxblood", "trim": "Copper" },
+      "dialogue": {
+        "de": "In den Zwei Ankern hat jeder Tisch einen erhöhten Rand. Selbst wenn die See durchs Fenster schwappt, bleiben die Karten da, wo sie liegen.",
+        "en": "Every table at the Two Anchors has a raised rim. Even when the sea comes in through the window, the cards stay put."
+      },
+      "offers": [
+        { "item": "FaerieConclave", "price": 10 },
+        { "item": "TreetopVillage", "price": 12 }
+      ]
+    },
+    {
+      "id": 234, "role": "Merchant", "name": { "de": "Ausrüster Fennik", "en": "Fennik the Outfitter" },
+      "at": { "x": 164, "z": -38 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 0, "hair": 4, "eyes": 2, "cloak": 2, "style": 1, "age": 39, "face": 4, "physique": 1, "height": -4 },
+      "costume": { "species": "Goblin", "coat": "Brigand", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Chaps", "feet": "Highboots", "dye": "Moss", "trim": "Brass" },
+      "dialogue": {
+        "de": "Trockene Füße auf nassen Planken, trockene Ohren im Sturm. Für den Rest empfehle ich ein Dach.",
+        "en": "Dry feet on wet planks, dry ears in a gale. For the rest of you I recommend a roof."
+      },
+      "offers": [
+        { "item": "Hood", "price": 6 },
+        { "item": "Boots", "price": 9 },
+        { "item": "Swiftsteps", "price": 15 },
+        { "item": "MossCape", "price": 16 },
+        { "item": "Irontreads", "price": 28 }
+      ]
+    },
+    {
+      "id": 235, "role": "Villager", "name": { "de": "Leuchtwärterin Nele", "en": "Nele the Lightkeeper" },
+      "at": { "x": 157, "z": 16 },
+      "appearance": { "people": "Riverfolk", "gender": "Feminine", "skin": 2, "hair": 0, "eyes": 4, "cloak": 3, "style": 3, "age": 33, "face": 3, "physique": 1, "sculpt": [2,0,0,0,0,0,4,0,2,0,0,1] },
+      "costume": { "coat": "Oracle", "head": "Bare", "shoulders": "Scarf", "arms": "Gilded", "legs": "Breeches", "feet": "Highboots", "back": "Cape", "dye": "Amber", "trim": "Silver" },
+      "dialogue": {
+        "de": "Zwei kurze Pfiffe und ein langer. So meldet mir Lysa den ersten Stern. Letzte Woche hat eine Möwe das Signal gelernt. Seither brennt das Licht etwas früher.",
+        "en": "Two short whistles and a long one. That’s Lysa telling me the first star is out. A gull learnt the signal last week. We’ve been lighting up a little early."
+      },
+      "offers": []
+    },
+    {
+      "id": 236, "role": "Villager", "name": { "de": "Kapitänin Nika", "en": "Captain Nika" },
+      "at": { "x": -5, "z": 147 },
+      "appearance": { "people": "Vampire", "gender": "Feminine", "skin": 1, "hair": 5, "eyes": 5, "cloak": 1, "style": 7, "age": 51, "face": 6, "height": 9, "physique": 0 },
+      "costume": { "coat": "Falconer", "head": "RangerCap", "shoulders": "Lamellar", "arms": "Leather", "legs": "Breeches", "feet": "Highboots", "back": "Cape", "dye": "Indigo", "trim": "Brass" },
+      "dialogue": {
+        "de": "Eine Wolke sitzt fest über dem Glutkamm. Solange sie dort bleibt, rührt sich hier kein Segel.",
+        "en": "There’s a cloud stuck over Embercrest. Until it lifts, not a sail in this harbour will stir."
+      },
+      "offers": []
+    },
+    {
+      "id": 237, "role": "Villager", "name": { "de": "Fischhändlerin Tara", "en": "Tara the Fishmonger" },
+      "at": { "x": -126, "z": 142 },
+      "appearance": { "people": "Human", "gender": "Feminine", "skin": 2, "hair": 3, "eyes": 1, "cloak": 4, "style": 3, "age": 72, "face": 7, "physique": 1 },
+      "costume": { "species": "Hawk", "coat": "Linen", "head": "Bare", "shoulders": "Scarf", "arms": "Wraps", "legs": "Chaps", "feet": "Highboots", "dye": "Pearl", "trim": "Copper" },
+      "dialogue": {
+        "de": "Der ganze Fang ist schon verkauft. Mein Sohn Tars zählt oben das Wechselgeld nach. Zum dritten Mal, wenn ich ihn kenne.",
+        "en": "Sold the whole catch already. My son Tars is up there counting the change. For the third time, knowing him."
+      },
+      "offers": []
+    },
+    {
+      "id": 238, "role": "Villager", "name": { "de": "Matrose Bero", "en": "Bero the Deckhand" },
+      "at": { "x": 113, "z": 117 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 4, "hair": 5, "eyes": 2, "cloak": 1, "style": 2, "age": 27, "physique": 1, "height": -6 },
+      "costume": { "species": "Hare", "coat": "Linen", "head": "Bare", "shoulders": "Scarf", "arms": "Leather", "legs": "Breeches", "feet": "Turnshoes", "dye": "Azure", "trim": "Copper" },
+      "dialogue": {
+        "de": "Den Zimt lade ich immer neben den Postsäcken. So weiß meine Schwester Pella schon am Geruch, dass ich wieder da bin.",
+        "en": "I always stow the cinnamon next to the mailbags. That way my sister Pella can smell when I’m home."
+      },
+      "offers": []
+    },
+    {
+      "id": 239, "role": "Villager", "name": { "de": "Taucher Rell", "en": "Rell the Diver" },
+      "at": { "x": -120, "z": 55 },
+      "appearance": { "people": "Riverfolk", "gender": "Masculine", "skin": 4, "hair": 2, "eyes": 0, "cloak": 2, "style": 8, "age": 29, "face": 5, "physique": 2 },
+      "costume": { "coat": "Hide", "head": "Bare", "shoulders": "Bare", "arms": "Wraps", "legs": "Chaps", "feet": "Sandals", "dye": "Lagoon", "trim": "Jade" },
+      "dialogue": {
+        "de": "Unterm Weststeg sitzt ein kleiner roter Krebs in einer Teetasse. Jedes Mal, wenn ich sie bergen will, zwickt er mich.",
+        "en": "There’s a little red crab living in a teacup under the west pier. Every time I try to salvage it, he pinches me."
+      },
+      "offers": []
+    },
+    {
+      "id": 240, "role": "Warden", "name": { "de": "Nachtwache Ulo", "en": "Night Watchman Ulo" },
+      "at": { "x": -94, "z": -6 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 5, "hair": 0, "eyes": 3, "cloak": 2, "style": 3, "age": 44, "face": 2, "physique": 2 },
+      "costume": { "species": "Owl", "coat": "Sentinel", "head": "Bare", "shoulders": "Lamellar", "arms": "Gauntlets", "legs": "Greaves", "feet": "Highboots", "back": "Pennant", "dye": "Lagoon", "trim": "Brass" },
+      "dialogue": {
+        "de": "Gegen Morgen sind die Planken glatt. Der Bäcker hat mir zweimal dieselbe Lieferung gebracht. Die erste schwimmt noch.",
+        "en": "The planks get slippery at dawn. The baker had to bring me my order twice. The first lot is still afloat."
+      },
+      "offers": []
+    },
+    {
+      "id": 241, "role": "Villager", "name": { "de": "Seilerin Iske", "en": "Iske the Ropemaker" },
+      "at": { "x": 115, "z": 51 },
+      "appearance": { "people": "Human", "gender": "Feminine", "skin": 2, "hair": 3, "eyes": 1, "cloak": 4, "style": 1, "age": 38, "face": 1, "physique": 2, "height": 4 },
+      "costume": { "species": "Orc", "coat": "Brigand", "head": "Bare", "shoulders": "Leather", "arms": "Wraps", "legs": "Chaps", "feet": "Highboots", "dye": "Umber", "trim": "Brass" },
+      "dialogue": {
+        "de": "Mein Vater maß das Tau in Armlängen. Meine Arme sind länger. Die Kapitäne haben sich noch nie beschwert.",
+        "en": "My father measured rope in arm spans. My arms are longer. I’ve yet to hear a captain complain."
+      },
+      "offers": []
+    },
+    {
+      "id": 242, "role": "Warden", "name": { "de": "Kaiwache Edric", "en": "Quay Warden Edric" },
+      "at": { "x": 26, "z": -6 },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "skin": 0, "hair": 2, "eyes": 3, "cloak": 0, "style": 3, "age": 61, "beard": 7, "face": 7, "physique": 2 },
+      "costume": { "coat": "Sentinel", "head": "Sallet", "shoulders": "Lamellar", "arms": "Gauntlets", "legs": "Greaves", "feet": "Sabatons", "back": "Pennant", "dye": "Lagoon", "trim": "Brass" },
+      "dialogue": {
+        "de": "Die Möwen beachten das Fütterungsverbot sehr genau. Sie nehmen sich ihr Frühstück selbst.",
+        "en": "The gulls observe our ban on feeding them to the letter. They help themselves to breakfast."
+      },
+      "offers": []
+    },
+    {
+      "id": 243, "role": "Villager", "name": { "de": "Küfer Dero", "en": "Dero the Cooper" },
+      "at": { "x": -207, "z": 7 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 4, "hair": 3, "eyes": 0, "cloak": 1, "style": 1, "age": 56, "physique": 1, "height": -8 },
+      "costume": { "species": "Minotaur", "coat": "Hide", "head": "Bare", "shoulders": "Bare", "arms": "Studded", "legs": "Chaps", "feet": "Highboots", "dye": "Amber", "trim": "Copper" },
+      "dialogue": {
+        "de": "Klopf mal an so ein Fass. Wenn es singt, ist es leer. Wenn jemand antwortet, hat die Mannschaft wieder Verstecken gespielt.",
+        "en": "Tap a barrel. If it sings, it’s empty. If someone answers, the crew’s been playing hide-and-seek again."
+      },
+      "offers": []
+    },
+    {
+      "id": 244, "role": "Villager", "name": { "de": "Ladeschreiber Ket", "en": "Ket the Tally Clerk" },
+      "at": { "x": -130, "z": -66 },
+      "appearance": { "people": "Elf", "gender": "Masculine", "skin": 3, "hair": 0, "eyes": 2, "cloak": 3, "style": 7, "age": 33, "face": 4, "height": 10, "fullness": -16 },
+      "costume": { "coat": "Pilgrim", "head": "Bare", "shoulders": "Scarf", "arms": "Leather", "legs": "Quilted", "feet": "Turnshoes", "dye": "Heather", "trim": "Silver" },
+      "dialogue": {
+        "de": "Zwölf Kisten, elf Deckel und ein sehr zufriedener Kater. Ich weiß schon, welche Kiste den Fisch enthielt.",
+        "en": "Twelve crates, eleven lids and one very contented cat. I know which crate held the fish."
+      },
+      "offers": []
+    },
+    {
+      "id": 245, "role": "Villager", "name": { "de": "Lotsin Seda", "en": "Seda the Harbour Pilot" },
+      "at": { "x": 121, "z": -134 },
+      "appearance": { "people": "Human", "gender": "Feminine", "skin": 1, "hair": 1, "eyes": 2, "cloak": 0, "style": 6, "age": 63, "face": 7, "physique": 1, "sculpt": [-5,5,0,8,1,1,2,0,-8,6,4,0] },
+      "costume": { "coat": "Ranger", "head": "Bare", "shoulders": "Fur", "arms": "Leather", "legs": "Breeches", "feet": "Highboots", "dye": "Oxblood", "trim": "Silver" },
+      "dialogue": {
+        "de": "Von See aus treffen sich die Spitze des Leuchtturms und die Kuppel der Sterngilde genau über der tiefsten Rinne.",
+        "en": "From out at sea the tip of the lighthouse lines up with the Star Guild dome right over the deepest channel."
+      },
+      "offers": []
+    },
+    {
+      "id": 246, "role": "Villager", "name": { "de": "Salzträger Olek", "en": "Olek the Salt Porter" },
+      "at": { "x": 25, "z": -90 },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "skin": 3, "hair": 1, "eyes": 2, "cloak": 1, "style": 1, "age": 45, "physique": 2, "height": 7 },
+      "costume": { "coat": "Hide", "head": "Bare", "shoulders": "Leather", "arms": "Wraps", "legs": "Quilted", "feet": "Highboots", "dye": "Pearl", "trim": "Obsidian" },
+      "dialogue": {
+        "de": "Auf dem Weg nach oben trage ich Salz, auf dem Weg nach unten Brot. Nohm behauptet, beides wiege gleich viel. Er sollte mal mitkommen.",
+        "en": "I carry salt uphill and bread back down. Nohm says they weigh the same. He ought to try the climb."
+      },
+      "offers": []
+    },
+    {
+      "id": 247, "role": "Villager", "name": { "de": "Segelmacherin Enna", "en": "Enna the Sailmaker" },
+      "at": { "x": -126, "z": -181 },
+      "appearance": { "people": "Elf", "gender": "Feminine", "skin": 5, "hair": 2, "eyes": 1, "cloak": 0, "style": 8, "age": 46, "face": 5, "physique": 1, "height": -8 },
+      "costume": { "coat": "Linen", "head": "Turban", "shoulders": "Bare", "arms": "Leather", "legs": "Breeches", "feet": "Turnshoes", "dye": "Rose", "trim": "Silver" },
+      "dialogue": {
+        "de": "Jedes meiner Segel trägt eine kleine rote Naht am Saum. Wenn sie nach Jahren ausgebleicht ist, kommt der Stoff als Markise zurück.",
+        "en": "Every sail I make has a little red seam along the hem. Years later, when the colour fades, the cloth comes home as an awning."
+      },
+      "offers": []
+    },
+    {
+      "id": 248, "role": "Villager", "name": { "de": "Netzflicker Peik", "en": "Peik the Net Mender" },
+      "at": { "x": -72, "z": 22 },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 0, "hair": 1, "eyes": 3, "cloak": 4, "style": 1, "age": 64, "face": 6, "fullness": 13 },
+      "costume": { "species": "Lizard", "coat": "Linen", "head": "Bare", "shoulders": "Scarf", "arms": "Wraps", "legs": "Chaps", "feet": "Sandals", "dye": "Moss", "trim": "Copper" },
+      "dialogue": {
+        "de": "Neulich hing ein altes Buch im Netz. Kein einziger Faden lose. Seitdem kaufe ich mein Garn bei der Buchbinderin.",
+        "en": "I hauled up an old book in my net. Not a stitch loose. Now I buy my thread from the bookbinder."
+      },
+      "offers": []
+    },
+    {
+      "id": 249, "role": "Villager", "name": { "de": "Lampenputzerin Runi", "en": "Runi the Lamp Cleaner" },
+      "at": { "x": 129, "z": -65 },
+      "appearance": { "people": "Catfolk", "gender": "Feminine", "skin": 4, "hair": 2, "eyes": 3, "cloak": 1, "style": 9, "age": 23, "face": 4, "height": -8, "fullness": -7 },
+      "costume": { "coat": "Ranger", "head": "Bare", "shoulders": "Bare", "arms": "Wraps", "legs": "Breeches", "feet": "Turnshoes", "dye": "Amber", "trim": "Silver" },
+      "dialogue": {
+        "de": "Am schwierigsten ist das Salz auf den Scheiben. Den Ruß bekommt man mit einem Lappen ab. Für das Salz nehme ich den Tee von gestern.",
+        "en": "The salt on the glass is the tricky part. Soot comes off with a rag. For the salt I use yesterday’s tea."
+      },
+      "offers": []
+    }
+  ],
+  "patrols": [
+    { "id": 239, "route": [{ "x": -120, "z": 106 }, { "x": -110, "z": 83 }] },
+    { "id": 240, "route": [{ "x": -34, "z": -6 }] },
+    { "id": 241, "route": [{ "x": 125, "z": 86 }] },
+    { "id": 242, "route": [{ "x": 102, "z": -6 }] },
+    { "id": 243, "route": [{ "x": -148, "z": 7 }] },
+    { "id": 244, "route": [{ "x": -130, "z": -116 }, { "x": -40, "z": -116 }, { "x": -113, "z": -127 }] },
+    { "id": 246, "route": [{ "x": 25, "z": -174 }] },
+    { "id": 249, "route": [{ "x": 132, "z": -104 }, { "x": 115, "z": -93 }, { "x": 113, "z": -59 }] }
+  ],
+  "profiles": [
+    {
+      "id": 230, "personality": { "de": "ruhig und bestimmt, hat das ganze Becken im Blick", "en": "calm and firm, keeps the whole basin in sight" },
+      "history": { "de": "Als Lehrling konnte ich alle einlaufenden Schiffe am Umriss ihrer Masten erkennen.", "en": "As an apprentice I could identify every ship coming in by the shape of its masts." }
+    },
+    {
+      "id": 231, "personality": { "de": "findig, schätzt die kleinen Dinge", "en": "resourceful, treasures small things" },
+      "history": { "de": "Mein erster Fund war eine Scherbe aus der Werkstatt der Glasbläserin Amba.", "en": "My first find was a shard from Amba’s glass workshop." }
+    },
+    {
+      "id": 232, "personality": { "de": "gastfreundlich, zählt jedes Stück Geschirr", "en": "hospitable, counts every piece of crockery" },
+      "history": { "de": "Bei der letzten Flut verlor ich nur eine meiner blauen Tassen. Die anderen hatte ich rechtzeitig aufs Dach gebracht.", "en": "I lost just one blue cup in the last flood. I got the rest up on the roof in time." }
+    },
+    {
+      "id": 233, "personality": { "de": "gesellig, spielt mit offenem Visier", "en": "sociable, plays fair" },
+      "history": { "de": "Meine erste Partie in den Zwei Ankern dauerte von Ebbe zu Ebbe.", "en": "My first game at the Two Anchors lasted from one low tide to the next." }
+    },
+    {
+      "id": 234, "personality": { "de": "sachlich, prüft Stoffe mit einem Eimer Wasser", "en": "matter of fact, tests fabrics with a bucket of water" },
+      "history": { "de": "Meine Mutter nähte mir den ersten Mantel aus einem alten Segel.", "en": "My mother made my first coat from an old sail." }
+    },
+    {
+      "id": 235, "personality": { "de": "wachsam, kennt den Ruf jeder Möwe am Kai", "en": "alert, knows the call of every gull on the quay" },
+      "history": { "de": "Meine Schwester Lysa und ich verständigten uns schon als Kinder mit Pfiffen über die Stege hinweg.", "en": "My sister Lysa and I used to whistle to each other across the piers as children." }
+    },
+    {
+      "id": 236, "personality": { "de": "geduldig, spricht lieber über Wind als über Gold", "en": "patient, prefers talking wind to talking gold" },
+      "history": { "de": "Bei meiner ersten Überfahrt warteten wir neun Tage auf eine Brise.", "en": "On my first crossing we waited nine days for a breeze." }
+    },
+    {
+      "id": 237, "personality": { "de": "schlagfertig, stolz auf ihren Sohn Tars", "en": "quick-witted, proud of her son Tars" },
+      "history": { "de": "Mein Sohn konnte den Erlös eines ganzen Fangs im Kopf ausrechnen, bevor er seinen Namen schreiben konnte.", "en": "My son could price a whole catch in his head before he could write his name." }
+    },
+    {
+      "id": 238, "personality": { "de": "heimatverbunden, liebt würzige Düfte", "en": "a homebody at heart, loves the scent of spices" },
+      "history": { "de": "Meine Schwester Pella versteckte in jedem meiner Seesäcke einen Brief für den Heimweg.", "en": "My sister Pella hid a letter for the voyage home in every one of my sea bags." }
+    },
+    {
+      "id": 239, "personality": { "de": "neugierig, freundet sich mit Meerestieren an", "en": "curious, makes friends with sea creatures" },
+      "history": { "de": "Am Weststeg lernte ich schwimmen. Inzwischen kenne ich dort jeden Pfahl bis hinunter zum Grund.", "en": "I learnt to swim at the west pier. Now I know every piling right down to the seabed." }
+    },
+    {
+      "id": 240, "personality": { "de": "aufmerksam, schläft erst nach dem Frühstück", "en": "observant, sleeps only after breakfast" },
+      "history": { "de": "Ich war in der Nacht der großen Flut die letzte Wache auf dem Steg.", "en": "On the night of the great flood I was the last watchman on the pier." }
+    },
+    {
+      "id": 241, "personality": { "de": "großzügig, lacht mit dem ganzen Körper", "en": "generous, laughs with her whole body" },
+      "history": { "de": "Seit dem Ruhestand meines Vaters drehe ich die Taue für alle drei Stege.", "en": "I’ve laid the ropes for all three piers since my father retired." }
+    },
+    {
+      "id": 242, "personality": { "de": "pflichtbewusst, misstraut Möwen", "en": "dutiful, suspicious of gulls" },
+      "history": { "de": "An meinem ersten Tag verlor ich mein Brot und die Feder am Helm an dieselbe Möwe.", "en": "On my first day I lost my bread and my helmet plume to the same gull." }
+    },
+    {
+      "id": 243, "personality": { "de": "gutmütig, hört jeden Sprung im Holz", "en": "good-natured, can hear a hairline crack in wood" },
+      "history": { "de": "Mit den alten Fassreifen der Zollwache Jale halte ich noch heute die ersten Fässer dicht.", "en": "I still keep my very first casks watertight with the hoops Jale forged before she joined customs." }
+    },
+    {
+      "id": 244, "personality": { "de": "ordnet alles nach Größe und Gewicht", "en": "sorts everything by size and weight" },
+      "history": { "de": "Früher zählte ich für den Weinhof Flaschen. Kisten sind einfacher.", "en": "I used to count bottles at the winery. Crates are easier." }
+    },
+    {
+      "id": 245, "personality": { "de": "umsichtig, merkt sich jede Untiefe", "en": "cautious, remembers every shoal" },
+      "history": { "de": "Als der alte Turm einstürzte, lotete ich die Einfahrt bei jeder Tide neu aus.", "en": "When the old tower fell I sounded the channel anew at every tide." }
+    },
+    {
+      "id": 246, "personality": { "de": "ausdauernd, schätzt einen ehrlichen Tausch", "en": "hardy, appreciates a fair trade" },
+      "history": { "de": "Ich trage Salz für Nohm, seit in der Backstube der erste Ofen brennt.", "en": "I’ve carried salt for Nohm since the day he first lit the bakery oven." }
+    },
+    {
+      "id": 247, "personality": { "de": "vorausschauend, verwendet jeden Stoffrest", "en": "plans ahead, saves every scrap of cloth" },
+      "history": { "de": "Die erste Markise am Sternenmarkt entstand aus dem Segel meines alten Boots.", "en": "The first awning at the star market came from my old boat’s sail." }
+    },
+    {
+      "id": 248, "personality": { "de": "bedächtig, begeisterter Autodidakt", "en": "unhurried, loves to teach himself new skills" },
+      "history": { "de": "Die Buchbinderin Ves zeigte mir, wie sie ihren gewachsten Faden macht.", "en": "Ves the bookbinder showed me how she waxes her thread." }
+    },
+    {
+      "id": 249, "personality": { "de": "erfinderisch, trägt immer ein sauberes Tuch bei sich", "en": "inventive, always carries a clean cloth" },
+      "history": { "de": "Bei Yssa in der Blauen Tasse lernte ich, Glas streifenfrei zu polieren.", "en": "Yssa taught me to polish glass without leaving streaks at the Blue Cup." }
+    }
+  ]
+}

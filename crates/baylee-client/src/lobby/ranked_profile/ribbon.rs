@@ -11,11 +11,19 @@ pub(super) struct Ribbon {
     handle: String,
     badge: Entity,
     caption: Entity,
+    card: Option<Entity>,
     painted: Option<(u64, baylee_client_core::i18n::Lang)>,
 }
 
-pub(in crate::lobby) fn ribbon(commands: &mut Commands, kit: Kit, handle: &str) -> Entity {
-    let edge = kit.m.px(26.);
+pub(in crate::lobby) fn ribbon(
+    commands: &mut Commands,
+    kit: Kit,
+    handle: &str,
+    card: Option<Entity>,
+) -> Entity {
+    let compact = card.is_some() && kit.m.touch();
+    let edge = kit.m.px(if compact { 21. } else { 26. });
+    let type_size = kit.m.small * if compact { 0.88 } else { 1. };
     let badge = commands
         .spawn((
             Node {
@@ -30,7 +38,11 @@ pub(in crate::lobby) fn ribbon(commands: &mut Commands, kit: Kit, handle: &str) 
     let caption = commands
         .spawn((
             Text::default(),
-            crate::hud::tf_bold(kit.fonts, kit.m.small),
+            Node {
+                min_width: px(0),
+                ..default()
+            },
+            crate::hud::tf_bold(kit.fonts, type_size),
             TextLayout::no_wrap(),
             TextColor(tokens::GOLD),
             Pickable::IGNORE,
@@ -40,6 +52,8 @@ pub(in crate::lobby) fn ribbon(commands: &mut Commands, kit: Kit, handle: &str) 
         .spawn((
             Node {
                 display: Display::None,
+                max_width: percent(100),
+                min_width: px(0),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(5.),
                 ..default()
@@ -48,6 +62,7 @@ pub(in crate::lobby) fn ribbon(commands: &mut Commands, kit: Kit, handle: &str) 
                 handle: handle.into(),
                 badge,
                 caption,
+                card,
                 painted: None,
             },
             crate::ui_button::UiButton,
@@ -74,10 +89,16 @@ pub(super) fn refresh(
             continue;
         }
         ribbon.painted = Some((version, lang));
-        let Some(s) = book
+        let standing = book
             .arrival_profile(&ribbon.handle)
-            .and_then(model::Profile::best_standing)
-        else {
+            .and_then(model::Profile::best_standing);
+        if let Some(card) = ribbon.card {
+            let frame = standing.and_then(|s| model::frame(s.rank));
+            commands
+                .entity(card)
+                .try_insert(crate::rank_art::table::SeatFrame::Player(frame));
+        }
+        let Some(s) = standing else {
             node.display = Display::None;
             continue;
         };
@@ -89,9 +110,10 @@ pub(super) fn refresh(
         commands.entity(ribbon.badge).insert(art);
         let rank = model::rank_name(s.rank, lang);
         let elo = Phrase::RankedElo.fill(lang, &[&s.elo.to_string()]);
+        let line = format!("{rank} · {elo}");
         commands
             .entity(ribbon.caption)
-            .insert(Text::new(format!("{rank} · {elo}")));
+            .insert((Text::new(&line), crate::buildui::ElideText::new(&line)));
         let career = &s.career;
         let rate = ranked::win_rate(career.wins, career.games).unwrap_or_default();
         let stats = Phrase::RoomRecord.fill(lang, &[&career.games.to_string(), &rate.to_string()]);

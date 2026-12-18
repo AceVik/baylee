@@ -35,7 +35,26 @@ pub(super) fn install(app: &mut App) {
     }
     embedded_asset!(app, "insignia.wesl");
     app.add_plugins(UiMaterialPlugin::<Relief>::default())
-        .add_systems(PostUpdate, present.before(bevy::ui::UiSystems::Prepare));
+        .add_systems(
+            PostUpdate,
+            (currency, present).before(bevy::ui::UiSystems::Prepare),
+        );
+}
+
+fn currency(
+    mut commands: Commands,
+    coins: Query<Entity, Added<baylee_client_world_ui::AdventureCoin>>,
+    mut materials: ResMut<Assets<Relief>>,
+    mut handle: Local<Option<Handle<Relief>>>,
+) {
+    for coin in &coins {
+        let face = handle.get_or_insert_with(|| {
+            materials.add(Relief {
+                stamp: Vec4::new(1., 0., 0., 0.),
+            })
+        });
+        commands.entity(coin).insert(MaterialNode(face.clone()));
+    }
 }
 
 struct Presentation {

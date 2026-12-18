@@ -12,10 +12,13 @@ use crate::{
     TICKET_REFUSED, WebSocket, WebSocketUpgrade, WsParams, err, lobby, spend_ticket, v1, wsticket,
 };
 
-/// Why `account_id`'s session may not watch `game` now, as the status a
-/// ticket or an upgrade is refused with. Shared by both doors.
-pub(crate) fn may_watch(game: &lobby::LobbyGame) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    if !game.allow_spectators {
+/// Ordinary tables follow the host's public flag. A private world table
+/// always requires its own live authorization, even if the flag changes.
+pub(crate) fn may_watch(
+    game: &lobby::LobbyGame,
+    pass: Option<crate::world::WatchPass>,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    if pass.is_some() != game.world.is_some() || (pass.is_none() && !game.allow_spectators) {
         return Err(err(
             StatusCode::FORBIDDEN,
             "this table does not allow spectators",
@@ -83,7 +86,7 @@ pub(crate) async fn watch_ws(
         .ticket
         .as_deref()
         .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "missing ticket"))?;
-    let wsticket::Grant::Watch { session, .. } = spend_ticket(
+    let wsticket::Grant::Watch { session, world, .. } = spend_ticket(
         &state,
         ticket,
         &wsticket::Door::Watch {
@@ -101,7 +104,7 @@ pub(crate) async fn watch_ws(
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
         // Asked again at the door: the host may have closed the table to
         // spectators since the ticket was bought.
-        may_watch(game)?;
+        may_watch(game, world)?;
     }
     let table = table_protocol(&state, &id);
     if let Some(why) = baylee_protocol::table_refusal("This client", params.protocol, table) {
@@ -117,14 +120,24 @@ pub(crate) async fn watch_ws(
     crate::terms_admit(&watcher)?;
     let live =
         crate::central::watched(&state, &watcher).map_err(|status| err(status, TICKET_REFUSED))?;
-    let watcher = watcher.account_id;
-    let place = crate::presence::socket_place(&state, &watcher)?;
+    let place = crate::presence::socket_place(&state, &watcher.account_id)?;
+    let revoked = match world {
+        Some(pass) => Some(
+            state
+                .world
+                .open_watch(&id, &watcher.account_id, &watcher.key, pass)
+                .ok_or_else(|| err(StatusCode::UNAUTHORIZED, TICKET_REFUSED))?,
+        ),
+        None => None,
+    };
+    // A private encounter must not appear in a public "watching" status.
+    let watcher = revoked.is_none().then_some(watcher.account_id);
     Ok(ws
         .max_message_size(MAX_SEAT_FRAME)
         .max_frame_size(MAX_SEAT_FRAME)
         .on_upgrade(move |socket| async move {
             let _place = place;
-            run_watch_socket(state, id, Some(watcher), live, socket).await;
+            run_watch_socket(state, id, watcher, revoked, live, socket).await;
         }))
 }
 
@@ -158,9 +171,18 @@ pub(crate) async fn run_watch_socket(
     state: Shared,
     game_id: String,
     watcher: Option<String>,
+    revoked: Option<tokio::sync::oneshot::Receiver<()>>,
     live: std::sync::Arc<crate::sessions::Live>,
     mut socket: WebSocket,
 ) {
+    let revoked = async {
+        if let Some(rx) = revoked {
+            let _ = rx.await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    tokio::pin!(revoked);
     let (mut rx, mut ready) = {
         let mut lobby = state.lobby.lock();
         let Some(game) = lobby.games.get_mut(&game_id) else {
@@ -168,8 +190,10 @@ pub(crate) async fn run_watch_socket(
         };
         (game.spectator_outbox.subscribe(), game.ready.subscribe())
     };
-    if !engine_ready(&mut ready).await {
-        return;
+    tokio::select! {
+        biased;
+        () = &mut revoked => return,
+        ready = engine_ready(&mut ready) => if !ready { return; }
     }
     // Subscribed before the engine hears of us, so the snapshot it answers
     // with is not missed.
@@ -184,6 +208,7 @@ pub(crate) async fn run_watch_socket(
         tokio::select! {
             biased;
             _ = live.ended() => break,
+            () = &mut revoked => break,
             frame = socket.recv() => match frame {
                 // A spectator answers nothing: whatever it sends is dropped.
                 Some(Ok(_)) => {}

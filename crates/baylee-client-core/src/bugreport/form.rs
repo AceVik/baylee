@@ -8,7 +8,7 @@
 //! "try again" never means "type it again".
 //!
 //! Signed in nowhere, the form sends straight to the feedback service
-//! ([`Via::Direct`]); that, and any report carrying a local game's record,
+//! ([`Via::Direct`]); that, an account-linked bug and any report carrying a local game's record
 //! is confirmed first, on a page listing what goes out and where
 //! ([`ReportForm::parts`]).
 
@@ -26,6 +26,11 @@ use super::{
 pub enum Via<'a> {
     /// `POST {gateway}/reports`, with the session.
     Gateway,
+    /// Official gateway bug report with explicit account attribution.
+    AccountBug {
+        /// Retained for retries of the same draft. No user or session ID.
+        request_id: uuid::Uuid,
+    },
     /// `POST {service}/client/reports`, under this device id.
     Direct {
         /// This device's random id ([`super::kept_device_id`]).
@@ -89,12 +94,20 @@ pub fn outcome_via(status: u16, body: &str, direct: bool) -> Outcome {
 pub fn outcome(status: u16, body: &str) -> Outcome {
     let said = |phrase| Outcome::Refused(Refusal::Said(phrase));
     match status {
-        200 | 201 => Outcome::Sent(
-            serde_json::from_str::<serde_json::Value>(body)
-                .ok()
-                .and_then(|v| v.get("report_id").map(ToString::to_string))
-                .map_or_default(|id| id.trim_matches('"').to_string()),
-        ),
+        // A proxy can return an HTML login page with status 200. Only a
+        // receipt is permission to clear the draft and offer an ID to copy.
+        200 | 201 => serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .and_then(|v| {
+                let id = v.get("report_id")?.as_str()?;
+                (!id.is_empty()
+                    && id.len() <= 128
+                    && id
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')))
+                .then(|| id.to_owned())
+            })
+            .map_or_else(|| said(Phrase::ReportFailed), Outcome::Sent),
         400 => {
             let error = serde_json::from_str::<serde_json::Value>(body)
                 .ok()
@@ -239,9 +252,14 @@ impl ReportForm {
 
     /// What this report would send, as built from `gathered`: the text's
     /// references with it ([`refs::refs_for`]).
-    fn submission(&self, gathered: &Gathered, consent: &Consent) -> Submission {
+    fn submission(&self, gathered: &Gathered, consent: &Consent, via: Via<'_>) -> Submission {
         let mut submission =
             gathered.submission_with(self.kind, self.text.text(), consent, self.send_record);
+        if self.kind == Kind::Bug
+            && let Via::AccountBug { request_id } = via
+        {
+            submission.bughunter_request_id = Some(request_id);
+        }
         submission.client.refs = refs::refs_for(self.text.text(), &gathered.refs, &self.picked);
         submission
     }
@@ -324,12 +342,11 @@ impl ReportForm {
         }
     }
 
-    /// Whether Send asks first: always straight to the service, where the
-    /// player has said nothing yet about where a report goes, and whenever
-    /// the report carries a game's record.
+    /// Ask first for direct submissions, account attribution or a local game record.
     #[must_use]
     pub fn needs_confirmation(&self, gathered: &Gathered, consent: &Consent, via: Via<'_>) -> bool {
-        matches!(via, Via::Direct { .. }) || gathered.record(consent, self.send_record).is_some()
+        matches!(via, Via::Direct { .. } | Via::AccountBug { .. })
+            || gathered.record(consent, self.send_record).is_some()
     }
 
     /// Everything this report sends, for the confirmation to list: the
@@ -392,9 +409,9 @@ impl ReportForm {
             return None;
         }
         self.confirming = false;
-        let submission = self.submission(gathered, consent);
+        let submission = self.submission(gathered, consent, via);
         let sealed = match via {
-            Via::Gateway => submission.sealed(secrets),
+            Via::Gateway | Via::AccountBug { .. } => submission.sealed(secrets),
             Via::Direct { device } => submission.sealed_direct(device, secrets),
         };
         match sealed {
@@ -474,9 +491,9 @@ impl ReportForm {
     /// written as their sizes.
     #[must_use]
     pub fn preview_text(&self, gathered: &Gathered, consent: &Consent, via: Via<'_>) -> String {
-        let submission = self.submission(gathered, consent);
+        let submission = self.submission(gathered, consent, via);
         let value = match via {
-            Via::Gateway => submission
+            Via::Gateway | Via::AccountBug { .. } => submission
                 .fitted()
                 .map(|(fitted, _)| serde_json::to_value(&fitted)),
             Via::Direct { device } => submission
@@ -513,6 +530,63 @@ mod tests {
         ReportForm {
             text: TextBuffer::new(text),
             ..ReportForm::default()
+        }
+    }
+
+    #[test]
+    fn a_reviewed_bug_has_one_retry_id_outside_the_unchanged_diagnostic_dump() {
+        let gathered = Gathered::default();
+        let consent = Consent::nothing();
+        let request_id = uuid::Uuid::from_u128(0x0193_7d4e_7b1c_7000_8000_0000_0000_0001);
+        let via = Via::AccountBug { request_id };
+        let mut bug = form("the stack ate my spell");
+        let preview = |via| {
+            let shown = bug.preview_text(&gathered, &consent, via);
+            serde_json::from_str::<serde_json::Value>(&shown).unwrap()
+        };
+        let normal = preview(Via::Gateway);
+        let account = preview(via);
+        assert_eq!(account["client"], normal["client"]);
+        assert_eq!(account["bughunter_request_id"], request_id.to_string());
+        assert!(normal.get("bughunter_request_id").is_none());
+        assert!(
+            preview(Via::Direct { device: DEVICE })
+                .get("bughunter_request_id")
+                .is_none()
+        );
+        assert!(bug.prepare(&gathered, &consent, &[], via).is_none());
+        for _ in 0..2 {
+            assert!(!bug.ask_to_send(&gathered, &consent, via));
+            assert!(bug.confirming);
+            let sent = bug.prepare(&gathered, &consent, &[], via).unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&sent).unwrap(),
+                account
+            );
+            bug.answered(0, "");
+        }
+        for kind in [Kind::Improvement, Kind::Feedback, Kind::Other, Kind::Crash] {
+            bug.kind = kind;
+            assert!(
+                !bug.preview_text(&gathered, &consent, via)
+                    .contains("bughunter_request_id")
+            );
+        }
+    }
+
+    #[test]
+    fn a_success_status_without_a_valid_receipt_keeps_the_draft() {
+        for body in [
+            "<html>",
+            "{}",
+            r#"{"report_id":null}"#,
+            r#"{"report_id":""}"#,
+            r#"{"report_id":"a\nb"}"#,
+        ] {
+            let mut draft = form("keep me");
+            draft.answered(200, body);
+            assert!(matches!(draft.status, Status::Failed(_)));
+            assert_eq!(draft.text.text(), "keep me");
         }
     }
 

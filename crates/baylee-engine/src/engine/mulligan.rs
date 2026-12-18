@@ -20,13 +20,15 @@
 //! until the window closes: nothing happens in a game before turn 1.
 
 use super::{Engine, EngineError};
-use crate::choice::{Pending, PlayerAction};
+use crate::choice::{ArrangePrompt, Pending, PlayerAction};
 use crate::event::{Cause, LossReason};
 use crate::rng::GameRng;
 use crate::sba;
 use crate::state::CardLookup;
 use crate::zone::{ZoneLocation, ZonePosition};
 use baylee_core::ids::{PlayerId, SeatSet};
+
+mod scry;
 
 /// Kind of CR 103.6 pre-game opening-hand action offered to a seat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -44,7 +46,7 @@ pub(crate) enum OpeningHandAction {
 #[derive(Clone, Debug)]
 pub(crate) struct SeatMulligan {
     /// What this seat is being asked, a `Mulligan`, `MulliganBottom`, or
-    /// an opening-hand action (CR 103.6); `None` once it has kept or left.
+    /// an opening scry or hand action (CR 103.6), or `None` while waiting.
     question: Option<Pending>,
     /// The stream this seat's mulligans shuffle with.
     rng: GameRng,
@@ -79,6 +81,12 @@ impl SeatMulligan {
             Some(Pending::MulliganBottom { count, .. }) => (2, 0, false, *count),
             Some(Pending::YesNo { .. }) => (3, 0, false, 0),
             Some(Pending::ChooseCards { min, max, .. }) => (4, *min, false, *max),
+            // Library order and seat-specific depth are already in the
+            // state and Adventure preset hashes. Only the phase is new.
+            Some(Pending::Arrange {
+                prompt: ArrangePrompt::Scry,
+                ..
+            }) => (5, 0, false, 0),
             Some(other) => unreachable!("a mulligan window asked {other:?}"),
         };
         let word_pos = rng.word_pos();
@@ -225,7 +233,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.state
                     .shuffle_library_with(player, &mut window[seat].rng);
                 let opening = self.house_rules.opening_for(player.get());
-                self.state.draw_cards(player, usize::from(opening.cards));
+                self.state
+                    .deal_opening(player, opening.cards, &self.house_rules.adventure);
                 Some(Pending::Mulligan {
                     player,
                     taken: taken + 1,
@@ -254,6 +263,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             (Some(Pending::YesNo { .. }), PlayerAction::YesNo(yes)) => {
                 self.apply_opening_hand_yes_no(player, seat, yes)?
+            }
+            (
+                Some(Pending::Arrange {
+                    prompt: ArrangePrompt::Scry,
+                    ..
+                }),
+                PlayerAction::Arrange { piles },
+            ) => {
+                // answer_fault checked the exact partition before any move.
+                let [top, bottom] = piles.as_slice() else {
+                    return Err(EngineError::MismatchedAction);
+                };
+                let count = self.opening_scry_depth(player);
+                crate::resolve::finish_scry(&mut self.state, player, top, bottom, Some(count));
+                None
             }
             (Some(Pending::ChooseCards { .. }), PlayerAction::ChooseObjects { objects }) => {
                 if !objects.iter().all(|card| self.in_hand(player, *card)) {
@@ -484,6 +508,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 if let Some(w) = self.mulligans.as_mut() {
                     w[seat_idx].opening_hand_scanned = true;
                     w[seat_idx].opening_hand_queue = candidates;
+                }
+                // The scan is once per kept hand, after every player's
+                // London bottoms, and the queue survives the private scry.
+                if self.offer_opening_scry(p) {
+                    return true;
                 }
             }
             while let Some((card, ability_idx, action)) = self

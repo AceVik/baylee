@@ -19,18 +19,25 @@ pub enum Outcome {
 }
 
 /// Public encounter presentation, frozen when the realm accepts a challenge.
-/// Only one inhabitant is challenged, even if a party faces multiple seats.
+/// Each participant sees their opponent, even if a party faces several copies.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rival {
     /// Arena of the actual encounter, independent of difficulty.
     pub zone: Zone,
-    /// Both authored translations for every participant.
+    /// Two NPC translations or the same public character name in both languages.
     pub name: crate::Words,
 }
 
 impl Rival {
-    /// Name the first seat as the NPC and distinguish the remaining copies.
+    /// A player name is never localized. A full twenty letters may need
+    /// more than the 64 UTF-8 bytes reserved for an authored NPC name.
+    #[must_use]
+    pub fn is_character_name(&self) -> bool {
+        self.name.de == self.name.en && crate::valid_name(&self.name.en)
+    }
+
+    /// Keep the opponent's name and distinguish additional NPC copies.
     #[must_use]
     pub fn label(&self, german: bool, offset: usize) -> String {
         let name = if german { &self.name.de } else { &self.name.en };
@@ -43,15 +50,115 @@ impl Rival {
     }
 }
 
+/// Fully resolved effects from one saved Adventure deck. Only the realm
+/// emits these. Card selections use stable Adventure catalogue offsets.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(clippy::struct_excessive_bools)] // Independent, combinable unlocks.
+pub struct Opening {
+    /// One more card on the initial deal and every redraw.
+    pub extra_card: bool,
+    /// Raise the cleanup hand limit by one.
+    pub extra_hand: bool,
+    /// One more free redraw than the table normally grants.
+    pub free_mulligan: bool,
+    /// Private library look after keeping.
+    pub scry: u8,
+    /// Start with a white 1/1 Soldier token.
+    pub companion: bool,
+    /// Start with a tapped Treasure.
+    pub treasure: bool,
+    /// Start with a Food token.
+    pub food: bool,
+    /// Guarantee an existing deck copy in each dealt opening hand.
+    pub signature: Option<u8>,
+    /// Move an existing deck copy to the battlefield before shuffling.
+    pub permanent: Option<u8>,
+}
+
+impl Opening {
+    /// Allowlisted early plays from each of the three starter pools.
+    pub const SIGNATURES: [u8; 9] = [2, 3, 6, 14, 18, 19, 26, 32, 33];
+    /// Small creatures without choices or triggered abilities on entry.
+    pub const PERMANENTS: [u8; 4] = [2, 3, 14, 26];
+
+    /// Structural checks common to progression and table creation. The
+    /// gateway also resolves every selected card against the frozen deck.
+    #[must_use]
+    pub fn valid(&self) -> bool {
+        self.scry <= 3
+            && !(self.signature.is_some() && self.permanent.is_some())
+            && self.signature.is_none_or(|i| Self::SIGNATURES.contains(&i))
+            && self.permanent.is_none_or(|i| Self::PERMANENTS.contains(&i))
+    }
+}
+
+/// One optional challenge modifier. No card name or executable text is
+/// accepted from a content pack.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum BossOpening {
+    /// Begin with a 1/1 Soldier.
+    Vanguard,
+    /// Begin with a Food token.
+    Supplies,
+    /// Begin with a tapped Treasure.
+    Treasure,
+    /// Scry two after keeping.
+    Insight,
+    /// One extra opening card.
+    Wisdom,
+    /// One extra free mulligan.
+    Fortune,
+}
+
+/// Public, authored adjustments for the house side of an encounter.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnemySetup {
+    /// Overrides the difficulty tier's starting life.
+    pub life: Option<u8>,
+    /// Applies to each enemy seat.
+    pub opening: Option<BossOpening>,
+}
+
+impl EnemySetup {
+    /// Same ceiling for content validation, previews and table admission.
+    #[must_use]
+    pub fn valid(self) -> bool {
+        self.life.is_none_or(|n| (1..=30).contains(&n))
+    }
+
+    /// Resolve the challenge using the same opening effects as player seats.
+    #[must_use]
+    pub fn effects(self) -> Opening {
+        let mut effects = Opening::default();
+        match self.opening {
+            Some(BossOpening::Vanguard) => effects.companion = true,
+            Some(BossOpening::Supplies) => effects.food = true,
+            Some(BossOpening::Treasure) => effects.treasure = true,
+            Some(BossOpening::Insight) => effects.scry = 2,
+            Some(BossOpening::Wisdom) => effects.extra_card = true,
+            Some(BossOpening::Fortune) => effects.free_mulligan = true,
+            None => (),
+        }
+        effects
+    }
+}
+
 /// Frozen gameplay inputs for a single seated participant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entrant {
+    /// The realm derives these limits from the reserved build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expedition: Option<crate::decks::expedition::Permit>,
     /// Gateway link, distinct from the participant's visible identity.
     pub session: Uuid,
     /// Index into the starter set.
     pub starter: u8,
-    /// Life granted by equipped gear.
-    pub bonus_life: u8,
+    /// Current world life at reservation. Gear is already included.
+    pub life: u8,
+    /// Starting effects for this exact deck slot.
+    pub opening: Opening,
     /// Starter-specific additional card.
     pub earned: bool,
     /// Confirmed wins determine which extra copies are available.
@@ -114,9 +221,29 @@ pub enum GatewayIn {
     Outcome {
         /// Reservation key.
         encounter: Uuid,
-        /// Team result.
+        /// First team's result. In a practice duel this is the challenger.
         result: Outcome,
+        /// First team's engine-confirmed life in the exact launch order, with
+        /// zero for eliminated players. Absent for active or aborted games
+        /// and for records completed before world protocol version 10.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        final_life: Vec<i32>,
+        /// Engine-confirmed elimination flags in the same order as final life.
+        /// Absent for active, aborted or pre-migration results.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        eliminated: Vec<bool>,
     },
+}
+
+/// An additional authored opponent with its own difficulty and modifiers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reinforcement {
+    /// Public identity.
+    pub rival: Rival,
+    /// Authored deck and AI difficulty.
+    pub tier: u8,
+    /// Opening effects and starting life.
+    pub enemy: EnemySetup,
 }
 
 /// Private realm responses. May contain credentials via an event.
@@ -154,6 +281,10 @@ pub enum RealmOut {
     },
     /// Reserve an engine for this party.
     Launch {
+        /// Extra opponents, one per additional house seat.
+        reinforcements: Vec<Reinforcement>,
+        /// Same authored challenge modifiers that the player inspected.
+        enemy: EnemySetup,
         /// Durable correlation ID.
         encounter: Uuid,
         /// One to four human seats.
@@ -170,6 +301,23 @@ pub enum RealmOut {
     },
     /// Publish or withdraw access to the realm.
     Ready(bool),
+    /// Two consenting human seats in a practice duel. Seat zero challenged
+    /// seat one. Settlement always uses seat zero's side as the reference.
+    Duel {
+        /// Durable correlation ID, shared with the character reservation.
+        encounter: Uuid,
+        /// Frozen loadouts in seat order.
+        players: Box<[Entrant; 2]>,
+        /// Public character labels in seat order. Each ticket gets its opponent.
+        rivals: [Rival; 2],
+    },
+    /// The coordinator verified visibility against an active reservation.
+    Watch {
+        /// Authorized viewer's live link.
+        session: Uuid,
+        /// Internal reservation, never supplied by a player.
+        encounter: Uuid,
+    },
 }
 
 /// Zone reports. A worker has no write access to progress or possessions.
@@ -195,6 +343,17 @@ pub enum WorkerUp {
     },
     /// Liveness probe.
     Heartbeat,
+    /// Marks the boundary between frames at the old and new walking speed.
+    WalkSpeedApplied {
+        /// Assigned region.
+        zone: Zone,
+        /// Assignment generation.
+        epoch: u64,
+        /// Public player ID.
+        id: Uuid,
+        /// Correlation value from the speed order.
+        revision: u64,
+    },
 }
 
 /// Temporary orders superseding one NPC's patrol for the current lease.
@@ -248,6 +407,8 @@ pub enum WorkerDown {
         id: Uuid,
         /// Safe position.
         at: Point,
+        /// Percentage increase in walking speed.
+        speed_percent: u8,
     },
     /// Remove a player.
     Leave {
@@ -281,5 +442,18 @@ pub enum WorkerDown {
         id: Uuid,
         /// A heading scaled to 100 or zero to stop.
         direction: Point,
+    },
+    /// Change an admitted player's speed without interrupting their route.
+    WalkSpeed {
+        /// Region key.
+        zone: Zone,
+        /// Assignment generation.
+        epoch: u64,
+        /// Public player ID.
+        id: Uuid,
+        /// Percentage increase in walking speed.
+        speed_percent: u8,
+        /// Correlates the acknowledgement with this change.
+        revision: u64,
     },
 }

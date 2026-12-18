@@ -83,6 +83,20 @@ components:
     EventArtReply:
       oneOf:
         - type: object
+          required: [variants]
+          additionalProperties: false
+          properties:
+            variants:
+              type: object
+              required: [asset, hevc]
+              additionalProperties: false
+              properties:
+                asset: { $ref: '#/components/schemas/AssetMeta' }
+                hevc:
+                  oneOf:
+                    - { $ref: '#/components/schemas/AssetMeta' }
+                    - { type: 'null' }
+        - type: object
           required: [asset]
           additionalProperties: false
           properties:

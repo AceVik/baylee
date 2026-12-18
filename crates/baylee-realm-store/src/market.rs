@@ -5,11 +5,11 @@
 use super::{
     ConnectionTrait, DatabaseTransaction, Error, QueryResult, Store, Uuid,
     character::{Snapshot, decode},
-    column, valid_owner, valid_uuid,
+    column, record, valid_owner, valid_uuid,
 };
 use baylee_world_protocol::{
     Character, Listing, MARKET_LIMIT, MARKET_MAX_PRICE, MARKET_OWN_LIMIT, MarketCommand,
-    MarketView, Prize, Zone, decks,
+    MarketView, Prize, decks,
 };
 
 fn listing(row: &QueryResult, hero: Uuid) -> Result<Listing, Error> {
@@ -18,7 +18,7 @@ fn listing(row: &QueryResult, hero: Uuid) -> Result<Listing, Error> {
         id: column(row, "id")?,
         mine: column::<Uuid>(row, "seller")? == hero,
         price: u16::try_from(column::<i32>(row, "price")?).map_err(|_| Error::Corrupt)?,
-        prize: serde_json::from_slice(&bytes).map_err(|_| Error::Corrupt)?,
+        prize: record::decode(&bytes)?,
     };
     let valid_prize = match item.prize {
         Prize::Gear(item) => item.card().is_none(),
@@ -44,7 +44,7 @@ impl Store {
         current: &Character,
         command: MarketCommand,
     ) -> Result<(Character, MarketView), Error> {
-        if current.zone != Zone::Town || !valid_owner(owner) || !valid_uuid(current.id) {
+        if !current.zone.is_town() || !valid_owner(owner) || !valid_uuid(current.id) {
             return Err(Error::Invalid);
         }
         let tx = self.transaction().await?;
@@ -110,7 +110,7 @@ impl Store {
         // Only this character's owner can insert, serialized on the snapshot.
         // A concurrent purchase can only make an additional slot available.
         let slots = i32::try_from(MARKET_OWN_LIMIT).map_err(|_| Error::Invalid)?;
-        let bytes = serde_json::to_vec(&prize).map_err(|_| Error::Invalid)?;
+        let bytes = record::encode(&prize)?;
         let inserted = tx
             .execute_raw(self.statement(
                 "INSERT INTO @realm.market_listings(id, seller, slot, prize, price)

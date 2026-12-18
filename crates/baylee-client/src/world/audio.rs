@@ -169,6 +169,26 @@ struct Request {
     dip: f32,
 }
 
+impl AdventureMix {
+    /// Gameplay and the developer audition hear the same bed for a zone.
+    pub(crate) const fn place_for(zone: Zone) -> Place {
+        match zone {
+            Zone::Town => Place::Adventure,
+            Zone::Forest => Place::Whisperwood,
+            Zone::Dungeon => Place::EchoVault,
+            Zone::Meadow => Place::Meadow,
+            Zone::Fen => Place::Fen,
+            Zone::Ridge => Place::Ridge,
+            Zone::Capital => Place::Capital,
+            Zone::Harbor => Place::Harbor,
+            Zone::Frost => Place::Frost,
+            Zone::Gorge => Place::Gorge,
+            Zone::Bloom => Place::Bloom,
+            Zone::Summit => Place::Summit,
+        }
+    }
+}
+
 fn listen(
     world: Option<Res<WorldClient>>,
     settings: Option<Res<ClientSettings>>,
@@ -191,24 +211,20 @@ fn listen(
     if world.phase != Phase::Exploring {
         return request;
     }
-    request.place = Some(match view.me.zone {
-        Zone::Town => Place::Adventure,
-        Zone::Forest => Place::Whisperwood,
-        Zone::Dungeon => Place::EchoVault,
-    });
+    request.place = Some(AdventureMix::place_for(view.me.zone));
     if view.battling || view.paused {
         return request;
     }
-    let mix = settings.map_or_else(AudioMix::default, |s| s.audio);
+    let mix = settings
+        .as_ref()
+        .map_or_else(AudioMix::default, |s| s.audio);
     let account = prefs
         .map_or_else(Loudness::default, |p| p.all().sound)
         .gain();
     let focused = crate::quality::focused(&windows);
-    request.ambience = ambience::Levels::at(
-        view,
-        account * mix.channel_gain(Channel::Atmosphere, focused),
-        &mut sconces,
-    );
+    let master = account * mix.master_gain(focused);
+    let ambient = mix.channel(Channel::Atmosphere);
+    request.ambience = ambience::Levels::at(view, master * ambient * ambient, &mut sconces);
     let Some(line) = world
         .dialogue
         .and_then(|id| view.npcs.iter().find(|npc| npc.id == id))
@@ -217,9 +233,10 @@ fn listen(
         return request;
     };
     request.line = Some((world.conversation, line));
-    request.gain = account * mix.channel_gain(Channel::Interface, focused);
+    let voice = settings.map_or(1.0, |s| f32::from(s.adventure.dialogue.min(100)) / 100.);
+    request.gain = master * voice * voice;
     if mix.lower_music && request.gain > 0.0 {
-        request.dip = account * mix.effects() * mix.channel(Channel::Interface);
+        request.dip = account * voice;
     }
     request
 }

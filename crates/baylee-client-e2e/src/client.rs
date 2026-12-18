@@ -424,6 +424,20 @@ impl Client {
         }
     }
 
+    /// Wait for a specific on-screen control to keep its geometry across
+    /// consecutive readings. A spinner or blinking caret elsewhere in the
+    /// same sheet must not prevent a pointer action.
+    pub fn steady_control(&self, name: &str) -> Result<Screen> {
+        let last = std::cell::Cell::new(None);
+        self.wait_until(name, |screen| {
+            let rect = screen.control(name).map(|c| c.rect);
+            let previous = last.replace(rect);
+            screen.at_rest()
+                && rect == previous
+                && rect.is_some_and(|r| !r.is_empty() && screen.window().contains(&r, 1.))
+        })
+    }
+
     /// The first screen on which `holds` is true, waiting up to 20 s.
     pub fn wait_until(&self, what: &str, holds: impl Fn(&Screen) -> bool) -> Result<Screen> {
         self.wait_for(what, WAIT, holds)

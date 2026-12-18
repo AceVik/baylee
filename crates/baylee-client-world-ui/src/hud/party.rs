@@ -1,38 +1,28 @@
-//! Only the server can add a member or start a table. Ready consent is
-//! displayed for the specific proposal, including its leader's vote.
+//! Only the realm can add a member or launch an encounter. Each passenger
+//! chooses independently whether to travel to the Duel Seal.
+mod frames;
+mod join;
+#[cfg(test)]
+mod tests;
 use baylee_client_core::Phrase;
-use baylee_client_kit::{glyph, tokens};
-use baylee_world_protocol::{Command as Intent, Member, PARTY_LIMIT, Snapshot};
+use baylee_client_kit::{
+    glass::{self, Density},
+    glyph, tokens,
+};
+use baylee_world_protocol::{Command as Intent, PARTY_LIMIT, Snapshot};
 use bevy::prelude::*;
+pub(crate) use join::countdown;
 
 use crate::{
-    input::{Action, button, choice},
-    projection::{leader, npc, words, zone_name},
+    input::{Action, Panel, button, choice},
+    projection::leader,
     shell::Canvas,
 };
 
 impl Canvas<'_, '_, '_> {
-    fn roster(&mut self, body: Entity, view: &Snapshot) {
-        for (i, member) in (0u8..).zip(&view.party) {
-            let row = self.row(body, 8.);
-            if i == 0 {
-                self.icon(row, glyph::CROWN, self.kit.m.text, tokens::GOLD);
-            } else {
-                self.icon(row, glyph::PERSON, self.kit.m.text, tokens::MUTED);
-            }
-            let name = self.column(row, 0.);
-            self.body(name, &member.name);
-            self.badge(row, self.tr(zone_name(member.zone)), tokens::MUTED);
-            if member.ready {
-                self.icon(row, glyph::CHECK, self.kit.m.text, tokens::GAIN);
-            }
-            self.trade_link(row, view, member, i);
-        }
-    }
-
     pub(super) fn pending_pane(&mut self) -> Entity {
         let m = self.kit.m;
-        self.glass(
+        let pane = self.glass(
             self.root,
             Node {
                 position_type: PositionType::Absolute,
@@ -44,18 +34,32 @@ impl Canvas<'_, '_, '_> {
                 row_gap: m.px(6.),
                 ..default()
             },
-        )
+        );
+        self.engrave(pane);
+        self.movable(pane, pane);
+        pane
     }
 
-    pub(super) fn answer_invitation(&mut self, pane: Entity, leader: &Member) {
-        self.body(
-            pane,
-            &Phrase::WorldPartyInvite.fill(self.lang(), &[&leader.name]),
-        );
+    pub(super) fn answer_invitation(
+        &mut self,
+        pane: Entity,
+        invite: &baylee_world_protocol::PartyInvitation,
+        grouped: bool,
+    ) {
+        let leader = &invite.leader;
+        let label = match (grouped, invite.size > 1) {
+            (true, true) => Phrase::AdventureSocialMerge.fill(self.lang(), &[&leader.name]),
+            (true, false) => Phrase::AdventureSocialJoinRequest.fill(self.lang(), &[&leader.name]),
+            (false, true) => Phrase::AdventureSocialGroupInvite
+                .fill(self.lang(), &[&leader.name, &invite.size.to_string()]),
+            (false, false) => Phrase::WorldPartyInvite.fill(self.lang(), &[&leader.name]),
+        };
+        self.body(pane, &label);
         let row = self.row(pane, 8.);
         let answer = |accept| {
             Action::Send(Intent::Answer {
                 leader: leader.id,
+                invitation: invite.id,
                 accept,
             })
         };
@@ -73,41 +77,6 @@ impl Canvas<'_, '_, '_> {
         );
     }
 
-    pub(super) fn ready(&mut self, view: &Snapshot, target: baylee_world_protocol::ReadyCheck) {
-        let pane = self.sheet(false);
-        self.headline(pane, glyph::SHIELD, self.tr(Phrase::WorldProposed));
-        let body = self.scroller(pane);
-        if let Some(enemy) = npc(view, target.enemy) {
-            self.title(body, words(&enemy.name, self.lang()));
-        }
-        self.roster(body, view);
-        if !view.party.iter().any(|m| m.id == view.me.id && m.ready) {
-            self.submit(
-                pane,
-                self.tr(Phrase::HostedReady),
-                button(
-                    "answer",
-                    Action::Send(Intent::Ready {
-                        check: target.id,
-                        accept: true,
-                    }),
-                ),
-            );
-        }
-        self.compact(
-            pane,
-            glyph::CLOSE,
-            self.tr(Phrase::ActCancel),
-            button(
-                "decline",
-                Action::Send(Intent::Ready {
-                    check: target.id,
-                    accept: false,
-                }),
-            ),
-        );
-    }
-
     pub(super) fn party(&mut self, view: &Snapshot) {
         let title = format!(
             "{}  ·  {}/{}",
@@ -115,12 +84,22 @@ impl Canvas<'_, '_, '_> {
             view.party.len().max(1),
             PARTY_LIMIT
         );
-        let body = self.detail(glyph::FRIENDS, &title);
+        let pane = self.sheet(false);
+        self.cmd.entity(pane).insert(glass::ground(Density::Clear));
+        let body = self.detail_body(pane, glyph::FRIENDS, &title);
+        let links = self.row(body, 0.);
+        self.shortcut(
+            links,
+            glyph::FRIENDS,
+            self.tr(Phrase::ActFriends),
+            "friends",
+            Panel::Friends,
+        );
         if let Some(trade) = view.trade {
             self.trade_offer(body, view, trade);
             self.rule(body);
         } else if let Some(leader) = &view.invitation {
-            self.answer_invitation(body, leader);
+            self.answer_invitation(body, leader, !view.party.is_empty());
             self.rule(body);
         }
         self.roster(body, view);
@@ -143,15 +122,15 @@ impl Canvas<'_, '_, '_> {
             }
             self.rule(body);
         }
-        self.bold(body, self.tr(Phrase::WorldNearby), tokens::ACCENT);
+        self.section(body, self.tr(Phrase::WorldNearby), "");
         if nearby.peek().is_none() {
             self.note(body, self.tr(Phrase::WorldAlone), tokens::MUTED);
         }
         let invite = leader(view) && view.party.len() < PARTY_LIMIT;
         for (index, actor) in nearby {
             let row = self.row(body, 8.);
-            self.icon(row, glyph::PERSON, self.kit.m.text, tokens::MUTED);
-            let name = self.column(row, 0.);
+            self.portrait(row, actor.appearance.people, 38.);
+            let name = self.profile_area(row, "nearby-player", index, actor.id);
             self.body(name, &actor.name);
             if actor.busy {
                 self.icon(row, glyph::HOURGLASS, self.kit.m.text, tokens::GOLD);

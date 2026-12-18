@@ -2,7 +2,7 @@
 //! Never apply a speculative change to a live player before commit.
 use super::{Realm, ResultOf};
 use baylee_realm_store::Error;
-use baylee_world_protocol::{Event, MarketCommand, Notice, Zone};
+use baylee_world_protocol::{Event, MarketCommand, Notice};
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -13,7 +13,7 @@ impl Realm<'_> {
         action: MarketCommand,
         now: Instant,
     ) -> ResultOf<()> {
-        if self.players[&session].c.zone != Zone::Town {
+        if !self.players[&session].c.zone.is_town() {
             return Err(Notice::TooFar.into());
         }
         if self.groups.proposed(session).is_some() {

@@ -4,9 +4,11 @@
 //! Each is an AVIF image sequence of our own (`loops/world.avif`,
 //! `loops/tavern.avif`: 3840 × 2160, 60/1 frames a second, `2 × 4` tiles,
 //! low-delay 1-frame-per-sample; `art/baylee/README.md` has their provenance
-//! and the Topaz Video AI + `ffmpeg` commands that made them), shipped inside
-//! desktop binaries. Phones embed the 720p30 tracks instead. Both paths use
-//! `baylee-avif` with NEON on `AArch64`.
+//! and the Topaz Video AI + `ffmpeg` commands that made them). The client
+//! embeds the first still and fetches one matching loop per scene on demand.
+//! Phones use the 720p30 tracks. Each scene has a
+//! matching HEVC track for hardware that cannot play the AV1 track.
+//! `MotionPlayer` keeps the original AVIF clock across decoder changes.
 //!
 //! How a loop plays:
 //!
@@ -19,10 +21,10 @@
 //! - **Lazy, duel-evictable lock-free SPSC lookahead.** One background worker
 //!   per loop decodes `256`-byte row-aligned YUV420 planes directly into a
 //!   single-producer/single-consumer ring (`133.3` ms lookahead at either
-//!   resolution, four ticks at 30 fps idle; `0` per-frame heap
-//!   allocations after warm-up, no `Mutex`), parking whenever the ring is full
+//!   resolution, four ticks at 30 fps idle, reusable slots, no `Mutex`),
+//!   parking whenever the ring is full
 //!   or the window is paused. Unseen loops hold `0` bytes of YUV plane memory
-//!   at startup and release all ring + `first` buffers back to `0` bytes in
+//!   at startup and release all ring buffers back to `0` bytes in
 //!   [`evict_player`] after [`KEEP`] unseen during a duel.
 //! - **Zero-churn GPU upload.** In `RenderGraphSystems::Begin`, [`copy`]
 //!   writes the due frame into a persistent pool of reusable `MAP_WRITE |
@@ -35,8 +37,8 @@
 //!   after [`KEEP`], resetting [`Loop::showing`] and bumping its generation so
 //!   stale GPU frames never flash.
 //!
-//! The files are ours and are read under `Bounds::SHIPPED_LOOP`; no file from
-//! outside reaches this decoder (`baylee-avif`'s own docs say why).
+//! Only bytes matching a built-in length and SHA-256 digest are treated as
+//! shipped artwork, whether they came from the local cache or over HTTPS.
 
 use std::cell::UnsafeCell;
 use std::num::NonZeroU64;
@@ -44,7 +46,9 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use baylee_avif::{AlignedPlanes, Bounds, Matrix, Player, Sequence};
+#[cfg(test)]
+use baylee_avif::Player;
+use baylee_avif::{AlignedPlanes, Backend, Bounds, Hevc, Matrix, MotionPlayer, Sequence};
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_asset::RenderAssets;
@@ -57,16 +61,19 @@ use bevy::render::texture::GpuImage;
 
 use super::{FrontScene, Vista, VistaClock, VistaMaterial};
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod delivery;
+mod download;
+
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 const WORLD: &[u8] = include_bytes!("loops/world.avif");
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 const TAVERN: &[u8] = include_bytes!("loops/tavern.avif");
 
 #[cfg(any(test, target_os = "android", target_os = "ios"))]
 mod mobile;
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
-use mobile::{TAVERN, THREADS as DECODE_THREADS, WORLD};
+use mobile::THREADS as DECODE_THREADS;
 
 /// How long a loop takes to come in over its still.
 const FADE_IN: f32 = 0.6;
@@ -87,10 +94,6 @@ const DECODE_THREADS: u32 = 8;
 
 /// Maximum lag (`250` ms) before re-anchoring stream ticks to `playhead_ns`.
 const MAX_BEHIND_NS: u64 = 250_000_000;
-
-const FIRST_EMPTY: u8 = 0;
-const FIRST_READY: u8 = 1;
-const FIRST_UPLOADED: u8 = 2;
 
 const CONSUMER_IDLE: u8 = 0;
 const CONSUMER_READING: u8 = 1;
@@ -120,20 +123,16 @@ struct FrameRing {
     write_pos: AtomicU64,
     /// Monotonic count of slots consumed by the render-world uploader.
     read_pos: AtomicU64,
-    /// Lazily-sized frame-0 buffer for the 4K-still residual mask.
-    first: UnsafeCell<AlignedPlanes>,
-    /// Lifecycle of `first`: `FIRST_EMPTY -> FIRST_READY -> FIRST_UPLOADED`.
-    first_state: AtomicU8,
     /// Lock-free mutual exclusion between the single consumer (`CONSUMER_READING`)
     /// and worker-side buffer eviction (`CONSUMER_EVICTING`).
     consumer_state: AtomicU8,
-    /// Total heap bytes currently owned by `slots` and `first`.
+    /// Total heap bytes currently owned by `slots`.
     allocated_bytes: AtomicUsize,
 }
 
 /// RAII token proving the single consumer transitioned `consumer_state` from
 /// `CONSUMER_IDLE` to `CONSUMER_READING`, preventing [`FrameRing::evict_buffers`]
-/// from freeing `slots` or `first` until dropped.
+/// from freeing `slots` until dropped.
 struct ConsumerBorrow<'a>(&'a AtomicU8);
 
 impl<'a> ConsumerBorrow<'a> {
@@ -159,7 +158,7 @@ impl Drop for ConsumerBorrow<'_> {
 // SAFETY: `FrameRing` enforces single-producer (the `Loop`'s sole worker
 // thread) and single-consumer (`loops::copy` in `RenderGraphSystems::Begin`,
 // or the single test thread in headless unit tests) ownership via `Acquire` /
-// `Release` atomic cursors `write_pos`, `read_pos`, and `first_state`, gated by
+// `Release` atomic cursors `write_pos` and `read_pos`, gated by
 // `consumer_state` (`ConsumerBorrow` vs `evict_buffers`) so worker-side buffer
 // deallocation never overlaps any consumer read.
 unsafe impl Sync for FrameRing {}
@@ -177,8 +176,6 @@ impl FrameRing {
             slots,
             write_pos: AtomicU64::new(0),
             read_pos: AtomicU64::new(0),
-            first: UnsafeCell::new(AlignedPlanes::default()),
-            first_state: AtomicU8::new(FIRST_EMPTY),
             consumer_state: AtomicU8::new(CONSUMER_IDLE),
             allocated_bytes: AtomicUsize::new(0),
         }
@@ -203,7 +200,6 @@ impl FrameRing {
         showing.store(false, Ordering::Release);
         self.read_pos.store(0, Ordering::Relaxed);
         self.write_pos.store(0, Ordering::Relaxed);
-        self.first_state.store(FIRST_EMPTY, Ordering::Relaxed);
         for slot in &self.slots {
             // SAFETY: Runs on the sole worker thread while `consumer_state ==
             // CONSUMER_EVICTING`, after `Acquire` synchronization with any
@@ -214,8 +210,6 @@ impl FrameRing {
             slot.stream_pts_ns = 0;
             slot.generation = 0;
         }
-        // SAFETY: Same exclusive ownership proof under `CONSUMER_EVICTING`.
-        unsafe { (*self.first.get()).clear() };
         self.allocated_bytes.store(0, Ordering::Release);
         generation.fetch_add(1, Ordering::AcqRel);
         self.consumer_state.store(CONSUMER_IDLE, Ordering::Release);
@@ -294,47 +288,64 @@ impl Loop {
         }
     }
 
-    /// Reads a shipped file's tables, pre-allocates its textures and SPSC ring,
-    /// and spawns its parked worker thread.
-    fn start(tavern: bool, bytes: &'static [u8], images: &mut Assets<Image>) -> Option<Arc<Self>> {
-        Self::start_with_keep(tavern, bytes, images, KEEP)
-    }
-
+    #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
     fn start_with_keep(
         tavern: bool,
         bytes: &'static [u8],
         images: &mut Assets<Image>,
         keep: Duration,
     ) -> Option<Arc<Self>> {
-        let sequence = Sequence::read(bytes, &Bounds::SHIPPED_LOOP).ok()?;
-        let track = &sequence.colour;
-        if track.samples.is_empty() || track.total_ticks == 0 {
-            return None;
-        }
+        let track = Self::track(bytes, Backend::HardwareAv1)?;
+        Self::start(
+            tavern,
+            Arc::from(bytes),
+            Backend::HardwareAv1,
+            track,
+            images,
+            keep,
+        )
+    }
+
+    fn track(bytes: &[u8], backend: Backend) -> Option<baylee_avif::Track> {
+        let track = match backend {
+            Backend::HardwareHevc => Hevc::read(bytes, &Bounds::SHIPPED_LOOP).ok()?.track,
+            _ => Sequence::read(bytes, &Bounds::SHIPPED_LOOP).ok()?.colour,
+        };
+        (!track.samples.is_empty() && track.total_ticks > 0).then_some(track)
+    }
+
+    fn start(
+        tavern: bool,
+        bytes: Arc<[u8]>,
+        backend: Backend,
+        track: baylee_avif::Track,
+        images: &mut Assets<Image>,
+        keep: Duration,
+    ) -> Option<Arc<Self>> {
         let size = UVec2::new(track.width, track.height);
         let chroma = (size + UVec2::ONE) / 2;
         let durations_ticks: Vec<u64> = track.samples.iter().map(|s| s.duration_ticks).collect();
-        let mut make_plane = |plane_size: UVec2, fill: u8| {
-            images.add(Image::new_fill(
+        // The shader samples these only after both uploads have succeeded.
+        // Do not allocate and upload twelve throwaway black planes at launch.
+        let mut make_plane = |plane_size: UVec2| {
+            images.add(Image::new_uninit(
                 Extent3d {
                     width: plane_size.x,
                     height: plane_size.y,
                     depth_or_array_layers: 1,
                 },
                 TextureDimension::D2,
-                &[fill],
                 TextureFormat::R8Unorm,
                 RenderAssetUsages::RENDER_WORLD,
             ))
         };
-        // Black in limited-range BT.709: luma 16, chroma 128.
         let planes = [
-            make_plane(size, 16),
-            make_plane(chroma, 128),
-            make_plane(chroma, 128),
-            make_plane(size, 16),
-            make_plane(chroma, 128),
-            make_plane(chroma, 128),
+            make_plane(size),
+            make_plane(chroma),
+            make_plane(chroma),
+            make_plane(size),
+            make_plane(chroma),
+            make_plane(chroma),
         ];
         let lp = Arc::new(Self {
             tavern,
@@ -360,7 +371,7 @@ impl Loop {
         let theirs = Arc::downgrade(&lp);
         let worker = std::thread::Builder::new()
             .name(if tavern { "tavern-loop" } else { "world-loop" }.to_string())
-            .spawn(move || work(&theirs, bytes, keep))
+            .spawn(move || work(&theirs, &bytes, backend, keep))
             .ok()?;
         let _ = lp.worker.set(worker.thread().clone());
         Some(lp)
@@ -380,7 +391,7 @@ impl Loop {
 /// Drops an unseen decoder and all 4K ring plane buffers after `keep`,
 /// resetting `showing` and bumping `generation` so stale GPU frames never flash
 /// when the scene is entered again and duels hold `0` bytes of YUV ring RAM.
-fn evict_player(lp: &Loop, player: &mut Option<Player>, stream_ticks: &mut u64) {
+fn evict_player(lp: &Loop, player: &mut Option<MotionPlayer>, stream_ticks: &mut u64) {
     let has_buffers = lp.ring.allocated_bytes.load(Ordering::Relaxed) > 0
         || lp.ring.write_pos.load(Ordering::Relaxed) > 0;
     if player.is_some() || has_buffers {
@@ -393,7 +404,7 @@ fn evict_player(lp: &Loop, player: &mut Option<Player>, stream_ticks: &mut u64) 
 /// Decodes one aligned sample into `ring.slots[slot_idx]` and publishes it.
 fn decode_into_slot(
     lp: &Loop,
-    decoder: &mut Player,
+    decoder: &mut MotionPlayer,
     write_pos: u64,
     generation: u64,
     stream_ticks: &mut u64,
@@ -419,6 +430,7 @@ fn decode_into_slot(
     // `write_pos.store(write_pos + 1, Release)` below.
     let slot = unsafe { &mut *lp.ring.slots[slot_idx].get() };
     let before_slot = slot.planes.allocated_bytes();
+    let previous = decoder.backend();
     let index = match decoder.advance_aligned(&mut slot.planes) {
         Ok(step) => step,
         Err(e) => {
@@ -426,6 +438,10 @@ fn decode_into_slot(
             return false;
         }
     };
+    if *stream_ticks == 0 || previous != decoder.backend() {
+        debug!(scene = if lp.tavern { "tavern" } else { "world" },
+            backend = ?decoder.backend(), "Vista frame decoded");
+    }
     let after_slot = slot.planes.allocated_bytes();
     if after_slot > before_slot {
         lp.ring
@@ -440,22 +456,6 @@ fn decode_into_slot(
         lp.fail(&"a frame is not 8-bit limited-range BT.709 of the track's size");
         return false;
     }
-    if index == 0 && lp.ring.first_state.load(Ordering::Acquire) == FIRST_EMPTY {
-        // SAFETY: Only the worker writes `ring.first`, strictly while
-        // `first_state == FIRST_EMPTY` before publishing `FIRST_READY` with
-        // `Release`; the consumer reads `ring.first` only while holding
-        // `ConsumerBorrow` after observing `FIRST_READY` with `Acquire`.
-        let first = unsafe { &mut *lp.ring.first.get() };
-        let before_first = first.allocated_bytes();
-        first.clone_from(&slot.planes);
-        let after_first = first.allocated_bytes();
-        if after_first > before_first {
-            lp.ring
-                .allocated_bytes
-                .fetch_add(after_first - before_first, Ordering::Release);
-        }
-        lp.ring.first_state.store(FIRST_READY, Ordering::Release);
-    }
     let dur = lp.durations_ticks.get(index).copied().unwrap_or(0);
     *stream_ticks = stream_ticks.saturating_add(dur);
     slot.stream_pts_ns = pts_ns;
@@ -467,8 +467,8 @@ fn decode_into_slot(
 /// Background decode worker: fills the lookahead ring while active or
 /// warming, parks immediately when full or paused, and frees its decoder and
 /// plane buffers after `keep` unseen.
-fn work(lp: &std::sync::Weak<Loop>, bytes: &'static [u8], keep: Duration) {
-    let mut player: Option<Player> = None;
+fn work(lp: &std::sync::Weak<Loop>, bytes: &Arc<[u8]>, backend: Backend, keep: Duration) {
+    let mut player: Option<MotionPlayer> = None;
     let mut stream_ticks = 0u64;
     let mut active_gen = 0u64;
     let mut unseen_since: Option<Instant> = None;
@@ -500,7 +500,7 @@ fn work(lp: &std::sync::Weak<Loop>, bytes: &'static [u8], keep: Duration) {
             continue;
         }
         if player.is_none() {
-            match Player::open_static(bytes, &Bounds::SHIPPED_LOOP, DECODE_THREADS) {
+            match MotionPlayer::open_shipped(Arc::clone(bytes), backend, DECODE_THREADS) {
                 Ok(opened) => {
                     stream_ticks = 0;
                     active_gen = lp.generation.load(Ordering::Acquire);
@@ -533,31 +533,53 @@ fn work(lp: &std::sync::Weak<Loop>, bytes: &'static [u8], keep: Duration) {
 }
 
 /// The loops, in the main world and the render world alike.
-#[derive(Resource, Clone)]
-pub struct Loops(Arc<[Arc<Loop>]>);
+#[derive(Resource, Clone, Default)]
+pub struct Loops {
+    slots: Arc<[OnceLock<Arc<Loop>>; 2]>,
+    waiting: [bool; 2],
+    current: Option<bool>,
+}
 
 impl Loops {
+    fn iter(&self) -> impl Iterator<Item = &Arc<Loop>> {
+        self.slots.iter().filter_map(OnceLock::get)
+    }
+
+    fn ready(&self, tavern: bool) -> bool {
+        let slot = usize::from(tavern);
+        self.slots[slot].get().map_or(!self.waiting[slot], |lp| {
+            lp.showing() || lp.failed.load(Ordering::Acquire)
+        })
+    }
+
+    /// Arrival may reveal motion after the first texture submission.
+    #[must_use]
+    pub fn arrival_ready(&self) -> bool {
+        self.current.is_none_or(|tavern| self.ready(tavern))
+    }
+
+    /// Release a portal transition on a ready or unavailable tavern.
+    #[must_use]
+    pub fn tavern_ready(&self) -> bool {
+        self.current.is_none() || self.ready(true)
+    }
+
     /// The loop a surface of this kind draws.
     fn of(&self, kind: Vista) -> Option<&Arc<Loop>> {
-        self.0.iter().find(|lp| lp.plays(kind))
+        self.slots[usize::from(kind == Vista::Interior)].get()
     }
 }
 
-/// Starts both loops, parked, and wires the render-world DMA uploader.
+/// The two worlds share the same write-once slots, including late arrivals.
 pub(super) fn install(app: &mut App) {
-    let Some(mut images) = app.world_mut().get_resource_mut::<Assets<Image>>() else {
-        return;
-    };
-    let loops: Vec<Arc<Loop>> = [(false, WORLD), (true, TAVERN)]
-        .into_iter()
-        .filter_map(|(tavern, bytes)| Loop::start(tavern, bytes, &mut images))
-        .collect();
-    if loops.is_empty() {
+    if !app.world().contains_resource::<Assets<Image>>() {
         return;
     }
-    let loops = Loops(Arc::from(loops));
-    app.insert_resource(loops.clone())
-        .add_systems(Update, (step, light).chain().after(super::paint));
+    let loops = Loops::default();
+    app.insert_resource(loops.clone()).add_systems(
+        Update,
+        (delivery::receive, step, light).chain().after(super::paint),
+    );
     if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
         render
             .insert_resource(loops)
@@ -625,7 +647,7 @@ fn step(
                 .is_some_and(|f| f.entering || !f.shown || f.stage.hour > 0.0));
 
     let mut any_active = false;
-    for lp in loops.0.iter() {
+    for lp in loops.iter() {
         let visible = clock_val.energy
             && surfaces.iter().any(|(kind, handle, own, inherited)| {
                 lp.plays(*kind)
@@ -677,7 +699,13 @@ fn light(
             continue;
         };
         let now = material.params.moving.x;
-        let next = super::towards(now, if lp.showing() { 1.0 } else { 0.0 }, fade_step);
+        // Keep the poster's valid bindings until the render world has
+        // actually prepared and filled every new plane.
+        let showing = lp.showing();
+        if !showing && now == 0.0 {
+            continue;
+        }
+        let next = super::towards(now, if showing { 1.0 } else { 0.0 }, fade_step);
         let wired = material
             .planes()
             .zip(&lp.planes)
@@ -752,8 +780,8 @@ impl StagingPool {
     }
 }
 
-/// Uploads one `AlignedPlanes` buffer to three `R8Unorm` GPU textures in a
-/// single `CommandEncoder` using a persistent mapped staging buffer.
+/// Upload one YUV buffer. At startup both the running and reference
+/// textures read from this same staging allocation in one submission.
 fn upload_aligned(
     images: &RenderAssets<GpuImage>,
     device: &RenderDevice,
@@ -763,39 +791,22 @@ fn upload_aligned(
     planes: &AlignedPlanes,
 ) -> bool {
     let size = planes.data.len() as u64;
-    if size == 0 {
+    if size == 0 || !matches!(targets.len(), 3 | 6) {
         return false;
     }
     let cw = planes.chroma_width();
     let ch = planes.chroma_height();
     let specs = [
-        (
-            &targets[0],
-            0u64,
-            planes.y_stride,
-            planes.width,
-            planes.height,
-        ),
-        (
-            &targets[1],
-            planes.u_offset() as u64,
-            planes.c_stride,
-            cw,
-            ch,
-        ),
-        (
-            &targets[2],
-            planes.v_offset() as u64,
-            planes.c_stride,
-            cw,
-            ch,
-        ),
+        (0u64, planes.y_stride, planes.width, planes.height),
+        (planes.u_offset() as u64, planes.c_stride, cw, ch),
+        (planes.v_offset() as u64, planes.c_stride, cw, ch),
     ];
-    let ready = specs.iter().all(|(h, _, _, w, height)| {
+    let copies = targets.iter().zip(specs.into_iter().cycle());
+    let ready = copies.clone().all(|(h, (_, _, w, height))| {
         images.get(h.id()).is_some_and(|gpu| {
             let ext = gpu.texture_descriptor.size;
-            ext.width == *w
-                && ext.height == *height
+            ext.width == w
+                && ext.height == height
                 && gpu.texture_descriptor.format == TextureFormat::R8Unorm
         })
     });
@@ -817,7 +828,7 @@ fn upload_aligned(
     chunk.state.store(CHUNK_PENDING, Ordering::Relaxed);
 
     let encoder = context.command_encoder();
-    for (handle, offset, stride, width, height) in specs {
+    for (handle, (offset, stride, width, height)) in copies {
         let Some(gpu) = images.get(handle.id()) else {
             return false;
         };
@@ -889,6 +900,12 @@ fn select_due_slot_with_wake(
     if r >= w {
         return None;
     }
+    // Both texture triples must be seeded with frame zero. Pin it until
+    // submission succeeds, even when the first GPU upload runs late.
+    // Eviction resets both cursors and showing under the same exclusion.
+    if !lp.showing.load(Ordering::Relaxed) {
+        return Some(r);
+    }
     let playhead = lp.playhead_for(cur_gen);
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let playhead = mobile::deadline(playhead);
@@ -904,7 +921,7 @@ fn select_due_slot_with_wake(
         if slot_gen != cur_gen {
             break;
         }
-        if pts <= playhead || (!lp.showing.load(Ordering::Relaxed) && chosen.is_none()) {
+        if pts <= playhead {
             chosen = Some(pos);
             pos += 1;
         } else {
@@ -927,14 +944,14 @@ fn copy(
         return;
     };
     pool.reclaim();
-    let any_live = loops.0.iter().any(|lp| {
+    let any_live = loops.iter().any(|lp| {
         lp.active.load(Ordering::Acquire) || lp.warm.load(Ordering::Acquire) || lp.showing()
     });
     if !any_live {
         pool.release_idle();
         return;
     }
-    for lp in loops.0.iter() {
+    for lp in loops.iter() {
         if lp.paused.load(Ordering::Acquire)
             || (!lp.active.load(Ordering::Acquire) && !lp.warm.load(Ordering::Acquire))
         {
@@ -943,27 +960,13 @@ fn copy(
         let Some(borrow) = ConsumerBorrow::try_acquire(&lp.ring.consumer_state) else {
             continue;
         };
-        let mut first_done = lp.ring.first_state.load(Ordering::Acquire) == FIRST_UPLOADED;
-        if lp.ring.first_state.load(Ordering::Acquire) == FIRST_READY {
-            // SAFETY: `borrow` (`CONSUMER_READING`) prevents `evict_buffers`
-            // from touching `ring.first`, and observing `FIRST_READY` with
-            // `Acquire` synchronizes-with the worker's `Release` store after
-            // writing `ring.first`.
-            let first = unsafe { &*lp.ring.first.get() };
-            if upload_aligned(
-                &images,
-                &device,
-                &mut context,
-                &mut pool,
-                &lp.planes[3..],
-                first,
-            ) {
-                lp.ring.first_state.store(FIRST_UPLOADED, Ordering::Release);
-                first_done = true;
-            }
-        }
         let Some(chosen) = select_due_slot(lp, &borrow) else {
             continue;
+        };
+        let targets = if lp.showing.load(Ordering::Relaxed) {
+            &lp.planes[..3]
+        } else {
+            &lp.planes[..]
         };
         let idx = (chosen % RING_CAP as u64) as usize;
         // SAFETY: `borrow` (`CONSUMER_READING`) prevents `evict_buffers` from
@@ -977,15 +980,13 @@ fn copy(
                 &device,
                 &mut context,
                 &mut pool,
-                &lp.planes[..3],
+                targets,
                 &slot.planes,
             )
         };
         if uploaded {
             lp.ring.read_pos.store(chosen + 1, Ordering::Release);
-            if first_done {
-                lp.showing.store(true, Ordering::Release);
-            }
+            lp.showing.store(true, Ordering::Release);
             if let Some(worker) = lp.worker.get() {
                 worker.unpark();
             }
@@ -1106,7 +1107,7 @@ mod tests {
     }
 
     /// Unseen loops start with `0` bytes of YUV plane memory; active loops
-    /// lazily allocate and fill the 8-slot lookahead ring + `first` frame,
+    /// lazily allocate and fill just the 8-slot lookahead ring,
     /// advance at exact `1.0×` tempo across 120/60/30 fps consumer ticks while
     /// unparking the worker on every `read_pos` advance, and park while
     /// `paused` (minimised/occluded).
@@ -1115,6 +1116,16 @@ mod tests {
         let mut images = Assets::<Image>::default();
         let lp = Loop::start_with_keep(false, WORLD, &mut images, Duration::from_secs(10))
             .expect("world loop starts");
+        for handle in &lp.planes {
+            let plane = images.get(handle).unwrap();
+            assert!(plane.data.is_none(), "no throwaway startup upload");
+            assert!(
+                plane
+                    .texture_descriptor
+                    .usage
+                    .contains(bevy::render::render_resource::TextureUsages::COPY_DST)
+            );
+        }
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(lp.ring.write_pos.load(Ordering::Acquire), 0);
         assert_eq!(
@@ -1126,10 +1137,9 @@ mod tests {
         lp.active.store(true, Ordering::Release);
         lp.worker.get().unwrap().unpark();
         wait_for_write_pos(&lp, RING_CAP as u64);
-        assert_eq!(lp.ring.first_state.load(Ordering::Acquire), FIRST_READY);
         let one_plane_bytes = 3840 * 2160 + 2 * 2048 * 1080;
         let full_ring_bytes = lp.ring.allocated_bytes.load(Ordering::Acquire);
-        assert!(full_ring_bytes >= (RING_CAP + 1) * one_plane_bytes);
+        assert_eq!(full_ring_bytes, RING_CAP * one_plane_bytes);
 
         // Verify 120 fps (0.5 sample -> `None`, zero redundant upload while
         // slot 0 stays on the GPU), 60 fps (slot 1), 30 fps (slot 3), and
@@ -1207,7 +1217,6 @@ mod tests {
         );
         assert_eq!(lp.ring.write_pos.load(Ordering::Acquire), 0);
         assert_eq!(lp.ring.read_pos.load(Ordering::Acquire), 0);
-        assert_eq!(lp.ring.first_state.load(Ordering::Acquire), FIRST_EMPTY);
 
         lp.warm.store(true, Ordering::Release);
         lp.worker.get().unwrap().unpark();
@@ -1245,11 +1254,18 @@ mod tests {
         advance_playhead(&lp, true, was_visible, 1_000_000_000);
         lp.worker.get().unwrap().unpark();
         wait_for_write_pos(&lp, RING_CAP as u64);
-        lp.showing.store(true, Ordering::Release);
 
         // Move past the initial lookahead without crossing a media loop.
         advance_playhead(&lp, true, true, 1_200_000_000);
         assert_eq!(lp.playhead_for(gen1), 200_000_000);
+        // A delayed texture or staging buffer must not lose frame zero.
+        for _ in 0..2 {
+            let borrow = ConsumerBorrow::try_acquire(&lp.ring.consumer_state).expect("idle");
+            assert_eq!(select_due_slot(&lp, &borrow), Some(0));
+            assert_eq!(lp.ring.read_pos.load(Ordering::Acquire), 0);
+        }
+        lp.ring.read_pos.store(1, Ordering::Release);
+        lp.showing.store(true, Ordering::Release);
         for expected_chosen in [7u64, 12u64] {
             let borrow = ConsumerBorrow::try_acquire(&lp.ring.consumer_state).expect("idle");
             let chosen = select_due_slot(&lp, &borrow).expect("due slot");

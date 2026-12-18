@@ -68,6 +68,11 @@ pub(super) fn spawn_seat_assembly(
         ))
         .id();
 
+    #[cfg(not(target_arch = "wasm32"))]
+    commands
+        .entity(player_plate)
+        .insert(crate::rank_art::table::SeatFrame::Player(seat.player_frame));
+
     // Inset top metallic accent crown bar (avoids needing Overflow::clip on the
     // outer plate so the right rank emblem's shadow-glow radiates cleanly).
     let top_bar = commands
@@ -171,6 +176,11 @@ pub(super) fn spawn_seat_assembly(
         ))
         .id();
 
+    #[cfg(not(target_arch = "wasm32"))]
+    commands
+        .entity(deck_plate)
+        .insert(crate::rank_art::table::SeatFrame::deck(seat.deck_badge));
+
     let separator = team_band
         .unwrap_or_else(|| spawn_ornate_separator(commands, seat_idx, accent, seat_gem(seat), s));
     let deck_body = spawn_deck_content_row(
@@ -206,6 +216,7 @@ fn spawn_player_three_rows(
     let has_elo = !seat.player_elo.is_empty();
     let has_season = seat.season_stats.is_some_and(|st| st.games > 0);
     let stats = seat.season_stats.unwrap_or_default();
+    let note = slots::season_note(seat, lang);
 
     commands
         .spawn((
@@ -374,18 +385,14 @@ fn spawn_player_three_rows(
                         field: SlotField::SeasonEmpty,
                     },
                     Node {
-                        display: if has_season {
+                        display: if has_season || note.is_empty() {
                             Display::None
                         } else {
                             Display::Flex
                         },
                         ..default()
                     },
-                    Text::new(if seat.format_label.is_empty() {
-                        "—"
-                    } else {
-                        seat.format_label.as_str()
-                    }),
+                    Text::new(note),
                     tf(fonts, s.stat_sz),
                     TextColor(palette::MUTED.with_alpha(0.75)),
                     TextLayout::no_wrap(),

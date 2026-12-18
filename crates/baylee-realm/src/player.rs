@@ -1,6 +1,13 @@
 //! Connection lifecycle, authority checks and durable player actions.
+mod follow;
+mod loadout;
+pub(super) use follow::Follow;
 mod market;
+pub(super) use loadout::convert_decks;
+use loadout::{expand_deck, select_deck};
 pub(crate) mod memory;
+mod rally;
+pub(super) use rally::Rallies;
 mod roster;
 pub(super) use roster::Editor;
 use std::time::Duration;
@@ -84,6 +91,7 @@ impl Realm<'_> {
         mut c: Character,
         now: Instant,
     ) -> Result<(), Error> {
+        let friends = self.db.friends(&identity.owner, c.id).await?;
         if let Some(guild) = self.db.guild(&identity.owner, c.id).await? {
             self.guilds.install(guild);
         }
@@ -97,11 +105,13 @@ impl Realm<'_> {
             c.at = area.spawn;
         }
         if !busy {
+            dirty |= convert_decks(&mut c);
             dirty |= progression::drops::restore(self.world, &mut c);
             dirty |= progression::portal::restore(self.world, &mut c);
             dirty |= self.stories.restore(self.world, &mut c);
         }
         let zone = c.zone;
+        self.friends.enter(session, c.id, friends);
         self.players.insert(
             session,
             Player {
@@ -113,7 +123,7 @@ impl Realm<'_> {
             },
         );
         if !busy {
-            self.presence(session, true);
+            self.enter_zone(session);
         }
         self.refresh_zone(zone);
         Ok(())
@@ -125,11 +135,13 @@ impl Realm<'_> {
         self.editors.remove(&session);
         if let Some(p) = self.players.get(&session) {
             if !p.busy {
+                let zone = p.c.zone;
                 self.checkpoint(session, now).await?;
-                self.presence(session, false);
+                self.leave_zone(session, zone);
             }
             self.groups.leave(session);
             if let Some(player) = self.players.remove(&session) {
+                self.friends.leave(session, player.c.id);
                 self.guilds.disconnect(session, player.c.id, &self.players);
             }
             self.refresh_all();
@@ -156,9 +168,15 @@ impl Realm<'_> {
         };
         c.revision = c.revision.checked_add(1).ok_or(Error::Invalid)?;
         self.db.save(&p.identity.owner, &c).await?;
+        let changed_speed = !p.busy
+            && p.c.zone == c.zone
+            && p.c.effects().speed_percent != c.effects().speed_percent;
         p.c = c;
         p.dirty = false;
         p.checkpoint = now + SAVE_INTERVAL;
+        if changed_speed {
+            self.sync_walk_speed(session);
+        }
         Ok(())
     }
 
@@ -209,23 +227,28 @@ impl Realm<'_> {
         self.transfer(session, next, now).await
     }
 
-    // Both trails and private portals must acquire the same live lease and
-    // capacity. Commit the destination and the one-use return together.
+    // Roads, rallies and both kinds of portal share the same admission.
+    // Save position, discovery and the one-use return in a single revision
+    // before notifying either worker or cancelling session interactions.
     async fn transfer(&mut self, session: Uuid, next: Character, now: Instant) -> ResultOf<()> {
+        let player = &self.players[&session];
+        if player.busy || self.groups.proposed(session).is_some() {
+            return Err(Notice::Busy.into());
+        }
+        let from = player.c.zone;
         let dest = next.zone;
-        if !self
-            .assignments
-            .get(dest)
-            .is_some_and(|lease| self.assignments.owns(dest, lease, now))
+        if from == dest
+            || !self.assignments.can_transfer(from, dest, now)
             || self.full(dest)
+            || !self.world.zone(dest).walkable(next.at)
         {
             return Err(Notice::Unavailable.into());
         }
-        self.presence(session, false);
+        self.commit(session, next, now).await?;
+        self.leave_zone(session, from);
         self.behaviour.forget(session);
         self.stories.interrupt_dialogue(session);
-        self.commit(session, next, now).await?;
-        self.presence(session, true);
+        self.enter_zone(session);
         self.groups.cancel(session);
         self.refresh_all();
         Ok(())
@@ -273,6 +296,90 @@ impl Realm<'_> {
         Ok(())
     }
 
+    // A separated party member can be at a table on their own. Never
+    // merge a roster while any of its characters is reserved for battle.
+    fn party_peer(&self, session: Uuid, avatar: Uuid) -> Result<Uuid, Notice> {
+        let other = self.session_for(avatar).ok_or(Notice::Party)?;
+        for id in [session, other] {
+            let roster = self.groups.roster(id);
+            let seats = if roster.is_empty() {
+                std::slice::from_ref(&id)
+            } else {
+                roster
+            };
+            if seats
+                .iter()
+                .any(|seat| self.players.get(seat).is_none_or(|p| p.busy))
+            {
+                return Err(Notice::Party);
+            }
+        }
+        Ok(other)
+    }
+
+    fn invite_party(&mut self, session: Uuid, avatar: Uuid, now: Instant) -> ResultOf<()> {
+        let target = self.party_peer(session, avatar)?;
+        // The targeted actor shares this zone. Their leader can answer
+        // remotely. A transfer on either side cancels the invitation.
+        if self.players[&target].c.zone != self.players[&session].c.zone {
+            return Err(Notice::Party.into());
+        }
+        let recipient = self.groups.invite(session, target, now)?;
+        self.refresh(recipient);
+        self.send(session, Event::Notice(Notice::Invited));
+        Ok(())
+    }
+
+    fn manual_walk(&mut self, session: Uuid, lease: Lease, command: &Command) -> ResultOf<()> {
+        let c = &self.players[&session].c;
+        let Lease { worker, epoch } = lease;
+        let zone = c.zone;
+        let message = match *command {
+            Command::Move(to) => WorkerDown::Move {
+                zone,
+                epoch,
+                id: c.id,
+                to: self
+                    .world
+                    .zone(zone)
+                    .approach(c.at, to)
+                    .ok_or(Notice::Unavailable)?,
+            },
+            Command::Steer(direction) if direction.valid_steering() => WorkerDown::Steer {
+                zone,
+                epoch,
+                id: c.id,
+                direction,
+            },
+            _ => return Err(Notice::Unavailable.into()),
+        };
+        self.follows.remove(&session);
+        self.out.push(RealmOut::Worker { worker, message });
+        Ok(())
+    }
+
+    async fn answer_check(
+        &mut self,
+        session: Uuid,
+        check: Uuid,
+        accept: bool,
+        now: Instant,
+    ) -> ResultOf<()> {
+        if accept {
+            let host = self.groups.inviter(session, check, now)?;
+            self.joinable(host, session)?;
+        }
+        let launch = self.groups.vote(session, check, accept, now)?;
+        if accept {
+            self.stop_walk(session);
+        }
+        self.refresh_all();
+        if let Some(host) = launch {
+            self.launch(host, now).await?;
+        }
+        Ok(())
+    }
+
     async fn act(&mut self, session: Uuid, command: Command, now: Instant) -> ResultOf<()> {
         if let Command::EndDialogue(id) = command {
             self.stories.end_dialogue(session, id);
@@ -282,64 +389,70 @@ impl Realm<'_> {
             return self.select_hero(session, command, now).await;
         }
         let p = self.players.get(&session).ok_or(Notice::Unavailable)?;
-        if p.busy {
+        let joined = self.groups.proposed(session).is_some();
+        // A late key release can cross the automatic stop or reservation.
+        if (p.busy || joined)
+            && matches!(command, Command::Steer(direction) if direction == baylee_world_protocol::Point::default())
+        {
+            return Ok(());
+        }
+        if p.busy
+            || (joined
+                && matches!(
+                    command,
+                    Command::Move(_)
+                        | Command::Steer(_)
+                        | Command::Travel
+                        | Command::Waypoint(_)
+                        | Command::TownPortal
+                        | Command::LeaveParty
+                ))
+        {
             return Err(Notice::Busy.into());
         }
         let zone = p.c.zone;
-        let Lease { worker, epoch } = self.assignments.get(zone).ok_or(Notice::Interrupted)?;
+        let lease = self.assignments.get(zone).ok_or(Notice::Interrupted)?;
         let area = self.world.zone(zone);
         match command {
             Command::Guild(request) => self.guild_command(session, request, now).await?,
+            Command::Friend { player, add } => self.edit_friend(session, player, add).await?,
+            Command::ChallengePlayer(target) => self.challenge_player(session, target, now)?,
+            Command::AnswerDuel {
+                challenger,
+                invitation,
+                accept,
+            } => {
+                self.answer_duel(session, challenger, invitation, accept, now)
+                    .await?;
+            }
             Command::Market(action) => self.market_command(session, action, now).await?,
-            Command::Move(to) => {
-                let to = area.approach(p.c.at, to).ok_or(Notice::Unavailable)?;
-                self.out.push(RealmOut::Worker {
-                    worker,
-                    message: WorkerDown::Move {
-                        zone,
-                        epoch,
-                        id: p.c.id,
-                        to,
-                    },
-                });
-            }
-            Command::Steer(direction) => {
-                if !direction.valid_steering() {
-                    return Err(Notice::Unavailable.into());
-                }
-                self.out.push(RealmOut::Worker {
-                    worker,
-                    message: WorkerDown::Steer {
-                        zone,
-                        epoch,
-                        id: p.c.id,
-                        direction,
-                    },
-                });
-            }
+            Command::Follow(id) => self.follow(session, id, now)?,
+            Command::Watch(id) => self.watch(session, id)?,
+            Command::Rally(id) => self.rally(session, id, now).await?,
+            Command::Move(_) | Command::Steer(_) => self.manual_walk(session, lease, &command)?,
             Command::Talk(id) => self.talk(session, id, now).await?,
             Command::Travel => {
                 let dest = area.gate(p.c.at).ok_or(Notice::TooFar)?;
                 self.travel(session, dest, now).await?;
             }
+            Command::Waypoint(dest) => {
+                let next = progression::portal::waypoint(self.world, &p.c, dest)?;
+                self.transfer(session, next, now).await?;
+            }
             Command::TownPortal => {
                 let next = progression::portal::use_portal(self.world, &p.c)?;
                 self.transfer(session, next, now).await?;
             }
-            Command::Invite(id) | Command::Answer { leader: id, .. } => {
-                let other = self.session_for(id).ok_or(Notice::Party)?;
-                let peer = &self.players[&other];
-                if peer.busy || peer.c.zone != zone {
-                    return Err(Notice::Party.into());
-                }
-                if let Command::Answer { accept, .. } = command {
-                    self.groups.answer(session, other, accept, now)?;
-                    self.refresh_all();
-                } else {
-                    self.groups.invite(session, other, now)?;
-                    self.refresh(other);
-                    self.send(session, Event::Notice(Notice::Invited));
-                }
+            Command::Invite(id) => self.invite_party(session, id, now)?,
+            Command::Answer {
+                leader,
+                invitation,
+                accept,
+            } => {
+                let sender = self.party_peer(session, leader)?;
+                self.groups
+                    .answer(session, sender, invitation, accept, now)?;
+                self.refresh_all();
             }
             Command::LeaveParty => self.leave_party(session)?,
             Command::Challenge(enemy) => self.challenge(session, enemy, now).await?,
@@ -350,14 +463,14 @@ impl Realm<'_> {
             } => self.offer(session, with, give, receive, now)?,
             Command::Respond { offer, accept } => self.respond(session, offer, accept, now).await?,
             Command::Ready { check, accept } => {
-                let launch = self.groups.vote(session, check, accept, now)?;
-                self.refresh_all();
-                if let Some((leader, enemy)) = launch {
-                    self.launch(leader, enemy, now).await?;
-                }
+                self.answer_check(session, check, accept, now).await?;
             }
-            Command::UseDeck(_) | Command::SaveDeck { .. }
-                if self.groups.proposed(session).is_some() =>
+            Command::UseDeck(_)
+            | Command::ExpandDeck { .. }
+            | Command::SaveDeck { .. }
+            | Command::Progress { .. }
+            | Command::Consume { .. }
+                if joined =>
             {
                 return Err(Notice::Busy.into());
             }
@@ -403,9 +516,15 @@ impl Realm<'_> {
         let mut next = c.clone();
         let mut notice = None;
         match *command {
+            Command::Progress { slot, change } => {
+                progression::progress(&mut next, slot, change)?;
+            }
             Command::Pickup(id) => {
                 progression::drops::pickup(self.world, &mut next, id)?;
                 notice = Some(Notice::PickedUp);
+            }
+            Command::Consume { slot, item } => {
+                progression::consume(&mut next, slot, item)?;
             }
             Command::Accept(id) | Command::Complete(id) => {
                 let q = progression::quest(self.world, c)
@@ -455,29 +574,18 @@ impl Realm<'_> {
             }
             Command::Equip { item, equipped } => progression::equip(&mut next, item, equipped)?,
             Command::UseDeck(slot) => select_deck(&mut next, slot, None)?,
+            Command::ExpandDeck { slot, size } => expand_deck(&mut next, slot, size)?,
             Command::SaveDeck { slot, ref counts } => select_deck(&mut next, slot, Some(counts))?,
             _ => return Err(Notice::Unavailable),
         }
+        if next.equipped != c.equipped || next.starter != c.starter {
+            next.set_life(c.current_life(), c.rpg.recovery);
+        }
+        if !baylee_world_protocol::decks::usable(&next, next.starter) {
+            return Err(Notice::DeckConflict);
+        }
         Ok((next, notice))
     }
-}
-
-/// Check the requested list against this character's own unlocks before
-/// switching. The ordinary character commit persists both choices together.
-fn select_deck(c: &mut Character, slot: u8, replacement: Option<&[u8]>) -> Result<(), Notice> {
-    let deck = c
-        .decks
-        .get_mut(usize::from(slot))
-        .ok_or(Notice::Unavailable)?;
-    if let Some(counts) = replacement {
-        if !baylee_world_protocol::decks::valid_with_cards(counts, c.earned, c.victories, &c.cards)
-        {
-            return Err(Notice::Unavailable);
-        }
-        counts.clone_into(deck);
-    }
-    c.starter = slot;
-    Ok(())
 }
 
 #[test]

@@ -98,6 +98,15 @@ impl Levels {
                 layers[Layer::Water as usize] = (0.25 * fountain).max(0.125 * canal);
             }
             Zone::Forest => layers[Layer::Forest as usize] = 0.25,
+            Zone::Meadow
+            | Zone::Fen
+            | Zone::Ridge
+            | Zone::Capital
+            | Zone::Harbor
+            | Zone::Frost
+            | Zone::Gorge
+            | Zone::Bloom
+            | Zone::Summit => {}
             Zone::Dungeon => {
                 layers[Layer::Vault as usize] = 0.24;
                 fire = sconces.nearest(&view.obstacles, at);

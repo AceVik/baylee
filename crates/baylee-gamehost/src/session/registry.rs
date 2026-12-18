@@ -44,6 +44,18 @@ impl CardLookup for RegistryLookup {
         let id = baylee_cards::tokens::token_id(token);
         baylee_cards::tokens::by_token_id(id).map(|_| id)
     }
+    fn adventure_token(
+        &self,
+        kind: baylee_core::preset::AdventureToken,
+    ) -> Option<&'static baylee_cards_dsl::TokenDef> {
+        use baylee_cards::tokens;
+        use baylee_core::preset::AdventureToken;
+        Some(match kind {
+            AdventureToken::Companion => &tokens::SOLDIER_1_1_WHITE,
+            AdventureToken::Treasure => &tokens::TREASURE,
+            AdventureToken::Food => &tokens::FOOD,
+        })
+    }
     fn tower_supply(
         &self,
         supply: baylee_core::preset::TowerSupply,

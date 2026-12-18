@@ -24,11 +24,11 @@ WorldStormGuard = 风暴肩甲
 WorldGriffinGuard = 狮鹫肩甲
 WorldPhoenixCloak = 凤凰披风
 WorldNightveil = 夜幕披风
-WorldBeeswax = 蜂蜡
-WorldMoonPetal = 月光花
+WorldBeeswax = 蜂蜡药膏
+WorldMoonPetal = 月光花补剂
 WorldShard = 水晶碎片
 WorldAmber = 琥珀
-WorldFirePlume = 火鸟羽毛
+WorldFirePlume = 火鸟羽毛灵药
 WorldEmberstone = 余烬石
 WorldPearl = 暮光珍珠
 

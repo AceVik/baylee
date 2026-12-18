@@ -3,8 +3,8 @@
 //!
 //! Decided here, drawn by the client: the strip is a fact about the lobby's
 //! state (which table holds this player's chair, and whether it is being
-//! played), the counts are the gateway's `GET /lobby/stats` or, until it has
-//! answered, the two numbers the table listing knows, and the handle is
+//! played), the totals are the gateway's `GET /lobby/stats` or the same
+//! counts pushed with the listing, and the handle is
 //! `GET /me`'s — never the username, which is private.
 
 use serde::{Deserialize, Serialize};
@@ -189,73 +189,37 @@ pub fn pill_words(stats: Option<&LobbyStats>, lobby: &Lobby, lang: Lang) -> Stri
     }
 }
 
-/// Live breakdown of players and tables on the gateway.
+/// What the player can do in the currently listed rooms. This may be a
+/// filtered page. Presence and totals come only from [`LobbyStats`]: a
+/// running game need not have a single human connected and one account
+/// may hold multiple chairs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct GatewayBreakdown {
-    /// Total players online.
-    pub online: u32,
-    /// Players currently in the lobby (or waiting rooms).
-    pub in_lobby: u32,
-    /// Players currently playing a game.
-    pub playing: u32,
-    /// Waiting tables.
-    pub tables_waiting: u32,
-    /// Running games.
-    pub games_running: u32,
+pub struct ListedActivity {
+    /// Waiting rooms with public seats for people.
+    pub joinable: usize,
+    /// Public seats in those rooms.
+    pub open_seats: usize,
+    /// Running games this player can spectate.
+    pub watchable: usize,
 }
 
-/// Computes the live breakdown of online players, lobby players, playing players,
-/// waiting tables, and running games from `stats` and `lobby`.
+/// Counts advertised opportunities without private rooms, reserved rematch
+/// seats, house seats or the player's own table.
 #[must_use]
-pub fn gateway_breakdown(stats: Option<&LobbyStats>, lobby: &Lobby) -> GatewayBreakdown {
-    let waiting_listed = u32::try_from(
-        lobby
-            .games()
-            .iter()
-            .filter(|g| g.state == "waiting")
-            .count(),
-    )
-    .unwrap_or(u32::MAX);
-    let running_listed = u32::try_from(
-        lobby
-            .games()
-            .iter()
-            .filter(|g| g.state == "playing")
-            .count(),
-    )
-    .unwrap_or(u32::MAX);
-    let playing_humans = u32::try_from(
-        lobby
-            .games()
-            .iter()
-            .filter(|g| g.state == "playing")
-            .flat_map(|g| g.seats.iter())
-            .filter(|s| {
-                s.taken
-                    && s.kind == super::SeatKind::Human
-                    && s.hosted.is_none()
-                    && s.delegated_by.is_none()
-            })
-            .count(),
-    )
-    .unwrap_or(u32::MAX);
-    let tables_waiting = stats.map_or(waiting_listed, |s| s.tables_waiting);
-    let games_running = stats.map_or(running_listed, |s| s.games_running);
-    let playing = if playing_humans > 0 {
-        playing_humans
-    } else {
-        games_running
-    };
-    let online = stats.map_or(playing, |s| s.players_online);
-    let playing = playing.min(online);
-    let in_lobby = online.saturating_sub(playing);
-    GatewayBreakdown {
-        online,
-        in_lobby,
-        playing,
-        tables_waiting,
-        games_running,
+pub fn listed_activity(games: &[GameSummary]) -> ListedActivity {
+    let mut activity = ListedActivity::default();
+    for game in games {
+        if game.watchable() {
+            activity.watchable += 1;
+        } else if game.state == "waiting" && !game.locked && !game.rematch && !game.seated() {
+            let seats = game.seats.iter().filter(|seat| seat.open()).count();
+            if seats > 0 {
+                activity.joinable += 1;
+                activity.open_seats += seats;
+            }
+        }
     }
+    activity
 }
 
 /// Something that happened which the player may have missed (§2.1 Bell):
@@ -593,6 +557,53 @@ mod tests {
         assert!(strip(&lobby).is_some());
         assert!(in_the_room(&lobby, false));
         assert!(!in_the_room(&lobby, true), "Settings stands over the room");
+    }
+
+    #[test]
+    fn opportunities_are_limited_to_public_seats_and_watchable_games_on_this_page() {
+        let house = GameSeat {
+            kind: crate::lobby::SeatKind::Ai,
+            ..GameSeat::default()
+        };
+        let open = game(
+            "open",
+            "",
+            "waiting",
+            vec![
+                house,
+                seat(1, false, false, false),
+                seat(2, false, false, false),
+            ],
+        );
+        let mut mine = open.clone();
+        mine.seats.push(seat(3, true, true, true));
+        let mut watch = game("watch", "", "playing", vec![]);
+        watch.spectators_allowed = true;
+        let mut playing = watch.clone();
+        playing.seats.push(seat(0, true, true, true));
+        assert_eq!(
+            listed_activity(&[
+                GameSummary {
+                    locked: true,
+                    ..open.clone()
+                },
+                GameSummary {
+                    rematch: true,
+                    ..open.clone()
+                },
+                game("full", "", "waiting", vec![seat(0, true, false, true)]),
+                game("private", "", "playing", vec![]),
+                mine,
+                playing,
+                watch,
+                open,
+            ]),
+            ListedActivity {
+                joinable: 1,
+                open_seats: 2,
+                watchable: 1
+            }
+        );
     }
 
     #[test]

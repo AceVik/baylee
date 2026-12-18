@@ -60,6 +60,7 @@ pub fn from_proto(msg: &v1::GamePresetMsg) -> Result<GamePreset, String> {
         rule_pack: None,
         scenario: None,
         idle_guard_seats: Vec::new(),
+        adventure: Vec::new(),
         mulligan_free_first: h.mulligan_free_first,
         free_mulligans: h.free_mulligans.map(|n| u8::try_from(n).unwrap_or(u8::MAX)),
         starting_counters: h

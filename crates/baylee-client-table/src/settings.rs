@@ -73,6 +73,32 @@ pub struct StackPanelPlace {
     pub top: f32,
 }
 
+/// Device-local Adventure presentation. Lens levels scale each region's
+/// authored intensity, so the vault keeps its distinct lighting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AdventureSettings {
+    /// Voice level in percent, independent of interface sounds.
+    pub dialogue: u8,
+    /// Diffusion of bright highlights, in percent.
+    pub bloom: u8,
+    /// Darkening around the edges of the camera, in percent.
+    pub vignette: u8,
+    /// Sun and skylight shadow maps.
+    pub shadows: bool,
+}
+
+impl Default for AdventureSettings {
+    fn default() -> Self {
+        Self {
+            dialogue: 100,
+            bloom: 100,
+            vignette: 100,
+            shadows: true,
+        }
+    }
+}
+
 /// Everything the client remembers.
 #[derive(Resource, Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -181,6 +207,9 @@ pub struct ClientSettings {
     /// music's own level above.
     #[serde(default, deserialize_with = "baylee_client_core::graphics::lenient")]
     pub audio: baylee_client_core::audiomix::AudioMix,
+    /// Adventure-only camera and voice preferences.
+    #[serde(default, deserialize_with = "baylee_client_core::graphics::lenient")]
+    pub adventure: AdventureSettings,
     /// How this device frames the table: the ring's lean (D20) and where
     /// a visit stands (D21), DESIGN-v7. Per device, beside the graphics
     /// knobs: a shot is a fact about the screen it is taken for
@@ -322,6 +351,7 @@ impl Default for ClientSettings {
             music: baylee_client_core::music::MusicLevel::default(),
             graphics: None,
             audio: baylee_client_core::audiomix::AudioMix::default(),
+            adventure: AdventureSettings::default(),
             table: baylee_client_core::tableview::TableView::default(),
             text_size: crate::shellkit::TextSize::default(),
             reports: baylee_client_core::bugreport::Consent::default(),
@@ -937,6 +967,12 @@ mod tests {
     #[allow(clippy::too_many_lines)] // one literal naming every field, then one read of each
     fn settings_round_trip_through_json() {
         let written = ClientSettings {
+            adventure: super::AdventureSettings {
+                dialogue: 73,
+                bloom: 50,
+                vignette: 35,
+                shadows: false,
+            },
             terms: std::iter::once(("https://example.test".to_string(), "v1".to_string()))
                 .collect(),
             gateways: vec!["https://example.test".into()],
@@ -1065,6 +1101,7 @@ mod tests {
         assert_eq!(read.chat_window, written.chat_window);
         assert_eq!(read.chat_window_at, written.chat_window_at);
         assert_eq!(read.stack_panel_at, written.stack_panel_at);
+        assert_eq!(read.adventure, written.adventure);
         assert_eq!(read.ranked_opponents, written.ranked_opponents);
         assert_eq!(read.ranked_against_ai, written.ranked_against_ai);
         assert_eq!(read.ranked_gateway_terms, written.ranked_gateway_terms);

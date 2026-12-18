@@ -29,22 +29,36 @@
   flex-shrink: 0;
 }
 
+@font-face {
+  font-family: "Alegreya Sans";
+  src: url("AlegreyaSans-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
 #wardrobe {
-  width: min(1470px, 96vw);
-  height: min(960px, 94dvh);
+  --mint: #98e3ce;
+  --rim: #8db4ae35;
+  --gold: #f0d195;
+  --dim: #adc0bf;
+  --glass: linear-gradient(125deg, #1a3038ec, #0c1921f7 70%);
+  width: min(2030px, 97vw);
+  height: min(1370px, 96dvh);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   max-height: calc(100dvh - 26px);
   max-width: calc(100vw - 26px);
   padding: 0;
   overflow: hidden;
-  border: 1px solid #766448;
+  border: 1px solid #b1aa8570;
+  background: #101f27ee;
+  border-radius: 17px;
   box-shadow: 0 24px 96px #000b;
 }
 #wardrobe[open] {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 #wardrobe::backdrop {
-  background: #040b0edf;
+  background: #02080cbd;
+  backdrop-filter: blur(7px);
 }
 #wardrobe > * {
   margin: 0;
@@ -53,17 +67,18 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 62px;
-  padding: 12px 22px;
-  background: #101a1d;
+  min-height: 55px;
+  padding: 10px 18px;
+  background: #0e1a20df;
 }
 #wardrobe header {
-  border-bottom: 1px solid #544733;
+  border-bottom: 1px solid #cbb67b41;
 }
 #wardrobe header h2 {
   margin-right: auto;
   color: var(--gold);
-  font-size: 26px;
+  font-size: 23px;
+  margin-left: 6px;
 }
 #wardrobe footer {
   border-top: 1px solid var(--rim);
@@ -80,19 +95,25 @@
 }
 #wardApply {
   padding-inline: 19px;
+  background: linear-gradient(#f6dda4, #d6ae6e);
+  color: #172029;
+  border-color: #fae7b5;
 }
 #wardrobe :is(button, input, select) {
-  transition:
-    background 0.12s,
-    border-color 0.12s;
+  border-radius: 8px;
 }
 #wardrobe button {
   font-size: 12px;
 }
+#wardrobe button:not(.primary,.active):not(:hover),
+#wardrobe :is(select, input):not([type=range]) {
+  background: #0b1821ba;
+  border-color: #92bab535;
+}
 #wardrobe button.active {
-  border-color: #b99654;
-  background: #3d3628;
-  color: #f6cb83;
+  border-color: #d7bc7aab;
+  background: linear-gradient(110deg, #5f5137a1, #2b3b38c7);
+  color: #f7d8a2;
 }
 #wardrobe button.active:hover {
   background: #564935;
@@ -100,21 +121,41 @@
 .ward-workspace {
   display: grid;
   min-height: 0;
-  grid-template-columns: clamp(196px, 17vw, 248px) minmax(0, 1fr) clamp(398px, 34vw, 508px);
+  grid-template-columns: clamp(196px, 17vw, 300px) minmax(0, 1fr) clamp(398px, 31vw, 534px);
+}
+.ward-workspace:has(.ward-library[hidden]) {
+  grid-template-columns: minmax(0, 1fr) clamp(354px, 31vw, 534px);
 }
 .ward-workspace > * {
   min-width: 0;
   min-height: 0;
 }
 .ward-library {
-  background: #121f22;
+  background: var(--glass);
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--rim);
 }
+.ward-library[hidden] {
+  display: none;
+}
+.ward-count {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 14px 0;
+}
+#wardrobe #wardChanged {
+  min-height: 26px;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 20px;
+}
 #wardSearch {
   flex: none;
-  margin: 15px 13px 10px;
+  margin: 10px 13px 10px;
   width: calc(100% - 26px);
   padding-inline: 12px;
 }
@@ -144,13 +185,18 @@
   min-height: 53px;
   margin-bottom: 2px;
 }
-#wardRoster button:not(.active, :hover) {
+#wardrobe #wardRoster button:not(.active, :hover) {
   background: transparent;
   border-color: transparent;
 }
+#wardrobe #wardRoster button.active {
+  background: linear-gradient(105deg, #114941c9, #133338ad);
+  border-color: #76c9ac73;
+  color: var(--mint);
+}
 #wardRoster :is(img, canvas) {
-  width: 33px;
-  height: 33px;
+  width: 37px;
+  height: 37px;
   border-radius: 50%;
   flex: none;
 }
@@ -168,7 +214,7 @@
 #wardRoster span,
 .look-grid span {
   overflow-wrap: anywhere;
-  line-height: 1.35;
+  font: 500 16px/1.15 "Alegreya Sans", system-ui, sans-serif;
 }
 #wardRoster span span,
 .look-grid span span {
@@ -184,31 +230,130 @@
   color: #dfc59c;
 }
 .fitting {
+  container-type: size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  background: #0b151a;
+  background: radial-gradient(ellipse at 50% 40%,#4b7680,#101d28);
+}
+.fitting[data-sheet]:not([data-sheet="studio"])::before,
+.fitting::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+/* Fill the longer axis, keeping each tile square and the painted seam
+   outside the frame even with fractional zoom and the soft focus blur. */
+.fitting[data-sheet]:not([data-sheet="studio"])::before {
+  inset: -100%;
+  margin: auto;
+  width: max(102cqw,102cqh);
+  height: max(102cqw,102cqh);
+  background-position: var(--tile-x,1%) var(--tile-y,1%);
+  filter: blur(2px) saturate(0.82);
+}
+.fitting::before {
+  background-image: url("homelands-a.png");
+  background-size: 204% 204%;
+}
+.fitting[data-sheet="b"]::before {
+  background-image: url("homelands-b.png");
+}
+.fitting:is([data-sheet="c"],[data-sheet="d"])::before {
+  background-size: 308% 308%;
+}
+.fitting[data-sheet="c"]::before {
+  background-image: url("homelands-c.png");
+}
+.fitting[data-sheet="d"]::before {
+  background-image: url("homelands-d.png");
+}
+.fitting[data-sheet="e"]::before {
+  background-image: url("homelands-e.png");
+  background-size: cover;
+}
+.fitting[data-column="center"] {
+  --tile-x: 50%;
+}
+.fitting[data-column="end"] {
+  --tile-x: 99%;
+}
+.fitting[data-row="center"] {
+  --tile-y: 50%;
+}
+.fitting[data-row="end"] {
+  --tile-y: 99%;
+}
+.fitting::after {
+  background: radial-gradient(ellipse at center, #17293338, #01121a50 60%, #08131ec7),
+    linear-gradient(#08131ce6, #08131c26 22%, #08131c12 58%, #08131ced 94%);
 }
 .fitting-heading {
-  min-height: 82px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 22px;
-  background: linear-gradient(115deg, #182829, #112125);
-  border-bottom: 1px solid #394941;
+  padding: 19px 14px 0;
+  text-align: center;
+  text-shadow: 0 2px 6px #000b;
 }
 #wardName {
-  font-size: clamp(22px, 2.1vw, 30px);
+  font-size: clamp(25px, 4.7cqw, 39px);
+  color: #fff0cb;
   margin-top: 5px;
+  text-wrap: balance;
+}
+#wardName::before,
+#wardName::after {
+  content: "";
+  display: inline-block;
+  width: 9cqw;
+  margin: 0 12px;
+  vertical-align: middle;
+  height: 1px;
+  background: linear-gradient(to right, transparent, #dbbb7e);
+}
+#wardName::after {
+  transform: scaleX(-1);
 }
 #wardOrigin {
   color: #dbbd84;
   font-size: 10px;
   overflow-wrap: anywhere;
 }
+#wardHomeland {
+  margin: 3px auto 0;
+  max-width: 460px;
+  color: #edf2e8;
+}
+#wardHomeland summary {
+  width: fit-content;
+  margin: auto;
+  padding: 3px 8px;
+  color: #dfeddb;
+  font: 500 15px/1.1 "Alegreya Sans", system-ui, sans-serif;
+  cursor: pointer;
+  border-radius: 12px;
+  background: #0c202665;
+}
+#wardHomeland summary:hover,
+#wardHomeland[open] summary {
+  background: #12282eda;
+  color: var(--mint);
+}
+#wardStory {
+  padding: 8px 18px;
+  margin-top: 5px;
+  background: #0c1a21d9;
+  border-radius: 8px;
+  font: 500 15px/1.3 "Alegreya Sans", system-ui, sans-serif;
+  text-wrap: pretty;
+  overflow: auto;
+  max-height: 22cqh;
+}
 #wardCompare {
   flex-shrink: 0;
+  margin-right: 10px;
 }
 .fitting-body {
   position: relative;
@@ -224,6 +369,26 @@
 }
 #figure:active {
   cursor: grabbing;
+}
+.fitting:has([data-frame="head"].active, [data-frame="chest"].active) #figure {
+  mask-image: linear-gradient(black 91%, transparent);
+}
+.stage-options {
+  position: absolute;
+  display: grid;
+  gap: 6px;
+  right: 12px;
+  top: 10px;
+}
+#wardrobe .stage-options button {
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  box-shadow: 0 3px 12px #050c1280;
+}
+#wardrobe .stage-options button.active {
+  background: #5d4926;
 }
 #figureStatus {
   position: absolute;
@@ -243,8 +408,13 @@
   justify-content: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 13px 6px;
-  border-top: 1px solid var(--line);
+  padding: 8px 8px 17px;
+}
+#wardPose {
+  width: auto;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--gold);
 }
 .fitting-controls > div {
   display: flex;
@@ -269,21 +439,23 @@
 }
 .ward-catalog {
   display: grid;
+  background: var(--glass);
   grid-template-rows: auto minmax(0, 1fr) auto;
   border-left: 1px solid var(--rim);
 }
 #wardTabs {
-  gap: 4px;
+  gap: 2px;
   border-bottom: 1px solid var(--rim);
-  background: #121f22;
+  background: #0a1820ab;
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 10px;
 }
-#wardrobe #wardTabs button {
+#wardrobe #wardTabs button,
+#wardrobe #wardTabs button:not(.active):not(:hover) {
   min-height: 52px;
   color: var(--dim);
   font-size: 13px;
-  padding: 0 6px;
+  padding: 0 3px;
   border-radius: 0;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -293,8 +465,9 @@
   color: #e2eee8;
 }
 #wardrobe #wardTabs button.active {
-  border-bottom-color: var(--gold);
-  color: var(--gold);
+  border-bottom-color: var(--tab-line, var(--mint));
+  color: var(--mint);
+  background: linear-gradient(transparent, #4ba89024);
 }
 #wardChoices {
   padding: 18px 19px;
@@ -320,7 +493,7 @@
   gap: 8px;
   padding: 13px 17px;
   border-top: 1px solid var(--rim);
-  background: #152124;
+  background: #0a1820ab;
 }
 #wardCopy {
   flex: 1.5;
@@ -341,7 +514,7 @@
   margin-bottom: 12px;
 }
 .look-grid button {
-  min-height: 75px;
+  min-height: 68px;
   padding: 4px 7px;
   text-align: left;
   justify-content: start;
@@ -351,7 +524,7 @@
 }
 .look-grid button canvas {
   width: 35%;
-  max-width: 68px;
+  max-width: 61px;
   aspect-ratio: 90/94;
   flex-shrink: 0;
   filter: drop-shadow(0 3px 4px #0710139c);
@@ -386,27 +559,58 @@
   height: 35px;
 }
 .cloth-grid {
-  gap: 14px 12px;
+  gap: 14px 10px;
 }
-.cloth-grid label {
+.ward-picker {
+  display: grid;
+  grid-template-columns: 25px minmax(0,1fr) 25px;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.ward-picker label {
+  grid-column: 1 / -1;
   font-size: 12px;
   color: #b1c2bd;
 }
-.cloth-grid select {
-  padding: 10px 7px;
+#wardrobe .ward-picker button {
+  font: 19px/1 Georgia, serif;
+  padding: 0;
+  min-height: 36px;
+  color: var(--mint);
+}
+.ward-picker select {
+  min-height: 36px;
+  padding: 6px;
+}
+.cloth-grid:has(#wardSlot-head) {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.cloth-grid:has(#wardSlot-head) .ward-picker {
+  grid-template-columns: minmax(85px, 1fr) 26px minmax(0, 2fr) 26px;
+}
+.cloth-grid:has(#wardSlot-head) .ward-picker label {
+  grid-column: auto;
 }
 .cloth-sample {
   display: flex;
   align-items: center;
   gap: 14px;
-  grid-column: span 2;
+  grid-column: 1 / -1;
   padding: 10px 17px 10px 10px;
   background: linear-gradient(120deg, #35413d, #203032);
   border-radius: 6px;
   border: 1px solid #405150;
 }
-.cloth-sample label {
+.cloth-sample .ward-picker {
   flex: 1;
+}
+.cloth-grid .cloth-sample .ward-picker:has(#wardSlot-coat) {
+  grid-template-columns: 26px minmax(0,1fr) 26px;
+}
+.cloth-grid .cloth-sample .ward-picker:has(#wardSlot-coat) label {
+  grid-column: 1 / -1;
 }
 .cloth-sample canvas {
   width: 80px;
@@ -475,7 +679,80 @@
   position: absolute;
   left: 50%;
 }
+.face-base {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.face-base label {
+  color: var(--gold);
+  min-width: 0;
+}
+.face-base select {
+  height: 36px;
+}
+#wardFaceReset {
+  min-height: 36px;
+}
+.face-age {
+  margin: 12px 0 0;
+}
+.face-age .measure-ends::before {
+  display: none;
+}
+.face-age.adjusted {
+  border-color: #8d744c;
+}
+.face-groups {
+  display: flex;
+  align-items: stretch;
+  margin: 16px 0 14px;
+  gap: 4px;
+  padding: 4px;
+  background: #0e191d;
+  border: 1px solid var(--rim);
+  border-radius: 9px;
+}
+.face-groups button {
+  flex: 1 1 auto;
+  min-height: 33px;
+  padding: 4px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.face-groups button:not(.active, :hover) {
+  background: transparent;
+  border-color: transparent;
+  color: #b6c8c0;
+}
+.face-groups span {
+  min-width: 16px;
+  background: #28473f;
+  border-radius: 8px;
+  color: var(--mint);
+  font-size: 10px;
+  line-height: 16px;
+}
+.face-sliders .measure {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+}
+.face-sliders .measure.adjusted {
+  border-color: #8d744c;
+}
+.face-sliders .measure:not(.adjusted) output {
+  color: var(--dim);
+}
+.face-sliders .measure-ends::before {
+  height: 6px;
+  width: 2px;
+  background: var(--gold);
+}
 @media (max-width: 1120px) {
+  .cloth-grid:has(#wardBody-gender) .ward-picker {
+    grid-column: 1 / -1;
+  }
   .ward-workspace {
     grid-template-columns: 186px minmax(0, 1fr) 354px;
   }
@@ -491,11 +768,31 @@
   }
   #wardrobe #wardTabs button {
     font-size: 12px;
+    padding: 0 2px;
+  }
+  .face-base {
+    gap: 8px;
+  }
+  #wardrobe #wardFaceReset {
+    font-size: 0;
+    width: 36px;
+    padding: 0;
+    gap: 0;
+  }
+  #wardrobe #wardFaceReset::before {
+    content: "↺";
+    font-size: 17px;
+  }
+  .face-sliders .measure {
+    padding: 5px 10px;
+    margin-bottom: 6px;
+  }
+  .face-groups {
+    margin: 10px 0;
   }
   .fitting-heading {
     padding: 12px;
-    flex-wrap: wrap;
-    gap: 8px;
+    padding-bottom: 0;
   }
   .fitting-controls {
     padding: 7px 3px;
@@ -520,6 +817,17 @@
   }
 }
 @media (max-width: 960px) {
+  .ward-count {
+    padding: 9px 8px 0;
+  }
+  .ward-count small {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  #wardRoster span,
+  .look-grid span {
+    font-size: 13px;
+  }
   .ward-workspace {
     grid-template-columns: 154px minmax(0, 1fr) 317px;
   }
@@ -539,7 +847,11 @@
   }
   #wardrobe #wardTabs button {
     font-size: 11px;
-    padding: 0 4px;
+    padding: 0 1px;
+  }
+  #wardrobe .face-groups button {
+    gap: 3px;
+    font-size: 11px;
   }
   .species-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -555,5 +867,72 @@
   }
   .brand {
     gap: 5px;
+  }
+}
+@media (max-height: 866px) {
+  #wardChoices:has(.face-sliders) {
+    padding-block: 7px;
+  }
+  .face-age {
+    grid-template-columns: auto minmax(0, 1fr) 64px 26px;
+    margin-top: 6px;
+    padding: 4px 10px;
+  }
+  .face-age input[type="range"] {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .face-age output {
+    text-align: right;
+  }
+  .face-age .measure-ends {
+    display: none;
+  }
+  .face-groups {
+    margin: 6px 0;
+  }
+  .face-sliders .measure {
+    padding: 3px 10px;
+    margin-bottom: 4px;
+  }
+  .face-sliders .measure input[type="range"] {
+    grid-row: 2;
+    width: calc(100% - 108px);
+    justify-self: center;
+    height: 22px;
+  }
+  .face-sliders .measure-ends {
+    grid-row: 2;
+    pointer-events: none;
+  }
+  .face-sliders .measure-ends::before {
+    top: 100%;
+    height: 3px;
+  }
+}
+@media (max-height: 720px) {
+  #wardrobe #wardTabs button {
+    min-height: 41px;
+  }
+  .ward-copy {
+    padding-block: 7px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #wardTabs {
+    --tab-line: transparent;
+  }
+  #wardRoster :is(img, canvas), .look-grid canvas, .species-grid :is(img, canvas),
+  .color-grid canvas, .body-swatches canvas, #armory nav img {
+    transition: transform 135ms var(--settle);
+  }
+  :is(#wardRoster, .look-grid, .species-grid, .color-grid, .body-swatches, #armory nav)
+    button:is(:hover, :focus-visible) :is(img, canvas) {
+    transform: scale(1.055);
+  }
+  :is(#wardRoster, .look-grid, .species-grid, .color-grid, .body-swatches, #armory nav)
+    button:active :is(img, canvas) {
+    transform: scale(0.97);
+    transition-duration: 55ms;
   }
 }

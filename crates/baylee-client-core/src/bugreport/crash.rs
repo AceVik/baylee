@@ -108,6 +108,7 @@ pub fn crash_submission(file: &CrashFile, system: Option<System>) -> Submission 
     let first = file.record.message.lines().next().unwrap_or_default();
     Submission {
         kind: Kind::Crash,
+        bughunter_request_id: None,
         text: first.chars().take(TEXT_CHARS).collect(),
         game_id: None,
         client: BugReport {

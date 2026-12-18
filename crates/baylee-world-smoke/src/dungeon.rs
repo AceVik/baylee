@@ -1,8 +1,8 @@
 //! A party can cross on foot, talk to inhabitants on the far side of the
-//! maze and initiate a challenge without starting a second table.
+//! maze and reach its boss without starting a second table.
 use super::{Player, check_party};
 use anyhow::{Context, Result, ensure};
-use baylee_world_protocol::{Command, Notice, Zone};
+use baylee_world_protocol::{Command, Notice, NpcRole, Zone};
 use futures_util::future::try_join_all;
 
 async fn descend(player: &mut Player) -> Result<()> {
@@ -22,6 +22,7 @@ async fn descend(player: &mut Player) -> Result<()> {
     ensure!(
         player.view.valid()
             && player.view.me.at == player.view.exit
+            && player.view.routes.waypoint(Zone::Dungeon).is_some()
             && player.view.quest_zone == Some(Zone::Forest),
         "incorrect landing or quest state"
     );
@@ -55,26 +56,25 @@ pub(super) async fn visit(players: &mut [Player]) -> Result<()> {
     try_join_all(players.iter_mut().map(descend)).await?;
     check_party(players).await?;
     players[0].reject(Command::Travel, Notice::TooFar).await?;
-    players[0].command(Command::Challenge(24)).await?;
-    try_join_all(players.iter_mut().map(|p| {
-        p.until("Bellkeeper proposal", |s| {
-            s.proposal.is_some_and(|check| check.enemy == 24)
-        })
-    }))
-    .await?;
-    let check = players[1].view.proposal.context("missing proposal")?.id;
-    players[1]
-        .command(Command::Ready {
-            check,
-            accept: false,
-        })
+    players[0]
+        .reject(Command::Waypoint(Zone::Forest), Notice::TooFar)
         .await?;
-    try_join_all(players.iter_mut().map(|p| {
-        p.until("cancelled challenge", |s| {
-            s.proposal.is_none() && !s.battling
-        })
-    }))
-    .await?;
+    for player in &*players {
+        let boss = player
+            .view
+            .npcs
+            .iter()
+            .find(|npc| npc.id == 24)
+            .context("missing Bellkeeper")?;
+        ensure!(
+            boss.role == NpcRole::Enemy
+                && player.view.can_reach(boss.at)
+                && player.view.enemy_rpg.iter().any(|row| row.0 == boss.id)
+                && player.view.proposal.is_none()
+                && !player.view.battling,
+            "Bellkeeper not available for a voluntary challenge"
+        );
+    }
     try_join_all(players.iter_mut().map(return_to_forest)).await?;
     check_party(players).await?;
     println!(

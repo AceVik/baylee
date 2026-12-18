@@ -30,14 +30,7 @@ fn wanted_session(lobby: &LobbyState) -> Option<Session> {
                 None
             }
         }
-        .or_else(|| {
-            lobby
-                .lobby
-                .me()
-                .filter(|m| !m.guest)
-                .map(|m| m.handle.clone())
-        })
-        .or_else(|| lobby.lobby.me().map(|m| m.handle.clone()))
+        // A gateway's projection is never authority for a Central identity.
         .unwrap_or_else(|| "Player#0000".to_string());
         let (handle, tag) = if let Some(tag) = social::tag_of(&raw_handle) {
             (raw_handle.clone(), tag.to_string())
@@ -187,7 +180,33 @@ pub(super) fn drive(
         );
     }
     #[cfg(not(target_arch = "wasm32"))]
-    central::tick(host, now);
+    {
+        central::tick(host, now);
+        if let Some(profile) = central::refreshed_profile(host, || {
+            lobby
+                .central_handle()
+                .map(|account| account.library_epoch())
+        }) {
+            // The chat vault is scoped to the tag. Close it and let the next
+            // frame restore the new scope through the normal account path.
+            let previous = lobby
+                .central
+                .as_mut()
+                .and_then(|central| central.profile_handle.replace(profile.clone()));
+            if lobby
+                .lobby
+                .me()
+                .is_some_and(|me| !me.guest && previous.as_ref() == Some(&me.handle))
+            {
+                lobby.lobby.set_me(baylee_client_core::lobby::strips::Me {
+                    handle: profile,
+                    guest: false,
+                });
+            }
+            host.end();
+            return;
+        }
+    }
     for item in news {
         #[cfg(not(target_arch = "wasm32"))]
         if central::gateway_news(host, &item) {

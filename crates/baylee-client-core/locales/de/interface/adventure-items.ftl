@@ -24,11 +24,11 @@ WorldStormGuard = Sturmschultern
 WorldGriffinGuard = Greifenplatten
 WorldPhoenixCloak = Phönixmantel
 WorldNightveil = Nachtschleier
-WorldBeeswax = Bienenwachs
-WorldMoonPetal = Mondblüte
+WorldBeeswax = Bienenwachssalbe
+WorldMoonPetal = Mondblütentonikum
 WorldShard = Kristallsplitter
 WorldAmber = Bernstein
-WorldFirePlume = Feuervogelfeder
+WorldFirePlume = Feuervogelfederelixier
 WorldEmberstone = Glutstein
 WorldPearl = Dämmerperle
 

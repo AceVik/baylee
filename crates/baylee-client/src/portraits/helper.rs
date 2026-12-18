@@ -25,11 +25,11 @@
 
 use std::io::{self, Read, Write};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, mpsc};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use baylee_avif::{Bounds, Player, Sequence};
-use baylee_client_core::portrait::{KEPT_SIDE, SERVED_SIDE, halve};
+use baylee_client_core::portrait::{KEPT_SIDE, MAX_FRAMES, SERVED_SIDE, Timing, halve};
 
 /// The flag that starts this executable as the decoder.
 pub const FLAG: &str = "--picture-frames";
@@ -87,8 +87,7 @@ pub fn helper_if_asked() -> bool {
 pub fn serve(input: &mut impl Read, output: &mut impl Write) -> Result<(), Refused> {
     let bytes =
         baylee_worker::frame::read(input, Bounds::PICTURE.max_bytes).map_err(|_| Refused::File)?;
-    let mut player =
-        Player::open(Arc::from(bytes), &Bounds::PICTURE, 1).map_err(|_| Refused::File)?;
+    let mut player = Player::open_owned(bytes, &Bounds::PICTURE, 1).map_err(|_| Refused::File)?;
     let mut frame = baylee_avif::Frame::default();
     let mut rgba = Vec::with_capacity(FRAME_BYTES);
     for _ in 0..player.frames() {
@@ -116,19 +115,23 @@ pub fn command() -> io::Result<Command> {
 }
 
 /// The durations of `bytes`' frames by the parent's own safe reading, or
-/// `None` for a file outside [`Bounds::PICTURE`].
+/// `None` for a file outside [`Bounds::PICTURE`] or the playback limits.
 #[must_use]
 pub fn durations(bytes: &[u8]) -> Option<Vec<u32>> {
     let sequence = Sequence::read(bytes, &Bounds::PICTURE).ok()?;
     let track = &sequence.colour;
-    if track.width != SERVED_SIDE || track.height != SERVED_SIDE || track.samples.is_empty() {
+    if track.width != SERVED_SIDE || track.height != SERVED_SIDE {
         return None;
     }
-    track
+    let durations = track
         .samples
         .iter()
         .map(|sample| u32::try_from(sample.duration_ms(track.timescale)).ok())
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    // Very short frames play longer than encoded. Reject an overlong
+    // pass before starting the child or keeping any decoded frames.
+    Timing::new(&durations)?;
+    Some(durations)
 }
 
 /// Decodes `bytes`, a moving picture's sequence, with `command` (this
@@ -212,9 +215,12 @@ pub fn decode(mut command: Command, bytes: &[u8], deadline: Duration) -> Result<
 /// stream, halving each frame to [`KEPT_SIDE`] as it comes.
 ///
 /// # Errors
-/// [`Refused::Child`]: a short frame, a byte after the last, or a failing
-/// pipe.
+/// [`Refused::Child`]: a count outside the picture bounds, a short frame,
+/// a byte after the last, or a failing pipe.
 pub fn read_frames(stdout: &mut impl Read, count: usize) -> Result<Vec<Vec<u8>>, Refused> {
+    if !(1..=MAX_FRAMES).contains(&count) {
+        return Err(Refused::Child);
+    }
     let mut frames = Vec::with_capacity(count);
     let mut frame = vec![0u8; FRAME_BYTES];
     for _ in 0..count {

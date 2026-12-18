@@ -243,7 +243,7 @@ fn track(trak: &[u8], file_len: usize, bounds: &Bounds) -> Result<Read, Error> {
     let minf = children(needed(&mdia, b"minf", "no media information")?.body)?;
     let stbl = children(needed(&minf, b"stbl", "no sample table")?.body)?;
     let (width, height) = sample_entry(needed(&stbl, b"stsd", "no sample description")?.body)?;
-    if width == 0 || height == 0 || width > bounds.max_side || height > bounds.max_side {
+    if !bounds.contains_frame(width, height) {
         return Err(Error::OutOfBounds("frame size"));
     }
     if bounds
@@ -368,7 +368,7 @@ fn sample_entry(stsd: &[u8]) -> Result<(u32, u32), Error> {
 }
 
 /// Every sample's length (`stsz`), its count held to the bounds first.
-fn sample_sizes(stsz: &[u8], bounds: &Bounds) -> Result<Vec<usize>, Error> {
+pub(crate) fn sample_sizes(stsz: &[u8], bounds: &Bounds) -> Result<Vec<usize>, Error> {
     let (_, _, mut at) = full(stsz)?;
     let fixed = at.u32("sample size")?;
     let count = at.u32("sample count")?;
@@ -427,7 +427,7 @@ fn durations(
     Ok((out, total_ticks))
 }
 
-fn chunk_offsets(body: &[u8], wide: bool, samples: usize) -> Result<Vec<u64>, Error> {
+pub(crate) fn chunk_offsets(body: &[u8], wide: bool, samples: usize) -> Result<Vec<u64>, Error> {
     let (_, _, mut at) = full(body)?;
     let count = at.u32("chunk count")? as usize;
     let width = if wide { 8 } else { 4 };
@@ -448,7 +448,11 @@ fn chunk_offsets(body: &[u8], wide: bool, samples: usize) -> Result<Vec<u64>, Er
 
 /// How many samples each chunk holds (`stsc`, §8.7.4), which must add up to
 /// exactly `samples`.
-fn samples_per_chunk(stsc: &[u8], chunks: usize, samples: usize) -> Result<Vec<u32>, Error> {
+pub(crate) fn samples_per_chunk(
+    stsc: &[u8],
+    chunks: usize,
+    samples: usize,
+) -> Result<Vec<u32>, Error> {
     let (_, _, mut at) = full(stsc)?;
     let entries = at.u32("chunk entries")? as usize;
     if entries == 0 || entries > chunks || at.rest().len() < entries * 12 {

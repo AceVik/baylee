@@ -3,6 +3,7 @@ use super::{
     Down, Error, Flight, HttpTag, Job, OsEntropy, Reply, SocialHost, apply, http_answer, keys,
     refused, wire, worker,
 };
+use baylee_client_core::social::{RetainedMessage, SocialLink};
 use std::{
     collections::BTreeSet,
     sync::{Mutex, mpsc},
@@ -45,6 +46,9 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
     let Some(bridge) = host.central.as_mut() else {
         return;
     };
+    if bridge.refreshed_profile.is_some() {
+        return;
+    }
     if bridge.ready && bridge.wanted && !bridge.welcomed {
         bridge.welcomed = true;
         let frame = Down::Welcome {
@@ -69,15 +73,23 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
         return;
     }
     if bridge.jobs.is_empty() {
-        if !bridge.ready || !bridge.wanted || now < bridge.next {
+        if !bridge.wanted || now < bridge.next {
             return;
         }
-        bridge.jobs.push_back(Job::Poll {
-            device: bridge.device.clone(),
-            after: bridge.cursor,
-            generation: bridge.generation,
-            metadata: now >= bridge.metadata_at,
-        });
+        if bridge.ready {
+            bridge.jobs.push_back(Job::Poll {
+                device: bridge.device.clone(),
+                after: bridge.cursor,
+                generation: bridge.generation,
+                metadata: now >= bridge.metadata_at,
+            });
+        } else if now >= bridge.metadata_at {
+            // A refused registration must not strand friend requests.
+            // This read uses the account session alone and never opens chat.
+            bridge.jobs.push_back(Job::Contacts {
+                generation: bridge.generation,
+            });
+        }
     } else if bridge.next != u64::MAX && now < bridge.next {
         return;
     }
@@ -110,7 +122,7 @@ fn sync_ws_signals(host: &mut SocialHost, now: u64) {
     if presence_seq != bridge.seen_presence_seq {
         bridge.seen_presence_seq = presence_seq;
         let seen = bridge.handle.seen();
-        if bridge.ready && bridge.welcomed {
+        if bridge.wanted && (bridge.contacts_loaded || bridge.welcomed) {
             let snapshot = bridge.snapshot();
             apply(host, Down::Snapshot(snapshot));
         }
@@ -172,6 +184,31 @@ fn unreadable_metadata(host: &mut SocialHost, now: u64) {
     );
 }
 
+/// Apply the senders' keys before handing the inbox page to the chat machine.
+fn apply_messages(
+    host: &mut SocialHost,
+    fetched: Vec<wire::AccountKeys>,
+    messages: Vec<RetainedMessage>,
+    now: u64,
+) {
+    let tags = messages
+        .iter()
+        .map(|message| message.from.tag.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    if !tags.is_empty() {
+        keys(host, true, tags, fetched);
+    }
+    for message in messages {
+        let Some(machine) = host.machine.as_mut().filter(|machine| !machine.stopped()) else {
+            break;
+        };
+        let effects = machine.on_retained(message, now, &mut OsEntropy);
+        host.carry_out(effects);
+    }
+}
+
 fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: u64) {
     let Some(bridge) = host.central.as_mut() else {
         return;
@@ -186,6 +223,17 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
                     bridge.ready = true;
                     bridge.game_registration = Some(registration);
                     http_answer(host, HttpTag::RegisterDevice, 201, &[]);
+                }
+                Reply::ProfileChanged(profile) => {
+                    bridge.refreshed_profile = Some(profile);
+                }
+                Reply::Contacts {
+                    generation,
+                    snapshot,
+                } => {
+                    if generation == bridge.generation && bridge.wanted {
+                        apply_personal_snapshot(host, Some(snapshot), now);
+                    }
                 }
                 Reply::Http {
                     tag,
@@ -227,24 +275,7 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
                         Metadata::Unreadable => unreadable_metadata(host, now),
                         Metadata::Skipped => {}
                     }
-                    let tags = messages
-                        .iter()
-                        .map(|message| message.from.tag.clone())
-                        .collect::<BTreeSet<_>>()
-                        .into_iter()
-                        .collect::<Vec<_>>();
-                    if !tags.is_empty() {
-                        keys(host, true, tags, fetched);
-                    }
-                    for message in messages {
-                        let Some(machine) =
-                            host.machine.as_mut().filter(|machine| !machine.stopped())
-                        else {
-                            break;
-                        };
-                        let effects = machine.on_retained(message, now, &mut OsEntropy);
-                        host.carry_out(effects);
-                    }
+                    apply_messages(host, fetched, messages, now);
                     if let Some(bridge) = host.central.as_mut()
                         && bridge.generation == generation
                         && bridge.wanted
@@ -286,6 +317,11 @@ fn failed(host: &mut SocialHost, job: Job, error: Error, now: u64) {
         Job::Connect { .. } => {
             http_answer(host, HttpTag::RegisterDevice, worker::status(error), &[]);
         }
+        Job::Contacts { .. } => {
+            // Keep the last known blocks. A failed account read supplies
+            // neither an empty list nor authority to open the inbox.
+            bridge.metadata_at = now + LIVE_POLL_MS;
+        }
         Job::Http { tag, .. } => http_answer(host, tag, worker::status(error), &[]),
         Job::Send { req, sealed, .. } => {
             // These refusals end the core request. A manual retry creates a
@@ -312,8 +348,6 @@ fn failed(host: &mut SocialHost, job: Job, error: Error, now: u64) {
         Job::Poll { .. } => {}
     }
 }
-
-use baylee_client_core::social::SocialLink;
 
 fn reject_session(host: &mut SocialHost) {
     let session = host.session.clone();

@@ -14,11 +14,75 @@ pub enum Zone {
     Forest,
     /// The Echo Vault beneath the northern ruins.
     Dungeon,
+    /// The Amberfields and their mill road.
+    Meadow,
+    /// Reedfen, the wetlands east of Whisperwood.
+    Fen,
+    /// The workings on Embercrest.
+    Ridge,
+    /// Starhaven's High Town.
+    Capital,
+    /// Starhaven's docks.
+    Harbor,
+    /// Snow and glacial lakes north of Embercrest.
+    Frost,
+    /// Sunrift's oasis and sandstone spires.
+    Gorge,
+    /// The moonlit grove below Sunrift.
+    Bloom,
+    /// Stormcrown's shattered battlements.
+    Summit,
 }
 
 impl Zone {
     /// Stable region order used for worker assignment and content checks.
-    pub const ALL: [Self; 3] = [Self::Town, Self::Forest, Self::Dungeon];
+    pub const ALL: [Self; 12] = [
+        Self::Town,
+        Self::Forest,
+        Self::Dungeon,
+        Self::Meadow,
+        Self::Fen,
+        Self::Ridge,
+        Self::Capital,
+        Self::Harbor,
+        Self::Frost,
+        Self::Gorge,
+        Self::Bloom,
+        Self::Summit,
+    ];
+
+    /// Town-only services are shared by both city districts and Sonnenhain.
+    #[must_use]
+    pub const fn is_town(self) -> bool {
+        matches!(self, Self::Town | Self::Capital | Self::Harbor)
+    }
+
+    /// Outdoor destinations for a rally from a settlement.
+    #[must_use]
+    pub const fn is_wilderness(self) -> bool {
+        matches!(
+            self,
+            Self::Forest
+                | Self::Meadow
+                | Self::Fen
+                | Self::Ridge
+                | Self::Frost
+                | Self::Gorge
+                | Self::Bloom
+                | Self::Summit
+        )
+    }
+
+    /// Largest supported distance to a map edge in decimetres. Use the
+    /// snapshot's region map for the extent of the currently loaded pack.
+    #[must_use]
+    pub const fn radius(self) -> i16 {
+        if self.is_wilderness() {
+            Point::LIMIT
+        } else {
+            Point::COMPACT
+        }
+    }
 }
 
 /// Horizontal ground coordinates in decimetres.
@@ -32,19 +96,32 @@ pub struct Point {
 }
 
 impl Point {
+    /// Half-width in towns, interiors and pre-v4 areas, in decimetres.
+    pub const COMPACT: i16 = 240;
+    /// Absolute coordinate limit for protocol input, before local validation.
+    pub const LIMIT: i16 = 480;
+
     /// Squared ground distance, widened before subtracting even untrusted coordinates.
     pub fn distance_squared(self, other: Self) -> i64 {
         let x = i64::from(self.x) - i64::from(other.x);
         let z = i64::from(self.z) - i64::from(other.z);
         x * x + z * z
     }
-    /// The bounds of the starting regions.
+    /// Wire envelope. The simulation also checks the local map's radius.
     pub fn in_bounds(self) -> bool {
-        (-240..=240).contains(&self.x) && (-240..=240).contains(&self.z)
+        self.within(Self::LIMIT)
+    }
+
+    /// Check both axes of a local square, rejecting an invalid extent.
+    #[must_use]
+    pub fn within(self, radius: i16) -> bool {
+        (0..=Self::LIMIT).contains(&radius)
+            && (-radius..=radius).contains(&self.x)
+            && (-radius..=radius).contains(&self.z)
     }
 }
 
-/// A visual ancestry. It confers no combat advantage.
+/// Ancestry determines the hero's natural growth and default tradition.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub enum People {
     /// Human.
@@ -56,21 +133,70 @@ pub enum People {
     Elf,
     /// Dwarf.
     Dwarf,
+    /// Foxfolk.
+    Foxfolk,
+    /// Riverfolk.
+    Riverfolk,
+    /// Stoneborn.
+    Stoneborn,
+    /// Vampire.
+    Vampire,
+}
+
+impl People {
+    /// Full appearance catalogue, including NPC-only body plans.
+    pub const ALL: [Self; 8] = [
+        Self::Human,
+        Self::Catfolk,
+        Self::Elf,
+        Self::Dwarf,
+        Self::Foxfolk,
+        Self::Riverfolk,
+        Self::Stoneborn,
+        Self::Vampire,
+    ];
+
+    /// Explicit allowlist in stable player creation order.
+    pub const PLAYABLE: [Self; 7] = [
+        Self::Human,
+        Self::Catfolk,
+        Self::Elf,
+        Self::Dwarf,
+        Self::Foxfolk,
+        Self::Riverfolk,
+        Self::Vampire,
+    ];
 }
 
 /// Cosmetic presentation. Does not affect gameplay or available equipment.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub enum Gender {
-    /// Keep the original silhouette for characters created before version three.
-    #[default]
-    Neutral,
+    /// COMPAT(world v3): preserve omitted gender in old settlement receipts.
+    /// Render as masculine. Never offer this value in an editor.
+    #[serde(rename = "Neutral")]
+    Legacy,
     /// Masculine presentation.
+    #[default]
     Masculine,
     /// Feminine presentation.
     Feminine,
 }
 
-fn is_default<T: PartialEq + Default>(value: &T) -> bool {
+impl Gender {
+    fn legacy() -> Self {
+        Self::Legacy
+    }
+
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde borrows the field for skip_serializing_if"
+    )]
+    fn is_legacy(&self) -> bool {
+        *self == Self::Legacy
+    }
+}
+
+pub(crate) fn is_default<T: PartialEq + Default>(value: &T) -> bool {
     value == &T::default()
 }
 
@@ -91,11 +217,23 @@ pub struct Appearance {
     /// Haircut.
     pub style: u8,
     /// Silhouette and facial proportions.
-    #[serde(default, skip_serializing_if = "is_default")]
+    #[serde(default = "Gender::legacy", skip_serializing_if = "Gender::is_legacy")]
     pub gender: Gender,
     /// Facial preset.
     #[serde(default, skip_serializing_if = "is_default")]
     pub face: u8,
+    /// Signed offsets from the preset, in editor order. Face width, jaw,
+    /// chin, cheekbones, eye size, spacing, tilt, brow, nose width and
+    /// length, mouth width and lip fullness. Omit an untouched profile
+    /// to preserve historical settlement receipts.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub sculpt: [i8; 12],
+    /// Apparent adult age in years. Zero preserves legacy snapshots.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub age: u8,
+    /// Zero keeps the historical ancestry default, including dwarf beards.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub beard: u8,
     /// Body proportions.
     #[serde(default, skip_serializing_if = "is_default")]
     pub physique: u8,
@@ -108,6 +246,41 @@ pub struct Appearance {
 }
 
 impl Appearance {
+    /// Player records cannot opt into NPC-only bodies.
+    #[must_use]
+    pub fn valid_player(self) -> bool {
+        People::PLAYABLE.contains(&self.people) && self.valid()
+    }
+
+    /// Number of cuts in each gender's hair catalogue.
+    pub const STYLES: u8 = 10;
+    /// Facial profiles, including freckles and the weathered profile.
+    pub const FACES: u8 = 8;
+    /// Maximum absolute offset for each facial landmark.
+    pub const MAX_SCULPT: i8 = 50;
+    /// Lower limit for visible age, independent of ancestry.
+    pub const MIN_AGE: u8 = 18;
+    /// Upper limit for visible age.
+    pub const MAX_AGE: u8 = 80;
+
+    /// An unset age uses the original young adult presentation.
+    #[must_use]
+    pub fn apparent_age(self) -> u8 {
+        if self.age == 0 {
+            30
+        } else {
+            self.age.clamp(Self::MIN_AGE, Self::MAX_AGE)
+        }
+    }
+    /// Beard options including the ancestry default.
+    pub const BEARDS: u8 = 8;
+
+    /// Catfolk have a muzzle and whiskers of their own.
+    #[must_use]
+    pub fn supports_beard(self) -> bool {
+        self.gender != Gender::Feminine && !matches!(self.people, People::Catfolk | People::Foxfolk)
+    }
+
     /// Symmetric limit for the height slider in percentage points.
     pub const MAX_HEIGHT: i8 = 25;
     /// Symmetric limit for the body fullness slider.
@@ -121,8 +294,15 @@ impl Appearance {
 
     /// Every swatch must be available for every playable ancestry.
     pub fn valid(self) -> bool {
-        self.style < 4
-            && self.face < 4
+        self.style < Self::STYLES
+            && self.face < Self::FACES
+            && (self.age == 0 || (Self::MIN_AGE..=Self::MAX_AGE).contains(&self.age))
+            && self
+                .sculpt
+                .iter()
+                .all(|v| (-Self::MAX_SCULPT..=Self::MAX_SCULPT).contains(v))
+            && self.beard < Self::BEARDS
+            && (self.beard == 0 || self.supports_beard())
             && self.physique < 3
             && (-Self::MAX_HEIGHT..=Self::MAX_HEIGHT).contains(&self.height)
             && (-Self::MAX_FULLNESS..=Self::MAX_FULLNESS).contains(&self.fullness)
@@ -241,12 +421,18 @@ pub struct Quest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Character {
+    /// Omit defaults to preserve the hashes of pre-progression receipts.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub rpg: crate::rpg::Rpg,
     /// Empty only in historical records, resolved on the next selection.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
     /// Local card counts per deck. Empty vectors select the issued lists.
     #[serde(default, skip_serializing_if = "crate::decks::stock")]
     pub decks: [Vec<u8>; 3],
+    /// Original constructed lists retained on conversion to Expedition.
+    #[serde(default, skip_serializing_if = "crate::decks::stock")]
+    pub archived_decks: [Vec<u8>; 3],
     /// Encountered NPCs, in order of first contact. No conversation text.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub met: Vec<u16>,
@@ -305,19 +491,20 @@ impl Character {
             && unique(&self.met)
             && (self.name.is_empty() || crate::valid_name(&self.name))
             && crate::decks::valid(self)
-            && self.appearance.valid()
+            && self.appearance.valid_player()
             && self.starter < 3
-            && self.at.in_bounds()
+            && self.at.within(self.zone.radius())
             && self.inventory.len() <= Item::ALL.len()
             && self.valid_bag()
             && crate::valid_drops(&self.drops)
             && self.portal.is_none_or(|p| {
                 self.zone == Zone::Town
                     && p.origin != Zone::Town
-                    && p.at.in_bounds()
-                    && p.town.in_bounds()
+                    && p.at.within(p.origin.radius())
+                    && p.town.within(Zone::Town.radius())
             })
             && valid_equipment(&self.equipped)
+            && self.rpg.valid_for(self)
             && self.completed.len() <= 131
             && (self.tale.is_empty() || self.tale.len() == 3)
             && self

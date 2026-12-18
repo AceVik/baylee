@@ -1,12 +1,13 @@
 //! One routing table per authenticated realm socket. Peers hold an Arc to
 //! their original table; even a late callback cannot reach its replacement.
 mod chat;
+pub(super) mod watching;
 use super::{
     access,
     queue::{Departure, Inbox, Queue},
 };
 use crate::sessions::{self, Live};
-use baylee_world_protocol::{Command, Event, GatewayIn, WorkerDown};
+use baylee_world_protocol::{Command, Event, GatewayIn, MAX_CLIENT, MAX_FRAME, WorkerDown, wire};
 use parking_lot::Mutex;
 use std::{
     collections::BTreeMap,
@@ -39,6 +40,7 @@ struct Route {
     _cancel: oneshot::Sender<()>,
     departure: Departure,
     audience: Option<chat::Request>,
+    watching: watching::Admission,
 }
 
 pub(super) struct Relay {
@@ -131,6 +133,7 @@ impl Relay {
                 _cancel: cancel,
                 departure,
                 audience: None,
+                watching: watching::Admission::default(),
             },
         );
         Some((
@@ -202,19 +205,22 @@ pub(super) struct Peer {
 impl Peer {
     /// Identity is attached here, never read from the body. A client/worker
     /// cannot speak the envelope protocol of the trusted realm connection.
-    pub fn parse(&self, text: &str) -> Option<GatewayIn> {
+    pub fn parse(&self, bytes: &[u8]) -> Option<GatewayIn> {
         Some(if let Some(live) = &self.live {
-            if !live.stands(sessions::now()) || text.len() > baylee_world_protocol::MAX_CLIENT {
+            if !live.stands(sessions::now()) || bytes.len() > MAX_CLIENT {
                 return None;
             }
             GatewayIn::Input {
                 session: self.id,
-                command: serde_json::from_str(text).ok()?,
+                command: wire::decode(bytes).ok()?,
             }
         } else {
+            if bytes.len() > MAX_FRAME {
+                return None;
+            }
             GatewayIn::Worker {
                 worker: self.id,
-                message: serde_json::from_str(text).ok()?,
+                message: wire::decode(bytes).ok()?,
             }
         })
     }

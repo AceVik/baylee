@@ -198,6 +198,50 @@ impl Book {
         self.known.get(handle)?.profile.as_ref()
     }
 
+    /// Only wait for a first answer. A profile without placements, a failed
+    /// read on cooldown and a guest with no Central handle are all settled.
+    pub(crate) fn arrival_pending(&self, handle: &str, own: bool) -> bool {
+        if own && let Some(key) = self.mine.as_deref() {
+            return !self.known.contains_key(key) && self.arrival_profile(handle).is_none();
+        }
+        !self.known.contains_key(handle) && valid_handle(handle)
+    }
+
+    fn is_owner(&self, key: &str) -> bool {
+        self.mine.as_deref() == Some(key) && self.owner_key.is_some()
+    }
+
+    fn due(&self, key: &str, now: f64, terms_pending: bool) -> bool {
+        !(terms_pending && self.is_owner(key))
+            && self
+                .known
+                .get(key)
+                .is_none_or(|entry| now >= entry.retry_at)
+    }
+
+    fn priority<'a>(
+        &'a self,
+        page: &'a Page,
+        mut seats: impl Iterator<Item = &'a str>,
+        now: f64,
+        terms_pending: bool,
+    ) -> Option<&'a str> {
+        if now < self.next_poll {
+            // First reads for seats may use the idle worker between polls.
+            // Keep the cadence for refreshes, the owner queue and other avatars.
+            return seats.find(|h| !self.is_owner(h) && self.arrival_pending(h, false));
+        }
+        page.handle
+            .iter()
+            .chain(self.mine.iter())
+            .map(String::as_str)
+            .find(|h| {
+                self.due(h, now, terms_pending)
+                    && (self.is_owner(h) || valid_handle(h) || model::account_id(h).is_some())
+            })
+            .or_else(|| seats.find(|h| self.due(h, now, terms_pending) && valid_handle(h)))
+    }
+
     pub(crate) fn own_profile_ref(&self) -> Option<&model::Profile> {
         self.own_profile()
     }
@@ -275,7 +319,9 @@ pub(super) fn install(app: &mut App) {
         })
         .add_systems(
             PostUpdate,
-            (wear_frames, compact_ranks, ribbon::refresh).before(bevy::ui::UiSystems::Prepare),
+            (wear_frames, compact_ranks, ribbon::refresh)
+                .before(crate::rank_art::Dress)
+                .before(bevy::ui::UiSystems::Prepare),
         );
 }
 
@@ -295,8 +341,18 @@ fn returned(mut book: ResMut<Book>) {
     book.next_poll = 0.0;
 }
 
-fn refresh_on_receipt(mut receipts: MessageReader<RefreshOwn>, book: ResMut<Book>) {
-    if receipts.read().count() > 0 {
+fn refresh_on_receipt(
+    mut receipts: MessageReader<RefreshOwn>,
+    state: Res<LobbyState>,
+    mut was_ranked: Local<bool>,
+    book: ResMut<Book>,
+) {
+    // An old profile can be shown immediately while Central confirms the
+    // current league. Revalidate it once per visit, not on every tab click.
+    let ranked = state.hub == super::Hub::Ranked && state.has_central_account();
+    let entered = ranked && !*was_ranked;
+    *was_ranked = ranked;
+    if receipts.read().count() > 0 || (entered && book.own_loaded()) {
         returned(book);
     }
 }
@@ -386,6 +442,7 @@ type VisibleDiscs<'w, 's> = Query<
 fn read(
     time: Res<Time>,
     state: Res<LobbyState>,
+    duel: Option<Res<crate::Duel>>,
     mut page: ResMut<Page>,
     mut book: ResMut<Book>,
     discs: VisibleDiscs,
@@ -394,6 +451,7 @@ fn read(
     tick(
         time.elapsed_secs_f64(),
         &state,
+        duel.as_deref(),
         page.bypass_change_detection(),
         book.bypass_change_detection(),
         &discs,
@@ -403,7 +461,44 @@ fn read(
     }
 }
 
-fn tick(now: f64, state: &LobbyState, page: &mut Page, book: &mut Book, discs: &VisibleDiscs) {
+fn table_handles<'a>(
+    state: &'a LobbyState,
+    duel: Option<&'a crate::Duel>,
+) -> impl Iterator<Item = &'a str> {
+    let room = state
+        .lobby
+        .table()
+        .filter(|hand| !hand.local)
+        .and_then(|hand| {
+            state
+                .lobby
+                .games()
+                .iter()
+                .find(|room| room.id == hand.game_id)
+        });
+    state
+        .ranked_net
+        .active_opponent_handle()
+        .into_iter()
+        .chain(
+            duel.into_iter()
+                .flat_map(crate::Duel::central_ranked_handles),
+        )
+        .chain(
+            room.into_iter()
+                .flat_map(|room| room.seats.iter())
+                .filter_map(|seat| seat.player.as_deref()),
+        )
+}
+
+fn tick(
+    now: f64,
+    state: &LobbyState,
+    duel: Option<&crate::Duel>,
+    page: &mut Page,
+    book: &mut Book,
+    discs: &VisibleDiscs,
+) {
     session(book, state, page);
     if page.refresh {
         if let Some(entry) = page.handle.as_ref().and_then(|h| book.known.get_mut(h)) {
@@ -414,7 +509,8 @@ fn tick(now: f64, state: &LobbyState, page: &mut Page, book: &mut Book, discs: &
         page.refresh = false;
     }
     receive(book, now);
-    if !state.central_terms_pending()
+    let terms_pending = state.central_terms_pending();
+    if !terms_pending
         && (book
             .reading
             .as_ref()
@@ -426,40 +522,13 @@ fn tick(now: f64, state: &LobbyState, page: &mut Page, book: &mut Book, discs: &
     {
         read_private(book, now);
     }
-    if book.reading.is_some() || now < book.next_poll {
+    if book.reading.is_some() {
         return;
     }
-    book.next_poll = now + 0.5;
-    let owner_id = book.owner.as_ref().and_then(|owner| owner.public_id);
-    let is_owner = |key: &str| book.mine.as_deref() == Some(key) && owner_id.is_some();
-    let due = |h: &str| {
-        !(is_owner(h) && state.central_terms_pending())
-            && book.known.get(h).is_none_or(|e| now >= e.retry_at)
-    };
-    let ranked_opponent = state.ranked_net.active_opponent_handle();
-    let room_handles = state
-        .lobby
-        .table()
-        .and_then(|hand| {
-            state
-                .lobby
-                .games()
-                .iter()
-                .find(|room| room.id == hand.game_id)
-        })
-        .into_iter()
-        .flat_map(|room| room.seats.iter())
-        .filter_map(|seat| seat.player.as_deref());
-    let priority = page
-        .handle
-        .iter()
-        .chain(book.mine.iter())
-        .map(String::as_str)
-        .chain(ranked_opponent)
-        .chain(room_handles)
-        .find(|h| {
-            due(h) && (is_owner(h) || model::valid_handle(h) || model::account_id(h).is_some())
-        });
+    let priority = book.priority(page, table_handles(state, duel), now, terms_pending);
+    if now < book.next_poll && priority.is_none() {
+        return;
+    }
     let wanted = priority
         .or_else(|| {
             discs
@@ -467,7 +536,7 @@ fn tick(now: f64, state: &LobbyState, page: &mut Page, book: &mut Book, discs: &
                 .filter_map(|(d, visible, node, transform, clip)| {
                     if !visible.get()
                         || node.size.min_element() <= 0.0
-                        || !due(&d.handle)
+                        || !book.due(&d.handle, now, terms_pending)
                         || !model::valid_handle(&d.handle)
                     {
                         return None;
@@ -488,8 +557,11 @@ fn tick(now: f64, state: &LobbyState, page: &mut Page, book: &mut Book, discs: &
                 })
         })
         .map(str::to_owned);
+    if now >= book.next_poll {
+        book.next_poll = now + 0.5;
+    }
     let Some(handle) = wanted else { return };
-    let own = is_owner(&handle);
+    let own = book.is_owner(&handle);
     if !book.known.contains_key(&handle) && book.known.len() >= CAPACITY {
         // Prefer outdated records. Never evict the open subject or current owner.
         let victim = book

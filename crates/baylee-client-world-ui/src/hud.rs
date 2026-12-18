@@ -1,52 +1,85 @@
 //! Small edge docks leave the centre of the field clear for picking.
 //! The journal, pack, party and conversation share one scrollable sheet.
+mod bar;
 mod decks;
 mod encounters;
 mod enemy;
+pub(crate) mod growth;
 pub(crate) mod guild;
 pub(crate) mod inventory;
 pub(crate) mod market;
-mod party;
-mod trade;
+pub(crate) mod party;
+mod plate;
+pub(crate) mod social;
+pub(crate) mod trade;
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{
     controls::{self, Live, Weight},
     glyph, tokens,
 };
-use baylee_world_protocol::{
-    BASE_LIFE, Command as Intent, PARTY_LIMIT, Snapshot, Zone, bonus_life,
-};
+use baylee_world_client_core::WorldClient;
+use baylee_world_protocol::{Snapshot, Zone};
 use bevy::prelude::*;
 
 use crate::{
     input::{Action, Panel, button},
-    projection::{Goal, Prompt, ancestry, npc, travel, words, zone_name},
+    projection::{Goal, ancestry, district, npc, words},
+    rpg::life_tenths,
     shell::Canvas,
 };
 
 impl Canvas<'_, '_, '_> {
+    /// Keep a full-size, non-interactive field behind a movable sheet.
+    /// The transparent shield also covers chat links and scroll areas.
+    pub(crate) fn backdrop(&mut self, view: &Snapshot, menu: bool) -> Entity {
+        let parent = self.root;
+        let fill = Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.),
+            height: Val::Percent(100.),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        };
+        let shield = self.node(parent, fill.clone());
+        self.cmd.entity(shield).insert(Pickable::default());
+        let field = self.node(parent, fill.clone());
+        self.root = field;
+        let stack = self.location(view, false);
+        self.party_frames(stack, view, false);
+        self.action_bar(view);
+        self.minimap(view);
+        self.root = parent;
+        crate::input::read_only(self.cmd, field);
+        if menu {
+            let veil = self.node(parent, fill);
+            self.cmd.entity(veil).insert(BackgroundColor(tokens::SCRIM));
+        }
+        stack
+    }
+
     pub(crate) fn hud(
         &mut self,
+        client: &WorldClient,
         view: &Snapshot,
         panel: Panel,
         dialogue: Option<u16>,
-        prompt: Option<Prompt>,
-        hover: Option<u16>,
     ) {
-        if !matches!(panel, Panel::Map | Panel::Inventory | Panel::Market)
-            && !inventory::shopping(view, dialogue)
-        {
-            let exploring = panel == Panel::None
-                && dialogue.is_none()
-                && !view.paused
-                && !view.battling
-                && view.proposal.is_none();
+        let beside_sheet = panel != Panel::None || dialogue.is_some();
+        let stack = if beside_sheet {
+            self.backdrop(view, false)
+        } else {
+            let exploring = !view.paused && !view.battling && !view.committed();
             let stack = self.location(view, exploring);
-            if exploring {
-                self.tracker(stack, view);
-                self.portal_shortcut(stack, view);
-            }
+            self.party_frames(stack, view, true);
+            stack
+        };
+        if !view.paused
+            && !view.battling
+            && let Some(target) = view.proposal
+        {
+            self.ready(view, target, beside_sheet.then_some(stack));
         }
         if view.paused || view.battling {
             let status = if view.paused {
@@ -65,42 +98,54 @@ impl Canvas<'_, '_, '_> {
             self.icon(dock, glyph::HOURGLASS, self.kit.m.text, tokens::GOLD);
             let text = self.column(dock, 0.);
             self.body(text, self.tr(status));
-        } else if let Some(target) = view.proposal {
-            self.ready(view, target);
-        } else if let Some(speaker) = dialogue.and_then(|id| npc(view, id)) {
+            return;
+        }
+        // The host and those who opted in only need the countdown.
+        if view.committed() {
+            return;
+        }
+        if !beside_sheet {
+            self.action_bar(view);
+            if view.proposal.is_none() {
+                self.field_corner(client, view);
+            }
+        }
+    }
+
+    pub(crate) fn foreground(&mut self, client: &WorldClient, view: &Snapshot, panel: Panel) {
+        if let Some(speaker) = client.dialogue.and_then(|id| npc(view, id)) {
             self.conversation(view, speaker);
         } else {
             match panel {
                 Panel::Journal => self.journal(view),
                 Panel::Inventory => self.inventory(view),
+                Panel::Growth(page) => self.growth(view, page),
                 Panel::Market => self.market(view),
                 Panel::Guild => self.guild(view),
                 Panel::Party => self.party(view),
+                Panel::Friends => self.friends(client),
+                Panel::Player(id) => self.player(client, view, id),
                 Panel::Barter(with) => self.barter(view, with),
                 Panel::Map => self.map(view),
-                Panel::None => {
-                    self.shortcuts(view);
-                    self.quick_decks(&view.me);
-                    if let Some(offer) = view.trade {
-                        let pane = self.pending_pane();
-                        self.trade_offer(pane, view, offer);
-                    } else if let Some(leader) = &view.invitation {
-                        let pane = self.pending_pane();
-                        self.answer_invitation(pane, leader);
-                    } else if let Some(invite) =
-                        self.guild_info.and_then(|state| state.invitation.as_ref())
-                    {
-                        let pane = self.pending_pane();
-                        self.guild_invitation(pane, invite);
-                    } else {
-                        self.minimap(view);
-                    }
-                    self.interact(view, prompt);
-                    if let Some(id) = hover {
-                        self.enemy_card(view, id);
-                    }
-                }
+                Panel::None => {}
             }
+        }
+    }
+
+    fn field_corner(&mut self, client: &WorldClient, view: &Snapshot) {
+        if let Some(challenger) = &client.duel_invitation {
+            self.duel_invitation(challenger);
+        } else if let Some(offer) = view.trade {
+            let pane = self.pending_pane();
+            self.trade_offer(pane, view, offer);
+        } else if let Some(leader) = &view.invitation {
+            let pane = self.pending_pane();
+            self.answer_invitation(pane, leader, !view.party.is_empty());
+        } else if let Some(invite) = self.guild_info.and_then(|state| state.invitation.as_ref()) {
+            let pane = self.pending_pane();
+            self.guild_invitation(pane, invite);
+        } else {
+            self.minimap(view);
         }
     }
 
@@ -114,20 +159,21 @@ impl Canvas<'_, '_, '_> {
                 left: m.px(20.),
                 width: m.px(376.),
                 max_width: Val::Percent(32.),
-                row_gap: m.px(10.),
+                row_gap: m.px(32.),
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
         );
-        let dock = self.glass(
+        let dock = self.plate(
             stack,
             Node {
-                padding: UiRect::axes(m.px(12.), m.px(8.)),
-                align_items: AlignItems::Center,
-                column_gap: m.px(12.),
+                padding: UiRect::axes(m.px(24.), m.px(17.)),
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(3.),
                 ..default()
             },
         );
+
         if exploring {
             self.cmd
                 .entity(dock)
@@ -139,39 +185,51 @@ impl Canvas<'_, '_, '_> {
             );
             controls::attach_tooltip(self.cmd, dock, self.kit, &hint);
         }
-        self.portrait(dock, view.me.appearance.people, 62.);
-        let name = self.column(dock, 2.);
+        let profile = self.row(dock, 12.);
+        self.medallion(profile, view.me.appearance.people, 74.);
+        let name = self.column(profile, 2.);
         self.title(name, self.player_name(view));
         let row = self.row(name, 6.);
         let (icon, ink) = match view.me.zone {
             Zone::Town => (glyph::SUN, tokens::GOLD),
+            Zone::Capital | Zone::Harbor => (glyph::HOUSE, tokens::GOLD),
             Zone::Forest => (glyph::MOON, tokens::ACCENT),
+            Zone::Meadow | Zone::Fen | Zone::Ridge => (glyph::COMPASS, tokens::GAIN),
+            Zone::Frost => (glyph::DIAMOND, Color::srgb(0.65, 0.87, 1.)),
+            Zone::Gorge => (glyph::SUN, Color::srgb(1., 0.71, 0.34)),
+            Zone::Bloom => (glyph::MOON, Color::srgb(0.84, 0.65, 1.)),
+            Zone::Summit => (glyph::ENERGY, Color::srgb(0.46, 0.93, 0.89)),
             Zone::Dungeon => (glyph::SKULL, Color::srgb(0.54, 0.78, 1.)),
         };
         self.icon(row, icon, m.small, ink);
-        self.note(row, self.tr(zone_name(view.me.zone)), tokens::INK);
-        let deck = crate::creator::starter(view.me.starter);
-        let row = self.row(name, 6.);
-        self.icon(row, glyph::LIBRARY, m.small, deck.color);
-        self.note(row, self.tr(deck.title), deck.color);
-        let stats = self.node(
+        let zone = self.column(row, 0.);
+        self.note(zone, self.tr(district(view.me.zone)), tokens::INK);
+        self.spacer(profile);
+        let stats = self.column(profile, 5.);
+        let level = Phrase::WorldRpgLevel.fill(self.lang(), &[&view.me.level().to_string()]);
+        let rank = self.row(stats, 5.);
+        self.icon(rank, glyph::CROWN, m.small, tokens::GOLD);
+        self.badge(rank, &level, tokens::GOLD);
+        let row = self.row(stats, 6.);
+        self.icon(row, glyph::HEART, m.small, Color::srgb(1., 0.35, 0.28));
+        let current = view.me.current_life();
+        let max = view.me.max_life();
+        let life =
+            Phrase::WorldRpgLife.fill(self.lang(), &[&current.to_string(), &max.to_string()]);
+        self.badge(row, &life, tokens::INK);
+        self.meter(
             dock,
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(2.),
-                ..default()
-            },
+            current.into(),
+            max.into(),
+            Color::srgb(0.87, 0.17, 0.2),
+            false,
         );
-        let row = self.row(stats, 8.);
-        self.icon(row, glyph::HEART, m.small, Color::srgb(0.96, 0.39, 0.31));
-        self.bold(
-            row,
-            &(BASE_LIFE + bonus_life(&view.me)).to_string(),
-            tokens::INK,
-        );
-        let row = self.row(stats, 8.);
-        self.icon(row, glyph::COINS, m.small, tokens::GOLD);
-        self.bold(row, &view.me.gold.to_string(), tokens::GOLD);
+        let recovery = life_tenths(self.lang(), view.me.regen_tenths());
+        let recovery = Phrase::WorldRpgRecovery.fill(self.lang(), &[&recovery]);
+        self.plate_note(dock, recovery, tokens::GAIN);
+        if let Some(deck) = growth::expedition::summary(&view.me, view.me.starter, self.lang()) {
+            self.plate_note(dock, deck, crate::creator::starter(view.me.starter).color);
+        }
         stack
     }
 
@@ -190,6 +248,13 @@ impl Canvas<'_, '_, '_> {
 
     fn inventory_portals(&mut self, row: Entity) {
         self.spacer(row);
+        self.shortcut(
+            row,
+            glyph::MEDAL,
+            self.tr(Phrase::GrowthTitle),
+            "growth",
+            Panel::Growth(growth::Page::default()),
+        );
         self.compact(
             row,
             glyph::FRIENDS,
@@ -226,155 +291,17 @@ impl Canvas<'_, '_, '_> {
         self.cmd.entity(parent).add_child(entity);
     }
 
-    fn shortcuts(&mut self, view: &Snapshot) {
-        let m = self.kit.m;
-        let dock = self.dock(
-            self.root,
-            Node {
-                right: m.px(20.),
-                bottom: m.px(18.),
-                ..default()
-            },
-        );
-        self.shortcut(
-            dock,
-            glyph::ZONES,
-            self.tr(Phrase::WorldBag),
-            "inventory",
-            Panel::Inventory,
-        );
-        let party = self.tr(Phrase::WorldParty);
-        let count = view.party.len();
-        let label = if count == 0 {
-            party.to_owned()
-        } else {
-            format!("{party}  {count}/{PARTY_LIMIT}")
-        };
-        self.shortcut(dock, glyph::FRIENDS, &label, "party", Panel::Party);
-    }
-
-    fn tracker(&mut self, parent: Entity, view: &Snapshot) {
-        let m = self.kit.m;
-        let dock = self.glass(
-            parent,
-            Node {
-                padding: UiRect::axes(m.px(12.), m.px(6.)),
-                align_items: AlignItems::Center,
-                column_gap: m.px(10.),
-                ..default()
-            },
-        );
-        let text = self.column(dock, 2.);
-        let title = view.quest.as_ref().map_or_else(
-            || self.tr(Phrase::WorldComplete),
-            |quest| words(&quest.title, self.lang()),
-        );
-        self.bold(text, title, tokens::GOLD);
-        self.shortcut(
-            dock,
-            glyph::LOG,
-            self.tr(Phrase::WorldQuest),
-            "journal",
-            Panel::Journal,
-        );
-        if let Some(quest) = &view.quest {
-            let goal = Goal::for_quest(view, quest);
-            self.note(text, &goal.instruction(view, self.lang()), tokens::INK);
-        }
-    }
-
-    fn portal_shortcut(&mut self, stack: Entity, view: &Snapshot) {
-        let (label, hint) = if view.me.zone != Zone::Town {
-            (Phrase::WorldTownPortal, travel(Zone::Town, self.lang()))
-        } else if let Some(place) = view.me.portal {
-            (
-                Phrase::WorldReturnPortal,
-                format!(
-                    "{} · {}",
-                    self.tr(Phrase::WorldApproachPortal),
-                    travel(place.origin, self.lang())
-                ),
-            )
-        } else {
-            return;
-        };
-        let row = self.row(stack, 0.);
-        let title = self.tr(label);
-        let portal = controls::button_with_icon(
-            self.cmd,
-            self.kit,
-            glyph::COMPASS,
-            title,
-            Weight::Secondary,
-            Live::Yes,
-            Some(crate::input::PORTAL_SHORTCUT),
-            button("town-portal", Action::Portal),
-        );
-        self.cmd.entity(portal).insert(controls::FocusTooltip);
-        controls::attach_tooltip(self.cmd, portal, self.kit, &hint);
-        self.cmd.entity(row).add_child(portal);
-    }
-
-    fn interact(&mut self, view: &Snapshot, prompt: Option<Prompt>) {
-        let m = self.kit.m;
-        let (icon, text, intent) = match prompt {
-            Some(Prompt::Talk(id)) => {
-                let Some(target) = npc(view, id) else { return };
-                let title =
-                    Phrase::WorldSpeak.fill(self.lang(), &[words(&target.name, self.lang())]);
-                (glyph::CHAT, title, Intent::Talk(id))
-            }
-            Some(Prompt::Challenge(id)) => (
-                glyph::SKULL,
-                self.tr(Phrase::WorldEncounter).to_owned(),
-                Intent::Challenge(id),
-            ),
-            Some(Prompt::Travel(to)) => (glyph::COMPASS, travel(to, self.lang()), Intent::Travel),
-            Some(Prompt::Portal(to)) => {
-                (glyph::COMPASS, travel(to, self.lang()), Intent::TownPortal)
-            }
-            None => {
-                if view.me.completed.is_empty()
-                    && view.me.active.is_none()
-                    && view.me.zone == Zone::Town
-                {
-                    let hint = self.dock(
-                        self.root,
-                        Node {
-                            bottom: baylee_client_kit::px_fixed(m.hit + m.scaled(42.)),
-                            width: m.px(350.),
-                            max_width: Val::Percent(28.),
-                            ..default()
-                        },
-                    );
-                    self.icon(hint, glyph::HAND, m.small, tokens::ACCENT);
-                    let text = self.column(hint, 0.);
-                    self.note(text, self.tr(Phrase::WorldWalk), tokens::INK);
-                }
-                return;
-            }
-        };
-        let dock = self.dock(
-            self.root,
-            Node {
-                bottom: baylee_client_kit::px_fixed(m.hit + m.scaled(42.)),
-                ..default()
-            },
-        );
-        self.compact(dock, icon, &text, button("interact", Action::Send(intent)));
-    }
-
     fn detail(&mut self, icon: char, title: &str) -> Entity {
         let pane = self.sheet(false);
+        self.detail_body(pane, icon, title)
+    }
+
+    fn detail_body(&mut self, pane: Entity, icon: char, title: &str) -> Entity {
         let row = self.row(pane, 10.);
         let heading = self.column(row, 0.);
         self.headline(heading, icon, title);
-        self.compact(
-            row,
-            glyph::CLOSE,
-            self.tr(Phrase::ShellClose),
-            button("close", Action::Close),
-        );
+        self.close_icon(row);
+        self.movable(pane, row);
         self.rule(pane);
         self.scroller(pane)
     }

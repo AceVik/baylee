@@ -1,0 +1,321 @@
+{
+  "spawn": { "x": 0, "z": -414 },
+  "exit": { "x": 0, "z": -450 },
+  "exits": [
+    { "at": { "x": 0, "z": -450 }, "to": "Gorge", "edge": { "x": 0, "z": -475 } },
+    { "at": { "x": -450, "z": 0 }, "to": "Ridge", "edge": { "x": -475, "z": 0 } },
+    { "at": { "x": 0, "z": 450 }, "to": "Summit", "edge": { "x": 0, "z": 475 } }
+  ],
+  "obstacles": [
+    { "Disc": { "center": { "x": 75, "z": -142 }, "radius": 29 } },
+    { "Rect": { "min": { "x": -181, "z": -150 }, "max": { "x": -72, "z": -59 } } },
+    { "Rect": { "min": { "x": -409, "z": -337 }, "max": { "x": -266, "z": -234 } } },
+    { "Rect": { "min": { "x": 170, "z": -328 }, "max": { "x": 350, "z": -211 } } },
+    { "Rect": { "min": { "x": -357, "z": 105 }, "max": { "x": -215, "z": 242 } } },
+    { "Rect": { "min": { "x": 145, "z": 156 }, "max": { "x": 306, "z": 269 } } },
+    { "Disc": { "center": { "x": -334, "z": -398 }, "radius": 13 } },
+    { "Disc": { "center": { "x": -198, "z": -211 }, "radius": 11 } },
+    { "Disc": { "center": { "x": -55, "z": -304 }, "radius": 13 } },
+    { "Disc": { "center": { "x": -417, "z": -145 }, "radius": 17 } },
+    { "Disc": { "center": { "x": -261, "z": -61 }, "radius": 13 } },
+    { "Disc": { "center": { "x": 123, "z": -388 }, "radius": 15 } },
+    { "Disc": { "center": { "x": 387, "z": -395 }, "radius": 11 } },
+    { "Disc": { "center": { "x": 245, "z": -126 }, "radius": 18 } },
+    { "Disc": { "center": { "x": 396, "z": -63 }, "radius": 15 } },
+    { "Disc": { "center": { "x": -414, "z": 84 }, "radius": 13 } },
+    { "Disc": { "center": { "x": -156, "z": 95 }, "radius": 13 } },
+    { "Disc": { "center": { "x": -378, "z": 338 }, "radius": 14 } },
+    { "Disc": { "center": { "x": -254, "z": 417 }, "radius": 12 } },
+    { "Disc": { "center": { "x": -68, "z": 262 }, "radius": 17 } },
+    { "Disc": { "center": { "x": 82, "z": 65 }, "radius": 17 } },
+    { "Disc": { "center": { "x": 304, "z": 76 }, "radius": 12 } },
+    { "Disc": { "center": { "x": 411, "z": 186 }, "radius": 15 } },
+    { "Disc": { "center": { "x": 390, "z": 333 }, "radius": 20 } },
+    { "Disc": { "center": { "x": 183, "z": 401 }, "radius": 16 } },
+    { "Disc": { "center": { "x": 83, "z": 344 }, "radius": 13 } }
+  ],
+  "scenery": [
+    { "model": "Crate", "at": { "x": -51, "z": -295 }, "yaw": 20, "scale": 90 },
+    { "model": "Crate", "at": { "x": -46, "z": -303 }, "yaw": 344, "scale": 65 },
+    { "model": "Brazier", "at": { "x": -51, "z": -311 }, "yaw": 74, "scale": 65 },
+    { "model": "Pillar", "at": { "x": 57, "z": -131 }, "yaw": 15, "scale": 74 },
+    { "model": "Pillar", "at": { "x": 74, "z": -119 }, "yaw": 50, "scale": 58 },
+    { "model": "Crate", "at": { "x": -251, "z": -56 }, "yaw": 137, "scale": 84 },
+    { "model": "Boulder", "at": { "x": -412, "z": -135 }, "yaw": 282, "scale": 79 },
+    { "model": "Boulder", "at": { "x": 379, "z": -391 }, "yaw": 49, "scale": 71 },
+    { "model": "Boulder", "at": { "x": 398, "z": -50 }, "yaw": 237, "scale": 107 },
+    { "model": "Boulder", "at": { "x": -367, "z": 341 }, "yaw": 17, "scale": 92 },
+    { "model": "Pillar", "at": { "x": -79, "z": 256 }, "yaw": 91, "scale": 69 },
+    { "model": "Brazier", "at": { "x": -57, "z": 271 }, "yaw": 53, "scale": 70 },
+    { "model": "Boulder", "at": { "x": 292, "z": 78 }, "yaw": 320, "scale": 60 },
+    { "model": "Pillar", "at": { "x": 379, "z": 345 }, "yaw": 20, "scale": 99 },
+    { "model": "Brazier", "at": { "x": 394, "z": 349 }, "yaw": 0, "scale": 75 },
+    { "model": "Pillar", "at": { "x": 193, "z": 395 }, "yaw": 43, "scale": 86 },
+    { "model": "Brazier", "at": { "x": 185, "z": 388 }, "yaw": 0, "scale": 75 }
+  ],
+  "npcs": [
+    {
+      "id": 360, "role": "Guide", "at": {"x":-38,"z":-402},
+      "name": {"de":"Blütenleserin Feja","en":"Feja the bloom reader"},
+      "appearance": {"people":"Elf","gender":"Feminine","age":68,"skin":3,"hair":5,"eyes":4,"cloak":3,"style":7,"face":6,"height":3,"sculpt":[-8,6,3,14,9,3,4,-6,-2,7,9,-3]},
+      "costume": {"coat":"Oracle","head":"Circlet","shoulders":"Scarf","arms":"Gilded","dye":"Heather","trim":"Silver"},
+      "dialogue": {"de":"Leuchten die Blüten violett? Dann hat es im Süden gedonnert. Der Weg unter den Bäumen führt zur Sturmkrone, die Weststraße zum Glutkamm.","en":"Are the petals glowing violet? Then it thundered in the south. The path under the boughs leads to Stormcrown, the west road to Embercrest."},
+      "offers": []
+    },
+    {
+      "id": 361, "role": "Merchant", "at": {"x":-33,"z":-311},
+      "name": {"de":"Tauhändler Lunn","en":"Lunn the dew seller"},
+      "appearance": {"people":"Dwarf","gender":"Masculine","age":52,"skin":5,"hair":2,"eyes":3,"cloak":0,"style":9,"face":3,"beard":6,"fullness":21},
+      "costume": {"coat":"Pilgrim","head":"Turban","shoulders":"Fur","feet":"Turnshoes","dye":"Lagoon","trim":"Brass"},
+      "dialogue": {"de":"In jeder Flasche sitzt ein winziges Gewitter. Zum Glück sind meine Korken besser als mein Kartenspiel.","en":"Each bottle holds a tiny thunderstorm. Luckily my corks are better than my card play."},
+      "offers": [{"item":"Beeswax","price":3},{"item":"MoonPetal","price":5},{"item":"FirePlume","price":10},{"item":"Tideglass","price":34},{"item":"StarCirclet","price":32},{"item":"FaerieConclave","price":25}]
+    },
+    {
+      "id": 362, "role": "Villager", "at": {"x":-246,"z":26},
+      "name": {"de":"Nachtkurier Odrin","en":"Odrin the night courier"},
+      "appearance": {"people":"Foxfolk","gender":"Masculine","age":33,"skin":2,"hair":1,"eyes":5,"cloak":4,"style":8,"face":5,"physique":1,"height":-4},
+      "costume": {"coat":"Ranger","head":"RangerCap","shoulders":"Leather","arms":"Wraps","legs":"Chaps","feet":"Highboots","back":"Cape","dye":"Indigo","trim":"Copper"},
+      "dialogue": {"de":"Seit die Tinte im Tau verläuft, stanze ich die Adressen in die Umschläge. Nachts kann ich sie mit den Fingern lesen.","en":"Ever since the dew started washing off the ink, I punch addresses through the envelopes. I can read them by touch at night."},
+      "offers": []
+    },
+    {
+      "id": 363, "role": "Warden", "at": {"x":35,"z":-182},
+      "name": {"de":"Hüterin der Jahresringe","en":"Keeper of the Rings"},
+      "appearance": {"people":"Riverfolk","gender":"Feminine","age":44,"skin":4,"hair":0,"eyes":2,"cloak":1,"style":3,"face":6,"physique":2,"height":15},
+      "costume": {"species":"Dryad","coat":"Cathedral","head":"Bare","shoulders":"Lamellar","arms":"Gilded","back":"Pelt","dye":"Moss","trim":"Jade"},
+      "dialogue": {"de":"Als das Donnerglas fiel, sammelte der Mondbaum die Splitter in seiner Krone. Seitdem träumen wir hier alle denselben Traum.","en":"When the thunder glass fell, the moon tree caught the splinters in its crown. We've all had the same dream since."},
+      "offers": []
+    },
+    {
+      "id": 364, "role": "Villager", "at": {"x":34,"z":216},
+      "name": {"de":"Schilfbinder Kui","en":"Kui the reed weaver"},
+      "appearance": {"people":"Riverfolk","gender":"Masculine","age":29,"skin":2,"hair":0,"eyes":3,"cloak":0,"style":1,"face":1,"height":8},
+      "costume": {"species":"Lizard","coat":"Linen","head":"Bare","arms":"Wraps","legs":"Breeches","feet":"Sandals","dye":"Amber","trim":"Copper"},
+      "dialogue": {"de":"Vier Teiche tragen meine Boote. Auf dem fünften dreht sich sogar ein Blatt im Kreis. Dort wohnt Mireth.","en":"My boats float on four pools. On the fifth even a leaf will spin in circles. That's where Mireth lives."},
+      "offers": []
+    },
+    {
+      "id": 365, "role": "Merchant", "at": {"x":43,"z":352},
+      "name": {"de":"Wanderweberin Siva","en":"Siva the travelling weaver"},
+      "appearance": {"people":"Catfolk","gender":"Feminine","age":47,"skin":1,"hair":2,"eyes":5,"cloak":2,"style":4,"face":5,"fullness":15},
+      "costume": {"coat":"Astral","head":"Cowl","shoulders":"Scarf","back":"Cape","dye":"Rose","trim":"Silver"},
+      "dialogue": {"de":"An der Sturmkrone zieht der Wind selbst durch Leder. Meine Mäntel tragen eine Lage Weidenbast zwischen den Säumen.","en":"Wind cuts straight through leather on Stormcrown. My cloaks have willow bast sewn between the hems."},
+      "offers": [{"item":"MoonPetal","price":6},{"item":"FirePlume","price":10},{"item":"StormGuard","price":33},{"item":"PhoenixCloak","price":62},{"item":"Swiftsteps","price":19},{"item":"BriarBand","price":29}]
+    },
+    {
+      "id": 366, "role": "Enemy", "at": {"x":-145,"z":-382},
+      "name": {"de":"Morgenpfeifer","en":"Dawn piper"},
+      "appearance": {"people":"Human","gender":"Masculine","age":31,"skin":2,"hair":4,"eyes":0,"cloak":3,"style":3,"face":2,"height":5},
+      "costume": {"species":"Satyr","coat":"Pilgrim","arms":"Studded","legs":"Chaps","dye":"Umber","trim":"Brass"},
+      "dialogue": {"de":"Drei Töne für Glück, einer für den Mut.","en":"Three notes for luck and one for courage."},
+      "offers": []
+    },
+    {
+      "id": 367, "role": "Enemy", "at": {"x":-91,"z":-228},
+      "name": {"de":"Taupfote","en":"Dewpaw"},
+      "appearance": {"people":"Foxfolk","gender":"Feminine","age":24,"skin":4,"hair":5,"eyes":3,"cloak":1,"style":1,"face":4,"height":-18},
+      "costume": {"species":"Hare","coat":"Linen","shoulders":"Scarf","dye":"Pearl","trim":"Jade"},
+      "dialogue": {"de":"Jetzt hab ich dich gesehen. Du bist dran.","en":"I've spotted you. Your turn."},
+      "offers": []
+    },
+    {
+      "id": 368, "role": "Enemy", "disposition":"Aggressive", "at": {"x":-352,"z":-191},
+      "name": {"de":"Tintenfährte","en":"Inktrack"},
+      "appearance": {"people":"Catfolk","gender":"Masculine","age":35,"skin":0,"hair":1,"eyes":3,"cloak":4,"style":0,"face":2,"height":4},
+      "costume": {"species":"Fox","coat":"Brigand","shoulders":"Leather","back":"Pelt","dye":"Graphite","trim":"Silver"},
+      "dialogue": {"de":"Dein Brief riecht nach frischer Beute.","en":"Your letter smells of fresh prey."},
+      "offers": []
+    },
+    {
+      "id": 369, "role": "Enemy", "at": {"x":67,"z":-303},
+      "name": {"de":"Nebelseglerin","en":"Mist sailor"},
+      "appearance": {"people":"Riverfolk","gender":"Feminine","age":28,"skin":3,"hair":4,"eyes":2,"cloak":0,"style":5,"face":4,"physique":1},
+      "costume": {"coat":"Falconer","head":"Turban","shoulders":"Scarf","arms":"Leather","dye":"Azure","trim":"Silver"},
+      "dialogue": {"de":"Meine Segel brauchen nur einen Hauch.","en":"A whisper is enough to fill my sails."},
+      "offers": []
+    },
+    {
+      "id": 370, "role": "Enemy", "at": {"x":227,"z":-366},
+      "name": {"de":"Flimmerfaden","en":"Shimmerthread"},
+      "appearance": {"people":"Elf","gender":"Masculine","age":47,"skin":5,"hair":2,"eyes":1,"cloak":1,"style":7,"face":7,"height":9,"fullness":-17},
+      "costume": {"coat":"Oracle","head":"Circlet","arms":"Gilded","back":"Cape","dye":"Heather","trim":"Silver"},
+      "dialogue": {"de":"Manchmal genügt ein einziger loser Faden.","en":"Sometimes one loose thread is enough."},
+      "offers": []
+    },
+    {
+      "id": 371, "role": "Enemy", "disposition":"Aggressive", "at": {"x":402,"z":-274},
+      "name": {"de":"Mondschleiereule","en":"Moonveil owl"},
+      "appearance": {"people":"Elf","gender":"Feminine","age":32,"skin":5,"hair":3,"eyes":2,"cloak":0,"style":3,"face":3,"height":-3},
+      "costume": {"species":"Owl","coat":"Astral","shoulders":"Fur","dye":"Indigo","trim":"Silver"},
+      "dialogue": {"de":"Warum rascheln die Karten unter deinem Mantel?","en":"Why do cards rustle beneath your cloak?"},
+      "offers": []
+    },
+    {
+      "id": 372, "role": "Enemy", "disposition":"Aggressive", "at": {"x":-318,"z":-94},
+      "name": {"de":"Bleicher Hetzer","en":"Pale courser"},
+      "appearance": {"people":"Catfolk","gender":"Masculine","age":33,"skin":1,"hair":4,"eyes":4,"cloak":3,"style":2,"face":1,"physique":2,"height":12},
+      "costume": {"species":"Wolf","coat":"Scale","shoulders":"Fur","back":"Pelt","dye":"Pearl","trim":"Obsidian"},
+      "dialogue": {"de":"Der Wind trägt deinen Namen.","en":"The wind carries your name."},
+      "offers": []
+    },
+    {
+      "id": 373, "role": "Enemy", "at": {"x":-44,"z":-81},
+      "name": {"de":"Lin, die Spiegelfechterin","en":"Lin, Mirror Duelist"},
+      "appearance": {"people":"Vampire","gender":"Feminine","age":37,"skin":2,"hair":1,"eyes":2,"cloak":5,"style":6,"face":2,"height":5},
+      "costume": {"coat":"Sentinel","head":"Sallet","arms":"Gauntlets","legs":"Tassets","feet":"Sabatons","dye":"Graphite","trim":"Silver"},
+      "dialogue": {"de":"Am Wasser kann ich dir auf die Finger schauen.","en":"By the water I can watch your fingers."},
+      "offers": []
+    },
+    {
+      "id": 374, "role": "Enemy", "at": {"x":176,"z":-104},
+      "name": {"de":"Rabe der letzten Worte","en":"Raven of last words"},
+      "appearance": {"people":"Human","gender":"Masculine","age":38,"skin":0,"hair":5,"eyes":1,"cloak":2,"style":1,"face":2,"height":-9},
+      "costume": {"species":"Raven","coat":"Pilgrim","shoulders":"Scarf","dye":"Indigo","trim":"Brass"},
+      "dialogue": {"de":"Mir fällt da noch etwas ein …","en":"Just one more thing…"},
+      "offers": []
+    },
+    {
+      "id": 375, "role": "Enemy", "disposition":"Aggressive", "at": {"x":418,"z":-146},
+      "name": {"de":"Schimmerkieme","en":"Glimmergill"},
+      "appearance": {"people":"Riverfolk","gender":"Masculine","age":50,"skin":4,"hair":3,"eyes":3,"cloak":0,"style":2,"face":7,"height":11},
+      "costume": {"species":"Drake","coat":"Scale","legs":"Greaves","back":"Pennant","dye":"Lagoon","trim":"Jade"},
+      "dialogue": {"de":"Dieser Teich ist besetzt.","en":"This pool is taken."},
+      "offers": []
+    },
+    {
+      "id": 376, "role": "Enemy", "at": {"x":-391,"z":183},
+      "name": {"de":"Harfnerin der Weiden","en":"Willow harpist"},
+      "appearance": {"people":"Elf","gender":"Feminine","age":49,"skin":4,"hair":1,"eyes":5,"cloak":1,"style":8,"face":6,"height":10},
+      "costume": {"species":"Dryad","coat":"Oracle","shoulders":"Scarf","dye":"Moss","trim":"Jade"},
+      "dialogue": {"de":"Hörst du den Wind in den Saiten? Gleich setzt der Regen ein.","en":"Hear the wind in the strings? The rain will join in soon."},
+      "offers": []
+    },
+    {
+      "id": 377, "role": "Enemy", "disposition":"Aggressive", "at": {"x":-237,"z":311},
+      "name": {"de":"Knollenwühler","en":"Root grubber"},
+      "appearance": {"people":"Dwarf","gender":"Masculine","age":44,"skin":2,"hair":4,"eyes":4,"cloak":2,"style":1,"face":5,"height":15,"fullness":30},
+      "costume": {"species":"Boar","coat":"Hide","back":"Pelt","dye":"Umber","trim":"Brass"},
+      "dialogue": {"de":"Das waren meine Wurzeln!","en":"Those roots were mine!"},
+      "offers": []
+    },
+    {
+      "id": 378, "role": "Enemy", "at": {"x":-118,"z":176},
+      "name": {"de":"Seher vom Modersteg","en":"Seer of the Sinking Pier"},
+      "appearance": {"people":"Human","gender":"Masculine","age":72,"skin":5,"hair":3,"eyes":2,"cloak":4,"style":9,"face":7,"beard":7,"height":-3},
+      "costume": {"coat":"Astral","head":"Cowl","shoulders":"Lamellar","arms":"Gilded","dye":"Moss","trim":"Silver"},
+      "dialogue": {"de":"Ich sehe eine Hand mit sieben Karten. Vielleicht sechs.","en":"I see a hand of seven cards. Possibly six."},
+      "offers": []
+    },
+    {
+      "id": 379, "role": "Enemy", "at": {"x":-142,"z":375},
+      "name": {"de":"Hirschkönig Rhun","en":"Rhun the Stag King"},
+      "appearance": {"people":"Elf","gender":"Masculine","age":64,"skin":2,"hair":5,"eyes":5,"cloak":3,"style":3,"face":7,"physique":2,"height":23},
+      "costume": {"species":"Stag","coat":"Cathedral","head":"Circlet","shoulders":"Sunburst","back":"Cape","dye":"Pearl","trim":"Brass"},
+      "dialogue": {"de":"Solange der Mond im Wasser steht, regiere ich diesen Hof.","en":"While the moon stands in the water, I rule this court."},
+      "offers": []
+    },
+    {
+      "id": 380, "role": "Enemy", "at": {"x":110,"z":202},
+      "name": {"de":"Seidenzählerin","en":"Silk counter"},
+      "appearance": {"people":"Foxfolk","gender":"Feminine","age":42,"skin":3,"hair":1,"eyes":2,"cloak":1,"style":9,"face":3,"height":-3},
+      "costume": {"coat":"Pilgrim","head":"Turban","shoulders":"Scarf","arms":"Studded","dye":"Amber","trim":"Jade"},
+      "dialogue": {"de":"Die Einsätze stehen fest. Der Spindel ist das Ergebnis egal.","en":"The stakes are set. The spindle cares little who wins."},
+      "offers": []
+    },
+    {
+      "id": 381, "role": "Enemy", "disposition":"Aggressive", "at": {"x":246,"z":103},
+      "name": {"de":"Flügelfresser","en":"Wing eater"},
+      "appearance": {"people":"Vampire","gender":"Masculine","age":34,"skin":1,"hair":0,"eyes":3,"cloak":2,"style":6,"face":4,"physique":2,"height":18},
+      "costume": {"species":"Demon","coat":"Brigand","shoulders":"Spaulders","legs":"Greaves","dye":"Oxblood","trim":"Obsidian"},
+      "dialogue": {"de":"Die Motten sind heute besonders langsam.","en":"The moths are especially slow tonight."},
+      "offers": []
+    },
+    {
+      "id": 382, "role": "Enemy", "at": {"x":350,"z":264},
+      "name": {"de":"Kelchträgerin Eri","en":"Eri the Cupbearer"},
+      "appearance": {"people":"Human","gender":"Feminine","age":34,"skin":5,"hair":2,"eyes":4,"cloak":3,"style":4,"face":5,"height":14},
+      "costume": {"species":"Angel","coat":"Astral","head":"Circlet","shoulders":"Sunburst","arms":"Gilded","dye":"Pearl","trim":"Silver"},
+      "dialogue": {"de":"Ein Schluck genügt zum Vergessen.","en":"One sip is enough to forget."},
+      "offers": []
+    },
+    {
+      "id": 383, "role": "Enemy", "at": {"x":276,"z":346},
+      "name": {"de":"Hohepriesterin Mireth","en":"High Priestess Mireth"},
+      "appearance": {"people":"Elf","gender":"Feminine","age":73,"skin":3,"hair":5,"eyes":1,"cloak":4,"style":8,"face":7,"height":16,"sculpt":[4,-6,9,13,10,5,8,2,-7,4,0,9]},
+      "costume": {"species":"Dryad","coat":"Cathedral","head":"Circlet","shoulders":"Sunburst","arms":"Gilded","legs":"Tassets","back":"Cape","dye":"Heather","trim":"Silver"},
+      "dialogue": {"de":"Die letzte Erinnerung behalte ich. Die erste darfst du mir abspielen.","en":"I keep the last memory. You may play the first against me."},
+      "offers": []
+    }
+  ],
+  "patrols": [
+    {"id":360,"route":[{"x":-57,"z":-382},{"x":-102,"z":-398}]},
+    {"id":362,"route":[{"x":-319,"z":34},{"x":-371,"z":23}]},
+    {"id":363,"route":[{"x":99,"z":-193},{"x":134,"z":-157}]},
+    {"id":364,"route":[{"x":36,"z":162},{"x":73,"z":135}]},
+    {"id":366,"route":[{"x":-195,"z":-403},{"x":-254,"z":-375}]},
+    {"id":367,"route":[{"x":-130,"z":-203},{"x":-58,"z":-191}]},
+    {"id":368,"route":[{"x":-276,"z":-194},{"x":-326,"z":-150}]},
+    {"id":369,"route":[{"x":80,"z":-241},{"x":132,"z":-223}]},
+    {"id":370,"route":[{"x":305,"z":-397},{"x":328,"z":-361}]},
+    {"id":371,"route":[{"x":435,"z":-242},{"x":403,"z":-208}]},
+    {"id":372,"route":[{"x":-357,"z":-121},{"x":-390,"z":-91}]},
+    {"id":374,"route":[{"x":208,"z":-174},{"x":165,"z":-157}]},
+    {"id":376,"route":[{"x":-431,"z":213},{"x":-402,"z":284}]},
+    {"id":377,"route":[{"x":-307,"z":275},{"x":-329,"z":313}]},
+    {"id":380,"route":[{"x":108,"z":252},{"x":54,"z":273}]},
+    {"id":381,"route":[{"x":191,"z":82},{"x":161,"z":110}]}
+  ],
+  "profiles": [
+    {"id":360,"personality":{"de":"aufmerksam, hört mitten im Satz auf den Wind","en":"attentive, pauses mid-sentence to listen to the wind"},"history":{"de":"Feja führt seit zwölf Regenzeiten ein Wetterbuch aus gepressten Blüten.","en":"Feja has kept a weather log of pressed petals for twelve rainy seasons."}},
+    {"id":361,"personality":{"de":"heiter, schätzt gutes Handwerk","en":"cheerful, appreciates good craftsmanship"},"history":{"de":"Lunn schnitzt jeden Korken selbst, seit ihm einmal das ganze Regal davonflog.","en":"Lunn carves each stopper himself after losing an entire shelf in a gale."}},
+    {"id":362,"personality":{"de":"diskret, merkt sich jede Abkürzung","en":"discreet, remembers every shortcut"},"history":{"de":"Odrin brachte den letzten Brief von der Sturmkrone ins Tal. Der Umschlag war leer.","en":"Odrin carried the last letter from Stormcrown into the valley. The envelope was empty."}},
+    {"id":363,"personality":{"de":"gütig, zählt die Tage in Blüten","en":"kindly, counts the days in blossoms"},"history":{"de":"Sie bewahrte den ersten Splitter Donnerglas unter ihrer Zunge, bis der Mondbaum wieder austrieb.","en":"She kept the first shard of thunder glass under her tongue until the moon tree sprouted again."}},
+    {"id":364,"personality":{"de":"geschickt, redet sich schnell in Fahrt","en":"deft, gets carried away telling stories"},"history":{"de":"Kuis erstes Boot war ein Schuh seiner Großmutter mit einem Segel aus Schilf.","en":"Kui's first boat was his grandmother's shoe with a reed sail."}},
+    {"id":365,"personality":{"de":"praktisch, erkennt Menschen an den Nähten ihrer Mäntel","en":"practical, knows people by the seams of their cloaks"},"history":{"de":"Siva webte die Fahnen der alten Zitadelle. Ein roter Faden davon steckt noch in jedem ihrer Säume.","en":"Siva wove the old citadel's banners. A red thread from them still runs through every hem she sews."}},
+    {"id":366,"personality":{"de":"gesellig, verabscheut Stille","en":"gregarious, loathes silence"},"history":{"de":"Seine Pfeife ist aus einem Zweig des Mondbaums. Am Morgen spielt sie von selbst.","en":"His pipe is cut from a moon tree twig. At dawn it plays all by itself."}},
+    {"id":367,"personality":{"de":"schelmisch, hüpft vor Aufregung","en":"mischievous, hops with excitement"},"history":{"de":"Taupfote hat im Versteckspiel einmal gegen das eigene Spiegelbild verloren.","en":"Dewpaw once lost a game of hide-and-seek to a reflection."}},
+    {"id":368,"personality":{"de":"neugierig, duldet keine Geheimnisse","en":"inquisitive, cannot bear a secret"},"history":{"de":"Seit Odrin die Briefe stanzt, fehlt Tintenfährte die liebste Lektüre.","en":"Ever since Odrin started punching letters, Inktrack has missed a favourite read."}},
+    {"id":369,"personality":{"de":"abenteuerlustig, flüstert bei Flaute","en":"adventurous, whispers in still weather"},"history":{"de":"Sie fuhr einst mit einem Segel aus Spinnweben über alle fünf Teiche.","en":"She once crossed all five pools under a sail made of cobwebs."}},
+    {"id":370,"personality":{"de":"geduldig, hasst schiefe Muster","en":"patient, hates crooked patterns"},"history":{"de":"Flimmerfaden spann das erste Netz, das eine Wolke hielt.","en":"Shimmerthread spun the first net that caught a cloud."}},
+    {"id":371,"personality":{"de":"reizbar, hört jedes Rascheln","en":"irritable, hears every rustle"},"history":{"de":"Sie hat sich aus Karten der Verlierer ein Nest gebaut.","en":"She built a nest from the cards of defeated rivals."}},
+    {"id":372,"personality":{"de":"rastlos, wittert Angst","en":"restless, can scent fear"},"history":{"de":"Er folgt seit der letzten Mondfinsternis der Spur eines weißen Hirsches.","en":"He has followed a white stag's trail since the last lunar eclipse."}},
+    {"id":373,"personality":{"de":"höflich, beobachtet jeden Blick","en":"courteous, follows every glance"},"history":{"de":"Lin übte so lange am Wasser, bis sich ihr Spiegelbild zuerst verbeugte.","en":"Lin practised by the water until her reflection bowed first."}},
+    {"id":374,"personality":{"de":"vorlaut, zitiert gern andere","en":"impudent, fond of quotations"},"history":{"de":"In jeder seiner Federn steckt der letzte Satz eines verlorenen Duells.","en":"Each feather holds the last words spoken in a lost duel."}},
+    {"id":375,"personality":{"de":"territorial, liebt glänzende Dinge","en":"territorial, loves shiny things"},"history":{"de":"Schimmerkieme bewacht eine Sammlung versunkener Fingerringe.","en":"Glimmergill guards a collection of sunken rings."}},
+    {"id":376,"personality":{"de":"sanft, stimmt ihre Harfe nach dem Wind","en":"gentle, tunes her harp to the wind"},"history":{"de":"Sie spielte bei Rhuns Krönung so lange, bis die Weiden Wurzeln schlugen.","en":"She played at Rhun's coronation until the willows took root."}},
+    {"id":377,"personality":{"de":"hitzköpfig, nach dem Essen versöhnlich","en":"hot-headed, forgiving after a meal"},"history":{"de":"Beim Graben nach Knollen legte er die Quelle des vierten Teichs frei.","en":"Digging for tubers, he uncovered the spring that feeds the fourth pool."}},
+    {"id":378,"personality":{"de":"verschmitzt, macht vage Vorhersagen","en":"wry, makes vague predictions"},"history":{"de":"Er sagte den Einsturz des Stegs voraus. Das Datum verfehlte er um drei Jahre.","en":"He foretold the collapse of the pier. He was three years out."}},
+    {"id":379,"personality":{"de":"feierlich, legt großen Wert auf Gastrecht","en":"solemn, holds hospitality sacred"},"history":{"de":"Rhun nahm die verirrten Träume des Hains an seinen Hof. Keiner will ihn verlassen.","en":"Rhun welcomed the grove's lost dreams to his court. None wish to leave."}},
+    {"id":380,"personality":{"de":"penibel, vergisst keine Schuld","en":"meticulous, never forgets a debt"},"history":{"de":"Sie wickelt jedes verlorene Versprechen auf eine eigene Spule.","en":"She winds each broken promise onto a separate bobbin."}},
+    {"id":381,"personality":{"de":"hungrig, lässt sich vom Licht ablenken","en":"ravenous, easily distracted by light"},"history":{"de":"Die erste Mondblüte lockte ihn aus dem Schatten des Baums.","en":"The first moon blossom lured him out of the tree's shadow."}},
+    {"id":382,"personality":{"de":"mitfühlend, meidet Fragen nach früher","en":"compassionate, avoids questions about the past"},"history":{"de":"Eri trank einst selbst aus dem Kelch. Ihren Namen wählte sie danach neu.","en":"Eri once drank from the cup herself. She chose her name afterwards."}},
+    {"id":383,"personality":{"de":"sanft und unerbittlich, spricht mit den Teichen","en":"gentle and unyielding, speaks to the pools"},"history":{"de":"Mireth barg die Erinnerung an den Fall der Sturmkrone im fünften Teich. Bei Gewitter steigt sie auf.","en":"Mireth hid the memory of Stormcrown's fall in the fifth pool. It surfaces during storms."}}
+  ],
+  "tiers": [
+    {"id":366,"tier":1}, {"id":367,"tier":0}, {"id":368,"tier":2},
+    {"id":369,"tier":1}, {"id":370,"tier":2}, {"id":371,"tier":1},
+    {"id":372,"tier":2}, {"id":373,"tier":2}, {"id":374,"tier":1}, {"id":375,"tier":2},
+    {"id":376,"tier":1}, {"id":377,"tier":2}, {"id":378,"tier":1}, {"id":379,"tier":2},
+    {"id":380,"tier":1}, {"id":381,"tier":2}, {"id":382,"tier":1}, {"id":383,"tier":2}
+  ],
+  "loot": [
+    {"id":366,"level":21,"xp":160,"gold":20,"gear":"BriarBand","card":false,"respawn_secs":75,"risk":3,"enemy_life":14,"enemy_opening":"Fortune"},
+    {"id":367,"level":21,"xp":160,"gold":20,"gear":"Irontreads","card":false,"respawn_secs":75,"risk":3,"enemy_life":14,"enemy_opening":"Supplies"},
+    {"id":368,"level":21,"xp":160,"gold":21,"gear":"Tideglass","card":false,"respawn_secs":75,"risk":3,"enemy_life":14,"enemy_opening":"Insight"},
+    {"id":369,"level":22,"xp":165,"gold":21,"gear":"Tideglass","card":false,"respawn_secs":80,"risk":3,"enemy_life":15,"enemy_opening":"Treasure"},
+    {"id":370,"level":22,"xp":165,"gold":22,"gear":"StarCirclet","card":false,"respawn_secs":80,"risk":3,"enemy_life":15,"enemy_opening":"Wisdom"},
+    {"id":371,"level":22,"xp":165,"gold":21,"gear":"Crown","card":false,"respawn_secs":80,"risk":3,"enemy_life":15,"enemy_opening":"Insight"},
+    {"id":372,"level":23,"xp":170,"gold":22,"gear":"Pauldrons","card":false,"respawn_secs":85,"risk":3,"enemy_life":15,"enemy_opening":"Vanguard"},
+    {"id":373,"level":23,"xp":170,"gold":23,"gear":"SunMask","card":false,"respawn_secs":90,"risk":3,"enemy_life":16,"enemy_opening":"Insight"},
+    {"id":374,"level":23,"xp":170,"gold":22,"gear":"StarCirclet","card":false,"respawn_secs":85,"risk":3,"enemy_life":15,"enemy_opening":"Wisdom"},
+    {"id":375,"level":23,"xp":170,"gold":23,"gear":"StormGuard","card":false,"respawn_secs":85,"risk":3,"enemy_life":16,"enemy_opening":"Treasure"},
+    {"id":376,"level":24,"xp":175,"gold":23,"gear":"BriarBand","card":false,"respawn_secs":90,"risk":3,"enemy_life":16,"enemy_opening":"Fortune"},
+    {"id":377,"level":24,"xp":175,"gold":24,"gear":"Irontreads","card":false,"respawn_secs":90,"risk":3,"enemy_life":16,"enemy_opening":"Supplies"},
+    {"id":378,"level":24,"xp":175,"gold":24,"gear":"SunSeal","card":false,"respawn_secs":95,"risk":4,"enemy_life":16,"enemy_opening":"Insight"},
+    {"id":379,"level":24,"xp":219,"gold":30,"gear":"GriffinGuard","card":true,"respawn_secs":120,"risk":4,"enemy_life":18,"enemy_opening":"Vanguard"},
+    {"id":380,"level":25,"xp":180,"gold":24,"gear":"StormGuard","card":false,"respawn_secs":95,"risk":4,"enemy_life":16,"enemy_opening":"Treasure"},
+    {"id":381,"level":25,"xp":180,"gold":25,"gear":"EmberHeart","card":false,"respawn_secs":95,"risk":4,"enemy_life":17,"enemy_opening":"Supplies"},
+    {"id":382,"level":25,"xp":180,"gold":25,"gear":"PhoenixCloak","card":false,"respawn_secs":100,"risk":4,"enemy_life":17,"enemy_opening":"Wisdom"},
+    {"id":383,"level":25,"xp":225,"gold":31,"gear":"ThornDiadem","card":true,"respawn_secs":140,"risk":4,"enemy_life":18,"enemy_opening":"Insight","reinforcements":[382,0,0]}
+  ]
+}

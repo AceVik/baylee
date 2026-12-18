@@ -10,3 +10,8 @@ WorldBagSell = Продать
 WorldBagSellHint = Выберите предмет в сумке или лишнюю карту для продажи.
 WorldBagCards = Карты
 WorldBagNoCards = Нет лишних карт. Карты из колод и начальной коллекции защищены.
+
+WorldBagUseSupply = Использовать
+WorldBagUseSupplyHint = Выберите предмет или щёлкните правой кнопкой, чтобы использовать сразу.
+WorldBagLifeFull = Здоровье полностью восстановлено.
+WorldBagSupplyHealing = Лечебное средство · +{ $life } к здоровью в мире

@@ -39,6 +39,14 @@ availability uses existing account requests.
 
 Competitive Ranked games publish the participating account's public handle, league, division and seasonal results. Deck leaderboard rows use an opaque ID. Central stores the match and seat identities, confirmed result, rating changes, timestamps and card-identity digests with copy counts for version restoration and edit calculation. Those digests can be compared with the known card catalogue. The assigned host receives the selected playable deck. The private deck library uses Central's client-encrypted account objects. Personal chat keys and account vault keys stay on the client. A ranked account's private queue and rating rows are removed by account-deletion foreign-key cascades.
 
+The owner may also request a private deck rating from their own seat
+at a casual table. The picker explains that this sends card-identity
+digests and quantities from the chosen deck and sideboard to Central.
+Looking at the table or browsing the picker sends no preview request.
+The client can reuse a recent result for that exact account deck and
+revision in memory. The rating and private identifier stay off the
+casual gateway's public seat list.
+
 **AI opponents** (`docs/proposals/ai-players.md`, protocol 3). A ranked search
 says whom it accepts: people only, the local AIs (the house levels and Baylee
 AI) or all AIs (also language models). The client asks before an account's
@@ -177,6 +185,7 @@ from sync and normal history pruning and remain until removed locally.
 | Which terms version this device accepted at each gateway (a copy) | the player's device, `client-settings.json` (`terms`, by gateway address) | until the next acceptance there replaces it | the player |
 | Game record | Postgres, written by the gateway (#315) | without a time limit | nothing |
 | Crash file | the player's device, `crash-report.json` | until the next start sends or discards it | the client |
+| Public login and tavern loops, signed media inventory | native client, local `vista/` cache and GitHub's raw content host | local copies until removed, GitHub's own terms for requests | player can remove the directory while the client is closed |
 | Update check (#326) | leaves a desktop client for `api.github.com` and GitHub's download hosts | GitHub's own terms | switching "Check for updates automatically" off |
 | Update choice and payloads | the player's device: `update.json`; per-user updater state (paths below) | choices until changed; active and previous payload retained; older payloads removed on a safe next launch | the player; the launcher when no runtime is using them |
 | Where the player was, across "Restart to update" (no secret) | the player's device, `resume.json` beside the settings (desktop only) | until the next start reads it; ignored after ten minutes | the client, at the next start |
@@ -244,13 +253,18 @@ Other players can see a character ID, character name, appearance,
 equipped items and position. The authenticated chat identity remains
 separate. Only an owner receives their list of characters.
 With social features enabled, a traveller can send a line of text with
-their public name and tag to their current zone, party or guild. Adventure chat
+their public name and tag to their current zone, party, guild or one online
+whisper recipient. The sender receives a copy of a delivered whisper. Adventure chat
 does not use the store-and-forward mailbox. The gateway holds pending
 messages in memory and requests an audience from the coordinator without
 sending it the message body. World workers receive no chat. The desktop
 keeps up to 100 chat lines and 100 personal events in memory. It clears
 zone messages on travel, party or guild messages on leaving that group, and
 chat on disconnect. Leaving Adventure discards both histories.
+
+The realm stores private, one-way friendship links between character IDs
+until removed or either character is erased. The list shows names and
+current presence. Presence is kept in memory.
 
 The realm stores a guild name and its lowercase lookup key until the last
 member leaves. Each membership saves the hero ID, the hero's name on joining
@@ -290,7 +304,9 @@ has a separate review step for author-supplied text and world content.
 No remote writing is enabled by default.
 Settling an encounter removes the roster
 from its reservation. An encounter can remain linked to the gateway's usual
-game records through its game ID. Existing game record policies still apply.
+game records through its game ID. The gateway records final Adventurer
+life totals in seat order with the game outcome and forwards them to the
+coordinator for settlement. Existing game record policies still apply.
 
 **Erasure is separate.** A gateway account deletion, expired guest or guest
 sign-out currently leaves the owner's characters in the realm database. Use test
@@ -1065,6 +1081,19 @@ hashes, which stay in the file only.
   was not running stays until the bound needs its room. The pictures are fetched from
   Central's website without a session or cookie, so Central sees the
   device's address ask for those keys.
+  The native client also keeps encrypted copies of event sleeves and
+  playmats the signed-in player was allowed to load in the collection or
+  at a table. They remain in the cache directory's `cosmetics/` across
+  sign-out and client updates, without automatic expiry. The player can
+  remove this directory while the client is closed. Files use an
+  account-derived key and opaque names. An animated design includes the
+  poster and the loop in the same encrypted file. The local decoder receives
+  the animation over a pipe. These files contain only encrypted image
+  bytes, without account details, session credentials or a record of the
+  game. Central and each home gateway have separate cache namespaces. A
+  repeat request offers the image digest to the same service for a fresh
+  permission check. Guest views and the seasonal calendar illustration
+  leave no such files. See [the Advent calendar](client-lobby.md#the-advent-calendar).
 - **Browser:** `localStorage` keys `baylee:client-settings` (a kept guest's
   token included), `baylee:gateway` and one per stored document
   (`baylee:preferences.json`, `baylee:offline-decks.json`,
@@ -1091,6 +1120,17 @@ hashes, which stay in the file only.
     sends `Referrer-Policy: no-referrer`, so not which page asked;
   - a session is sent to the gateway it belongs to and to no other host
     (`artreader::authorization`, `cardtext::text_request`).
+  - **Animated scenery (native):** before sign-in, a missing or damaged
+    loop can trigger a request to `raw.githubusercontent.com` for one
+    public rendition of each scene. GitHub sees the IP address, time,
+    content revision and filename (scene, size class and codec). The
+    request carries no account, cookie or Baylee session. A matching
+    SHA-256 in the local `vista/` cache avoids the movie download. The
+    stills ship with the client. A client with a media key also requests
+    a common signed catalog from the same host at most once per launch
+    when scenery or event art is used. That request does not name any
+    private design, account or table. This runs independently of the
+    app updater. The host sees the IP address and time of the request.
   - **Updates (#326, desktop only):** at start and every six hours the
     client asks `api.github.com` for the list of releases, without an
     account or any identifier of the player: the request carries
@@ -1233,8 +1273,22 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   the client's build and a crash's message and place read out of its
   `client` object for Central's list, and that object and the record sent
   as gzip Central stores without unpacking. The pseudonym's key stays the
-  gateway's; Central never holds it, so it cannot tell whose account a
-  report came from. A reported chat message never goes there.
+  gateway's. Ordinary reports carry no account proof. A reported chat
+  message never goes there.
+- **Bughunter submissions** follow the [disclosed account flow](feedback.md#bughunter-account-credit).
+  For a manually submitted bug after the notice, the client can send an
+  independent retry UUID outside the diagnostic dump. The official gateway
+  adds a transient, verified Central session identifier to the intake
+  metadata. This lets Central identify the eligible account while filing
+  and recognize retries. Each submission uses a separate reporter alias
+  to avoid linking older pseudonymous reports. Neither identifier goes into
+  the uploaded client details, game record or triage views. Central keeps
+  a deduplication digest for the submission and a separate account credit
+  for qualifying bugs accepted from 2026-12-31 23:00 UTC. The counter
+  survives triage and report deletion, and is removed with the account.
+  Its visibility follows the profile settings. No existing report, guest,
+  standalone login, delegated chair, direct report, automatic crash or
+  feedback message is attributed through this mechanism.
 - **The feedback web UI (#311)** is for the service's admins, who are
   developers, not players. Its one cookie (`__Host-baylee-feedback`,
   `HttpOnly; Secure; SameSite=Strict`) holds the session token and is sent
@@ -1300,13 +1354,27 @@ report once it has it is theirs to describe.
   the feedback service the settings (`feedback_url`) or the build
   (`BAYLEE_FEEDBACK_PUBLIC_URL`) name, with no credential and the device's
   random id; knowing none, the form says so
-  and nothing is sent, to the gateway, Scryfall or anyone else. Before a
-  direct report goes, and before any report carrying a game's record, the
-  form shows a page listing where it goes and every part it carries, and
-  only its "Send now" sends.
+  and nothing is sent, to the gateway, Scryfall or anyone else. A direct
+  report, an account-linked bug or a report carrying a game's record
+  requires a review listing its destination and the parts it carries.
+  Only "Send now" submits the report.
   A crash report goes to the gateway the client was signed in to when it
   crashed, or, if none, to the live gateway every build knows
   (`gateway_list::PINNED`), and only once signed in there.
+- **Account attribution for bugs:** A native client with an active Central
+  login and a registered session at the official gateway discloses the
+  account link both on the form and on the review page. A confirmed Bug
+  submission includes a random, time-based UUIDv7 (`bughunter_request_id`)
+  outside the diagnostics. The client keeps it in memory through retries
+  of that draft in the same login. The gateway resolves the authenticated
+  account. The report body carries no account ID for this purpose.
+  Central can recognize repeat submissions before the counting period
+  begins on 1 January 2027 at 00:00 Berlin time. A separate 2026 starting
+  count requires consent and manual confirmation from player information,
+  reports and, where available, screenshots. Central stores the aggregate and
+  release time against the account. No report identifiers enter this import.
+  Guest, direct and automatic crash reports, other topics and
+  reports from older clients omit this field.
 - **What, always:** the kind, the text the player wrote, this client's
   version and commit, and the game's id at the gateway when the report is
   written at a networked table. The gateway adds its own record of that

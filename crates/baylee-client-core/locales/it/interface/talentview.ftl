@@ -1,0 +1,9 @@
+GrowthBuild = Riepilogo
+GrowthInvested = Punti spesi
+GrowthBenefits = Effetti totali
+GrowthAvailable = Disponibili
+GrowthLearned = Appresi
+GrowthFindNone = Nessun talento corrispondente.
+GrowthViewSelection = Ingrandisci il talento selezionato
+GrowthPointsFree = Punti talento liberi
+GrowthFocusSlots = Mazzo attivo

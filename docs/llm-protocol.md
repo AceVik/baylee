@@ -134,6 +134,14 @@ separate `concede` tool with its `reason` argument. Regression tests cover
 both JSON modes: the API path previously treated mere field presence as
 concession and lost a real concession's reason (24.10.2026).
 
+On its own decision a model may concede once it sees no realistic way
+for its side to win or draw. It checks possible responses, blocks and
+draws it can reach in time. When in doubt it plays on. The prompt asks
+for a short reason based on public information. The model makes the
+choice, with no automatic life or board threshold. A draw offer still
+takes its own yes/no answer, and a decision for a controlled player
+never permits a concession on that player's behalf.
+
 For tool conversations, a provider's `reasoning_content` is kept verbatim
 on its assistant messages, including an empty string. Current DeepSeek
 thinking models require this field on subsequent requests carrying tools;
@@ -404,6 +412,14 @@ staying where it was and what the window tapped for it untapping, as the
 engine does (CR 601.2h, 734.1). The card is not on the stack yet, so the X is
 read back from the price. Until 12 Nov 2026 the window said "pass and leave
 it unpaid (what it was for is lost)" and named neither (Carbon d1, d2).
+
+One pick covers every listed tap and the cast. For example, when
+`a2` offers Lightning Strike tapping two Mountains, the API answer
+`{"ask":"q12","pick":["a2"],"then":{"targets":["P2"]}}` can also name
+its target. The API and [MCP seats](client-mcp.md#pay-and-cast-with-one-answer)
+share the payment and target checks (`llm::Payment`, `llm::NamedTargets`).
+Each tap still has its own engine decision. These decisions do not need
+a new model call. A tap with a real choice can pause payment (below).
 
 A cast the lands pay is listed with the planner's taps first, which keep
 the colours the hand needs most (`manaplan::prioritize`), and with up to three

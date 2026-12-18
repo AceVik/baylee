@@ -1,6 +1,7 @@
-//! Keep the preview and the deck controls in view at laptop sizes.
+//! Keep the stage unobstructed while switching between the full outfit and
+//! the face magnifier. Both use a single, keyboard-navigable control column.
 use baylee_client_core::Phrase;
-use baylee_client_kit::{Role, glyph, px_fixed, scroll::WheelScrolls, tokens};
+use baylee_client_kit::{controls, fonts::tf_bold, glyph, px_fixed, tokens};
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::Gender;
 use bevy::prelude::*;
@@ -13,69 +14,70 @@ use crate::{
 
 impl Canvas<'_, '_, '_> {
     pub(super) fn identity(&mut self, client: &WorldClient) {
+        let pane = self.shelf(false);
         let m = self.kit.m;
-        let clearance = m.hit + m.scaled(44.);
-        let top = (self.size.y * 0.5 - m.scaled(216.)).max(clearance);
-        let bottom = if self.size.x < m.scaled(1100.) {
-            2. * m.hit + m.scaled(48.)
-        } else {
-            clearance
-        };
-        let pane = self.glass(
-            self.root,
-            Node {
-                position_type: PositionType::Absolute,
-                right: m.px(20.),
-                top: px_fixed(top),
-                width: m.px(294.),
-                max_width: Val::Percent(23.),
-                max_height: px_fixed((self.size.y - top - bottom).max(2. * m.hit)),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px_fixed(m.pad)),
-                ..default()
-            },
-        );
-        self.engrave(pane);
-        let view = self
-            .cmd
-            .spawn((
-                Role::Scroll,
-                WheelScrolls,
-                ScrollPosition::default(),
-                Node {
-                    min_height: px_fixed(0.),
-                    overflow: Overflow::scroll_y(),
-                    flex_direction: FlexDirection::Column,
-                    ..default()
-                },
-                ChildOf(pane),
-                Pickable::default(),
-            ))
-            .id();
-        let body = self.node(
-            view,
-            Node {
-                flex_shrink: 0.,
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(m.px(4.)),
-                row_gap: m.px(if self.size.y < m.scaled(800.) { 5. } else { 7. }),
-                ..default()
-            },
-        );
         let avatar = client.appearance;
+        if let Some(editor) = client.face_editor {
+            self.shelf_heading(pane, glyph::MAGNIFIER, Phrase::SculptFace);
+            let body = self.shelf_body(pane, if self.short_shelves() { 4. } else { 12. }, true);
+            self.sculpt(body, editor.group, avatar);
+            return;
+        }
+
+        let header = self.shelf_heading(pane, glyph::ARTIST, Phrase::WorldWardrobe);
+        self.tool(
+            header,
+            glyph::REFRESH,
+            Phrase::OriginRandomize,
+            "look-random",
+            Action::Creator(Pick::Randomize),
+        );
+        self.tool(
+            header,
+            glyph::HISTORY,
+            Phrase::OriginReset,
+            "look-reset",
+            Action::Creator(Pick::Reset),
+        );
+
+        let gap = if self.short_shelves() {
+            1.
+        } else if self.size.y < m.scaled(980.) {
+            4.
+        } else {
+            7.
+        };
+        let body = self.shelf_body(pane, gap, true);
         let gender = match avatar.gender {
-            Gender::Neutral => Phrase::WorldGenderNeutral,
-            Gender::Masculine => Phrase::WorldGenderMasculine,
+            Gender::Masculine | Gender::Legacy => Phrase::WorldGenderMasculine,
             Gender::Feminine => Phrase::WorldGenderFeminine,
         };
-        self.feature(body, Phrase::WorldGender, gender, "gender", Pick::Gender);
+        self.feature(body, Phrase::WorldGender, gender, "gender", |_| {
+            Pick::ToggleGender
+        });
+
+        self.age(body, avatar);
         let face = match avatar.face {
             1 => Phrase::WorldFaceAngular,
             2 => Phrase::WorldFaceSoft,
             3 => Phrase::WorldFaceWeathered,
+            4 => Phrase::LookOval,
+            5 => Phrase::LookHeart,
+            6 => Phrase::LookChiselled,
+            7 => Phrase::LookFreckles,
             _ => Phrase::WorldBalanced,
         };
         self.feature(body, Phrase::WorldFace, face, "face", Pick::Face);
+
+        if !self.short_shelves() {
+            self.compact(
+                body,
+                glyph::MAGNIFIER,
+                self.tr(Phrase::SculptFace),
+                button("sculpt", Action::Creator(Pick::Sculpt)),
+            );
+        }
+        self.rule(body);
         let build = match avatar.physique {
             1 => Phrase::WorldBuildSlim,
             2 => Phrase::WorldBuildSturdy,
@@ -83,15 +85,50 @@ impl Canvas<'_, '_, '_> {
         };
         self.feature(body, Phrase::WorldBuild, build, "build", Pick::Build);
         self.proportions(body, avatar);
-        if !client.roster.is_empty() {
-            self.rule(body);
-            self.compact(
-                body,
-                glyph::ARROW_LEFT,
-                self.tr(Phrase::WorldRoster),
-                button("hero-roster", Action::Creator(Pick::Roster)),
+
+        self.rule(body);
+        self.wardrobe(body, avatar);
+    }
+
+    pub(super) fn feature_row(&mut self, parent: Entity, label: Phrase) -> Entity {
+        let m = self.kit.m;
+        let row = self.row(parent, 2.);
+        let caption = self.node(
+            row,
+            Node {
+                width: m.px(if self.shelf_extent().1 < m.scaled(370.) {
+                    88.
+                } else {
+                    110.
+                }),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        );
+        if label == Phrase::WorldFace && self.short_shelves() {
+            // Keep a full-size, labelled target even when there isn't room
+            // for a dedicated line between the two selectors.
+            let text = self.tr(label);
+            let action = controls::button_compact(
+                self.cmd,
+                self.kit,
+                Some(glyph::MAGNIFIER),
+                text,
+                controls::Weight::Secondary,
+                controls::Live::Yes,
+                button("sculpt", Action::Creator(Pick::Sculpt)),
             );
+            let hint = self.tr(Phrase::SculptFace);
+            self.cmd.entity(action).insert((
+                ChildOf(caption),
+                AccessibleLabel::new(hint),
+                controls::FocusTooltip,
+            ));
+            controls::attach_tooltip(self.cmd, action, self.kit, hint);
+        } else {
+            self.note(caption, self.tr(label), tokens::MUTED);
         }
+        row
     }
 
     fn feature(
@@ -102,22 +139,45 @@ impl Canvas<'_, '_, '_> {
         id: &'static str,
         pick: fn(bool) -> Pick,
     ) {
-        self.section(parent, self.tr(label), "");
-        let row = self.row(parent, 4.);
+        let row = self.feature_row(parent, label);
         self.compact(
             row,
             glyph::ARROW_LEFT,
             "",
             choice(id, 0, false, Action::Creator(pick(false))),
         );
-        self.spacer(row);
-        self.bold(row, self.tr(value), tokens::INK);
-        self.spacer(row);
+
+        self.feature_value(row, value);
         self.compact(
             row,
             glyph::ARROW_RIGHT,
             "",
             choice(id, 1, true, Action::Creator(pick(true))),
         );
+    }
+
+    pub(super) fn feature_value(&mut self, row: Entity, value: Phrase) {
+        let label = self.tr(value);
+        self.cmd.spawn((
+            Text::new(label),
+            tf_bold(
+                self.kit.fonts,
+                if label.chars().count() > 11 || self.shelf_extent().1 < self.kit.m.scaled(380.) {
+                    self.kit.m.small
+                } else {
+                    self.kit.m.text
+                },
+            ),
+            TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
+            TextColor(tokens::INK),
+            Node {
+                flex_grow: 1.,
+                flex_basis: px_fixed(0.),
+                min_width: px_fixed(0.),
+                ..default()
+            },
+            ChildOf(row),
+            Pickable::IGNORE,
+        ));
     }
 }

@@ -7,15 +7,22 @@
 //! player's "reduce motion" reaches these systems as [`ReduceMotion`], which
 //! the client keeps equal to the setting.
 
-use bevy::picking::hover::{Hovered, PickingInteraction};
-use bevy::prelude::*;
-use bevy::ui::{Pressed, UiTransform};
+mod response;
+#[cfg(test)]
+mod tests;
 
-use crate::elevation::elevation_control_at;
+pub use response::FeedbackFocus;
+pub(crate) use response::{InteractionState, Response, target};
+
+use bevy::picking::hover::PickingInteraction;
+use bevy::prelude::*;
+use bevy::ui::UiTransform;
+
+use crate::elevation::set_control_shadow;
 use crate::focus::Stop;
 use crate::motion::ReduceMotion;
 
-/// How fast a button reaches the state the pointer is asking for.
+/// How quickly a pointer highlight fades after leaving a button.
 ///
 /// Exponential like the table's `glide` and for the same reason: it is
 /// frame-rate independent, and a small correction does not take as long as a
@@ -28,18 +35,12 @@ use crate::motion::ReduceMotion;
 /// there would be the same decision in two places.
 pub const FEEL_RATE: f32 = 18.0;
 
-/// How much an ordinary button grows under the pointer, and gives way under a
-/// press — 2.5% either way.
+/// The inward travel of a pressable face inside a fixed hit area.
 ///
-/// A *share* and not two scales, because the two were always ±0.025 and a pair
-/// of numbers that must mirror each other is a pair that can stop mirroring.
-/// It is [`Feel::lift`]'s default rather than the only value: a control small
-/// enough to be one mark — a mana pip is 21 px of disc — moves 2.5% by half a
-/// pixel, which is a movement nobody sees.
+/// Small controls such as a mana pip may choose a larger share.
 pub const BUTTON_LIFT: f32 = 0.025;
 
-/// Where the client runs the click flare (`ambience::click_pulse`, which
-/// lights the shell's sheen): the kit orders its own systems around it.
+/// The kit reads the final energy for sheen after the click flare pass.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct PulseSystems;
 
@@ -72,8 +73,7 @@ pub struct Feel {
     /// How far into the hovered state it currently is, 0 to 1. Negative
     /// values are the pressed side, so one number carries both.
     pub warmth: f32,
-    /// How far the pointer also *moves* it: the share it grows by under a
-    /// hover, and gives way by under a press.
+    /// How far a non-pickable face gives way inside its stationary wrapper.
     ///
     /// [`BUTTON_LIFT`] for a button, which is a small object a pointer can
     /// lift. **Zero** where the control is a *line of writing*: growing a row
@@ -90,6 +90,26 @@ pub struct Feel {
 }
 
 impl Feel {
+    /// Background including the normal press, before any click flare. A
+    /// transparent tab still needs visible ink under a finger without hover.
+    #[must_use]
+    pub fn ground(&self) -> Color {
+        let hot = self.warmth.max(0.);
+        let cold = (-self.warmth).max(0.);
+        let resting = match self.hot {
+            Some(target) => {
+                let wash = if self.base.alpha() < 0.01 {
+                    hot + 0.72 * cold
+                } else {
+                    hot
+                };
+                blend(self.base, target, wash)
+            }
+            None => shade(self.base, HOVER_LIFT * hot),
+        };
+        shade(resting, -PRESS_SINK * cold)
+    }
+
     /// A button resting at `base`, hovering a shade lighter.
     #[must_use]
     pub fn new(base: Color) -> Self {
@@ -140,6 +160,18 @@ pub struct FeelBorder {
     pub hot: Color,
     /// Pressed border color.
     pub press: Color,
+}
+
+impl FeelBorder {
+    /// The unlit edge at this instant of a hover, press or release.
+    #[must_use]
+    pub fn tone(&self, warmth: f32) -> Color {
+        if warmth < 0. {
+            blend(self.rest, self.press, -warmth)
+        } else {
+            blend(self.rest, self.hot, warmth)
+        }
+    }
 }
 
 /// Optional control shadow elevation interpolation paired with [`Feel`]:
@@ -275,12 +307,19 @@ pub struct PulseKey(pub u64);
 
 /// Remembers in-flight [`ClickPulse`] energies across UI tree rebuilds and
 /// decays them quietly to zero with zero allocations or writes at rest.
-#[derive(Resource, Default, Debug)]
+#[derive(Resource, Default, Debug, PartialEq)]
 pub struct ClickPulseMemory {
     active: Vec<(u64, f32)>,
 }
 
 impl ClickPulseMemory {
+    /// Begin the next frame in reusable scratch space so a steady held
+    /// pulse can be refreshed without marking the resource changed.
+    pub fn advance_from(&mut self, previous: &Self, factor: f32, still: bool) {
+        self.active.clone_from(&previous.active);
+        self.decay(factor, still);
+    }
+
     /// Whether no flare is in flight: read before borrowing it mutably, which
     /// would mark the resource changed at rest.
     #[must_use]
@@ -359,12 +398,6 @@ impl Held {
         self.last.is_empty() && self.now.is_empty()
     }
 
-    /// A new run: what this one kept is what the next one carries on from.
-    fn turn(&mut self) {
-        std::mem::swap(&mut self.last, &mut self.now);
-        self.now.clear();
-    }
-
     fn of(kept: &[(Stop, f32, f32)], stop: Stop) -> Option<(f32, f32)> {
         kept.iter()
             .find(|(held, ..)| *held == stop)
@@ -380,11 +413,6 @@ impl Held {
     /// The same as it stands now: at this run, else at the last one.
     fn standing(&self, stop: Stop) -> Option<(f32, f32)> {
         Self::of(&self.now, stop).or_else(|| self.carried(stop))
-    }
-
-    /// Notes a control the pointer is on.
-    fn keep(&mut self, stop: Stop, warmth: f32, target: f32) {
-        self.now.push((stop, warmth, target));
     }
 }
 
@@ -416,159 +444,122 @@ impl Held {
 pub fn feel(
     time: Res<Time>,
     reduce: Option<Res<ReduceMotion>>,
+    focus: FeedbackFocus,
     mut buttons: Query<(
+        Entity,
         &mut Feel,
-        Option<&PickingInteraction>,
-        Option<&Hovered>,
-        Has<Pressed>,
+        InteractionState,
         Option<&Pickable>,
         Option<&ChildOf>,
-        Option<&Stop>,
         &mut BackgroundColor,
         &mut UiTransform,
         Option<(&FeelBorder, &mut BorderColor)>,
         Option<(&FeelShadow, &mut BoxShadow)>,
+        Option<&ClickPulse>,
     )>,
-    held: Query<(
-        Option<&PickingInteraction>,
-        Option<&Hovered>,
-        Has<Pressed>,
-        Option<&Stop>,
-    )>,
-    mut carried: Option<ResMut<Held>>,
+    held: Query<InteractionState>,
+    carried: Option<ResMut<Held>>,
+    mut next: Local<Vec<(Stop, f32, f32)>>,
 ) {
-    if let Some(carried) = carried.as_mut()
-        && !carried.idle()
-    {
-        carried.turn();
-    }
+    next.clear();
+    let focused = focus.entity();
+    let switched = reduce.as_ref().is_some_and(Res::is_changed);
     let still = ReduceMotion::on(reduce.as_deref());
-    let raw_dt = time.delta_secs();
-    let dt = if raw_dt.is_finite() {
-        raw_dt.clamp(0.0, 0.1)
-    } else {
-        0.0
-    };
-    let step = if still {
-        1.0
-    } else {
-        1.0 - (-FEEL_RATE * dt).exp()
-    };
+    let response = Response::new(time.delta_secs(), still);
     for (
+        entity,
         mut feel,
         own,
-        own_hovered,
-        own_pressed,
         pickable,
         parent,
-        own_stop,
         mut colour,
         mut transform,
-        border_opt,
-        shadow_opt,
+        border,
+        shadow,
+        pulse,
     ) in &mut buttons
     {
         let ignored = pickable.is_some_and(|p| !p.is_hoverable && !p.should_block_lower);
-        let (interaction, hovered, pressed, stop) = if ignored {
-            parent
-                .and_then(|p| held.get(p.parent()).ok())
-                .map_or((None, false, false, None), |(p, h, pr, stop)| {
-                    (p, h.is_some_and(Hovered::get), pr, stop)
-                })
+        let hit = if ignored {
+            parent.map_or(entity, ChildOf::parent)
         } else {
-            (
-                own,
-                own_hovered.is_some_and(Hovered::get),
-                own_pressed,
-                own_stop,
-            )
+            entity
         };
-        let mut target = if pressed || matches!(interaction, Some(PickingInteraction::Pressed)) {
-            -1.0
-        } else if hovered || matches!(interaction, Some(PickingInteraction::Hovered)) {
-            1.0
+        let state = if ignored {
+            held.get(hit).unwrap_or_default()
         } else {
-            0.0
+            own
         };
-        // A control just stood up where the pointer was: picking has not
-        // seen it yet, and it goes on as the one it replaces stood.
+        let disabled = state.3 || own.3;
+        let stop = state.4.filter(|_| !disabled);
+        let mut towards = if disabled {
+            0.
+        } else {
+            target(state, focused == Some(hit))
+        };
+        let mut from = feel.warmth;
         if feel.is_added()
-            && let Some((warmth, towards)) = stop
+            && let Some((warmth, prior)) = stop
                 .zip(carried.as_deref())
-                .and_then(|(stop, carried)| carried.carried(*stop))
+                .and_then(|(stop, held)| Held::of(&held.now, *stop))
         {
-            feel.warmth = warmth;
-            if target == 0.0 {
-                target = towards;
+            from = warmth;
+            if towards == 0. {
+                towards = prior;
             }
         }
-        // `is_changed` and not `is_added`: a control whose resting tone was
-        // changed in place (the report's boxes, `report::form::retick`) has
-        // to be painted again although the pointer never moved.
-        let settled = (feel.warmth - target).abs() < f32::EPSILON;
-        if settled && !feel.is_changed() {
-            keep(&mut carried, stop, feel.warmth, target);
+        let warmth = if disabled || (from - towards).abs() < f32::EPSILON {
+            towards
+        } else {
+            response.approach(from, towards)
+        };
+        if towards != 0.
+            && let Some(stop) = stop
+        {
+            next.push((*stop, warmth, towards));
+        }
+        // A face whose tone was replaced in place still needs a repaint.
+        if warmth.to_bits() != feel.warmth.to_bits() {
+            feel.warmth = warmth;
+        } else if !feel.is_changed() && !switched {
             continue;
         }
-        if !settled {
-            let mut next_warmth = feel.warmth + (target - feel.warmth) * step;
-            if (next_warmth - target).abs() < 0.001 {
-                next_warmth = target;
-            }
-            if next_warmth.to_bits() != feel.warmth.to_bits() {
-                feel.warmth = next_warmth;
-            } else if !feel.is_changed() {
-                keep(&mut carried, stop, feel.warmth, target);
-                continue;
+        // Never scale a hit target or a stationary face, even to reset it.
+        // Another system may be scaling the containing panel as it opens.
+        if ignored && feel.lift > 0. {
+            let cold = if still { 0. } else { (-warmth).max(0.) };
+            let scale = Vec2::splat(1. - feel.lift * cold);
+            if transform.scale != scale {
+                transform.scale = scale;
             }
         }
-        keep(&mut carried, stop, feel.warmth, target);
-        paint(&feel, &mut colour, &mut transform, border_opt, shadow_opt);
+        // During a flare the pulse pass composites this same ground, rim
+        // and elevation in one write, including the final frame at zero.
+        if pulse.is_none_or(|p| p.energy <= 0.) {
+            paint(&feel, &mut colour, border, shadow);
+        }
     }
-}
-
-/// Notes a control the pointer is on, for the one a rebuild puts there.
-fn keep(carried: &mut Option<ResMut<Held>>, stop: Option<&Stop>, warmth: f32, target: f32) {
-    if target != 0.0
-        && let Some(stop) = stop
-        && let Some(carried) = carried.as_mut()
+    if let Some(mut history) = carried
+        && (history.now != *next || history.last != history.now)
     {
-        carried.keep(*stop, warmth, target);
+        let history = &mut *history;
+        std::mem::swap(&mut history.last, &mut history.now);
+        std::mem::swap(&mut history.now, &mut next);
     }
 }
 
-/// Draws a control as warm as its [`Feel`] says; writes what differs.
 fn paint(
     feel: &Feel,
     colour: &mut Mut<BackgroundColor>,
-    transform: &mut Mut<UiTransform>,
     border_opt: Option<(&FeelBorder, Mut<BorderColor>)>,
     shadow_opt: Option<(&FeelShadow, Mut<BoxShadow>)>,
 ) {
-    let hot = feel.warmth.max(0.0);
-    let cold = (-feel.warmth).max(0.0);
-    // Hover never grows a control's scale (preventing edge-hover flicker);
-    // only a press sinks the face slightly inward.
-    let scale = Vec2::splat(1.0 - feel.lift * cold);
-    if transform.scale != scale {
-        transform.scale = scale;
-    }
-    // The press is a shade either way; only the hover has two readings,
-    // and a stated hot end is interpolated in all four channels so an
-    // alpha of zero can rise out of nothing.
-    let resting = match feel.hot {
-        Some(target) => blend(feel.base, target, hot),
-        None => shade(feel.base, HOVER_LIFT * hot),
-    };
-    let next = shade(resting, -PRESS_SINK * cold);
-    colour.set_if_neq(BackgroundColor(next));
+    colour.set_if_neq(BackgroundColor(feel.ground()));
     if let Some((fb, mut border)) = border_opt {
-        let b_hover = blend(fb.rest, fb.hot, hot);
-        let b_next = blend(b_hover, fb.press, cold);
-        border.set_if_neq(BorderColor::all(b_next));
+        border.set_if_neq(BorderColor::all(fb.tone(feel.warmth)));
     }
     if let Some((_, mut shadow)) = shadow_opt {
-        shadow.set_if_neq(elevation_control_at(feel.warmth));
+        set_control_shadow(&mut shadow, feel.warmth, true, None);
     }
 }
 
@@ -579,6 +570,7 @@ fn paint(
 #[allow(clippy::type_complexity)] // one row per new button, and its hit area's stop
 pub fn warm_the_new(
     carried: Option<Res<Held>>,
+    reduce: Option<Res<ReduceMotion>>,
     mut fresh: Query<
         (
             &mut Feel,
@@ -589,17 +581,30 @@ pub fn warm_the_new(
             &mut UiTransform,
             Option<(&FeelBorder, &mut BorderColor)>,
             Option<(&FeelShadow, &mut BoxShadow)>,
+            Option<&ClickPulse>,
         ),
-        Added<Feel>,
+        (Added<Feel>, Without<bevy::ui::InteractionDisabled>),
     >,
-    stops: Query<&Stop>,
+    stops: Query<&Stop, Without<bevy::ui::InteractionDisabled>>,
 ) {
     let Some(carried) = carried.filter(|carried| !carried.idle()) else {
         return;
     };
-    for (mut feel, pickable, parent, own_stop, mut colour, mut transform, border_opt, shadow_opt) in
-        &mut fresh
+    for (
+        mut feel,
+        pickable,
+        parent,
+        own_stop,
+        mut colour,
+        mut transform,
+        border_opt,
+        shadow_opt,
+        pulse,
+    ) in &mut fresh
     {
+        if pulse.is_some_and(|p| p.energy > 0.) {
+            continue;
+        }
         let ignored = pickable.is_some_and(|p| !p.is_hoverable && !p.should_block_lower);
         let stop = if ignored {
             parent.and_then(|p| stops.get(p.parent()).ok())
@@ -609,8 +614,13 @@ pub fn warm_the_new(
         let Some((warmth, _)) = stop.and_then(|stop| carried.standing(*stop)) else {
             continue;
         };
-        feel.warmth = warmth;
-        paint(&feel, &mut colour, &mut transform, border_opt, shadow_opt);
+        if feel.warmth.to_bits() != warmth.to_bits() {
+            feel.warmth = warmth;
+        }
+        if ignored && feel.lift > 0. && !ReduceMotion::on(reduce.as_deref()) && warmth < 0. {
+            transform.scale = Vec2::splat(1. + feel.lift * warmth);
+        }
+        paint(&feel, &mut colour, border_opt, shadow_opt);
     }
 }
 

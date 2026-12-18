@@ -1,5 +1,30 @@
 # Legal & Licensing Policy
 
+### Starhaven · 17 December 2026
+
+The five districts use original geography, architecture, writing and
+[text-prompted map art](../art/baylee/world/starhaven.md). They add no
+card art, new image service, third-party game assets or recordings.
+The [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
+review of 16 December remains applicable to the card-table boundary.
+The [Higgsfield terms](https://higgsfield.ai/terms-of-use-agreement) §4.4
+say “Company does not claim ownership of any of your Inputs or Outputs”
+and give no exclusivity guarantee. Keep the output and derived data out
+of AI training under §5.2(iv). The Scryfall API and image documentation
+were unavailable during this check. Existing image rules remain in force.
+
+### Adventure worldbuilding · 16 December 2026
+
+Point 4 of the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
+excludes Wizards IP in other games even when free. Its FAQ covers places,
+characters, plots and histories. Use original settings, names, stories and
+visual designs for Adventure, including generated quests. An independently
+designed vampire village is one example. Recreating an existing Magic town
+under a new name can still reproduce protected expression. A disclaimer
+does not grant a licence. For use beyond the policy, request written
+permission via [Wizards support](https://support.wizards.com/).
+This review does not clear the separate card-table integration.
+
 ### Sonnenhain · 13 December 2026
 
 Adventure extends Baylee's existing non-commercial desktop client and
@@ -15,7 +40,9 @@ map drawings and [text-prompted portraits and equipment](../art/baylee/world/ico
 The [paper boat dialogue](../art/baylee/world/audio/README.md) uses stock
 voices and original writing. Keep the provider restrictions, including
 the [ElevenLabs use policy](https://elevenlabs.io/use-policy), with these
-recordings. The software licence does not grant separate media rights.
+recordings. The [nine additional region scores](../art/baylee/world/audio/highlands.md)
+use the same Higgsfield and ElevenLabs workflow as the town recording.
+The software licence does not grant separate media rights.
 
 The [asset register](../art/baylee/world/README.md) records the inputs and
 providers. The review covers [Higgsfield](https://higgsfield.ai/terms-of-use-agreement)
@@ -2008,6 +2035,15 @@ GitHub permits this endpoint to be used "without authentication or the
 aforementioned permissions if only public resources are requested".
 The player requests one file. No repository is crawled and the deck-site
 restrictions above remain in force. See `docs/deck-format.md` §"A pasted link".
+
+### Hardware playback of the vista loops · 17 December 2026
+
+The HEVC companions are local transcodes of the December animations
+described below. They introduce no additional artwork or audio. The
+[encoding record](../art/baylee/loops/HEVC.md) identifies the source
+tracks and encoder. The client includes neither the x265 encoder nor
+FFmpeg binaries. On Linux it can use an existing system FFmpeg installation
+for hardware decoding. Other supported native platforms use system APIs.
 
 ### Vista loops from Higgsfield · 4 December 2026
 

@@ -18,6 +18,7 @@ impl Lobby {
     /// the account's keymap and standing orders, and there is no account here
     /// to attach.
     pub fn play_offline(&mut self) -> Option<LobbyRequest> {
+        self.invalidate_stats();
         self.performer = Performer::Offline;
         self.screen = Screen::Table;
         self.note(Phrase::PlayingOffline);
@@ -29,6 +30,7 @@ impl Lobby {
     /// chosen: decks and builder are available locally while the Play tab
     /// offers the gateway list.
     pub fn enter_central(&mut self) -> Option<LobbyRequest> {
+        self.invalidate_stats();
         self.performer = Performer::Central;
         self.screen = Screen::Table;
         self.password_change = None;
@@ -208,13 +210,26 @@ impl Lobby {
         self.me.as_ref()
     }
 
-    /// `GET /lobby/stats`'s answer. Returns whether it changed anything.
+    /// Snapshot observed when issuing an HTTP read. If a listing arrived
+    /// or the gateway went away in the meantime, its totals are obsolete.
+    #[must_use]
+    pub const fn stats_generation(&self) -> u64 {
+        self.stats_generation
+    }
+
+    pub(super) fn invalidate_stats(&mut self) {
+        self.stats_generation = self.stats_generation.wrapping_add(1);
+        self.stats = None;
+    }
+
+    /// Records a fresh snapshot. Only a visible change warrants repainting.
     pub fn set_stats(&mut self, stats: strips::LobbyStats) -> bool {
-        if self.stats == Some(stats) {
-            return false;
+        self.stats_generation = self.stats_generation.wrapping_add(1);
+        if self.health.unreachable {
+            self.health.unreachable = false;
+            self.note(Phrase::GatewayBack);
         }
-        self.stats = Some(stats);
-        true
+        self.stats.replace(stats) != Some(stats)
     }
 
     /// What `GET /lobby/stats` said last, once it has.
@@ -283,7 +298,7 @@ impl Lobby {
         );
         self.scoped_builder = None;
         self.me = None;
-        self.stats = None;
+        self.invalidate_stats();
         // Which hosted models are open is the account's own.
         self.hosted_profiles.clear();
         self.hosted_listed = false;

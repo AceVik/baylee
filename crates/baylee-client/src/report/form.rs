@@ -25,7 +25,6 @@ use std::hash::{Hash, Hasher};
 use baylee_client_core::bugreport::refs::{CardRef, RefZone};
 use baylee_client_core::bugreport::{
     Category, CrashConsent, Kind, MAX_TEXT_CHARS, Part, RecordConsent, Route, Status, Suggestion,
-    Via,
 };
 use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::app::Inherited;
@@ -44,11 +43,13 @@ use crate::shellkit::surfaces::{self, SheetFooter, SheetWidth};
 use crate::shellkit::tokens::{self, RADIUS_CONTROL, RADIUS_PILL};
 use crate::shellkit::{Frame, InputClass, Platform, Role, ShellMetrics, TextSize, Viewport};
 
+mod delivery;
 mod footer;
+pub(super) use delivery::background_notice;
 use footer::form_foot;
 #[cfg(test)]
 pub(crate) use footer::send_keys;
-pub(super) use footer::{lock_while_sending, sync_footer, sync_touch_reason};
+pub(super) use footer::{lock_while_sending, sync_footer};
 
 /// The sheet's focus order (`KEYBOARD.md` §7.11, "Report sheet"): the kind,
 /// the text (focused first: the form's one purpose), the disclosure and its
@@ -57,6 +58,7 @@ pub(super) use footer::{lock_while_sending, sync_footer, sync_touch_reason};
 pub(crate) const REPORT: TabOrder = TabOrder {
     name: "report",
     stops: &[
+        "copy-id",
         "kind",
         "text",
         "attachments",
@@ -130,6 +132,8 @@ pub(crate) enum ReportAnchor {
     RecordRow,
     /// The line saying where the report goes.
     Route,
+    /// Delivery in progress, a receipt or a refusal.
+    Delivery,
 }
 
 impl ReportAnchor {
@@ -141,6 +145,7 @@ impl ReportAnchor {
             Self::Attachments => "report_attachments",
             Self::RecordRow => "report_record_row",
             Self::Route => "report_route",
+            Self::Delivery => "report_delivery",
         }
     }
 }
@@ -178,6 +183,8 @@ pub(crate) enum DeskPress {
     Take(usize),
     /// Copy the text and what it would carry, where nothing can be sent.
     CopyText,
+    /// Copy only a confirmed report's receipt number.
+    CopyId,
 }
 
 impl DeskPress {
@@ -281,11 +288,13 @@ fn signature(
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     desk.form.send_record.hash(&mut hash);
     desk.form.confirming.hash(&mut hash);
+    desk.bug_request().hash(&mut hash);
     desk.gathered.local_record.is_some().hash(&mut hash);
     format!("{route:?}{:?}", settings.report_device).hash(&mut hash);
     desk.open.hash(&mut hash);
     desk.asking.hash(&mut hash);
     desk.shooting.hash(&mut hash);
+    desk.preparing(&settings.reports).hash(&mut hash);
     desk.gathered.screenshot.is_some().hash(&mut hash);
     for category in Category::ALL {
         desk.gathered.has(category).hash(&mut hash);
@@ -382,6 +391,10 @@ pub(super) fn draw(
         return;
     }
     let route = super::route(lobby.as_deref(), &settings);
+    if desk.open {
+        desk.bypass_change_detection()
+            .refresh_attribution(super::attribution::session(lobby.as_deref()));
+    }
     let window = windows.single().map_or(Vec2::new(1280.0, 800.0), |w| {
         Vec2::new(w.width(), w.height())
     });
@@ -428,6 +441,7 @@ pub(super) fn draw(
     let surface = if desk.asking && !desk.open {
         Some(crash_question(&mut commands, kit, lang))
     } else if desk.open && desk.form.confirming {
+        desk.review_drawn();
         Some(confirmation(
             &mut commands,
             &desk,
@@ -767,7 +781,16 @@ fn form(
     lang: Lang,
     retained: bool,
 ) -> Entity {
-    let mut body = status_lines(commands, desk, kit, lang);
+    let mut body = delivery::banners(commands, desk, kit);
+    let phone = kit.m.frame == Frame::Phone;
+    if !phone {
+        body.push(delivery::section(
+            commands,
+            kit,
+            crate::hud::glyph::TAG,
+            Phrase::ReportTopic,
+        ));
+    }
     let selected = Kind::OFFERED
         .iter()
         .position(|k| *k == desk.form.kind)
@@ -783,6 +806,14 @@ fn form(
             Current(i == selected),
         )
     }));
+    if !phone {
+        body.push(delivery::section(
+            commands,
+            kit,
+            crate::hud::glyph::QUOTE,
+            Phrase::ReportDescription,
+        ));
+    }
     let suggestions = desk.form.suggestions(&desk.gathered.refs);
     body.push(text_box(commands, desk, kit, lang, suggestions.as_ref()));
     if kit.m.touch()
@@ -791,10 +822,18 @@ fn form(
         body.push(chip_row(commands, desk, kit, lang, list));
     }
     body.push(report_meta(commands, kit, lang, desk, route));
-    body.push(attachments(commands, desk, settings, kit, lang));
+    if desk.bug_request().is_some() {
+        body.push(delivery::included(
+            commands,
+            kit,
+            Phrase::ReportAccountBug.text(lang),
+            tokens::ACCENT,
+        ));
+    }
     if desk.form.preview {
         body.push(preview_pane(commands, desk, settings, route, kit, lang));
     }
+    body.push(attachments(commands, desk, settings, kit, lang));
     let footer = if retained {
         Vec::default()
     } else {
@@ -806,8 +845,7 @@ fn form(
         commands,
         kit,
         SheetWidth::Medium,
-        surfaces::SheetHeader::new(Phrase::ReportButton.text(lang))
-            .icon(crate::hud::glyph::ENVELOPE),
+        surfaces::SheetHeader::new(Phrase::ReportButton.text(lang)).icon(crate::hud::glyph::BUG),
         &body,
         footer,
         (
@@ -974,6 +1012,10 @@ fn attachments(
         .entity(head)
         .add_children(&[chevron, name, space, badge]);
     commands.entity(column).add_child(head);
+    if desk.preparing(&settings.reports) {
+        let progress = delivery::preparing(commands, kit);
+        commands.entity(column).add_child(progress);
+    }
     if open {
         let rows = consent_rows(commands, desk, settings, kit, lang);
         commands.entity(column).add_children(&rows);
@@ -1037,49 +1079,6 @@ fn consent_rows(
     rows
 }
 
-/// How sending went, and what a send had to leave out.
-fn status_lines(commands: &mut Commands, desk: &ReportDesk, kit: Kit, lang: Lang) -> Vec<Entity> {
-    let mut lines = Vec::new();
-    if let Some(said) = desk.form.status.text(lang) {
-        let colour = match desk.form.status {
-            Status::Sent(_) => crate::hud::palette::HEAL,
-            Status::Sending | Status::Editing => tokens::MUTED,
-            Status::Failed(_) | Status::Blocked(_) => tokens::DANGER,
-        };
-        lines.push(words(commands, tf(kit.fonts, kit.m.text), said, colour));
-    }
-    let gone = matches!(desk.form.status, Status::Sending | Status::Sent(_));
-    if gone && (desk.form.trimmed.screenshot || desk.form.trimmed.log_lines.is_some()) {
-        lines.push(words(
-            commands,
-            tf(kit.fonts, kit.m.small),
-            Phrase::ReportTrimmed.text(lang),
-            tokens::MUTED,
-        ));
-    }
-    if gone && desk.form.trimmed.record {
-        lines.push(words(
-            commands,
-            tf(kit.fonts, kit.m.small),
-            Phrase::ReportRecordLeftOut.text(lang),
-            tokens::MUTED,
-        ));
-    }
-    if let Some(copied) = desk.copied {
-        lines.push(words(
-            commands,
-            tf(kit.fonts, kit.m.small),
-            if copied {
-                Phrase::ExportCopied.text(lang)
-            } else {
-                Phrase::ReportFailed.text(lang)
-            },
-            tokens::MUTED,
-        ));
-    }
-    lines
-}
-
 /// Exactly what is sent, as the preview shows it: what always goes, in a
 /// sentence, then the body itself.
 fn preview_pane(
@@ -1096,7 +1095,7 @@ fn preview_pane(
         .unwrap_or(DEVICE_TO_BE_MADE);
     let full = desk
         .form
-        .preview_text(&desk.gathered, &settings.reports, via(route, device));
+        .preview_text(&desk.gathered, &settings.reports, desk.via(route, device));
     let total = full.chars().count();
     let mut shown: String = full.chars().take(PREVIEW_CHARS).collect();
     if total > PREVIEW_CHARS {
@@ -1129,18 +1128,16 @@ fn preview_pane(
         },
         tokens::MUTED,
     );
+    let title = delivery::section(
+        commands,
+        kit,
+        crate::hud::glyph::EYE,
+        Phrase::ReportWhatIsSent,
+    );
     let text = words(commands, tf(kit.fonts, kit.m.small), shown, tokens::INK);
-    commands.entity(pane).add_children(&[always, text]);
+    delivery::wrap(commands, text);
+    commands.entity(pane).add_children(&[title, always, text]);
     pane
-}
-
-/// How a report goes by `route`, for the form's own calls.
-fn via<'a>(route: &Route, device: &'a str) -> Via<'a> {
-    if route.is_direct() {
-        Via::Direct { device }
-    } else {
-        Via::Gateway
-    }
 }
 
 /// A direct route's service, as the form names it: its address without
@@ -1214,7 +1211,7 @@ pub(super) fn part_lines(
 ) -> Vec<(String, Color)> {
     let device = settings.report_device.as_deref().unwrap_or_default();
     desk.form
-        .parts(&desk.gathered, &settings.reports, via(route, device))
+        .parts(&desk.gathered, &settings.reports, desk.via(route, device))
         .into_iter()
         .map(|part| match part {
             Part::Text(chars) => (
@@ -1263,14 +1260,25 @@ fn confirmation(
         Route::Direct(url) => service_of(url),
         Route::Nowhere => String::new(),
     };
-    let mut lines = vec![words(
+    let destination = words(
         commands,
         tf_bold(kit.fonts, kit.m.text),
         Phrase::ReportConfirmTo.fill(lang, &[&to]),
         tokens::INK,
-    )];
+    );
+    delivery::wrap(commands, destination);
+    let mut lines = vec![destination];
+    if desk.bug_request().is_some() {
+        lines.push(delivery::included(
+            commands,
+            kit,
+            Phrase::ReportAccountBug.text(lang),
+            tokens::ACCENT,
+        ));
+    }
+    lines.push(delivery::summary(commands, kit, desk));
     for (said, colour) in part_lines(desk, settings, route, lang) {
-        lines.push(words(commands, tf(kit.fonts, kit.m.text), said, colour));
+        lines.push(delivery::included(commands, kit, &said, colour));
     }
     let back = controls::button(
         commands,
@@ -1284,9 +1292,10 @@ fn confirmation(
             Stop::new(REPORT_CONFIRM.name, "back"),
         ),
     );
-    let send = controls::button(
+    let send = controls::button_with_icon(
         commands,
         kit,
+        crate::hud::glyph::SEND,
         Phrase::ReportConfirmSend.text(lang),
         Weight::Primary,
         if desk.form.can_send(route.sends()) {
@@ -1294,19 +1303,21 @@ fn confirmation(
         } else {
             Live::No(Phrase::ReportNeedsSession.text(lang))
         },
-        Some("\u{21b5}"),
+        Some("Enter"),
         (
             DeskPress::ConfirmSend,
             Stop::new(REPORT_CONFIRM.name, "send-now"),
         ),
     );
-    surfaces::sheet_box(
+    surfaces::sheet_box_headed(
         commands,
         kit,
         SheetWidth::Medium,
-        Phrase::ReportConfirmTitle.text(lang),
+        surfaces::SheetHeader::new(Phrase::ReportConfirmTitle.text(lang))
+            .icon(crate::hud::glyph::EYE),
         &lines,
         &[back, send],
+        (DeskScroll, Role::Scroll),
     )
 }
 
@@ -1343,6 +1354,62 @@ fn crash_question(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
 
 #[cfg(test)]
 mod send_cap_tests {
+    #[test]
+    fn account_bug_notice_is_on_the_draft_and_review_but_never_on_a_guest_report() {
+        use super::*;
+        let fonts = UiFonts::default();
+        let settings = ClientSettings::default();
+        let kit = kit_for(
+            &fonts,
+            Vec2::new(768., 540.),
+            InputClass::Pointer,
+            Lang::De,
+            1.,
+        );
+        let route = Route::Gateway(baylee_client_core::lobby::gateway_list::PINNED.into());
+        let notice = Phrase::ReportAccountBug.text(Lang::De);
+        for (epoch, kind, expected) in [
+            (Some((2, 3)), Kind::Bug, 1),
+            (Some((2, 3)), Kind::Feedback, 0),
+            (None, Kind::Bug, 0),
+        ] {
+            let mut desk = ReportDesk::default();
+            desk.refresh_attribution(epoch);
+            desk.form.kind = kind;
+            desk.form.paste("Die Karte fehlt.");
+            for review in [false, true] {
+                let mut world = World::new();
+                if review {
+                    confirmation(
+                        &mut world.commands(),
+                        &desk,
+                        &settings,
+                        &route,
+                        kit,
+                        Lang::De,
+                    );
+                } else {
+                    form(
+                        &mut world.commands(),
+                        &desk,
+                        &settings,
+                        &route,
+                        kit,
+                        Lang::De,
+                        false,
+                    );
+                }
+                world.flush();
+                let count = world
+                    .query::<&Text>()
+                    .iter(&world)
+                    .filter(|text| text.0 == notice)
+                    .count();
+                assert_eq!(count, expected, "{kind:?} review={review}");
+            }
+        }
+    }
+
     /// The report's Send cap is in the face its label is set in, on macOS and
     /// elsewhere: it was "⌘↵", neither of which Alegreya Sans has, and stood as
     /// an empty cap beside the word (feedback of 28.10.2026).

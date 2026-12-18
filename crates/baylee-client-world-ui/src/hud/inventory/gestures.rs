@@ -20,7 +20,15 @@ impl Plugin for BagPlugin {
         app.add_message::<BagGesture>()
             .add_observer(secondary)
             .add_observer(drop_item)
-            .add_systems(Update, details::hover.after(shell::draw).in_set(WorldUiSet));
+            // A new hover can replace the card on the same frame the old
+            // animation finishes. Flush that replacement before animating.
+            .add_systems(
+                Update,
+                (details::hover, shell::motion::previews)
+                    .chain()
+                    .after(shell::draw)
+                    .in_set(WorldUiSet),
+            );
     }
 }
 
@@ -49,6 +57,18 @@ impl Cell {
             item,
             equipped: matches!(self, Self::Bag { .. }),
         })
+    }
+
+    pub(super) fn consume(self) -> Option<(u8, Item)> {
+        let Self::Bag {
+            slot,
+            stack: Some(stack),
+        } = self
+        else {
+            return None;
+        };
+        stack.item.healing()?;
+        Some((slot, stack.item))
     }
 
     pub(super) fn drop_on(self, target: Self, split: bool) -> Option<Intent> {
@@ -108,12 +128,17 @@ impl Cell {
 
 fn secondary(
     event: On<PointerClick>,
+    chat: Res<crate::chat::WorldChatFocus>,
     cells: Query<&Cell>,
     mut gestures: MessageWriter<BagGesture>,
 ) {
     if event.button == PointerButton::Secondary
+        && !chat.typing
         && let Ok(cell) = cells.get(event.entity)
-        && let Some(request) = cell.equip()
+        && let Some(request) = cell
+            .consume()
+            .map(|(slot, item)| Intent::Consume { slot, item })
+            .or_else(|| cell.equip())
     {
         gestures.write(BagGesture(request));
     }

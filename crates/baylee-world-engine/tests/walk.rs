@@ -1,13 +1,13 @@
 //! Contract shared with the realm. A frame is a single, bounded step.
 
 use baylee_world_engine::{Simulation, WALK_STEP, World, ZoneSpec};
-use baylee_world_protocol::{NpcRole, Point, ZONE_LIMIT, Zone, near};
+use baylee_world_protocol::{Disposition, Item, NpcRole, Point, ZONE_LIMIT, Zone, near};
 use uuid::Uuid;
 
 fn walk(area: &ZoneSpec, sim: &mut Simulation<'_>, id: Uuid, from: Point, to: Point) -> Vec<Point> {
     let mut trace = vec![from];
     assert!(sim.move_to(id, to));
-    for _ in 0..400 {
+    for _ in 0..800 {
         let last = *trace.last().unwrap();
         if last == to {
             assert!(sim.tick().actors.is_empty());
@@ -78,7 +78,8 @@ fn each_trail_walks_into_a_single_crossing_and_returns_to_its_own_gate() {
     for zone in Zone::ALL {
         let area = world.zone(zone);
         for gate in &area.exits {
-            assert_eq!(area.gate(gate.at), Some(gate.to));
+            let explicit = (gate.trail_end() == gate.at).then_some(gate.to);
+            assert_eq!(area.gate(gate.at), explicit);
             let id = Uuid::now_v7();
             let mut sim = Simulation::new(&world, zone);
             assert!(sim.enter(id, area.spawn));
@@ -100,11 +101,66 @@ fn each_trail_walks_into_a_single_crossing_and_returns_to_its_own_gate() {
                     .all(|p| area.crossing(p[1], p[0]).is_none())
             );
             let arrival = world.landing(zone, gate.to).unwrap();
-            assert_eq!(world.zone(gate.to).gate(arrival), Some(zone));
+            assert!(
+                world
+                    .zone(gate.to)
+                    .exits
+                    .iter()
+                    .any(|other| other.to == zone && other.at == arrival)
+            );
             assert_eq!(world.landing(gate.to, zone), Some(gate.at));
         }
     }
     assert!(world.landing(Zone::Town, Zone::Dungeon).is_none());
+    let forest = world.zone(Zone::Forest);
+    let vault = forest
+        .exits
+        .iter()
+        .find(|exit| exit.to == Zone::Dungeon)
+        .unwrap();
+    assert_ne!(vault.at, vault.trail_end());
+    assert_eq!(forest.gate(vault.at), None);
+}
+
+#[test]
+fn walk_from_the_fountain_to_the_docks_and_over_the_frontier_passes() {
+    let world = World::builtin().unwrap();
+    let id = Uuid::now_v7();
+    let mut zone = Zone::Town;
+    let mut at = world.zone(zone).spawn;
+    for next in [
+        Zone::Meadow,
+        Zone::Capital,
+        Zone::Harbor,
+        Zone::Capital,
+        Zone::Summit,
+        Zone::Bloom,
+        Zone::Gorge,
+        Zone::Frost,
+        Zone::Ridge,
+        Zone::Bloom,
+        Zone::Ridge,
+        Zone::Fen,
+        Zone::Forest,
+        Zone::Town,
+    ] {
+        let area = world.zone(zone);
+        let mut sim = Simulation::new(&world, zone);
+        assert!(sim.enter(id, at));
+        let gate = area.exits.iter().find(|e| e.to == next).unwrap();
+        let steps = walk(area, &mut sim, id, at, gate.edge);
+        let transitions: Vec<_> = steps
+            .windows(2)
+            .filter_map(|pair| area.crossing(pair[0], pair[1]))
+            .collect();
+        assert_eq!(transitions, [next], "approaching {next:?} from {zone:?}");
+        at = world.landing(zone, next).unwrap();
+        zone = next;
+    }
+    let area = world.zone(zone);
+    let mut sim = Simulation::new(&world, zone);
+    assert!(sim.enter(id, at));
+    walk(area, &mut sim, id, at, area.spawn);
 }
 
 #[test]
@@ -127,6 +183,33 @@ fn the_bellkeeper_is_reachable_only_through_all_three_archways() {
     }
     assert_eq!(world.tier(24), 2);
     assert_eq!(world.quests().last().unwrap().enemy, Some(boss.id));
+}
+
+#[test]
+fn vault_challengers_are_voluntary_detours_off_the_bellkeepers_route() {
+    let world = World::builtin().unwrap();
+    let zone = Zone::Dungeon;
+    let area = world.zone(zone);
+    let id = Uuid::now_v7();
+    let mut sim = Simulation::new(&world, zone);
+    assert!(sim.enter(id, area.spawn));
+    let bellkeeper = world.npc(24).unwrap().1.at;
+    let main_route = walk(area, &mut sim, id, area.spawn, bellkeeper);
+    walk(area, &mut sim, id, bellkeeper, area.spawn);
+    for (npc_id, level) in (31..=36).zip([20, 26, 32, 38, 44, 50]) {
+        let (region, npc) = world.npc(npc_id).unwrap();
+        assert_eq!(region, zone);
+        assert_eq!(npc.role, NpcRole::Enemy);
+        assert_eq!(npc.disposition, Disposition::Neutral);
+        assert!(!area.patrols(npc_id));
+        assert_eq!(world.tier(npc_id), 2);
+        assert_eq!(world.loot(npc_id).unwrap().level, Some(level));
+        assert!(main_route.iter().all(|&at| !near(at, npc.at)));
+        walk(area, &mut sim, id, area.spawn, npc.at);
+        walk(area, &mut sim, id, npc.at, area.spawn);
+    }
+    assert_eq!(world.loot(35).unwrap().gear, Some(Item::SunSeal));
+    assert_eq!(world.loot(36).unwrap().gear, Some(Item::Eclipse));
 }
 
 #[test]

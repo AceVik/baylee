@@ -202,12 +202,20 @@ fn every_place_has_its_scene() {
         (Place::Adventure, Scene::Adventure),
         (Place::Whisperwood, Scene::Whisperwood),
         (Place::EchoVault, Scene::EchoVault),
+        (Place::Meadow, Scene::Meadow),
+        (Place::Fen, Scene::Fen),
+        (Place::Ridge, Scene::Ridge),
+        (Place::Capital, Scene::Capital),
+        (Place::Harbor, Scene::Harbor),
+        (Place::Frost, Scene::Frost),
+        (Place::Gorge, Scene::Gorge),
+        (Place::Bloom, Scene::Bloom),
+        (Place::Summit, Scene::Summit),
         (Place::Opening, Scene::Opening),
     ] {
-        assert_eq!(
-            direct(place, None, None, MusicTheme::Thorn, &mut memory, 0.016).scene,
-            scene
-        );
+        let request = direct(place, None, None, MusicTheme::Thorn, &mut memory, 0.016);
+        assert_eq!(request.scene, scene);
+        assert_eq!(ScoreRequest::unpack(request.pack()), request, "{scene:?}");
     }
     assert_eq!(memory.arrivals, 1, "one table opened");
     direct(

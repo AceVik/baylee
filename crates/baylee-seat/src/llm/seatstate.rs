@@ -40,10 +40,8 @@ use crate::reports::{self, Report};
 use crate::transcript::Transcript;
 use crate::wake::{Held, Orders, Why};
 use baylee_client_core::decision;
-use baylee_client_core::manaplan;
 use baylee_core::ids::{ObjectId, PlayerId};
-use baylee_core::mana::ManaColor;
-use baylee_engine::choice::{ChoicePrompt, LegalActions, Pending, PlayerAction, TargetPrompt};
+use baylee_engine::choice::{Pending, PlayerAction, TargetPrompt};
 use baylee_view::{LogEvent, LogObject, PlayerView};
 use serde_json::json;
 use std::collections::{BTreeSet, VecDeque};
@@ -51,28 +49,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// Taps still to send, and what they pay for.
-#[derive(Clone, Debug)]
-pub(crate) struct Plan {
-    steps: VecDeque<manaplan::Step>,
-    then: PlayerAction,
-    /// The option, in words.
-    label: String,
-    /// The step it was chosen in: a plan never runs into another.
-    at: (u32, baylee_view::Phase, baylee_view::Step),
-    /// The player whose lands it taps (module docs).
-    player: PlayerId,
-    /// The colour the last tap makes, for the question it may ask.
-    color: Option<ManaColor>,
-    /// The colour for that tap's second question, when it asks two.
-    second: Option<ManaColor>,
-    /// The permanent whose tap went out last, for what its cost asks.
-    tapping: Option<ObjectId>,
-    /// Why the taps wait for the mind: a tap's cost asked a question with a
-    /// choice in it (a sacrifice of one of two creatures), told to the mind
-    /// with it. The mind's answer to it keeps the taps going.
-    paused: Option<String>,
-}
+pub(crate) mod taps;
+pub(crate) mod targets;
+use taps::Payment;
+use targets::NamedTargets;
 
 /// The steps of a plan the model wrote, still to run, and what it did.
 #[derive(Clone, Debug)]
@@ -143,9 +123,9 @@ pub(crate) struct Seat {
     pub(crate) turn: u32,
     /// Whether the last answer sent was the model's own (not a plan's).
     pub(crate) last_by_model: bool,
-    plan: Option<Plan>,
+    payment: Payment,
     /// Targets named ahead, and the player whose cast they are for.
-    hint: Option<(Hint, PlayerId)>,
+    targets: NamedTargets,
     /// The steps of the model's plan still to run.
     queue: Option<Queue>,
     /// Lines for the next message, under its header.
@@ -422,8 +402,8 @@ impl Seat {
             narrator: Narrator::styled(context, style),
             turn: 0,
             last_by_model: false,
-            plan: None,
-            hint: None,
+            payment: Payment::default(),
+            targets: NamedTargets::default(),
             queue: None,
             notes: Vec::new(),
             says: VecDeque::new(),
@@ -547,8 +527,10 @@ impl Seat {
         }
         let view = &request.view;
         let player = decision::resource_player(view);
-        self.narrator.note_way(view, resolved.way);
-        self.hint = resolved.hint.clone().map(|hint| (hint, player));
+        if self.payment.paused().is_none() {
+            self.narrator.note_way(view, resolved.way);
+            self.targets = NamedTargets::new(resolved.hint, view);
+        }
         if let Some(stops) = resolved.stops {
             self.stops = Some(stops);
         }
@@ -562,47 +544,7 @@ impl Seat {
             windows: 0,
             sent: None,
         });
-        self.start(resolved.act, resolved.label, view)
-    }
-
-    /// The first action of `act`: the action itself, or the first of its
-    /// taps, the rest kept to answer the priorities that follow.
-    fn start(&mut self, act: Act, label: String, view: &PlayerView) -> PlayerAction {
-        match act {
-            Act::Now(action) => {
-                // The answer to a cost an option's tap asked: the taps go on
-                // after it (`follow_plan`).
-                let resumed = self
-                    .plan
-                    .as_mut()
-                    .is_some_and(|plan| plan.paused.take().is_some());
-                if !resumed {
-                    self.plan = None;
-                }
-                action
-            }
-            Act::Taps { steps, then } => {
-                let mut steps: VecDeque<manaplan::Step> = steps.into();
-                let first = steps.pop_front();
-                self.plan = Some(Plan {
-                    steps,
-                    then: then.clone(),
-                    label,
-                    at: (view.turn, view.phase, view.step),
-                    player: decision::resource_player(view),
-                    color: first.and_then(|s| s.color),
-                    second: first.and_then(|s| s.second),
-                    tapping: first.map(|s| s.source),
-                    paused: None,
-                });
-                if let Some(step) = first {
-                    narrator::tap(&step)
-                } else {
-                    self.plan = None;
-                    then
-                }
-            }
-        }
+        self.payment.start(resolved.act, resolved.label, view)
     }
 
     /// The guard against a loop that changes nothing ([`super::position`]),
@@ -729,8 +671,8 @@ impl Seat {
     /// and the hint are dropped, and the model is told, through `carry`
     /// where it takes the sentence, else in the notes.
     fn refused(&mut self, reason: &str, action: &PlayerAction, carry: impl FnOnce(&str) -> bool) {
-        self.plan = None;
-        self.hint = None;
+        self.payment = Payment::default();
+        self.targets = NamedTargets::default();
         if !self.last_by_model {
             if let Some(queue) = &mut self.queue {
                 // The refused answer was the step sent last: the plan
@@ -760,25 +702,30 @@ impl Seat {
     /// The answer the taps in flight, the hint or the plan's next step
     /// gives, when one fits.
     fn follow(&mut self, request: &Request) -> Option<(PlayerAction, String)> {
-        if let Some(action) = self.follow_plan(request) {
-            let label = self
-                .plan
-                .as_ref()
-                .map_or_else(|| "the taps' last step".to_string(), |p| p.label.clone());
-            return Some((action, label));
+        match self.payment.advance(request) {
+            Ok(Some(action)) => {
+                let label = self.payment.label().unwrap_or("the taps' last step");
+                return Some((action, label.to_owned()));
+            }
+            Ok(None) => {}
+            Err(_) if self.queue.is_some() => self.stop(&Stop::TapsStopped),
+            Err(note) => self.notes.push(note),
         }
-        if self.plan.is_none() && matches!(request.pending, Pending::Priority { .. }) {
-            self.hint = None;
+        if !self.payment.active() && matches!(request.pending, Pending::Priority { .. }) {
+            self.targets = NamedTargets::default();
         }
-        if let Some(action) = self.follow_hint(request) {
-            return Some((action, "the targets named ahead".to_string()));
+        match self.targets.advance(request) {
+            Ok(Some(action)) => return Some((action, "the targets named ahead".to_string())),
+            Ok(None) => {}
+            Err(_) if self.queue.is_some() => self.stop(&Stop::TargetsNotLegal),
+            Err(note) => self.notes.push(note.to_owned()),
         }
         let queued = self.follow_queue(request);
         // The question is the mind's: say why the option's taps wait for it.
         if queued.is_none()
-            && let Some(why) = self.plan.as_ref().and_then(|plan| plan.paused.clone())
+            && let Some(why) = self.payment.paused()
         {
-            self.notes.push(why);
+            self.notes.push(why.to_owned());
         }
         queued
     }
@@ -865,299 +812,11 @@ impl Seat {
                 self.notes.push(ran);
             }
             self.narrator.note_way(view, resolved.way);
-            self.hint = resolved.hint.map(|hint| (hint, decider));
-            let action = self.start(resolved.act, label.clone(), view);
+            self.targets = NamedTargets::new(resolved.hint, view);
+            let action = self.payment.start(resolved.act, label.clone(), view);
             return Some((action, label));
         }
     }
-
-    /// The answer an option's taps give this question: the next tap, its
-    /// colour, the cost a tap asks where it has one answer, and at the end
-    /// what the taps were for. A cost a tap asks with a choice in it is the
-    /// mind's, and the taps wait for its answer ([`Plan::paused`]); anything
-    /// else ends them, and the mind is told.
-    fn follow_plan(&mut self, request: &Request) -> Option<PlayerAction> {
-        let table = Table::new(&request.view, &request.context);
-        let plan = self.plan.as_mut()?;
-        let view = &request.view;
-        let same = (view.turn, view.phase, view.step) == plan.at
-            && decision::resource_player(view) == plan.player;
-        match &request.pending {
-            Pending::ChooseColor { options, .. } if same => match plan.color.take() {
-                Some(color) if options.contains(&color) => {
-                    plan.color = plan.second.take();
-                    return Some(PlayerAction::ChooseColor(color));
-                }
-                // A colour the plan answered and the table does not offer:
-                // the plan drifted, and the taps end (`manaplan`'s first rule).
-                Some(_) => {}
-                // A colour the plan has no answer for: a trigger the tap set
-                // off asks it (Kinnan, Bonder Prodigy's "one mana of any type
-                // that permanent produced" after Bloom Tender's two colours,
-                // CR 605.1b). Dropping the taps here left the mana floating
-                // and the ability they were for never activated (Faerie
-                // Mastermind, report 01a2340a). The planner booked that mana
-                // as the first colour the tap makes
-                // (`baylee_ai::policy::mana_effects::apply_triggered_mana_bonus`),
-                // and the engine lists the colours in the same order, so its
-                // first is the plan's answer.
-                None => {
-                    if let Some(&color) = options.first() {
-                        return Some(PlayerAction::ChooseColor(color));
-                    }
-                }
-            },
-            // What the tap in flight costs beyond the tap (CR 605.3a,
-            // 601.2h): Lazotep Quarry's sacrifice. One answer is given; a
-            // choice is the mind's, and the taps go on after it.
-            Pending::ChooseCards {
-                options,
-                min,
-                prompt,
-                ..
-            } if same && pays_a_cost(prompt) => {
-                if options.len() <= usize::from(*min) {
-                    return Some(PlayerAction::ChooseObjects {
-                        objects: options.clone(),
-                    });
-                }
-                let tapped = plan
-                    .tapping
-                    .map_or_else(|| "a tap".to_string(), |source| table.named(source));
-                plan.paused = Some(format!(
-                    "The taps of your option \"{}\" are under way: {tapped} asks this as part \
-                     of what its tap costs. Answer it; the rest of the taps and what they are \
-                     for follow without another question.",
-                    plan.label
-                ));
-                return None;
-            }
-            Pending::Priority { legal, .. } if same => {
-                if let Some(step) = plan.steps.front().copied() {
-                    let action = narrator::tap(&step);
-                    if offered(legal, &action) {
-                        plan.steps.pop_front();
-                        plan.color = step.color;
-                        plan.second = step.second;
-                        plan.tapping = Some(step.source);
-                        return Some(action);
-                    }
-                } else if offered(legal, &plan.then) {
-                    let then = plan.then.clone();
-                    self.plan = None;
-                    return Some(then);
-                } else if crate::wake::only_abilities_on_stack(view)
-                    // A pass in a payment window settles it (CR 605.3a):
-                    // only a plan that pays may pass there, as its `then`.
-                    && view.owed.is_none()
-                    && legal.can_pass
-                {
-                    // A trigger the taps set off (Manabarbs) resolves
-                    // first; the standing orders keep the payment under way
-                    // through this pass (`WakeFilter::heard`), so the
-                    // windows after it come back here and the cast follows.
-                    return Some(PlayerAction::PassPriority);
-                }
-            }
-            _ => {}
-        }
-        let plan = self.plan.take()?;
-        if self.queue.is_some() {
-            self.stop(&Stop::TapsStopped);
-        } else {
-            self.notes.push(format!(
-                "The taps of your option \"{}\" stopped before it was taken: the table asked \
-                 something else first. The mana they made is in your pool and what it was for \
-                 has not happened; take it again, or spend the mana before it empties at the \
-                 end of this step.",
-                plan.label
-            ));
-        }
-        None
-    }
-
-    #[allow(clippy::too_many_lines)]
-    fn follow_hint(&mut self, request: &Request) -> Option<PlayerAction> {
-        let (hint, player) = self.hint.take()?;
-        if decision::resource_player(&request.view) != player {
-            // Named for the other player's cast: it waits for that one's
-            // questions (module docs).
-            self.hint = Some((hint, player));
-            return None;
-        }
-        if let Pending::ChoosePlayer { options, .. } = &request.pending
-            && let Some(note) = &request.note
-            && (note.printed.map(|(c, _)| c) == Some(hint.card)
-                || note
-                    .source
-                    .and_then(|s| request.view.object(s))
-                    .and_then(|o| o.rules.map(|r| r.card).or_else(|| o.card.map(|c| c.index)))
-                    == Some(hint.card))
-        {
-            if hint.objects.is_empty()
-                && let [chosen] = hint.players.as_slice()
-                && options.contains(chosen)
-            {
-                return Some(PlayerAction::ChoosePlayer(*chosen));
-            }
-            if self.queue.is_some() {
-                self.stop(&Stop::TargetsNotLegal);
-            } else {
-                self.notes.push(
-                    "The targets you named ahead are not legal now: choose them here.".into(),
-                );
-            }
-            return None;
-        }
-        let Pending::ChooseTargets {
-            options,
-            player_options,
-            min,
-            max,
-            reason: TargetPrompt::Targets,
-            ..
-        } = &request.pending
-        else {
-            // A cast mode, an X or a colour may come before the targets.
-            if !matches!(request.pending, Pending::Priority { .. }) {
-                self.hint = Some((hint, player));
-            }
-            return None;
-        };
-        let targeting = request.view.targeting.as_ref()?;
-        let card = targeting
-            .source
-            .rules
-            .map(|r| r.card)
-            .or_else(|| targeting.source.card.map(|c| c.index));
-        let mut ordered = hint.ordered.clone();
-        if ordered.is_empty() && (!hint.objects.is_empty() || !hint.players.is_empty()) {
-            ordered.extend(
-                hint.objects
-                    .iter()
-                    .copied()
-                    .map(crate::narrator::TargetHint::Object),
-            );
-            ordered.extend(
-                hint.players
-                    .iter()
-                    .copied()
-                    .map(crate::narrator::TargetHint::Player),
-            );
-        }
-        let min_n = usize::try_from(*min).unwrap_or(usize::MAX);
-        let max_n = usize::try_from(*max).unwrap_or(usize::MAX);
-        let is_legal = |t: crate::narrator::TargetHint| match t {
-            crate::narrator::TargetHint::Object(o) => options.contains(&o),
-            crate::narrator::TargetHint::Player(p) => player_options.contains(&p),
-        };
-        let multi_clause = targeting.second || card.is_some_and(card_has_multi_target_clauses);
-        let take_count = if card != Some(hint.card) {
-            None
-        } else if (min_n..=max_n).contains(&ordered.len()) && ordered.iter().all(|&t| is_legal(t)) {
-            Some(ordered.len())
-        } else if multi_clause {
-            let prefix = ordered
-                .iter()
-                .take(max_n)
-                .take_while(|&&t| is_legal(t))
-                .count();
-            (prefix >= min_n && prefix > 0 && prefix < ordered.len()).then_some(prefix)
-        } else {
-            None
-        };
-        let Some(take_count) = take_count else {
-            if self.queue.is_some() {
-                self.stop(&Stop::TargetsNotLegal);
-            } else {
-                self.notes.push(
-                    "The targets you named ahead are not legal now: choose them here.".into(),
-                );
-            }
-            return None;
-        };
-        let mut chosen_objects = Vec::new();
-        let mut chosen_players = Vec::new();
-        for _ in 0..take_count {
-            match ordered.pop_front() {
-                Some(crate::narrator::TargetHint::Object(o)) => chosen_objects.push(o),
-                Some(crate::narrator::TargetHint::Player(p)) => chosen_players.push(p),
-                None => break,
-            }
-        }
-        if !ordered.is_empty() {
-            let rem_objects = ordered
-                .iter()
-                .filter_map(|t| match *t {
-                    crate::narrator::TargetHint::Object(o) => Some(o),
-                    crate::narrator::TargetHint::Player(_) => None,
-                })
-                .collect();
-            let rem_players = ordered
-                .iter()
-                .filter_map(|t| match *t {
-                    crate::narrator::TargetHint::Player(p) => Some(p),
-                    crate::narrator::TargetHint::Object(_) => None,
-                })
-                .collect();
-            self.hint = Some((
-                crate::narrator::Hint {
-                    card: hint.card,
-                    objects: rem_objects,
-                    players: rem_players,
-                    ordered,
-                },
-                player,
-            ));
-        }
-        Some(PlayerAction::ChooseTargets {
-            objects: chosen_objects,
-            players: chosen_players,
-        })
-    }
-}
-
-/// Whether `card` has any spell, mode, or ability with a second or third target
-/// clause (`second_targets` / `third_targets`), so pre-named hints can split
-/// cleanly across sequential `Pending::ChooseTargets` prompts.
-fn card_has_multi_target_clauses(card: baylee_core::ids::CardIndex) -> bool {
-    use baylee_cards_dsl::AbilityDef;
-    let Some(def) = baylee_cards::by_index(card) else {
-        return false;
-    };
-    def.abilities.iter().any(|ab| match ab {
-        AbilityDef::Spell {
-            second_targets,
-            third_targets,
-            ..
-        }
-        | AbilityDef::Activated {
-            second_targets,
-            third_targets,
-            ..
-        }
-        | AbilityDef::ActivatedConditional {
-            second_targets,
-            third_targets,
-            ..
-        }
-        | AbilityDef::Triggered {
-            second_targets,
-            third_targets,
-            ..
-        }
-        | AbilityDef::Loyalty {
-            second_targets,
-            third_targets,
-            ..
-        } => second_targets.is_some() || third_targets.is_some(),
-        AbilityDef::ModalSpell { modes, .. }
-        | AbilityDef::ModalActivated { modes, .. }
-        | AbilityDef::ModalTriggered { modes, .. } => {
-            modes.iter().any(|m| m.second_targets.is_some())
-        }
-        _ => false,
-    })
 }
 
 /// What the model's `until` did since its last answer, in one line.
@@ -1283,50 +942,6 @@ fn plan_label(queue: &Queue) -> String {
     format!(
         "a window passed toward step {} of q{}",
         queue.next, queue.written
-    )
-}
-
-/// Whether `legal` offers `action` now.
-///
-/// Every action an option's taps may end in is here, the special actions
-/// with an action of their own included (CR 116.2): a foretell (116.2h), a
-/// suspend (116.2f), a land (116.2a), a granted action (116.2c). Turning a
-/// card face up and unlocking a door (116.2b, 116.2m) and a prepared cast
-/// are abilities of `abilities` at their own indices; plot (116.2k) is no
-/// action this engine offers. A foretell's taps went out and the
-/// foretell itself was dropped, because it answered `false` here (Carbon
-/// self-play b1-2).
-fn offered(legal: &LegalActions, action: &PlayerAction) -> bool {
-    match action {
-        PlayerAction::ActivateManaAbility { source } => legal.mana_abilities.contains(source),
-        PlayerAction::ActivateAbility {
-            source,
-            ability_index,
-        } => legal.abilities.contains(&(*source, *ability_index)),
-        PlayerAction::CastSpell { card } => legal.castable.contains(card),
-        PlayerAction::Foretell { card } => legal.foretellable.contains(card),
-        PlayerAction::Suspend { card } => legal.suspendable.contains(card),
-        PlayerAction::PlayLand { card } => legal.lands.contains(card),
-        PlayerAction::TakeGrantedAction { id } => {
-            legal.granted_actions.iter().any(|offer| offer.id == *id)
-        }
-        PlayerAction::PassPriority => legal.can_pass,
-        _ => false,
-    }
-}
-
-/// Whether a question of cards is part of a cost being paid (CR 601.2h,
-/// 602.2b): the permanent sacrificed, the card discarded, tapped, returned
-/// or exiled for it.
-const fn pays_a_cost(prompt: &ChoicePrompt) -> bool {
-    matches!(
-        prompt,
-        ChoicePrompt::CostSacrifice
-            | ChoicePrompt::CostDiscard
-            | ChoicePrompt::CostTap
-            | ChoicePrompt::CostReturn
-            | ChoicePrompt::CostExile
-            | ChoicePrompt::CostRemoveCounter
     )
 }
 

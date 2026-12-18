@@ -68,7 +68,11 @@ pub(super) fn typing(
         for key in typed.read() {
             if key.state.is_pressed() && key.logical_key == Key::Escape {
                 desk.form.confirming = false;
-            } else if key.state.is_pressed() && key.logical_key == Key::Enter && !elsewhere {
+            } else if key.state.is_pressed()
+                && !key.repeat
+                && key.logical_key == Key::Enter
+                && !elsewhere
+            {
                 desk.send_by_key = Some(DeskPress::ConfirmSend);
             }
         }
@@ -128,6 +132,7 @@ pub(super) fn typing(
                 text.replace_selection(&printable);
             }
         }
+        desk.copied = None;
         desk.form.edited();
     }
     closed
@@ -168,8 +173,10 @@ pub(super) fn take_the_paste(desk: &mut ReportDesk) {
     desk.paste = None;
     if let Ok(text) = result
         && desk.open
+        && !desk.form.confirming
         && desk.form.status != baylee_client_core::bugreport::Status::Sending
     {
+        desk.copied = None;
         desk.form.paste(&text);
     }
 }
@@ -208,6 +215,9 @@ pub(super) fn pressed(
     lobby: Option<Res<LobbyState>>,
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
 ) {
+    if click.button != PointerButton::Primary {
+        return;
+    }
     let Ok(&press) = presses.get(click.entity) else {
         return;
     };
@@ -263,7 +273,11 @@ pub(super) fn act(
             settings.save();
         }
         DeskPress::Send => super::ask_to_send(desk, holders, settings, answers),
-        DeskPress::ConfirmSend => super::send(desk, holders, settings, answers),
+        DeskPress::ConfirmSend => {
+            if desk.form.confirming {
+                super::send(desk, holders, settings, answers);
+            }
+        }
         DeskPress::ConfirmBack => desk.form.confirming = false,
         DeskPress::Record => {
             desk.form.send_record = !desk.form.send_record;
@@ -293,6 +307,11 @@ pub(super) fn act(
             form.take(&gathered.refs, Some(row));
             desk.refocus = true;
         }
+        DeskPress::CopyId => {
+            if let baylee_client_core::bugreport::Status::Sent(id) = &desk.form.status {
+                desk.copied = Some(clipboard.is_some_and(|c| c.set_text(id.clone()).is_ok()));
+            }
+        }
         DeskPress::CopyText => {
             let route = super::route(lobby, settings);
             let lang = Lang::of(&settings.lang);
@@ -304,6 +323,7 @@ pub(super) fn act(
                 text.push('\n');
             }
             desk.copied = Some(clipboard.is_some_and(|c| c.set_text(text).is_ok()));
+            desk.reveal_outcome = true;
         }
     }
 }

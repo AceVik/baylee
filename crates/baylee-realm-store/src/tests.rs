@@ -1,4 +1,6 @@
 //! Every test owns a fresh schema on the local gate's PostgreSQL 18 instance.
+mod binary;
+mod duel;
 mod enemy;
 mod exchange;
 mod guild;
@@ -41,10 +43,34 @@ pub(super) async fn isolated<F: Future<Output = ()> + Send + 'static>(
     }
 }
 
-fn character() -> Character {
+// Keep the migration history selected by the test and remove all tables
+// it describes. The test can then reconstruct the matching old schema.
+pub(super) async fn reset_fixture(db: &Store, versions: i32) {
+    assert!(db.schema.starts_with("t_realm_"));
+    db.db
+        .execute_unprepared(&db.sql(
+            "DROP TABLE @realm.friends, @realm.market_listings, @realm.market_purses,
+                        @realm.guild_members, @realm.guilds, @realm.enemy_claims,
+                        @realm.characters, @realm.encounters",
+        ))
+        .await
+        .map_err(|_| ())
+        .unwrap();
+    db.db
+        .execute_raw(db.statement(
+            "DELETE FROM @realm.schema_version WHERE version > $1",
+            vec![versions.into()],
+        ))
+        .await
+        .map_err(|_| ())
+        .unwrap();
+}
+
+pub(super) fn character() -> Character {
     Character {
         name: String::new(),
         decks: Default::default(),
+        archived_decks: Default::default(),
         met: vec![],
         tale: vec![],
         id: Uuid::now_v7(),
@@ -54,6 +80,7 @@ fn character() -> Character {
         zone: Zone::Town,
         at: Point { x: 0, z: 40 },
         gold: 9,
+        rpg: baylee_world_protocol::rpg::Rpg::default(),
         inventory: vec![Item::Band],
         equipped: vec![Item::Band],
         completed: vec![1],
@@ -68,11 +95,43 @@ fn character() -> Character {
     }
 }
 
-fn next(old: &Character) -> Character {
+pub(super) fn next(old: &Character) -> Character {
     Character {
         revision: old.revision + 1,
         ..old.clone()
     }
+}
+
+#[tokio::test]
+async fn friend_bookmarks_are_private_and_erased_in_both_directions() {
+    isolated(|db| async move {
+        let a = "a".repeat(64);
+        let b = "b".repeat(64);
+        let first = character();
+        let second = character();
+        db.save(&a, &first).await.unwrap();
+        db.save(&b, &second).await.unwrap();
+        let (x, y) = (first.id, second.id);
+        assert_eq!(
+            db.edit_friend(&b, x, y, Some("Rin")).await,
+            Err(Error::Conflict)
+        );
+        assert_eq!(
+            db.edit_friend(&a, x, x, Some("Rin")).await,
+            Err(Error::Invalid)
+        );
+        db.edit_friend(&a, x, y, Some("Rin")).await.unwrap();
+        assert_eq!(db.friends(&a, x).await.unwrap()[0].id, y);
+        assert!(db.friends(&b, x).await.unwrap().is_empty());
+        assert!(db.friends(&b, y).await.unwrap().is_empty());
+        db.edit_friend(&a, x, y, None).await.unwrap();
+        assert!(db.friends(&a, x).await.unwrap().is_empty());
+        db.edit_friend(&a, x, y, Some("Rin")).await.unwrap();
+        db.edit_friend(&b, y, x, Some("Tom")).await.unwrap();
+        db.erase(&b).await.unwrap();
+        assert!(db.friends(&a, x).await.unwrap().is_empty());
+    })
+    .await;
 }
 
 #[tokio::test]

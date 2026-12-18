@@ -310,8 +310,6 @@ pub(super) struct KitDrawn {
     /// The big-screen scale in eighths (`ShellMetrics::scale`): crossing a
     /// step redraws, as crossing a frame does.
     scale: u8,
-    /// Lazy window bucket for `List::Games` when more than 24 tables are listed.
-    games_window: usize,
 }
 
 /// A scale in whole eighths (it is stepped in eighths; 1 to 1.75 is 8 to 14).
@@ -326,6 +324,15 @@ pub(super) struct RankedDesk(pub(super) crate::shellkit::ShellMetrics, pub(super
 
 type LobbyRoots<'w, 's> = (
     Query<'w, 's, Entity, With<LobbyRoot>>,
+    Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static Children,
+            &'static mut super::play::TableWindow,
+        ),
+    >,
     Query<
         'w,
         's,
@@ -395,7 +402,7 @@ pub(super) fn ui(
     mut builder_drawn: Local<Option<crate::buildui::Retained>>,
     mut rebuilds: ResMut<UiRebuilds>,
 ) {
-    let (root, headers, desks, community_rows) = roots;
+    let (root, mut tables, headers, desks, community_rows) = roots;
     let (width, height, margin) = windows
         .iter()
         .next()
@@ -419,14 +426,6 @@ pub(super) fn ui(
     let metrics = metrics.at_scale(shell_m.scale);
     // Only what the header draws from the kit's side; compared, never read
     // off a change flag (a settings save is not a rebuild).
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let games_window = if state.showing_play() && state.lobby.games().len() > 24 {
-        (scrolled_to.get(List::Games).max(0.0)
-            / (shell_m.scaled(super::play::discovery::row_stride(shell_m.frame)) * 4.0))
-            as usize
-    } else {
-        0
-    };
     let on_front = !state.settings.is_open()
         && (matches!(state.lobby.screen(), Screen::SignIn { .. }) || state.showing_gateway_hub());
     let tall = height >= super::front::door::FULL_COLOPHON_HEIGHT;
@@ -446,7 +445,6 @@ pub(super) fn ui(
         tall,
         front_logo,
         scale: eighths(shell_m.scale),
-        games_window,
     };
     let kit_same = kit_drawn.as_ref() == Some(&kit_now);
     if !state.is_changed()
@@ -455,7 +453,32 @@ pub(super) fn ui(
         && !root.is_empty()
         && drawn.0 == Some(metrics.frame)
         && kit_same
+        && (!scrolled_to.is_changed()
+            || tables
+                .iter()
+                .all(|(_, _, window)| window.matches_page(&state)))
     {
+        // Keep the viewport, scroll thumb and hovered rows alive across
+        // virtual page boundaries. A layout or feed change still draws afresh.
+        if scrolled_to.is_changed()
+            && let Some(fonts) = fonts.as_deref()
+        {
+            let kit = crate::shellkit::controls::Kit {
+                fonts,
+                m: shell_m,
+                language: state.lobby.lang(),
+            };
+            for (list, children, mut window) in &mut tables {
+                window.show(
+                    &mut commands,
+                    list,
+                    children,
+                    &state,
+                    kit,
+                    scrolled_to.get(List::Games),
+                );
+            }
+        }
         return;
     }
     // A deck's history over the builder is drawn whole (the builder's patch

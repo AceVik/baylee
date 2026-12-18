@@ -1,7 +1,6 @@
-//! Planting along the walls of Sonnenhain and the editor's moon dial.
+//! Planting along the walls of Sonnenhain and the character plinth.
 
 mod atlas;
-mod dial;
 mod foliage;
 mod trees;
 mod understory;
@@ -11,13 +10,11 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::{
-    BRONZE, Drift, GOLD, INK, IVORY, Painter, Patch, Scatter, TEAL, geometry::rgb, radial,
-};
-use atlas::Print;
-pub(super) use foliage::Planting;
+use super::{BRONZE, GOLD, IVORY, Painter, Patch, Scatter, geometry::rgb, radial};
+pub(super) use atlas::Print;
+pub(super) use foliage::{Planting, spray};
 use foliage::{heading, pigment};
-pub(super) use trees::{pine, tree};
+pub(super) use trees::{limb, pine, tree};
 pub(super) use understory::{flowering_bush, shrub, tuft};
 pub(crate) use wind::GardenPlugin;
 pub(super) use wind::{bed, canopy};
@@ -46,7 +43,7 @@ fn trough(patch: &mut Patch, at: Vec3, seed: &mut Scatter) {
     }
 }
 
-fn leaf_litter(patch: &mut Planting, at: Vec3, seed: &mut Scatter) {
+pub(super) fn leaf_litter(patch: &mut Planting, at: Vec3, seed: &mut Scatter) {
     for _ in 0..49 {
         let dir = heading(seed.range(0.0, TAU));
         let p = at + dir * seed.range(0.45, 2.04) + Vec3::Y * seed.range(0.022, 0.032);
@@ -150,132 +147,21 @@ pub(super) fn lawns(draw: &mut Painter, rng: &mut Scatter) {
     }
 }
 
-fn medallion(art: &mut Patch, radius: f32, width: f32, z: f32, color: u32) {
-    let point = |v: Vec3, r: f32| Vec3::new(v.x * r, 0.74 + v.z * r, z);
-    for i in 0..96 {
-        let a = radial(i, 96);
-        let b = radial((i + 1) % 96, 96);
-        art.quad(
-            point(a, radius),
-            point(a, radius - width),
-            point(b, radius - width),
-            point(b, radius),
-            color,
-        );
-    }
-}
-
-fn backdrop(p: &mut Patch) {
-    p.block(
-        Vec3::new(0.0, 1.0, -2.3),
-        Vec3::new(26.0, 14.0, 0.4),
-        0x0b_17_23,
-    );
-    for (r, width, tint) in [
-        (2.03, 0.53, 0x19_32_3c),
-        (1.85, 0.012, 0xa2_76_49),
-        (1.78, 0.09, 0x28_4d_51),
-        (1.72, 0.009, BRONZE),
-        (1.66, 0.042, BRONZE),
-        (1.56, 0.1, 0x32_56_58),
-        (1.51, 0.009, 0xab_7b_46),
-        (1.46, 0.019, GOLD),
-        (1.38, 0.008, 0x7f_b5_a6),
-        (1.1, 0.008, 0x6a_ad_a3),
-    ] {
-        medallion(p, r, width, -1.6 + (2.04 - r) * 0.1, tint);
-    }
-    // A circular, lacquered sunburst, darker at the perimeter.
-    let rim = rgb(0x12_25_34);
-    let sun = rgb(0x46_73_6c);
-    let origin = Vec3::new(0.0, 0.74, -1.8);
-    let edge = |i| {
-        let direction = radial(i, 96);
-        origin + Vec3::new(direction.x, direction.z, 0.0) * 1.46
-    };
-    for i in 0..96 {
-        let next = (i + 1) % 96;
-        p.tri_coloured(origin, edge(next), edge(i), [sun, rim, rim]);
-        let point = |index, r| origin.lerp(edge(index), r) + 0.31 * Vec3::Z;
-        p.tri(
-            point(i, 1.15),
-            point(i, 1.08),
-            point(next, 1.09),
-            0x96_69_3f,
-        );
-        p.tri(
-            point(i, 1.15),
-            point(next, 1.09),
-            point(next, 1.17),
-            0x59_47_37,
-        );
-    }
-    for i in 0..40 {
-        let v = radial(i, 40);
-        let mark = Vec3::new(v.x, v.z, 0.0);
-        let center = Vec3::new(0.0, 0.74, -1.42);
-        let start = if i % 5 == 0 { 1.17 } else { 1.29 };
-        p.stem(
-            center + mark * start,
-            center + mark * 1.36,
-            0.006,
-            0.016,
-            4,
-            GOLD,
-        );
-    }
-}
-
-fn cloister(patch: &mut Patch, planting: &mut Planting, side: f32, seed: &mut Scatter) {
-    let foot = Vec3::new(side * 1.85, -0.3, -0.84);
-    patch.column(foot, 4.4, 0.23, 24, 0x37_4d_51);
-    for i in 0..14 {
-        let start = foot + radial(i, 14) * 0.224 + Vec3::Y * 0.54;
-        patch.column(start, 2.08, 0.031, 6, 0x53_6c_69);
-    }
-    for y in [0.12, 0.4, 0.52, 2.62] {
-        let p = foot + Vec3::Y * y;
-        patch.column(p, 0.075, 0.28, 24, BRONZE);
-        patch.column(p + Vec3::Y * 0.021, 0.026, 0.29, 24, GOLD);
-    }
-    for i in 0..14 {
-        let offset = Vec3::new(
-            side * seed.range(-0.49, 0.83),
-            0.031,
-            seed.range(-0.1, 1.25),
-        );
-        flowering_bush(planting, foot + offset, seed.range(0.52, 0.89), seed);
-        let x = i as f32 * 0.085;
-        let top = foot + Vec3::new(side * (0.46 - x), 2.75, seed.range(0.16, 0.42));
-        shrub(planting, top - Vec3::Y * 0.18, seed.range(0.53, 1.03), seed);
-        understory::ivy(
-            planting,
-            top,
-            seed.range(0.38, 1.68) * (1.25 - x * 0.78),
-            seed,
-        );
-    }
-}
-
-/// A close-up of the garden cloister, built as its own compact scene.
-/// No walkable geometry or NPCs remain on screen while the editor is open.
-pub(super) fn portrait(draw: &mut Painter, images: &mut Assets<Image>) {
+/// Keep the animated foliage on the edge of the dais so the landscape can
+/// reach the ground and the silhouette remains clear during rotation.
+pub(super) fn portrait(draw: &mut Painter) {
     let mut scene = Patch::default();
-    let mut seed = Scatter(0x0062_8f3b);
-    backdrop(&mut scene);
-    dial::window(draw, images);
-    scene.floor(Vec3::new(0.0, -0.29, 0.0), Vec2::splat(24.0), INK);
     for (radius, bottom, height, paint) in [
-        (1.52, -0.32, 0.14, 0x26_47_58),
-        (1.39, -0.18, 0.06, BRONZE),
-        (1.37, -0.12, 0.035, GOLD),
-        (1.33, -0.085, 0.065, TEAL),
-        (1.23, -0.02, 0.02, 0x38_57_59),
+        (1.36, -0.32, 0.18, 0x20_22_28),
+        (1.33, -0.14, 0.044, BRONZE),
+        (1.31, -0.096, 0.012, GOLD),
+        (1.29, -0.084, 0.064, 0x30_31_3a),
+        (1.23, -0.02, 0.02, 0x41_42_47),
     ] {
-        scene.column(Vec3::Y * bottom, height, radius, 64, paint);
+        scene.column(Vec3::Y * bottom, height, radius, 96, paint);
     }
     for r in [0.63, 0.66, 1.08, 1.12] {
-        scene.band(Vec3::Y * 0.002, r, r + 0.013, 96, IVORY);
+        scene.band(Vec3::Y * 0.002, r, r + 0.009, 96, 0xb9_92_63);
     }
     for i in 0..12 {
         let v = radial(i, 12);
@@ -286,34 +172,26 @@ pub(super) fn portrait(draw: &mut Painter, images: &mut Assets<Image>) {
         scene.tri(b, c, a + 0.18 * v, GOLD);
         scene.tri(c, b, a - 0.11 * v, IVORY);
     }
-    let mut vines = Planting::default();
-    cloister(&mut scene, &mut vines, -1.0, &mut seed);
-    cloister(&mut scene, &mut vines, 1.0, &mut seed);
-    bed(draw, vines, Vec3::ZERO);
     draw.detail(scene, Vec3::ZERO);
-    let mut dust = Patch::default();
-    for _ in 0..56 {
-        let p = Vec3::new(
-            seed.range(-1.6, 1.6),
-            seed.range(0.0, 2.6),
-            seed.range(-1.35, -0.36),
-        );
-        let size = seed.range(0.004, 0.018);
-        dust.quad(
-            p - Vec3::X * size,
-            p - Vec3::Y * size * 2.0,
-            p + Vec3::X * size,
-            p + Vec3::Y * size * 2.0,
-            0xff_e6_a3,
-        );
+    let mut seed = Scatter(0x0062_8f3b);
+    let mut vines = Planting::default();
+    for side in [-1., 1.] {
+        for i in 0..13 {
+            let angle = -0.6 + i as f32 * 0.098;
+            let direction = Vec3::new(side * angle.cos(), 0., angle.sin());
+            flowering_bush(
+                &mut vines,
+                1.24 * direction - Vec3::Y * 0.04,
+                seed.range(0.25, 0.55),
+                &mut seed,
+            );
+            understory::ivy(
+                &mut vines,
+                1.35 * direction,
+                seed.range(0.13, 0.46),
+                &mut seed,
+            );
+        }
     }
-    draw.sparkle(
-        dust,
-        Drift {
-            speed: TAU / 9.0,
-            swing: Vec3::new(0.072, 0.12, 0.01),
-            spin: 0.0,
-            origin: Vec3::ZERO,
-        },
-    );
+    bed(draw, vines, Vec3::ZERO);
 }

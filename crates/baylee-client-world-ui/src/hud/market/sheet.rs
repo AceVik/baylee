@@ -4,9 +4,7 @@ use baylee_client_kit::{
     fonts::{tf_bold, tf_serif},
     glyph, px_fixed, tokens,
 };
-use baylee_world_protocol::{
-    Character, MARKET_OWN_LIMIT, MarketView, Prize, Snapshot, Zone, decks,
-};
+use baylee_world_protocol::{Character, MARKET_OWN_LIMIT, MarketView, Prize, Snapshot, decks};
 use bevy::prelude::*;
 
 use super::{Entry, MarketAction as Pick, Order, PAGE_SIZE, Tab, entries, own};
@@ -73,7 +71,7 @@ impl Canvas<'_, '_, '_> {
         self.title(header, self.tr(Phrase::WorldMarket));
         self.spacer(header);
         self.market_gold(header, view.me.gold, false);
-        if view.me.zone == Zone::Town {
+        if view.me.zone.is_town() {
             self.compact(
                 header,
                 glyph::REFRESH,
@@ -81,14 +79,10 @@ impl Canvas<'_, '_, '_> {
                 button("market-refresh", Action::Market(Pick::Refresh)),
             );
         }
-        self.compact(
-            header,
-            glyph::CLOSE,
-            self.tr(Phrase::ShellClose),
-            button("close", Action::Close),
-        );
+        self.close_icon(header);
+        self.movable(pane, header);
         self.rule(pane);
-        if view.me.zone != Zone::Town {
+        if !view.me.zone.is_town() {
             self.body(pane, self.tr(Phrase::MarketTown));
             return;
         }

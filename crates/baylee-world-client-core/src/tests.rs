@@ -1,8 +1,120 @@
 use super::*;
 use baylee_world_protocol::{
-    Actor, Character, ChatChannel, Item, Member, Point, Position, Quest, Words, Zone,
+    Actor, Character, ChatChannel, DuelInvitation, Item, Member, Npc, NpcRole, People, Point,
+    Position, Quest, Words, Zone,
 };
 use uuid::Uuid;
+
+#[test]
+fn private_actions_and_friends_belong_to_one_character() {
+    let mut c = WorldClient::default();
+    let first = projection(Zone::Town);
+    let id = Uuid::now_v7();
+    let update = Event::Friends {
+        me: first.me.id,
+        entries: vec![baylee_world_protocol::Friend {
+            id,
+            name: "Rin".into(),
+            online: true,
+        }],
+    };
+    c.apply(Event::View(first));
+    c.apply(update.clone());
+    assert_eq!(c.friends[0].id, id);
+    c.social = Some(id);
+    c.following = Some(id);
+    c.whisper = Some((id, "Rin".into()));
+    c.apply(Event::View(projection(Zone::Town)));
+    c.apply(update);
+    assert!(c.friends.is_empty());
+    assert!(c.social.is_none() && c.following.is_none() && c.whisper.is_none());
+}
+
+fn guide(at: Point) -> Npc {
+    let words = Words {
+        de: "Hallo".into(),
+        en: "Hello".into(),
+    };
+    Npc {
+        id: 8,
+        name: words.clone(),
+        dialogue: words,
+        at,
+        voice: None,
+        role: NpcRole::Guide,
+        disposition: default(),
+        appearance: default(),
+        costume: default(),
+        equipped: vec![],
+        offers: vec![],
+    }
+}
+
+#[test]
+fn owner_switch_drops_queued_commands_and_never_releases_the_previous_speaker() {
+    let mut client = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    let npc = guide(view.me.at);
+    let words = npc.dialogue.clone();
+    view.npcs.push(npc);
+    client.apply(Event::View(view.clone()));
+    client.apply(Event::Reunion {
+        id: 8,
+        greeting: words.clone(),
+    });
+    assert_eq!(client.dialogue, Some(8));
+    client.send(Command::UseDeck(2));
+    client.apply(Event::View(view));
+    assert_eq!(client.outbox.len(), 1);
+    client.apply(Event::View(projection(Zone::Town)));
+    assert!(client.outbox.is_empty());
+    assert!(client.dialogue.is_none() && client.greeting.is_none());
+    let revision = client.revision;
+    client.apply(Event::Dialogue(8));
+    client.apply(Event::Greeting {
+        id: 8,
+        greeting: words,
+    });
+    assert_eq!(client.revision, revision);
+    assert!(client.dialogue.is_none() && client.greeting.is_none());
+    client.send(Command::Talk(8));
+    client.apply(Event::Create);
+    assert!(client.outbox.is_empty());
+}
+
+#[test]
+fn a_duel_invitation_requires_a_visible_opponent_in_the_current_region() {
+    let mut client = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    let other = Uuid::now_v7();
+    let invite = |id, zone| {
+        Event::DuelInvitation(Some(DuelInvitation {
+            id: Uuid::now_v7(),
+            challenger: Member {
+                id,
+                zone,
+                name: "Rin".into(),
+                people: People::Human,
+                ready: false,
+                battling: false,
+            },
+        }))
+    };
+    client.apply(Event::View(view.clone()));
+    client.apply(invite(view.me.id, Zone::Town));
+    client.apply(invite(other, Zone::Town));
+    assert!(client.duel_invitation.is_none());
+    view.actors.push(Actor {
+        id: other,
+        name: "Rin".into(),
+        ..view.actors[0].clone()
+    });
+    client.apply(Event::View(view));
+    client.apply(invite(other, Zone::Forest));
+    assert!(client.duel_invitation.is_none());
+    client.apply(invite(other, Zone::Town));
+    assert_eq!(client.duel_invitation.unwrap().challenger.id, other);
+}
 
 fn projection(zone: Zone) -> Box<Snapshot> {
     let id = Uuid::now_v7();
@@ -10,7 +122,9 @@ fn projection(zone: Zone) -> Box<Snapshot> {
     let at = Point { x: 1, z: 2 };
     let me = Character {
         name: String::new(),
+        rpg: baylee_world_protocol::rpg::Rpg::default(),
         decks: Default::default(),
+        archived_decks: Default::default(),
         met: vec![],
         tale: vec![],
         id,
@@ -33,6 +147,10 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         portal: None,
     };
     Box::new(Snapshot {
+        routes: baylee_world_protocol::RegionMap::new([
+            (Zone::Town, Zone::Forest),
+            (Zone::Forest, Zone::Town),
+        ]),
         exits: vec![baylee_world_protocol::Exit {
             at: Point::default(),
             to: if zone == Zone::Town {
@@ -44,6 +162,8 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         }],
         scenery: vec![],
         obstacles: vec![],
+        enemy_setup: vec![],
+        enemy_rpg: vec![],
         quest_zone: None,
         me,
         actors: vec![Actor {
@@ -58,6 +178,7 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         exit: Point::default(),
         quest: None,
         party: vec![],
+        arenas: vec![],
         invitation: None,
         proposal: None,
         trade: None,
@@ -128,6 +249,62 @@ fn selling_partial_stacks_and_the_last_spare_card_records_each_sale_once() {
             LogEntry::Gold(2)
         ])
     );
+}
+
+#[test]
+fn converting_legacy_slots_and_splitting_a_stack_do_not_create_spurious_sales() {
+    let mut client = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    view.me.inventory = vec![Item::Band, Item::Beeswax];
+    view.me.equipped.push(Item::Band);
+    client.apply(Event::View(view.clone()));
+    view.me.bag = view.me.bag_slots();
+    view.me.gold += 2;
+    client.apply(Event::View(view.clone()));
+    assert!(view.me.grant(Item::Beeswax));
+    client.apply(Event::View(view.clone()));
+    assert!(view.me.move_item(0, 3, 1, Item::Beeswax));
+    view.me.gold += 3;
+    client.apply(Event::View(view));
+    assert_eq!(
+        client.log,
+        VecDeque::from([
+            LogEntry::Entered(Zone::Town),
+            LogEntry::Gold(2),
+            LogEntry::Gold(3),
+        ])
+    );
+}
+
+#[test]
+fn legacy_outdoor_motion_is_atomic_even_when_only_one_npc_is_out_of_range() {
+    let mut c = WorldClient::default();
+    let mut view = projection(Zone::Forest);
+    view.npcs.push(guide(view.me.at));
+    let id = view.me.id;
+    let at = view.me.at;
+    let npc = view.npcs[0].id;
+    let moved = Point { x: 67, z: 59 };
+    let outside = Point { x: 480, z: -45 };
+    let motion = || Event::Motion {
+        zone: Zone::Forest,
+        actors: vec![Position { id, at: moved }],
+        npcs: vec![baylee_world_protocol::NpcPosition {
+            id: npc,
+            at: outside,
+        }],
+    };
+    assert!(motion().valid());
+    c.apply(Event::View(view.clone()));
+    c.apply(motion());
+    assert_eq!(c.view.as_ref().unwrap().me.at, at);
+    let mut expanded = view;
+    expanded.routes = baylee_world_protocol::RegionMap::starter();
+    c.apply(Event::View(expanded));
+    c.apply(motion());
+    let active = c.view.unwrap();
+    assert_eq!(active.me.at, moved);
+    assert_eq!(active.npcs[0].at, outside);
 }
 
 #[test]
@@ -283,8 +460,14 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
         name: name.clone(),
         zone: Zone::Forest,
         ready: false,
+        people: People::default(),
+        battling: false,
     };
-    view.invitation = Some(member.clone());
+    view.invitation = Some(baylee_world_protocol::PartyInvitation {
+        id: Uuid::now_v7(),
+        leader: member.clone(),
+        size: 1,
+    });
     c.apply(Event::View(view.clone()));
     let line = |channel, author, name: &str| {
         Event::Chat(ChatMessage {
@@ -297,6 +480,7 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
     };
     c.apply(line(ChatChannel::Party, id, &name));
     c.apply(line(ChatChannel::Zone, Uuid::now_v7(), &name));
+    c.apply(line(ChatChannel::Whisper(Uuid::now_v7()), id, &name));
     assert!(c.chat.is_empty());
     view.invitation = None;
     view.party = vec![
@@ -306,6 +490,8 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
             name: "Lina".into(),
             zone: view.me.zone,
             ready: false,
+            people: People::default(),
+            battling: false,
         },
     ];
     c.apply(Event::View(view.clone()));

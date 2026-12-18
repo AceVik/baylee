@@ -422,6 +422,9 @@ impl Bridge {
         &self,
         intake: &baylee_account::reports::ReportIntake,
     ) -> Result<[u8; 16], baylee_account::Error> {
+        if intake.bughunter.is_some() && !self.official() {
+            return Err(baylee_account::Error::Rejected);
+        }
         self.http.file_report(intake, &self.credential)
     }
 

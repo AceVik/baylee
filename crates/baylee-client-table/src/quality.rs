@@ -14,7 +14,7 @@
 //! 30 fps on `Low`), capped to the monitor's refresh rate when known (e.g.
 //! 60 fps on a 60 Hz display, 120 fps on 120 Hz `ProMotion`). `MENU_SMOOTH_SECS`
 //! after the last input a menu draws at the track rate (30 fps on phones,
-//! 60 fps on desktop). 3D tables run at the
+//! 60 fps on desktop). 3D tables and the active Adventure world run at the
 //! preset's full rate (60 fps on `Medium`, 120 fps on `High`, unlimited on
 //! `Ultra`).
 //! When `VSync` is active and the display's refresh rate is at or below the
@@ -64,6 +64,12 @@ impl Default for InUse {
 /// occluded), or on an idle menu with ambient motion already disabled.
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Resting(pub bool);
+
+/// The local hero's position during exploration. An ongoing walk can span
+/// many frames without input. Only displacement, not unrelated snapshots or
+/// NPC animations, should reset the gameplay idle clock.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorldPosition(pub Option<(i16, i16)>);
 
 /// What the pacer watches: when anything was last touched, and whether the
 /// window can be seen.
@@ -452,7 +458,7 @@ fn table_motion(duel: &crate::Duel) -> TableMotion {
 ///
 /// A window that is not visible is not minimised, and [`pace`] never parks
 /// it: the only one is the desktop window drawing the frames it will be shown
-/// with (`standalone::show_the_window`).
+/// with (`standalone::opening`).
 fn window_minimised(entity: Entity, window: &Window) -> bool {
     if window.resolution.physical_width() == 0 || window.resolution.physical_height() == 0 {
         return true;
@@ -698,6 +704,7 @@ fn pace(
     in_use: Res<InUse>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
+    position: Option<Res<WorldPosition>>,
     windows: Query<(Entity, &Window, Option<&OnMonitor>), With<PrimaryWindow>>,
     monitors: Query<(&Monitor, Has<PrimaryMonitor>)>,
     winit: Option<ResMut<WinitSettings>>,
@@ -705,7 +712,11 @@ fn pace(
     mut resting: ResMut<Resting>,
 ) {
     let passive = watched_from_behind();
-    let menu = phase.is_none_or(|p| *p.get() == crate::DuelPhase::Closed);
+    let exploring = position.as_ref().is_some_and(|p| p.0.is_some());
+    if position.is_some_and(|p| p.is_changed()) {
+        watch.last_input = time.elapsed_secs_f64();
+    }
+    let menu = !exploring && phase.is_none_or(|p| *p.get() == crate::DuelPhase::Closed);
     let still = ambient_still(prefs.is_some_and(|p| p.all().reduce_motion), Some(&in_use));
     let (is_focused, shown, is_min, monitor_mhz) = match windows.single() {
         Ok((entity, w, on_mon)) => (
@@ -717,7 +728,7 @@ fn pace(
         Err(_) => (true, true, false, current_monitor_mhz(None, &monitors)),
     };
     // A window not shown yet is drawing the frames it will be shown with
-    // (`standalone::show_the_window`), whatever the system said about it
+    // (`standalone::opening`), whatever the system said about it
     // meanwhile. Windows sends a hidden window no event at all, not even the
     // redraw winit asks for, so parked at 0 fps it could sleep before it was
     // shown: 0.2.3-beta.o1 on Windows played its music with no window on
@@ -960,7 +971,7 @@ mod tests {
 
     /// A window not shown yet draws at the active rate, also once the system
     /// called it occluded, and is paced as any other once shown: hidden
-    /// before its first frames is not minimised (`standalone::show_the_window`,
+    /// before its first frames is not minimised (`standalone::opening`,
     /// whose join with this pacer `standalone::tests` holds).
     #[test]
     fn a_window_not_shown_yet_is_never_parked() {
@@ -1249,6 +1260,42 @@ mod tests {
             UpdateMode::Reactive { wait, .. } => wait.as_secs_f32(),
             UpdateMode::Continuous => 0.0,
         }
+    }
+
+    #[test]
+    fn exploration_keeps_game_pacing_until_the_hero_really_stops() {
+        use baylee_client_core::graphics::Preset;
+        let mut app = table_app(ClientSettings {
+            graphics: Some(Graphics::of(Preset::High)),
+            ..default()
+        });
+        app.world_mut()
+            .resource_mut::<NextState<crate::DuelPhase>>()
+            .set(crate::DuelPhase::Closed);
+        app.init_resource::<WorldPosition>();
+        let expect = |app: &App, fps: f32| {
+            assert!((focused_wait(app) - 1.0 / fps).abs() < 1e-4, "{fps} fps");
+        };
+        app.update();
+        app.update();
+        expect(&app, 60.0); // Untouched lobby film.
+        for x in 0..8 {
+            app.insert_resource(WorldPosition(Some((x, 0))));
+            app.update();
+            app.update(); // No event for longer than the menu timeout.
+            expect(&app, 120.0);
+        }
+        for _ in 0..6 {
+            app.update();
+        }
+        expect(&app, 30.0);
+        app.insert_resource(WorldPosition(Some((9, 0))));
+        app.update();
+        expect(&app, 120.0);
+        app.insert_resource(WorldPosition(None));
+        app.update();
+        app.update();
+        expect(&app, 60.0);
     }
 
     /// At "Bildrate in Ruhe" 60 under Medium's cap of 60 the table never

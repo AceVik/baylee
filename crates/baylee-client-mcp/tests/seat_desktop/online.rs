@@ -1,5 +1,5 @@
 //! Drive a real desktop, two stdio companions and the owned Central stack.
-use super::{Invitation, Stdio, Value, call_tool, json, submit_until_receipt};
+use super::{Invitation, Stdio, Value, call_tool, dialog, json, submit_until_receipt};
 use anyhow::Context as _;
 use baylee_client_e2e::prelude::*;
 use rmcp::{RoleClient, ServiceExt as _, service::RunningService};
@@ -123,57 +123,19 @@ fn seat_deck(client: &Client, seat: u8) -> Result<()> {
     client.click(press(&chosen.press))
 }
 
-pub(super) fn invite(
-    client: &mut Client,
-    seat: u8,
-    previous: &[&Invitation],
-) -> Result<Invitation> {
-    let menu = format!("Shared(OpenMenu(Seat({seat})))");
-    client.wait_until("the chair menu", |s| s.control(&menu).is_some())?;
-    client.click(press(&menu))?;
-    let option = "Pair an MCP agent";
-    let screen = client.wait_until("the MCP pairing menu", |s| s.shows(option))?;
-    ensure!(!screen.shows("private bug reports"));
-    if seat == 1 {
-        client.screenshot("01-seat-menu")?;
-    }
-    client.click(label(option))?;
-    read_invite(client, previous)
-}
-
-pub(super) fn read_invite(client: &Client, previous: &[&Invitation]) -> Result<Invitation> {
-    let find_id = |screen: &Screen| {
-        screen
-            .texts()
-            .filter_map(|line| line.split_once("--mcp-seat "))
-            .filter_map(|(_, tail)| tail.split_whitespace().next())
-            .map(|id| id.trim_matches(|c: char| !c.is_ascii_hexdigit()))
-            .find(|id| id.split('.').count() == 3 && !previous.iter().any(|invite| invite.0 == *id))
-            .map(str::to_owned)
-    };
-    let setup = client.wait_until("the new public companion address", |s| find_id(s).is_some())?;
-    Ok(Invitation(find_id(&setup).context("new invitation")?))
-}
-
-async fn approve(client: &mut Client, companion: &Companion, seat: &str) -> Result<()> {
+async fn approve(client: &mut Client, companion: &Companion, seat: u8) -> Result<()> {
     let (ready, click) = tokio::join!(biased; companion.call("seat_ready", json!({})), async {
-        tokio::task::block_in_place(|| {
-            let screen = client.wait_until("the new instance approval", |s| s.shows("Approve instance "))?;
-            let button = screen.texts().find(|line| line.starts_with("Approve instance ")).context("approval button")?;
-            ensure!(!screen.shows("private bug reports"));
-            if seat == "P2" {
-                client.screenshot("02-approve-instance")?;
-            }
-            client.click(label(button))
-        })
+        tokio::task::block_in_place(|| dialog::approve(client, seat, Duration::from_secs(20)))
     });
     click?;
     let ready = ready?;
-    if seat == "P2" {
+    if seat == 1 {
         ensure!(ready["status"] == "deck_required", "{ready}");
     } else {
         ensure!(
-            ready["status"] == "ready" && ready["seat"] == seat && ready["reports"] == true,
+            ready["status"] == "ready"
+                && ready["seat"] == format!("P{}", seat + 1)
+                && ready["reports"] == true,
             "{ready}"
         );
     }
@@ -183,11 +145,7 @@ async fn approve(client: &mut Client, companion: &Companion, seat: &str) -> Resu
     Ok(())
 }
 
-async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Result<()> {
-    let first = Companion::start(one).await?;
-    let second = Companion::start(two).await?;
-    approve(client, &first, "P2").await?;
-    approve(client, &second, "P3").await?;
+async fn assign_private_deck(first: &Companion, second: &Companion) -> Result<()> {
     let setup = first.call("seat_setup", json!({})).await?;
     ensure!(setup["status"] == "ok" && setup["table"]["online"] == true);
     ensure!(
@@ -211,13 +169,23 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
         .await?;
     ensure!(named["status"] == "updated", "{named}");
     ensure!(first.call("seat_ready", json!({})).await?["status"] == "ready");
+    Ok(())
+}
+
+async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Result<()> {
+    let first = Companion::start(one).await?;
+    let second = Companion::start(two).await?;
+    approve(client, &first, 1).await?;
+    approve(client, &second, 2).await?;
+    assign_private_deck(&first, &second).await?;
     client.wait_until("both MCP chairs ready", |s| {
         s.shows("Canopy")
             && s.shows("\u{f005}")
             && s.shows("Independent Grove")
             && s.shows("MCP agent · seat 2 · Ready")
-            && s.texts().any(|line| line == "Ready")
+            && s.shows("MCP agent · seat 3 · Ready")
     })?;
+    dialog::show_ready(client, one)?;
     client.screenshot("03-two-seats-ready")?;
     client.click(press("Room(StartRoom(0))"))?;
     let await_mulligan = json!({"wait_ms":25000,"full":true});
@@ -334,8 +302,8 @@ fn online_room_pairs_two_agents_and_applies_real_gateway_answers() {
             for seat in [0, 2] {
                 seat_deck(client, seat)?;
             }
-            let first = invite(client, 1, &[])?;
-            let second = invite(client, 2, &[&first])?;
+            let first = dialog::invite(client, 1, &[])?;
+            let second = dialog::invite(client, 2, &[&first])?;
             tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()

@@ -9,11 +9,10 @@
 //!
 //! - **Wide / Vast:** brand, the build's short form, the nav pills,
 //!   the gateway pill with its name and counts, the bell, the account pill.
-//!   Native desktop uses tighter gaps and stacks the gateway's name over
-//!   its counts; that pill absorbs width pressure before any action does.
-//! - **Compact / Narrow:** the same, the gateway pill a dot, the account
+//!   The gateway name and counts can share two lines before any action moves.
+//! - **Compact / Narrow:** the same, the online count alone, the account
 //!   pill its handle's first letter, no build (it stays in the popover).
-//! - **Phone** (44 tall): nav words stay; the gateway pill is a dot, or —
+//! - **Phone** (44 tall): nav words stay; the online count or —
 //!   while the player holds a chair — the gold **Return** pill in its place,
 //!   and no strip below (S4-3).
 //!
@@ -22,6 +21,7 @@
 //! now). Neither is drawn on a Phone (the Return pill, and the screen's own
 //! error line, stand for them) — the caller decides, this draws.
 
+use baylee_client_core::lobby::strips::LobbyStats;
 use bevy::prelude::*;
 
 use super::controls::{self, Kit, Live, Weight, hit, label};
@@ -30,9 +30,11 @@ use super::role::Role;
 use super::{Frame, tokens};
 use crate::hud::{icon_tf, tf_bold};
 
+mod activity;
 mod brand;
 mod status;
 mod surface;
+pub use activity::GatewayMetric;
 pub use brand::*;
 pub use status::{StatusActions, status, status_with_before_account};
 pub(super) use surface::install;
@@ -76,8 +78,8 @@ pub struct HeaderLook<'a> {
     pub reach: Reach,
     /// The gateway's name (or address).
     pub gateway: &'a str,
-    /// "3 tables · 12 online".
-    pub counts: &'a str,
+    /// Exact gateway totals. An unanswered request is distinct from zero.
+    pub counts: Option<LobbyStats>,
     /// Unread bell items.
     pub unread: usize,
     /// The account pill's handle; none offline.
@@ -245,19 +247,17 @@ where
 }
 
 /// The gateway pill on Wide and Vast: the reach dot, the name (or address)
-/// as its own label, the counts in muted ink, the caret. On native desktop
-/// the two labels share a bounded column: a long address clips inside its
-/// pill, leaving the account and navigation their full hit areas. The
-/// gateway popover still carries the complete address and counts.
-#[allow(clippy::too_many_lines)] // single-line gateway pill with dot, name, inline stats, and caret
+/// as its own label, the counts in muted ink, the caret. A second line can
+/// hold the counters, leaving the account and navigation their full hit areas.
+/// The gateway popover still carries the complete address and counts.
+#[allow(clippy::too_many_lines)] // gateway pill with dot, name, inline stats, and caret
 fn gateway_pill(
     commands: &mut Commands,
     kit: Kit,
     look: &HeaderLook,
     action: impl Bundle,
 ) -> Entity {
-    let desktop = super::Platform::current() == super::Platform::Desktop;
-    if look.reach == Reach::Offline && look.counts.is_empty() {
+    if look.reach == Reach::Offline {
         let face = commands
             .spawn((
                 Role::Button,
@@ -336,8 +336,7 @@ fn gateway_pill(
             Pickable::IGNORE,
         ))
         .id();
-    let name = label(commands, kit, look.gateway, kit.m.small, tokens::INK);
-    let counts = label(commands, kit, look.counts, kit.m.small, tokens::MUTED);
+    let words = activity::wide(commands, kit, look);
     let caret = commands
         .spawn((
             Text::new("\u{f078}"),
@@ -346,69 +345,31 @@ fn gateway_pill(
             Pickable::IGNORE,
         ))
         .id();
-    if desktop {
-        commands
-            .entity(name)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.flex_shrink = 1.0;
-                node.min_width = px_fixed(0.0);
-                node.overflow = Overflow::clip_x();
-            });
-        commands
-            .entity(counts)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.flex_shrink = 0.0;
-            });
-        let words = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: kit.m.px(8.0),
-                    min_width: px_fixed(0.0),
-                    overflow: Overflow::clip_x(),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(words).add_children(&[name, counts]);
-        // `hit` normally protects its child's natural width. This pill
-        // alone may shrink; its face must follow that allotted width.
-        commands
-            .entity(face)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.max_width = Val::Percent(100.0);
-                node.min_width = px_fixed(0.0);
-            });
-        commands.entity(dot).entry::<Node>().and_modify(|mut node| {
-            node.flex_shrink = 0.0;
+    // Let the inner rows wrap. Keep the reach mark and caret pinned.
+    commands
+        .entity(face)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.max_width = Val::Percent(100.0);
+            node.min_width = px_fixed(0.0);
         });
+    for pinned in [dot, caret] {
         commands
-            .entity(caret)
+            .entity(pinned)
             .entry::<Node>()
             .and_modify(|mut node| {
                 node.flex_shrink = 0.0;
             });
-        commands.entity(face).add_children(&[dot, words, caret]);
-    } else {
-        commands
-            .entity(face)
-            .add_children(&[dot, name, counts, caret]);
     }
+    commands.entity(face).add_children(&[dot, words, caret]);
     let wrapper = hit(commands, kit, face, action);
-    if desktop {
-        commands
-            .entity(wrapper)
-            .entry::<Node>()
-            .and_modify(move |mut node| {
-                node.flex_shrink = 1.0;
-                node.min_width = px_fixed(kit.m.scaled(64.0).max(kit.m.hit));
-            });
-    }
+    commands
+        .entity(wrapper)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.flex_shrink = 1.0;
+            node.min_width = px_fixed(kit.m.scaled(64.0).max(kit.m.hit));
+        });
     wrapper
 }
 

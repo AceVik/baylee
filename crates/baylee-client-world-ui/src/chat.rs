@@ -2,13 +2,20 @@
 //! line. Closing a visit drops even unsent text and outstanding clipboard reads.
 mod composer;
 mod feed;
+mod insert;
+pub(crate) mod links;
+mod motion;
 mod panel;
+mod placement;
 #[cfg(test)]
 mod tests;
+
+use std::collections::VecDeque;
 
 use baylee_client_core::textbuf::TextBuffer;
 use baylee_client_kit::{controls, scroll};
 use baylee_client_table::{
+    outside::OuterKeys,
     shellkit::{
         KitHolds,
         focus::{Activated, FocusSystems, Remembered},
@@ -33,6 +40,7 @@ pub(crate) struct WorldChatPlugin;
 impl Plugin for WorldChatPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Chat>()
+            .add_observer(insert::secondary)
             .init_resource::<WorldChatFocus>()
             .init_resource::<InputFocus>()
             .init_resource::<InputFocusVisible>()
@@ -69,6 +77,7 @@ enum Tab {
     Zone,
     Party,
     Guild,
+    Whisper,
     Log,
 }
 
@@ -78,6 +87,7 @@ impl From<ChatChannel> for Tab {
             ChatChannel::Zone => Self::Zone,
             ChatChannel::Party => Self::Party,
             ChatChannel::Guild => Self::Guild,
+            ChatChannel::Whisper(_) => Self::Whisper,
         }
     }
 }
@@ -93,17 +103,20 @@ enum Action {
 
 #[derive(Resource, Default)]
 struct Chat {
+    placement: placement::Placement,
     owner: Option<Uuid>,
     zone: Option<Zone>,
     party: Vec<Uuid>,
     guild: Vec<Uuid>,
     tab: Tab,
     channel: ChatChannel,
+    whisper: Option<Uuid>,
+    contacts: VecDeque<(Uuid, String)>,
     folded: bool,
     typing: bool,
-    drafts: [TextBuffer; 3],
+    drafts: [TextBuffer; 4],
     paste: Option<bevy::clipboard::ClipboardRead>,
-    unread: [bool; 4],
+    unread: [bool; 5],
     received: u64,
     logged: u64,
 }
@@ -122,10 +135,14 @@ impl Chat {
             ChatChannel::Zone => true,
             ChatChannel::Party => !self.party.is_empty(),
             ChatChannel::Guild => !self.guild.is_empty(),
+            ChatChannel::Whisper(id) => self.whisper == Some(id),
         }
     }
 
     fn select(&mut self, tab: Tab) {
+        if tab == Tab::Whisper && self.whisper.is_none() {
+            return;
+        }
         self.tab = tab;
         self.folded = false;
         self.typing = false;
@@ -134,8 +151,47 @@ impl Chat {
             Tab::Zone => self.channel = ChatChannel::Zone,
             Tab::Party => self.channel = ChatChannel::Party,
             Tab::Guild => self.channel = ChatChannel::Guild,
+            Tab::Whisper => {
+                if let Some(id) = self.whisper {
+                    self.channel = ChatChannel::Whisper(id);
+                }
+            }
             Tab::Log => {}
         }
+    }
+
+    fn select_whisper(&mut self, id: Uuid, name: String) {
+        self.remember(id, name);
+        if self.whisper != Some(id) {
+            self.drafts[Tab::Whisper as usize].clear();
+        }
+        self.whisper = Some(id);
+        self.select(Tab::Whisper);
+        self.typing = true;
+    }
+
+    fn remember(&mut self, id: Uuid, name: String) {
+        self.contacts.retain(|(known, _)| *known != id);
+        self.contacts.push_back((id, name));
+        if self.contacts.len() > 100
+            && let Some(oldest) = self
+                .contacts
+                .iter()
+                .position(|(id, _)| Some(*id) != self.whisper)
+        {
+            self.contacts.remove(oldest);
+        }
+    }
+
+    fn contact(&self, id: Uuid) -> Option<&str> {
+        self.contacts
+            .iter()
+            .find(|(known, _)| *known == id)
+            .map(|(_, name)| name.as_str())
+    }
+
+    fn recipient(&self) -> Option<&str> {
+        self.whisper.and_then(|id| self.contact(id))
     }
 
     /// A draft is for a particular audience, including across modal sheets.
@@ -173,9 +229,17 @@ impl Chat {
             self.reset_channel(ChatChannel::Guild);
         }
         let count = client.chat_received.saturating_sub(self.received) as usize;
-        for line in client.chat.iter().rev().take(count) {
+        for line in client
+            .chat
+            .iter()
+            .skip(client.chat.len().saturating_sub(count))
+        {
             if line.author != view.me.id {
                 self.unread[Tab::from(line.channel) as usize] = true;
+                if matches!(line.channel, ChatChannel::Whisper(target) if target == view.me.id) {
+                    self.remember(line.author, line.name.clone());
+                    self.whisper.get_or_insert(line.author);
+                }
             }
         }
         if client.log_received > self.logged && self.logged != 0 {
@@ -195,7 +259,7 @@ impl Chat {
     }
 
     fn send(&mut self, client: &mut WorldClient) {
-        if !self.can_write() || self.tab == Tab::Log || self.folded {
+        if !self.can_write() || self.tab != Tab::from(self.channel) || self.folded {
             return;
         }
         let text = self.draft().text().trim();
@@ -220,16 +284,36 @@ impl Chat {
 fn visible(client: &WorldClient, draft: &Draft) -> bool {
     client.phase == Phase::Exploring
         && !client.deck_builder
-        && draft.panel == Panel::None
-        && client.dialogue.is_none()
+        && matches!(
+            draft.panel,
+            Panel::None | Panel::Inventory | Panel::Market | Panel::Barter(_)
+        )
+        && draft.menu.is_none()
+        && (client.dialogue.is_none()
+            || client
+                .view
+                .as_deref()
+                .is_some_and(|view| crate::hud::inventory::shopping(view, client.dialogue)))
+        && client.social.is_none()
         && client
             .view
             .as_ref()
-            .is_some_and(|v| !v.battling && !v.paused && v.proposal.is_none())
+            .is_some_and(|v| !v.battling && !v.paused)
 }
 
 #[derive(SystemParam)]
 struct Controls<'w, 's> {
+    grips: Query<
+        'w,
+        's,
+        (
+            &'static placement::Grip,
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
+        ),
+    >,
+    windows: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
+    scale: Res<'w, UiScale>,
     roots: Query<'w, 's, Entity, With<panel::Root>>,
     hover: Option<Res<'w, HoverMap>>,
     parents: Query<'w, 's, &'static ChildOf>,
@@ -241,6 +325,7 @@ struct Controls<'w, 's> {
     codes: Option<Res<'w, ButtonInput<KeyCode>>>,
     clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
     holds: Res<'w, KitHolds>,
+    outside: Res<'w, OuterKeys>,
     focus: ResMut<'w, InputFocus>,
     ring: Res<'w, InputFocusVisible>,
     remembered: ResMut<'w, Remembered>,
@@ -249,6 +334,41 @@ struct Controls<'w, 's> {
 }
 
 impl Controls<'_, '_> {
+    fn drag(&self, placement: &mut placement::Placement) -> bool {
+        let captured = placement.drag.is_some();
+        let Some(mouse) = self
+            .mouse
+            .as_deref()
+            .filter(|m| m.pressed(MouseButton::Left))
+        else {
+            placement.drag = None;
+            return captured;
+        };
+        let Ok(window) = self.windows.single() else {
+            placement.drag = None;
+            return captured;
+        };
+        let Some(cursor) = baylee_client_kit::scale::cursor(window, Some(&self.scale)) else {
+            placement.drag = None;
+            return captured;
+        };
+        if mouse.just_pressed(MouseButton::Left) {
+            // A press and a cursor move can arrive in the same frame.
+            // Hit test the rendered grip directly, before the next hover pass.
+            let physical = cursor * self.scale.0 * window.scale_factor();
+            if let Some((&grip, _, _)) = self
+                .grips
+                .iter()
+                .find(|(_, node, pose)| node.contains_point(**pose, physical))
+            {
+                placement.begin(grip, cursor);
+            }
+        } else {
+            placement.update(cursor);
+        }
+        placement.drag.is_some()
+    }
+
     fn writing(&self) -> bool {
         self.focus.get().and_then(|e| self.actions.get(e).ok()) == Some(&Action::Write)
     }
@@ -279,6 +399,7 @@ impl Controls<'_, '_> {
     }
 }
 
+#[allow(clippy::too_many_lines, reason = "one chat frame, read top to bottom")]
 fn handle(
     client: Option<ResMut<WorldClient>>,
     draft: Res<Draft>,
@@ -311,14 +432,18 @@ fn handle(
         chat.observe(&client, view);
     }
     capture.typing = chat.typing;
-    if !visible(&client, &draft) || ui.holds.0 {
+    if !visible(&client, &draft) || ui.holds.0 || ui.outside.report {
+        chat.placement.drag = None;
         chat.typing = false;
         chat.paste = None;
         ui.blur();
         ui.keys.clear();
         return;
     }
-    capture.hovered = !presses.is_empty()
+    let over_sheet = draft.panel != Panel::None || client.dialogue.is_some();
+    let drag = (!over_sheet || chat.typing) && ui.drag(&mut chat.placement);
+    capture.hovered = drag
+        || !presses.is_empty()
         || ui
             .roots
             .iter()
@@ -328,10 +453,26 @@ fn handle(
             .mouse
             .as_ref()
             .is_some_and(|m| m.just_pressed(MouseButton::Left));
-    chat.typing = ui.writing() && !clicked_away && chat.can_write();
+    // The modal focus scope can return focus to a slot between secondary
+    // press and release. Keep the composer alive for the entire gesture.
+    chat.typing =
+        (ui.writing() || (chat.typing && over_sheet)) && !clicked_away && chat.can_write();
+    if let Some((id, name)) = client
+        .whisper
+        .take()
+        .filter(|(id, _)| Some(*id) != chat.owner)
+    {
+        chat.select_whisper(id, name);
+    }
     for action in presses {
         match action {
-            Action::Open(tab) => chat.select(tab),
+            Action::Open(tab) => {
+                let linking = chat.typing && over_sheet;
+                chat.select(tab);
+                if linking && tab != Tab::Log && chat.can_write() {
+                    chat.typing = true;
+                }
+            }
             Action::Fold => {
                 chat.folded = !chat.folded;
                 chat.typing = false;
@@ -351,7 +492,12 @@ fn handle(
     for key in ui.keys.read().filter(|key| key.state.is_pressed()) {
         match key.logical_key {
             Key::Enter if !key.repeat && chat.typing => chat.send(&mut client),
-            Key::Enter if !key.repeat && !walking && chat.can_write() => {
+            Key::Enter
+                if !key.repeat
+                    && !walking
+                    && !draft.selection.barter.typing()
+                    && chat.can_write() =>
+            {
                 chat.folded = false;
                 chat.tab = chat.channel.into();
                 chat.typing = true;

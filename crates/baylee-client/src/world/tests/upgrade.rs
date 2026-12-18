@@ -1,10 +1,10 @@
 //! A refused HTTP upgrade carries a status only. The response body cannot
 //! impersonate a WebSocket refusal, an expired bearer or a new credential.
 
-use super::{LobbyState, Visit, accept, desktop, dial, step_until};
+use super::{LobbyState, Visit, accept, desktop, dial, send_event, step_until};
 use baylee_client_core::lobby::{KeptGuest, LobbyEvent};
 use baylee_world_client_core::{ConnectionFailure, Phase, WorldClient};
-use baylee_world_protocol::VERSION;
+use baylee_world_protocol::{Event, VERSION};
 use bevy::prelude::App;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -114,7 +114,7 @@ fn a_central_401_requests_bounded_renewal_and_the_next_dial_uses_it() {
         },
     )
     .unwrap();
-    peer.send(tungstenite::Message::text("\"Create\"")).unwrap();
+    send_event(&mut peer, &Event::Create);
     step_until(&mut app, |world| {
         world.resource::<WorldClient>().phase == Phase::Editor
     });

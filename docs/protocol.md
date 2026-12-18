@@ -2658,7 +2658,7 @@ a region. Give access only to trusted operators. Account deletion currently
 requires [a separate realm erasure](privacy.md).
 
 `GET /world/status` expects the regular session bearer, including a guest's
-where enabled. It answers `{"version":6,"online":false}` with `no-store`
+where enabled. It answers `{"version":16,"online":false}` with `no-store`
 when the relay is disabled, absent or recovering. `Ready(true)` opens player
 admission and `Ready(false)` pauses it. New sessions and connections remain
 subject to bans, terms and the ordinary account authorization checks.
@@ -2666,15 +2666,15 @@ subject to bans, terms and the ordinary account authorization checks.
 All three upgrades require `Authorization: Bearer …` in the HTTP header.
 Keep credentials out of URLs and logs. Use WSS outside numeric loopback.
 Only the required `version` query field is accepted. A version mismatch
-returns 409. Each WebSocket message is a single UTF-8 JSON text value in
-the [shared wire types](../crates/baylee-world-protocol/src/lib.rs). Binary
+returns 409. Each binary WebSocket message contains one CBOR value in
+the [shared wire types](../crates/baylee-world-protocol/src/lib.rs). Text
 messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=6` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=6` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=6` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=16` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=16` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=16` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2699,22 +2699,192 @@ messages, invalid envelopes and excess input close the offending socket.
   The gateway gives each admitted player their own `Seat` through their
   authenticated socket. A seat credential never travels over the relay
   or a worker link. A coordinator attempting to send one is disconnected.
-  `Launch` and `Reconcile` share a serial queue across reconnects. A full
-  queue reports `Active` to trigger a later check. Only a confirmed result
-  can settle a pending encounter.
+  `Launch`, `Duel`, `Watch` and `Reconcile` share a serial queue across
+  reconnects. A full queue reports `WatchUnavailable` to a would-be
+  spectator and `Active` to the coordinator for other orders, triggering
+  a later check. Only a confirmed result can settle a pending encounter.
+- The authenticated engine's `GameEnded.final_life` and `GameEnded.eliminated`
+  cover both teams in seat order. The life total reported for an eliminated
+  seat is zero. Its elimination flag records the rules outcome even if it
+  lost at positive life or belonged to the winning team. A scored Adventure
+  result requires both vectors to cover exactly the sum of the two reserved
+  team sizes, each between one and four. The roster must preserve each
+  team's positions. The winners must cover exactly one team in seat order,
+  or be empty for a draw. After the final record chunk the gateway stores
+  the first team's entries from both vectors
+  atomically with the verdict. Live completion and recovery read that same
+  verdict. `GatewayIn::Outcome` carries `final_life` and `eliminated` in original
+  `Launch.players` order and omits them for pending, aborted or pre-migration
+  results. Players and workers have no access to this evidence.
+  For `Duel` the two teams each consist of one human. The gateway reports
+  the verdict from the challenger's perspective. The coordinator uses the
+  practice marker on the reservation to release both participants without
+  applying the life vectors to campaign state.
 - Both `Launch` and the resulting `Seat` carry the challenged NPC's
   `rival` with its zone and German and English name (64 bytes per language).
-  The realm supplies these from the active pack. The gateway labels the
-  opposing seats with the English name for ordinary roster consumers.
-  The Adventure client localizes that name and selects the arena by zone.
-  The enemy tier and each traveller's starter determine the opposing
-  decks independently of these display fields.
+  The realm supplies these from the active pack. Each `Launch.reinforcements`
+  entry adds a separate enemy from the same zone with its own name, tier
+  and opening effects. An empty list produces a single opposing seat.
+  The primary NPC sits first on its team, followed by up to three allies
+  in the supplied order. The gateway supplies their English names to the
+  ordinary roster. `Seat.reinforcements` carries only their display data.
+  The Adventure client localizes the names and selects the arena by zone.
+  Each enemy matches one traveller's deck size, cycling through the party
+  in launch order. Its tier and the traveller's starter determine its deck.
+  For `Duel` both character names travel in seat order, each identical in
+  both languages and limited to 20 Unicode characters. Each ticket carries
+  only the opposing character's name. Both players see it in place of
+  the other seat's account label in the Adventure HUD.
+
+**World version 17.** Upgrade the gateway, coordinator, workers and client
+together. Each region publishes one landing point in
+`Snapshot.routes.waypoints`. A missing region has no landing. A present
+point must fit its region's bounds. The owner's `rpg.waypoints` is a
+16-bit mask in zone order with four reserved high bits. A zero mask is
+omitted to preserve old checkpoints and encounter receipts. The home
+town and current region are implicit. On recovery a valid private return
+also establishes a visit. Only the realm records a discovery.
+
+`Command::Waypoint(Zone)` names a different, discovered region. Outside
+towns the realm checks proximity and a clear segment to the local
+waypoint. Both workers must be available. The destination point comes
+from the loaded world. The same checkpoint records arrival, consumes
+the private return and saves discoveries. Roads and party rallies still
+have their own checks. A road to a new region needs no prior discovery.
+When the crossing lies beyond the compact region and outside interaction
+range of the entrance, `Travel` at the signpost fails. The worker must
+observe the hero entering the 15 dm crossing radius on foot.
+
+Rank purchases now require the path and available points. Each deck has
+six focus and three rune slots at every level. The existing rank, rune,
+deck, mastery and focus encodings are unchanged.
+
+**World version 16.** Upgrade all four roles together. The zone order appends
+`Frost, Gorge, Bloom, Summit`. Each of the twelve rows in `Snapshot.routes.links`
+is a 16-bit mask with four reserved high bits that must be zero. There are
+twelve level ranges. The graph and level range rules below still apply.
+
+The presence of the four highlands distinguishes version 4 packages. In
+those packages all eight wilderness squares extend from −480 to +480 dm
+on each axis. Towns, the vault and all pre-v4 regions retain ±240 dm.
+Movement, loot and return destinations must fit their own region. A motion
+frame must also fit the currently loaded map before any client actor moves.
+Existing saved coordinates are unchanged. Each worker can lease up to
+twelve zones. The existing hit distances and walk speeds still apply.
+
+**World version 15.** The stable zone order was
+`Town, Forest, Dungeon, Meadow, Fen, Ridge, Capital, Harbor`. Version 3 world
+content uses all eight slots. Versions 1 and 2 use the first two or three.
+Existing saved zone identifiers keep their meanings.
+
+`Snapshot.routes.links` holds eight bytes, one per region. Bit j in byte i
+indicates an exit from i to j. Absent regions have all bits clear. Links
+are reciprocal, connected and have no loops. The current row must match
+`Snapshot.exits` exactly. `routes.levels` holds eight inclusive low/high
+pairs, with (0, 0) for no enemies. Both arrays come from the loaded package.
+The map gives no authority to travel or to determine an encounter's reward.
+
+**World version 14.** Upgrade the gateway, coordinator, workers and client
+together. `Progress::Talent` adds `Socket(school, rune?)` and `Refund(talent)`.
+The realm checks the current deck slot, prerequisites, point and focus
+budgets, unique runes, mastery limit and active deck legality before saving.
+Refunds also require town. The first 26 rank bytes and existing focus flags
+keep their meaning. The six formerly reserved rank bytes carry 48 single-rank
+nodes, low bit first. Each deck uses bits 14–31 of its private focus mask
+for six three-bit rune choices in school order. Zero means empty. Existing
+valid saves have zeroes in these fields and require no rewrite.
+
+**World version 13.** Upgrade all peers together. Each side of a private
+trade now carries an optional item and an unsigned gold amount in both
+`Barter` and `Snapshot.trade`. Character records do not change.
+
+**World version 12.** Deploy all peers together. Public party members
+include ancestry and combat status. A regional `Snapshot.arenas` lists
+only busy public characters and the visible NPC IDs in their Duel Seal.
+No reservation ID, table ID or private game state appears in an arena.
+`Watch(character)` requires a visible fight in the same region or a
+party member in another region. The coordinator looks up the reservation
+and sends `RealmOut::Watch`. Only the gateway issues `Event::Watch`
+for a live game. Spectators stay in the world and remain vulnerable.
+
+`Rally(character)` requests a transfer from town to a free party member
+in the forest. The coordinator checks capacity, danger and a walkable
+landing, consumes the return portal and limits successful uses to one
+per character per minute in the running process.
+
+**World version 11.** Upgrade all peers together. An invitation targets
+any local member and goes to the receiving leader. Only leaders commit
+existing parties. A solo applicant joins the receiving party. For two
+pairs the inviting leader keeps the lead. `PartyInvitation` carries a
+single-use ID, leader and size. `Answer` echoes the ID and leader, and
+the coordinator rechecks both rosters and the four-player limit.
+
+`Friend` edits the current character's private bookmarks. `Friends`
+identifies that character and lists up to 100 names, IDs and online flags.
+This list grants no account-level permissions. `ChallengePlayer` offers
+a private practice match. `AnswerDuel` names the invitation and challenger.
+The invitation expires after 30 seconds. A practice reservation settles
+without campaign rewards or losses. Chat adds a private whisper audience.
+`Follow(character_id)` binds the two sessions in the current region within
+20 metres. The realm computes route updates using confirmed positions.
+Ordinary worker speed limits, collision checks and lease checks apply.
+Direct movement, a region change or losing the target cancels tracking.
+
+**World version 10.** Upgrade all peers together. Private characters gain
+an optional `rpg` record. Its absence means level one, full life and no
+investments. The realm derives level, budgets, attributes and bonuses from
+earned XP, ancestry, gear and the saved build. `Progress` carries a deck
+slot and a single change. The realm rejects stale slots, invalid builds and
+changes during a ready check or encounter. Rest, refunds and tradition
+changes require town. `Consume` identifies a bag slot and the expected
+item. The realm determines the recovery and spends the charge atomically.
+
+Enemy previews expose level, risk, XP and opening overrides by NPC id.
+The realm supplies per-seat life and bounded opening effects on `Launch`,
+including any selected cards from the saved list. These private choices
+stay out of public player snapshots. The engine's terminal evidence above
+is used once per encounter to settle each participant independently.
+
+The three Expedition lists each carry 215 counts in catalogue order,
+including the fixed commander. The first 35 indices retain their old
+collection meaning. The remaining 180 represent personal campaign
+unlocks. A private launch carries the reserved hero's level and extra-copy
+permissions. The gateway checks the entire list, registry metadata and
+colour identity before creating a Commander seat. A party can mix sizes.
+Each AI opponent mirrors the corresponding seat's deck size. `ExpandDeck`
+names an active slot and target size. The realm generates the additions.
+An ordinary save cannot change the size or select a different commander.
+Old 35-count constructed decks remain readable and are archived during
+conversion. Any pending encounter completes first.
+
+**World version 9.** Upgrade all peers together. Appearance adds Foxfolk,
+Riverfolk, Stoneborn and Vampire, plus optional apparent age (18–80).
+Absent or zero means 30. Omit zero for legacy receipt stability.
+Stoneborn is only legal for NPCs. Player creation, character records,
+public player snapshots and the roster share the same allowlist.
+At this revision ancestry and age had no gameplay effects.
+
+**World version 8.** Upgrade all peers together. Appearance adds an optional
+`sculpt` array of 12 signed offsets in −50…50. The order is face width,
+jaw width, chin length, cheekbones, eye size, eye spacing, eye tilt, brow
+height, nose width, nose length, mouth width and lip fullness. Omit the
+all-zero array to preserve historical records. CBOR preserves named fields,
+omitted defaults and byte strings. The decoder rejects trailing data and
+limits nesting to 48 levels. The desktop requests `application/cbor` from
+`/world/status`. Existing HTTP probes receive JSON by default.
+
+**World version 7.** Upgrade all relay peers together. Appearance allows
+hair styles 0–9 and faces 0–7. The optional beard index 0–7 is omitted
+at zero to preserve the encoding and appearance of existing heroes.
+Older clients cannot decode the extra field or validate the expanded ranges.
 
 **World version 6.** Update the gateway, coordinator, workers and clients
 together. A private character includes ordered bag slots, additional card
 counts, unclaimed drops and an optional return portal. Old receipts omit
 these fields. Load a legacy inventory as one copy of each unworn item in
-acquisition order. The first bag edit persists all 32 slots. `MoveItem`
+acquisition order. An omitted bag retains the legacy capacity of 32 slots.
+New heroes have an explicit eight-slot bag. Capacity is the server-owned
+vector length in units of eight, up to six pouches. `MoveItem`
 checks source, item, count and destination. `UnequipTo` requires a vacant
 slot. `Sell` and `SellCard` require a reachable merchant. The coordinator
 derives every price, using the resale value as the minimum purchase price.
@@ -2785,10 +2955,9 @@ versions and content schema versions are independent of table rules.
   against the character's own collection. Empty counts restore that starter.
 * `Steer(Point)` is a heading scaled to 100. Its squared length is
   9801–10201, or zero to stop. Steering and click destinations supersede
-  one another. Each movement tick covers at most five decimetres and a
-  heading expires after three ticks without a refresh. Both use the same
-  swept collision geometry. Movement to an exit's edge may change zones.
-  `Travel` is still available at a nearby gate.
+  one another. A heading expires after three ticks without a refresh.
+  Both use the same swept collision geometry. Movement to an exit's edge
+  may change zones. `Travel` is available at compact entrances only.
 * The snapshot carries exits, public collision footprints, a bounded list
   of local model instances, and the region of the current objective.
   Out-of-region actors, unavailable enemies and unrevealed personal story
@@ -2797,6 +2966,15 @@ versions and content schema versions are independent of table rules.
   the plain-text line for the current speaker only. A successful handover
   leaves the conversation open and advances the quest in the next snapshot.
   The client releases the speaker with `EndDialogue(id)` on close.
+
+**Walking speed.** The base movement budget is five decimetres per tick.
+The realm derives a bonus of up to 20% from character progression and
+sends it in `WorkerDown::Enter`. The worker carries fractional bonuses
+between walking ticks, with a maximum step of six decimetres. A change
+to an active traveller sends `WalkSpeed` in the same assignment without
+resetting their route. The realm uses the previous speed bound until
+the worker acknowledges the revision with `WalkSpeedApplied` on its
+ordered link. Only one speed change is pending per traveller.
 
 **NPC movement and encounters.** An omitted `Npc.disposition` means
 `Neutral`. Only an `Enemy` accepts `Aggressive`. A client sends `Talk(id)`
@@ -2813,12 +2991,14 @@ starts with no orders. The worker suspends a patrol during a hold, pursues
 at up to five decimetres per tick and returns to the interrupted patrol
 at up to two. The worker only reports positions through `Frame`.
 
-The coordinator chooses a visible target within four metres from accepted
-positions. Losing sight, exceeding 7.5 metres of separation or passing
-9.5 metres from the patrol departure breaks pursuit. Within 1.4 metres
-the coordinator initiates a challenge for a gathered party or reserves
-a solo encounter for the exposed player. Settled players receive 12
-seconds of protection from automatic encounters.
+The coordinator chooses a visible target from accepted positions. The
+base acquisition radius is four metres, and the base separation limit
+during pursuit is 7.5 metres. The target's aggro reduction cuts both
+radii by up to 25%. Losing sight or passing 9.5 metres from the patrol
+departure also breaks pursuit. Within 1.4 metres the coordinator initiates
+a challenge for a gathered party or reserves a solo encounter for the
+exposed player. Settled players receive 12 seconds of protection from
+automatic encounters.
 
 **Guilds.** `Guild(Found(name))` signs the selected hero into a new guild.
 The name follows the character rules with a minimum of three characters
@@ -2834,40 +3014,54 @@ and carries either a private directory with online status, an invitation
 or an empty membership, plus an optional response.
 
 **Adventure chat.** A player sends `Chat {channel, text}` for `Zone`,
-`Party` or `Guild`. A message is a single trimmed line of 1–240 Unicode scalars.
+`Party`, `Guild` or `Whisper(character_id)`. A message is a single trimmed
+line of 1–240 Unicode scalars.
 The gateway keeps the text while asking the coordinator for the current
 recipients of a single-use request. The coordinator receives the channel
 and connection identifier. It resolves the speaker's public character and
-the active sessions in the same zone, party or guild. The gateway applies blocks
-and supplies the authenticated display name and tag. Only players receive
-`Event::Chat`. The client checks the sender against its current roster.
+the active sessions in the same zone, party or guild. For a whisper it
+resolves only the sender and the named online, non-battling character in
+the realm, including across regions. The gateway applies blocks and
+supplies the authenticated display name and tag. For private messages it
+checks blocks in both directions. The recipient's friends-only preference
+requires a gateway friendship. The default admits other active characters
+in the realm. The successful sender echo keeps the original destination.
+Only players receive `Event::Chat`. The client checks public senders against
+the relevant roster and accepts whispers addressed to the local character.
 See [privacy](privacy.md#adventure-development-realm) for retention.
 
-**Party challenges.** The leader's `Challenge(enemy)` starts a 30-second
-ready check. The leader counts as ready. Only the party sees
-`Snapshot.proposal` with `{id, enemy}`, where `id` is a fresh UUIDv7.
-Members reply with `Ready {check, accept}` for that exact ID. A refusal
-cancels the proposal. Answers to an expired or superseded check cannot
-approve or cancel a new one, even against the same enemy. On unanimous
-acceptance, the realm checks every member's proximity and availability
-again before reserving their characters.
+**Party challenges.** Any party member can initiate a challenge or draw
+an ambush. Nearby available allies receive a passive `Snapshot.proposal`
+with `{id, enemy, initiator, seconds}`. Each replies to that exact UUIDv7
+using `Ready {check, accept}`. The initiator is committed from the start.
+A refusal or silence opts only that player out. When all answers arrive
+or 12 seconds elapse, the coordinator checks eligibility again and places
+the joining allies near the initiator. Each enemy in the encounter is
+reserved exactly once. Available authored escorts take priority, followed
+by eligible defenders sorted by distance and ID.
 
-**Party trades.** `Barter {with, give, receive}` names a fellow party
-member's public character ID and one item on each side. Both players must
-be in the same zone and free of a pending or active challenge. Each may
+**Direct trades.** `Barter {with, give, receive}` names another
+hero's public character ID. Each side is a `TradeSide` with an optional
+loose item and a `u32` gold amount. The proposer must offer something.
+An empty requested side makes a gift. Gold can move in either direction
+but only one side may pay. Neither side may include a card or repeat
+the other side's item. Both players must be in the same zone and free
+of a pending or active challenge. Each may
 take part in one offer at a time. Only these two sessions see
 `Snapshot.trade` with `{id, other, give, receive, outgoing}`. The viewer
-always gives `give` and gets `receive`. The two views reverse these items
+always gives `give` and gets `receive`. The two views reverse these terms
 and only the sender sees `outgoing: true`. Making an offer reveals nothing
-about the recipient's inventory.
+about the recipient's inventory or balance.
 
 `Respond {offer, accept}` must name that exact single-use offer UUID. Either
 party may cancel. Only the recipient may accept. An offer expires after 60
-seconds or when either player leaves, changes zones or enters combat, the
-party breaks up, a challenge is proposed, or the sender can no longer make
-the proposed exchange. On acceptance the coordinator rechecks both inventories.
-Each side must own the unequipped item they give and have room for the item
-they receive without duplicating it. Both changes commit in a single
+seconds or when either player leaves, changes zones or enters combat,
+a challenge is proposed, or the sender can no longer make
+the proposed exchange. On acceptance the coordinator rechecks both inventories
+and balances. Each side must have the promised gold and loose item, if any,
+and room for what they receive. Insufficient funds, a balance overflow
+or a duplicate non-stackable item invalidate the entire trade. The store
+checks the exact checkpoints under lock and commits both changes in one
 transaction. Both players receive `Notice::Exchanged` after success.
 
 Set `RUST_LOG=baylee_gateway::world=debug` on the gateway for link admission,
@@ -3169,6 +3363,10 @@ bound.
   nowhere) reads none: the only record it files is one the client wrote of
   a game it hosted itself, checked as a record's shape and marked as the
   client's (`docs/feedback.md` §"To Baylee Central instead").
+  A reviewed manual `POST /reports` bug on the official gateway may include
+  `bughunter_request_id` beside `client`. Only the authenticated gateway
+  can add the live session proof for Central. Both values stay outside the
+  game record. See [account credit and retries](feedback.md#bughunter-account-credit).
 - **It names nobody.** Seats are numbers, and the gateway keeps which account
   sat where beside it (`game_record_seat`), a link that goes with the
   account (`ON DELETE SET NULL`) while the record stays. The seat names a
@@ -3540,6 +3738,16 @@ A signed-in player may watch a running table whose host allowed it
   opens `/games/{id}/watch?ticket=…&protocol=…`
   (`baylee_protocol::watch_socket_path`), which asks the same questions
   again before it upgrades.
+- **Adventure.** Private tables stay closed to public spectators. After
+  checking the player's eligibility, the authenticated coordinator sends
+  `RealmOut::Watch` with that player's live connection and the encounter ID.
+  The gateway resolves the active world table, excludes its participants
+  and sends that connection `Event::Watch` with the game ID. This authorizes
+  a guest or account to use the same ticket route within 30 seconds.
+  The account, session, world connection, game and specific invitation must
+  still match at upgrade. One successful admission consumes the invitation.
+  Ending the world connection also ends its private spectator stream.
+  The gateway omits this viewing activity from the friends list.
 - **One stream.** Every spectator of a game is shown the same thing, so the
   engine sends one stream (`SpectatorFrame { envelope }`, engine → gateway)
   and the gateway hands it to every watch socket without decoding it. The
@@ -4173,9 +4381,10 @@ anything per person:
 - `registered` is every account that is not a guest; `guests.live` every
   guest account (each one a live session leads to, until the next sweep);
   `cap` is `null` for no cap.
-- `online.players` is what `GET /lobby/stats` calls `players_online`: the
-  accounts with a lobby socket open (`in_lobby`) together with those in a
-  chair of a running game (`seated`). `sessions_live` counts sessions that
+- The admin figure `online.players` combines all socket owners
+  (`in_lobby`) with accounts holding a chair of a running game (`seated`).
+  It includes held chairs and per-match ranked aliases that the public
+  `players_online` count excludes. `sessions_live` counts sessions that
   have not lapsed, which is not presence (a guest's lasts 30 days).
 - `games.running`, `local_running`, `waiting` and `seats_awaiting_engine`
   are `/health`'s. `recorded`, `started` and `finished` count game records
@@ -4798,6 +5007,13 @@ deliveries.
 - **Presence**: the social socket counts the account online
   (`GET /lobby/stats`, the room grace) as a lobby socket does.
 
+Device statements bind both public keys to the current account tag. After
+a tag change, registering the same device with a new verified statement
+updates only its signature. The device keeps its original registration
+time and pending deliveries. The gateway broadcasts `keys_changed` so peers
+can fetch the current statement. A concurrent tag change invalidates the
+registration before it can store a signature for the old tag.
+
 ### Conversations and who is in them
 
 | kind | id | members, computed at send time |
@@ -5211,7 +5427,7 @@ from a curl recipe into a contract:
 | fetch one | `GET /images/{id}` | the stored JPEG |
 | what a table wears | `GET /games/{id}/cosmetics`, `Authorization: Bearer <seat token>` | Per-seat optional `sleeve` and `playmat` upload IDs and `event_sleeve` and `event_playmat` metadata |
 | present a casual event appearance | `POST /games/{id}/event-look` with the wearer's seat bearer | `{"proof":...}` confirms the native player's short-lived Central invitation. A null proof removes the local appearance. |
-| read an equipped casual image | `POST /games/{id}/event-art` with the viewer's seat bearer | `{seat,kind,offset,cached}` returns one authorized image page or a verified cache digest. |
+| read an equipped casual image | `POST /games/{id}/event-art` with the viewer's seat bearer | `{seat,kind,offset,cached?,variants?,digest?}` returns authorized rendition metadata, one image page or a verified cache digest. |
 | the card pool | `GET /pool?lang=de` | `{total, pool_hash, lang, has_text, cards:[…]}` |
 | what a pool card is filtered by | `GET /pool/facts?have=` (§"Pool facts") | `{version, formats, sets, verdicts, cards}`; `304` when `have` is the version |
 | a card's printings | `GET /printings?card=42` | `{card, english_name, from_catalog, printings:[…]}` |
@@ -5238,6 +5454,18 @@ the seat, a supporting gateway includes the playmat's optional composition
 alongside its dimensions and digest. The original wire shape remains
 available to clients that omit the header. The same negotiation applies to
 the gateway and account transports at Central.
+
+**Event art formats.** An ordinary read still selects the primary image.
+For a decoder preferring HEVC, send `variants: true`, `offset: 0` and
+neither digest to `event-art`. The response contains only the authorized
+primary descriptor `variants.asset` and optional `variants.hevc`. The client
+checks the primary against the current chair and selects one descriptor
+before requesting any image data. Pin its `digest` on every page and
+use `cached` only with that same digest on the first page. The viewer's
+seat, wearer's current grant and requested slot are checked on each call.
+An old gateway rejects the metadata query with HTTP 422 before serving
+any bytes, so the client can use the original primary request. Failed
+transfers never trigger a download of the other rendition.
 
 The duel composition locates the focal point in the original artwork. A
 protected rectangle can keep significant details in view. Coordinates run
@@ -5626,9 +5854,10 @@ concedes for every chair the house holds, which ends the game.
 **Losing the connection** (window or application close, a restart, a crash,
 the network, a lid closed). No departure request is sent, so the gateway waits:
 
-- *Presence* follows the sockets with no grace: `players_online` drops the
-  moment the account's last socket — `/lobby/ws`, or its own chair's seat
-  socket — closes. A chair held for a player is not the player being here.
+- *Presence* follows the sockets with no grace. Unless a seat bridge
+  is playing for the account, `players_online` drops the moment its last
+  lobby, social or player seat socket closes. Holding a disconnected
+  player's chair does not keep the player online.
   A lobby socket is pinged every 20 s and taken for dead after 50 s without
   a word (a pong counts), so a line that vanished without a FIN is found
   too. The client holds the lobby socket on the table screen and in the
@@ -6268,8 +6497,10 @@ notification, and each socket then renders its own page. A subscriber that
 falls behind is not replayed: every frame is the whole page, so the newest one
 is the only one worth having.
 
-Nothing is sent up the socket (the gateway reads it only to notice it
-closing). A change of search or page is a **different
+The client sends no application messages. On an unchanged page the
+gateway sends only WebSocket pings every 20 seconds. A pong resets the
+50-second silence deadline. The deadline also bounds a stalled page
+render or socket write. A change of search or page is a **different
 subscription**, so the client closes it and dials again with the new query;
 that keeps the socket's answer and the HTTP route's answer the same question,
 asked over two transports.
@@ -6291,10 +6522,13 @@ added field, not a new message, so `PROTOCOL_VERSION` does not move.
 Every listing, pushed or asked for, also carries `stats`, the three numbers
 of `GET /lobby/stats` below, so the lobby header needs no second request. A
 pushed page that would be byte-for-byte the one this socket was sent last is
-not sent again. An account's first socket opening or its last closing wakes
-the lobby at once if nothing came or went in the second before; whatever
-comes or goes within that second is told once, at its end, so
-`players_online` may lag about a second.
+not sent again. A change to `stats` alone is enough for a new page.
+An account's first socket opening or its last closing wakes the lobby
+immediately after a quiet second. Further arrivals and departures share
+one wake scheduled for the end of that second. Later changes do not
+postpone it. This adds up to one second of batching before scheduling,
+page rendering and transport. A reader catching up skips queued notices
+and renders the current page once.
 
 ### How busy it is: `GET /lobby/stats` (WG-0)
 
@@ -6304,9 +6538,12 @@ the listing is: the front door shows no counts. Three numbers and nothing
 else — no ids, no names, nothing per table — exact, not rounded, and read
 from memory at the moment of asking.
 
-- `players_online`: distinct accounts that have a socket open — the lobby's
-  (`/lobby/ws`) or their own chair's at a running game — together with those
-  whose seat bridge plays a chair of a running game. A chair held for a
+- `players_online` counts each account once across the lobby
+  (`/lobby/ws`), social and player seat sockets, together with accounts
+  whose seat bridge plays a chair of a running game. As in the activity
+  sent to Central, per-match ranked pseudonyms do not add players. A
+  person in a ranked duel counts via their own account's sockets.
+  `/health` uses the same count. A chair held for a
   player whose connection is gone does not count them
   (§"Leaving, and losing the connection"). Not a count of sessions: a session
   lives twelve hours after its last request, a guest's a month, and neither

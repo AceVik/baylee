@@ -3,7 +3,7 @@
 This German-language development client runs independently of the game.
 The [Rust binary](../../tools/world-editor/) embeds the UI, the project's
 [portraits and landscape](../../art/baylee/world/README.md) and the
-[starter world](../../crates/baylee-world-engine/content/sonnenhain.json).
+[starter world](../../crates/baylee-world-engine/content/).
 A desktop browser and the binary are sufficient to edit a world. No player
 account, database, running realm, JavaScript package manager or model is
 required.
@@ -13,12 +13,12 @@ required.
 From the repository root run
 
 ```console
-cargo run -p baylee-world-editor -- --file target/world-editor/my-world.json
+cargo run -p baylee-world-editor -- --file target/world-editor/my-world.bayworld
 ```
 
 Open [the local editor](http://127.0.0.1:28796/). Use the exact numeric
 address printed at startup. `--port 0` chooses an available port. Without
-`--file`, the project path is `target/world-editor/sonnenhain.json`. Keep
+`--file`, the project path is `target/world-editor/sonnenhain.bayworld`. Keep
 lasting projects outside `target`, which a clean build may remove.
 
 * A missing file starts with a working copy of the bundled world. A file
@@ -26,7 +26,11 @@ lasting projects outside `target`, which a clean build may remove.
   file in the same directory, checks the last opened revision and renames
   it into place. A stale browser tab gets a conflict. Export its draft
   before refreshing. Run only one editor server per project.
-* **Importieren** validates a JSON package and replaces the in-memory
+* New projects use a binary `.bayworld` package (versioned CBOR). Existing
+  paths ending in `.json` retain their authoring format. To migrate, open
+  a new binary workspace and import the old file, then check and save it.
+  Distribute identical package bytes to every worker and coordinator.
+* **Importieren** validates a `.bayworld` or JSON package and replaces the in-memory
   draft. **Speichern** still targets the path selected at startup.
   **Exportieren** downloads the validated draft without changing that file.
 * **Prüfen** uses the actual [world loader](../../crates/baylee-world-engine/).
@@ -34,8 +38,33 @@ lasting projects outside `target`, which a clean build may remove.
   package may be at most 512 KiB. Editing can change JSON formatting.
   Validate the exact output that will run on all hosts.
 
+Open **RPG-Balance** to compare all playable peoples at any level and
+review XP, attribute points and talent points. A talent costs one point
+per rank. One rank in each linked prerequisite is enough, with no minimum
+character level. Each hero can learn two masteries. Each deck can spend
+six focus and equip up to three distinct runes in learned sockets,
+regardless of level. Changing tradition still requires level 15.
+The editor reads the reference tables from the local Rust service. To tune
+an enemy, select the figure. In **Begegnung**, set its level from 1 to 50
+for XP scaling, override its starting life or choose an opening advantage.
+In **Beute und Rückkehr**, override base victory XP or defeat life loss.
+Empty fields use the enemy tier's defaults, listed under **Gegner und
+Aufträge** in the reference. For an enemy using a default loot row, choose
+**Beute festlegen** to reveal the individual settings.
+
+The browser requests `application/cbor` when opening a project. A CBOR
+response enables binary check, save, export and figure requests for this
+session. The transport uses one bounded CBOR value per request, with named
+fields, integer measurements, definite lengths and UTF-8 text. The Rust
+package schema determines the field order and defaults of exported files.
+Import uploads and export downloads transfer the actual file bytes.
+Import returns the validated project, while check and save return digests.
+JSON authoring, older servers and packages whose opening metadata would
+exceed the 512 KiB packet limit use the existing JSON transport. Quest
+drafts always use JSON. The preview has its own binary mesh response.
+
 ```console
-cargo run -p baylee-world-editor -- --check --file target/world-editor/my-world.json
+cargo run -p baylee-world-editor -- --check --file target/world-editor/my-world.bayworld
 ```
 
 The command prints the SHA-256 digest on success. Follow the
@@ -47,18 +76,48 @@ game. Preserve existing quest and speaker IDs for saved characters.
 
 The canvas is a schematic top-down view. The muted landscape, original
 buildings, market and water help orient the author. The **Objekte** list
-identifies the package's editable placements, blocked areas, spawn and
-gates, even where they overlap. Verify the final appearance in the game.
+identifies editable placements, blocked areas, spawn and footpaths, even
+where they overlap. Verify the final appearance in the game.
 
-1. Select **Sonnenhain**, **Flüsterwald** or **Echogewölbe**. Older version
-   1 projects retain their two original regions. The coordinates in the
-   inspector are integer decimetres, increasing east and south.
+Each region has one **Regionsportal**. The blue ring marks the location
+computed by the world server near the spawn. Select the ring or its entry
+under **Objekte** to inspect the coordinates. Editing the start point,
+blocked areas or nearby residents can change the location on validation.
+Heroes can use the portal to travel to previously visited regions. The
+portal and a hero's travel history are separate from authored map data.
+
+1. Select a region in the header. The starter routes lead from **Goldauen**
+   (levels 1–3) through **Schilfbruch** (4–6) and **Glutkamm** (7–10) to
+   **Frosthain** (11–15), **Sonnenklamm** (16–20), **Mondblütenhain**
+   (21–25) and **Sturmkrone** (26–30). From there the western road returns
+   to Sternhafen's **Oberstadt**, north of **Hafenviertel**. Open **Objekte** and
+   select a footpath. **Rückweg öffnen** selects the corresponding path in
+   the neighbouring region. Use the same button to return. Mint arrows
+   and lines show where heroes walk to the region boundary.
+   The coordinates in the inspector are integer decimetres, increasing
+   east and south. In version 4, Flüsterwald and the seven outdoor
+   regions above span 96 m per side (−480 to 480 dm). Sonnenhain, both
+   Sternhafen districts and the dungeon retain 48 m sides (−240 to 240 dm).
+   Existing arrival points stay in place, while the walkable paths continue out
+   to the new boundaries. Select the crossing point to adjust it separately.
+
+   Older projects keep their regions and version, including after saving.
+   Version 1 has Sonnenhain and Flüsterwald. Version 2 also has Echogewölbe.
+   Version 3 adds Goldauen, Schilfbruch, Glutkamm and both city districts.
+   All three older versions use −240 to 240 dm in every region. The
+   repository's `sonnenhain.json` is the version 2 base. To edit the complete
+   starter use a new project file. The individual regions and `*-outer.json`
+   additions are build inputs. Import and export use whole worlds.
 2. In **Bauen**, choose a model and click the map to place it. Edit the
    angle, position and scale in **Eigenschaften**. Hatched areas represent
    collision. Draw a rectangle or circle, or select **Sperrfläche ableiten**
    for an approximate solid footprint. Trees use a trunk-sized circle.
    Gates with an open arch and roofs leave the passage free. Each blocked
    area moves independently, and rectangular bounds stay axis-aligned.
+   In the wilderness the shapes also define the landscape. For example,
+   moving a rectangle in Frosthain moves a frozen pond. The same shape
+   in Sturmkrone controls a section of wall. Circle centres can use the
+   full map, but the maximum circle radius remains 240 dm everywhere.
    The dungeon also builds its walls and pillars from blocked areas.
 3. In **Figuren**, choose a role, click **+ Setzen**, then click the map.
    Use **DE** and **EN** to edit both translations of authored text.
@@ -74,7 +133,7 @@ gates, even where they overlap. Verify the final appearance in the game.
    and recipients. A win can target a specific opponent or any forest
    opponent. The editor assigns IDs below 65000. The
    [content reference](../../crates/baylee-world-engine/README.md) lists
-   all budgets, gate clearances and movement rules.
+   all budgets, path clearances and movement rules.
 
 Drag objects and gold handles. Right-drag pans, the wheel zooms and
 `0` fits the map. `H` pans and `V` or Escape returns to selection.
@@ -86,22 +145,57 @@ to redo. The 50-step history includes whole imports and accepted proposals.
 
 Open **Garderobe** in the top bar for complete styles. Selecting a resident
 and clicking **Charakter bearbeiten** in the inspector opens the body
-controls directly. Find characters across all regions by name, number or people.
+controls directly. Find characters across all regions by name, number,
+role, people or region. Use **Geändert** to show only edited residents.
+Arrow keys move through the focused roster or category strip.
 Drag to turn the figure, use the wheel to zoom and frame the head, chest
 or entire body. **Original ansehen** compares the current draft with the
 figure as it looked when the wardrobe opened.
 
+Each ancestry has its own landscape and lighting. Expand **Heimat** below the name
+for a short writing prompt. It stays in the editor and never enters a world
+pack or a model prompt. The sun and helmet buttons switch to neutral light
+and hide headwear in the preview. The face controls automatically reveal
+the head. With WebGL 2, **Lebendig** animates the joints, **Geste** holds a
+pose and **Ruhepose** shows the resting mesh. Reduced motion preferences
+select the resting mesh by default and turn off dialog, tab and button
+animations. Software rendering always uses the resting mesh. Hiding the
+tab pauses idle movement until you return to the same pose.
+
 * **Stile** offers twelve full outfits. Use **Kleidung kopieren** and
   **Einfügen** to dress several characters alike. Only garments and
   colours transfer. Each character keeps their body, people and equipment.
-* **Völker** offers the four original peoples and nineteen NPC-only options.
+* **Völker** offers seven playable peoples and twenty NPC-only options.
+  Kitsune, merfolk and vampires join humans, catfolk, elves and dwarves.
+  Earth elementals use the humanoid rig and are reserved for NPCs.
+  Kitsune use the playable face rig. The separate Fox keeps its NPC muzzle.
   The latter store a species in `costume` with `Human` as the base.
-  **Körper** adjusts gender, build, face, hairstyle and individual colours.
+  **Körper** offers eight faces and ten hairstyles per gender for all
+  playable peoples, angels, demons, dryads and satyrs. Other species have
+  four variations for feathers, crests or hair. Male humans, elves,
+  dwarves, merfolk, vampires and earth elementals can also choose a beard. Switching to an incompatible body
+  clears the beard and resets any unavailable hairstyle. Undo restores
+  the entire previous look in one step.
   **Größe** scales the selected build from 75 to 125 percent. **Körperfülle**
   adjusts width and depth from −50 to +50. A reset arrow beside either
   slider restores the unmodified build. A single drag is one undo step.
   Use the full-body camera to compare heights on a fixed floor.
   Skin, fur and scale swatches follow the selected people.
+* **Gesicht** frames the head and lets you pick a base face. **Alter**
+  sets the resident's age in whole years from 18 to 80. The default is
+  30 years, matching older worlds. The editor omits `appearance.age`
+  when the slider is at that default. For all playable peoples and for
+  angels, demons, satyrs and dryads, **Kontur**,
+  **Augen** and **Nase & Mund** expose four controls each. The number beside
+  a group counts changed sliders. Each drag previews the game mesh and
+  records a single undo step on release. Reset one slider with its
+  arrow, or use **Alle Regler zurücksetzen** to keep the base face and
+  restore age 30 and clear all twelve offsets. Switching to a species with a different head
+  preserves the offsets for when you switch back. The optional
+  `appearance.sculpt` array holds signed integers from −50 to 50, in
+  order of face width, jaw width, chin length, cheekbone prominence, eye
+  size, eye spacing, eye tilt, brow height, nose width, nose length, mouth
+  width and lip fullness. The field is omitted when all values are zero.
 * **Kleidung** controls seven independent slots. Explicit choices override
   the appearance of equipped items. **Automatisch** uses the role and
   equipment again. **Farben** changes the cloth dye and trim.
@@ -110,6 +204,27 @@ The browser sends only role, appearance, costume and equipped items to
 the editor's local `/api/figure` endpoint. The game’s Rust mesh builder
 provides the geometry. The browser renders it with WebGL 2 or a software
 fallback, so the preview lighting can differ from the game scene.
+The response is a little-endian binary mesh. The four bytes `BFM3`
+precede the vertex and index counts (both unsigned 32-bit). Each 24-byte
+vertex contains three float32 coordinates, three signed normalized 16-bit
+normal components and three unsigned normalized 16-bit linear colour
+components scaled by four on display. Triangle indices are 16-bit through
+65,535 vertices and 32-bit for larger models. WebGL uploads both sections
+directly from the validated response buffer. At the next four-byte boundary
+two unsigned 32-bit integers give the first vertex and size of the skin
+span. It contains one normalized unsigned 16-bit UV pair per vertex.
+A zero pair leaves the vertex untextured. A zero-length span skips the
+texture entirely. WebGL loads the shared 512 × 512 linear RGBA8 map
+from `/complexion.rgba` once per page. RGB modulates albedo around 221/255
+and alpha controls surface roughness. UVs follow the face through the
+animation. Mipmaps and distance fading soften the detail at small sizes.
+
+Next, two unsigned 16-bit integers give joint and frame counts. A 32-bit unsigned
+cycle duration in milliseconds and one exclusive 32-bit vertex end per
+joint precede a column-major 4×4 float32 transform per frame and joint.
+The browser animates these transforms locally, with no per-frame requests.
+The browser can also preview `BFM2` meshes without skin coordinates and
+`BFM1` meshes without either trailer.
 
 Undo and redo work across the cast within the dialog. **Figur zurücksetzen**
 restores one character. **Abbrechen** discards every staged change.
@@ -271,9 +386,19 @@ suite uses Chrome when installed at its standard macOS location, otherwise
 Playwright Chromium. Install the latter with
 `npm --prefix web/world-editor exec -- playwright install chromium` if needed.
 The default suite intercepts all web requests, exercises edits and reviews a
-model fixture without accessing a server or writing a world.
+model fixture without accessing a server or writing a world. It checks
+that a dialog can reopen immediately, focus returns to its owner and
+multiple map changes within a frame produce just one paint.
+The map tests cover all twelve regions, editing beyond the old boundary,
+return paths, portal previews, header layout at ten display widths and restoring the
+expanded world after importing versions 3 and 2.
 
-Two opt-in browser checks use a separately started binary.
+Opt-in browser checks use a separately started binary.
+
+* With a fresh disposable file named `portrait-qa.bayworld` and port
+  28798, `npm --prefix web/world-editor exec -- playwright test --project=portrait`
+  edits a face and residents in Frosthain and the harbour, rejects a package with a missing
+  district and checks binary save, export, import and reload.
 
 * With a fresh disposable file named `editor-qa.json` and port 28797,
   `npm --prefix web/world-editor run live` edits and **saves** that

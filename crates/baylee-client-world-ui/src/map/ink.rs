@@ -1,19 +1,21 @@
 //! A small, original relief drawing in metres. Only the landscape is baked.
 //! Never mix inhabitants, waypoints or ownership into a shared image.
 
+mod districts;
 mod dungeon;
+mod fields;
+mod highlands;
 mod scenery;
-mod skyline;
 
 use std::f32::consts::TAU;
 
-use baylee_world_protocol::{Exit, Footprint, Prop, Zone};
+use baylee_world_protocol::{Exit, Footprint, Point, Prop, Zone};
 
-pub(super) use skyline::panorama;
-
-pub(super) const METRES: f32 = 56.;
-const SCALE: f32 = 16.;
-pub(super) const SIZE: usize = (METRES * SCALE) as usize;
+/// Same texture budget and 1/14 margin per edge for legacy and large zones.
+pub(super) const SIZE: usize = 896;
+pub(super) fn span(radius: i16) -> f32 {
+    f32::from(radius) * (56. / f32::from(Point::COMPACT))
+}
 const INK: u32 = 0x16_21_24;
 const BRASS: u32 = 0xcd_a7_60;
 const LIGHT: u32 = 0xf3_d8_98;
@@ -22,10 +24,29 @@ const JADE: u32 = 0x36_73_72;
 struct Brush {
     pixels: Vec<[u8; 4]>,
     seed: u32,
+    metres: f32,
+    scale: f32,
 }
 
-fn pixel(v: f32) -> i32 {
-    ((v + METRES / 2.) * SCALE).round() as i32
+// Convert a checked movement rectangle once. Art and the terrain both use
+// metres, with positive z pointing towards the bottom of the atlas.
+#[derive(Clone, Copy)]
+struct Site {
+    x: f32,
+    z: f32,
+    width: f32,
+    depth: f32,
+}
+
+impl Site {
+    fn rect(min: baylee_world_protocol::Point, max: baylee_world_protocol::Point) -> Self {
+        Self {
+            x: f32::from(min.x + max.x) * 0.05,
+            z: f32::from(min.z + max.z) * 0.05,
+            width: f32::from(max.x - min.x) * 0.1,
+            depth: f32::from(max.z - min.z) * 0.1,
+        }
+    }
 }
 
 fn tint(rgb: u32, strength: f32) -> u32 {
@@ -35,6 +56,10 @@ fn tint(rgb: u32, strength: f32) -> u32 {
 }
 
 impl Brush {
+    fn pixel(&self, v: f32) -> i32 {
+        ((v + self.metres / 2.) * self.scale).round() as i32
+    }
+
     fn roll(&mut self, extent: f32) -> f32 {
         self.seed = self
             .seed
@@ -57,16 +82,17 @@ impl Brush {
     }
 
     fn block(&mut self, x: f32, z: f32, w: f32, h: f32, rgb: u32) {
-        let left = pixel(x - w * 0.5);
-        let top = pixel(z - h * 0.5);
-        for row in top..pixel(z + h * 0.5).max(top + 1) {
-            self.stripe(row, left, pixel(x + w * 0.5).max(left + 1), rgb);
+        let left = self.pixel(x - w * 0.5);
+        let right = self.pixel(x + w * 0.5).max(left + 1);
+        let top = self.pixel(z - h * 0.5);
+        for row in top..self.pixel(z + h * 0.5).max(top + 1) {
+            self.stripe(row, left, right, rgb);
         }
     }
 
     fn pool(&mut self, x: f32, z: f32, radius: f32, rgb: u32) {
-        let (cx, cy) = (pixel(x), pixel(z));
-        let r = (radius * SCALE).round() as i16;
+        let (cx, cy) = (self.pixel(x), self.pixel(z));
+        let r = (radius * self.scale).round() as i16;
         let radius_sq = f32::from(r).powi(2);
         for dy in -r..=r {
             let dx = (radius_sq - f32::from(dy).powi(2)).sqrt().round() as i32;
@@ -75,19 +101,21 @@ impl Brush {
     }
 
     // Graded washes, flecks of dried pigment and the darker side of the trees.
-    fn heath(&mut self) {
+    fn heath(&mut self, ground: u32, grass: u32) {
+        let half = self.metres * 0.5;
+        let ratio = self.metres / 56.;
         for i in 0..7_000 {
-            let x = self.jitter(28.);
-            let z = self.jitter(28.);
-            let size = if i < 1_000 { 2.3 } else { 0.41 };
-            let shade = tint(0x43_50_40, 0.79 + self.roll(0.39));
+            let x = self.jitter(half);
+            let z = self.jitter(half);
+            let size = ratio * if i < 1_000 { 2.3 } else { 0.41 };
+            let shade = tint(ground, 0.79 + self.roll(0.39));
             let r = size * (0.32 + self.roll(0.7));
             self.pool(x, z, r, shade);
         }
         for _ in 0..6_800 {
-            let x = self.jitter(28.);
-            let z = self.jitter(28.);
-            let shade = tint(0x86_84_51, 0.31 + self.roll(0.74));
+            let x = self.jitter(half);
+            let z = self.jitter(half);
+            let shade = tint(grass, 0.31 + self.roll(0.74));
             let h = self.roll(0.25);
             self.block(x, z, 0.075, h, shade);
         }
@@ -261,12 +289,20 @@ impl Brush {
         }
         self.rose(0., 5.28);
         self.block(0., -11., 56., 4.36, INK);
-        self.block(0., -11., 56., 3.95, 0x1d_49_55);
+        // A deep central channel and a band of reflected sky at the quay.
+        for (height, paint) in [
+            (3.95, 0x68_b6_ab),
+            (3.62, 0x24_88_88),
+            (3.12, 0x16_60_76),
+            (2.3, 0x17_45_61),
+        ] {
+            self.block(0., -11., 56., height, paint);
+        }
         for _ in 0..630 {
             let x = self.jitter(28.);
             let z = -11. + self.jitter(1.82);
             let w = 0.25 + self.roll(1.62);
-            let color = tint(0x31_70_76, 1. + self.jitter(0.49));
+            let color = tint(0x30_93_a2, 1. + self.jitter(0.47));
             self.block(x, z, w, 0.08, color);
         }
         self.block(0., -11., 5.4, 4.4, 0x62_4d_38);
@@ -314,30 +350,31 @@ impl Brush {
     }
 
     fn finish(&mut self) {
-        // A shaded deckle outside the walkable area, then two fine gilt rules.
+        // Two opposing taps in a shallow relief plate suggest the same
+        // north-west light on the paving, roof tiles and tree crowns.
+        // Sample before washing so each pixel is independent of scan order.
+        let value: Vec<u8> = self
+            .pixels
+            .iter()
+            .map(|&[r, g, b, _]| ((u16::from(r) + 2 * u16::from(g) + u16::from(b)) / 4) as u8)
+            .collect();
+        // The soft falloff outside the walkable area joins the glass surround.
         for row in 0..SIZE {
             for col in 0..SIZE {
                 let edge = row.min(col).min(SIZE - 1 - row.max(col));
                 let wash = 0.19 + 0.81 * f32::from(edge.min(90) as u16) / 90.;
-                let grain = self.jitter(9.);
-                let channels = &mut self.pixels[row * SIZE + col][..3];
+                let i = row * SIZE + col;
+                let relief = if edge >= 2 {
+                    let delta = 2 * SIZE + 1;
+                    (f32::from(value[i + delta]) - f32::from(value[i - delta])).clamp(-68., 68.)
+                        * 0.23
+                } else {
+                    0.
+                };
+                let grain = self.jitter(6.) + relief;
+                let channels = &mut self.pixels[i][..3];
                 for value in channels {
                     *value = (f32::from(*value) * wash + grain) as u8;
-                }
-            }
-        }
-        for side in [-1., 1.] {
-            for (at, color) in [(27.3, BRASS), (26.95, 0x83_6c_40)] {
-                self.block(0., at * side, at * 2., 0.095, color);
-                self.block(at * side, 0., 0.095, at * 2., color);
-            }
-            for sign in [-1., 1.] {
-                for radius in [1.32, 0.82, 0.38] {
-                    let x = side * (27. - radius);
-                    let z = sign * (27. - radius);
-                    self.pool(x, z, radius, BRASS);
-                    self.pool(x, z, radius - 0.095, INK);
-                    self.pool(x, z, radius * 0.21, LIGHT);
                 }
             }
         }
@@ -346,23 +383,34 @@ impl Brush {
 
 pub(super) fn landscape(
     zone: Zone,
+    radius: i16,
     solids: &[Footprint],
     props: &[Prop],
     exits: &[Exit],
 ) -> Vec<u8> {
+    let metres = span(radius);
     let mut brush = Brush {
         pixels: vec![[52, 69, 54, 255]; SIZE * SIZE],
         seed: 0xb7bd_5919,
+        metres,
+        scale: f32::from(SIZE as u16) / metres,
     };
-    if zone == Zone::Dungeon {
-        brush.dungeon(solids);
-    } else {
-        brush.heath();
-        if zone == Zone::Forest {
-            brush.forest();
-        } else {
-            brush.town();
+    match zone {
+        Zone::Town | Zone::Forest => {
+            brush.heath(0x43_50_40, 0x86_84_51);
+            if zone == Zone::Forest {
+                brush.forest();
+                if radius > Point::COMPACT {
+                    brush.woodland(solids);
+                }
+            } else {
+                brush.town();
+            }
         }
+        Zone::Dungeon => brush.dungeon(solids),
+        Zone::Meadow | Zone::Fen | Zone::Ridge => brush.fields(zone, solids),
+        Zone::Capital | Zone::Harbor => brush.district(zone, solids),
+        Zone::Frost | Zone::Gorge | Zone::Bloom | Zone::Summit => brush.highlands(zone, solids),
     }
     brush.scenery(props);
     for gate in exits {

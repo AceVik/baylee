@@ -19,6 +19,9 @@ pub(super) mod places;
 pub(super) mod presets;
 mod rules;
 mod seat;
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) use seat::install_deck_frames;
+pub(super) use seat::motion;
 pub(super) mod teams;
 pub(super) use page::draw;
 
@@ -37,7 +40,7 @@ fn starting_cards(seat: &baylee_core::preset::RoomSeatSetup) -> String {
     text
 }
 
-fn host_game(state: &LobbyState) -> Option<&GameSummary> {
+pub(super) fn host_game(state: &LobbyState) -> Option<&GameSummary> {
     let ticket = state.lobby.awaiting()?;
     state
         .lobby
@@ -424,6 +427,8 @@ pub(crate) enum RoomPress {
     SaveRoom(bool),
     /// Apply a chosen deck directly to this seat.
     RoomDeck(usize, u32, usize),
+    #[cfg(not(target_arch = "wasm32"))]
+    PreviewSeat(u32),
     /// Open the host's choice of a list.
     OpenLists,
     /// Put it away.
@@ -558,7 +563,7 @@ impl RoomPress {
                 scrolled.set(List::ChairSheet, 0.0);
             }
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-            RoomPress::Mcp(press) => mcp::handle(press, state, mailbox),
+            RoomPress::Mcp(press) => mcp::handle(press, state, mailbox, scrolled),
             RoomPress::RoomCardAdd(seat, slot, printing) => {
                 let count = state
                     .lobby
@@ -640,6 +645,14 @@ impl RoomPress {
             RoomPress::SaveRoom(remove_password) => {
                 let request = state.lobby.save_room(remove_password);
                 dispatch(state, mailbox, request);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            RoomPress::PreviewSeat(seat) => {
+                if state.room_deck_seat == Some(seat)
+                    && state.lobby.awaiting().is_some_and(|h| h.seat == seat)
+                {
+                    super::ranked::native::request_room_rating(state);
+                }
             }
             RoomPress::RoomDeck(index, seat, deck) => {
                 super::deck_picker::finish(state);

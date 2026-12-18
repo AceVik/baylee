@@ -2,7 +2,7 @@
 //! No game commands are sent. Never propagate server text, headers or URLs.
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
-use baylee_world_protocol::{Event, MAX_FRAME, Status, VERSION};
+use baylee_world_protocol::{Event, MAX_FRAME, Status, VERSION, wire};
 use futures_util::StreamExt as _;
 use std::{net::SocketAddr, time::Duration};
 use tokio::{net::TcpStream, runtime::Runtime, time::timeout};
@@ -81,7 +81,7 @@ async fn selection(gateway: SocketAddr, token: &str) -> Result<()> {
     let result = loop {
         match socket.next().await {
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
-            Some(Ok(Message::Text(text))) => break selection_event(&text),
+            Some(Ok(Message::Binary(payload))) => break selection_event(&payload),
             _ => {
                 break Err(anyhow!(
                     "Adventure socket ended without character selection"
@@ -93,9 +93,9 @@ async fn selection(gateway: SocketAddr, token: &str) -> Result<()> {
     result
 }
 
-fn selection_event(text: &str) -> Result<()> {
-    ensure!(text.len() <= MAX_FRAME, "oversized Adventure projection");
-    match serde_json::from_str::<Event>(text) {
+fn selection_event(payload: &[u8]) -> Result<()> {
+    ensure!(payload.len() <= MAX_FRAME, "oversized Adventure projection");
+    match wire::decode::<Event>(payload) {
         Ok(event @ (Event::Create | Event::Roster(_))) if event.valid() => Ok(()),
         Ok(_) => bail!("Adventure did not offer valid character selection"),
         Err(_) => bail!("invalid Adventure player message"),
@@ -133,7 +133,7 @@ mod tests {
             starter: 1,
             zone: Zone::Town,
         };
-        let check = |event| selection_event(&serde_json::to_string(&event).unwrap());
+        let check = |event| selection_event(&wire::encode(&event).unwrap());
         check(Event::Create).unwrap();
         check(Event::Roster(vec![hero.clone()])).unwrap();
         assert!(check(Event::Roster(vec![])).is_err());
@@ -143,9 +143,11 @@ mod tests {
 
     #[test]
     fn a_reflected_or_oversized_value_is_never_reported() {
-        let error = selection_event(r#""reflected""#).unwrap_err();
+        let error = selection_event(&wire::encode("reflected").unwrap()).unwrap_err();
         assert!(!format!("{error:#}").contains("reflected"));
-        let padded = format!(r#""Create"{}"#, " ".repeat(MAX_FRAME));
+        assert!(selection_event(br#""Create""#).is_err());
+        let mut padded = wire::encode(&Event::Create).unwrap();
+        padded.resize(MAX_FRAME + 1, 0);
         assert!(selection_event(&padded).is_err());
     }
 }
