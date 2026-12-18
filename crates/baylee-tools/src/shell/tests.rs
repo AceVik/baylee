@@ -681,10 +681,16 @@ fn a_scripted_press_stops_at_a_control_that_never_appears() {
     let d = Devctl::new(m.port).unwrap();
     let names = ["Play(CreateTable)".to_owned(), "Play(Open)".to_owned()];
     let error = d.press_each(&names, 0.0).unwrap_err();
-    assert!(format!("{error:#}").contains("Play(CreateTable) did not appear"), "{error:#}");
+    assert!(
+        format!("{error:#}").contains("Play(CreateTable) did not appear"),
+        "{error:#}"
+    );
     m.worker.join().unwrap();
     let requests = m.requests.lock().unwrap();
-    assert!(requests.iter().all(|r| r.starts_with("GET /state ")), "nothing pressed");
+    assert!(
+        requests.iter().all(|r| r.starts_with("GET /state ")),
+        "nothing pressed"
+    );
 }
 
 #[test]

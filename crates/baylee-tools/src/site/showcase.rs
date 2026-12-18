@@ -266,7 +266,10 @@ pub(super) fn offline(deck: &Deck) -> Vec<Problem> {
                 let set = set.to_ascii_lowercase();
                 let name = &row.name;
                 if bulk::UB_SETS.contains(&set.as_str()) {
-                    say(at, format!("`{name}` ({set}) is from a Universes Beyond set"));
+                    say(
+                        at,
+                        format!("`{name}` ({set}) is from a Universes Beyond set"),
+                    );
                 }
                 if SECRET_LAIR.contains(&set.as_str()) {
                     say(at, format!("`{name}` ({set}) is from a Secret Lair set"));
