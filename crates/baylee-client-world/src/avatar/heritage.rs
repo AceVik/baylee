@@ -1,6 +1,11 @@
 //! Ancestry details use the same sculpted skin surface as the eyelids and
 //! eyebrows. All positions are in the head joint's centimetre coordinates.
 
+#![allow(
+    clippy::many_single_char_names,
+    reason = "the avatar's geometry and colour math names its terms as its formulas do"
+)]
+
 use super::{
     Avatar, Headdress, Item, NpcRole, Palette, People, SIDES, Sculpt, face, palette::Paint,
 };
@@ -188,7 +193,7 @@ fn facet(m: &mut Sculpt, p: &Palette, x: f32, y: f32, r: f32, paint: Paint) {
                 [
                     (at(0.5 * (side - 1.)), paint.tone(shade)),
                     (
-                        at(0.5 * (side + 1.)),
+                        at(f32::midpoint(side, 1.)),
                         paint.mix(p.ivory, 0.24).tone(shade + 0.31),
                     ),
                 ]

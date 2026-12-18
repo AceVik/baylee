@@ -348,7 +348,7 @@ fn appearance_controls_and_equipment_change_the_rendered_model() {
         ..base
     };
     assert!(model(feminine, &[]).0 != initial.0);
-    assert!(model(legacy, &[]) == initial);
+    assert_eq!(model(legacy, &[]), initial);
     for face in 1..4 {
         assert!(model(Appearance { face, ..base }, &[]).0 != initial.0);
     }

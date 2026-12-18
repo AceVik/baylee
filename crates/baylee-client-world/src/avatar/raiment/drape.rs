@@ -103,43 +103,56 @@ pub(super) fn hem(p: &Palette, costume: NpcCostume, build: Build) -> Sculpt {
         },
     );
     if brocade || matches!(coat, Coat::Mail | Coat::Ranger) {
-        let braid = if coat == Coat::Oracle {
-            p.ivory
-        } else {
-            p.cloth
-        };
-        for side in SIDES {
-            for strip in 0..5_u8 {
-                let color = match strip {
-                    0 | 4 => p.gold,
-                    _ => braid,
-                };
-                m.panel(12, color, |t| {
-                    let progress = 0.96 - 0.94 * t;
-                    let mut pair = [strip, strip + 1].map(|index| {
-                        let relative = [0., 0.083, 0.34, 0.66, 0.917, 1.][usize::from(index)];
-                        let angle = if split {
-                            0.016 + relative * 0.212
-                        } else {
-                            0.028 + progress * 0.205 + relative * 0.37
-                        };
-                        let mut pt = floor(progress, side * angle, 1.65);
-                        if split {
-                            pt.y = WAIST - (length + WAIST) * progress;
-                            pt.z += 3.2 * progress;
-                        }
-                        pt.y -= 4.7 * progress * (1. - (relative * 2. - 1.).abs());
-                        pt
-                    });
-                    if side > 0. {
-                        pair.reverse();
-                    }
-                    pair
-                });
-            }
-        }
+        braids(&mut m, p, coat, split, length, &floor);
     }
     m
+}
+
+/// The braided strips down a brocade, mail or ranger hem, laid on its
+/// `floor` a little proud of the cloth.
+fn braids(
+    m: &mut Sculpt,
+    p: &Palette,
+    coat: Coat,
+    split: bool,
+    length: f32,
+    floor: &impl Fn(f32, f32, f32) -> Vec3,
+) {
+    let braid = if coat == Coat::Oracle {
+        p.ivory
+    } else {
+        p.cloth
+    };
+    for side in SIDES {
+        for strip in 0..5_u8 {
+            let color = match strip {
+                0 | 4 => p.gold,
+                _ => braid,
+            };
+            m.panel(12, color, |t| {
+                let progress = 0.96 - 0.94 * t;
+                let mut pair = [strip, strip + 1].map(|index| {
+                    let relative = [0., 0.083, 0.34, 0.66, 0.917, 1.][usize::from(index)];
+                    let angle = if split {
+                        0.016 + relative * 0.212
+                    } else {
+                        0.028 + progress * 0.205 + relative * 0.37
+                    };
+                    let mut pt = floor(progress, side * angle, 1.65);
+                    if split {
+                        pt.y = WAIST - (length + WAIST) * progress;
+                        pt.z += 3.2 * progress;
+                    }
+                    pt.y -= 4.7 * progress * (1. - (relative * 2. - 1.).abs());
+                    pt
+                });
+                if side > 0. {
+                    pair.reverse();
+                }
+                pair
+            });
+        }
+    }
 }
 
 pub(super) fn back(p: &Palette, style: Back, build: Build) -> Sculpt {

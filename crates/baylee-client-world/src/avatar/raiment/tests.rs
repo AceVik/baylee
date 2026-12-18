@@ -248,6 +248,10 @@ fn textile_and_fitting_colours_are_independent() {
 }
 
 #[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "the vertices an item leaves alone are the same numbers, exactly"
+)]
 fn wearable_models_change_cut_even_before_the_rig_scales_them() {
     use baylee_world_protocol::Gender;
 

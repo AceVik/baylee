@@ -66,8 +66,10 @@ pub(super) fn portrait() -> (Image, Image) {
     let mut surface = Vec::with_capacity(colour.capacity());
     let skin = complexion_rgba();
     let hair = fibres();
-    for (row, locks) in skin.chunks_exact(4 * SIDE).zip(hair.chunks_exact(4 * SIDE)) {
-        for pixel in row.chunks_exact(4) {
+    let (rows, _) = skin.as_chunks::<{ 4 * SIDE }>();
+    let (lock_rows, _) = hair.as_chunks::<{ 4 * SIDE }>();
+    for (row, locks) in rows.iter().zip(lock_rows) {
+        for pixel in row.as_chunks::<4>().0 {
             colour.extend([pixel[0], pixel[1], pixel[2], 255]);
             surface.extend([255, pixel[3], 0, 255]);
         }
@@ -145,21 +147,21 @@ mod tests {
             assert_eq!(atlas.texture_descriptor.mip_level_count, 11);
             let bytes = atlas.data.as_ref().unwrap();
             assert_eq!(bytes.len(), mip_size);
-            assert!(bytes.chunks_exact(4).all(|p| p[3] == 255));
+            assert!(bytes.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
         }
         let colour = paint.data.unwrap();
         let pbr = surface.data.unwrap();
-        assert!(pbr.chunks_exact(4).all(|p| p[2] == 0));
+        assert!(pbr.as_chunks::<4>().0.iter().all(|p| p[2] == 0));
         // The last two-pixel mip still has one sample for each material.
         let distant = &colour[mip_size - 12..mip_size - 8];
         assert!(distant[..3].iter().all(|&n| (216..=227).contains(&n)));
         let row = 317 * 1024 * 4;
         let cheek = row + 300 * 4..row + 410 * 4;
-        let bright = colour[cheek.clone()].chunks_exact(4);
+        let bright = colour[cheek.clone()].as_chunks::<4>().0.iter();
         assert!(bright.clone().any(|p| p[0] != p[1]));
         assert!(bright.clone().any(|p| p[0] < 205));
         assert!(bright.clone().any(|p| p[0] > 230));
-        let roughness = pbr[cheek].chunks_exact(4).map(|p| p[1]);
+        let roughness = pbr[cheek].as_chunks::<4>().0.iter().map(|p| p[1]);
         assert!(roughness.clone().max().unwrap() - roughness.min().unwrap() > 25);
         assert_eq!(&colour[768 * 4..769 * 4], &[255; 4]);
     }

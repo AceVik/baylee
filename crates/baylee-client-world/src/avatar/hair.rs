@@ -1,6 +1,11 @@
 //! A fitted cap, directional locks and ten paired hairstyles. The ends of the long
 //! styles turn out past the collar so they remain readable from the map camera.
 
+#![allow(
+    clippy::many_single_char_names,
+    reason = "the avatar's geometry and colour math names its terms as its formulas do"
+)]
+
 mod cuts;
 mod flow;
 mod lengths;

@@ -2,6 +2,11 @@
 //! textured locks establish the silhouette and fine guard hairs follow
 //! the flow of the fur between them, including on the mobile ears.
 
+#![allow(
+    clippy::many_single_char_names,
+    reason = "the avatar's geometry and colour math names its terms as its formulas do"
+)]
+
 use super::{Paint, Palette, SIDES, Sculpt};
 use crate::avatar::face;
 use bevy::prelude::*;

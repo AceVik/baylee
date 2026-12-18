@@ -65,7 +65,7 @@ struct Skin {
 
 impl Skin {
     fn add(&mut self, vertex: u32, uv: [f32; 2]) -> Option<()> {
-        if uv == [0.; 2] {
+        if uv.iter().all(|&c| c == 0.) {
             return Some(());
         }
         if !uv.iter().all(|v| (0.0..=1.0).contains(v)) {
@@ -254,7 +254,11 @@ mod tests {
             let mesh = npc_mesh(NpcRole::Guide, appearance, &[], NpcCostume::default()).unwrap();
             let word = |at| u32::from_le_bytes(mesh[at..at + 4].try_into().unwrap()) as usize;
             let vertices = word(4);
-            let width = if vertices <= u16::MAX as usize { 2 } else { 4 };
+            let width = if u16::try_from(vertices).is_ok() {
+                2
+            } else {
+                4
+            };
             let skin = (HEADER + STRIDE * vertices + word(8) * width).next_multiple_of(4);
             let count = word(skin + 4);
             assert!(word(skin) + count <= vertices);

@@ -1,6 +1,12 @@
 //! Pigment shared by the client and the NPC turntable. Frequencies are
 //! measured across the whole head, not in screen pixels. Every pore gets
 //! the same neighbours at every zoom, including while the face is moving.
+
+#![allow(
+    clippy::many_single_char_names,
+    reason = "the avatar's geometry and colour math names its terms as its formulas do"
+)]
+
 const SIDE: usize = 512;
 pub(super) const MID: f32 = 221.;
 

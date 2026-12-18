@@ -25,8 +25,8 @@ pub(super) const DEFAULT_HEIGHT: f32 = 10.8;
 pub(super) const NEAR: f32 = 7.0;
 pub(super) const FAR: f32 = 36.0;
 
-/// Bevy 0.20 removes ViewCasPipeline on the render entity one prepare pass
-/// after CasUniform disappears. Leave the disabled camera alive for that
+/// Bevy 0.20 removes `ViewCasPipeline` on the render entity one prepare pass
+/// after `CasUniform` disappears. Leave the disabled camera alive for that
 /// extraction, then reap it even when Adventure itself is no longer active.
 #[derive(Component)]
 pub(super) struct Retired;
@@ -38,7 +38,7 @@ pub(super) fn reap(mut commands: Commands, cameras: Query<Entity, With<Retired>>
 }
 
 /// HUD input and layout precede the scene switch. A target left pointing
-/// at the previous region would have a zero-sized viewport in PostUpdate.
+/// at the previous region would have a zero-sized viewport in `PostUpdate`.
 #[derive(SystemParam)]
 pub(super) struct Targets<'w, 's> {
     previous: Query<

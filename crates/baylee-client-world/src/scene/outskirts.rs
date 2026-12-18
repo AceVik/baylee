@@ -63,10 +63,10 @@ fn copses(draw: &mut Painter, snapshot: &Snapshot, rng: &mut Scatter) {
             let turn = open * 13 + i * 12;
             let p = radial(turn, 156) * width * rng.range(0.71, 1.03);
             let scale = rng.range(0.42, 1.08);
-            if i < 2 || i > 11 {
-                garden::flowering_bush(&mut herbs, p, scale * 0.67, rng);
-            } else {
+            if (2..=11).contains(&i) {
                 garden::shrub(&mut herbs, p, scale, rng);
+            } else {
+                garden::flowering_bush(&mut herbs, p, scale * 0.67, rng);
             }
         }
         draw.detail(slate, at);

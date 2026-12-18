@@ -2,6 +2,11 @@
 //! Use the Catfolk ear cup and pad surfaces to preserve tuft placement,
 //! whisker roots and the face editor's proportions.
 
+#![allow(
+    clippy::many_single_char_names,
+    reason = "the avatar's geometry and colour math names its terms as its formulas do"
+)]
+
 use super::{Palette, SIDES, Sculpt, fur};
 use crate::avatar::face;
 use bevy::prelude::*;

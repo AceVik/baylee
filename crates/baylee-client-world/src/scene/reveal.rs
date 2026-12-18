@@ -143,7 +143,7 @@ mod tests {
                 .get_mut::<Transform>(hero)
                 .unwrap()
                 .translation
-                .x = x
+                .x = x;
         };
         app.update();
         assert!((alpha(&app) - SEE_THROUGH).abs() < 1e-5);

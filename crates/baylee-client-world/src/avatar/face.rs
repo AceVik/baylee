@@ -2,6 +2,11 @@
 //! fits it to the neck of each ancestry. Small features use the same surface
 //! as the skull, so their roots stay buried as the cheek and jaw change.
 
+#![allow(
+    clippy::many_single_char_names,
+    reason = "the avatar's geometry and colour math names its terms as its formulas do"
+)]
+
 use baylee_world_protocol::{Gender, People};
 use bevy::prelude::*;
 
