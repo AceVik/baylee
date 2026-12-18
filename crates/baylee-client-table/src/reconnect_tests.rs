@@ -247,7 +247,8 @@ fn final_result_wins_over_the_socket_closing_in_the_same_frame() {
         baylee_engine::choice::Pending::GameOver(baylee_engine::win::GameResult {
             winner: None,
             reason: baylee_engine::win::EndReason::Draw,
-        }));
+        }),
+    );
     advance(&mut app, 0.1);
     assert_eq!(*dials.lock().unwrap(), 0);
     assert_eq!(app.world().resource::<Unreachables>().0, 0);

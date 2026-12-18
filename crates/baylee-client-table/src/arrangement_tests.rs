@@ -499,6 +499,50 @@ fn follow_wait(duel: &mut crate::Duel, secs: f32) {
     }
 }
 
+#[test]
+fn follow_still_reaches_a_parked_team_with_two_survivors() {
+    use baylee_core::ids::PlayerId;
+
+    for arrangement in [Arrangement::Spotlight, Arrangement::FocusRing] {
+        for teams in [false, true] {
+            let mut duel = seated_duel(arrangement);
+            if teams {
+                for (seat, team) in duel
+                    .statics
+                    .as_mut()
+                    .unwrap()
+                    .seats
+                    .iter_mut()
+                    .zip([0, 0, 1, 2])
+                {
+                    seat.team = Some(team);
+                }
+            }
+            let mut view = duel.view.clone().unwrap();
+            for seat in &mut view.seats[..2] {
+                seat.loss = Some(baylee_view::LossCause::Life);
+            }
+            view.active = PlayerId::new(2);
+            view.awaiting = Some(view.active);
+            duel.receive_view(view.clone());
+            crate::rebuild_board(&mut duel);
+            crate::input::menu_click(&mut duel, crate::hud::MenuAction::KeepWatching, false);
+            assert!(duel.stayed_after_loss);
+            assert_eq!(parked(&duel).contains(&3), teams);
+
+            duel.follow = true;
+            let next = PlayerId::new(3);
+            view.active = next;
+            view.awaiting = Some(next);
+            duel.receive_view(view);
+            follow_wait(&mut duel, 1.1);
+            assert_eq!(duel.visiting, teams.then_some(next));
+            crate::rebuild_board(&mut duel);
+            assert!(duel.settled_layout().unwrap().shown(next).is_some());
+        }
+    }
+}
+
 /// *Tisch folgt dem Zug*: off, another player's turn shows nothing; on, it
 /// shows the active seat once its turn has lasted [`crate::FOLLOW_DWELL`] —
 /// held while a decision of mine is open, shown once it is answered — and
