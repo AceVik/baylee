@@ -216,6 +216,7 @@ pub(super) struct Believed<'w, 's> {
             Option<&'static bevy::ui::ComputedStackIndex>,
             Option<&'static TextColor>,
         ),
+        Without<crate::log_assistant::PrivateText>,
     >,
     legal_text: Query<
         'w,

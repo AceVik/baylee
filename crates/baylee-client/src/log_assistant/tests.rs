@@ -1,0 +1,159 @@
+use super::*;
+use baylee_client_core::{
+    assistant::{Offer, Tier, TierOffer},
+    test_support::{ViewBuilder, statics},
+};
+use baylee_core::ids::PlayerId;
+use baylee_view::{LogEntry, LogEvent, LogTail};
+
+fn live() -> Duel {
+    let view = ViewBuilder::new(2).build();
+    let mut roster = statics(0);
+    roster.seats[0].display_name = "Private name#1212".into();
+    let mut duel = Duel::default();
+    duel.statics = Some(roster);
+    duel.watching = true;
+    duel.log.append(
+        &LogTail {
+            from: 0,
+            entries: (1..=4)
+                .map(|turn| LogEntry {
+                    turn,
+                    step: None,
+                    at: 1_765_002_310_000,
+                    phase: None,
+                    repeat: 1,
+                    event: LogEvent::TurnStarted {
+                        active: PlayerId::new(0),
+                    },
+                })
+                .collect(),
+        },
+        &view,
+    );
+    duel.view = Some(view);
+    duel
+}
+
+fn offered() -> Assist {
+    let mut a = Assist::default();
+    a.core.offer = Some(Offer {
+        provider: "Test".into(),
+        tasks: vec![Task::BugReview, Task::GameLog],
+        tiers: vec![TierOffer {
+            tier: Tier::Low,
+            within_secs: 20,
+        }],
+        left: 10,
+        daily: 10,
+    });
+    a
+}
+
+#[test]
+fn no_names_ids_timestamps_or_future_turns() {
+    let duel = live();
+    let lines = context(&duel, Some(2));
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].starts_with("T1 "));
+    assert!(lines[1].starts_with("T2 "));
+    for forbidden in ["Private", "1212", "test-game", "1765002310000"] {
+        assert!(!lines.join(" ").contains(forbidden));
+    }
+    assert_eq!(context(&duel, None).len(), 4);
+}
+
+#[test]
+fn bounds_apply_to_unicode_and_to_the_whole_question() {
+    let lines = window((1..=500).rev().map(|turn| (turn, "🔥\n".repeat(900))));
+    assert_eq!(lines.len(), 30);
+    assert!(lines[0].starts_with("T471 "));
+    assert!(lines[29].starts_with("T500 "));
+    assert!(
+        Ask::GameLog(LogAsk {
+            prompt: "Why?".into(),
+            lines
+        })
+        .check()
+        .is_ok()
+    );
+    assert_eq!(window((0..500).map(|i| (i, "a".into()))).len(), 100);
+}
+
+#[test]
+fn a_known_token_never_reaches_the_worker_and_a_review_cannot_take_a_question() {
+    let mut assist = offered();
+    let mut keys = bugreport::Keyring::default();
+    keys.sessions.push("synthetic-session-value".into());
+    let ask = |prompt: &str| {
+        Ask::GameLog(LogAsk {
+            prompt: prompt.into(),
+            lines: vec!["T1 · Mulligan".into()],
+        })
+    };
+    assert!(transmit(&mut assist, ask("why synthetic-session-value?"), &keys).is_err());
+    assert!(assist.core.job.is_none());
+    assert!(transmit(&mut assist, ask("Why?"), &keys).is_ok());
+    assert!(
+        transmit(
+            &mut assist,
+            Ask::BugReview(LogAsk {
+                prompt: "check".into(),
+                lines: vec![]
+            }),
+            &keys
+        )
+        .is_err()
+    );
+    assert!(assist.core.running(Task::GameLog));
+    assist.call_off(Task::GameLog);
+    assert!(assist.core.job.is_none());
+}
+
+#[test]
+fn cancelled_review_cannot_attach_to_a_later_draft() {
+    let log = SeatLog {
+        seat: 1,
+        roster: vec![],
+        lines: vec![bugreport::LogRow {
+            turn: 1,
+            at: 123,
+            text: "You passed.".into(),
+        }],
+    };
+    let mut review = Review {
+        via: Some("Test".into()),
+        ..default()
+    };
+    let id = review.start("First".into(), None);
+    assert!(review.request.as_ref().unwrap().lines.is_empty());
+    review.cancel(id);
+    let next = review.start("New\nreport".into(), Some(&log));
+    assert_eq!(review.result(id), Some(Err(())));
+    assert_eq!(review.result(next), None);
+    let request = review.request.as_ref().unwrap();
+    assert_eq!(request.prompt, "New report");
+    assert_eq!(request.lines, ["T1 · You passed."]);
+}
+
+#[test]
+fn finishing_keeps_question_but_leaving_erases_it() {
+    let mut app = App::new();
+    app.insert_resource(State::new(DuelPhase::Playing))
+        .insert_resource(live())
+        .insert_resource(LobbyState::new())
+        .init_resource::<Questions>()
+        .init_resource::<Review>()
+        .add_systems(Update, sync);
+    app.update();
+    let mut q = app.world_mut().resource_mut::<Questions>();
+    q.open = true;
+    q.prompt = "Why?".into();
+    app.insert_resource(State::new(DuelPhase::Finished));
+    app.update();
+    assert!(app.world().resource::<Questions>().open);
+    app.insert_resource(State::new(DuelPhase::Closed));
+    app.update();
+    let q = app.world().resource::<Questions>();
+    assert!(!q.open && q.prompt.is_empty());
+}

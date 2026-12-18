@@ -61,6 +61,7 @@ pub(crate) const REPORT: TabOrder = TabOrder {
         "copy-id",
         "kind",
         "text",
+        "ai-review",
         "attachments",
         "system",
         "game",
@@ -153,6 +154,8 @@ impl ReportAnchor {
 /// What a control on the form does.
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) enum DeskPress {
+    Review(u64),
+    RemoveReview,
     /// Pick a kind.
     Kind(Kind),
     /// Tick or clear a box.
@@ -193,6 +196,8 @@ impl DeskPress {
         matches!(
             self,
             Self::Kind(_)
+                | Self::Review(_)
+                | Self::RemoveReview
                 | Self::Toggle(_)
                 | Self::Crashes
                 | Self::Send
@@ -230,7 +235,7 @@ const fn category_stop(category: Category) -> &'static str {
 ///
 /// `ui` is the UI scale the sheet is drawn under (the table's, `hud::scale`),
 /// taken back out of the big-screen step.
-pub(super) fn kit_for(
+pub(crate) fn kit_for(
     fonts: &UiFonts,
     window: Vec2,
     input: InputClass,
@@ -287,6 +292,10 @@ fn signature(
 ) -> u64 {
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     desk.form.send_record.hash(&mut hash);
+    desk.review.hash(&mut hash);
+    desk.form
+        .finding(&desk.gathered, &settings.reports)
+        .hash(&mut hash);
     desk.form.confirming.hash(&mut hash);
     desk.bug_request().hash(&mut hash);
     desk.gathered.local_record.is_some().hash(&mut hash);
@@ -822,6 +831,7 @@ fn form(
         body.push(chip_row(commands, desk, kit, lang, list));
     }
     body.push(report_meta(commands, kit, lang, desk, route));
+    assistant_review(commands, kit, lang, desk, settings, &mut body);
     if desk.bug_request().is_some() {
         body.push(delivery::included(
             commands,
@@ -856,6 +866,73 @@ fn form(
         ),
         DeskFoot,
     )
+}
+
+fn assistant_review(
+    commands: &mut Commands,
+    kit: Kit,
+    lang: Lang,
+    desk: &ReportDesk,
+    settings: &ClientSettings,
+    body: &mut Vec<Entity>,
+) {
+    let finding = desk.form.finding(&desk.gathered, &settings.reports);
+    let (label, action) = if let Some(answer) = finding {
+        let (heading, tint) = if answer.possible_misunderstanding {
+            (Phrase::ReportAiWarning, tokens::DANGER)
+        } else {
+            (Phrase::ReportAiAttached, tokens::ACCENT)
+        };
+        body.push(delivery::included(commands, kit, heading.text(lang), tint));
+        let text = words(
+            commands,
+            tf(kit.fonts, kit.m.text),
+            answer.explanation.clone(),
+            tokens::INK,
+        );
+        commands
+            .entity(text)
+            .insert(crate::log_assistant::PrivateText);
+        delivery::wrap(commands, text);
+        body.push(text);
+        (Phrase::ReportAiRemove, DeskPress::RemoveReview)
+    } else if desk.review.pending() {
+        body.push(delivery::included(
+            commands,
+            kit,
+            Phrase::ReportAiPending.text(lang),
+            tokens::ACCENT,
+        ));
+        return;
+    } else {
+        if desk.review.failed {
+            body.push(delivery::included(
+                commands,
+                kit,
+                Phrase::ReportAiFailed.text(lang),
+                tokens::MUTED,
+            ));
+        }
+        let Some(via) = &desk.review.via else { return };
+        let notice = if desk.review.with_log {
+            Phrase::ReportAiConsent
+        } else {
+            Phrase::ReportAiDraftConsent
+        }
+        .fill(lang, &[via]);
+        body.push(delivery::included(commands, kit, &notice, tokens::MUTED));
+        (Phrase::ReportAiAsk, DeskPress::Review(desk.review.revision))
+    };
+    body.push(controls::button_with_icon(
+        commands,
+        kit,
+        crate::hud::glyph::ASSIST,
+        label.text(lang),
+        Weight::Secondary,
+        Live::Yes,
+        None,
+        (action, Stop::new(REPORT.name, "ai-review")),
+    ));
 }
 
 fn report_meta(
@@ -1214,6 +1291,10 @@ pub(super) fn part_lines(
         .parts(&desk.gathered, &settings.reports, desk.via(route, device))
         .into_iter()
         .map(|part| match part {
+            Part::Assistant => (
+                Phrase::ReportAiAttached.text(lang).to_owned(),
+                tokens::ACCENT,
+            ),
             Part::Text(chars) => (
                 Phrase::ReportConfirmText.fill(lang, &[&chars.to_string()]),
                 tokens::INK,
@@ -1354,6 +1435,60 @@ fn crash_question(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
 
 #[cfg(test)]
 mod send_cap_tests {
+    #[test]
+    fn a_rules_warning_is_visible_and_leaves_send_available() {
+        use super::*;
+        use baylee_client_core::bugreport::{LogRow, SeatLog};
+        let mut desk = ReportDesk::default();
+        desk.gathered.log = Some(SeatLog {
+            seat: 0,
+            roster: vec![],
+            lines: vec![LogRow {
+                turn: 1,
+                at: 0,
+                text: "You conceded.".into(),
+            }],
+        });
+        desk.form.paste("Das Spiel endete.");
+        let finding = "Du hast aufgegeben.";
+        assert!(desk.form.attach_review(finding, true));
+        let fonts = UiFonts::default();
+        let kit = kit_for(
+            &fonts,
+            Vec2::new(768., 540.),
+            InputClass::Pointer,
+            Lang::De,
+            1.,
+        );
+        let mut world = World::new();
+        form(
+            &mut world.commands(),
+            &desk,
+            &ClientSettings::default(),
+            &Route::Gateway(baylee_client_core::lobby::gateway_list::PINNED.into()),
+            kit,
+            Lang::De,
+            false,
+        );
+        world.flush();
+        for expected in [Phrase::ReportAiWarning.text(Lang::De), finding] {
+            assert!(
+                world
+                    .query::<&Text>()
+                    .iter(&world)
+                    .any(|line| line.0 == expected)
+            );
+        }
+        for action in [DeskPress::RemoveReview, DeskPress::Send] {
+            assert!(
+                world
+                    .query_filtered::<&DeskPress, Without<Disabled>>()
+                    .iter(&world)
+                    .any(|press| std::mem::discriminant(press) == std::mem::discriminant(&action))
+            );
+        }
+    }
+
     #[test]
     fn account_bug_notice_is_on_the_draft_and_review_but_never_on_a_guest_report() {
         use super::*;

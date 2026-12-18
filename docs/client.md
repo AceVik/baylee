@@ -6421,6 +6421,16 @@ field (`softkeys`).
 
 ## The assistant
 
+During play and on the results screen, the log can ask Central about
+the latest events or an earlier turn. Only an explicit submission sends
+the question and up to 100 lines ending there (400 characters per line,
+12,000 combined). Names are replaced at rendering time. No chat, full
+player view, replay, roster or clipboard is passed to the model. The same
+worker runs an optional check of the report draft with its frozen log.
+Both answers are untrusted plain text. Neither can issue a game action,
+prevent reporting or submit a report. A cancelled start reply must be
+discarded even if the player has already asked another question.
+
 The player's own words become a search filter or a table's settings
 (owner, 2.12.2026). Baylee Central does the work: it holds the provider,
 its key and the prompts, asks the model and checks the answer against the
@@ -11778,23 +11788,25 @@ width and draws it empty, so every sentence starts at one edge
 (`ledge::log::subject_ink`). The panel's words are `GameLog…` phrases,
 because every `Log…` phrase is a sentence of the book's.
 
-**The end screen** (`hud::finish::write_the_log`) wears `Density::Reading` glass
-(`shellkit::glass::ground`, `shellkit::glass::rim`, and card shadow) and carries
-the whole log between the loss lines and the way out, under a "Game log" caption,
-in a box at most 320 high that scrolls. It uses the panel's own rows
-(`ledge::log::spawn_line`) in Reading-glass inks (`LineInks`): primary ink
-(`tokens::INK`), headings, times and "(×N)" in muted ink (`tokens::MUTED`),
-links in accent (`tokens::ACCENT`), and no seat swatch. Its colours
-go on clear and rise with the veil (`finish::Settling`), like the rest of the
-sheet. It starts at the top and does not follow its end, because it is read
-from the start of the game and nothing arrives any more. It is built once:
-the host sends every line before the game's last question (`Session::pump`),
-so the book is whole when the sheet is drawn. A game that logged nothing gets
-no box. The sheet is at most the window less `SHEET_AIR` high, and a short
-window takes its room out of the box and out of nothing else. `hud::scrolls`
-is the one input system that runs in `DuelPhase::Finished` as well, so the
-wheel reaches the box. `settle_the_sheet` writes a colour only when it
-changes, because a long game puts thousands of spans on the sheet.
+**The end screen** (`hud::finish::write_the_log`) carries the whole log
+between the loss lines and the way out. The header shows the projected entry
+count and the same assistant button as the live log. A press requests the
+outer client's dialog via `OpenLogAssistant`. The button itself sends no data.
+The dark glass inset uses the live log's search controls, topic totals,
+player swatches, thumbnails, hover previews, fold choices and virtual rows.
+The 480 px viewport shrinks with the window. It starts at the top and
+preserves the live filters. Ctrl/Cmd+F works on the result too. While the
+search owns the keyboard, including the key that closes it, the result's
+shortcuts stay silent. A game that logged nothing gets no box.
+
+**Manual placement** (`ledge::log::frame`) applies to the live panel.
+Drag the header's move handle or resize from the upper left against the
+docked corner. A double press on either grip restores automatic placement.
+Manual dimensions survive panel redraws within the duel. A smaller window
+clips the chosen rectangle to the space beneath the report button and
+restores it when the window grows again. Turn folds animate only the
+mounted rows and leave the layout anchor intact. Reduced motion skips
+the transitions.
 
 Known limits, each a later view version:
 

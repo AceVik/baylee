@@ -54,15 +54,15 @@
 //! Under the losses the sheet carries the game's log, every line of it
 //! (#262), in the panel's own rows ([`super::ledge::log::spawn_line`]) set in
 //! the sheet's inks. It is the one thing here that scrolls, so it is the one
-//! thing a short window takes its room out of. The wheel reaches it because
-//! `hud::scrolls` is the one input system that runs past `Playing`.
+//! thing a short window takes its room out of. The wheel and log search
+//! keep working after `Playing`, independently of the gameplay bindings.
 
 use super::ledge::log::{
-    LOG_ROW_GAP, LineInks, LogFollow, LogTexts, Paint, scrollbar, virtual_list, wording,
+    LOG_ROW_GAP, LineInks, LogFollow, LogTexts, Paint, assistant, insights, media, scrollbar,
+    search, virtual_list, wording,
 };
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
-use baylee_client_core::gamelog::LogLine;
 use baylee_client_core::interaction::{ending_reason, table_losses, verdict};
 use bevy::picking::events::PointerClick;
 use bevy::text::LineHeight;
@@ -83,11 +83,10 @@ use bevy::ui::ScrollPosition;
 /// is set 10% larger to match Inter's x-height and does not give all of that
 /// back in the advances, which is a cost of the change and not a benefit of
 /// it.) Against it this sheet gives
-/// 638 — 720 less two forty-pixel margins and its two one-pixel borders — so
-/// the worst line has fifty pixels of air. If a verdict ever does wrap, widen
+/// more room for the chronicle and its search controls. If a verdict ever does wrap, widen
 /// the sheet rather than shrink the type: a headline that changes size with
 /// the sentence is a headline that says the sentence matters less.
-const SHEET_W: f32 = 720.0;
+const SHEET_W: f32 = 880.0;
 
 /// The air the sheet leaves at each side of a window too narrow for
 /// [`SHEET_W`]. Below about 816 logical pixels the sheet is the window less
@@ -126,7 +125,7 @@ const LOSS_PT: f32 = 15.0;
 const LOSS_GAP: f32 = 4.0;
 
 /// The air between the sheet's prose and the way out of it.
-const EXITS_GAP: f32 = 28.0;
+const EXITS_GAP: f32 = 16.0;
 
 /// How tall the exits row is held, whether or not anything has arrived in it.
 ///
@@ -147,7 +146,7 @@ const LOG_TURN_PT: f32 = 13.0;
 
 /// How tall the log's box gets, at most. A few turns, and the rest a scroll
 /// away: the verdict stays the thing this sheet is about.
-const LOG_BOX_H: f32 = 320.0;
+const LOG_BOX_H: f32 = 480.0;
 
 /// Between the log's caption and its box.
 const LOG_CAPTION_GAP: f32 = 6.0;
@@ -155,18 +154,14 @@ const LOG_CAPTION_GAP: f32 = 6.0;
 /// The air inside the box.
 const LOG_PAD: f32 = 8.0;
 
-/// A link on the sheet: the panel's candle, darkened until it reads on
-/// parchment as the candle reads on the dialog's ground.
-const SHEET_LINK: Color = Color::srgb(0.47, 0.26, 0.04);
-
 /// The log's lines in the sheet's inks, settling with it.
 const SHEET_INKS: LineInks = LineInks {
     line_pt: LOG_PT,
     turn_pt: LOG_TURN_PT,
-    ink: palette::PARCHMENT_INK,
-    soft: palette::SLIP_SOFT,
-    link: SHEET_LINK,
-    rule: palette::PARCHMENT_EDGE,
+    ink: palette::INK,
+    soft: palette::LOG_SOFT,
+    link: palette::CANDLE,
+    rule: palette::LOG_GLASS_RULE,
     paint: settle,
 };
 
@@ -198,10 +193,13 @@ pub struct FinishInputVeil;
 pub struct FinishExits;
 
 /// The game log's scrolling list on the sheet.
-#[derive(Component, Default, Debug)]
+#[derive(Component, Debug)]
 pub struct FinishLog {
     rows: virtual_list::VirtualLog,
     lang: Lang,
+    controls: Entity,
+    texts: Option<u64>,
+    empty: bool,
 }
 
 /// A node of this sheet, and the colour it rests at.
@@ -304,7 +302,6 @@ pub fn spawn_finish(
     settings: Res<crate::settings::ClientSettings>,
     fonts: Option<Res<UiFonts>>,
     sheets: Option<Res<UiSheets>>,
-    texts: Option<Res<crate::cardtext::CardTexts>>,
     lights: Option<ResMut<Assets<crate::ambience::finale::Light>>>,
     behind: Option<Res<crate::outside::Behind>>,
 ) {
@@ -343,10 +340,10 @@ pub fn spawn_finish(
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 padding: UiRect {
-                    left: px(40),
-                    right: px(40),
-                    top: px(40),
-                    bottom: px(32),
+                    left: px(22),
+                    right: px(22),
+                    top: px(18),
+                    bottom: px(18),
                 },
                 border: UiRect::all(px(1)),
                 border_radius: sheet_radius(),
@@ -400,9 +397,9 @@ pub fn spawn_finish(
     );
 
     // The whole game, under how it ended (#262).
-    let lookup = LogTexts(texts.as_deref());
-    let lines = duel.log.lines(&wording(&duel, lang, &lookup));
-    write_the_log(&mut commands, &fonts, sheet, lang, &lines);
+    if !duel.log.is_empty() {
+        write_the_log(&mut commands, &fonts, sheet, lang, duel.log.len());
+    }
 
     let exits = commands
         .spawn((
@@ -617,45 +614,63 @@ fn write_the_verdict(commands: &mut Commands, fonts: &UiFonts, sheet: Entity, sa
     }
 }
 
-/// The whole log, between the losses and the way out (#262).
-///
-/// Nothing at all for a game that logged nothing: an empty box on a sheet
-/// that is only read would be a question with no answer. Built once, with
-/// the rest of the sheet: the host sends every line before the game's last
-/// question (`Session::pump`), so the book is whole when this is drawn.
-///
-/// It starts at the top and does not follow its end, unlike the panel's
-/// list: this is read from the start of the game, and nothing is arriving.
+fn log_caption(commands: &mut Commands, fonts: &UiFonts, lang: Lang, count: usize) -> Entity {
+    let ask = assistant(commands, fonts, lang);
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                margin: UiRect::top(px(EXITS_GAP)),
+                padding: UiRect::all(px(LOG_PAD)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Text::new(format!("{}  ·  {count}", Phrase::GameLogTitle.text(lang))),
+            tf(fonts, LOG_PT),
+            TextColor(palette::PARCHMENT_INK),
+            Pickable::IGNORE,
+        ))
+        .add_child(ask)
+        .id()
+}
+
+/// The finished book starts at the top. Only search, filter and fold
+/// changes affect its contents once the engine has sent the last entry.
 fn write_the_log(
     commands: &mut Commands,
     fonts: &UiFonts,
     sheet: Entity,
     lang: Lang,
-    lines: &[LogLine],
+    count: usize,
 ) {
-    if lines.is_empty() {
-        return;
-    }
-    let mut caption = commands.spawn((
-        Text::new(Phrase::GameLogTitle.text(lang)),
-        tf(fonts, LOG_TURN_PT),
-        Node {
-            align_self: AlignSelf::FlexStart,
-            margin: UiRect::top(px(EXITS_GAP)),
-            ..default()
-        },
-        Pickable::IGNORE,
-    ));
-    settle(&mut caption, Paint::Ink(palette::SLIP_SOFT));
-    let caption = caption.id();
+    let caption = log_caption(commands, fonts, lang, count);
+    let controls = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 0.0,
+                padding: UiRect::vertical(px(LOG_PAD)),
+                border_radius: btn_radius(),
+                ..default()
+            },
+            BackgroundColor(palette::LOG_GLASS_TOP),
+        ))
+        .id();
+    commands.queue(move |world: &mut World| capture_colours(world, caption));
     // Pickable, unlike everything else on the sheet: the wheel is aimed at
     // what is under the pointer, and the rows under it pass it up to here.
-    let (entries, _) = virtual_list::entries(lines);
-    let mut log = FinishLog {
+    let log = FinishLog {
         rows: virtual_list::VirtualLog::default(),
         lang,
+        controls,
+        texts: None,
+        empty: false,
     };
-    log.rows.replace(entries);
     let list = commands
         .spawn((
             log,
@@ -680,8 +695,8 @@ fn write_the_log(
         commands,
         list,
         (
-            palette::PARCHMENT_EDGE.with_alpha(0.45),
-            palette::SLIP_SOFT.with_alpha(0.7),
+            palette::LOG_GLASS_EDGE.with_alpha(0.45),
+            palette::CANDLE.with_alpha(0.8),
         ),
         settle,
     );
@@ -692,7 +707,7 @@ fn write_the_log(
     let mut frame = commands.spawn((
         Node {
             width: percent(100),
-            max_height: px(LOG_BOX_H),
+            height: px(LOG_BOX_H),
             // Overrides the least a flex item may be, which would otherwise
             // be its content: the box is what gives way in a short window.
             min_height: px(0),
@@ -706,17 +721,54 @@ fn write_the_log(
         },
         Pickable::IGNORE,
     ));
-    settle(&mut frame, Paint::Rule(palette::PARCHMENT_EDGE));
+    frame.insert((
+        BackgroundColor(Color::NONE),
+        BorderColor::all(Color::NONE),
+        Settling::panel(palette::LOG_GLASS_BOTTOM, palette::PARCHMENT_EDGE),
+    ));
     let frame = frame.add_children(&[list, bar]).id();
-    commands.entity(sheet).add_children(&[caption, frame]);
+    commands
+        .entity(sheet)
+        .add_children(&[caption, controls, frame]);
+}
+
+/// Shared live controls and thumbnails have their own colours. Enrol them
+/// once in the sheet's fade while it rises, never scanning the settled UI.
+fn capture_colours(world: &mut World, root: Entity) {
+    let Ok(node) = world.get_entity(root) else {
+        return;
+    };
+    let children: Vec<_> = node
+        .get::<Children>()
+        .into_iter()
+        .flat_map(|kids| kids.iter())
+        .collect();
+    if !node.contains::<Settling>() {
+        let colours = Settling {
+            fill: node.get::<BackgroundColor>().map(|c| c.0),
+            border: node.get::<BorderColor>().map(|c| c.top),
+            ink: node.get::<TextColor>().map(|c| c.0),
+            grain: node.get::<ImageNode>().map(|c| c.color),
+        };
+        world.entity_mut(root).insert(colours);
+    }
+    for child in children {
+        capture_colours(world, child);
+    }
 }
 
 /// Mounts only the end log's visible window and keeps it in step with the
 /// wheel. Unlike the live panel it starts at the top and never follows new
 /// lines: the finished book does not grow.
+#[allow(clippy::too_many_arguments)] // Bevy system
 pub fn sync_finish_log(
     mut commands: Commands,
     fonts: Option<Res<UiFonts>>,
+    duel: Res<crate::Duel>,
+    settings: Res<crate::settings::ClientSettings>,
+    search: Option<Res<search::LogSearch>>,
+    texts: Option<Res<crate::cardtext::CardTexts>>,
+    veil: Option<Res<Veil>>,
     mut lists: Query<(Entity, &mut FinishLog, &mut LogFollow, &mut ScrollPosition)>,
     nodes: Query<&ComputedNode>,
     mut spacers: Query<&mut Node, With<virtual_list::LogSpacer>>,
@@ -730,12 +782,63 @@ pub fn sync_finish_log(
     let Some(fonts) = fonts else {
         return;
     };
+    let fallback = search::LogSearch::default();
+    let changed = search.as_ref().is_some_and(|s| s.is_changed());
+    let generation = texts.as_ref().map_or(0, |t| t.generation());
+    let search = search.as_deref().unwrap_or(&fallback);
     for (list, mut log, mut follow, mut scroll) in &mut lists {
         let log = log.bypass_change_detection();
         let lang = log.lang;
+        let lookup = LogTexts(texts.as_deref());
+        let words = wording(&duel, lang, &lookup);
+        if log.texts != Some(generation) || changed {
+            let controls = search::controls(&mut commands, &fonts, lang, search);
+            let topics = insights::topics(&mut commands, &fonts, lang, search.topic);
+            commands
+                .entity(log.controls)
+                .despawn_children()
+                .add_children(&[controls, topics]);
+            commands.entity(list).despawn_children();
+            log.rows.reset();
+            let entries = if search.active() {
+                search.results(
+                    &duel,
+                    duel.log.lines_whole(&words),
+                    texts.as_deref(),
+                    &settings,
+                )
+            } else {
+                virtual_list::entries(&duel.log.lines(&words)).0
+            };
+            log.empty = entries.is_empty();
+            if log.empty {
+                commands.entity(list).with_child((
+                    Text::new(Phrase::PanelLogNoMatches.text(lang)),
+                    tf(&fonts, LOG_PT),
+                    TextColor(palette::LOG_SOFT),
+                    Pickable::IGNORE,
+                ));
+            }
+            log.rows.replace(entries);
+            log.texts = Some(generation);
+            scroll.y = 0.0;
+            follow.set = 0.0;
+        }
+        if veil.as_ref().is_some_and(|v| v.lit < 1.0) {
+            let toolbar = log.controls;
+            commands.queue(move |world: &mut World| capture_colours(world, toolbar));
+        }
+        if log.empty {
+            if veil.as_ref().is_some_and(|v| v.lit < 1.0) {
+                commands.queue(move |world: &mut World| capture_colours(world, list));
+            }
+            continue;
+        }
         let mut next_follow = *follow;
         let mut next_scroll = scroll.clone();
-        if let Some(folds) = &folds {
+        if !search.active()
+            && let Some(folds) = &folds
+        {
             log.rows.fold_with(folds, next_scroll.y);
         }
         log.rows.sync(
@@ -743,14 +846,17 @@ pub fn sync_finish_log(
             list,
             &fonts,
             lang,
-            None,
+            Some(&words),
             &SHEET_INKS,
             &mut next_follow,
             &mut next_scroll,
             &nodes,
             &mut spacers,
-            &mut |_, _, _, _| {},
+            &mut |_, line, _, row| media::draw(row, line, &duel, &fonts, &words),
         );
+        if veil.as_ref().is_some_and(|v| v.lit < 1.0) {
+            commands.queue(move |world: &mut World| capture_colours(world, list));
+        }
         follow.set_if_neq(next_follow);
         if scroll.0 != next_scroll.0 {
             *scroll = next_scroll;
@@ -1191,15 +1297,38 @@ mod tests {
             .expect("the exits");
         let boxed = order.iter().position(|e| *e == frame).expect("the box");
         assert_eq!(boxed + 1, exits, "the log stands right above the way out");
-        let caption = app
-            .world()
-            .get::<Text>(order[boxed - 1])
-            .map(|t| t.0.clone());
-        assert_eq!(
-            caption.as_deref(),
-            Some(Phrase::GameLogTitle.text(Lang::En)),
-            "and says what it is"
-        );
+        let caption = under(&app, order[boxed - 2]);
+        for label in [Phrase::GameLogTitle, Phrase::StartAssistant] {
+            assert!(caption.iter().any(|e| {
+                app.world()
+                    .get::<Text>(*e)
+                    .is_some_and(|t| t.0.starts_with(label.text(Lang::En)))
+            }));
+        }
+    }
+
+    #[test]
+    fn finished_log_filters_the_same_book_and_restores_it() {
+        use baylee_client_core::gamelog::Topic;
+        let mut app = App::new();
+        app.insert_resource(logged(7))
+            .insert_resource(crate::settings::ClientSettings::default())
+            .insert_resource(fonts())
+            .init_resource::<search::LogSearch>()
+            .add_systems(Startup, spawn_finish)
+            .add_systems(Update, sync_finish_log);
+        app.update();
+        let list = the_log(&mut app).expect("finished book");
+        assert_eq!(mounted_log_rows(&app, list), 7);
+        app.world_mut().resource_mut::<search::LogSearch>().topic = Some(Topic::Damage);
+        app.update();
+        assert!(lines(&mut app).contains(&Phrase::PanelLogNoMatches.text(Lang::En).to_string()));
+        assert_eq!(app.world().resource::<crate::Duel>().log.len(), 7);
+        app.world_mut().resource_mut::<search::LogSearch>().topic = None;
+        app.update();
+        assert_eq!(mounted_log_rows(&app, list), 7);
+        assert_eq!(the_log(&mut app), Some(list));
+        assert!(!lines(&mut app).contains(&Phrase::PanelLogNoMatches.text(Lang::En).to_string()));
     }
 
     /// A long result keeps the whole book in the model, not in the UI tree.

@@ -460,6 +460,15 @@ Central's: the client sends what the player asks for to Central under the
 player's Central session, and Central asks the language model the operator
 configured. What goes out, by place:
 
+- **Game log** sends the question and at most 100 visible events through
+  the selected turn. The client formats these without roster names, chat,
+  wall times, screenshots or a replay. A player's own question may still
+  identify them. The log can include cards that player saw privately.
+- **Bug review** sends the draft on explicit request. Only with the log
+  selected does it include the same bounded context from the frozen
+  report log. The player can remove the model's
+  assessment before sending the report. An assessment submitted with a
+  report follows that report's retention policy.
 - **The builder's search**: the player's sentence and the box's current
   filter.
 - **A new table**: the sentence and the clocks the form lists (and the house
@@ -473,7 +482,7 @@ configured. What goes out, by place:
   nor the AI receives the file URL.
 
 Each carries the client's language and the chosen tier, nothing else. The
-provider learns no one (Central's `docs/assistant.md` §6): no account id,
+client adds no account identifiers (Central's `docs/assistant.md` §6): no account id,
 name, tag or address, no `user` or metadata field. Central keeps a job in
 memory until it is read, at most two minutes after it finished, and the
 daily counts per account in memory too (a restart forgets them); it logs a
@@ -1360,6 +1369,16 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   `.claude/b8/TERMS-REPLAYS-DRAFT.md`).
 
 ## Reports and crash reports (#309, #310, #314)
+
+Before submitting a manual bug, the player can separately request an AI
+check. Only that button sends the draft (up to 2,000 characters) and,
+if selected, a seat-visible log excerpt with placeholder names through Central to its
+configured provider. Names or other personal data typed into the draft
+remain in it. Without log consent only the draft is sent. The check never includes the
+screenshot, technical diagnostics or full replay. The visible assessment
+is attached separately to the bug until removed, the log is deselected,
+the description changes or the form is reopened. A check never files a
+report. Sending before it finishes skips the assessment.
 
 The client's half; what the gateway and the feedback service do with a
 report once it has it is theirs to describe.

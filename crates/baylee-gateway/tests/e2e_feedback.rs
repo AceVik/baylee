@@ -394,7 +394,15 @@ async fn a_report_goes_from_the_client_through_the_gateway_to_the_service() {
             pending: asked_a,
             holding: Holding::default(),
         }),
-        log: None,
+        log: Some(bugreport::SeatLog {
+            seat: 0,
+            roster: Vec::new(),
+            lines: vec![bugreport::LogRow {
+                turn: 1,
+                at: 0,
+                text: "You conceded.".into(),
+            }],
+        }),
         settings: Some(Settings {
             lang: "de".into(),
             saved_gateways: 2,
@@ -431,15 +439,13 @@ async fn a_report_goes_from_the_client_through_the_gateway_to_the_service() {
             .sealed(&secrets),
         Err(Unsendable::Leaked(_))
     ));
-    let (body, trimmed) = gathered
-        .submission(
-            bugreport::Kind::Bug,
-            "the concession took a while",
-            &consent,
-        )
-        .sealed(&secrets)
+    let mut draft = bugreport::ReportForm::default();
+    draft.paste("the concession took a while");
+    assert!(draft.attach_review("Check the rules.", true));
+    let body = draft
+        .prepare(&gathered, &consent, &secrets, bugreport::Via::Gateway)
         .expect("the report seals");
-    assert_eq!(trimmed, bugreport::Trimmed::default());
+    assert_eq!(draft.trimmed, bugreport::Trimmed::default());
     let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
     let with_game = send(port, &alma, &body);
 
@@ -492,6 +498,14 @@ async fn a_report_goes_from_the_client_through_the_gateway_to_the_service() {
     let first = service.report(&with_game);
     assert_eq!(first["kind"], "bug");
     assert_eq!(first["text"], "the concession took a while");
+    assert_eq!(
+        first["client"]["assistant_review"]["explanation"],
+        "Check the rules."
+    );
+    assert_eq!(
+        first["client"]["assistant_review"]["possible_misunderstanding"],
+        true
+    );
     assert_eq!(first["game_id"], game.as_str());
     assert_eq!(
         first["client"], sent["client"],

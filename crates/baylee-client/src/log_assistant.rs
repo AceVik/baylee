@@ -1,0 +1,329 @@
+//! Read-only questions and optional bug reviews share the account worker.
+//! The provider receives only a bounded window of the seat's rendered log.
+pub(crate) mod dialog;
+
+use crate::{
+    Duel, DuelPhase,
+    lobby::{LobbyState, assistant::Assist},
+};
+use baylee_client_core::{
+    assistant::{Ask, LogAnswer, LogAsk, Task},
+    bugreport::{self, SeatLog},
+    gamelog::Wording,
+    i18n::{Lang, Phrase},
+};
+use bevy::prelude::*;
+
+/// Exclude the subtree from development UI dumps, including rich text children.
+#[derive(Component)]
+pub(crate) struct PrivateText;
+
+pub(crate) fn install(app: &mut App) {
+    app.init_resource::<Questions>()
+        .init_resource::<Review>()
+        .add_systems(Update, sync);
+    dialog::install(app);
+}
+
+#[derive(Resource, Default)]
+pub(crate) struct Questions {
+    open: bool,
+    prompt: String,
+    via: String,
+    hold: Option<Phrase>,
+    progress: Option<(u16, u16)>,
+    answer: Option<String>,
+    error: Option<Phrase>,
+    turn: Option<u32>,
+    latest: u32,
+    requested: bool,
+    cancel: bool,
+}
+impl Questions {
+    fn send(&mut self) {
+        if self.hold.is_none()
+            && self.progress.is_none()
+            && self.open
+            && !self.prompt.trim().is_empty()
+        {
+            self.requested = true;
+            // An answer still belongs to this turn if play advances while we wait.
+            self.turn.get_or_insert(self.latest);
+            self.answer = None;
+            self.error = None;
+            self.progress = Some((0, 0));
+        }
+    }
+    fn close(&mut self) {
+        *self = Self {
+            cancel: true,
+            ..Default::default()
+        };
+    }
+}
+
+#[derive(Resource, Default)]
+pub(crate) struct Review {
+    via: Option<String>,
+    id: u64,
+    request: Option<LogAsk>,
+    waiting: bool,
+    cancel: bool,
+    outcome: Option<Result<LogAnswer, ()>>,
+}
+impl Review {
+    pub(crate) fn available(&self) -> bool {
+        self.via.is_some() && !self.waiting
+    }
+    pub(crate) fn via(&self) -> &str {
+        self.via.as_deref().unwrap_or_default()
+    }
+    pub(crate) fn start(&mut self, text: String, log: Option<&SeatLog>) -> u64 {
+        let ready = self.available();
+        self.cancel |= self.waiting;
+        self.id = self.id.wrapping_add(1);
+        self.outcome = (!ready).then_some(Err(()));
+        self.waiting = ready;
+        self.request = ready.then(|| LogAsk {
+            prompt: single(&text),
+            lines: log.map_or_else(Vec::new, |l| {
+                window(l.lines.iter().rev().map(|r| (r.turn, r.text.clone())))
+            }),
+        });
+        self.id
+    }
+    pub(crate) fn result(&self, id: u64) -> Option<Result<(&str, bool), ()>> {
+        if id != self.id {
+            return Some(Err(()));
+        }
+        self.outcome.as_ref().map(|answer| match answer {
+            Ok(a) => Ok((a.explanation.as_str(), a.misunderstanding)),
+            Err(()) => Err(()),
+        })
+    }
+    pub(crate) fn cancel(&mut self, id: u64) {
+        if self.id == id {
+            self.cancel |= self.waiting;
+            self.waiting = false;
+            self.outcome = None;
+            self.request = None;
+        }
+    }
+}
+
+fn single(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Newest first in, chronological out. Bound work before formatting a long game.
+fn window(rows: impl Iterator<Item = (u32, String)>) -> Vec<String> {
+    let mut budget = 12_000;
+    let mut lines = Vec::new();
+    for (turn, row) in rows.take(100) {
+        let mut line = format!("T{turn} · {}", single(&row));
+        if let Some((at, _)) = line.char_indices().nth(399)
+            && line[at..].chars().nth(1).is_some()
+        {
+            line.truncate(at);
+            line.push('…');
+        }
+        let size = line.chars().count();
+        if size > budget {
+            break;
+        }
+        budget -= size;
+        lines.push(line);
+    }
+    lines.reverse();
+    lines
+}
+
+fn context(duel: &Duel, turn: Option<u32>) -> Vec<String> {
+    let wording = Wording {
+        lang: Lang::En,
+        seat: duel.reader(),
+        // No roster. The log writer uses seat numbers and "you".
+        statics: None,
+        texts: &crate::hud::logpanel::LogTexts(None),
+    };
+    window(
+        duel.log
+            .entries()
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, e)| turn.is_none_or(|t| e.turn <= t))
+            .filter_map(|(i, _)| {
+                duel.log
+                    .line(i, &wording)
+                    .map(|l| (l.turn, l.plain(Lang::En)))
+            }),
+    )
+}
+
+fn transmit(assist: &mut Assist, ask: Ask, keys: &bugreport::Keyring) -> Result<(), Phrase> {
+    let task = ask.task();
+    if let Some(reason) = assist.core.hold(task) {
+        return Err(reason);
+    }
+    if ask.check().is_err() || bugreport::seal(&ask, &keys.secrets()).is_err() {
+        return Err(Phrase::AssistFailed);
+    }
+    assist.finding = None;
+    assist
+        .send(task, ask)
+        .then_some(())
+        .ok_or(Phrase::AssistUnavailable)
+}
+
+fn receive(assist: &mut Assist, task: Task) -> Result<LogAnswer, Phrase> {
+    if assist.finding.as_ref().is_some_and(|(t, _)| *t == task)
+        && let Some((_, answer)) = assist.finding.take()
+    {
+        return Ok(answer);
+    }
+    Err(assist.core.said(task).unwrap_or(Phrase::AssistFailed))
+}
+
+#[derive(Default)]
+pub(crate) struct Scope {
+    session: Option<u64>,
+    table: bool,
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct Sources<'w> {
+    report: Option<Res<'w, crate::report::ReportDesk>>,
+    settings: Option<Res<'w, crate::settings::ClientSettings>>,
+    host: Option<Res<'w, crate::InstalledHost>>,
+    prefs: Option<Res<'w, crate::prefs::Prefs>>,
+    text: Option<Res<'w, crate::cardtext::TextGateway>>,
+}
+impl Sources<'_> {
+    fn keys(&self, state: &LobbyState) -> Option<bugreport::Keyring> {
+        Some(crate::report::keyring(
+            Some(state),
+            self.host.as_deref(),
+            self.prefs.as_deref(),
+            self.text.as_deref(),
+            self.settings.as_deref()?,
+        ))
+    }
+}
+
+pub(crate) fn sync(
+    mut state: ResMut<LobbyState>,
+    phase: Res<State<DuelPhase>>,
+    duel: Option<Res<Duel>>,
+    mut q: ResMut<Questions>,
+    mut review: ResMut<Review>,
+    mut scope: Local<Scope>,
+    sources: Sources,
+) {
+    let table = matches!(phase.get(), DuelPhase::Playing | DuelPhase::Finished);
+    let session = state
+        .central_handle()
+        .filter(|h| h.is_active())
+        .map(|_| state.lobby.session_serial());
+    let state = state.bypass_change_detection();
+    if scope.session != session || scope.table != table {
+        *scope = Scope { session, table };
+        q.close();
+        let id = review.id;
+        review.cancel(id);
+        review.id = review.id.wrapping_add(1);
+        state.assist.finding = None;
+    }
+    if q.cancel || (!table && q.open) {
+        state.assist.call_off(Task::GameLog);
+        *q = Questions::default();
+    }
+    if review.cancel {
+        state.assist.call_off(Task::BugReview);
+        review.cancel = false;
+    }
+    if !q.open && !review.waiting {
+        state.assist.finding = None;
+        if !sources
+            .report
+            .as_deref()
+            .is_some_and(crate::report::ReportDesk::holds_keyboard)
+        {
+            if review.via.is_some() {
+                review.via = None;
+            }
+            return;
+        }
+    }
+    let lang = state.lobby.lang();
+    let via = state.assist.via(lang).unwrap_or_default();
+    if review.waiting {
+        if let Some(input) = review.request.take() {
+            let valid = review.via() == via
+                && sources.keys(state).is_some_and(|keys| {
+                    transmit(&mut state.assist, Ask::BugReview(input), &keys).is_ok()
+                });
+            if !valid {
+                review.outcome = Some(Err(()));
+                review.waiting = false;
+            }
+        } else if !state.assist.core.running(Task::BugReview) {
+            review.outcome = Some(receive(&mut state.assist, Task::BugReview).map_err(|_| ()));
+            review.waiting = false;
+        }
+    }
+    let available = state.assist.core.hold(Task::BugReview).is_none();
+    if review.via.as_deref() != available.then_some(via.as_str()) {
+        review.via = available.then(|| via.clone());
+    }
+    if !q.open {
+        return;
+    }
+    let Some(duel) = duel else {
+        q.close();
+        return;
+    };
+    let latest = duel.log.entries().last().map_or(0, |e| e.turn);
+    if q.requested {
+        q.requested = false;
+        let result = if q.via != via {
+            Err(Phrase::AssistUnavailable)
+        } else if let Some(keys) = sources.keys(state) {
+            transmit(
+                &mut state.assist,
+                Ask::GameLog(LogAsk {
+                    prompt: single(&q.prompt),
+                    lines: context(&duel, q.turn),
+                }),
+                &keys,
+            )
+        } else {
+            Err(Phrase::AssistUnavailable)
+        };
+        if let Err(reason) = result {
+            q.error = Some(reason);
+            q.progress = None;
+        }
+    }
+    let progress = state.assist.progress(Task::GameLog);
+    if q.progress.is_some() && progress.is_none() {
+        match receive(&mut state.assist, Task::GameLog) {
+            Ok(answer) => q.answer = Some(answer.explanation),
+            Err(reason) => q.error = Some(reason),
+        }
+    }
+    let hold = state
+        .assist
+        .off(Task::GameLog)
+        .or_else(|| state.assist.core.hold(Task::GameLog))
+        .or_else(|| duel.log.is_empty().then_some(Phrase::GameLogEmpty));
+    if q.latest != latest || q.progress != progress || q.hold != hold || q.via != via {
+        q.latest = latest;
+        q.progress = progress;
+        q.hold = hold;
+        q.via = via;
+    }
+}
+
+#[cfg(test)]
+mod tests;

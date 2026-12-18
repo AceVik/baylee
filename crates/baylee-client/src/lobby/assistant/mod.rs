@@ -34,6 +34,8 @@ use baylee_client_core::i18n::{Lang, Phrase};
 /// The assistant's state in the lobby.
 #[derive(Default)]
 pub(crate) struct Assist {
+    /// Validated plain text for one open log question or report review.
+    pub(crate) finding: Option<(Task, baylee_client_core::assistant::LogAnswer)>,
     /// What Central offers, the one job and the sentence it left.
     pub(crate) core: Assistant,
     /// The deck builder's search.
@@ -162,6 +164,8 @@ impl Assist {
     /// stay where they were, and Central is told on the next frame.
     pub(crate) fn call_off(&mut self, task: Task) {
         if self.core.running(task) {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.io.discard_start();
             if let Some(job) = self.core.cancel() {
                 self.dropping.push(job);
             }
@@ -228,6 +232,7 @@ impl Seen {
 }
 
 pub(super) fn install(app: &mut bevy::prelude::App) {
+    crate::log_assistant::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     io::install(app);
     #[cfg(target_arch = "wasm32")]

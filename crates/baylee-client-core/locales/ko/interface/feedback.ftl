@@ -85,6 +85,14 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = 세션과 함께 { $gateway }에 전송
 ReportAccountBug = Baylee는 이 버그 신고를 회원님의 계정에 연결합니다. 2027년 1월 1일 00:00(베를린 시간)부터 새 신고는 각각 한 번만 집계됩니다.
+ReportAiAsk = AI 검토
+ReportAiConsent = 요청 시에만 Central이 설명과 기록 일부를 { $provider }에 보냅니다. 개인 정보는 빼 주세요. 삭제하지 않으면 AI 의견이 첨부됩니다.
+ReportAiDraftConsent = Central이 설명만 { $provider }에 보냅니다. 개인 정보는 빼 주세요. 삭제하지 않으면 AI 의견이 첨부됩니다.
+ReportAiPending = 확인 중… 결과 없이 보낼 수 있습니다.
+ReportAiFailed = AI를 사용할 수 없습니다. 그대로 보낼 수 있습니다.
+ReportAiWarning = 규칙을 오해했을 수 있습니다 · 미검증 AI 의견 첨부. 그래도 보낼 수 있습니다.
+ReportAiAttached = AI 의견 첨부 · 미검증
+ReportAiRemove = AI 의견 삭제
 ReportOpen = 문제 보고
 ReportTopic = 카테고리
 ReportDescription = 설명

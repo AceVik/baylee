@@ -85,6 +85,14 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = 隨你的工作階段傳送至 { $gateway }
 ReportAccountBug = Baylee 會將這份錯誤回報連結至你的帳號。自柏林時間 2027 年 1 月 1 日 00:00 起，每份新回報只計算一次。
+ReportAiAsk = AI 檢查
+ReportAiConsent = 僅應要求，Central 才會將描述和部分日誌傳送給 { $provider }。請勿填寫個人資料。除非移除，否則會附上 AI 意見。
+ReportAiDraftConsent = Central 只會將描述傳送給 { $provider }。請勿填寫個人資料。AI 意見會附在報告中，除非你將其移除。
+ReportAiPending = 檢查中… 無需等待即可送出。
+ReportAiFailed = AI 暫不可用。仍可送出。
+ReportAiWarning = 可能誤解了規則 · 已附上未經核實的 AI 意見。仍可送出。
+ReportAiAttached = 已附上 AI 意見 · 未核實
+ReportAiRemove = 移除 AI 意見
 ReportOpen = 回報問題
 ReportTopic = 類別
 ReportDescription = 說明

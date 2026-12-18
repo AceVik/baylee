@@ -38,7 +38,7 @@ pub(crate) fn load(
     else {
         return;
     };
-    if !duel.log_open {
+    if !duel.log_open && duel.ending().is_none() {
         return;
     }
     for (key, mut image) in &mut images {
@@ -91,7 +91,7 @@ impl Jump {
                 if current.tape != expected.tape
                     || current.perspective != expected.perspective
                     || duel.game_menu
-                    || !duel.log_open
+                    || (!duel.log_open && duel.ending().is_none())
                     || duel.log.entries().get(index).is_none()
                 {
                     return;
@@ -176,7 +176,7 @@ fn badge(
     commands.entity(parent).add_child(badge);
 }
 
-pub(super) fn draw(
+pub(crate) fn draw(
     row: &mut EntityCommands,
     line: &LogLine,
     duel: &Duel,

@@ -54,6 +54,7 @@ pub struct DuelPlugin {
 pub(super) fn add_present_systems(app: &mut App) {
     hud::tower::install(app);
     app.init_resource::<hud::StackFold>()
+        .add_message::<crate::OpenLogAssistant>()
         .init_resource::<hud::HandArrival>()
         .init_resource::<depart::draw::Draws>()
         .init_resource::<hud::PreviewPop>()
@@ -712,7 +713,23 @@ impl Plugin for DuelPlugin {
             .add_systems(OnEnter(DuelPhase::Finished), hud::spawn_finish)
             .add_systems(
                 Update,
-                hud::sync_finish_log.run_if(in_state(DuelPhase::Finished)),
+                hud::logpanel::frame::animate_turn
+                    .after(hud::sync_log)
+                    .after(hud::sync_finish_log)
+                    .run_if(in_state(DuelPhase::Playing).or_else(in_state(DuelPhase::Finished))),
+            )
+            .add_systems(
+                Update,
+                (
+                    hud::log_search::softkeys.after(crate::outside::TellTheTable),
+                    hud::log_search::finished_keys,
+                    hud::sync_finish_log
+                        .before(hud::settle_the_sheet)
+                        .before(hud::logpanel::insights::update)
+                        .before(hud::logpanel::media::load),
+                )
+                    .chain()
+                    .run_if(in_state(DuelPhase::Finished)),
             )
             .add_systems(OnExit(DuelPhase::Finished), hud::despawn_finish);
         tear_the_table_down(app);

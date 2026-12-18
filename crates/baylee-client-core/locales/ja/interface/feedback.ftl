@@ -85,6 +85,14 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = セッションとともに{ $gateway }へ送信
 ReportAccountBug = Baylee はこの不具合報告をあなたのアカウントに紐付けます。2027年1月1日午前0時（ベルリン時間）から、新しい報告を1件ずつ数えます。
+ReportAiAsk = AIで確認
+ReportAiConsent = 希望する場合のみ、Central が説明とログの抜粋を { $provider } に送ります。個人情報は書かないでください。AI の見解は削除しない限り添付されます。
+ReportAiDraftConsent = Central は説明のみを { $provider } に送ります。個人情報は書かないでください。AI の見解は削除しない限り添付されます。
+ReportAiPending = 確認中… 結果を待たずに送信できます。
+ReportAiFailed = AI を利用できません。このまま送信できます。
+ReportAiWarning = ルールの誤解の可能性 · 未検証の AI の見解を添付。このまま送信できます。
+ReportAiAttached = AI の見解を添付 · 未検証
+ReportAiRemove = 見解を削除
 ReportOpen = 問題を報告
 ReportTopic = カテゴリ
 ReportDescription = 説明

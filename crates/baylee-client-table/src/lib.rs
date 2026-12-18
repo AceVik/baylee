@@ -168,6 +168,10 @@ use host::{DuelHost, HostMessage, LinkState};
 pub use host::LocalHost;
 pub use net::{NetworkHost, SeatTicket};
 
+/// Requests the outer client's assistant for the current seat's log.
+#[derive(Message)]
+pub struct OpenLogAssistant;
+
 /// Whether a duel is on screen.
 ///
 /// A state rather than a flag so that an embedding application can run its own

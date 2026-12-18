@@ -48,6 +48,7 @@ pub(crate) mod form;
 mod keys;
 mod preferences;
 mod refs;
+mod review;
 mod shot;
 mod transition;
 #[cfg(test)]
@@ -96,6 +97,7 @@ pub struct ReportDesk {
     swallow: bool,
     /// The form's state.
     form: ReportForm,
+    review: review::Preflight,
     /// Optional gateway envelope for a reviewed bug, outside the dump.
     attribution: attribution::Attribution,
     /// What the form may attach, collected when it opened.
@@ -335,6 +337,7 @@ pub(crate) fn install(app: &mut App) {
                 send_by_key,
                 send_the_crash,
                 refs::fill_the_pool,
+                review::sync,
                 form::draw,
                 form::lock_while_sending,
                 form::sync_footer,
@@ -378,6 +381,7 @@ pub(crate) fn install(app: &mut App) {
 #[allow(clippy::too_many_arguments)] // a Bevy system: the keys and where focus stands
 fn keys(
     codes: Res<ButtonInput<KeyCode>>,
+    questions: Option<Res<crate::log_assistant::dialog::Held>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     mut typed: MessageReader<bevy::input::keyboard::KeyboardInput>,
     mut desk: ResMut<ReportDesk>,
@@ -388,7 +392,7 @@ fn keys(
 ) {
     desk.swallow = false;
     keys::take_the_paste(&mut desk);
-    if desk.asking {
+    if desk.asking || (!desk.open && questions.is_some_and(|q| q.0)) {
         typed.clear();
         return;
     }

@@ -25,6 +25,7 @@ after a change to anything a player sees or presses.
 
 | Filter for `cargo dev e2e` | What it exercises |
 | --- | --- |
+| `log_assistant_survives` | Drag and resize the live log, open the question dialog, concede and check the same entry on the results screen. Uses an offline table without an external AI request. |
 | `report_review_wait` | On a German client, review a report, go back, then submit to a one-use loopback fixture. The test captures the draft, confirmation, wait and receipt. |
 | `gateway_activity_cache` | Open the gateway summary, hover and pin the image-cache readout, then reproduce the budget stop. |
 | `updater_progress_retry` | Check updater control positions, retry and pause with simulated downloads. |
