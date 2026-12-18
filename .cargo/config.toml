@@ -82,6 +82,16 @@ rustflags = ["-Clink-arg=/arm64hazardfree"]
 # LLVM emits ARM64 COFF objects for MSVC's librarian and linker.
 CC_aarch64_pc_windows_msvc = "clang"
 
+# The oldest macOS the app runs on is 11.0 (`LSMinimumSystemVersion`,
+# `baylee-tools` `package.rs`), and every Mac build says so to the linker.
+# Rust's own floor for `x86_64-apple-darwin` is 10.12, and against that the
+# SDK hands CoreMedia (Apple video decode, `baylee-avif`) out as
+# `@rpath/libswiftCoreMedia.dylib`, which no Mac has on that path: the Intel
+# package's renderer did not start (run 50215156067, 18.12.2026). At 11.0 it
+# links the system framework. Apple Silicon's floor is 11.0 already. Both
+# halves of a package row and the engine key see the same value.
+MACOSX_DEPLOYMENT_TARGET = "11.0"
+
 # The browser client (Trunk, `crates/baylee-client`) is built with wasm SIMD:
 # the Mana-AI's net runs its `wasm-simd128` kernel only where the build says
 # `+simd128` (3.5x to 10x faster than the scalar one). The whole module then

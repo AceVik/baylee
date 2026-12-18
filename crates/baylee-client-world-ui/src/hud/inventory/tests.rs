@@ -280,6 +280,11 @@ fn comparison_popover_stays_inside_the_window_and_never_owns_the_pointer() {
     use baylee_world_client_core::GroundHover;
 
     let mut game = layout(UVec2::new(1280, 720));
+    // This asks where the card rests. Its reveal (`shell::motion::previews`)
+    // rises from 4 px lower over 0.11 s of real time, so with motion on,
+    // the two quick frames of an optimised build caught it mid-rise and
+    // past the window's edge (test-release, run 50215156067).
+    game.insert_resource(baylee_client_kit::motion::ReduceMotion(true));
     let world = game.world_mut();
     world
         .query::<&mut Window>()
