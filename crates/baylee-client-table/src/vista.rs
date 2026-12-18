@@ -371,6 +371,28 @@ impl VistaArt {
     }
 }
 
+/// Puts the two poster frames, [`interior::WORLD`] and [`interior::TAVERN`],
+/// in memory under `embedded://baylee_client_table/stills/`. They are the
+/// client's `assets/scenes` files, which the browser fetches by name, so
+/// this crate holds no copy of them.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn embed_stills(registry: &bevy::asset::io::embedded::EmbeddedAssetRegistry) {
+    macro_rules! still {
+        ($name:literal) => {
+            registry.insert_asset(
+                bevy::asset::io::embedded::watched_path(
+                    file!(),
+                    concat!("../../baylee-client/assets/scenes/", $name),
+                ),
+                std::path::Path::new(concat!("baylee_client_table/stills/", $name)),
+                include_bytes!(concat!("../../baylee-client/assets/scenes/", $name)).as_slice(),
+            );
+        };
+    }
+    still!("baylees-world.png");
+    still!("tavern-lobby.png");
+}
+
 impl Plugin for VistaPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FrontScene>()
@@ -384,33 +406,7 @@ impl Plugin for VistaPlugin {
         // Register the exact poster frames before requesting either movie.
         // An offline launch has no dependency on an HTTP server or cache.
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            use bevy::asset::io::embedded::{EmbeddedAssetRegistry, watched_path};
-            let registry = app.world().resource::<EmbeddedAssetRegistry>();
-            for (name, bytes) in [
-                (
-                    "baylees-world.png",
-                    include_bytes!("../../baylee-client/assets/scenes/baylees-world.png")
-                        .as_slice(),
-                ),
-                (
-                    "tavern-lobby.png",
-                    include_bytes!("../../baylee-client/assets/scenes/tavern-lobby.png").as_slice(),
-                ),
-            ] {
-                let path = format!("baylee_client_table/stills/{name}");
-                let source = if name == "baylees-world.png" {
-                    "../../baylee-client/assets/scenes/baylees-world.png"
-                } else {
-                    "../../baylee-client/assets/scenes/tavern-lobby.png"
-                };
-                registry.insert_asset(
-                    watched_path(file!(), source),
-                    std::path::Path::new(&path),
-                    bytes,
-                );
-            }
-        }
+        embed_stills(app.world().resource());
         let assets = app.world().resource::<AssetServer>();
         let art = VistaArt(vec![
             assets.load(interior::WORLD),

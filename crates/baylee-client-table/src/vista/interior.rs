@@ -89,4 +89,23 @@ mod tests {
                 .is_none_or(|p| p.0.is_some())
         );
     }
+
+    /// Both stills are in the embedded source under the names the code
+    /// asks for. They are no files of this crate, so
+    /// `cardmat::tests::is_built_in_memory` lets `stills/` pass on the
+    /// strength of this read.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn both_stills_are_read_back_from_memory() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()));
+        crate::vista::embed_stills(app.world().resource());
+        let server = app.world().resource::<AssetServer>();
+        let embedded = server.get_source("embedded").unwrap();
+        for url in [WORLD, TAVERN] {
+            let path = url.strip_prefix("embedded://").expect("an embedded url");
+            let read = bevy::tasks::block_on(embedded.reader().read(std::path::Path::new(path)));
+            assert!(read.is_ok(), "{url} is not in the embedded source");
+        }
+    }
 }
