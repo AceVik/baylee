@@ -9,7 +9,12 @@ use baylee_core::generated::subtypes;
 
 static SPEND1: Filter = Filter::HasSubtype(subtypes::creature::MYR);
 
-static TARGET2: Filter = Filter::HasSubtype(subtypes::creature::MYR);
+static SPEND_ABILITY2: Filter = Filter::And(&[
+    Filter::HasSubtype(subtypes::creature::MYR),
+    Filter::InZone(ZoneRef::Battlefield),
+]);
+
+static TARGET3: Filter = Filter::HasSubtype(subtypes::creature::MYR);
 
 card!(
     index = index::MYR_RESERVOIR,
@@ -22,17 +27,15 @@ card!(
         types = TypeSet::ARTIFACT,
     ),],
     abilities = &[
-        mana_ability!(&[Effect::mana(ManaColor::Colorless, 2).restricted_for(
-            &SPEND1,
-            SpendRider::None,
-            ManaUse::SpellsOrAbilities
-        )]),
+        mana_ability!(&[Effect::mana(ManaColor::Colorless, 2)
+            .restricted_for(&SPEND1, SpendRider::None, ManaUse::SpellsOrAbilities)
+            .for_abilities_matching(&SPEND_ABILITY2)]),
         activated!(
             cost!("{3}", TapSelf),
             &[Effect::GraveyardToHand {
-                target: TargetSpec::CardInGraveyard(&TARGET2, PlayerRel::You)
+                target: TargetSpec::CardInGraveyard(&TARGET3, PlayerRel::You)
             }],
-            target = Some(TargetSpec::CardInGraveyard(&TARGET2, PlayerRel::You))
+            target = Some(TargetSpec::CardInGraveyard(&TARGET3, PlayerRel::You))
         ),
     ],
 );

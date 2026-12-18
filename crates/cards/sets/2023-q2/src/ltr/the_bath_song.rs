@@ -34,7 +34,7 @@ card!(
         chapter!(
             3,
             &[
-                Effect::ShuffleTargetsIntoOwnersLibraries,
+                Effect::ShuffleTargetsIntoYourLibrary,
                 Effect::mana(ManaColor::Blue, 2)
             ],
             targets = Some(TargetReq::up_to(

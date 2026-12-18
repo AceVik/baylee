@@ -4348,8 +4348,31 @@ impl Tx<'_> {
                 format!("Some(&Condition::All(&[{c}, {inner}]))")
             }
         };
-        let raw_rem = p.take("RememberObjects");
-        let (effects, targets) = self.parse_delayed_body(p, None, optional)?;
+        let remembered = p.take("RememberObjects");
+        // "That player" of a phase trigger, remembered for the reflexive
+        // trigger: the player whose step began, which is the active player
+        // while the reflexive trigger waits within the same step.
+        // Only a body that reads it that way (`ControlledBy
+        // DelayTriggerRemembered`) drops the remembered player; any other
+        // reading of it is refused as before.
+        let remembers_active = remembered.as_deref() == Some("TriggeredPlayer")
+            && self.trigger_mode.as_deref() == Some("Phase")
+            && p.peek("Execute")
+                .is_some_and(|exec| self.reads_remembered_only_as_controller(exec));
+        let saved_active = std::mem::replace(
+            &mut self.reflexive_remembers_active_player,
+            remembers_active,
+        );
+        let saved_read = self.reflexive_active_player_read.replace(false);
+        let body = self.parse_delayed_body(p, None, optional);
+        self.reflexive_remembers_active_player = saved_active;
+        let read_active = self.reflexive_active_player_read.replace(saved_read);
+        let (effects, targets) = body?;
+        let raw_rem = if remembers_active && read_active {
+            None
+        } else {
+            remembered
+        };
         let reads_event = effects.contains("TargetSpec::EventObject")
             || effects.contains("Effect::EventObject")
             || effects.contains("Effect::SacrificeEvent")
@@ -4378,6 +4401,30 @@ impl Tx<'_> {
             "Effect::ReflexiveTrigger {{ when: {when}, once: {once}, condition: {cond}, \
              targets: {targets_expr}, remember: {remember}, effects: &[{effects}] }}"
         ))
+    }
+
+    /// Whether every `DelayTriggerRemembered` in the `Execute$` chain `exec`
+    /// (following `SubAbility$`) is a `ControlledBy DelayTriggerRemembered`
+    /// filter atom: the one reading of a remembered phase player that
+    /// [`Self::immediate_trigger`] can drop the memory for.
+    fn reads_remembered_only_as_controller(&self, exec: &str) -> bool {
+        let mut next = Some(exec.trim().to_string());
+        for _ in 0..8 {
+            let Some(name) = next.take() else {
+                return true;
+            };
+            let Some(body) = self.svars.get(&name) else {
+                return false;
+            };
+            let all = body.matches("DelayTriggerRemembered").count();
+            let as_controller = body.matches("ControlledBy DelayTriggerRemembered").count();
+            if all != as_controller {
+                return false;
+            }
+            next = Params::parse(body)
+                .and_then(|(_, sp)| sp.peek("SubAbility").map(|s| s.trim().to_string()));
+        }
+        false
     }
 
     fn immediate_remembered_when(&mut self, p: &mut Params, chain: &Chain) -> Option<String> {

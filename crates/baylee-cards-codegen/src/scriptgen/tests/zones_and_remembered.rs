@@ -239,3 +239,27 @@ fn honest_refusals_on_zones_and_remembered_boundaries() {
     );
     assert!(transcode(&parsed_bag, &cats(), Some(&tokens())).is_none());
 }
+
+/// "Target opponent reveals their hand and you choose a nonland card from
+/// it. Exile that card." (Mesmeric Fiend). The reveal names its player in
+/// `who`; the rule wrote a field `Effect::RevealHand` does not have, so the
+/// one card it read never compiled and stayed a stub.
+#[test]
+fn a_hand_exile_after_a_reveal_names_who_reveals() {
+    let body = check(
+        "mesmeric_proxy",
+        "Name:Mesmeric Proxy\nManaCost:1 B\nTypes:Creature Goblin\nPT:1/1\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigExile\n\
+         SVar:TrigExile:DB$ ChangeZone | Origin$ Hand | Destination$ Exile | ValidTgts$ Opponent | DefinedPlayer$ Targeted | Chooser$ You | ChangeType$ Card.nonLand | ChangeNum$ 1 | IsCurse$ True | RememberChanged$ True\n\
+         T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ TrigBack\n\
+         SVar:TrigBack:DB$ ChangeZone | Origin$ Exile | Destination$ Hand | Defined$ Remembered | SubAbility$ DBCleanup\n\
+         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
+         Oracle:When Mesmeric Proxy enters, target opponent reveals their hand and you choose a nonland card from it. Exile that card.\\nWhen Mesmeric Proxy leaves the battlefield, return the exiled card to its owner's hand.",
+    );
+    let text = body.abilities.join("\n");
+    assert!(
+        text.contains("Effect::RevealHand { who: PlayerRel::Chosen }")
+            && !text.contains("Effect::RevealHand { target:"),
+        "{text}"
+    );
+}

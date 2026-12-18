@@ -391,6 +391,8 @@ pub mod gilt_blade_prowler;
 pub mod glimmer_bairn;
 #[path = "mh2/glinting_creeper.rs"]
 pub mod glinting_creeper;
+#[path = "mh2/glorious_enforcer.rs"]
+pub mod glorious_enforcer;
 #[path = "pstx/gnarled_professor.rs"]
 pub mod gnarled_professor;
 #[path = "stx/go_blank.rs"]

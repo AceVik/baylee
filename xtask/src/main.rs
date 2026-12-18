@@ -21,6 +21,7 @@ mod files;
 mod hold_back;
 mod hooks;
 mod ledger_cmd;
+mod legacy_copy;
 mod mechanics;
 mod oracle_lines;
 mod precons;
@@ -188,6 +189,22 @@ fn main() -> anyhow::Result<()> {
             token_pictures::run(&root, archive.as_deref(), scryfall.as_deref(), write)
         }
         Cmd::PoolDump { out } => pool_dump(&out),
+        Cmd::LegacyCopy {
+            from,
+            held,
+            fixed_in,
+            why,
+            files,
+        } => legacy_copy::run(
+            &root,
+            &legacy_copy::Request {
+                from: &from,
+                held,
+                fixed_in,
+                why: &why,
+                files: &files,
+            },
+        ),
         Cmd::TranscodeReport {
             scripts,
             samples,

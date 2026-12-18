@@ -3,6 +3,8 @@
 //! Set: DMR #220 — Dominaria Remastered | Scryfall ID: 156afb5a-df38-4555-b59b-f3fa64ce5bff | Oracle ID: 2c189e3b-90d3-49b4-bebe-a4f14c8a275b
 // GENERATED STUB — implement abilities + tests, see docs/card-dsl.md.
 
+// Held back: xtask validate check_text requires Filter::ControlledByOpponent beside ReplacementRule::PutOntoBattlefieldOnOpponentDiscard (lint-gap, as Loxodon Smiter, Nullhide Ferox, Obstinate Baloth, Wilt-Leaf Liege); the reader completes it in full since the 17.12.2026 regen
+
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 

@@ -9322,3 +9322,58 @@ main of 09.12.2026:
   target gone before resolution, Reconfigure's sorcery speed, unattaching,
   and a second counter on the equipped creature. When a sentence names a
   class of cards, play every member and the nearest non-member.
+
+## 2026-12-17 — The pool regenerated over Card-Forge 2e249914d01
+
+- **Split a regeneration by cause before reading it.** The run was done
+  three ways:
+  1. a dump of the reader over the old corpus (`transcode-report --dump`);
+  2. the same over the new corpus;
+  3. `pool-dump` before and after the run, hashed per card.
+  Every changed card then had one explanation. Of 96 rewritten files, 9
+  changed only in coverage, 1 only in its printing, 20 only in source
+  text, 1 (Dodecapod) only in its hold-back reason, and 65 in play: 7 counter lines, 2 completed stubs, 2 new stubs,
+  2 upstream fixes and 52 files that predated reader rules. `codegen
+  --check` had listed 103 stale files for weeks, and that list was the
+  real size of the run.
+- **A respelled script is a regression waiting for the next run.**
+  Upstream rewrote seven pool scripts in November, and the reader read
+  none of the new spellings, so the run would have turned seven playable
+  cards into stubs. Five were cheap: an AI-hint key, `ThisTargetedPlayer`,
+  `DB$ EndOfTurn`, a reflexive trigger's remembered phase player, and the
+  attacking player. A reader test that reads both spellings and holds
+  their outputs equal (`tests/respellings.rs`) is the test that fits.
+  Two (Not Dead After All, Reality Scramble) became stubs.
+- **A held stub without a reason is undone by the next run.** Mesmeric
+  Fiend's stub hid a reader bug: a field `Effect::RevealHand` does not
+  have, so the completed card never compiled. Dodecapod's stub hid a
+  `validate` lint gap. Only the `// Held back:` marker survives a full
+  run; prose in a doc does not.
+- **A legacy copy is a file, not a reader's idea of it.** Seventy-three copies
+  (65 after the review) were too many to type. `xtask legacy-copy --from <commit>` copies each
+  file from git below a module comment and keeps the rows in order.
+- **Review (Claude Sonnet 5.5, four reviewers, 17.12.2026).** The
+  reviewers read the 17 newly full cards (one checked against Scryfall,
+  the rest against their validated headers), every changed card, the
+  reader fixes and the legacy-copy tool. Nothing new was wrong in the
+  cards; the reader review narrowed the reflexive-trigger respelling to
+  bodies that read it, and the tool now refuses a `ROWS` row it cannot
+  read back. Seven regenerated cards were worse than their files:
+  - Lazav: every player exiles from their own graveyard.
+  - Yuna's Decision and Warren Weirding: a sacrificed token no longer
+    counts.
+  
+  The nontoken reading comes from the reader's assumption that `Card.<type>` on
+  the battlefield excludes tokens. That holds for "a creature card is put into
+  a graveyard this way" and not for "if you do" or "a Goblin is sacrificed
+  this way". These three keep their files; the reader rule is open
+  (`docs/generated-held-back.md`). Four imprint cards (Isochron Scepter,
+  Soul Foundry, Spellbinder, Prototype Portal) would nest one `MayDo` in
+  another and ask "may" twice; they keep their files too.
+- **A card test at the default house rules plays revision 0.** Every
+  `Duel` and `lk::game` without `house_rules` plays the legacy copy of a
+  card a later revision changed, so the changed cards' own tests passed
+  while reading only the old definitions. Demoralize's test read the
+  `CANT_BLOCK` keyword the new definition no longer grants. The five
+  changed `Implemented` cards' tests now play both revisions
+  (`lk::game_at`).

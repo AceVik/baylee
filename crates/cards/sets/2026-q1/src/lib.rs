@@ -437,6 +437,8 @@ pub mod kulrath_mystic;
 pub mod kulrath_zealot;
 #[path = "ecc/lamentation.rs"]
 pub mod lamentation;
+#[path = "ecl/lasting_tarfire.rs"]
+pub mod lasting_tarfire;
 #[path = "ecl/lavaleaper.rs"]
 pub mod lavaleaper;
 #[path = "tmt/leader_s_talent.rs"]

@@ -96,6 +96,20 @@ impl Tx<'_> {
         if api == "Pump" && Self::is_bare_target_only_pump(&p) {
             api = "TargetOnly".to_string();
         }
+        // Upstream's spelling since November 2026 of a pump that only
+        // schedules its `AtEOT$` for its own source ("sacrifice it at the
+        // beginning of the next end step"): `DB$ EndOfTurn | Defined$ Self |
+        // AtEOT$ Sacrifice` was `DB$ Pump | Defined$ Self | AtEOT$ Sacrifice`
+        // (Brackwater Elemental), and reads the same.
+        if api == "EndOfTurn"
+            && p.peek("Defined") == Some("Self")
+            && p.has("AtEOT")
+            && !p.has("NumAtt")
+            && !p.has("NumDef")
+            && !p.has("KW")
+        {
+            api = "Pump".to_string();
+        }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
         if api == "UntapAll"

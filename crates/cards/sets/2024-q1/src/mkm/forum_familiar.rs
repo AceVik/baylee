@@ -28,7 +28,7 @@ card!(
         Trigger::TurnedFaceUp,
         &[
             Effect::bounce(TargetSpec::Object(&TARGET1)),
-            Effect::AddCounter {
+            Effect::AddCounterSource {
                 kind: CounterKind::P1P1,
                 amount: Amount::Fixed(1)
             }

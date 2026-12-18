@@ -7,6 +7,9 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
+static SPEND_ABILITY1: Filter =
+    Filter::And(&[Filter::ARTIFACT, Filter::InZone(ZoneRef::Battlefield)]);
+
 card!(
     index = index::HARGILDE_KINDLY_RUNECHANTER,
     oracle_id = "747009e7-da07-48c7-b838-687f19b884ea",
@@ -29,5 +32,6 @@ card!(
             &Filter::ARTIFACT,
             SpendRider::None,
             ManaUse::SpellsOrAbilities
-        )]),],
+        )
+        .for_abilities_matching(&SPEND_ABILITY1)]),],
 );

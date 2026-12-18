@@ -18,9 +18,9 @@ fn savannah_lions() -> CardIndex {
 /// Flash of Defiance (9f66855d-3ae8-4163-a5f1-aa23a9cd06a5) — {1}{R} Sorcery:
 /// "Green creatures and white creatures can't block this turn. Flashback—{1}{R},
 /// Pay 3 life."
-#[test]
-fn flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life() {
-    let mut engine = lk::game(
+fn flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life_at(revision: u16) {
+    let mut engine = lk::game_at(
+        revision,
         SEED,
         &[
             mountain(),
@@ -68,4 +68,17 @@ fn flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life() 
     let fb_offer = lk::attack(&mut engine, &[attacker]);
     assert!(!lk::may_block(&fb_offer, green_b, attacker));
     assert!(!lk::may_block(&fb_offer, white_b, attacker));
+}
+
+/// Played at rules revision 3, which changed the card in the regeneration
+/// of 17.12.2026, and at 2, which plays its legacy copy
+/// (`COMPAT(rules_revision 3)`).
+#[test]
+fn flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life() {
+    flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life_at(
+        baylee_core::preset::RULES_REVISION - 1,
+    );
+    flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life_at(
+        baylee_core::preset::RULES_REVISION,
+    );
 }

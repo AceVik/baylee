@@ -1,0 +1,5 @@
+# The regeneration over Card-Forge 2e249914d01 (claude/fb1217-regen).
+note	Alchemist's Talent (BLC 22): from level 2 its Treasures have "{T}, Sacrifice this artifact: Add two mana of any one color." The face is read whole, and the grant is one more line granted to other objects. It costs more than the tap, so it is no route; the card test plays it on a board.
+playable_eligible	+1
+playable_readable	+1
+granted_lines	+1

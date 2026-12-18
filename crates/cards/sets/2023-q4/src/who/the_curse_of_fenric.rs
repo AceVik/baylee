@@ -81,18 +81,10 @@ card!(
         ),
         chapter!(
             3,
-            &[
-                Effect::PumpTarget {
-                    power: Amount::Fixed(0),
-                    toughness: Amount::Fixed(0),
-                    keywords: KeywordSet::EMPTY,
-                    duration: Duration::UntilEndOfTurn
-                },
-                Effect::Fight {
-                    fighter: TargetSlot::First,
-                    foe: TargetSlot::Second
-                }
-            ],
+            &[Effect::Fight {
+                fighter: TargetSlot::First,
+                foe: TargetSlot::Second
+            }],
             targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1))),
             second_targets = Some(TargetReq::one(TargetSpec::Object(&TARGET2)))
         ),

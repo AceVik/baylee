@@ -1056,6 +1056,11 @@ impl Tx<'_> {
                 state.has_controller = true;
                 "Filter::ControlledByActivePlayer".to_string()
             }
+            "ControlledBy DelayTriggerRemembered" if self.reflexive_remembers_active_player => {
+                self.reflexive_active_player_read.set(true);
+                state.has_controller = true;
+                "Filter::ControlledByActivePlayer".to_string()
+            }
             "DefenderCtrl" | "DefendingPlayerCtrl" | "ControlledBy DefendingPlayer"
                 if !card_zone =>
             {
@@ -1073,6 +1078,14 @@ impl Tx<'_> {
                 "Filter::ControlledBy(PlayerRel::ControllerOfAttached)".to_string()
             }
             "ControlledBy TriggeredPlayer" if self.trigger_mode.as_deref() == Some("Phase") => {
+                state.has_controller = true;
+                "Filter::ControlledByActivePlayer".to_string()
+            }
+            // The player who declared attackers is the active player (CR
+            // 508.1a): Mirkwood Trapper's "if they aren't attacking you".
+            "ControlledBy TriggeredAttackingPlayer"
+                if self.trigger_mode.as_deref() == Some("AttackersDeclared") =>
+            {
                 state.has_controller = true;
                 "Filter::ControlledByActivePlayer".to_string()
             }

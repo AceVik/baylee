@@ -9,7 +9,11 @@ use baylee_core::generated::subtypes;
 
 static TRIGGER1: Filter = Filter::And(&[Filter::CREATURE, Filter::AttackingYou]);
 
-static CHECK2: Filter = Filter::And(&[Filter::CREATURE, Filter::AttackingYou]);
+static CHECK2: Filter = Filter::And(&[
+    Filter::CREATURE,
+    Filter::AttackingYou,
+    Filter::ControlledByActivePlayer,
+]);
 
 card!(
     index = index::MIRKWOOD_TRAPPER,
@@ -44,7 +48,7 @@ card!(
                 chooser: PlayerRel::EventPlayer,
                 zone: ChooseZone::Battlefield,
                 filter: &Filter::ATTACKING_CREATURE,
-                min: 0,
+                min: 1,
                 max: Amount::Fixed(1),
                 movement: ChooseMove::None,
                 then: &[Effect::PumpEventObject {

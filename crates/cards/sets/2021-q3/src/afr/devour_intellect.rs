@@ -17,24 +17,16 @@ card!(
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(
-        &[
-            Effect::PumpTarget {
-                power: Amount::Fixed(0),
-                toughness: Amount::Fixed(0),
-                keywords: KeywordSet::EMPTY,
-                duration: Duration::UntilEndOfTurn
-            },
-            Effect::IfCondition {
-                condition: Condition::TreasureManaWasSpent,
-                then: &[Effect::RevealHandDiscard {
-                    filter: &Filter::NONLAND
-                }],
-                otherwise: &[Effect::DiscardForPlayers {
-                    who: PlayerRel::Chosen,
-                    count: 1
-                }]
-            }
-        ],
+        &[Effect::IfCondition {
+            condition: Condition::TreasureManaWasSpent,
+            then: &[Effect::RevealHandDiscard {
+                filter: &Filter::NONLAND
+            }],
+            otherwise: &[Effect::DiscardForPlayers {
+                who: PlayerRel::Chosen,
+                count: 1
+            }]
+        }],
         targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
     ),],
 );

@@ -1093,6 +1093,8 @@ pub mod surrakar_banisher;
 pub mod surrakar_spellblade;
 #[path = "roe/surreal_memoir.rs"]
 pub mod surreal_memoir;
+#[path = "roe/survival_cache.rs"]
+pub mod survival_cache;
 #[path = "v10/sword_of_body_and_mind.rs"]
 pub mod sword_of_body_and_mind;
 #[path = "m11/sword_of_vengeance.rs"]

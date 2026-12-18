@@ -13,7 +13,7 @@ static GRANTED_TRIGGER_2: AbilityDef = triggered!(
     Trigger::Attacks(&Filter::This),
     &[
         Effect::TapTarget,
-        Effect::AddCounter {
+        Effect::AddCounterSource {
             kind: CounterKind::P1P1,
             amount: Amount::Difference {
                 left: &Amount::TargetPower,

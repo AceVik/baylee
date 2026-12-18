@@ -14,6 +14,11 @@ static UNTAP_ALL1: Filter = Filter::And(&[
     Filter::ControlledByYou,
 ]);
 
+static COUNT2: Filter = Filter::And(&[
+    Filter::CREATURE,
+    Filter::HasSubtype(subtypes::creature::MERFOLK),
+]);
+
 card!(
     index = index::DEEPWAY_NAVIGATOR,
     oracle_id = "812df594-75af-494f-be09-5f9633aca46a",
@@ -43,7 +48,13 @@ card!(
                 Filter::ControlledByYou
             ]),
             Modifier::ModifyPT(1, 0),
-            condition = Some(Condition::AttackedWithAtLeast(3))
+            condition = Some(Condition::AmountAtLeast(
+                Amount::CreaturesAttackedThisTurn {
+                    filter: &COUNT2,
+                    controller: PlayerRel::You
+                },
+                3
+            ))
         ),
     ],
 );

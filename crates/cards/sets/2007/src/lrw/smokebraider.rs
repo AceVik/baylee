@@ -8,6 +8,11 @@ use baylee_core::generated::subtypes;
 
 static SPEND1: Filter = Filter::HasSubtype(subtypes::creature::ELEMENTAL);
 
+static SPEND_ABILITY2: Filter = Filter::And(&[
+    Filter::HasSubtype(subtypes::creature::ELEMENTAL),
+    Filter::InZone(ZoneRef::Battlefield),
+]);
+
 card!(
     index = index::SMOKEBRAIDER,
     oracle_id = "e970f2df-90cb-45b8-8ae5-71b762908925",
@@ -26,5 +31,6 @@ card!(
         ALL_MANA_COLORS,
         Amount::Fixed(2)
     )
-    .restricted_for(&SPEND1, SpendRider::None, ManaUse::SpellsOrAbilities)]),],
+    .restricted_for(&SPEND1, SpendRider::None, ManaUse::SpellsOrAbilities)
+    .for_abilities_matching(&SPEND_ABILITY2)]),],
 );

@@ -1107,6 +1107,8 @@ pub mod out_of_bounds;
 pub mod overgrown_armasaur;
 #[path = "grn/pack_s_favor.rs"]
 pub mod pack_s_favor;
+#[path = "prix/paladin_of_atonement.rs"]
+pub mod paladin_of_atonement;
 #[path = "dom/pardic_wanderer.rs"]
 pub mod pardic_wanderer;
 #[path = "grn/parhelion_patrol.rs"]

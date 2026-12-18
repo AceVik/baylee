@@ -31,9 +31,12 @@ card!(
                 target: TargetSpec::ThisObject
             }
         ],
-        targets = Some(TargetReq::exactly(
-            TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::Opponent),
-            2
-        ))
+        targets = Some(
+            TargetReq::exactly(
+                TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::Opponent),
+                2
+            )
+            .with_constraint(TargetConstraint::SameController)
+        )
     ),],
 );

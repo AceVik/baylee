@@ -6,6 +6,9 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
+static SPEND_ABILITY1: Filter =
+    Filter::And(&[Filter::ARTIFACT, Filter::InZone(ZoneRef::Battlefield)]);
+
 card!(
     index = index::VEDALKEN_ENGINEER,
     oracle_id = "b36accb4-cde6-4b1d-b549-8c975cfa999d",
@@ -28,5 +31,6 @@ card!(
         &Filter::ARTIFACT,
         SpendRider::None,
         ManaUse::SpellsOrAbilities
-    )]),],
+    )
+    .for_abilities_matching(&SPEND_ABILITY1)]),],
 );

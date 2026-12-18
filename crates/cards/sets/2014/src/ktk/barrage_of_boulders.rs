@@ -34,7 +34,7 @@ card!(
             condition: Condition::ControlCount(&CHECK2, 1),
             then: &[Effect::continuous(
                 &Filter::CREATURE,
-                Modifier::AddKeyword(KeywordSet::CANT_BLOCK),
+                Modifier::CantBlock(&Filter::Any),
                 Duration::UntilEndOfTurn
             )],
             otherwise: &[]

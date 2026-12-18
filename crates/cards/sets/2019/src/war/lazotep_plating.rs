@@ -13,7 +13,7 @@ card!(
     oracle_id = "ba0082fb-2d4c-489e-8140-93a6fa693fd0",
     scryfall_id = "f03b5405-6016-405b-a504-a454731b9276",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lazotep Plating",
         mana_cost = mana!("{1}{U}"),

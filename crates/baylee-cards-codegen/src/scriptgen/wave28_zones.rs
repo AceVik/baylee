@@ -1005,7 +1005,7 @@ impl Tx<'_> {
             let mut out = Vec::new();
             let lower = self.oracle.to_ascii_lowercase();
             if lower.contains("reveals their hand") {
-                out.push("Effect::RevealHand { target: PlayerRel::Chosen }".to_string());
+                out.push("Effect::RevealHand { who: PlayerRel::Chosen }".to_string());
             } else if lower.contains("look at target opponent's hand")
                 || lower.contains("look at target player's hand")
             {

@@ -70,7 +70,7 @@ card!(
                         &Filter::CREATURE,
                         PlayerRel::EachPlayer
                     )),
-                    Effect::AddCounter {
+                    Effect::AddCounterSource {
                         kind: CounterKind::P1P1,
                         amount: Amount::Fixed(1)
                     }

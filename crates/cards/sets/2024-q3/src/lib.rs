@@ -29,6 +29,8 @@ pub mod agate_blade_assassin;
 pub mod agate_instigator;
 #[path = "blb/alania_s_pathmaker.rs"]
 pub mod alania_s_pathmaker;
+#[path = "blc/alchemist_s_talent.rs"]
+pub mod alchemist_s_talent;
 #[path = "dsk/altanak_the_thrice_called.rs"]
 pub mod altanak_the_thrice_called;
 #[path = "dsc/aminatou_veil_piercer.rs"]

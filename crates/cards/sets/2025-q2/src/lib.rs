@@ -545,6 +545,8 @@ pub mod lion_heart;
 pub mod locke_cole;
 #[path = "fin/loporrit_scout.rs"]
 pub mod loporrit_scout;
+#[path = "fic/lord_jyscal_guado.rs"]
+pub mod lord_jyscal_guado;
 #[path = "tdm/loxodon_battle_priest.rs"]
 pub mod loxodon_battle_priest;
 #[path = "fic/lulu_stern_guardian.rs"]
@@ -1037,6 +1039,8 @@ pub mod vivi_s_persistence;
 pub mod voice_of_victory;
 #[path = "tdm/wail_of_war.rs"]
 pub mod wail_of_war;
+#[path = "fic/wakka_devoted_guardian.rs"]
+pub mod wakka_devoted_guardian;
 #[path = "tdm/war_effort.rs"]
 pub mod war_effort;
 #[path = "fic/warrior_s_resolve.rs"]

@@ -17,7 +17,7 @@ card!(
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(
-        &[Effect::ShuffleTargetsIntoOwnersLibraries],
+        &[Effect::ShuffleTargetsIntoYourLibrary],
         targets = Some(TargetReq::up_to(
             TargetSpec::CardInGraveyard(&Filter::CREATURE, PlayerRel::You),
             255

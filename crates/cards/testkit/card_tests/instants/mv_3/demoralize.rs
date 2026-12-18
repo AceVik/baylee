@@ -8,6 +8,10 @@ use baylee_core::generated::index;
 const P0: PlayerId = PlayerId::new(0);
 const P1: PlayerId = PlayerId::new(1);
 
+/// The rules revision from which "can't block" is a rule (`Modifier::CantBlock`)
+/// and no longer the `CANT_BLOCK` keyword (the regeneration of 17.12.2026).
+const RULE_NOT_KEYWORD_FROM: u16 = 3;
+
 // oracle_id = "d0741810-0772-47f3-a709-4739fbf85576"
 fn demoralize() -> CardIndex {
     card_index("d0741810-0772-47f3-a709-4739fbf85576")
@@ -40,9 +44,9 @@ fn fill_graveyard(engine: &mut Engine<RegistryLookup>, seat: PlayerId, count: us
 /// Below threshold (6 cards in graveyard): Demoralize ({2}{R}) gives all
 /// creatures menace until end of turn (a single blocker is refused, two
 /// blockers succeed), and menace wears off next turn.
-#[test]
-fn demoralize_below_threshold_grants_menace_to_all_creatures_until_eot() {
-    let mut engine = lk::game(
+fn demoralize_below_threshold_grants_menace_to_all_creatures_until_eot_at(revision: u16) {
+    let mut engine = lk::game_at(
+        revision,
         SEED,
         &[index::HILL_GIANT],
         &[index::SERRA_ANGEL, index::GRIZZLY_BEARS],
@@ -90,9 +94,9 @@ fn demoralize_below_threshold_grants_menace_to_all_creatures_until_eot() {
 
 /// With threshold (7+ cards in graveyard): creatures also cannot block this
 /// turn (even two blockers cannot block).
-#[test]
-fn demoralize_with_threshold_prevents_all_blocking_this_turn() {
-    let mut engine = lk::game(
+fn demoralize_with_threshold_prevents_all_blocking_this_turn_at(revision: u16) {
+    let mut engine = lk::game_at(
+        revision,
         SEED,
         &[index::HILL_GIANT],
         &[index::GRIZZLY_BEARS, index::SAVANNAH_LIONS],
@@ -107,10 +111,41 @@ fn demoralize_with_threshold_prevents_all_blocking_this_turn() {
     cast_with_floating(&mut engine, P0, demoralize());
     lk::settle(&mut engine);
 
-    assert!(keywords(&engine, bears).contains(KeywordSet::CANT_BLOCK));
+    // Below revision 3 the card gave the keyword; from 3 it says "can't
+    // block" as a rule (`Modifier::CantBlock`), so no keyword shows. The
+    // empty block offer is the sentence either way.
+    if revision < RULE_NOT_KEYWORD_FROM {
+        assert!(keywords(&engine, bears).contains(KeywordSet::CANT_BLOCK));
+    }
     let offer = lk::attack(&mut engine, &[giant]);
     assert!(
         offer.is_empty(),
         "threshold Demoralize prevents all creatures from blocking: {offer:?}"
+    );
+}
+
+/// Played at rules revision 3, which changed the card in the regeneration
+/// of 17.12.2026, and at 2, which plays its legacy copy
+/// (`COMPAT(rules_revision 3)`).
+#[test]
+fn demoralize_below_threshold_grants_menace_to_all_creatures_until_eot() {
+    demoralize_below_threshold_grants_menace_to_all_creatures_until_eot_at(
+        baylee_core::preset::RULES_REVISION - 1,
+    );
+    demoralize_below_threshold_grants_menace_to_all_creatures_until_eot_at(
+        baylee_core::preset::RULES_REVISION,
+    );
+}
+
+/// Played at rules revision 3, which changed the card in the regeneration
+/// of 17.12.2026, and at 2, which plays its legacy copy
+/// (`COMPAT(rules_revision 3)`).
+#[test]
+fn demoralize_with_threshold_prevents_all_blocking_this_turn() {
+    demoralize_with_threshold_prevents_all_blocking_this_turn_at(
+        baylee_core::preset::RULES_REVISION - 1,
+    );
+    demoralize_with_threshold_prevents_all_blocking_this_turn_at(
+        baylee_core::preset::RULES_REVISION,
     );
 }

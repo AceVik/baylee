@@ -10,7 +10,7 @@ card!(
     index = index::SLEEK_SCHOONER,
     oracle_id = "3284010f-aeb2-493e-9252-3b953a192a94",
     scryfall_id = "767e2bfb-bcf5-442c-b092-bdb1f4f13561",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sleek Schooner",
         mana_cost = mana!("{3}"),

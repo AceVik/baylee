@@ -10,7 +10,7 @@ card!(
     index = index::MYR_PROPAGATOR,
     oracle_id = "d071e2fc-3be8-4168-afa9-ba34edad18b9",
     scryfall_id = "837e4b25-d70b-48d8-aaad-9622ad93e154",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Myr Propagator",
         mana_cost = mana!("{3}"),

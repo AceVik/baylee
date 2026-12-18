@@ -9,12 +9,6 @@ use baylee_core::generated::subtypes;
 
 static TRIGGER1: Filter = Filter::And(&[Filter::CREATURE, Filter::AttackingYouOrYourPlaneswalker]);
 
-static CHECK2: Filter = Filter::And(&[
-    Filter::InZone(ZoneRef::Battlefield),
-    Filter::This,
-    Filter::HasKeyword(KeywordSet::DEFENDER),
-]);
-
 card!(
     index = index::GUARDIAN_OF_THE_AGES,
     oracle_id = "1bf88f66-b673-4652-981b-3ea5d28f5c29",
@@ -43,6 +37,8 @@ card!(
                 Duration::Indefinitely
             )
         ],
-        condition = Some(Condition::SourceMatches(&CHECK2))
+        condition = Some(Condition::SourceMatches(&Filter::HasKeyword(
+            KeywordSet::DEFENDER
+        )))
     ),],
 );
