@@ -10,8 +10,13 @@ review of 16 December remains applicable to the card-table boundary.
 The [Higgsfield terms](https://higgsfield.ai/terms-of-use-agreement) §4.4
 say “Company does not claim ownership of any of your Inputs or Outputs”
 and give no exclusivity guarantee. Keep the output and derived data out
-of AI training under §5.2(iv). The Scryfall API and image documentation
-were unavailable during this check. Existing image rules remain in force.
+of AI training under §5.2(iv). Website use allowed, owner 18.12.2026: the
+Adventure maps, the Tower scenes, the ranked arena and the rank artwork,
+the Higgsfield world art included, may be shown on baylee.app (Baylee
+Central's `docs/assets-sunlight.md` records which files and how they were
+made). The restrictions above travel with them. The Scryfall API and
+image documentation were unavailable during this check. Existing image
+rules remain in force.
 
 ### Adventure worldbuilding · 16 December 2026
 
@@ -49,10 +54,12 @@ providers. The review covers [Higgsfield](https://higgsfield.ai/terms-of-use-agr
 §§4.4 and 5.2(iv), [ElevenLabs EEA terms](https://elevenlabs.io/terms-of-use-eu)
 §4, the [Voice Library Addendum](https://elevenlabs.io/vlaeu) §2 and the
 [Music Terms](https://elevenlabs.io/music-terms) §4. Use is limited here to
-embedded non-commercial game media. Keep outputs out of training sets and
-do not redistribute as a music library. No claim of exclusivity or blanket
-rights clearance. The music provider's own agreement with Higgsfield was
-unavailable. Recheck account terms and distribution scope before release.
+embedded non-commercial game media. For the world's pictures, website
+use allowed, owner 18.12.2026 (see Starhaven above). Keep outputs out of
+training sets and do not redistribute as a music library. No claim of
+exclusivity or blanket rights clearance. The music provider's own
+agreement with Higgsfield was unavailable. Recheck account terms and
+distribution scope before release.
 
 Private, non-commercial fan project hosted as open source on GitHub.
 Not legal advice; for a public/commercial launch consult a Fachanwalt für
