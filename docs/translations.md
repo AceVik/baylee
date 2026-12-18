@@ -42,6 +42,11 @@ plus U+3001–301E, U+FF01–FF5E and, for Japanese, U+3041–30FF. Run
 and `--output-file=assets/fonts/NotoSans-<code>.ttf` from the client crate.
 The Han picker subset uses SC for 日本語简体中文繁體 and the Hangul subset
 uses KR for 한국어. Keep the licence alongside the files.
+To add only the characters the coverage test names, start from the shipped
+subset's own set: `--unicodes="$(fc-query --format='%{charset}' <shipped file>)"`
+with `--text+=<the new characters>` and the options above. Without the
+`--text+=` this rebuilds each shipped file byte for byte from the version
+2.004 sources (checked 18.12.2026).
 
 ## Rules for every language
 
