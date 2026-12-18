@@ -23,6 +23,20 @@ fn facts(stamp: Option<&str>, set: Option<&str>) -> Facts {
         },
     )])
 }
+/// Facts for printings whose payload was read and says nothing against them.
+fn read(ids: &[&str]) -> Facts {
+    ids.iter()
+        .map(|id| {
+            (
+                (*id).to_owned(),
+                Fact {
+                    set: Some("zzq".into()),
+                    ..Fact::default()
+                },
+            )
+        })
+        .collect()
+}
 fn payload(id: &str, oid: &str, set: &str, number: &str) -> Value {
     json!({"id":id,"oracle_id":oid,"set":set,"collector_number":number,"lang":"en",
         "image_uris":{"normal":"https://example.invalid/x.jpg"},"artist":format!("Artist {number}"),
@@ -144,20 +158,19 @@ mod picturedtests {
         }
     }
     #[test]
-    fn test_without_facts_the_listed_set_decides() {
-        assert_eq!(
-            pictured("partial", "zzq", Some(IMG), &Facts::new()),
-            Some(IMG)
-        );
+    fn test_a_printing_nobody_read_has_no_picture() {
+        // Changed 18.12.2026: the listed set decided alone, and a Star Trek
+        // basic pinned by a card listed in `lea` was shown.
+        assert_eq!(pictured("partial", "zzq", Some(IMG), &Facts::new()), None);
         let f = BTreeMap::from([(
             IMG2.into(),
             Fact {
-                stamp: Some("triangle".into()),
-                set: Some("ltr".into()),
+                set: Some("zzq".into()),
                 ..Fact::default()
             },
         )]);
-        assert_eq!(pictured("partial", "zzq", Some(IMG), &f), Some(IMG));
+        assert_eq!(pictured("partial", "zzq", Some(IMG), &f), None);
+        assert_eq!(pictured("partial", "zzq", Some(IMG2), &f), Some(IMG2));
     }
     #[test]
     fn test_a_facts_entry_without_a_set_falls_back_to_the_listed_set() {
@@ -228,7 +241,8 @@ mod facttests {
                 stamp: Some("oval".into()),
                 uri: Some("https://scryfall.com/card/zzq/1/x".into()),
                 artist: Some("A. Nonymous".into()),
-                set: Some("zzq".into())
+                set: Some("zzq".into()),
+                ub: false
             }
         );
     }
@@ -251,7 +265,8 @@ mod printingfactstests {
                     stamp: Some("triangle".into()),
                     uri: Some("https://scryfall.com/card/zzq/1/n".into()),
                     artist: Some("X".into()),
-                    set: Some("zzq".into())
+                    set: Some("zzq".into()),
+                    ub: false
                 }
             )])
         );
@@ -555,7 +570,8 @@ mod bulkprintingstests {
                     stamp: None,
                     uri: Some("https://scryfall.com/card/zzq/9/made-up".into()),
                     artist: Some("Artist 9".into()),
-                    set: Some("zzq".into())
+                    set: Some("zzq".into()),
+                    ub: false
                 }
             )])
         );
@@ -684,7 +700,8 @@ mod bulkprintingstests {
         );
         gz.write_all(body.as_bytes()).unwrap();
         gz.finish().unwrap();
-        let got = bulk_printings(&p, &BTreeSet::from([OID1.into()]), None).unwrap();
+        let got =
+            bulk_printings(&p, &BTreeSet::from([OID1.into()]), &BTreeSet::new(), None).unwrap();
         assert_eq!(got, picks(&cards, &[OID1], None));
         assert_eq!(got[OID1]["zzq"], IMG2);
     }
@@ -713,6 +730,198 @@ mod bulkprintingstests {
         let mut f = Facts::new();
         assert!(picks(&[payload(IMG, OID1, "zzq", "1")], &[], Some(&mut f)).is_empty());
         assert!(f.is_empty());
+    }
+}
+/// Universes Beyond as Scryfall marks it per printing (`promo_types`) and the
+/// set belt under it. The basics are real printings (18.12.2026): the card
+/// status showed the Star Trek Forest for Alpha's, and Darkhold Destiny's
+/// Mountain, because neither carries a triangle nor was its set listed.
+mod universesbeyondtests {
+    use super::*;
+    const FOREST: &str = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
+    const MOUNTAIN: &str = "a3fb7228-e76b-4e96-a40e-20b5fed75685";
+    const TRK_FOREST: &str = "dce15387-4114-4b3e-91aa-5b42b45c44ac";
+    const LEA_FOREST: &str = "6f1c8cb0-38eb-408b-94e8-16db83999b3b";
+    const MDD_MOUNTAIN: &str = "85177bd7-6c50-48da-b692-ae5fe7bd357c";
+    const LEA_MOUNTAIN: &str = "eace2c85-976c-425e-9800-5a6ccbd91b56";
+    fn ub(c: Value) -> Value {
+        extra(c, "promo_types", json!(["universesbeyond"]))
+    }
+    fn trk_forest() -> Value {
+        ub(payload(TRK_FOREST, FOREST, "trk", "325"))
+    }
+    fn mdd_mountain() -> Value {
+        ub(payload(MDD_MOUNTAIN, MOUNTAIN, "mdd", "298"))
+    }
+    fn facts_of(cards: &[Value]) -> Facts {
+        cards
+            .iter()
+            .map(|c| (c["id"].as_str().unwrap().to_owned(), fact(c)))
+            .collect()
+    }
+    #[test]
+    fn test_a_star_trek_basic_is_universes_beyond_by_its_promo_types() {
+        let c = trk_forest();
+        assert!(universes_beyond(&c));
+        assert!(fact(&c).ub);
+        assert_eq!(fact(&c).stamp, None);
+        let f = facts_of(&[c]);
+        for status in PICTURED {
+            assert_eq!(pictured(status, "lea", Some(TRK_FOREST), &f), None);
+        }
+    }
+    #[test]
+    fn test_a_darkhold_destiny_basic_is_universes_beyond_by_its_promo_types() {
+        let c = mdd_mountain();
+        assert!(universes_beyond(&c));
+        assert!(fact(&c).ub);
+        let f = facts_of(&[c]);
+        assert_eq!(pictured("implemented", "lea", Some(MDD_MOUNTAIN), &f), None);
+    }
+    #[test]
+    fn test_the_promo_type_is_read_in_any_case_and_only_that_one() {
+        let base = payload(IMG, OID1, "zzq", "1");
+        for types in [
+            json!(["UniversesBeyond"]),
+            json!(["boosterfun", "UNIVERSESBEYOND"]),
+        ] {
+            let c = extra(base.clone(), "promo_types", types);
+            assert!(universes_beyond(&c) && fact(&c).ub);
+        }
+        for types in [
+            json!(["boosterfun"]),
+            json!([]),
+            json!("universesbeyond"),
+            json!([7]),
+            Value::Null,
+        ] {
+            let c = extra(base.clone(), "promo_types", types);
+            assert!(!universes_beyond(&c) && !fact(&c).ub);
+        }
+        assert!(!universes_beyond(&base));
+    }
+    #[test]
+    fn test_the_belt_holds_a_crossover_printing_scryfall_left_unmarked() {
+        // trk 450† (Gwyndala, the Progeny) carries no promo type and no
+        // triangle, 18.12.2026; its set alone says what it is.
+        let c = payload(IMG, OID1, "trk", "450†");
+        assert!(!fact(&c).ub);
+        assert!(universes_beyond(&c));
+        assert_eq!(
+            pictured("implemented", "zzq", Some(IMG), &facts_of(&[c])),
+            None
+        );
+    }
+    #[test]
+    fn test_a_mixed_set_is_decided_by_the_printing() {
+        let crossover = ub(payload(IMG, OID1, "sld", "1"));
+        let ordinary = payload(IMG2, OID2, "sld", "2");
+        let f = facts_of(&[crossover, ordinary]);
+        assert_eq!(pictured("generated", "sld", Some(IMG), &f), None);
+        assert_eq!(pictured("generated", "sld", Some(IMG2), &f), Some(IMG2));
+        assert!(!UB_SETS.contains(&"sld"));
+    }
+    #[test]
+    fn test_the_belt_names_the_crossover_sets_the_old_list_missed() {
+        for code in [
+            "trk", "trc", "ttrk", "sds", "mdd", "mdc", "tmdd", "hob", "hoc", "thob", "tmt", "tmc",
+            "pza", "spm", "mar", "fca",
+        ] {
+            assert!(UB_SETS.contains(&code), "{code}");
+        }
+        let unique: BTreeSet<_> = UB_SETS.iter().collect();
+        assert_eq!(unique.len(), UB_SETS.len());
+        for ordinary in ["lea", "sld", "slx", "mkm", "plst"] {
+            assert!(!UB_SETS.contains(&ordinary), "{ordinary}");
+        }
+    }
+    #[test]
+    fn test_an_ordinary_basic_wins_over_a_crossover_one_with_a_lower_number() {
+        let mut f = Facts::new();
+        let got = picks(
+            &[
+                payload(LEA_FOREST, FOREST, "lea", "294"),
+                trk_forest(),
+                mdd_mountain(),
+                payload(LEA_MOUNTAIN, MOUNTAIN, "lea", "292"),
+                extra(
+                    ub(payload(IMG, MOUNTAIN, "zzq", "1")),
+                    "security_stamp",
+                    json!("triangle"),
+                ),
+            ],
+            &[FOREST, MOUNTAIN],
+            Some(&mut f),
+        );
+        assert_eq!(got[FOREST]["*"], LEA_FOREST);
+        assert_eq!(got[MOUNTAIN]["*"], LEA_MOUNTAIN);
+        assert_eq!(got[FOREST]["trk"], TRK_FOREST);
+        assert!(f[TRK_FOREST].ub && !f[LEA_FOREST].ub);
+    }
+    #[test]
+    fn test_a_crossover_printing_still_wins_where_it_is_the_only_one() {
+        let got = picks(&[trk_forest()], &[FOREST], None);
+        assert_eq!(got[FOREST]["*"], TRK_FOREST);
+    }
+    #[test]
+    fn test_a_pinned_printing_keeps_its_facts_though_another_is_chosen() {
+        let cards = [
+            ub(payload(IMG, OID1, "zzq", "1")),
+            payload(IMG2, OID1, "zzq", "2"),
+        ];
+        let mut f = Facts::new();
+        choose_with(
+            Cursor::new(jsonl(&cards)),
+            &BTreeSet::from([OID1.into()]),
+            &BTreeSet::from([IMG.into()]),
+            Some(&mut f),
+        )
+        .unwrap();
+        assert!(f[IMG].ub);
+        assert!(f.contains_key(IMG2));
+        let mut unpinned = Facts::new();
+        picks(&cards, &[OID1], Some(&mut unpinned));
+        assert!(!unpinned.contains_key(IMG));
+    }
+    #[test]
+    fn test_a_card_whose_own_printing_is_a_crossover_one_shows_an_ordinary_one() {
+        // The pool pins IMG for OID1 (listed in `zzq`), a Star Trek printing.
+        let c = catalog::parse(&sources()).unwrap();
+        let mut f = facts_of(&[ub(payload(IMG, OID1, "trk", "1"))]);
+        f.extend(read(&[IMG2]));
+        let any = BTreeMap::from([(OID1.into(), BTreeMap::from([("*".into(), IMG2.into())]))]);
+        let (_, sets) = card_status::cards(&c, &any, &BTreeMap::new(), &f).unwrap();
+        assert_eq!(sets["zzq"][0].img.as_deref(), Some(IMG2));
+        // Without a bulk file there is nothing else to show.
+        let (_, sets) = card_status::cards(&c, &BTreeMap::new(), &BTreeMap::new(), &f).unwrap();
+        assert_eq!(sets["zzq"][0].img, None);
+    }
+    #[test]
+    fn test_the_card_files_name_their_crossover_printings() {
+        let d = tempfile::tempdir().unwrap();
+        let set = d.path().join("2026/src/lea");
+        fs::create_dir_all(&set).unwrap();
+        fs::write(
+            set.join("forest.rs"),
+            format!(
+                "//! Forest — (no cost) — Basic Land — Forest\n//! Set: TRK #325 — Star Trek | Scryfall ID: {TRK_FOREST} | Oracle ID: {FOREST}\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            set.join("mountain.rs"),
+            format!("//! Set: LEA #292 — Limited Edition Alpha | Scryfall ID: {LEA_MOUNTAIN}\n"),
+        )
+        .unwrap();
+        fs::write(
+            set.join("notes.txt"),
+            format!("//! Set: MDD #298 — x | Scryfall ID: {MDD_MOUNTAIN}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            checks::crossover_printings(d.path()).unwrap(),
+            BTreeSet::from([TRK_FOREST.to_owned()])
+        );
     }
 }
 mod committeddatatests {
@@ -787,7 +996,8 @@ fn catalog_preserves_order_status_notes_and_picture_precedence() {
         (OID1.into(), BTreeMap::from([("zzq".into(), IMG2.into())])),
         (OID3.into(), BTreeMap::from([("zzq".into(), IMG3.into())])),
     ]);
-    let (order, sets) = card_status::cards(&c, &p, &BTreeMap::new(), &Facts::new()).unwrap();
+    let (order, sets) =
+        card_status::cards(&c, &p, &BTreeMap::new(), &read(&[IMG, IMG2, IMG3])).unwrap();
     assert_eq!(order, ["zzq", "zzr"]);
     assert_eq!(sets["zzq"][0].note.as_deref(), Some("first second"));
     assert_eq!(sets["zzq"][0].img.as_deref(), Some(IMG2));
@@ -887,16 +1097,20 @@ fn card_parser_requires_oracle_and_explicit_or_stub_coverage() {
 fn previous_picture_cannot_bypass_absence_or_ub_rule() {
     let c = catalog::parse(&sources()).unwrap();
     let ids = BTreeMap::from([(OID2.into(), IMG2.into()), (OID3.into(), IMG3.into())]);
-    let f = BTreeMap::from([(
+    let mut f = read(&[IMG2, IMG3]);
+    f.insert(
         IMG.into(),
         Fact {
             stamp: Some("triangle".into()),
             ..Fact::default()
         },
-    )]);
+    );
     let (_, sets) = card_status::cards(&c, &BTreeMap::new(), &ids, &f).unwrap();
     assert!(sets["zzq"].iter().all(|c| c.img.is_none()));
     assert_eq!(sets["zzr"][0].img.as_deref(), Some(IMG2));
+    // A previous picture whose printing nobody read is not kept.
+    let (_, sets) = card_status::cards(&c, &BTreeMap::new(), &ids, &read(&[IMG3])).unwrap();
+    assert_eq!(sets["zzr"][0].img, None);
 }
 #[test]
 fn digital_printings_and_suffixes_have_stable_numeric_order() {

@@ -155,7 +155,7 @@ never a Python runtime or a hidden Python subprocess.
 ## Website and private data
 
 ```bash
-cargo run --profile tools -p baylee-tools -- site card-status --rev origin/main --no-fetch
+cargo run --profile tools -p baylee-tools -- site card-status --rev origin/main --fetch-bulk
 ```
 
 ```bash

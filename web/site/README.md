@@ -56,7 +56,7 @@ about 8 ms. `crates/baylee-tools/src/site/card_status.rs` writes both from one g
 of the repository, never from the working tree:
 
 ```sh
-cargo run --profile tools -p baylee-tools -- site card-status --rev origin/main --card-cache <main checkout>/data/scryfall-cache
+cargo run --profile tools -p baylee-tools -- site card-status --rev origin/main --fetch-bulk
 ```
 
 It reads the CardIndex ledger (every card, the set it first appeared in, in
@@ -72,16 +72,26 @@ the names of the previous output).
 
 **Which card has a picture** (legal review, 13.10.2026; `docs/legal.md` §3):
 only a card in the pool (implemented, generated, partial, unimplemented) or on the
-never-built list, and never a Universes Beyond printing: Scryfall's
-`security_stamp` "triangle", or a set in `UB_SETS` (the newer Marvel and
-Avatar sets carry no triangle, so the stamp alone is not enough). Every other
-card is listed by name, and its entry carries no Scryfall printing id. The
-stamp comes from the printing's own payload: codegen's per-card cache
-(`--card-cache`, default `data/scryfall-cache`, gitignored, so name the main
-checkout's from a worktree) or a bulk file (`--bulk`, `--fetch-bulk`). Where
-that payload has them, a pictured card also gets `uri` (its page on
-scryfall.com) and `artist`. `baylee-tools site tests` holds the
-rule, the committed data included. Regenerate and redeploy the page when
+never-built list, never one listed in a crossover set, and never a
+Universes Beyond printing: Scryfall's `promo_types` "universesbeyond" (any
+case), its `security_stamp` "triangle", or a set in `UB_SETS`, the test
+Baylee Central's card import makes. The stamp alone missed the newer Marvel
+and Avatar sets, the old set list missed Star Trek and Marvel: Darkhold
+Destiny (whose basics showed as Alpha's until 18.12.2026); `UB_SETS` now
+lists every crossover set with its tokens, promos and art series as a belt,
+and only the per-printing mark decides a mixed set like Secret Lair. A
+printing whose payload was not read has no picture. The tool shows, of the
+listed set's printing, the pool's own and any other English printing
+(preferring one that is not Universes Beyond), the first the rule allows;
+every other card is listed by name, and its entry carries no Scryfall
+printing id. Only Scryfall's bulk file (`--fetch-bulk`, or `--bulk PATH`)
+carries `promo_types` and each printing's page, so the committed data is
+made with it (the tool warns without one); codegen's per-card cache
+(`--card-cache`, default `data/scryfall-cache`) has neither. A pictured
+card also gets `uri` (its page on scryfall.com) and `artist`.
+`baylee-tools site tests` holds the rule, the committed data included: no
+crossover set pictured, no printing a card file pins from a crossover set,
+and no picture without its page. Regenerate and redeploy the page when
 cards land.
 
 **How a card is shown:** each tile is a link to the card's page on Scryfall

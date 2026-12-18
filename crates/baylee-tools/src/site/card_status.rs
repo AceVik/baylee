@@ -69,19 +69,29 @@ pub(super) fn cards(
         } else {
             ("absent", None, None)
         };
-        let chosen = if let Some(slots) = printings.get(&row.oracle) {
-            slots
-                .get(&row.set)
-                .map(String::as_str)
-                .or(original)
-                .or_else(|| slots.get("*").map(String::as_str))
+        // The listed set's printing, the pool's own, any printing; without a
+        // bulk file, the pool's own, else the one shown before. The first the
+        // picture rule allows is shown, so a Universes Beyond printing gives
+        // way to an ordinary one of the same card.
+        let candidates = if let Some(slots) = printings.get(&row.oracle) {
+            [
+                slots.get(&row.set).map(String::as_str),
+                original,
+                slots.get("*").map(String::as_str),
+            ]
         } else {
-            original.or_else(|| previous.get(&row.oracle).map(String::as_str))
+            [
+                original.or_else(|| previous.get(&row.oracle).map(String::as_str)),
+                None,
+                None,
+            ]
         };
-        if let Some(id) = chosen {
+        for id in candidates.into_iter().flatten() {
             ensure!(bulk::valid_uuid(id), "{}: invalid Scryfall id", row.name);
         }
-        let img = bulk::pictured(status, &row.set, chosen, facts);
+        let img = candidates
+            .into_iter()
+            .find_map(|id| bulk::pictured(status, &row.set, id, facts));
         let printing = img.and_then(|id| facts.get(id));
         sets.entry(row.set.clone()).or_default().push(Card {
             name: row.name.clone(),
@@ -187,9 +197,22 @@ pub(super) fn run(root: &Path, args: Args) -> Result<()> {
             .map_or_else(|| root.join("data/scryfall-cache"), from_root),
     );
     let wanted: BTreeSet<_> = catalog.rows.iter().map(|r| r.oracle.clone()).collect();
+    let pinned: BTreeSet<_> = catalog
+        .pool
+        .values()
+        .filter_map(|c| c.printing.clone())
+        .collect();
+    if bulk.is_none() {
+        eprintln!(
+            "warning: no bulk file (--fetch-bulk or --bulk): only Scryfall's bulk data marks \
+             a Universes Beyond printing outside the crossover sets (`promo_types`), and \
+             codegen's cache carries neither that nor a card's page; the committed data \
+             needs the bulk file (docs/legal.md §3)"
+        );
+    }
     let printings = bulk.as_ref().map_or_else(
         || Ok(BTreeMap::new()),
-        |p| bulk::bulk_printings(p, &wanted, Some(&mut facts)),
+        |p| bulk::bulk_printings(p, &wanted, &pinned, Some(&mut facts)),
     )?;
     let (order, by_set) = cards(&catalog, &printings, &ids, &facts)?;
     let mut totals: BTreeMap<&str, usize> = catalog::STATUSES.into_iter().map(|s| (s, 0)).collect();
