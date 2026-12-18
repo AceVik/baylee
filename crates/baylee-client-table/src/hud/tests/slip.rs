@@ -48,8 +48,9 @@ fn the_question_stands_in_the_middle_and_on_the_shelf() {
 /// (`docs/proposals/redesign-proposal.md` §1.3), and the prompt slip went with AX
 /// §10.2 step 6 — the question is asked on the shelf and the drawer, both
 /// of them dialog rather than paper. What is still written on parchment is
-/// the hover preview's card text, the ability sheet and the end screen, so
-/// those are the three files scanned.
+/// the hover preview's card text, so that is the file scanned. The
+/// abilities and the end screen are table glass now, and both are held to
+/// it below.
 ///
 /// An absolutely-positioned child is measured against its parent's
 /// *padding* box, which is exactly the missing ring. Both halves are
@@ -86,10 +87,7 @@ fn the_parchment_covers_the_padding_it_lies_under() {
         "there is no parchment on it"
     );
 
-    for (name, source) in [
-        ("the hover preview", include_str!("../slip.rs")),
-        ("the end screen", include_str!("../finish.rs")),
-    ] {
+    for (name, source) in [("the hover preview", include_str!("../slip.rs"))] {
         assert!(
             source.contains("sheet_surface(sheets)"),
             "{name} draws no parchment surface"
@@ -109,6 +107,15 @@ fn the_parchment_covers_the_padding_it_lies_under() {
         )
         .contains("sheet_surface("),
         "the abilities use the table glass surface"
+    );
+    // The results screen sits on the same glass as the log beside it.
+    let finish = concat!(
+        include_str!("../finish.rs"),
+        include_str!("../finish/result.rs")
+    );
+    assert!(
+        !finish.contains("sheet_surface(") && !finish.contains(".insert(sheet("),
+        "the end screen is parchment again"
     );
     // And the browser stays a panel: a sheet put back on it is the
     // material decision of §1.3 being undone by accident.

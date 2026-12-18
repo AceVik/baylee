@@ -11821,7 +11821,8 @@ lines are gold and another seat's are its team's. A line about the table
 (a block, counters, day and night, the end of the game) keeps the swatch's
 width and draws it empty, so every sentence starts at one edge
 (`ledge::log::subject_ink`). The panel's words are `GameLog…` phrases,
-because every `Log…` phrase is a sentence of the book's.
+because every `Log…` phrase is a sentence of the book's; the one exception
+is the log assistant's sheet, whose words live in `log-question.ftl`.
 
 **The end screen** (`hud::finish::write_the_log`) carries the whole log
 beside the result. The header shows the projected entry

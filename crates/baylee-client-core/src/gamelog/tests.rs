@@ -1732,6 +1732,12 @@ fn every_log_phrase_is_written_by_this_module() {
         .expect("the tests follow the code");
     // The sentences are written in `writer.rs`, beside the book.
     let code = [code, include_str!("writer.rs")].concat();
+    // The log assistant's sheet (`baylee-client`'s `log_assistant`) words
+    // its own controls about the log; they are not lines of it.
+    let sheet: Vec<&str> = include_str!("../../locales/en/interface/log-question.ftl")
+        .lines()
+        .filter_map(|line| line.split_once(" = ").map(|(key, _)| key.trim()))
+        .collect();
     let unused: Vec<String> = Phrase::ALL
         .iter()
         .map(|phrase| format!("{phrase:?}"))
@@ -1740,6 +1746,7 @@ fn every_log_phrase_is_written_by_this_module() {
         // carries the phase, and `baylee-client`'s phase-caption test
         // holds these.
         .filter(|name| !name.starts_with("LogPhase"))
+        .filter(|name| !sheet.contains(&name.as_str()))
         .filter(|name| !code.contains(&format!("Phrase::{name}")))
         .collect();
     assert!(unused.is_empty(), "never written: {unused:?}");
