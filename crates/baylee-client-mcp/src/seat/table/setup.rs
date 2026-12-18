@@ -227,6 +227,7 @@ impl Hub {
             "table": rules,
             "deck": binding.setup.current_deck,
             "deck_locked": binding.setup.deck_locked,
+            "allowed_coverage": ["Implemented", "Generated"],
             "own_deck": binding.setup.submitted.as_deref().map(Deck::upload),
             "templates": if binding.setup.deck_locked { &[][..] } else { TEMPLATES },
             "deck_blocked": binding.setup.deck_blocked,
@@ -383,7 +384,11 @@ fn template(name: &str) -> Result<Deck, String> {
         "Green Stompy" => include_str!("../../../../../data/decks/eval/green-stompy.txt"),
         "Blue Fliers Tempo" => include_str!("../../../../../data/decks/eval/blue-fliers.txt"),
         "Red Burn" => include_str!("../../../../../data/decks/eval/red-burn.txt"),
-        _ => return Deck::acceptance(name).map_err(|why| why.to_string()),
+        _ => {
+            let deck = Deck::acceptance(name).map_err(|why| why.to_string())?;
+            deck.check_agent_pool()?;
+            return Ok(deck);
+        }
     };
     // Drop the evaluation printing identifiers. The room chooses its own prints.
     let document = rows
@@ -426,6 +431,7 @@ pub(super) fn parse_deck(input: Import) -> Result<Deck, String> {
     if deck.list.main.is_empty() || deck.list.commanders.len() > 2 {
         return Err("A deck needs a main deck and can have at most two commanders.".into());
     }
+    deck.check_agent_pool()?;
     deck.list.name.clone_from(&deck.name);
     Ok(deck)
 }

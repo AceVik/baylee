@@ -31,10 +31,25 @@ pub(crate) async fn set_deck(
     let host = owner(&state, &id, &headers).await?;
     validate_deck(&body)?;
     let deck = delegated_deck(&host, body);
-    state.blocks.check_loaded(
-        &crate::routes::loaded_deck(&deck)?,
-        time::OffsetDateTime::now_utc(),
-    )?;
+    let loaded = crate::routes::loaded_deck(&deck)?;
+    if loaded
+        .main
+        .iter()
+        .chain(&loaded.sideboard)
+        .chain(&loaded.commanders)
+        .any(|row| {
+            !baylee_cards::by_index(row.index)
+                .is_some_and(baylee_cards::dsl::CardDef::is_fully_read)
+        })
+    {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "choose Implemented or Generated cards",
+        ));
+    }
+    state
+        .blocks
+        .check_loaded(&loaded, time::OffsetDateTime::now_utc())?;
     let guard = crate::routes::room_list::guard(&state, &id).await?;
     {
         let mut lobby = state.lobby.lock();

@@ -22,6 +22,9 @@ Return exactly one JSON object with the answer fields requested in the current o
 Use the printed option identifiers, e.g. {"pick":["keep"]}. Do not invent options,
 tools or identifiers. For casts prefer the offered payment including taps in one move.
 Use until/react only when offered. Never include commentary or hidden reasoning.
+If you see a concrete game bug, add an optional top-level "report" beside the move
+with string fields "observed" and "expected", optionally "rule". Keep playing.
+Use seat aliases only, never personal information, secrets or speculation.
 Concede only if no realistic path to win or draw remains, never on another player's behalf."#;
 
 pub(crate) fn agent(config: Config, key: Zeroizing<String>) -> ApiAgent {

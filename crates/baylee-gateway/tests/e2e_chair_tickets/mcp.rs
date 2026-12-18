@@ -8,6 +8,55 @@ use serde_json::{Value, json};
 mod hosted;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mcp_accepts_a_mix_of_implemented_and_generated_cards() {
+    use baylee_cards::dsl::Coverage;
+
+    // A card can move from Generated to Implemented as its tests land.
+    // Sample the current registry instead of pinning a promotion-sensitive name.
+    let sample = |coverage| {
+        baylee_cards::all()
+            .find(|card| {
+                card.coverage == coverage
+                    && card
+                        .name()
+                        .bytes()
+                        .all(|b| b.is_ascii_alphabetic() || b == b' ')
+                    && baylee_cards::decks::by_name(card.name()) == Some(card.index)
+            })
+            .expect("playable card in this coverage tier")
+            .name()
+    };
+    let implemented = sample(Coverage::Implemented);
+    let generated = sample(Coverage::Generated);
+    let gw = spawn_gateway("mcp_mixed_deck");
+    let port = gw.port;
+    let _agent = attach_agent(&gw).await;
+    let host = login(port, "mixedhost", "Mixedhost");
+    let game = room(port, &host, 2);
+    let token = grant(port, &host, &game, 1);
+    let chair = format!("/lobby/games/{game}/chair");
+    let deck = json!({
+        "name":"Mixed coverage",
+        "cards":[format!("1 {implemented}"), format!("1 {generated}"), "58 Island"],
+        "sideboard":[format!("1 {generated}")],
+    });
+    let (code, response) = http(
+        port,
+        "PUT",
+        &format!("{chair}/mcp-deck"),
+        Some(&token),
+        &deck.to_string(),
+    );
+    assert_eq!(code, 204, "{response}");
+    let (code, response) = http(port, "GET", &chair, Some(&token), "");
+    assert_eq!(code, 200);
+    let view: Value = serde_json::from_str(&response).unwrap();
+    for field in ["name", "cards", "sideboard"] {
+        assert_eq!(view["deck"][field], deck[field]);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn player_offers_require_the_hosts_approval_of_the_exact_revision() {
     let gw = spawn_gateway("mcp_offer");
     let port = gw.port;

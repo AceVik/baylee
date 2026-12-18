@@ -1,7 +1,7 @@
 //! An in-process delegate. Only the narrator's seat projection crosses the
 //! provider boundary. The model cannot select a seat, request ID or tool.
 use super::{Binding, Call, Command, Hub, Read, Submit, ipc};
-use crate::seat::{Answer, setup_tools::Import};
+use crate::seat::{Answer, Report, setup_tools::Import};
 use baylee_seat::{HouseMind, WakeFilter};
 use serde_json::Value;
 use std::{sync::Arc, time::Instant};
@@ -119,9 +119,9 @@ impl ApiAgent {
             if !fallback {
                 sequence += 1;
                 let reply = (self.respond)(view["text"].as_str().unwrap_or_default())
-                    .and_then(|text| parse(&text));
+                    .and_then(|text| parse(&text, decision, sequence));
                 let error = match reply {
-                    Ok(answer) => {
+                    Ok((answer, report)) => {
                         let submit = Submit {
                             decision_id: decision,
                             request_id: sequence,
@@ -129,6 +129,10 @@ impl ApiAgent {
                             wait_ms: 0,
                         };
                         let receipt = hub.call(id, instance, Call::Submit(submit)).await;
+                        if let Some(claim) = report {
+                            // Never delay submission or change move handling for a report.
+                            let _ = hub.report(id, claim).await;
+                        }
                         match receipt["status"].as_str() {
                             Some("accepted" | "receipt_pending" | "stale") => {
                                 if invalid != 0 {
@@ -199,13 +203,23 @@ fn house_move(hub: &Hub, id: ipc::Id, decision: u64, house: &HouseMind) -> Optio
         .automatic_action(decision, action)
 }
 
-fn parse(text: &str) -> Result<Answer, ApiStatus> {
+fn parse(text: &str, decision: u64, sequence: u64) -> Result<(Answer, Option<Report>), ApiStatus> {
     let mut value: Value = serde_json::from_str(text).map_err(|_| ApiStatus::InvalidReply)?;
+    let report = value
+        .as_object_mut()
+        .and_then(|obj| obj.remove("report"))
+        .and_then(|mut data| {
+            let fields = data.as_object_mut()?;
+            fields.insert("decision_id".into(), Value::from(decision));
+            fields.insert("request_id".into(), Value::from(sequence));
+            serde_json::from_value(data).ok()
+        });
     if let Some(answer) = value.get_mut("answer") {
         value = answer.take();
     }
     if let Some(obj) = value.as_object_mut() {
         obj.remove("ask");
     }
-    serde_json::from_value(value).map_err(|_| ApiStatus::InvalidReply)
+    let answer = serde_json::from_value(value).map_err(|_| ApiStatus::InvalidReply)?;
+    Ok((answer, report))
 }

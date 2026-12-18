@@ -247,11 +247,7 @@ impl Table {
             }
             return Err("The host withdrew this pairing.".into());
         }
-        let mut binding = Binding::new(
-            id,
-            key,
-            agent.is_none() && reports && self.hub.report_destination.is_some(),
-        );
+        let mut binding = Binding::new(id, key, reports && self.hub.report_destination.is_some());
         if let Some((format, deck)) = state.context.get(&seat) {
             binding.format = *format;
             binding.deck = deck.clone();

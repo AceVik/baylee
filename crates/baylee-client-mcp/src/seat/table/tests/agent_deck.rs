@@ -82,7 +82,8 @@ async fn private_agent_replaces_the_default_only_after_authority_acceptance() {
 #[tokio::test]
 async fn private_agent_plays_host_deck_or_hands_over_on_bad_key() {
     for (online, auth_error) in [(false, false), (true, false), (true, true)] {
-        let table = Table::open(None).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let table = Table::open(Some(directory.path().to_owned())).unwrap();
         let (send, received) = mpsc::channel();
         let agent = api::ApiAgent::new(move |text| {
             if text.starts_with("Seat setup") {
@@ -95,10 +96,10 @@ async fn private_agent_plays_host_deck_or_hands_over_on_bad_key() {
             if auth_error {
                 Err(api::ApiStatus::Authentication)
             } else {
-                Ok(r#"{"pick":["keep"]}"#.into())
+                Ok(r#"{"pick":["keep"],"report":{"decision_id":999,"request_id":888,"observed":"test observation","expected":"test expectation"}}"#.into())
             }
         });
-        table.pair_with_agent(1, false, Some(agent)).unwrap();
+        table.pair_with_agent(1, true, Some(agent)).unwrap();
         assert!(!table.pairing(1).unwrap().ready);
         table.publish_setup(1, rules(online), Some("Host Islands".into()), false);
         confirm_profile(&table).await;
@@ -150,6 +151,22 @@ async fn private_agent_plays_host_deck_or_hands_over_on_bad_key() {
         } else {
             assert_eq!(table.pairing(1).unwrap().api, Some(api::ApiStatus::Active));
             assert!(matches!(action, PlayerAction::MulliganKeep));
+            let path = wait(|| {
+                directory
+                    .path()
+                    .read_dir()
+                    .unwrap()
+                    .flatten()
+                    .map(|entry| entry.path())
+                    .find(|p| p.extension().is_some_and(|ext| ext == "json"))
+            })
+            .await;
+            let draft: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            assert_eq!(draft["claim"]["decision_id"], 20);
+            assert_eq!(draft["claim"]["request_id"], 1);
+            assert_eq!(draft["claim"]["observed"], "test observation");
+            assert_eq!(draft["untrusted"], true);
         }
         table.events([ExternalEvent::Receipt {
             seat,
