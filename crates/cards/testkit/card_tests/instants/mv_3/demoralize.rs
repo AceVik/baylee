@@ -130,7 +130,8 @@ fn demoralize_with_threshold_prevents_all_blocking_this_turn_at(revision: u16) {
 #[test]
 fn demoralize_below_threshold_grants_menace_to_all_creatures_until_eot() {
     demoralize_below_threshold_grants_menace_to_all_creatures_until_eot_at(
-        baylee_core::preset::RULES_REVISION - 1,
+        // The legacy copy, below the fix of revision 3.
+        2,
     );
     demoralize_below_threshold_grants_menace_to_all_creatures_until_eot_at(
         baylee_core::preset::RULES_REVISION,
@@ -143,7 +144,8 @@ fn demoralize_below_threshold_grants_menace_to_all_creatures_until_eot() {
 #[test]
 fn demoralize_with_threshold_prevents_all_blocking_this_turn() {
     demoralize_with_threshold_prevents_all_blocking_this_turn_at(
-        baylee_core::preset::RULES_REVISION - 1,
+        // The legacy copy, below the fix of revision 3.
+        2,
     );
     demoralize_with_threshold_prevents_all_blocking_this_turn_at(
         baylee_core::preset::RULES_REVISION,

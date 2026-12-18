@@ -101,7 +101,8 @@ fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr_at(revisio
 #[test]
 fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr() {
     myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr_at(
-        baylee_core::preset::RULES_REVISION - 1,
+        // The legacy copy, below the fix of revision 3.
+        2,
     );
     myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr_at(
         baylee_core::preset::RULES_REVISION,

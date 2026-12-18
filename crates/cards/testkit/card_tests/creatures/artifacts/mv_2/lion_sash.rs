@@ -234,7 +234,8 @@ fn lion_sash_on_the_lions_hands_them_its_counters() {
 /// stays a 1/1.
 #[test]
 fn a_record_from_before_the_fix_plays_the_old_lion_sash() {
-    let (mut e, sash, _, cards) = table(NOW - 1, &[]);
+    // Revision 2, below the fix of revision 3 (`NOW` has moved on since).
+    let (mut e, sash, _, cards) = table(2, &[]);
     let [land, instant, _] = cards[..] else {
         unreachable!("three graveyard cards")
     };
