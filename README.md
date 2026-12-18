@@ -2,24 +2,27 @@
   <b>English</b> · <a href="README.de.md">Deutsch</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/readme/hero.webp" alt="Baylee's front door: a gateway's sign-in in a moonlit garden of lanterns and wisteria that moves gently behind it" width="100%">
-</p>
-
-<h1 align="center">Baylee: an open-source Magic: The Gathering fan client with a deterministic rules engine</h1>
+<h1 align="center">Baylee: a free Magic: The Gathering rules engine and 3D table</h1>
 
 <p align="center">
-  <b>Baylee</b> is a free, unofficial fan client for <b>Magic: The Gathering</b>:
-  a 3D table for Commander and other multiplayer games with friends, against a house AI or against a language model,
-  backed by a <b>deterministic rules engine</b> written in <b>Rust</b> with a <b>Bevy</b> desktop client.<br>
-  Open source (AGPL-3.0), non-commercial, unofficial fan content.
+  <b>Baylee</b> is a free, unofficial <b>Magic: The Gathering</b> fan client with its own deterministic <b>MTG rules engine</b>:
+  a 3D table to play with friends or against AI, for Commander and other multiplayer games.<br>
+  <b>Download for Windows, macOS and Linux at <a href="https://baylee.app/">baylee.app</a></b>.
 </p>
 
 <p align="center">
-  <a href="https://baylee.app/"><b>Website and download</b></a> ·
+  <a href="https://baylee.app/"><b>Download and play: baylee.app</b></a> ·
   <a href="https://github.com/AceVik/baylee/releases"><b>Releases</b></a> ·
   <a href="https://discord.gg/4pP3uAwgY"><b>Discord</b></a> ·
   <a href="https://github.com/AceVik/baylee-central"><b>Baylee Central (accounts, source-available)</b></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/readme/hero.webp" alt="Baylee, a free Magic: The Gathering fan client: the sign-in at a gateway in a moonlit garden of lanterns and wisteria that moves gently behind it" width="100%">
+</p>
+
+<p align="center">
+  Written in Rust with a Bevy desktop client. Open source (AGPL-3.0), non-commercial, unofficial fan content.
 </p>
 
 <p align="center">
@@ -110,7 +113,7 @@ non-commercial fan project and not affiliated with Wizards of the Coast.
 Taken from the project's documentation and history; the website
 [baylee.app](https://baylee.app/) has the release notes.
 
-- **Adventure** (early access, opt-in): a shared role-playing world inside
+- **Adventure** (early access, optional): a shared development realm inside
   the desktop client, with heroes, talents, quests, parties and practice
   duels, served by a gateway. It is separate from classic decks, ranked play
   and the Tower ([docs/adventure.md](docs/adventure.md)).
@@ -129,25 +132,44 @@ Taken from the project's documentation and history; the website
 - **Signed sleeves and playmats.** Card sleeves, playmats and the login and
   lobby animations come as a signed media catalog, which the client verifies
   before it shows anything ([docs/dev/media.md](docs/dev/media.md)).
-- **Optimised clients.** The release pipeline builds profile-guided (PGO)
-  desktop clients ([docs/releasing.md](docs/releasing.md)).
+- **Optimised clients.** The 0.4.2 clients for macOS (Apple silicon), Linux
+  x64 and Windows x64 are built profile-guided (PGO), with profiles trained at
+  the release commit; the Intel Mac, Linux ARM and Windows ARM clients are not
+  profiled ([docs/releasing.md](docs/releasing.md)).
 - **More cards.** See [Card coverage](#where-the-cards-stand).
 
 ## Screenshots
 
-The pictures are recordings of the running client; the lobby and the table
-being arranged show no cards. The user interface is shown in English and also
-speaks German.
+The pictures are short recordings of the running game, with the card images
+from Scryfall as the game draws them. The ones at the table, the replay and
+the deck builder were recorded with 0.1.0-beta.8b on a local test gateway,
+with made-up players and decks from Magic's own sets; the front door, the
+lobby, the table being arranged and the update card show no cards and come
+from the recordings made shortly before beta.8b.
 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/readme/lobby.webp" alt="The lobby: a friend's whisper and her table invitation arrive, then the private chat opens"><br><sub><b>The lobby, with friends and chat.</b> A friend whispers that her table has a seat for you, and her invitation follows with <i>Join</i>; the friends drawer shows who is online and at which table, and the whisper is end-to-end encrypted.</sub></td>
+    <td width="50%"><img src="docs/images/readme/table.webp" alt="A duel: a land is played, Raging Goblin and Storm Seeker go on the stack, the house AI is chosen as the target, and the game log fills"><br><sub><b>At the table.</b> A land, then Raging Goblin goes on the stack and Storm Seeker follows in response; its target is chosen in a sheet that shows the card, and the game log beside the table writes down every move, each card a link.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/readme/combat.webp" alt="Combat: six attackers, three blocked by two walls and an angel, and the blocked ones go to the graveyard"><br><sub><b>Combat.</b> Six creatures attack and three are blocked; the lines show who fights whom. Wall of Spears strikes first, nine damage gets through, and the three blocked creatures go to the graveyard.</sub></td>
     <td width="50%"><img src="docs/images/readme/room.webp" alt="A room being arranged: three empty chairs are given to the house AI at three levels"><br><sub><b>Arranging a table.</b> The host gives three empty chairs to the house AI, each at its own level; a chair can also take another player or a language model.</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/images/readme/update.webp" alt="The update card: a download with its share, speed and time left, then Restart to update"><br><sub><b>Updating.</b> The update card shows the download as it happens, then the check and the unpacking, and offers <i>Restart to update</i>.</sub></td>
+    <td width="50%"><img src="docs/images/readme/payment.webp" alt="The payment window: a cumulative upkeep of two is paid with two staged lands"><br><sub><b>The payment window.</b> Cold Snap's cumulative upkeep asks for two mana: the lands you click are staged, nothing taps until you press <i>Pay</i>, and <i>Untap all</i> takes them back.</sub></td>
+    <td width="50%"><img src="docs/images/readme/replay.webp" alt="A replay playing at double speed, then the Watch from menu opens"><br><sub><b>Replays.</b> A kept game against the house plays back at 2×, the stack, the attack and the blocks included; <i>Your seat</i> chooses whose view you watch from: yours, another player's, the table or all hands.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/readme/deck-builder.webp" alt="The deck builder: the search angel serra narrows the pool to three cards, Serra Angel is shown large, and it goes into the deck"><br><sub><b>The deck builder.</b> A search for <i>angel</i> keeps 92 playable cards of a pool of 9,343, and <i>serra</i> after it narrows them to three; pointing at Serra Angel shows it large, and <i>+</i> puts it into the deck, which is grouped by type.</sub></td>
+    <td width="50%"><img src="docs/images/readme/update.webp" alt="The update card: a download with its share, speed and time left, then Restart to update"><br><sub><b>Updating.</b> The update card shows the download as it happens, then the check and the unpacking, and offers <i>Restart to update</i> (here a simulated download of beta.8b).</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/readme/keyword-borders.webp" alt="Six creatures on the battlefield, each with its own animated border"><br><sub><b>Read at a glance.</b> From the left: indestructible (a golden rim with a glint), shroud (violet mist), hexproof (a blue line with flowing streaks), defender with hexproof (stone blocks and the blue line), defender with shroud (stone inside violet mist), and defender (stone blocks).</sub></td>
   </tr>
 </table>
+
+<p align="center"><sub>Card images: Scryfall · © Wizards of the Coast</sub></p>
 
 ## Installing
 
@@ -930,7 +952,8 @@ Not approved/endorsed by Wizards. Portions of the materials used are property
 of Wizards of the Coast. ©Wizards of the Coast LLC. Magic: The Gathering,
 card names, set names, card images and mana symbols are property of Wizards
 of the Coast LLC. Baylee is not affiliated with Wizards of the Coast, and the
-game ships no Wizards of the Coast asset, and this README shows no card image.
+game ships no Wizards of the Coast asset; the recordings in this README show
+card images © Wizards of the Coast (see Scryfall, below).
 
 **Forks, copies and rights holders.** The project runs only the official
 services (gateway.baylee.app, baylee.app, central.baylee.app and
@@ -947,7 +970,9 @@ objects to goes offline promptly.
 
 **Scryfall.** Card data and images provided by
 [Scryfall](https://scryfall.com). The client loads card images from Scryfall,
-or from its gateway's cache of them, while you play; the game ships none. Card images are © Wizards of the
+or from its gateway's cache of them, while you play; the game ships none. The
+recordings above show them as the game draws them, scaled and nothing more,
+and no Universes Beyond card among them. Those card images are © Wizards of the
 Coast, provided by Scryfall, and are not covered by this repository's
 licence ([docs/images/readme/README.md](docs/images/readme/README.md);
 [docs/legal.md](docs/legal.md), clause 3). Baylee is not affiliated with
