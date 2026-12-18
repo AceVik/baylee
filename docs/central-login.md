@@ -145,6 +145,14 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+On 18.12.2026 Baylee pins Central main `463ac7d6582e82b5035b0f643822a725c2d52537`,
+after #180 replaced the log-review branch. The central-crypto tree is still
+`09c4427e0baa415cb689a9e5da58f80222d23d7d`, the same as at the structured
+log SDK pin below, and Central's lockfile resolves the same crypto
+versions. The locked all-feature reverse tree for crypto-bigint 0.5.5
+still runs only through elliptic-curve 0.13.8 in the voprf and opaque-ke
+chain (`crypto-bigint-scope`).
+
 The structured log SDK pins `5ad177d112367f8d9cdbe0d01764f33c17b49793`.
 Compared with the previous log pin, central-crypto changes only its hpke
 manifest requirement from 0.15.2 to 0.15.3. The crate tree is

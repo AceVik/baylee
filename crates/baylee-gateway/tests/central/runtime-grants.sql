@@ -134,6 +134,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.challenge_participation
 GRANT SELECT, INSERT ON central_identity.donations TO central_runtime;
 GRANT UPDATE (euro_cents) ON central_identity.donations TO central_runtime;
 GRANT SELECT ON central_identity.donation_sums, central_identity.donation_count TO central_runtime;
+-- The administration's activity counts (migration 000069, docs/administration.md
+-- "Statistics"): the operator's sweep writes them, the runtime only reads.
+GRANT SELECT ON central_identity.activity_days, central_identity.activity_weeks TO central_runtime;
+-- The country counts (migration 000070, docs/administration.md "Countries"): the
+-- runtime adds to a month's count and changes nothing else; the sweep deletes.
+GRANT SELECT, INSERT (month, country, event, count), UPDATE (count)
+  ON central_identity.country_counts TO central_runtime;
 
 -- Ranked authority. Only the operator publishes seasons. The host offer and the
 -- two occupied seats can change during a match, but its identity, players,
