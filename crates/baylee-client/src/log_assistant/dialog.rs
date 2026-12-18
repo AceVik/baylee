@@ -128,7 +128,7 @@ fn insert(text: &mut TextBuffer, input: &str) {
 
 fn sync(q: &mut Questions, text: &TextBuffer) {
     if q.prompt != text.text() {
-        q.prompt = text.text().to_owned();
+        text.text().clone_into(&mut q.prompt);
         q.answer = None;
         q.error = None;
     }
@@ -190,7 +190,9 @@ fn keys(
             Key::End => text.move_caret(Step::Line, Dir::Right, shift),
             Key::Character(c) if command && c.eq_ignore_ascii_case("a") => text.select_all(),
             Key::Character(c) if command && c.eq_ignore_ascii_case("v") => {
-                editor.paste = clipboard.as_deref_mut().map(|clip| clip.fetch_text());
+                editor.paste = clipboard
+                    .as_deref_mut()
+                    .map(bevy::clipboard::Clipboard::fetch_text);
                 continue;
             }
             _ if !command => {

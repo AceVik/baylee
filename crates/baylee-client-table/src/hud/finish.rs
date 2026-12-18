@@ -741,7 +741,7 @@ fn capture_colours(world: &mut World, root: Entity) {
     let children: Vec<_> = node
         .get::<Children>()
         .into_iter()
-        .flat_map(|kids| kids.iter())
+        .flat_map(bevy::ecs::relationship::RelationshipTarget::iter)
         .collect();
     if !node.contains::<Settling>() {
         let colours = Settling {
@@ -783,7 +783,7 @@ pub fn sync_finish_log(
         return;
     };
     let fallback = search::LogSearch::default();
-    let changed = search.as_ref().is_some_and(|s| s.is_changed());
+    let changed = search.as_ref().is_some_and(DetectChanges::is_changed);
     let generation = texts.as_ref().map_or(0, |t| t.generation());
     let search = search.as_deref().unwrap_or(&fallback);
     for (list, mut log, mut follow, mut scroll) in &mut lists {

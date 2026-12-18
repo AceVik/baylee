@@ -211,6 +211,28 @@ impl Sources<'_> {
     }
 }
 
+fn sync_review(review: &mut Review, state: &mut LobbyState, sources: &Sources, via: &str) {
+    if review.waiting {
+        if let Some(input) = review.request.take() {
+            let valid = review.via() == via
+                && sources.keys(state).is_some_and(|keys| {
+                    transmit(&mut state.assist, Ask::BugReview(input), &keys).is_ok()
+                });
+            if !valid {
+                review.outcome = Some(Err(()));
+                review.waiting = false;
+            }
+        } else if !state.assist.core.running(Task::BugReview) {
+            review.outcome = Some(receive(&mut state.assist, Task::BugReview).map_err(|_| ()));
+            review.waiting = false;
+        }
+    }
+    let available = state.assist.core.hold(Task::BugReview).is_none();
+    if review.via.as_deref() != available.then_some(via) {
+        review.via = available.then(|| via.to_owned());
+    }
+}
+
 pub(crate) fn sync(
     mut state: ResMut<LobbyState>,
     phase: Res<State<DuelPhase>>,
@@ -223,7 +245,7 @@ pub(crate) fn sync(
     let table = matches!(phase.get(), DuelPhase::Playing | DuelPhase::Finished);
     let session = state
         .central_handle()
-        .filter(|h| h.is_active())
+        .filter(crate::lobby::central::Handle::is_active)
         .map(|_| state.lobby.session_serial());
     let state = state.bypass_change_detection();
     if scope.session != session || scope.table != table {
@@ -257,25 +279,7 @@ pub(crate) fn sync(
     }
     let lang = state.lobby.lang();
     let via = state.assist.via(lang).unwrap_or_default();
-    if review.waiting {
-        if let Some(input) = review.request.take() {
-            let valid = review.via() == via
-                && sources.keys(state).is_some_and(|keys| {
-                    transmit(&mut state.assist, Ask::BugReview(input), &keys).is_ok()
-                });
-            if !valid {
-                review.outcome = Some(Err(()));
-                review.waiting = false;
-            }
-        } else if !state.assist.core.running(Task::BugReview) {
-            review.outcome = Some(receive(&mut state.assist, Task::BugReview).map_err(|_| ()));
-            review.waiting = false;
-        }
-    }
-    let available = state.assist.core.hold(Task::BugReview).is_none();
-    if review.via.as_deref() != available.then_some(via.as_str()) {
-        review.via = available.then(|| via.clone());
-    }
+    sync_review(&mut review, state, &sources, &via);
     if !q.open {
         return;
     }

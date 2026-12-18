@@ -10,9 +10,11 @@ fn live() -> Duel {
     let view = ViewBuilder::new(2).build();
     let mut roster = statics(0);
     roster.seats[0].display_name = "Private name#1212".into();
-    let mut duel = Duel::default();
-    duel.statics = Some(roster);
-    duel.watching = true;
+    let mut duel = Duel {
+        statics: Some(roster),
+        watching: true,
+        ..Duel::default()
+    };
     duel.log.append(
         &LogTail {
             from: 0,
