@@ -2,23 +2,27 @@
   <b>English</b> · <a href="README.de.md">Deutsch</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/readme/hero.webp" alt="Baylee's front door: a gateway's sign-in in a moonlit garden of lanterns and wisteria that moves gently behind it" width="100%">
-</p>
-
-<h1 align="center">Baylee</h1>
+<h1 align="center">Baylee: a free Magic: The Gathering rules engine and 3D table</h1>
 
 <p align="center">
-  A free 3D table for playing Magic: The Gathering with friends, against a house AI or against a language model,<br>
-  with a rules engine that knows the rules so you don't have to argue about them.<br>
-  Open source (AGPL-3.0), unofficial fan content.
+  <b>Baylee</b> is a free, unofficial <b>Magic: The Gathering</b> fan client with its own deterministic <b>MTG rules engine</b>:
+  a 3D table to play with friends or against AI, for Commander and other multiplayer games.<br>
+  <b>Download for Windows, macOS and Linux at <a href="https://baylee.app/">baylee.app</a></b>.
 </p>
 
 <p align="center">
-  <a href="https://baylee.app/"><b>Website</b></a> ·
-  <a href="https://github.com/AceVik/baylee/releases"><b>Download</b></a> ·
+  <a href="https://baylee.app/"><b>Download and play: baylee.app</b></a> ·
+  <a href="https://github.com/AceVik/baylee/releases"><b>Releases</b></a> ·
   <a href="https://discord.gg/4pP3uAwgY"><b>Discord</b></a> ·
   <a href="https://github.com/AceVik/baylee-central"><b>Baylee Central (accounts, source-available)</b></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/readme/hero.webp" alt="Baylee, a free Magic: The Gathering fan client: the sign-in at a gateway in a moonlit garden of lanterns and wisteria that moves gently behind it" width="100%">
+</p>
+
+<p align="center">
+  Written in Rust with a Bevy desktop client. Open source (AGPL-3.0), non-commercial, unofficial fan content.
 </p>
 
 <p align="center">
@@ -28,28 +32,28 @@
 </p>
 
 > [!NOTE]
-> **Baylee is in open beta.** The current release is **0.3.4-beta.o1**, a
-> pre-release for **Windows, macOS and Linux** computers; what is new is on
-> [baylee.app](https://baylee.app/). Parts of this page were last written for
-> 0.1.0-beta.8b and are being brought up to date. The public server,
-> **Baylee Sanctuary** at `https://gateway.baylee.app`, is played with a Baylee
-> account, which anybody can create at [baylee.app](https://baylee.app/register).
-> Without an account you can still play offline against the house AI, build
-> decks, or run a server of your own for your group.
+> **Baylee is in open beta.** The current release is **0.4.2-beta.o1**, a
+> pre-release for **Windows, macOS and Linux** computers. **Android, iOS and
+> the browser are coming soon** and are not part of this release. The public
+> server, **Baylee Sanctuary** at `https://gateway.baylee.app`, is played with
+> a Baylee account, which anybody can create at
+> [baylee.app](https://baylee.app/register). Without an account you can still
+> play offline against the house AI, build decks, or run a server of your own
+> for your group.
 
 ## Contents
 
 - [What Baylee is](#what-baylee-is)
-- [New in beta.8](#new-in-beta8)
+- [What is new up to 0.4.2](#what-is-new-up-to-042)
 - [Screenshots](#screenshots)
-- [Installing](#installing)
+- [Download and play](#installing)
 - [Your first game](#your-first-game)
 - [Playing with friends](#playing-with-friends)
 - [Friends and chat](#friends-and-chat)
 - [Replays](#replays)
 - [Playing against a language model](#playing-against-a-language-model)
 - [Reporting a problem](#reporting-a-problem)
-- [Where the cards stand](#where-the-cards-stand)
+- [Card coverage](#where-the-cards-stand)
 - [Running your own gateway](#running-your-own-gateway)
 - [Building from source](#building-from-source)
 - [How it fits together](#how-it-fits-together)
@@ -61,7 +65,11 @@
 
 Baylee is a program for playing Magic: The Gathering on your computer. You
 start it, pick a deck and sit down at a table, either alone against the
-computer or with friends over the internet.
+computer or with friends over the internet. It consists of a deterministic
+rules engine, the servers that host it (gateway, agent, one engine process
+per game, a feedback service), a Bevy desktop client and, for accounts,
+[Baylee Central](https://github.com/AceVik/baylee-central), a separate
+repository.
 
 **The game knows the rules.** Baylee has a rules engine that follows Magic's
 Comprehensive Rules: priority and the stack, triggers, replacement effects,
@@ -79,12 +87,13 @@ What you can do with it:
 - **Play offline** against the house AI, at five levels from *novice* to
   *expert*, with no account and no internet connection.
 - **Play online** on a *gateway* (a Baylee server): 2 to 8 players at one
-  table, free-for-all or in teams (uneven teams such as 3 against 2 work
-  too), with or without AI players in the empty chairs. A deck that names a
-  commander plays Commander; any other deck plays freeform.
+  table, free-for-all or in teams, with or without AI players in the empty
+  chairs. A deck that names a commander plays Commander; any other deck plays
+  freeform.
+- **Play ranked duels** and the **Daily and Weekly challenges** with a Baylee
+  account.
 - **Sign in once** with a Baylee account: it brings back your gateways and
-  settings, and keeps your chat keys backed up, encrypted, so another
-  computer picks up where the last one left off.
+  settings, and keeps your chat keys backed up, encrypted.
 - **Add friends and chat** with them, end-to-end encrypted, or talk to
   everyone in the lobby.
 - **Watch** a friend's running table, and **watch your own games again** as
@@ -99,56 +108,35 @@ What you can do with it:
 Baylee is free and stays free: no paywall, no ads, nothing to buy. It is a
 non-commercial fan project and not affiliated with Wizards of the Coast.
 
-## New in beta.8
+## What is new up to 0.4.2
 
-What changed since beta.7, in 0.1.0-beta.8a and this release, 0.1.0-beta.8b:
+Taken from the project's documentation and history; the website
+[baylee.app](https://baylee.app/) has the release notes.
 
-- **Baylee accounts.** Signing in moves to **Baylee Central**, the
-  project's account service. On Baylee Sanctuary you sign in with a Baylee
-  account, which you create on the website,
-  [baylee.app](https://baylee.app/register); the client then brings back
-  your list of gateways and your settings and takes you to the gateway you
-  choose ([Your first game](#your-first-game)).
-- **Central's terms come first.** Before the first gateway, the client shows
-  Baylee Central's terms of use. Your acceptance is kept with your account,
-  so another computer does not ask again.
-- **A session lasts while you play.** It renews itself while Baylee runs,
-  for up to 12 hours after you signed in with your password. In beta.8a it
-  ended after 30 minutes, and every game on it with it.
-- **Your chat keys in a vault.** On your computer the chat keys are locked
-  with your account password (*Unlock chat*), and with a Baylee account
-  they and your chat history are backed up, encrypted, so a new computer
-  gets them back ([details](#friends-and-chat)).
-- **A lobby chat.** The chat window's *Lobby* tab talks to everyone on the
-  gateway. It is public and not encrypted, unlike whispers, groups and
-  table chat.
-- **The update card.** An update now shows its download as it happens (the
-  share, the megabytes, the speed and the time left), then the check of its
-  signature, and offers **Restart to update**: Baylee restarts into the new
-  version and carries on where you were, in a game too. *Later* installs it
-  when you quit ([Updating](#updating)).
-- **A new lobby header**, with the gateway, your friends, the notifications
-  bell and your account; the lobby's notices stand in its top left corner.
-- **Back after a drop.** A table you lost the connection to is dialled
-  again until its reconnect window has passed (three minutes unless the
-  table says otherwise), and the client then says whether your sign-in
-  ended or the table could not be reached.
-- **Costs in the payment window.** Cumulative upkeep (Ice Age) and attack
-  taxes are paid there too, with lands staged before anything taps.
-- **Fixes from your reports.** Among the problems players sent with
-  <kbd>F8</kbd>: a language model's chair that was refused for a moment
-  dials again instead of leaving, the lobby's notices no longer stand over
-  a game, a duel the house finishes for a player who left ends with a
-  result, an overloaded Cyclonic Rift no longer touches a teammate's
-  permanents, a creature on an Adventure can be cast from exile, and turns
-  with thousands of triggers play many times faster.
-- **6,000 more cards play exactly as printed** (3,202 in beta.7, 9,265
-  now): The Dark and Fallen Empires are complete, and Ice Age is half done
-  ([Where the cards stand](#where-the-cards-stand)).
-
-This release is for desktop computers only. The browser version and the
-phone apps are not part of beta.8b ([docs/mobile.md](docs/mobile.md) says
-where they stand).
+- **Adventure** (early access, optional): a shared development realm inside
+  the desktop client, with heroes, talents, quests, parties and practice
+  duels, served by a gateway. It is separate from classic decks, ranked play
+  and the Tower ([docs/adventure.md](docs/adventure.md)).
+- **A new table presentation and a free table mode.** Boards enter the table
+  in a staged opening, and the table can be arranged in several layouts,
+  including *Free*, where each player's battlefield can be moved, rotated and
+  resized ([docs/client.md](docs/client.md), §"The free table").
+- **Multiplayer tables.** Two to eight seats; 0.4.1 fixed live games with
+  five players, added auto-pass toggles and lobby badges, and a movable stack.
+- **House AI and the trained Mana AI.** The house AI plays at five levels; a
+  small trained network, the Mana AI, chooses how a cost is paid
+  ([docs/house-ai.md](docs/house-ai.md), [docs/trained-ai.md](docs/trained-ai.md)).
+- **Ranked duels and challenges.** A ranked queue with a public ladder, and
+  Daily and Weekly challenge packages
+  ([docs/client-lobby.md](docs/client-lobby.md), [docs/challenges.md](docs/challenges.md)).
+- **Signed sleeves and playmats.** Card sleeves, playmats and the login and
+  lobby animations come as a signed media catalog, which the client verifies
+  before it shows anything ([docs/dev/media.md](docs/dev/media.md)).
+- **Optimised clients.** The 0.4.2 clients for macOS (Apple silicon), Linux
+  x64 and Windows x64 are built profile-guided (PGO), with profiles trained at
+  the release commit; the Intel Mac, Linux ARM and Windows ARM clients are not
+  profiled ([docs/releasing.md](docs/releasing.md)).
+- **More cards.** See [Card coverage](#where-the-cards-stand).
 
 ## Screenshots
 
@@ -637,42 +625,27 @@ report you can send; you can also
 ## Where the cards stand
 
 Every card in Baylee is code: one file per card, written in a small rules
-language, and played in a test. There is no interpreter guessing at card
+language, and most are played in a test of their own. There is no interpreter guessing at card
 text, which is why the pool grows batch by batch instead of all at once.
 
-Counted on the pool beta.8b ships with (the card status of 21 October 2026):
+Counted on the card status published with this release (the data behind
+[baylee.app/cards](https://baylee.app/cards): `web/site/data/sets.json`,
+generated 18 December 2026 from commit `71373852d0`, the merge of PR #638, shortly before the 0.4.2 release commits):
 
 | | Cards |
-| --- | --- |
-| Play **exactly as printed** (`Implemented`) | **9,265** |
-| Play, but **not every sentence** yet (`Partial`, the deck builder warns) | 33 |
-| In the pool, **no rules yet** (the deck builder warns) | 45 |
-| **Never built** on purpose (ante, dexterity and subgame cards) | 14 |
-| **All Magic cards** we are working towards (every distinct card, one per Oracle text) | 33,694 |
+| --- | ---: |
+| Play **exactly as printed** and are tested (`Implemented`) | **13,970** |
+| Playable, the rules engine reads every sentence, **no test plays them yet** (`Untested`) | 13,402 |
+| Play, but **not every sentence** yet (`Partial`, the deck builder warns) | 184 |
+| In the pool, **no rules yet** (the deck builder warns) | 450 |
+| **Not in the pool yet** | 6,106 |
+| **Never built** on purpose (ante, dexterity and subgame cards) | 128 |
+| **All Magic cards** we are working towards (every distinct card, one per Oracle text) | 34,240 |
 
-So more than **one card in four** of all of Magic plays today. The deck
-builder can show only playable cards, and it warns when a deck holds cards
-that will not play as printed.
-
-**Sets.** Cards are built set by set in the order Magic printed them, each
-card counted in the set it first appeared in:
-
-| Set | Cards | Play as printed | Partial | No rules yet | Not in the pool yet | Never built |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Limited Edition Alpha (and the two cards Beta added) | 292 | 288 | 0 | 0 | 0 | 4 |
-| Arabian Nights | 77 | 75 | 0 | 0 | 0 | 2 |
-| Antiquities | 85 | 84 | 0 | 0 | 0 | 1 |
-| Legends | 310 | 307 | 0 | 0 | 0 | 3 |
-| The Dark | 119 | 119 | 0 | 0 | 0 | 0 |
-| Fallen Empires | 102 | 102 | 0 | 0 | 0 | 0 |
-| Ice Age | 346 | 187 | 33 | 1 | 124 | 1 |
-
-**Alpha to Fallen Empires are complete**: every card that can be played
-plays exactly as printed (the few left out are ante, dexterity and subgame
-cards, among them Chaos Orb). Ice Age is being built now, cumulative upkeep
-included, and the sets after it follow in the order Magic printed them.
-Cards from later sets that are already playable came in with earlier
-batches.
+So about **two cards in five** of all of Magic play exactly as printed and are
+tested, and about four in five are playable in some form. The deck builder can show
+only playable cards, and it warns when a deck holds cards that will not play
+as printed. The website shows every set and card with its status.
 
 **Known gaps.** No banlists or format-legality checks yet; the
 variant formats' special objects (planes, schemes, vanguards, conspiracies,
@@ -925,7 +898,8 @@ Issues and pull requests are welcome on
 [Discord](https://discord.gg/4pP3uAwgY) is the place to talk and find
 opponents. Before you start on code, read [AGENTS.md](AGENTS.md): it is the
 map of the project's working rules, for people and coding agents alike, and
-names the document for each area. A few points:
+names the document for each area. The commands to build, test and gate are in
+[docs/dev/commands.md](docs/dev/commands.md). A few points:
 
 - Run the gate before you push. CI also builds for Windows, macOS, wasm32 and
   the minimum Rust version.
