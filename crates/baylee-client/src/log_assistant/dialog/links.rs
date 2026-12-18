@@ -120,6 +120,32 @@ fn kind(mark: LogMarkKind) -> Phrase {
     }
 }
 
+pub(super) fn history(commands: &mut Commands, kit: Kit, q: &Questions, body: &mut Vec<Entity>) {
+    let thread = &q.thread;
+    if thread.history.is_empty() {
+        return;
+    }
+    let label = Phrase::LogThread.fill(kit.lang(), &[&thread.history.len().to_string()]);
+    body.push(controls::chip(
+        commands,
+        kit,
+        &label,
+        thread.expanded,
+        None,
+        false,
+        Action::History,
+    ));
+    if thread.expanded {
+        for pair in thread.history.iter().rev() {
+            let panel = surfaces::panel(commands, kit, percent(100));
+            let question = paragraph(commands, kit, &pair.question, true);
+            let reply = paragraph(commands, kit, &pair.answer, false);
+            commands.entity(panel).add_children(&[question, reply]);
+            body.push(panel);
+        }
+    }
+}
+
 pub(super) fn response(commands: &mut Commands, kit: Kit, q: &Questions, answer: &str) -> Entity {
     let panel = surfaces::panel(commands, kit, percent(100));
     let heading = group(commands);
@@ -141,6 +167,10 @@ pub(super) fn response(commands: &mut Commands, kit: Kit, q: &Questions, answer:
     );
     commands.entity(heading).add_children(&[title, copy]);
     let text = paragraph(commands, kit, answer, false);
+    if !q.thread.current.is_empty() {
+        let prompt = paragraph(commands, kit, &q.thread.current, true);
+        commands.entity(panel).add_child(prompt);
+    }
     commands
         .entity(panel)
         .insert((

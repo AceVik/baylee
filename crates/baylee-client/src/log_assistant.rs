@@ -1,6 +1,7 @@
 //! Read-only questions and optional bug reviews share the account worker.
 //! The provider receives only a bounded window of the seat's rendered log.
 mod cards;
+mod conversation;
 pub(crate) mod dialog;
 mod excerpt;
 use crate::{LogCitations, LogMarkKind};
@@ -44,6 +45,7 @@ pub(crate) struct Questions {
     hold: Option<Phrase>,
     progress: Option<(u16, u16)>,
     answer: Option<String>,
+    thread: conversation::Thread,
     error: Option<Phrase>,
     turn: Option<u32>,
     latest: u32,
@@ -71,12 +73,11 @@ impl Questions {
         if self.hold.is_none()
             && self.progress.is_none()
             && self.open
-            && !self.prompt.trim().is_empty()
+            && !self.sending().trim().is_empty()
         {
             self.requested = true;
             // An answer still belongs to this turn if play advances while we wait.
             self.turn.get_or_insert(self.latest);
-            self.clear_answer();
             self.error = None;
             self.progress = Some((0, 0));
         }
@@ -390,7 +391,7 @@ fn sync_question(
             Err(Phrase::AssistUnavailable)
         };
         if let Err(reason) = result {
-            q.error = Some(reason);
+            q.failed(reason);
             q.progress = None;
         }
     }
@@ -399,7 +400,7 @@ fn sync_question(
         && progress.is_none()
         && let Err(reason) = q.land(&mut state.assist, sources.marks.as_deref_mut(), duel)
     {
-        q.error = Some(reason);
+        q.failed(reason);
     }
     let hold = state
         .assist
