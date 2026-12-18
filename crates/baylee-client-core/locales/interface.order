@@ -5008,3 +5008,9 @@ LogExplanationTitle
 LogCopyFailed
 SeatWatchHint
 SeatKeepWatching
+LogReply
+LogReplyHint
+LogNewTopic
+LogReplyConsent
+LogThread
+LogQuote

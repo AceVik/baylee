@@ -18,3 +18,10 @@ LogCharsMetric = Characters
 LogPrintsMetric = Prints
 LogExplanationTitle = Explanation
 LogCopyFailed = Copy failed
+LogReply = Follow up
+LogReplyHint = Ask a follow-up question about this explanation …
+LogNewTopic = New question
+LogReplyConsent = Each follow-up uses one request. Your previous question and the highlighted passages provide context. The conversation history stays in this window.
+# Arguments: n
+LogThread = Earlier answers ({ $n })
+LogQuote = Quote

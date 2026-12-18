@@ -27,7 +27,10 @@ pub(super) fn install(app: &mut App) {
         .add_observer(press)
         .add_systems(PreUpdate, claim.after(bevy::input::InputSystems))
         .add_systems(Update, keys.before(crate::outside::TellTheTable))
-        .add_systems(Update, draw.after(keys).after(super::sync));
+        .add_systems(
+            Update,
+            (reconcile, draw).chain().after(keys).after(super::sync),
+        );
 }
 
 /// Includes the frame when Escape closes the sheet.
@@ -38,6 +41,18 @@ pub(crate) struct Held(pub(crate) bool);
 struct Editor {
     text: TextBuffer,
     paste: Option<bevy::clipboard::ClipboardRead>,
+}
+
+// Success, including a reply that arrives between two input frames, starts
+// a fresh draft. A clipboard request made for the old draft dies with it.
+fn reconcile(q: Res<Questions>, mut editor: ResMut<Editor>) {
+    if q.open && (editor.text.text() != q.prompt || q.progress.is_some() && editor.paste.is_some())
+    {
+        *editor = Editor {
+            text: TextBuffer::new(&q.prompt),
+            paste: None,
+        };
+    }
 }
 
 fn claim(
@@ -70,6 +85,9 @@ fn claim(
 enum Action {
     Template(Phrase, Lang),
     CopyAnswer,
+    Quote,
+    History,
+    NewTopic,
     Paste,
     Clear,
     Preview(Option<usize>),
@@ -100,6 +118,11 @@ fn act(q: &mut Questions, action: Action) {
     }
     let turn = ending(q);
     match action {
+        Action::History => {
+            q.thread.expanded = !q.thread.expanded;
+            return;
+        }
+        Action::NewTopic => {}
         Action::Preview(page) => {
             q.preview = page;
             return;
@@ -107,7 +130,11 @@ fn act(q: &mut Questions, action: Action) {
         Action::Jump(index) if index < q.evidence.len() => return q.jump(index),
         Action::Select(index) if index < q.cards.len() => return q.toggle_card(index),
         Action::Expand if q.more.is_some() && q.hold.is_none() => return q.expand(),
-        Action::Ask if q.more.is_none() && q.hold.is_none() && !q.prompt.trim().is_empty() => {
+        Action::Ask
+            if (q.more.is_none() || q.answer.is_some())
+                && q.hold.is_none()
+                && !q.prompt.trim().is_empty() =>
+        {
             q.send();
             return;
         }
@@ -136,7 +163,7 @@ fn press(
         }
         if q.progress.is_none() {
             match action {
-                Action::Template(..) | Action::Clear => {
+                Action::Template(..) | Action::Clear | Action::Quote => {
                     draft(&mut q, &mut editor, action);
                     return;
                 }
@@ -175,15 +202,20 @@ fn draft(q: &mut Questions, editor: &mut Editor, action: Action) {
             editor.text = TextBuffer::new(phrase.text(lang));
         }
         Action::Clear => editor.text.clear(),
+        Action::Quote => {
+            let Some(answer) = &q.answer else { return };
+            let quote = super::conversation::clip(answer, 128);
+            insert(&mut editor.text, &format!("«{quote}» "), q.limit());
+        }
         _ => return,
     }
     editor.paste = None;
     sync(q, &editor.text);
 }
 
-fn insert(text: &mut TextBuffer, input: &str) {
+fn insert(text: &mut TextBuffer, input: &str, limit: usize) {
     let parts = text.segments();
-    let remaining = 400_usize.saturating_sub(parts.head.chars().chain(parts.tail.chars()).count());
+    let remaining = limit.saturating_sub(parts.head.chars().chain(parts.tail.chars()).count());
     let printable: String = input
         .chars()
         .take(4000)
@@ -199,8 +231,6 @@ fn insert(text: &mut TextBuffer, input: &str) {
 fn sync(q: &mut Questions, text: &TextBuffer) {
     if q.prompt != text.text() {
         text.text().clone_into(&mut q.prompt);
-        q.clear_answer();
-        q.turns = super::excerpt::INITIAL;
         q.error = None;
     }
 }
@@ -236,7 +266,7 @@ fn keys(
         if let Ok(value) = result
             && q.progress.is_none()
         {
-            insert(&mut editor.text, &value);
+            insert(&mut editor.text, &value, q.limit());
             sync(&mut q, &editor.text);
         }
     }
@@ -297,7 +327,7 @@ fn keys(
             }
             _ if !command => {
                 if let Some(value) = key.text.as_deref() {
-                    insert(text, value);
+                    insert(text, value, q.limit());
                 }
             }
             _ => continue,
@@ -422,9 +452,9 @@ fn paragraph(commands: &mut Commands, kit: Kit, value: &str, muted: bool) -> Ent
 fn field(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) -> Entity {
     let panel = surfaces::panel(commands, kit, percent(100));
     let value = if q.progress.is_some() {
-        q.prompt.clone()
+        q.sending().to_owned()
     } else if text.is_empty() {
-        Phrase::LogQuestionHint.text(kit.lang()).to_owned()
+        hint(q).text(kit.lang()).to_owned()
     } else {
         let s = text.segments();
         if s.selected.is_empty() {
@@ -434,10 +464,11 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
         }
     };
     let words = paragraph(commands, kit, &value, text.is_empty());
-    let length = q.prompt.chars().count();
-    let count = Phrase::AssistCount.fill(kit.lang(), &[&length.to_string(), "400"]);
+    let length = q.sending().chars().count();
+    let limit = q.limit();
+    let count = Phrase::AssistCount.fill(kit.lang(), &[&length.to_string(), &limit.to_string()]);
     let counter = surfaces::prose(commands, kit, &count, true);
-    let ink = if length == 400 {
+    let ink = if length >= limit {
         tokens::GOLD
     } else {
         tokens::ACCENT
@@ -445,7 +476,9 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
     let fill = commands
         .spawn((
             Node {
-                width: percent(f32::from(u16::try_from(length).unwrap_or(400).min(400)) * 0.25),
+                width: percent(f32::from(
+                    u16::try_from(100 * length.min(limit) / limit).unwrap_or(100),
+                )),
                 height: percent(100),
                 ..default()
             },
@@ -476,11 +509,19 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
         .insert(BorderColor::all(ink.with_alpha(0.42)))
         .add_child(words);
     if q.progress.is_none() {
-        let shortcuts = insights::shortcuts(commands, kit, text.is_empty());
+        let shortcuts = insights::shortcuts(commands, kit, text.is_empty(), q.answer.is_some());
         commands.entity(panel).add_child(shortcuts);
     }
     commands.entity(panel).add_child(meter);
     panel
+}
+
+fn hint(q: &Questions) -> Phrase {
+    if q.answer.is_some() {
+        Phrase::LogReplyHint
+    } else {
+        Phrase::LogQuestionHint
+    }
 }
 
 fn sheet(
@@ -492,8 +533,18 @@ fn sheet(
 ) -> Entity {
     let lang = kit.lang();
     let mut body = Vec::new();
-    if let Some(answer) = &q.answer {
+    if let Some(answer) = &q.answer
+        && q.progress.is_none()
+    {
         body.push(links::response(commands, kit, q, answer));
+        body.push(field(commands, kit, q, text));
+        body.push(paragraph(
+            commands,
+            kit,
+            Phrase::LogReplyConsent.text(lang),
+            true,
+        ));
+        links::history(commands, kit, q, &mut body);
         body.push(paragraph(
             commands,
             kit,
@@ -502,7 +553,9 @@ fn sheet(
         ));
     }
     body.push(turn_control(commands, kit, q));
-    body.push(field(commands, kit, q, text));
+    if q.answer.is_none() || q.progress.is_some() {
+        body.push(field(commands, kit, q, text));
+    }
     if let Some(reason) = q.error.or(q.hold).filter(|_| q.progress.is_none()) {
         body.push(paragraph(commands, kit, reason.text(lang), false));
     }
@@ -534,27 +587,7 @@ fn sheet(
         if !q.cards.is_empty() {
             body.push(links::picker(commands, kit, q));
         }
-        let live = if let Some(reason) = q.hold {
-            Live::No(reason.text(lang))
-        } else if q.prompt.trim().is_empty() {
-            Live::No(Phrase::LogQuestionHint.text(lang))
-        } else {
-            Live::Yes
-        };
-        let more = q.more.is_some();
-        let caption = q
-            .more
-            .map(|n| Phrase::LogExpand.fill(lang, &[&n.to_string()]));
-        footer.push(controls::button_with_icon(
-            commands,
-            kit,
-            glyph::ASSIST,
-            caption.as_deref().unwrap_or(Phrase::StartAsk.text(lang)),
-            Weight::Primary,
-            live,
-            (!more).then_some("Enter"),
-            if more { Action::Expand } else { Action::Ask },
-        ));
+        footer.push(submit(commands, kit, q));
     }
     let header = SheetHeader::new(Phrase::StartAssistant.text(lang))
         .icon(glyph::ASSIST)
@@ -572,6 +605,39 @@ fn sheet(
         &body,
         &footer,
         marker,
+    )
+}
+
+fn submit(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
+    let lang = kit.lang();
+    let blank = q.prompt.trim().is_empty();
+    let expand = q.more.filter(|_| blank);
+    let live = if let Some(reason) = q.hold {
+        Live::No(reason.text(lang))
+    } else if expand.is_none() && blank {
+        Live::No(hint(q).text(lang))
+    } else {
+        Live::Yes
+    };
+    let label = if q.answer.is_some() {
+        Phrase::LogReply
+    } else {
+        Phrase::StartAsk
+    };
+    let caption = expand.map(|n| Phrase::LogExpand.fill(lang, &[&n.to_string()]));
+    controls::button_with_icon(
+        commands,
+        kit,
+        glyph::ASSIST,
+        caption.as_deref().unwrap_or(label.text(lang)),
+        Weight::Primary,
+        live,
+        expand.is_none().then_some("Enter"),
+        if expand.is_some() {
+            Action::Expand
+        } else {
+            Action::Ask
+        },
     )
 }
 
@@ -610,12 +676,12 @@ mod tests {
     #[test]
     fn bounded_single_line_paste_respects_selection_and_unicode() {
         let mut text = TextBuffer::new(&"🌕".repeat(400));
-        insert(&mut text, "x");
+        insert(&mut text, "x", 400);
         assert_eq!(text.text().chars().count(), 400);
         text.select_all();
-        insert(&mut text, "A\nB\tC");
+        insert(&mut text, "A\nB\tC", 400);
         assert_eq!(text.text(), "A B C");
-        insert(&mut text, &"🌕".repeat(500));
+        insert(&mut text, &"🌕".repeat(500), 400);
         assert_eq!(text.text().chars().count(), 400);
     }
 
@@ -646,6 +712,64 @@ mod tests {
         draft(&mut q, &mut editor, Action::Clear);
         assert!(q.prompt.is_empty());
         assert_eq!(editor.text.text(), q.prompt);
+    }
+
+    #[test]
+    fn both_sheets_accept_free_text_after_success_without_replacing_the_answer() {
+        for phase in [DuelPhase::Playing, DuelPhase::Finished] {
+            let mut app = App::new();
+            app.init_resource::<Questions>()
+                .insert_resource(State::new(phase));
+            install(&mut app);
+            app.world_mut().write_message(crate::OpenLogAssistant);
+            app.update();
+            let key = |logical_key, text| KeyboardInput {
+                key_code: KeyCode::KeyW,
+                logical_key,
+                state: bevy::input::ButtonState::Pressed,
+                text,
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            };
+            app.world_mut()
+                .write_message(key(Key::Character("Why?".into()), Some("Why?".into())));
+            app.update();
+            let mut q = app.world_mut().resource_mut::<Questions>();
+            assert_eq!(q.prompt, "Why?");
+            q.accept("Because of the trigger.".to_owned());
+            app.update();
+            assert!(app.world().resource::<Editor>().text.is_empty());
+            app.world_mut()
+                .write_message(key(Key::Character("Which?".into()), Some("Which?".into())));
+            app.update();
+            let q = app.world().resource::<Questions>();
+            assert_eq!(q.answer.as_deref(), Some("Because of the trigger."));
+            assert_eq!(q.prompt, "Which?");
+            assert!(!q.requested);
+            app.world_mut().write_message(key(Key::Enter, None));
+            app.update();
+            let q = app.world().resource::<Questions>();
+            assert!(q.requested);
+            assert_eq!(q.thread.current, "Why?");
+            assert_eq!(q.prompt, "Which?");
+        }
+    }
+
+    #[test]
+    fn quoting_is_an_explicit_edit_and_changing_topic_forgets_context() {
+        let mut q = Questions {
+            open: true,
+            prompt: "Why?".into(),
+            ..default()
+        };
+        q.accept("An ability triggered.".into());
+        let mut editor = Editor::default();
+        draft(&mut q, &mut editor, Action::Quote);
+        assert_eq!(q.prompt, "«An ability triggered.» ");
+        assert!(!q.requested);
+        act(&mut q, Action::NewTopic);
+        assert!(q.answer.is_none() && q.thread.current.is_empty());
+        assert!(!q.requested);
     }
 
     #[test]

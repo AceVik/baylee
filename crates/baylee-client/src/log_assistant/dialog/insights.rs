@@ -38,9 +38,26 @@ fn toggle(q: &Questions, events: usize) -> Action {
     )
 }
 
-pub(super) fn shortcuts(commands: &mut Commands, kit: Kit, empty: bool) -> Entity {
+pub(super) fn shortcuts(commands: &mut Commands, kit: Kit, empty: bool, replying: bool) -> Entity {
     let row = links::group(commands);
-    if empty {
+    if replying {
+        for (phrase, action) in [
+            (Phrase::LogQuote, Action::Quote),
+            (Phrase::LogNewTopic, Action::NewTopic),
+        ] {
+            let chip = controls::chip(
+                commands,
+                kit,
+                phrase.text(kit.lang()),
+                false,
+                None,
+                false,
+                action,
+            );
+            commands.entity(row).add_child(chip);
+        }
+    }
+    if empty && !replying {
         for (index, phrase) in TEMPLATES.into_iter().enumerate() {
             let button = links::link(
                 commands,
@@ -61,7 +78,7 @@ pub(super) fn shortcuts(commands: &mut Commands, kit: Kit, empty: bool) -> Entit
             }
             commands.entity(row).add_child(button);
         }
-    } else {
+    } else if !empty {
         let clear = controls::chip(
             commands,
             kit,

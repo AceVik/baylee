@@ -25,7 +25,7 @@ fn reveal(
     mut progress: Local<f32>,
     mut panels: Query<&mut UiTransform, With<Reply>>,
 ) {
-    if !q.open || q.answer.is_none() {
+    if !q.open || q.answer.is_none() || q.progress.is_some() {
         *progress = 0.;
         return;
     }

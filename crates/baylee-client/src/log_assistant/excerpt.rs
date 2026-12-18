@@ -13,7 +13,7 @@ pub(super) struct Excerpt {
     end: u32,
     /// Exclusive book position. An expansion never adds newer events.
     until: usize,
-    first: usize,
+    pub(super) first: usize,
     turns: u32,
     pub(super) rows: Vec<ExplanationLine>,
 }
@@ -125,6 +125,7 @@ impl Questions {
     }
 
     pub(super) fn reset_context(&mut self) {
+        self.thread = Default::default();
         self.clear_answer();
         self.legacy = None;
         self.preview = None;
@@ -145,7 +146,6 @@ impl Questions {
         } else {
             return;
         }
-        self.clear_answer();
         self.error = None;
     }
 
@@ -165,9 +165,12 @@ impl Questions {
             && extra > 0
             && extra <= MAX_TURNS.saturating_sub(self.turns)
             && self.open
+            && self.prompt.trim().is_empty()
+            && !self.thread.current.is_empty()
             && self.progress.is_none()
             && self.hold.is_none()
         {
+            self.thread.expanding = true;
             self.turns += extra;
             self.send();
         }
@@ -210,7 +213,7 @@ impl Questions {
         let until = self
             .excerpt
             .as_ref()
-            .filter(|e| e.end == end && e.turns < self.turns)
+            .filter(|e| e.end == end && e.turns != self.turns)
             .map_or_else(
                 || duel.log.entries().partition_point(|e| e.turn <= end),
                 |e| e.until,
@@ -228,8 +231,8 @@ impl Questions {
         self.excerpt = Some(excerpt);
     }
 
-    fn prompt_for(&self, duel: &Duel) -> String {
-        let mut prompt = single(&self.prompt);
+    pub(super) fn anonymous_prompt(duel: &Duel, input: &str) -> String {
+        let mut prompt = single(input);
         if let Some(roster) = &duel.statics {
             let mut names: Vec<_> = roster
                 .seats
@@ -289,7 +292,12 @@ impl Questions {
         duel: &Duel,
     ) -> Result<(), Phrase> {
         if self.excerpt.is_none() {
-            self.answer = Some(receive(assist, Task::GameLog)?.explanation);
+            let reply = receive(assist, Task::GameLog)?;
+            let answer = Answer::GameLog(reply.clone());
+            answer
+                .check(&self.ask(duel)?)
+                .map_err(|_| Phrase::AssistUnreadable)?;
+            self.accept(reply.explanation);
             return Ok(());
         }
         let plan = assist.explanation.take().ok_or_else(|| {
@@ -305,11 +313,7 @@ impl Questions {
         let Answer::LogExplanation(plan) = answer else {
             return Err(Phrase::AssistUnreadable);
         };
-        let excerpt = self.excerpt.as_ref().ok_or(Phrase::AssistFailed)?;
-        for card in &mut self.cards {
-            card.authorize(&plan.art);
-        }
-        self.answer_cards = plan
+        let answer_cards = plan
             .cards
             .iter()
             .map(|link| {
@@ -319,6 +323,12 @@ impl Questions {
                     .ok_or(Phrase::AssistUnreadable)
             })
             .collect::<Result<Vec<_>, _>>()?;
+        self.accept(plan.explanation);
+        self.answer_cards = answer_cards;
+        let excerpt = self.excerpt.as_ref().ok_or(Phrase::AssistFailed)?;
+        for card in &mut self.cards {
+            card.authorize(&plan.art);
+        }
         let mut ranges = Vec::new();
         for mark in plan.marks {
             let first = usize::from(mark.first);
@@ -349,7 +359,6 @@ impl Questions {
         {
             self.more = Some(extra);
         }
-        self.answer = Some(plan.explanation);
         Ok(())
     }
 }

@@ -11840,6 +11840,21 @@ preview and character count use the bounded, anonymised lines of the
 selected task. The local turn totals reuse `LogBook::impact` and stay out
 of the request. Choosing a starter or inspecting a page costs no quota.
 
+After a checked reply the composer becomes a blank follow-up field. The
+last answer stays readable while editing or retrying. Four older exchanges
+can be unfolded locally. Closing the sheet, switching books, seats, accounts
+or turns, and starting a new topic discard this history. A transition from
+the table to its result retains the same book.
+
+Follow-ups use the same offered task, frozen excerpt, chosen prints, secret
+check, validation and one explicit quota-bearing request. Of Central’s 400
+characters, 280 are available for the new question, with space reserved for
+the previous anonymised question and checked line numbers. Earlier events
+renumber those references from their absolute book positions. No previous
+model prose is replayed automatically. Quote inserts an editable excerpt
+in the draft and never submits it. A request to widen the excerpt remains
+a separate explicit choice when the follow-up field is empty.
+
 **Manual placement** (`ledge::log::frame`) applies to the live panel.
 Drag the header's move handle or resize from the upper left against the
 docked corner. A double press on either grip restores automatic placement.
