@@ -363,6 +363,8 @@ pub mod sheltering_boughs;
 pub mod sigarda_s_imprisonment;
 #[path = "pvow/sigarda_s_summons.rs"]
 pub mod sigarda_s_summons;
+#[path = "vow/sigardian_paladin.rs"]
+pub mod sigardian_paladin;
 #[path = "vow/skulking_killer.rs"]
 pub mod skulking_killer;
 #[path = "vow/skull_skaab.rs"]

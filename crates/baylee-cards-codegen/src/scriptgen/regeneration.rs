@@ -1696,7 +1696,10 @@ impl Tx<'_> {
             let Some((parsed_api, parsed)) = Params::parse(body) else {
                 continue;
             };
-            if parsed_api == api && parsed.peek("AtEOT") == Some(what) && !parsed.has("ValidTgts") {
+            // `EndOfTurn` is upstream's respelling of a `Pump` that only
+            // schedules its `AtEOT$` (`chain_inner` reads it as one).
+            let same_api = parsed_api == api || (api == "Pump" && parsed_api == "EndOfTurn");
+            if same_api && parsed.peek("AtEOT") == Some(what) && !parsed.has("ValidTgts") {
                 saw_svar = true;
                 if !matches!(parsed.peek("Defined"), None | Some("Self")) {
                     return false;

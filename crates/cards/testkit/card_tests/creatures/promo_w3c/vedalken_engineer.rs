@@ -18,9 +18,9 @@ fn fountain_of_youth() -> CardIndex {
     card_index("b906923c-9997-4da5-a05e-53eb4d2dff32")
 }
 
-#[test]
-fn vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only() {
-    let mut e = lk::game(
+fn vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only_at(revision: u16) {
+    let mut e = lk::game_at(
+        revision,
         54,
         &[vedalken_engineer(), fountain_of_youth(), shivan_dragon()],
         &[],
@@ -73,4 +73,17 @@ fn vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only() {
     lk::use_ability(&mut e, lk::P0, fountain_of_youth(), 0, &[], &[]);
     assert_eq!(lk::life(&e, lk::P0), 21);
     assert_eq!(lk::pool_total(&e, lk::P0), 0);
+}
+
+/// Played at rules revision 3, which changed the card in the regeneration
+/// of 17.12.2026, and at 2, which plays its legacy copy
+/// (`COMPAT(rules_revision 3)`).
+#[test]
+fn vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only() {
+    vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only_at(
+        baylee_core::preset::RULES_REVISION - 1,
+    );
+    vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only_at(
+        baylee_core::preset::RULES_REVISION,
+    );
 }

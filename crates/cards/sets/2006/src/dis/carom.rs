@@ -19,12 +19,6 @@ card!(
     ),],
     abilities = &[spell!(
         &[
-            Effect::PumpTarget {
-                power: Amount::Fixed(0),
-                toughness: Amount::Fixed(0),
-                keywords: KeywordSet::EMPTY,
-                duration: Duration::UntilEndOfTurn
-            },
             Effect::RedirectNextDamageTo {
                 from: TargetSpec::Object(&Filter::CREATURE),
                 choose_source: None,

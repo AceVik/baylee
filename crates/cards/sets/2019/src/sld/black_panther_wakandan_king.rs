@@ -46,12 +46,6 @@ card!(
         activated!(
             cost!("{3}"),
             &[
-                Effect::PumpTarget {
-                    power: Amount::Fixed(0),
-                    toughness: Amount::Fixed(0),
-                    keywords: KeywordSet::EMPTY,
-                    duration: Duration::UntilEndOfTurn
-                },
                 Effect::MoveCounters {
                     from: MoveCounterSource::Slot(TargetSlot::First),
                     to: MoveCounterDest::Slot(TargetSlot::Second),

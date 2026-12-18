@@ -26,7 +26,7 @@ card!(
         Trigger::Attacks(&Filter::This),
         &[Effect::continuous(
             &EFFECT1,
-            Modifier::AddKeyword(KeywordSet::CANT_BLOCK),
+            Modifier::CantBlock(&Filter::Any),
             Duration::UntilEndOfTurn
         )]
     ),],

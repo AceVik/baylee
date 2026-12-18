@@ -30,18 +30,10 @@ card!(
     abilities = &[
         activated!(
             cost!("{2}{G}", TapSelf),
-            &[
-                Effect::PumpTarget {
-                    power: Amount::Fixed(0),
-                    toughness: Amount::Fixed(0),
-                    keywords: KeywordSet::EMPTY,
-                    duration: Duration::UntilEndOfTurn
-                },
-                Effect::Fight {
-                    fighter: TargetSlot::First,
-                    foe: TargetSlot::Second
-                }
-            ],
+            &[Effect::Fight {
+                fighter: TargetSlot::First,
+                foe: TargetSlot::Second
+            }],
             target = Some(TargetSpec::Object(&Filter::YOUR_CREATURE)),
             second_targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1))),
             cost_reduction = Some(CostReduction::IfTargetsMatch {

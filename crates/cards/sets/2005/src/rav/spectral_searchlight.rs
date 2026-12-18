@@ -15,27 +15,24 @@ card!(
         mana_cost = mana!("{3}"),
         types = TypeSet::ARTIFACT,
     ),],
-    abilities = &[mana_ability!(
-        Cost::TAP,
-        &[Effect::ChoosePlayerEx {
-            chooser: PlayerRel::You,
-            filter: PlayerFilter::Among(PlayerRel::EachPlayer),
-            random: false,
-            remember: false,
-            if_none: &[],
-            then: &[Effect::AddManaChoiceFor {
-                who: PlayerRel::Chosen,
-                source: ManaSource::Choice(&[
-                    ManaColor::White,
-                    ManaColor::Blue,
-                    ManaColor::Black,
-                    ManaColor::Red,
-                    ManaColor::Green
-                ]),
-                amount: Amount::Fixed(1),
-                distribution: ManaDistribution::OneColor,
-                restriction: None
-            }]
+    abilities = &[mana_ability!(&[Effect::ChoosePlayerEx {
+        chooser: PlayerRel::You,
+        filter: PlayerFilter::Among(PlayerRel::EachPlayer),
+        random: false,
+        remember: false,
+        if_none: &[],
+        then: &[Effect::AddManaChoiceFor {
+            who: PlayerRel::Chosen,
+            source: ManaSource::Choice(&[
+                ManaColor::White,
+                ManaColor::Blue,
+                ManaColor::Black,
+                ManaColor::Red,
+                ManaColor::Green
+            ]),
+            amount: Amount::Fixed(1),
+            distribution: ManaDistribution::OneColor,
+            restriction: None
         }]
-    ),],
+    }]),],
 );

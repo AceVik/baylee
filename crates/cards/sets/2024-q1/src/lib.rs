@@ -419,6 +419,8 @@ pub mod mariposa_military_base;
 pub mod marketwatch_phantom;
 #[path = "mkm/massacre_girl_known_killer.rs"]
 pub mod massacre_girl_known_killer;
+#[path = "clu/mastermind_plum.rs"]
+pub mod mastermind_plum;
 #[path = "mkm/meddling_youths.rs"]
 pub mod meddling_youths;
 #[path = "pip/megaton_s_fate.rs"]

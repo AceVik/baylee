@@ -61,10 +61,13 @@ card!(
             ],
             timing = ActivationTiming::SorcerySpeed,
             zone = ActivationZone::Graveyard,
-            targets = Some(TargetReq::exactly(
-                TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::Opponent),
-                5
-            ))
+            targets = Some(
+                TargetReq::exactly(
+                    TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::Opponent),
+                    5
+                )
+                .with_constraint(TargetConstraint::SameController)
+            )
         ),
     ],
 );

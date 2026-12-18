@@ -45,7 +45,7 @@ card!(
             Trigger::Attacks(&Filter::This),
             &[
                 Effect::destroy(TargetSpec::Object(&TARGET2)),
-                Effect::AddCounter {
+                Effect::AddCounterSource {
                     kind: CounterKind::P1P1,
                     amount: Amount::Fixed(1)
                 }

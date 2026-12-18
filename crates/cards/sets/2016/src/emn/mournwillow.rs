@@ -28,7 +28,7 @@ card!(
         Trigger::ETB,
         &[Effect::continuous(
             &EFFECT1,
-            Modifier::AddKeyword(KeywordSet::CANT_BLOCK),
+            Modifier::CantBlock(&Filter::Any),
             Duration::UntilEndOfTurn
         )],
         condition = Some(Condition::GraveyardTypesAtLeast(4))

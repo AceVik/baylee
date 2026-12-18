@@ -535,6 +535,8 @@ pub mod exultant_cultist;
 pub mod faerie_artisans;
 #[path = "kld/failed_inspection.rs"]
 pub mod failed_inspection;
+#[path = "kld/fairgrounds_trumpeter.rs"]
+pub mod fairgrounds_trumpeter;
 #[path = "kld/fairgrounds_warden.rs"]
 pub mod fairgrounds_warden;
 #[path = "emn/faith_unbroken.rs"]

@@ -5,7 +5,7 @@
 
 use baylee_cards_dsl::prelude::*;
 
-static DIG1: Filter = Filter::HasType(
+static DIG_PICK1: Filter = Filter::HasType(
     TypeSet::ARTIFACT
         .union(TypeSet::BATTLE)
         .union(TypeSet::CREATURE)
@@ -36,7 +36,7 @@ card!(
                 count: Amount::Fixed(1),
                 reveal_all: true,
                 reveal_chosen: false,
-                filter: &DIG1,
+                filter: &DIG_PICK1,
                 min_pick: 0,
                 max_pick: 1,
                 picked: PeekPickDest::Battlefield { tapped: false },

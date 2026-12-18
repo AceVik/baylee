@@ -20,7 +20,7 @@ card!(
     ),],
     abilities = &[spell!(&[Effect::continuous(
         &EFFECT1,
-        Modifier::AddKeyword(KeywordSet::CANT_BLOCK),
+        Modifier::CantBlock(&Filter::Any),
         Duration::UntilEndOfTurn
     )]),],
 );

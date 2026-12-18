@@ -429,6 +429,8 @@ pub mod fated_return;
 pub mod fearsome_temper;
 #[path = "jou/feast_of_dreams.rs"]
 pub mod feast_of_dreams;
+#[path = "m15/feast_on_the_fallen.rs"]
+pub mod feast_on_the_fallen;
 #[path = "ktk/feat_of_resistance.rs"]
 pub mod feat_of_resistance;
 #[path = "ktk/feed_the_clan.rs"]
@@ -449,6 +451,8 @@ pub mod feral_incarnation;
 pub mod festergloom;
 #[path = "ktk/firehoof_cavalry.rs"]
 pub mod firehoof_cavalry;
+#[path = "m15/first_response.rs"]
+pub mod first_response;
 #[path = "bng/flame_wreathed_phoenix.rs"]
 pub mod flame_wreathed_phoenix;
 #[path = "c14/flamekin_village.rs"]

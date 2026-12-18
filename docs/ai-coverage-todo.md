@@ -66,9 +66,18 @@ in `crates/cards/testkit/card_tests/instants/mv_1/rain_of_filth.rs`
 provides Rain of Filth's board evidence: a granted land is sacrificed for
 exactly one black mana with no stack item, opposing and later lands receive
 no grant, and the remaining grant expires. This engine test covers the paid
-activation, not the gamehost projection. The exact membership guard
-`no_granted_mana_ability_charges_more_than_the_tap` now names Basal Sliver,
-Forgotten Monument, Goldspan Dragon, Ninja Pizza, and Rain of Filth; every additional name owes real-board
+activation, not the gamehost projection. Alchemist's Talent (admitted
+17.12.2026) grants its Treasures `{T}`, sacrifice: two mana of one colour from
+level 2; `enchantments::classes::mv_4::alchemist_s_talent` in
+`crates/cards/testkit/card_tests/enchantments/classes/mv_4/` pays it on a
+real board (exactly two mana of the colour named, no stack item, the Class
+staying, nothing from Treasure mana before level 3) and its level-3 damage to
+each opponent at a table of three. The AI cannot plan that mana, because the
+view withholds a priced grant from `granted_mana`: it reads only a Treasure's
+own one-mana tap. The exact membership guard
+`no_granted_mana_ability_charges_more_than_the_tap` now names Alchemist's
+Talent, Basal Sliver, Forgotten Monument, Goldspan Dragon, Ninja Pizza, and
+Rain of Filth; every additional name owes real-board
 paid-activation evidence and a documented limitation.
 
 Two mechanics the table names have **no figure and can never get one from

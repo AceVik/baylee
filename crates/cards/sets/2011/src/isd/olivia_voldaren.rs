@@ -43,7 +43,7 @@ card!(
                     Modifier::AddSubtype(subtypes::creature::VAMPIRE),
                     Duration::Indefinitely
                 ),
-                Effect::AddCounter {
+                Effect::AddCounterSource {
                     kind: CounterKind::P1P1,
                     amount: Amount::Fixed(1)
                 }

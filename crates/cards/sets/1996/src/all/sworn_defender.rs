@@ -27,22 +27,14 @@ card!(
     ),],
     abilities = &[activated!(
         cost!("{1}"),
-        &[
-            Effect::PumpTarget {
-                power: Amount::Fixed(0),
-                toughness: Amount::Fixed(0),
-                keywords: KeywordSet::EMPTY,
-                duration: Duration::UntilEndOfTurn
-            },
-            Effect::SetDynamicPT {
-                subject: TargetSpec::ThisObject,
-                power: Some(Amount::TargetToughness),
-                toughness: Some(Amount::TargetPower),
-                power_offset: -1,
-                toughness_offset: 1,
-                duration: Duration::UntilEndOfTurn
-            }
-        ],
+        &[Effect::SetDynamicPT {
+            subject: TargetSpec::ThisObject,
+            power: Some(Amount::TargetToughness),
+            toughness: Some(Amount::TargetPower),
+            power_offset: -1,
+            toughness_offset: 1,
+            duration: Duration::UntilEndOfTurn
+        }],
         target = Some(TargetSpec::Object(&TARGET1))
     ),],
 );

@@ -28,20 +28,12 @@ card!(
     ),],
     abilities = &[activated!(
         Cost::TAP,
-        &[
-            Effect::PumpTarget {
-                power: Amount::Fixed(0),
-                toughness: Amount::Fixed(0),
-                keywords: KeywordSet::EMPTY,
-                duration: Duration::UntilEndOfTurn
-            },
-            Effect::RedirectNextDamageTo {
-                from: TargetSpec::Object(&Filter::YOUR_CREATURE),
-                choose_source: None,
-                amount: Amount::Fixed(3),
-                to: TargetSpec::Object(&Filter::CREATURE)
-            }
-        ],
+        &[Effect::RedirectNextDamageTo {
+            from: TargetSpec::Object(&Filter::YOUR_CREATURE),
+            choose_source: None,
+            amount: Amount::Fixed(3),
+            to: TargetSpec::Object(&Filter::CREATURE)
+        }],
         target = Some(TargetSpec::Object(&Filter::YOUR_CREATURE)),
         second_targets = Some(
             TargetReq::one(TargetSpec::Object(&Filter::CREATURE))

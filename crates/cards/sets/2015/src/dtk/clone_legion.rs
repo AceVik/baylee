@@ -26,7 +26,7 @@ card!(
             only_found: false,
             then: &[Effect::CreateTokenCopy {
                 target: TargetSpec::EventObject,
-                controller: PlayerRel::Chosen,
+                controller: PlayerRel::You,
                 amount: Amount::Fixed(1),
                 mods: &[],
                 tapped: false,

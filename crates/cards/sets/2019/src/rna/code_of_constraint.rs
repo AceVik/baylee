@@ -41,14 +41,17 @@ card!(
             Effect::IfCondition {
                 condition: Condition::All(&[
                     Condition::SourceWasCastByYou,
-                    Condition::YourTurn,
                     Condition::Not(&Condition::BeforeStep(StepKind::FirstMain)),
                     Condition::BeforeStep(StepKind::End),
                     Condition::Not(&Condition::DuringCombat)
                 ]),
-                then: &[Effect::SuppressUntap {
-                    target: TargetSpec::Object(&Filter::CREATURE),
-                    steps: 1
+                then: &[Effect::IfCondition {
+                    condition: Condition::YourTurn,
+                    then: &[Effect::SuppressUntap {
+                        target: TargetSpec::Object(&Filter::CREATURE),
+                        steps: 1
+                    }],
+                    otherwise: &[]
                 }],
                 otherwise: &[]
             }

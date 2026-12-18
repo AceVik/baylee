@@ -19,14 +19,22 @@ impl Tx<'_> {
     /// `Player` or `Opponent`, asks the targeted player (`Chooser$ Targeted`), and
     /// scopes every `ChangeType$` alternative to `TargetedPlayerOwn` /
     /// `TargetedPlayerCtrl` rather than carrying a separate `DefinedPlayer$`.
+    /// Upstream respelled both in November 2026 (`Chooser$ ThisTargetedPlayer`,
+    /// `OwnedBy ThisTargetedPlayer`; Obscura Confluence), the same rule.
     pub(super) fn wave30d_targeted_graveyard_player_choice(p: &Params) -> bool {
-        p.peek("Chooser") == Some("Targeted")
+        matches!(p.peek("Chooser"), Some("Targeted" | "ThisTargetedPlayer"))
             && p.peek("ChangeType").is_some_and(|ct| {
                 !ct.trim().is_empty()
                     && ct.split(',').all(|alt| {
-                        alt.split(['.', '+'])
-                            .map(str::trim)
-                            .any(|atom| matches!(atom, "TargetedPlayerOwn" | "TargetedPlayerCtrl"))
+                        alt.split(['.', '+']).map(str::trim).any(|atom| {
+                            matches!(
+                                atom,
+                                "TargetedPlayerOwn"
+                                    | "TargetedPlayerCtrl"
+                                    | "OwnedBy ThisTargetedPlayer"
+                                    | "ControlledBy ThisTargetedPlayer"
+                            )
+                        })
                     })
             })
     }

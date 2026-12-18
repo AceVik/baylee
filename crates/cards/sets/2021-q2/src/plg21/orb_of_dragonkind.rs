@@ -9,7 +9,12 @@ use baylee_core::generated::subtypes;
 
 static SPEND1: Filter = Filter::HasSubtype(subtypes::creature::DRAGON);
 
-static DIG2: Filter = Filter::HasSubtype(subtypes::creature::DRAGON);
+static SPEND_ABILITY2: Filter = Filter::And(&[
+    Filter::HasSubtype(subtypes::creature::DRAGON),
+    Filter::InZone(ZoneRef::Battlefield),
+]);
+
+static DIG3: Filter = Filter::HasSubtype(subtypes::creature::DRAGON);
 
 card!(
     index = index::ORB_OF_DRAGONKIND,
@@ -25,20 +30,16 @@ card!(
     abilities = &[
         mana_ability!(
             cost!("{1}", TapSelf),
-            &[
-                Effect::mana_combination(ALL_MANA_COLORS, Amount::Fixed(2)).restricted_for(
-                    &SPEND1,
-                    SpendRider::None,
-                    ManaUse::SpellsOrAbilities
-                )
-            ]
+            &[Effect::mana_combination(ALL_MANA_COLORS, Amount::Fixed(2))
+                .restricted_for(&SPEND1, SpendRider::None, ManaUse::SpellsOrAbilities)
+                .for_abilities_matching(&SPEND_ABILITY2)]
         ),
         activated!(
             cost!("{R}", TapSelf, SacrificeSelf),
             &[Effect::LookAtTopFind {
                 found: Find::HAND,
                 count: 7,
-                filter: &DIG2,
+                filter: &DIG3,
                 random: true
             }]
         ),

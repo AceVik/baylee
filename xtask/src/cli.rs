@@ -228,6 +228,27 @@ pub(crate) enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Keep cards' definitions from before a fix for the rules revisions
+    /// below it: a verbatim copy of each file at `--from` in
+    /// `crates/cards/src/legacy/r<held>_<slug>.rs` and its row in
+    /// `legacy::ROWS` (`docs/cards.md` §"A fix that changes how a card plays").
+    LegacyCopy {
+        /// The git revision whose files are the old definitions.
+        #[arg(long)]
+        from: String,
+        /// The last rules revision that plays the old definitions.
+        #[arg(long)]
+        held: u16,
+        /// The rules revision the fix is written for.
+        #[arg(long)]
+        fixed_in: u16,
+        /// One line on what the old definitions do, for each copy's comment.
+        #[arg(long)]
+        why: String,
+        /// The card files, relative to the repository root.
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
     /// Report how much of the card-script reference corpus the transcoder reads.
     TranscodeReport {
         /// Path to the card-script reference cardsfolder.

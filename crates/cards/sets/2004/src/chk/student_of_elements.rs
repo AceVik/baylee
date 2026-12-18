@@ -9,13 +9,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static CHECK1: Filter = Filter::And(&[
-    Filter::InZone(ZoneRef::Battlefield),
-    Filter::This,
-    Filter::HasKeyword(KeywordSet::FLYING),
-]);
-
-static STATE2: Condition = Condition::SourceMatches(&CHECK1);
+static STATE1: Condition = Condition::SourceMatches(&Filter::HasKeyword(KeywordSet::FLYING));
 
 card!(
     index = index::STUDENT_OF_ELEMENTS,
@@ -32,7 +26,7 @@ card!(
             power = Some(1),
             toughness = Some(1),
             abilities = &[triggered!(
-                Trigger::State(&STATE2),
+                Trigger::State(&STATE1),
                 &[Effect::SetState {
                     subject: StateSubject::Source,
                     transition: StateTransition::Flip,

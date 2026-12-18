@@ -17,7 +17,7 @@ card!(
     oracle_id = "5887922e-d1fb-44e2-9498-2065ce8ac870",
     scryfall_id = "c9d7d31e-eaa7-4edf-8e98-5a191ec3b91d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Festering Newt",
         mana_cost = mana!("{B}"),

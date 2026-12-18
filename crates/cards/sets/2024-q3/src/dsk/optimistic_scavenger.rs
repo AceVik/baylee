@@ -13,7 +13,7 @@ card!(
     oracle_id = "0180c67b-c5c8-4a67-9562-d51f9e7ffff5",
     scryfall_id = "9c72fc6f-6a96-420d-812d-b5cf0f57cc7f",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Optimistic Scavenger",
         mana_cost = mana!("{W}"),

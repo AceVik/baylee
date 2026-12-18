@@ -9,7 +9,7 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TRIGGER1: Filter = Filter::Or(&[
-    Filter::And(&[Filter::CREATURE, Filter::ControlledByYou]),
+    Filter::YOUR_CREATURE,
     Filter::And(&[
         Filter::InZone(ZoneRef::Stack),
         Filter::CREATURE,

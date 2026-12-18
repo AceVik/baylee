@@ -7,6 +7,9 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
+static SPEND_ABILITY1: Filter =
+    Filter::And(&[Filter::ARTIFACT, Filter::InZone(ZoneRef::Battlefield)]);
+
 card!(
     index = index::DALAKOS_CRAFTER_OF_WONDERS,
     oracle_id = "211814a5-195d-41c6-b96c-4c26b2cbb33c",
@@ -24,11 +27,13 @@ card!(
         toughness = Some(4),
     ),],
     abilities = &[
-        mana_ability!(&[Effect::mana(ManaColor::Colorless, 2).restricted_for(
-            &Filter::ARTIFACT,
-            SpendRider::None,
-            ManaUse::SpellsOrAbilities
-        )]),
+        mana_ability!(&[Effect::mana(ManaColor::Colorless, 2)
+            .restricted_for(
+                &Filter::ARTIFACT,
+                SpendRider::None,
+                ManaUse::SpellsOrAbilities
+            )
+            .for_abilities_matching(&SPEND_ABILITY1)]),
         static_ability!(
             Filter::And(&[Filter::CREATURE, Filter::ControlledByYou, Filter::Equipped]),
             Modifier::AddKeyword(KeywordSet::FLYING.union(KeywordSet::HASTE))
