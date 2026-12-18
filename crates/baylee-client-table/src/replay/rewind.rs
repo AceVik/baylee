@@ -108,6 +108,8 @@ impl Duel {
             // ---- forgotten: a tear is a passage between two seatings, and
             // a jump places the table where it lands.
             tear: None,
+            regroup: None,
+            stayed_after_loss: false,
             // ---- kept: the table itself, the player's arrangement and
             // camera, laid out again from the next view.
             table_pattern: old.table_pattern,

@@ -141,8 +141,8 @@ pub fn relay(duel: &mut Duel) {
     };
     let laid = free::lay(base, &duel.free.boards);
     let raises = raises_of(&laid, &duel.free.boards);
-    if duel.layout.as_ref() != Some(&laid) {
-        duel.layout = Some(laid);
+    if duel.settled_layout() != Some(&laid) {
+        crate::arrangement::seat(duel, laid);
     }
     if duel.free.raises != raises {
         duel.free.raises = raises;
@@ -162,6 +162,9 @@ pub fn toggle(duel: &mut Duel, settings: &mut crate::settings::ClientSettings) -
         let_go(duel, settings);
         duel.free.stop();
     } else {
+        if let Some(change) = duel.regroup.take() {
+            duel.layout = Some(change.to);
+        }
         duel.free.arranging = true;
         // A preview or a pile's fan the pointer had open belongs to the
         // play the boards are now taken from.

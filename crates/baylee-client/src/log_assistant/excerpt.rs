@@ -15,7 +15,7 @@ pub(super) struct Excerpt {
     until: usize,
     first: usize,
     turns: u32,
-    rows: Vec<ExplanationLine>,
+    pub(super) rows: Vec<ExplanationLine>,
 }
 
 impl Scope {
@@ -115,6 +115,7 @@ impl Excerpt {
 
 impl Questions {
     pub(super) fn clear_answer(&mut self) {
+        self.copied = None;
         self.answer = None;
         self.more = None;
         self.answer_cards.clear();
@@ -125,6 +126,8 @@ impl Questions {
 
     pub(super) fn reset_context(&mut self) {
         self.clear_answer();
+        self.legacy = None;
+        self.preview = None;
         self.turns = INITIAL;
         self.excerpt = None;
         self.selected.clear();
@@ -181,9 +184,29 @@ impl Questions {
         })
     }
 
+    pub(super) fn needs_legacy(&self, duel: &Duel, latest: u32) -> bool {
+        self.legacy.as_ref().is_none_or(|(n, t, _)| {
+            *t != self.turn.unwrap_or(latest) || (self.turn.is_none() && *n != duel.log.len())
+        })
+    }
+
+    pub(super) fn refresh_legacy(&mut self, duel: &Duel, latest: u32) {
+        let end = self.turn.unwrap_or(latest);
+        self.impact = duel.log.impact(Some(end));
+        let until = duel.log.entries().partition_point(|e| e.turn <= end);
+        self.legacy = Some((until, end, context(duel, self.turn)));
+    }
+
     pub(super) fn refresh(&mut self, duel: &Duel, latest: u32) {
         self.turns = self.turns.clamp(INITIAL, MAX_TURNS);
         let end = self.turn.unwrap_or(latest);
+        if self
+            .excerpt
+            .as_ref()
+            .is_none_or(|e| e.end != end || e.turns >= self.turns)
+        {
+            self.impact = duel.log.impact(Some(end));
+        }
         let until = self
             .excerpt
             .as_ref()
@@ -251,7 +274,10 @@ impl Questions {
         } else {
             Ok(Ask::GameLog(LogAsk {
                 prompt: self.prompt_for(duel),
-                lines: context(duel, self.turn),
+                lines: self
+                    .legacy
+                    .as_ref()
+                    .map_or_else(|| context(duel, self.turn), |(_, _, lines)| lines.clone()),
             }))
         }
     }

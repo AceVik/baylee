@@ -36,7 +36,7 @@ pub fn sync_scene(
     texts: Res<crate::cardtext::CardTexts>,
     // How the player asked to see the table, and where from: the plate and
     // the badge read upright to the camera as it stands this frame.
-    (mode, settings, prefs, shown, mut offered, cosmetics, log_focus): (
+    (mode, settings, prefs, shown, mut offered, cosmetics, log_focus, bursts): (
         Res<crate::face::FaceMode>,
         Res<crate::settings::ClientSettings>,
         Res<crate::prefs::Prefs>,
@@ -44,11 +44,13 @@ pub fn sync_scene(
         Option<ResMut<crate::table::HoveredOffer>>,
         Option<Res<crate::event_cosmetics::Worn>>,
         Option<Res<crate::hud::logpanel::focus::Focus>>,
+        Option<Res<crate::elimination::Bursts>>,
     ),
     sheen: Res<crate::sheen::Sheen>,
     // The fonts, and what has arrived of them: a face is measured in one.
     (fonts, font_assets): (Option<Res<crate::hud::UiFonts>>, Option<Res<Assets<Font>>>),
     mut cards: Query<DrawnCard>,
+    poses: Query<&Transform>,
     mut work: Local<SceneWork>,
 ) {
     let Some(statics) = duel.statics.as_ref() else {
@@ -223,6 +225,16 @@ pub fn sync_scene(
     // The lane model keeps every object for targeting and keyboard navigation.
     // The scene owns entities only for its visible scroll window.
     for placement in wanted.iter().filter(|p| p.shown) {
+        let object = objects
+            .as_ref()
+            .and_then(|view| view.object(placement.object));
+        // A final view can keep the lost player's cards on the felt. Diff them
+        // out just like cards removed by the engine in a continuing game.
+        // The owner of a stolen card need not be the seat drawing it.
+        let card_owner = object.map(|card| card.owner);
+        if card_owner.and_then(|id| bursts.as_ref()?.hit(id)).is_some() {
+            continue;
+        }
         live.insert(placement.object);
         if let Some((row_key, shift)) = placement.row_shift {
             next_row_shifts.insert(row_key, shift);
@@ -233,9 +245,6 @@ pub fn sync_scene(
         let Some(textures_ref) = textures.as_deref() else {
             return;
         };
-        let object = objects
-            .as_ref()
-            .and_then(|view| view.object(placement.object));
         let owner = object
             .and_then(crate::event_cosmetics::concealed)
             .or_else(|| {
@@ -299,6 +308,7 @@ pub fn sync_scene(
             fanned.insert(placement.object, (place, placement.slot.player, kind));
         }
         let input = CardInput {
+            owner: card_owner,
             reverse,
             sleeve: sleeve.map(Handle::id),
             decorations,
@@ -635,8 +645,6 @@ pub fn sync_scene(
         offered.set_if_neq(crate::table::HoveredOffer(hovered_offer));
     }
 
-    stamps.retain(|id, _| live.contains(id));
-
     // Anything no longer on the board leaves the scene.
 
     stale.clear();
@@ -660,6 +668,25 @@ pub fn sync_scene(
             // longer be fitted to anything on the way.
             if let Some(shell) = index.shells.remove(&id) {
                 shell.despawn(&mut commands);
+            }
+            // Hold the last already-rendered pose and face until the wave
+            // arrives. Never look up or construct a face from the new view.
+            if let Some(owner) = stamps.get(&id).and_then(|stamp| stamp.owner_of(entity))
+                && let Some(burst) = bursts.as_ref().and_then(|waves| waves.hit(owner))
+            {
+                if !still
+                    && let Ok(pose) = poses.get(entity)
+                    && let Some(flight) =
+                        Thrown::launch(owner, id, *pose, shown.rig().unwrap_or_default(), burst)
+                {
+                    commands
+                        .entity(entity)
+                        .remove::<(CardVisual, Motion, CardRest)>()
+                        .insert((Pickable::IGNORE, Floating, flight));
+                } else {
+                    commands.entity(entity).despawn();
+                }
+                continue;
             }
             if hidden.contains(&id) {
                 // Scrolling is not a zone change. Remove the hidden entity and
@@ -741,6 +768,7 @@ pub fn sync_scene(
         }
     }
 
+    stamps.retain(|id, _| live.contains(id));
     // After the stale pass and not before it: what this frame fanned is next
     // frame's answer to "was that card in the air".
     if !index.fanned.is_empty() || !fanned.is_empty() {

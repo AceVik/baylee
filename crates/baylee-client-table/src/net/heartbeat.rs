@@ -34,7 +34,7 @@ impl NetworkHost {
         let ordinary = self.protected.is_none();
         #[cfg(target_arch = "wasm32")]
         let ordinary = true;
-        let probe = ordinary && !self.ticket.watch;
+        let probe = ordinary && !self.read_only();
         let step = if ordinary {
             self.heartbeat.step(now, probe)
         } else {

@@ -261,6 +261,8 @@ pub enum MenuAction {
     /// (`POST /lobby/depart`), and the table closes. Two presses, like the
     /// concession; offline the game this client hosts ends with it.
     LeaveGame,
+    /// Keep this eliminated seat's read-only feed until the table ends.
+    KeepWatching,
     /// Offer a draw: every other player still in the game has to accept
     /// (CR 104.4i).
     OfferDraw,
@@ -1711,6 +1713,7 @@ pub struct DetachedHud;
 pub mod chosen_type;
 pub mod controlbanner;
 mod finish;
+pub(crate) use finish::FinishSheet;
 mod hand;
 pub mod hint;
 mod ledge;

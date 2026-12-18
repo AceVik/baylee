@@ -423,6 +423,7 @@ and cleanup rules are unchanged (`../tower.md`).
 ## Client (`baylee-client`)
 
 - `BAYLEE_E2E_RANKED_FIXTURE=1` enables the renderer-only private ranked examples in a passive `dev-control` harness. The fixture paints a synthetic queue and promotion without installing credentials or a game host.
+- `BAYLEE_E2E_VIDEO=1` records the elimination and lobby return in the offline log assistant test. The native recorder saves MP4 clips beside the test screenshots.
 - `BAYLEE_E2E_COSMETICS` names an absolute directory outside the checkout containing `Sleeve.webp` and `Spielmatte.webp` for the [optional motion test](e2e.md#multiplayer-and-visual-checks). Only the passive, offline desktop `dev-control` fixture reads these files. The harness protocol cannot supply a path.
 - `BAYLEE_E2E_VISTA_FETCH=1` explicitly allows the passive offline desktop test client to download the public signed media inventory and vista clips into its isolated cache. By default the offline harness can read cached clips but never requests them.
 - `BAYLEE_MEDIA_SIGNING_KEY` is an Actions secret restricted to the signing step in the main-only `media` environment. No server, app build, test runner or deployment job needs it. See [publishing media](media.md).

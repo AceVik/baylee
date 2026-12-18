@@ -31,6 +31,7 @@ use crate::{Duel, DuelCommand, DuelPhase, InstalledHost, hud::UiFonts};
 
 pub(crate) mod lineup;
 mod login;
+pub(crate) mod return_trip;
 
 const INK: Color = Color::srgb(0.84, 0.79, 0.68);
 const GOLD_PILL: Color = Color::srgb(0.91, 0.74, 0.44);
@@ -153,6 +154,7 @@ pub(crate) fn install(app: &mut App) {
         return;
     }
     embedded_asset!(app, "shaders/loading.wesl");
+    return_trip::install(app);
     app.init_resource::<Journey>()
         .init_resource::<Prepared>()
         .add_plugins((

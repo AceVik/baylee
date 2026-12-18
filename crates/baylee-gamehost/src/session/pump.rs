@@ -8,6 +8,17 @@ use baylee_protocol::v1::Envelope;
 use baylee_view::{ClockAnswer, HouseAnswer, LogEvent, PolicyAct, PolicyAnswer};
 
 impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry> Session<D, R> {
+    /// Stream one house answer per slice once this local player is out.
+    /// Until then the normal pump budget applies, even at a large table.
+    /// The caller keeps polling [`Self::pump_slice`] while [`Self::needs_pump`].
+    pub fn watch_after_loss(&mut self, seat: PlayerId) {
+        self.watch_after_loss = (self.seat_count() > 2
+            && self
+                .seat_kind(seat)
+                .is_some_and(SeatKind::answers_over_socket))
+        .then_some(seat);
+    }
+
     /// Whether the house still owes an answer after a bounded pump. A local
     /// host must keep pumping instead of waiting for input from a human who
     /// has not received a question yet.
@@ -147,7 +158,14 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             answered += 1;
             // The slice ends as if its answers were spent: the next turn of
             // the loop still sends a socket seat its question, if it has one.
-            if slice_spent {
+            // Check after each answer: the house can eliminate the last
+            // human in the middle of a slice and play the rest of the game
+            // without ever stopping for another socket question.
+            if slice_spent
+                || self
+                    .watch_after_loss
+                    .is_some_and(|seat| self.has_left(seat))
+            {
                 answered = answered.max(answers);
             }
         }

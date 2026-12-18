@@ -34,6 +34,8 @@ RoomOpenSeats =
     }
 PlaySortBy = 並び順：{ $order }
 SeatEliminated = あなたはゲームから退出しました · 卓は続行中
+SeatWatchHint = ゲームは続いています。最後まで観戦できます。
+SeatKeepWatching = 観戦を続ける
 RoomRulesList = 禁止リスト：{ $list }
 RoomRulesNoList = 禁止リストなし：すべてのデッキが参加可能
 RoomRulesOwnList = 禁止リスト：ホスト独自

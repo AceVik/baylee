@@ -714,8 +714,15 @@ not a broader legal approval.
    `art/baylee/foley/source/` were generated with Mirelo Text to Audio on
    Higgsfield from text prompts written for Baylee. No reference recording,
    named artist, external sample pack or catalogue track was used. The
-   client embeds only the 27 edited WAV files from `out/`. The music below
-   is unchanged.
+   27 edited WAV masters from those takes are in `out/`.
+
+   On 18 December 2026 the owner requested original effects for player
+   elimination and returning to the lobby. Two additional embedded WAV
+   masters use four text-only ElevenLabs Sound Effects v2 takes, without
+   voice models, samples from other games or reference recordings. The
+   [foley register](../art/baylee/foley/README.md) lists the sources and
+   edit recipe. Keep the provider terms and use restrictions above with
+   the files. The music below is unchanged.
 
    [Higgsfield's terms](https://higgsfield.ai/terms-of-use-agreement),
    checked 13 December 2026, §4.4 allow users to “transfer or sublicense

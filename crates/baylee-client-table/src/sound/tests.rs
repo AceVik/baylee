@@ -300,6 +300,135 @@ fn consecutive_priority_cues_share_one_recording_and_change_pitch() {
 }
 
 #[test]
+fn elimination_uses_one_voice_and_releases_the_verdict_with_the_sheet() {
+    let mut app = sink(ClientSettings::default());
+    let mut bursts = Bursts::default();
+    bursts.sound.strike(25., 100.);
+    bursts.sound.strike(75., 100.);
+    bursts.result_time_for_test(-0.2);
+    app.insert_resource(bursts);
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .cues
+        .note_ending(Outcome::YouLost);
+    app.update();
+    assert_eq!(players(&mut app), 1);
+    assert_eq!(
+        app.world().resource::<Duel>().cues.last(),
+        Some(Beat::once(Cue::GameLost))
+    );
+    assert!(
+        app.world()
+            .resource::<Voices>()
+            .handles
+            .contains_key(&Recording(Clip::ManaBurst, Pan::default()))
+    );
+
+    // A neighbouring frame can carry the last seat to go out.
+    app.world_mut()
+        .resource_mut::<Bursts>()
+        .sound
+        .strike(95., 100.);
+    app.update();
+    assert_eq!(players(&mut app), 1);
+    app.world_mut()
+        .resource_mut::<Bursts>()
+        .result_time_for_test(0.1);
+    app.update();
+    app.update();
+    assert_eq!(players(&mut app), 2);
+    assert!(
+        app.world()
+            .resource::<Voices>()
+            .handles
+            .contains_key(&Recording(Clip::Lose, Pan::default()))
+    );
+
+    app.add_systems(Update, |mut effects: Effects| effects.homeward());
+    app.update();
+    assert_eq!(players(&mut app), 3);
+    let voices: Vec<_> = app
+        .world_mut()
+        .query::<&EffectPlayback>()
+        .iter(app.world())
+        .collect();
+    assert!(
+        voices
+            .iter()
+            .all(|effect| effect.voice.speed.to_bits() == 1_f32.to_bits())
+    );
+    assert!(voices.iter().map(|effect| effect.voice.gain).sum::<f32>() <= 1.);
+    // Both effects sit 8 dB below the original audition mix, even before
+    // the account, device and channel levels are applied.
+    for (clip, audition) in [(Clip::ManaBurst, 0.40), (Clip::Homeward, 0.14)] {
+        let gain = voices
+            .iter()
+            .find(|effect| effect.voice.clip == clip)
+            .expect("recorded effect")
+            .voice
+            .gain;
+        assert!(gain > 0. && gain <= audition * 10_f32.powf(-8. / 20.));
+    }
+}
+
+#[test]
+fn muted_wave_never_loads_or_replays_and_a_solo_loss_pans_to_its_plate() {
+    let mut settings = ClientSettings::default();
+    settings.audio.muted = true;
+    let mut app = sink(settings);
+    let mut bursts = Bursts::default();
+    bursts.sound.strike(45., 100.);
+    bursts.result_time_for_test(-0.1);
+    app.insert_resource(bursts);
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .cues
+        .note_ending(Outcome::YouLost);
+    app.update();
+    app.world_mut().resource_mut::<ClientSettings>().audio.muted = false;
+    app.world_mut()
+        .resource_mut::<Bursts>()
+        .result_time_for_test(0.1);
+    app.update();
+    assert_eq!(players(&mut app), 0);
+    assert!(app.world().resource::<Voices>().handles.is_empty());
+
+    app.insert_resource(Bursts::default());
+    app.world_mut()
+        .resource_mut::<Bursts>()
+        .sound
+        .strike(10., 100.);
+    app.update();
+    assert_eq!(players(&mut app), 1);
+    assert!(
+        app.world()
+            .resource::<Voices>()
+            .handles
+            .contains_key(&Recording(Clip::ManaBurst, Pan::at(10., 100.)))
+    );
+}
+
+#[test]
+fn a_silent_battlefield_preserves_the_atmosphere_route_and_immediate_verdict() {
+    let mut settings = ClientSettings::default();
+    settings.audio.set_channel(Channel::Battlefield, 0.);
+    let mut app = sink(settings);
+    let mut bursts = Bursts::default();
+    bursts.sound.strike(25., 100.);
+    bursts.result_time_for_test(-0.2);
+    app.insert_resource(bursts);
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .cues
+        .note_ending(Outcome::YouLost);
+    app.update();
+    assert_eq!(players(&mut app), 1);
+    let bank = &app.world().resource::<Voices>().handles;
+    assert!(bank.contains_key(&Recording(Clip::Lose, Pan::default())));
+    assert_eq!(bank.len(), 1);
+}
+
+#[test]
 fn every_master_decodes_with_headroom_and_no_discontinuities() {
     for &clip in Clip::ALL {
         let bytes = clip.wav();
@@ -385,7 +514,10 @@ fn every_gameplay_cue_has_a_distinct_audible_voice() {
 fn verdicts_play_alone_and_a_busy_frame_stays_within_budget() {
     for ending in [Cue::GameWon, Cue::GameLost, Cue::GameDrawn] {
         let beats = [Cue::MyLifeLost, Cue::TheirLifeLost, ending].map(Beat::once);
-        assert_eq!(audible(&beats, AudioMix::default()), [Beat::once(ending)]);
+        assert_eq!(
+            audible(&beats, AudioMix::default(), 1.),
+            [Beat::once(ending)]
+        );
     }
     for pair in [
         [Cue::MyLifeLost, Cue::TheirLifeLost],
@@ -395,7 +527,7 @@ fn verdicts_play_alone_and_a_busy_frame_stays_within_budget() {
         [Cue::CardDrawn, Cue::YourMove],
     ] {
         let beats = pair.map(Beat::once);
-        assert_eq!(audible(&beats, AudioMix::default()), beats);
+        assert_eq!(audible(&beats, AudioMix::default(), 1.), beats);
     }
     let busy = [
         Cue::CardDrawn,
@@ -405,7 +537,7 @@ fn verdicts_play_alone_and_a_busy_frame_stays_within_budget() {
         Cue::YourMove,
     ]
     .map(Beat::once);
-    let kept = audible(&busy, AudioMix::default());
+    let kept = audible(&busy, AudioMix::default(), 1.);
     assert!(kept.contains(&Beat::once(Cue::MyLifeLost)));
     assert!(kept.len() < busy.len());
     assert!(kept.iter().map(|b| bank::duel(*b, 0).gain).sum::<f32>() <= 1.0);

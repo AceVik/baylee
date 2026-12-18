@@ -175,12 +175,17 @@ no exclusive right in it is claimed. See docs/legal.md §"New 4K vista loops"
 and §"Vista loops from Higgsfield", and art/baylee/README.md.
 
 Game, reward and chat effects (13 December 2026)
-The 27 WAV recordings in art/baylee/foley/out/ were edited from 24 AI
+The original 27 WAV recordings in art/baylee/foley/out/ were edited from 24 AI
 outputs generated for this project via Higgsfield's Mirelo Text to Audio
 model. Only original text prompts were supplied. No exclusive rights in
 the generated content are claimed. Keep these recordings and derived data
 out of AI training under Higgsfield's terms, section 5.2(iv).
 https://higgsfield.ai/terms-of-use-agreement
+The two additional effects mana-burst.wav and homeward.wav were edited
+from four original ElevenLabs Sound Effects v2 generations (18 December
+2026), supplied with text prompts only. No exclusivity is claimed.
+https://elevenlabs.io/terms-of-use-eu
+https://elevenlabs.io/use-policy
 See docs/legal.md section 5 and art/baylee/foley/README.md.
 
 Recorded soundtrack (18 November 2026): the nine Ogg-Opus files in

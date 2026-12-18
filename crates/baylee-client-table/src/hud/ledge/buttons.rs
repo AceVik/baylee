@@ -496,7 +496,9 @@ pub(super) fn mid_width(
                 .and_then(Option::as_deref)
                 .map_or(0.0, |c| cap_width(c) + CAP_GAP);
             let icon = match says {
-                Says::Command(super::MenuAction::ToggleGrantedActions) => 13.0 + CAP_GAP,
+                Says::Command(
+                    super::MenuAction::ToggleGrantedActions | super::MenuAction::KeepWatching,
+                ) => 13.0 + CAP_GAP,
                 Says::Switch(_) => super::switches::extra_width(),
                 _ => 0.0,
             };

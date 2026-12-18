@@ -225,7 +225,7 @@ fn first_switch(seats: usize, viewport: Viewport) {
 }
 
 fn switch_and_arrange_from_the_menu(client: &mut Client, seats: usize) -> Result<()> {
-    sit_down(client, seats)?;
+    client.play_local_table(seats)?;
     switch_to_free(client)?;
     // The menu opens on the free table's row; past *remember* is
     // *arrange boards*.
@@ -248,7 +248,7 @@ fn switch_and_arrange_from_the_menu(client: &mut Client, seats: usize) -> Result
 }
 
 fn arrange(client: &mut Client, seats: usize) -> Result<()> {
-    sit_down(client, seats)?;
+    client.play_local_table(seats)?;
     let ring = switch_to_free(client)?;
     a_drag_while_playing_moves_nothing(client, &ring)?;
     let kept = arrange_the_boards(client, seats)?;
@@ -257,36 +257,6 @@ fn arrange(client: &mut Client, seats: usize) -> Result<()> {
     let aimed = if seats == 2 { 1 } else { 3 };
     let (mine, across) = done(client, &kept, aimed)?;
     play_and_attack(client, &mine, &across)
-}
-
-/// To the table after the opening hand, the ring in effect.
-fn sit_down(client: &mut Client, seats: usize) -> Result<()> {
-    if seats == 2 {
-        client.play_the_house()?;
-    } else {
-        client.play_offline()?;
-        client.click(press("Play(CreateTable)"))?;
-        client.click(press(format!("Play(Players({seats}))")))?;
-        client.click(press("Play(Open)"))?;
-        let last = format!("Room(Inspect({}))", seats - 1);
-        client.wait_until("all requested chairs", |s| s.control(&last).is_some())?;
-        client.click(press("Room(StartRoom(0))"))?;
-        client.wait_for("the opening hand", Duration::from_secs(120), |s| {
-            s.in_duel() && s.at_rest() && s.control("Keep").is_some()
-        })?;
-    }
-    client.press("K")?;
-    client.wait_for(
-        "the table after the opening hand",
-        Duration::from_secs(60),
-        |s| {
-            s.in_duel()
-                && s.control("Keep").is_none()
-                && !s.flag("/arrangement/moving")
-                && s.at("/arrangement/seats").as_u64() == Some(seats as u64)
-        },
-    )?;
-    Ok(())
 }
 
 /// The free table, by the menu's ninth row: nothing on the table moves.

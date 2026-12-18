@@ -1017,7 +1017,7 @@ impl Canvas {
     /// change the available viewport, for both layout and camera.
     fn with_hand(self, duel: &Duel) -> Self {
         self.with_drawer(duel.hand_drawn_open)
-            .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
+            .with_spectator(duel.spectator_layout() && !duel.hand_drawn_open)
             .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
     }
 
@@ -1193,7 +1193,12 @@ pub fn frame_table(
     let (mut next, frame, binds) = if let Some((rig, frame, binds)) = visit {
         (rig, Some(frame), binds)
     } else {
-        let (rig, binds) = CameraRig::home_shot(layout, canvas, shot);
+        let (mut rig, binds) = CameraRig::home_shot(layout, canvas, shot);
+        if let Some(change) = &duel.regroup {
+            let target = duel.free.base.as_ref().unwrap_or(&change.to);
+            let (to, _) = CameraRig::home_shot(target, canvas, shot);
+            rig = between(rig, to, change.progress());
+        }
         (rig, None, binds)
     };
     let inspection = duel.inspection;

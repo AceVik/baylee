@@ -386,6 +386,62 @@ fn parked(duel: &Duel) -> Vec<u8> {
         .collect()
 }
 
+#[test]
+fn regroup_uses_surviving_ids_and_keeps_the_last_duel_for_the_verdict() {
+    let mut duel = seated_duel(Arrangement::Ring);
+    let lose = |duel: &mut Duel, who: usize| {
+        let mut view = duel.view.clone().unwrap();
+        view.seats[who].loss = Some(baylee_view::LossCause::Conceded);
+        duel.receive_view(view);
+        crate::rebuild_board(duel);
+    };
+    let order = |duel: &Duel| {
+        duel.settled_layout()
+            .unwrap()
+            .slots
+            .iter()
+            .map(|s| s.player.get())
+            .collect::<Vec<_>>()
+    };
+    lose(&mut duel, 2);
+    assert_eq!(order(&duel), [0, 1, 3]);
+    assert!(duel.regroup.is_some());
+    assert!(!duel.offer_to_watch());
+    lose(&mut duel, 0);
+    assert_eq!(order(&duel), [1, 3]);
+    assert_eq!(duel.view.as_ref().unwrap().seat.get(), 0);
+    assert!(duel.offer_to_watch());
+    assert_eq!(seat_count(&duel), 2);
+    crate::input::menu_click(&mut duel, crate::hud::MenuAction::KeepWatching, false);
+    assert!(!duel.watching && duel.stayed_after_loss && !duel.offer_to_watch());
+    lose(&mut duel, 3);
+    assert_eq!(order(&duel), [1, 3]);
+    assert!(!duel.offer_to_watch());
+    crate::input::menu_click(&mut duel, crate::hud::MenuAction::LeaveGame, false);
+    assert!(duel.leave_asked && !duel.departing);
+}
+
+#[test]
+fn regroup_keeps_team_sides_and_skips_a_double_elimination_at_game_over() {
+    for team in [false, true] {
+        let mut duel = seated_duel(Arrangement::Ring);
+        if team {
+            for p in &mut duel.statics.as_mut().unwrap().seats {
+                p.team = Some(p.player.get() % 2);
+            }
+        }
+        let view = duel.view.as_mut().unwrap();
+        let count = if team { 1 } else { 3 };
+        for seat in &mut view.seats[..count] {
+            seat.loss = Some(baylee_view::LossCause::Life);
+        }
+        crate::rebuild_board(&mut duel);
+        assert_eq!(seat_count(&duel), 4);
+        assert_eq!(duel.offer_to_watch(), team);
+        assert!(duel.regroup.is_none());
+    }
+}
+
 /// A layout arrangement is seated again whenever the seat of interest
 /// moves, whoever moved it — here `navigate_to_player`, which knows nothing
 /// of arrangements (v7's note: it does not call `rebuild_board`).

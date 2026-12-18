@@ -57,6 +57,13 @@ pub(crate) struct Questions {
     evidence: Vec<(usize, usize, LogMarkKind)>,
     evidence_text: Vec<String>,
     excerpt: Option<Excerpt>,
+    // Keep the older task's preview identical to what is sent, even if a
+    // new event arrives between the preview and the press.
+    legacy: Option<(usize, u32, Vec<String>)>,
+    preview: Option<usize>,
+    // Visible totals for the chosen end turn. Never part of the wire request.
+    impact: baylee_client_core::gamelog::Impact,
+    copied: Option<Phrase>,
     citation: Option<CitationAction>,
 }
 impl Questions {
@@ -359,6 +366,13 @@ fn sync_question(
     }
     if rich && q.needs_excerpt(duel, latest) {
         q.refresh(duel, latest);
+    } else if !rich
+        && q.progress.is_none()
+        && q.answer.is_none()
+        && !q.requested
+        && q.needs_legacy(duel, latest)
+    {
+        q.refresh_legacy(duel, latest);
     }
     let task = if rich {
         Task::LogExplanation

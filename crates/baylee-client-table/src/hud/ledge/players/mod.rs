@@ -672,6 +672,9 @@ pub(in crate::hud) fn roster(duel: &Duel, lang: Lang) -> Vec<SeatFacts> {
     if let Some(at) = order.iter().position(|p| *p == view.seat) {
         order.rotate_left(at);
     }
+    if let Some(layout) = duel.settled_layout() {
+        order.retain(|p| layout.slot(*p).is_some());
+    }
     // Teams together, each where its first member sits — the reader's first,
     // because the reader is first. A seat on no team is a side of its own,
     // where it sits, and a stable sort keeps the table's order inside a team.
@@ -1754,14 +1757,18 @@ pub(in crate::hud) fn framed(duel: &Duel, player: PlayerId) -> bool {
     };
     if duel.arrangement.moves_cards()
         && let Some(layout) = duel.settled_layout()
-        && let Some(mine) = layout.shown(me)
+        && let Some(mine) = layout.shown(me).or_else(|| layout.local())
         && layout.slots.len() > 2
     {
         return layout.shown(player).is_some_and(|slot| {
             (slot.scale - mine.scale).abs() < 1e-3 && (slot.facing - mine.facing).cos() < -0.5
         });
     }
-    duel.visiting.map_or(player == me, |focus| focus == player)
+    let home = duel
+        .settled_layout()
+        .and_then(|l| l.local())
+        .map_or(me, |s| s.player);
+    duel.visiting.unwrap_or(home) == player
 }
 
 /// Runs the three edges and the lit life (#264): the turn's line along the

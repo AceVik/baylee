@@ -143,7 +143,7 @@ pub fn slide_the_hand(
     // entrance shows the whole screen as it will first be played.
     let playing =
         phase.is_some_and(|p| matches!(p.get(), DuelPhase::Playing | DuelPhase::Finished));
-    let spectator = duel.watching && duel.replay.is_none();
+    let spectator = duel.spectator_layout();
     let replay = duel
         .replay
         .as_ref()

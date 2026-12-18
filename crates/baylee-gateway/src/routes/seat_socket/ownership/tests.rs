@@ -191,3 +191,101 @@ fn terminal_participation_keeps_final_views_but_cannot_reopen_or_act() {
     ));
     empty(&mut frames);
 }
+
+#[test]
+fn an_in_flight_frame_after_elimination_preserves_only_the_current_read_stream() {
+    let (mut game, mut frames) = game();
+    game.state = lobby::LobbyState::Playing;
+    game.seats[0].account_id = Some("guest".into());
+    game.seats.extend([LobbySeat::open(1), LobbySeat::open(2)]);
+    let old = reserved(&mut game);
+    let link = old.attach(&mut game, 0).unwrap();
+    attached(&mut frames);
+    let owner = reserved(&mut game);
+    owner.attach(&mut game, 0).unwrap();
+    attached(&mut frames);
+    assert!(owner.relay(&game, 0, &link, action()));
+    assert!(matches!(
+        frames.try_recv().unwrap().msg,
+        Some(v1::envelope::Msg::SeatFrame(_))
+    ));
+
+    assert!(game.end_participation(&[0]));
+    assert!(owner.relay(&game, 0, &link, action()));
+    assert!(!owner.send(&game, 0, &link, action()));
+    assert!(!old.relay(&game, 0, &link, action()));
+    assert!(!owner.relay(
+        &game,
+        0,
+        &link,
+        v1::envelope::Msg::SeatAttached(v1::SeatAttached {
+            seat: 0,
+            resync: true
+        })
+    ));
+    assert!(owner.active(&game, 0));
+    game.seats[0].seat_token_hash = Some("rotated".into());
+    assert!(!owner.relay(&game, 0, &link, action()));
+    empty(&mut frames);
+}
+
+#[test]
+fn a_terminal_chair_needs_a_person_and_the_same_running_multiplayer_engine() {
+    let (mut game, mut frames) = game();
+    game.state = lobby::LobbyState::Playing;
+    game.seats.push(LobbySeat::open(1));
+    game.seats[0].account_id = Some("account".into());
+    let owner = reserved(&mut game);
+    let link = owner.attach(&mut game, 0).unwrap();
+    attached(&mut frames);
+    assert!(game.end_participation(&[0]));
+    assert!(!owner.relay(&game, 0, &link, action()), "duel");
+    game.seats.push(LobbySeat::open(2));
+    game.seats[0].account_id = None;
+    assert!(!owner.relay(&game, 0, &link, action()), "delegate");
+    game.seats[0].account_id = Some("account".into());
+    game.state = lobby::LobbyState::Over;
+    assert!(!owner.relay(&game, 0, &link, action()), "ended");
+    game.state = lobby::LobbyState::Playing;
+    let (other, _rx) = tokio::sync::mpsc::unbounded_channel();
+    game.engine = Some(other);
+    assert!(!owner.relay(&game, 0, &link, action()), "replaced engine");
+    empty(&mut frames);
+    game.engine = Some(link.clone());
+    frames.close();
+    assert!(!owner.relay(&game, 0, &link, action()), "closed engine");
+}
+
+#[test]
+fn an_eliminated_seat_drains_final_views_and_observes_an_engine_exit_even_without_a_result() {
+    use tokio::sync::broadcast::error::TryRecvError::Closed;
+
+    // Both an abrupt exit with nothing pending and a normal ending with
+    // more frames than the socket can flush in one batch.
+    for pending in [0_u8, 70] {
+        let (mut game, mut frames) = game();
+        game.state = lobby::LobbyState::Playing;
+        game.seats[0].account_id = Some("guest".into());
+        game.seats.extend([LobbySeat::open(1), LobbySeat::open(2)]);
+        let owner = reserved(&mut game);
+        let link = owner.attach(&mut game, 0).unwrap();
+        attached(&mut frames);
+        let engine = game.outbox(0);
+        let mut views = engine.subscribe();
+        assert!(game.end_participation(&[0]));
+        assert!(!views.is_closed());
+        for n in 0..pending {
+            engine.send(bytes::Bytes::from(vec![n])).unwrap();
+        }
+        drop(engine);
+        game.finish(1);
+        assert!(views.is_closed());
+        assert!(!owner.relay(&game, 0, &link, action()));
+        for n in 0..pending {
+            assert!(owner.active(&game, 0));
+            assert_eq!(views.try_recv().unwrap().as_ref(), &[n]);
+        }
+        assert_eq!(views.try_recv(), Err(Closed));
+        empty(&mut frames);
+    }
+}

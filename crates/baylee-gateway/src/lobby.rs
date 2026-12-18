@@ -855,6 +855,10 @@ impl LobbyGame {
             self.finished_at = Some(now);
         }
         self.engine = None;
+        // The socket drains its queued views before broadcast reports
+        // Closed. Retaining a sender here would leave a read-only seat
+        // waiting for another view after the engine died without a result.
+        self.outboxes.clear();
         // `send_replace` for the same reason as the attach path: a game that
         // ends while nobody is watching must still read "not ready".
         self.ready.send_replace(false);

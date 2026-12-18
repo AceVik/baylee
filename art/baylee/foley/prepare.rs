@@ -1,4 +1,4 @@
-//! Offline edit list for the original Higgsfield takes. This file is never
+//! Offline edit list for the original game recordings. This file is never
 //! linked into the game. Run from this directory as described in README.md.
 use std::collections::BTreeMap;
 use std::fs;
@@ -21,8 +21,18 @@ fn excerpt(source: &str, from: usize, to: usize, speed: f32) -> Vec<f32> {
         .find_map(|(name, file)| (name == source).then_some(file))
         .expect("unknown take");
     let rate = (RATE as f32 * speed).round() as u32;
+    // Let the charge build up to the fracture. Keep the impact in the low
+    // mids and remove the glass whistle before retiming the attack.
+    let tone = match source {
+        "surge" if from > 0 => "areverse,afade=t=in:d=0.82:curve=qsin,highpass=f=40",
+        "surge" | "shock" => "highpass=f=39,lowpass=f=980",
+        "crack" => "highpass=f=74,lowpass=f=2000,lowpass=f=1600",
+        "iris" if from > 0 => "areverse,highpass=f=96,lowpass=f=2350",
+        "iris" => "highpass=f=96,lowpass=f=1950",
+        _ => "highpass=f=60,lowpass=f=14000",
+    };
     let filter = format!(
-        "atrim=start_sample={}:end_sample={},highpass=f=60,lowpass=f=14000,asetrate={rate},aresample={RATE}",
+        "atrim=start_sample={}:end_sample={},asetpts=PTS-STARTPTS,{tone},asetrate={rate},aresample={RATE}",
         frame(from),
         frame(to)
     );
@@ -117,6 +127,7 @@ fn export(name: &str, track: &[f32]) {
 }
 
 fn main() {
+    let requested = std::env::args().skip(1).collect::<Vec<_>>();
     fs::create_dir_all("out").unwrap();
     let mut tracks = BTreeMap::<&str, Vec<f32>>::new();
     for line in include_str!("edits.txt").lines() {
@@ -125,6 +136,9 @@ fn main() {
         }
         let mut fields = line.split_ascii_whitespace();
         let name = fields.next().unwrap();
+        if !requested.is_empty() && !requested.iter().any(|target| target == name) {
+            continue;
+        }
         edit(tracks.entry(name).or_default(), &fields.collect::<Vec<_>>());
     }
     for (name, track) in &tracks {

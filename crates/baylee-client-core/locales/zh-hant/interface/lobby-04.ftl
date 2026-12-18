@@ -34,6 +34,8 @@ RoomOpenSeats =
     }
 PlaySortBy = 排序：{ $order }
 SeatEliminated = 你已退出遊戲 · 牌桌繼續遊玩
+SeatWatchHint = 對局仍在進行中。你可以觀戰至對局結束。
+SeatKeepWatching = 繼續觀戰
 RoomRulesList = 禁牌表：{ $list }
 RoomRulesNoList = 無禁牌表：所有 Deck 皆可入座
 RoomRulesOwnList = 禁牌表：房主自訂

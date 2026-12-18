@@ -64,12 +64,17 @@ impl ArrangementFrame {
 /// How long the pill flashes the new name after `Shift+P` (§2.3).
 pub const FLASH_SECS: f32 = 1.2;
 
-/// Seats at the table, mine included, as the layout seats them.
+mod regroup;
+pub use regroup::Regroup;
+pub(crate) use regroup::{roster, seat};
+
+/// Chairs on the felt. A reader who is out no longer occupies a mat.
 #[must_use]
 pub fn seat_count(duel: &Duel) -> usize {
-    duel.view
-        .as_ref()
-        .map_or(0, |view| 1 + view.opponents_in_turn_order().len())
+    duel.view.as_ref().map_or(0, |view| {
+        duel.settled_layout()
+            .map_or(view.seats.len(), |layout| layout.slots.len())
+    })
 }
 
 /// The arrangement chosen at a table of `seats`, before the offer is asked:
@@ -206,7 +211,10 @@ pub fn choose(
 /// the stages are layouts the cards glide to, the instant layout the last of
 /// them. Reduced motion, or a table not laid out yet, takes the cut.
 pub fn lay_the_interest(mut duel: ResMut<Duel>, prefs: Option<Res<crate::prefs::Prefs>>) {
-    if !duel.arrangement.moves_cards() || duel.visiting == duel.interest_laid {
+    if duel.regroup.is_some()
+        || !duel.arrangement.moves_cards()
+        || duel.visiting == duel.interest_laid
+    {
         return;
     }
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
@@ -1791,6 +1799,12 @@ pub fn plugin(app: &mut App) {
                 .before(crate::table::sync_scene),
             run_the_tear
                 .after(lay_the_interest)
+                .before(crate::table::sync_scene),
+            regroup::animate
+                .after(run_the_tear)
+                .before(crate::table::sync_table)
+                .before(crate::table::sync_zones)
+                .before(crate::table::frame_table)
                 .before(crate::table::sync_scene),
             crate::table::tear_the_slab
                 .after(run_the_tear)

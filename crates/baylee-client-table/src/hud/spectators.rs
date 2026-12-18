@@ -49,7 +49,11 @@ pub fn sync_spectator_line(
     let words = match &duel.replay {
         _ if closed => None,
         Some(status) => Some(crate::replay::top_line(status, lang)),
-        None => spectator_words(lang, duel.watching, duel.spectators),
+        None => spectator_words(
+            lang,
+            duel.watching || (duel.stayed_after_loss && duel.ending().is_none()),
+            duel.spectators,
+        ),
     };
     match (words, line.single_mut()) {
         (Some(words), Ok(mut text)) => {

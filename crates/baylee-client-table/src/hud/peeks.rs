@@ -27,7 +27,7 @@
 
 use crate::ui_button::UiButton;
 use baylee_client_core::i18n::Lang;
-use baylee_client_core::layout::{Seat, peeks};
+use baylee_client_core::layout::peeks;
 use baylee_client_core::peekchips::{ChipKind, SeatChips, seat_chips};
 use baylee_client_core::tableview::{Arrangement, TableFrame};
 use baylee_core::ids::{ObjectId, PlayerId};
@@ -101,24 +101,6 @@ pub struct PeeksRevision {
     lang: Option<Lang>,
 }
 
-/// The table's roster as the layout reads it: me, then the others in turn
-/// order, each with its team.
-fn roster(duel: &Duel) -> Vec<Seat> {
-    let Some(view) = duel.view.as_ref() else {
-        return Vec::new();
-    };
-    let team_of = |player: PlayerId| {
-        duel.statics
-            .as_ref()
-            .and_then(|statics| statics.seats.iter().find(|seat| seat.player == player))
-            .and_then(|seat| seat.team)
-    };
-    std::iter::once(view.seat)
-        .chain(view.opponents_in_turn_order())
-        .map(|player| Seat::on(player, team_of(player)))
-        .collect()
-}
-
 /// What the columns should say now.
 #[must_use]
 pub fn columns(duel: &Duel, lang: Lang) -> (Vec<PeekFacts>, Vec<PeekFacts>) {
@@ -128,7 +110,7 @@ pub fn columns(duel: &Duel, lang: Lang) -> (Vec<PeekFacts>, Vec<PeekFacts>) {
     if duel.arrangement != Arrangement::FocusRing {
         return (Vec::new(), Vec::new());
     }
-    let (left, right) = peeks(&roster(duel), duel.visiting);
+    let (left, right) = peeks(&crate::arrangement::roster(duel), duel.visiting);
     let aimed = |object: ObjectId| {
         duel.interaction
             .as_ref()

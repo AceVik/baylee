@@ -63,6 +63,90 @@ fn words(app: &mut App) -> Vec<String> {
 }
 
 #[test]
+fn elimination_detaches_only_owned_cards_with_or_without_a_final_placement() {
+    use crate::elimination::{Bursts, DURATION};
+
+    for keep_on_board in [false, true] {
+        let mut app = app();
+        app.add_systems(Update, crate::table::scatter.after(sync_scene));
+        let owner = PlayerId::new(1);
+        let controller = PlayerId::new(0);
+        let id = ObjectId::new(1, 0);
+        let mut view = ViewBuilder::new(2)
+            .with_battlefield(0, [token(1, 0, "Borrowed", 2, 2)])
+            .build();
+        view.battlefield[0].owner = owner;
+        app.world_mut().resource_mut::<Duel>().receive_view(view);
+        app.update();
+        let card = app.world().resource::<SceneIndex>().cards[&id];
+        let pose = *app.world().get::<Transform>(card).unwrap();
+        app.insert_resource(Bursts::for_test(controller, 0.0));
+        app.update();
+        assert!(app.world().get::<CardVisual>(card).is_some());
+
+        if !keep_on_board {
+            let mut duel = app.world_mut().resource_mut::<Duel>();
+            duel.receive_view(ViewBuilder::new(2).build());
+            duel.board.as_mut().unwrap().pods[0].lanes[0].groups.clear();
+        }
+        app.insert_resource(Bursts::for_test(owner, 0.0));
+        app.update();
+        assert!(!app.world().resource::<SceneIndex>().cards.contains_key(&id));
+        assert!(app.world().get::<CardVisual>(card).is_none());
+        assert!(app.world().get::<Motion>(card).is_none());
+        assert!(app.world().get::<Thrown>(card).is_some());
+        assert_eq!(app.world().get::<Transform>(card), Some(&pose));
+
+        app.insert_resource(Bursts::for_test(owner, DURATION));
+        app.update();
+        app.update();
+        assert!(app.world().get_entity(card).is_err());
+        assert!(!app.world().resource::<SceneIndex>().cards.contains_key(&id));
+        app.world_mut().remove_resource::<Bursts>();
+        app.update();
+        assert_eq!(
+            app.world().resource::<SceneIndex>().cards.contains_key(&id),
+            keep_on_board
+        );
+    }
+}
+
+#[test]
+fn replay_seek_removes_the_old_flight_even_when_the_card_returns() {
+    let mut app = app();
+    app.add_systems(Update, crate::table::scatter.after(sync_scene));
+    app.update();
+    let id = ObjectId::new(1, 0);
+    let card = app.world().resource::<SceneIndex>().cards[&id];
+    app.insert_resource(crate::elimination::Bursts::for_test(PlayerId::new(0), 0.0));
+    app.update();
+    assert!(app.world().get::<Thrown>(card).is_some());
+    app.world_mut()
+        .remove_resource::<crate::elimination::Bursts>();
+    let mut placing = Placing::default();
+    placing.arm();
+    app.insert_resource(placing);
+    app.update();
+    assert!(app.world().get_entity(card).is_err());
+    let replacement = app.world().resource::<SceneIndex>().cards[&id];
+    assert!(app.world().get::<CardVisual>(replacement).is_some());
+}
+
+#[test]
+fn reduced_motion_drops_eliminated_cards_without_launching() {
+    let mut app = app();
+    app.update();
+    let card = app.world().resource::<SceneIndex>().cards[&ObjectId::new(1, 0)];
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = true;
+    app.insert_resource(crate::elimination::Bursts::for_test(PlayerId::new(0), 0.0));
+    app.update();
+    assert!(app.world().get_entity(card).is_err());
+}
+
+#[test]
 fn a_face_arrives_with_fonts_then_refreshes_on_a_same_sequence_replay_view() {
     let mut app = app();
     app.update();

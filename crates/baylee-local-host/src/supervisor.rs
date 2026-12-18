@@ -228,6 +228,12 @@ async fn game(
             writer(&reply.record)?;
         }
         let done = reply.done;
+        // Only autonomous play after the local player is out needs pacing.
+        // Ignore separate record chunks and never hold up a waiting decision.
+        let watching = !done && reply.messages.iter().any(|message| {
+            matches!(message, baylee_local_link::HostMessage::View(view, _)
+                if view.seats.len() > 2 && view.seat(view.seat).is_some_and(baylee_view::SeatView::has_lost))
+        });
         output
             .send(reply)
             .await
@@ -240,6 +246,11 @@ async fn game(
             mark(budget, baylee_worker::BUSY, born)?;
             write(stdin, &baylee_core::wire::encode(&next), FRAME_LIMIT).await?;
         } else {
+            // The one-frame channel bounds buffering. This wait is idle
+            // time, cancellable on exit, and never sleeps on the UI thread.
+            if watching {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
             mark(budget, baylee_worker::BUSY, born)?;
         }
     }

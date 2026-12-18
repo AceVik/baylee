@@ -25,7 +25,8 @@ after a change to anything a player sees or presses.
 
 | Filter for `cargo dev e2e` | What it exercises |
 | --- | --- |
-| `log_assistant_survives` | Drag and resize the live log, open the question dialog, concede and check the same entry on the results screen. Uses an offline table without an external AI request. |
+| `log_assistant_survives` | Drag and resize the live log, open the assistant, concede with cards on both sides, check the results log and return to the offline lobby. Set `BAYLEE_E2E_VIDEO=1` for two short clips of the transitions. No external AI request. |
+| `keep_watching` | Concede in a three-player free-for-all, see two mats and another live turn without another player's hand, stop watching or leave immediately. `BAYLEE_E2E_VIDEO=1` records the change in seating. |
 | `report_review_wait` | On a German client, review a report, go back, then submit to a one-use loopback fixture. The test captures the draft, confirmation, wait and receipt. |
 | `gateway_activity_cache` | Open the gateway summary, hover and pin the image-cache readout, then reproduce the budget stop. |
 | `updater_progress_retry` | Check updater control positions, retry and pause with simulated downloads. |

@@ -1,15 +1,29 @@
 //! A duel against the house AI, offline: the opening hand, the keyboard,
 //! the pointer, and the table at the desktop sizes.
 use baylee_client_e2e::prelude::*;
+use std::time::Duration;
 
 /// Exercise both log surfaces without spending quota or sending a real game.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
 fn log_assistant_survives_the_transition_to_results() {
-    e2e::run(|client| {
+    let launch = Launch::new()
+        .preference("reduce_motion", false.into())
+        .env("BAYLEE_DEV_SEED", "4242")
+        .env(
+            "BAYLEE_DEV_SEAT_BOARD",
+            "Forest;Forest;Grizzly Bears;Craw Wurm;1:Plains;1:Wall of Swords",
+        );
+    e2e::run_with(launch, |client| {
         client.play_the_house()?;
         client.press("K")?;
-        client.wait_until("hand kept", |s| s.control("Keep").is_none())?;
+        client.wait_until("hand kept with both battlefields visible", |s| {
+            s.control("Keep").is_none()
+                && ["Grizzly Bears", "Wall of Swords"].iter().all(|name| {
+                    s.cards_in("table")
+                        .any(|c| c.name == *name && !c.rect.is_empty())
+                })
+        })?;
         client.press("L")?;
         client.wait_until("live log", |s| s.shows("AI assistant"))?;
         let screen = client.settled()?;
@@ -31,26 +45,71 @@ fn log_assistant_survives_the_transition_to_results() {
         client.click(text("AI assistant"))?;
         client.settled()?;
         client.screenshot("log-question")?;
+        client.press(Key::named("KeyP").ctrl())?;
+        client.settled()?;
+        client.screenshot("log-excerpt")?;
+        client.press(Key::named("KeyP").ctrl())?;
+        client.settled()?;
+        client.press(Key::named("Digit1").ctrl())?;
+        client.settled()?;
+        client.screenshot("log-template")?;
         client.press("Escape")?;
         client.settled()?.expect_shows("AI assistant")?;
         client.press("L")?;
         client.wait_until("log closed", |s| !s.shows("AI assistant"))?;
-        client.click(text("\u{f0c9}"))?;
-        client.wait_until("game menu", |s| s.shows("Concede"))?;
         client.settled()?;
-        client.click(text("Concede"))?;
-        client.wait_until("confirm", |s| s.shows("Concede? Press again"))?;
+        client.screenshot("before-concession")?;
+        client.arm_concession()?;
+        let record = std::env::var_os("BAYLEE_E2E_VIDEO").is_some();
+        let shot = record.then(|| client.start_clip(3300)).transpose()?;
         client.click(text("Concede? Press again"))?;
+        // Sample the burst before the sheet covers the battlefield. GPU
+        // readback times vary, so only assert on the stable endpoints.
+        std::thread::sleep(Duration::from_millis(490));
+        client.screenshot("mana-charge")?;
+        std::thread::sleep(Duration::from_millis(420));
+        client.screenshot("mana-burst")?;
+        std::thread::sleep(Duration::from_millis(130));
+        client.screenshot("mana-afterglow")?;
+        if let Some(id) = shot {
+            client.finish_clip(&id, "elimination", || Ok(()))?;
+        }
+        client.hover(at(90., 110.))?;
         client.wait_until("results with log", |s| {
-            s.shows("AI assistant") && s.shows("Search log")
+            s.at("/phase") == "Finished"
+                && s.shows("AI assistant")
+                && s.shows("Search log")
+                && s.shows("Back to the lobby")
         })?;
-        client.settled()?;
+        // The layout is stable before the animated reveal has finished.
+        std::thread::sleep(Duration::from_millis(650));
+        client.settled()?.expect_shows("You lost")?;
         client.screenshot("finished-log")?;
         client.click(text("AI assistant"))?;
         client.settled()?;
         client.screenshot("finished-question")?;
         client.press("Escape")?;
-        client.settled()?.expect_shows("AI assistant")
+        client.settled()?.expect_shows("AI assistant")?;
+        let shot = record.then(|| client.start_clip(1850)).transpose()?;
+        client.click(text("Back to the lobby"))?;
+        std::thread::sleep(Duration::from_millis(145));
+        client.screenshot("leaving-results")?;
+        if let Some(id) = shot {
+            client.finish_clip(&id, "homeward", || Ok(()))?;
+        }
+        client.wait_until("offline lobby with no results overlay", |s| {
+            s.at_rest()
+                // The most recent projection remains available for replays.
+                && s.at("/phase") == "Closed"
+                && s.flag("/account/offline")
+                && s.control("Play(PlayHouse)").is_some()
+                && !s.shows("Back to the lobby")
+        })?;
+        client
+            .steady_control("Play(PlayHouse)")?
+            .expect_not_shown("Search log")?;
+        client.screenshot("lobby-after-duel")?;
+        Ok(())
     });
 }
 

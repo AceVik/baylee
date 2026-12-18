@@ -136,11 +136,8 @@ pub(super) fn spawn_leave_button(
         ));
     }
 
-    // In the sheet these are the slip's own answers, so they obey the slip's
-    // own rule: the first one is what the sheet is *for* and is the only one
-    // in brass. That makes the lone "back to the lobby" of an offline duel a
-    // lead answer, which is right — there is nothing left for it to be
-    // quieter than.
+    // Keep the keyboard's lead answer first. The same dark glass controls
+    // as the game menu leave room for the localized labels.
     let holder = exits.iter().next().unwrap_or_else(|| {
         commands
             .spawn((
@@ -158,7 +155,7 @@ pub(super) fn spawn_leave_button(
             .id()
     });
     for (i, (label, press)) in ways.into_iter().enumerate() {
-        let way = crate::hud::answer_button(&mut commands, &fonts, label, i == 0);
+        let way = result_action(&mut commands, &fonts, label, press, i == 0);
         commands.entity(way).insert((press, DuelExit));
         commands.entity(holder).add_child(way);
     }
@@ -197,6 +194,54 @@ pub(super) fn spawn_leave_button(
             }
         });
     }
+}
+
+fn result_action(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    label: &str,
+    press: Press,
+    lead: bool,
+) -> Entity {
+    use crate::hud::{ButtonWeight, glyph, icon_tf, palette};
+    use crate::shellkit::controls::{Weight, button_surface_gradient};
+    let (tone, weight, ink) = if lead {
+        (ButtonWeight::Candle, Weight::Gold, palette::DIALOG)
+    } else {
+        (
+            ButtonWeight::Secondary,
+            Weight::Secondary,
+            palette::DIALOG_INK,
+        )
+    };
+    let icon = match press {
+        Press::End(EndPress::Leave) => glyph::ARROW_LEFT,
+        Press::End(EndPress::PlayAgain | EndPress::WatchAgain) => glyph::UNDO,
+        Press::End(EndPress::WatchFrom) => glyph::HISTORY,
+        _ => glyph::PLAY,
+    };
+    let way = crate::hud::answer_sized(commands, fonts, label, tone, None, 36., 15.);
+    let badge = commands
+        .spawn((
+            Text::new(icon.to_string()),
+            icon_tf(fonts, 14.),
+            TextColor(ink),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .entity(way)
+        .insert(button_surface_gradient(weight, false))
+        .insert_children(0, &[badge])
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.flex_grow = 1.;
+            node.flex_shrink = 1.;
+            node.flex_basis = px(0);
+            node.border_radius = BorderRadius::all(px(9));
+            node.justify_content = JustifyContent::Center;
+        });
+    way
 }
 
 /// The end sheet's consent: a box and its words, on Reading glass.
