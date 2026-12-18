@@ -76,7 +76,11 @@ pub fn sync_ledge(
         // After elimination these buttons answer a local question. Another
         // player's action between mouse-down and mouse-up must not replace
         // the button under the pointer. The prompt tracks the choice itself.
-        seq: duel.board.as_ref().filter(|_| !duel.my_seat_eliminated()).map(|b| b.seq),
+        seq: duel
+            .board
+            .as_ref()
+            .filter(|_| !duel.my_seat_eliminated())
+            .map(|b| b.seq),
         over,
         prompt,
         error: duel.last_error.clone().filter(|_| !over),

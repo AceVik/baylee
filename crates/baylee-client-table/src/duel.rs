@@ -1723,7 +1723,16 @@ impl Duel {
     /// that changed hands shows its active seat, now or once nothing holds
     /// the table still; a seat waiting to be shown is shown when that is so.
     fn follow_the_turn(&mut self, view: &PlayerView) {
-        if view.seats.iter().filter(|s| !s.has_lost()).nth(2).is_none() {
+        // Only a free-for-all shrinks to a duel. Team sides stay seated,
+        // so even the last two players can take turns on parked boards.
+        // The layout still describes the previous view at this point.
+        let team_table = view.seats.len() > 2
+            && self
+                .statics
+                .as_ref()
+                .is_some_and(|roster| roster.seats.iter().any(|seat| seat.team.is_some()));
+        let remaining = view.seats.iter().filter(|s| !s.has_lost()).count();
+        if remaining < 2 || (remaining == 2 && !team_table) {
             self.follow_pending = None;
             return;
         }
