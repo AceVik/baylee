@@ -1,4 +1,5 @@
 use super::*;
+use baylee_cards::decks::DevZone;
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::preset::{
     AIProfile, DeckEntry, Finish, FormatId, HouseRules, PrintInfo, SeatController, SeatSpec,
@@ -114,6 +115,111 @@ fn a_dealt_card_reuses_the_printing_the_deck_already_named() {
     assert!(
         preset.prints.contains(&want),
         "the harness deals the entry the decklist already resolved to"
+    );
+}
+
+/// John Avon's Forest in Magic 2015, where the registry's Forest is Star
+/// Trek's: the case the showcase decks exist for.
+const M15_FOREST: &str = "283d6124-1678-46b1-a12a-69644c689e29";
+
+/// A duel of two decks, the first of which pins its Forests to Magic 2015.
+fn pinned_forests() -> GamePreset {
+    let rows = |pin: bool| {
+        let forest = if pin {
+            format!("40 Forest scryfall={M15_FOREST}")
+        } else {
+            "40 Forest".to_string()
+        };
+        vec![forest, "20 Llanowar Elves".to_string()]
+    };
+    let mine = baylee_cards::decks::from_lines("Mine", &rows(true), &[], &[]).expect("loads");
+    let theirs = baylee_cards::decks::from_lines("Theirs", &rows(false), &[], &[]).expect("loads");
+    baylee_cards::decks::preset_for_all(7, &[&mine, &theirs])
+}
+
+fn print_of(preset: &GamePreset, entry: &DeckEntry) -> String {
+    preset.prints[usize::from(entry.print.get())]
+        .scryfall_id
+        .to_string()
+}
+
+/// A card dealt onto the board wears the printing its own seat's deck names,
+/// in every zone a board is dealt into, and only the registry's where the
+/// deck names none.
+#[test]
+fn a_dealt_card_wears_its_own_decks_printing() {
+    let mut preset = pinned_forests();
+    let before = held(&preset, true);
+    for zone in [DevZone::Battlefield, DevZone::Hand, DevZone::Command] {
+        baylee_cards::decks::deal_named(&mut preset, "0:Forest;1:Forest", zone).expect("dealt");
+    }
+    let registry = baylee_cards::decks::reference_print(preset.seats[0].deck[0].card)
+        .scryfall_id
+        .to_string();
+    assert_ne!(
+        registry, M15_FOREST,
+        "the registry's Forest is another printing"
+    );
+    assert_eq!(
+        print_of(&preset, &preset.seats[0].starting_battlefield[0]),
+        registry,
+        "dealing by name alone names the registry's printing"
+    );
+    wear_the_decks_printings(&mut preset, &before, false).expect("nothing is refused");
+    let seat = &preset.seats[0];
+    let dealt = [
+        &seat.starting_battlefield[0],
+        &seat.starting_hand.as_ref().expect("a hand")[0],
+        &seat.commanders[0],
+    ];
+    for entry in dealt {
+        assert_eq!(print_of(&preset, entry), M15_FOREST);
+    }
+    let theirs = &preset.seats[1].starting_battlefield[0];
+    assert_eq!(
+        print_of(&preset, theirs),
+        registry,
+        "a deck that names none"
+    );
+}
+
+/// With the showcase decks (`BAYLEE_DEV_DECKS`) a card the seat's own deck
+/// does not hold is refused, because only the deck's printings are known to
+/// be no Universes Beyond card.
+#[test]
+fn a_showcase_board_deals_only_its_seats_own_cards() {
+    let mut preset = pinned_forests();
+    let before = held(&preset, true);
+    baylee_cards::decks::deal_named(&mut preset, "0:Forest", DevZone::Battlefield).expect("dealt");
+    assert_eq!(wear_the_decks_printings(&mut preset, &before, true), Ok(()));
+    let before = held(&preset, true);
+    baylee_cards::decks::deal_named(&mut preset, "0:Island", DevZone::Battlefield).expect("dealt");
+    let why = wear_the_decks_printings(&mut preset, &before, true).expect_err("refused");
+    assert!(why.contains("Island"), "{why}");
+    let before = held(&preset, true);
+    baylee_cards::decks::deal_named(&mut preset, "0:Island", DevZone::Hand).expect("dealt");
+    assert_eq!(
+        wear_the_decks_printings(&mut preset, &before, false),
+        Ok(())
+    );
+}
+
+/// A showcase table holds a starting board the room's own rules put there
+/// to its decks as well: counted from nothing, it is re-dressed in the
+/// deck's printing.
+#[test]
+fn a_showcase_table_holds_the_rooms_own_starting_board_to_its_decks() {
+    let mut preset = pinned_forests();
+    // What `decks::apply_room_setup` leaves: a Forest in the registry's
+    // printing before anything is dealt.
+    baylee_cards::decks::deal_named(&mut preset, "0:Forest", DevZone::Battlefield).expect("set up");
+    assert_eq!(held(&preset, true)[0].field, 1);
+    assert_eq!(held(&preset, false)[0].field, 0);
+    let before = held(&preset, false);
+    wear_the_decks_printings(&mut preset, &before, true).expect("the deck holds Forests");
+    assert_eq!(
+        print_of(&preset, &preset.seats[0].starting_battlefield[0]),
+        M15_FOREST
     );
 }
 

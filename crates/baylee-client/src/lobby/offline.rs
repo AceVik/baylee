@@ -40,6 +40,8 @@ const PORTRAITS: &str = "offline-portraits.json";
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod migrate;
+#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+mod showcase;
 
 /// The id of the one room offline play arranges.
 ///
@@ -1094,38 +1096,55 @@ const BUILTIN: &str = "builtin:";
 /// The acceptance file is the only deck data every build carries — it is
 /// embedded for the browser — so offline play opens with two real decks
 /// rather than an empty list and a builder the player has to visit first.
+///
+/// A `dev-control` client given `BAYLEE_DEV_DECKS` lists the showcase decks
+/// it names instead, in its order ([`showcase`]): the decks a published
+/// picture is dealt from.
 fn builtin_decks() -> Vec<StoredDeck> {
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    if let Ok(spec) = std::env::var(showcase::VARIABLE) {
+        // Loud, like the dev boards: a picture dealt from decks nobody named
+        // would be published as if it were the one asked for.
+        return showcase::named(&spec)
+            .unwrap_or_else(|why| panic!("{}: {why}", showcase::VARIABLE));
+    }
     let text = crate::host::acceptance_text();
     baylee_cards::decks::acceptance_names(&text)
         .into_iter()
         .filter_map(|name| {
-            // Round-tripped through rows rather than kept as a `LoadedDeck`,
-            // so a built-in is the same kind of thing as a deck the player
-            // built: it lists, it loads into the builder, and saving it makes
-            // a copy of the player's own.
             let deck = baylee_cards::decks::load_acceptance(&text, &name).ok()?;
-            let mut main_cards = deck.commanders.clone();
-            main_cards.extend_from_slice(&deck.main);
-            Some(StoredDeck {
-                id: format!("{BUILTIN}{name}"),
-                account_id: "offline".to_string(),
-                name,
-                cards: rows_of(&main_cards),
-                sideboard: rows_of(&deck.sideboard),
-                commanders: deck
-                    .commanders
-                    .iter()
-                    .filter_map(|c| baylee_cards::by_index(c.index))
-                    .map(|def| def.name().to_string())
-                    .collect(),
-                format: None,
-                sleeve: None,
-                playmat: None,
-                updated_at: 0,
-                portrait: std::sync::OnceLock::new(),
-            })
+            Some(builtin(&name, &deck))
         })
         .collect()
+}
+
+/// A built-in deck as the player's own decks are kept, listed as
+/// `builtin:<key>`.
+///
+/// Round-tripped through rows rather than kept as a `LoadedDeck`, so a
+/// built-in is the same kind of thing as a deck the player built: it lists,
+/// it loads into the builder, and saving it makes a copy of the player's own.
+fn builtin(key: &str, deck: &baylee_cards::decks::LoadedDeck) -> StoredDeck {
+    let mut main_cards = deck.commanders.clone();
+    main_cards.extend_from_slice(&deck.main);
+    StoredDeck {
+        id: format!("{BUILTIN}{key}"),
+        account_id: "offline".to_string(),
+        name: deck.name.clone(),
+        cards: rows_of(&main_cards),
+        sideboard: rows_of(&deck.sideboard),
+        commanders: deck
+            .commanders
+            .iter()
+            .filter_map(|c| baylee_cards::by_index(c.index))
+            .map(|def| def.name().to_string())
+            .collect(),
+        format: None,
+        sleeve: None,
+        playmat: None,
+        updated_at: 0,
+        portrait: std::sync::OnceLock::new(),
+    }
 }
 
 /// A card list as the `"N Card Name"` rows a deck is stored as.
@@ -1133,18 +1152,40 @@ fn builtin_decks() -> Vec<StoredDeck> {
 /// The loaded lists hold one entry per copy, which is what the engine wants
 /// and not what a deck file says, so the copies are counted back up. Order is
 /// first appearance, so a deck reads the way it was written.
+///
+/// A copy printed otherwise than the registry's reference printing keeps its
+/// printing (`scryfall=`, language, finish) and its deck choices, so two
+/// printings of one card are two rows: a deck that pinned its printings
+/// (the showcase decks) is drawn in them, not in the registry's.
 fn rows_of(cards: &[baylee_cards::decks::DeckCard]) -> Vec<String> {
-    let mut rows: Vec<(baylee_core::ids::CardIndex, u32)> = Vec::new();
+    let mut rows: Vec<(&baylee_cards::decks::DeckCard, u32)> = Vec::new();
     for card in cards {
-        match rows.iter_mut().find(|(index, _)| *index == card.index) {
+        match rows.iter_mut().find(|(seen, _)| {
+            seen.index == card.index && seen.print == card.print && seen.choices == card.choices
+        }) {
             Some((_, count)) => *count += 1,
-            None => rows.push((card.index, 1)),
+            None => rows.push((card, 1)),
         }
     }
     rows.into_iter()
-        .filter_map(|(index, count)| {
-            let def = baylee_cards::by_index(index)?;
-            Some(format!("{count} {}", def.name()))
+        .filter_map(|(card, count)| {
+            let def = baylee_cards::by_index(card.index)?;
+            let reference = baylee_cards::decks::reference_print(card.index);
+            let print = baylee_core::deckrow::PrintChoice {
+                scryfall_id: (card.print.scryfall_id != reference.scryfall_id)
+                    .then(|| card.print.scryfall_id.to_string()),
+                lang: (card.print.lang != reference.lang).then(|| card.print.lang.clone()),
+                finish: (card.print.finish != reference.finish).then_some(card.print.finish),
+                choices: card.choices,
+                ..Default::default()
+            };
+            let row = baylee_core::deckrow::Row {
+                count,
+                name: def.name().to_string(),
+                print,
+                note: None,
+            };
+            Some(row.to_string())
         })
         .collect()
 }
