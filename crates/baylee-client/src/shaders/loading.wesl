@@ -127,17 +127,18 @@ fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
 
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
+    // The derivative before any return: Tint refuses one after a branch's.
+    let aspect = max(p.scene.x, 0.1);
+    let uv = (in.uv - vec2<f32>(0.5, 0.44)) * vec2<f32>(aspect, 1.0);
+    let screen_r = length(uv);
+    let aa = max(fwidth(screen_r), 0.0004);
     if (p.state.y < 0.5) {
         return login_scene(in.uv, in.position.xy);
     }
-    let aspect = max(p.scene.x, 0.1);
     let flight = p.scene.z;
     let t = p.scene.y + flight * flight * 12.0 * (1.0 - p.scene.w);
     let still = p.scene.w;
     let ranked = smoothstep(0.25, 0.75, p.state.z);
-    let uv = (in.uv - vec2<f32>(0.5, 0.44)) * vec2<f32>(aspect, 1.0);
-    let screen_r = length(uv);
-    let aa = max(fwidth(screen_r), 0.0004);
     let max_r = length(vec2<f32>(0.5 * aspect, 0.56)) + 0.04;
     // Begin with the entire aperture outside the picture, then feather
     // both edges continuously. No one-frame hole at the centre.
