@@ -90,7 +90,9 @@ fn log_assistant_survives_the_transition_to_results() {
         client.screenshot("finished-question")?;
         client.press("Escape")?;
         client.settled()?.expect_shows("AI assistant")?;
-        let shot = record.then(|| client.start_clip(1850)).transpose()?;
+        // Keep the lobby in the capture as well. A short readback window can
+        // miss it when a debug build is compiling shaders on the first frame.
+        let shot = record.then(|| client.start_clip(3300)).transpose()?;
         client.click(text("Back to the lobby"))?;
         std::thread::sleep(Duration::from_millis(145));
         client.screenshot("leaving-results")?;

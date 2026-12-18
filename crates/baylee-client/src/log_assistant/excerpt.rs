@@ -125,7 +125,7 @@ impl Questions {
     }
 
     pub(super) fn reset_context(&mut self) {
-        self.thread = Default::default();
+        self.thread = super::conversation::Thread::default();
         self.clear_answer();
         self.legacy = None;
         self.preview = None;
