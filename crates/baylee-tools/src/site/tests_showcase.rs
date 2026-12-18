@@ -170,6 +170,21 @@ fn a_secret_lair_printing_is_refused_though_not_marked_universes_beyond() {
     assert!(refused(SOL_RING, &renamed, "Secret Lair"));
 }
 
+/// A printing under another name (Ikoria's Godzilla series, a crossover's
+/// flavor name) is refused, though Scryfall marks it no Universes Beyond card.
+#[test]
+fn a_printing_under_another_name_is_refused() {
+    let godzilla = with(c21_sol_ring(), "flavor_name", json!("Mechagodzilla's Core"));
+    assert!(!bulk::universes_beyond(&godzilla));
+    assert!(refused(SOL_RING, &godzilla, "another name"));
+    let face = with(
+        c21_sol_ring(),
+        "card_faces",
+        json!([{"name": "Sol Ring", "flavor_name": "A Ring of Somewhere"}]),
+    );
+    assert!(refused(SOL_RING, &face, "another name"));
+}
+
 #[test]
 fn a_printing_without_its_picture_or_artist_is_refused() {
     let base = m15_forest();

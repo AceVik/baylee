@@ -346,6 +346,17 @@ pub(super) fn refusals(oracle: &str, c: &Value) -> Vec<String> {
     if SECRET_LAIR.contains(&set) || lair {
         why.push(format!("({set}) {number} is a Secret Lair printing"));
     }
+    // A printed name other than the card's own is a crossover's or a
+    // series' (Ikoria's Godzilla cards carry no Universes Beyond mark).
+    let faces = c.get("card_faces").and_then(Value::as_array);
+    if let Some(flavor) = std::iter::once(c)
+        .chain(faces.into_iter().flatten())
+        .find_map(|f| bulk::string(f, "flavor_name"))
+    {
+        why.push(format!(
+            "({set}) {number} is printed as {flavor}, another name"
+        ));
+    }
     if !bulk::english(c) {
         why.push("is not English".into());
     }
@@ -651,25 +662,7 @@ pub(super) fn run(root: &Path, args: Args) -> Result<()> {
         }
     }
     if args.suggest {
-        let mut seen = BTreeSet::new();
-        for line in decks.iter().flat_map(|d| &d.lines) {
-            let Some(oracle) = oracle_of(&line.row.name).filter(|o| seen.insert(*o)) else {
-                continue;
-            };
-            println!("{}", line.row.name);
-            for c in scanned.allowed.get(oracle).into_iter().flatten().take(8) {
-                println!(
-                    "  1 {} ({}) {} scryfall={}    # {}, {} frame, {}",
-                    line.row.name,
-                    c.set.to_ascii_uppercase(),
-                    c.number,
-                    c.id,
-                    c.artist,
-                    c.frame,
-                    c.released
-                );
-            }
-        }
+        suggest(&decks, &scanned);
     }
     let problems = problems(&decks, &pool, &scanned);
     if !problems.is_empty() {
@@ -681,13 +674,42 @@ pub(super) fn run(root: &Path, args: Args) -> Result<()> {
             problems.len()
         );
     }
+    summary(&decks, &bulk);
+    Ok(())
+}
+
+/// Every allowed printing of each card, best first, as rows to paste.
+fn suggest(decks: &[Deck], scanned: &Scan) {
+    let mut seen = BTreeSet::new();
+    for line in decks.iter().flat_map(|d| &d.lines) {
+        let Some(oracle) = oracle_of(&line.row.name).filter(|o| seen.insert(*o)) else {
+            continue;
+        };
+        println!("{}", line.row.name);
+        for c in scanned.allowed.get(oracle).into_iter().flatten().take(8) {
+            println!(
+                "  1 {} ({}) {} scryfall={}    # {}, {} frame, {}",
+                line.row.name,
+                c.set.to_ascii_uppercase(),
+                c.number,
+                c.id,
+                c.artist,
+                c.frame,
+                c.released
+            );
+        }
+    }
+}
+
+/// One line per deck and what the check proved, once it passed.
+fn summary(decks: &[Deck], bulk: &Path) {
     let rows: usize = decks.iter().map(|d| d.lines.len()).sum();
     let cards: u32 = decks
         .iter()
         .flat_map(|d| &d.lines)
         .map(|l| l.row.count)
         .sum();
-    for deck in &decks {
+    for deck in decks {
         let kind = if deck.commanders.is_empty() {
             "duel".to_owned()
         } else {
@@ -708,5 +730,4 @@ pub(super) fn run(root: &Path, args: Args) -> Result<()> {
         bulk.file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned())
     );
-    Ok(())
 }
