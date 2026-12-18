@@ -213,8 +213,9 @@ pins a printing that is the card's own, is not Universes Beyond (the rule the
 site's card status uses: `promo_types` "universesbeyond", the triangle stamp
 or a set in `UB_SETS`), comes from no Secret Lair set, carries the card's
 own name (no crossover `flavor_name`), is an English printed card with its
-scan and artist, and makes no token (a token is drawn in the token ledger's
-printing, which no deck pins). `cargo tools site check` runs the half that
+scan and artist, and makes no token or copy (a token is drawn in the token
+ledger's printing, a copy in the registry's printing of what it copies, and
+no deck pins either). `cargo tools site check` runs the half that
 needs no network. To change a deck, write `1 Card Name` into
 it and run the check with `--pin`, which pins the newest plain printing it
 allows; `--suggest` lists the others. Choose a basic land's printing by eye.

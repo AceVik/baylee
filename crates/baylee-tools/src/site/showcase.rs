@@ -379,7 +379,25 @@ pub(super) fn refusals(oracle: &str, c: &Value) -> Vec<String> {
             "makes a token ({token}), drawn in the token ledger's printing, which no deck pins"
         ));
     }
+    if copies(c) {
+        why.push(
+            "copies a card or spell, and a copy is drawn in the registry's printing of what \
+             it copies (`images::ImageSource::Card`), which no deck pins"
+                .into(),
+        );
+    }
     why
+}
+
+/// Whether a card's rules text makes a copy ("copy target instant", "enter
+/// as a copy of"): the client draws a copy as the copied card, in the
+/// registry's printing.
+fn copies(c: &Value) -> bool {
+    let faces = c.get("card_faces").and_then(Value::as_array);
+    std::iter::once(c)
+        .chain(faces.into_iter().flatten())
+        .filter_map(|f| bulk::string(f, "oracle_text"))
+        .any(|t| t.to_ascii_lowercase().contains("copy"))
 }
 
 /// The first token a card makes, by Scryfall's related cards or, failing
@@ -724,8 +742,8 @@ fn summary(decks: &[Deck], bulk: &Path) {
     }
     println!(
         "showcase: {} decks, {cards} cards in {rows} rows; every card plays in full and every \
-         printing is its own, English, scanned with its artist, makes no token, and is neither \
-         Universes Beyond nor Secret Lair ({})",
+         printing is its own, English, scanned with its artist, makes no token or copy, and is \
+         neither Universes Beyond nor Secret Lair ({})",
         decks.len(),
         bulk.file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned())

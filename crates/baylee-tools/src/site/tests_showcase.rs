@@ -241,6 +241,19 @@ fn a_card_that_makes_a_token_is_refused() {
     ));
 }
 
+/// A copy is drawn as the copied card in the registry's printing, so a card
+/// that makes one is refused.
+#[test]
+fn a_card_that_copies_is_refused() {
+    let text =
+        json!("Copy target instant or sorcery spell. You may choose new targets for the copy.");
+    assert!(refused(
+        SOL_RING,
+        &with(c21_sol_ring(), "oracle_text", text),
+        "copies"
+    ));
+}
+
 fn deck(text: &str) -> Deck {
     showcase::parse("test", text).unwrap()
 }
