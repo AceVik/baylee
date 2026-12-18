@@ -355,6 +355,78 @@ fn an_exile_replacement_also_wins_over_a_bounce_spell() {
     }
 }
 
+/// A resolution that bounces two players' commanders at once (an overloaded
+/// Cyclonic Rift) asks their owners in APNAP order too (CR 101.4, 616.1).
+/// Seat 2's commander entered first, so it moves first. Below revision 4
+/// its owner was asked first (`COMPAT(rules_revision 3)`).
+#[test]
+fn a_mass_bounce_asks_the_commanders_owners_in_turn_order() {
+    const THIRD: PlayerId = PlayerId::new(2);
+    let rift = card_index("d75b9c82-1b49-4c3e-a1b5-aeef57d6644b");
+    for revision in [3, RULES_REVISION] {
+        let mut engine = Duel::table(444, island(), 3)
+            .commander(1, &[katara()])
+            .commander(2, &[LLANOWAR_ELVES])
+            .hand(0, &[rift])
+            .start();
+        engine.state.rules_revision = revision;
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, CASTER);
+        let theirs = [THIRD, OPPONENT].map(|owner| {
+            let commander = commander_of(&engine, owner);
+            let state = engine.dev_state_mut(CASTER).expect("test capability");
+            state.object_mut(commander).unwrap().kind = crate::object::ObjectKind::Permanent;
+            state
+                .move_object(
+                    commander,
+                    ZoneLocation::Battlefield,
+                    ZonePosition::Top,
+                    Cause::Effect,
+                )
+                .unwrap();
+            (owner, commander)
+        });
+        super::draw::float(&mut engine, &[(ManaColor::Blue, 7)]);
+        cast_with_floating(&mut engine, CASTER, rift);
+        let Pending::ChooseCastMode { options, .. } = engine.pending().clone() else {
+            panic!("expected the mode choice, got {:?}", engine.pending())
+        };
+        let overload = options
+            .iter()
+            .position(|o| matches!(o.kind, CastModeKind::Mode(1)))
+            .expect("the overload mode");
+        engine
+            .apply(CASTER, PlayerAction::ChooseMode(overload))
+            .unwrap();
+        pass_until(&mut engine, |e| {
+            matches!(
+                e.pending(),
+                Pending::YesNo {
+                    prompt: YesNoPrompt::CommanderReplace { .. },
+                    ..
+                }
+            )
+        });
+        let order = if revision >= 4 {
+            [theirs[1], theirs[0]]
+        } else {
+            theirs
+        };
+        for (owner, commander) in order {
+            assert_owner_asked(&engine, owner, commander);
+            assert_eq!(zone_of(&engine, commander), Zone::Battlefield);
+            engine.apply(owner, PlayerAction::YesNo(true)).unwrap();
+        }
+        for (_, commander) in theirs {
+            assert_eq!(
+                zone_of(&engine, commander),
+                Zone::Command,
+                "revision {revision}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_return_batch_looks_back_before_ashaya_leaves_with_the_other_island() {
     use baylee_core::generated::subtypes;

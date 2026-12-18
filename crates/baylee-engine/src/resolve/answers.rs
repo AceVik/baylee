@@ -469,6 +469,14 @@ pub(super) fn ask_commander_replace(
             }
         }
     }
+    // From rules revision 4 the owners answer in APNAP order (CR 101.4,
+    // 616.1), as a cost's owners do (`GameState::commander_to_ask_home`).
+    // The sort is stable, so one owner's commanders keep the order of the
+    // moves. COMPAT(rules_revision 3): below it every owner answered in the
+    // order of the moves.
+    if state.rules_revision >= 4 {
+        remaining.sort_by_key(|(owner, _, _)| crate::battle::sba::apnap_distance(state, *owner));
+    }
     let (asked, pending) = next_commander_ask(state, &mut remaining)?;
     res.awaiting = Some(AwaitingOp::CommanderReplace { asked, remaining });
     Some(pending)

@@ -220,10 +220,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   Scramble become stubs, because upstream respelled their scripts. The
 ///   rest take the reader rules written since their files were. Each keeps
 ///   its old definition in `crates/cards/src/legacy`.
-/// - 4 (18.12.2026): when one cost returns several commanders (Gush's
-///   "return two Islands"), their owners answer CR 903.9b's question in
-///   APNAP order (CR 101.4, 616.1). Before, they answered in the order the
-///   permanents were chosen. A commander that an exile replacement sends
+/// - 4 (18.12.2026): when one cost or one resolution returns several
+///   commanders (Gush's "return two Islands", an overloaded Cyclonic Rift),
+///   their owners answer CR 903.9b's question in APNAP order (CR 101.4,
+///   616.1). Before, they answered in the order the permanents were chosen
+///   or moved. A commander that an exile replacement sends
 ///   to exile (unearth, "exile it instead if it would leave the
 ///   battlefield") is no longer asked, by a cost or by a resolution. The
 ///   replacement wins in either order (CR 616.1f, 614.5), so the

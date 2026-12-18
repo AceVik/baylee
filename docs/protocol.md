@@ -356,9 +356,10 @@ more mana from creatures was spent") at every revision; the provenance
 digest takes the fact in only from revision 3, so every hash of a game below
 it is the hash it had.
 Revision 4 changes CR 903.9b's question for a commander that a cost or an
-effect would return. When one cost returns several commanders (Gush), their
-owners answer in APNAP order (CR 101.4, 616.1). Below revision 4 they
-answered in the order the permanents were chosen. A commander that an exile
+effect would return. When one cost or one resolution returns several
+commanders (Gush, an overloaded Cyclonic Rift), their owners answer in APNAP
+order (CR 101.4, 616.1). Below revision 4 they answered in the order the
+permanents were chosen or moved. A commander that an exile
 replacement sends to exile (unearth, `Modifier::ExileInsteadOfLeavingBattlefield`)
 is not asked: the replacement wins in either order (CR 616.1f, 614.5), so it
 is exiled and CR 903.9a's state-based question follows. Below revision 4 a
