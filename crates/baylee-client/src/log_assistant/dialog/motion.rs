@@ -16,6 +16,41 @@ struct Pulse(f32);
 #[derive(Component)]
 pub(super) struct Reply;
 
+#[derive(Component)]
+pub(super) struct Draft;
+
+/// A long answer plus eight references can put the composer a page below the
+/// fold. Scroll only on a keystroke or explicit focus, never while reading.
+fn show_draft(
+    q: Res<Questions>,
+    mut editor: ResMut<super::Editor>,
+    fields: Query<(&ComputedNode, &UiGlobalTransform), With<Draft>>,
+    mut lists: Query<
+        (&ComputedNode, &UiGlobalTransform, &mut ScrollPosition),
+        With<super::Context>,
+    >,
+) {
+    if !q.open
+        || q.progress.is_some()
+        || !editor.is_changed()
+        || (!editor.focus && q.prompt.is_empty())
+    {
+        return;
+    }
+    editor.bypass_change_detection().focus = false;
+    let (Ok((field, at)), Ok((view, origin, mut scroll))) = (fields.single(), lists.single_mut())
+    else {
+        return;
+    };
+    let scale = view.inverse_scale_factor();
+    let max = ((view.content_size().y - view.size().y) * scale).max(0.);
+    let dy = (at.translation.y - origin.translation.y) * scale;
+    let slack = ((view.size().y - field.size().y) * scale * 0.5 - 12.).max(0.);
+    if dy.abs() > slack {
+        scroll.y = (scroll.y + dy).clamp(0., max);
+    }
+}
+
 /// Keep time outside the rendered tree. Clicking Copy or resizing rebuilds
 /// the sheet and must not replay the entrance.
 fn reveal(
@@ -46,6 +81,7 @@ fn reveal(
 }
 
 pub(super) fn install(app: &mut App) {
+    app.add_systems(PostUpdate, show_draft.after(UiSystems::Layout));
     app.add_systems(
         PostUpdate,
         (animate, reveal)

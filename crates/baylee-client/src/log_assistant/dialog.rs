@@ -41,6 +41,7 @@ pub(crate) struct Held(pub(crate) bool);
 struct Editor {
     text: TextBuffer,
     paste: Option<bevy::clipboard::ClipboardRead>,
+    focus: bool,
 }
 
 // Success, including a reply that arrives between two input frames, starts
@@ -50,7 +51,7 @@ fn reconcile(q: Res<Questions>, mut editor: ResMut<Editor>) {
     {
         *editor = Editor {
             text: TextBuffer::new(&q.prompt),
-            paste: None,
+            ..default()
         };
     }
 }
@@ -85,6 +86,7 @@ fn claim(
 enum Action {
     Template(Phrase, Lang),
     CopyAnswer,
+    Focus,
     Quote,
     History,
     NewTopic,
@@ -163,6 +165,10 @@ fn press(
         }
         if q.progress.is_none() {
             match action {
+                Action::Focus => {
+                    editor.focus = true;
+                    return;
+                }
                 Action::Template(..) | Action::Clear | Action::Quote => {
                     draft(&mut q, &mut editor, action);
                     return;
@@ -464,6 +470,7 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
         }
     };
     let words = paragraph(commands, kit, &value, text.is_empty());
+    commands.entity(words).insert(motion::Draft);
     let length = q.sending().chars().count();
     let limit = q.limit();
     let count = Phrase::AssistCount.fill(kit.lang(), &[&length.to_string(), &limit.to_string()]);
