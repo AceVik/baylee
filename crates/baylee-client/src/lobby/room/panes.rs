@@ -69,6 +69,14 @@ fn show(
     c.entity(root).add_child(scrim);
 }
 
+fn preset_title(state: &LobbyState) -> Phrase {
+    if state.starts.host_mode() {
+        Phrase::HostAssistant
+    } else {
+        Phrase::StartOpen
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw(
     c: &mut Commands,
@@ -106,13 +114,7 @@ pub(super) fn draw(
     } else if game.yours && presets::here(state) {
         close = RoomPress::Preset(presets::Action::Close);
         (
-            if state.starts.host_mode() {
-                Phrase::HostAssistant
-            } else {
-                Phrase::StartOpen
-            }
-            .text(lang)
-            .to_owned(),
+            preset_title(state).text(lang).to_owned(),
             crate::hud::glyph::ASSIST,
         )
     } else if let Some(at) = state.room_deck_seat {

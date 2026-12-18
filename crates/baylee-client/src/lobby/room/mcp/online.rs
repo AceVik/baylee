@@ -308,7 +308,6 @@ pub(super) fn sync(state: &mut LobbyState) -> Option<Result<(), (u8, Phrase)>> {
                     Some(Failure::Changed) => Phrase::PlaceChanged,
                     Some(Failure::Denied) => Phrase::AgentDenied,
                     Some(Failure::Session) => Phrase::AdventureUnauthorized,
-                    Some(Failure::Gateway) => Phrase::RoomMcpOnlineFailed,
                     None if chair
                         .shown
                         .as_ref()
@@ -316,7 +315,7 @@ pub(super) fn sync(state: &mut LobbyState) -> Option<Result<(), (u8, Phrase)>> {
                     {
                         Phrase::RoomMcpPairFailed
                     }
-                    None => Phrase::RoomMcpOnlineFailed,
+                    Some(Failure::Gateway) | None => Phrase::RoomMcpOnlineFailed,
                 };
                 update = Err((seat, reason));
             }

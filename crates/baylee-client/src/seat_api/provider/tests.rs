@@ -268,7 +268,7 @@ fn exchange(adapter: Adapter, status: u16, response: &Value) -> Result<String, E
         assert_eq!(headers.matches("fixture-token").count(), 1);
         match adapter {
             Adapter::OpenAi | Adapter::Bedrock => {
-                assert!(headers.contains("authorization: bearer fixture-token"))
+                assert!(headers.contains("authorization: bearer fixture-token"));
             }
             Adapter::Anthropic => {
                 assert!(headers.contains("anthropic-version: 2023-06-01"));
