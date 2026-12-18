@@ -211,10 +211,11 @@ It reads Scryfall's `default-cards` bulk data (downloaded once into
 file and line, unless every card plays in full in this pool and every row
 pins a printing that is the card's own, is not Universes Beyond (the rule the
 site's card status uses: `promo_types` "universesbeyond", the triangle stamp
-or a set in `UB_SETS`), comes from no Secret Lair set, is an English printed
-card with its scan and artist, and makes no token (a token is drawn in the
-token ledger's printing, which no deck pins). `cargo tools site check` runs
-the half that needs no network. To change a deck, write `1 Card Name` into
+or a set in `UB_SETS`), comes from no Secret Lair set, carries the card's
+own name (no crossover `flavor_name`), is an English printed card with its
+scan and artist, and makes no token (a token is drawn in the token ledger's
+printing, which no deck pins). `cargo tools site check` runs the half that
+needs no network. To change a deck, write `1 Card Name` into
 it and run the check with `--pin`, which pins the newest plain printing it
 allows; `--suggest` lists the others. Choose a basic land's printing by eye.
 
@@ -237,12 +238,18 @@ XDG_CONFIG_HOME=$R/config XDG_CACHE_HOME=$R/cache XDG_DATA_HOME=$R/data \
 BAYLEE_DEV_CONTROL=28771 BAYLEE_DEV_PASSIVE=1 BAYLEE_DEV_SOUND= BAYLEE_DEV_MONITOR=primary \
 BAYLEE_GATEWAY=http://127.0.0.1:9 BAYLEE_UPDATE_API=http://127.0.0.1:9/updates-disabled \
 BAYLEE_DEV_DECKS="ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred" BAYLEE_DEV_SEED=1218 \
-$R/bin/baylee-client > $R/stdout.log 2> $R/stderr.log
+$R/bin/baylee-client > $R/stdout.log 2> $R/stderr.log &
+echo $! > $R/client.pid
+```
+
+Once `/health` answers on port 28771, walk the lobby to the table:
+
+```sh
 cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Play(CreateTable)' \
   'Play(Players(4))' 'Play(Open)' 'Room(StartRoom(0))'
 ```
 
-A duel against the house: the same launch with
+A duel against the house is the same launch with
 `BAYLEE_DEV_DECKS="duel-stompy;duel-skies"`, then
 
 ```sh
@@ -250,7 +257,9 @@ cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Play(PlayHouse)'
 ```
 
 The seed makes the shuffle repeat, so a scene can be shot again. Close the
-client afterwards and check that it exited.
+client when you are done (`kill "$(cat $R/client.pid)"`), also after a
+failure, and check that the process exited and port 28771 no longer
+answers.
 
 A board dealt with `BAYLEE_DEV_SEAT_BOARD`, `_HAND` or `_COMMANDER` takes
 the printing its seat's deck pins. While `BAYLEE_DEV_DECKS` is set, so does
