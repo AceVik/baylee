@@ -8,6 +8,7 @@ All commands run through `cargo run --profile tools -p baylee-tools -- site`:
 | `scripts/site/stamp.py` | `site stamp [--check]` |
 | `scripts/site/impressum_blob.py` | `site impressum-blob PRIVATE_JSON [OUT_BIN]` |
 | Site/static privacy checks | `site check` |
+| (new, 18.12.2026) | `site showcase [--bulk PATH] [--fetch-bulk] [--pin] [--suggest] [--rev REV]` |
 | `cd web && python3 -m http.server 8000` | `site serve --port 8000 [--bind 127.0.0.1]` |
 | Three Python regression files | `cargo test -p baylee-tools site::` |
 
@@ -25,6 +26,16 @@ any printing. A previous printing can never make an absent or Universes Beyond
 card eligible for a picture. Without a bulk file the tool warns, since only
 Scryfall's bulk data carries `promo_types` and a printing's page. Unrelated
 output files are kept; only obsolete generated `set-*.json` files are removed.
+
+`showcase` holds the showcase decks (`data/decks/showcase/`, what a
+published picture is dealt from) to the bulk data: every row pins a printing
+that is the card's own, not Universes Beyond by the same `universes_beyond`
+rule, from no Secret Lair set, English, scanned, credited to an artist, and
+of a card that makes no token and plays in full at `--rev`. `--pin` writes
+the best allowed printing into each row that names none; `--suggest` lists
+the allowed ones. `check` also runs its offline half: every row pinned, no
+crossover or Secret Lair set code (`docs/dev/media.md` §"Pictures for
+publication").
 
 `stamp` updates CSS dependencies first and hashes the resulting CSS for HTML.
 Its check mode writes nothing. `check` runs the original catalog, accessibility,
@@ -47,7 +58,7 @@ files, blob files and Impressum input filenames are also refused.
 
 ## Migration validation
 
-The suite has **154** tests and retains all **107** original test functions (one renamed to `test_a_printing_nobody_read_has_no_picture` on 18.12.2026, when its expectation changed on purpose). Additional tests cover
+The suite has **170** tests and retains all **107** original test functions (one renamed to `test_a_printing_nobody_read_has_no_picture` on 18.12.2026, when its expectation changed on purpose). Additional tests cover
 catalog source inconsistencies, printing priority, bad bulk payloads, CSS hash
 order, negative page fixtures, malicious/truncated blobs, Unicode limits,
 symlink fences, browser decoding and the preview HTTP server. Browser tests run

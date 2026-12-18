@@ -8,6 +8,7 @@ mod html;
 mod impressum;
 mod qr;
 mod serve;
+mod showcase;
 mod stamp;
 
 #[cfg(test)]
@@ -18,6 +19,8 @@ mod tests_impressum;
 mod tests_page;
 #[cfg(test)]
 mod tests_parity;
+#[cfg(test)]
+mod tests_showcase;
 #[cfg(test)]
 mod tests_worker;
 
@@ -62,6 +65,9 @@ enum Command {
     Qr { address: String, out: PathBuf },
     /// Check committed catalog, accessibility, privacy and content stamps offline.
     Check,
+    /// Hold the showcase decks (`data/decks/showcase`), what published pictures
+    /// are dealt from, to Scryfall's bulk data: no Universes Beyond printing.
+    Showcase(showcase::Args),
 }
 
 /// Run a `site` subcommand; `args` excludes the outer executable and `site`.
@@ -83,6 +89,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         }
         Command::Qr { address, out } => qr::run(&address, &out),
         Command::Check => checks::run(root),
+        Command::Showcase(args) => showcase::run(root, args),
         Command::Serve { port, bind } => serve::run(root, port, &bind),
     }
 }

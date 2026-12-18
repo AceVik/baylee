@@ -669,6 +669,24 @@ fn semantic_click_waits_for_geometry_then_prehover_then_fresh_geometry_before_pr
     );
 }
 
+/// `shell press` stops at a control that never appears, naming it, after
+/// its bounded wait, and presses nothing.
+#[test]
+fn a_scripted_press_stops_at_a_control_that_never_appears() {
+    let state = json!({"lobby_controls":[{"press":"Front(PlayOffline)","at_x":100,"at_y":200}]});
+    let m = mock(vec![Reply {
+        status: 200,
+        body: state,
+    }]);
+    let d = Devctl::new(m.port).unwrap();
+    let names = ["Play(CreateTable)".to_owned(), "Play(Open)".to_owned()];
+    let error = d.press_each(&names, 0.0).unwrap_err();
+    assert!(format!("{error:#}").contains("Play(CreateTable) did not appear"), "{error:#}");
+    m.worker.join().unwrap();
+    let requests = m.requests.lock().unwrap();
+    assert!(requests.iter().all(|r| r.starts_with("GET /state ")), "nothing pressed");
+}
+
 #[test]
 fn waits_are_bounded_and_missing_conditions_do_not_succeed() {
     let mut calls = 0;

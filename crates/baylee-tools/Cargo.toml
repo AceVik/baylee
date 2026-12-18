@@ -13,6 +13,10 @@ workspace = true
 
 [dependencies]
 baylee-cards-codegen.workspace = true
+# The deck row grammar and the ledger, for the showcase decks (`site showcase`);
+# both are in the graph through codegen already.
+baylee-core.workspace = true
+baylee-cards-index.workspace = true
 # The one driver of the client's dev-control harness; the crate is small and
 # holds nothing of the client.
 baylee-client-e2e.workspace = true

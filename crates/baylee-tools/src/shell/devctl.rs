@@ -213,6 +213,32 @@ impl Devctl {
             );
         }
     }
+    /// Presses each control in turn once it is on screen, for a scripted
+    /// path through the lobby (`shell press`). A press the screen did not
+    /// answer, by the control still standing and the next one not yet there,
+    /// is pressed again, three times at most: the first click after startup
+    /// can be eaten while the front door settles (`.claude/skills/dev-control`).
+    pub fn press_each(&self, names: &[String], wait: f64) -> Result<()> {
+        for (at, name) in names.iter().enumerate() {
+            Self::until(wait, || self.has(name))
+                .with_context(|| format!("{name} did not appear within {wait}s"))?;
+            let next = names.get(at + 1);
+            for _ in 0..3 {
+                if !self.has(name)? {
+                    break;
+                }
+                self.press(name)?;
+                let answered = Self::until(3.0, || {
+                    Ok(!self.has(name)? || next.map_or(Ok(false), |n| self.has(n))?)
+                });
+                if answered.is_ok() {
+                    break;
+                }
+            }
+            println!("pressed {name}");
+        }
+        Ok(())
+    }
     pub fn tap(&self, name: &str, wait: f64) -> Result<()> {
         self.press(name)?;
         sleep(wait);

@@ -22,6 +22,7 @@ These tools do not build or launch a client, gateway, server or model.
 | `screens.py` | `screens OUTDIR [lobby\|room\|all]` |
 | `settings.py` | `settings OUTDIR` |
 | `walks.py` | `walks [w2 w3 w6 w7 ...]` (default `w6 w7 w3`) |
+| (new, 18.12.2026) | `press NAME…`: press lobby controls by their `/state` name, in order, each once it is on screen (a press the screen did not answer is pressed again, three times at most) |
 
 `--port N` is global. Without it, `BAYLEE_DEVCTL_PORT` or 28770 is used.
 `front` and `settings` retain `SHELL_SIZES=960x700,844x390` and

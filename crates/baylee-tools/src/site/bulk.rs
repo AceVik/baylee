@@ -176,13 +176,13 @@ pub(super) fn printing_facts(path: &Path) -> Facts {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Number {
+pub(super) struct Number {
     // Decimal strings, normalised and compared by length, avoid overflow on malicious input.
     digits: usize,
     value: String,
     suffix: String,
 }
-fn num_key(s: &str) -> Number {
+pub(super) fn num_key(s: &str) -> Number {
     let split = s.bytes().take_while(u8::is_ascii_digit).count();
     let (number, suffix) = if split == 0 {
         ("1073741824", s)
@@ -210,13 +210,18 @@ pub(super) fn bulk_printings(
     pinned: &BTreeSet<String>,
     facts: Option<&mut Facts>,
 ) -> Result<Printings> {
+    choose_with(open(path)?, wanted, pinned, facts)
+}
+
+/// Scryfall's bulk data as lines, plain or gzip (by the `.gz` extension).
+pub(super) fn open(path: &Path) -> Result<BufReader<Box<dyn Read>>> {
     let file = File::open(path).context("open Scryfall bulk input")?;
     let reader: Box<dyn Read> = if path.extension().is_some_and(|s| s == "gz") {
         Box::new(flate2::read::MultiGzDecoder::new(file))
     } else {
         Box::new(file)
     };
-    choose_with(BufReader::new(reader), wanted, pinned, facts)
+    Ok(BufReader::new(reader))
 }
 
 #[cfg(test)]
@@ -226,6 +231,46 @@ pub(super) fn choose(
     facts: Option<&mut Facts>,
 ) -> Result<Printings> {
     choose_with(reader, wanted, &BTreeSet::new(), facts)
+}
+
+/// One printing of the bulk data, from line `line_number` (zero-based) of
+/// either shape Scryfall serves: JSON lines, or a JSON list with one printing
+/// per line. `None` for a line that holds no printing (`[`, `]`, blank).
+pub(super) fn payload(line: &str, line_number: usize) -> Result<Option<Value>> {
+    let line = line.trim().trim_end_matches(',');
+    if !line.starts_with('{') {
+        return Ok(None);
+    }
+    serde_json::from_str(line)
+        .map(Some)
+        .with_context(|| format!("invalid bulk JSON at line {}", line_number + 1))
+}
+
+/// The oracle id of a printing, from its face for a card whose faces carry
+/// it (a reversible card).
+pub(super) fn oracle(c: &Value) -> Option<&str> {
+    string(c, "oracle_id").or_else(|| {
+        c.get("card_faces")
+            .and_then(Value::as_array)
+            .and_then(|f| f.first())
+            .and_then(|f| string(f, "oracle_id"))
+    })
+}
+
+/// Whether a printing is English (a payload that names no language is).
+pub(super) fn english(c: &Value) -> bool {
+    c.get("lang").is_none_or(|l| l == "en")
+}
+
+/// Whether Scryfall holds a picture of the printing: an image on the card or
+/// on a face, and not a missing or placeholder one.
+pub(super) fn scanned(c: &Value) -> bool {
+    let faces_image = c
+        .get("card_faces")
+        .and_then(Value::as_array)
+        .is_some_and(|faces| faces.iter().any(|f| f.get("image_uris").is_some()));
+    (c.get("image_uris").is_some() || faces_image)
+        && !matches!(string(c, "image_status"), Some("missing" | "placeholder"))
 }
 
 /// [`choose`], which also keeps the facts of each `pinned` printing it reads
@@ -240,31 +285,13 @@ pub(super) fn choose_with(
     let mut facts = facts;
     let mut best: BTreeMap<String, BTreeMap<String, Candidate>> = BTreeMap::new();
     for (line_number, line) in reader.lines().enumerate() {
-        let line = line?;
-        let line = line.trim().trim_end_matches(',');
-        if !line.starts_with('{') {
-            continue;
-        }
-        let c: Value = serde_json::from_str(line)
-            .with_context(|| format!("invalid bulk JSON at line {}", line_number + 1))?;
-        let first = c
-            .get("card_faces")
-            .and_then(Value::as_array)
-            .and_then(|f| f.first());
-        let oid = string(&c, "oracle_id").or_else(|| first.and_then(|f| string(f, "oracle_id")));
-        let Some(oid) = oid.filter(|o| wanted.contains(*o)) else {
+        let Some(c) = payload(&line?, line_number)? else {
             continue;
         };
-        if c.get("lang").is_some_and(|l| l != "en")
-            || matches!(string(&c, "image_status"), Some("missing" | "placeholder"))
-        {
+        let Some(oid) = oracle(&c).filter(|o| wanted.contains(*o)) else {
             continue;
-        }
-        let faces_image = c
-            .get("card_faces")
-            .and_then(Value::as_array)
-            .is_some_and(|faces| faces.iter().any(|f| f.get("image_uris").is_some()));
-        if c.get("image_uris").is_none() && !faces_image {
+        };
+        if !english(&c) || !scanned(&c) {
             continue;
         }
         let id = string(&c, "id")
