@@ -47,7 +47,7 @@ files, blob files and Impressum input filenames are also refused.
 
 ## Migration validation
 
-The suite has **154** tests and retains all **107** original test functions. Additional tests cover
+The suite has **154** tests and retains all **107** original test functions (one renamed to `test_a_printing_nobody_read_has_no_picture` on 18.12.2026, when its expectation changed on purpose). Additional tests cover
 catalog source inconsistencies, printing priority, bad bulk payloads, CSS hash
 order, negative page fixtures, malicious/truncated blobs, Unicode limits,
 symlink fences, browser decoding and the preview HTTP server. Browser tests run
