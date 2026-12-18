@@ -106,6 +106,13 @@ async fn sample_open_mulligan(tools: &RunningService<RoleClient, ()>, decision: 
     Ok(())
 }
 
+fn verify_offline_setup(setup: &Value) -> Result<()> {
+    ensure!(setup["status"] == "ok" && setup["table"]["online"] == false);
+    ensure!(setup["table"]["mode"] == "duel");
+    ensure!(setup["table"]["seats"][1]["controller"] == "mcp");
+    Ok(())
+}
+
 async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
     let binary =
         std::env::var_os("BAYLEE_E2E_CLIENT").context("Select the dev-control client binary")?;
@@ -132,11 +139,7 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
             ready["status"] == "configuring",
             "unexpected readiness {ready}"
         );
-        let setup = call("seat_setup", json!({})).await?;
-        ensure!(setup["status"] == "ok" && setup["table"]["online"] == false);
-        ensure!(
-            setup["table"]["mode"] == "duel" && setup["table"]["seats"][1]["controller"] == "mcp"
-        );
+        verify_offline_setup(&call("seat_setup", json!({})).await?)?;
         let selected = call(
             "seat_deck_set",
             json!({"document":"60 Forest", "name":"Local Canopy"}),

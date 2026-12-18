@@ -87,14 +87,18 @@ fn sign_in(client: &Client, username: &str, password: &str) -> Result<()> {
         let screen = client.wait_until("admission or the saved gateway row", |s| {
             s.state()["account"]["gateway_authenticated"] == true
                 || s.control("GotIt").is_some()
-                || saved(s).is_some()
+                || (saved(s).is_some()
+                    && s.shows("Online · Compatible")
+                    && s.state()["account"]["front_moving"] != true)
         })?;
         if screen.control("GotIt").is_some() {
             client.click(press("GotIt"))?;
         } else if screen.state()["account"]["gateway_authenticated"] == true {
             break;
         } else if let Some(row) = saved(&screen) {
+            client.steady_control(&row)?;
             client.click(press(row))?;
+            break;
         }
     }
     client.wait_until("online gateway admission", |s| {
@@ -256,7 +260,14 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
         ensure!(companion.call("report_bug", report).await?["report_id"] == saved["report_id"]);
     }
     client.wait_until("both disclosed seats playing", |s| {
-        s.shows("LLM-MCP-P2 Canopy") && s.shows("LLM-MCP-P3") && s.shows("\u{f005}")
+        // The narrow seat chip ellipsizes long names. Its hover hint
+        // carries the full disclosed identity, including the profile icon.
+        s.shows("LLM-MCP-P2")
+            && s.shows("LLM-MCP-P3")
+            && s.shows("\u{f005}")
+            && s.state()["chips"][1]["hint"]
+                .as_str()
+                .is_some_and(|hint| hint.contains("LLM-MCP-P2 ★ Canopy"))
     })?;
     client.screenshot("04-table-mcp-seats")?;
     revoke_first_chair(client, &second).await?;

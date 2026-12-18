@@ -467,8 +467,11 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
             && !matches!(
                 press,
                 Press::Room(RoomPress::CloseDetail)
-                    | Press::Shared(SharedPress::CloseMenu)
-                    | Press::Shared(SharedPress::PickerNothing | SharedPress::CloseRefusal)
+                    | Press::Shared(
+                        SharedPress::CloseMenu
+                            | SharedPress::PickerNothing
+                            | SharedPress::CloseRefusal
+                    )
             )
             && !matches!(
                 (state.api.is_some(), press),

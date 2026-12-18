@@ -41,8 +41,9 @@ fn monograms(c: &mut Commands, kit: Kit, anchor: Entity) {
             .query::<(&menus::MenuAnchor, &Children)>()
             .iter(world)
             .find(|(a, _)| a.0 == anchor)
-            .map(|(_, children)| children.iter().collect::<Vec<_>>())
-            .unwrap_or_default();
+            .map_or_else(Vec::new, |(_, children)| {
+                children.iter().collect::<Vec<_>>()
+            });
         for (i, pill) in badges.into_iter().enumerate() {
             if let Some(&row) = rows
                 .iter()

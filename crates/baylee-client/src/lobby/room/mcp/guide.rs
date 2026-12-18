@@ -154,9 +154,11 @@ mod tests {
             let brief = prompt(lang, 2);
             assert!(brief.contains("baylee-p3"));
             let (_, setup) = brief.split_once("setup_only=true").unwrap();
-            let (_, deck) = setup.split_once("seat_deck_set").unwrap();
-            let (fields, finish) = deck.split_once("seat_setup").unwrap();
-            assert!(fields.contains("name") && fields.contains("document"));
+            // Some languages put the command after its arguments.
+            let (fields, finish) = setup.rsplit_once("seat_setup").unwrap();
+            for field in ["seat_deck_set", "name", "document"] {
+                assert!(fields.contains(field), "{lang:?}: missing {field}");
+            }
             assert!(finish.contains("seat_ready"));
             assert!(finish.contains("seat_next") && finish.contains("seat_submit"));
         }
