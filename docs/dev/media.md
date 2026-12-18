@@ -176,3 +176,87 @@ compiled minimum and check once per launch. Offline approvals can persist.
 Only one public key is trusted. A new seed alone breaks signing. A new public
 key alone breaks verification of the existing branch. On loss or compromise,
 pause publication and coordinate client and publisher changes before rotation.
+
+## Pictures for publication
+
+Universes Beyond cards may be played in the client, but no picture we
+publish shows one: the website (`web/site/img/`), the README recordings
+(`docs/images/readme/`) and any other recording committed here (owner,
+18.12.2026; [legal](../legal.md) §3, "Recordings of the game show its card
+images"). A deck row that names no printing is drawn in the registry's
+printing, and that is often a crossover one: every basic land is Star
+Trek's or Marvel: Darkhold Destiny's, and Sol Ring, Lightning Bolt, Swords
+to Plowshares and Giant Growth are Marvel's. So a published picture is dealt
+from the showcase decks in [data/decks/showcase](../../data/decks/showcase),
+each row pinned to a printing by its Scryfall id. Their basic lands are John
+Avon's.
+
+| Key | Deck | Format |
+| --- | --- | --- |
+| `ring-lyra` | Dawn of Angels, Lyra Dawnbringer (white angels) | Commander |
+| `ring-ryusei` | Dragon's Hoard, Ryusei, the Falling Star (red dragons) | Commander |
+| `ring-tatyova` | Tatyova's Tides, Tatyova, Benthic Druid (green-blue lands) | Commander |
+| `ring-sheoldred` | Apocalypse, Sheoldred, the Apocalypse (black) | Commander |
+| `duel-stompy` | Green Stompy | 60 cards |
+| `duel-skies` | Azorius Skies (white-blue fliers) | 60 cards |
+
+### Check them before committing a picture
+
+```sh
+cargo tools site showcase --fetch-bulk
+```
+
+It reads Scryfall's `default-cards` bulk data (downloaded once into
+`target/site-cache/`; `--bulk PATH` reads a copy you have) and fails, naming
+file and line, unless every card plays in full in this pool and every row
+pins a printing that is the card's own, is not Universes Beyond (the rule the
+site's card status uses: `promo_types` "universesbeyond", the triangle stamp
+or a set in `UB_SETS`), comes from no Secret Lair set, is an English printed
+card with its scan and artist, and makes no token (a token is drawn in the
+token ledger's printing, which no deck pins). `cargo tools site check` runs
+the half that needs no network. To change a deck, write `1 Card Name` into
+it and run the check with `--pin`, which pins the newest plain printing it
+allows; `--suggest` lists the others. Choose a basic land's printing by eye.
+
+### Deal them
+
+A client built with `dev-control` lists the showcase decks that
+`BAYLEE_DEV_DECKS` names, in that order, instead of its built-in decks. The
+player's chair takes the first and an offline room's other chairs the next
+ones. Build and copy the client and its engine as the
+[dev-control skill](../../.claude/skills/dev-control/SKILL.md) says, start it
+isolated, passive and silent on the display [AGENTS.md](../../AGENTS.md)
+names, and leave it running while `cargo tools shell press` walks the lobby.
+A four-player ring:
+
+```sh
+R=/tmp/baylee-showcase; mkdir -p $R/config/baylee $R/cache $R/data
+echo '{"lang":"en","feedback_url":"","report_url":"","usage_count":false,"gateways":[]}' \
+  > $R/config/baylee/client-settings.json
+XDG_CONFIG_HOME=$R/config XDG_CACHE_HOME=$R/cache XDG_DATA_HOME=$R/data \
+BAYLEE_DEV_CONTROL=28771 BAYLEE_DEV_PASSIVE=1 BAYLEE_DEV_SOUND= BAYLEE_DEV_MONITOR=primary \
+BAYLEE_GATEWAY=http://127.0.0.1:9 BAYLEE_UPDATE_API=http://127.0.0.1:9/updates-disabled \
+BAYLEE_DEV_DECKS="ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred" BAYLEE_DEV_SEED=1218 \
+$R/bin/baylee-client > $R/stdout.log 2> $R/stderr.log
+cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Play(CreateTable)' \
+  'Play(Players(4))' 'Play(Open)' 'Room(StartRoom(0))'
+```
+
+A duel against the house: the same launch with
+`BAYLEE_DEV_DECKS="duel-stompy;duel-skies"`, then
+
+```sh
+cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Play(PlayHouse)'
+```
+
+The seed makes the shuffle repeat, so a scene can be shot again. Close the
+client afterwards and check that it exited.
+
+A board dealt with `BAYLEE_DEV_SEAT_BOARD`, `_HAND` or `_COMMANDER` takes
+the printing its seat's deck pins. While `BAYLEE_DEV_DECKS` is set, so does
+a starting board the room's rules lay out, and the client stops at the start
+rather than deal a card the seat's deck does not hold, because only the
+deck's printings are checked. The guarantee covers the cards of the game.
+The deck builder's pool, a card search and any other screen that draws a
+card nobody dealt still show the registry's printings, so keep them out of
+a published picture.

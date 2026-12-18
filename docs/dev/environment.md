@@ -250,6 +250,15 @@ A client built with `dev-control` reads `BAYLEE_DEV_SEED` (a number): every game
 starts takes that seed, so a scene plays the same game again
 (`cargo tools pgo client`). A shipped build has no such switch.
 
+It also reads `BAYLEE_DEV_DECKS` (showcase deck keys, `;`-separated, such as
+`ring-lyra;ring-ryusei;ring-tatyova;ring-sheoldred`): offline, those decks
+from `data/decks/showcase/` replace the built-in ones in that order, the
+player's chair takes the first and a room's other chairs the next, and a
+starting board (dealt with `BAYLEE_DEV_SEAT_*` or laid out by the room's
+rules) may hold only cards of its seat's deck, in that deck's printings.
+An unknown key stops the client. Published pictures are dealt this way
+(`docs/dev/media.md` §"Pictures for publication").
+
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
 CORS is `Access-Control-Allow-Origin: *` without `Allow-Credentials`: keep bearer-header auth, never set cookies.

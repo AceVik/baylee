@@ -13920,6 +13920,16 @@ happen" into a conclusion about the code. `host::deal_the_dev_board` is the
 reader and `decks::deal_named` does the dealing, which is what keeps a board
 dealt here from being a different board than the gateway's `dev-table` deals.
 
+A dealt card wears the printing its seat's own deck pins
+(`host::wear_the_decks_printings`; the registry's only where the deck names
+none), so a board never draws a card unlike the same card in its deck. With
+`BAYLEE_DEV_DECKS`, which lists the showcase decks offline in place of the
+built-in ones (`lobby::offline::showcase`), a room's own starting board is
+held to the decks too, and a card its seat's deck does not hold stops the
+client: a picture we publish is dealt from those decks because their
+printings are known to be no Universes Beyond card
+(`docs/dev/media.md` §"Pictures for publication").
+
 **The clock is a lever, because almost nothing worth photographing here waits.**
 A card's exit lives 0.55 s, a sheen sweep less, and one `/screenshot` round trip
 is a frame plus a file write — so the harness could prove an animation had
