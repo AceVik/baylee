@@ -452,15 +452,24 @@ not a broader legal approval.
    rights and trademark line, and "Card data and images provided by
    Scryfall". What the page publishes itself is the ledger's own facts
    (name, set) plus our status, the Scryfall identifiers needed to show
-   and link a picture (`oracle_id`, a printing id) and Scryfall's set
+   and link a picture (`oracle_id`, a printing id, that printing's
+   Scryfall page) with its artist's name as the credit, and Scryfall's set
    names; no card text, price or other Scryfall field. Pictures are shown
    only for cards in the pool and never for Universes Beyond cards, whose
    properties are not Wizards' to permit: `crates/baylee-tools/src/site/card_status.rs`
    writes a printing id only for a card in the pool (or on the never-built
-   list) whose printing has no triangle security stamp and is not of a
-   crossover set (`UB_SETS`; the newer Marvel and Avatar sets carry no
-   triangle, so the stamp alone does not catch them, measured 13.10.2026);
-   every other card is listed by name. Unlike the admin console the page is
+   list) not listed in a crossover set, and only for a printing whose
+   Scryfall payload it read and which that payload does not mark Universes
+   Beyond: no `promo_types` "universesbeyond", no triangle security stamp,
+   not of a crossover set (`crates/baylee-tools/src/site/bulk.rs`, the
+   test Baylee Central's card import makes). The stamp alone missed the
+   newer Marvel and Avatar sets (13.10.2026), and the set list alone missed
+   Star Trek and Marvel: Darkhold Destiny, whose basics the page showed as
+   Alpha's until 18.12.2026; `UB_SETS` now lists every crossover set
+   Scryfall marks, as a belt under the per-printing mark, which alone
+   decides mixed sets like Secret Lair. A card whose own printing is
+   Universes Beyond shows another printing of it where one exists; every
+   other card is listed by name. Unlike the admin console the page is
    public, so it rests on the same reading as the client's art: the page
    never fetches, stores, caches or passes on a picture, so it neither
    republishes nor proxies Scryfall's data ("You may not simply repackage,

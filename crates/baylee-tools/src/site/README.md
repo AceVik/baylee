@@ -14,11 +14,17 @@ All commands run through `cargo run --profile tools -p baylee-tools -- site`:
 `card-status` reads a resolved commit with `git archive`, validates the complete
 ledger/pool/core-index/exclusion relationship before writing, and keeps the
 existing overview and lazy `sets/set-<code>.json` format. Bulk input is read one
-line at a time, plain or gzip; only winning printing candidates and their facts
-are retained. Picture eligibility and the seventeen Universes Beyond fallback
-codes match the previous tool. A previous printing can never make an absent or
-Universes Beyond card eligible for a picture. Unrelated output files are kept;
-only obsolete generated `set-*.json` files are removed.
+line at a time, plain or gzip; only winning printing candidates, the pool's own
+printings and their facts are retained. Since 18.12.2026 a printing is Universes
+Beyond as Baylee Central's import reads it (`promo_types` "universesbeyond", the
+triangle stamp, or one of the 81 crossover codes in `UB_SETS`, up from the
+previous tool's seventeen), loses a slot to any other printing, and is never
+pictured; a printing whose payload was not read is not pictured either, and a
+card shows the first allowed of its listed set's printing, the pool's own and
+any printing. A previous printing can never make an absent or Universes Beyond
+card eligible for a picture. Without a bulk file the tool warns, since only
+Scryfall's bulk data carries `promo_types` and a printing's page. Unrelated
+output files are kept; only obsolete generated `set-*.json` files are removed.
 
 `stamp` updates CSS dependencies first and hashes the resulting CSS for HTML.
 Its check mode writes nothing. `check` runs the original catalog, accessibility,
@@ -41,7 +47,7 @@ files, blob files and Impressum input filenames are also refused.
 
 ## Migration validation
 
-The suite has **137** tests and retains all **107** original test functions. Additional tests cover
+The suite has **154** tests and retains all **107** original test functions (one renamed to `test_a_printing_nobody_read_has_no_picture` on 18.12.2026, when its expectation changed on purpose). Additional tests cover
 catalog source inconsistencies, printing priority, bad bulk payloads, CSS hash
 order, negative page fixtures, malicious/truncated blobs, Unicode limits,
 symlink fences, browser decoding and the preview HTTP server. Browser tests run

@@ -122,7 +122,10 @@ the client release.
 1. On `main`, bump `version` in `[workspace.package]`, rewrite the API
    documents (`cargo dev api`: they name the version, and the gate's `api`
    step refuses stale ones) and measure the card status
-   (`cargo tools site card-status`, which rewrites `web/site/data`), all in
+   (`cargo tools site card-status --fetch-bulk`, which rewrites
+   `web/site/data`; only Scryfall's bulk file says which printings are
+   Universes Beyond, `docs/legal.md` §3, and the site tests refuse data made
+   without it), all in
    one commit (`chore(release): 0.2.0`), and push it. The website
    (Central's `web/`) reads the card status of the newest release from that
    release's tag, as it reads the downloads from its assets, so the numbers a

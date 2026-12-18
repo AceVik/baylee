@@ -16,9 +16,38 @@ pub(super) const PICTURED: [&str; 5] = [
     "unimplemented",
     "never",
 ];
-pub(super) const UB_SETS: [&str; 17] = [
-    "ltr", "ltc", "who", "pip", "acr", "fin", "fic", "40k", "bot", "rex", "msh", "msc", "spe",
-    "tla", "tle", "ptla", "clu",
+/// Universes Beyond set codes, the belt under each printing's own marks
+/// (Scryfall's `promo_types` "universesbeyond" and the triangle stamp,
+/// [`universes_beyond`]). Every crossover set is here with its commander
+/// decks, tokens, promos, inserts and art series: each is a set all of whose
+/// printings Scryfall marks Universes Beyond, but for one stray in `trk`
+/// and one in `tfin`, which is why the belt is there (measured on Scryfall's
+/// set list and bulk data, 18.12.2026). `clu` holds Universes Beyond cards
+/// beside others and was listed before; Central lists it too. Mixed sets
+/// (Secret Lair, store and event promos) are not, so only a printing's own
+/// payload decides them.
+#[rustfmt::skip]
+pub(super) const UB_SETS: [&str; 81] = [
+    // The Lord of the Rings, The Hobbit
+    "ltr", "ltc", "tltr", "tltc", "pltr", "pltc", "altr", "altc", "mltr",
+    "hob", "hoc", "thob", "ahob", "ahoc",
+    // Doctor Who, Fallout, Assassin's Creed
+    "who", "twho", "pip", "tpip", "acr", "tacr", "aacr", "macr",
+    // Final Fantasy
+    "fin", "fic", "fca", "tfin", "tfic", "pfin", "rfin", "wfin", "pss5", "afin", "afic",
+    // Warhammer 40,000, Transformers, Jurassic World
+    "40k", "t40k", "bot", "tbot", "rex", "trex",
+    // Marvel: Super Heroes, Spider-Man, Marvel Universe, Darkhold Destiny
+    "msh", "msc", "tmsh", "tmsc", "smsh", "fmsc", "amsh",
+    "spm", "spe", "tspm", "pspm", "aspm", "mar", "lmar", "mdd", "mdc", "tmdd",
+    // Avatar: The Last Airbender
+    "tla", "tle", "ptla", "ttla", "ttle", "atla", "atle", "ftla", "jtla", "stla",
+    // Teenage Mutant Ninja Turtles
+    "tmt", "tmc", "pza", "ttmt", "ttmc", "atmt", "ftmc",
+    // Star Trek
+    "trk", "trc", "sds", "ttrk", "ttrc", "atrk", "atrc",
+    // Ravnica: Clue Edition
+    "clu",
 ];
 const UA: &str = "baylee-site-card-status/1 (+https://github.com/AceVik/baylee)";
 
@@ -28,6 +57,8 @@ pub(super) struct Fact {
     pub uri: Option<String>,
     pub artist: Option<String>,
     pub set: Option<String>,
+    /// Scryfall's `promo_types` names "universesbeyond" (any case).
+    pub ub: bool,
 }
 pub(super) type Facts = BTreeMap<String, Fact>;
 pub(super) type Printings = BTreeMap<String, BTreeMap<String, String>>;
@@ -53,6 +84,11 @@ pub(super) fn valid_code(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
 }
 
+/// The printing `img` of a card listed in `listed`, if the page may show it:
+/// a pictured status, a card not listed in a Universes Beyond set, and a
+/// printing whose own payload was read and is not Universes Beyond. A
+/// printing nobody read is not shown: without its payload nothing says it
+/// is not a crossover card (a Star Trek basic carries no triangle).
 pub(super) fn pictured<'a>(
     status: &str,
     listed: &str,
@@ -63,13 +99,34 @@ pub(super) fn pictured<'a>(
     if !PICTURED.contains(&status) || UB_SETS.contains(&listed) {
         return None;
     }
-    if let Some(f) = facts.get(img)
-        && (f.stamp.as_deref() == Some("triangle")
-            || UB_SETS.contains(&f.set.as_deref().unwrap_or(listed)))
+    let f = facts.get(img)?;
+    if f.ub
+        || f.stamp.as_deref() == Some("triangle")
+        || UB_SETS.contains(&f.set.as_deref().unwrap_or(listed))
     {
         return None;
     }
     Some(img)
+}
+
+/// Whether a Scryfall payload marks its printing Universes Beyond, as Baylee
+/// Central's importer reads it: `promo_types` names "universesbeyond" (any
+/// case), the triangle security stamp, or a set in [`UB_SETS`].
+pub(super) fn universes_beyond(c: &Value) -> bool {
+    promo_ub(c)
+        || string(c, "security_stamp") == Some("triangle")
+        || string(c, "set").is_some_and(|s| UB_SETS.contains(&s))
+}
+
+fn promo_ub(c: &Value) -> bool {
+    c.get("promo_types")
+        .and_then(Value::as_array)
+        .is_some_and(|types| {
+            types
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|t| t.eq_ignore_ascii_case("universesbeyond"))
+        })
 }
 
 pub(super) fn fact(c: &Value) -> Fact {
@@ -87,6 +144,7 @@ pub(super) fn fact(c: &Value) -> Fact {
             .or_else(|| first.and_then(|f| string(f, "artist")))
             .map(str::to_owned),
         set: string(c, "set").map(str::to_owned),
+        ub: promo_ub(c),
     }
 }
 
@@ -149,6 +207,7 @@ struct Candidate {
 pub(super) fn bulk_printings(
     path: &Path,
     wanted: &BTreeSet<String>,
+    pinned: &BTreeSet<String>,
     facts: Option<&mut Facts>,
 ) -> Result<Printings> {
     let file = File::open(path).context("open Scryfall bulk input")?;
@@ -157,14 +216,28 @@ pub(super) fn bulk_printings(
     } else {
         Box::new(file)
     };
-    choose(BufReader::new(reader), wanted, facts)
+    choose_with(BufReader::new(reader), wanted, pinned, facts)
 }
 
+#[cfg(test)]
 pub(super) fn choose(
     reader: impl BufRead,
     wanted: &BTreeSet<String>,
     facts: Option<&mut Facts>,
 ) -> Result<Printings> {
+    choose_with(reader, wanted, &BTreeSet::new(), facts)
+}
+
+/// [`choose`], which also keeps the facts of each `pinned` printing it reads
+/// (the pool's own printings), chosen or not, so the picture rule can read
+/// their payload too.
+pub(super) fn choose_with(
+    reader: impl BufRead,
+    wanted: &BTreeSet<String>,
+    pinned: &BTreeSet<String>,
+    facts: Option<&mut Facts>,
+) -> Result<Printings> {
+    let mut facts = facts;
     let mut best: BTreeMap<String, BTreeMap<String, Candidate>> = BTreeMap::new();
     for (line_number, line) in reader.lines().enumerate() {
         let line = line?;
@@ -202,7 +275,7 @@ pub(super) fn choose(
             .context("bulk printing has invalid set code")?;
         let candidate = Candidate {
             key: (
-                string(&c, "security_stamp") == Some("triangle"),
+                universes_beyond(&c),
                 c["promo"].as_bool().unwrap_or(false),
                 c["digital"].as_bool().unwrap_or(false),
                 num_key(string(&c, "collector_number").unwrap_or("")),
@@ -210,6 +283,11 @@ pub(super) fn choose(
             id: id.into(),
             fact: fact(&c),
         };
+        if pinned.contains(id)
+            && let Some(facts) = facts.as_deref_mut()
+        {
+            facts.insert(candidate.id.clone(), candidate.fact.clone());
+        }
         let slots = best.entry(oid.into()).or_default();
         for slot in [set, "*"] {
             if slots.get(slot).is_none_or(|old| candidate.key < old.key) {
@@ -217,7 +295,6 @@ pub(super) fn choose(
             }
         }
     }
-    let mut facts = facts;
     Ok(best
         .into_iter()
         .map(|(oid, slots)| {

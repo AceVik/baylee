@@ -254,6 +254,31 @@ pub(super) fn privacy(root: &Path, check: &str) -> Result<()> {
     Ok(())
 }
 
+/// The printings card files under `dir` pin whose header names a set in
+/// [`bulk::UB_SETS`] (`//! Set: TRK #325 — Star Trek | Scryfall ID: …`).
+pub(super) fn crossover_printings(dir: &Path) -> Result<BTreeSet<String>> {
+    let header = Regex::new(r"(?m)^//! Set: ([A-Z0-9]+) #[^|\n]*\| Scryfall ID: ([0-9a-f-]{36})")?;
+    let mut found = BTreeSet::new();
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(&dir).with_context(|| format!("read {}", dir.display()))? {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let text = fs::read_to_string(&path)?;
+                if let Some(c) = header.captures(&text)
+                    && bulk::UB_SETS.contains(&c[1].to_ascii_lowercase().as_str())
+                {
+                    found.insert(c[2].to_owned());
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
 pub(super) fn committed(root: &Path, check: &str) -> Result<()> {
     let mut paths: Vec<_> = fs::read_dir(root.join("web/site/data/sets"))?
         .filter_map(std::result::Result::ok)
@@ -271,6 +296,19 @@ pub(super) fn committed(root: &Path, check: &str) -> Result<()> {
     }
     let mut seen = 0;
     let mut ub_seen = 0;
+    // The pool's own printings that are of a crossover set, by the card file's
+    // header: the Star Trek basics that reached the page this way (18.12.2026).
+    let crossover = if check == "ub" {
+        crossover_printings(&root.join("crates/cards/sets"))?
+    } else {
+        BTreeSet::new()
+    };
+    if check == "ub" {
+        ensure!(
+            crossover.len() > 100,
+            "no crossover printing read from the card files"
+        );
+    }
     for path in paths {
         let name = path.file_name().unwrap().to_string_lossy();
         let code = &name[4..name.len() - 5];
@@ -288,8 +326,18 @@ pub(super) fn committed(root: &Path, check: &str) -> Result<()> {
                     seen += 1;
                     ensure!(img.is_none(), "absent card pictured");
                 }
-                "ub" if bulk::UB_SETS.contains(&code) => {
-                    ensure!(img.is_none(), "Universes Beyond set pictured");
+                "ub" => {
+                    ensure!(
+                        img.is_none() || !bulk::UB_SETS.contains(&code),
+                        "Universes Beyond set pictured"
+                    );
+                    if let Some(img) = img.and_then(Value::as_str) {
+                        ensure!(
+                            !crossover.contains(img),
+                            "{}: a Universes Beyond printing is pictured ({img})",
+                            c["name"].as_str().unwrap_or_default()
+                        );
+                    }
                 }
                 "uuid" if img.is_some() => {
                     seen += 1;
@@ -306,6 +354,15 @@ pub(super) fn committed(root: &Path, check: &str) -> Result<()> {
                     ensure!(
                         (c.get("uri").is_none() && c.get("artist").is_none()) || img.is_some(),
                         "printing facts without picture"
+                    );
+                    // Only Scryfall's bulk data says whether a printing is
+                    // Universes Beyond outside the crossover sets, and it is
+                    // also what names the printing's page: a picture without
+                    // its page was decided without it.
+                    ensure!(
+                        img.is_none() || c.get("uri").is_some(),
+                        "{}: a picture without its Scryfall page (regenerate with --fetch-bulk)",
+                        c["name"].as_str().unwrap_or_default()
                     );
                     if let Some(uri) = c.get("uri") {
                         ensure!(
