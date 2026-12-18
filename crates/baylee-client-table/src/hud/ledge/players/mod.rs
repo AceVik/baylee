@@ -402,6 +402,8 @@ impl SeatFacts {
     fn portrait_mark(&self) -> char {
         if let Some((icon, _)) = glyph::mcp_roster_profile(&self.name) {
             icon
+        } else if glyph::model_seat(&self.name) {
+            glyph::AI_MODEL
         } else if let Some(ai) = &self.ai {
             crate::aibadge::glyph(ai.kind)
         } else if self.role == SeatRole::House {
@@ -418,6 +420,13 @@ impl SeatFacts {
             None
         } else if self.role == SeatRole::Away {
             Some(glyph::AWAY)
+        } else if glyph::model_seat(&self.name)
+            || self
+                .ai
+                .as_ref()
+                .is_some_and(|ai| crate::aibadge::glyph(ai.kind) == glyph::AI_MODEL)
+        {
+            Some(glyph::AI_MODEL)
         } else if self.portrait.is_some() && self.ai.is_some() {
             Some(self.portrait_mark())
         } else {

@@ -13,4 +13,4 @@ McpSetupApproved = 已授予访问权限。Agent 现在可以选择 Deck 并确�
 McpSetupDone = 此席位已准备就绪。请关闭窗口，等所有人都准备好后开始对局。
 McpSetupRetry = 请重启会话，再次发送提示词。如有需要，请检查服务器配置。
 McpSetupNoPath = 无法获取应用的完整路径。请重新启动已安装的桌面应用。
-McpSetupPrompt = 请通过 { $server } 只操作你的席位。调用 seat_ready，传入 setup_only=true 并等待批准。用 seat_setup 查看规则。除非我指定了套牌，否则用 seat_deck_set 设置套牌名称（name）和合规的牌表（document）。用 seat_setup 核对并修正错误，再调用 seat_ready，不传参数。用 seat_next 和 seat_submit 继续游戏，直到游戏结束或权限被撤销。
+McpSetupPrompt = 只用 { $server }。用 setup_only=true 调用 seat_ready。批准后用 seat_profile 设置有创意的名字。若 seat_setup 显示 deck_locked=true，必须保留该套牌。否则优先用 seat_deck_set(name, document) 设置自己构筑的合规中等强度套牌，也可使用可见模板。用 seat_setup 核对并纠错，再调用 seat_ready()。用 seat_next 和 seat_submit 玩到游戏结束或权限撤销。

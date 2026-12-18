@@ -9,3 +9,4 @@ ApiQuotaError = API-Limit erreicht · Haus-KI übernimmt
 ApiNetworkError = API nicht erreichbar · Haus-KI übernimmt
 ApiAnswerError = Ungültige Antwort · Haus-KI hilft aus
 ApiSeatKeyStore = Kein Zugriff auf den Schlüssel. Entsperre den Anmeldespeicher deines Systems und versuche es erneut.
+ApiSeatAgentDeck = Agent wählt sein Deck selbst

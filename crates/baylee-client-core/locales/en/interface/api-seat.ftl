@@ -9,3 +9,4 @@ ApiQuotaError = API limit reached · House AI takes over
 ApiNetworkError = API unreachable · House AI takes over
 ApiAnswerError = Invalid reply · House AI steps in
 ApiSeatKeyStore = Cannot access the key. Unlock the system credential store and try again.
+ApiSeatAgentDeck = Let the agent choose its deck

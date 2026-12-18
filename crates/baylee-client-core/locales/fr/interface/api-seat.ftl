@@ -9,3 +9,4 @@ ApiQuotaError = Limite API atteinte · L’IA prend le relais
 ApiNetworkError = API inaccessible · L’IA prend le relais
 ApiAnswerError = Réponse invalide · L’IA intervient
 ApiSeatKeyStore = Clé inaccessible. Déverrouillez le trousseau du système et réessayez.
+ApiSeatAgentDeck = Laisser l’agent choisir son deck

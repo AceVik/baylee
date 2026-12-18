@@ -1,5 +1,7 @@
 //! Desktop API seats use the guarded seat bridge in process. Provider
 //! credentials and addresses never enter the room protocol or game log.
+#[cfg(test)]
+mod live;
 pub(crate) mod provider;
 pub(crate) mod vault;
 
@@ -23,22 +25,24 @@ Use until/react only when offered. Never include commentary or hidden reasoning.
 Concede only if no realistic path to win or draw remains, never on another player's behalf."#;
 
 pub(crate) fn agent(config: Config, key: Zeroizing<String>) -> ApiAgent {
-    ApiAgent::new(move |prompt| {
-        provider::ask(
-            config.adapter,
-            &config.base,
-            &config.model,
-            &key,
-            SYSTEM,
-            prompt,
-            config.effort.as_deref(),
-        )
-        .map_err(|why| match why {
-            Error::Configuration | Error::Rejected => ApiStatus::Configuration,
-            Error::Authentication => ApiStatus::Authentication,
-            Error::Quota => ApiStatus::Quota,
-            Error::Network => ApiStatus::Network,
-            Error::InvalidReply => ApiStatus::InvalidReply,
-        })
+    ApiAgent::new(move |prompt| ask(&config, &key, prompt))
+}
+
+fn ask(config: &Config, key: &str, prompt: &str) -> Result<String, ApiStatus> {
+    provider::ask(
+        config.adapter,
+        &config.base,
+        &config.model,
+        key,
+        SYSTEM,
+        prompt,
+        config.effort.as_deref(),
+    )
+    .map_err(|why| match why {
+        Error::Configuration | Error::Rejected => ApiStatus::Configuration,
+        Error::Authentication => ApiStatus::Authentication,
+        Error::Quota => ApiStatus::Quota,
+        Error::Network => ApiStatus::Network,
+        Error::InvalidReply => ApiStatus::InvalidReply,
     })
 }

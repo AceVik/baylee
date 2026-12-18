@@ -725,7 +725,19 @@ pub(super) fn seat(
             handle.into()
         },
         own,
-        ai: ai.then_some(baylee_client_core::aiplayers::AiKind::House),
+        ai: if ai {
+            Some(baylee_client_core::aiplayers::AiKind::House)
+        } else if chair.is_some_and(|s| {
+            s.delegated_by.is_some()
+                || s.hosted
+                    .as_ref()
+                    .is_some_and(baylee_client_core::lobby::hosted::HostedChair::standing)
+        }) || glyph::model_seat(handle)
+        {
+            Some(baylee_client_core::aiplayers::AiKind::Model)
+        } else {
+            None
+        },
         team,
         team_name: None,
         is_ranked: false,

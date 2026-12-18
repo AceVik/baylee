@@ -77,6 +77,9 @@ pub struct LobbySeat {
     pub(crate) mcp_retirement: Option<String>,
     /// Ephemeral offer, never persisted or inherited by a rematch.
     pub(crate) mcp_offer: Option<crate::chair::Proposal>,
+    /// Only an uploaded MCP deck may be replaced by the agent. This ID
+    /// is assigned by the gateway and never taken from an upload.
+    pub(crate) mcp_upload: Option<String>,
     /// Central-backed session that authorized this capability. A newly authenticated
     /// device must reclaim the seat; an old capability never inherits the new session.
     pub central_session: Option<Vec<u8>>,
@@ -196,6 +199,7 @@ impl LobbySeat {
             seat_token_hash: None,
             mcp_retirement: None,
             mcp_offer: None,
+            mcp_upload: None,
             central_session: None,
             socket_pending: None,
             socket_owner: None,
@@ -209,6 +213,14 @@ impl LobbySeat {
             delegate: None,
             hosted: None,
         }
+    }
+
+    /// Every other source, including lab and previously assigned decks,
+    /// defaults to protected. The house fallback has no deck row.
+    pub(crate) fn mcp_deck_locked(&self) -> bool {
+        self.deck
+            .as_ref()
+            .is_some_and(|deck| self.mcp_upload.as_ref() != Some(&deck.id))
     }
 
     /// Whether anybody sits here: a player, or a host's delegate, or a
@@ -289,6 +301,7 @@ impl LobbySeat {
             seat_token_hash: None,
             mcp_retirement: None,
             mcp_offer: None,
+            mcp_upload: None,
             central_session: None,
             socket_pending: None,
             socket_owner: None,
@@ -1358,6 +1371,9 @@ impl Lobby {
                 .seats
                 .iter()
                 .map(|s| LobbyChair {
+                    mcp_deck_locked: g.state == LobbyState::Waiting
+                        && s.account_id.is_none()
+                        && s.mcp_deck_locked(),
                     mcp_offer: s
                         .mcp_offer
                         .as_ref()
@@ -1563,6 +1579,9 @@ impl TableRules {
     reason = "a chair's facts the listing states side by side"
 )]
 pub struct LobbyChair {
+    /// @description The host assigned a deck. A local agent cannot replace it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    mcp_deck_locked: bool,
     /// @description Local agent offered by a seated player, visible to that player and the host.
     #[serde(skip_serializing_if = "Option::is_none")]
     mcp_offer: Option<crate::chair::McpOffer>,
@@ -1661,6 +1680,7 @@ mod tests {
             seat_token_hash: Some("hash".into()),
             mcp_retirement: None,
             mcp_offer: None,
+            mcp_upload: None,
             central_session: Some(vec![7; 32]),
             socket_pending: Some(uuid::Uuid::now_v7()),
             socket_owner: Some(uuid::Uuid::now_v7()),

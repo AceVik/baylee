@@ -9,3 +9,4 @@ ApiQuotaError = API 한도 도달 · 하우스 AI가 이어서 플레이합니�
 ApiNetworkError = API 연결 실패 · 하우스 AI가 이어서 플레이합니다
 ApiAnswerError = 잘못된 응답 · 하우스 AI가 대신합니다
 ApiSeatKeyStore = 키에 접근할 수 없습니다. 시스템 자격 증명 저장소를 잠금 해제한 후 다시 시도하세요.
+ApiSeatAgentDeck = 에이전트가 직접 덱 선택

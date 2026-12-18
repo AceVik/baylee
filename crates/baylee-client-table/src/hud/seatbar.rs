@@ -1178,10 +1178,8 @@ fn name(
 ) -> Entity {
     let player = seat.player;
     let display = called(lang, reader, statics, player, role);
-    let (mark, display) = match crate::hud::glyph::mcp_roster_profile(&display) {
-        Some((mark, name)) => (Some(mark), name),
-        None => (None, display),
-    };
+    let mark = crate::hud::glyph::model_seat(&display).then_some(glyph::AI_MODEL);
+    let display = glyph::mcp_roster_profile(&display).map_or(display, |(_, name)| name);
     let mut node = cell_node(width, height);
     node.justify_content = JustifyContent::FlexStart;
     node.overflow = Overflow::clip_x();

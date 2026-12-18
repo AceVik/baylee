@@ -2,7 +2,10 @@ use super::super::{
     FieldLook, Kit, Live, Masked, Metrics, RoomPress, ShellMenu, Weight, controls, surfaces,
     text_field,
 };
-use super::{ADAPTERS, Adapter, Field, PRESETS, Press, Sheet, TextBuffer, action, key_fault};
+use super::{
+    ADAPTERS, Adapter, DeckChoice, Field, PRESETS, Press, Sheet, TextBuffer, action, icons,
+    key_fault,
+};
 use crate::lobby::{
     self, List, LobbyState, Phrase, Scrollable, Scrolled, SharedPress,
     form::{self, Tone},
@@ -10,32 +13,18 @@ use crate::lobby::{
 };
 use bevy::prelude::*;
 
-/// Text monograms, not provider artwork. Colour is supplementary to the
-/// full endpoint name and the check mark on the active preset.
-fn badge(c: &mut Commands, kit: Kit, name: &str) -> Entity {
-    let (letters, rgb) = match name {
-        "OpenAI" => ("OA", [116, 235, 201]),
-        "Anthropic" => ("AN", [255, 172, 140]),
-        "Gemini" => ("GE", [154, 184, 255]),
-        "DeepSeek" => ("DS", [109, 207, 255]),
-        "Kimi K3" => ("K3", [199, 203, 255]),
-        "Qwen" => ("QW", [192, 160, 255]),
-        "Mistral AI" => ("MI", [255, 196, 105]),
-        "MiniMax" => ("MM", [255, 153, 181]),
-        "Z.ai · GLM" => ("GL", [149, 225, 250]),
-        "Sakana AI" => ("SA", [103, 213, 218]),
-        "Llama 3.3 70B · Groq" => ("LL", [254, 165, 94]),
-        "Grok · xAI" => ("XA", [214, 228, 245]),
-        "Nova 2 Lite · AWS" => ("N2", [249, 205, 127]),
-        "PLaMo" => ("PL", [179, 221, 158]),
-        _ => ("API", [190, 202, 215]),
-    };
-    let [r, g, b] = rgb;
-    lobby::parts::badge(c, kit, letters, Color::srgb_u8(r, g, b))
-}
-
-fn monograms(c: &mut Commands, kit: Kit, anchor: Entity) {
-    let badges: Vec<_> = PRESETS.iter().map(|p| badge(c, kit, p.0)).collect();
+fn emblems(c: &mut Commands, kit: Kit, anchor: Entity, items: &[(String, Press)]) {
+    let badges: Vec<_> = items
+        .iter()
+        .filter_map(|(name, press)| {
+            let mark = match *press {
+                Press::Preset(_) => icons::provider(name),
+                Press::Adapter(i) => icons::protocol(ADAPTERS[i]),
+                _ => return None,
+            };
+            Some((action(*press), icons::badge(c, kit, mark)))
+        })
+        .collect();
     c.queue(move |world: &mut World| {
         let rows = world
             .query::<(&menus::MenuAnchor, &Children)>()
@@ -44,14 +33,32 @@ fn monograms(c: &mut Commands, kit: Kit, anchor: Entity) {
             .map_or_else(Vec::new, |(_, children)| {
                 children.iter().collect::<Vec<_>>()
             });
-        for (i, pill) in badges.into_iter().enumerate() {
-            if let Some(&row) = rows
+        for (press, pill) in badges {
+            let Some(&row) = rows
                 .iter()
-                .find(|&&row| world.get::<lobby::Press>(row) == Some(&action(Press::Preset(i))))
-            {
-                world.entity_mut(row).add_child(pill);
-            } else {
+                .find(|&&row| world.get::<lobby::Press>(row) == Some(&press))
+            else {
                 world.despawn(pill);
+                continue;
+            };
+            // Replace the generic menu glyph. Keep the selection tick at
+            // the trailing edge so each name starts at the same position.
+            if let Some(lead) = world
+                .get::<Children>(row)
+                .and_then(|list| list.first().copied())
+                && let Some(glyph) = world
+                    .get::<Children>(lead)
+                    .and_then(|list| list.first().copied())
+                && let Some(text) = world.get::<Text>(glyph)
+            {
+                if text.0 == "\u{f00c}" {
+                    world.entity_mut(row).add_child(glyph);
+                } else {
+                    world.despawn(glyph);
+                }
+                world.entity_mut(lead).insert_child(0, pill);
+            } else {
+                world.entity_mut(row).add_child(pill);
             }
         }
     });
@@ -96,8 +103,13 @@ pub(in crate::lobby::room) fn draw(
             if open {
                 menu = Some((button, items()));
             }
-            let control = if which == ShellMenu::ChairAdapter {
-                let pill = badge(c, kit, text);
+            let mark = match which {
+                ShellMenu::ChairAdapter => Some(icons::provider(text)),
+                ShellMenu::ChairModel => Some(icons::protocol(s.adapter)),
+                _ => None,
+            };
+            let control = if let Some(mark) = mark {
+                let pill = icons::badge(c, kit, mark);
                 form::beside(c, kit, &[pill, button])
             } else {
                 button
@@ -149,32 +161,37 @@ pub(in crate::lobby::room) fn draw(
             },
         );
     }
-    if state.central_handle().is_some() || state.offline.is_some() {
-        let deck = s.deck.as_ref().map_or_else(
-            || Phrase::RoomPickDeck.text(lang),
-            |(name, _)| name.as_str(),
-        );
+    let deck = match &s.deck {
+        Some(DeckChoice::Agent) => Phrase::ApiSeatAgentDeck.text(lang),
+        Some(DeckChoice::Library { name, .. } | DeckChoice::Locked(name)) => name.as_str(),
+        None => Phrase::RoomPickDeck.text(lang),
+    };
+    if !matches!(s.deck, Some(DeckChoice::Locked(_)))
+        && (state.central_handle().is_some() || state.offline.is_some())
+    {
         select(
             Phrase::ChairDeck.text(lang),
             deck,
             ShellMenu::ChairDeck,
             &|| {
-                state
-                    .lobby
-                    .decks()
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, d)| d.blocked.is_empty())
-                    .map(|(i, d)| (d.name.clone(), Press::Deck(i)))
-                    .collect()
+                std::iter::once((
+                    Phrase::ApiSeatAgentDeck.text(lang).to_owned(),
+                    Press::AgentDeck,
+                ))
+                .chain(
+                    state
+                        .lobby
+                        .decks()
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, d)| d.blocked.is_empty())
+                        .map(|(i, d)| (d.name.clone(), Press::Deck(i))),
+                )
+                .collect()
             },
         );
     } else {
-        let text = s.deck.as_ref().map_or_else(
-            || Phrase::RoomPickDeck.text(lang),
-            |(name, _)| name.as_str(),
-        );
-        let shown = form::said(c, kit, Tone::Plain, text);
+        let shown = form::said(c, kit, Tone::Plain, deck);
         body.push(form::row(c, kit, Phrase::ChairDeck.text(lang), &[shown]));
     }
     let mask = TextBuffer::new(&"*".repeat(s.key.len()));
@@ -365,10 +382,19 @@ pub(in crate::lobby::room) fn draw(
             scroll,
         );
         if state.menu == Some(ShellMenu::ChairAdapter) {
-            monograms(c, kit, anchor);
             if name == preset.0 {
                 menus::selected(c, action(Press::Preset(s.preset)));
             }
+            emblems(c, kit, anchor, &items);
+        }
+        if state.menu == Some(ShellMenu::ChairModel) {
+            if let Some(i) = ADAPTERS.iter().position(|&a| a == s.adapter) {
+                menus::selected(c, action(Press::Adapter(i)));
+            }
+            emblems(c, kit, anchor, &items);
+        }
+        if state.menu == Some(ShellMenu::ChairDeck) && matches!(s.deck, Some(DeckChoice::Agent)) {
+            menus::selected(c, action(Press::AgentDeck));
         }
     }
 }

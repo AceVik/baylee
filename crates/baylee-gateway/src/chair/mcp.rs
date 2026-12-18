@@ -198,11 +198,15 @@ impl Reservation {
         if chair.occupied() {
             return Err(err(StatusCode::CONFLICT, "select an unoccupied chair"));
         }
+        if offer.is_some() && chair.mcp_deck_locked() {
+            return Err(err(StatusCode::CONFLICT, "the host assigned this deck"));
+        }
         game.places.vacate(seat);
         chair.mcp_offer = None;
         if offer.is_some() {
             // Host approval never implicitly shares a preselected private deck.
             chair.deck = None;
+            chair.mcp_upload = None;
             chair.off_list = false;
         }
         chair.kind = lobby::SeatKind::Human;

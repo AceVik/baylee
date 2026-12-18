@@ -66,7 +66,14 @@ fn agent_offers_bind_consent_to_proposer_adapter_and_current_id() {
         game.seats[0].seat = 1;
         assert!(game.can_claim_agent(&chair, api));
         assert!(!game.can_claim_agent(&chair, !api));
+        chair.mcp_deck_locked = true;
+        assert!(!game.can_claim_agent(&chair, api));
         chair.mcp_offer = None;
+        assert!(!game.may_reply(&chair, propose));
+        game.yours = true;
+        assert!(game.can_claim_agent(&chair, api));
+        game.yours = false;
+        chair.mcp_deck_locked = false;
     }
     assert_eq!(
         serde_json::to_value(Action::OfferApi).unwrap(),

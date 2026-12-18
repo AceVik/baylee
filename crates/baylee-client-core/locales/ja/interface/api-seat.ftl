@@ -9,3 +9,4 @@ ApiQuotaError = API制限のためハウスAIが引き継ぎます
 ApiNetworkError = APIに接続できないためハウスAIが引き継ぎます
 ApiAnswerError = 無効な応答のためハウスAIが代行します
 ApiSeatKeyStore = キーにアクセスできません。システムの資格情報ストアのロックを解除して再試行してください。
+ApiSeatAgentDeck = エージェントにデッキを選ばせる

@@ -143,7 +143,18 @@ pub(super) fn draw(
     #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
     let local_api: Option<Phrase> = None;
     let (name, under): (String, Option<(String, Color)>) = if let Some(status) = local_api {
-        mcp_identity(format!("API · P{}", seat.seat + 1), status, lang, None)
+        let label = seat.player.as_deref();
+        let profile = if state.offline.is_some() {
+            let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
+            label
+                .and_then(|name| name.strip_prefix(&marker))
+                .map(str::trim_start)
+        } else {
+            label
+                .and_then(|name| name.split_once(' '))
+                .map(|(_, name)| name)
+        };
+        mcp_identity(format!("API · P{}", seat.seat + 1), status, lang, profile)
     } else if online_delegate || online_status.is_some() {
         let status = online_status.unwrap_or(if seat.ready {
             Phrase::Ready
@@ -334,7 +345,36 @@ pub(super) fn draw(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(who).add_child(title);
+    if online_status.is_some() || places::bound(state, seat) {
+        let mark = commands
+            .spawn((
+                Text::new(crate::hud::glyph::AI_MODEL.to_string()),
+                crate::hud::icon_tf(kit.fonts, kit.m.small),
+                TextColor(crate::aibadge::ink(client_core::aiplayers::AiKind::Model)),
+                Node {
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let line = commands
+            .spawn((
+                Node {
+                    max_width: percent(100),
+                    min_width: px(0),
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(5.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(line).add_children(&[mark, title]);
+        commands.entity(who).add_child(line);
+    } else {
+        commands.entity(who).add_child(title);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(handle) = &person
         && !seat.guest

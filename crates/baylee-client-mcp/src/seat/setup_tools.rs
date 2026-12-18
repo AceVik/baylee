@@ -20,7 +20,7 @@ pub(super) struct Import {
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Select {
-    /// A deck ID from `seat_setup` or `seat_deck_import`.
+    /// An imported deck ID or `template:<name>` from `seat_setup.templates`.
     pub deck_id: String,
 }
 

@@ -12,7 +12,11 @@ the pointers, because line numbers move.
 
 The person supplying a model chooses its HTTPS endpoint and authorizes
 the [API chair](client-mcp.md#bring-your-own-api-key). This includes local
-rules games. The desktop sends that seat's narrator text (including visible
+rules games. On seating, the desktop asks for a display name. For agent-built
+decks it also sends public room rules and template names, and may send the
+agent's proposed list and validation result once to correct a rejected list.
+The host's private library is excluded. During play the desktop sends that
+seat's narrator text (including visible
 cards, the seat's own hand and legal choices), model and generation settings
 to the endpoint. Provider retention and billing apply. The gateway receives
 ordinary seat actions and deck setup. It never needs the API token.

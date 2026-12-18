@@ -7,6 +7,8 @@ use serde_json::Value;
 use std::{sync::Arc, time::Instant};
 use uuid::Uuid;
 
+mod init;
+
 /// Local-only diagnostic. No raw HTTP body or provider message is displayed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ApiStatus {
@@ -78,35 +80,20 @@ impl ApiAgent {
             };
             b.signal.subscribe()
         };
+        if let Err(status) = self.initialize(hub, id).await {
+            set_status(hub, id, status);
+            return;
+        }
         let mut sequence = 0;
         let mut fallback = false;
         let mut invalid = 0_u8;
         let house = HouseMind::default();
         loop {
             let _ = changes.borrow_and_update();
-            let Some(ready) = prepare(hub, id, self.deck.is_none()) else {
+            let Some(ready) = prepare(hub, id) else {
                 return;
             };
             if !ready {
-                if hub.setup_view(id)["status"] == "ok"
-                    && let Some(document) = self.deck.take()
-                {
-                    let result = hub
-                        .call(
-                            id,
-                            instance,
-                            Call::SetDeck(Import {
-                                document,
-                                name: None,
-                            }),
-                        )
-                        .await;
-                    if result["status"] != "updated" {
-                        set_status(hub, id, ApiStatus::Deck);
-                        return;
-                    }
-                    continue;
-                }
                 if changes.changed().await.is_err() {
                     return;
                 }
@@ -170,7 +157,7 @@ impl ApiAgent {
     }
 }
 
-fn prepare(hub: &Hub, id: ipc::Id, deck_done: bool) -> Option<bool> {
+fn prepare(hub: &Hub, id: ipc::Id) -> Option<bool> {
     let mut state = hub.state();
     let live = state.live.contains_key(&id.seat);
     let b = state.bindings.get_mut(&id.seat).filter(|b| b.id == id)?;
@@ -178,7 +165,7 @@ fn prepare(hub: &Hub, id: ipc::Id, deck_done: bool) -> Option<bool> {
         return None;
     }
     b.last_seen = Some(Instant::now());
-    b.confirmed = deck_done && (live || b.setup.published()) && b.setup.ready_problem().is_none();
+    b.confirmed = (live || b.setup.published()) && b.setup.ready_problem().is_none();
     Some(b.confirmed)
 }
 

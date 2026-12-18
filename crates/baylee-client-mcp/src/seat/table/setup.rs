@@ -38,6 +38,8 @@ impl SetupRequest {
 pub(super) struct Setup {
     rules: Option<Rules>,
     current_deck: Option<String>,
+    deck_locked: bool,
+    submitted: Option<Box<Deck>>,
     deck_blocked: bool,
     profile: Profile,
     decks: BTreeMap<Uuid, Deck>,
@@ -80,14 +82,45 @@ impl Setup {
 impl Table {
     /// Publish only the public room projection and the assigned chair's deck name.
     pub fn publish_setup(&self, seat: u8, rules: Rules, deck: Option<String>, deck_blocked: bool) {
+        let locked = deck.is_some();
+        self.publish_setup_with_lock(seat, rules, deck, deck_blocked, locked);
+    }
+
+    /// Only the authority knows whether a visible deck is a default or an assignment.
+    pub fn publish_setup_with_lock(
+        &self,
+        seat: u8,
+        rules: Rules,
+        deck: Option<String>,
+        deck_blocked: bool,
+        deck_locked: bool,
+    ) {
         if let Some(binding) = self.hub.state().bindings.get_mut(&seat) {
             if rules.waiting
                 && (deck_blocked
-                    || (binding.setup.rules.is_some() && binding.setup.current_deck != deck))
+                    || (binding.setup.rules.is_some()
+                        && (binding.setup.current_deck != deck
+                            || binding.setup.deck_locked != deck_locked)))
             {
                 binding.confirmed = false;
             }
             binding.setup.rules = Some(rules);
+            if deck_locked || binding.setup.current_deck != deck {
+                binding.setup.submitted = None;
+            }
+            binding.setup.deck_locked = deck_locked;
+            if deck_locked
+                && binding
+                    .setup
+                    .queued
+                    .as_ref()
+                    .is_some_and(|request| matches!(request.edit, Edit::Deck(_)))
+            {
+                binding.setup.busy = false;
+                if let Some(request) = binding.setup.queued.take() {
+                    let _ = request.reply.send(status("deck_locked"));
+                }
+            }
             binding.setup.current_deck = deck;
             binding.setup.deck_blocked = deck_blocked;
             if binding.api.is_some() {
@@ -114,7 +147,10 @@ impl Table {
             .state()
             .bindings
             .get(&request.seat())
-            .is_some_and(|binding| binding.id == request.id)
+            .is_some_and(|binding| {
+                binding.id == request.id
+                    && !(binding.setup.deck_locked && matches!(request.edit, Edit::Deck(_)))
+            })
     }
 
     /// Return the authority's disposition to the companion.
@@ -133,8 +169,10 @@ impl Table {
             Ok(()) => {
                 binding.confirmed = false;
                 match request.edit {
+                    Edit::Deck(_) if binding.setup.deck_locked => status("deck_locked"),
                     Edit::Deck(deck) => {
-                        binding.setup.current_deck = Some(deck.name);
+                        binding.setup.current_deck = Some(deck.name.clone());
+                        binding.setup.submitted = Some(deck);
                         binding.setup.deck_blocked = false;
                         json!({"status":"updated", "deck":binding.setup.current_deck})
                     }
@@ -188,6 +226,9 @@ impl Hub {
             "seat": format!("P{}", id.seat + 1),
             "table": rules,
             "deck": binding.setup.current_deck,
+            "deck_locked": binding.setup.deck_locked,
+            "own_deck": binding.setup.submitted.as_deref().map(Deck::upload),
+            "templates": if binding.setup.deck_locked { &[][..] } else { TEMPLATES },
             "deck_blocked": binding.setup.deck_blocked,
             "setup_pending": binding.setup.busy,
             "profile": binding.setup.profile,
@@ -249,6 +290,8 @@ impl Hub {
             Some("waiting")
         } else if !binding.setup.waiting() {
             Some("setup_closed")
+        } else if binding.setup.deck_locked {
+            Some("deck_locked")
         } else if store && binding.setup.decks.len() >= MAX_DECKS {
             Some("deck_limit")
         } else {
@@ -257,6 +300,19 @@ impl Hub {
     }
 
     pub(super) async fn select_deck(&self, id: ipc::Id, deck_id: &str) -> Value {
+        if let Some(name) = deck_id
+            .strip_prefix("template:")
+            .filter(|name| TEMPLATES.contains(name))
+        {
+            if let Some(problem) = Self::import_problem(&self.state(), id, false) {
+                return status(problem);
+            }
+            let name = name.to_owned();
+            let Ok(Ok(deck)) = tokio::task::spawn_blocking(move || template(&name)).await else {
+                return status("invalid_deck");
+            };
+            return self.edit(id, |_| Some(Edit::Deck(Box::new(deck)))).await;
+        }
         let Ok(deck_id) = Uuid::parse_str(deck_id) else {
             return status("unknown_deck");
         };
@@ -297,6 +353,9 @@ impl Hub {
             let Some(edit) = build(&binding.setup) else {
                 return status("unknown_deck");
             };
+            if binding.setup.deck_locked && matches!(edit, Edit::Deck(_)) {
+                return status("deck_locked");
+            }
             let (reply, receive) = oneshot::channel();
             binding.setup.busy = true;
             binding.setup.queued = Some(SetupRequest { id, edit, reply });
@@ -307,6 +366,45 @@ impl Hub {
             Ok(Ok(reply)) => reply,
             Ok(Err(_)) => status("expired"),
             Err(_) => status("setup_pending"),
+        }
+    }
+}
+
+const TEMPLATES: &[&str] = &[
+    "Victory",
+    "Allytifact",
+    "Green Stompy",
+    "Blue Fliers Tempo",
+    "Red Burn",
+];
+
+fn template(name: &str) -> Result<Deck, String> {
+    let rows = match name {
+        "Green Stompy" => include_str!("../../../../../data/decks/eval/green-stompy.txt"),
+        "Blue Fliers Tempo" => include_str!("../../../../../data/decks/eval/blue-fliers.txt"),
+        "Red Burn" => include_str!("../../../../../data/decks/eval/red-burn.txt"),
+        _ => return Deck::acceptance(name).map_err(|why| why.to_string()),
+    };
+    // Drop the evaluation printing identifiers. The room chooses its own prints.
+    let document = rows
+        .lines()
+        .skip(1)
+        .map(|row| row.rsplit_once(" (").map_or(row, |(card, _)| card))
+        .collect::<Vec<_>>()
+        .join("\n");
+    parse_deck(Import {
+        document,
+        name: Some(name.into()),
+    })
+}
+
+#[test]
+fn all_public_templates_resolve() {
+    for &name in TEMPLATES {
+        let deck = template(name).unwrap();
+        assert_eq!(deck.name, name);
+        if deck.commanders.is_empty() {
+            assert_eq!(deck.list.main.iter().map(|row| row.count).sum::<u32>(), 60);
         }
     }
 }

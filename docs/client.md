@@ -8768,6 +8768,13 @@ AI, a chip for a kind this build does not know), and their hint adds the
 badge read out ("KI-Spieler: Haus-KI · Expert (Haus-KI)"). A badge arriving
 changes `roster_revision`, which the bar's revision carries.
 
+Delegated models carry the speech bubble before their name in the room,
+loading roster and table. The room uses the seat's controller. In the
+game the gateway preserves the `LLM-` disclosure, and local games preserve
+the translated MCP seat label. A tagged player handle does not qualify.
+An MCP profile's chosen symbol stays a portrait decoration. A seat that
+is away or out of play retains its status mark in the compact HUD.
+
 #### The rim says it where the bar cannot
 
 `Density::Mark` is 151 projected pixels of shelf and has no name cell in it, so

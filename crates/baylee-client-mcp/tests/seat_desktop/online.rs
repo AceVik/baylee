@@ -157,6 +157,17 @@ async fn assign_private_deck(first: &Companion, second: &Companion) -> Result<()
             && setup["table"]["seats"].as_array().unwrap().len() == 3
     );
     ensure!(setup["deck"].is_null() && !setup.to_string().contains("synthetic"));
+    ensure!(setup["deck_locked"] == false);
+    let assigned = second.call("seat_setup", json!({})).await?;
+    ensure!(assigned["deck_locked"] == true && assigned["deck"].is_string());
+    let blocked = second
+        .call(
+            "seat_deck_set",
+            json!({"name":"Forbidden","document":"60 Mountain"}),
+        )
+        .await?;
+    ensure!(blocked["status"] == "deck_locked");
+    ensure!(second.call("seat_setup", json!({})).await?["deck"] == assigned["deck"]);
     let imported = first
         .call(
             "seat_deck_import",

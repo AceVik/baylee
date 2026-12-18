@@ -4979,3 +4979,4 @@ ApiQuotaError
 ApiNetworkError
 ApiAnswerError
 ApiSeatKeyStore
+ApiSeatAgentDeck
