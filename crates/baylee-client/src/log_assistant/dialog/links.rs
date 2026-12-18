@@ -25,7 +25,7 @@ pub(super) fn tint(
     }
 }
 
-fn group(commands: &mut Commands) -> Entity {
+pub(super) fn group(commands: &mut Commands) -> Entity {
     commands
         .spawn(Node {
             width: percent(100),
@@ -39,7 +39,7 @@ fn group(commands: &mut Commands) -> Entity {
 }
 
 /// Keep the entire set, number and finish readable even for long names.
-fn link(
+pub(super) fn link(
     commands: &mut Commands,
     kit: Kit,
     title: &str,
@@ -122,11 +122,32 @@ fn kind(mark: LogMarkKind) -> Phrase {
 
 pub(super) fn response(commands: &mut Commands, kit: Kit, q: &Questions, answer: &str) -> Entity {
     let panel = surfaces::panel(commands, kit, percent(100));
+    let heading = group(commands);
+    let title = controls::label(
+        commands,
+        kit,
+        Phrase::LogExplanationTitle.text(kit.lang()),
+        kit.m.head,
+        tokens::ACCENT,
+    );
+    let copy = controls::chip(
+        commands,
+        kit,
+        q.copied.unwrap_or(Phrase::CopyToClipboard).text(kit.lang()),
+        q.copied == Some(Phrase::UpdateCopied),
+        None,
+        false,
+        Action::CopyAnswer,
+    );
+    commands.entity(heading).add_children(&[title, copy]);
     let text = paragraph(commands, kit, answer, false);
     commands
         .entity(panel)
-        .insert(BorderColor::all(tokens::ACCENT.with_alpha(0.42)))
-        .add_child(text);
+        .insert((
+            super::motion::Reply,
+            BorderColor::all(tokens::ACCENT.with_alpha(0.42)),
+        ))
+        .add_children(&[heading, text]);
     if !q.answer_cards.is_empty() {
         let group = group(commands);
         for &index in &q.answer_cards {

@@ -73,7 +73,10 @@ pub fn sync_ledge(
             .as_ref()
             .and_then(baylee_client_core::Interaction::decision_id),
         hand_order: duel.hand_order,
-        seq: duel.board.as_ref().map(|b| b.seq),
+        // After elimination these buttons answer a local question. Another
+        // player's action between mouse-down and mouse-up must not replace
+        // the button under the pointer. The prompt tracks the choice itself.
+        seq: duel.board.as_ref().filter(|_| !duel.my_seat_eliminated()).map(|b| b.seq),
         over,
         prompt,
         error: duel.last_error.clone().filter(|_| !over),
@@ -166,7 +169,7 @@ pub fn sync_ledge(
     // A replay's bar takes the shelf's whole width: the hand's tools are
     // the live table's, and a spectator holds no hand to sort.
     let wide_tools = window_w >= WIDE_ENOUGH_FOR_FIVE && !controls.gestures;
-    let orders = if duel.replay.is_some() || duel.watching {
+    let orders = if duel.replay.is_some() || duel.watching || duel.my_seat_eliminated() {
         Vec::new()
     } else if wide_tools {
         crate::hand_order::HandOrder::ALL.to_vec()
@@ -454,14 +457,11 @@ pub fn sync_ledge(
             } else {
                 None
             };
-            // The candle is the first *answer*'s and stays there whatever
-            // else joins the row: a command is never the thing the shelf is
-            // inviting, and the invitation is what the candle is for. Which
-            // is why this reads the `Says` and not only the index — the hold
-            // row is one command standing alone at zero, and a burning "Ask
-            // me again" would say the game is waiting for it.
+            // Only the first answer and the invitation to watch use the
+            // candle. An unrelated command such as ReleaseHold never does.
             let weight = match says {
                 Says::Command(super::MenuAction::ReleaseHold) => Weight::Ghost,
+                Says::Command(super::MenuAction::KeepWatching) => Weight::Candle,
                 Says::Answer(_) if i == 0 => Weight::Candle,
                 Says::Answer(_) | Says::Command(_) => Weight::Secondary,
                 Says::Switch(rule) => {
@@ -492,12 +492,16 @@ pub fn sync_ledge(
                     });
                 }
                 Says::Command(action) => {
-                    if action == super::MenuAction::ToggleGrantedActions {
+                    if let Some(mark) = match action {
+                        super::MenuAction::ToggleGrantedActions => Some(super::glyph::HOURGLASS),
+                        super::MenuAction::KeepWatching => Some(super::glyph::EYE),
+                        _ => None,
+                    } {
                         let icon = commands
                             .spawn((
-                                Text::new(super::glyph::HOURGLASS.to_string()),
+                                Text::new(mark.to_string()),
                                 super::icon_tf(&fonts, 13.0),
-                                TextColor(palette::DIALOG_INK),
+                                TextColor(weight.colours().2),
                                 Pickable::IGNORE,
                             ))
                             .id();

@@ -141,6 +141,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             mana: None,
             last_attempt: None,
             frames_read: true,
+            watch_after_loss: None,
         };
         // A unit test reads a frame on its own, so it is sent whole views; a
         // debug build goes on proving each patch beside them. The tests that

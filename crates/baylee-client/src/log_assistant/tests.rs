@@ -76,6 +76,30 @@ fn reply(marks: Vec<LogMark>, more_turns: u8) -> Assist {
 }
 
 #[test]
+fn legacy_preview_uses_the_same_anonymous_lines_as_the_request() {
+    let duel = live();
+    let mut q = Questions {
+        open: true,
+        latest: 4,
+        turn: Some(2),
+        prompt: "Why?".into(),
+        ..default()
+    };
+    assert!(q.needs_legacy(&duel, 4));
+    q.refresh_legacy(&duel, 4);
+    assert!(!q.needs_legacy(&duel, 4));
+    let Ask::GameLog(ask) = q.ask(&duel).unwrap() else {
+        panic!("legacy task")
+    };
+    assert_eq!(ask.lines, q.legacy.as_ref().unwrap().2);
+    assert_eq!(ask.lines.len(), 2);
+    assert!(ask.lines.iter().all(|l| !l.contains("Private name")));
+    q.preview = Some(0);
+    q.reset_context();
+    assert!(q.preview.is_none() && q.legacy.is_none());
+}
+
+#[test]
 fn citations_use_the_sent_excerpt_not_the_current_turn() {
     let duel = live();
     let mut q = question(&duel);

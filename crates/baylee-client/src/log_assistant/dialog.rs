@@ -12,6 +12,7 @@ use baylee_client_kit::tokens;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 
+mod insights;
 mod links;
 mod motion;
 
@@ -67,6 +68,11 @@ fn claim(
 
 #[derive(Component, Clone, Copy)]
 enum Action {
+    Template(Phrase, Lang),
+    CopyAnswer,
+    Paste,
+    Clear,
+    Preview(Option<usize>),
     Earlier,
     Later,
     Latest,
@@ -94,6 +100,10 @@ fn act(q: &mut Questions, action: Action) {
     }
     let turn = ending(q);
     match action {
+        Action::Preview(page) => {
+            q.preview = page;
+            return;
+        }
         Action::Jump(index) if index < q.evidence.len() => return q.jump(index),
         Action::Select(index) if index < q.cards.len() => return q.toggle_card(index),
         Action::Expand if q.more.is_some() && q.hold.is_none() => return q.expand(),
@@ -114,13 +124,61 @@ fn press(
     mut click: On<PointerClick>,
     actions: Query<&Action, Without<Disabled>>,
     mut q: ResMut<Questions>,
+    mut editor: ResMut<Editor>,
+    mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
 ) {
     if click.button == PointerButton::Primary
         && let Ok(&action) = actions.get(click.entity)
     {
         click.propagate(false);
+        if !q.open {
+            return;
+        }
+        if q.progress.is_none() {
+            match action {
+                Action::Template(..) | Action::Clear => {
+                    draft(&mut q, &mut editor, action);
+                    return;
+                }
+                Action::CopyAnswer => {
+                    if let Some(answer) = &q.answer {
+                        let ok = clipboard
+                            .as_deref_mut()
+                            .is_some_and(|c| c.set_text(answer.clone()).is_ok());
+                        q.copied = Some(if ok {
+                            Phrase::UpdateCopied
+                        } else {
+                            Phrase::LogCopyFailed
+                        });
+                    }
+                    return;
+                }
+                Action::Paste => {
+                    editor.paste = clipboard
+                        .as_deref_mut()
+                        .map(bevy::clipboard::Clipboard::fetch_text);
+                    return;
+                }
+                _ => {}
+            }
+        }
         act(&mut q, action);
     }
+}
+
+fn draft(q: &mut Questions, editor: &mut Editor, action: Action) {
+    if q.progress.is_some() {
+        return;
+    }
+    match action {
+        Action::Template(phrase, lang) if editor.text.is_empty() => {
+            editor.text = TextBuffer::new(phrase.text(lang));
+        }
+        Action::Clear => editor.text.clear(),
+        _ => return,
+    }
+    editor.paste = None;
+    sync(q, &editor.text);
 }
 
 fn insert(text: &mut TextBuffer, input: &str) {
@@ -154,6 +212,7 @@ fn keys(
     codes: Res<ButtonInput<KeyCode>>,
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
     desk: Option<Res<crate::report::ReportDesk>>,
+    settings: Option<Res<ClientSettings>>,
 ) {
     if !q.open || desk.is_some_and(|d| d.holds_keyboard()) {
         typed.clear();
@@ -189,6 +248,21 @@ fn keys(
         if q.progress.is_some() {
             continue;
         }
+        if command
+            && !key.repeat
+            && let Some(action) = insights::shortcut(
+                &q,
+                key.key_code,
+                settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang)),
+            )
+        {
+            if matches!(action, Action::Template(..)) {
+                draft(&mut q, &mut editor, action);
+            } else {
+                act(&mut q, action);
+            }
+            continue;
+        }
         let text = &mut editor.text;
         match &key.logical_key {
             Key::Enter if !key.repeat => {
@@ -202,6 +276,19 @@ fn keys(
             Key::Home => text.move_caret(Step::Line, Dir::Left, shift),
             Key::End => text.move_caret(Step::Line, Dir::Right, shift),
             Key::Character(c) if command && c.eq_ignore_ascii_case("a") => text.select_all(),
+            Key::Character(c)
+                if command && (c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x")) =>
+            {
+                let selected = text.segments().selected;
+                if !selected.is_empty()
+                    && clipboard
+                        .as_deref_mut()
+                        .is_some_and(|cb| cb.set_text(selected.to_owned()).is_ok())
+                    && c.eq_ignore_ascii_case("x")
+                {
+                    text.replace_selection("");
+                }
+            }
             Key::Character(c) if command && c.eq_ignore_ascii_case("v") => {
                 editor.paste = clipboard
                     .as_deref_mut()
@@ -307,8 +394,8 @@ fn turn_control(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
     commands.entity(row).add_child(label);
     if q.progress.is_none() {
         for (text, action, visible) in [
-            ("−", Action::Earlier, turn > 1),
-            ("+", Action::Later, turn < q.latest),
+            ("‹", Action::Earlier, turn > 1),
+            ("›", Action::Later, turn < q.latest),
             (
                 Phrase::GameLogLatest.text(lang),
                 Action::Latest,
@@ -321,7 +408,7 @@ fn turn_control(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
             }
         }
     }
-    row
+    insights::context_panel(commands, kit, q, row)
 }
 
 fn paragraph(commands: &mut Commands, kit: Kit, value: &str, muted: bool) -> Entity {
@@ -387,7 +474,12 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
     commands
         .entity(panel)
         .insert(BorderColor::all(ink.with_alpha(0.42)))
-        .add_children(&[words, meter]);
+        .add_child(words);
+    if q.progress.is_none() {
+        let shortcuts = insights::shortcuts(commands, kit, text.is_empty());
+        commands.entity(panel).add_child(shortcuts);
+    }
+    commands.entity(panel).add_child(meter);
     panel
 }
 
@@ -460,19 +552,23 @@ fn sheet(
             caption.as_deref().unwrap_or(Phrase::StartAsk.text(lang)),
             Weight::Primary,
             live,
-            None,
+            (!more).then_some("Enter"),
             if more { Action::Expand } else { Action::Ask },
         ));
     }
+    let header = SheetHeader::new(Phrase::StartAssistant.text(lang))
+        .icon(glyph::ASSIST)
+        .subtitle(Phrase::GameLogTitle.text(lang))
+        .close(Action::Close);
     surfaces::sheet_box_headed_listed(
         commands,
         kit,
-        SheetWidth::Medium,
-        SheetHeader::new(Phrase::StartAssistant.text(lang))
-            .icon(glyph::ASSIST)
-            .subtitle(&q.via)
-            .meta(Phrase::GameLogTitle.text(lang))
-            .close(Action::Close),
+        SheetWidth::Large,
+        if q.via.is_empty() {
+            header
+        } else {
+            header.meta(&q.via)
+        },
         &body,
         &footer,
         marker,
@@ -521,6 +617,35 @@ mod tests {
         assert_eq!(text.text(), "A B C");
         insert(&mut text, &"🌕".repeat(500));
         assert_eq!(text.text().chars().count(), 400);
+    }
+
+    #[test]
+    fn templates_only_fill_empty_drafts_and_never_ask() {
+        let mut editor = Editor::default();
+        let mut q = Questions {
+            open: true,
+            ..default()
+        };
+        draft(
+            &mut q,
+            &mut editor,
+            Action::Template(Phrase::LogRecap, Lang::De),
+        );
+        draft(
+            &mut q,
+            &mut editor,
+            Action::Template(Phrase::LogStackQuestion, Lang::De),
+        );
+        assert_eq!(q.prompt, Phrase::LogRecap.text(Lang::De));
+        assert_eq!(editor.text.text(), q.prompt);
+        assert!(!q.requested && q.progress.is_none());
+        q.progress = Some((1, 15));
+        draft(&mut q, &mut editor, Action::Clear);
+        assert!(!q.prompt.is_empty());
+        q.progress = None;
+        draft(&mut q, &mut editor, Action::Clear);
+        assert!(q.prompt.is_empty());
+        assert_eq!(editor.text.text(), q.prompt);
     }
 
     #[test]

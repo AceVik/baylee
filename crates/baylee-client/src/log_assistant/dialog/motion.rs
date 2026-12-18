@@ -13,10 +13,43 @@ use bevy::{
 #[derive(Component)]
 struct Pulse(f32);
 
+#[derive(Component)]
+pub(super) struct Reply;
+
+/// Keep time outside the rendered tree. Clicking Copy or resizing rebuilds
+/// the sheet and must not replay the entrance.
+fn reveal(
+    q: Res<Questions>,
+    time: Option<Res<Time>>,
+    reduce: Option<Res<ReduceMotion>>,
+    mut progress: Local<f32>,
+    mut panels: Query<&mut UiTransform, With<Reply>>,
+) {
+    if !q.open || q.answer.is_none() {
+        *progress = 0.;
+        return;
+    }
+    if *progress >= 1. {
+        return;
+    }
+    *progress = motion::step(
+        *progress,
+        0.18,
+        time.as_deref().map_or(1., Time::delta_secs),
+        ReduceMotion::on(reduce.as_deref()),
+    );
+    for mut panel in &mut panels {
+        let remaining = (1. - *progress).powi(3);
+        panel.translation = Val2::px(0., 8. * remaining);
+        panel.scale = Vec2::splat(1. - 0.012 * remaining);
+    }
+}
+
 pub(super) fn install(app: &mut App) {
     app.add_systems(
         PostUpdate,
-        animate
+        (animate, reveal)
+            .chain()
             .after(surfaces::animate_modals)
             .before(UiSystems::Prepare)
             .before(UiSystems::Content)
@@ -110,6 +143,41 @@ fn animate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reply_arrives_once_and_respects_reduced_motion() {
+        for still in [true, false] {
+            let mut app = App::new();
+            app.insert_resource(Questions {
+                open: true,
+                answer: Some("Text".into()),
+                ..default()
+            })
+            .init_resource::<Time>()
+            .insert_resource(ReduceMotion(still))
+            .add_systems(Update, reveal);
+            let panel = app.world_mut().spawn((Reply, UiTransform::default())).id();
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_millis(100));
+            app.update();
+            assert_eq!(
+                app.world().get::<UiTransform>(panel).unwrap().scale == Vec2::ONE,
+                still
+            );
+            app.update();
+            assert_eq!(
+                app.world().get::<UiTransform>(panel).unwrap().scale,
+                Vec2::ONE
+            );
+            let redrawn = app.world_mut().spawn((Reply, UiTransform::default())).id();
+            app.update();
+            assert_eq!(
+                app.world().get::<UiTransform>(redrawn).unwrap().scale,
+                Vec2::ONE
+            );
+        }
+    }
 
     #[test]
     fn closing_is_brief_and_reduced_motion_removes_the_sheet_immediately() {

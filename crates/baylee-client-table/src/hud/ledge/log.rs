@@ -74,6 +74,7 @@ pub(crate) mod citations;
 pub mod focus;
 pub(crate) mod frame;
 pub(crate) mod insights;
+pub use insights::topic_detail;
 pub mod items;
 pub(crate) mod media;
 pub mod search;

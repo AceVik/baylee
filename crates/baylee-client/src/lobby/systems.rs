@@ -995,7 +995,7 @@ pub(super) fn leave_clicks(
     presses: Query<&Press>,
     parents: Query<&ChildOf>,
     mut state: ResMut<LobbyState>,
-    mut closes: MessageWriter<DuelCommand>,
+    mut closes: crate::arrival::return_trip::Exit,
     host: Option<Res<InstalledHost>>,
     mailbox: Res<Mailbox>,
 ) {
@@ -1029,7 +1029,7 @@ pub(super) fn leave_keys(
     prefs: Res<crate::prefs::Prefs>,
     exits: Query<&Press, With<super::DuelExit>>,
     mut state: ResMut<LobbyState>,
-    mut closes: MessageWriter<DuelCommand>,
+    mut closes: crate::arrival::return_trip::Exit,
     desk: Option<Res<crate::report::ReportDesk>>,
     host: Option<Res<InstalledHost>>,
     mailbox: Res<Mailbox>,
@@ -1097,10 +1097,13 @@ pub(super) fn leave_keys(
 fn take_the_way_out(
     way: Press,
     state: &mut LobbyState,
-    closes: &mut MessageWriter<DuelCommand>,
+    closes: &mut crate::arrival::return_trip::Exit,
     host: Option<&InstalledHost>,
     mailbox: &Mailbox,
 ) {
+    if closes.blocked() {
+        return;
+    }
     match way {
         Press::End(EndPress::Leave) => {}
         Press::End(EndPress::Share) => {
@@ -1132,7 +1135,7 @@ fn take_the_way_out(
         }
         _ => return,
     }
-    closes.write(DuelCommand::Close);
+    closes.close(matches!(way, Press::End(EndPress::Leave)));
 }
 
 /// The lobby is on screen again: forget the seat and re-read the tables.

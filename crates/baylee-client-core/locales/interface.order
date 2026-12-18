@@ -4998,3 +4998,13 @@ LogNote
 LogLinkPrint
 LogExpand
 LogRichConsent
+LogRecap
+LogStackQuestion
+LogTriggerQuestion
+LogEventsMetric
+LogCharsMetric
+LogPrintsMetric
+LogExplanationTitle
+LogCopyFailed
+SeatWatchHint
+SeatKeepWatching

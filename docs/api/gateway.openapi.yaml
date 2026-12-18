@@ -1465,7 +1465,7 @@ paths:
       description: |-
         What a client sends when its player leaves on purpose (never
         when the application merely closes). The caller stands up from every
-        waiting room at once, and every running casual game it sits in is told the
+        waiting room at once, and every casual game it still plays in is told the
         player left: the house takes the chair if another player is at the
         table, and the game ends if none is. `204` whether or not there was
         anything to leave. Ranked games use their own game connection for departure,

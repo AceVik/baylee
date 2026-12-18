@@ -81,6 +81,33 @@ impl Ownership {
             && to_engine(link, msg)
     }
 
+    /// A frame can cross the engine's participation report in flight. Drop
+    /// it without cutting off the remaining game for this chair's owner.
+    /// A resync needs an actual enqueue, so it still fails closed.
+    fn relay(
+        &self,
+        game: &LobbyGame,
+        seat: usize,
+        link: &lobby::EngineLink,
+        msg: v1::envelope::Msg,
+    ) -> bool {
+        let client_frame = matches!(&msg, v1::envelope::Msg::SeatFrame(_));
+        self.send(game, seat, link, msg)
+            || (client_frame
+                && game.state == lobby::LobbyState::Playing
+                && game.seats.len() > 2
+                && self.active(game, seat)
+                && game
+                    .seats
+                    .get(seat)
+                    .is_some_and(|chair| chair.participation_ended && chair.account_id.is_some())
+                && game
+                    .engine
+                    .as_ref()
+                    .is_some_and(|current| current.same_channel(link))
+                && !link.is_closed())
+    }
+
     /// A rotated capability can detach until its successor attaches, but never after.
     pub(super) fn detach(&self, game: &mut LobbyGame, seat: usize, link: &lobby::EngineLink) {
         let Some(chair) = game.seats.get_mut(seat) else {
@@ -128,14 +155,15 @@ impl Connection {
             .is_some_and(|game| self.ownership.active(game, self.seat))
     }
 
-    /// Ownership check and synchronous enqueue share one lock; no network I/O inside.
-    pub(super) fn send(&self, msg: v1::envelope::Msg) -> bool {
+    /// False closes the socket. Ownership check and synchronous enqueue
+    /// share one lock, with no network I/O inside.
+    pub(super) fn relay(&self, msg: v1::envelope::Msg) -> bool {
         self.state
             .lobby
             .lock()
             .games
             .get(&self.game)
-            .is_some_and(|game| self.ownership.send(game, self.seat, &self.link, msg))
+            .is_some_and(|game| self.ownership.relay(game, self.seat, &self.link, msg))
     }
 }
 

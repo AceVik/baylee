@@ -34,6 +34,8 @@ RoomOpenSeats =
     }
 PlaySortBy = 정렬: { $order }
 SeatEliminated = 게임에서 탈락했습니다 · 테이블의 게임은 계속됩니다
+SeatWatchHint = 게임이 아직 진행 중입니다. 끝까지 관전할 수 있습니다.
+SeatKeepWatching = 계속 관전하기
 RoomRulesList = 금지 목록: { $list }
 RoomRulesNoList = 금지 목록 없음: 모든 Deck 참가 가능
 RoomRulesOwnList = 금지 목록: 호스트 자체 목록

@@ -1636,7 +1636,7 @@ fn arrangement_json(believed: &Believed, duel: &Duel) -> String {
         "moves_cards": duel.arrangement.moves_cards(),
         "seats": measured.seats,
         "frame": class.name(),
-        "moving": glide.moving > 0 || orbiting,
+        "moving": glide.moving > 0 || orbiting || duel.regroup.is_some(),
         "cards_moving": glide.moving,
         "settled_frames": glide.settled_frames,
         "menu": duel.arrangement_menu,

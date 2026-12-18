@@ -5679,8 +5679,23 @@ immediately before becoming running games. Waiting rooms alone impose no hold.
 Each seat socket has its own generation. Ownership checks and engine enqueues
 are serialized under the lobby lock: a delayed old attach, action, resync or
 disconnect cannot replace or detach the current socket. Terminal participation
-cannot acquire or exercise a seat capability again; already queued final views
+cannot acquire or exercise a seat capability again. Already queued final views
 may still be delivered to its existing connection.
+
+At a running table of three or more seats, an eliminated player can stay on
+their existing socket to watch. It receives the same seat's views, with the
+same visibility rules. It grants no other perspective or spectator ticket.
+Binary input crossing the engine's `SeatParticipationEnded` in flight still
+spends the socket's allowance and is discarded at the gateway. The session,
+seat token and socket generation must still be valid. A lost or lagged stream
+cannot reconnect or request resynchronization from that terminal seat.
+It does not keep a stand-in timer running for an absent last player.
+Closing this read-only stream emits no new connection-loss event and
+hands no chair to the house. The socket drains pending final views when
+the engine finishes or disconnects.
+An explicit `/lobby/depart` revokes the active socket and pending admission
+before handing a chair to the house. It skips seats already released by
+the engine.
 
 `/pool` is the deck builder's card list. It answers a signed-in session
 only (#270), as `/pool/facts`, `/printings`, `/catalog/text` and `/art` do: its rows carry

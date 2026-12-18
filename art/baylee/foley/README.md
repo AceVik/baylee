@@ -1,16 +1,25 @@
 # Baylee sound effects
 
-The client loads 27 short stereo WAV masters from `out/` on first use.
+The client loads 29 short stereo WAV masters from `out/` on first use.
 They serve gameplay, rewards, Tower interactions and chat. Music has its
 own renderer and assets.
 
-The 24 files in `source/` are original Higgsfield generations made on
+The 24 files prefixed `hf_` in `source/` are original Higgsfield generations made on
 13 December 2026 with Mirelo Text to Audio. Their names retain the original
 generation IDs. Each started with a text prompt for an isolated sound,
 such as a playing card on felt, a brass clasp or a soft kalimba note.
 No reference audio was used. See [the project asset review](../../../docs/legal.md)
 and [Higgsfield's terms](https://higgsfield.ai/terms-of-use-agreement).
 Keep these recordings and derived data out of model training.
+
+The four `el_` files are original ElevenLabs Sound Effects v2 generations
+from 18 December 2026. Each filename contains the generation ID. The
+prompts described a resonating crystal fracture, an inward rush of air,
+a deep pressure wave and a small closing brass mechanism. No reference
+recordings or voice models were used. The low-pass cuts tame the glass
+transient. The reversed swell leads into the impact at 780 ms. The two
+new masters can be rebuilt separately by passing `mana-burst homeward`
+to the compiled editor. Their in-game mix is quieter than the masters.
 
 ## Reproduce the masters
 

@@ -113,10 +113,23 @@ pub(super) fn answers_for(
         )];
     }
     if !over && duel.my_seat_eliminated() {
-        return vec![(
+        let mut row = Vec::with_capacity(2);
+        if duel.offer_to_watch() {
+            row.push((
+                Says::Command(super::MenuAction::KeepWatching),
+                Phrase::SeatKeepWatching.text(lang).to_owned(),
+            ));
+        }
+        let exit = if duel.stayed_after_loss {
+            Phrase::StopWatching
+        } else {
+            Phrase::LeaveTable
+        };
+        row.push((
             Says::Command(super::MenuAction::LeaveGame),
-            Phrase::LeaveTable.text(lang).to_string(),
-        )];
+            exit.text(lang).to_owned(),
+        ));
+        return row;
     }
     if over || waiting {
         return Vec::new();
@@ -396,6 +409,7 @@ pub(super) fn confirmation_row(duel: &Duel, lang: Lang) -> Vec<(Says, String)> {
 pub(super) fn holding(duel: &Duel, over: bool, waiting: bool) -> bool {
     !over
         && waiting
+        && !duel.my_seat_eliminated()
         && duel.cast_menu.is_none()
         && (duel.priority_held() || duel.autopilot.is_some())
 }
@@ -446,6 +460,9 @@ pub(super) fn keys_for(
         .iter()
         .map(|(says, _)| match says {
             Says::Answer(action) => baylee_client_core::ledge::shortcut_for(*action),
+            Says::Command(super::MenuAction::KeepWatching) => {
+                Some(baylee_client_core::prefs::Action::Primary)
+            }
             // The same key the button's own press takes: `menu_click` and the
             // key handler both go through `Duel::hold_action`, so the cap is
             // the truth about what the button does and not merely about what

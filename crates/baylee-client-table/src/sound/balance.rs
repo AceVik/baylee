@@ -44,7 +44,7 @@ impl Pan {
         at.map_or_else(Self::default, |p| Self::at(p.x, lens.window().x))
     }
 
-    fn at(x: f32, width: f32) -> Self {
+    pub(super) fn at(x: f32, width: f32) -> Self {
         if width <= 0.0 || !width.is_finite() || !x.is_finite() {
             return Self::default();
         }

@@ -35,6 +35,13 @@ fn value(topic: Topic, impact: Impact) -> String {
     }
 }
 
+/// The same icon, colour and localized totals in both logs and their
+/// assistant's preview of a selected turn.
+pub fn topic_detail(topic: Topic, impact: Impact, lang: Lang) -> (char, Color, String) {
+    let (icon, tint) = style(topic);
+    (icon, tint, detail(topic, impact, lang))
+}
+
 fn detail(topic: Topic, impact: Impact, lang: Lang) -> String {
     match topic {
         Topic::Damage => ReplayPhrase::HistoryDamage.fill(

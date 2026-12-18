@@ -35,6 +35,8 @@ RoomOpenSeats =
     }
 PlaySortBy = Ordenar: { $order }
 SeatEliminated = Você está fora do jogo · A mesa continua
+SeatWatchHint = A partida continua. Você pode assistir até o fim.
+SeatKeepWatching = Continuar assistindo
 RoomRulesList = Lista de banimentos: { $list }
 RoomRulesNoList = Sem lista de banimentos: qualquer deck pode jogar
 RoomRulesOwnList = Lista de banimentos: a do anfitrião

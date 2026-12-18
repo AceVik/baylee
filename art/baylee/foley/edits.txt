@@ -104,3 +104,11 @@ lose           message  470    807  235  0.45  0.51
 draw           drawn      0   1372    0  1.14  0.20
 draw           mention   12    593    0  0.69  0.77
 draw           mention   12    590  113  1.035 0.61
+# Draw breath, fracture the seal at 780 ms, leave a low pressure tail.
+mana-burst     surge     18   1090    0  1.13  0.45
+mana-burst     iris      46    503   65  0.56  0.17
+mana-burst     shock      0   1410  764  1.18  1.00
+mana-burst     crack      0    202  767  0.65  0.58
+mana-burst     surge      0   1185  780  1.33  0.37
+homeward       iris      12    385    0  0.81  0.33
+homeward       iris       0    353  304  0.67  0.49

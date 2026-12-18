@@ -7,6 +7,7 @@ use bevy::prelude::World;
 fn input() -> CardInput {
     let board = duel(vec![creature(1, Vec::new())]);
     CardInput {
+        owner: Some(PlayerId::new(0)),
         reverse: None,
         sleeve: None,
         decorations: DecorationReady::default(),
@@ -33,6 +34,8 @@ fn a_replaced_scene_cannot_inherit_a_previous_entities_decorations() {
     assert!(stamp.matches(first, &input, None));
     world.despawn(first);
     let replacement = world.spawn_empty().id();
+    assert_eq!(stamp.owner_of(first), input.owner);
+    assert_eq!(stamp.owner_of(replacement), None);
     assert!(!stamp.matches(replacement, &input, None));
 }
 
@@ -43,6 +46,7 @@ fn late_assets_camera_preferences_and_card_changes_invalidate_the_drawing() {
     let input = input();
     let stamp = CardStamp::new(entity, &input, None);
     let changes: &[fn(&mut CardInput)] = &[
+        |i| i.owner = Some(PlayerId::new(1)),
         |i| i.reverse = Some(baylee_core::ids::PlayerId::new(1)),
         |i| i.texture_epoch += 1,
         |i| i.text_epoch += 1,

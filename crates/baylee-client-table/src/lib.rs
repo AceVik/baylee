@@ -75,6 +75,7 @@ pub mod console;
 pub mod deck_frame;
 pub mod depart;
 pub mod dial;
+pub mod elimination;
 pub mod event_cosmetics;
 pub mod face;
 pub mod feltmat;
@@ -151,7 +152,7 @@ use baylee_client_core::board::BoardModel;
 use baylee_client_core::browser::Placement;
 use baylee_client_core::i18n::{Phrase, Refusal};
 use baylee_client_core::interaction::Interaction;
-use baylee_client_core::layout::{Seat, TableLayout};
+use baylee_client_core::layout::TableLayout;
 use baylee_client_core::reconnect::{LinkNote, Retry, Window, gave_up};
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_engine::choice::{Pending, PlayerAction};
@@ -596,6 +597,8 @@ pub struct Duel {
     pub mulligans: baylee_client_core::interaction::MulliganTally,
     /// Seat geometry for the current table.
     pub layout: Option<TableLayout>,
+    /// Ongoing change in the number of seats on a free-for-all table.
+    pub regroup: Option<arrangement::Regroup>,
     /// The seat the camera is visiting (DESIGN-v7 §2): `None` is home, the
     /// whole ring. A visit moves the camera and nothing else — no card, no
     /// lane, no seat: it never reaches the layout ([`rebuild_board`] seats
@@ -1081,6 +1084,9 @@ pub struct Duel {
     /// Whether this client only watches the table (`docs/protocol.md`
     /// §"Spectators"), as its host says.
     pub watching: bool,
+    /// Dismissed the choice to stay after elimination. This is purely local.
+    /// The socket still belongs to this seat, not to an external spectator.
+    pub stayed_after_loss: bool,
     /// How many watch the table, as the engine last said.
     pub spectators: u32,
     /// An admin or a technical interruption ended the table without a game
@@ -1316,6 +1322,7 @@ fn poll_host(
     time: Option<Res<Time<Real>>>,
     mut placing: Option<ResMut<table::Placing>>,
     mut sent: MessageWriter<Sent>,
+    mut bursts: Option<ResMut<elimination::Bursts>>,
 ) {
     let Some(mut host) = host else {
         return;
@@ -1328,7 +1335,12 @@ fn poll_host(
     let (messages, new_view) = collect_projection(&mut **host, &mut duel);
     for message in messages {
         match message {
-            HostMessage::Jump => jumped = jump(&mut duel, &phase, &mut next, &mut placing),
+            HostMessage::Jump => {
+                if let Some(bursts) = bursts.as_deref_mut() {
+                    *bursts = elimination::Bursts::default();
+                }
+                jumped = jump(&mut duel, &phase, &mut next, &mut placing);
+            }
             HostMessage::Spectators(count) => {
                 if duel.spectators != count {
                     duel.spectators = count;
@@ -1684,7 +1696,9 @@ fn keep_the_table_connected(
     let Some(mut host) = host else {
         return;
     };
-    if retry.suspended {
+    // The engine can close its sender in the same update as the last
+    // result. A terminal view takes precedence over any transport notice.
+    if retry.suspended || duel.ending().is_some() || duel.closed.is_some() {
         return;
     }
     let link = host.0.link();
@@ -2009,21 +2023,17 @@ pub fn rebuild_board(duel: &mut Duel) {
         .copied()
         .collect();
 
-    // Allies sit on one side of the table, so the roster is part of the
-    // geometry: a partner's board is read as often as one's own, and across
-    // the table it is upside down. The team travels in `GameStatic`, which a
-    // seat is sent once — before any view — so a table that has a roster has
-    // it by the time it is first laid out.
-    let team_of = |player: PlayerId| {
-        duel.statics
-            .as_ref()
-            .and_then(|statics| statics.seats.iter().find(|seat| seat.player == player))
-            .and_then(|seat| seat.team)
-    };
-    let seats: Vec<Seat> = std::iter::once(view.seat)
-        .chain(view.opponents_in_turn_order())
-        .map(|player| Seat::on(player, team_of(player)))
-        .collect();
+    let seats = arrangement::roster(duel);
+    if duel
+        .settled_layout()
+        .is_some_and(|old| old.slots.len() != seats.len())
+    {
+        duel.tear = None;
+        duel.visiting = None;
+        duel.follow_pending = None;
+        duel.inspection.reset();
+        duel.free.stop();
+    }
     let board = BoardModel::from_view(
         view,
         baylee_client_core::board::Openings {
@@ -2095,7 +2105,7 @@ pub fn rebuild_board(duel: &mut Duel) {
             .apply(&mut board.hand, shown_hand(view, duel.perspective));
         board.take_modes(&duel.log);
     }
-    duel.layout = Some(layout);
+    arrangement::seat(duel, layout);
 }
 
 /// The hand the row is drawn from: the chair the table is shown from

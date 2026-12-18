@@ -60,6 +60,8 @@ impl DecorationReady {
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct CardInput {
+    // Keep ownership even when the next view no longer contains this card.
+    pub(super) owner: Option<PlayerId>,
     pub(super) reverse: Option<baylee_core::ids::PlayerId>,
     pub(super) sleeve: Option<bevy::asset::AssetId<crate::cardmat::CardMaterial>>,
     pub(super) decorations: DecorationReady,
@@ -85,6 +87,10 @@ pub(super) struct CardStamp {
 }
 
 impl CardStamp {
+    pub(super) fn owner_of(&self, entity: Entity) -> Option<PlayerId> {
+        self.input.owner.filter(|_| self.entity == entity)
+    }
+
     pub(super) fn reverse(&self) -> Option<baylee_core::ids::PlayerId> {
         self.input.reverse
     }

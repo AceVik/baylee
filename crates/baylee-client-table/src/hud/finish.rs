@@ -1,33 +1,8 @@
-//! The end of a game, on a sheet over a darkened table.
-//!
-//! Before this the client said a game was over the way it says everything
-//! else: one line in the prompt bar at thirteen pixels, while the board went
-//! on being drawn underneath and two buttons floated over it sixty-four
-//! pixels from the top of the window. A result is not a prompt — there is
-//! nothing to answer — so it does not belong in the bar that holds questions,
-//! and the bar goes quiet while this stands (`overlay::sync_overlay`).
-//!
-//! # Parchment, and one hue for all three endings
-//!
-//! A result is *read*, so it is a sheet and not a dialog, and the prompt slip
-//! already settled that a read sheet may carry its own answers — this is that
-//! slip grown up, in the same paper with the same grain, shadow and radius.
-//!
-//! Won, lost and drawn are **the same sheet**; only the sentence differs.
-//! Every hue in this palette already carries a claim — `INK_DANGER` is
-//! damage, `HEAL` is life gained, `BRASS` is a thing already taken, `CANDLE`
-//! is an offer — so a red "you lost" would read as damage and a gold "you
-//! won" as something taken. `docs/proposals/redesign-proposal.md` §1 retires hues; it
-//! does not hand out new ones. Size carries the feeling instead: forty
-//! pixels, against the twenty this overlay never used to go above.
-//!
-//! # Why it is spawned once and not synchronised
-//!
-//! Everything else here is a retained tree with a revision, because
-//! everything else changes: a hover, a card drawn, a life total. A result does
-//! not. `Pending::GameOver` is the last thing the engine ever says at this
-//! table, so the screen is built on `OnEnter(DuelPhase::Finished)`, taken down
-//! on the way out, and never touched in between.
+//! The result beside its evidence. A landscape and an emblem frame the
+//! engine's verdict. The last public view supplies each player's status.
+//! The summary can scroll independently of the book on a small display.
+//! We create the result once at `OnEnter(DuelPhase::Finished)`. Filters,
+//! folds, citations, assistant and responsive layout stay live until exit.
 //!
 //! # Two plugins, one composition
 //!
@@ -49,13 +24,8 @@
 //! reach and not leave. It reads the row rather than a list of its own, so
 //! the two cases above stay one rule.
 //!
-//! # The whole game, under its end
-//!
-//! Under the losses the sheet carries the game's log, every line of it
-//! (#262), in the panel's own rows ([`super::ledge::log::spawn_line`]) set in
-//! the sheet's inks. It is the one thing here that scrolls, so it is the one
-//! thing a short window takes its room out of. The wheel and log search
-//! keep working after `Playing`, independently of the gameplay bindings.
+//! The second pane uses the log panel's own virtual rows. The wheel and
+//! log search keep working after `Playing` without enabling gameplay input.
 
 use super::ledge::log::{
     LOG_ROW_GAP, LineInks, LogFollow, LogTexts, Paint, assistant, insights, media, scrollbar,
@@ -67,49 +37,27 @@ use baylee_client_core::interaction::{ending_reason, table_losses, verdict};
 use bevy::picking::events::PointerClick;
 use bevy::text::LineHeight;
 use bevy::ui::ScrollPosition;
+mod result;
 
-/// How wide the sheet is drawn, at a window with room for it.
-///
-/// Wider than the ability sheet's 300, and it should be: that one stands
-/// beside a card and has to leave the board readable, and this is the only
-/// thing on the screen.
-///
-/// The number is the longest verdict, **measured out of the shipped font**
-/// rather than guessed at. `Das Spiel endet unentschieden` sets 585 px in
-/// `Faustina.ttf` at [`VERDICT_PT`] times [`super::SERIF_SCALE`], weight 600;
-/// every other verdict is shorter, the nearest being `Team 2 gewinnt — deins`
-/// at 466. (In `Inter.ttf`, which this replaced, the pair was 561 and 443 at
-/// [`VERDICT_PT`] itself. The serif is the **wider** face here, by 4.4% — it
-/// is set 10% larger to match Inter's x-height and does not give all of that
-/// back in the advances, which is a cost of the change and not a benefit of
-/// it.) Against it this sheet gives
-/// more room for the chronicle and its search controls. If a verdict ever does wrap, widen
-/// the sheet rather than shrink the type: a headline that changes size with
-/// the sentence is a headline that says the sentence matters less.
-const SHEET_W: f32 = 880.0;
+/// A broad two-column reading surface. Narrow displays stack the panes.
+const SHEET_W: f32 = 1090.0;
 
-/// The air the sheet leaves at each side of a window too narrow for
-/// [`SHEET_W`]. Below about 816 logical pixels the sheet is the window less
-/// this, and the verdict wraps to at most two lines rather than scaling down.
-///
-/// And the air above and below it in a window too short for all it says:
-/// the sheet is then the window less this, and the room comes out of the
-/// game log, which scrolls, and out of nothing else.
-const SHEET_AIR: f32 = 96.0;
+/// Total side margin on smaller displays.
+const SHEET_AIR: f32 = 40.0;
 
 /// The verdict, in logical pixels.
 ///
 /// Nothing else on this overlay is drawn above twenty, which is the point:
 /// the largest thing the client ever has to say is the sentence that ends the
 /// game.
-const VERDICT_PT: f32 = 40.0;
+const VERDICT_PT: f32 = 32.0;
 
 /// Its line height, as a multiple of the size. A headline set at the body
 /// text's leading looks like body text that was enlarged by accident.
 const VERDICT_LEADING: f32 = 1.15;
 
 /// The line under it.
-const REASON_PT: f32 = 18.0;
+const REASON_PT: f32 = 16.0;
 
 /// The air between the verdict and the reason.
 const REASON_GAP: f32 = 10.0;
@@ -129,12 +77,8 @@ const EXITS_GAP: f32 = 16.0;
 
 /// How tall the exits row is held, whether or not anything has arrived in it.
 ///
-/// Derived from the prompt slip's own answer: a 13 px label, `answer_node`'s
-/// seven pixels of padding each way and its one-pixel border. Fixed rather
-/// than grown from the content, because the buttons are another plugin's and
-/// land a frame later, and a sheet that jumped as they arrived would be a
-/// sheet that had not finished settling.
-const EXITS_H: f32 = 32.0;
+/// Reserve the row even on the first frame, before the shell inserts buttons.
+pub(crate) const EXITS_H: f32 = 40.0;
 
 /// The game log's lines: the size the losses are read at, because on this
 /// sheet the log is read, not glanced at.
@@ -291,7 +235,7 @@ fn settle(node: &mut EntityCommands, paint: Paint) {
 
 /// Builds the screen, if there is a result to build it from.
 ///
-/// `fonts` and `sheets` are optional for the reason every other drawing system
+/// `fonts` is optional for the reason every other drawing system
 /// here takes them so: a headless test app runs `Startup` without a renderer,
 /// and a screen that panicked rather than drawing nothing would make every
 /// such test a test about the GPU.
@@ -301,7 +245,6 @@ pub fn spawn_finish(
     duel: Res<crate::Duel>,
     settings: Res<crate::settings::ClientSettings>,
     fonts: Option<Res<UiFonts>>,
-    sheets: Option<Res<UiSheets>>,
     lights: Option<ResMut<Assets<crate::ambience::finale::Light>>>,
     behind: Option<Res<crate::outside::Behind>>,
 ) {
@@ -329,10 +272,12 @@ pub fn spawn_finish(
     let lang = Lang::of(&settings.lang);
 
     let root = spawn_finish_root(&mut commands);
+    let style = result::Style::for_game(&duel, *result);
 
     let sheet = commands
         .spawn((
             FinishSheet,
+            Visibility::Inherited,
             Node {
                 width: percent(100),
                 max_width: px(SHEET_W),
@@ -342,17 +287,17 @@ pub fn spawn_finish(
                 padding: UiRect {
                     left: px(22),
                     right: px(22),
-                    top: px(18),
+                    top: px(35),
                     bottom: px(18),
                 },
                 border: UiRect::all(px(1)),
                 border_radius: sheet_radius(),
                 ..default()
             },
-            BackgroundColor(palette::PARCHMENT.with_alpha(0.0)),
-            BorderColor::all(palette::PARCHMENT_EDGE.with_alpha(0.0)),
+            BackgroundColor(Color::NONE),
+            BorderColor::all(Color::NONE),
             palette::elevation_sheet(),
-            Settling::panel(palette::PARCHMENT, palette::PARCHMENT_EDGE),
+            Settling::panel(palette::LOG_GLASS_BOTTOM, style.ink.with_alpha(0.5)),
             UiTransform::from_translation(Val2::px(0.0, SHEET_LIFT)),
             // Above the veil, which is its **sibling** under this root and
             // would otherwise be painted over it: `ui_stack_system` orders
@@ -365,11 +310,6 @@ pub fn spawn_finish(
             Pickable::IGNORE,
         ))
         .id();
-    if let Some(sheets) = sheets.as_deref() {
-        commands
-            .entity(sheet)
-            .with_child((sheet_surface(sheets), Settling::grain()));
-    }
     commands.entity(root).add_child(sheet);
     if duel.closed.is_none()
         && !duel.watching
@@ -379,10 +319,13 @@ pub fn spawn_finish(
         crate::ambience::finale::stage(&mut commands, &mut lights, root, sheet, won);
     }
 
+    let columns = result::columns(&mut commands, sheet, style, !duel.log.is_empty());
+    result::emblem(&mut commands, &fonts, columns.summary, style);
     write_the_verdict(
         &mut commands,
         &fonts,
-        sheet,
+        columns.summary,
+        style,
         Said {
             lang,
             result,
@@ -396,9 +339,9 @@ pub fn spawn_finish(
         },
     );
 
-    // The whole game, under how it ended (#262).
-    if !duel.log.is_empty() {
-        write_the_log(&mut commands, &fonts, sheet, lang, duel.log.len());
+    result::roster(&mut commands, &fonts, columns.summary, &duel, *result, lang);
+    if let Some(log) = columns.log {
+        write_the_log(&mut commands, &fonts, log, lang, duel.log.len());
     }
 
     let exits = commands
@@ -528,7 +471,13 @@ fn spectators_verdict(
 }
 
 /// The verdict, and the line under it when there is one.
-fn write_the_verdict(commands: &mut Commands, fonts: &UiFonts, sheet: Entity, said: Said) {
+fn write_the_verdict(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    sheet: Entity,
+    style: result::Style,
+    said: Said,
+) {
     let Said {
         lang,
         result,
@@ -553,11 +502,13 @@ fn write_the_verdict(commands: &mut Commands, fonts: &UiFonts, sheet: Entity, sa
             // where `weight` reaches nothing at all.
             super::tf_serif(fonts, VERDICT_PT, 600),
             LineHeight::RelativeToFont(VERDICT_LEADING),
-            // Opaque, unlike the slip's ink: `SLIP_INK` lets the grain through
-            // at thirteen pixels, where it is a stroke with paper in it, and
-            // at forty it would be a headline with holes in it.
-            TextColor(palette::PARCHMENT_INK.with_alpha(0.0)),
-            Settling::ink(palette::PARCHMENT_INK),
+            Node {
+                max_width: percent(100),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            TextColor(Color::NONE),
+            Settling::ink(style.ink),
             TextLayout::justify(Justify::Center),
             Pickable::IGNORE,
         ))
@@ -578,11 +529,13 @@ fn write_the_verdict(commands: &mut Commands, fonts: &UiFonts, sheet: Entity, sa
             .spawn((
                 Text::new(reason),
                 tf_italic(fonts, REASON_PT),
-                TextColor(palette::SLIP_SOFT.with_alpha(0.0)),
-                Settling::ink(palette::SLIP_SOFT),
+                TextColor(Color::NONE),
+                Settling::ink(palette::INK),
                 TextLayout::justify(Justify::Center),
                 Node {
                     margin: UiRect::top(px(REASON_GAP)),
+                    max_width: percent(100),
+                    flex_shrink: 0.0,
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -600,11 +553,13 @@ fn write_the_verdict(commands: &mut Commands, fonts: &UiFonts, sheet: Entity, sa
                 FinishLoss,
                 Text::new(loss),
                 tf(fonts, LOSS_PT),
-                TextColor(palette::SLIP_SOFT.with_alpha(0.0)),
-                Settling::ink(palette::SLIP_SOFT),
+                TextColor(Color::NONE),
+                Settling::ink(palette::LOG_SOFT),
                 TextLayout::justify(Justify::Center),
                 Node {
                     margin: UiRect::top(px(if at == 0 { REASON_GAP } else { LOSS_GAP })),
+                    max_width: percent(100),
+                    flex_shrink: 0.0,
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -622,7 +577,7 @@ fn log_caption(commands: &mut Commands, fonts: &UiFonts, lang: Lang, count: usiz
                 width: percent(100),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
-                margin: UiRect::top(px(EXITS_GAP)),
+                flex_shrink: 0.0,
                 padding: UiRect::all(px(LOG_PAD)),
                 ..default()
             },
@@ -631,7 +586,7 @@ fn log_caption(commands: &mut Commands, fonts: &UiFonts, lang: Lang, count: usiz
         .with_child((
             Text::new(format!("{}  ·  {count}", Phrase::GameLogTitle.text(lang))),
             tf(fonts, LOG_PT),
-            TextColor(palette::PARCHMENT_INK),
+            TextColor(palette::INK),
             Pickable::IGNORE,
         ))
         .add_child(ask)
@@ -708,6 +663,7 @@ fn write_the_log(
         Node {
             width: percent(100),
             height: px(LOG_BOX_H),
+            flex_grow: 1.0,
             // Overrides the least a flex item may be, which would otherwise
             // be its content: the box is what gives way in a short window.
             min_height: px(0),
@@ -903,10 +859,12 @@ type Painted = (
 /// appear.
 pub fn settle_the_sheet(
     veil: Res<Veil>,
+    mut presentation: result::Presentation,
     mut nodes: Query<Painted>,
     mut sheets: Query<&mut UiTransform, With<FinishSheet>>,
 ) {
     let lit = veil.lit.clamp(0.0, 1.0);
+    presentation.arrange(lit);
     let at = |colour: Color| colour.with_alpha(colour.alpha() * lit);
     for (settling, fill, border, ink, image) in &mut nodes {
         if let (Some(colour), Some(mut node)) = (settling.fill, fill) {
@@ -1088,7 +1046,10 @@ mod tests {
             },
             None,
         ));
-        let said = lines(&mut app);
+        let said: Vec<_> = lines(&mut app)
+            .into_iter()
+            .filter(|s| s != &glyph::INFINITY.to_string())
+            .collect();
         assert_eq!(
             said,
             vec![Phrase::TheGameIsADraw.text(Lang::En).to_string()],
@@ -1116,9 +1077,7 @@ mod tests {
                 None,
             )
         });
-        let mut sheets = app
-            .world_mut()
-            .query_filtered::<&Children, With<FinishSheet>>();
+        let mut sheets = app.world_mut().query_filtered::<&Children, With<Scrolls>>();
         let children: Vec<Entity> = sheets
             .single(app.world())
             .expect("one sheet")
@@ -1174,7 +1133,7 @@ mod tests {
             let mut found = app.world_mut().query::<(&Settling, &TextColor)>();
             found
                 .iter(app.world())
-                .filter(|(s, _)| s.ink == Some(palette::PARCHMENT_INK))
+                .filter(|(s, _)| s.ink == Some(Color::srgb(1.0, 0.81, 0.44)))
                 .map(|(_, c)| c.0.alpha())
                 .next()
                 .expect("a verdict")
@@ -1297,9 +1256,15 @@ mod tests {
             .iter()
             .position(|e| app.world().get::<FinishExits>(*e).is_some())
             .expect("the exits");
-        let boxed = order.iter().position(|e| *e == frame).expect("the box");
+        let pane = app
+            .world()
+            .get::<ChildOf>(frame)
+            .expect("chronicle")
+            .parent();
+        let body = app.world().get::<ChildOf>(pane).expect("result").parent();
+        let boxed = order.iter().position(|e| *e == body).expect("the box");
         assert_eq!(boxed + 1, exits, "the log stands right above the way out");
-        let caption = under(&app, order[boxed - 2]);
+        let caption = under(&app, pane);
         for label in [Phrase::GameLogTitle, Phrase::StartAssistant] {
             assert!(caption.iter().any(|e| {
                 app.world()
@@ -1359,6 +1324,104 @@ mod tests {
         assert_eq!(mounted_log_rows(&app, list), 7);
         assert_eq!(the_log(&mut app), Some(list));
         assert!(!lines(&mut app).contains(&Phrase::PanelLogNoMatches.text(Lang::En).to_string()));
+    }
+
+    #[test]
+    fn public_result_honours_the_winner_even_with_less_life() {
+        let mut duel = logged(7);
+        let statics = duel.statics.as_mut().expect("roster");
+        statics.seats.push(baylee_view::SeatIdentity {
+            player: PlayerId::new(1),
+            display_name: "Opponent".into(),
+            ..statics.seats[0].clone()
+        });
+        let view = duel.view.as_mut().expect("view");
+        view.seats[0].life = 1;
+        view.seats[1].life = 30;
+        let mut app = app_at(duel);
+        let mut hints = app.world_mut().query::<&Hint>();
+        for value in ["1", "30"] {
+            assert!(
+                hints
+                    .iter(app.world())
+                    .any(|h| h.0 == Phrase::PlateLife.fill(Lang::En, &[value]))
+            );
+        }
+        let mut icons = app.world_mut().query::<(&Text, &ChildOf)>();
+        let crowns: Vec<_> = icons
+            .iter(app.world())
+            .filter(|(t, _)| t.0 == glyph::CROWN.to_string())
+            .map(|(_, parent)| parent.parent())
+            .collect();
+        assert_eq!(crowns.len(), 1);
+        assert_eq!(
+            app.world().get::<Hint>(crowns[0]).expect("winner name").0,
+            "me"
+        );
+    }
+
+    #[test]
+    fn result_has_distinct_scenes_and_never_awards_a_spectator() {
+        use crate::challenge_art::Scene;
+        for (winner, watching, expected) in [
+            (Some(0), false, Scene::Victory),
+            (Some(1), false, Scene::Defeat),
+            (None, false, Scene::Night),
+            (Some(0), true, Scene::Ranked),
+        ] {
+            let mut duel = ended(
+                GameResult {
+                    winner: winner.map(|id| Victor::Player(PlayerId::new(id))),
+                    reason: if winner.is_none() {
+                        EndReason::Draw
+                    } else {
+                        EndReason::LastPlayerStanding
+                    },
+                },
+                None,
+            );
+            duel.watching = watching;
+            let mut app = app_at(duel);
+            let mut scenes = app.world_mut().query::<&Scene>();
+            let scene = scenes.single(app.world()).expect("one scene");
+            assert_eq!(
+                std::mem::discriminant(scene),
+                std::mem::discriminant(&expected)
+            );
+        }
+    }
+
+    #[test]
+    fn resizing_stacks_the_same_log_without_recreating_it() {
+        let mut app = App::new();
+        app.insert_resource(logged(7))
+            .insert_resource(crate::settings::ClientSettings::default())
+            .insert_resource(fonts())
+            .init_resource::<Veil>()
+            .add_systems(Startup, spawn_finish)
+            .add_systems(Update, (sync_finish_log, settle_the_sheet).chain());
+        let window = app.world_mut().spawn(Window::default()).id();
+        app.update();
+        let list = the_log(&mut app).expect("log");
+        for (width, expected) in [
+            (1280., FlexDirection::Row),
+            (600., FlexDirection::Column),
+            (1280., FlexDirection::Row),
+        ] {
+            app.world_mut()
+                .get_mut::<Window>(window)
+                .unwrap()
+                .resolution
+                .set(width, 720.);
+            app.update();
+            let mut query = app.world_mut().query::<(&result::Pane, &Node)>();
+            let (_, body) = query
+                .iter(app.world())
+                .find(|(pane, _)| **pane == result::Pane::Body)
+                .unwrap();
+            assert_eq!(body.flex_direction, expected);
+            assert_eq!(the_log(&mut app), Some(list));
+        }
     }
 
     /// A long result keeps the whole book in the model, not in the UI tree.

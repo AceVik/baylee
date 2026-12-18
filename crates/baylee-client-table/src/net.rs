@@ -326,6 +326,9 @@ pub struct NetworkHost {
     dial: TicketDial,
     /// The seat, as last confirmed by the table.
     seat: PlayerId,
+    /// An eliminated player's current stream stays open for the rest of the
+    /// game. It still belongs to this seat, but cannot take input or be renewed.
+    eliminated: bool,
     /// Highest sequence number seen, so a reconnect can ask for the rest.
     last_seq: u64,
     connection: Connection,
@@ -391,6 +394,7 @@ impl NetworkHost {
             #[cfg(not(target_arch = "wasm32"))]
             relay_ticket: None,
             seat: ticket.seat,
+            eliminated: false,
             ticket,
             link: Mutex::new(None),
             pending,
@@ -453,8 +457,11 @@ impl NetworkHost {
     /// one was spent on the socket that just went away.
     ///
     /// # Errors
-    /// Never, today; see [`NetworkHost::connect`].
+    /// An eliminated seat no longer has a capability to reconnect.
     pub fn redial(&mut self) -> Result<(), String> {
+        if self.eliminated {
+            return Err("an eliminated seat cannot reconnect".to_owned());
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(binding) = &self.protected {
             binding.lost();
@@ -593,6 +600,12 @@ impl NetworkHost {
         if !self.views.take_lost() {
             return;
         }
+        if self.eliminated {
+            // Neither a resume nor a new seat ticket is allowed. Stop
+            // rather than leave a frozen board looking like a live table.
+            self.suspend();
+            return;
+        }
         if self.ticket.watch {
             let _ = self.redial();
             return;
@@ -718,15 +731,36 @@ impl NetworkHost {
                 // ticket could only ever guess at it.
                 self.seat = statics.your_seat;
             }
-            if matches!(message, HostMessage::View(..)) && self.connection.open {
+            if let HostMessage::View(view, _) = &message
+                && self.connection.open
+            {
                 self.heartbeat.view(now);
                 self.connection.lost = false;
                 self.connection.dialling = false;
+                if !self.read_only()
+                    && view.seats.len() > 2
+                    && view.seat == self.seat
+                    && view
+                        .seat(self.seat)
+                        .is_some_and(baylee_view::SeatView::has_lost)
+                {
+                    // The gateway releases the account immediately. Keep
+                    // receiving the same filtered views, without even a
+                    // clock probe or a queued action from before the loss.
+                    self.eliminated = true;
+                    self.outbox.clear();
+                    self.pending_ready = false;
+                    self.clock_open = false;
+                }
             }
             out.push(message);
         }
         self.ask_for_a_whole_view();
         true
+    }
+
+    fn read_only(&self) -> bool {
+        self.ticket.watch || self.eliminated
     }
 
     fn send_input(&mut self, envelope: Envelope) {
@@ -896,8 +930,7 @@ impl DuelHost for NetworkHost {
     }
 
     fn submit(&mut self, action: PlayerAction) {
-        // A spectator answers nothing; the table would drop it anyway.
-        if self.ticket.watch {
+        if self.read_only() {
             return;
         }
         let envelope = Envelope {
@@ -914,7 +947,7 @@ impl DuelHost for NetworkHost {
     }
 
     fn seat_setting(&mut self, setting: baylee_view::SeatSetting) {
-        if self.ticket.watch {
+        if self.read_only() {
             return;
         }
         self.send_input(Envelope {
@@ -925,7 +958,7 @@ impl DuelHost for NetworkHost {
     }
 
     fn ready(&mut self) {
-        self.pending_ready = !self.ticket.watch;
+        self.pending_ready = !self.read_only();
         bevy::log::debug!(seat = self.seat.get(), "opening table prepared");
     }
 
@@ -963,6 +996,9 @@ impl DuelHost for NetworkHost {
         }
         if let Some(said) = self.closed {
             return LinkState::Closed(said);
+        }
+        if self.eliminated && self.connection.lost {
+            return LinkState::Closed(baylee_client_core::Phrase::WorldWatchUnavailable);
         }
         match (self.connection.lost, self.connection.dialling) {
             (false, _) => LinkState::Up,
@@ -1078,17 +1114,117 @@ mod tests {
         assert!(host.receive(clock, &mut received));
         assert_eq!(host.link(), LinkState::Connecting);
         let view = baylee_client_core::test_support::ViewBuilder::new(2).build();
-        let update = Envelope {
-            msg: Some(v1::envelope::Msg::StateDelta(v1::StateDelta {
-                seq: view.seq,
-                view_frame: baylee_view::ViewSender::default().next(&view),
-                ..Default::default()
-            })),
-        };
-        assert!(host.receive(update, &mut received));
+        assert!(host.receive(
+            update(&mut baylee_view::ViewSender::default(), &view),
+            &mut received
+        ));
         assert!(matches!(received.last(), Some(HostMessage::View(..))));
         assert_eq!(host.link(), LinkState::Up);
         assert!(host.outbox.is_empty());
+    }
+
+    fn update(sender: &mut baylee_view::ViewSender, view: &baylee_view::PlayerView) -> Envelope {
+        Envelope {
+            msg: Some(v1::envelope::Msg::StateDelta(v1::StateDelta {
+                seq: view.seq,
+                view_frame: sender.next(view),
+                ..Default::default()
+            })),
+        }
+    }
+
+    #[test]
+    fn eliminated_seat_keeps_receiving_views_and_the_result_in_silence() {
+        use baylee_engine::{
+            choice::Pending,
+            win::{EndReason, GameResult},
+        };
+
+        let mut host = NetworkHost::new(ticket("https://gateway.example"), None);
+        host.connection.observe(&WsEvent::Opened);
+        let mut received = Vec::new();
+        let mut sender = baylee_view::ViewSender::default();
+        let mut view = baylee_client_core::test_support::ViewBuilder::new(4).build();
+        view.seat = host.seat();
+        view.seats[3].loss = Some(baylee_view::LossCause::Life);
+        assert!(host.receive(update(&mut sender, &view), &mut received));
+        assert!(!host.read_only(), "someone else went out");
+        host.ready();
+        assert!(host.pending_ready);
+        view.seq += 1;
+        view.seats[1].loss = Some(baylee_view::LossCause::Life);
+        assert!(host.receive(update(&mut sender, &view), &mut received));
+        assert!(!host.watching(), "keep the player's seat and perspective");
+        assert!(host.read_only());
+        host.submit(PlayerAction::YesNo(true));
+        host.seat_setting(baylee_view::SeatSetting::RequestHand(PlayerId::new(0)));
+        host.ready();
+        host.clock_origin -= std::time::Duration::from_secs(30);
+        host.check_transport();
+        assert!(!host.pending_ready);
+        assert!(
+            host.outbox.is_empty(),
+            "no input, handshake or clock probes"
+        );
+        assert_eq!(host.link(), LinkState::Up);
+        view.seq += 1;
+        view.turn += 1;
+        assert!(host.receive(update(&mut sender, &view), &mut received));
+        assert!(matches!(received.last(), Some(HostMessage::View(v, _)) if **v == view));
+        let end = Pending::GameOver(GameResult {
+            winner: None,
+            reason: EndReason::Draw,
+        });
+        let result = Envelope {
+            msg: Some(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+                seq: view.seq,
+                pending: baylee_core::wire::encode(&end),
+                ..Default::default()
+            })),
+        };
+        assert!(host.receive(result, &mut received));
+        assert!(matches!(received.last(), Some(HostMessage::Choice(p))
+            if matches!(p.as_ref(), Pending::GameOver(GameResult { reason: EndReason::Draw, .. }))));
+    }
+
+    #[test]
+    fn public_spectator_does_not_inherit_the_losses_of_the_camera_seat() {
+        let watching = SeatTicket {
+            watch: true,
+            seat: PlayerId::new(0),
+            ..ticket("https://gateway.example")
+        };
+        let mut host = NetworkHost::new(watching, None);
+        host.connection.observe(&WsEvent::Opened);
+        let mut view = baylee_client_core::test_support::ViewBuilder::new(3).build();
+        view.seats[0].loss = Some(baylee_view::LossCause::Conceded);
+        let mut sender = baylee_view::ViewSender::default();
+        assert!(host.receive(update(&mut sender, &view), &mut Vec::new()));
+        assert!(host.watching());
+        host.suspend();
+        assert_eq!(host.link(), LinkState::Down, "a public stream can redial");
+    }
+
+    #[test]
+    fn eliminated_seat_cannot_resync_or_acquire_a_fresh_seat() {
+        let mut host = NetworkHost::new(ticket("https://gateway.example"), None);
+        host.connection.observe(&WsEvent::Opened);
+        let mut view = baylee_client_core::test_support::ViewBuilder::new(3).build();
+        view.seat = host.seat();
+        view.seats[1].loss = Some(baylee_view::LossCause::Life);
+        let mut sender = baylee_view::ViewSender::default();
+        let mut received = Vec::new();
+        assert!(host.receive(update(&mut sender, &view), &mut received));
+        let broken = Envelope {
+            msg: Some(v1::envelope::Msg::StateDelta(v1::StateDelta {
+                view_frame: vec![0xff; 4],
+                ..Default::default()
+            })),
+        };
+        assert!(host.receive(broken, &mut received));
+        assert!(matches!(host.link(), LinkState::Closed(_)));
+        assert!(host.reconnect().is_err());
+        assert!(host.outbox.is_empty() && host.pending.is_none());
     }
 
     fn ticket(gateway: &str) -> SeatTicket {

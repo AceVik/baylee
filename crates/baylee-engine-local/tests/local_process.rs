@@ -153,6 +153,51 @@ fn reject_tower_record(record: &[u8], seat: PlayerId, point: &baylee_local_link:
 }
 
 #[test]
+fn watch_after_loss_keeps_the_three_seat_worker_streaming_until_exit() {
+    let mut game = preset(LoopPolicy::Off);
+    game.seats[1].controller = SeatController::Ai(baylee_core::preset::AIProfile::default());
+    game.seats.push(game.seats[1].clone());
+    let seat = PlayerId::new(0);
+    let mut host = Owned(Some(
+        ProcessHost::launch(
+            command(),
+            &game,
+            seat,
+            &["You", "First", "Second"],
+            "fixture".into(),
+            None,
+        )
+        .unwrap(),
+    ));
+    settled(&mut host);
+    host.submit(PlayerAction::MulliganKeep);
+    settled(&mut host);
+    host.submit(PlayerAction::Concede);
+    let until = Instant::now() + Duration::from_secs(30);
+    let mut first = None;
+    loop {
+        for message in host.poll() {
+            match message {
+                HostMessage::View(view, _) => {
+                    assert_eq!(view.seat, seat);
+                    assert!(view.seat(seat).unwrap().has_lost());
+                    if view.seq > *first.get_or_insert(view.seq) {
+                        assert!(host.busy(), "more house steps are due");
+                        return;
+                    }
+                }
+                HostMessage::Choice(_) | HostMessage::Interrupted | HostMessage::Failed(_) => {
+                    panic!("expected live play after elimination, got {message:?}")
+                }
+                _ => {}
+            }
+        }
+        assert!(host.busy() && Instant::now() < until, "no live progress");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
 fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() {
     let seat = PlayerId::new(0);
     for policy in [

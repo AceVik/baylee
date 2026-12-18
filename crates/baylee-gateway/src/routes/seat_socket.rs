@@ -18,7 +18,7 @@ use ownership::{Connection, Ownership};
 /// @summary A seat's socket
 /// @description One chair's socket at a running game. Every frame is one
 /// protobuf `Envelope` (`baylee.v1`) in a binary frame: the gateway wraps
-/// each frame the client sends in a `SeatFrame` with this seat's number for
+/// each participating client's frame in a `SeatFrame` with this seat's number for
 /// the game's engine, and hands back each frame the engine addresses to the
 /// seat, decoding neither. Buy a ticket with the seat token
 /// (`POST /ws-ticket` with `{"socket":"seat","game":"<id>"}` and the seat
@@ -56,7 +56,7 @@ use ownership::{Connection, Ownership};
 /// and 2 MiB of frames of a KiB or more at once and 256 KiB a second after
 /// that, and past either it is closed with 1008 and `too many frames`. Text frames
 /// are passed over. A seat token holding 32 sockets is refused `429` until
-/// one closes. A socket that falls behind the engine is not dropped:
+/// one closes. If a participating seat falls behind the engine,
 /// the engine is asked to send it a fresh snapshot. A newer socket for the
 /// same chair replaces this one, which closes. The socket watches the session
 /// behind its chair, and each frame is checked against that in memory before it
@@ -65,10 +65,13 @@ use ownership::{Connection, Ownership};
 /// `docs/protocol.md` §"Refusals") and nothing more reaches the engine. Baylee
 /// Central being away ends nothing. The chair's authorization is checked again
 /// every 5 seconds, and the socket closes, with a close frame without a code,
-/// once it no longer holds (the seat token was replaced or ended), once the
-/// engine's link ends, and at the
-/// first frame the client sends after the engine said the seat is out of
-/// the game. While a chair has no socket, its frames are dropped and the
+/// once it no longer holds (the seat token was replaced or ended) or the
+/// engine's link ends. After the engine reports a player out of a running
+/// game with three or more seats, that player's existing connection can
+/// keep receiving its own views. Further binary input still counts against
+/// the limits and is discarded. Other terminal seats close on such input.
+/// A terminal seat cannot resync or reconnect.
+/// While a chair has no socket, its frames are dropped and the
 /// engine holds its place for the reconnect window (`docs/protocol.md`,
 /// Leaving, and losing the connection).
 /// @ws-query ticket: String required "A single-use ticket bought for this seat with `POST /ws-ticket` and the seat token"
@@ -564,8 +567,9 @@ pub(crate) async fn send_broadcast_batch(
     Ok(lagged)
 }
 
-/// One seat's socket: everything it says goes to the engine tagged with its
-/// seat, and everything the engine addresses to that seat comes back.
+/// One seat's socket: while participating, its frames go to the engine
+/// tagged with its seat. An eliminated player can stay to watch on the
+/// existing connection. Every input still spends the same allowance.
 ///
 /// The gateway never decodes either direction. It cannot: it does not link the
 /// rules kernel, and the whole point of the engine plane is that it does not
@@ -607,14 +611,18 @@ async fn run_game_socket(
     let mut allowance = seatrate::Allowance::new(opened, seatrate::RATE, seatrate::BURST);
     let mut volume = seatrate::Allowance::new(opened, seatrate::KIB_RATE, seatrate::KIB_BURST);
     let mut recheck = tokio::time::interval(std::time::Duration::from_secs(5));
+    let mut draining = false;
     loop {
+        if draining && rx.is_empty() {
+            break;
+        }
         tokio::select! {
             biased;
             _ = live.ended() => break,
             _ = recheck.tick() => {
                 if !connection.active() || !authorization.stands(&state, &game_id, seat, &live) { break; }
             }
-            frame = socket.recv() => {
+            frame = socket.recv(), if !draining => {
                 if let Some(Ok(message)) = &frame
                     && !within_allowance(&mut meter, &mut allowance, &mut volume, message)
                 {
@@ -632,8 +640,12 @@ async fn run_game_socket(
                             seat: seat as u32,
                             envelope: data,
                         });
-                        if !connection.send(tagged) {
-                            break;
+                        if !connection.relay(tagged) {
+                            // A probe can cross the engine's last batch.
+                            // Stop reading input and let queued results pass
+                            // the same per-batch checks as any other view.
+                            if !connection.active() { break; }
+                            draining = true;
                         }
                     }
                     // Pings are answered by axum; ignore other frame kinds.
@@ -664,7 +676,7 @@ async fn run_game_socket(
                         seat: seat as u32,
                         resync: true,
                     });
-                    if !authorization.stands(&state, &game_id, seat, &live) || !connection.send(resync) {
+                    if !authorization.stands(&state, &game_id, seat, &live) || !connection.relay(resync) {
                         break;
                     }
                 }
