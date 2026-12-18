@@ -6,13 +6,12 @@ Three scenes are recordings of **0.4.2-beta.o1**, made on 18.12.2026:
 | --- | --- | --- |
 | `shot-hero` | loop: the 3D table in the ring, a four-player Commander game against three house AI chairs, turn 1: three attackers declared at one opponent, the own hand below | yes |
 | `shot-table-entrance` | loop: the five-second table entrance of the same four-seat table, the players and their decks | no |
-| `shot-adventure` | still: Adventure, a fresh hero in the plaza of Sonnenhain with the townsfolk Lio, Mira and Arel | no |
+| `shot-adventure` | loop: Adventure, a fresh hero walking across the plaza of Sonnenhain and back among the townsfolk Mira, Arel, Ida and Tavi | no |
 
-For a loop, `<name>.avif` is an animated AVIF at 30 fps and `<name>.webp`
-a still poster from the same loop, for reduced motion and for browsers
-without animated AVIF; the same at 640×375 as `<name>-640.*`.
-`shot-adventure` is still a still in both formats. How they were made is
-in §"The 0.4.2 scenes" below. The other scenes are older.
+`<name>.avif` is an animated AVIF at 30 fps and `<name>.webp` a still
+poster from the same loop, for reduced motion and for browsers without
+animated AVIF; the same at 640×375 as `<name>-640.*`. How they were made
+is in §"The 0.4.2 scenes" below. The other scenes are older.
 
 The older screenshots are recordings of Baylee **0.3.4-beta.o1** (tag
 `v0.3.4-beta.o1`), made on 10.12.2026 with the client offline: no gateway,
@@ -100,18 +99,25 @@ the harness's own recorder (`POST /recording/start`, lossless PNGs).
   the countdown. The recorder missed 13 of its 140 slots, nine of them
   because the client rendered no frame while it built the lineup; each
   missing slot repeats the frame before it.
-- `shot-adventure` (client from `main` at `5924acb384`): a still from a
+- `shot-adventure` (client and stack from `main` at `5924acb384`): a
   local guest stack
   (`BAYLEE_TERMS_PATH=off cargo dev stack up --world --gate-profile --no-client --gateway-port 28776`,
   an Adventure realm and two zone workers on loopback), a guest named
-  "Elara" and a new level-1 hero, the zone chat folded, at scale 2.4
-  (3456×2026). The world's pictures may be shown on the website (owner,
-  18.12.2026, `docs/legal.md`).
+  "Elara" and a new level-1 hero, the zone chat folded. The world server
+  moves the hero on the wall clock, so the loop was recorded in real
+  time at 30 fps at 1200×704 (`BAYLEE_DEV_SCALE=0.8333333`), in a quiet
+  moment of the machine. Facing away from the camera, she walks
+  1.4 s towards it (`S` held) and 1.4 s back (`W`) to the very spot she
+  started from. Of three takes the second was used: all 162 slots
+  captured, frame spacing 29–36 ms. Its first frame, black like every
+  take's, was dropped. The world's pictures may be shown on the website
+  (owner, 18.12.2026, `docs/legal.md`).
 
 Each frame loses its bottom pixel row and is scaled uniformly (Lanczos) to
 1200×703 and 640×375. A loop's last 15 frames (hero) or 12 frames
-(entrance) are cross-faded into its first ones, so it plays on without a
-cut. The hero at 1200×703, with ffmpeg 9.1, SVT-AV1 4.3.0 and cwebp 1.6.0:
+(entrance, Adventure) are cross-faded into its first ones, so it plays on
+without a cut. The hero at 1200×703, with ffmpeg 9.1, SVT-AV1 4.3.0 and
+cwebp 1.6.0:
 
 ```sh
 ffmpeg -framerate 30 -pattern_type glob -i 'frame-*.png' -filter_complex \
@@ -129,7 +135,11 @@ The encoder settings are the Bughunter sleeve rate tests': variable bit
 rate, preset 4, visual-quality tuning, one key frame per loop. Each rate is
 the lowest at which a 4× crop of the card text and the backgrounds shows
 no loss beside the master; VMAF against the master is given for
-comparison. Stills: AVIF CRF 18, WebP as above.
+comparison. The Adventure scene is harder to compress: its camera follows
+the hero across fine cobblestones, foliage and particles, so its rate is
+the lowest at which a 1:1 crop of the hero and the stones shows only a
+slight softening and no block, and its VMAF stays near 78 even at
+2,200 kbit/s.
 
 | File | Frames | Rate (kbit/s) | Size | VMAF |
 | --- | --- | --- | --- | --- |
@@ -137,6 +147,8 @@ comparison. Stills: AVIF CRF 18, WebP as above.
 | `shot-hero-640.avif` | 151 | 250 | 137,240 B | 97.2 |
 | `shot-table-entrance.avif` | 128 (4.3 s) | 250 | 99,195 B | 95.4 |
 | `shot-table-entrance-640.avif` | 128 | 120 | 44,819 B | 95.7 |
+| `shot-adventure.avif` | 149 (5.0 s) | 1,300 | 1,005,066 B | 77.6 |
+| `shot-adventure-640.avif` | 149 | 500 | 347,928 B | 80.0 |
 
 A gallery of sleeves and playmats was not recorded. The real designs are
 private artwork that only the live Baylee Central serves, so a local stack
