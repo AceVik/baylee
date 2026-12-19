@@ -150,12 +150,9 @@ impl Details<'_> {
             return true;
         }
         // Give the first match-scoped deck reply the same bounded staging
-        // window as portraits and ranks. Older servers can omit the reply.
-        if self
-            .socket
-            .is_some_and(|s| s.decks.iter().any(Option::is_none))
-            && lobby.has_central_account()
-        {
+        // window as portraits and ranks. A refusal settles it, and so does a
+        // reply without the other seat's title.
+        if self.socket.is_some_and(|s| !s.decks_heard) && lobby.has_central_account() {
             return true;
         }
         self.book.is_some_and(|book| {
@@ -963,6 +960,33 @@ mod tests {
             assert!(seat.deck_stats.is_some() && !seat.deck_elo.is_empty());
             assert!(seat.deck_badge.is_some() && seat.deck_frame.is_some());
         }
+    }
+
+    #[test]
+    fn the_cover_waits_for_the_first_word_on_deck_titles_and_no_longer() {
+        let mut lobby = LobbyState::default();
+        crate::lobby::central::restored_for_test(&mut lobby, Vec::new());
+        let pending = |socket: &RankedSocket| {
+            let details = Details {
+                socket: Some(socket),
+                book: None,
+                deck: None,
+                deck_pending: false,
+                room_rating: None,
+                lobby: Some(&lobby),
+            };
+            details.pending(&details.waiting_seats(Lang::En))
+        };
+        let mut socket = standard_socket();
+        assert!(pending(&socket));
+        // An older Central refused, or the opponent has no title to show.
+        socket.decks_heard = true;
+        assert!(!pending(&socket));
+        socket.decks[0] = Some(crate::lobby::ranked::SeatDeck {
+            title: Some("Fjord".into()),
+            standing: None,
+        });
+        assert!(!pending(&socket));
     }
 
     #[test]

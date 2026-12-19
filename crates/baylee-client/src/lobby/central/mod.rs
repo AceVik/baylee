@@ -1407,7 +1407,7 @@ pub(super) fn logout(state: &mut LobbyState, prefs: &mut crate::prefs::Prefs) {
 /// Central signed in with `gateways` as the account's list, as a restore
 /// leaves it, for tests of what follows a sign-in.
 #[cfg(test)]
-pub(super) fn restored_for_test(state: &mut LobbyState, gateways: Vec<String>) {
+pub(crate) fn restored_for_test(state: &mut LobbyState, gateways: Vec<String>) {
     if state.central.is_none() {
         enable(state);
     }
