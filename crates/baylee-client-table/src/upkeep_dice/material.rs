@@ -1,5 +1,5 @@
 //! Both the on-table cuts and the result chips come from the same font.
-use super::model::Face;
+use super::{BEVEL, model::Face, motion::Pose};
 use crate::markatlas;
 use bevy::{
     asset::RenderAssetUsages,
@@ -63,8 +63,11 @@ pub(super) fn engraving() -> Image {
 struct Finish {
     resin: Vec4,
     enamel: Vec4,
-    // Contact opacity, penumbra, landing pulse and a shadow-pass flag.
+    // Fade, clearance, quad width in radii and a shadow-pass flag.
     contact: Vec4,
+    // Projected half-diagonals of the octahedron and the cast offset.
+    axes_xy: Vec4,
+    axis_z_cast: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -83,6 +86,8 @@ impl Resin {
                 resin: body.to_linear().to_vec4(),
                 enamel: ink.to_linear().to_vec4(),
                 contact: Vec4::ZERO,
+                axes_xy: Vec4::ZERO,
+                axis_z_cast: Vec4::ZERO,
             },
             marks: marks.clone(),
         }
@@ -94,9 +99,21 @@ impl Resin {
         mat
     }
 
-    pub(super) fn ground(&mut self, height: f32, pulse: f32, fade: f32) {
-        self.finish.contact =
-            Vec4::new(fade / (1. + height * 0.68), height.min(3.) / 3., pulse, 1.);
+    // The projected six tips come in opposite pairs. Put the quad halfway
+    // between the ambient and cast shadows, and leave room for the penumbra.
+    pub(super) fn ground(&mut self, pose: &Pose, heading: Quat, fade: f32) -> (Vec3, f32) {
+        let height = pose.clearance();
+        let ray = heading.inverse() * Vec3::new(0.58, 0., 0.67);
+        let cast = ray * pose.position.y;
+        let [a, b, c] = [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| {
+            let v = pose.rotation * axis * (1. - BEVEL);
+            (v + ray * v.y).xz()
+        });
+        let width = 4.8 + height * 1.8;
+        self.finish.contact = Vec4::new(fade, height, width, 1.);
+        self.finish.axes_xy = Vec4::new(a.x, a.y, b.x, b.y);
+        self.finish.axis_z_cast = Vec4::new(c.x, c.y, cast.x, cast.z);
+        (cast * 0.5, width)
     }
 }
 

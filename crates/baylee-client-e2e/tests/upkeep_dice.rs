@@ -47,6 +47,31 @@ fn record(client: &Client, name: &str, faces: [&str; 2], slow: bool) -> Result<(
     client.timescale(1.)
 }
 
+// Text survives even a broken material pipeline. Compare the first result
+// with the cleared felt in the same fixed Full HD shot. The left lane has
+// a broad ivory surface, the right lane just the pale lightning inlay.
+fn check_dice(landed: &std::path::Path, cleared: &std::path::Path) -> Result<()> {
+    let dice = image::open(landed)?.into_luma8();
+    let felt = image::open(cleared)?.into_luma8();
+    ensure!(dice.dimensions() == (1920, 1080) && felt.dimensions() == dice.dimensions());
+    for (name, left, minimum) in [("ivory", 755, 1200), ("onyx", 1010, 75)] {
+        let mut bright = 0;
+        for y in 340..620 {
+            for x in left..left + 155 {
+                if dice.get_pixel(x, y)[0].saturating_sub(felt.get_pixel(x, y)[0]) > 100 {
+                    bright += 1;
+                }
+            }
+        }
+        ensure!(
+            bright >= minimum,
+            "missing {name} die in {} ({bright} bright pixels)",
+            landed.display()
+        );
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "opens a passive client window: cargo dev e2e upkeep_dice"]
 fn upkeep_dice_roll_at_the_house_table() {
@@ -74,6 +99,7 @@ fn upkeep_dice_roll_at_the_house_table() {
                 && s.shows(ROLL)
         })?;
         let video = std::env::var("BAYLEE_E2E_VIDEO").unwrap_or_default();
+        let mut first = None;
         for (index, (shot, faces)) in [
             ("dice-landed", ["Hellsicht 3", "Blitz"]),
             ("dice-rerolled", ["Grab", "Leben +1"]),
@@ -98,7 +124,8 @@ fn upkeep_dice_roll_at_the_house_table() {
                 }
                 landed(client, faces)?;
             }
-            client.screenshot(shot)?;
+            let path = client.screenshot(shot)?;
+            first.get_or_insert(path);
         }
         let cleared = client.wait_until("the result clears on its own", |s| {
             s.shows(ROLL) && !s.shows(MOVING) && !s.shows("Bestie") && !s.shows("Krieger")
@@ -109,6 +136,6 @@ fn upkeep_dice_roll_at_the_house_table() {
                 && cleared.control("Confirm").is_some(),
             "the preview changed the game or consumed priority"
         );
-        Ok(())
+        check_dice(&first.expect("eight shots"), &client.screenshot("cleared")?)
     });
 }

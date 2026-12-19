@@ -68,8 +68,10 @@ BAYLEE_E2E_MONITOR=primary BAYLEE_E2E_DICE_SOUND=1 BAYLEE_E2E_VIDEO=1 cargo dev 
 ```
 
 The test clicks **Würfeln** eight times, starting with **Hellsicht 3** and
-**Blitz**, then **Grab** and **Leben +1**. After the results clear, the same priority
-decision and game sequence must still be present. The button cycles through
+**Blitz**, then **Grab** and **Leben +1**. It compares the first landing with
+the cleared table to check for both the ivory body and the light engraving
+on the black die. After the results clear, the same priority decision and
+game sequence must still be present. The button cycles through
 eight fixed pairs so a developer can inspect every face on both dice. There
 is no automatic upkeep trigger or rules effect.
 

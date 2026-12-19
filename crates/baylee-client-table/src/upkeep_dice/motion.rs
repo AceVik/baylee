@@ -6,6 +6,7 @@ use bevy::prelude::{Quat, Vec3};
 use std::f32::consts::TAU;
 
 pub(super) const DURATION: f32 = 1.84;
+pub(super) const LANE: f32 = 1.67;
 const CORE: f32 = 1.0 - BEVEL;
 
 pub(super) struct Pose {
@@ -62,8 +63,16 @@ fn edge_direction(target: Quat, approach: Vec3) -> Vec3 {
 impl Pose {
     // The rounded solid is the sum of an octahedron and a sphere. Its lowest
     // tip (among ±X, ±Y, ±Z) determines the centre height at every contact.
+    fn support(rotation: Quat) -> f32 {
+        (rotation.inverse() * Vec3::Y).abs().max_element() * CORE + BEVEL
+    }
+
+    pub(super) fn clearance(&self) -> f32 {
+        (self.position.y - Self::support(self.rotation)).max(0.)
+    }
+
     fn contact(heading: Vec3, rotation: Quat) -> Self {
-        let support = (rotation.inverse() * Vec3::Y).abs().max_element() * CORE + BEVEL;
+        let support = Self::support(rotation);
         Self {
             position: heading.with_y(support),
             rotation,
@@ -129,7 +138,7 @@ pub(super) fn sample(side: usize, variant: u32, target: Quat, seconds: f32) -> P
     }
     let roll = Vec3::Y.cross(direction);
     let pose = pose.flight(
-        direction * (0.56 + v.x * 0.11),
+        direction * (0.42 + v.x * 0.11) + Vec3::Z * 0.23,
         (roll + Vec3::Y * sign * (v.z - 0.5)).normalize() * (1.3 + 0.25 * v.y),
         edge - seconds,
         edge - bounce,
@@ -138,7 +147,7 @@ pub(super) fn sample(side: usize, variant: u32, target: Quat, seconds: f32) -> P
         return pose;
     }
     let pose = pose.flight(
-        outside * 0.76 + Vec3::Z * 0.24 + direction * 0.18,
+        outside * 0.27 + Vec3::Z * 0.86 + direction * 0.09,
         (roll + Vec3::X * 0.5 + Vec3::Y * sign * (v.x - 0.75)).normalize() * (4.3 + 0.55 * v.z),
         bounce - seconds,
         bounce - first,
@@ -146,7 +155,7 @@ pub(super) fn sample(side: usize, variant: u32, target: Quat, seconds: f32) -> P
     if seconds >= first {
         return pose;
     }
-    let release = outside * (3.12 + v.y * 0.43) + Vec3::Z * (2.38 + v.z * 0.31);
+    let release = outside * (1.43 + v.y * 0.24) + Vec3::Z * (3.05 + v.z * 0.36);
     let travel = (release - pose.position).with_y(0.65);
     let axis = Vec3::Y.cross(travel) + Vec3::Y * sign * (1.9 * v.z - 0.9);
     pose.flight(
@@ -227,9 +236,9 @@ mod tests {
                     let t = f32::from(frame) * DURATION / 240.0;
                     let pose = sample(side, variant, target, t);
                     assert!(pose.rotation.is_normalized());
-                    let distance = 1.525 + sign * pose.position.x;
-                    assert!((1.0..5.2).contains(&distance));
-                    assert!(pose.position.z.abs() < 2.8);
+                    let distance = LANE + sign * pose.position.x;
+                    assert!((1.0..3.55).contains(&distance));
+                    assert!(pose.position.z.abs() < 3.42);
                     if t >= times[2] {
                         assert!(clearance(&pose).abs() < 0.00001);
                     } else if times.iter().all(|hit| (t - hit).abs() > 0.00001) {
