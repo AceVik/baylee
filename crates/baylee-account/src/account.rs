@@ -31,7 +31,7 @@ pub use invites::{
 pub use pairing::{PairedSession, PairingClaim};
 pub use ranked::{
     RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedModelPlay,
-    RankedPlay, ranked_read,
+    RankedPlay, RankedTableDecks, ranked_read,
 };
 pub use tower::TowerPlay;
 
@@ -51,6 +51,8 @@ pub struct Account {
     /// Baylee Central's terms in force were unaccepted when the sign-in read
     /// them, and have not been accepted through this account since.
     terms_open: bool,
+    /// Whether Central answers for a match's table decks in this session.
+    table_decks: ranked::TakesPart,
 }
 
 impl Account {
@@ -144,6 +146,7 @@ impl Account {
             data,
             held: false,
             terms_open,
+            table_decks: ranked::TakesPart::default(),
         })
     }
 
@@ -184,6 +187,7 @@ impl Account {
             data,
             held: false,
             terms_open,
+            table_decks: ranked::TakesPart::default(),
         };
         if terms_open && account.data.legacy.is_some() {
             account.held = true;
