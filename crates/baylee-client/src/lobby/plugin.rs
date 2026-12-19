@@ -95,6 +95,16 @@ impl Plugin for LobbyPlugin {
         room::motion::install(app);
         assistant::install(app);
         install_builder(app);
+        // `--auto-login-env`, between the mailbox and the door's motion as
+        // they are chained below. A page has no arguments.
+        #[cfg(not(target_arch = "wasm32"))]
+        app.add_systems(
+            Update,
+            auto_login::trigger
+                .after(poll)
+                .before(entrance::advance)
+                .run_if(in_state(DuelPhase::Closed)),
+        );
         // A `baylee:` link the lobby follows once it can (`links`): after
         // the mailbox, before the tree, so a question it raises is drawn the
         // same frame. The resource is the links plugin's; a lobby without
@@ -143,7 +153,7 @@ impl Plugin for LobbyPlugin {
                 (
                     feed::feed.run_if(in_state(DuelPhase::Closed)),
                     chat_joins.run_if(in_state(LobbyShown)),
-                    (poll, auto_login::trigger, entrance::advance)
+                    (poll, entrance::advance)
                         .chain()
                         .run_if(in_state(DuelPhase::Closed)),
                     localization::update.run_if(in_state(LobbyShown)),

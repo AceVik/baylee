@@ -319,8 +319,25 @@ fn eighths(scale: f32) -> u8 {
 }
 
 /// Layout identity of a ranked desk retained across home gateway feed updates.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Component)]
 pub(super) struct RankedDesk(pub(super) crate::shellkit::ShellMetrics, pub(super) Lang);
+
+/// The ranked desks standing now.
+#[cfg(not(target_arch = "wasm32"))]
+type RankedDesks<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static RankedDesk,
+        Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiTargetCamera>>,
+        Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiRenderTargetInfo>>,
+    ),
+>;
+/// A browser has no Ranked page: the place is kept, and nothing is asked of it.
+#[cfg(target_arch = "wasm32")]
+type RankedDesks<'w, 's> = Query<'w, 's, (), With<LobbyRoot>>;
 
 type LobbyRoots<'w, 's> = (
     Query<'w, 's, Entity, With<LobbyRoot>>,
@@ -343,16 +360,7 @@ type LobbyRoots<'w, 's> = (
             Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiRenderTargetInfo>>,
         ),
     >,
-    Query<
-        'w,
-        's,
-        (
-            Entity,
-            &'static RankedDesk,
-            Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiTargetCamera>>,
-            Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiRenderTargetInfo>>,
-        ),
-    >,
+    RankedDesks<'w, 's>,
     Query<
         'w,
         's,

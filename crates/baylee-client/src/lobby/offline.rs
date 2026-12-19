@@ -1284,6 +1284,7 @@ fn profile(name: &str) -> AIProfile {
 /// can hold — and is left visible rather than folded into the middle
 /// difficulty, because a chair drawn confidently as the wrong strength is
 /// worse than one drawn as none.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn seat_names(preset: &GamePreset, lang: Lang) -> Vec<String> {
     names_at(preset, lang, 0)
 }

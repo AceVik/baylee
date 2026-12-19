@@ -40,8 +40,10 @@ pub(crate) struct Drafts {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     private: Option<private::Private>,
+    #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     epoch: u64,
+    #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     unreadable: bool,
     /// Fingerprint of the clean builder state on which a private draft was
@@ -338,6 +340,7 @@ impl Drafts {
 /// What [`keep_the_draft`] remembers between frames.
 #[derive(Default)]
 pub(crate) struct Keeper {
+    #[cfg(not(target_arch = "wasm32"))]
     epoch: u64,
     /// Whether the builder was on screen last frame.
     visiting: bool,

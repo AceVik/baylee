@@ -23,7 +23,7 @@ pub(crate) mod public_file;
 pub(crate) mod search;
 pub(crate) mod table;
 
-use baylee_client_core::assistant::{Assistant, FilledSet, Task, Tier, TierOffer};
+use baylee_client_core::assistant::{Assistant, Task, Tier, TierOffer};
 use baylee_client_core::deckbuilder::BuildField;
 
 use super::LobbyState;
@@ -180,6 +180,7 @@ impl Assist {
     }
 
     /// Everything goes: a sign-out, another account.
+    #[cfg(not(target_arch = "wasm32"))]
     fn forget(&mut self) {
         if let Some(job) = self.core.cancel() {
             self.dropping.push(job);
@@ -196,6 +197,7 @@ impl Assist {
 
 /// What of the assistant the lobby draws, short of what is offered: when it
 /// moves between two frames, the lobby is drawn again.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(PartialEq)]
 struct Seen {
     #[cfg(not(target_arch = "wasm32"))]
@@ -204,9 +206,10 @@ struct Seen {
     progress: [Option<(u16, u16)>; 4],
     said: Option<(Task, Phrase)>,
     search: (bool, Option<f64>),
-    table: (FilledSet, Option<f64>),
+    table: (baylee_client_core::assistant::FilledSet, Option<f64>),
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Seen {
     fn of(assist: &Assist) -> Self {
         Self {
