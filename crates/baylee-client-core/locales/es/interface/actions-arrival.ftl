@@ -100,7 +100,6 @@ ArrivalPreparing = Preparando
 ArrivalSeatReady = Listo
 ArrivalSeatAi = Jugador de IA
 ArrivalTeam = Equipo { $number }
-ArrivalPrivateDeck = Detalles del deck privados
 ArrivalDeckUndisclosed = Detalles del deck no disponibles
 ArrivalDeckRating = Valoración estimada del deck
 ArrivalWinsShort = V

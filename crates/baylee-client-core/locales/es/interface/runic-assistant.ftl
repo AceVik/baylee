@@ -24,7 +24,6 @@ FilterSectionSort = Ordenar
 FilterSectionQuery = Consulta de búsqueda avanzada
 PlatePlayerRank = Jugador
 PlateDeckRank = Deck
-PlateBestDeck = Mejor deck
 PlateTopAward = Insignia principal
 PlateEstimated = Deck (estimación)
 PrivateDeckChanged = Este deck cambió en otro dispositivo. Carga su versión actual antes de guardar.

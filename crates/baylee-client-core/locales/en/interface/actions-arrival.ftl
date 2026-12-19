@@ -463,8 +463,6 @@ ArrivalSeatAi = AI player
 # Arguments: number
 ArrivalTeam = Team { $number }
 
-ArrivalPrivateDeck = Deck details private
-
 ArrivalDeckUndisclosed = Deck details unavailable
 
 ArrivalDeckRating = Deck rating estimate

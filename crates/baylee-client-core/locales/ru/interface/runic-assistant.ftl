@@ -28,7 +28,6 @@ FilterSectionSort = Сортировка
 FilterSectionQuery = Расширенный поисковый запрос
 PlatePlayerRank = Игрок
 PlateDeckRank = Колода
-PlateBestDeck = Лучшая колода
 PlateTopAward = Лучший значок
 PlateEstimated = Колода (оценка)
 PrivateDeckChanged = Эта колода изменена на другом устройстве. Загрузите текущую версию перед сохранением.

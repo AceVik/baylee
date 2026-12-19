@@ -99,7 +99,6 @@ ArrivalPreparing = 準備中
 ArrivalSeatReady = 已準備
 ArrivalSeatAi = AI 玩家
 ArrivalTeam = 第 { $number } 隊
-ArrivalPrivateDeck = Deck 詳情不公開
 ArrivalDeckUndisclosed = 無法取得 Deck 詳情
 ArrivalDeckRating = Deck 評分估計
 ArrivalWinsShort = 勝

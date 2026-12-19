@@ -1559,7 +1559,6 @@ ArrivalPreparing
 ArrivalSeatReady
 ArrivalSeatAi
 ArrivalTeam
-ArrivalPrivateDeck
 ArrivalDeckUndisclosed
 ArrivalDeckRating
 ArrivalWaiting
@@ -3797,7 +3796,6 @@ RankedQueue
 RankedPlayers
 PlatePlayerRank
 PlateDeckRank
-PlateBestDeck
 PlateTopAward
 PlateEstimated
 RankedDecks
