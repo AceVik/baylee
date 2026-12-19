@@ -134,6 +134,7 @@ mod r2_the_curse_of_fenric;
 mod r2_vedalken_engineer;
 mod r2_wand_of_vertebrae;
 mod r2_wayta_trainer_prodigy;
+mod r4_replenish;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -534,6 +535,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::RENOWNED_WEAPONSMITH,
         fixed_in: 3,
         old: &r2_renowned_weaponsmith::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::REPLENISH,
+        fixed_in: 5,
+        old: &r4_replenish::CARD,
     },
     Row {
         card: baylee_core::generated::index::RHOX,
