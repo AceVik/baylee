@@ -113,5 +113,7 @@ mana-burst     surge      0   1185  780  1.33  0.37
 homeward       iris      12    385    0  0.81  0.33
 homeward       iris       0    353  304  0.67  0.49
 # Development table only. Short, separately scheduled resin impacts.
-dice-body      die-body   17    185    0  0.95  1.00
-dice-tip       die-tip     0    128    0  0.94  1.00
+dice-body      die-body   26    137    0  0.70  1.00
+dice-body      die-body   27     82    0  0.34  0.54
+dice-tip       die-tip     0     92    0  0.74  1.00
+dice-tip       die-tip     0     28    0  0.38  0.43

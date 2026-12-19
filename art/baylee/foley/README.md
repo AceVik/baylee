@@ -23,8 +23,10 @@ to the compiled editor. Their in-game mix is quieter than the masters.
 
 The local dice preview uses two additional ElevenLabs Sound Effects v2
 takes from 19 December 2026. Both were prompted as isolated resin dice
-contacts on a tabletop. Pass `dice-body dice-tip` to the editor to rebuild
-just these masters. Each has a short attack so the throw clock can trigger
+contacts on a tabletop. A low-pass filter softens each click. A quieter,
+slower copy of the same impact adds a low thud at the moment of contact.
+Pass `dice-body dice-tip` to the editor to rebuild just these masters.
+Each has a short attack so the throw clock can trigger
 it on contact, with separate pitch, pan and gain per bounce. These two
 recordings are only linked into native development clients with `dev-control`.
 

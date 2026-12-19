@@ -29,6 +29,9 @@ fn excerpt(source: &str, from: usize, to: usize, speed: f32) -> Vec<f32> {
         "crack" => "highpass=f=74,lowpass=f=2000,lowpass=f=1600",
         "iris" if from > 0 => "areverse,highpass=f=96,lowpass=f=2350",
         "iris" => "highpass=f=96,lowpass=f=1950",
+        // Soften the resin click and keep only the thud of each slower layer.
+        "die-body" | "die-tip" if speed < 0.5 => "highpass=f=165,lowpass=f=1550,lowpass=f=1600",
+        "die-body" | "die-tip" => "highpass=f=68,lowpass=f=3200",
         _ => "highpass=f=60,lowpass=f=14000",
     };
     let filter = format!(
