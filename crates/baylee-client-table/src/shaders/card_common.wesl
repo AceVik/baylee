@@ -487,88 +487,114 @@ fn varnish(ink: vec3<f32>, uv: vec2<f32>, time: f32, tier: u32) -> vec3<f32> {
     return ink + (vec3<f32>(1.0) - clamp(ink, vec3<f32>(0.0), vec3<f32>(1.0))) * shine;
 }
 
-/// A restrained coating shaped by the printed image. Screen blending keeps
-/// highlights bounded; black ink and white rules boxes retain their contrast.
-/// Derivatives reuse the existing artwork sample, with no extra texture reads.
+// The reflection crosses the whole sheet in under half a cycle. From
+// either end of the travel it clears the print even at maximum tilt.
+const FINISH_PERIOD: f32 = 6.0;
+const FINISH_PASS: f32 = 0.42;
+const FINISH_MARGIN: f32 = 0.42;
+const FINISH_WIDTH: f32 = 0.24;
+const FINISH_CAP: f32 = 0.35;
+
+/// A passing reflection shaped by the pigment beneath it. The early returns
+/// depend only on material uniforms and the clock; derivatives stay uniform.
 fn print_finish(
     printed: vec4<f32>, uv: vec2<f32>, angle: f32,
-    time: f32, finish: u32, strength: f32,
+    time: f32, finish: u32, strength: f32, offset: f32, motion: f32,
 ) -> vec4<f32> {
-    let rgb = clamp(printed.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
-    let luma = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let chroma = max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b));
-    // Evaluated before any branch, including the plain-card early return.
-    let contour = smoothstep(0.015, 0.18, length(fwidth(rgb)));
-    let ink = smoothstep(0.015, 0.10, luma);
-    let paper = 1.0 - smoothstep(0.55, 0.90, luma);
-    let response = ink * paper * clamp(strength, 0.0, 1.0);
-    let glint = pow(1.0 - clamp(abs(angle), 0.0, 1.0), 2.0);
-    let travel = sin(time * 0.48 + angle * 2.4) * 0.8 + 0.65;
-    let band = exp(-18.0 * pow(uv.x * 0.7 + uv.y - travel, 2.0));
-    let edge = 1.0 - smoothstep(0.004, 0.020, abs(corner_sdf(uv)));
-    let edge_light = edge * (0.25 + 0.75 * band) * clamp(strength, 0.0, 1.0);
-    var light = vec3<f32>(0.0);
+    if finish == 0u { return printed; }
     if finish == 6u || finish == 7u {
         return vec4<f32>(varnish(printed.rgb, uv, time, finish - 5u), printed.a);
     }
+    // At rest leave only a faint coloured edge. No band frozen on the art.
+    let cycle = fract(time / FINISH_PERIOD + offset);
+    if motion > 0.0 && cycle >= FINISH_PASS { return printed; }
+    let progress = cycle / FINISH_PASS;
+    let travel = mix(-FINISH_MARGIN, 1.7 + FINISH_MARGIN, progress);
+    let tilt = clamp(angle, -1.0, 1.0);
+    let grazing = 1.0 - abs(tilt);
+    let glint = grazing * grazing;
+    let rgb = clamp(printed.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    let luma = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let chroma = max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b));
+    let contour = smoothstep(0.015, 0.18, length(fwidth(rgb)));
+    let ink = smoothstep(0.015, 0.10, luma);
+    let paper = 1.0 - smoothstep(0.55, 0.90, luma);
+    // A broad diffraction band and a narrow, slightly bowed silver core.
+    // No pow(signed_distance, 2): negative bases are undefined in WGSL.
+    let bend = (uv.x - 0.5) * (uv.x - 0.5) * 0.21 + tilt * 0.08;
+    let distance = abs(uv.x * 0.7 + uv.y + bend - travel);
+    let band = 1.0 - smoothstep(0.015, FINISH_WIDTH, distance);
+    let core = 1.0 - smoothstep(0.0, 0.048, distance);
+    let response = ink * paper * motion * (0.86 * band + 0.14 * core);
+    let edge = 1.0 - smoothstep(0.004, 0.020, abs(corner_sdf(uv)));
+    let edge_light = edge * mix(0.24, band, motion);
+    var light = vec3<f32>(0.0);
     if finish == 1u {
         // Pigment shifts the interference phase and the reflected hue, so
         // different artwork cannot receive the same generic rainbow wash.
         let pigment = dot(rgb, vec3<f32>(0.31, 0.53, 0.79));
-        let phase = (uv.x + uv.y) * 0.56 + angle * 0.84
-            + time * 0.065 + pigment * 0.48;
+        let phase = (uv.x - uv.y) * 0.52 + tilt * 0.30
+            + time * 0.12 + pigment * 0.38;
         let rainbow = 0.5 + 0.5 * cos(6.283185 *
             (vec3<f32>(phase) + vec3<f32>(0.0, 0.3333, 0.6667)));
-        let sheen = mix(vec3<f32>(0.66), rainbow, 0.68);
-        let tint = mix(sheen, rgb, 0.22);
-        let amount = (0.055 + 0.15 * glint + 0.30 * band) * response
-            * (0.35 + 0.45 * chroma + 0.20 * contour);
-        light = tint * amount + sheen * edge_light * 0.32;
+        let sheen = mix(vec3<f32>(0.66), rainbow, 0.84);
+        let tint = mix(sheen, vec3<f32>(0.94, 0.98, 1.0), core * 0.24);
+        let amount = (0.31 + 0.05 * glint) * response
+            * (0.58 + 0.27 * chroma + 0.15 * contour);
+        light = tint * amount + sheen * edge_light * 0.30;
     } else if finish == 2u {
         // Engraved facets follow pigment boundaries, with a warm/cool metallic
         // reflection and antialiased hairlines rather than a flat silver wash.
         let phase = (uv.x - uv.y) * 240.0 + luma * 12.0;
         let grain = (0.5 + 0.5 * sin(phase))
             * (1.0 - smoothstep(0.7, 2.5, fwidth(phase)));
-        let tilt = 0.5 + 0.5 * sin(time * 0.38 + uv.y * 5.0 + angle * 3.0);
-        let metal = mix(vec3<f32>(0.40, 0.67, 0.82), vec3<f32>(0.96, 0.77, 0.43), tilt);
+        let reflection = 0.5 + 0.5 * sin(time * 0.38 + uv.y * 5.0 + tilt * 3.0);
+        let metal = mix(vec3<f32>(0.40, 0.67, 0.82), vec3<f32>(0.96, 0.77, 0.43), reflection);
         let facet = pow(0.5 + 0.5 * sin(luma * 22.0 + uv.x * 8.0 - time * 0.7), 6.0);
-        light = metal * response * (0.045 + 0.27 * band + 0.15 * facet)
-            * (0.28 + 0.62 * contour + 0.22 * grain) + metal * edge_light * 0.65;
+        light = metal * response * (0.32 + 0.12 * facet)
+            * (0.33 + 0.45 * contour + 0.22 * grain) + metal * edge_light * 0.35;
     } else if finish == 3u {
         // Curved diffraction rings bend through the actual pigment values.
         let radius = length((uv - vec2<f32>(0.35, 0.4)) * vec2<f32>(1.0, 1.4));
-        let phase = radius * 3.4 + luma * 0.65 - time * 0.10 + angle;
+        let phase = radius * 3.4 + luma * 0.43 - time * 0.16 + tilt * 0.34;
         let spectrum = 0.5 + 0.5 * cos(6.283185 *
             (vec3<f32>(phase) + vec3<f32>(0.0, 0.3333, 0.6667)));
-        light = spectrum * response * (0.10 + 0.32 * band) * (0.5 + chroma)
-            + spectrum * edge_light * 0.5;
+        light = spectrum * response * (0.19 + 0.09 * chroma + 0.04 * contour)
+            + spectrum * edge_light * 0.32;
     } else if finish == 4u || finish == 5u {
         // Stable cells twinkle gradually: no frame-random noise or strobing.
-        let density = select(115.0, 38.0, finish == 5u);
+        let density = select(92.0, 21.0, finish == 5u);
         let point = uv * vec2<f32>(density, density / CARD_ASPECT);
         let cell = floor(point);
         let seed = fract(sin(dot(cell, vec2<f32>(127.1, 311.7))) * 43758.5453);
         let offset = vec2<f32>(seed, fract(seed * 17.13)) * 0.6 + 0.2;
         let delta = abs(fract(point) - offset);
-        let aa = max(length(fwidth(point)) * 0.4, 0.04);
+        // Subpixel flecks merge into a soft reflection on small cards.
+        let pixel = length(fwidth(point));
+        let aa = clamp(pixel * 0.35, 0.04, 0.18);
         let dot_light = 1.0 - smoothstep(0.03, 0.12 + aa, length(delta));
         let twinkle = pow(0.5 + 0.5 * sin(time * 1.15 + seed * 31.0 + angle * 4.0), 8.0);
         let tint = mix(vec3<f32>(0.38, 0.70, 1.0), vec3<f32>(1.0, 0.74, 0.38), seed);
         var sparkle = dot_light * twinkle * smoothstep(0.36, 0.8, seed);
         if finish == 5u {
-            let cross = exp(-delta.x * 65.0) * exp(-delta.y * 9.0)
-                + exp(-delta.y * 65.0) * exp(-delta.x * 9.0);
-            sparkle = (dot_light + cross * 0.65) * twinkle * smoothstep(0.70, 0.95, seed);
-            let cloud = 0.5 + 0.5 * sin(uv.x * 8.0 + uv.y * 5.0 + luma * 6.0 + time * 0.22);
-            light = mix(vec3<f32>(0.24, 0.12, 0.55), vec3<f32>(0.10, 0.45, 0.52), cloud)
-                * response * band * 0.18;
+            // Sparse four-point stars in a violet/teal reflection. Fade
+            // before a ray can meet the next cell's star.
+            let near_axis = min(delta.x, delta.y);
+            let tip = max(delta.x, delta.y);
+            let cross = (1.0 - smoothstep(0.0, 0.04 + aa, near_axis))
+                * (1.0 - smoothstep(0.0, 0.28, tip));
+            sparkle = (dot_light + cross) * twinkle * smoothstep(0.53, 0.89, seed);
+            let cloud = 0.5 + 0.5 * sin(uv.x * 13.0 + uv.y * 5.0 + luma * 6.0 + time * 0.22);
+            light = mix(vec3<f32>(0.50, 0.12, 0.95), vec3<f32>(0.04, 0.70, 0.71), cloud)
+                * response * band * 0.16;
         }
-        light += tint * response * (sparkle * 0.85 + band * 0.055)
+        let resolved = 1.0 - smoothstep(0.55, 1.6, pixel);
+        light += tint * response * (sparkle * resolved * 0.45 + 0.09 + 0.06 * core)
             + mix(vec3<f32>(0.35, 0.55, 0.90), vec3<f32>(0.90, 0.65, 0.35),
-                0.5 + 0.5 * sin(uv.y * 4.0 + time * 0.4)) * edge_light * 0.40;
+                0.5 + 0.5 * sin(uv.y * 4.0 + time * 0.4)) * edge_light * 0.32;
     }
-    return vec4<f32>(printed.rgb + (vec3<f32>(1.0) - rgb) * light, printed.a);
+    let bounded = min(light, vec3<f32>(FINISH_CAP)) * clamp(strength, 0.0, 1.0);
+    return vec4<f32>(printed.rgb + (vec3<f32>(1.0) - rgb) * bounded, printed.a);
 }
 
 /// How tight the travelling highlight is, as a Gaussian falloff.

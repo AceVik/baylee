@@ -45,9 +45,9 @@ pub fn rating_pool(registration: &Registration) -> Vec<([u8; 32], u16)> {
     pool
 }
 
-/// Project a validated deck to exactly the fields bound by its playable
-/// commitment. Shelf notes, personal labels and unverified printing hints have
-/// no representation in what either ranked host receives.
+/// Project the fields bound by the playable commitment plus the copy's
+/// presentation-only finish. Only a closed set of finish markers travels to
+/// the hosts. Shelf notes, personal labels and printing hints stay private.
 ///
 /// # Errors
 /// A card is absent from the installed registry.
@@ -67,6 +67,7 @@ pub fn playable_rows(deck: &LoadedDeck) -> Result<[Vec<String>; 3], String> {
         for group in copies.chunk_by(|a, b| {
             a.index == b.index
                 && a.print.scryfall_id == b.print.scryfall_id
+                && a.print.finish == b.print.finish
                 && a.choices == b.choices
         }) {
             let copy = &group[0];
@@ -75,6 +76,7 @@ pub fn playable_rows(deck: &LoadedDeck) -> Result<[Vec<String>; 3], String> {
                 name(copy)?,
             );
             row.print.scryfall_id = Some(copy.print.scryfall_id.to_string());
+            row.print.finish = Some(copy.print.finish);
             row.print.choices = copy.choices;
             out.push(row.to_string());
         }
@@ -158,6 +160,9 @@ pub fn registration(
                 crate::by_index(copy.index).and_then(|def| Uuid::parse_str(def.oracle_id).ok()),
                 copy.print.scryfall_id,
                 copy.choices.colors().bits(),
+                // Group equal finishes of otherwise identical copies. This
+                // tie-breaker cannot change the digest or the rating pool.
+                copy.print.finish as u8,
             )
         });
         hash.update([zone]);

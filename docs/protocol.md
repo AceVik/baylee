@@ -7568,6 +7568,12 @@ and chat remain active throughout the duel.
 On that host, `POST /ranked/{match_id}/play` takes its match-scoped bearer and
 a JSON object with `format`, `cards`, `sideboard` and `commanders` in the same
 row notation as the deck shelf. Each player submits only their own frozen deck.
+The client and the primary host preserve the per-copy finish marker when
+projecting these rows (`ranked::playable_rows`). Two otherwise identical copies
+with different finishes occupy separate print slots. The marker is cosmetic
+and does not enter the registration digest or the Elo pool. A row without
+a marker still means a plain copy. Notes and free-form printing hints stay
+out of the projection.
 The host checks legality and computes the registered deck commitment before
 asking Central to confirm the caller's account, seat, format and commitment.
 It returns `202` while waiting for the second registration. Both players retry

@@ -45,6 +45,7 @@ struct CardParams {
     veil_at: f32,
     /// One over how long they take, or 0 once they have arrived.
     veil_rate: f32,
+    finish_phase: f32,
     ranked_corner: vec4<f32>,
 }
 
@@ -81,13 +82,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     // Stands in for the view angle the table shader has: a slow sweep across
     // the card, which is what a player tilting a foil in their hand sees.
     //
-    // The exception only this shader has. `tilt` is not a brightness but an
-    // *angle*, and the glint is brightest where the angle is zero — edge-on,
-    // where a real foil catches the light. Stopping the clock at zero would
-    // therefore freeze a hand of foils at their most garish, which is the
-    // opposite of what was asked for. `STILL_TILT` is the angle whose glint
-    // equals the moving one's mean (E[(1-|sin|)²] = 1.5 - 4/π ≈ 0.227, so
-    // |tilt| = 1 - √0.227).
+    // At rest use the angle whose glint matches the moving one's mean.
     let tilt = mix(STILL_TILT, sin(t * 0.55), m);
 
     // ---- the print, which is the whole card (#298)
@@ -102,7 +97,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     // one (#259).
     let flat = select(params.tint, vec4<f32>(text_face(uv, params.face), 1.0), (params.face & FACE_ON) != 0u);
     var color = mix(flat, sampled, params.has_art);
-    color = print_finish(color, uv, tilt, t, params.finish, params.strength);
+    color = print_finish(color, uv, tilt, t, params.finish, params.strength, params.finish_phase, m);
 
     // ---- light passing over the whole card: the arrival, or a door
     //
