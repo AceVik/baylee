@@ -65,8 +65,8 @@ pub(crate) struct DecksUi {
     pub(crate) sort: Sort,
     /// How the shelf is displayed (gallery tiles, list rows, or compact grid).
     pub(crate) view: DecksView,
-    /// Active colour-identity filter letters (`W`, `U`, `B`, `R`, `G`, `C`).
-    pub(crate) colors: Vec<char>,
+    /// Same identity mask as the picker, with independent shelf state.
+    pub(crate) colors: u8,
     /// Show only starred/favourite decks (`Meine Decks`).
     pub(crate) favourites_only: bool,
     /// Personal folders, tags and adaptive collection filter.
@@ -90,7 +90,7 @@ pub(crate) struct DecksUi {
 impl DecksUi {
     /// Whether any quick filter on the Decks shelf is currently active.
     pub(crate) fn has_active_filters(&self) -> bool {
-        !self.colors.is_empty()
+        self.colors != 0
             || self.format.is_some()
             || (self.tab == DecksTab::Mine && self.favourites_only)
             || (self.tab == DecksTab::Mine && self.filing.selected.is_some())
@@ -99,7 +99,7 @@ impl DecksUi {
 
     /// Resets all quick filter chips on the Decks shelf.
     pub(crate) fn clear_filters(&mut self) {
-        self.colors.clear();
+        self.colors = 0;
         self.format = None;
         self.favourites_only = false;
         self.filing.selected = None;
@@ -193,7 +193,7 @@ pub(crate) enum DecksPress {
     /// Switch the shelf's view mode (Gallery, List, Compact).
     SetView(DecksView),
     /// Toggle a colour in the colour-identity filter (`W`, `U`, `B`, `R`, `G`, `C`).
-    ToggleColor(char),
+    ToggleColor(u8),
     /// Toggle showing only favourite decks.
     ToggleFavouritesOnly,
     /// Toggle showing only 100% playable decks.
@@ -558,20 +558,6 @@ fn grid(commands: &mut Commands, kit: Kit, view: DecksView) -> Entity {
         .id()
 }
 
-/// Checks whether a deck's `identity` matches the active colour filter.
-fn matches_colors(identity: &str, active: &[char]) -> bool {
-    if active.is_empty() {
-        return true;
-    }
-    active.iter().all(|&want| {
-        if want == 'C' {
-            identity.trim().is_empty()
-        } else {
-            identity.chars().any(|c| c.eq_ignore_ascii_case(&want))
-        }
-    })
-}
-
 /// The toolbar: tabs, search, view switcher, sort, New deck, Import. Answers
 /// `(sort_anchor, format_anchor)`.
 #[allow(clippy::too_many_lines)] // one row of controls, read left to right
@@ -835,78 +821,9 @@ fn filter_strip(
         .id();
     commands.entity(panel).add_child(strip);
 
-    // WUBRG + C colour-identity filter pips (tightly grouped)
-    let pip_row = commands
-        .spawn((
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(2.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    for c in ['W', 'U', 'B', 'R', 'G', 'C'] {
-        let active = ui.colors.contains(&c);
-        let (fill, ink) = crate::shellkit::surfaces::identity_colours(c);
-        let pip_face = commands
-            .spawn((
-                Role::Button,
-                Node {
-                    width: kit.m.px(26.0),
-                    height: kit.m.px(26.0),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    border: UiRect::all(px_fixed(if active { 2.0 } else { 1.0 })),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                    ..default()
-                },
-                BackgroundColor(if active {
-                    fill.with_alpha(0.92)
-                } else {
-                    fill.with_alpha(0.22)
-                }),
-                BorderColor::all(if active {
-                    tokens::ACCENT
-                } else {
-                    tokens::BORDER
-                }),
-                UiTransform::default(),
-                crate::ambience::Feel::tinting_to(
-                    if active {
-                        fill.with_alpha(0.92)
-                    } else {
-                        fill.with_alpha(0.22)
-                    },
-                    fill.with_alpha(0.55),
-                ),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let symbol = crate::manaui::spawn_identity(
-            commands,
-            kit.fonts,
-            &c.to_string(),
-            kit.m.scaled(14.0).max(13.0),
-            px_fixed(0.0),
-        );
-        let _ = ink;
-        commands.entity(pip_face).add_child(symbol);
-        let pip_btn = controls::hit(
-            commands,
-            kit,
-            pip_face,
-            Press::Decks(DecksPress::ToggleColor(c)),
-        );
-        commands
-            .entity(pip_btn)
-            .entry::<Node>()
-            .and_modify(move |mut n| {
-                n.min_width = kit.m.px(26.0);
-                n.min_height = kit.m.px(26.0);
-            });
-        commands.entity(pip_row).add_child(pip_btn);
-    }
+    let pip_row = deck_picker::color_filters(commands, kit, ui.colors, false, |bit| {
+        Press::Decks(DecksPress::ToggleColor(bit))
+    });
     commands.entity(strip).add_child(pip_row);
 
     // Unified Format filter dropdown button with icon + caret
@@ -1220,7 +1137,7 @@ fn filtered_mine_indices(
             {
                 return false;
             }
-            if !matches_colors(&deck.identity, &ui.colors) {
+            if !deck_picker::matches_colors(&deck.identity, ui.colors) {
                 return false;
             }
             if let Some(f) = format {
@@ -1271,7 +1188,7 @@ fn filtered_house_indices(state: &LobbyState) -> Vec<usize> {
             if format.is_some_and(|f| !deck.format.eq_ignore_ascii_case(f)) {
                 return false;
             }
-            if !matches_colors(&deck.identity, &ui.colors) {
+            if !deck_picker::matches_colors(&deck.identity, ui.colors) {
                 return false;
             }
             if ui.playable_only && (deck.unplayable > 0 || !deck.blocked.is_empty()) {
@@ -2887,12 +2804,8 @@ impl DecksPress {
                     scrolled.set(List::Library, 0.0);
                 }
             }
-            DecksPress::ToggleColor(c) => {
-                if let Some(pos) = state.decks.colors.iter().position(|&x| x == c) {
-                    state.decks.colors.remove(pos);
-                } else {
-                    state.decks.colors.push(c);
-                }
+            DecksPress::ToggleColor(bit) => {
+                state.decks.colors = deck_picker::toggle_color(state.decks.colors, bit);
                 scrolled.set(List::Library, 0.0);
             }
             DecksPress::ToggleFavouritesOnly => {

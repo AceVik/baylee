@@ -162,10 +162,10 @@ fn paint_tile(
                 min_width: px_fixed(0.0),
                 min_height: px_fixed(kit.m.hit),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(4.0),
+                row_gap: kit.m.px(6.0),
                 align_items: AlignItems::Stretch,
                 padding: UiRect::all(px_fixed(
-                    (kit.m.scaled(if cfg.compact { 7.0 } else { 9.0 }) - extra).max(2.0),
+                    (kit.m.scaled(if cfg.compact { 9.0 } else { 11.0 }) - extra).max(2.0),
                 )),
                 border: UiRect::all(px_fixed(if cfg.selected { 2.0 } else { 1.0 })),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
@@ -210,7 +210,7 @@ fn paint_tile(
             Node {
                 width: Val::Percent(100.0),
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(10.0),
+                column_gap: kit.m.px(12.0),
                 min_width: px_fixed(0.0),
                 ..default()
             },
@@ -218,12 +218,11 @@ fn paint_tile(
         ))
         .id();
 
-    let art_size = if mode == Mode::Locked && !kit.m.touch() {
-        112.0
-    } else if cfg.compact {
-        70.0
-    } else {
-        88.0
+    let art_size = match mode {
+        _ if kit.m.touch() || matches!(kit.m.frame, crate::shellkit::Frame::Compact) => 70.,
+        Mode::Locked => 112.,
+        Mode::Trigger => 92.,
+        Mode::Choice => 104.,
     };
     let thumb = deck_thumbnail(commands, kit, deck, art_size);
     commands.entity(top).add_child(thumb);
@@ -307,15 +306,33 @@ fn paint_tile(
         commands.entity(meta).add_child(badge);
     }
 
-    if !deck.identity.is_empty() {
-        let discs = parts::identity_discs(commands, kit, &deck.identity);
+    if !deck.identity.is_empty() || deck.copies > 0 || deck.cards > 0 {
+        let identity = if deck.identity.trim().is_empty() {
+            "C"
+        } else {
+            &deck.identity
+        };
+        let discs = crate::manaui::spawn_identity(
+            commands,
+            kit.fonts,
+            identity,
+            kit.m.scaled(19.).max(16.),
+            kit.m.px(3.),
+        );
         commands.entity(meta).add_child(discs);
     }
     commands.entity(words).add_child(meta);
     let meta = parts::row(commands, kit, true);
     let counts = count_summary(deck, lang);
     if !counts.is_empty() {
-        let count_node = parts::line(commands, kit, &counts, kit.m.small, tokens::MUTED);
+        let count_node = parts::marked_line(
+            commands,
+            kit,
+            glyph::LIBRARY,
+            &counts,
+            kit.m.small,
+            tokens::MUTED,
+        );
         commands.entity(meta).add_child(count_node);
     }
     if let Some(rank) = cfg.rank_badge {
@@ -337,7 +354,19 @@ fn paint_tile(
     commands.entity(top).add_child(words);
     commands.entity(tile).add_child(top);
 
-    if !deck.commanders.is_empty() || (mode == Mode::Locked && deck.signature.is_some()) {
+    let has_lead =
+        !deck.commanders.is_empty() || (mode == Mode::Locked && deck.signature.is_some());
+    let art = deck.art();
+    if !has_lead && art.is_none() {
+        return tile;
+    }
+    let footer = parts::row(commands, kit, true);
+    commands.entity(tile).add_child(footer);
+    if let Some(art) = art {
+        let credit = parts::art_credit(commands, kit, lang, &art);
+        commands.entity(footer).add_child(credit);
+    }
+    if has_lead {
         let cmd = if deck.commanders.is_empty() {
             deck.signature
                 .as_ref()
@@ -360,12 +389,7 @@ fn paint_tile(
                 Pickable::IGNORE,
             ))
             .id();
-        commands.entity(tile).add_child(line);
-    }
-
-    if let Some(art) = deck.art() {
-        let credit = parts::art_credit(commands, kit, lang, &art);
-        commands.entity(tile).add_child(credit);
+        commands.entity(footer).add_child(line);
     }
     tile
 }

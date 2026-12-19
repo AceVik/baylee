@@ -42,8 +42,8 @@ fn panel_height(state: &LobbyState, format: Option<&str>, frame: crate::shellkit
         1
     };
     match (house, candidates.div_ceil(columns)) {
-        (false, 0 | 1) => 372.0,
-        (false, 2) => 522.0,
+        (false, 0 | 1) => 392.0,
+        (false, 2) => 548.0,
         _ => 656.0,
     }
 }

@@ -174,6 +174,39 @@ fn playing_offline_offers_the_house_and_a_deck() {
     });
 }
 
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn deck_mana_filters_keep_their_positions_and_do_not_leak_into_the_library() {
+    e2e::run_with(Launch::new().lang("de"), |client| {
+        client.play_offline()?;
+        client.click(press("Play(ChangeDeck)"))?;
+        let key = |n| press(format!("DeckPicker(ToggleColor({n}))"));
+        let first = client.settled()?;
+        let white = first.locate(&key(1))?;
+        client.screenshot("picker-offline")?;
+        for bit in [1, 2, 32] {
+            client.click(key(bit))?;
+            let selected = client.settled()?;
+            let now = selected.locate(&key(1))?;
+            ensure!((now.x - white.x).abs() <= 1. && (now.y - white.y).abs() <= 1.);
+            selected.locate(&press("DeckPicker(ClearFilters)"))?;
+            if bit == 2 {
+                client.screenshot("picker-pair")?;
+            }
+        }
+        client.press("Escape")?;
+        client.wait_until("the selector closed", |s| {
+            s.control("DeckPicker(ToggleColor(1))").is_none()
+        })?;
+        client.click(press("Header(Nav(1))"))?;
+        let library = client.settled()?;
+        library.locate(&press("Decks(ToggleColor(32))"))?;
+        ensure!(library.control("Decks(ClearFilters)").is_none());
+        client.screenshot("library-mana")?;
+        Ok(())
+    });
+}
+
 /// A stand-in for Baylee Central on a loopback port: it takes a pairing's
 /// claim and then says "not approved yet" for as long as it is asked, so
 /// the pairing's panel stands with its code. Anything else is a `503`.

@@ -21,8 +21,8 @@ pub(crate) fn toolbar(
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 flex_shrink: 0.0,
-                row_gap: kit.m.px(6.0),
-                padding: UiRect::all(kit.m.px(8.0)),
+                row_gap: kit.m.px(8.0),
+                padding: UiRect::axes(kit.m.px(12.0), kit.m.px(10.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
@@ -99,54 +99,15 @@ pub(crate) fn toolbar(
         commands.entity(filters).add_child(pill);
     }
 
-    for (index, (bit, ch, tint)) in COLOR_CHIPS.into_iter().enumerate() {
-        let on = (state.deck_picker.color_mask & bit) != 0;
-        let bg = if on {
-            tint.with_alpha(0.32)
-        } else {
-            tokens::PANEL.with_alpha(0.75)
-        };
-        let border = if on { tint } else { tokens::BORDER };
-        let chip = commands
-            .spawn((
-                Role::Button,
-                Node {
-                    width: kit.m.px(24.0),
-                    height: kit.m.px(24.0),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    border: UiRect::all(px_fixed(if on { 1.5 } else { 1.0 })),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                    ..default()
-                },
-                BackgroundColor(bg),
-                BorderColor::all(border),
-                Feel::tinting_to(bg, tint.with_alpha(0.45)),
-                FeelBorder {
-                    rest: border,
-                    hot: tint,
-                    press: tint.with_alpha(0.7),
-                },
-            ))
-            .with_child((
-                Text::new(ch.to_string()),
-                tf_bold(kit.fonts, kit.m.small * 0.9),
-                TextColor(if on { tokens::INK } else { tint }),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let hit = controls::hit(
-            commands,
-            kit,
-            chip,
-            Press::DeckPicker(DeckPickerPress::ToggleColor(bit)),
-        );
-        if modal {
-            orders::item(commands, hit, &orders::PICKER, "colors", index);
-        }
-        commands.entity(filters).add_child(hit);
-    }
+    let colors = color_filters(commands, kit, state.deck_picker.color_mask, modal, |bit| {
+        Press::DeckPicker(DeckPickerPress::ToggleColor(bit))
+    });
+    commands.entity(filters).add_child(colors);
 
+    if !kit.m.touch() && modal {
+        let space = parts::grow(commands);
+        commands.entity(filters).add_child(space);
+    }
     if show_legal_toggle {
         let legal_btn = controls::button_compact(
             commands,
@@ -188,4 +149,38 @@ pub(crate) fn toolbar(
 
     commands.entity(wrap).add_child(filters);
     wrap
+}
+
+pub(crate) fn color_filters(
+    commands: &mut Commands,
+    kit: Kit,
+    mask: u8,
+    modal: bool,
+    action: impl Fn(u8) -> Press,
+) -> Entity {
+    let colors = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                max_width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(2.),
+                row_gap: kit.m.px(2.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for (index, (bit, color)) in COLOR_BITS
+        .into_iter()
+        .zip(crate::buildui::COLORS)
+        .enumerate()
+    {
+        let hit = parts::mana_toggle(commands, kit, color, mask & bit != 0, action(bit));
+        if modal {
+            orders::item(commands, hit, &orders::PICKER, "colors", index);
+        }
+        commands.entity(colors).add_child(hit);
+    }
+    colors
 }
