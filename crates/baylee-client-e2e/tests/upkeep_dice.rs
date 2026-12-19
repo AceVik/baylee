@@ -4,8 +4,8 @@
 use baylee_client_e2e::prelude::*;
 use std::time::{Duration, Instant};
 
-const ROLL: &str = "Roll dice";
-const MOVING: &str = "Rolling…";
+const ROLL: &str = "Würfeln";
+const MOVING: &str = "Würfelt…";
 
 fn throw(client: &Client) -> Result<()> {
     client.click(text(ROLL))?;
@@ -14,9 +14,11 @@ fn throw(client: &Client) -> Result<()> {
 }
 
 fn landed(client: &Client, faces: [&str; 2]) -> Result<()> {
-    let result = client.wait_until("both dice faces and the reroll button", |s| {
-        !s.shows(MOVING) && s.shows(ROLL) && faces.iter().all(|face| s.shows(face))
-    })?;
+    let result = client.wait_for(
+        "both dice faces and the reroll button",
+        Duration::from_secs(40),
+        |s| !s.shows(MOVING) && s.shows(ROLL) && faces.iter().all(|face| s.shows(face)),
+    )?;
     for face in faces {
         let rect = result.locate(&text(face))?;
         ensure!(
@@ -27,10 +29,29 @@ fn landed(client: &Client, faces: [&str; 2]) -> Result<()> {
     Ok(())
 }
 
+fn record(client: &Client, name: &str, faces: [&str; 2], slow: bool) -> Result<()> {
+    // At full HD a readback may take several frames. Slow the virtual clock
+    // for a master whose frames can be played at their original virtual times.
+    let (speed, duration, lead) = if slow {
+        (0.125, 22_000, 2100)
+    } else {
+        (1., 3500, 270)
+    };
+    client.timescale(speed)?;
+    let id = client.start_clip(duration)?;
+    eprintln!("{name} frames in baylee-recording-{id}");
+    std::thread::sleep(Duration::from_millis(lead));
+    throw(client)?;
+    landed(client, faces)?;
+    client.finish_clip(&id, name, || Ok(()))?;
+    client.timescale(1.)
+}
+
 #[test]
 #[ignore = "opens a passive client window: cargo dev e2e upkeep_dice"]
 fn upkeep_dice_roll_at_the_house_table() {
     let mut launch = Launch::new()
+        .lang("de")
         .viewport(Viewport::FULL_HD)
         .preference("reduce_motion", false.into())
         .env("BAYLEE_PREVIEW_DICE", "1")
@@ -52,42 +73,35 @@ fn upkeep_dice_roll_at_the_house_table() {
                 && s.control("Confirm").is_some()
                 && s.shows(ROLL)
         })?;
-        let start = Instant::now();
-        throw(client)?;
-        std::thread::sleep(Duration::from_millis(650).saturating_sub(start.elapsed()));
-        client.screenshot("dice-in-flight")?;
-        landed(client, ["Scry 3", "Lightning"])?;
-        client.screenshot("dice-landed")?;
-
-        // The second throw starts from the first result. Don't interrupt the
-        // native recorder with another GPU screenshot request during the toss.
-        let clip = std::env::var_os("BAYLEE_E2E_VIDEO")
-            .map(|_| client.start_clip(3500))
-            .transpose()?;
-        if let Some(id) = &clip {
-            eprintln!("Full-resolution roll frames in baylee-recording-{id}");
-            std::thread::sleep(Duration::from_millis(270));
-        }
-        throw(client)?;
-        landed(client, ["Grave", "Life +1"])?;
-        if let Some(id) = clip {
-            client.finish_clip(&id, "dice-reroll", || Ok(()))?;
-        }
-        client.screenshot("dice-rerolled")?;
-        for (shot, faces) in [
-            ("eye-prison", ["Eye", "Prison"]),
-            ("warrior-beast", ["Warrior", "Beast"]),
-            ("lightning-scry", ["Lightning", "Scry 3"]),
-            ("life-grave", ["Life +1", "Grave"]),
-            ("prison-eye", ["Prison", "Eye"]),
-            ("beast-warrior", ["Beast", "Warrior"]),
-        ] {
-            throw(client)?;
-            landed(client, faces)?;
+        let video = std::env::var("BAYLEE_E2E_VIDEO").unwrap_or_default();
+        for (index, (shot, faces)) in [
+            ("dice-landed", ["Hellsicht 3", "Blitz"]),
+            ("dice-rerolled", ["Grab", "Leben +1"]),
+            ("eye-prison", ["Auge", "Gefängnis"]),
+            ("warrior-beast", ["Krieger", "Bestie"]),
+            ("lightning-scry", ["Blitz", "Hellsicht 3"]),
+            ("life-grave", ["Leben +1", "Grab"]),
+            ("prison-eye", ["Gefängnis", "Auge"]),
+            ("beast-warrior", ["Bestie", "Krieger"]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if index < 4 && matches!(video.as_str(), "1" | "dice-study") {
+                record(client, shot, faces, video == "dice-study")?;
+            } else {
+                let start = Instant::now();
+                throw(client)?;
+                if index == 0 {
+                    std::thread::sleep(Duration::from_millis(650).saturating_sub(start.elapsed()));
+                    client.screenshot("dice-in-flight")?;
+                }
+                landed(client, faces)?;
+            }
             client.screenshot(shot)?;
         }
         let cleared = client.wait_until("the result clears on its own", |s| {
-            s.shows(ROLL) && !s.shows(MOVING) && !s.shows("Beast") && !s.shows("Warrior")
+            s.shows(ROLL) && !s.shows(MOVING) && !s.shows("Bestie") && !s.shows("Krieger")
         })?;
         ensure!(
             cleared.at("/view/seq") == ready.at("/view/seq")
