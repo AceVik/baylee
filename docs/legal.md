@@ -726,8 +726,10 @@ not a broader legal approval.
    masters use four text-only ElevenLabs Sound Effects v2 takes, without
    voice models, samples from other games or reference recordings. The
    [foley register](../art/baylee/foley/README.md) lists the sources and
-   edit recipe. Keep the provider terms and use restrictions above with
-   the files. The music below is unchanged.
+   edit recipe. They were made on a paid ElevenLabs plan (owner,
+   19.12.2026), so no attribution is required and the free plan's
+   non-commercial limit does not apply; keep the provider terms and use
+   restrictions above with the files. The music below is unchanged.
 
    [Higgsfield's terms](https://higgsfield.ai/terms-of-use-agreement),
    checked 13 December 2026, §4.4 allow users to “transfer or sublicense
