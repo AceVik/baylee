@@ -147,13 +147,19 @@ impl Kept {
             .write(true)
             .open(&lock_path)
             .map_err(|e| io(&lock_path, e))?;
-        if let Err(fs::TryLockError::WouldBlock) = lock.try_lock() {
-            eprintln!(
-                "waiting for {}: another training on this machine holds it",
-                lock_path.display()
-            );
+        // Locked once: a handle that locks again what it holds deadlocks on
+        // Windows (it did, on bigace, 19.12.2026), where flock would not.
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(fs::TryLockError::WouldBlock) => {
+                eprintln!(
+                    "waiting for {}: another training on this machine holds it",
+                    lock_path.display()
+                );
+                lock.lock().map_err(|e| io(&lock_path, e))?;
+            }
+            Err(fs::TryLockError::Error(e)) => return Err(io(&lock_path, e)),
         }
-        lock.lock().map_err(|e| io(&lock_path, e))?;
 
         let key = identity.key();
         let dir = root.join(&key);
@@ -354,23 +360,28 @@ mod tests {
         }
     }
 
-    /// A second training on the machine waits for the first.
-    #[cfg(unix)]
+    /// A second training on the machine waits for the first, and a training
+    /// takes the lock once: a handle that locked twice hung on Windows. A new
+    /// root has nothing to clean, so no cargo runs, on every platform.
     #[test]
     fn the_root_is_held_while_a_training_runs() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("warm");
-        let cargo = cargo(dir.path());
-        let kept = Kept::open(
-            &root,
-            &identity("rustc 1.100.1", "aarch64-apple-darwin"),
-            &cargo,
-            dir.path(),
-        )
-        .unwrap();
-        let other = File::open(root.join(LOCK)).unwrap();
+        let open = || {
+            Kept::open(
+                &root,
+                &identity("rustc 1.100.1", "aarch64-apple-darwin"),
+                Path::new("no-cargo-runs-here"),
+                dir.path(),
+            )
+            .unwrap()
+        };
+        let kept = open();
+        let other = File::options().write(true).open(root.join(LOCK)).unwrap();
         assert!(other.try_lock().is_err());
         drop(kept);
         assert!(other.try_lock().is_ok());
+        other.unlock().unwrap();
+        drop(open());
     }
 }
