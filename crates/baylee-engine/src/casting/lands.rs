@@ -714,7 +714,13 @@ pub(super) fn play_land_with_timing(
     if !land_card_open(state, player, card) {
         return Err(CastFailure::Legality(CastError::NotInHand));
     }
-    if !obj.characteristics().types.contains(TypeSet::LAND) {
+    // A face-down card in exile is judged by the face the player may look at, as
+    // the offer judged it; it enters face up.
+    let is_land = super::playable_exile_projection(state, player, obj)
+        .characteristics()
+        .types
+        .contains(TypeSet::LAND);
+    if !is_land {
         return Err(CastFailure::Legality(CastError::BadTiming));
     }
     let main_phase = matches!(state.turn.phase, Phase::FirstMain | Phase::SecondMain);
