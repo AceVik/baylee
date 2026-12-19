@@ -42362,7 +42362,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Enchant creature\nEnchanted creature gets +1/+3 and has deathtouch. (Any amount of damage it deals to a creature is enough to destroy it.)",
     ],
-    &[],
+    // Athreos, God of Passage
+    &[
+        "Indestructible\nAs long as your devotion to white and black is less than seven, Athreos isn't a creature.\nWhenever another creature you own dies, return it to your hand unless target opponent pays 3 life.",
+    ],
     // Bassara Tower Archer
     &["Reach, hexproof"],
     // Battlefield Thaumaturge
@@ -42525,7 +42528,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Indestructible\nAs long as your devotion to red and white is less than seven, Iroas isn't a creature.\nCreatures you control have menace.\nPrevent all damage that would be dealt to attacking creatures you control.",
     ],
-    &[],
+    // Keranos, God of Storms
+    &[
+        "Indestructible\nAs long as your devotion to blue and red is less than seven, Keranos isn't a creature.\nReveal the first card you draw on each of your turns. Whenever you reveal a land card this way, draw a card. Whenever you reveal a nonland card this way, Keranos deals 3 damage to any target.",
+    ],
     // King Macar, the Gold-Cursed
     &[
         "Inspired — Whenever King Macar becomes untapped, you may exile target creature. If you do, create a Gold token. (It's an artifact with \"Sacrifice this token: Add one mana of any color.\")",
@@ -60411,7 +60417,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flash\nEnchant creature\nWhen this Aura enters, enchanted creature gains first strike until end of turn.\nEnchanted creature gets +2/+0.",
     ],
-    &[],
+    // Athreos, Shroud-Veiled
+    &[
+        "Indestructible\nAs long as your devotion to white and black is less than seven, Athreos isn't a creature.\nAt the beginning of your end step, put a coin counter on another target creature.\nWhenever a creature with a coin counter on it dies or is put into exile, return that card to the battlefield under your control.",
+    ],
     &[],
     // Blight-Breath Catoblepas
     &[
@@ -60776,7 +60785,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Choose one —\n• Search your library for up to X land cards, reveal them, put them into your hand, then shuffle.\n• Nylea's Intervention deals twice X damage to each creature with flying.",
     ],
-    &[],
+    // Nylea, Keen-Eyed
+    &[
+        "Indestructible\nAs long as your devotion to green is less than five, Nylea isn't a creature.\nCreature spells you cast cost {1} less to cast.\n{2}{G}: Reveal the top card of your library. If it's a creature card, put it into your hand. Otherwise, you may put it into your graveyard.",
+    ],
     // Nyx Herald
     &[
         "At the beginning of combat on your turn, target enchanted creature or enchantment creature you control gets +1/+1 and gains trample until end of turn.",
@@ -62064,7 +62076,10 @@ pub static ORACLE: &[&[&str]] = &[
         "+1: Chandra deals 3 damage to each opponent.\n−2: You may cast target red instant or sorcery card from your graveyard. If that spell would be put into your graveyard, exile it instead.\n−8: Discard your hand, then draw seven cards. Until end of turn, you may cast spells from your hand without paying their mana costs.",
     ],
     &[],
-    &[],
+    // Chromatic Orrery
+    &[
+        "You may spend mana as though it were mana of any color.\n{T}: Add {C}{C}{C}{C}{C}.\n{5}, {T}: Draw a card for each color among permanents you control.",
+    ],
     &[],
     // Conclave Mentor
     &[
@@ -79692,7 +79707,10 @@ pub static ORACLE: &[&[&str]] = &[
         "",
         "Return target creature you don't control with mana value 3 or less to its owner's hand. (Then exile this card. You may cast the creature later from exile.)",
     ],
-    &[],
+    // Beseech the Mirror
+    &[
+        "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way.",
+    ],
     // Besotted Knight
     &[
         "",
@@ -82507,7 +82525,10 @@ pub static ORACLE: &[&[&str]] = &[
         "As an additional cost to cast this spell, you may collect evidence 8. (Exile cards with total mana value 8 or greater from your graveyard.)\nSearch your library for a basic land card. If evidence was collected, instead search your library for a creature or land card. Reveal that card, put it into your hand, then shuffle.",
     ],
     &[],
-    &[],
+    // Anzrag, the Quake-Mole
+    &[
+        "Whenever Anzrag becomes blocked, untap each creature you control. After this phase, there is an additional combat phase.\n{3}{R}{R}{G}{G}: Anzrag must be blocked each combat this turn if able.",
+    ],
     // Archdruid's Charm
     &[
         "Choose one —\n• Search your library for a creature or land card and reveal it. Put it onto the battlefield tapped if it's a land card. Otherwise, put it into your hand. Then shuffle.\n• Put a +1/+1 counter on target creature you control. It deals damage equal to its power to target creature you don't control.\n• Exile target artifact or enchantment.",
