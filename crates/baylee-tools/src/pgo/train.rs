@@ -777,22 +777,89 @@ fn whole_game(client: &Client, _root: &Path, pace: Pace) -> Result<()> {
         );
     }
     // The end screen shows the whole log (the log's own panel is not opened
-    // during the game: open, it held the game still). Its replay button is
-    // listed twice at one place, so it is pressed where it stands.
-    let (x, y) = client
-        .screen()?
-        .controls()
-        .iter()
-        .find(|control| control.press == "End(Replay)")
-        .map(|control| control.rect.centre())
-        .context("the end screen offers no replay")?;
-    client.click(at(x, y))?;
-    client.wait_until("the replay", |s| s.control("End(Replay)").is_none())?;
+    // during the game: open, it held the game still).
+    let shown = open_the_replay(client, pace)?;
+    println!("  replay {}", shown.at("/replay"));
+    // It opens paused on its first step; played, it draws the game again.
+    client.press("Space")?;
+    client.wait_for("the replay to play", pace.stuck, |s| {
+        s.flag("/replay/playing")
+    })?;
     for _ in 0..8 {
         linger(3.0);
         stir(client)?;
     }
     Ok(())
+}
+
+/// Presses the end screen's replay until the replay is on the table, and
+/// answers the screen that shows it.
+///
+/// The press is repeated because the end screen answers none at first: its
+/// ways out stand hidden while the last seat's burst crosses the board and
+/// the sheet settles, and a press then is dropped
+/// (`elimination::Bursts::waiting`, `return_trip::Exit::blocked`), while the
+/// harness lists them from the first finished frame, where they have not yet
+/// moved up to their place. The scene pressed once, at once, and then waited
+/// for a replay that never began (19.12.2026). So each try reads the button
+/// where it stands now, and the replay's own state says when it has begun:
+/// the absence of the button says only that the end screen is gone.
+///
+/// Its time is [`Pace::stuck`]: the burst runs on frames, and a software
+/// rasteriser draws few of them.
+fn open_the_replay(client: &Client, pace: Pace) -> Result<Screen> {
+    let deadline = Instant::now() + pace.stuck;
+    let mut presses = 0_u32;
+    loop {
+        let screen = client.screen()?;
+        if replay_shown(&screen) {
+            return Ok(screen);
+        }
+        if Instant::now() >= deadline {
+            bail!(
+                "the replay was not on the table {:?} after the game ended, {presses} presses \
+                 of its button: replay {}",
+                pace.stuck,
+                screen.at("/replay")
+            );
+        }
+        // Only on the end screen: once it has gone, the same place is the
+        // replay's table. The shell puts its buttons in the sheet a frame
+        // after the sheet, so a reading without one waits for the next.
+        if screen.at("/phase") == "Finished"
+            && let Some((x, y)) = replay_button(&screen)
+        {
+            client.click(at(x, y))?;
+            presses += 1;
+        }
+        linger(1.0);
+    }
+}
+
+/// Where the end screen's own replay button stands: the one row of `/exits`
+/// (the harness also lists it among the table's buttons, at the same place),
+/// with a size, inside the window.
+fn replay_button(screen: &Screen) -> Option<(f32, f32)> {
+    let window = screen.window();
+    screen
+        .at("/exits")
+        .as_array()?
+        .iter()
+        .filter(|row| row["press"] == "End(Replay)" && row["duel_exit"] == Value::Bool(true))
+        .map(|row| {
+            let number = |key: &str| row[key].as_f64().unwrap_or(0.0) as f32;
+            Rect::around(number("at_x"), number("at_y"), number("w"), number("h"))
+        })
+        .find(|rect| !rect.is_empty() && window.contains(rect, 1.0))
+        .map(|rect| rect.centre())
+}
+
+/// Whether a replay is on the table: loaded, with steps, and the table past
+/// its opening.
+fn replay_shown(screen: &Screen) -> bool {
+    screen.at("/phase") == "Playing"
+        && screen.at("/replay/steps").as_u64().unwrap_or(0) > 0
+        && screen.at("/replay/loading").is_null()
 }
 
 /// Opens the chat over the table, reads every tab it draws, the lobby's long
@@ -890,6 +957,68 @@ mod tests {
         // renderer is not up yet: the pace the scenes always had.
         assert_eq!(Pace::of(&health(Value::Null)), Pace::GPU);
         assert_eq!(Pace::of(&json!({"ok": true, "frame": 240})), Pace::GPU);
+    }
+
+    /// The rows a client at 1440 × 900 answered on its first finished frame
+    /// (19.12.2026): the sheet's own two ways out, which the harness also
+    /// lists among the table's buttons.
+    fn finished(exits: Value) -> Screen {
+        let mut state = json!({
+            "phase": "Finished",
+            "replay": null,
+            "buttons": [
+                {"label": "End(Leave)", "at_x": 963.3, "at_y": 798.0, "w": 518.0, "h": 40.0},
+                {"label": "End(Replay)", "at_x": 476.7, "at_y": 798.0, "w": 518.0, "h": 40.0},
+            ],
+        });
+        state["exits"] = exits;
+        Screen::new(state, (1440.0, 900.0))
+    }
+
+    #[test]
+    fn the_replay_is_pressed_on_the_end_screens_own_button_where_it_stands() {
+        let screen = finished(json!([
+            {"press": "End(Leave)", "duel_exit": true, "at_x": 963.3, "at_y": 798.0, "w": 518.0, "h": 40.0},
+            {"press": "End(Replay)", "duel_exit": true, "at_x": 476.7, "at_y": 798.0, "w": 518.0, "h": 40.0},
+        ]));
+        let (x, y) = replay_button(&screen).expect("the replay button");
+        assert!(
+            (x - 476.7).abs() < 0.01 && (y - 798.0).abs() < 0.01,
+            "{x}, {y}"
+        );
+        // Not one the shell did not put on the sheet, nor one with no size
+        // or outside the window.
+        for row in [
+            json!({"press": "End(Replay)", "duel_exit": false, "at_x": 476.7, "at_y": 798.0, "w": 518.0, "h": 40.0}),
+            json!({"press": "End(Replay)", "duel_exit": true, "at_x": 476.7, "at_y": 798.0, "w": 0.0, "h": 0.0}),
+            json!({"press": "End(Replay)", "duel_exit": true, "at_x": 476.7, "at_y": 990.0, "w": 518.0, "h": 40.0}),
+        ] {
+            assert_eq!(replay_button(&finished(json!([row]))), None);
+        }
+    }
+
+    #[test]
+    fn a_replay_is_shown_by_its_own_state_not_by_a_missing_button() {
+        let replay = |phase: &str, steps: u64, loading: Value| {
+            let state = json!({
+                "phase": phase,
+                "exits": null,
+                "replay": {"step": 0, "steps": steps, "playing": false, "loading": loading},
+            });
+            replay_shown(&Screen::new(state, (1440.0, 900.0)))
+        };
+        assert!(replay("Playing", 8, Value::Null));
+        // The table's opening, a record still loading, or one with nothing
+        // in it: not yet.
+        assert!(!replay("Opening", 8, Value::Null));
+        assert!(!replay("Playing", 8, json!("Fetching")));
+        assert!(!replay("Playing", 0, Value::Null));
+        // The end screen gone with no replay after it (the lobby): no
+        // button, and no replay either.
+        let lobby = json!({"phase": "Closed", "exits": null, "replay": null});
+        assert!(!replay_shown(&Screen::new(lobby, (1440.0, 900.0))));
+        // The end screen still standing is not a replay.
+        assert!(!replay_shown(&finished(json!([]))));
     }
 
     #[test]
