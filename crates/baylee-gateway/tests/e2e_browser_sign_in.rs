@@ -73,10 +73,10 @@ impl Browser {
         let mut stream = std::net::TcpStream::connect(("127.0.0.1", self.port)).unwrap();
         let mut head = format!("POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n");
         for (name, value) in headers {
-            head.push_str(&format!("{name}: {value}\r\n"));
+            head.extend([name, ": ", value, "\r\n"]);
         }
         if let Some(cookie) = &self.cookie {
-            head.push_str(&format!("Cookie: theme=dark; {COOKIE}={cookie}\r\n"));
+            head.extend(["Cookie: theme=dark; ", COOKIE, "=", cookie, "\r\n"]);
         }
         write!(
             stream,
@@ -108,7 +108,11 @@ impl Browser {
 }
 
 fn sign_in(code: &str, verifier: &[u8; 32]) -> String {
-    let verifier: String = verifier.iter().map(|byte| format!("{byte:02x}")).collect();
+    let digit = |n: u8| char::from_digit(u32::from(n), 16).unwrap();
+    let verifier: String = verifier
+        .iter()
+        .flat_map(|byte| [digit(byte >> 4), digit(byte & 15)])
+        .collect();
     serde_json::json!({ "code": code, "verifier": verifier }).to_string()
 }
 

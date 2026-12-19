@@ -111,7 +111,9 @@ pub(super) fn website(line: &str, body: &[u8], shared: &Shared) -> Option<Answer
     }
     let challenge = line.starts_with("POST /approve ").then(|| {
         let digit = |byte: u8| char::from(byte).to_digit(16).map(|d| d as u8);
-        body.chunks_exact(2)
+        body.as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| Some(digit(pair[0])? << 4 | digit(pair[1])?))
             .collect::<Option<Vec<u8>>>()
     })??;
@@ -138,7 +140,9 @@ pub(super) fn reply(shared: &Shared, body: &[u8]) -> Option<Answer> {
     let key = match operation {
         "web_play_redeem" => {
             let verifier: Vec<u8> = serde_json::from_value(asked["verifier"].clone()).ok()?;
-            let spent = web.codes.remove(asked["code"].as_str()?);
+            // Bytes on Central's wire, hex on the page's.
+            let code: baylee_account::Token = serde_json::from_value(asked["code"].clone()).ok()?;
+            let spent = web.codes.remove(code.hex().as_str());
             spent
                 .filter(|(challenge, _)| Sha256::digest(&verifier)[..] == challenge[..])
                 .map(|(_, key)| key)

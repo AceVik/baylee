@@ -238,6 +238,13 @@ pub(super) fn draw(
     if side && !activities {
         recent(commands, lane, state, kit);
     }
+    // What the desktop has here and a browser leaves out.
+    #[cfg(target_arch = "wasm32")]
+    if !state.lobby.offline() {
+        let said = Phrase::WebNotHere.text(state.lobby.lang());
+        let said = crate::shellkit::surfaces::prose(commands, kit, said, true);
+        commands.entity(lane).add_child(said);
+    }
     let tables_more = if solo {
         None
     } else {
