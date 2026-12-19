@@ -22,7 +22,6 @@ FilterSectionSort = 정렬
 FilterSectionQuery = 고급 검색 쿼리
 PlatePlayerRank = 플레이어
 PlateDeckRank = Deck
-PlateBestDeck = 최고 Deck
 PlateTopAward = 최고 배지
 PlateEstimated = Deck (추정)
 PrivateDeckChanged = 이 Deck이 다른 기기에서 변경되었습니다. 저장하기 전에 현재 버전을 불러오세요.

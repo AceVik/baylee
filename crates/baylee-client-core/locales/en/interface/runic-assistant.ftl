@@ -30,7 +30,6 @@ FilterSectionSort = Sort
 FilterSectionQuery = Advanced search query
 PlatePlayerRank = Player
 PlateDeckRank = Deck
-PlateBestDeck = Best deck
 PlateTopAward = Top badge
 PlateEstimated = Deck (estimate)
 PrivateDeckChanged = This deck changed on another device. Load its current version before saving.

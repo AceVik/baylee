@@ -22,7 +22,6 @@ FilterSectionSort = 並び替え
 FilterSectionQuery = 詳細検索クエリ
 PlatePlayerRank = プレイヤー
 PlateDeckRank = デッキ
-PlateBestDeck = 最高のデッキ
 PlateTopAward = 最高バッジ
 PlateEstimated = デッキ（推定）
 PrivateDeckChanged = このデッキは別の端末で変更されました。保存前に現在のバージョンを読み込んでください。
