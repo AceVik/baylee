@@ -202,7 +202,6 @@ pub fn run(args: &Options) -> Result<i32> {
         work: dir.into(),
         profile: "dist".into(),
         triple: triple.into(),
-        warm: None,
     };
     let raw = dir.join("baylee.profraw");
     {

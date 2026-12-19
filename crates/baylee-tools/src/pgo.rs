@@ -9,9 +9,6 @@
 //! stops without a binary when a step fails or the profile did not reach what
 //! ships. Both print where the binaries are. For a release, `client --publish` uploads the training profile
 //! and `client ship` builds and checks the binaries on the release runner.
-//! `BAYLEE_PGO_WARM_DIR` keeps the client's instrumented build from one
-//! training to the next (`baylee_pgo`'s `warm`); `client --instrument` builds
-//! only that, for `train`.
 //!
 //! `LLVM_PROFDATA` names the tool where the toolchain has no `llvm-tools`.
 
@@ -33,7 +30,6 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    time::{Duration, Instant},
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -73,7 +69,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             )
         }
         _ => bail!(
-            "usage: cargo tools pgo engine-server [all|standard|standard-loops|tower] | baylee-train --model <export> [--catalog-superset | --catalog-drift] | client [--target <triple>] [--publish | --save <dir> | --instrument | ship <profile>] | train <client> [scene] | compare <plain> <profiled> [rounds]"
+            "usage: cargo tools pgo engine-server [all|standard|standard-loops|tower] | baylee-train --model <export> [--catalog-superset | --catalog-drift] | client [--target <triple>] [--publish | --save <dir> | ship <profile>] | train <client> [scene] | compare <plain> <profiled> [rounds]"
         ),
     }
 }
@@ -86,7 +82,6 @@ struct ClientArgs<'a> {
     publish: bool,
     save: Option<&'a str>,
     ship: Option<&'a str>,
-    instrument: bool,
 }
 
 fn client_args<'a>(args: &[&'a str]) -> Result<ClientArgs<'a>> {
@@ -95,13 +90,11 @@ fn client_args<'a>(args: &[&'a str]) -> Result<ClientArgs<'a>> {
         publish: false,
         save: None,
         ship: None,
-        instrument: false,
     };
     let mut args = args.iter().copied();
     while let Some(arg) = args.next() {
         match arg {
             "--publish" if !parsed.publish => parsed.publish = true,
-            "--instrument" if !parsed.instrument => parsed.instrument = true,
             "--target" if parsed.triple.is_none() => {
                 parsed.triple = Some(args.next().context("--target names a triple")?);
             }
@@ -115,18 +108,12 @@ fn client_args<'a>(args: &[&'a str]) -> Result<ClientArgs<'a>> {
         }
     }
     ensure!(
-        [
-            parsed.publish,
-            parsed.save.is_some(),
-            parsed.ship.is_some(),
-            parsed.instrument
-        ]
-        .into_iter()
-        .filter(|asked| *asked)
-        .count()
+        [parsed.publish, parsed.save.is_some(), parsed.ship.is_some()]
+            .into_iter()
+            .filter(|asked| *asked)
+            .count()
             <= 1,
-        "ship builds from a profile, --publish uploads one it made, --save keeps it \
-         and --instrument only builds what trains"
+        "ship builds from a profile, --publish uploads one it made and --save keeps it"
     );
     Ok(parsed)
 }
@@ -143,11 +130,10 @@ fn client_command(root: &Path, target: &Path, args: &[&str]) -> Result<()> {
         ship(root, target, Path::new(profile), &triple)
     } else {
         can_run(&host()?, &triple)?;
-        let hand = match (args.publish, args.save, args.instrument) {
-            (true, _, _) => Hand::Publish,
-            (false, Some(dir), _) => Hand::Save(Path::new(dir)),
-            (false, None, true) => Hand::Instrument,
-            (false, None, false) => Hand::Build,
+        let hand = match (args.publish, args.save) {
+            (true, _) => Hand::Publish,
+            (false, Some(dir)) => Hand::Save(Path::new(dir)),
+            (false, None) => Hand::Build,
         };
         client(root, target, &triple, hand)
     }
@@ -252,10 +238,6 @@ fn baylee_train(root: &Path, target: &Path, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-/// Where this machine keeps the client's instrumented build between trainings
-/// (`docs/releasing.md` §"The training's kept build"): unset or empty, nowhere.
-const WARM_DIR: &str = "BAYLEE_PGO_WARM_DIR";
-
 fn client_plan(root: &Path, target: &Path, triple: &str) -> Result<ClientPlan> {
     Ok(ClientPlan {
         cargo: cargo(),
@@ -266,23 +248,7 @@ fn client_plan(root: &Path, target: &Path, triple: &str) -> Result<ClientPlan> {
         targets: target.join("pgo-client"),
         profile: "dist".to_owned(),
         triple: triple.to_owned(),
-        warm: warm_dir(std::env::var_os(WARM_DIR))?,
     })
-}
-
-/// [`WARM_DIR`]'s value: an absolute path, since cargo, the wrapper and the
-/// training each start somewhere else.
-fn warm_dir(value: Option<OsString>) -> Result<Option<PathBuf>> {
-    let Some(value) = value.filter(|value| !value.is_empty()) else {
-        return Ok(None);
-    };
-    let dir = PathBuf::from(value);
-    ensure!(
-        dir.is_absolute(),
-        "{WARM_DIR} names {}, and it has to be an absolute path",
-        dir.display()
-    );
-    Ok(Some(dir))
 }
 
 /// What becomes of a trained client profile.
@@ -296,46 +262,19 @@ enum Hand<'a> {
     /// that trains (`ci.yml`, `pgo (<target>)`) hands it on as an artifact,
     /// with no write token on the machine that trained.
     Save(&'a Path),
-    /// No training at all: the instrumented client alone, for `pgo train`.
-    Instrument,
 }
 
 fn client(root: &Path, target: &Path, triple: &str, hand: Hand<'_>) -> Result<()> {
     let plan = client_plan(root, target, triple)?;
-    let commit = match hand {
-        Hand::Publish | Hand::Save(_) => Some(clean_commit(root)?),
-        Hand::Build | Hand::Instrument => None,
+    let train = |client: &Path, raw: &Path| {
+        train::scenes(root, client, raw, &plan.work.join("scenes"), None)
+            .map_err(|why| Failure(format!("the training: {why:#}")))
     };
-    let started = Instant::now();
-    let instrumented = plan.instrument()?;
-    for evicted in instrumented.evicted() {
-        println!("removed the kept build {}", evicted.display());
-    }
-    println!(
-        "built the instrumented client in {} ({})",
-        minutes(started.elapsed()),
-        instrumented.kept().map_or_else(
-            || "cold".to_owned(),
-            |kept| format!("kept in {}", kept.display())
-        )
-    );
-    if matches!(hand, Hand::Instrument) {
-        println!("{}", instrumented.client.display());
-        return Ok(());
-    }
-    let started = Instant::now();
-    train::scenes(
-        root,
-        &instrumented.client,
-        &instrumented.raw,
-        &plan.work.join("scenes"),
-        None,
-    )
-    .map_err(|why| Failure(format!("the training: {why:#}")))?;
-    println!("played the scenes in {}", minutes(started.elapsed()));
-    let profile = plan.merge(&instrumented)?;
-    drop(instrumented);
-    if let Some(commit) = commit {
+    if matches!(hand, Hand::Build) {
+        report(&plan.build(train)?);
+    } else {
+        let commit = clean_commit(root)?;
+        let profile = plan.train(train)?;
         let (functions, crates) = plan.profile_counts(&profile)?;
         let crates: Vec<_> = crates
             .iter()
@@ -358,18 +297,8 @@ fn client(root: &Path, target: &Path, triple: &str, hand: Hand<'_>) -> Result<()
         } else {
             upload(&plan, &profile, &commit)?;
         }
-    } else {
-        // The whole local build. A release does this step on its row instead
-        // (`ship`), which is why `--publish` and `--save` stop at the counts.
-        report(&plan.ship(&profile, &plan.targets.join("profiled"))?);
     }
     Ok(())
-}
-
-/// A duration as a person reads a build's: minutes and seconds.
-fn minutes(took: Duration) -> String {
-    let seconds = took.as_secs();
-    format!("{} min {:02} s", seconds / 60, seconds % 60)
 }
 
 /// Builds what ships from a profile, and stands it where `cargo build-client`
@@ -533,9 +462,7 @@ fn host() -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::{ffi::OsString, path::PathBuf};
-
-    use super::{ClientArgs, can_run, client_args, minutes, warm_dir};
+    use super::{ClientArgs, can_run, client_args};
 
     #[test]
     fn the_client_takes_a_target_and_either_publish_or_ship() {
@@ -546,8 +473,7 @@ mod tests {
                 triple: None,
                 publish: false,
                 save: None,
-                ship: None,
-                instrument: false
+                ship: None
             })
         );
         assert_eq!(
@@ -556,8 +482,7 @@ mod tests {
                 triple: Some("x86_64-apple-darwin"),
                 publish: true,
                 save: None,
-                ship: None,
-                instrument: false
+                ship: None
             })
         );
         // The release row's call, and the order it was written in before.
@@ -567,22 +492,10 @@ mod tests {
                 triple: Some("x86_64-apple-darwin"),
                 publish: false,
                 save: None,
-                ship: Some("p.profdata"),
-                instrument: false
+                ship: Some("p.profdata")
             })
         );
         assert_eq!(parsed(&["ship", "p.profdata"]).unwrap().triple, None);
-        // The instrumented client alone, for `pgo train` and for timing it.
-        assert_eq!(
-            parsed(&["--instrument", "--target", "x86_64-unknown-linux-gnu"]),
-            Ok(ClientArgs {
-                triple: Some("x86_64-unknown-linux-gnu"),
-                publish: false,
-                save: None,
-                ship: None,
-                instrument: true
-            })
-        );
         // A CI job that trains keeps the profile for its artifact.
         assert_eq!(
             parsed(&["--target", "x86_64-pc-windows-msvc", "--save", "out"]),
@@ -590,8 +503,7 @@ mod tests {
                 triple: Some("x86_64-pc-windows-msvc"),
                 publish: false,
                 save: Some("out"),
-                ship: None,
-                instrument: false
+                ship: None
             })
         );
         for wrong in [
@@ -602,10 +514,6 @@ mod tests {
             &["--save", "out", "ship", "p.profdata"],
             &["--save"],
             &["--target", "a", "--target", "b"],
-            &["--instrument", "--save", "out"],
-            &["--instrument", "--publish"],
-            &["--instrument", "ship", "p.profdata"],
-            &["--instrument", "--instrument"],
             &["--publsh"],
         ] {
             assert!(parsed(wrong).is_err(), "{wrong:?}");
@@ -623,29 +531,5 @@ mod tests {
             let error = can_run(host, triple).unwrap_err().to_string();
             assert!(error.contains("cannot train one"), "{error}");
         }
-    }
-
-    /// Unset or empty keeps nothing, as before; a relative path would mean
-    /// another directory to cargo, the wrapper and the training each.
-    #[test]
-    fn the_kept_build_is_an_absolute_directory_or_none() {
-        assert_eq!(warm_dir(None).unwrap(), None);
-        assert_eq!(warm_dir(Some(OsString::new())).unwrap(), None);
-        let absolute = std::env::temp_dir().join("baylee-pgo");
-        assert_eq!(
-            warm_dir(Some(absolute.clone().into_os_string())).unwrap(),
-            Some(absolute)
-        );
-        let error = warm_dir(Some(PathBuf::from("warm").into_os_string()))
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("absolute"), "{error}");
-    }
-
-    #[test]
-    fn a_build_time_reads_in_minutes_and_seconds() {
-        use std::time::Duration;
-        assert_eq!(minutes(Duration::from_secs(0)), "0 min 00 s");
-        assert_eq!(minutes(Duration::from_millis(1_998_700)), "33 min 18 s");
     }
 }

@@ -132,9 +132,7 @@ mod engine;
 pub use engine::{EngineArtifact, Plan};
 
 mod client;
-pub use client::{ClientBuild, ClientPlan, InstrumentedClient};
-
-mod warm;
+pub use client::{ClientBuild, ClientPlan};
 
 mod training;
 pub use training::{Coverage, Instrumented, TrainingBinary, TrainingBuild, TrainingPlan};

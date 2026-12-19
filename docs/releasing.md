@@ -983,10 +983,6 @@ machines below are for releases that should not wait at all.
   `cargo tools pgo client --target <triple> --save <dir>` and hands the
   profile on as an artifact; it holds no write token. The machine's screen
   is its runner's own setting (`WAYLAND_DISPLAY`, `BAYLEE_E2E_MONITOR`).
-  The instrumented build keeps its third-party crates in the runner's tool
-  cache (`BAYLEE_PGO_WARM_DIR`, set by the job; on bigace-gpu
-  `C:\gh-runner-gpu\w\_tool\baylee-pgo`), which no checkout cleans
-  (§"The training's kept build").
   Until a target's variable is set, its profile is trained by hand at the
   version commit and awaited from the draft (§"Cutting one").
 
@@ -1057,12 +1053,12 @@ the whole output and the first scene stopped ("the window stays 1920×1080
 where laptop (1440×900) was asked for", 02.12.2026).
 `baylee-pgo-client.service` requires it and runs as user `baylee-pgo` in
 `/var/lib/baylee-pgo/baylee` (check out the commit there first), in the same
-slice, and the session stops with it. It ran the bare `cargo tools pgo client`
-up to 0.4.3, which after the scenes builds the client from the profile (26 min)
-only for the Linux row to build and check it again. It is to run `cargo tools
-pgo client --save /var/lib/baylee-pgo/out` with
-`BAYLEE_PGO_WARM_DIR=/var/lib/baylee-pgo/warm` (§"The training's kept build");
-`systemctl cat baylee-pgo-client.service` says which it does. `vkcube` drew
+slice, and the session stops with it. It is to run `cargo tools pgo client
+--save /var/lib/baylee-pgo/out`, which trains, checks the profile's own counts
+and stops. The bare command, which it ran up to 0.4.3, goes on to build the
+client from the profile, 25.9 min there; the Linux row makes that build and
+its coverage check anyway (§"The client's profile"). `systemctl cat
+baylee-pgo-client.service` says which of the two it runs. `vkcube` drew
 through RADV there, not llvmpipe, and the client's first window was steady
 after 10 seconds. A trial on main 933372c6b (02.12.2026) played every scene
 and left 5 610 of 328 638 functions without counts (1.7 %), in 1 h 29 min
@@ -2046,11 +2042,11 @@ run the instrumented build):
 - `x86_64-unknown-linux-gnu` ships from a profile since 0.3.2 (02.12.2026), trained
   on acenb in its headless Sway session (§"The Linux and Windows runners"). At the
   version commit: check it out in `/var/lib/baylee-pgo/baylee`, start
-  `baylee-pgo-client.service` (76 min in 0.4.3, cold and with a second build from
-  the profile), then copy
+  `baylee-pgo-client.service` (76 min in 0.4.3 with the bare command, 25.9 of
+  them the build `--save` leaves out), then copy
   `/var/lib/baylee-pgo/out/client-x86_64-unknown-linux-gnu-<commit>.profdata`
-  (with the bare command `target/pgo-profiles/client/merged.profdata` in the
-  checkout, renamed so) to the Mac and upload it there to the draft
+  (the bare command leaves it as `target/pgo-profiles/client/merged.profdata`,
+  to be renamed so) to the Mac and upload it there to the draft
   `client-profiles` (`gh release upload client-profiles <file> --clobber`): the
   user `baylee-pgo` has no `gh` token, so `--publish` does not run on acenb.
 - `aarch64-unknown-linux-gnu` and `aarch64-pc-windows-msvc` are to be trained in
@@ -2091,81 +2087,3 @@ run the instrumented build):
   version commit, train there and upload the profile as for Linux.
 - Every row until then stays a plain build; a row without a profile is not a
   failed row. Only a row that was asked for a profile stops without one.
-
-### The training's kept build
-
-The instrumented build was most of a training: in 0.4.3 it took 33 minutes
-cold on acenb and 53 on bigace (the tool's own build and the local engine's
-9 minutes included), where the scenes took 13 to 15. A machine that
-trains every release keeps it (19.12.2026): with `BAYLEE_PGO_WARM_DIR` (an
-absolute directory, `docs/dev/environment.md`) `cargo tools pgo client` builds
-the instrumented client and the local engine there instead of in
-`target/pgo-client`, which it empties. `ci.yml` sets it for the training job to
-the runner's tool cache (on bigace-gpu `C:\gh-runner-gpu\w\_tool\baylee-pgo`),
-which `actions/checkout` does not clean; acenb's `baylee-pgo-client.service`
-is to set `/var/lib/baylee-pgo/warm`; on a Mac by hand, set it where wanted
-(`~/Library/Caches/baylee-pgo`). Unset, everything is built cold as before.
-
-What may be kept follows from what cargo cannot see. `-Cprofile-generate`
-reaches rustc through the wrapper, past cargo (§"Profile-guided builds"), so
-cargo would take a crate built with other flags as fresh. A kept crate is
-sound only if all that cargo cannot see is what it was: the wrapper's flags,
-the pinned crates and the wrapper's own code. The kept directory is named by
-a hash of those, the toolchain (`rustc -vV`), the target and the profile
-(`baylee_pgo`'s `warm`), and the counts' directory lies inside it, so the
-flags follow from the name. Under one name cargo decides as it always does,
-and what it keeps is compiled with what a cold build would use: the same
-functions under the same names and hashes, the same counters.
-
-- **Kept:** the third-party crates of both builds, the instrumented
-  client's and the local engine's (a plain build, which cargo sees whole).
-- **Built fresh every time:** the workspace's own crates, cleaned out before
-  each build (`cargo clean --workspace`), and with them the link. The pins,
-  the harness's feature and the build stamp act on them, and a version commit
-  changes every one of them anyway.
-- **Never kept:** what ships. `ship` builds from the profile in a directory
-  emptied first, on the row: a profile's content reaches every crate, and a
-  kept crate would keep another profile's code and replay its report.
-
-Measured on the M1 Max on 19.12.2026. The kept crates are the cold ones: all
-585 third-party libraries of a cold build at the same commit and path were
-byte-identical to the kept ones, most of which 0.4.2's commit had compiled. Of
-the workspace's 94 libraries 86 were; the other eight are `baylee-build`, which
-stamps the second it was built, and crates that link it. The linked client is
-not reproducible to the function: two builds over the same kept libraries
-differed by 405 and 231 of 320 000 functions, the profile 0.4.3 published
-(trained cold) and a kept build by 337 and 88, mostly in third-party crates the
-link had dropped or kept (`moxcms`, `clap_builder`), and never in a name that
-both had with another hash. Such a function is one without counts, and the row
-allows 5 %.
-
-What it saves is less than the cold build's length suggests, since the
-workspace and the link are most of it: 4 735 s of CPU against 6 435 s cold, a
-quarter less (the Mac was busy, so its wall times say little).
-
-**Disk.** One directory a target: a new toolchain (CI's `stable` moves every
-six weeks) or a change to the wrapper's code names a new one, and the old one
-of the same target is removed before the build. Nothing under the root without
-its `identity` file is touched. Every version of the workspace's crates is
-removed before each build, so what grows between toolchains is only the
-third-party crates a release changed: from 0.4.2 to 0.4.3, 23 libraries. One
-directory is 13 GB on the Mac (19.12.2026). The root may be deleted at any
-time; the next training builds cold. One training at a time holds
-`<root>/lock`.
-
-**No second build from the profile.** `--publish` and `--save` stop at the
-profile's own check (`profile_counts`: at least 50 000 functions, each of the
-renderer's crates in it) and build nothing from it: the release row's
-`pgo client ship` does, in a directory emptied first, and holds the compiler's
-report to 5 % (step 4 above), the same build and the same check. The bare
-command still makes the whole local build. acenb's unit ran the bare command
-in 0.4.3: 26 minutes of a build the Linux row then made again.
-
-`cargo tools pgo client --instrument` builds the instrumented client alone and
-prints where it is, for `cargo tools pgo train <client> [scene]`; every
-training prints how long its build and its scenes took.
-
-On a runner the kept directory holds only what this repository's jobs built
-(the job-started hook admits main pushes, `v*` tags and dispatches), and
-nothing in it ships: the profile is data, and the row builds what ships from
-it cold and checks it.
