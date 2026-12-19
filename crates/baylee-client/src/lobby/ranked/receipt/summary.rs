@@ -7,12 +7,21 @@ use crate::{
     lobby::ranked::{native::RankedSocket, queue::deck_no_gain},
 };
 use bevy::prelude::*;
+use std::time::{Duration, Instant};
+
+/// How long the sheet waits for a rating before it says that none is in.
+/// Central is asked every three seconds, so this is several answers long.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 #[derive(Component)]
 struct Awaiting {
     id: api::Id,
     seat: u8,
     format: api::Format,
+    /// The line standing where the ratings will, and what it says.
+    line: Entity,
+    said: Option<Phrase>,
+    since: Option<Instant>,
 }
 
 pub(in crate::lobby::ranked) fn bind(
@@ -56,10 +65,25 @@ pub(in crate::lobby::ranked) fn reserve(
     seat: u8,
     format: api::Format,
 ) {
+    let line = commands
+        .spawn((
+            Text::new(Phrase::RankedElo.fill(lang, &["…"])),
+            tf(fonts, 16.0),
+            TextColor(tokens::MUTED),
+            Pickable::IGNORE,
+        ))
+        .id();
     commands
         .entity(slot)
         .insert((
-            Awaiting { id, seat, format },
+            Awaiting {
+                id,
+                seat,
+                format,
+                line,
+                said: None,
+                since: None,
+            },
             Visibility::Hidden,
             Node {
                 width: percent(100),
@@ -72,12 +96,7 @@ pub(in crate::lobby::ranked) fn reserve(
                 ..default()
             },
         ))
-        .with_child((
-            Text::new(Phrase::RankedElo.fill(lang, &["…"])),
-            tf(fonts, 16.0),
-            TextColor(tokens::MUTED),
-            Pickable::IGNORE,
-        ));
+        .add_child(line);
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -86,7 +105,8 @@ pub(in crate::lobby::ranked) struct Sheet<'w, 's> {
     phase: Option<Res<'w, State<DuelPhase>>>,
     veil: Option<Res<'w, Veil>>,
     fonts: Option<Res<'w, UiFonts>>,
-    slots: Query<'w, 's, (Entity, &'static Awaiting, &'static mut Visibility)>,
+    slots: Query<'w, 's, (Entity, &'static mut Awaiting, &'static mut Visibility)>,
+    lines: Query<'w, 's, &'static mut Text>,
 }
 
 impl Sheet<'_, '_> {
@@ -105,6 +125,30 @@ impl Sheet<'_, '_> {
         };
         visible.set_if_neq(Visibility::Inherited);
         true
+    }
+
+    /// Ends the open "…" where no rating came: at once when Central has
+    /// released the match, else after [`PATIENCE`]. The slot stays bound, so
+    /// a receipt that arrives later still replaces the words.
+    pub(super) fn without_receipt(&mut self, released: Option<api::Id>, now: Instant, lang: Lang) {
+        let Ok((_, mut waiting, _)) = self.slots.single_mut() else {
+            return;
+        };
+        let waiting = waiting.bypass_change_detection();
+        let since = *waiting.since.get_or_insert(now);
+        let word = if released == Some(waiting.id) {
+            Phrase::RankedResultVoid
+        } else if now.saturating_duration_since(since) >= PATIENCE {
+            Phrase::RankedResultLate
+        } else {
+            return;
+        };
+        if waiting.said != Some(word)
+            && let Ok(mut line) = self.lines.get_mut(waiting.line)
+        {
+            waiting.said = Some(word);
+            word.text(lang).clone_into(&mut line.0);
+        }
     }
 
     pub(super) fn show(&mut self, receipt: &QueueState, lang: Lang) -> bool {
@@ -207,5 +251,114 @@ impl Sheet<'_, '_> {
             });
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lobby::{LobbyState, ranked::receipt::promotion};
+    use bevy::ecs::system::RunSystemOnce;
+
+    /// A result sheet whose game was `id`, with the words in its slot.
+    fn sheet(id: api::Id) -> App {
+        let mut state = LobbyState::new();
+        state.ranked_net.played = Some(id);
+        let lang = state.lobby.lang();
+        let mut app = App::new();
+        app.insert_resource(state)
+            .insert_resource(State::new(DuelPhase::Finished))
+            .insert_resource(Veil { lit: 1.0 })
+            .init_resource::<UiFonts>()
+            .add_message::<crate::rank_art::Promotion>()
+            .add_message::<crate::lobby::ranked_profile::RefreshOwn>()
+            .add_message::<crate::lobby::advent::RefreshInventory>()
+            .add_systems(Update, promotion);
+        let slot = app.world_mut().spawn_empty().id();
+        reserve(
+            &mut app.world_mut().commands(),
+            slot,
+            &UiFonts::default(),
+            lang,
+            id,
+            0,
+            api::Format::Standard,
+        );
+        app.world_mut().flush();
+        app
+    }
+
+    fn words(app: &mut App) -> Vec<String> {
+        app.update();
+        app.world_mut()
+            .query::<&Text>()
+            .iter(app.world())
+            .map(|text| text.0.clone())
+            .collect()
+    }
+
+    fn wait(app: &mut App, time: Duration) {
+        app.world_mut()
+            .run_system_once(move |mut slots: Query<&mut Awaiting>| {
+                let mut waiting = slots.single_mut().unwrap();
+                waiting.since = waiting.since.map(|since| since.checked_sub(time).unwrap());
+            })
+            .unwrap();
+    }
+
+    fn assigned(app: &mut App, id: api::Id) {
+        let assignment = api::Assignment {
+            match_id: id,
+            host_id: [1; 16],
+            origin: "https://host.invalid".into(),
+            format: api::Format::Standard,
+            account: [2; 16],
+            seat: 0,
+            deck: [3; 32],
+            game: Some([4; 16]),
+            opponent_ai: None,
+        };
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .ranked_net
+            .queue = QueueState::Assigned {
+            key: [5; 16],
+            assignment,
+        };
+    }
+
+    #[test]
+    fn a_settlement_that_does_not_come_ends_the_wait_and_can_still_follow() {
+        let id = uuid::Uuid::now_v7().into_bytes();
+        let mut app = sheet(id);
+        assigned(&mut app, id);
+        let lang = app.world().resource::<LobbyState>().lobby.lang();
+        let open = [Phrase::RankedElo.fill(lang, &["…"])];
+        assert_eq!(words(&mut app), open);
+        wait(&mut app, PATIENCE / 2);
+        assert_eq!(words(&mut app), open);
+        wait(&mut app, PATIENCE / 2);
+        assert_eq!(words(&mut app), [Phrase::RankedResultLate.text(lang)]);
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .ranked_net
+            .queue = super::super::against_ai_tests::finished(id, api::Outcome::FirstWins);
+        let shown = words(&mut app);
+        assert!(shown.contains(&movement(1810, 12, lang)), "{shown:?}");
+        assert!(!shown.contains(&Phrase::RankedResultLate.text(lang).to_owned()));
+    }
+
+    #[test]
+    fn a_released_match_says_so_and_another_match_never_does() {
+        let id = uuid::Uuid::now_v7().into_bytes();
+        let mut app = sheet(id);
+        let lang = app.world().resource::<LobbyState>().lobby.lang();
+        assert_eq!(words(&mut app), [Phrase::RankedResultVoid.text(lang)]);
+        let mut app = sheet(id);
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .ranked_net
+            .played = Some([9; 16]);
+        assert_eq!(words(&mut app), [Phrase::RankedElo.fill(lang, &["…"])]);
     }
 }

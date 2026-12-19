@@ -161,7 +161,10 @@ Elo changes. The worker asks for settlement when the game ends. If Central
 answers first, the client leaves up to one poll period for the engine's
 final frame to arrive before releasing that socket. Only the matching
 game, match, seat and format can populate the cells. Replays, spectators
-and other games never inherit a previous receipt. Missing results fall
+and other games never inherit a previous receipt. When Central released
+the match without a rating, the sheet says so. When no rating has come
+after 20 seconds, it says that the rating is not confirmed yet, and a later
+receipt still takes the cells. Missing results fall
 back to the lobby when the player leaves. The hover cards keep the deck
 titles and ratings that were confirmed during the game until the table
 closes, although the game's socket is released with the result.

@@ -5,6 +5,7 @@ use crate::lobby::ranked_profile::badge;
 use api::QueueState;
 use baylee_client_core::aiplayers::{Counted, Verdict};
 use bevy::prelude::*;
+use std::time::Instant;
 
 mod summary;
 pub(super) use summary::bind;
@@ -43,8 +44,15 @@ pub(super) fn promotion(
     mut collection: MessageWriter<RefreshInventory>,
 ) {
     let finished = summary.finished();
-    if finished && !summary.ready() {
-        return;
+    if finished {
+        if !summary.ready() {
+            return;
+        }
+        let net = &state.ranked_net;
+        let released = matches!(net.queue, QueueState::Idle)
+            .then_some(net.played)
+            .flatten();
+        summary.without_receipt(released, Instant::now(), state.lobby.lang());
     }
     let QueueState::Finished {
         deck,
