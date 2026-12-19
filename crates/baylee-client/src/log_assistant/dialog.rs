@@ -580,9 +580,12 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
         let field = entry::view::<Editor>(
             commands,
             crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.text)),
-            hint(q).text(kit.lang()),
-            tokens::INK,
-            tokens::MUTED,
+            entry::Said {
+                text: &q.prompt,
+                hint: hint(q).text(kit.lang()),
+                ink: tokens::INK,
+                muted: tokens::MUTED,
+            },
             true,
             Node {
                 width: percent(100),
