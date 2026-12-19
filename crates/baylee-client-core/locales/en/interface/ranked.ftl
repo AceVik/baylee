@@ -104,6 +104,10 @@ RankedPublicHelp = In { $format }, your player and deck standings are public. Ot
 # Arguments: delta, elo, rank
 RankedDeckResult = Deck · { $delta } Elo ({ $elo }) · { $rank }
 RankedDeckNoGain = Both decks and both players were rated. As the clear favourite, your deck gained less than half a point, rounded to 0.
+# The result sheet, when Central released the match without a rating.
+RankedResultVoid = This game was not rated
+# The result sheet, when no rating has come after a while; one can still follow.
+RankedResultLate = Rating not confirmed yet
 RankedResume = Return to ranked match
 RankedSeasons = Seasons
 RankedCurrentSeason = Current season
