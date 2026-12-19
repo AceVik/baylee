@@ -205,6 +205,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     #[allow(clippy::too_many_lines)] // one arm per plan that names an ability
     pub fn decision_context(&self) -> DecisionContext<'_> {
         if let Some(wizard) = &self.cast_wizard {
+            // A commander's owner asked in the middle of another player's
+            // cast (CR 903.9b, `WizardStage::CommanderCost`) is not told the
+            // caster's announcement: the card may still be in the caster's
+            // hand. Only the caster's side is explained with it.
+            if self.pending.asked().is_some_and(|asked| {
+                matches!(
+                    self.pending,
+                    crate::choice::Pending::YesNo {
+                        prompt: crate::choice::YesNoPrompt::CommanderReplace { .. },
+                        ..
+                    }
+                ) && !self.may_inspect_private(asked, wizard.player)
+            }) {
+                return DecisionContext::default();
+            }
             return self.wizard_context(wizard);
         }
         if matches!(self.pending, crate::choice::Pending::Priority { .. })

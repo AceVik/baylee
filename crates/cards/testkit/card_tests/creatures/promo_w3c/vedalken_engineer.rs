@@ -81,7 +81,8 @@ fn vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only_at(revisio
 #[test]
 fn vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only() {
     vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only_at(
-        baylee_core::preset::RULES_REVISION - 1,
+        // The legacy copy, below the fix of revision 3.
+        2,
     );
     vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only_at(
         baylee_core::preset::RULES_REVISION,

@@ -76,7 +76,8 @@ fn flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life_at
 #[test]
 fn flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life() {
     flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life_at(
-        baylee_core::preset::RULES_REVISION - 1,
+        // The legacy copy, below the fix of revision 3.
+        2,
     );
     flash_of_defiance_stops_green_and_white_blockers_and_flashes_back_for_life_at(
         baylee_core::preset::RULES_REVISION,

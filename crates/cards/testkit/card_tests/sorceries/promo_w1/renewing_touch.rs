@@ -101,7 +101,8 @@ fn renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_librar
 #[test]
 fn renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_library() {
     renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_library_at(
-        baylee_core::preset::RULES_REVISION - 1,
+        // The legacy copy, below the fix of revision 3.
+        2,
     );
     renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_library_at(
         baylee_core::preset::RULES_REVISION,

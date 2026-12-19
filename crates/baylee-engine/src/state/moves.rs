@@ -1826,6 +1826,14 @@ impl GameState {
     /// anything is paid (`PlanKind::ActivationCommander`,
     /// `WizardStage::CommanderCost`, the attack's own question).
     ///
+    /// From rules revision 4, two rules shape the question:
+    ///
+    /// - Owners asked about one payment answer in APNAP order (CR 101.4,
+    ///   616.1): the active player first, then the rest in turn order.
+    ///   Within one owner the order is the order of `returned`.
+    /// - No question is asked for a permanent that an exile replacement
+    ///   sends to exile ([`Self::exile_replaces_departure`]).
+    ///
     /// `COMPAT(rules_revision 1)`: below it a cost returned a commander to
     /// its owner's hand unasked, as every record from before the revision
     /// played it, so nothing is asked.
@@ -1836,10 +1844,17 @@ impl GameState {
         if self.rules_revision < 1 {
             return None;
         }
-        returned
+        let revision_4 = self.rules_revision >= 4;
+        let mut asks = returned
             .into_iter()
+            .filter(|&root| {
+                !revision_4
+                    || !self.object(root).is_some_and(|object| {
+                        self.exile_replaces_departure(root, ZoneLocation::Hand(object.owner))
+                    })
+            })
             .flat_map(|id| self.merged_components(id))
-            .find_map(|id| {
+            .filter_map(|id| {
                 if self
                     .commander_redirect
                     .iter()
@@ -1850,7 +1865,27 @@ impl GameState {
                 let owner = self.object(id)?.owner;
                 self.commander_owner(id, ZoneLocation::Hand(owner))
                     .map(|owner| (owner, id))
-            })
+            });
+        if !revision_4 {
+            // COMPAT(rules_revision 3): below revision 4 the owners were
+            // asked in the order the permanents were chosen.
+            return asks.next();
+        }
+        // `min_by_key` keeps the first of equals: one owner's commanders
+        // stay in the order they were chosen.
+        asks.min_by_key(|(owner, _)| crate::battle::sba::apnap_distance(self, *owner))
+    }
+
+    /// Whether an exile replacement sends the permanent `id` to exile
+    /// instead of `to` (`replacement::departure::destination`). From rules
+    /// revision 4 such a commander's owner is not asked CR 903.9b's question.
+    /// The replacement wins in either order. Applied first, the move no
+    /// longer goes to a hand or library, so CR 903.9b does not apply. Applied
+    /// after CR 903.9b, it still replaces the move from the battlefield
+    /// (CR 616.1f, 614.5). The commander is exiled, and its owner gets
+    /// CR 903.9a's state-based question.
+    pub(crate) fn exile_replaces_departure(&self, id: ObjectId, to: ZoneLocation) -> bool {
+        crate::replacement::departure::destination(self, id, to) != to
     }
 
     /// Consumes the answer recorded for `id` and says where it really goes.

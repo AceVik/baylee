@@ -220,10 +220,24 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   Scramble become stubs, because upstream respelled their scripts. The
 ///   rest take the reader rules written since their files were. Each keeps
 ///   its old definition in `crates/cards/src/legacy`.
+/// - 4 (18.12.2026): when one cost or one resolution returns several
+///   commanders (Gush's "return two Islands", an overloaded Cyclonic Rift),
+///   their owners answer CR 903.9b's question in APNAP order (CR 101.4,
+///   616.1). Before, they answered in the order the permanents were chosen
+///   or moved. A commander that an exile replacement sends
+///   to exile (unearth, "exile it instead if it would leave the
+///   battlefield") is no longer asked, by a cost or by a resolution. The
+///   replacement wins in either order (CR 616.1f, 614.5), so the
+///   commander is exiled and CR 903.9a's question follows. Before, a yes
+///   sent it to the command zone past the exile. A cast that is reversed
+///   after a player left the game meanwhile (an owner conceding while
+///   asked about their commander) is still rewound in full and then keeps
+///   the leaving (CR 104.3a, 800.4a). Before, the rewind to the start of the
+///   cast took it back.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
-pub const RULES_REVISION: u16 = 3;
+pub const RULES_REVISION: u16 = 4;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
 const fn is_zero(value: &u16) -> bool {

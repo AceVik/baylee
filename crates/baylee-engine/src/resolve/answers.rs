@@ -448,6 +448,14 @@ pub(super) fn ask_commander_replace(
 ) -> Option<Pending> {
     let mut remaining: Vec<(PlayerId, ObjectId, bool)> = Vec::new();
     for &(root, to) in moves {
+        // From rules revision 4 an exile replacement on the permanent wins
+        // in either order, so its owner is not asked
+        // (`GameState::exile_replaces_departure`, CR 616.1f).
+        // COMPAT(rules_revision 3): below it the owner was asked, and a yes
+        // sent the commander home past the exile.
+        if state.rules_revision >= 4 && state.exile_replaces_departure(root, to) {
+            continue;
+        }
         for id in state.merged_components(root) {
             // Each physical commander chooses independently; the other cards
             // still go to the destination of the merged permanent.
@@ -460,6 +468,14 @@ pub(super) fn ask_commander_replace(
                 remaining.push((owner, id, matches!(to, ZoneLocation::Library(_))));
             }
         }
+    }
+    // From rules revision 4 the owners answer in APNAP order (CR 101.4,
+    // 616.1), as a cost's owners do (`GameState::commander_to_ask_home`).
+    // The sort is stable, so one owner's commanders keep the order of the
+    // moves. COMPAT(rules_revision 3): below it every owner answered in the
+    // order of the moves.
+    if state.rules_revision >= 4 {
+        remaining.sort_by_key(|(owner, _, _)| crate::battle::sba::apnap_distance(state, *owner));
     }
     let (asked, pending) = next_commander_ask(state, &mut remaining)?;
     res.awaiting = Some(AwaitingOp::CommanderReplace { asked, remaining });
