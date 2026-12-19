@@ -12725,9 +12725,12 @@ exists would make the next duel's first frame skip its own rebuild.
 
 ## Updating
 
-A desktop build updates itself (#326). A browser build has no updater (the
-page is the update), and neither has a phone build (its store is); both
-compile `baylee-update` out, and `update::controls` draws no switches there.
+A desktop build updates itself (#326). An Android build checks the same way
+and links to the download page, because only its player can install the new
+version (`update::phone`, `docs/mobile.md` §"Updates on Android"). A browser
+build has no updater (the page is the update), and neither has an iOS one;
+both compile `baylee-update` out. `update::controls` draws its switches on a
+desktop alone.
 
 **Checking.** A thread of its own (`baylee_update::service`) asks
 `https://api.github.com/repos/AceVik/baylee/releases?per_page=10` at start
@@ -13128,8 +13131,8 @@ continue where you left off". Then:
   the drawer, the fold and the zone browser, written once and only where
   they differ.
 
-**What it does not do.** A browser or phone build has no updater and so
-no restart. A restart the player starts by hand (not through "Restart
+**What it does not do.** A browser or phone build replaces nothing and so
+has no restart. A restart the player starts by hand (not through "Restart
 now") comes back to the normal start; a hosted chair is then still found
 by the listing as before (`reclaim_a_seat`). Windows hands the pipe through
 a launcher started with `CREATE_NO_WINDOW` by inheritance, which is

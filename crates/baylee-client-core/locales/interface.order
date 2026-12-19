@@ -5014,3 +5014,9 @@ LogNewTopic
 LogReplyConsent
 LogThread
 LogQuote
+RefusalUpdatePhone
+UpdateWhyPhone
+UpdateDownloadPage
+TestVersionBadge
+TestVersionTitle
+TestVersionNotice

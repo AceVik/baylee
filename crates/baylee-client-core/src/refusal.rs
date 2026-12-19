@@ -9,15 +9,32 @@
 use crate::i18n::{Lang, Phrase};
 use baylee_protocol::refusal::{Reason, Refusal};
 
+/// Whether this client replaces itself. An Android one cannot: its player
+/// installs the new version, so that is what it has to say.
+pub const UPDATES_ITSELF: bool = !cfg!(target_os = "android");
+
+/// What a client too old for a server says, by whether it
+/// [updates itself](UPDATES_ITSELF).
+#[must_use]
+pub const fn update_required(updates_itself: bool) -> Phrase {
+    if updates_itself {
+        Phrase::RefusalUpdateRequired
+    } else {
+        Phrase::RefusalUpdatePhone
+    }
+}
+
 /// What the player reads for `refusal`, which came through
 /// [`Refusal::read`] or [`Refusal::cleaned`].
 #[must_use]
 pub fn say(refusal: &Refusal, lang: Lang) -> String {
     let own = match refusal.reason() {
-        Reason::UpdateRequired => refusal.min_version.as_deref().map_or_else(
-            || Phrase::RefusalUpdateRequired.text(lang).to_string(),
-            |version| Phrase::RefusalUpdateRequiredTo.fill(lang, &[version]),
-        ),
+        Reason::UpdateRequired => match refusal.min_version.as_deref() {
+            Some(version) if UPDATES_ITSELF => {
+                Phrase::RefusalUpdateRequiredTo.fill(lang, &[version])
+            }
+            _ => update_required(UPDATES_ITSELF).text(lang).to_string(),
+        },
         Reason::Maintenance => Phrase::RefusalMaintenance.text(lang).to_string(),
         Reason::Banned => Phrase::RefusalBanned.text(lang).to_string(),
         Reason::Terms => Phrase::RefusalTerms.text(lang).to_string(),
@@ -91,6 +108,18 @@ pub fn of_socket_error(text: &str) -> Option<Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every client sentence about its own updates fits what it can do: an
+    /// Android one never claims to update itself and names the page instead.
+    #[test]
+    fn a_client_that_cannot_update_itself_names_the_download_page() {
+        assert_eq!(UPDATES_ITSELF, std::env::consts::OS != "android");
+        assert_eq!(update_required(true), Phrase::RefusalUpdateRequired);
+        for lang in Lang::ALL {
+            let said = update_required(false).text(lang);
+            assert!(said.contains("baylee.app/download"), "{lang:?}: {said}");
+        }
+    }
     use baylee_protocol::refusal::REFUSAL_CLOSE;
 
     #[test]

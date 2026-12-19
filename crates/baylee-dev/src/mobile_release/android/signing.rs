@@ -133,7 +133,13 @@ impl SigningKey {
     }
 }
 
-pub(super) fn preflight(sdk: &Sdk, interactive: bool) -> Result<()> {
+/// The SDK's debug key, for what never leaves this machine.
+pub(super) fn preflight_debug(sdk: &Sdk) -> Result<()> {
+    checked(apksigner(sdk).arg("version"))?;
+    SigningKey::load(true)?.check(sdk)
+}
+
+pub(super) fn preflight_release(sdk: &Sdk, interactive: bool) -> Result<()> {
     use std::io::{self, IsTerminal};
     checked(apksigner(sdk).arg("version"))?;
     if interactive {
@@ -144,20 +150,21 @@ pub(super) fn preflight(sdk: &Sdk, interactive: bool) -> Result<()> {
                 && env::var_os("CI").is_none(),
             "interactive signing requires a local terminal"
         );
-        release_store()?;
+        release_store().map(drop)
     } else {
-        SigningKey::load(false)?.check(sdk)?;
+        SigningKey::load(false)?.check(sdk)
     }
-    SigningKey::load(true)?.check(sdk)
 }
 
+/// Signs `unsigned`, verifies the result and answers the SHA-256 of the
+/// certificate that signed it.
 pub(super) fn sign(
     sdk: &Sdk,
     unsigned: &Path,
     signed: &Path,
     training: bool,
     interactive: bool,
-) -> Result<()> {
+) -> Result<String> {
     let mut signer = apksigner(sdk);
     signer.args(["sign", "--v4-signing-enabled", "false"]);
     signer.arg("--out").arg(signed);
@@ -192,7 +199,7 @@ pub(super) fn sign(
     verify_identity(&report, training)
 }
 
-fn verify_identity(report: &str, training: bool) -> Result<()> {
+fn verify_identity(report: &str, training: bool) -> Result<String> {
     let has_v2 = report
         .lines()
         .any(|line| line.starts_with("Verified using v2 scheme ") && line.ends_with(": true"));
@@ -204,7 +211,13 @@ fn verify_identity(report: &str, training: bool) -> Result<()> {
         .lines()
         .find_map(|l| l.strip_prefix("Signer #1 certificate DN: "))
         .context("no signing certificate reported by apksigner")?;
-    check_identity(dn, training)
+    check_identity(dn, training)?;
+    report
+        .lines()
+        .find_map(|l| l.strip_prefix("Signer #1 certificate SHA-256 digest: "))
+        .map(|digest| digest.trim().to_owned())
+        .filter(|digest| digest.len() == 64)
+        .context("no certificate digest reported by apksigner")
 }
 
 fn check_identity(dn: &str, training: bool) -> Result<()> {
@@ -247,14 +260,18 @@ mod tests {
 
     #[test]
     fn release_and_training_certificates_are_not_interchangeable() {
-        let debug = "Verified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug";
+        let digest = "ab".repeat(32);
+        let debug = format!(
+            "Verified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: {digest}"
+        );
         let release = debug.replace("Android Debug", "Baylee");
-        assert!(verify_identity(debug, true).is_ok());
-        assert!(verify_identity(debug, false).is_err());
+        assert_eq!(verify_identity(&debug, true).unwrap(), digest);
+        assert!(verify_identity(&debug, false).is_err());
         assert!(verify_identity(&release, true).is_err());
         assert!(verify_identity(&release, false).is_ok());
         assert!(verify_identity(&release.replace("true", "false"), false).is_err());
         assert!(verify_identity(&release.replace("signers: 1", "signers: 2"), false).is_err());
+        assert!(verify_identity(&release.replace("SHA-256", "MD5"), false).is_err());
         assert!(verify_identity("", false).is_err());
     }
 }

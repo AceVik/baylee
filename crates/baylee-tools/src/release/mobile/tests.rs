@@ -4,81 +4,61 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
-const VERSION: &str = "0.4.0-beta.o1";
-const APK: &str = "Baylee-0.4.0-beta.o1-arm64.apk";
-const IPA: &str = "Baylee-0.4.0-beta.o1-arm64.ipa";
+const VERSION: &str = "0.4.4-beta.o1";
+const APK: &str = "Baylee-0.4.4-beta.o1-android-arm64-test.apk";
 const APP: &[u8] = b"Android build";
 
 fn handoff(root: &Path) -> Result<(PathBuf, PathBuf)> {
-    let input = root.join("mobile-input");
+    let input = root.join("android-input");
     let out = root.join("out");
     fs::create_dir(&input)?;
     fs::create_dir(&out)?;
     let apk = input.join(format!("mobile-android-{COMMIT}.apk"));
     fs::write(&apk, APP)?;
-    for (platform, sha) in [("android", digest(&apk)?), ("ios", "b".repeat(64))] {
-        let record = json!({
-            "schema": 1,
-            "commit": COMMIT,
-            "platform": platform,
-            "version": VERSION,
-            "build": 123,
-            "sha256": sha,
-            "profile_sha256": "c".repeat(64),
-            "functions": 50_000,
-            "unmatched": 2500,
-            "bytes": APP.len(),
-        });
-        fs::write(
-            input.join(format!("mobile-{platform}-{COMMIT}.json")),
-            record.to_string(),
-        )?;
-    }
+    let record = json!({
+        "schema": 2,
+        "commit": COMMIT,
+        "platform": "android",
+        "version": VERSION,
+        "build": 404_001,
+        "sha256": digest(&apk)?,
+        "certificate_sha256": "d".repeat(64),
+        "profile_sha256": "c".repeat(64),
+        "functions": 50_000,
+        "unmatched": 2500,
+        "bytes": APP.len(),
+    });
+    fs::write(
+        input.join(format!("mobile-android-{COMMIT}.json")),
+        record.to_string(),
+    )?;
     Ok((input, out))
 }
 
+/// The name the website links, the client looks for and the signer signs.
 #[test]
-fn publishes_only_the_verified_apk_and_both_checksums() -> Result<()> {
+fn publishes_only_the_verified_apk_and_its_checksum() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (input, out) = handoff(dir.path())?;
     let notes = stage(&input, &out, COMMIT, VERSION)?;
-    assert_eq!(fs::read_dir(&out)?.count(), 3);
+    assert_eq!(fs::read_dir(&out)?.count(), 2);
     assert_eq!(fs::read(out.join(APK))?, APP);
-    let android = digest(&out.join(APK))?;
-    let ios = "b".repeat(64);
-    for (name, sha) in [(APK, android), (IPA, ios)] {
-        assert_eq!(
-            fs::read_to_string(out.join(format!("{name}.sha256")))?,
-            format!("{sha}  {name}\n")
-        );
-        assert!(notes.contains(&sha));
-        assert!(notes.contains(&format!("releases/download/v{VERSION}/{name}.sha256)")));
-    }
+    let sha = digest(&out.join(APK))?;
+    assert_eq!(
+        fs::read_to_string(out.join(format!("{APK}.sha256")))?,
+        format!("{sha}  {APK}\n")
+    );
+    assert!(notes.contains(NOTICE) && notes.contains(&sha) && notes.contains(&"d".repeat(64)));
     assert!(notes.contains(&format!("releases/download/v{VERSION}/{APK})")));
-    assert!(notes.contains("registered testers") && notes.contains("project owner"));
-    assert!(!notes.contains(&format!("/{IPA})")) && !notes.contains(&"c".repeat(64)));
-    assert!(!notes.contains(COMMIT));
-    assert!(stage(&input, &out, COMMIT, VERSION).is_err());
-    // Even if private files are later copied into out, none can be listed.
-    for name in [
-        IPA,
-        "mobile-android-example.json",
-        "mobile-ios-example.json",
-        "mobile-android-example.apk",
-        "mobile-ios-example.profdata",
-        "client-aarch64-apple-ios-example.profdata.sha256",
-        "client-aarch64-linux-android-example.profdata",
-        "other.ipa.sha256",
-        "other.apk.sha256",
-        "private.ipa.sig",
-        "mobile-build.zip",
-    ] {
+    assert!(!notes.contains(COMMIT) && !notes.contains(&"c".repeat(64)));
+    assert!(stage(&input, &out, COMMIT, VERSION).is_err(), "never twice");
+    // A tag never publishes it, nor anything of the private handoff.
+    for name in ["mobile-android-example.json", "private.ipa"] {
         fs::write(out.join(name), b"private")?;
     }
-    assert_eq!(
-        assets(&out, "out")?,
-        format!("out/{APK}\nout/{APK}.sha256\nout/{IPA}.sha256\n")
-    );
+    let desktop = format!("Baylee-{VERSION}-aarch64.dmg");
+    fs::write(out.join(&desktop), b"desktop")?;
+    assert_eq!(assets(&out, "out")?, format!("out/{desktop}\n"));
     Ok(())
 }
 
@@ -86,14 +66,14 @@ fn publishes_only_the_verified_apk_and_both_checksums() -> Result<()> {
 fn rejects_invalid_provenance_and_profile_coverage_before_staging() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (input, out) = handoff(dir.path())?;
-    let path = input.join(format!("mobile-ios-{COMMIT}.json"));
+    let path = input.join(format!("mobile-android-{COMMIT}.json"));
     let valid: Value = serde_json::from_slice(&fs::read(&path)?)?;
     for (field, invalid) in [
-        ("schema", json!(2)),
+        ("schema", json!(1)),
         ("commit", json!("a".repeat(40))),
-        ("platform", json!("android")),
-        ("version", json!("0.4.0-beta.o2")),
-        ("build", json!(124)),
+        ("platform", json!("ios")),
+        ("version", json!("0.4.4-beta.o2")),
+        ("build", json!(404_002)),
         ("build", json!(0)),
         ("build", json!(u64::MAX)),
         ("functions", json!(49_999)),
@@ -102,6 +82,7 @@ fn rejects_invalid_provenance_and_profile_coverage_before_staging() -> Result<()
         ("bytes", json!(0)),
         ("sha256", json!("B".repeat(64))),
         ("sha256", json!("b".repeat(63))),
+        ("certificate_sha256", json!("")),
         ("profile_sha256", json!("g".repeat(64))),
         ("device_ids", json!(["private"])),
     ] {
@@ -121,9 +102,10 @@ fn rejects_unsafe_arguments_extra_inputs_and_changed_apks() -> Result<()> {
     assert!(stage(&input, &out, &COMMIT.to_ascii_uppercase(), VERSION).is_err());
     assert!(stage(&input, &out, &COMMIT[..12], VERSION).is_err());
     assert!(stage(&input, &out, COMMIT, "../private").is_err());
-    fs::write(input.join(IPA), b"private")?;
+    let extra = input.join("other.apk");
+    fs::write(&extra, b"private")?;
     assert!(stage(&input, &out, COMMIT, VERSION).is_err());
-    fs::remove_file(input.join(IPA))?;
+    fs::remove_file(extra)?;
     let app = input.join(format!("mobile-android-{COMMIT}.apk"));
     fs::write(&app, vec![0; APP.len()])?;
     assert!(stage(&input, &out, COMMIT, VERSION).is_err());
@@ -146,25 +128,80 @@ fn handoff_does_not_follow_links() -> Result<()> {
     Ok(())
 }
 
+/// The release's notes and the client's own badge say the same words.
 #[test]
-fn permits_desktop_only_but_never_a_partial_or_inconsistent_mobile_release() -> Result<()> {
-    let dir = tempfile::tempdir()?;
-    let (input, out) = handoff(dir.path())?;
-    let desktop = "Baylee-0.4.0-beta.o1-aarch64.dmg";
-    fs::write(out.join(desktop), b"desktop")?;
-    assert_eq!(assets(&out, "out")?, format!("out/{desktop}\n"));
-    stage(&input, &out, COMMIT, VERSION)?;
-    assert_eq!(assets(&out, "out")?.lines().count(), 4);
-    fs::write(out.join(APK), b"tampered")?;
-    assert!(assets(&out, "out").is_err());
-    fs::write(out.join(APK), APP)?;
-    let receipt = out.join(format!("{IPA}.sha256"));
-    fs::write(&receipt, b"wrong receipt")?;
-    assert!(assets(&out, "out").is_err());
-    let other = out.join("Baylee-0.4.0-beta.o2-arm64.ipa.sha256");
-    fs::rename(receipt, &other)?;
-    assert!(assets(&out, "out").is_err());
-    fs::remove_file(other)?;
-    assert!(assets(&out, "out").is_err());
-    Ok(())
+fn the_notes_and_the_client_say_the_same_about_the_test_version() {
+    let english = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../baylee-client-core/locales/en/interface/shell-session.ftl"),
+    )
+    .unwrap();
+    assert!(english.contains(&format!("\nTestVersionNotice = {NOTICE}\n")));
+}
+
+/// A tag never waits for the Android package and never carries it; the
+/// workflow that adds it later runs at the tag alone, reads the draft in a
+/// job that compiles nothing, compiles where no token or secret is, signs
+/// and uploads where nothing is compiled, replaces no file of the release
+/// and checks what it uploaded.
+#[test]
+fn the_android_package_joins_a_published_release_and_holds_no_tag_up() {
+    let workflows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let release = fs::read_to_string(workflows.join("release.yml")).unwrap();
+    for word in [
+        "MOBILE_RELEASE",
+        "mobile-input",
+        "android-assets",
+        ".apk",
+        ".ipa",
+    ] {
+        assert!(!release.contains(word), "release.yml names {word}");
+    }
+    let android = fs::read_to_string(workflows.join("android.yml")).unwrap();
+    let code = android
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        code.contains("\non:\n  workflow_dispatch:\n\n"),
+        "by hand only"
+    );
+    let job = |id: &str| -> String {
+        let (_, rest) = code.split_once(&format!("\n  {id}:\n")).expect(id);
+        rest.split("\n\n  ").next().unwrap().to_owned()
+    };
+    let (input, package) = (job("input"), job("package"));
+    let (sign, publish) = (job("sign"), job("publish"));
+    assert!(input.contains("if: startsWith(github.ref, 'refs/tags/v')"));
+    assert!(input.contains("mobile-android-$GITHUB_SHA.apk"));
+    assert!(package.contains("release android-assets android-input out \"$GITHUB_SHA\""));
+    assert!(sign.contains("environment: release") && sign.contains("sign release out"));
+    for (name, held) in [("input", &input), ("sign", &sign), ("publish", &publish)] {
+        for compiles in ["cargo ", "rust-toolchain", "actions/checkout"] {
+            assert!(!held.contains(compiles), "{compiles} in {name}");
+        }
+    }
+    assert!(!package.contains("secrets.") && !package.contains("contents: write"));
+    assert!(!sign.contains("contents: write"));
+    assert!(!publish.contains("secrets.") && !publish.contains("--clobber"));
+    assert!(publish.contains("sha256sum --check") && publish.contains("cmp \"out/$file\""));
+    for ios in ["ios", "IOS", "ipa"] {
+        assert!(!code.contains(ios), "{ios}");
+    }
+}
+
+/// Every Rust change is checked for Android, so the client cannot stop
+/// compiling there unseen, and no tag waits for that check.
+#[test]
+fn ci_checks_that_the_client_compiles_for_android() {
+    let ci = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml");
+    let ci = fs::read_to_string(ci).unwrap();
+    let job = ci.split_once("\n  android:\n").expect("the job").1;
+    let job = job.split("\n\n").next().unwrap();
+    assert!(job.contains("if: needs.changes.outputs.rust == 'true'"));
+    assert!(job.contains(
+        "cargo check --locked -p baylee-client-android --lib --target aarch64-linux-android"
+    ));
+    assert!(!crate::release::policy::REQUIRED_JOBS.contains(&"android"));
 }

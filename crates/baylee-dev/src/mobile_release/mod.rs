@@ -1,5 +1,9 @@
 //! Build twice from one clean commit. Only the instrumented client installed
 //! on a selected device can produce the profile used for the signed package.
+//!
+//! On Android that takes hours and no key, so it ends in an unsigned package
+//! beside its build record. `--sign` is a step of its own, over in a minute:
+//! it needs the release key and no build, and sends the result on.
 mod android;
 mod ios;
 mod output;
@@ -18,23 +22,39 @@ use std::{
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Args)]
+#[allow(clippy::struct_excessive_bools)] // a command line's switches
 pub struct Options {
     platform: Platform,
-    /// Android adb serial or registered iPhone UDID. Never choose the first device.
+    /// Android adb serial or registered iPhone UDID to train on. Never choose the first device.
     #[arg(long, env = "BAYLEE_MOBILE_DEVICE", hide_env_values = true)]
-    device: String,
-    /// Same positive build number on both platforms.
-    #[arg(long, value_parser = clap::value_parser!(u32).range(1..=2_100_000_000))]
-    build: u32,
+    device: Option<String>,
     /// Private persistent directory outside the checkout.
     #[arg(long)]
     output: PathBuf,
-    /// Verify the selected operator's signing setup without building or installing.
+    /// Verify what the chosen step needs (tools, device, key) and stop.
     #[arg(long)]
     check: bool,
+    /// Android: sign the package built from HEAD and send it to the private draft.
+    #[arg(long, conflicts_with = "trial")]
+    sign: bool,
     /// Ask for the Android password in apksigner at signing time (local TTY only).
-    #[arg(long, conflicts_with = "check")]
+    #[arg(long, requires = "sign")]
     interactive: bool,
+    /// Android: the release client without a profile, signed with the SDK's debug key, to try
+    /// on an emulator. It has no build record and cannot be published.
+    #[arg(long)]
+    trial: bool,
+}
+
+/// What a package is for, which decides its identity, label and key.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// The instrumented client: a random id, the debug key, no network.
+    Training,
+    /// The release. Android leaves it unsigned for `--sign`.
+    Release,
+    /// The release as it will look, signed with the debug key (Android).
+    Trial,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -47,7 +67,7 @@ struct Package<'a> {
     binary: &'a Path,
     work: &'a Path,
     output: &'a Path,
-    training: bool,
+    kind: Kind,
     version: &'a str,
     build: u32,
     device: Option<&'a str>,
@@ -68,7 +88,7 @@ impl Platform {
         }
     }
 
-    fn cargo(self, training: bool) -> Result<Command> {
+    fn cargo(self, kind: Kind) -> Result<Command> {
         let mut cargo = crate::run::cargo();
         // Keep operator inputs and repository credentials out of build scripts.
         for (key, _) in env::vars_os() {
@@ -95,7 +115,7 @@ impl Platform {
         cargo
             .args(["build", "--locked"])
             .env("BAYLEE_GATEWAY", "https://gateway.baylee.app");
-        if !training {
+        if kind != Kind::Training {
             cargo.env("BAYLEE_RELEASE_BUILD", "1");
         }
         match self {
@@ -115,22 +135,33 @@ impl Platform {
 }
 
 impl Options {
-    fn package(&self, binary: &Path, work: &Path, output: &Path, training: bool) -> Result<()> {
+    fn package(&self, binary: &Path, work: &Path, output: &Path, kind: Kind) -> Result<()> {
         fs::create_dir(work)?;
         let input = Package {
             binary,
             work,
             output,
-            training,
+            kind,
             version: VERSION.split_once('-').map_or(VERSION, |(base, _)| base),
-            build: self.build,
-            device: training.then_some(&self.device),
+            build: build_number()?,
+            device: (kind == Kind::Training)
+                .then_some(self.device.as_deref())
+                .flatten(),
         };
         match self.platform {
-            Platform::Android => android::package(&input, self.interactive),
+            Platform::Android => android::package(&input),
             Platform::Ios => ios::package(&input),
         }
     }
+}
+
+/// The number Android and iOS compare when one build replaces another: this
+/// version's, so a later version always installs over an earlier one.
+fn build_number() -> Result<u32> {
+    baylee_update::Version::parse(VERSION)
+        .ok()
+        .and_then(|version| baylee_update::version::build_number(&version))
+        .with_context(|| format!("{VERSION} has no build number"))
 }
 
 fn commit() -> Result<String> {
@@ -154,6 +185,7 @@ fn commit() -> Result<String> {
             "--",
             "crates",
             "art",
+            "scripts/installers/android",
             "Cargo.toml",
             "Cargo.lock",
             ".cargo",
@@ -172,19 +204,32 @@ fn commit() -> Result<String> {
 }
 
 pub fn run(args: &Options) -> Result<i32> {
-    ensure!(!args.device.trim().is_empty(), "specify a device");
-    let profdata = baylee_pgo::profdata(OsStr::new("rustc"))?;
-    match args.platform {
-        Platform::Android => android::preflight(&args.device, args.interactive)?,
-        Platform::Ios => {
-            ensure!(!args.interactive, "--interactive is for Android only");
-            ios::preflight(&args.device)?;
-        }
-    }
+    let android = matches!(args.platform, Platform::Android);
+    ensure!(
+        android || !(args.sign || args.trial),
+        "--sign and --trial are for Android only"
+    );
     let root = env::current_dir()?;
     let destination = output::private_directory(&args.output, &root)?;
+    if args.sign {
+        return android::finish(args, &destination);
+    }
+    if args.trial {
+        return android::trial(args, &root, &destination);
+    }
+    let device = args
+        .device
+        .as_deref()
+        .filter(|device| !device.trim().is_empty())
+        .context("specify a device")?;
+    let profdata = baylee_pgo::profdata(OsStr::new("rustc"))?;
+    if android {
+        android::preflight(Some(device))?;
+    } else {
+        ios::preflight(device)?;
+    }
     if args.check {
-        eprintln!("{} signing configuration available", args.platform.name());
+        eprintln!("{} build and training are ready", args.platform.name());
         return Ok(0);
     }
     let sha = commit()?;
@@ -208,18 +253,22 @@ pub fn run(args: &Options) -> Result<i32> {
         let train = tempfile::tempdir_in(dir)?;
         let target = train.path().join("target");
         eprintln!("Building instrumented {triple} at {sha}");
-        plan.instrument_mobile(&mut args.platform.cargo(true)?, &target)?;
+        plan.instrument_mobile(&mut args.platform.cargo(Kind::Training)?, &target)?;
         let exe = target.join(triple).join("dist").join(binary);
         eprintln!("Training on selected device");
-        args.package(&exe, &train.path().join("app"), &raw, true)?;
+        args.package(&exe, &train.path().join("app"), &raw, Kind::Training)?;
     }
     let merged = dir.join("merged.profdata");
     output::merge(&plan.profdata, &raw, &merged)?;
     ensure!(commit()? == sha, "checkout changed during training");
     eprintln!("Building profiled {triple}");
-    let build = plan.ship_mobile(&mut args.platform.cargo(false)?, &dir.join("ship"), &merged)?;
+    let build = plan.ship_mobile(
+        &mut args.platform.cargo(Kind::Release)?,
+        &dir.join("ship"),
+        &merged,
+    )?;
     let name = match args.platform {
-        Platform::Android => format!("mobile-android-{sha}.apk"),
+        Platform::Android => android::UNSIGNED.to_owned(),
         Platform::Ios => format!("Baylee-{VERSION}-arm64.ipa"),
     };
     let staged = tempfile::Builder::new()
@@ -230,24 +279,25 @@ pub fn run(args: &Options) -> Result<i32> {
         &build.binaries.join(binary),
         &dir.join("package"),
         &app,
-        false,
+        Kind::Release,
     )?;
     ensure!(commit()? == sha, "checkout changed during packaging");
-    output::record(args, &sha, &app, &build)?;
-    let final_dir = destination.join(&sha).join(args.platform.name());
-    fs::create_dir_all(final_dir.parent().context("missing parent")?)?;
-    ensure!(
-        !final_dir.try_exists()?,
-        "a signed build already exists in {}",
-        final_dir.display()
-    );
-    fs::rename(staged.path(), &final_dir)?;
+    let directory = match args.platform {
+        Platform::Android => android::PREPARED,
+        Platform::Ios => "ios",
+    };
+    output::record(args.platform, &sha, &app, &build)?;
+    let final_dir = destination.join(&sha).join(directory);
+    output::publish(staged, &final_dir)?;
     eprintln!(
         "Verified {} ({} functions, {} unmatched)",
         final_dir.display(),
         build.functions,
         build.unmatched
     );
+    if android {
+        eprintln!("It is unsigned: `mobile-release android --sign` signs it and sends it on.");
+    }
     Ok(0)
 }
 

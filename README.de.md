@@ -33,8 +33,9 @@
 
 > [!NOTE]
 > **Baylee ist in der offenen Beta.** Aktuell ist Version **0.4.2-beta.o1**,
-> eine Vorabversion für **Windows-, macOS- und Linux-Rechner**. **Android,
-> iOS und der Browser kommen bald** und gehören nicht zu dieser Version. Auf
+> eine Vorabversion für **Windows-, macOS- und Linux-Rechner**. Ab 0.4.4
+> gibt es dazu eine **Testversion für Android**; **iOS und der Browser kommen
+> bald** und gehören nicht zu dieser Version. Auf
 > dem öffentlichen Server **Baylee Sanctuary** unter
 > `https://gateway.baylee.app` spielst du mit einem Baylee-Account, den jeder
 > auf [baylee.app](https://baylee.app/register) anlegen kann. Ohne Account
@@ -198,6 +199,7 @@ Stelle. Danach aktualisiert Baylee sich selbst
 | macOS, Apple Silicon (M1 und neuer) | `Baylee-<version>-aarch64.dmg` | `baylee-client-<version>-aarch64-apple-darwin.zip` |
 | Linux, x86-64 | `Baylee-<version>-x86_64.AppImage` oder `baylee_<version>_amd64.deb` | `baylee-client-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | Linux, ARM64 | `Baylee-<version>-aarch64.AppImage` oder `baylee_<version>_arm64.deb` | `baylee-client-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| Android ab 8, 64-Bit-ARM (**Testversion**) | `Baylee-<version>-android-arm64-test.apk` | |
 
 Jedes Archiv enthält das Spiel, seinen Ordner `assets`, `LICENSE`, `NOTICE`
 und eine `README.txt` mit diesen Schritten für den ersten Start.
@@ -260,6 +262,22 @@ Einstellungen bieten **In meinen Programme-Ordner verschieben** an: Baylee
 kopiert sich nach `~/Applications` (ohne Passwort), prüft die Kopie, startet
 sie und schließt sich. Beim ersten Start fragt die Kopie, ob die alte in den
 Papierkorb soll; gelöscht wird nichts, ohne dass du es sagst.
+
+### Android (Testversion)
+
+Das ist eine Testversion für Android. Sie ist noch nicht so weit wie die
+Desktop-Version, vor allem bei der Touch-Bedienung. Manches, was am Desktop
+funktioniert, läuft hier vielleicht noch nicht richtig. Das volle Erlebnis
+bekommst du mit Baylee unter Windows, Linux oder auf dem Mac.
+
+1. Lade `Baylee-<version>-android-arm64-test.apk` auf dem Handy oder Tablet
+   herunter und öffne die Datei. Erlaube deinem Browser, Apps zu
+   installieren, wenn Android danach fragt.
+2. Die App heißt **Baylee Test**. Eine neuere Version installiert sich
+   darüber und behält deine Daten; Baylee sagt dir, wenn es eine gibt.
+
+Die Android-Version kommt etwas später zum Release als die
+Desktop-Versionen.
 
 ### Linux
 
@@ -862,8 +880,8 @@ cargo run --release -p baylee-client          # das Spiel; offline braucht es ni
   `cargo run -p xtask -- dev-table --seats 4 --ai sharp --play`.
 - **Browser- und Handy-Versionen** lassen sich weiter bauen
   (`trunk serve index.html --release` in `crates/baylee-client/`;
-  `cargo dev android`, `cargo dev ios-sim`), gehören aber nicht zu diesem Release
-  ([docs/mobile.md](docs/mobile.md)).
+  `cargo dev android`, `cargo dev ios-sim`); davon wird nur die
+  Android-Testversion veröffentlicht ([docs/mobile.md](docs/mobile.md)).
 
 Für Mitwirkende die Prüfungen, die auch die CI ausführt:
 

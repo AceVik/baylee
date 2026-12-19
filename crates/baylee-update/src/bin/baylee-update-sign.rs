@@ -13,7 +13,7 @@
 //! rather than every player's update. The seed is never printed.
 //!
 //! `release` is the release workflow's step (#326, `docs/releasing.md`
-//! §"Signing"): it signs every `.zip` and `.tar.gz` in `<dir>`, verifies each
+//! §"Signing"): it signs every `.zip`, `.tar.gz` and `.apk` in `<dir>`, verifies each
 //! signature as `verify` does and checks that none is missing. Without the
 //! secret, a tag (`GITHUB_REF_TYPE=tag`) fails, because a release is never
 //! published unsigned again, and a dry run says so and signs nothing.
@@ -100,7 +100,9 @@ fn release(dir: &std::path::Path) -> Result<(), String> {
         .filter(|path| path.is_file())
         .filter(|path| {
             let name = path.to_string_lossy();
-            name.ends_with(".zip") || name.ends_with(".tar.gz")
+            [".zip", ".tar.gz", ".apk"]
+                .iter()
+                .any(|ext| name.ends_with(ext))
         })
         .map(|path| path.display().to_string())
         .collect();

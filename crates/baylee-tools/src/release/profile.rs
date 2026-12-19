@@ -12,7 +12,6 @@
 //! on 27.11.2026 that was 1.100.1 on the runners and 1.100.0 on the Mac.
 
 use super::artifacts::{checksum, digest};
-use super::mobile;
 use super::policy::TARGETS;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -390,16 +389,13 @@ fn desktop_asset(name: &str) -> bool {
 /// lines are paths in the job that reads them.
 pub(super) fn assets(out: &Path, given: &str) -> Result<String> {
     let mut names = BTreeSet::new();
-    let mut mobile_files = BTreeSet::new();
     for entry in fs::read_dir(out)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if !entry.file_type()?.is_file() {
             continue;
         }
-        if mobile::candidate(&name) {
-            mobile_files.insert(name);
-        } else if desktop_asset(&name) {
+        if desktop_asset(&name) {
             ensure!(
                 !name.contains(char::is_whitespace),
                 "a file name with a space: {name:?}"
@@ -407,8 +403,6 @@ pub(super) fn assets(out: &Path, given: &str) -> Result<String> {
             names.insert(name);
         }
     }
-    mobile::verify_assets(out, &mobile_files)?;
-    names.append(&mut mobile_files);
     ensure!(!names.is_empty(), "nothing to publish in {}", out.display());
     let given = given.trim_end_matches('/');
     let mut list = String::new();

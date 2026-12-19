@@ -115,6 +115,27 @@ RefusalUpdateRequired = Update required — this client is too old. It updates i
 # Arguments: version
 RefusalUpdateRequiredTo = Update required — this client is too old, version { $version } or newer is needed. It updates itself, and needs no sign-in for that.
 
+# The same on Android, where nothing updates itself and no version is named:
+# the page has the newest one.
+RefusalUpdatePhone = Update required — this client is too old. Get the new version at baylee.app/download and install it over this one.
+
+# Why an update is only a link, on Android: the player installs it.
+UpdateWhyPhone = Download it from baylee.app and install it over this version.
+
+# The update card's button on Android, which opens baylee.app/download.
+UpdateDownloadPage = Download page
+
+# The small mark of a test version, on the sign-in screen and in the lobby's
+# header (`testversion.rs`). One short word.
+TestVersionBadge = Test
+
+# The heading over the notice below.
+TestVersionTitle = Test version
+
+# What a test version is, under its mark and once at the first start of every
+# version. The release notes and the website say the same.
+TestVersionNotice = This is a test version for Android. It isn't as far along as the desktop version, touch controls above all. Some things that work on the desktop may not work properly here yet. For the full experience, use Baylee on Windows, Linux or Mac.
+
 # The server is closed for maintenance.
 RefusalMaintenance = This server is closed for maintenance. Try again later.
 

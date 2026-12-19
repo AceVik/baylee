@@ -1,7 +1,7 @@
 //! Package assets beside the executable where Bevy looks for them. Let Xcode
 //! generate the device-specific icon renditions and their matching plist keys.
 
-use super::{Package, run, write_plist};
+use super::{Kind, Package, run, write_plist};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::fs;
@@ -34,7 +34,7 @@ pub(super) fn prepare(input: &Package<'_>, app: &Path, id: &str) -> Result<()> {
     );
     super::super::resources(&app.join("assets"))?;
     let icons = compile_icons(input.work, app)?;
-    let mut info = metadata(id, input.version, input.build, input.training);
+    let mut info = metadata(id, input.version, input.build, input.kind == Kind::Training);
     for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
         ensure!(icons[key].is_object(), "actool did not supply {key}");
         info[key] = icons[key].clone();

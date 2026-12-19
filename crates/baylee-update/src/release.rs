@@ -60,15 +60,27 @@ pub fn parse(body: &str) -> Result<Vec<Release>, serde_json::Error> {
 /// The archive the release workflow packs for `target`, by name.
 ///
 /// `.zip` for Windows and macOS, `.tar.gz` for everything else, as
-/// `cargo tools package client` writes them.
+/// `cargo tools package client` writes them; for Android its APK.
 #[must_use]
 pub fn archive_name(version: &str, target: &str) -> String {
+    if target == ANDROID {
+        return apk_name(version);
+    }
     let ext = if target.contains("-windows-") || target.contains("-apple-") {
         "zip"
     } else {
         "tar.gz"
     };
     format!("baylee-client-{version}-{target}.{ext}")
+}
+
+/// The target an Android build names (`baylee_build::TARGET`).
+pub const ANDROID: &str = "aarch64-linux-android";
+
+/// The Android package of a release: a test build, and named as one.
+#[must_use]
+pub fn apk_name(version: &str) -> String {
+    format!("Baylee-{version}-android-arm64-test.apk")
 }
 
 /// An update this build is offered, and what it would install.
@@ -171,7 +183,9 @@ pub fn trim_notes(notes: Option<&str>) -> Option<String> {
 /// release counts as a pre-release when either its version has a
 /// pre-release part or GitHub flags it as one. The newest is picked by
 /// version, not by list order: the API sorts by creation date, and a patch
-/// release for an older line can be created after a newer one.
+/// release for an older line can be created after a newer one. An Android
+/// build is offered only a release that has its package: that one is signed by
+/// hand and joins its release later, and some releases may have none.
 #[must_use]
 pub fn newest(releases: &[Release], current: &Version, target: &str) -> Option<Offer> {
     releases
@@ -180,6 +194,9 @@ pub fn newest(releases: &[Release], current: &Version, target: &str) -> Option<O
         .filter(|release| !(release.prerelease && current.pre.is_empty()))
         .filter_map(|release| Some((version::of_tag(&release.tag_name)?, release)))
         .filter(|(candidate, _)| version::is_offered(candidate, current))
+        .filter(|(candidate, release)| {
+            target != ANDROID || files_for(release, candidate, target).is_some()
+        })
         .max_by(|(a, _), (b, _)| a.cmp_precedence(b))
         .map(|(version, release)| {
             let files = files_for(release, &version, target);
@@ -317,6 +334,27 @@ mod tests {
         let offer = newest(&releases, &v("0.1.0-beta.1"), "x86_64-apple-darwin").unwrap();
         assert_eq!(offer.files, None);
         assert!(offer.page.ends_with("/v0.1.0-beta.2"));
+    }
+
+    /// The APK joins its release hours later, and a release may never get
+    /// one: an Android client hears of the newest release that has it.
+    #[test]
+    fn an_android_client_is_offered_only_a_release_with_its_package() {
+        let apk = "Baylee-0.4.5-beta.o1-android-arm64-test.apk";
+        assert_eq!(archive_name("0.4.5-beta.o1", ANDROID), apk);
+        let desktop = archive_name("0.4.6-beta.o1", "x86_64-pc-windows-msvc");
+        let newer = release("v0.4.6-beta.o1", true, false, &[&desktop]);
+        let releases = [
+            newer.clone(),
+            release("v0.4.5-beta.o1", true, false, &[apk]),
+        ];
+        let current = v("0.4.4-beta.o1");
+        let offer = newest(&releases, &current, ANDROID).unwrap();
+        assert_eq!(offer.version, v("0.4.5-beta.o1"));
+        assert_eq!(offer.files.unwrap().archive.name, apk);
+        assert_eq!(newest(&[newer], &current, ANDROID), None);
+        let desktop = newest(&releases, &current, "x86_64-pc-windows-msvc").unwrap();
+        assert_eq!(desktop.version, v("0.4.6-beta.o1"));
     }
 
     #[test]

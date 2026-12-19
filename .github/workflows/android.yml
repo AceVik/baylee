@@ -1,0 +1,170 @@
+# Adds the Android test package to a release that is already out
+# (docs/mobile.md §"The Android package of a release"). The APK is signed by
+# the owner's hand, so a tag neither waits for it nor builds it: whenever it
+# lies in the private draft `client-profiles`
+# (`baylee-dev mobile-release android --sign` puts it there), one command at
+# the tag does the rest:
+#
+#     gh workflow run android.yml --ref v<version>
+#
+# Started at the tag, every step, tool and key list here is the tagged
+# commit's, and the `release` environment, whose secret signs the updates,
+# admits it as it admits the release itself. It takes only the package built
+# from exactly this commit, publishes it as
+# `Baylee-<version>-android-arm64-test.apk` with its `.sha256` and `.sig`
+# (the Ed25519 signature every archive has), checks the uploaded bytes, and
+# adds a section to the release's notes. It can be started again after a
+# failure: what is there already must be the same file, and nothing is ever
+# replaced. A package that turns out bad is followed by the next version,
+# because phones compare version codes.
+name: android
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # The draft is readable with write access only, so this job holds it,
+  # checks nothing out and compiles nothing.
+  input:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check that the release is out
+        run: |
+          [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = false ] || { echo "::error::$GITHUB_REF_NAME is not published"; exit 1; }
+      - name: Take the package built from this commit
+        run: |
+          gh release download client-profiles --pattern "mobile-android-$GITHUB_SHA.apk" --dir android-input
+          gh release download client-profiles --pattern "mobile-android-$GITHUB_SHA.json" --dir android-input
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-input
+          path: android-input/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  # The check and the signer are compiled here, with no secret and a token
+  # that reads: every build script runs in this job and no other.
+  package:
+    needs: input
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-input
+          path: android-input
+      - name: Check the package against its build record and this commit
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cargo tools release android-assets android-input out "$GITHUB_SHA" "$version" > android-notes.md
+          cat android-notes.md >> "$GITHUB_STEP_SUMMARY"
+      - run: cargo build --locked -q -p baylee-update --bin baylee-update-sign
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-package
+          path: |
+            out/
+            android-notes.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-signer
+          path: target/debug/baylee-update-sign
+          if-no-files-found: error
+          retention-days: 3
+
+  # The one job with the signing key: it runs the finished signer, which
+  # also verifies what it signed against the keys clients are built with.
+  sign:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-package
+          path: .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-signer
+          path: signer
+      - name: Sign
+        env:
+          BAYLEE_UPDATE_SIGNING_KEY: ${{ secrets.BAYLEE_UPDATE_SIGNING_KEY }}
+        run: |
+          chmod +x signer/baylee-update-sign
+          signer/baylee-update-sign release out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-signature
+          path: out/*.sig
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-package
+          path: .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-signature
+          path: out
+      # The checksum and the signature go first: a client that finds the APK
+      # finds them too. A file already there, from a run that broke off, must
+      # be the same one (Ed25519 signs the same bytes the same way).
+      - name: Add the package to the release and check what arrived
+        run: |
+          apk="Baylee-${GITHUB_REF_NAME#v}-android-arm64-test.apk"
+          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > there.txt
+          for file in "$apk.sha256" "$apk.sig" "$apk"; do
+            [ -s "out/$file" ] || { echo "::error::$file is missing"; exit 1; }
+            grep -qxF "$file" there.txt || gh release upload "$GITHUB_REF_NAME" "out/$file"
+            gh release download "$GITHUB_REF_NAME" --pattern "$file" --dir arrived
+            cmp "out/$file" "arrived/$file" || { echo "::error::the release's $file is another file"; exit 1; }
+          done
+          cd arrived && sha256sum --check "$apk.sha256"
+      - name: Add the section to the release notes
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body > notes.md
+          if grep -q '^## Android test version' notes.md; then exit 0; fi
+          printf '\n' >> notes.md
+          cat android-notes.md >> notes.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file notes.md

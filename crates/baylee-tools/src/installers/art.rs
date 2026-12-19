@@ -13,6 +13,7 @@ use image::{
     imageops::{self, FilterType},
 };
 use std::{fs, path::Path};
+mod android;
 mod formats;
 mod raster;
 #[cfg(test)]
@@ -232,7 +233,7 @@ fn review(source: &RgbaImage, fonts: &Fonts, directory: &Path) -> Result<()> {
     sheet.save(directory.join("icon-old-vs-new.png"))?;
     icon(source, 1024, true).save(directory.join("new-macos-1024.png"))?;
     icon(source, 512, false).save(directory.join("new-flat-512.png"))?;
-    Ok(())
+    android::review(source, directory)
 }
 
 pub(super) fn generate(root: &Path, review_dir: Option<&Path>) -> Result<()> {
@@ -255,6 +256,7 @@ pub(super) fn generate(root: &Path, review_dir: Option<&Path>) -> Result<()> {
         fs::create_dir_all(path.parent().unwrap())?;
         icon(&source, n, false).save(path)?;
     }
+    android::generate(&source, &art.join("android/res"))?;
     let images: Vec<_> = WINDOWS_SIZES
         .into_iter()
         .map(|n| icon(&source, n, false))

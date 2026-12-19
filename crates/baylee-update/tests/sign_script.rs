@@ -36,6 +36,10 @@ fn scratch(tag: &str) -> PathBuf {
 fn release_dir(tag: &str) -> (PathBuf, Vec<PathBuf>) {
     let dir = scratch(tag);
     let mut archives = Vec::new();
+    // The Android package, which `android.yml` signs the same way.
+    let apk = dir.join("Baylee-0.1.0-beta.3-android-arm64-test.apk");
+    std::fs::write(&apk, "apk").unwrap();
+    archives.push(apk);
     for target in [
         "x86_64-unknown-linux-gnu.tar.gz",
         "aarch64-unknown-linux-gnu.tar.gz",
@@ -276,8 +280,8 @@ fn the_release_workflow_signs_before_it_publishes() {
         publish.contains("needs: [version, build, sign, notes]"),
         "{publish}"
     );
-    // Tags only, and not the implicit success(): a skipped `mobile-input`
-    // above `notes` must not skip the publication (v0.4.2).
+    // Tags only, and not the implicit success(): a skipped job above `notes`
+    // must not skip the publication (v0.4.2).
     assert!(
         publish.contains("if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}"),
         "{publish}"

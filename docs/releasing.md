@@ -156,13 +156,12 @@ the client release.
    record are there (`release verify-run --release --profiled`), and a tag
    that differs from the workspace version. A green PR run is insufficient,
    and so is the run of any other main push, which builds no release
-   packages. While `MOBILE_RELEASE` in `release.yml` is `on`, complete
-   [both signed mobile builds](mobile.md#signed-arm64-test-builds) and verify
-   that the private IPA is accessible for the registered devices. Run
+   packages. Run
    `cargo tools release preflight` from that commit: it makes the tag's
    check of the run (and, with the server switch on, of the server
-   package's) and, with the mobile switch on, checks the APK and mobile
-   build records. A tag also triggers the live deploy watcher, so resolve
+   package's). The Android package is not among them: it joins the
+   published release later ([its steps](mobile.md#the-android-package-of-a-release)).
+   A tag also triggers the live deploy watcher, so resolve
    any failures first.
 4. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`. The tag
    builds nothing: it proves the run, promotes its packages (each x86-64 row
@@ -634,9 +633,10 @@ runs held runners at once that day. It is off
 `not-configured`) and must stay off, since GitHub refuses the workflow's
 uploads while it is on.
 
-Desktop CI and landing cover Windows, macOS and Linux. Release tags
-also require the signed Android and iOS PGO handoff. The APK and both
-mobile checksums ship with the desktop packages. The IPA stays private.
+Desktop CI and landing cover Windows, macOS and Linux. The Android test
+package is signed by hand and added to the published release by
+`android.yml` ([its steps](mobile.md#the-android-package-of-a-release)); no
+tag and no landing waits for it. iOS is not released.
 `cargo dev gate wasm` remains an explicit experimental command.
 
 Development-feature builds and tests run **only locally** through
@@ -2023,8 +2023,7 @@ A release with a profile, from the top:
 3. A missing profile fails that job; upload it and re-run the run's failed
    jobs. The tag later takes the profiles and records from this run
    (`release.yml`'s `client-profile`, which proves the run again and holds
-   no write token; only `mobile-input` reads the draft with one, while
-   `MOBILE_RELEASE` is on), and `release verify-run --release --profiled`
+   no write token), and `release verify-run --release --profiled`
    refuses a run without them.
 4. The rows with a `profile` (today `aarch64-apple-darwin` and, since 0.3.2,
    `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`) run

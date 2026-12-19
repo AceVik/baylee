@@ -1,7 +1,7 @@
 //! Install only the isolated training bundle. Refuse to replace an app that
 //! predates this run, even if it looks like a previous training installation.
 
-use super::{Package, native, run};
+use super::{Kind, Package, native, run};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::fs;
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 pub(super) fn train(input: &Package<'_>, app: &Path, bundle: &str) -> Result<PathBuf> {
     ensure!(
-        input.training && bundle.rsplit('.').next() == Some("pgo"),
+        input.kind == Kind::Training && bundle.rsplit('.').next() == Some("pgo"),
         "expected isolated training app"
     );
     let device = input.device.context("missing training iPhone UDID")?;

@@ -1974,7 +1974,7 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
     // The profiles (about 300 MB) are copied beside the rows, for the notes.
     assert!(build.contains("needs: version\n"), "{build}");
     let notes = code(jobs, "notes");
-    assert!(notes.contains("needs: [version, build, sign, client-profile, mobile-input]"));
+    assert!(notes.contains("needs: [version, build, sign, client-profile]"));
     assert!(
         notes.contains("if: ${{ !cancelled() && !failure() }}"),
         "{notes}"
@@ -1984,26 +1984,21 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
     assert!(sign.contains("needs: [version, build, signer]\n"), "{sign}");
 
     // The profiles are copied without a write token, from the run proven
-    // there once more; only `mobile-input`, while the mobile switch is on,
-    // reads the draft with one.
+    // there once more; no job of a tag but `publish` and `publish-server`
+    // holds one (the Android package has a workflow of its own).
     let profile = code(jobs, "client-profile");
     assert!(!profile.contains("contents: write"), "{profile}");
     let proven = profile
         .find("cargo tools release verify-run --release --profiled \"$SOURCE_RUN\"")
         .expect("client-profile proves its source run");
     assert!(proven < profile.find("run-id:").unwrap(), "{profile}");
-    let mobile = code(jobs, "mobile-input");
-    assert!(
-        mobile.contains("if: needs.version.outputs.mobile == 'on'"),
-        "{mobile}"
+    assert_eq!(
+        release
+            .lines()
+            .filter(|line| line.trim() == "contents: write")
+            .count(),
+        2
     );
-    assert!(mobile.contains("contents: write"), "{mobile}");
-    for compiles in ["cargo ", "rust-toolchain", "actions/checkout"] {
-        assert!(!mobile.contains(compiles), "{compiles} in mobile-input");
-    }
-    assert!(version.contains(
-        "if [ \"$MOBILE_RELEASE\" = on ]; then echo \"mobile=on\" >> \"$GITHUB_OUTPUT\"; fi"
-    ));
     assert_eq!(
         profile
             .matches("run-id: ${{ needs.version.outputs.ci-run }}")

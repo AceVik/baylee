@@ -5,8 +5,9 @@ mod native;
 mod signing;
 mod training;
 
-use super::Package;
+use super::{Kind, Options, Package, Platform, commit, output};
 use anyhow::{Context, Result, ensure};
+use serde_json::Value;
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -18,8 +19,15 @@ const MIN_API: &str = "26";
 const TARGET_API: &str = "35";
 const ABI: &str = "arm64-v8a";
 const ACTIVITY: &str = "android.app.NativeActivity";
+/// The launcher icon, rendered from the painting (`cargo tools installers
+/// art`).
+const ICONS: &str = "scripts/installers/android/res";
+/// Where a commit's unsigned package waits for `--sign`, and its name there.
+pub(super) const PREPARED: &str = "android-unsigned";
+pub(super) const UNSIGNED: &str = "unsigned.apk";
 
-pub(super) fn preflight(device: &str, interactive: bool) -> Result<()> {
+/// The tools, the debug key and, for a training, the device.
+pub(super) fn preflight(device: Option<&str>) -> Result<()> {
     let sdk = Sdk::load()?;
     checked(sdk.tool("aapt2").arg("version"))?;
     for mut cmd in [
@@ -35,38 +43,143 @@ pub(super) fn preflight(device: &str, interactive: bool) -> Result<()> {
             .is_file(),
         "missing Android zipalign"
     );
-    signing::preflight(&sdk, interactive)?;
-    training::preflight(&sdk, device)
+    signing::preflight_debug(&sdk)?;
+    device.map_or(Ok(()), |device| training::preflight(&sdk, device))
 }
 
-pub(super) fn package(input: &Package<'_>, interactive: bool) -> Result<()> {
+pub(super) fn package(input: &Package<'_>) -> Result<()> {
     ensure!(
         input.build > 0 && i32::try_from(input.build).is_ok(),
         "Android versionCode must be a positive signed 32-bit integer"
     );
     ensure!(!input.output.try_exists()?, "Android output already exists");
     let sdk = Sdk::load()?;
-    let id = if input.training {
+    let id = if input.kind == Kind::Training {
         format!("{RELEASE_ID}.pgo.run{}", crate::secret::hex(12)?)
     } else {
         RELEASE_ID.to_owned()
     };
     let aligned = assemble(&sdk, input, &id)?;
-    let signed = input.work.join("signed.apk");
-    signing::sign(&sdk, &aligned, &signed, input.training, interactive)?;
-    checked(
-        sdk.tool("zipalign")
-            .args(["-c", "-P", "16", "4"])
-            .arg(&signed),
-    )?;
-    let artifact = if input.training {
-        training::collect(&sdk, input, &id, &signed)?
+    let artifact = if input.kind == Kind::Release {
+        aligned
     } else {
+        let signed = input.work.join("signed.apk");
+        signing::sign(&sdk, &aligned, &signed, true, false)?;
         signed
+    };
+    check_alignment(&sdk, &artifact)?;
+    let artifact = if input.kind == Kind::Training {
+        training::collect(&sdk, input, &id, &artifact)?
+    } else {
+        artifact
     };
     // Work and output share a filesystem. An atomic link refuses to replace
     // another run's output even if it appeared during a long training run.
     fs::hard_link(artifact, input.output).context("publishing Android output")
+}
+
+fn check_alignment(sdk: &Sdk, apk: &Path) -> Result<()> {
+    checked(sdk.tool("zipalign").args(["-c", "-P", "16", "4"]).arg(apk)).map(drop)
+}
+
+/// Signs the package built from HEAD with the release key, writes it and its
+/// record to `<output>/<commit>/android` and sends both to the private
+/// draft. A package signed before is sent again, not signed again.
+pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
+    let sha = commit()?;
+    let place = destination.join(&sha);
+    let prepared = place.join(PREPARED);
+    let name = output::record_name("android", &sha);
+    let signed = place.join("android");
+    if !signed.try_exists()? {
+        let sdk = Sdk::load()?;
+        signing::preflight_release(&sdk, args.interactive)?;
+        let unsigned = prepared.join(UNSIGNED);
+        ensure!(
+            unsigned.is_file(),
+            "nothing built from {sha}: run `mobile-release android` first"
+        );
+        let mut record: Value = serde_json::from_slice(&fs::read(prepared.join(&name))?)?;
+        ensure!(
+            record["commit"] == sha.as_str() && record["sha256"] == output::digest(&unsigned)?,
+            "the unsigned package differs from its build record"
+        );
+        if args.check {
+            eprintln!("{} is ready to be signed", unsigned.display());
+            return Ok(0);
+        }
+        eprintln!(
+            "Signing Baylee {} ({sha})",
+            record["version"].as_str().unwrap_or_default()
+        );
+        let staged = tempfile::Builder::new()
+            .prefix(".signed-")
+            .tempdir_in(destination)?;
+        let app = staged.path().join(format!("mobile-android-{sha}.apk"));
+        let certificate = signing::sign(&sdk, &unsigned, &app, false, args.interactive)?;
+        check_alignment(&sdk, &app)?;
+        record["bytes"] = app.metadata()?.len().into();
+        record["sha256"] = output::digest(&app)?.into();
+        record["certificate_sha256"] = certificate.clone().into();
+        output::write(&staged.path().join(&name), &record)?;
+        output::publish(staged, &signed)?;
+        eprintln!("Signed and verified. Certificate SHA-256 {certificate}");
+    } else if args.check {
+        eprintln!("{} is signed already", signed.display());
+        return Ok(0);
+    }
+    let status = crate::run::cargo()
+        .env_remove("BAYLEE_ANDROID_STORE_PASSWORD")
+        .env_remove("BAYLEE_ANDROID_KEY_PASSWORD")
+        .args(["tools", "release", "android-upload"])
+        .arg(destination)
+        .status()?;
+    ensure!(
+        status.success(),
+        "the package is signed, but was not sent; run the same command again"
+    );
+    Ok(0)
+}
+
+/// A shipped crate is one unit of code, for speed at play. A trial build is
+/// wanted soon, so the client's own crates are split there.
+const QUICK: [&str; 8] = [
+    "--config",
+    "profile.dist.package.baylee-client.codegen-units=16",
+    "--config",
+    "profile.dist.package.baylee-client-table.codegen-units=16",
+    "--config",
+    "profile.dist.package.baylee-client-core.codegen-units=16",
+    "--config",
+    "profile.dist.package.baylee-client-kit.codegen-units=16",
+];
+
+/// The release client without a profile and with the debug key, in a target
+/// directory that is kept, for trying a change on an emulator.
+pub(super) fn trial(args: &Options, root: &Path, destination: &Path) -> Result<i32> {
+    preflight(None)?;
+    if args.check {
+        eprintln!("a trial build is ready");
+        return Ok(0);
+    }
+    let (triple, library) = Platform::Android.target();
+    let target = root.join("target/mobile-trial");
+    let status = Platform::Android
+        .cargo(Kind::Trial)?
+        .args(["--profile", "dist", "--target", triple])
+        .args(QUICK)
+        .arg("--target-dir")
+        .arg(&target)
+        .status()?;
+    ensure!(status.success(), "building the trial client failed");
+    let work = tempfile::Builder::new()
+        .prefix(".trial-")
+        .tempdir_in(destination)?;
+    let place = destination.join(format!("trial-{}.apk", crate::secret::hex(4)?));
+    let binary = target.join(triple).join("dist").join(library);
+    args.package(&binary, &work.path().join("app"), &place, Kind::Trial)?;
+    println!("{}", place.display());
+    Ok(0)
 }
 
 /// Pin a stable toolchain. Choosing the newest installed preview implicitly
@@ -154,18 +267,11 @@ fn checked(command: &mut Command) -> Result<String> {
 
 fn assemble(sdk: &Sdk, input: &Package<'_>, id: &str) -> Result<PathBuf> {
     let work = input.work;
-    let resources = work.join("res");
-    let icon_dir = resources.join("mipmap-xxxhdpi");
-    fs::create_dir_all(&icon_dir)?;
-    fs::copy(
-        "crates/baylee-client/assets/brand/apple-touch-icon.png",
-        icon_dir.join("launcher.png"),
-    )?;
     let compiled = work.join("res.zip");
     checked(
         sdk.tool("aapt2")
             .args(["compile", "--dir"])
-            .arg(resources)
+            .arg(ICONS)
             .arg("-o")
             .arg(&compiled),
     )?;
@@ -173,7 +279,10 @@ fn assemble(sdk: &Sdk, input: &Package<'_>, id: &str) -> Result<PathBuf> {
     let assets = work.join("assets");
     super::resources(&assets)?;
     let xml = work.join("AndroidManifest.xml");
-    fs::write(&xml, manifest(id, input.build, input.training))?;
+    fs::write(
+        &xml,
+        manifest(id, input.build, input.kind == Kind::Training),
+    )?;
     let apk = work.join("unsigned.apk");
     checked(
         sdk.tool("aapt2")
@@ -211,7 +320,12 @@ fn assemble(sdk: &Sdk, input: &Package<'_>, id: &str) -> Result<PathBuf> {
 }
 
 fn manifest(id: &str, build: u32, training: bool) -> String {
-    let label = if training { "Baylee PGO" } else { "Baylee" };
+    // The package of a later, finished version keeps the id and drops the word.
+    let label = if training {
+        "Baylee PGO"
+    } else {
+        "Baylee Test"
+    };
     // The training duel is self-contained and requires no network access.
     let internet = if training {
         ""
@@ -252,6 +366,7 @@ mod tests {
         assert!(release.contains(r#"package="app.baylee.client" android:versionCode="402""#));
         assert!(release.contains(env!("CARGO_PKG_VERSION")));
         assert!(release.contains("android.permission.INTERNET"));
+        assert!(release.contains(r#"android:label="Baylee Test" android:icon="@mipmap/launcher""#));
         assert!(release.contains(r#"android:debuggable="false""#));
         assert!(release.contains(r#"android:testOnly="false""#));
         assert!(release.contains(r#"android:allowBackup="false""#));
