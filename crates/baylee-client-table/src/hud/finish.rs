@@ -1327,6 +1327,42 @@ mod tests {
         assert!(!lines(&mut app).contains(&mark));
     }
 
+    /// The words of a search typed during the game stand in the result's
+    /// field in their own ink once the sheet has risen, and an empty field's
+    /// hint in the placeholder's.
+    #[test]
+    fn a_search_carried_into_the_result_keeps_the_colour_of_words() {
+        for (typed, shown, ink) in [
+            ("blocked", "blocked", palette::INK),
+            (
+                "",
+                Phrase::PanelLogSearchHint.text(Lang::En),
+                palette::LOG_SOFT,
+            ),
+        ] {
+            let mut app = App::new();
+            app.insert_resource(logged(7))
+                .insert_resource(crate::settings::ClientSettings::default())
+                .insert_resource(fonts())
+                .insert_resource(search::LogSearch::holding(typed))
+                .insert_resource(Veil { lit: 0.0 })
+                .add_systems(Startup, spawn_finish)
+                .add_systems(Update, (sync_finish_log, settle_the_sheet).chain());
+            crate::shellkit::entry::install::<search::LogSearch>(&mut app);
+            for lit in [0.0, 0.3, 0.7, 1.0, 1.0] {
+                app.world_mut().resource_mut::<Veil>().lit = lit;
+                app.update();
+            }
+            let mut words = app.world_mut().query::<(&Text, &TextColor)>();
+            let found: Vec<_> = words
+                .iter(app.world())
+                .filter(|(text, _)| text.0 == shown)
+                .map(|(_, colour)| colour.0)
+                .collect();
+            assert_eq!(found, [ink], "{shown}");
+        }
+    }
+
     #[test]
     fn focusing_search_keeps_the_result_rows_and_reading_position() {
         use crate::shellkit::entry::Source;

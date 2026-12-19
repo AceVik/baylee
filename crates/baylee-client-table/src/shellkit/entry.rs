@@ -122,17 +122,43 @@ pub fn install<R: Source>(app: &mut App) {
     .add_systems(PostUpdate, position::<R>.after(UiSystems::PostLayout));
 }
 
+/// What a field says and in which colours.
+#[derive(Clone, Copy)]
+pub struct Said<'a> {
+    /// What the field already holds. Its colour is right from the first
+    /// frame, which a surface's fade takes it from.
+    pub text: &'a str,
+    /// The placeholder of an empty field.
+    pub hint: &'a str,
+    /// The colour of words.
+    pub ink: Color,
+    /// The colour of the placeholder.
+    pub muted: Color,
+}
+
+impl<'a> Said<'a> {
+    fn painted(self) -> (&'a str, Color) {
+        if self.text.is_empty() {
+            (self.hint, self.muted)
+        } else {
+            (self.text, self.ink)
+        }
+    }
+}
+
 /// Spawn a clipped viewport. The caller supplies its dimensions, chrome and
 /// semantics. One line pans horizontally, wrapped paragraphs follow vertically.
 pub fn view<R: Source>(
     commands: &mut Commands,
     font: TextFont,
-    hint: &str,
-    ink: Color,
-    muted: Color,
+    said: Said<'_>,
     wrap: bool,
     node: Node,
 ) -> Entity {
+    let Said {
+        hint, ink, muted, ..
+    } = said;
+    let (shown, colour) = said.painted();
     let height = match font.font_size {
         bevy::text::FontSize::Px(size) => size * 1.2,
         _ => 20.,
@@ -150,9 +176,9 @@ pub fn view<R: Source>(
         .id();
     let words = commands
         .spawn((
-            Text::new(hint),
+            Text::new(shown),
             font,
-            TextColor(muted),
+            TextColor(colour),
             TextLayout::linebreak(if wrap {
                 bevy::text::LineBreak::WordOrCharacter
             } else {
@@ -405,6 +431,13 @@ fn drag<R: Source>(mut event: On<PointerDrag>, mut hit: Hit<R>) {
 mod tests {
     use super::*;
 
+    const WORDS: Said<'static> = Said {
+        text: "",
+        hint: "Text",
+        ink: Color::WHITE,
+        muted: Color::BLACK,
+    };
+
     #[derive(Resource)]
     struct Draft(TextBuffer);
     impl Source for Draft {
@@ -429,9 +462,7 @@ mod tests {
             let id = view::<Draft>(
                 &mut app.world_mut().commands(),
                 crate::hud::tf(&fonts, 14.),
-                "Text",
-                Color::WHITE,
-                Color::BLACK,
+                WORDS,
                 wrap,
                 Node {
                     width: px(145),
@@ -489,9 +520,7 @@ mod tests {
         let field = view::<Draft>(
             &mut app.world_mut().commands(),
             crate::hud::tf(&fonts, 14.),
-            "Text",
-            Color::WHITE,
-            Color::BLACK,
+            WORDS,
             false,
             Node {
                 width: px(360),
