@@ -824,10 +824,11 @@ fn open_the_replay(client: &Client, pace: Pace) -> Result<Screen> {
             );
         }
         // Only on the end screen: once it has gone, the same place is the
-        // replay's table.
-        if screen.at("/phase") == "Finished" {
-            let (x, y) =
-                replay_button(&screen).context("the end screen offers no replay to press")?;
+        // replay's table. The shell puts its buttons in the sheet a frame
+        // after the sheet, so a reading without one waits for the next.
+        if screen.at("/phase") == "Finished"
+            && let Some((x, y)) = replay_button(&screen)
+        {
             client.click(at(x, y))?;
             presses += 1;
         }
@@ -981,7 +982,10 @@ mod tests {
             {"press": "End(Replay)", "duel_exit": true, "at_x": 476.7, "at_y": 798.0, "w": 518.0, "h": 40.0},
         ]));
         let (x, y) = replay_button(&screen).expect("the replay button");
-        assert!((x - 476.7).abs() < 0.01 && (y - 798.0).abs() < 0.01, "{x}, {y}");
+        assert!(
+            (x - 476.7).abs() < 0.01 && (y - 798.0).abs() < 0.01,
+            "{x}, {y}"
+        );
         // Not one the shell did not put on the sheet, nor one with no size
         // or outside the window.
         for row in [
