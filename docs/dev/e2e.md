@@ -38,8 +38,8 @@ ranked loopback harness. It never queues a match.
 | `report_review_wait` | On a German client, review a report, go back, then submit to a one-use loopback fixture. The test captures the draft, confirmation, wait and receipt. |
 | `gateway_activity_cache` | Open the gateway summary, hover and pin the image-cache readout, then reproduce the budget stop. |
 | `updater_progress_retry` | Check updater control positions, retry and pause with simulated downloads. |
-| `ranked_keeps` | The six mana controls, switching between colour and colourless, and the automatic rating before and after choosing a deck, while searching and after cancellation. The local fixture supplies a known rating and the queue replies. |
-| `deck_mana_filters` | In offline Play, combine colours, switch to colourless and verify the keys stay in place and the library keeps its own filters. |
+| `ranked_keeps` | Check the six mana filters and automatic deck rating through selection, queueing and cancellation. Follow the same recorded Gold II deck into the ranked picker, Gallery, Compact, List and the host's seat picker. The local fixture supplies the rating and queue replies. |
+| `deck_mana_filters` | In offline Play, check the alignment of the personal and template tiles, combine colours, switch to colourless and verify the keys stay in place and the library keeps its own filters. |
 | `ranked_loading_plates` | Check the separate player and deck divisions, the opponent's public deck details and both frame sizes on a synthetic 1v1 loading cover. |
 | `ranked_updates` | Publish a new leader on the first open ladder. Check it updates without input, a blank interval or a moving header. |
 | `combat_stage` | Declare a flank attack, force a block and photograph the strike in slow motion. Verify damage and the two creatures' destinations. |
