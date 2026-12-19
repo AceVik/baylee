@@ -3074,7 +3074,7 @@ pub(super) fn paste_or_drop(
         if crate::shellkit::keys::mac() {
             keys.pressed(KeyCode::SuperLeft) || keys.pressed(KeyCode::SuperRight)
         } else {
-            keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight)
+            crate::shellkit::keys::command_held(keys)
         }
     });
     if bare

@@ -83,6 +83,17 @@ pub const fn mac() -> bool {
     cfg!(target_os = "macos")
 }
 
+/// Whether a key pressed now belongs to a shortcut and not to the text being
+/// typed: ⌘ is held, or Ctrl without Alt. Windows reports `AltGr` as Ctrl and
+/// Alt together, and what it produces is text: `@` and `€` on a German
+/// keyboard, `[` on most, half the Polish alphabet.
+#[must_use]
+pub fn command_held(codes: &ButtonInput<KeyCode>) -> bool {
+    codes.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight])
+        || codes.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight])
+            && !codes.any_pressed([KeyCode::AltLeft, KeyCode::AltRight])
+}
+
 pub(super) fn install(app: &mut App) {
     app.init_resource::<ShellStack>()
         .init_resource::<ShellLog>()
@@ -201,6 +212,33 @@ fn size_the_text(
 mod tests {
     use super::*;
     use baylee_client_core::shellkeys::Context;
+
+    #[test]
+    fn altgr_is_text_and_each_command_key_is_a_shortcut() {
+        let held = |keys: &[KeyCode]| {
+            let mut codes = ButtonInput::default();
+            for key in keys {
+                codes.press(*key);
+            }
+            command_held(&codes)
+        };
+        for shortcut in [
+            &[KeyCode::ControlLeft][..],
+            &[KeyCode::ControlRight, KeyCode::ShiftLeft],
+            &[KeyCode::SuperLeft],
+            &[KeyCode::SuperRight, KeyCode::AltLeft],
+        ] {
+            assert!(held(shortcut), "{shortcut:?}");
+        }
+        for text in [
+            &[][..],
+            &[KeyCode::AltRight],
+            &[KeyCode::ControlLeft, KeyCode::AltRight],
+            &[KeyCode::ControlLeft, KeyCode::AltRight, KeyCode::ShiftLeft],
+        ] {
+            assert!(!held(text), "{text:?}");
+        }
+    }
 
     fn app() -> App {
         let mut app = App::new();

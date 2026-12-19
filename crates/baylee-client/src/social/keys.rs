@@ -206,12 +206,7 @@ fn typing(
     }
     let shift = codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let alt = codes.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
-    let command = codes.any_pressed([
-        KeyCode::ControlLeft,
-        KeyCode::ControlRight,
-        KeyCode::SuperLeft,
-        KeyCode::SuperRight,
-    ]);
+    let command = crate::shellkit::keys::command_held(&codes);
     let at_table = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);
     let events: Vec<KeyboardInput> = typed.read().cloned().collect();
     for key in events {

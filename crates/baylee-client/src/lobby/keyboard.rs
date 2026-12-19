@@ -787,7 +787,7 @@ fn text_field_keys(
     let door = form == Form::Door;
     // ⌘A and Ctrl+A. The same chord has to keep its "a" out of the field,
     // which is why it is answered before the text arm below ever sees it.
-    let command = line || codes.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+    let command = crate::shellkit::keys::command_held(codes);
     let reach = if line {
         Reach::Line
     } else if word {

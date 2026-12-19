@@ -426,7 +426,9 @@ impl ShellChord {
             return false;
         }
         if self.cmd {
-            command && (!press.alt || alt_gr)
+            // Ctrl with AltGr reads like AltGr alone, and that is text: a
+            // Polish `ś` must not save, nor `ż` undo.
+            command && !press.alt
         } else {
             // No command held, or AltGr (Ctrl+Alt) produced the character.
             (!press.ctrl && !press.meta) || alt_gr
@@ -942,6 +944,22 @@ mod tests {
             ..key("Digit8", Some("["))
         };
         assert!(ShellChord::ch("[").matches(&alt_gr, false));
+        // A Polish AltGr+S is the letter `ś`, not Ctrl+S, and AltGr+Q on a
+        // German keyboard is `@`.
+        for (code, typed, chord) in [("KeyS", "ś", "s"), ("KeyZ", "ż", "z"), ("KeyQ", "@", "q")] {
+            let letter = KeyPress {
+                ctrl: true,
+                alt: true,
+                ..key(code, Some(typed))
+            };
+            assert!(!ShellChord::ch(chord).cmd().matches(&letter, false));
+            let shortcut = KeyPress {
+                alt: false,
+                ..letter
+            };
+            let takes = ShellChord::ch(chord).cmd().matches(&shortcut, false);
+            assert_eq!(takes, typed != "@", "{typed}");
+        }
         // Find: ⌘F on macOS, Ctrl+F elsewhere, and not the other way round.
         let cmd_f = KeyPress {
             meta: true,

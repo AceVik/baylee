@@ -316,12 +316,7 @@ fn keys(
         typed.clear();
         return;
     }
-    let command = codes.any_pressed([
-        KeyCode::ControlLeft,
-        KeyCode::ControlRight,
-        KeyCode::SuperLeft,
-        KeyCode::SuperRight,
-    ]);
+    let command = crate::shellkit::keys::command_held(&codes);
     if editor.edits.pending() && q.progress.is_none() {
         let editor = &mut *editor;
         editor.edits.poll(&mut editor.text, q.limit());

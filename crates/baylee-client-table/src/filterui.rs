@@ -216,7 +216,7 @@ impl Chords {
             } else {
                 Step::Char
             },
-            command: line || codes.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]),
+            command: crate::shellkit::keys::command_held(codes),
         }
     }
 }
