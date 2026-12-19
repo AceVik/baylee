@@ -50,6 +50,7 @@ struct CardParams {
     veil_at: f32,
     /// One over how long they take, or 0 once they have arrived.
     veil_rate: f32,
+    finish_phase: f32,
     ranked_corner: vec4<f32>,
 }
 
@@ -128,7 +129,7 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     // one (#259).
     let flat = select(params.tint, vec4<f32>(text_face(uv, params.face), 1.0), (params.face & FACE_ON) != 0u);
     var color = mix(flat, sampled, params.has_art);
-    color = print_finish(color, uv, facing, t, params.finish, params.strength);
+    color = print_finish(color, uv, facing, t, params.finish, params.strength, params.finish_phase, m);
     if params.ranked_corner.w > 0.0 {
         let trim = deck_inlay(engravings, engraving_sampler, uv, params.ranked_corner, t);
         color = vec4<f32>(mix(color.rgb, trim.rgb, trim.a), color.a);

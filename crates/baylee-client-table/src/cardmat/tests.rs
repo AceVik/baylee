@@ -496,6 +496,7 @@ fn card_params_is_the_same_struct_in_all_three_files() {
         "veil",
         "veil_at",
         "veil_rate",
+        "finish_phase",
         "ranked_corner",
     ];
     for (which, src) in [
@@ -505,6 +506,51 @@ fn card_params_is_the_same_struct_in_all_three_files() {
         let theirs = wgsl_fields(src, "CardParams");
         assert_eq!(theirs, ours, "{which} disagrees about `CardParams`");
     }
+}
+
+#[test]
+fn finishes_leave_the_art_untouched_for_most_of_each_cycle() {
+    let common = include_str!("../shaders/card_common.wesl");
+    let period = wgsl_const(common, "FINISH_PERIOD");
+    let pass = wgsl_const(common, "FINISH_PASS");
+    let margin = wgsl_const(common, "FINISH_MARGIN");
+    let width = wgsl_const(common, "FINISH_WIDTH");
+    assert!((4.0..=8.0).contains(&period));
+    assert!((0.3..0.5).contains(&pass));
+    assert!((1.5..3.0).contains(&(period * pass)));
+    assert!((0.15..=0.35).contains(&wgsl_const(common, "FINISH_CAP")));
+    // At either end even the largest bend must leave the entire band off
+    // the card. Otherwise wrapping the clock would flash a corner at rest.
+    assert!(margin > width + 0.25 * 0.21 + 0.08);
+    assert!(common.contains("if finish == 0u { return printed; }"));
+    assert!(common.contains("if motion > 0.0 && cycle >= FINISH_PASS { return printed; }"));
+    assert!(common.contains("let response = ink * paper * motion *"));
+    assert!(common.contains("min(light, vec3<f32>(FINISH_CAP))"));
+}
+
+#[test]
+fn reflections_keep_phase_across_resolutions_and_do_not_mark_hidden_backs() {
+    bevy::tasks::IoTaskPool::get_or_init(Default::default);
+    let mut app = App::new();
+    app.add_plugins(bevy::asset::AssetPlugin::default())
+        .init_asset::<Image>();
+    let assets = app.world().resource::<AssetServer>();
+    let mut cache = UiCardMaterials::default();
+    let mut store = Assets::default();
+    let mut preview = |name: &'static str| {
+        let handle = cache.preview(name, FinishTreatment::Foil, assets.load(name), &mut store);
+        store.get(&handle).unwrap().params.finish_phase.to_bits()
+    };
+    let front = preview("small/front/first.jpg");
+    assert_eq!(front, preview("normal/back/first.jpg"));
+    assert_ne!(front, preview("small/front/second.jpg"));
+    let back = material(
+        CardLook::back(FinishTreatment::Plain),
+        Some(assets.load("small/front/first.jpg")),
+        Color::WHITE,
+        MOVING,
+    );
+    assert_eq!(back.params.finish_phase.to_bits(), 0);
 }
 
 /// The sheen crosses a card once, the right way, and only when a card
@@ -822,8 +868,9 @@ fn nothing_but_the_finish_is_drawn_on_the_print() {
         );
 
         // The print: sampled, finished, and nothing more.
-        let finish =
-            format!("color = print_finish(color, uv, {angle}, t, params.finish, params.strength);");
+        let finish = format!(
+            "color = print_finish(color, uv, {angle}, t, params.finish, params.strength, params.finish_phase, m);"
+        );
         let finished = lines
             .iter()
             .position(|l| *l == finish)

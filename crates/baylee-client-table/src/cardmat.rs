@@ -385,6 +385,9 @@ pub struct CardParams {
     pub veil_at: f32,
     /// One over how long they take, or `0.0` once they have arrived.
     pub veil_rate: f32,
+    /// Offset in cycles, shared by every rendition of one visible printing.
+    /// Fits in the existing padding before the aligned corner vector.
+    pub finish_phase: f32,
     /// Atlas tile, glint period, division step and relief for library corners.
     pub ranked_corner: Vec4,
 }
@@ -826,6 +829,7 @@ impl UiCardMaterials {
             return handle.clone();
         }
         let motion = self.motion();
+        let finish_phase = print_phase(finish, Some(&art));
         let handle = assets.add(CardUiMaterial {
             art: Some(art),
             params: CardParams {
@@ -850,6 +854,7 @@ impl UiCardMaterials {
                 veil: 0,
                 veil_at: 0.0,
                 veil_rate: 0.0,
+                finish_phase,
                 ranked_corner: Vec4::ZERO,
             },
         });
@@ -1060,6 +1065,25 @@ pub fn finish_code(finish: FinishTreatment) -> u32 {
     }
 }
 
+/// Stagger reflections across a full foil deck. Only the image filename
+/// matters: the same print can have different origins, sizes and faces in
+/// the picker, hand and battlefield. Never give a hidden back a phase.
+fn print_phase(finish: FinishTreatment, art: Option<&Handle<Image>>) -> f32 {
+    if finish == FinishTreatment::Plain {
+        return 0.0;
+    }
+    let Some(stem) = art
+        .and_then(Handle::path)
+        .and_then(|path| path.path().file_stem())
+    else {
+        return 0.0;
+    };
+    let seed = stem.as_encoded_bytes().iter().fold(0_u16, |n, &b| {
+        n.wrapping_mul(40_503).wrapping_add(u16::from(b))
+    });
+    f32::from(seed) / 65_536.0
+}
+
 /// Builds the material for a look.
 ///
 /// `has_art` follows the *handle*, not the key: a card wearing the printed
@@ -1076,6 +1100,7 @@ pub fn material(
     motion: f32,
 ) -> CardMaterial {
     let has_art = if art.is_some() { 1.0 } else { 0.0 };
+    let finish_phase = print_phase(look.finish, art.as_ref());
     let mut made = CardMaterial {
         art,
         engraving: None,
@@ -1096,6 +1121,7 @@ pub fn material(
             veil: look.veil.code(),
             veil_at: f32::from_bits(look.veil.at),
             veil_rate: f32::from_bits(look.veil.rate),
+            finish_phase,
             ranked_corner: Vec4::ZERO,
         },
     };

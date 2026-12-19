@@ -62,6 +62,66 @@ fn words(app: &mut App) -> Vec<String> {
         .collect()
 }
 
+/// Follow one stored row through the same ranked projection the host receives,
+/// its per-seat print table and both material paths used by the live scene.
+#[test]
+fn ranked_finishes_reach_the_battlefield_before_and_after_art_arrives() {
+    use baylee_cards::{decks, ranked};
+    use baylee_client_core::images::ArtSize;
+
+    for (marker, code) in [
+        ("", 0),
+        ("*F*", 1),
+        ("*E*", 2),
+        ("*H*", 3),
+        ("*G*", 4),
+        ("*S*", 5),
+    ] {
+        let rows = [format!("60 Forest {marker}")];
+        let registered = ranked::registration("standard", &rows, &[], &[]).unwrap();
+        let [main, side, leaders] = ranked::playable_rows(&registered.deck).unwrap();
+        let host = ranked::registration("standard", &main, &side, &leaders).unwrap();
+        let preset = decks::preset_for_all(1, &[&host.deck, &host.deck]);
+        let statics = baylee_gamehost::view::game_static(
+            "ranked-finish".into(),
+            PlayerId::new(0),
+            vec![],
+            &preset.prints,
+            &[true],
+            &preset.house_rules,
+        );
+        let mut forest = crate::registry_printed(1, 0, "Forest");
+        let print = preset.seats[0].deck[0].print;
+        forest.card.as_mut().unwrap().print = print;
+        let mut app = app();
+        {
+            let mut duel = app.world_mut().resource_mut::<Duel>();
+            duel.statics = Some(statics);
+            duel.receive_view(ViewBuilder::new(2).with_battlefield(0, [forest]).build());
+            crate::rebuild_board(&mut duel);
+        }
+        for arrived in [false, true] {
+            if arrived {
+                app.world_mut()
+                    .resource_mut::<CardTextures>()
+                    .mark_arrived(ImageKey::new(print, 0, ArtSize::Small));
+            }
+            app.update();
+            let world = app.world();
+            let entity = world.resource::<SceneIndex>().cards[&ObjectId::new(1, 0)];
+            let material = world.get::<MeshMaterial3d<CardMaterial>>(entity).unwrap();
+            let params = world
+                .resource::<Assets<CardMaterial>>()
+                .get(&material.0)
+                .unwrap()
+                .params;
+            assert_eq!(params.finish, code, "{marker}");
+            assert_eq!(params.has_art > 0.0, arrived);
+            assert!(params.strength > 0.0 && params.motion > 0.0);
+        }
+    }
+}
+
 #[test]
 fn elimination_detaches_only_owned_cards_with_or_without_a_final_placement() {
     use crate::elimination::{Bursts, DURATION};

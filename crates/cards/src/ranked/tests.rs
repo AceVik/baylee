@@ -101,6 +101,46 @@ fn ranked_host_rows_hide_personal_notes_and_retain_the_playable_commitment() {
     assert_eq!(restored.digest, registered.digest);
     assert_eq!(rating_pool(&restored), rating_pool(&registered));
     assert_eq!(commanders, ["Forest"]);
+    assert_eq!(
+        restored.deck.commanders[0].print.finish,
+        baylee_core::preset::Finish::Foil
+    );
+}
+
+#[test]
+fn ranked_finishes_survive_both_host_projections_without_changing_elo() {
+    let rows = [
+        "1 Forest *H*",
+        "1 Forest",
+        "1 Forest *E*",
+        "1 Forest *F*",
+        "1 Forest *G*",
+        "1 Forest *S*",
+        "1 Forest *H*",
+    ];
+    let original = register("standard", &rows, &["1 Island *S*"], &[]);
+    let plain = register("standard", &["7 Forest"], &["1 Island"], &[]);
+    let mut reversed = rows;
+    reversed.reverse();
+    assert_eq!(
+        original.deck.main,
+        register("standard", &reversed, &["1 Island *S*"], &[])
+            .deck
+            .main
+    );
+    let project = |deck: &LoadedDeck| {
+        let [main, side, leaders] = playable_rows(deck).unwrap();
+        assert_eq!(main.len(), 6);
+        registration("standard", &main, &side, &leaders).unwrap()
+    };
+    let submitted = project(&original.deck);
+    let replicated = project(&submitted.deck);
+    for next in [submitted, replicated] {
+        assert_eq!(next.deck.main, original.deck.main);
+        assert_eq!(next.deck.sideboard, original.deck.sideboard);
+        assert_eq!(next.digest, plain.digest);
+        assert_eq!(rating_pool(&next), rating_pool(&plain));
+    }
 }
 
 #[test]
