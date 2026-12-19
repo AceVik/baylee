@@ -134,7 +134,7 @@ Taken from the project's documentation and history; the website
   before it shows anything ([docs/dev/media.md](docs/dev/media.md)).
 - **Optimised clients.** The 0.4.2 clients for macOS (Apple silicon), Linux
   x64 and Windows x64 are built profile-guided (PGO), with profiles trained at
-  the release commit; the Intel Mac, Linux ARM and Windows ARM clients are not
+  the release commit; the Linux ARM and Windows ARM clients are not
   profiled ([docs/releasing.md](docs/releasing.md)).
 - **More cards.** See [Card coverage](#where-the-cards-stand).
 
@@ -185,7 +185,6 @@ Baylee then updates itself ([Updating](#updating)).
 | Windows, Intel/AMD 64-bit | `Baylee-Setup-<version>-x64.exe` | `baylee-client-<version>-x86_64-pc-windows-msvc.zip` |
 | Windows on ARM | `Baylee-Setup-<version>-arm64.exe` | `baylee-client-<version>-aarch64-pc-windows-msvc.zip` |
 | macOS, Apple silicon (M1 and later) | `Baylee-<version>-aarch64.dmg` | `baylee-client-<version>-aarch64-apple-darwin.zip` |
-| macOS, Intel | `Baylee-<version>-x86_64.dmg` | `baylee-client-<version>-x86_64-apple-darwin.zip` |
 | Linux, x86-64 | `Baylee-<version>-x86_64.AppImage` or `baylee_<version>_amd64.deb` | `baylee-client-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | Linux, ARM64 | `Baylee-<version>-aarch64.AppImage` or `baylee_<version>_arm64.deb` | `baylee-client-<version>-aarch64-unknown-linux-gnu.tar.gz` |
 
@@ -219,13 +218,13 @@ From 0.2.6 the x64 installer and archive both require x86-64-v2. For the
 
 ### macOS
 
-Apple silicon Macs (M1 and later) take the `aarch64` build, Intel Macs the
-`x86_64` one (Apple menu → About This Mac names the chip or processor).
-macOS 11 or later is required. Intel Macs have the same CPU requirement as
-the Windows x64 build above.
+Baylee needs a Mac with Apple silicon (M1 or later; Apple menu → About This
+Mac names the chip) and macOS 11 or later. **Intel Macs are no longer
+supported:** 0.4.3 is the last version with a build for them, and it stays on
+the [releases page](https://github.com/AceVik/baylee/releases/tag/v0.4.3-beta.o1).
+It gets no updates, so it stops working online once the servers move on.
 
-1. Open `Baylee-<version>-aarch64.dmg` (Intel: `-x86_64.dmg`) and drag
-   **Baylee** onto **Applications**. Then eject the disk image. With the zip
+1. Open `Baylee-<version>-aarch64.dmg` and drag **Baylee** onto **Applications**. Then eject the disk image. With the zip
    instead, unpack it and drag `Baylee.app` into **Applications** the same
    way.
 2. Open Baylee from Applications. The first time, macOS refuses because the
@@ -288,7 +287,7 @@ file and its `.sha256` into the same folder and run:
 ```bash
 # Linux
 sha256sum -c Baylee-<version>-x86_64.AppImage.sha256
-# macOS (an Intel Mac: Baylee-<version>-x86_64.dmg.sha256)
+# macOS
 shasum -a 256 -c Baylee-<version>-aarch64.dmg.sha256
 ```
 

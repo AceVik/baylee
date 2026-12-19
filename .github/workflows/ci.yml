@@ -628,7 +628,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Every main push builds the six desktop packages and checks the recipe
+  # Every main push builds the five desktop packages and checks the recipe
   # in `package-check`; a version commit builds what a release ships: `dist`,
   # its engine components, the profiled rows from `client-profile`, on the
   # runners a release builds on. The tag promotes those exact artifacts
@@ -811,14 +811,13 @@ jobs:
   # platform; the servers and tools run on Linux x86_64 (owner, 29.10.2026), so
   # that row alone links every binary and checks every target, and the arm64
   # Linux row adds the gateway, agent and engine server. Main's
-  # `packages` build the shipped client for all six targets in the `dist`
+  # `packages` build the shipped client for all five targets in the `dist`
   # profile; this builds it in the debug profile developers run.
   # What breaks per platform is what one Linux runner cannot see — a path
   # separator, a `cfg` that has only met 64-bit x86, a build script that
   # assumes a shell, and above all the link — and none of it changes per push
   # often enough to make every change wait on five Bevy builds (macOS took
-  # 24–32 min of every PR). The x86_64 macOS client is the package row's alone:
-  # the `macos-intel` job that linked every binary for it went on 29.10.2026.
+  # 24–32 min of every PR).
   build:
     needs: changes
     if: needs.changes.outputs.platforms == 'true'

@@ -142,8 +142,8 @@ stehen auf [baylee.app](https://baylee.app/de/).
   Client prüft, bevor er etwas zeigt ([docs/dev/media.md](docs/dev/media.md)).
 - **Optimierte Clients.** Die Clients von 0.4.2 für macOS (Apple Silicon),
   Linux x64 und Windows x64 sind profilgeführt (PGO) gebaut, mit am
-  Release-Commit trainierten Profilen; die Clients für Intel-Mac, Linux ARM
-  und Windows ARM sind nicht profiliert ([docs/releasing.md](docs/releasing.md)).
+  Release-Commit trainierten Profilen; die Clients für Linux ARM und
+  Windows ARM sind nicht profiliert ([docs/releasing.md](docs/releasing.md)).
 - **Mehr Karten.** Siehe [Kartenstand](#wo-die-karten-stehen).
 
 ## Bilder
@@ -196,7 +196,6 @@ Stelle. Danach aktualisiert Baylee sich selbst
 | Windows, Intel/AMD 64 Bit | `Baylee-Setup-<version>-x64.exe` | `baylee-client-<version>-x86_64-pc-windows-msvc.zip` |
 | Windows auf ARM | `Baylee-Setup-<version>-arm64.exe` | `baylee-client-<version>-aarch64-pc-windows-msvc.zip` |
 | macOS, Apple Silicon (M1 und neuer) | `Baylee-<version>-aarch64.dmg` | `baylee-client-<version>-aarch64-apple-darwin.zip` |
-| macOS, Intel | `Baylee-<version>-x86_64.dmg` | `baylee-client-<version>-x86_64-apple-darwin.zip` |
 | Linux, x86-64 | `Baylee-<version>-x86_64.AppImage` oder `baylee_<version>_amd64.deb` | `baylee-client-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | Linux, ARM64 | `Baylee-<version>-aarch64.AppImage` oder `baylee_<version>_arm64.deb` | `baylee-client-<version>-aarch64-unknown-linux-gnu.tar.gz` |
 
@@ -232,13 +231,15 @@ Für 0.2.5 auf einer CPU, die nur v2 unterstützt, verwende das Archiv mit dem S
 
 ### macOS
 
-Macs mit Apple Silicon (M1 und neuer) nehmen die `aarch64`-Version,
-Intel-Macs die `x86_64`-Version (Apple-Menü → Über diesen Mac nennt Chip
-oder Prozessor). Voraussetzung ist macOS 11 oder neuer. Für Intel-Macs gilt
-dieselbe CPU-Anforderung wie für Windows x64.
+Baylee braucht einen Mac mit Apple Silicon (M1 oder neuer; Apple-Menü → Über
+diesen Mac nennt den Chip) und macOS 11 oder neuer. **Intel-Macs werden nicht
+mehr unterstützt:** 0.4.3 ist die letzte Version mit einem Build für sie und
+bleibt auf der
+[Release-Seite](https://github.com/AceVik/baylee/releases/tag/v0.4.3-beta.o1).
+Sie bekommt keine Updates mehr und funktioniert online nur, bis die Server
+weiterziehen.
 
-1. Öffne `Baylee-<version>-aarch64.dmg` (Intel: `-x86_64.dmg`) und ziehe
-   **Baylee** auf **Programme** (Applications). Wirf das Image danach aus.
+1. Öffne `Baylee-<version>-aarch64.dmg` und ziehe **Baylee** auf **Programme** (Applications). Wirf das Image danach aus.
    Mit der ZIP-Datei entpackst du sie und ziehst `Baylee.app` ebenso nach
    „Programme“.
 2. Öffne Baylee aus „Programme“. Beim ersten Mal lehnt macOS die App ab,
@@ -301,7 +302,7 @@ auch. Lade die Datei und ihre `.sha256` in denselben Ordner und führe aus:
 ```bash
 # Linux
 sha256sum -c Baylee-<version>-x86_64.AppImage.sha256
-# macOS (ein Intel-Mac: Baylee-<version>-x86_64.dmg.sha256)
+# macOS
 shasum -a 256 -c Baylee-<version>-aarch64.dmg.sha256
 ```
 

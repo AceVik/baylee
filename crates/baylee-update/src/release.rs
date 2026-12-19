@@ -436,36 +436,28 @@ mod tests {
         assert_eq!(offer.files, None);
     }
 
-    /// Both macOS archives sit in one release: each build gets its own.
+    /// From 0.4.4 a release has no Intel Mac package (owner, 19.12.2026). An
+    /// Intel client installed before it is still told about the release and
+    /// its page, with nothing to download, and never gets the Apple silicon
+    /// archive, which would not start there.
     #[test]
-    fn the_two_mac_archives_never_cross() {
-        let arm = archive_name("0.1.0-beta.8", "aarch64-apple-darwin");
-        let intel = archive_name("0.1.0-beta.8", "x86_64-apple-darwin");
+    fn an_intel_mac_is_shown_the_release_and_never_the_apple_silicon_archive() {
+        let arm = archive_name("0.4.4-beta.o1", "aarch64-apple-darwin");
         let releases = [release(
-            "v0.1.0-beta.8",
+            "v0.4.4-beta.o1",
             true,
             false,
-            &[
-                &arm,
-                &format!("{arm}.sig"),
-                &format!("{arm}.sha256"),
-                &intel,
-                &format!("{intel}.sig"),
-                &format!("{intel}.sha256"),
-            ],
+            &[&arm, &format!("{arm}.sig"), &format!("{arm}.sha256")],
         )];
-        for (target, name) in [
-            ("x86_64-apple-darwin", &intel),
-            ("aarch64-apple-darwin", &arm),
-        ] {
-            let files = newest(&releases, &v("0.1.0-beta.7"), target)
-                .unwrap()
-                .files
-                .unwrap();
-            assert_eq!(&files.archive.name, name);
-            assert_eq!(files.signature.unwrap().name, format!("{name}.sig"));
-            assert_eq!(files.checksum.unwrap().name, format!("{name}.sha256"));
-        }
+        let current = v("0.4.3-beta.o1");
+        let intel = newest(&releases, &current, "x86_64-apple-darwin").unwrap();
+        assert_eq!(intel.files, None);
+        assert!(intel.page.ends_with("/v0.4.4-beta.o1"));
+        let files = newest(&releases, &current, "aarch64-apple-darwin")
+            .unwrap()
+            .files
+            .unwrap();
+        assert_eq!(files.archive.name, arm);
     }
 
     #[test]

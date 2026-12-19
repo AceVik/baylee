@@ -41,8 +41,9 @@ A release's binaries are built with `--profile dist` (`Cargo.toml`), which is
 `release` plus line tables and no strip, so a crash report keeps file and line.
 Fat LTO was measured and does not fit: it needs 17 GB at link time, and a free
 runner has at most 16 GB. From 0.2.6 all x86_64 desktop packages target
-`x86-64-v2` (owner, 30.11.2026). Each of the six OS/architecture pairs
-builds the client, launcher and seat once.
+`x86-64-v2` (owner, 30.11.2026). Each of the five OS/architecture
+pairs (six until 0.4.3, §"No Intel Mac package") builds the client, launcher
+and seat once.
 
 The builds are **not code-signed**. Signing and notarisation cost money, so
 that is the owner's decision. Until then macOS and Windows warn on first
@@ -55,13 +56,13 @@ used v2. A fallback updater asks for a target ending in `-v2` and verifies
 the same suffix on the signed archive's inner folder. Renaming just the file
 would fail that check.
 
-From 0.2.6 the six builds stamp the plain target triple. Before signing,
+From 0.2.6 every build stamps the plain target triple. Before signing,
 `cargo tools release legacy-archives` verifies an x86 package's manifest and
 copies its archive under its historical `-v2` name, changing its top folder
 too. Since 0.4.2 each x86 row does its own in the job that promotes (or, in
 a dry run, packs) it, beside the other rows (artifact `client-legacy-<target>`),
-where one job after all six rows did all three before (5 min 44 s in the dry
-run 49386744352). The executables and Mac bundle seal are identical.
+where one job after all rows did them all before (5 min 44 s in the dry
+run 49386744352). The executables are identical.
 The release signs both archive names. Retain both in each release supporting
 direct updates from 0.2.5, including skipped releases. After that upgrade,
 the runtime asks for the plain target on both old lines.
@@ -143,7 +144,7 @@ the client release.
    (`cargo tools pgo client --publish`, or for acenb's and bigace's by hand
    as below), and the job `client-profile` waits for it in the draft
    `client-profiles` (at most 5 h 40 min; upload and re-run the failed
-   jobs after that). Then the six rows build `dist`, the profiled ones from
+   jobs after that). Then the five rows build `dist`, the profiled ones from
    those profiles, on the runners a release builds on, and with
    `SERVER_PACKAGES` on, the server package is built and checked too. A later
    version commit cancels this run; an ordinary merge does not.
@@ -257,7 +258,7 @@ measured worthwhile) and not adopted:
   runners").
 
 What is done instead: an unprofiled release row (Linux and Windows arm, the
-Intel Mac) keeps GitHub caches of its own (`desktop-dist-…-release`), written
+Intel Mac until 0.4.3) keeps GitHub caches of its own (`desktop-dist-…-release`), written
 by its renderer leg and read by its engine half, so the version commit's
 `dist` dependencies neither take the key every main push's `package-check`
 restores (a key is written once) nor go to waste: the next version commit's
@@ -284,7 +285,7 @@ their cache, and the profiled rows, whose profiles match only the names one
 unit gives (docs/perf-client.md §"The client crate's codegen units", which
 also has the cost at run time of three units in the client crate: 0 to 1 %
 of the main schedule on the lobby and a duel, 10 % on a full board, frames
-unchanged at the cap). The Intel Mac keeps one unit, measured on the M1 Max
+unchanged at the cap). The Intel Mac, a row until 0.4.3, kept one unit, measured on the M1 Max
 (19.12.2026, at 61cd8fca58, `cargo build-client-front --profile dist
 --target x86_64-apple-darwin -j 8`, `--timings`; the three-unit run with
 the dependencies already built, the one-unit run cold. One run each; both
@@ -408,7 +409,7 @@ only for a whole job, and behind one `build` matrix every `package` had
 waited for the slowest half of any row. In 0.4.3-beta.o1 (run 50468826627)
 the Linux and Windows x64 renderers were done at 11:05 and 11:09, the arm
 Mac's at 11:20, and all three rows were packed only from 11:49, behind the
-Intel Mac. The twelve jobs keep the names they had, which `release
+Intel Mac. The jobs (ten without it) keep the names they had, which `release
 verify-run` looks for, and are one recipe: the first build and the first
 package job anchor their keys, the others alias them (GitHub reads YAML
 anchors but no merge keys), and every row names every field (`''` or
@@ -429,7 +430,7 @@ later.
 `.github/workflows/client-packages.yml` is the one packaging recipe. Main CI
 builds the four desktop programs (`baylee-client`, `baylee-launch`,
 `baylee-engine-local`, and `baylee-seat`: `cargo build-client`, or its two
-halves `cargo build-client-front` and `cargo build-engine`) on each of the six
+halves `cargo build-client-front` and `cargo build-engine`) on each of the five
 shipping targets, with `--workspace` as the selection so their dependencies'
 features unify as a whole-workspace build of those binaries would, checks
 every target of the client crates that carry a platform `cfg` (`cargo
@@ -451,7 +452,7 @@ Each package artifact includes its archive, its installers, a SHA-256 checksum
 file for each and a manifest (schema 3 since 0.4.2) naming repository,
 commit, source CI run, version, architecture, the cargo profile the programs
 were built in and every file's digest. Promotion
-checks the source run through GitHub's API, requires all six unexpired artifacts,
+checks the source run through GitHub's API, requires all five unexpired artifacts,
 and verifies every file and manifest before signing; a tag also requires
 `dist` in every manifest, so a main push's `package-check` packages, or ones
 from before schema 3, are never a tag's. It rejects unexpected
@@ -469,7 +470,7 @@ promotion/signing path after a green main CI without cutting another release:
 `gh workflow run release.yml --ref main -f promote-ci=true`. This reuses the
 workspace-version archives; the publish job remains tag-only.
 
-The six desktop package builds cache compiled dependencies. Cache keys
+The five desktop package builds cache compiled dependencies. Cache keys
 separate runner OS/target and compiler configuration. **Only a push to main
 writes any cache**; every other run (a PR, a dispatch, the nightly, a dry run)
 restores main's. A PR's own cache would live under `refs/pull/N/merge`, which
@@ -596,7 +597,7 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (6 rows, each built in two halves by a job of its own, `build-<row>`, and packed after them alone: by its renderer on GitHub's image, or by its `package-<row>` job when built on the owner's machines) |
+| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (5 rows, each built in two halves by a job of its own, `build-<row>`, and packed after them alone: by its renderer on GitHub's image, or by its `package-<row>` job when built on the owner's machines) |
 | main push of a version commit (`chore(release)`) | everything above, with the packages in `dist` from the commit's client profiles (`pgo ×3`, `release-tools`, `client-profile`) and, while `SERVER_PACKAGES` is on, the server package (`server-build ×5`, `server-package`); the one run a tag promotes |
 | main push (docs only) | fmt, test ×5 (tests read docs); not taggable |
 | pull request | fmt, and as their inputs changed: clippy, test ×5, shipped-features, validate, deny, web-feedback |
@@ -788,10 +789,9 @@ installing Linux dependencies and hit its 35-minute limit during that same
 test step. Its completed checks had passed. The development matrix is now
 local-only; the release graph check above remains in CI.
 
-The `x86_64-apple-darwin` package row (added 12.10.2026) is the arm row's
-work cross-compiled on the same runner: 42–82 minutes over ten main pushes
-(20.–21.10.2026), against 32–88 for the arm row. Both have 150 minutes, enough
-for a cold cache (§"The macOS runner").
+The Mac package row took 32–88 minutes over ten main pushes
+(20.–21.10.2026) and has 150, enough for a cold cache (§"The macOS
+runner").
 
 Three jobs (bench, msrv, features) hung on 07.10.2026 for 228, 361 and 360
 minutes, all in `apt-get update` against a mirror that stopped answering; apt
@@ -810,10 +810,10 @@ The code-scanning workflow pins `github/codeql-action` by SHA as well.
 
 ### The macOS runner
 
-The three macOS package rows can build on the owner's MacBook (M1 Max, ten
+The macOS package row can build on the owner's MacBook (M1 Max, ten
 cores, 64 GB) instead of GitHub's three-core macOS image. While the
 repository variable `MACOS_RUNNER` is `self-hosted`, a **push to main** (or a
-dispatch, which only someone with write access can start) sends them to the
+dispatch, which only someone with write access can start) sends it to the
 label `baylee-vm`; while `MACOS_RELEASE_RUNNER` is `self-hosted`, a **release
 build** does: a version commit's push to main, or a dispatch from main that
 asks for its path (`release`). A `v*` tag, which only an admin can push (the
@@ -1141,7 +1141,7 @@ job writes a table of them into the release notes
 
 | Target | Installer | Built with |
 | --- | --- | --- |
-| aarch64 / x86_64 macOS | `Baylee-<version>-{aarch64,x86_64}.dmg` | native `hdiutil` + Rust Finder metadata |
+| aarch64 macOS | `Baylee-<version>-aarch64.dmg` | native `hdiutil` + Rust Finder metadata |
 | x86_64 / aarch64 Windows | `Baylee-Setup-<version>-{x64,arm64}.exe` | Inno Setup 7.1.0 |
 | x86_64 / aarch64 Linux | `Baylee-<version>-{x86_64,aarch64}.AppImage` | appimagetool 1.9.1, type2 runtime 20251108 |
 | x86_64 / aarch64 Linux | `baylee_<version>_{amd64,arm64}.deb` | the runner's `dpkg-deb` |
@@ -1152,8 +1152,7 @@ Windows/Linux tools (each download pinned by version and SHA-256), `cargo tools 
 `cargo tools release check-installers --install` installs each one on the
 throwaway runner, checks it and removes it again: the dmg's app is copied to
 `/Applications` and started from there until it logs `assets from
-/Applications/Baylee.app/…` (60 seconds for native builds, 180 seconds for
-an Intel build on an Arm host under Rosetta 2). The log is read once more after the
+/Applications/Baylee.app/…` (60 seconds). The log is read once more after the
 limit, so a runner that stalls past it does not fail a client that logged
 the line, and the launcher's whole process group is killed afterwards, so the
 client never outlives the check. The setup installs for the runner's user and
@@ -1227,22 +1226,38 @@ unpacked archive in place) wins over an older downloaded generation: the
 launcher starts the original whenever its own version is at least that of
 `current.json` (`launch::chosen`).
 
-**Intel Macs** (owner, 12.10.2026) get their own package, not a universal
-app: `x86_64-apple-darwin` is a sixth row of `client-packages.yml`,
-cross-compiled on the arm `macos-latest` runner (the macOS SDK carries both
-slices, so `rustup target add` is all it needs), packed by the same
-`cargo tools package client` (ad hoc signature, `Baylee.app`) into
-`baylee-client-<version>-x86_64-apple-darwin.zip` and
-`Baylee-<version>-x86_64.dmg`. GitHub's x86_64 macOS images are retiring
-(`macos-13` sat 91 minutes in `queued` after its retirement;
-`macos-15-intel` is the last, until 2027), so the row does not depend on
-one: `cargo tools release check-installers --install` starts the Intel app under Rosetta 2,
-which the row installs if the image lacks it, and checks with `lipo` that
-every program in each dmg is its target's one slice. The updater needs no
-change for it: a build asks for the archive of the target it was compiled
-for (`baylee_build::TARGET`), so an Intel build fetches the Intel archive and
-an arm build keeps the arm one. An Intel build started under Rosetta on an
-arm Mac stays on the Intel archive; nothing moves it to the arm one.
+### No Intel Mac package
+
+From 0.4.4 a release has no `x86_64-apple-darwin` package (owner,
+19.12.2026). The row, its disk image, the Rosetta steps that started and
+trained an Intel client on an arm Mac, and its place in `release
+verify-run` are gone. Why:
+
+- **Few players.** In Steam's hardware survey of November 2026 Intel Macs
+  were about 9.5 % of the Macs, so roughly 0.2 % of all players.
+- **Apple has moved on.** macOS 27 no longer runs on them.
+- **It held the release up.** In 0.4.3 its renderer was the last of all to
+  finish, 28 minutes after the next slowest (11:49 against 11:21, run
+  50468826627), and more than half of that build is one `dsymutil` thread
+  (§"Build reuse and caches").
+
+0.4.3-beta.o1 is the last version with an Intel build (a row since
+12.10.2026, cross-compiled on the arm runner). Every release that has one
+stays published with its files.
+
+**What an installed Intel client sees.** It cannot be changed any more. Its
+check finds the new release but no archive for its target, so it downloads
+nothing and reports no error: the card in the lobby's corner says
+that 0.4.4 is available and cannot be installed automatically, and links
+to the release page
+(`release::newest` with no files, `Manual::NoArchive`;
+`an_intel_mac_is_shown_the_release_and_never_the_apple_silicon_archive`).
+The one sentence of ours it can still show is in the release notes, which
+the same card folds out under "What's new", so the notes of every release
+begin by saying that Intel Macs are no longer supported (`release.yml`,
+`notes`; a test holds the line). Keep it there while 0.4.3 clients are
+about. It goes on playing online until a server asks for a newer protocol;
+then it is told, wrongly for it, that the client updates itself.
 
 **What signing would add.** macOS: an Apple Developer Program membership
 ("The Apple Developer Program is 99 USD per membership year",
@@ -2092,15 +2107,6 @@ What the other targets need (28.11.2026: only `aarch64-apple-darwin` shipped fro
 profile; every target needs a machine that runs its client, because the scenes
 run the instrumented build):
 
-- `x86_64-apple-darwin`: `cargo tools pgo client --target
-  x86_64-apple-darwin` on the arm Mac builds the Intel client and trains it under
-  Rosetta 2. This used to be ruled out as training "the wrong processor", but the
-  counts are which branches and calls the program took, which Rosetta does not
-  change; what it changes is speed, so the scenes run slower and time-based ones
-  weigh a little differently, as on a slower Mac. Not run yet: the scenes' limits
-  (the harness's 10 s answer, the 45 s standstill) under Rosetta, and the time it
-  adds to a release (an instrumented and a profiled Intel build beside the arm
-  ones), are the first things to read when it is.
 - `x86_64-unknown-linux-gnu` ships from a profile since 0.3.2 (02.12.2026), trained
   on acenb in its headless Sway session (§"The Linux and Windows runners"). At the
   version commit: check it out in `/var/lib/baylee-pgo/baylee`, start

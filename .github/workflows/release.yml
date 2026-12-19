@@ -8,7 +8,7 @@
 #
 # A tag builds nothing (owner, 16.12.2026: tag to live in under 30
 # minutes). Its version commit's main push run (`ci.yml`) built what it
-# ships: the six packages in `dist`, the profiled rows from that commit's
+# ships: the five packages in `dist`, the profiled rows from that commit's
 # client profiles, the engine components and, while `SERVER_PACKAGES` is
 # `on`, the server package. The tag proves that run (`release verify-run
 # --release`: a successful main push of this repository at this commit,
@@ -30,8 +30,8 @@
 # dispatched from `main`: from any other branch it is refused in `version`,
 # before anything is built.
 #
-# Beside each archive the release carries its installers (a dmg each for
-# Apple silicon and Intel, setup .exe, AppImage, .deb; `docs/releasing.md`
+# Beside each archive the release carries its installers (a dmg for
+# Apple silicon, setup .exe, AppImage, .deb; `docs/releasing.md`
 # §"Installers"), promoted from the same CI run. The updater never fetches
 # them, so they get no `.sig`; their SHA-256 is beside them and in the
 # release notes. So is the client's profile, with its `.sha256` and a section
@@ -149,7 +149,7 @@ jobs:
           PROMOTE_CI: ${{ inputs.promote-ci || false }}
         run: |
           # `sign` enters the `release` environment, which admits a `v*` tag
-          # and `main` only; a dry run from elsewhere would build all six
+          # and `main` only; a dry run from elsewhere would build all five
           # packages and stop there.
           if [ "$GITHUB_REF_TYPE" != tag ] && [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::error::dispatch a dry run from main, not $GITHUB_REF"
@@ -295,7 +295,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # The six rows, promoted from `ci-run`: for a tag the version commit's
+  # The five rows, promoted from `ci-run`: for a tag the version commit's
   # release packages with their engine components, each verified, and each
   # x86-64 row's compatibility archive made from its verified package
   # (`legacy`), beside the others rather than in a job after all of them; for
@@ -563,7 +563,9 @@ jobs:
           cat > notes.md <<EOF
           Unofficial fan content, not affiliated with Wizards of the Coast.
 
-          **Install:** macOS: open \`Baylee-$VERSION-aarch64.dmg\` (Apple silicon) or \`Baylee-$VERSION-x86_64.dmg\` (Intel) and drag Baylee to Applications. Windows: run \`Baylee-Setup-$VERSION-x64.exe\` (or \`-arm64\`), which installs for your user only and asks for no administrator rights. Linux: \`Baylee-$VERSION-<arch>.AppImage\` (make it executable and start it) or \`baylee_${VERSION}_<arch>.deb\`.
+          **Intel Macs are no longer supported.** 0.4.3 was the last version with a build for them; it stays on the releases page and gets no updates. Baylee needs a Mac with Apple silicon (M1 or later).
+
+          **Install:** macOS: open \`Baylee-$VERSION-aarch64.dmg\` and drag Baylee to Applications. Windows: run \`Baylee-Setup-$VERSION-x64.exe\` (or \`-arm64\`), which installs for your user only and asks for no administrator rights. Linux: \`Baylee-$VERSION-<arch>.AppImage\` (make it executable and start it) or \`baylee_${VERSION}_<arch>.deb\`.
           The archives (\`baylee-client-…\`) are the same game to unpack anywhere; \`README.txt\` in each has the first-start steps. An installed client updates itself from these archives.
           The x86-64 installers and archives use x86-64-v2. Older updaters can also fetch the same programs in the signed \`-v2\` archives.
           The desktop builds are not code-signed, so macOS and Windows warn on first start.

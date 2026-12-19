@@ -99,7 +99,7 @@ jobs:
   # behind one `build` matrix every row's `package` waited for the slowest
   # half of any row. In 0.4.3-beta.o1 (run 50468826627) the Linux and
   # Windows x64 renderers were done by 11:09 and their rows packed only after
-  # 11:49, behind the Intel Mac's renderer. The twelve jobs are one recipe:
+  # 11:49, behind the Intel Mac's renderer (a row until 0.4.3). The ten jobs are one recipe:
   # the first build and the first package job anchor their name, condition,
   # runner, time limit, environment and steps, the others alias each of them
   # (GitHub's YAML has anchors but no merge keys), and only the row, an
@@ -148,7 +148,6 @@ jobs:
     env: &row-env
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
-      CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       PACKAGE_NAME: ${{ matrix.target }}
       # The profile the client is built in. A release (a version commit's run,
       # and the tag that promotes it) ships `dist`, thin LTO at one codegen
@@ -162,8 +161,8 @@ jobs:
       # What this leg builds: `engine`, `renderer`, `all` or `none`. A Mac row
       # on the owner's Mac builds both halves in its renderer leg, since its
       # VMs (two, `Settings::max_vms`, docs/releasing.md §"The macOS runner")
-      # are the two Mac rows' and four halves would wait for each other, and
-      # its engine leg does nothing, on Linux. `PACK`: whether this leg packs
+      # were two Mac rows' until 0.4.3 and four halves would have waited for
+      # each other, and its engine leg does nothing, on Linux. `PACK`: whether this leg packs
       # its row, which a renderer on GitHub's image does.
       - name: Decide what this leg builds
         shell: bash
@@ -265,8 +264,6 @@ jobs:
         with:
           name: client-profile
           path: ${{ runner.temp }}/client-profile
-      # `--target`: the Intel Mac rows cross-compile on an arm runner, where
-      # the host is not the row's target.
       - if: (env.HALF == 'renderer' || env.HALF == 'all') && inputs.client-profile != '' && matrix.profile
         name: Build the profile-guided renderer
         shell: bash
@@ -289,22 +286,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       # A release row without a client profile (no `profile:`, so built the
-      # same with `CLIENT_PROFILES` on or off) and without `dsymutil` (not a
-      # Mac) builds the renderer's two largest crates at three codegen units,
+      # same with `CLIENT_PROFILES` on or off: the Linux and Windows arm
+      # rows) builds the renderer's two largest crates at three codegen units,
       # the most the owner allows for what ships (30.10.2026), instead of
       # `dist`'s one. Only those two crates: the engine, its key, the
       # dependencies (and the cache they come from) and the profiled rows stay
-      # as `dist` makes them. On the Intel Mac (M1 Max, 19.12.2026) the two
-      # crates' code generation took 5 minutes less and the single-threaded
-      # `dsymutil` 6 minutes more, so the Mac rows keep one unit
-      # (docs/releasing.md §"Build reuse and caches").
+      # as `dist` makes them. Not for a Mac row: measured on the Intel Mac's
+      # (19.12.2026), the two crates' code generation took 5 minutes less and
+      # the single-threaded `dsymutil` 6 minutes more (docs/releasing.md
+      # §"Build reuse and caches").
       - if: (env.HALF == 'renderer' || env.HALF == 'all') && !(inputs.client-profile != '' && matrix.profile)
         name: Build the desktop programs
         shell: bash
         env:
           BAYLEE_RELEASE_BUILD: '1'
           PACKAGE_TARGET: ${{ matrix.target }}
-          THREE_UNITS: ${{ inputs.release && !matrix.profile && !matrix.mac }}
+          THREE_UNITS: ${{ inputs.release && !matrix.profile }}
         run: |
           recipe=()
           if [[ "$THREE_UNITS" == true ]]; then
@@ -540,32 +537,6 @@ jobs:
     env: *row-env
     steps: *build-steps
 
-  # Intel Macs: cross-compiled on the arm runner (the macOS SDK carries both
-  # slices; `rustup target add` is all it takes), and the dmg's smoke start
-  # runs under Rosetta 2. GitHub's x86_64 macOS runners are on their way out
-  # (`macos-13` retired, sat 91 minutes in `queued`; `macos-15-intel` is the
-  # last image, until 2027), and the arm runner is the faster machine of the
-  # two.
-  build-macos-x64:
-    name: *build-name
-    if: *build-if
-    runs-on: *build-runner
-    timeout-minutes: *build-timeout
-    strategy:
-      fail-fast: false
-      matrix:
-        part: *parts
-        include:
-          - &macos-x64
-            os: macos-latest
-            target: x86_64-apple-darwin
-            mac: true
-            profile: ''
-            timeout: 150
-            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
-    env: *row-env
-    steps: *build-steps
-
   # Packs a row whose renderer was built on the owner's machines (`away`) on
   # GitHub's image of its platform, from the parts its halves handed on and
   # with the build's own steps (the anchors): the Mac rows' VM, bigace and
@@ -739,19 +710,5 @@ jobs:
       matrix:
         include:
           - *macos-arm
-    env: *row-env
-    steps: *package-steps
-
-  package-macos-x64:
-    name: *package-name
-    needs: build-macos-x64
-    if: *package-if
-    runs-on: *package-runner
-    timeout-minutes: *package-timeout
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - *macos-x64
     env: *row-env
     steps: *package-steps

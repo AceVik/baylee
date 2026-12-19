@@ -29,7 +29,8 @@ pub struct Settings {
     /// Jobs run side by side, at most the two VMs macOS allows. Each VM starts
     /// once the one before it reached the network: two started together both
     /// stayed offline for twelve minutes (29.10.2026). Two since 16.12.2026
-    /// (owner), so a tag's two Mac packages build side by side: 43–44 minutes
+    /// (owner), so two Mac packages built side by side while there were two (an Intel
+    /// one until 0.4.3): 43–44 minutes
     /// against 70 one after the other; one from 30.10.2026 until then
     /// (`docs/releasing.md` §"The macOS runner").
     pub max_vms: usize,

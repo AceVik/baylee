@@ -317,7 +317,6 @@ fn every_target_roundtrips_and_names_match_the_installer_contract() {
         installers,
         [
             "Baylee-0.1.0-beta.4-aarch64.dmg",
-            "Baylee-0.1.0-beta.4-x86_64.dmg",
             "Baylee-Setup-0.1.0-beta.4-x64.exe",
             "Baylee-Setup-0.1.0-beta.4-arm64.exe",
             "Baylee-0.1.0-beta.4-x86_64.AppImage",
@@ -414,14 +413,14 @@ fn missing_extra_nonregular_files_and_modified_checksums_are_rejected() {
 }
 
 #[test]
-fn installer_table_requires_all_eight_verified_checksums() {
+fn installer_table_requires_every_verified_checksum() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     for (target, _) in TARGETS {
         package(dir, target);
     }
     let table = files::installer_sums(dir, VERSION).unwrap();
-    assert_eq!(table.lines().count(), 10);
+    assert_eq!(table.lines().count(), 9);
     let name = "Baylee-0.1.0-beta.4-aarch64.dmg";
     assert!(table.contains(&format!(
         "| `{name}` | `{}` |",
@@ -558,8 +557,8 @@ fn where_a_row_builds_is_its_away_alone() {
          vars.MACOS_RELEASE_RUNNER == 'self-hosted' && {release}) && \
          '[\"self-hosted\",\"macOS\",\"ARM64\",\"baylee-vm\"]'"
     );
-    // The two Mac rows.
-    assert_eq!(workflow.matches(&vm).count(), 2);
+    // The Mac row.
+    assert_eq!(workflow.matches(&vm).count(), 1);
     assert!(workflow.contains(&format!(
         "vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && {release} && \
          '[\"self-hosted\",\"Windows\",\"X64\",\"baylee-bigace\"]'"
@@ -596,8 +595,8 @@ fn where_a_row_builds_is_its_away_alone() {
     }
     assert_eq!(
         away_rows.len(),
-        4,
-        "Linux x64, Windows x64 and the two Mac rows can build away: {away_rows:?}"
+        3,
+        "Linux x64, Windows x64 and the Mac row can build away: {away_rows:?}"
     );
     assert_eq!(
         workflow
@@ -653,7 +652,7 @@ const FIRST_PACKAGE_JOB: &str = "\n  package-linux-x64:\n";
 /// Each row is built by a job of its own and packed by one that needs only
 /// that job (`build-<row>`, `package-<row>`), so no row's packages wait for
 /// another row's build (0.4.3: Linux and Windows x64 waited 40 minutes for
-/// the Intel Mac). The twelve jobs are one recipe: the first of each kind
+/// the Intel Mac). The ten jobs are one recipe: the first of each kind
 /// anchors every key but its row, the others alias each one, the rows are
 /// `TARGETS` in order, and every row names every field. The names are the
 /// ones `release verify-run` looks for (`packages / build (<target>,
@@ -832,7 +831,7 @@ fn workspace_closure(root: &Path, crates: &[&str]) -> BTreeSet<String> {
     closure
 }
 
-/// A release row without a client profile and without `dsymutil` builds the
+/// A release row without a client profile builds the
 /// renderer's largest crates at more codegen units than `dist`'s one
 /// (`UNPROFILED_UNITS`, each a `--config` in `client-packages.yml`). Only
 /// that: two or three units (the owner's limit for what ships, 30.10.2026),
@@ -840,8 +839,8 @@ fn workspace_closure(root: &Path, crates: &[&str]) -> BTreeSet<String> {
 /// engine half, its key and the dependencies the cache holds stay as `dist`
 /// makes them. Only the step that builds such a row's programs passes them;
 /// a profiled row's `pgo client ship` never does (its profile matches only
-/// the names one unit gives), nor does a Mac row, whose `dsymutil` grew by
-/// more than the code generation saved (19.12.2026).
+/// the names one unit gives), and the Mac row is a profiled one (an
+/// unprofiled one lost more to `dsymutil` than it saved, 19.12.2026).
 #[test]
 fn an_unprofiled_release_row_changes_only_its_renderer_crates() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -874,7 +873,7 @@ fn an_unprofiled_release_row_changes_only_its_renderer_crates() {
     let step = passing[0];
     assert!(step.contains("name: Build the desktop programs"), "{step}");
     assert!(
-        step.contains("THREE_UNITS: ${{ inputs.release && !matrix.profile && !matrix.mac }}")
+        step.contains("THREE_UNITS: ${{ inputs.release && !matrix.profile }}")
             && step.contains(&format!(
                 "if [[ \"$THREE_UNITS\" == true ]]; then\n            recipe=({recipe})\n"
             )),
@@ -1060,16 +1059,6 @@ fn a_line_logged_before_a_stall_past_the_limit_still_counts_and_nothing_outlives
         !alive
     });
     assert!(gone, "the client {client} outlived the check");
-}
-
-#[test]
-fn only_a_translated_intel_installer_gets_the_longer_start_window() {
-    use super::check::mac_start_limit;
-
-    assert_eq!(mac_start_limit("aarch64", "x86_64").as_secs(), 180);
-    for arch in ["aarch64", "x86_64"] {
-        assert_eq!(mac_start_limit(arch, arch).as_secs(), 60);
-    }
 }
 
 /// Without the line the check fails and says why: no line in time, or a
@@ -1276,8 +1265,8 @@ fn a_profiled_release_gets_the_profiles_checksum_and_the_rebuilding_section() {
              report URLs).\n\
              - Apple silicon: `cargo tools pgo client ship <profile> --target aarch64-apple-darwin`, then \
              `cargo tools package client target/aarch64-apple-darwin/dist …`.\n\
-             - Every other row: `cargo build-client --profile dist --target <triple>`, the Linux and Windows ones \
-             with `--config profile.dist.package.baylee-client.codegen-units=3 \
+             - Every other row: `cargo build-client --profile dist --target <triple> \
+             --config profile.dist.package.baylee-client.codegen-units=3 \
              --config profile.dist.package.baylee-client-table.codegen-units=3`.\n\n\
              Bit-for-bit identical archives are not verified yet. The build stamp names the CI run, and paths, \
              timestamps and signatures still differ (`docs/releasing.md`).\n"
@@ -1311,7 +1300,7 @@ fn a_profile_the_rows_did_not_build_from_stops_the_notes() {
     let dir = tempfile::tempdir().unwrap();
     let (out, _, _) = profiled_release(dir.path());
     fs::write(
-        out.join("client-x86_64-apple-darwin-0000000000000000000000000000000000000000.profdata"),
+        out.join("client-x86_64-pc-windows-msvc-0000000000000000000000000000000000000000.profdata"),
         b"x",
     )
     .unwrap();
@@ -1650,7 +1639,7 @@ fn every_release_leg_ran_on_a_runner_its_row_may_use() {
     let mut jobs = release_jobs();
     let at = jobs
         .iter()
-        .position(|j| j["name"] == "packages / package (x86_64-apple-darwin)")
+        .position(|j| j["name"] == "packages / package (aarch64-pc-windows-msvc)")
         .unwrap();
     jobs[at]["labels"] = json!(["self-hosted", "elsewhere"]);
     jobs[at]["runner_group_name"] = json!("GitHub Actions");
@@ -2151,6 +2140,34 @@ fn every_workflow_calls_release_commands_as_they_are_written() {
             command.join(" ")
         );
     }
+}
+
+/// No release carries an Intel Mac package from 0.4.4 (owner, 19.12.2026),
+/// and no workflow builds, starts or names one. An Intel client installed
+/// before it finds no archive and shows the release's notes, the one text of
+/// ours it can still show, so they say it before anything about installing.
+#[test]
+fn intel_macs_have_no_package_and_the_notes_say_so() {
+    assert!(!TARGETS.iter().any(|(t, _)| *t == "x86_64-apple-darwin"));
+    assert!(files::names("0.4.4-beta.o1", "x86_64-apple-darwin").is_err());
+    let github = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github");
+    let read = |file: &str| fs::read_to_string(github.join(file)).unwrap();
+    for file in [
+        "workflows/client-packages.yml",
+        "workflows/release.yml",
+        "workflows/ci.yml",
+        "actions/package-client/action.yml",
+    ] {
+        let text = read(file);
+        for word in ["x86_64-apple-darwin", "rosetta", "-x86_64.dmg"] {
+            assert!(!text.contains(word), "{file} names {word}");
+        }
+    }
+    let release = read("workflows/release.yml");
+    let said = release
+        .find("**Intel Macs are no longer supported.**")
+        .expect("the notes say that Intel Macs are no longer supported");
+    assert!(said < release.find("**Install:**").unwrap());
 }
 
 /// A re-run of the failed jobs leaves the earlier attempt's artifact beside
