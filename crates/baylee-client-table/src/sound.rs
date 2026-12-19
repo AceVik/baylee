@@ -158,6 +158,23 @@ impl Effects<'_, '_> {
         true
     }
 
+    /// One physical contact. The throw clock supplies the order and intensity.
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    pub(crate) fn die_contact(&mut self, step: usize, right: bool) {
+        let clip = if matches!(step, 0 | 3) {
+            Clip::DieBody
+        } else {
+            Clip::DieTip
+        };
+        let gain = [0.225, 0.145, 0.105, 0.084, 0.042][step];
+        let speed = if right { 1.06 } else { 0.96 } + step as f32 * 0.025;
+        self.play(
+            clip.at(gain, speed),
+            Channel::Battlefield,
+            Pan::at(if right { 0.68 } else { 0.32 }, 1.0),
+        );
+    }
+
     /// Play a single chat notification for this batch of confirmed events.
     pub fn chat(&mut self, cues: &[ChatCue]) {
         if let Some(voice) = bank::chat(cues) {

@@ -520,6 +520,8 @@ impl Plugin for DuelPlugin {
         }
         crate::event_cosmetics::install(app);
         crate::rank_art::table::install(app);
+        #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+        crate::upkeep_dice::install(app);
         app.init_resource::<hud::hint::seat::TouchCard>()
             .add_systems(OnExit(DuelPhase::Playing), hud::hint::seat::release);
         app.init_resource::<hud::hint::seat::Request>().add_systems(

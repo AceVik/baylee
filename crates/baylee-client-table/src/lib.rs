@@ -91,6 +91,8 @@ pub mod hand_order;
 pub mod harness;
 pub mod host;
 pub mod hud;
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+mod upkeep_dice;
 pub use hud::logpanel::citations::{LogCitations, LogMarkKind};
 pub mod input;
 pub mod insignia;

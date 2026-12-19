@@ -437,7 +437,9 @@ and cleanup rules are unchanged (`../tower.md`).
 
 - `BAYLEE_E2E_RANKED_FIXTURE=1` enables the renderer-only private ranked examples in a passive `dev-control` harness. The fixture paints a synthetic queue and promotion without installing credentials or a game host.
 - With that fixture, `BAYLEE_E2E_RANKED_RESULT=1` pairs an offline concession with synthetic player and deck Elo for the result and lobby visual tests. The client requires the loopback dummy gateway and an offline seat without an account.
-- `BAYLEE_E2E_VIDEO=1` records the elimination and lobby return in the offline log assistant test. The native recorder saves MP4 clips beside the test screenshots.
+- `BAYLEE_PREVIEW_DICE=1` enables **Roll dice** at a local table in a native `dev-control` client. The preview is off by default and absent from shipped builds. It skips replays and spectators. Its fixed outcomes use no game randomness, trigger no upkeep action and leave the engine decision untouched.
+- `BAYLEE_E2E_DICE_SOUND=1` lets the [dice test](e2e.md#upkeep-dice-preview) play game effects with the music muted. Only that test sets `BAYLEE_DEV_SOUND=1` for its own client. By default the test is silent.
+- `BAYLEE_E2E_VIDEO=1` records the elimination and lobby return in the offline log assistant test and the second throw in the dice test. The native recorder saves silent MP4 clips beside the test screenshots.
 - `BAYLEE_E2E_COSMETICS` names an absolute directory outside the checkout containing `Sleeve.webp` and `Spielmatte.webp` for the [optional motion test](e2e.md#multiplayer-and-visual-checks). Only the passive, offline desktop `dev-control` fixture reads these files. The harness protocol cannot supply a path.
 - `BAYLEE_E2E_VISTA_FETCH=1` explicitly allows the passive offline desktop test client to download the public signed media inventory and vista clips into its isolated cache. By default the offline harness can read cached clips but never requests them.
 - `BAYLEE_MEDIA_SIGNING_KEY` is an Actions secret restricted to the signing step in the main-only `media` environment. No server, app build, test runner or deployment job needs it. See [publishing media](media.md).
