@@ -70,6 +70,9 @@ pub(crate) struct RankedSocket {
     pub(crate) format: Format,
     pub(crate) arrival_deck: Option<ArrivalDeck>,
     pub(crate) decks: [Option<super::SeatDeck>; 2],
+    /// The first question for `decks` has come back, whatever it brought.
+    /// The next one is seconds away, so nobody waits for it.
+    pub(crate) decks_heard: bool,
 }
 
 impl RankedSocket {
@@ -85,6 +88,7 @@ impl RankedSocket {
             opponent_ai: None,
             format: Format::Standard,
             decks: [None, None],
+            decks_heard: false,
             arrival_deck: None,
         }
     }
