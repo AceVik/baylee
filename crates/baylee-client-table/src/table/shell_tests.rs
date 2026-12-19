@@ -1,5 +1,5 @@
 //! The shells round a permanent, on real tables (#298): a keyword's border
-//! that stands, one layer or three, and summoning sickness's wave never land
+//! that stands, one layer or all five, and summoning sickness's wave never land
 //! on another card's print, seen from the real camera of every seat; the
 //! mask still leaves a border to see; and both halves of each choice are
 //! taken, so neither test is true of nothing. A card tucked under another
@@ -382,7 +382,7 @@ fn tables() -> Vec<(u8, [usize; 3], Vec2)> {
 }
 
 /// A standing border never lands on another card's print, one layer deep
-/// or three: from every shot the table is seen from, with and without cards
+/// or five: from every shot the table is seen from, with and without cards
 /// lifted under a hover. And the sweep is not true of nothing: many borders
 /// stand, many lie down.
 #[test]
