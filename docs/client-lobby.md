@@ -24,6 +24,11 @@ and only legal lists initially visible. The sheet has search, colour and eligibi
 sorting and a paged grid. Closing it returns to the desk without disturbing
 the public standings or the library's separate search. Play uses the same
 sheet with house decks, and room and reward selection reuse its deck cards.
+The library and the picker use the same six Mana font buttons. Each has a
+localised tooltip and a check on selection. A coloured deck must contain
+all selected colours. Choosing colourless clears them and a colour in turn
+clears colourless. A recorded colourless identity can be empty or `C`.
+The picker and library keep their filters separate.
 
 The ladder is the same public seasonal ladder the front door opens; its first
 three places wear gold, silver and bronze medals, an empty group shows the

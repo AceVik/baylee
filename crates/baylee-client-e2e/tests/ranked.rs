@@ -749,6 +749,7 @@ fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
         })?;
         client.settled()?;
         capture(client, "standard-picker")?;
+        check_mana_keys(client)?;
         client.click(text("Waldwache"))?;
         client.wait_until("the new selection and its rating", |s| {
             !s.shows("Morgenrot") && s.shows("Waldwache") && s.shows("1463 Elo")
@@ -784,6 +785,39 @@ fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
         capture(client, "highlander-recorded-picker")?;
         Ok(())
     });
+}
+
+fn check_mana_keys(client: &mut Client) -> Result<()> {
+    let key = |bit| press(format!("DeckPicker(ToggleColor({bit}))"));
+    let initial = client.settled()?;
+    let mut previous_right = 0.;
+    for bit in [1, 2, 4, 8, 16, 32] {
+        let rect = initial.locate(&key(bit))?;
+        anyhow::ensure!(rect.x >= previous_right && rect.w >= 24. && rect.h >= 24.);
+        previous_right = rect.x + rect.w;
+    }
+    client.click(key(8))?;
+    client.wait_until("red leaves only Morgenrot", |s| {
+        !s.shows("Waldwache") && s.shows("Morgenrot")
+    })?;
+    client.hover(at(4., 4.))?;
+    client.settled()?;
+    capture(client, "mana-filter")?;
+    client.click(key(32))?;
+    client.wait_until("neither Standard deck is colourless", |s| {
+        s.control("DeckPicker(ToggleColor(32))").is_some()
+            && !s
+                .controls()
+                .iter()
+                .any(|c| c.press.starts_with("Ranked(Deck("))
+    })?;
+    client.click(key(16))?;
+    client.wait_until("green replaces the colourless filter", |s| {
+        s.shows("Waldwache")
+    })?;
+    client.click(key(16))?;
+    client.settled()?;
+    Ok(())
 }
 
 /// Records `duration_ms` of real frames while `act` runs, waits for the

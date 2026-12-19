@@ -28,14 +28,18 @@ pub(crate) const COLOR_R: u8 = 1 << 3;
 pub(crate) const COLOR_G: u8 = 1 << 4;
 pub(crate) const COLOR_C: u8 = 1 << 5;
 
-const COLOR_CHIPS: [(u8, char, Color); 6] = [
-    (COLOR_W, 'W', Color::srgb(0.95, 0.91, 0.78)),
-    (COLOR_U, 'U', Color::srgb(0.28, 0.64, 0.92)),
-    (COLOR_B, 'B', Color::srgb(0.68, 0.56, 0.76)),
-    (COLOR_R, 'R', Color::srgb(0.90, 0.36, 0.28)),
-    (COLOR_G, 'G', Color::srgb(0.28, 0.74, 0.44)),
-    (COLOR_C, 'C', Color::srgb(0.70, 0.73, 0.77)),
-];
+// Same WUBRGC order as the deck builder, including translated hover text.
+const COLOR_BITS: [u8; 6] = [COLOR_W, COLOR_U, COLOR_B, COLOR_R, COLOR_G, COLOR_C];
+
+/// Colourless is a separate identity. Combining it with a colour can
+/// never match a deck, so switching groups clears the other selection.
+pub(super) fn toggle_color(mask: u8, bit: u8) -> u8 {
+    if bit == COLOR_C {
+        if mask == COLOR_C { 0 } else { COLOR_C }
+    } else {
+        (mask & !COLOR_C) ^ bit
+    }
+}
 
 /// Persistent filter/sort state shared by the reusable `DeckPicker` widget.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -109,16 +113,7 @@ impl DeckPickerPress {
                 state.deck_picker.sort = all[(idx + 1) % all.len()];
             }
             Self::ToggleColor(bit) => {
-                if bit == COLOR_C {
-                    state.deck_picker.color_mask = if state.deck_picker.color_mask == COLOR_C {
-                        0
-                    } else {
-                        COLOR_C
-                    };
-                } else {
-                    state.deck_picker.color_mask &= !COLOR_C;
-                    state.deck_picker.color_mask ^= bit;
-                }
+                state.deck_picker.color_mask = toggle_color(state.deck_picker.color_mask, bit);
             }
             Self::ToggleLegalOnly => {
                 state.deck_picker.only_legal = !state.deck_picker.only_legal;
@@ -150,7 +145,7 @@ pub(crate) fn matches_colors(identity: &str, mask: u8) -> bool {
     if mask & COLOR_C != 0 {
         return identity.trim().is_empty() || identity.eq_ignore_ascii_case("C");
     }
-    for (bit, ch, _) in COLOR_CHIPS {
+    for (bit, (ch, _)) in COLOR_BITS.into_iter().zip(crate::buildui::COLORS) {
         if bit != COLOR_C
             && (mask & bit) != 0
             && !identity.chars().any(|c| c.eq_ignore_ascii_case(&ch))
@@ -259,7 +254,7 @@ pub(crate) struct TileConfig<'a, A = Press> {
 }
 
 mod toolbar;
-pub(crate) use toolbar::toolbar;
+pub(crate) use toolbar::{color_filters, toolbar};
 
 mod tiles;
 pub(crate) use tiles::{choice_card, choice_grid, deck_tile};
@@ -273,6 +268,21 @@ pub(super) use dialog::{Dialog, dialog};
 mod tests {
     use super::*;
     use baylee_client_core::lobby::DeckLegality;
+
+    #[test]
+    fn mana_keys_agree_with_the_picker_and_never_combine_colourless_with_a_colour() {
+        for (bit, symbol) in COLOR_BITS.into_iter().zip(["W", "U", "B", "R", "G", "C"]) {
+            assert!(matches_colors(symbol, toggle_color(0, bit)));
+            assert_eq!(toggle_color(bit, bit), 0);
+        }
+        let pair = toggle_color(COLOR_W, COLOR_U);
+        assert!(matches_colors("WUBRG", pair));
+        assert!(!matches_colors("W", pair));
+        let clear = toggle_color(pair, COLOR_C);
+        assert_eq!(clear, COLOR_C);
+        assert!(matches_colors("", clear));
+        assert_eq!(toggle_color(clear, COLOR_G), COLOR_G);
+    }
 
     fn sample(id: &str, name: &str, format: &str, identity: &str, copies: u32) -> DeckSummary {
         DeckSummary {

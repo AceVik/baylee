@@ -569,6 +569,94 @@ pub(super) fn grow(commands: &mut Commands) -> Entity {
 
 use crate::shellkit::surfaces::identity_colours as identity_colour;
 
+/// One mana key for the library and embedded pickers. Keep the hit box
+/// stable across selection. The tick remains legible without colour.
+pub(super) fn mana_toggle(
+    commands: &mut Commands,
+    kit: Kit,
+    (letter, label): (char, baylee_client_core::i18n::Phrase),
+    on: bool,
+    press: super::Press,
+) -> Entity {
+    use crate::ambience::{Feel, FeelBorder};
+    let (fill, ink) = identity_colour(letter);
+    let side = kit.m.scaled(28.).max(24.);
+    let rim = if on {
+        tokens::ACCENT
+    } else {
+        fill.with_alpha(0.52)
+    };
+    let ground = if on { fill } else { tinted(fill, 0.79) };
+    let face = commands
+        .spawn((
+            Role::Toggle,
+            Node {
+                width: px_fixed(side),
+                height: px_fixed(side),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(if on { 2. } else { 1. })),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(ground),
+            BorderColor::all(rim),
+            Feel::tinting_to(ground, fill),
+            FeelBorder {
+                rest: rim,
+                hot: tokens::INK,
+                press: tokens::ACCENT,
+            },
+            crate::shellkit::surfaces::elevation_control(),
+        ))
+        .id();
+    let symbol = crate::manaui::spawn_mark_on(commands, kit.fonts, letter, side - 5., ink);
+    commands.entity(face).add_child(symbol);
+    if on {
+        commands.entity(face).with_child((
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: px_fixed(-4.),
+                right: px_fixed(-4.),
+                width: px_fixed(13.),
+                height: px_fixed(13.),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(tokens::ACCENT),
+            Pickable::IGNORE,
+            children![(
+                Text::new(crate::hud::glyph::CHECK.to_string()),
+                icon_tf(kit.fonts, 9.),
+                TextColor(tokens::INK_ON_LIGHT),
+                Pickable::IGNORE,
+            )],
+        ));
+    }
+    let hit = controls::hit(
+        commands,
+        kit,
+        face,
+        (
+            press,
+            super::hint::HoverHint(label.text(kit.lang()).to_owned()),
+            crate::shellkit::focus::Current(on),
+        ),
+    );
+    if !kit.m.touch() {
+        commands
+            .entity(hit)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.min_width = px_fixed(side + 6.);
+                n.min_height = px_fixed(side + 6.);
+            });
+    }
+    hit
+}
+
 /// The colour identity as its Mana-font symbols (`manaui::spawn_identity`).
 pub(super) fn identity_discs(commands: &mut Commands, kit: Kit, identity: &str) -> Entity {
     let side = 16.0_f32.max(kit.m.scaled(16.0));
