@@ -366,8 +366,9 @@ is exiled and CR 903.9a's state-based question follows. Below revision 4 a
 yes sent it to the command zone past the exile
 (`GameState::exile_replaces_departure`). A cast reversed after a player left
 the game meanwhile, such as an owner who concedes while asked about their
-commander, keeps the leaving (CR 104.3a, 800.4a; `Engine::rewind_cast`).
-Below revision 4 the rewind to the start of the cast took the leaving back.
+commander, is still rewound in full and then keeps the leaving (CR 104.3a,
+800.4a, 734.1; `Engine::rewind_cast`). Below revision 4 the rewind to the
+start of the cast took the leaving back.
 No prompt, view or protocol changes: view 116 and protocol 70 stay.
 
 Every branch that keeps the old behaviour for a game below a revision, or for

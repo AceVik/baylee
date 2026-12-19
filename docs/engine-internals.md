@@ -1537,11 +1537,15 @@ replacement already sends to exile (`GameState::exile_replaces_departure`):
 the replacement wins in either order (CR 616.1f, 614.5), the commander is
 exiled, and CR 903.9a's state-based question follows. Below revision 4 the
 owner was asked, and a yes sent the commander to the command zone past the
-exile (`COMPAT(rules_revision 3)`). From revision 4 a cast that is reversed
-after a player left the game meanwhile no longer rewinds to its start
-(`Engine::rewind_cast`): an owner who concedes while asked about another
-player's return cost stays out of the game. Below revision 4 the rewind
-took the concession back with the cast. `commander_tests::return_costs`
+exile (`COMPAT(rules_revision 3)`). From revision 4, when a cast is reversed
+after a player left the game meanwhile, `Engine::rewind_cast` still puts the
+game back as the cast began (mana made in its window included) and then
+has the players who left leave again. An owner who concedes while asked
+about another player's return cost therefore stays out of the game. Below
+revision 4 the rewind took the concession back with the cast. A commander
+owner asked during another player's cast is not given the caster's
+announcement as decision context (`Engine::decision_context`), because the
+card may still be in the caster's hand. `commander_tests::return_costs`
 plays these rules with Gush, Unsummon and Cyclonic Rift.
 
 What it does **not** reach: a card Sylvan Library sends back because the

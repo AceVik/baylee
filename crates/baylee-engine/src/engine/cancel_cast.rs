@@ -140,8 +140,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     /// Puts the game back as `wizard`'s cast began, when it began from
-    /// priority, nothing since touched a library and, from rules revision 4,
-    /// no player left the game meanwhile (CR 734.1). Returns
+    /// priority and nothing since touched a library (CR 734.1). From rules
+    /// revision 4 a player who left the game meanwhile leaves again after
+    /// the rewind. Returns
     /// whether it did. Either way the commander answers its cost was given
     /// are taken back (`Engine::drop_cost_commander_answers`).
     pub(super) fn rewind_cast(&mut self, wizard: &super::cast_wizard::CastWizard) -> bool {
@@ -178,21 +179,30 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // began stays out of it. Leaving is the game's event, not part of
         // the cast (CR 104.3a, 800.4a): a commander's owner who concedes
         // while asked about another player's return cost
-        // (`commander_tests::return_costs`) left the cast unpayable, and the
-        // rewind used to take the concession back with the cast.
-        // COMPAT(rules_revision 3): below it the rewind went back past the
-        // leaving too.
-        if self.state.rules_revision >= 4
-            && since
-                .iter()
-                .any(|entry| matches!(entry.event, GameEvent::PlayerLost { .. }))
-        {
-            return false;
-        }
+        // (`commander_tests::return_costs`) leaves the cast unpayable. The
+        // cast is still reversed in full (CR 734.1), and then the players
+        // who left leave again, in the order they did.
+        // COMPAT(rules_revision 3): below it the rewind took the leaving
+        // back with the cast.
+        let left: smallvec::SmallVec<[(PlayerId, crate::event::LossReason); 2]> =
+            if self.state.rules_revision >= 4 {
+                since
+                    .iter()
+                    .filter_map(|entry| match entry.event {
+                        GameEvent::PlayerLost { player, reason } => Some((player, reason)),
+                        _ => None,
+                    })
+                    .collect()
+            } else {
+                smallvec::SmallVec::new()
+            };
         self.state.roll_back_to(&start.game);
         self.trigger_queue.truncate(start.triggers);
         self.trigger_scan_seq = start.trigger_scan_seq;
         self.entry_scan_seq = start.entry_scan_seq;
+        for (player, reason) in left {
+            crate::sba::eliminate_player(&mut self.state, player, reason);
+        }
         true
     }
 }

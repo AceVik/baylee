@@ -187,6 +187,9 @@ fn the_borrowed_commanders_owner_can_redirect_it_without_unpaying_gush() {
     let (mut engine, spell, commander, island) = choose_gush_returns(OPPONENT);
     assert_owner_asked(&engine, OPPONENT, commander);
     assert!(engine.pending_for(CASTER).is_none());
+    // The owner is shown nothing of the caster's spell, still in their hand.
+    assert!(engine.announced_spell_context(OPPONENT).is_none());
+    assert!(engine.decision_context().source.is_none());
     assert!(engine.apply(CASTER, PlayerAction::YesNo(true)).is_err());
     assert_eq!(zone_of(&engine, commander), Zone::Battlefield);
     assert_eq!(zone_of(&engine, island), Zone::Battlefield);
@@ -447,6 +450,15 @@ fn the_return_batch_looks_back_before_ashaya_leaves_with_the_other_island() {
         .unwrap();
     assert!(before.types.contains(TypeSet::LAND));
     assert!(before.subtypes.contains(subtypes::land::ISLAND));
+    assert!(
+        !engine
+            .state()
+            .object(commander)
+            .unwrap()
+            .characteristics()
+            .types
+            .contains(TypeSet::LAND)
+    );
 }
 
 /// Two owners make their CR 903.9b choices for one payment: the active
@@ -536,5 +548,75 @@ fn the_return_question_waits_until_the_casts_mana_window_closes() {
     assert_eq!(zone_of(&engine, spell), Zone::Stack);
     assert_eq!(zone_of(&engine, land), Zone::Hand);
     assert_eq!(zone_of(&engine, commander), Zone::Command);
+    assert_eq!(engine.state().players[0].mana_pool.total(), 0);
+}
+
+/// The owner concedes after the caster made mana for the cast in its
+/// payment window. The cast is reversed (CR 601.2h, 734.1) and the
+/// concession stays (CR 104.3a). The mana the window made is given back as
+/// well: the land is untapped and nothing floats.
+#[test]
+fn a_concession_after_the_mana_window_gives_the_window_back() {
+    let sphere = card_index("09c96077-3804-4f12-a613-5bebc5e0413f");
+    let mut engine = Duel::table(445, island(), 3)
+        .commander(1, &[katara()])
+        .battlefield(0, &[ashaya(), stormtide(), island(), island()])
+        .battlefield(2, &[sphere])
+        .hand(0, &[gush()])
+        .start();
+    engine.state.rules_revision = RULES_REVISION;
+    keep_mulligans(&mut engine);
+    let commander = commander_on_casters_battlefield(&mut engine, OPPONENT);
+    reach_main_phase(&mut engine, CASTER);
+    let islands: Vec<ObjectId> = engine
+        .state()
+        .zones
+        .list(ZoneLocation::Battlefield)
+        .iter()
+        .copied()
+        .filter(|&id| {
+            engine
+                .state()
+                .object(id)
+                .is_some_and(|o| o.card.map(|c| c.index) == Some(island()))
+        })
+        .collect();
+    let [returned, mana] = islands[..] else {
+        panic!("two Islands, got {islands:?}")
+    };
+
+    let spell = announce_gush_returns(&mut engine, [commander, returned]);
+    engine
+        .apply(
+            CASTER,
+            PlayerAction::PayWindow {
+                steps: vec![crate::choice::PaymentStep::ActivateManaAbility { source: mana }],
+            },
+        )
+        .unwrap();
+    assert_owner_asked(&engine, OPPONENT, commander);
+    assert!(
+        engine
+            .state()
+            .object(mana)
+            .unwrap()
+            .status
+            .contains(crate::object::Status::TAPPED)
+    );
+
+    engine.apply(OPPONENT, PlayerAction::Concede).unwrap();
+
+    assert!(engine.state().has_left(OPPONENT));
+    assert_eq!(zone_of(&engine, spell), Zone::Hand);
+    assert_eq!(zone_of(&engine, returned), Zone::Battlefield);
+    assert!(
+        !engine
+            .state()
+            .object(mana)
+            .unwrap()
+            .status
+            .contains(crate::object::Status::TAPPED),
+        "the window's land is untapped again"
+    );
     assert_eq!(engine.state().players[0].mana_pool.total(), 0);
 }

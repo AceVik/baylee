@@ -231,8 +231,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   commander is exiled and CR 903.9a's question follows. Before, a yes
 ///   sent it to the command zone past the exile. A cast that is reversed
 ///   after a player left the game meanwhile (an owner conceding while
-///   asked about their commander) keeps the leaving (CR 104.3a, 800.4a).
-///   Before, the rewind to the start of the cast took it back.
+///   asked about their commander) is still rewound in full and then keeps
+///   the leaving (CR 104.3a, 800.4a). Before, the rewind to the start of the
+///   cast took it back.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
