@@ -38,7 +38,7 @@
 use super::{Aborting, DirectFiling, Frozen, Player, Session};
 use crate::link::{Reporter, Socket, Table};
 use anyhow::{anyhow, bail};
-use baylee_account::ranked::replica::{Fence, Phase, SeatRequest, SeatResponse};
+use baylee_account::ranked::replica::{Fence, Phase, SeatRequest, SeatResponse, valid_table_title};
 use baylee_account::ranked::{Assignment, Id};
 use baylee_account::{Account, Error, RankedDeck, RankedHost, RankedModelPlay, RankedPlay};
 use baylee_client_core::reconnect::Window;
@@ -118,6 +118,8 @@ pub struct RankedLink {
     dials: u32,
     /// The last socket ticket, which no report may carry.
     ticket: Zeroizing<String>,
+    /// One attempt per match, shared by ordinary dials, MCP and handovers.
+    title: Option<Aborting>,
     renewal: Option<Aborting>,
     renewals: Arc<AtomicU32>,
     /// Asks the host refused on a live session before the first seat:
@@ -156,6 +158,32 @@ type PlaySeat<T> = fn(
     &mut Option<RankedHost>,
 ) -> Result<Option<T>, Error>;
 
+/// Only display the name of the exact deck this account brought. Do not
+/// publish a path, even if a deck export used it as an explicit name.
+pub(super) fn table_request(
+    account: Id,
+    assignment: &Assignment,
+    deck: &Frozen,
+) -> Option<SeatRequest> {
+    let title = deck.bridge.name.as_str();
+    if assignment.account != account
+        || assignment.deck != deck.digest
+        || assignment.format != deck.deck.format
+        || !valid_table_title(title)
+        || title.contains('\\')
+        || title.contains(":/")
+        || ["/", "~/", "./", "../"]
+            .into_iter()
+            .any(|prefix| title.starts_with(prefix))
+    {
+        return None;
+    }
+    Some(SeatRequest::TableDecks {
+        match_id: assignment.match_id,
+        title: Some(title.to_owned()),
+    })
+}
+
 impl RankedLink {
     /// The link to `assignment`, a match of `player`'s, with `deck` frozen
     /// for it, on the account's newest session.
@@ -176,6 +204,7 @@ impl RankedLink {
             window: Window::Unknown,
             dials: 0,
             ticket: Zeroizing::new(String::new()),
+            title: None,
             renewal: None,
             renewals: Arc::default(),
             refusals: 0,
@@ -257,7 +286,25 @@ impl RankedLink {
             .await?;
         self.pending = pending;
         match asked {
-            Ok(Asked::Played(Some(play))) => Ok(Seat::Granted(play)),
+            Ok(Asked::Played(Some(play))) => {
+                // Admission is complete. Neither dialing the socket nor
+                // handing off to MCP waits for this presentation-only call.
+                if self.title.is_none()
+                    && let Some(request) =
+                        table_request(self.player.account(), &self.assignment, &self.deck)
+                {
+                    let session = self.session.clone();
+                    self.title = Some(Aborting(tokio::spawn(async move {
+                        if let Err(error) = session
+                            .call(move |account| account.replica(request).map(|_| ()))
+                            .await
+                        {
+                            tracing::debug!(%error, "Central did not accept the ranked table title");
+                        }
+                    })));
+                }
+                Ok(Seat::Granted(play))
+            }
             Ok(Asked::Played(None)) => Ok(Seat::Wait),
             Ok(Asked::Gone) => Ok(Seat::Gone),
             Ok(Asked::Replicated) => Ok(Seat::Replicated),

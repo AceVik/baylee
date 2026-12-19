@@ -1267,6 +1267,11 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   stays with it, so a match made with it is played with it however the
   directory changed, and a runner that restarted finds an older version a
   match was made with in the directory.
+- **The table title.** Once Central grants a ranked seat, the runner sends
+  the frozen deck's explicit name to Central for the two seats of this match
+  (`SeatRequest::TableDecks`). It skips unnamed decks, paths and invalid
+  titles. Filenames stay local. The request runs once per link in the
+  background, including for MCP, and a refusal leaves the game running.
 - **A deck the host refuses.** The host checks the deck again when the
   seat registers it (`POST /ranked/{match}/play`: its catalog's verdicts
   and its blocked cards) and answers `400` for one it will not seat; the

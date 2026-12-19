@@ -97,6 +97,57 @@ fn write_version(dir: &std::path::Path, number: u32, rows: &str) {
 }
 
 #[test]
+fn only_the_assigned_decks_explicit_title_goes_to_this_match() {
+    use baylee_account::ranked::{Assignment, replica::SeatRequest};
+    let scratch = Scratch::new();
+    let path = scratch.0.join("private-filename.txt");
+    let freeze = |text| {
+        std::fs::write(&path, text).unwrap();
+        Frozen::from_file(&path, Format::Standard).unwrap()
+    };
+    let deck = freeze("# name: Grüße vom Wald\n# format: standard\n60 Forest\n");
+    let id = || uuid::Uuid::now_v7().into_bytes();
+    let mut assignment = Assignment {
+        account: id(),
+        match_id: id(),
+        host_id: id(),
+        origin: "https://host.test".into(),
+        format: Format::Standard,
+        seat: 1,
+        deck: deck.digest,
+        game: None,
+        opponent_ai: None,
+    };
+    let account = assignment.account;
+    let request = link::table_request(account, &assignment, &deck).unwrap();
+    assert!(request.validate(false).is_ok());
+    assert!(
+        matches!(request, SeatRequest::TableDecks { match_id, title: Some(name) }
+        if match_id == assignment.match_id && name == "Grüße vom Wald")
+    );
+    let mut unnamed = freeze("60 Forest\n");
+    assert_eq!(unnamed.digest, deck.digest);
+    assert!(link::table_request(account, &assignment, &unnamed).is_none());
+    for rejected in [
+        "/home/ops/private.txt",
+        r"C:\private\deck.txt",
+        "../private.txt",
+        "two\nlines",
+        "hidden\u{202e}name",
+        &"é".repeat(65),
+    ] {
+        rejected.clone_into(&mut unnamed.bridge.name);
+        assert!(link::table_request(account, &assignment, &unnamed).is_none());
+    }
+    assert!(link::table_request(id(), &assignment, &deck).is_none());
+    assignment.format = Format::Commander;
+    assert!(link::table_request(account, &assignment, &deck).is_none());
+    assignment.format = Format::Standard;
+    assignment.deck[0] ^= 1;
+    assert!(link::table_request(account, &assignment, &deck).is_none());
+}
+
+#[test]
 fn a_shelf_offers_the_newest_deck_that_freezes_and_keeps_what_it_offered() {
     let scratch = Scratch::new();
     write_version(&scratch.0, 1, "60 Forest\n");
