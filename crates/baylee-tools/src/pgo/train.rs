@@ -963,15 +963,15 @@ mod tests {
     /// (19.12.2026): the sheet's own two ways out, which the harness also
     /// lists among the table's buttons.
     fn finished(exits: Value) -> Screen {
-        let state = json!({
+        let mut state = json!({
             "phase": "Finished",
             "replay": null,
-            "exits": exits,
             "buttons": [
                 {"label": "End(Leave)", "at_x": 963.3, "at_y": 798.0, "w": 518.0, "h": 40.0},
                 {"label": "End(Replay)", "at_x": 476.7, "at_y": 798.0, "w": 518.0, "h": 40.0},
             ],
         });
+        state["exits"] = exits;
         Screen::new(state, (1440.0, 900.0))
     }
 
