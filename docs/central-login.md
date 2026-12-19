@@ -937,6 +937,50 @@ gateway, a pairing the page cancels, a no that leaves no native session, and
 a redeemed link that claims nothing. The worker's endings and the lobby are
 unit tests (`lobby::central::pairing::tests`, `lobby::links`).
 
+## Signing in from a browser
+
+*The owner, 19.12.2026; the design and its threats are
+`docs/proposals/browser-sign-in.md`, whose interface section is the contract
+with Central.* The browser client is a page on its gateway's own origin. Central's
+native API refuses browsers by design, and a password belongs on baylee.app, so
+the page never speaks to Central:
+
+1. The page goes to `https://baylee.app/authorize` with a challenge and a state
+   (`baylee_client_core::webpage`, `lobby::websign`).
+2. The player signs in and agrees there, and comes back with a code in the
+   fragment.
+3. `web/boot.js` trades code and verifier at `POST /auth/browser/login`. The
+   gateway redeems them at Central under its own credential and gets an
+   ordinary gateway token, which goes through the sign-in every Central account
+   goes through (`central::routes::admitted`).
+4. The page gets a cookie, and from `POST /auth/browser/resume` a bearer as any
+   Central session has (§"Sessions"). `resume` replaces the cookie each time.
+
+**In the gateway** (`central/webplay.rs`). The three routes are the only ones
+that read a cookie, and each first holds the request to the gateway's own page:
+one `Origin`, one of the link's own, `Sec-Fetch-Site: same-origin`, and a JSON
+body. `resume` asks Central for a later token when the last is a minute old or
+the gateway does not hold the session, as after a restart; a session that Central
+says is over ends with its cookie, and while Central cannot answer one held here
+goes on to the end of its token.
+
+**The cookie's secret is good once.** The one before it is taken as well, as
+often as it comes, since answers get lost. A holder of an older one (a copy, or a
+browser that crashed and lost its last minute) signs in again, and the session
+goes on for the other. When that leaves the player outside and a copy inside, the
+player's new sign-in ends the copy's session, because an account has one browser
+session at a gateway.
+
+**Offered only where it works.** The gateway asks Central whether it serves this
+by ending a session nobody has (`web_play_end`), five minutes apart, up to an hour
+while nothing answers, in a task of its own that no sign-in waits for.
+`web_sign_in` in `GET /auth/config` is the answer. A Central without these
+requests, with its switch off, or that has not approved the gateway refuses, and
+the page then leads to the desktop client.
+
+Tested in `e2e_browser_sign_in` against a stub Central, and the page's half by
+`cargo tools web smoke`.
+
 ## The official gateway's aliases
 
 The official gateway moved from `https://baylee.acevik.de` to

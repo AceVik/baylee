@@ -160,10 +160,10 @@ pub fn rules() -> i32 {
     0
 }
 
-/// An opt-in check for the experimental browser build (coming soon), outside
-/// CI and landing. All eight crates are named: cargo unifies features across
-/// the members a command selects, so
-/// `-p baylee-client` would resolve the other seven with whatever the client
+/// The browser build's crates for wasm32, part of landing: a release compiles
+/// them with warnings denied, hours after a push. They are all named: cargo
+/// unifies features across the members a command selects, so
+/// `-p baylee-client` would resolve the others with whatever the client
 /// asks for. Naming them checks each on its own default features.
 pub fn wasm() -> i32 {
     let mut command = cargo_with(["check", "--locked"]);
@@ -175,12 +175,15 @@ pub fn wasm() -> i32 {
         "baylee-seal",
         "baylee-view",
         "baylee-client-core",
+        "baylee-client-kit",
         "baylee-client-table",
         "baylee-client",
     ] {
         command.args(["-p", krate]);
     }
     command.args(["--target", "wasm32-unknown-unknown"]);
+    // Not RUSTFLAGS, which would take the place of the target's own.
+    command.env("CARGO_BUILD_WARNINGS", "deny");
     run::code(run::status(&mut command))
 }
 

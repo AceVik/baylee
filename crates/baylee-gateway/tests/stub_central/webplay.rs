@@ -51,11 +51,12 @@ impl Stub {
     /// The website's approval: a code for session `key`, good with `verifier`.
     #[must_use]
     pub fn code(&self, key: u8, verifier: &[u8; 32]) -> String {
-        let code = super::fresh_id() + &super::fresh_id();
-        let challenge = Sha256::digest(verifier).into();
-        let mut web = self.shared.web.lock().expect("the web");
-        web.codes.insert(code.clone(), (challenge, key));
-        code
+        self.shared.approve(key, Sha256::digest(verifier).into())
+    }
+
+    /// The gateway's page is served at `origin`, by a server in front of it.
+    pub fn gateway_is_at(&self, origin: &str) {
+        origin.clone_into(&mut self.shared.gateway.lock().expect("the name"));
     }
 
     /// Whether a gateway ended session `key`.
@@ -79,6 +80,43 @@ impl Stub {
             .open
             .remove(&sid_of(key));
     }
+}
+
+impl Shared {
+    fn approve(&self, key: u8, challenge: [u8; 32]) -> String {
+        let code = super::fresh_id() + &super::fresh_id();
+        let mut web = self.web.lock().expect("the web");
+        web.codes.insert(code.clone(), (challenge, key));
+        code
+    }
+}
+
+/// baylee.app's page for a browser with no Central behind it: it asks nothing
+/// and sends the player back. For a run by hand
+/// (`e2e_browser_sign_in::a_central_for_a_browser_by_hand`).
+const AUTHORIZE: &str = r#"<!doctype html><title>Stand-in for baylee.app</title>
+<h1>Stand-in for baylee.app</h1><button>Continue as the test player</button><script>
+const asked = new URLSearchParams(location.hash.slice(1));
+history.replaceState(null, "", location.pathname);
+document.querySelector("button").onclick = async () => {
+  const said = await fetch("/approve", { method: "POST", body: asked.get("challenge") });
+  location.assign(`${asked.get("gateway")}/play/#code=${await said.text()}&state=${asked.get("state")}`);
+};
+</script>"#;
+
+/// What the stand-in for the website answers; `None` for any other request.
+pub(super) fn website(line: &str, body: &[u8], shared: &Shared) -> Option<Answer> {
+    if line.starts_with("GET /authorize ") {
+        return Some(("200 OK", "text/html", AUTHORIZE.into()));
+    }
+    let challenge = line.starts_with("POST /approve ").then(|| {
+        let digit = |byte: u8| char::from(byte).to_digit(16).map(|d| d as u8);
+        body.chunks_exact(2)
+            .map(|pair| Some(digit(pair[0])? << 4 | digit(pair[1])?))
+            .collect::<Option<Vec<u8>>>()
+    })??;
+    let code = shared.approve(1, challenge.try_into().ok()?);
+    Some(("200 OK", "text/plain", code.into_bytes()))
 }
 
 /// What a request of these three is answered; `None` for any other.

@@ -33,8 +33,10 @@
 
 > [!NOTE]
 > **Baylee is in open beta.** The current release is **0.4.2-beta.o1**, a
-> pre-release for **Windows, macOS and Linux** computers. **Android, iOS and
-> the browser are coming soon** and are not part of this release. The public
+> pre-release for **Windows, macOS and Linux** computers. From 0.4.4 Baylee
+> also runs **in the browser**, at
+> [gateway.baylee.app/play](https://gateway.baylee.app/play/), with casual
+> tables and without Ranked. **Android and iOS are coming soon**. The public
 > server, **Baylee Sanctuary** at `https://gateway.baylee.app`, is played with
 > a Baylee account, which anybody can create at
 > [baylee.app](https://baylee.app/register). Without an account you can still
@@ -828,10 +830,10 @@ cargo run --release -p baylee-client          # the game; offline play needs not
 
 - **A local table with seats:** start a gateway and an agent (above), then
   run `cargo run -p xtask -- dev-table --seats 4 --ai sharp --play`.
-- **The browser and phone builds** still compile
-  (`trunk serve index.html --release` in `crates/baylee-client/`;
-  `cargo dev android`, `cargo dev ios-sim`), but they are not part of this release
-  ([docs/mobile.md](docs/mobile.md)).
+- **The browser client:** `trunk serve index.html --release` in
+  `crates/baylee-client/` ([docs/client.md](docs/client.md) §"In the browser").
+- **The phone builds** still compile (`cargo dev android`, `cargo dev ios-sim`),
+  but they are not part of this release ([docs/mobile.md](docs/mobile.md)).
 
 For contributors, the checks CI runs:
 

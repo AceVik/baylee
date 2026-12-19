@@ -395,6 +395,34 @@ fn no_other_route_reads_the_cookie() {
     assert!(!head.contains("access-control-allow-credentials"), "{head}");
 }
 
+/// Not a test: a Central of one's own for a browser by hand, with a page that
+/// stands in for baylee.app's. It writes the gateway's settings for
+/// `BAYLEE_CENTRAL_CONFIG_FILE` and serves until it is stopped. The page's
+/// address is the one a server in front of the gateway gives it, and is opened
+/// as `/play/?website=http://127.0.0.1:28795`.
+///
+/// `BAYLEE_PAGE_ORIGIN=http://127.0.0.1:8088 BAYLEE_STUB_SETTINGS=/tmp/stub.json
+/// cargo test -p baylee-gateway --test e2e -- --ignored by_hand`
+#[test]
+#[ignore = "serves a browser until it is stopped"]
+fn a_central_for_a_browser_by_hand() {
+    let origin = std::env::var("BAYLEE_PAGE_ORIGIN").expect("BAYLEE_PAGE_ORIGIN");
+    let file = std::env::var("BAYLEE_STUB_SETTINGS").expect("BAYLEE_STUB_SETTINGS");
+    let stub = Stub::serve_on(28_795, Duration::ZERO);
+    stub.serves_web_play(true);
+    stub.knows(PLAYER);
+    stub.gateway_is_at(&origin);
+    let settings = serde_json::json!({
+        "endpoint": format!("http://127.0.0.1:{}", stub.port),
+        "bridge": baylee_account::Token::generate().unwrap(),
+        "origin": origin,
+    });
+    std::fs::write(file, settings.to_string()).unwrap();
+    loop {
+        std::thread::park();
+    }
+}
+
 fn offered(gw: &Gateway) -> bool {
     let config = http(gw.port, "GET", "/auth/config", None, "").1;
     assert!(config.contains("\"web_sign_in\":"), "{config}");

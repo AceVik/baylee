@@ -1,0 +1,114 @@
+//! What a build of the browser client has to be before it ships in the server
+//! package (`docs/releasing.md` §"The server package"): whole, and small enough
+//! to wait for.
+
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::Path;
+
+use flate2::{Compression, write::GzEncoder};
+
+/// The most the game's WebAssembly may come to over the wire, gzip as a browser
+/// without zstd takes it. At 20 Mbit/s this is ten seconds of the first visit,
+/// and nothing of the next: the file is cached for good under its own name.
+pub const MOST_WASM_GZIP: u64 = 24_000_000;
+
+/// The most it may come to unpacked, which is what a phone has to compile.
+pub const MOST_WASM: u64 = 68_000_000;
+
+/// What a build came to.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Size {
+    /// The WebAssembly as it lies on disk.
+    pub wasm: u64,
+    /// The same as it travels.
+    pub wasm_gzip: u64,
+}
+
+/// Checks trunk's `dist` and answers its size.
+///
+/// # Errors
+/// Says what is missing, or what is over its budget and by how much.
+pub fn check(dist: &Path) -> Result<Size, String> {
+    let read = |name: &str| {
+        fs::read(dist.join(name)).map_err(|error| format!("the browser client's {name}: {error}"))
+    };
+    let page = String::from_utf8(read("index.html")?)
+        .map_err(|_| "the browser client's page is no text".to_owned())?;
+    let wasm = page
+        .split_once(" data-wasm=\"/play/")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(name, _)| name)
+        .ok_or("the browser client's page names no WebAssembly")?;
+    if !page.contains(" data-integrity=\"sha384-") {
+        return Err("the browser client's page does not pin its WebAssembly".into());
+    }
+    read("boot.js")?;
+    let bytes = read(wasm)?;
+    let size = Size {
+        wasm: bytes.len() as u64,
+        wasm_gzip: gzipped(&bytes).map_err(|error| format!("{wasm}: {error}"))?,
+    };
+    for (what, is, most) in [
+        ("unpacked", size.wasm, MOST_WASM),
+        ("over the wire", size.wasm_gzip, MOST_WASM_GZIP),
+    ] {
+        if is > most {
+            return Err(format!(
+                "the browser client is {is} bytes {what}, over its budget of {most} \
+                 (baylee_ops::webclient): make it smaller, or raise the budget and say why"
+            ));
+        }
+    }
+    Ok(size)
+}
+
+fn gzipped(bytes: &[u8]) -> io::Result<u64> {
+    struct Count(u64);
+    impl io::Write for Count {
+        fn write(&mut self, part: &[u8]) -> io::Result<usize> {
+            self.0 += part.len() as u64;
+            Ok(part.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut to = GzEncoder::new(Count(0), Compression::new(5));
+    to.write_all(bytes)?;
+    Ok(to.finish()?.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dist(page: &str, wasm: usize) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("index.html"), page).unwrap();
+        fs::write(dir.path().join("boot.js"), "").unwrap();
+        fs::write(dir.path().join("a_bg.wasm"), vec![0; wasm]).unwrap();
+        dir
+    }
+
+    const PAGE: &str = r#"<script src="/play/boot.js" data-integrity="sha384-x" data-wasm="/play/a_bg.wasm"></script>"#;
+
+    #[test]
+    fn a_build_that_is_whole_and_small_is_taken() {
+        let size = check(dist(PAGE, 1000).path()).unwrap();
+        assert_eq!(size.wasm, 1000);
+        assert!(size.wasm_gzip < 100);
+    }
+
+    #[test]
+    fn a_build_over_its_budget_or_not_whole_is_refused() {
+        let most = usize::try_from(MOST_WASM).unwrap();
+        let said = check(dist(PAGE, most + 1).path()).unwrap_err();
+        assert!(said.contains("over its budget"), "{said}");
+        for page in ["", "<script data-wasm=\"/play/a_bg.wasm\">"] {
+            assert!(check(dist(page, 1).path()).is_err(), "{page}");
+        }
+        let missing = PAGE.replace("a_bg", "b_bg");
+        assert!(check(dist(&missing, 1).path()).is_err());
+    }
+}

@@ -290,7 +290,7 @@ enum Gate {
     Features,
     /// Ensures verification hooks are absent from shipped feature graphs.
     ShippedFeatures,
-    /// Experimental browser crates for wasm32 (coming soon; not a landing gate).
+    /// The browser client's crates for wasm32, warnings denied; part of landing.
     Wasm,
 }
 

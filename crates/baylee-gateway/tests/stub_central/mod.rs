@@ -147,7 +147,13 @@ impl Stub {
     /// Starts it, every answer taking `delay`.
     #[must_use]
     pub fn serve(delay: Duration) -> Self {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        Self::serve_on(0, delay)
+    }
+
+    /// The same on a port of one's own choosing.
+    #[must_use]
+    pub fn serve_on(port: u16, delay: Duration) -> Self {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).expect("a port");
         let port = listener.local_addr().expect("an address").port();
         let seed = SigningKey::generate_seed().expect("a seed");
         let shared = Arc::new(Shared {
@@ -315,7 +321,9 @@ fn good_answer(line: &str, body: &[u8], shared: &Shared) -> Answer {
         let document = keys.to_jwks().expect("a document");
         return ("200 OK", "application/jwk-set+json", document);
     }
-    if let Some(answer) = webplay::reply(shared, body) {
+    if let Some(answer) =
+        webplay::website(line, body, shared).or_else(|| webplay::reply(shared, body))
+    {
         return answer;
     }
     match central_api::decode::<Request>(body) {

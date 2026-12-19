@@ -787,6 +787,11 @@ jobs:
           programs=(parts/*/programs/*)
           [ "${#programs[@]}" -gt 0 ] || { echo "::error::no programs in the parts"; exit 1; }
           cargo tools release glibc-floor 2.35 "${programs[@]}"
+      # The browser client as players get it, in the image's own Chrome: it
+      # draws, keeps to its policy, finishes a sign-in, and one tab plays. The
+      # part that built it already held it to its size and to no warning.
+      - name: Start the browser client in a browser
+        run: cargo tools web smoke parts/server-part-trees/trees/play --software
       # The version the tag will name: the workspace's, which the tag must
       # match (`release.yml`'s `version`).
       - name: Pack and check the package as a deploy does
@@ -917,8 +922,10 @@ jobs:
           path: data/scryfall-cache
           key: ${{ steps.scryfall.outputs.key }}
 
-  # Android, iOS and the wasm client are coming soon. Their target-specific
-  # checks are not part of desktop CI or release promotion.
+  # Android and iOS are coming soon. Their target-specific checks are not part
+  # of desktop CI or release promotion. The browser client is built and started
+  # at the version commit, in the server package (`server-build` and
+  # `server-package`); before that, landing checks that it compiles.
 
   # Development-feature builds/tests run locally before landing, not in CI.
   # Only release-relevant graph checks remain: neither verification hook may

@@ -175,7 +175,10 @@ impl Build<'_> {
     /// The browser client (#327), trunk's `dist` into `dist`, served at
     /// `/play/`: true once it built and holds its page. trunk runs cargo
     /// from `PATH`, which a systemd unit's `PATH` may not have, so the
-    /// cargo's directory comes first.
+    /// cargo's directory comes first. A warning fails it, through cargo and
+    /// not `RUSTFLAGS`, which would replace the target's own flags and with
+    /// them the wasm SIMD the Mana-AI's net runs on (`.cargo/config.toml`).
+    /// So does a build over its budget ([`crate::webclient`]).
     pub fn play(&self, trunk: &str, dist: &Path) -> bool {
         // trunk runs in the client's directory: a relative `--dist` would land
         // there, and the page be looked for here.
@@ -202,8 +205,24 @@ impl Build<'_> {
             .arg(dist)
             .current_dir(&client)
             .env("PWD", &client)
-            .env("PATH", path);
-        run_build(&mut build).is_ok() && dist.join("index.html").is_file()
+            .env("PATH", path)
+            .env("CARGO_BUILD_WARNINGS", "deny");
+        if run_build(&mut build).is_err() {
+            return false;
+        }
+        match crate::webclient::check(dist) {
+            Ok(size) => {
+                self.say(&format!(
+                    "browser client: {} bytes of WebAssembly, {} over the wire",
+                    size.wasm, size.wasm_gzip
+                ));
+                true
+            }
+            Err(error) => {
+                self.say(&error);
+                false
+            }
+        }
     }
 
     /// The feedback service's web UI (`web/feedback`, #311): `npm ci` and

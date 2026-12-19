@@ -181,6 +181,11 @@ Both tables go with the game's record (`ON DELETE CASCADE`); an account's
 deletion empties its key (`mana::forget_player`). The export reads them
 through `mana::streams_of` only. The `schema::mana` test exercises it.
 
+`browser_session` (migration 42) holds one row per account signed in from a
+browser: Central's `sid` and the digests of the cookie's id, its current secret
+and the one before (`baylee_db::browser_sessions`, `docs/central-login.md`
+§"Signing in from a browser"). It goes with the account.
+
 `mana_compare` (migration 38) holds one row per accepted comparison
 batch. The game record owns these rows through `ON DELETE CASCADE`.
 Account deletion clears their pseudonymous player key through

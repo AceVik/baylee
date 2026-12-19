@@ -1,7 +1,10 @@
 # Signing in to a gateway from the browser client
 
-Design proposal, 19.12.2026. Not built. The browser client at
-`https://gateway.baylee.app/play/` has no way in today: Baylee Central's native
+Design, 19.12.2026, agreed the same day: approved gateways only, the gateway's
+own collection for a start, `https://baylee.app/authorize`. Baylee's part is
+built (`docs/central-login.md` §"Signing in from a browser"); Central's is not.
+Before it the browser client at
+`https://gateway.baylee.app/play/` had no way in: Baylee Central's native
 listener refuses every browser request (`central-http/src/boundary.rs`: any
 `Origin` or `Sec-Fetch-Site`), its browser listener takes only
 `https://baylee.app`, and the official gateway takes no guests.
@@ -82,8 +85,13 @@ bytes, as in pairing.
 
 - **In the page:** the bearer, in memory only. It is never in `localStorage`,
   `sessionStorage` or an address.
-- **The cookie:** `__Host-baylee-play=<64 hex>; Path=/; Secure; HttpOnly;
-  SameSite=Strict`, expiring with the session. Exactly two routes read it:
+- **The cookie:** `__Host-baylee-play=<id, 64 hex><secret, 64 hex>; Path=/;
+  Secure; HttpOnly; SameSite=Strict`, expiring with the session. The secret is
+  replaced at every `resume`. The one before it is taken too, as often as it
+  comes, because an answer can be lost twice. Whoever comes with an older one
+  signs in again, and the session goes on for the other holder: two cannot use
+  one cookie for longer than one interval, and a browser that crashed and came
+  back with its last minute missing costs nobody else the table. Exactly two routes read it:
   `POST /auth/browser/resume` and `POST /auth/browser/logout`. Both demand
   `Origin` equal to the gateway's own origin, `Sec-Fetch-Site: same-origin`, and
   `Content-Type: application/json`. No other route looks at cookies, so the
@@ -100,6 +108,8 @@ bytes, as in pairing.
 - **After a gateway restart** sessions are gone from memory. The gateway keeps a
   row per browser session (digest of the cookie, `sid`, account, end), so
   `resume` can fetch a fresh token and the player keeps a running game.
+- **One tab plays** (a Web Lock). A second one says so and can take over; a
+  page that comes back to a spent code shows the door with a sentence.
 - **One per account and gateway.** A new approval replaces the last one. It
   neither ends nor is ended by a desktop client's session.
 
@@ -170,8 +180,10 @@ and the lobby; the notices for what a browser cannot do; the protocol and privac
 documents; end-to-end tests against a real Central in `cargo dev central
 integration`.
 
-Order: Central first, then gateway and browser client, which ship together.
-Until Central serves the requests, `web_sign_in` stays off and nothing changes.
+Order: any. Until Central serves the requests, `web_sign_in` stays off and
+nothing changes. The gateway finds out by itself: it sends `WebPlayEnd` with a
+random `sid`, which a Central that serves them answers with `Done` and any other
+refuses.
 
 ## Threats
 
@@ -207,10 +219,3 @@ sign-out on each side, revocation closing the socket, and refusals for a second
 redeem, a wrong verifier, another gateway's credential, an expired code, a wrong
 state, an unapproved gateway and open terms. In a browser: the whole way from the
 press to a finished game against the house AI.
-
-## Open decisions
-
-1. Approved gateways only (proposed), or every gateway that can sign players in?
-2. Is the gateway's own collection enough for the first release, with "Make
-   available in the browser" on the desktop as the next step (proposed)?
-3. The address `https://baylee.app/authorize`, which is permanent once released.

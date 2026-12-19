@@ -104,10 +104,10 @@ impl Walk<'_> {
         );
         self.kept_to_its_policy(&tab)?;
         println!(
-            "web smoke: first picture after {:.1} s, {colours} colours, {} files, {:.1} MB",
+            "web smoke: first picture after {:.1} s, {colours} colours, {} files, {} kB",
             took.as_secs_f64(),
             self.server.files(),
-            self.server.bytes() as f64 / 1e6,
+            self.server.bytes() / 1000,
         );
         self.browser.close(&tab)
     }

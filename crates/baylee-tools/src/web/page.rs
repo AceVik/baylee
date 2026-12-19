@@ -50,10 +50,11 @@ fn headers(caddy: &str, host: &str) -> Result<String> {
         if name == "Strict-Transport-Security" {
             continue;
         }
-        out += &format!(
-            "{name}: {}\r\n",
-            value.trim_matches('"').replace("{host}", host)
-        );
+        let value = value.trim_matches('"').replace("{host}", host);
+        out.push_str(name);
+        out.push_str(": ");
+        out.push_str(&value);
+        out.push_str("\r\n");
     }
     ensure!(
         out.contains("Content-Security-Policy: "),
