@@ -280,6 +280,11 @@ pub struct GameLog {
     /// The cards of a melded or mutated permanent parked in the command zone
     /// ([`Self::moved`]): when they leave, they leave the battlefield.
     merged: BTreeSet<ObjectId>,
+    /// Cards found and exiled face down (`GameEvent::FoundFaceDown`), by the
+    /// one player who knows each, until they leave exile. One resolution may
+    /// exile a card and put it into a hand before the log is told of either,
+    /// and the card is face up again by then.
+    found_face_down: BTreeMap<ObjectId, PlayerId>,
     /// The time as the caller last told it ([`Self::tell_time`]).
     now: u64,
     naming: Naming,
@@ -338,6 +343,7 @@ impl GameLog {
             abilities: BTreeSet::new(),
             landing: BTreeMap::new(),
             merged: BTreeSet::new(),
+            found_face_down: BTreeMap::new(),
             now: 0,
             naming: Naming::default(),
         };
@@ -819,6 +825,9 @@ impl GameLog {
                     self.push(LogEvent::Shuffled { player: *player }, Vec::new());
                 }
             }
+            GameEvent::FoundFaceDown { object, player } => {
+                self.found_face_down.insert(*object, *player);
+            }
             GameEvent::ZoneChanged {
                 object,
                 from,
@@ -1170,6 +1179,17 @@ impl GameLog {
         } else {
             from
         };
+        let finder = if to == Zone::Exile {
+            self.found_face_down.get(&id).copied()
+        } else {
+            self.found_face_down.remove(&id)
+        };
+        // How an earlier batch saw it, before this line names it again.
+        let was_face_down = self
+            .seen
+            .get(&id)
+            .map(|seen| seen.sees)
+            .filter(|sees| from == Zone::Exile && matches!(sees, Sees::FaceDown(_)));
         // Onto the stack is the cast or the ability; off it is the
         // resolution, or the counter that already has its line.
         if from == Zone::Stack || to == Zone::Stack {
@@ -1214,12 +1234,23 @@ impl GameLog {
         let Some((object, owner, _, sees_to)) = self.whole(state, id, to) else {
             return;
         };
+        // A card face up now was not while it lay in exile face down.
+        let in_exile = finder
+            .map(|seat| Sees::FaceDown(std::iter::once(seat).collect()))
+            .or(was_face_down);
+        let sees_to = match in_exile {
+            Some(sees) if to == Zone::Exile => sees,
+            _ => sees_to,
+        };
         let sees = if revealed {
             Sees::Everyone
         } else {
-            let sees_from = state
-                .object(id)
-                .map_or(sees_to, |obj| in_zone(state, obj, from, obj.owner));
+            let sees_from = match in_exile {
+                Some(sees) if from == Zone::Exile => sees,
+                _ => state
+                    .object(id)
+                    .map_or(sees_to, |obj| in_zone(state, obj, from, obj.owner)),
+            };
             sees_from.and(sees_to)
         };
         self.push(
@@ -2335,6 +2366,7 @@ mod tests {
             abilities: BTreeSet::new(),
             landing: BTreeMap::new(),
             merged: BTreeSet::new(),
+            found_face_down: BTreeMap::new(),
             journal: baylee_engine::event::Journal::default(),
             logged_life: BTreeMap::new(),
             naming: Naming::default(),

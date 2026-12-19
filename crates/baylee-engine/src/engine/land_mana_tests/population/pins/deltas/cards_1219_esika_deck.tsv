@@ -2,3 +2,6 @@
 note	Chromatic Orrery: "{T}: Add {C}{C}{C}{C}{C}."
 playable_eligible	+1
 playable_readable	+1
+colors	+1
+routes	+1
+promises	+1

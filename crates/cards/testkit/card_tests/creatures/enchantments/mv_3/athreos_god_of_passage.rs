@@ -25,7 +25,10 @@ fn is_creature(e: &Engine<RegistryLookup>, id: ObjectId) -> bool {
 /// payment question.
 fn ask(e: &mut Engine<RegistryLookup>, dying: ObjectId) {
     baylee_engine::sba::destroy(e.dev_state_mut(P0).unwrap(), dying);
-    e.apply(P0, PlayerAction::PassPriority).unwrap();
+    let Pending::Priority { player, .. } = *e.pending() else {
+        panic!("expected priority, got {:?}", e.pending());
+    };
+    e.apply(player, PlayerAction::PassPriority).unwrap();
     pass_until(e, |e| matches!(e.pending(), Pending::ChooseTargets { .. }));
     lk::aim(e, &[], &[P1]);
     pass_until(e, |e| matches!(e.pending(), Pending::YesNo { .. }));
@@ -114,4 +117,69 @@ fn athreos_ignores_a_creature_you_control_but_do_not_own() {
     let giant = lk::obj(&e, P1, index::HILL_GIANT);
     kill(&mut e, giant);
     assert_eq!(lk::zone_of(&e, giant), Zone::Graveyard);
+}
+
+/// P0's own creature dying under P1's control is still one P0 owns: it
+/// comes back to P0's hand.
+#[test]
+fn athreos_returns_a_creature_you_own_that_an_opponent_controls() {
+    let mut e = lk::game_now(
+        SEED,
+        &[athreos(), index::GRIZZLY_BEARS],
+        &[],
+        &[],
+        &[index::ACT_OF_TREASON],
+    );
+    let bears = lk::obj(&e, P0, index::GRIZZLY_BEARS);
+    reach_their_main_phase(&mut e, P1);
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == P1),
+    );
+    lk::float(&mut e, P1, &[(ManaColor::Red, 3)]);
+    lk::cast_at(&mut e, P1, index::ACT_OF_TREASON, &[bears], &[]);
+    assert!(on_battlefield(&e, P1, index::GRIZZLY_BEARS).is_some());
+    ask(&mut e, bears);
+    lk::yes_no(&mut e, false);
+    lk::settle(&mut e);
+    assert!(in_hand(&e, P0, index::GRIZZLY_BEARS).is_some());
+}
+
+/// With two opponents P0 chooses which one may pay, and only that one is
+/// asked.
+#[test]
+fn athreos_asks_the_opponent_you_target() {
+    let third = PlayerId::new(2);
+    let mut e = Duel::table(SEED, forest(), 3)
+        .battlefield(0, &[athreos(), index::GRIZZLY_BEARS])
+        .start();
+    keep_mulligans(&mut e);
+    reach_main_phase(&mut e, P0);
+    let bears = lk::obj(&e, P0, index::GRIZZLY_BEARS);
+    baylee_engine::sba::destroy(e.dev_state_mut(P0).unwrap(), bears);
+    e.apply(P0, PlayerAction::PassPriority).unwrap();
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseTargets { .. })
+    });
+    let Pending::ChooseTargets {
+        player,
+        player_options,
+        ..
+    } = e.pending()
+    else {
+        unreachable!()
+    };
+    assert_eq!(*player, P0);
+    assert_eq!(player_options, &[P1, third], "either opponent, never P0");
+    lk::aim(&mut e, &[], &[third]);
+    pass_until(&mut e, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    assert!(matches!(e.pending(), Pending::YesNo { player, .. } if *player == third));
+    lk::yes_no(&mut e, true);
+    lk::settle(&mut e);
+    assert_eq!(
+        (lk::life(&e, P1), lk::life(&e, third)),
+        (20, 17),
+        "the targeted opponent paid"
+    );
+    assert_eq!(lk::zone_of(&e, bears), Zone::Graveyard);
 }

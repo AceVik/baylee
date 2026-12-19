@@ -782,6 +782,15 @@ pub enum GameEvent {
         /// The revealed card.
         object: ObjectId,
     },
+    /// A card a player found is about to be exiled face down (CR 406.3):
+    /// recorded before its zone change, so that whoever tells of the move
+    /// after the fact knows that no other player saw the card.
+    FoundFaceDown {
+        /// The found card.
+        object: ObjectId,
+        /// The player who found it and may look at it.
+        player: PlayerId,
+    },
 }
 
 /// Where in a library a card was put.

@@ -217,6 +217,15 @@ pub(super) fn exile_found(
     player: PlayerId,
     card: ObjectId,
 ) {
+    if link(state, res).is_none() {
+        return;
+    }
+    state
+        .journal
+        .record(crate::event::GameEvent::FoundFaceDown {
+            object: card,
+            player,
+        });
     exile(state, res, card, false, std::iter::once(player).collect());
 }
 

@@ -166,3 +166,34 @@ fn keranos_reveals_nothing_on_the_opponents_turn() {
     });
     assert_eq!(revealed(&e).len(), 1, "the card of P0's draw step");
 }
+
+/// Keranos entering after the turn's first draw has nothing to reveal: the
+/// next card drawn that turn is not the first.
+#[test]
+fn keranos_entering_after_the_first_draw_reveals_nothing_that_turn() {
+    let mut e = lk::game_now(
+        SEED,
+        &[],
+        &[],
+        &[keranos(), index::ANCESTRAL_RECALL, index::ANCESTRAL_RECALL],
+        &[],
+    );
+    recall(&mut e);
+    lk::settle(&mut e);
+    lk::float(
+        &mut e,
+        P0,
+        &[
+            (ManaColor::Colorless, 3),
+            (ManaColor::Blue, 1),
+            (ManaColor::Red, 1),
+        ],
+    );
+    lk::cast_at(&mut e, P0, keranos(), &[], &[]);
+    assert!(on_battlefield(&e, P0, keranos()).is_some());
+    let before = hand(&e, P0);
+    recall(&mut e);
+    lk::settle(&mut e);
+    assert_eq!(hand(&e, P0), before - 1 + 3);
+    assert!(revealed(&e).is_empty());
+}

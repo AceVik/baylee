@@ -9397,6 +9397,11 @@ of Storms; and Nylea, Keen-Eyed by hand.
 - **A cap on "that spell's mana value" belongs to the cast, not to a filter
   on the card.** A face-down card has no characteristics to filter
   (CR 406.3a), and a split card's halves each have their own mana value.
+- **The log reads a resolution after it is over.** A card exiled face down
+  and put into a hand in one resolution is face up again by the time the
+  game log names it, so an opponent was told what Beseech the Mirror found.
+  The review (Claude Sonnet 5.5) asked for the test that showed it; the
+  engine now records who knows the card before it moves.
 - **A choice of none is how a move is mandatory.** `ChooseCardEx` with
   `max: Amount::Fixed(0)` and a `not_chosen_movement` moves every match
   without a question (Nylea's creature goes to the hand unasked).

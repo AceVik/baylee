@@ -1,5 +1,7 @@
-//! `Modifier::RevealsFirstDrawOnOwnTurns` with `Trigger::DrawRevealed`
-//! (CR 701.20a), and a card found into face-down exile (`Find::EXILE_FACE_DOWN`,
+//! `Modifier::RevealsFirstDrawOnOwnTurns` with `Trigger::DrawRevealed`, which
+//! reveal a drawn card (CR 701.20a).
+//!
+//! And a card found into face-down exile (`Find::EXILE_FACE_DOWN`,
 //! CR 406.3) with a free cast capped by the spell's mana value
 //! (`PlayCostMode::WithoutPayingIfManaValueAtMost`).
 use super::*;
