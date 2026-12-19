@@ -162,7 +162,9 @@ answers first, the client leaves up to one poll period for the engine's
 final frame to arrive before releasing that socket. Only the matching
 game, match, seat and format can populate the cells. Replays, spectators
 and other games never inherit a previous receipt. Missing results fall
-back to the lobby when the player leaves.
+back to the lobby when the player leaves. The hover cards keep the deck
+titles and ratings that were confirmed during the game until the table
+closes, although the game's socket is released with the result.
 
 The loading cover and table hover use the same deck summary. Once a client
 has the assigned socket, it asks Central for the match's `TableDecks` on its

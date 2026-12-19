@@ -105,8 +105,14 @@ pub(crate) struct ArrivalDeck {
     pub(crate) pool: Arc<[baylee_account::ranked::PoolEntry]>,
 }
 
+/// What was confirmed of both seats while the game ran, for the hover cards
+/// under its result. The transport is gone with [`RankedSocket`]: this one
+/// asks nothing, renews nothing and leaves with the table.
+#[derive(Resource)]
+pub(crate) struct PlayedTable(pub(crate) RankedSocket);
+
 pub(crate) fn close_game_transport(
-    commands: Commands,
+    mut commands: Commands,
     live: Option<Res<RankedSocket>>,
     mut state: ResMut<LobbyState>,
 ) {
@@ -119,7 +125,14 @@ pub(crate) fn close_game_transport(
         // backoff and account checks still apply to the receipt.
         worker.next = Some(Instant::now());
     }
-    clear_game_marker(commands, live);
+    if live.is_some() {
+        commands.remove_resource::<InstalledHost>();
+        commands.queue(|world: &mut World| {
+            if let Some(socket) = world.remove_resource::<RankedSocket>() {
+                world.insert_resource(PlayedTable(socket));
+            }
+        });
+    }
 }
 
 pub(crate) fn clear_game_marker(mut commands: Commands, live: Option<Res<RankedSocket>>) {
@@ -127,6 +140,7 @@ pub(crate) fn clear_game_marker(mut commands: Commands, live: Option<Res<RankedS
         commands.remove_resource::<InstalledHost>();
         commands.remove_resource::<RankedSocket>();
     }
+    commands.remove_resource::<PlayedTable>();
 }
 
 #[expect(
