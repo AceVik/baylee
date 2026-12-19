@@ -1,6 +1,8 @@
 RankPromotionDivision = Divisionsaufstieg
 RankPromotionLeague = Ligaaufstieg
 RankPromotionElite = Eliterang erreicht
+RankDemotionDivision = Divisionsabstieg
+RankDemotionLeague = Ligaabstieg
 RankedPlayerProfile = Spielerprofil
 RankedTitle = Ranglistenspiel
 RankedModeEntry = Spiele im Duell um Spieler- und Deck-Elo.
@@ -82,6 +84,7 @@ RankedPage = Seite { $number }
 RankedPlacements = { $number }/10 Platzierungsspiele
 RankedPublicHelp = In { $format } sind deine Spieler- und Deckplatzierungen öffentlich. Deine eingereichte Deckliste bleibt für Mitspieler und Zuschauer verborgen.
 RankedDeckResult = Deck · { $delta } Elo ({ $elo }) · { $rank }
+RankedDeckNoGain = Beide Decks und beide Spieler zählen. Als klarer Favorit hat dein Deck weniger als einen halben Punkt gewonnen, gerundet 0 Elo.
 RankedResume = Ranglistenpartie fortsetzen
 RankedSeasons = Saisons
 RankedCurrentSeason = Aktuelle Saison

@@ -458,7 +458,7 @@ fn ranked_smart_init_resolves_self_or_highest_populated_and_respects_manual_pick
     {
         let state = app.world().resource::<LobbyState>();
         assert_eq!(state.ranked.league, api::League::Gold);
-        assert_eq!(state.ranked.division, Some(2));
+        assert_eq!(state.ranked.division, None);
     }
 
     // Manual league selection overrides any late ResolvedBoard landing.
@@ -472,7 +472,7 @@ fn ranked_smart_init_resolves_self_or_highest_populated_and_respects_manual_pick
                 track: api::Track::Player,
                 players: api::ai::BoardPlayers::Everyone,
                 league: api::League::Gold,
-                division: Some(2),
+                division: None,
                 pages: Vec::new(),
                 found_self: true,
                 explicit_jump: false,
@@ -539,13 +539,13 @@ fn ranked_follows_a_corrected_cached_standing_until_the_player_picks_a_league() 
     update(&mut app, api::League::Gold, 2);
     press(&mut app, Press::Ranked(Action::Open));
     app.update();
-    assert_eq!(selection(&app), (api::League::Gold, Some(2)));
+    assert_eq!(selection(&app), (api::League::Gold, None));
     update(&mut app, api::League::Silver, 1);
     app.update();
-    assert_eq!(selection(&app), (api::League::Silver, Some(1)));
+    assert_eq!(selection(&app), (api::League::Silver, None));
     update(&mut app, api::League::Silver, 2);
     app.update();
-    assert_eq!(selection(&app), (api::League::Silver, Some(2)));
+    assert_eq!(selection(&app), (api::League::Silver, None));
 
     press(&mut app, Press::Ranked(Action::League(api::League::Bronze)));
     update(&mut app, api::League::Gold, 3);
@@ -949,7 +949,7 @@ fn ranked_pagination_omits_season_dropdown_and_offers_qol_page_jumps_and_jump_to
     app.update();
     let state = app.world().resource::<LobbyState>();
     assert_eq!(state.ranked.league, api::League::Gold);
-    assert_eq!(state.ranked.division, Some(2));
+    assert_eq!(state.ranked.division, None);
 }
 
 #[test]

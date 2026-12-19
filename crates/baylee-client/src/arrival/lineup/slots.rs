@@ -31,10 +31,7 @@ pub(super) fn season_note(seat: &Seat, lang: Lang) -> &str {
 pub(super) fn deck_rating(seat: &Seat, lang: Lang) -> &str {
     let rating = deck_rank_display(seat);
     if rating == seat.format_label && player_shows_format(seat, lang) {
-        if seat.own
-            && !seat.deck_private
-            && seat.deck_name != Phrase::ArrivalDeckUndisclosed.text(lang)
-        {
+        if seat.own && seat.deck_name != Phrase::ArrivalDeckUndisclosed.text(lang) {
             return Phrase::RankedChosenDeck.text(lang);
         }
         return "";
@@ -42,10 +39,16 @@ pub(super) fn deck_rating(seat: &Seat, lang: Lang) -> &str {
     rating
 }
 
-pub(super) fn deck_note(seat: &Seat, lang: Lang) -> &str {
-    if !seat.deck_subtitle.is_empty() && seat.deck_subtitle != seat.format_label {
-        return &seat.deck_subtitle;
+pub(super) fn deck_note(seat: &Seat) -> &str {
+    if seat.deck_subtitle == seat.format_label {
+        return "";
     }
+    &seat.deck_subtitle
+}
+
+// Keep the format even when the record occupies the third row or a
+// compact layout omits it. The player and rating rows may already say it.
+pub(super) fn deck_format(seat: &Seat, lang: Lang) -> &str {
     if deck_rank_display(seat) == seat.format_label || player_shows_format(seat, lang) {
         return "";
     }
@@ -57,9 +60,6 @@ pub(super) fn resolved_deck_art(
     deck_art: &HashMap<String, Handle<Image>>,
     images: Option<&Assets<Image>>,
 ) -> Option<Handle<Image>> {
-    if seat.deck_private {
-        return None;
-    }
     let path = seat.deck_art_path.as_deref()?;
     let handle = deck_art.get(path)?;
     images
@@ -275,11 +275,7 @@ fn update_slot_in_place(
         }
         SlotField::TopBar => {
             if let Some(b) = bg.as_mut() {
-                b.set_if_neq(BackgroundColor(accent.with_alpha(if seat.own {
-                    0.90
-                } else {
-                    0.62
-                })));
+                b.set_if_neq(BackgroundColor(top_bar_colour(seat, accent)));
             }
         }
         SlotField::IdentityIcon => {
@@ -375,10 +371,10 @@ fn update_slot_in_place(
         }
         SlotField::DeckSubPlate => {
             #[cfg(not(target_arch = "wasm32"))]
-            if change.before.deck_badge != seat.deck_badge {
+            if change.before.deck_frame != seat.deck_frame {
                 commands
                     .entity(entity)
-                    .insert(crate::rank_art::table::SeatFrame::deck(seat.deck_badge));
+                    .insert(crate::rank_art::table::SeatFrame::deck(seat.deck_frame));
             }
             if let Some(b) = border.as_mut() {
                 b.set_if_neq(BorderColor::all(deck_rim));
@@ -405,15 +401,6 @@ fn update_slot_in_place(
                 v.set_if_neq(Visibility::Hidden);
             }
         }
-        SlotField::DeckCrestIcon => {
-            let icon = if seat.deck_private {
-                glyph::LOCK
-            } else {
-                glyph::LIBRARY
-            }
-            .to_string();
-            set_text(text.as_mut(), &icon);
-        }
         SlotField::DeckName => {
             if change.before.deck_name != seat.deck_name {
                 set_text(text.as_mut(), &seat.deck_name);
@@ -421,13 +408,11 @@ fn update_slot_in_place(
                     .entity(entity)
                     .insert(ElideText::new(&seat.deck_name));
             }
-            if let Some(c) = color.as_mut() {
-                c.set_if_neq(TextColor(if seat.deck_private {
-                    palette::INK.with_alpha(0.72)
-                } else {
-                    palette::INK
-                }));
-            }
+        }
+        SlotField::DeckFormat => {
+            let format = deck_format(seat, lang);
+            show(!format.is_empty());
+            set_text(text.as_mut(), format);
         }
         SlotField::DeckRank => {
             set_text(text.as_mut(), deck_rating(seat, lang));
@@ -446,7 +431,7 @@ fn update_slot_in_place(
         SlotField::DeckDraws => set_text(text.as_mut(), dd),
         SlotField::DeckRate => set_text(text.as_mut(), dr),
         SlotField::DeckSubtitle => {
-            let note = deck_note(seat, lang);
+            let note = deck_note(seat);
             show(!has_deck_stats && !note.is_empty());
             set_text(text.as_mut(), note);
         }
@@ -499,7 +484,8 @@ mod tests {
                     player_rank_display(&s, lang),
                     season_note(&s, lang),
                     deck_rating(&s, lang),
-                    deck_note(&s, lang),
+                    deck_format(&s, lang),
+                    deck_note(&s),
                 ];
                 assert_eq!(lines.iter().filter(|&&line| line == "Commander").count(), 1);
                 assert!(!lines.contains(&Phrase::RankedUnranked.text(lang)));
@@ -508,9 +494,12 @@ mod tests {
                 s.deck_subtitle.clone_from(&s.format_label);
                 assert_eq!(player_rank_display(&s, lang), "Commander · Gold II");
                 assert_eq!(deck_rating(&s, lang), "Silver I");
-                assert!(deck_note(&s, lang).is_empty());
+                assert!(deck_note(&s).is_empty());
+                assert!(deck_format(&s, lang).is_empty());
+                s.player_rank = "Gold II".into();
+                assert_eq!(deck_format(&s, lang), "Commander");
                 s.deck_subtitle = Phrase::ArrivalDeckRating.text(lang).into();
-                assert_eq!(deck_note(&s, lang), Phrase::ArrivalDeckRating.text(lang));
+                assert_eq!(deck_note(&s), Phrase::ArrivalDeckRating.text(lang));
             }
         }
     }

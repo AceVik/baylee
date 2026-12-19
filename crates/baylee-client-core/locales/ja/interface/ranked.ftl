@@ -1,6 +1,8 @@
 RankPromotionDivision = ディビジョン昇格
 RankPromotionLeague = リーグ昇格
 RankPromotionElite = エリートランク獲得
+RankDemotionDivision = ディビジョン降格
+RankDemotionLeague = リーグ降格
 RankedPlayerProfile = プレイヤープロフィール
 RankedTitle = ランク戦
 RankedModeEntry = 1対1で対戦し、プレイヤーとデッキのEloを競います。
@@ -82,6 +84,7 @@ RankedPage = { $number }ページ
 RankedPlacements = 認定戦 { $number }/10
 RankedPublicHelp = { $format }ではプレイヤーとデッキの順位が公開されます。他のプレイヤーや観戦者は提出されたデッキリストを確認できません。
 RankedDeckResult = デッキ · { $delta } Elo（{ $elo }） · { $rank }
+RankedDeckNoGain = 両者のデッキとプレイヤーのレートから、あなたのデッキが圧倒的に有利と判定されました。獲得ポイントは0.5未満のため、四捨五入で0になります。
 RankedResume = ランク戦に戻る
 RankedSeasons = シーズン
 RankedCurrentSeason = 現在のシーズン

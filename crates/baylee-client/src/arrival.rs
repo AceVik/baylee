@@ -259,6 +259,8 @@ fn close_table(
     mut prepared: ResMut<Prepared>,
 ) {
     commands.remove_resource::<crate::hud::hint::seat::TableTeams>();
+    #[cfg(not(target_arch = "wasm32"))]
+    commands.remove_resource::<crate::lobby::ranked_profile::RoomDecks>();
     if journey.destination == Destination::Table {
         journey.destination = Destination::Hidden;
         prepared.reset();

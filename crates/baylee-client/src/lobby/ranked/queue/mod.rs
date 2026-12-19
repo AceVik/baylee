@@ -4,16 +4,18 @@
 use super::aura::{LeagueTheme, RankedAura};
 use super::board::{WldSummary, league_glyph};
 use super::draw::{btn, label};
+use super::receipt::verdict;
 use super::{
     Action, Format, Kit, Lang, League, Live, LobbyState, OwnRank, Phrase, Press, Weight, api,
-    controls, format_name, league_name, orders, parts, preview, rank_name, tokens,
+    controls, format_name, orders, parts, preview, rank_name, tokens,
 };
 use crate::ambience::{Feel, FeelBorder, FeelShadow};
 use crate::hud::{glyph, icon_tf, tf, tf_bold};
 use crate::lobby::hint::HoverHint;
+use crate::lobby::ranked_profile;
 use crate::shellkit::{Role, metrics::px_fixed, surfaces};
 use api::{Outcome, QueueState};
-use baylee_client_core::aiplayers::Opponents;
+use baylee_client_core::aiplayers::{Opponents, Verdict};
 use baylee_client_core::lobby::DeckSummary;
 use bevy::prelude::*;
 use bevy::ui::{BackgroundGradient, ColorStop, LinearGradient};
@@ -380,12 +382,7 @@ fn own_rank(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
             Pickable::IGNORE,
         ))
         .id();
-    if let Some(art) = crate::rank_art::RankArt::badge(
-        league_name(rank.league, Lang::En),
-        rank.division,
-        false,
-        rank.champion_place.map(u32::from),
-    ) {
+    if let Some(art) = ranked_profile::badge(rank, api::Track::Player) {
         commands.entity(badge).insert(art);
     } else {
         commands.entity(badge).with_child((
@@ -888,7 +885,7 @@ fn show_status(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) -
             } else {
                 rank_name(deck.after, lang)
             };
-            let deck_receipt = Phrase::RankedDeckResult.fill(
+            let mut deck_receipt = Phrase::RankedDeckResult.fill(
                 lang,
                 &[
                     &format!("{:+}", deck.delta),
@@ -896,13 +893,17 @@ fn show_status(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) -
                     &deck_progress,
                 ],
             );
+            if deck_no_gain(*outcome, *seat, deck.delta) {
+                deck_receipt.push('\n');
+                deck_receipt.push_str(Phrase::RankedDeckNoGain.text(lang));
+            }
             result_card(
                 commands,
                 parent,
                 kit,
                 Settled {
                     format: *format,
-                    result: result(*outcome, *seat),
+                    result: verdict(*outcome, *seat),
                     elo: *elo,
                     delta: *delta,
                     before: *before,
@@ -918,43 +919,29 @@ fn show_status(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) -
     true
 }
 
-/// A settled game from this seat's side.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Verdict {
-    Won,
-    Lost,
-    Drawn,
+/// A clear favourite can win less than half a point on Central's deck
+/// track. Only explain rounding for a win with a confirmed zero delta.
+pub(crate) fn deck_no_gain(outcome: Outcome, seat: u8, delta: i32) -> bool {
+    delta == 0 && verdict(outcome, seat) == Verdict::Won
 }
 
-fn result(outcome: Outcome, seat: u8) -> Verdict {
-    match (outcome, seat) {
-        (Outcome::FirstWins, 0) | (Outcome::SecondWins, 1) => Verdict::Won,
-        (Outcome::Draw, _) => Verdict::Drawn,
-        _ => Verdict::Lost,
+fn verdict_phrase(result: Verdict) -> Phrase {
+    match result {
+        Verdict::Won => Phrase::RankedWon,
+        Verdict::Lost => Phrase::RankedLost,
+        Verdict::Drawn => Phrase::RankedDrawn,
     }
 }
 
-impl Verdict {
-    fn phrase(self) -> Phrase {
-        match self {
-            Self::Won => Phrase::RankedWon,
-            Self::Lost => Phrase::RankedLost,
-            Self::Drawn => Phrase::RankedDrawn,
-        }
-    }
-
-    /// Its glyph and ink: the cup in gold, the cross in danger, the
-    /// handshake in muted ink.
-    fn look(self) -> (char, Color) {
-        match self {
-            Self::Won => (glyph::TROPHY, tokens::GOLD),
-            Self::Lost => (glyph::CLOSE, tokens::DANGER),
-            Self::Drawn => ('\u{f2b5}', tokens::MUTED),
-        }
+fn verdict_look(result: Verdict) -> (char, Color) {
+    match result {
+        Verdict::Won => (glyph::TROPHY, tokens::GOLD),
+        Verdict::Lost => (glyph::CLOSE, tokens::DANGER),
+        Verdict::Drawn => ('\u{f2b5}', tokens::MUTED),
     }
 }
 
-pub(super) fn receipt(
+pub(in crate::lobby) fn receipt(
     lang: Lang,
     format: Format,
     outcome: Outcome,
@@ -966,7 +953,7 @@ pub(super) fn receipt(
         lang,
         &[
             format_name(format, lang),
-            result(outcome, seat).phrase().text(lang),
+            verdict_phrase(verdict(outcome, seat)).text(lang),
             &format!("{delta:+}"),
             &elo.to_string(),
         ],
@@ -1005,12 +992,7 @@ fn rank_badge(commands: &mut Commands, kit: Kit, rank: api::Rank) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    if let Some(art) = crate::rank_art::RankArt::badge(
-        league_name(rank.league, Lang::En),
-        rank.division,
-        false,
-        rank.champion_place.map(u32::from),
-    ) {
+    if let Some(art) = ranked_profile::badge(rank, api::Track::Player) {
         commands.entity(node).insert(art);
     }
     node
@@ -1020,7 +1002,7 @@ fn rank_badge(commands: &mut Commands, kit: Kit, rank: api::Rank) -> Entity {
 /// before and after it, the Elo it moved and where it stands, the deck's line.
 fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settled<'_>) {
     let lang = kit.lang();
-    let (icon, ink) = settled.result.look();
+    let (icon, ink) = verdict_look(settled.result);
     let card = commands
         .spawn((
             Node {
@@ -1044,7 +1026,7 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
         commands,
         kit,
         icon,
-        settled.result.phrase().text(lang),
+        verdict_phrase(settled.result).text(lang),
         kit.m.head * 0.90,
         ink,
     );
@@ -1077,20 +1059,11 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
         tokens::INK,
     );
     let grow = parts::grow(commands);
-    let moved = match settled.delta.cmp(&0) {
-        std::cmp::Ordering::Greater => tokens::GAIN,
-        std::cmp::Ordering::Less => tokens::DANGER,
-        std::cmp::Ordering::Equal => tokens::MUTED,
-    };
     let delta = parts::badge(
         commands,
         kit,
-        &format!(
-            "{:+} · {}",
-            settled.delta,
-            Phrase::RankedElo.fill(lang, &[&settled.elo.to_string()])
-        ),
-        moved,
+        &super::receipt::movement(settled.elo, settled.delta, lang),
+        super::receipt::delta_ink(settled.delta),
     );
     commands
         .entity(line)
@@ -1597,12 +1570,8 @@ fn ornate_join_cta(
         .id();
     let crest_emblem = if league != League::Unranked
         && let Some(own) = look.own
-        && let Some(art) = crate::rank_art::RankArt::badge(
-            league_name(league, Lang::En),
-            own.rank.division,
-            false,
-            own.rank.champion_place.map(u32::from),
-        ) {
+        && let Some(art) = ranked_profile::badge(own.rank, api::Track::Player)
+    {
         commands
             .spawn((
                 Node {
@@ -1807,6 +1776,16 @@ mod result_tests {
             assert_eq!(search_stage_text(lang, 0), search_stage_text(lang, 14));
             assert_ne!(search_stage_text(lang, 14), search_stage_text(lang, 15));
             assert_ne!(search_stage_text(lang, 44), search_stage_text(lang, 45));
+        }
+    }
+
+    #[test]
+    fn only_a_win_with_no_deck_movement_gets_the_rounding_explanation() {
+        for (seat, outcome) in [(0, Outcome::FirstWins), (1, Outcome::SecondWins)] {
+            assert!(deck_no_gain(outcome, seat, 0));
+            assert!(!deck_no_gain(outcome, 1 - seat, 0));
+            assert!(!deck_no_gain(outcome, seat, 1));
+            assert!(!deck_no_gain(Outcome::Draw, seat, 0));
         }
     }
 

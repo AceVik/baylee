@@ -99,13 +99,14 @@ fn every_approved_painting_has_one_portable_asset_and_cache_key() {
 }
 
 #[test]
-fn only_confirmed_climbs_and_new_podium_places_are_promotions() {
+fn both_directions_use_the_confirmed_rank_and_skip_incomplete_or_unranked_drops() {
     let art = |tier: &str, div, place| RankArt::badge(tier, div, false, place).unwrap();
     let step = |before, after| {
         Promotion {
             before,
             after,
             label: String::new(),
+            names: Default::default(),
         }
         .step()
     };
@@ -117,7 +118,15 @@ fn only_confirmed_climbs_and_new_podium_places_are_promotions() {
     assert_eq!(step(neutral, bronze), Some(Step::League));
     assert_eq!(step(bronze, gold), Some(Step::League));
     assert_eq!(step(gold, gold_iii), Some(Step::Division));
-    assert_eq!(step(gold_iii, gold), None);
+    assert_eq!(step(gold_iii, gold), Some(Step::DivisionDown));
+    assert_eq!(step(gold, bronze), Some(Step::LeagueDown));
+    assert_eq!(step(gold_iii, art("gold", None, None)), None);
+    let deck = RankArt::badge("gold", Some(3), true, None).unwrap();
+    assert_eq!(step(gold, deck), None, "different tracks");
+    assert_eq!(
+        step(deck, RankArt::badge("gold", Some(4), true, None).unwrap()),
+        Some(Step::DivisionDown)
+    );
     assert_eq!(step(gold, gold), None);
     assert_eq!(step(gold, neutral), None);
     assert_eq!(step(gold, art("master", None, None)), Some(Step::Elite));
@@ -131,13 +140,13 @@ fn only_confirmed_climbs_and_new_podium_places_are_promotions() {
 #[test]
 fn rank_shader_entry_points_validate_on_native_frontend() {
     let ui = "struct UiVertexOutput { @location(0) uv: vec2<f32>, @builtin(position) position: vec4<f32> }; struct Globals { time: f32 };";
-    crate::cardmat::tests::check_wgsl(include_str!("corona.wesl"), ui);
     crate::cardmat::tests::check_wgsl(include_str!("../shaders/rank_glow.wesl"), ui);
     // The real WESL linker strips module prefixes. Use distinct names here for the
     // standalone gallery entry points and the portrait library's private helpers.
     let gallery = include_str!("../../../../art/baylee/ranks/finish.wgsl");
     let portrait = include_str!("portrait.wesl").replace("TAU", "PORTRAIT_TAU");
     let ui = format!("{ui}\n{gallery}\n{portrait}\n");
+    crate::cardmat::tests::check_wgsl(include_str!("corona.wesl"), &ui);
     crate::cardmat::tests::check_wgsl(include_str!("surface.wesl"), &ui);
 }
 

@@ -1,11 +1,12 @@
 //! Owner-only deck rating strip. It never needs a reveal click.
 use super::{
-    Action, Kit, Lang, League, LobbyState, Phrase, Press, api, league_name, orders, parts, queue,
-    rank_name, tokens,
+    Action, Kit, Lang, League, LobbyState, Phrase, Press, api, orders, parts, queue, rank_name,
+    tokens,
 };
 use crate::hud::{glyph, icon_tf, tf, tf_bold};
 use crate::lobby::hint::HoverHint;
-use crate::rank_art::{RankArt, table::SeatFrame};
+use crate::lobby::ranked_profile;
+use crate::rank_art::table::SeatFrame;
 use crate::shellkit::px_fixed;
 use api::{DeckPreview, PreviewSource};
 use bevy::prelude::*;
@@ -55,13 +56,7 @@ impl Look {
     }
 
     pub(super) fn frame(self) -> SeatFrame {
-        SeatFrame::deck(self.recorded_rank().and_then(|rank| {
-            RankArt::deck_frame(
-                league_name(rank.league, Lang::En),
-                rank.division,
-                rank.champion_place.map(u32::from),
-            )
-        }))
+        SeatFrame::deck(self.recorded_rank().and_then(ranked_profile::deck_frame))
     }
 }
 
@@ -201,12 +196,7 @@ fn seal(commands: &mut Commands, strip: Entity, kit: Kit, look: Look) {
         .id();
     commands.entity(strip).add_child(seal);
     if let Some(rank) = look.recorded_rank()
-        && let Some(art) = RankArt::badge(
-            league_name(rank.league, Lang::En),
-            rank.division,
-            true,
-            None,
-        )
+        && let Some(art) = ranked_profile::badge(rank, api::Track::Deck)
     {
         commands.entity(seal).insert(art);
     } else {
@@ -222,6 +212,7 @@ fn seal(commands: &mut Commands, strip: Entity, kit: Kit, look: Look) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rank_art::RankArt;
     use baylee_client_core::lobby::{DeckSummary, LobbyEvent};
 
     #[test]

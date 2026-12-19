@@ -21,6 +21,14 @@ run only the framework's unit tests. `cargo dev e2e` is local, like the
 development features (`docs/dev/commands.md`); CI does not run it. Run it
 after a change to anything a player sees or presses.
 
+`ranked_result_separates_player_and_deck_notices` finishes a local house
+game with a synthetic settlement. It checks both Elo changes and captures
+the player's division change on the result sheet and the deck's league
+change after exiting. Each notice is captured with its previous crest,
+during the transition and with its new crest. Both names must stay legible.
+The fixture requires an offline seat and the passive
+ranked loopback harness. It never queues a match.
+
 ## Reproducing desk and puzzle regressions
 
 | Filter for `cargo dev e2e` | What it exercises |
@@ -31,6 +39,7 @@ after a change to anything a player sees or presses.
 | `gateway_activity_cache` | Open the gateway summary, hover and pin the image-cache readout, then reproduce the budget stop. |
 | `updater_progress_retry` | Check updater control positions, retry and pause with simulated downloads. |
 | `ranked_keeps` | The automatic rating before and after choosing a deck, while searching and after cancellation. The local fixture supplies a known rating and the queue replies. |
+| `ranked_loading_plates` | Check the separate player and deck divisions, the opponent's public deck details and both frame sizes on a synthetic 1v1 loading cover. |
 | `ranked_updates` | Publish a new leader on the first open ladder. Check it updates without input, a blank interval or a moving header. |
 | `combat_stage` | Declare a flank attack, force a block and photograph the strike in slow motion. Verify damage and the two creatures' destinations. |
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |

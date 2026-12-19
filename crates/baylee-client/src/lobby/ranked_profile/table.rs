@@ -1,16 +1,19 @@
-//! Public competitive history and the local deck preview for one seat.
-use super::{Book, Profile, model};
+//! Public competitive history and the deck brought to this table.
+use super::{Book, MatchDeck, Profile, model};
 use crate::hud::UiFonts;
 use crate::{
     hud::{
+        glyph,
         hint::seat::{Ranks, ReadingScale},
-        palette, tf, tf_bold,
+        icon_tf, palette, tf, tf_bold,
     },
     lobby::ranked::native::RankedSocket,
     rank_art::{RankArt, table::Standing as Decoration},
 };
 use baylee_account::ranked::{DeckPreview, Format, League, PreviewSource, Rank, Standing, Track};
 use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::lobby::shelf::format_label;
+use baylee_client_kit::elide::ElideText;
 use bevy::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -35,11 +38,12 @@ pub(in crate::lobby) struct Record {
     player: Option<Rating>,
     deck: Option<Rating>,
     source: Option<PreviewSource>,
+    season: Option<[u32; 3]>,
     award: Option<(Rank, Track, Format)>,
 }
 
 #[derive(Default, PartialEq, Eq, Resource)]
-pub(in crate::lobby) struct Records(pub [Record; 8]);
+pub(in crate::lobby) struct Records(pub [Record; 8], pub [(String, String); 8]);
 
 impl Record {
     pub(in crate::lobby) fn read(
@@ -47,17 +51,23 @@ impl Record {
         socket: Option<&RankedSocket>,
         handle: &str,
         seat: u8,
+        ranked: Option<&MatchDeck<'_>>,
         casual: Option<DeckPreview>,
     ) -> Self {
         let local = socket.filter(|s| s.seat == seat);
         let profile = local
             .and_then(|_| book.own_profile_ref())
             .or_else(|| book.arrival_profile(handle));
-        let preview = local
-            .and_then(|s| s.arrival_deck.as_ref()?.rating)
-            .filter(|p| Some(p.format) == socket.map(|s| s.format))
+        let preview = ranked
+            .and_then(|d| d.preview)
             .or_else(|| casual.filter(|_| socket.is_none()));
-        Self::from_profile(profile, socket.map(|s| s.format), preview)
+        let mut view = Self::from_profile(profile, socket.map(|s| s.format), preview);
+        if let Some(deck) = ranked.and_then(|d| d.standing) {
+            view.deck = Some(Rating::from(deck));
+            view.source = Some(PreviewSource::Recorded);
+            view.season = (deck.games > 0).then_some([deck.wins, deck.losses, deck.draws]);
+        }
+        view
     }
 
     pub(super) fn from_profile(
@@ -65,27 +75,12 @@ impl Record {
         format: Option<Format>,
         preview: Option<DeckPreview>,
     ) -> Self {
-        let standing = |track: Track, format: Option<Format>| {
-            profile?
-                .formats
-                .iter()
-                .filter(|s| s.track == track && format.is_none_or(|f| f == s.format))
-                .max_by_key(|s| (s.rank.league, s.elo))
-        };
         let player = profile.and_then(|p| p.player_standing(format));
-        let deck = preview
-            .map(|p| Rating {
-                rank: p.rank,
-                elo: p.elo,
-                placements: p.placement_games,
-            })
-            .or_else(|| {
-                // Preserve the existing deck ladder independently of the
-                // cross-format portrait (which also considers divisions).
-                let deck_format =
-                    format.or_else(|| standing(Track::Player, None).map(|s| s.format));
-                standing(Track::Deck, deck_format).map(Rating::from)
-            });
+        let deck = preview.map(|p| Rating {
+            rank: p.rank,
+            elo: p.elo,
+            placements: p.placement_games,
+        });
         let award = profile
             .and_then(|p| {
                 p.awards
@@ -106,6 +101,7 @@ impl Record {
             player: player.map(Rating::from),
             deck,
             source: preview.map(|p| p.source),
+            season: None,
             award,
         }
     }
@@ -113,11 +109,13 @@ impl Record {
     pub(in crate::lobby) fn decoration(self) -> Decoration {
         Decoration {
             player: self.player.and_then(|p| model::frame(p.rank)),
-            // A public profile's best deck belongs in the labelled history,
-            // never on the library of an unidentified or estimated deck.
+            // An estimate never earns a frame on the library.
             deck: self
                 .deck
-                .filter(|_| self.source == Some(PreviewSource::Recorded))
+                .filter(|d| {
+                    d.rank.league != League::Unranked
+                        && self.source == Some(PreviewSource::Recorded)
+                })
                 .and_then(|d| model::deck_frame(d.rank)),
         }
     }
@@ -134,13 +132,14 @@ pub(in crate::lobby) fn mount(
         if !row.is_added() && !records.is_changed() && !settings.is_changed() {
             continue;
         }
-        let info = records
-            .0
-            .get(usize::from(row.0.get()))
-            .copied()
-            .unwrap_or_default();
+        let at = usize::from(row.0.get());
+        let info = records.0.get(at).copied().unwrap_or_default();
+        let caption = records
+            .1
+            .get(at)
+            .filter(|(name, format)| !name.is_empty() || !format.is_empty());
         commands.entity(entity).despawn_children();
-        node.display = if info == Record::default() {
+        node.display = if info == Record::default() && caption.is_none() {
             Display::None
         } else {
             Display::Flex
@@ -150,9 +149,35 @@ pub(in crate::lobby) fn mount(
         }
         let lang = Lang::of(&settings.lang);
         let scale = reading.map_or(1., |r| r.0);
+        node.flex_direction = FlexDirection::Column;
+        node.row_gap = px(5. * scale);
+        if let Some((name, format)) = caption {
+            deck_line(
+                &mut commands,
+                entity,
+                &fonts,
+                lang,
+                scale,
+                (name, format),
+                info.season,
+            );
+        }
+        if info == Record::default() {
+            continue;
+        }
+        let tiles = commands
+            .spawn((
+                Node {
+                    width: percent(100),
+                    column_gap: px(5. * scale),
+                    ..default()
+                },
+                ChildOf(entity),
+                Pickable::IGNORE,
+            ))
+            .id();
         let deck_label = match info.source {
-            None => Phrase::PlateBestDeck,
-            Some(PreviewSource::Recorded) => Phrase::PlateDeckRank,
+            None | Some(PreviewSource::Recorded) => Phrase::PlateDeckRank,
             Some(_) => Phrase::PlateEstimated,
         };
         for (rating, track, title) in [
@@ -167,7 +192,7 @@ pub(in crate::lobby) fn mount(
                 };
                 tile(
                     &mut commands,
-                    entity,
+                    tiles,
                     &fonts,
                     lang,
                     scale,
@@ -178,7 +203,7 @@ pub(in crate::lobby) fn mount(
         if let Some((rank, track, format)) = info.award {
             tile(
                 &mut commands,
-                entity,
+                tiles,
                 &fonts,
                 lang,
                 scale,
@@ -189,6 +214,90 @@ pub(in crate::lobby) fn mount(
                     model::format_name(format, lang).to_string(),
                 ),
             );
+        }
+    }
+}
+
+fn deck_line(
+    commands: &mut Commands,
+    parent: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    scale: f32,
+    (name, format): (&str, &str),
+    season: Option<[u32; 3]>,
+) {
+    let row = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                column_gap: px(8. * scale),
+                align_items: AlignItems::Center,
+                padding: UiRect::axes(px(6. * scale), px(4. * scale)),
+                border_radius: BorderRadius::all(px(6. * scale)),
+                ..default()
+            },
+            BackgroundColor(palette::DIALOG_INK.with_alpha(0.055)),
+            Pickable::IGNORE,
+            ChildOf(parent),
+        ))
+        .id();
+    commands.spawn((
+        Text::new(glyph::LIBRARY.to_string()),
+        icon_tf(fonts, 12. * scale),
+        TextColor(palette::DIALOG_INK.with_alpha(0.78)),
+        Pickable::IGNORE,
+        ChildOf(row),
+    ));
+    let format = if format.is_empty() {
+        String::new()
+    } else {
+        format_label(lang, format)
+    };
+    let title = match (format.as_str(), name) {
+        ("", name) => name.to_owned(),
+        (_, "") => format,
+        _ => format!("{format} · {name}"),
+    };
+    let clip = commands
+        .spawn((
+            Node {
+                min_width: px(0),
+                flex_grow: 1.,
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(row),
+        ))
+        .id();
+    commands.spawn((
+        ElideText::new(&title),
+        Text::new(title),
+        TextLayout::no_wrap(),
+        TextColor(palette::DIALOG_INK),
+        tf_bold(fonts, 11.5 * scale),
+        Pickable::IGNORE,
+        ChildOf(clip),
+    ));
+    if let Some(stats) = season {
+        for (total, word) in stats.into_iter().zip([
+            Phrase::ArrivalWinsShort,
+            Phrase::ArrivalLossesShort,
+            Phrase::ArrivalDrawsShort,
+        ]) {
+            commands.spawn((
+                Node {
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                Text::new(format!("{total} {}", word.text(lang))),
+                TextLayout::no_wrap(),
+                TextColor(palette::DIALOG_INK.with_alpha(0.80)),
+                tf(fonts, 10.5 * scale),
+                Pickable::IGNORE,
+                ChildOf(row),
+            ));
         }
     }
 }

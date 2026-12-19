@@ -116,7 +116,7 @@ impl Profile {
 
 pub(super) use crate::lobby::ranked::{format_name, rank_name};
 
-pub(super) fn badge(rank: Rank, track: Track) -> Option<RankArt> {
+pub(crate) fn badge(rank: Rank, track: Track) -> Option<RankArt> {
     RankArt::badge(
         crate::lobby::ranked::league_name(rank.league, Lang::En),
         rank.division,
@@ -125,7 +125,7 @@ pub(super) fn badge(rank: Rank, track: Track) -> Option<RankArt> {
     )
 }
 
-pub(super) fn frame(rank: Rank) -> Option<RankArt> {
+pub(crate) fn frame(rank: Rank) -> Option<RankArt> {
     RankArt::frame(
         crate::lobby::ranked::league_name(rank.league, Lang::En),
         rank.division,
@@ -133,7 +133,7 @@ pub(super) fn frame(rank: Rank) -> Option<RankArt> {
     )
 }
 
-pub(super) fn deck_frame(rank: Rank) -> Option<RankArt> {
+pub(crate) fn deck_frame(rank: Rank) -> Option<RankArt> {
     RankArt::deck_frame(
         crate::lobby::ranked::league_name(rank.league, Lang::En),
         rank.division,

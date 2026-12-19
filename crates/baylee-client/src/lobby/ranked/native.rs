@@ -65,6 +65,29 @@ pub(crate) struct RankedSocket {
     pub(crate) opponent_ai: Option<baylee_account::ranked::ai::AiBadge>,
     pub(crate) format: Format,
     pub(crate) arrival_deck: Option<ArrivalDeck>,
+    pub(crate) decks: [Option<super::SeatDeck>; 2],
+}
+
+impl RankedSocket {
+    #[cfg(test)]
+    pub(crate) fn for_test() -> Self {
+        Self {
+            generation: 1,
+            look: None,
+            match_id: Uuid::now_v7().into_bytes(),
+            game_id: Uuid::now_v7().into_bytes(),
+            protected: true,
+            seat: 0,
+            opponent_ai: None,
+            format: Format::Standard,
+            decks: [None, None],
+            arrival_deck: None,
+        }
+    }
+
+    pub(crate) fn deck_details(&self, seat: u8) -> Option<&super::SeatDeck> {
+        self.decks.get(usize::from(seat))?.as_ref()
+    }
 }
 
 /// The local player's own frozen deck only. Other seats never receive it.
@@ -74,11 +97,21 @@ pub(crate) struct ArrivalDeck {
     pub(crate) pool: Arc<[baylee_account::ranked::PoolEntry]>,
 }
 
-pub(crate) fn close_game_transport(mut commands: Commands, live: Option<Res<RankedSocket>>) {
-    if live.is_some() {
-        commands.remove_resource::<InstalledHost>();
-        commands.remove_resource::<RankedSocket>();
+pub(crate) fn close_game_transport(
+    commands: Commands,
+    live: Option<Res<RankedSocket>>,
+    mut state: ResMut<LobbyState>,
+) {
+    let worker = &mut state.bypass_change_detection().ranked_net;
+    if let Some(socket) = live.as_deref()
+        && worker.played == Some(socket.match_id)
+        && matches!(&worker.queue, QueueState::Assigned { assignment, .. } if assignment.match_id == socket.match_id)
+    {
+        // Wake the normal serial worker once. Its in-flight guard, retry
+        // backoff and account checks still apply to the receipt.
+        worker.next = Some(Instant::now());
     }
+    clear_game_marker(commands, live);
 }
 
 pub(crate) fn clear_game_marker(mut commands: Commands, live: Option<Res<RankedSocket>>) {
@@ -542,10 +575,8 @@ impl Worker {
             self.frozen = None;
         }
         let old_needs = self.needs_deck;
-        if matches!(&queue, QueueState::Finished { .. }) && self.queue != queue {
-            // A settlement changes the rating even when the list is unchanged.
-            preview::clear(self);
-            self.room_ratings = room_rating::Session::default();
+        if self.queue != queue {
+            preview::settle(self, &queue);
         }
         self.needs_deck = match &queue {
             QueueState::Waiting { .. } => self.frozen.is_none(),
@@ -652,55 +683,19 @@ pub(crate) fn board_highest_populated(
     public::request_highest_populated(&mut state.ranked_net, season, format, track, players);
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn board_find_self(
-    state: &mut LobbyState,
-    season: Option<Id>,
-    format: Format,
-    track: baylee_account::ranked::Track,
-    league: baylee_account::ranked::League,
-    division: Option<u8>,
-    players: baylee_account::ranked::ai::BoardPlayers,
-    account: Id,
-    deck: Option<[u8; 32]>,
-) {
+pub(super) fn board_find_self(state: &mut LobbyState, own: super::OwnTarget, explicit: bool) {
+    let ui = &state.ranked;
     public::request_find_self(
         &mut state.ranked_net,
-        season,
-        format,
-        track,
-        league,
-        division,
-        players,
-        account,
-        deck,
-        false,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn board_jump_to_self(
-    state: &mut LobbyState,
-    season: Option<Id>,
-    format: Format,
-    track: baylee_account::ranked::Track,
-    league: baylee_account::ranked::League,
-    division: Option<u8>,
-    players: baylee_account::ranked::ai::BoardPlayers,
-    account: Id,
-    deck: Option<[u8; 32]>,
-) {
-    public::request_find_self(
-        &mut state.ranked_net,
-        season,
-        format,
-        track,
-        league,
-        division,
-        players,
-        account,
-        deck,
-        true,
+        ui.selected_season,
+        ui.format,
+        ui.track,
+        ui.league,
+        ui.division,
+        ui.players,
+        own.account,
+        own.deck,
+        explicit,
     );
 }
 
@@ -887,8 +882,31 @@ fn ready(state: &LobbyState) -> bool {
         && state.lobby.awaiting().is_none()
 }
 
-#[allow(clippy::too_many_lines)]
+/// The queue and the engine projection travel independently. Consuming the
+/// receipt revokes the socket binding, so let an in-flight `GameOver` reach
+/// the table first. Keep the reply in the account's own inbox. A lost
+/// final frame falls back to the lobby receipt after one polling period.
+#[derive(Default)]
+pub(crate) struct FinalFrame(Option<(Id, Instant)>);
+
+impl FinalFrame {
+    fn pending(&mut self, live: Option<Id>, reply: &Reply, now: Instant) -> bool {
+        let Some(QueueState::Finished { match_id, .. }) = replication::queue(reply) else {
+            return false;
+        };
+        if live != Some(*match_id) {
+            return false;
+        }
+        if self.0.is_none_or(|(id, _)| id != *match_id) {
+            self.0 = Some((*match_id, now + POLL));
+        }
+        self.0.is_some_and(|(_, until)| now < until)
+    }
+}
+
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub(crate) fn poll(
+    mut last_frame: Local<FinalFrame>,
     mut lobby: ResMut<LobbyState>,
     mut commands: Commands,
     (mut opening, mut formats): (
@@ -930,11 +948,13 @@ pub(crate) fn poll(
     });
     let can_play = ready(state) && closed;
     let epoch = state.gateway_epoch;
-    let reply = state
-        .ranked_net
-        .inbox
-        .as_ref()
-        .and_then(|inbox| inbox.try_lock().ok()?.take());
+    let reply = state.ranked_net.inbox.as_ref().and_then(|inbox| {
+        let mut slot = inbox.try_lock().ok()?;
+        if last_frame.pending(live.map(|s| s.match_id), slot.as_ref()?, Instant::now()) {
+            return None;
+        }
+        slot.take()
+    });
     if let Some(reply) = reply {
         let notify =
             !can_play && live.is_none() && replication::new_assignment(&state.ranked_net, &reply);
@@ -994,9 +1014,12 @@ pub(crate) fn poll(
             // for ranked and lobby tables.
             let format =
                 baylee_client_table::OpeningFormat::of_key(Some(play.assignment.format.as_str())).0;
-            if let Ok((host, marker)) =
+            if let Ok((host, mut marker)) =
                 replication::connect(worker, play, live.map(|live| live.protected))
             {
+                if let Some(previous) = live {
+                    super::seat_decks::restore(&mut marker, previous);
+                }
                 commands.insert_resource(InstalledHost(Box::new(host)));
                 commands.insert_resource(marker);
                 if !taking_over {

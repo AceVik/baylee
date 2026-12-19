@@ -1,16 +1,17 @@
 use super::{Lang, Phrase, RankArt, SeasonStats, Seat};
-use crate::feltmat::ranked_tier_index;
 use crate::lobby::{
     LobbyState,
     central::Handle as CentralHandle,
     ranked::{
-        format_name, league_name,
+        format_name,
         native::{RankedSocket, RoomRating},
         rank_name,
     },
-    ranked_profile::{Book, Profile},
+    ranked_profile::{Book, MatchDeck, Profile, RoomDecks, badge, deck_frame, frame},
 };
-use baylee_account::ranked::{DeckPreview, Format, Id, League, PreviewSource, Rank, Standing};
+use baylee_account::ranked::{
+    DeckPreview, Format, Id, League, PreviewSource, Rank, Standing, Track,
+};
 use baylee_client_core::{aiplayers::AiBadge, lobby::GameSeat};
 use bevy::prelude::*;
 use std::sync::mpsc;
@@ -20,6 +21,7 @@ pub(super) type Sources<'w, 's> = (
     Option<Res<'w, Book>>,
     Local<'s, DeckRead>,
     Option<Res<'w, RoomRating>>,
+    Option<Res<'w, RoomDecks>>,
 );
 
 /// One optional Central read for the exact local deck. When the Ranked desk
@@ -43,6 +45,7 @@ impl DeckRead {
         now: f64,
     ) {
         let Some((socket, deck, owner)) = socket
+            .filter(|s| MatchDeck::read(s, s.seat, None).standing.is_none())
             .and_then(|socket| Some((socket, socket.arrival_deck.as_ref()?)))
             .zip(
                 lobby
@@ -146,6 +149,15 @@ impl Details<'_> {
         if ranked && self.deck_pending && self.deck.is_none() && seats.iter().any(|seat| seat.own) {
             return true;
         }
+        // Give the first match-scoped deck reply the same bounded staging
+        // window as portraits and ranks. Older servers can omit the reply.
+        if self
+            .socket
+            .is_some_and(|s| s.decks.iter().any(Option::is_none))
+            && lobby.has_central_account()
+        {
+            return true;
+        }
         self.book.is_some_and(|book| {
             seats
                 .iter()
@@ -160,7 +172,7 @@ impl Details<'_> {
         (0..2)
             .map(|index| {
                 let mut seat = super::seat("", socket.seat == index, false, None, None, lang);
-                self.seat(&mut seat, None, None, lang);
+                self.seat(index, &mut seat, None, None, lang);
                 seat
             })
             .collect()
@@ -168,6 +180,7 @@ impl Details<'_> {
 
     pub(super) fn seat(
         &self,
+        index: u8,
         seat: &mut Seat,
         listed: Option<&GameSeat>,
         ai: Option<&AiBadge>,
@@ -216,39 +229,35 @@ impl Details<'_> {
         let standing = profile.and_then(|p| p.player_standing(rank_format));
 
         apply_player_standing(seat, standing, rank_format.is_none(), lang);
-        self.deck_section(seat, listed, lang);
+        self.deck_section(index, seat, listed, lang);
     }
 
-    fn deck_section(&self, seat: &mut Seat, listed: Option<&GameSeat>, lang: Lang) {
+    fn deck_section(&self, index: u8, seat: &mut Seat, listed: Option<&GameSeat>, lang: Lang) {
         // A public profile describes a player's best deck, never the one
         // selected for this table. It cannot supply this deck's record.
         clear_deck_rating(seat);
-        if !seat.own {
-            seat.deck_art_path = None;
-            if self.socket.is_some() {
-                seat.deck_private = true;
-                seat.deck_name = Phrase::ArrivalPrivateDeck.text(lang).into();
-            }
-            return;
-        }
-        if seat.deck_private {
-            seat.deck_art_path = None;
-            return;
-        }
         let (name, format, preview) = if let Some(socket) = self.socket {
             // A Ranked queue freezes a separate deck. Ignore the lobby's
             // last selected casual deck even on the first loading frame.
             seat.deck_art_path = None;
-            let Some(deck) = socket.arrival_deck.as_ref() else {
-                seat.deck_name = Phrase::ArrivalDeckUndisclosed.text(lang).into();
-                return;
-            };
-            if deck.name.is_empty() {
-                seat.deck_name = Phrase::ArrivalDeckUndisclosed.text(lang).into();
-            } else {
-                seat.deck_name.clone_from(&deck.name);
+            let deck = MatchDeck::read(socket, index, self.deck);
+            let name = deck
+                .name
+                .or_else(|| listed.map(|c| c.deck.as_str()).filter(|n| !n.is_empty()));
+            name.unwrap_or_else(|| Phrase::ArrivalDeckUndisclosed.text(lang))
+                .clone_into(&mut seat.deck_name);
+            if let Some(s) = deck.standing {
+                apply_recorded(seat, s.rank, s.placement_games, s.elo, lang);
+                seat.deck_stats = season_stats(s);
             }
-            (deck.name.as_str(), socket.format.as_str(), self.deck)
+            (
+                name.unwrap_or_default(),
+                socket.format.as_str(),
+                deck.preview,
+            )
+        } else if !seat.own {
+            seat.deck_art_path = None;
+            return;
         } else if let Some(chair) = listed.filter(|chair| !chair.deck.is_empty()) {
             let preview = self.room_rating.and_then(|(rating, game)| {
                 rating.for_seat(game, chair.seat, &chair.deck, &chair.format)
@@ -260,7 +269,9 @@ impl Details<'_> {
         if let Some(preview) = preview.filter(|p| p.format.as_str() == format) {
             apply_preview(seat, preview, lang);
         }
-        if let Some(lobby) = self.lobby {
+        if seat.own
+            && let Some(lobby) = self.lobby
+        {
             seat.deck_art_path = selected_art(lobby.lobby.decks(), name, format);
         }
     }
@@ -276,18 +287,12 @@ fn apply_player_standing(
         seat.player_frame = RankArt::frame("unranked", None, None);
         if seat.is_ranked {
             seat.player_rank = Phrase::RankedUnranked.text(lang).into();
-            seat.tier_index = Some(11);
         }
         return;
     };
     let rank = s.rank;
-    seat.tier_index = Some(ranked_tier_index(rank.league));
-    seat.player_badge = badge(rank, false);
-    seat.player_frame = RankArt::frame(
-        league_name(rank.league, Lang::En),
-        rank.division,
-        rank.champion_place.map(u32::from),
-    );
+    seat.player_badge = badge(rank, Track::Player);
+    seat.player_frame = frame(rank);
     if rank.league == League::Unranked {
         seat.player_rank = if s.placement_games > 0 {
             Phrase::RankedPlacements.fill(lang, &[&s.placement_games.to_string()])
@@ -304,12 +309,16 @@ fn apply_player_standing(
         };
         seat.player_elo = Phrase::RankedElo.fill(lang, &[&s.elo.to_string()]);
     }
-    seat.season_stats = (s.games > 0).then_some(SeasonStats {
+    seat.season_stats = season_stats(s);
+}
+
+fn season_stats(s: &Standing) -> Option<SeasonStats> {
+    (s.games > 0).then_some(SeasonStats {
         games: s.games,
         wins: s.wins,
         losses: s.losses,
         draws: s.draws,
-    });
+    })
 }
 
 /// Resolve only a unique match on the local player's shelf. A listing
@@ -337,38 +346,43 @@ fn clear_deck_rating(seat: &mut Seat) {
     seat.deck_elo.clear();
     seat.deck_subtitle.clear();
     seat.deck_stats = None;
-    seat.deck_tier_index = None;
+    seat.deck_frame = None;
     seat.deck_badge = None;
 }
 
 fn apply_preview(seat: &mut Seat, preview: DeckPreview, lang: Lang) {
-    let elo = Phrase::RankedElo.fill(lang, &[&preview.elo.to_string()]);
-    if preview.source != PreviewSource::Recorded {
+    if preview.source == PreviewSource::Recorded {
+        apply_recorded(
+            seat,
+            preview.rank,
+            preview.placement_games,
+            preview.elo,
+            lang,
+        );
+    } else {
+        let elo = Phrase::RankedElo.fill(lang, &[&preview.elo.to_string()]);
         // The narrow two-line plate omits the subtitle, so the estimate
         // marker must travel with the number too.
         seat.deck_rank = format!("≈ {elo}");
         seat.deck_subtitle = Phrase::ArrivalDeckRating.text(lang).into();
-    } else if preview.rank.league == League::Unranked {
-        seat.deck_rank = if preview.placement_games > 0 {
-            Phrase::RankedPlacements.fill(lang, &[&preview.placement_games.to_string()])
+    }
+}
+
+fn apply_recorded(seat: &mut Seat, rank: Rank, placements: u8, elo: i32, lang: Lang) {
+    if rank.league == League::Unranked {
+        seat.deck_rank = if placements > 0 {
+            Phrase::RankedPlacements.fill(lang, &[&placements.to_string()])
         } else {
             Phrase::RankedUnranked.text(lang).into()
         };
     } else {
-        seat.deck_badge = badge(preview.rank, true);
-        seat.deck_tier_index = Some(ranked_tier_index(preview.rank.league));
-        seat.deck_rank = rank_name(preview.rank, lang);
-        seat.deck_elo = elo;
+        seat.deck_badge = badge(rank, Track::Deck);
+        // The card fan is shared by every Champion, but the mount has
+        // distinct podium engravings. Never derive it from that badge.
+        seat.deck_frame = deck_frame(rank);
+        seat.deck_rank = rank_name(rank, lang);
+        seat.deck_elo = Phrase::RankedElo.fill(lang, &[&elo.to_string()]);
     }
-}
-
-pub(super) fn badge(rank: Rank, deck: bool) -> Option<RankArt> {
-    RankArt::badge(
-        league_name(rank.league, Lang::En),
-        rank.division,
-        deck,
-        rank.champion_place.map(u32::from),
-    )
 }
 
 pub(super) fn warm_seat_art(seats: &[Seat], server: &AssetServer) -> Vec<Handle<Image>> {
@@ -397,7 +411,6 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
         p_elo: u32,
         p_record: (u32, u32, u32),
         deck_name: &'a str,
-        deck_private: bool,
         deck_art: Option<&'a str>,
         d_league: League,
         d_div: Option<u8>,
@@ -429,7 +442,7 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
         };
         let (pw, pl, pd) = f.p_record;
         let (dw, dl, dd) = f.d_record;
-        let mut seat = Seat {
+        Seat {
             handle: f.handle.into(),
             own: f.own,
             ai: f.ai,
@@ -437,7 +450,6 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             team_name: None,
             is_ranked,
             format_label: fmt.clone(),
-            tier_index: Some(ranked_tier_index(p_rank.league)),
             player_rank: rank_name(p_rank, lang),
             player_elo: Phrase::RankedElo.fill(lang, &[&f.p_elo.to_string()]),
             season_stats: Some(SeasonStats {
@@ -446,16 +458,8 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
                 losses: pl,
                 draws: pd,
             }),
-            deck_name: if f.deck_private {
-                Phrase::ArrivalPrivateDeck.text(lang).into()
-            } else {
-                f.deck_name.into()
-            },
-            deck_private: f.deck_private,
-            deck_art_path: (!f.deck_private)
-                .then(|| f.deck_art.map(str::to_owned))
-                .flatten(),
-            deck_tier_index: Some(ranked_tier_index(d_rank.league)),
+            deck_name: f.deck_name.into(),
+            deck_art_path: f.deck_art.map(str::to_owned),
             deck_rank: rank_name(d_rank, lang),
             deck_elo: Phrase::RankedElo.fill(lang, &[&f.d_elo.to_string()]),
             deck_stats: Some(SeasonStats {
@@ -465,18 +469,11 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
                 draws: dd,
             }),
             deck_subtitle: String::new(),
-            player_badge: badge(p_rank, false),
-            player_frame: RankArt::frame(
-                league_name(p_rank.league, Lang::En),
-                p_rank.division,
-                p_rank.champion_place.map(u32::from),
-            ),
-            deck_badge: badge(d_rank, true),
-        };
-        if f.deck_private {
-            clear_deck_rating(&mut seat);
+            player_badge: badge(p_rank, Track::Player),
+            player_frame: frame(p_rank),
+            deck_badge: badge(d_rank, Track::Deck),
+            deck_frame: deck_frame(d_rank),
         }
-        seat
     };
 
     let roster = [
@@ -491,7 +488,6 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             p_elo: 1942,
             p_record: (31, 16, 1),
             deck_name: "Azorius Tempo Control",
-            deck_private: false,
             deck_art: Some("tower/scenes/daily.png"),
             d_league: League::Platinum,
             d_div: Some(1),
@@ -508,8 +504,7 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             p_place: None,
             p_elo: 2118,
             p_record: (43, 21, 0),
-            deck_name: "",
-            deck_private: true,
+            deck_name: "Temur Cascade",
             deck_art: None,
             d_league: League::Diamond,
             d_div: Some(1),
@@ -527,7 +522,6 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             p_elo: 1685,
             p_record: (18, 11, 1),
             deck_name: "Allytifact",
-            deck_private: false,
             deck_art: Some("tower/scenes/tower.png"),
             d_league: League::Gold,
             d_div: Some(3),
@@ -545,7 +539,6 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             p_elo: 1814,
             p_record: (26, 14, 2),
             deck_name: "Esper Control",
-            deck_private: false,
             deck_art: Some("tower/scenes/weekly.png"),
             d_league: League::Platinum,
             d_div: Some(3),
@@ -563,7 +556,6 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             p_elo: 2265,
             p_record: (52, 18, 1),
             deck_name: "Izzet Spellslinger",
-            deck_private: false,
             deck_art: Some("tower/scenes/ranked-arena.png"),
             d_league: League::Master,
             d_div: None,
@@ -581,7 +573,6 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             p_elo: 1490,
             p_record: (14, 10, 1),
             deck_name: "Selesnya Tokens",
-            deck_private: false,
             deck_art: Some("scenes/sanctuary-world.png"),
             d_league: League::Bronze,
             d_div: Some(1),
@@ -598,8 +589,7 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             p_place: Some(2),
             p_elo: 2410,
             p_record: (61, 15, 2),
-            deck_name: "",
-            deck_private: true,
+            deck_name: "Boros Rally",
             deck_art: None,
             d_league: League::Grandmaster,
             d_div: None,
@@ -617,7 +607,6 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             p_elo: 1320,
             p_record: (11, 9, 2),
             deck_name: "Golgari Graveyard",
-            deck_private: false,
             deck_art: Some("scenes/tavern-lobby.png"),
             d_league: League::Iron,
             d_div: Some(1),
@@ -646,7 +635,6 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_account::ranked::Track;
 
     #[test]
     fn queue_backpressure_counts_as_a_pending_preview_until_the_retry_settles() {
@@ -682,19 +670,12 @@ mod tests {
 
     fn standard_socket() -> RankedSocket {
         RankedSocket {
-            generation: 1,
-            look: None,
-            match_id: *uuid::Uuid::now_v7().as_bytes(),
-            game_id: *uuid::Uuid::now_v7().as_bytes(),
-            protected: true,
-            seat: 0,
-            opponent_ai: None,
-            format: Format::Standard,
             arrival_deck: Some(crate::lobby::ranked::native::ArrivalDeck {
                 name: "Test".into(),
                 rating: None,
                 pool: std::sync::Arc::default(),
             }),
+            ..RankedSocket::for_test()
         }
     }
 
@@ -716,6 +697,66 @@ mod tests {
     }
 
     #[test]
+    fn ranked_opponent_uses_only_the_named_match_deck_and_its_own_season() {
+        let mut socket = standard_socket();
+        socket.seat = 1;
+        let rating = preview(PreviewSource::Recorded);
+        let exact = Standing {
+            format: Format::Standard,
+            track: Track::Deck,
+            deck: Some([2; 32]),
+            elo: 1884,
+            games: 12,
+            wins: 9,
+            losses: 2,
+            draws: 1,
+            career: baylee_account::ranked::Record::default(),
+            placement_games: 10,
+            rank: rating.rank,
+        };
+        let seats = |socket: &RankedSocket| {
+            Details {
+                socket: Some(socket),
+                book: None,
+                deck: Some(rating),
+                deck_pending: false,
+                room_rating: None,
+                lobby: None,
+            }
+            .waiting_seats(Lang::En)
+        };
+        for (track, format) in [
+            (Track::Player, Format::Standard),
+            (Track::Deck, Format::Commander),
+            (Track::Deck, Format::Standard),
+        ] {
+            socket.decks[0] = Some(crate::lobby::ranked::SeatDeck {
+                title: Some("Temur Cascade".into()),
+                standing: Some(Standing {
+                    track,
+                    format,
+                    ..exact.clone()
+                }),
+            });
+            let pair = seats(&socket);
+            assert_eq!(pair[1].deck_name, "Test");
+            assert_eq!(pair[1].deck_elo, "1745 Elo");
+            let away = &pair[0];
+            assert_eq!(away.deck_name, "Temur Cascade");
+            assert!(away.deck_art_path.is_none());
+            if track == Track::Deck && format == socket.format {
+                assert_eq!(away.deck_frame, deck_frame(rating.rank));
+                assert_eq!(away.deck_badge, badge(rating.rank, Track::Deck));
+                assert_eq!(away.deck_elo, "1884 Elo");
+                assert_eq!(away.deck_stats, season_stats(&exact));
+            } else {
+                assert!(away.deck_frame.is_none() && away.deck_badge.is_none());
+                assert!(away.deck_elo.is_empty() && away.deck_stats.is_none());
+            }
+        }
+    }
+
+    #[test]
     fn only_a_recorded_rating_for_the_active_ranked_deck_can_paint_its_frame() {
         let socket = standard_socket();
         let mut details = Details {
@@ -728,7 +769,7 @@ mod tests {
         };
         let mut seat = super::super::seat("Hero", true, false, None, None, Lang::En);
         seat.deck_art_path = Some("old-casual-deck.png".into());
-        details.seat(&mut seat, None, None, Lang::En);
+        details.seat(0, &mut seat, None, None, Lang::En);
         assert_eq!(seat.deck_name, "Test");
         assert!(seat.deck_art_path.is_none());
         assert!(seat.deck_badge.is_some());
@@ -736,8 +777,8 @@ mod tests {
         assert!(seat.deck_stats.is_none());
         for source in [PreviewSource::New, PreviewSource::Inherited] {
             details.deck = Some(preview(source));
-            details.seat(&mut seat, None, None, Lang::En);
-            assert!(seat.deck_badge.is_none() && seat.deck_tier_index.is_none());
+            details.seat(0, &mut seat, None, None, Lang::En);
+            assert!(seat.deck_badge.is_none() && seat.deck_frame.is_none());
             assert!(seat.deck_elo.is_empty());
             assert!(seat.deck_rank.starts_with('≈') && seat.deck_rank.contains("1745"));
             assert_eq!(seat.deck_subtitle, Phrase::ArrivalDeckRating.text(Lang::En));
@@ -746,10 +787,38 @@ mod tests {
             format: Format::Commander,
             ..preview(PreviewSource::Recorded)
         });
-        details.seat(&mut seat, None, None, Lang::En);
+        details.seat(0, &mut seat, None, None, Lang::En);
         assert!(seat.deck_badge.is_none());
         assert!(seat.deck_subtitle.is_empty());
         assert_eq!(seat.deck_rank, format_name(Format::Standard, Lang::En));
+    }
+
+    #[test]
+    fn deck_podium_changes_the_engraving_without_changing_the_badge_or_player() {
+        let mut seat = super::super::seat("Hero", true, false, None, None, Lang::En);
+        let player = RankArt::frame("gold", Some(3), None);
+        seat.player_frame = player;
+        let mut rating = preview(PreviewSource::Recorded);
+        rating.rank = Rank {
+            league: League::Champion,
+            division: None,
+            champion_place: None,
+        };
+        for place in [None, Some(3), Some(2), Some(1)] {
+            rating.rank.champion_place = place;
+            apply_preview(&mut seat, rating, Lang::En);
+            assert_eq!(
+                seat.deck_badge,
+                RankArt::badge("champion", None, true, None)
+            );
+            assert_eq!(
+                seat.deck_frame,
+                RankArt::deck_frame("champion", None, place.map(u32::from))
+            );
+            assert_eq!(seat.player_frame, player);
+        }
+        clear_deck_rating(&mut seat);
+        assert!(seat.deck_frame.is_none() && seat.deck_badge.is_none());
     }
 
     #[test]
@@ -846,7 +915,7 @@ mod tests {
         };
         let make = || super::super::seat(handle, false, false, None, Some(&chair), Lang::En);
         let mut casual = make();
-        detail.seat(&mut casual, Some(&chair), None, Lang::En);
+        detail.seat(1, &mut casual, Some(&chair), None, Lang::En);
         assert_eq!(casual.player_frame, RankArt::frame("silver", Some(2), None));
         assert_eq!(casual.deck_rank, format_name(Format::Standard, Lang::En));
         assert!(casual.deck_badge.is_none());
@@ -857,7 +926,7 @@ mod tests {
         detail.deck = Some(preview(PreviewSource::Recorded));
         let mut own = make();
         own.own = true;
-        detail.seat(&mut own, Some(&chair), None, Lang::En);
+        detail.seat(0, &mut own, Some(&chair), None, Lang::En);
         assert!(own.deck_badge.is_some());
         assert!(
             own.deck_stats.is_none(),
@@ -865,11 +934,10 @@ mod tests {
         );
         let mut ranked = make();
         ranked.deck_art_path = Some("unrelated.png".into());
-        detail.seat(&mut ranked, Some(&chair), None, Lang::En);
-        assert!(ranked.deck_private);
+        detail.seat(1, &mut ranked, Some(&chair), None, Lang::En);
         assert!(ranked.deck_art_path.is_none());
-        assert_eq!(ranked.deck_name, Phrase::ArrivalPrivateDeck.text(Lang::En));
-        assert!(ranked.deck_tier_index.is_none());
+        assert_eq!(ranked.deck_name, "Test");
+        assert!(ranked.deck_frame.is_none());
         assert!(ranked.deck_badge.is_none());
         assert!(ranked.deck_stats.is_none());
         assert!(ranked.deck_elo.is_empty());
@@ -882,23 +950,18 @@ mod tests {
 
     #[cfg(feature = "dev-control")]
     #[test]
-    fn eight_seat_preview_retains_visible_decks_and_neutral_private_plates() {
+    fn eight_seat_preview_shows_every_deck_even_without_art() {
         let mode = crate::arrival::DevPreviewMode::Seats {
             count: 8,
             teams: [0; 8],
         };
         let seats = dev_preview_seats(mode, Lang::En);
         assert_eq!(seats.len(), 8);
-        assert!(
-            seats
-                .iter()
-                .any(|s| !s.deck_private && s.deck_badge.is_some())
-        );
-        assert!(seats.iter().any(|s| s.deck_private));
-        for seat in seats.iter().filter(|s| s.deck_private) {
-            assert!(seat.deck_stats.is_none() && seat.deck_elo.is_empty());
-            assert!(seat.deck_art_path.is_none() && seat.deck_badge.is_none());
-            assert!(seat.deck_tier_index.is_none());
+        assert!(seats.iter().any(|s| s.deck_art_path.is_none()));
+        for seat in seats {
+            assert!(!seat.deck_name.is_empty());
+            assert!(seat.deck_stats.is_some() && !seat.deck_elo.is_empty());
+            assert!(seat.deck_badge.is_some() && seat.deck_frame.is_some());
         }
     }
 

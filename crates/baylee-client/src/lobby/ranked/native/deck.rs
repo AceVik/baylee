@@ -231,7 +231,7 @@ mod tests {
         let project = |look| {
             let draft = DeckDraft {
                 format: "standard".into(),
-                cards: vec!["1 Cryptic Spires circles=WU # private plan".into()],
+                cards: vec!["1 Cryptic Spires *H* circles=WU # private plan".into()],
                 look,
                 ..DeckDraft::default()
             };
@@ -257,6 +257,10 @@ mod tests {
         assert_eq!(a.deck.cards, b.deck.cards);
         let row = baylee_core::deckrow::parse(&a.deck.cards[0]).unwrap();
         assert_eq!(row.name, "Cryptic Spires");
+        assert_eq!(
+            row.print.finish,
+            Some(baylee_core::preset::Finish::Holographic)
+        );
         assert!(row.note.is_none());
         assert!(row.print.scryfall_id.is_some());
         assert_eq!(a.registration.digest, b.registration.digest);

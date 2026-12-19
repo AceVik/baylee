@@ -24,6 +24,9 @@ mod picker;
 mod preview;
 pub(crate) mod queue;
 mod receipt;
+pub(crate) use api::replica::TableDeck as SeatDeck;
+pub(super) use receipt::movement;
+mod seat_decks;
 mod standing_preview;
 pub(super) use standing_preview::StandingPreview;
 #[cfg(feature = "dev-control")]
@@ -99,7 +102,7 @@ pub(crate) enum Action {
     JumpPage(usize),
     /// Jump to the final page of the current leaderboard view.
     LastPage,
-    /// Quick-jump to the signed-in ranked player's own league, division, page, and row.
+    /// Quick-jump to the signed-in ranked player's row in their league.
     JumpToSelf,
     #[allow(dead_code)]
     Seasons,
@@ -119,6 +122,7 @@ pub(crate) enum Action {
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct OwnTarget {
     account: api::Id,
+    is_ai: bool,
     season: api::Id,
     // Elo changes can move the player's row across a page boundary.
     elo: Option<i32>,
@@ -133,6 +137,7 @@ impl OwnTarget {
         let standing = book.own_standing(ui.format, ui.track);
         Some(Self {
             account: profile.account,
+            is_ai: profile.ai.is_some(),
             season: profile.season.id,
             elo: standing.map(|s| s.elo),
             league: standing.map_or(League::Unranked, |s| s.rank.league),
@@ -141,6 +146,15 @@ impl OwnTarget {
                 .filter(|s| s.track == Track::Deck)
                 .and_then(|s| s.deck),
         })
+    }
+
+    fn included_by(self, players: api::ai::BoardPlayers) -> bool {
+        use api::ai::BoardPlayers;
+        match players {
+            BoardPlayers::Everyone => true,
+            BoardPlayers::People => !self.is_ai,
+            BoardPlayers::Ai => self.is_ai,
+        }
     }
 }
 
@@ -391,7 +405,8 @@ impl Ui {
 pub(super) fn install(app: &mut App) {
     app.add_systems(
         Update,
-        participants::poll
+        (participants::poll, seat_decks::poll)
+            .chain()
             .after(crate::DuelSet::Sync)
             .before(crate::DuelSet::Present),
     );
@@ -400,7 +415,11 @@ pub(super) fn install(app: &mut App) {
     aura::install(app);
     app.add_systems(
         OnEnter(crate::DuelPhase::Finished),
-        native::close_game_transport,
+        (
+            receipt::bind.after(crate::hud::spawn_finish),
+            native::close_game_transport,
+        )
+            .chain(),
     )
     .add_systems(OnEnter(crate::DuelPhase::Closed), native::clear_game_marker);
     app.add_systems(
@@ -441,11 +460,19 @@ pub(super) fn install(app: &mut App) {
             picker::patch,
             queue::animate,
             aidesk::animate,
-            receipt::promotion,
         )
             .chain()
             .after(super::ui)
             .run_if(in_state(crate::DuelPhase::Closed)),
+    )
+    .add_systems(
+        Update,
+        receipt::promotion
+            .after(super::ui)
+            .after(aidesk::animate)
+            .run_if(
+                in_state(crate::DuelPhase::Closed).or_else(in_state(crate::DuelPhase::Finished)),
+            ),
     );
 }
 
@@ -497,7 +524,7 @@ fn remember_last_format(
 }
 
 /// Applies resolved smart board selection (highest populated league for
-/// unranked/guest visitors, or the ranked player's exact league/division/page)
+/// unranked/guest visitors, or the ranked player's league and page)
 /// or explicit pagination/self jumps unless the user has switched tabs away.
 fn sync_resolved_board(mut state: ResMut<LobbyState>) {
     let Some(res) = state
@@ -568,7 +595,7 @@ fn sync_known_cursors(mut state: ResMut<LobbyState>) {
 }
 
 /// Handles an explicit "Zu mir" quick-jump click, snapping directly if the
-/// player's own row is already loaded or fetching their exact league/division/page.
+/// player's own row is already loaded or fetching their league and page.
 fn process_jump_to_self(
     mut state: ResMut<LobbyState>,
     book: Option<Res<super::ranked_profile::Book>>,
@@ -587,12 +614,11 @@ fn process_jump_to_self(
     if own.league == League::Unranked {
         return;
     }
-    let own_is_ai = book.own_profile_ref().is_some_and(|p| p.ai.is_some());
-    if state.ranked.players == api::ai::BoardPlayers::Ai && !own_is_ai {
+    if !own.included_by(state.ranked.players) {
         state.ranked.players = api::ai::BoardPlayers::Everyone;
     }
     let already_loaded_here = state.ranked.league == own.league
-        && state.ranked.division == own.division
+        && state.ranked.division.is_none()
         && matches!(
             &state.ranked_net.board,
             Some(api::Response::Board { entries, .. })
@@ -607,24 +633,28 @@ fn process_jump_to_self(
         state.ranked.revision = state.ranked.revision.wrapping_add(1);
         return;
     }
-    state.ranked.league = own.league;
-    state.ranked.division = own.division;
-    state.ranked.reset_pages();
-    state.ranked.defaults_applied = true;
-    state.ranked.smart_init_pending = false;
-    state.ranked.smart_unranked_started = false;
-    native::board_jump_to_self(
-        state,
-        state.ranked.selected_season,
-        state.ranked.format,
-        state.ranked.track,
-        own.league,
-        own.division,
-        state.ranked.players,
-        own.account,
-        own.deck,
-    );
-    state.ranked.revision = state.ranked.revision.wrapping_add(1);
+    load_own_league(state, own, true);
+}
+
+/// Central treats a division as a strict filter. Follow the player's row across
+/// the same full league that the league tab opens. Only the division pills
+/// narrow the list, including on subsequent refreshes.
+fn load_own_league(state: &mut LobbyState, own: OwnTarget, explicit: bool) {
+    let ui = &mut state.ranked;
+    ui.league = own.league;
+    ui.division = None;
+    ui.reset_pages();
+    ui.defaults_applied = true;
+    ui.smart_init_pending = false;
+    ui.smart_unranked_started = false;
+    ui.revision = ui.revision.wrapping_add(1);
+    if own.included_by(ui.players) {
+        native::board_find_self(state, own, explicit);
+    } else {
+        // The player filter excludes us. Show its first page immediately,
+        // avoiding a fruitless scan of the entire league.
+        refresh(state);
+    }
 }
 
 /// Applies smart leaderboard defaults when Ranked opens or format/track/players
@@ -692,7 +722,7 @@ fn apply_player_defaults(
             state.ranked.division = None;
             state.ranked.reset_pages();
             // Keep `smart_init_pending = true` so we jump to the signed-in player's
-            // own league/division/page once `book.own_loaded()` becomes true.
+            // own league and page once `book.own_loaded()` becomes true.
             state.ranked.smart_unranked_started = true;
             native::board_highest_populated(
                 state,
@@ -719,24 +749,7 @@ fn apply_player_defaults(
     if let Some(own) = state.ranked.following
         && own.league != League::Unranked
     {
-        state.ranked.league = own.league;
-        state.ranked.division = own.division;
-        state.ranked.reset_pages();
-        state.ranked.defaults_applied = true;
-        state.ranked.smart_init_pending = false;
-        state.ranked.smart_unranked_started = false;
-        native::board_find_self(
-            state,
-            state.ranked.selected_season,
-            state.ranked.format,
-            state.ranked.track,
-            own.league,
-            own.division,
-            state.ranked.players,
-            own.account,
-            own.deck,
-        );
-        state.ranked.revision = state.ranked.revision.wrapping_add(1);
+        load_own_league(state, own, false);
         return;
     }
     state.ranked.defaults_applied = true;
@@ -887,7 +900,7 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         }
         Action::League(league) => {
             ui.lock_manual_board();
-            if ui.league != league {
+            if ui.league != league || ui.division.is_some() {
                 ui.league = league;
                 ui.division = None;
                 reset_pages = true;

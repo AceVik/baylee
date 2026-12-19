@@ -7,11 +7,11 @@ use super::{
 };
 use crate::{
     hud::glyph,
-    lobby::{LobbyState, advent, parts, replays},
+    lobby::{LobbyState, advent, parts, ranked, replays},
 };
 use baylee_account::{
     advent::collection::Source,
-    ranked::{Format, Outcome, Season},
+    ranked::{Format, Season},
 };
 use bevy::prelude::*;
 
@@ -351,21 +351,13 @@ fn chart(c: &mut Commands, parent: Entity, kit: Kit, slice: &[Game], game: Game)
 }
 
 fn receipt(game: Game, lang: super::Lang) -> String {
-    let verdict = if game.won() {
-        Phrase::RankedWon
-    } else if game.result == Outcome::Draw {
-        Phrase::RankedDrawn
-    } else {
-        Phrase::RankedLost
-    };
-    Phrase::RankedReceipt.fill(
+    ranked::queue::receipt(
         lang,
-        &[
-            model::format_name(game.format, lang),
-            verdict.text(lang),
-            &format!("{:+}", game.delta),
-            &game.elo.to_string(),
-        ],
+        game.format,
+        game.result,
+        game.seat,
+        game.elo,
+        game.delta,
     )
 }
 
@@ -379,10 +371,9 @@ fn details(c: &mut Commands, parent: Entity, kit: Kit, game: Game) {
         details,
         kit,
         &format!(
-            "{} · {:+} · {} Elo",
+            "{} · {}",
             Phrase::ProfileDeck.text(lang),
-            game.deck_delta,
-            game.deck_elo
+            ranked::movement(game.deck_elo, game.deck_delta, lang)
         ),
         tokens::ACCENT,
     );

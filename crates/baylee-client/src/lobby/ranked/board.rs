@@ -13,9 +13,9 @@ use crate::shellkit::{Role, focus::Stop, px_fixed, sheen::Sheen};
 use baylee_client_core::aiplayers;
 use bevy::prelude::*;
 
-/// Marks the signed-in player's own highlighted row on the Ranked leaderboard.
+/// Several highlighted deck versions can belong to the same player.
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub(crate) struct SelfBoardRow;
+pub(crate) struct SelfBoardRow(pub(super) Option<[u8; 32]>);
 
 /// Computed Win/Loss/Draw statistics for a leaderboard standing.
 #[derive(Clone, Debug, PartialEq)]
@@ -583,9 +583,10 @@ pub(super) fn board_row(
         ))
         .id();
     if is_self {
-        commands
-            .entity(band)
-            .insert((SelfBoardRow, super::aura::RankedAura::self_row()));
+        commands.entity(band).insert((
+            SelfBoardRow(standing.deck),
+            super::aura::RankedAura::self_row(),
+        ));
     } else if let Some(medal_color) = medal {
         commands
             .entity(band)

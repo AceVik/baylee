@@ -153,6 +153,7 @@ pub(super) fn connect(
         seat: play.assignment.seat,
         opponent_ai: play.assignment.opponent_ai.clone(),
         format: play.assignment.format,
+        decks: [None, None],
         arrival_deck: frozen.map(|deck| super::ArrivalDeck {
             name: deck.summary.name.clone(),
             rating: super::preview::for_frozen(worker, deck),
@@ -194,11 +195,17 @@ pub(super) fn opponent(
     }
 }
 
+pub(super) fn queue(reply: &Reply) -> Option<&QueueState> {
+    match reply {
+        Reply::Authority(_, Ok(route)) => Some(&route.queue),
+        Reply::Queue(_, Ok(queue)) => Some(queue),
+        _ => None,
+    }
+}
+
 pub(super) fn new_assignment(worker: &Worker, reply: &Reply) -> bool {
-    let queue = match reply {
-        Reply::Authority(_, Ok(route)) => &route.queue,
-        Reply::Queue(_, Ok(queue)) => queue,
-        _ => return false,
+    let Some(queue) = queue(reply) else {
+        return false;
     };
     matches!(queue, QueueState::Assigned{assignment,..} if
         !matches!(&worker.queue, QueueState::Assigned{assignment: old,..} if old.match_id == assignment.match_id))

@@ -1,6 +1,6 @@
 //! Retained board body. The scroll region, its scrollbar, and its top/bottom
 //! scroll-edge indicators survive network refreshes.
-use super::board::{board_row, filters, header_filters};
+use super::board::{SelfBoardRow, board_row, filters, header_filters};
 use super::{
     Action, Format, Kit, Lang, League, List, Live, LobbyState, Metrics, ORDER, Phrase, Press,
     Scrolled, Track, Ui, Weight, api, board, controls, format_name, orders, parts, rank_name,
@@ -1504,7 +1504,7 @@ pub(crate) fn update_scroll_edges(
 pub(super) fn scroll_self_into_view(
     mut state: ResMut<LobbyState>,
     pages: Query<&Page>,
-    self_rows: Query<(&ComputedNode, &UiGlobalTransform), With<super::board::SelfBoardRow>>,
+    self_rows: Query<(&ComputedNode, &UiGlobalTransform, &SelfBoardRow)>,
     mut lists: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition)>,
     mut scrolled: ResMut<Scrolled>,
 ) {
@@ -1514,7 +1514,8 @@ pub(super) fn scroll_self_into_view(
     let Ok(page) = pages.single() else {
         return;
     };
-    let Some((row_node, row_at)) = self_rows.iter().next() else {
+    let deck = state.ranked.following.and_then(|target| target.deck);
+    let Some((row_node, row_at, _)) = self_rows.iter().find(|(_, _, row)| row.0 == deck) else {
         return;
     };
     let Ok((view_node, view_at, mut scroll)) = lists.get_mut(page.board.list) else {

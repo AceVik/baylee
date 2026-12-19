@@ -1,19 +1,51 @@
 //! Match-local notification of a confirmed settlement.
-use super::{Format, Lang, LobbyState, Phrase, Track, api, format_name, league_name, rank_name};
+use super::{Format, Lang, LobbyState, Phrase, Track, api, format_name, rank_name, tokens};
 use crate::lobby::advent::RefreshInventory;
+use crate::lobby::ranked_profile::badge;
 use api::QueueState;
 use baylee_client_core::aiplayers::{Counted, Verdict};
 use bevy::prelude::*;
+
+mod summary;
+pub(super) use summary::bind;
+#[cfg(feature = "dev-control")]
+pub(super) use summary::reserve;
+
+pub(super) fn delta_ink(delta: i32) -> Color {
+    match delta.cmp(&0) {
+        std::cmp::Ordering::Greater => tokens::GAIN,
+        std::cmp::Ordering::Less => tokens::DANGER,
+        std::cmp::Ordering::Equal => tokens::MUTED,
+    }
+}
+
+pub(in crate::lobby) fn movement(elo: i32, delta: i32, lang: Lang) -> String {
+    format!(
+        "{delta:+} · {}",
+        Phrase::RankedElo.fill(lang, &[&elo.to_string()])
+    )
+}
+
+#[derive(Default)]
+pub(super) struct Presented {
+    player: Option<api::Id>,
+    lobby: Option<api::Id>,
+}
 
 /// Authoritative receipts are polled repeatedly. Only a game entered by this
 /// client can produce an animation, once, even after revisiting the lobby.
 pub(super) fn promotion(
     mut state: ResMut<LobbyState>,
-    mut seen: Local<Option<api::Id>>,
+    mut seen: Local<Presented>,
+    mut summary: summary::Sheet,
     mut events: MessageWriter<crate::rank_art::Promotion>,
     mut refresh: MessageWriter<crate::lobby::ranked_profile::RefreshOwn>,
     mut collection: MessageWriter<RefreshInventory>,
 ) {
+    let finished = summary.finished();
+    if finished && !summary.ready() {
+        return;
+    }
     let QueueState::Finished {
         deck,
         match_id,
@@ -25,21 +57,31 @@ pub(super) fn promotion(
     else {
         return;
     };
-    if state.ranked_net.played != Some(*match_id) || *seen == Some(*match_id) {
+    if state.ranked_net.played != Some(*match_id) || seen.lobby == Some(*match_id) {
         return;
     }
-    *seen = Some(*match_id);
+    let lang = state.lobby.lang();
+    if seen.player != Some(*match_id) {
+        if finished && !summary.show(&state.ranked_net.queue, lang) {
+            return;
+        }
+        seen.player = Some(*match_id);
+        if let Some(player) = notice(*before, *after, Track::Player, *format, lang) {
+            events.write(player);
+        }
+    }
+    // A fast exit or late settlement still gets both notices in the lobby.
+    // Refresh messages also have lobby-only consumers.
+    if finished {
+        return;
+    }
+    seen.lobby = Some(*match_id);
     refresh.write(crate::lobby::ranked_profile::RefreshOwn);
-    if before != after {
+    if before != after || deck.before != deck.after {
         collection.write(RefreshInventory);
     }
-    for (before, after, track) in [
-        (*before, *after, Track::Player),
-        (deck.before, deck.after, Track::Deck),
-    ] {
-        if let Some(promotion) = notice(before, after, track, *format, state.lobby.lang()) {
-            events.write(promotion);
-        }
+    if let Some(deck) = notice(deck.before, deck.after, Track::Deck, *format, lang) {
+        events.write(deck);
     }
     // The ladder is read again too, as its Reload does: the own summary
     // showed the game's new W/L and Elo while the own row of the ladder
@@ -48,7 +90,7 @@ pub(super) fn promotion(
 }
 
 /// How a settled game went from this player's seat.
-fn verdict(outcome: api::Outcome, seat: u8) -> Verdict {
+pub(super) fn verdict(outcome: api::Outcome, seat: u8) -> Verdict {
     match (outcome, seat) {
         (api::Outcome::FirstWins, 0) | (api::Outcome::SecondWins, 1) => Verdict::Won,
         (api::Outcome::Draw, _) => Verdict::Drawn,
@@ -114,33 +156,135 @@ pub(super) fn notice(
     if before == after {
         return None;
     }
-    let art = |r: api::Rank| {
-        crate::rank_art::RankArt::badge(
-            league_name(r.league, Lang::En),
-            r.division,
-            track == Track::Deck,
-            r.champion_place.map(u32::from),
-        )
-    };
     let kind = match track {
         Track::Player => Phrase::ProfilePlayer,
         Track::Deck => Phrase::BuildPaneDeck,
     };
     Some(crate::rank_art::Promotion {
-        before: art(before)?,
-        after: art(after)?,
-        label: format!(
-            "{} · {} · {}",
-            format_name(format, lang),
-            kind.text(lang),
-            rank_name(after, lang)
-        ),
+        before: badge(before, track)?,
+        after: badge(after, track)?,
+        label: format!("{} · {}", format_name(format, lang), kind.text(lang)),
+        names: [rank_name(before, lang), rank_name(after, lang)],
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_localized_titles_survive_player_and_deck_changes_in_either_direction() {
+        let rank = |league, division| api::Rank {
+            league,
+            division: Some(division),
+            champion_place: None,
+        };
+        let gold = rank(api::League::Gold, 1);
+        for (track, label, other, title) in [
+            (
+                Track::Player,
+                "Commander · Spieler",
+                rank(api::League::Gold, 2),
+                "Gold II",
+            ),
+            (
+                Track::Deck,
+                "Commander · Deck",
+                rank(api::League::Platinum, 4),
+                "Platin IV",
+            ),
+        ] {
+            let forward = notice(gold, other, track, Format::Commander, Lang::De).unwrap();
+            let reverse = notice(other, gold, track, Format::Commander, Lang::De).unwrap();
+            assert_eq!(forward.label, label);
+            assert_eq!(reverse.label, label);
+            assert_eq!(forward.names, ["Gold I", title]);
+            assert_eq!(reverse.names, [title, "Gold I"]);
+            assert_eq!(forward.before, reverse.after);
+            assert_eq!(forward.after, reverse.before);
+        }
+    }
+
+    #[test]
+    fn late_ratings_belong_to_one_result_and_the_deck_notice_waits_for_the_lobby() {
+        use crate::{
+            DuelPhase,
+            hud::{UiFonts, Veil},
+            rank_art::Promotion,
+        };
+        let id = uuid::Uuid::now_v7().into_bytes();
+        let mut state = LobbyState::new();
+        state.ranked_net.played = Some(id);
+        let lang = state.lobby.lang();
+        let mut app = App::new();
+        app.insert_resource(state)
+            .insert_resource(State::new(DuelPhase::Finished))
+            .insert_resource(Veil { lit: 1.0 })
+            .init_resource::<UiFonts>()
+            .add_message::<Promotion>()
+            .add_message::<crate::lobby::ranked_profile::RefreshOwn>()
+            .add_message::<RefreshInventory>()
+            .add_systems(Update, promotion);
+        let slot = app.world_mut().spawn_empty().id();
+        summary::reserve(
+            &mut app.world_mut().commands(),
+            slot,
+            &UiFonts::default(),
+            lang,
+            id,
+            0,
+            Format::Standard,
+        );
+        app.world_mut().flush();
+        let notices = |app: &mut App| {
+            app.update();
+            app.world_mut()
+                .resource_mut::<Messages<Promotion>>()
+                .drain()
+                .map(|event| event.after)
+                .collect::<Vec<_>>()
+        };
+        assert!(notices(&mut app).is_empty());
+        let mut reply = super::against_ai_tests::finished(id, api::Outcome::Draw);
+        let QueueState::Finished {
+            before, deck, seat, ..
+        } = &mut reply
+        else {
+            unreachable!()
+        };
+        before.division = Some(3);
+        deck.before.division = Some(1);
+        deck.delta = -3;
+        *seat = 1;
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .ranked_net
+            .queue = reply.clone();
+        assert!(notices(&mut app).is_empty(), "other seat");
+        let QueueState::Finished { after, seat, .. } = &mut reply else {
+            unreachable!()
+        };
+        *seat = 0;
+        let rank = *after;
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .ranked_net
+            .queue = reply;
+        assert_eq!(notices(&mut app), [badge(rank, Track::Player).unwrap()]);
+        assert!(notices(&mut app).is_empty());
+        for expected in [movement(1810, 12, lang), movement(1800, -3, lang)] {
+            assert!(
+                app.world_mut()
+                    .query::<&Text>()
+                    .iter(app.world())
+                    .any(|t| t.0 == expected)
+            );
+        }
+        app.insert_resource(State::new(DuelPhase::Closed));
+        assert_eq!(notices(&mut app), [badge(rank, Track::Deck).unwrap()]);
+        assert!(notices(&mut app).is_empty());
+    }
+
     #[test]
     fn only_the_locally_played_finished_match_emits_each_promotion_once() {
         use crate::lobby::ranked_profile::RefreshOwn;
@@ -244,7 +388,7 @@ mod against_ai_tests {
     use crate::lobby::central;
     use baylee_client_core::aiplayers::{AiBadge, AiKind, Tally};
 
-    fn finished(match_id: api::Id, outcome: api::Outcome) -> QueueState {
+    pub(super) fn finished(match_id: api::Id, outcome: api::Outcome) -> QueueState {
         let rank = api::Rank {
             league: api::League::Gold,
             division: Some(2),

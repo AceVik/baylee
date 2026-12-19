@@ -376,7 +376,10 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
 
     #[cfg(not(target_arch = "wasm32"))]
     let deck_plate = {
-        use crate::rank_art::table::SeatFrame;
+        use crate::rank_art::table::{LineupTrim, SeatFrame};
+        for &plate in &original_cards {
+            assert!(app.world().get::<LineupTrim>(plate).is_some());
+        }
         let (entity, _, frame) = app
             .world_mut()
             .query::<(Entity, &SeatSlot, &SeatFrame)>()
@@ -384,6 +387,7 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
             .find(|(_, slot, _)| slot.seat == 0 && slot.field == SlotField::DeckSubPlate)
             .expect("the selected deck has its own mount");
         assert!(matches!(frame, SeatFrame::Deck(None)));
+        assert!(app.world().get::<LineupTrim>(entity).is_some());
         entity
     };
 
@@ -409,6 +413,7 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
     {
         initial[0].player_frame = RankArt::frame("silver", Some(1), None);
         initial[0].deck_badge = RankArt::badge("platinum", Some(1), true, None);
+        initial[0].deck_frame = RankArt::deck_frame("platinum", Some(1), None);
     }
     initial[0].player_rank = "Diamant II".into();
     initial[0].player_elo = "1942 Elo".into();

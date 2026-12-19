@@ -1,6 +1,8 @@
 RankPromotionDivision = Division promotion
 RankPromotionLeague = League promotion
 RankPromotionElite = Elite rank earned
+RankDemotionDivision = Division demotion
+RankDemotionLeague = League demotion
 RankedPlayerProfile = Player profile
 # Central's competitive one-on-one ladders.
 RankedTitle = Ranked play
@@ -101,6 +103,7 @@ RankedPlacements = { $number }/10 placements
 RankedPublicHelp = In { $format }, your player and deck standings are public. Other players and spectators cannot inspect the submitted deck list.
 # Arguments: delta, elo, rank
 RankedDeckResult = Deck · { $delta } Elo ({ $elo }) · { $rank }
+RankedDeckNoGain = Both decks and both players were rated. As the clear favourite, your deck gained less than half a point, rounded to 0.
 RankedResume = Return to ranked match
 RankedSeasons = Seasons
 RankedCurrentSeason = Current season

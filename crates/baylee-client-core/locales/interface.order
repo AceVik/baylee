@@ -5014,3 +5014,6 @@ LogNewTopic
 LogReplyConsent
 LogThread
 LogQuote
+RankDemotionDivision
+RankDemotionLeague
+RankedDeckNoGain

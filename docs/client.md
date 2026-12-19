@@ -3697,13 +3697,13 @@ on objects of its own:
   (`shellmat.rs`, `shell.wesl`; the owner, 13.10.2026: "nicht mehr
   3D-Kuppel, nur schöner animierter schlanker Rand", replacing the
   darksteel rim, the domes of glass and defender's brick wall of #298).
-  Indestructible, defender, hexproof and shroud each draw one layer of a
-  slim band standing round the card from `RIM_RISE` (0.010) over its face
+  Indestructible, defender, hexproof or shroud, protection and ward each draw
+  one layer of a slim band standing round the card from `RIM_RISE` (0.010) over its face
   down to the felt, `shellmat::border_margin` out (`BORDER_BASE` 0.02 plus
-  `BORDER_LAYER` 0.03 a layer: 0.05 for one, 0.11 for three), nested inside
+  `BORDER_LAYER` 0.03 a layer, 0.05 for one, capped at 0.14 for four or five), nested inside
   out in that order (`shellmat::Ward`; shroud swallows hexproof, as the
   strip's marks do). One mesh per layer count and one material per set of
-  keywords, so a card wearing three is one draw. Each layer is told apart
+  keywords, so a card wearing five is one draw. Each layer is told apart
   by its pattern and its motion as well as its colour (`shell_common.wesl`'s
   `ward_layer`), so a player who cannot tell the hues apart still can:
   **indestructible** a steady golden rim, rounded across, with one glint
@@ -3711,7 +3711,19 @@ on objects of its own:
   stone blocks (`BLOCK` 0.11 along the edge) with dark joints, still, as a
   wall is, and grey so it is never taken for the offer's gold on the felt;
   **hexproof** a thin blue line with three streaks of light flowing round
-  it; **shroud** a soft violet mist with no edge, drifting. A dark hairline
+  it; **shroud** a soft violet mist with no edge, drifting. **Protection**
+  uses a single chain of faceted gems in the protected colours, with sea glass
+  for other qualities. **Ward** weaves two turquoise strands with sparks
+  drifting against them. It can coexist with hexproof. `Duel::receive_view`
+  refreshes `shellmat::Protections` from the public keyword bit for protection
+  from black and unconditional clauses on a visible rules face, registry
+  token or attached source. It respects colour word substitutions and
+  recognises ward with mana, life or waterbend costs. The client cannot
+  infer arbitrary temporary or conditional grants from these fields. The
+  bands never change gameplay or targeting.
+  The high bits in the ward word select the gem colours. Each style's fine
+  particles are analytic in that same band, using the existing pixel footprint
+  and clock. No particle entities or per-frame material writes. A dark hairline
   parts the layers. Under `reduce_motion` every pattern holds where it
   stands. It is blended, not added (Bevy's `Add` is premultiplied, so alpha
   0 still adds colour), and stands under the strip and the badge
@@ -3756,7 +3768,7 @@ on objects of its own:
     is; it stands up again only with `STAND_AGAIN` (a flier's whole bob)
     of headroom. `a_standing_border_never_lands_on_another_cards_print`
     follows the real camera's ray through every point of every standing
-    border, one layer deep and three, on duels at three windows, sparse,
+    border, one layer deep and four, on duels at three windows, sparse,
     comfortable, full and fanned, and rings of three, four and eight, with
     and without hovers, from every shot: none lands on a print, and both
     halves of the choice are taken hundreds of times. The wave is the same
@@ -3772,7 +3784,7 @@ on objects of its own:
   stands, seen from straight over the card, so the mask is the card's own
   outline (`shellui::tests::every_colour_but_the_waves_carries_the_mask`).
   `Shells::standing` lists what the preview draws, the wave then the border,
-  under the card's own objects as on the table; `Shells::of` is the one
+  under the card's own objects as on the table; `Protections::shells` is the one
   door both read a card's badges and summoning sickness through. The node
   is the card grown by the widest border on every side
   (`shellui::PREVIEW_QUAD`), and the panel is placed as one that much
@@ -4102,11 +4114,14 @@ takes no hover from the card it is drawn on.
 
 Foil and etched finishes share `print_finish` in `card_common.wesl` (#198).
 The existing artwork sample supplies luminance, pigment and screen-space
-contours, with no extra texture fetches. Foil uses a restrained, pigment-shifted
-iridescence; etched foil emphasizes fine metallic contours and antialiased grain.
-Both protect dark ink and bright rules boxes and use bounded screen blending.
-The same treatment serves table cards and UI previews, retaining the existing
-view-angle and reduced-motion clocks.
+contours, with no extra texture fetches. A bowed reflection crosses the sheet
+once per six seconds, with at least 58% of that interval completely clear.
+The image filename staggers different prints while keeping both faces and
+sizes in phase. Foil has a fine silver core in a pigment-shifted spectrum,
+etched catches the contours, holographic bends the spectrum into rings and
+glitter and galaxy flecks soften at thumbnail size. A bounded screen blend
+protects dark ink and bright rules boxes. Reduced motion leaves only a faint
+edge. The same treatment serves table cards and UI previews.
 
 Materials are shared on a `CardLook` — art, finish, glow — which is exactly
 what the shader draws differently and nothing more. Forty plain Islands stay
@@ -9115,16 +9130,22 @@ the left side."*
   closes on the HUD's zoom curves, respects reduced motion and lets the
   pointer pass through to the seat.
   The rated match selects the format for player and deck Elo. Outside a
-  rated match, a known profile supplies its highest player league and the
-  best deck of that format. The local frozen deck takes precedence. An
-  inherited rating is marked as an estimate. A public best deck is labelled
-  separately, including for the opponent. Placement progress replaces Elo
+  rated match, a known profile supplies its highest player league. Each
+  seat shows the chosen deck's public name and format. The current deck's
+  exact season record includes wins, losses and draws when available.
+  An inherited local rating is marked as an estimate. A profile's
+  best deck cannot stand in for the deck in play. Placement progress replaces Elo
   during placement. The highest earned badge is selected across published
   seasons, tracks and formats, including Champion places in ascending order.
   Missing records leave no empty tiles.
   The player's ranking controls the palette material and battlefield corner
   work. The rank exporter packs the mirrored mounts and corners for every
   division and Champion placement into `art/baylee/ranks/table.png`.
+  The nameplate and the players' strip share a bevelled rail between their
+  two discs. Its lower edge repeats the loading plate's division clasp on
+  either side of the seat colour where space permits. The two upper lines
+  still signal turn and priority. A late player standing changes the metal,
+  gems and engraving in place without moving the label or the hit area.
   The deck's rank controls
   the library corners over its sleeve. The local seat uses the frozen deck's
   rating when it is available. The opponent's decoration uses the published
@@ -11848,6 +11869,17 @@ preview and character count use the bounded, anonymised lines of the
 selected task. The local turn totals reuse `LogBook::impact` and stay out
 of the request. Choosing a starter or inspecting a page costs no quota.
 
+The assistant and both searches use `shellkit::entry`, backed by the same
+`TextBuffer` and 530 ms caret cycle as sign-in. Pointer placement, dragging,
+double-clicking a word and vertical navigation in the composer use Bevy's
+shaped text. Shift extends a selection. Ctrl/Cmd+A, C, X, V and Z select
+all, copy, cut, paste and undo. Shift+Ctrl/Cmd+Z and Ctrl/Cmd+Y redo.
+Only the field owns its bounded edit history. A changed reading perspective
+clears the search history, and a new question starts with a fresh editor.
+Moving the caret never remounts rows or resets scrolling. Search edits
+replace just the results. The assistant updates the text and counter in
+place until an action or message needs to change.
+
 After a checked reply the composer becomes a blank follow-up field. The
 last answer stays readable while editing or retrying. Four older exchanges
 can be unfolded locally. Closing the sheet, switching books, seats, accounts
@@ -14549,9 +14581,11 @@ balanced columns and then seat order. An unassigned player counts as a side
 of their own. Seven against one can spill across the instrument, so each
 player keeps their team label and colour on both sides. The display uses
 the table's public seat roster, Central's public player standings and portraits
-when available, and deck names published by the waiting room. At a ranked
-table the frozen deck name and exact-pool rating preview belong to their owner
-alone. Portraits, ratings and deck information can settle while the cover is
+when available, and deck names and formats published by the waiting room.
+Ranked shows both seats' match-scoped deck titles and exact standings
+from Central. Only the local seat can use its queue preview while waiting.
+The cover and hover card receive no opponent deck lists or card identities.
+Portraits, ratings and deck information can settle while the cover is
 up. None is required for entry. Own render readiness and the confirmed total
 are shown separately, with the shared departure countdown once scheduled.
 
@@ -14691,13 +14725,19 @@ player standing across formats. Ranked games use the match's format.
 Deck selection never changes the player's frame. Changes to a public
 profile update its tile in place. The frame uses no extra hit region.
 
+On the loading cover the same material enlarges the engraved corners and
+sets a pair of facets per earned division step into a double rail. The
+player clasp sits above the name and the deck clasp below the record.
+Each plate supplies its own clearance, so a four-row table can keep its
+text height. The Champion deck fan is shared across podium positions.
+Its frame takes the exact position directly from the confirmed rating.
+
 The selected deck has its own frame in the room, picker, ranked desk
 and loading lineup. Only a recorded rating of this exact deck revision
 earns the corresponding league metal and division clasp. Placement,
 unknown and estimated decks use a plain card mount. The best deck in a
-public profile is a separate historical statistic. A public seat name
-and format cannot establish which private deck revision another player
-submitted. Their history never decorates the unknown deck.
+public profile is a separate historical statistic. A public deck title
+and format alone cannot identify a revision or earn a frame.
 
 On an ordinary table the client's private rating is bound to the local
 seat and a confirmed account deck revision. Reuse a recent rating from

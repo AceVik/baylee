@@ -182,6 +182,12 @@ fn seed_editions(state: &mut LobbyState) {
 
 pub(super) fn install(app: &mut App) {
     if enabled() {
+        if std::env::var_os("BAYLEE_E2E_RANKED_RESULT").is_some() {
+            app.add_systems(
+                OnEnter(crate::DuelPhase::Finished),
+                defeat.after(crate::hud::spawn_finish),
+            );
+        }
         app.add_systems(
             Update,
             (
@@ -191,6 +197,49 @@ pub(super) fn install(app: &mut App) {
             ),
         );
     }
+}
+
+/// Exercise both surfaces after a real offline concession. This is only
+/// installed for the isolated loopback fixture, never for a signed-in seat.
+fn defeat(
+    mut commands: Commands,
+    mut state: ResMut<LobbyState>,
+    slots: Query<Entity, With<crate::hud::FinishRatings>>,
+    fonts: Res<crate::hud::UiFonts>,
+) {
+    let Ok(slot) = slots.single() else { return };
+    if !state.lobby.offline() || state.central_handle().is_some() {
+        return;
+    }
+    let id = Uuid::now_v7().into_bytes();
+    let format = Format::Commander;
+    let mut result = settled(format, id);
+    if let QueueState::Finished {
+        outcome,
+        before,
+        after,
+        delta,
+        deck,
+        ..
+    } = &mut result
+    {
+        *outcome = api::Outcome::SecondWins;
+        std::mem::swap(before, after);
+        std::mem::swap(&mut deck.before, &mut deck.after);
+        *delta = -12;
+        deck.delta = -11;
+    }
+    state.ranked_net.played = Some(id);
+    state.ranked_net.show_for_fixture(result, AiOpponents::None);
+    super::receipt::reserve(
+        &mut commands,
+        slot,
+        &fonts,
+        state.lobby.lang(),
+        id,
+        0,
+        format,
+    );
 }
 
 /// Cover the podium, ordinary divisions, and missing profiles without

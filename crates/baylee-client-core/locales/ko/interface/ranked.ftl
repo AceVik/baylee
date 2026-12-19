@@ -1,6 +1,8 @@
 RankPromotionDivision = 디비전 승급
 RankPromotionLeague = 리그 승급
 RankPromotionElite = 엘리트 랭크 획득
+RankDemotionDivision = 디비전 강등
+RankDemotionLeague = 리그 강등
 RankedPlayerProfile = 플레이어 프로필
 RankedTitle = 랭크 플레이
 RankedModeEntry = 1대1 대전으로 플레이어와 Deck의 Elo를 올리세요.
@@ -82,6 +84,7 @@ RankedPage = { $number }페이지
 RankedPlacements = 배치 { $number }/10
 RankedPublicHelp = { $format }에서 플레이어 및 Deck 순위는 공개됩니다. 다른 플레이어와 관전자는 제출한 Deck 목록을 볼 수 없습니다.
 RankedDeckResult = Deck · Elo { $delta } ({ $elo }) · { $rank }
+RankedDeckNoGain = 두 덱과 두 플레이어의 점수를 모두 고려한 결과 내 덱이 압도적으로 유리했습니다. 획득 점수가 0.5점 미만이라 반올림하면 0점입니다.
 RankedResume = 랭크 대전으로 돌아가기
 RankedSeasons = 시즌
 RankedCurrentSeason = 현재 시즌
