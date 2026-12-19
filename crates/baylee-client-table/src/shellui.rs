@@ -11,7 +11,7 @@
 //! `shell_common.wesl`, which the table draws with too. It always stands:
 //! the preview has air round it, so nothing lies down as a ring.
 //!
-//! Which shells a card wears is [`Shells::of`](crate::shellmat::Shells::of)'s,
+//! Which shells a card wears is [`Protections`](crate::shellmat::Protections)'s,
 //! the door the table's rows ask as well; what the preview draws is
 //! [`Shells::standing`](crate::shellmat::Shells::standing), one node per
 //! look. **A new shell is a look there and an arm in `shell_ui.wesl`**, and
@@ -37,7 +37,7 @@ use crate::shellmat::{ShellLook, border_margin};
 const AIR: f32 = 0.02;
 /// How far past the card's sides and foot the node reaches: the widest
 /// border's foot.
-pub const PREVIEW_SIDE: f32 = 0.11 + AIR;
+pub const PREVIEW_SIDE: f32 = 0.14 + AIR;
 /// How far past the card's top edge it reaches: as far, every border being
 /// the same all round.
 pub const PREVIEW_TOP: f32 = PREVIEW_SIDE;

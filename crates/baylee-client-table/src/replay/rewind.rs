@@ -78,6 +78,7 @@ impl Duel {
             // total that moved by five turns is no flash, no cue.
             view: None,
             table_mana: [0.0; 5],
+            protections: Default::default(),
             board: None,
             life_flash: Default::default(),
             tally: Default::default(),

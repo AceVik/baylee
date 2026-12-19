@@ -76,18 +76,22 @@ fn a_ward_has_a_layer_for_each_keyword_and_is_empty_only_without() {
     }
 }
 
-/// The four keyword bits are the four values the shader names, one bit each
+/// The six keyword bits are the six values the shader names, one bit each
 /// and all different.
 #[test]
-fn the_four_keywords_are_four_distinct_bits() {
+fn the_six_keywords_are_six_distinct_bits() {
     let all = [
         Ward::INDESTRUCTIBLE,
         Ward::DEFENDER,
         Ward::HEXPROOF,
         Ward::SHROUD,
+        Ward::PROTECTION,
+        Ward::TARGET_TAX,
     ];
-    assert_eq!(all, [1, 2, 4, 8]);
-    assert_eq!(all.iter().fold(0, |acc, bit| acc | bit), 0b1111);
+    assert_eq!(all, [1, 2, 4, 8, 16, 32]);
+    let bits = all.iter().fold(0, |acc, bit| acc | bit);
+    assert_eq!(bits, 0b11_1111);
+    assert_eq!(Ward::of(bits).layers(), MAX_LAYERS);
 }
 
 /// `Shells::of` reads each of the four keyword badges into its bit, ignores
@@ -171,13 +175,14 @@ fn the_preview_stands_the_wave_then_the_border() {
     );
 }
 
-/// The border's foot is `0.02 + 0.03 × layers` out, three layers at most
-/// and one at least, so a wider border is a wider band.
+/// The border widens by 0.03 per layer until it reaches the preview limit.
 #[test]
 fn a_border_is_three_hundredths_wider_for_each_layer() {
     assert!(near(shellmat::border_margin(1), 0.05));
     assert!(near(shellmat::border_margin(2), 0.08));
     assert!(near(shellmat::border_margin(3), 0.11));
+    assert!(near(shellmat::border_margin(4), 0.14));
+    assert!(near(shellmat::border_margin(5), 0.14));
     assert!(near(shellmat::border_margin(0), shellmat::border_margin(1)));
     assert!(near(
         shellmat::border_margin(MAX_LAYERS + 5),
@@ -202,7 +207,7 @@ fn a_border_runs_from_its_rim_to_the_felt() {
 #[test]
 fn a_ring_grows_a_ring_layer_for_each_layer() {
     for layers in 1..=MAX_LAYERS {
-        #[expect(clippy::cast_precision_loss)] // three at most
+        #[expect(clippy::cast_precision_loss)] // five at most
         let n = layers as f32;
         let [(inner, flat_in), (outer, flat_out)] = shellmat::ring_edges(layers);
         assert!(near(inner, RING_INNER), "{layers}");
@@ -301,16 +306,16 @@ fn a_wider_border_never_stands_where_a_narrower_one_does_not() {
     );
 }
 
-/// The shader lays the layers inside out over the four keyword bits, in
-/// increasing order of value: the loop runs over four bits, and the four
+/// The shader lays the layers inside out over the six keyword bits, in
+/// increasing order of value: the loop runs over six bits, and the six
 /// `WARD_*` constants are declared with values that increase.
 #[test]
 fn the_shader_lays_the_layers_in_the_order_of_the_bits() {
     let open = COMMON.find("fn ward_style(").expect("the layer lookup");
     let body = &COMMON[open..open + COMMON[open..].find("\n}").expect("it closes")];
     assert!(
-        body.contains("bit < 4u"),
-        "the loop covers four bits: {body}"
+        body.contains("bit < 6u"),
+        "the loop covers six bits: {body}"
     );
     assert!(
         body.contains("1u << bit"),
@@ -322,6 +327,8 @@ fn the_shader_lays_the_layers_in_the_order_of_the_bits() {
         "WARD_DEFENDER",
         "WARD_HEXPROOF",
         "WARD_SHROUD",
+        "WARD_PROTECTION",
+        "WARD_TAX",
     ];
     let mut last_at = 0;
     let mut last_value = 0.0;
@@ -336,7 +343,52 @@ fn the_shader_lays_the_layers_in_the_order_of_the_bits() {
         last_value = value;
     }
     assert!(
-        (last_value - 8.0).abs() < f32::EPSILON,
-        "four bits make the highest 8"
+        (last_value - 32.0).abs() < f32::EPSILON,
+        "six bits make the highest 32"
     );
+}
+
+#[test]
+fn equipped_creature_and_preview_share_one_multicolour_layer_then_let_it_go() {
+    use baylee_client_core::test_support::ViewBuilder;
+    use baylee_core::color::Color;
+    let mut body = crate::registry_printed(1, 0, "Tolarian Terror");
+    body.keywords = baylee_cards_dsl::KeywordSet::HEXPROOF.bits();
+    let id = body.id;
+    let mut sword = crate::registry_printed(2, 0, "Sword of Fire and Ice");
+    sword.attached_to = Some(id);
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(0, [body, sword])
+        .build();
+    let mut duel = Duel::default();
+    let mut read = |view| {
+        duel.receive_view(view);
+        crate::rebuild_board(&mut duel);
+        let placed = placements(&duel);
+        let table = placed
+            .iter()
+            .find(|p| p.object == id)
+            .expect("creature")
+            .ward;
+        let group = duel
+            .board
+            .as_ref()
+            .and_then(|b| b.group(id))
+            .expect("preview");
+        let preview = duel.protections.shells(group).ward;
+        assert_eq!(table, preview);
+        table
+    };
+    let worn = read(view.clone());
+    assert_eq!(worn.layers(), 3);
+    assert_eq!(
+        worn,
+        Ward(
+            Ward::HEXPROOF
+                | Ward::TARGET_TAX
+                | Ward::protection(Color::Blue.bit() | Color::Red.bit()).0
+        )
+    );
+    view.battlefield[1].attached_to = None;
+    assert_eq!(read(view), Ward(Ward::HEXPROOF | Ward::TARGET_TAX));
 }

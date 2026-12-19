@@ -4,7 +4,7 @@
 //!
 //! **A keyword wears a slim border** (the owner, 13.10.2026: "nicht mehr
 //! 3D-Kuppel, nur schöner animierter schlanker Rand"). Indestructible,
-//! defender, hexproof and shroud each draw one layer of a band standing
+//! defender, hexproof or shroud, protection and ward each draw one layer of a band standing
 //! round the card, from a hair above its face ([`RIM_RISE`]) down to the
 //! felt ([`RIM_DROP`]), [`border_margin`] out: nested inside out in that
 //! order when a card wears several (shroud swallows hexproof, as the strip's
@@ -12,9 +12,10 @@
 //! colour, so a player who cannot tell the hues apart still can
 //! (`shell_common.wesl`'s `ward_layer`): a steady golden rim with one glint
 //! going round it; a wall of stone blocks; a thin blue line with light
-//! flowing along it; a soft violet mist with no edge at all. The band is
+//! flowing along it; a soft violet mist; a chain of coloured diamonds; a
+//! turquoise braid of seals. The band is
 //! one mesh and one material per set of keywords ([`Ward`]), so a card
-//! wearing three is one draw.
+//! wearing five is one draw.
 //!
 //! **Nothing of a border is drawn over its own print.** A keyword lasts as
 //! long as the keyword, so it is not one of the passing states the owner
@@ -63,6 +64,9 @@ use bevy::shader::ShaderRef;
 
 use crate::table::{CARD_CORNER, CARD_LIFT, CARD_THICKNESS, FLOOR_RUNG, STRIP_RUNG};
 
+mod protection;
+pub use protection::Protections;
+
 /// How far above the card's face a border's top edge stands.
 pub const RIM_RISE: f32 = 0.010;
 /// How far below the card's face a border's foot hangs: to the felt, for a
@@ -72,13 +76,12 @@ pub const RIM_DROP: f32 = CARD_THICKNESS + CARD_LIFT;
 /// on the print, whole this far off it.
 pub const MASK_FEATHER: f32 = 0.012;
 /// How far past the card's edge a border's foot stands with no layer, and
-/// how much further out each layer takes it: one layer 0.05, three 0.11.
+/// how much further out each layer takes it: one layer 0.05, four or five 0.14.
 pub const BORDER_BASE: f32 = 0.02;
 /// See [`BORDER_BASE`].
 pub const BORDER_LAYER: f32 = 0.03;
-/// The most layers a border has: indestructible, defender, and hexproof or
-/// shroud.
-pub const MAX_LAYERS: u32 = 3;
+/// Indestructible, defender, hexproof or shroud, all protections together, ward.
+pub const MAX_LAYERS: u32 = 5;
 /// Where the ring a border lies down to starts past the card's edge:
 /// outside the offer's light on the felt ([`crate::floormat::REACH`]), so
 /// the two are never one band of mixed colour; and how wide each of its
@@ -108,8 +111,9 @@ const _: () = assert!(RIM_RISE > 0.0 && BORDER_BASE > 0.0 && BORDER_LAYER > 0.0)
 /// foot.
 #[must_use]
 pub fn border_margin(layers: u32) -> f32 {
-    #[expect(clippy::cast_precision_loss)] // three layers at most
-    let n = layers.clamp(1, MAX_LAYERS) as f32;
+    // At five layers the bands narrow to keep the preview's existing clearance.
+    #[expect(clippy::cast_precision_loss)] // four widths at most
+    let n = layers.clamp(1, 4) as f32;
     BORDER_BASE + BORDER_LAYER * n
 }
 
@@ -125,7 +129,7 @@ pub fn border_edges(layers: u32) -> [(f32, f32); 2] {
 /// edges past the card's edge.
 #[must_use]
 pub fn ring_edges(layers: u32) -> [(f32, f32); 2] {
-    #[expect(clippy::cast_precision_loss)] // three layers at most
+    #[expect(clippy::cast_precision_loss)] // five layers at most
     let n = layers.clamp(1, MAX_LAYERS) as f32;
     [(RING_INNER, 0.0), (RING_INNER + RING_LAYER * n, 0.0)]
 }
@@ -190,6 +194,17 @@ impl Ward {
     pub const HEXPROOF: u32 = 4;
     /// Shroud: a soft violet mist with no edge.
     pub const SHROUD: u32 = 8;
+    /// Protection: one band with facets for all the colours.
+    pub const PROTECTION: u32 = 16;
+    /// Ward (CR 702.21): a separate turquoise braid, independent of hexproof.
+    pub const TARGET_TAX: u32 = 32;
+    /// Above the layer bits sit five WUBRG bits and one for other qualities.
+    const COLOUR_SHIFT: u32 = 6;
+
+    /// Multiple protection colours share one band.
+    pub(crate) fn protection(colours: u8) -> Self {
+        Self(Self::PROTECTION | (u32::from(colours) << Self::COLOUR_SHIFT))
+    }
 
     /// The border of a permanent with the keywords `bits` names
     /// ([`Self::INDESTRUCTIBLE`] and the rest): shroud swallows hexproof.
@@ -205,7 +220,7 @@ impl Ward {
     /// How many layers the border has.
     #[must_use]
     pub const fn layers(self) -> u32 {
-        self.0.count_ones()
+        (self.0 & ((1 << Self::COLOUR_SHIFT) - 1)).count_ones()
     }
 
     /// Whether there is no border at all.
@@ -216,8 +231,7 @@ impl Ward {
 }
 
 /// The shells a permanent wears, from its keywords and its summoning
-/// sickness: the one door the table's rows and the preview both ask
-/// ([`crate::shellui`]), so the two never disagree about what a card wears.
+/// sickness. [`Protections`] adds protection colours for both the table and preview.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shells {
     /// Its keywords' border.
@@ -976,6 +990,9 @@ struct VertexOutput {
             ("WARD_DEFENDER", Ward::DEFENDER),
             ("WARD_HEXPROOF", Ward::HEXPROOF),
             ("WARD_SHROUD", Ward::SHROUD),
+            ("WARD_PROTECTION", Ward::PROTECTION),
+            ("WARD_TAX", Ward::TARGET_TAX),
+            ("WARD_COLOUR_SHIFT", Ward::COLOUR_SHIFT),
         ] {
             assert!(
                 (wgsl_const(COMMON, name) - ours as f32).abs() < f32::EPSILON,

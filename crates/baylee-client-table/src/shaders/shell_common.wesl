@@ -20,6 +20,9 @@ const WARD_INDESTRUCTIBLE: u32 = 1u;
 const WARD_DEFENDER: u32 = 2u;
 const WARD_HEXPROOF: u32 = 4u;
 const WARD_SHROUD: u32 = 8u;
+const WARD_PROTECTION: u32 = 16u;
+const WARD_TAX: u32 = 32u;
+const WARD_COLOUR_SHIFT: u32 = 6u;
 
 /// The card, in its own space: half its width and height, and its corner.
 /// `shellmat` holds these to `CARD_WIDTH`, `CARD_HEIGHT` and `CARD_CORNER`.
@@ -56,15 +59,15 @@ const KEY: vec3<f32> = vec3<f32>(-0.293, 0.838, 0.461);
 /// light on the felt and the joints between its blocks;
 /// hexproof's blue and the light flowing along it; shroud's violet mist and
 /// its pale.
-const GOLD_DEEP: vec3<f32> = vec3<f32>(0.42, 0.27, 0.08);
-const GOLD: vec3<f32> = vec3<f32>(1.0, 0.74, 0.32);
-const GOLD_GLINT: vec3<f32> = vec3<f32>(1.0, 0.92, 0.72);
-const STONE: vec3<f32> = vec3<f32>(0.34, 0.33, 0.34);
-const JOINT: vec3<f32> = vec3<f32>(0.035, 0.03, 0.03);
-const HEX_BLUE: vec3<f32> = vec3<f32>(0.20, 0.50, 1.0);
-const HEX_LIGHT: vec3<f32> = vec3<f32>(0.70, 0.88, 1.0);
-const MIST: vec3<f32> = vec3<f32>(0.50, 0.30, 0.95);
-const MIST_PALE: vec3<f32> = vec3<f32>(0.80, 0.72, 1.0);
+const GOLD_DEEP: vec3<f32> = vec3<f32>(0.26, 0.091, 0.018);
+const GOLD: vec3<f32> = vec3<f32>(1.0, 0.59, 0.11);
+const GOLD_GLINT: vec3<f32> = vec3<f32>(1.0, 0.90, 0.56);
+const STONE: vec3<f32> = vec3<f32>(0.29, 0.35, 0.43);
+const JOINT: vec3<f32> = vec3<f32>(0.035, 0.048, 0.066);
+const HEX_BLUE: vec3<f32> = vec3<f32>(0.028, 0.29, 0.92);
+const HEX_LIGHT: vec3<f32> = vec3<f32>(0.42, 0.91, 1.0);
+const MIST: vec3<f32> = vec3<f32>(0.32, 0.085, 0.82);
+const MIST_PALE: vec3<f32> = vec3<f32>(0.81, 0.54, 1.0);
 /// How long a block of defender's wall is along the card's edge, in card
 /// widths, and the share of it its joint takes: a whole number of blocks
 /// round the card, so no block is cut where the outline closes.
@@ -116,10 +119,10 @@ fn mist_noise(p: vec2<f32>, period: f32) -> f32 {
 }
 
 /// Which keyword lies in layer `k` of a border saying `ward`, inside out:
-/// indestructible, defender, then hexproof or shroud.
+/// indestructible, defender, hexproof or shroud, protection, then ward.
 fn ward_style(ward: u32, k: u32) -> u32 {
     var seen = 0u;
-    for (var bit = 0u; bit < 4u; bit = bit + 1u) {
+    for (var bit = 0u; bit < 6u; bit = bit + 1u) {
         let style = 1u << bit;
         if (ward & style) != 0u {
             if seen == k {
@@ -131,6 +134,52 @@ fn ward_style(ward: u32, k: u32) -> u32 {
     return 0u;
 }
 
+/// One small drifting point per cell. The clock moves the cells along the
+/// edge while a point rises within its own cell, fading at birth and death.
+/// Whole cells round the card and a wrapped seed keep the loop continuous.
+/// Broaden the core by the pixel footprint and pay for that in brightness.
+/// Distant cards retain the broad band without a flickering pixel trail.
+fn ward_motes(s: f32, f: f32, t: f32, aa: f32, aa_s: f32, speed: f32) -> f32 {
+    let cells = 32.0;
+    let x = fract(s - speed * t) * cells;
+    let cell = floor(x) + 1.0;
+    let jitter = fract(vec3<f32>(0.618, 0.317, 0.733) * cell + 0.017 * cell * cell);
+    let age = fract(jitter.x + t * (0.19 + 0.21 * jitter.y));
+    let life = 4.0 * age * (1.0 - age);
+    let at = vec2<f32>(0.32 + jitter.z * 0.36, 0.23 + age * 0.54);
+    let radial = vec2<f32>(fract(x), f) - at;
+    let core = vec2<f32>(0.055, 0.15);
+    let radius = core + 0.55 * vec2<f32>(aa_s * cells, aa);
+    let uv = radial / radius;
+    let r2 = dot(uv, uv);
+    let bead = max(0.0, 1.0 - r2);
+    let halo = max(0.0, 1.0 - 0.16 * r2);
+    let energy = (core.x * core.y) / (radius.x * radius.y);
+    let corner = smoothstep(0.0, 0.045, abs(fract(s * 4.0 + 0.5) - 0.5));
+    return (bead + 0.30 * halo * halo) * life * life * sqrt(energy) * corner;
+}
+
+/// One gemstone chain in WUBRG order. A non-colour quality is sea glass.
+/// For a multi-coloured protection each gem keeps its colour as light travels.
+fn ward_gem(mask: u32, cell: u32) -> vec3<f32> {
+    var skip = cell % max(countOneBits(mask), 1u);
+    for (var bit = 0u; bit < 5u; bit = bit + 1u) {
+        if (mask & (1u << bit)) != 0u {
+            if skip == 0u {
+                switch bit {
+                    case 0u: { return vec3<f32>(1.0, 0.93, 0.70); }
+                    case 1u: { return vec3<f32>(0.055, 0.36, 1.0); }
+                    case 2u: { return vec3<f32>(0.19, 0.12, 0.27); }
+                    case 3u: { return vec3<f32>(1.0, 0.11, 0.035); }
+                    default: { return vec3<f32>(0.035, 0.82, 0.25); }
+                }
+            }
+            skip = skip - 1u;
+        }
+    }
+    return vec3<f32>(0.19, 0.86, 0.76);
+}
+
 /// One layer of a keyword's border: its colour and how much of it there is,
 /// `f` across the layer (0 on the card's side, 1 on the far one), `s` round
 /// the card (0..1, `card_common::perimeter`), `t` the clock (stopped for
@@ -138,43 +187,78 @@ fn ward_style(ward: u32, k: u32) -> u32 {
 /// `f` moves across a pixel and `aa_s` how far `s` does, taken where every
 /// pixel still runs. Each keyword is its pattern and its motion as
 /// much as its colour, so one that cannot tell the hues apart still can.
-fn ward_layer(style: u32, f: f32, s: f32, t: f32, aa: f32, aa_s: f32) -> vec4<f32> {
+fn ward_layer(style: u32, palette: u32, f: f32, s: f32, t: f32, aa: f32, aa_s: f32) -> vec4<f32> {
     // Every layer but the mist is cut off from the next by a dark hairline.
-    let edge = smoothstep(0.0, 0.14 + aa, f) * smoothstep(0.0, 0.14 + aa, 1.0 - f);
+    let edge = smoothstep(0.0, 0.14 + min(aa, 0.33), min(f, 1.0 - f));
     let ridge = 1.0 - abs(2.0 * f - 1.0);
     if style == WARD_INDESTRUCTIBLE {
-        // A steady golden rim, rounded across, one glint going round it.
+        // A raised golden rim with an engraved gold thread and orbiting sparks.
         let lap = 1.0 - 2.0 * abs(fract(s - GLINT_LAP * t) - 0.5);
         let glint = pow(lap, 28.0) * ridge;
-        let colour = mix(GOLD_DEEP, GOLD, sqrt(ridge)) + GOLD_GLINT * 0.9 * glint;
-        return vec4<f32>(colour, 0.95 * edge);
+        let bevel = 1.0 - smoothstep(0.025, 0.085 + aa, abs(f - 0.31));
+        let sparks = ward_motes(s, f, t, aa, aa_s, 0.028);
+        let colour = mix(GOLD_DEEP, GOLD, ridge * 0.58) + GOLD_GLINT * (0.39 * bevel + 0.70 * glint + sparks);
+        return vec4<f32>(colour, 0.91 * edge);
     }
     if style == WARD_DEFENDER {
         // A wall of stone blocks round the card, each a shade of its own,
-        // their joints dark; still, as a wall is.
+        // their joints dark. Flecks of mica catch light in place.
         let x = s * OUTLINE / BLOCK;
         let cell = floor(x);
         let joint = min(fract(x), 1.0 - fract(x));
-        let aa_x = aa_s * OUTLINE / BLOCK;
+        let aa_x = max(aa_s * OUTLINE / BLOCK, 0.001);
         let block = smoothstep(BLOCK_JOINT * 0.5 - aa_x, BLOCK_JOINT * 0.5 + aa_x, joint);
-        let shade = 0.8 + 0.4 * fract(sin(cell * 12.9898) * 43758.5453);
-        let lit = 0.7 + 0.45 * (1.0 - f);
-        let colour = mix(JOINT, STONE * shade * lit, block);
-        return vec4<f32>(colour, 0.95 * edge);
+        let shade = 0.7 + 0.5 * fract(cell * (0.017 * cell + 0.618));
+        let lip = 1.0 - smoothstep(0.04, 0.095 + aa_x, fract(x));
+        let lit = 0.34 + 0.56 * (1.0 - f) + 0.54 * (1.0 - smoothstep(0.17, 0.35 + aa, f)) + 0.56 * lip;
+        let mica = ward_motes(s, f, t, aa, aa_s, 0.0);
+        let colour = mix(JOINT, STONE * shade * lit + vec3<f32>(0.45, 0.59, 0.74) * mica, block);
+        return vec4<f32>(colour, 0.91 * edge);
     }
     if style == WARD_HEXPROOF {
         // A thin line of blue light, three streaks flowing round it.
-        let core = exp(-pow((f - 0.5) / 0.2, 2.0));
-        let flow = pow(fract(s * 3.0 - FLOW_LAP * t), 6.0);
-        let colour = HEX_BLUE * (0.45 + 0.55 * core) + HEX_LIGHT * flow * core;
-        return vec4<f32>(colour, (0.3 + 0.65 * core) * edge);
+        let d = (f - 0.5) / (0.16 + 0.21 * aa);
+        let core = exp(-d * d);
+        let head = fract(s * 3.0 - FLOW_LAP * t);
+        let flow = pow(head, 6.0) * smoothstep(0.0, 0.047 + aa_s, 1.0 - head);
+        let sparks = ward_motes(s, f, t, aa, aa_s, 0.044);
+        let colour = HEX_BLUE * (0.36 + 0.61 * core) + HEX_LIGHT * ((0.24 + flow) * core + sparks);
+        return vec4<f32>(colour, min(0.97, 0.31 + 0.65 * core + sparks) * edge);
     }
     if style == WARD_SHROUD {
         // A soft violet mist with no edge, drifting.
         let body = smoothstep(0.0, 0.5, f) * smoothstep(0.0, 0.5, 1.0 - f);
         let fog = mist_noise(vec2<f32>(s * MIST_CELLS - MIST_DRIFT * t, f * 2.0 + 0.3 * MIST_DRIFT * t), MIST_CELLS);
-        let colour = mix(MIST, MIST_PALE, fog * fog);
-        return vec4<f32>(colour, body * (0.55 + 0.45 * fog));
+        let wisps = ward_motes(s, f, t, aa, aa_s, -0.014);
+        let filament = 1.0 - smoothstep(0.02, 0.12 + aa, abs(f - 0.26 - 0.48 * fog));
+        let colour = mix(MIST, MIST_PALE, fog * fog * 0.86) + MIST_PALE * (wisps + 0.25 * filament);
+        return vec4<f32>(colour, body * min(0.94, 0.55 + 0.39 * fog + wisps));
+    }
+    if style == WARD_PROTECTION {
+        let x = fract(s) * 32.0;
+        let gem = ward_gem(palette, u32(floor(x)));
+        let facet = abs(fract(x) - 0.5) + 0.72 * abs(f - 0.5);
+        let cut = 1.0 - smoothstep(0.23, 0.36 + min(aa_s * 32.0, 0.18), facet);
+        let sparks = ward_motes(s, f, t, aa, aa_s, -0.021);
+        let wire = 1.0 - smoothstep(0.015, 0.09 + aa, abs(f - 0.5));
+        let bevel = 1.0 - smoothstep(0.025, 0.085 + aa, abs(facet - 0.26));
+        let silver = vec3<f32>(0.64, 0.73, 0.88);
+        let colour = gem * (0.23 + cut * (0.87 - 0.50 * f))
+            + silver * (0.30 * wire * (1.0 - cut) + 0.24 * bevel * (1.0 - f))
+            + mix(gem, vec3<f32>(1.0), 0.56) * sparks;
+        return vec4<f32>(colour, edge * min(0.95, 0.50 + 0.45 * cut + sparks + 0.23 * wire));
+    }
+    if style == WARD_TAX {
+        // Ward is a targeting tax, not a prohibition. Two turquoise strands
+        // cross in bright knots while mint sparks drift against the braid.
+        let wave = sin(6.2831853 * (s * 12.0 - t * 0.17));
+        let strand = abs(f - 0.5) - 0.25 * abs(wave);
+        let ribbon = 1.0 - smoothstep(0.022, 0.11 + min(0.20, aa * 0.55), abs(strand));
+        let knot = ribbon * (1.0 - smoothstep(0.0, 0.36 + min(aa_s * 12.0, 0.1), abs(wave)));
+        let sparks = ward_motes(s, f, t, aa, aa_s, -0.014);
+        let colour = vec3<f32>(0.018, 0.62, 0.46) * (0.27 + 0.73 * ribbon)
+            + vec3<f32>(0.47, 1.0, 0.88) * (0.50 * knot + sparks);
+        return vec4<f32>(colour, edge * min(0.95, 0.39 + 0.52 * ribbon + sparks));
     }
     return vec4<f32>(0.0);
 }
@@ -183,10 +267,14 @@ fn ward_layer(style: u32, f: f32, s: f32, t: f32, aa: f32, aa_s: f32) -> vec4<f3
 /// at its far side), `s` round the card: the layer that lies there, of
 /// `layers`, in the order [`ward_style`] lays them.
 fn ward_border(ward: u32, layers: u32, across: f32, s: f32, t: f32, aa: f32, aa_s: f32) -> vec4<f32> {
+    // The preview quad covers the whole print. Only shade its thin band.
+    if across <= 0.0 || across >= 1.0 {
+        return vec4<f32>(0.0);
+    }
     let n = f32(max(layers, 1u));
     let x = clamp(across, 0.0, 0.9999) * n;
     let k = u32(floor(x));
-    return ward_layer(ward_style(ward, k), fract(x), s, t, aa * n, aa_s);
+    return ward_layer(ward_style(ward, k), ward >> WARD_COLOUR_SHIFT, fract(x), s, t, aa * n, aa_s);
 }
 
 /// A wave's crest at `p`, its front `along` its way out: 1 on the front,

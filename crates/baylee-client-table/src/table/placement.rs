@@ -101,8 +101,8 @@ pub(super) struct Placement {
     /// corner are — this is where the group's members are.
     pub(super) flying: bool,
     /// The keywords its border says ([`shellmat::Ward`]): indestructible,
-    /// defender, hexproof or shroud. Read off the group's badges as flying
-    /// is; none for every pile, where those mean nothing.
+    /// defender, hexproof or shroud, plus the snapshot's protection colours.
+    /// Piles wear none.
     pub(super) ward: shellmat::Ward,
     pub(super) count: usize,
     /// What the count badge says ([`cardplate::count_word`]): how many
@@ -403,8 +403,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
                 let lift = LANE_RISE * i as f32 / steps;
                 let turned = tapped[i];
                 let shown = window.shown.contains(&i);
-                // A phased-out permanent wears none (`Shells::of`).
-                let shells = shellmat::Shells::of(group);
+                let shells = duel.protections.shells(group);
                 out.push(Placement {
                     object: group.representative,
                     slot: *slot,

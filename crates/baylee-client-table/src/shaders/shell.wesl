@@ -58,7 +58,8 @@ struct ShellOut {
     /// [`KEY`] in the shell's own space.
     @location(3) local_key: vec3<f32>,
     /// On a wave, how far out its front is: 0 at the card's middle, 1 at
-    /// its sheet's edge, and past 1 while it rests.
+    /// its sheet's edge, and past 1 while it rests. On borders this is a
+    /// small time offset, so a lane of identical permanents glints in turn.
     @location(4) along: f32,
 };
 
@@ -67,7 +68,7 @@ fn vertex(v: ShellVertex) -> ShellOut {
     var out: ShellOut;
     let world_from_local = get_world_from_local(v.instance_index);
     var local = v.position;
-    out.along = 0.0;
+    out.along = dot(world_from_local[3].xz, vec2<f32>(0.19, 0.31));
     if params.kind == SHELL_WAVE {
         // Each card's own moment, from where it lies on the table, so a
         // board of new creatures does not pulse as one; with motion off,
@@ -109,7 +110,7 @@ fn fragment(in: ShellOut) -> @location(0) vec4<f32> {
     let aa = fwidth(across);
     // The perimeter jumps from 1 back to 0 at the card's top-left corner.
     let aa_s = min(fwidth(s), 0.01);
-    let t = globals.time * params.motion;
+    let t = (globals.time + in.along) * params.motion;
 
     if params.kind == SHELL_WAVE {
         // Shaded here rather than from the mesh, which is coarser than the
