@@ -97,6 +97,7 @@ pub(crate) struct Handle {
     pub(super) cosmetics: Cosmetics,
     draft_store: Option<crate::buildui::draft::private::Private>,
     library: Arc<Mutex<decks::Versions>>,
+    listed: decks::Listed,
     library_epoch: u64,
     send: mpsc::SyncSender<Job>,
     active: Arc<AtomicBool>,
@@ -184,11 +185,13 @@ impl crate::prefs::CentralPrefs for Handle {
 
 impl Handle {
     fn from_sender(send: mpsc::SyncSender<Job>) -> Self {
+        let listed = decks::Listed::default();
         Self {
             public_id: None,
             cosmetics: Cosmetics::default(),
             draft_store: None,
-            library: Arc::default(),
+            library: Arc::new(Mutex::new(decks::Versions::new(listed.clone()))),
+            listed,
             library_epoch: decks::new_epoch(),
             send,
             active: Arc::new(AtomicBool::new(true)),

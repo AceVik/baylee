@@ -14,7 +14,10 @@ use baylee_client_core::{
 };
 use std::{
     collections::BTreeMap,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 use uuid::Uuid;
 
@@ -26,13 +29,52 @@ pub(crate) use play::{play_commanders, play_rows};
 pub(in crate::lobby) use portraits::summaries;
 mod shared;
 
+/// The library's current revisions. Pickers and the shelf read them in every
+/// painted frame, while the worker keeps [`Versions`] locked across a whole
+/// network call. They therefore have a lock of their own, and nobody holds it
+/// for longer than one read or write of the map.
+#[derive(Clone, Default)]
+pub(super) struct Listed(Arc<Mutex<BTreeMap<Uuid, u64>>>);
+
+impl Listed {
+    fn map(&self) -> MutexGuard<'_, BTreeMap<Uuid, u64>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn get(&self, id: Uuid) -> Option<u64> {
+        self.map().get(&id).copied()
+    }
+
+    fn insert(&self, id: Uuid, revision: u64) {
+        self.map().insert(id, revision);
+    }
+
+    fn remove(&self, id: Uuid) {
+        self.map().remove(&id);
+    }
+
+    /// A fresh list from Central: what it no longer names is gone.
+    fn replace(&self, heads: BTreeMap<Uuid, u64>) {
+        *self.map() = heads;
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Versions {
-    listed: BTreeMap<Uuid, u64>,
+    listed: Listed,
     /// Loaded or just committed in the editor. A background list cannot
     /// advance the base of a draft that was opened on another revision.
     edited: BTreeMap<Uuid, u64>,
     history: Option<(Uuid, u64)>,
+}
+
+impl Versions {
+    pub(super) fn new(listed: Listed) -> Self {
+        Self {
+            listed,
+            ..Self::default()
+        }
+    }
 }
 
 pub(super) fn new_epoch() -> u64 {
@@ -44,42 +86,38 @@ impl Handle {
     /// Advance only a revision this worker had actually seen. A newer edit on
     /// another device must still conflict with a stale open builder.
     pub(in crate::lobby) fn appearance_saved(&self, id: Uuid, previous: u64, saved: u64) {
-        if let Ok(mut versions) = self.library.lock() {
-            if versions.edited.get(&id) == Some(&previous) {
-                versions.edited.insert(id, saved);
-            }
-            versions
-                .listed
-                .entry(id)
-                .and_modify(|r| *r = (*r).max(saved))
-                .or_insert(saved);
+        if let Ok(mut versions) = self.library.lock()
+            && versions.edited.get(&id) == Some(&previous)
+        {
+            versions.edited.insert(id, saved);
         }
+        self.listed
+            .map()
+            .entry(id)
+            .and_modify(|r| *r = (*r).max(saved))
+            .or_insert(saved);
     }
 
     #[cfg(any(test, feature = "dev-control"))]
     pub(in crate::lobby) fn set_listed_revision_for_test(&self, id: Uuid, revision: u64) {
-        self.library.lock().unwrap().listed.insert(id, revision);
+        self.listed.insert(id, revision);
     }
 
+    /// The lock a library request holds for as long as it runs.
+    #[cfg(test)]
+    pub(in crate::lobby) fn busy_library_for_test(&self) -> impl Sized + '_ {
+        self.library.lock().unwrap()
+    }
+
+    /// The revision the library lists, also while the worker is on the network.
     pub(crate) fn listed_deck_revision(&self, id: Uuid) -> Result<u64, Error> {
-        self.library
-            .try_lock()
-            .map_err(|_| Error::Busy)?
-            .listed
-            .get(&id)
-            .copied()
-            .ok_or(Error::Conflict)
+        self.listed.get(id).ok_or(Error::Conflict)
     }
 
     /// A preview belongs to the concrete deck revision read. The render
     /// thread never waits behind an account-worker network operation.
     pub(crate) fn deck_revision_changed(&self, id: Uuid, revision: u64) -> bool {
-        self.library.try_lock().is_ok_and(|versions| {
-            versions
-                .listed
-                .get(&id)
-                .is_none_or(|&latest| latest > revision)
-        })
+        self.listed.get(id).is_none_or(|latest| latest > revision)
     }
 
     pub(crate) fn draft_store(&self) -> Option<crate::buildui::draft::private::Private> {
@@ -240,10 +278,9 @@ pub(in crate::lobby) fn dispatch(
     match request {
         LobbyRequest::ListDecks => submit(state, mailbox, Target::Event, |account, versions| {
             let decks = account.list_decks()?;
-            versions.listed = decks.iter().map(|d| (d.id, d.revision)).collect();
-            versions
-                .edited
-                .retain(|id, _| versions.listed.contains_key(id));
+            let heads: BTreeMap<_, _> = decks.iter().map(|d| (d.id, d.revision)).collect();
+            versions.edited.retain(|id, _| heads.contains_key(id));
+            versions.listed.replace(heads);
             Ok(Reply::Event(LobbyEvent::Decks(summaries(account, decks))))
         }),
         LobbyRequest::LoadDeck { deck_id } => {
@@ -289,7 +326,7 @@ pub(in crate::lobby) fn dispatch(
                 let id = id(&deck_id)?;
                 account.delete_deck(id, versions.expected(id)?)?;
                 versions.edited.remove(&id);
-                versions.listed.remove(&id);
+                versions.listed.remove(id);
                 Ok(Reply::Event(LobbyEvent::DeckDeleted))
             });
         }
@@ -438,8 +475,8 @@ impl Versions {
     fn expected(&self, id: Uuid) -> Result<u64, Error> {
         self.edited
             .get(&id)
-            .or_else(|| self.listed.get(&id))
             .copied()
+            .or_else(|| self.listed.get(id))
             .ok_or(Error::Conflict)
     }
 

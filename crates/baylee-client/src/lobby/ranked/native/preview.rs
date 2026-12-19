@@ -168,11 +168,7 @@ fn request(state: &mut LobbyState, retry: bool) {
     let version = if let Some(deck) = state.ranked_net.registered() {
         Some(deck.version)
     } else if let Some((id, _)) = super::super::queue::selected(state) {
-        match handle.listed_deck_revision(id) {
-            Ok(revision) => Some((id, revision)),
-            Err(Error::Busy) => return,
-            Err(_) => None,
-        }
+        handle.listed_deck_revision(id).ok().map(|r| (id, r))
     } else {
         None
     };

@@ -176,9 +176,6 @@ impl Backfill {
         }
         if let Some(pending) = &self.pending {
             let revision = handle.listed_deck_revision(pending.id);
-            if revision == Err(Error::Busy) {
-                return;
-            }
             match pending.result.try_recv() {
                 Err(TryRecvError::Empty) => return,
                 Ok(Ok(portrait)) if revision == Ok(pending.revision) => {
@@ -199,13 +196,8 @@ impl Backfill {
         }
         for row in state.lobby.decks().iter().filter(|row| row.style.is_none()) {
             let Ok(id) = super::id(&row.id) else { continue };
-            let revision = match handle.listed_deck_revision(id) {
-                Ok(revision) => revision,
-                Err(Error::Busy) => {
-                    self.idle = false;
-                    return;
-                }
-                Err(_) => continue,
+            let Ok(revision) = handle.listed_deck_revision(id) else {
+                continue;
             };
             if !self.failed.contains(&(id, revision)) {
                 self.idle = false;
