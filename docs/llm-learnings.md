@@ -9389,7 +9389,7 @@ of Storms; and Nylea, Keen-Eyed by hand.
   `ManaConvert`, `ChangeZone.ExileFaceDown`, `Dig.DestZone2Optional`,
   `Drawn.Static`, the opponent as `UnlessPayer$`, the hidden "must be
   blocked" keyword and the last-known coin counter. The cards take over
-  nothing the reader could write; teaching it is open.
+  nothing the reader could write; the next section teaches it.
 - **"Reveal the first card you draw" is no trigger.** Written as one it
   would wait on the stack, could be countered, and would miss a card that
   left the hand meanwhile. The static reveals in the draw itself, and only
@@ -9405,3 +9405,45 @@ of Storms; and Nylea, Keen-Eyed by hand.
 - **A choice of none is how a move is mandatory.** `ChooseCardEx` with
   `max: Amount::Fixed(0)` and a `not_chosen_movement` moves every match
   without a question (Nylea's creature goes to the hand unasked).
+
+## 2026-12-19 — The reader learns the seven Esika cards' sentences
+
+Claude Opus 5.5 taught the reader the sentence each of the seven was
+refused at, and completed Replenish (rules revision 5).
+
+- **Ask the reader before believing a Partial.** Replenish had said since
+  the Destiny batch that Auras cannot come back attached. The engine has
+  asked for their hosts since the reanimation wave, entering together since
+  revision 1, and the reader read the whole card. The card was a filter
+  away: `transcode-report --scripts <a folder with only this script>` says
+  so in a second, and `codegen --complete-partial` writes it.
+- **A hold names the day it was true.** Eiganjo Dynastorian // Replenish was
+  held because an Aura could enchant what returned with it. Revision 1 closed
+  that gap and left the hold. Play the example a hold gives whenever its
+  mechanic is touched.
+- **A pinned refusal says what it protects.** Three reader tests refused
+  "must be blocked if able" so that nobody read it as a Lure. By then the
+  modifier for it existed, and a `K:` line already used it; the refusals kept
+  twelve cards out.
+- **One script line can be several abilities.** The reference writes the
+  first-draw reveal and its "whenever you reveal" sentences as one trigger
+  line. The reader rewrites each "whenever" into a trigger line of a mode of
+  its own and sends it back through `triggered`, so its effect, targets and
+  conditions come through the one reader instead of a copy of it.
+- **Two dumps, after every rule.** `transcode-report --dump` before and
+  after, diffed by script: 24 new blocks, no changed one. A rule that also
+  moves a script that was already read is a card that will play differently.
+- **A hand-written card is the test of the reader that comes after it.**
+  `codegen --reclaim` put the reader's own version of all seven in the hand
+  versions' place in a scratch checkout, and their card tests passed. The
+  hand files stay.
+- **Payloads from an archive are not the live ones.** The seven cards' tables
+  had been generated offline, and eighteen cards came out with the wrong
+  rarity (`generated_sides.rs`). Regenerate tables once Scryfall answers.
+- **A card read in full may still be the first to play its parts together.**
+  Hoarding Broodlord's two effects existed and compiled, and its card test
+  failed three ways: the "you may play it" permission looked for a link only
+  face-up exile writes, and a land exiled face down was offered and then
+  refused, because the offer read the face its player may look at and the
+  play read the blank one. Both are engine fixes with a rule test. A
+  generated card without a test would have shipped them.

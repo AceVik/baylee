@@ -36,6 +36,7 @@ mod diabolic_tutor;
 mod dread_charge;
 mod dwarven_landslide;
 mod earth_rift;
+mod emergent_growth;
 mod eradicate;
 mod eternal_flame;
 mod eureka;

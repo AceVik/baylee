@@ -169,7 +169,8 @@ fn a_first_draw_is_revealed_by_a_static_and_seen_by_triggers() {
             "triggered!(Trigger::DrawRevealed(&Filter::LAND), &[Effect::draw(1)])"
         );
         assert!(
-            body.abilities[2].starts_with("triggered!(Trigger::DrawRevealed(&Filter::INSTANT_OR_SORCERY), ")
+            body.abilities[2]
+                .starts_with("triggered!(Trigger::DrawRevealed(&Filter::INSTANT_OR_SORCERY), ")
                 && body.abilities[2]
                     .ends_with("targets = Some(TargetReq::one(TargetSpec::AnyTarget)))"),
             "{}",

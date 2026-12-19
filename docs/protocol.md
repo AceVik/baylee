@@ -378,7 +378,9 @@ for it, before any of them enters; a card entering with it is no choice (CR
 without being cast already asks (`ChoicePrompt::NewHost`,
 `Pending::ChoosePlayer`, or `Pending::ChooseTargets` where objects and players
 are both legal). Below revision 5 Replenish leaves every Aura in the
-graveyard (`crates/cards/src/legacy`). View 116 and protocol 70 stay.
+graveyard. Rowen and Primitive Etchings, stubs below it, reveal the first card
+their controller draws each turn from revision 5. All three keep their old
+definitions in `crates/cards/src/legacy`. View 116 and protocol 70 stay.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

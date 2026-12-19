@@ -237,8 +237,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 /// - 5 (19.12.2026): Replenish returns every enchantment card, Auras among
 ///   them, each attached to something its controller chooses before any of
 ///   them enters (CR 303.4f); an Aura with nothing legal to enchant stays in
-///   the graveyard (CR 303.4g). Before, it left every Aura there (its old
-///   definition stays in `crates/cards/src/legacy`).
+///   the graveyard (CR 303.4g). Before, it left every Aura there.
+///   Rowen and Primitive Etchings, stubs below it, play their printed rules.
+///   Each keeps its old definition in `crates/cards/src/legacy`.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

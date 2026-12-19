@@ -4,3 +4,4 @@
 use super::*;
 
 mod athreos_shroud_veiled;
+mod goldenhide_ox;

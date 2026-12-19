@@ -721,6 +721,8 @@ pub mod jeskai_runemark;
 pub mod jeskai_sage;
 #[path = "ori/jhessian_thief.rs"]
 pub mod jhessian_thief;
+#[path = "ori/joraga_invocation.rs"]
+pub mod joraga_invocation;
 #[path = "bfz/kalastria_healer.rs"]
 pub mod kalastria_healer;
 #[path = "bfz/kalastria_nightwatch.rs"]

@@ -287,6 +287,8 @@ pub mod dawntreader_elk;
 pub mod dead_reveler;
 #[path = "prtr/deadbridge_goliath.rs"]
 pub mod deadbridge_goliath;
+#[path = "dka/deadly_allure.rs"]
+pub mod deadly_allure;
 #[path = "dka/death_s_caress.rs"]
 pub mod death_s_caress;
 #[path = "rtr/death_s_presence.rs"]

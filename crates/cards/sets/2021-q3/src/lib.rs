@@ -159,6 +159,8 @@ pub mod cleric_class;
 pub mod clever_conjurer;
 #[path = "afr/cloister_gargoyle.rs"]
 pub mod cloister_gargoyle;
+#[path = "afr/compelled_duel.rs"]
+pub mod compelled_duel;
 #[path = "mid/component_collector.rs"]
 pub mod component_collector;
 #[path = "afc/component_pouch.rs"]

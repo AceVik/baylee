@@ -211,6 +211,8 @@ pub mod dinotomaton;
 pub mod displaced_dinosaurs;
 #[path = "lci/disruptor_wanderglyph.rs"]
 pub mod disruptor_wanderglyph;
+#[path = "lci/disturbed_slumber.rs"]
+pub mod disturbed_slumber;
 #[path = "lcc/don_andres_the_renegade.rs"]
 pub mod don_andres_the_renegade;
 #[path = "who/don_t_blink.rs"]

@@ -12,6 +12,29 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## The seven Esika cards' sentences — 2026-12-19
+
+The reader learned the sentences seven hand-written cards were refused at and
+now reads 27,649 of 34,484 scripts in full (Card-Forge d5ae75d13e3), 24 more
+than before. No script it already read came out differently.
+
+- **Replenish is `Implemented`** (rules revision 5): the reader had read it all
+  along, and the engine attaches Auras that return.
+- **2 stubs completed**, from revision 5: Rowen, Primitive Etchings.
+- **16 cards admitted**:
+  - "must be blocked this turn if able": Compelled Duel, Deadly Allure,
+    Disturbed Slumber, Elemental Uprising, Emergent Growth, Enlarge,
+    Goldenhide Ox, Irresistible Prey, Joraga Invocation, King Harald's
+    Revenge, Loathsome Catoblepas, Satyr Piper, Vengeant Earth;
+  - a card found face down in exile: Hoarding Broodlord;
+  - "unless target opponent has it deal 3 damage to them": Pia's Revolution;
+  - a hold that fell: Eiganjo Dynastorian // Replenish.
+- All eighteen have a card test of their own and are `Implemented`. Stormtide
+  Leviathan is promoted too: its test was there.
+- Four more precons are offered: BNG Death's Beginning and Insatiable Hunger,
+  ORI Green Deck, THS Blazing Beasts of Myth.
+- What stays refused, and why: `docs/generated-held-back.md`.
+
 ## Card-Forge 2e249914d01 — the pool regenerated — 2026-12-17
 
 The owner asked on 17.12.2026 to bring the card-script reference up to

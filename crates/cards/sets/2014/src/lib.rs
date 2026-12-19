@@ -537,6 +537,8 @@ pub mod godhunter_octopus;
 pub mod gold_forged_sentinel;
 #[path = "jou/golden_hind.rs"]
 pub mod golden_hind;
+#[path = "jou/goldenhide_ox.rs"]
+pub mod goldenhide_ox;
 #[path = "bng/gorgon_s_head.rs"]
 pub mod gorgon_s_head;
 #[path = "bng/graverobber_spider.rs"]
