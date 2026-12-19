@@ -48,7 +48,7 @@ impl Entry {
     /// carried by the rows spawned here.
     fn margin(&self) -> f32 {
         match self {
-            Self::Phase(_) => PHASE_GAP,
+            Self::Phase(_) => PHASE_GAP + PHASE_BOTTOM,
             Self::Line { line, .. } if line.header => LOG_TURN_GAP,
             Self::Turn { .. } => LOG_TURN_GAP,
             Self::Line { .. } => 0.0,
@@ -560,9 +560,16 @@ impl VirtualLog {
             if node.size().y <= 0.0 {
                 continue;
             }
-            let height = (node.size().y * node.inverse_scale_factor()
-                + self.entries[*index].margin())
-            .max(1.0);
+            // Rounded row heights can differ by one physical pixel when
+            // the list moves under fractional scaling. Feeding that back
+            // into the anchor makes the text oscillate while scrolling.
+            let physical = if node.unrounded_size().y > 0. {
+                node.unrounded_size().y
+            } else {
+                node.size().y
+            };
+            let height =
+                (physical * node.inverse_scale_factor() + self.entries[*index].margin()).max(1.0);
             if (self.heights[*index] - height).abs() > 0.01 {
                 self.heights[*index] = height;
                 first_changed = Some(first_changed.map_or(*index, |old: usize| old.min(*index)));
@@ -639,12 +646,9 @@ impl VirtualLog {
             self.range = range;
             self.mount(commands, list, fonts, lang, wording, inks, decorate);
         }
-        self.measure(nodes);
+        // A newly mounted row cannot have a measurement yet. Rows which
+        // survived the move were already measured above.
         self.update_spacers(spacer_nodes);
-        if follow.stuck {
-            let end = (self.total() - self.viewport).max(0.0);
-            Self::move_to(end, follow, scroll);
-        }
         // Off-screen arrivals did not animate under the old full list either:
         // their short arrival had finished before the player scrolled to them.
         self.fresh.clear();

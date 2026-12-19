@@ -192,9 +192,9 @@ pub fn gear_badge(
 /// ⌘/Home-End for the line.
 #[derive(Clone, Copy)]
 pub struct Chords {
-    shift: bool,
-    reach: Step,
-    command: bool,
+    pub(crate) shift: bool,
+    pub(crate) reach: Step,
+    pub(crate) command: bool,
 }
 
 impl Chords {

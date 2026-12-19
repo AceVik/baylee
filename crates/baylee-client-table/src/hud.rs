@@ -1752,7 +1752,9 @@ use hand::{
 use overlay::BUTTON_GAP;
 use stack::spawn_stack_panel;
 
-pub use finish::{FinishExits, despawn_finish, settle_the_sheet, spawn_finish, sync_finish_log};
+pub use finish::{
+    FinishExits, FinishRatings, despawn_finish, settle_the_sheet, spawn_finish, sync_finish_log,
+};
 pub use hand::apply_hand_scroll;
 pub use hand::{ControlHandFrame, ControlHandLabel, HandArrival, arrive_the_hand};
 /// Gentle lift while inspecting a hand card.

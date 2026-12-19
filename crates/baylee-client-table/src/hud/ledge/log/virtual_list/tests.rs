@@ -185,6 +185,30 @@ fn measuring_overscan_keeps_the_visible_line_at_the_same_offset() {
 }
 
 #[test]
+fn subpixel_motion_above_the_viewport_does_not_move_the_anchor() {
+    let mut app = App::new();
+    let list = list(&mut app);
+    let mut rows = VirtualLog::default();
+    rows.replace(lines(500));
+    app.world_mut().get_mut::<LogFollow>(list).unwrap().stuck = false;
+    app.world_mut().get_mut::<ScrollPosition>(list).unwrap().y = rows.offset(42) + 7.;
+    sync(&mut app, &mut rows, list);
+    let above = rows.mounted[&40];
+    let mut at = None;
+    for rounded in [40., 41., 40.] {
+        app.world_mut().entity_mut(above).insert(ComputedNode {
+            size: Vec2::new(300., rounded),
+            unrounded_size: Vec2::new(300., 40.5),
+            inverse_scale_factor: 0.8,
+            ..default()
+        });
+        sync(&mut app, &mut rows, list);
+        let next = app.world().get::<ScrollPosition>(list).unwrap().y;
+        assert!((next - *at.get_or_insert(next)).abs() < 0.01);
+    }
+}
+
+#[test]
 fn replacing_a_measured_log_with_a_shorter_book_discards_the_old_rows() {
     let mut app = App::new();
     let list = list(&mut app);

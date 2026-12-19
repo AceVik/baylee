@@ -3,6 +3,23 @@
 use baylee_client_e2e::prelude::*;
 use std::time::Duration;
 
+fn edit_private_draft(client: &mut Client) -> Result<()> {
+    client.press(Key::named("Digit1").ctrl())?;
+    client.settled()?;
+    client.screenshot("log-template")?;
+    // The assistant remains private even when the draft spans three runs.
+    client.press(Key::named("KeyA").ctrl())?;
+    client.settled()?.expect_not_shown("What happened?")?;
+    client.screenshot("draft-selected")?;
+    client.type_text("Ö")?;
+    client.settled()?;
+    client.screenshot("draft-replaced")?;
+    client.press(Key::named("KeyZ").ctrl())?;
+    client.settled()?.expect_not_shown("What happened?")?;
+    client.screenshot("draft-restored")?;
+    Ok(())
+}
+
 /// Exercise both log surfaces without spending quota or sending a real game.
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
@@ -50,9 +67,7 @@ fn log_assistant_survives_the_transition_to_results() {
         client.screenshot("log-excerpt")?;
         client.press(Key::named("KeyP").ctrl())?;
         client.settled()?;
-        client.press(Key::named("Digit1").ctrl())?;
-        client.settled()?;
-        client.screenshot("log-template")?;
+        edit_private_draft(client)?;
         client.press("Escape")?;
         client.settled()?.expect_shows("AI assistant")?;
         client.press("L")?;

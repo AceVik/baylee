@@ -117,12 +117,8 @@ pub(super) struct Caret {
     at: (usize, usize, usize),
 }
 
-/// How long the caret spends lit, and then dark.
-///
-/// 530 ms is the rate every desktop text field has blinked at for thirty
-/// years. It is not a number to improve on: a caret is recognised rather
-/// than read, and one blinking at a rate nothing else does reads as a fault.
-const BLINK_SECS: f32 = 0.530;
+use crate::shellkit::entry::BLINK_SECS;
+pub(crate) use crate::shellkit::entry::caret_lit;
 
 /// Pan just enough to expose the focused row, retaining the full canvas
 /// and its hit regions. All inputs are in physical pixels.
@@ -241,17 +237,6 @@ pub(super) fn blink(
     if colour.0 != want {
         colour.0 = want;
     }
-}
-
-/// Whether the bar is drawn, `since` seconds after the caret last moved.
-///
-/// A phase rather than a toggle, so nothing has to be kept in step with
-/// anything: the answer is a function of how long the caret has stood still,
-/// and a system that missed a frame is right again on the next one.
-pub(crate) fn caret_lit(since: f32, still: bool) -> bool {
-    // `reduce_motion` is a promise that nothing moves, and a bar that comes
-    // and goes twice a second is movement.
-    still || since % (BLINK_SECS * 2.0) < BLINK_SECS
 }
 
 /// The kit's focus stops a field carries (the front door's, WP1): the

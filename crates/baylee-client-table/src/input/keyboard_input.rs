@@ -15,6 +15,7 @@ pub struct KeyClaims<'w, 's> {
     stack_text: Option<ResMut<'w, crate::hud::StackTextScroll>>,
     focus: Option<Res<'w, crate::shellkit::focus::FocusReport>>,
     log_search: Option<ResMut<'w, crate::hud::log_search::LogSearch>>,
+    clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
     log_panel: Query<'w, 's, &'static Visibility, With<crate::hud::LogPanel>>,
 }
 
@@ -51,7 +52,15 @@ impl KeyClaims<'_, '_> {
         if !visible && !search.focused() {
             return false;
         }
-        crate::hud::log_search::keyboard(search, duel, keys, fired, typed, visible)
+        crate::hud::log_search::keyboard(
+            search,
+            duel,
+            keys,
+            fired,
+            typed,
+            visible,
+            self.clipboard.as_deref_mut(),
+        )
     }
 }
 

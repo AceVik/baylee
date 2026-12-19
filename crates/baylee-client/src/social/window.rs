@@ -1926,7 +1926,15 @@ fn show_scrollbars_only_on_overflow(
 /// once, and the table's is ordered against).
 #[allow(clippy::type_complexity)] // the log follower's own queries
 fn follow_in_the_lobby(
-    lists: Query<(&mut ScrollPosition, &ComputedNode, &mut LogFollow), With<LogList>>,
+    lists: Query<
+        (
+            &mut ScrollPosition,
+            &ComputedNode,
+            &mut LogFollow,
+            Has<logpanel::Virtualized>,
+        ),
+        With<LogList>,
+    >,
     pills: Query<&mut Node, With<logpanel::LogNewBelow>>,
     words: Query<(&mut Node, &logpanel::LogPillWords), Without<logpanel::LogNewBelow>>,
 ) {

@@ -165,6 +165,11 @@ pub struct LogPanel;
 #[derive(Component)]
 pub struct LogList;
 
+/// This list's scroll end is driven by `VirtualLog`. The previous frame's
+/// `ComputedNode` may still be empty or cover different rows when it mounts.
+#[derive(Component)]
+pub struct Virtualized;
+
 /// A [`LogList`] another window draws (the chat window's Log tab): the
 /// table's panel leaves its size and its scroll alone.
 #[derive(Component)]
@@ -239,16 +244,12 @@ pub struct LogRevision {
     run: PhaseRun,
     /// The bounded window of mounted rows.
     rows: virtual_list::VirtualLog,
-    query: String,
-    filter: search::LogFilter,
-    topic: Option<baylee_client_core::gamelog::Topic>,
+    search: search::FilterRevision,
     projected: Option<(
         baylee_client_core::replay::Perspective,
         Option<crate::replay::SharedTimeline>,
         bool,
     )>,
-    focused: bool,
-    caret: (usize, Option<std::ops::Range<usize>>),
     /// Keep a search with no hits mounted while unrelated events arrive.
     empty_note: Option<Entity>,
 }
@@ -264,12 +265,8 @@ impl LogRevision {
             && self.texts == next.texts
             && self.seat == next.seat
             && self.rewrites == next.rewrites
-            && self.query == next.query
-            && self.filter == next.filter
-            && self.topic == next.topic
+            && self.search == next.search
             && self.projected == next.projected
-            && self.focused == next.focused
-            && self.caret == next.caret
             // An empty book drew its empty line, which the first line
             // replaces rather than follows. Two empty frames still extend.
             && (self.drawn > 0 || len == 0)
@@ -507,9 +504,7 @@ pub fn sync_log(
         drawn: revision.drawn,
         run: revision.run,
         rows: virtual_list::VirtualLog::default(),
-        query: search.query().to_owned(),
-        filter: search.filter(),
-        topic: search.topic,
+        search: search.revision(),
         projected: duel.replay.as_ref().map(|r| {
             (
                 r.perspective,
@@ -517,8 +512,6 @@ pub fn sync_log(
                 r.loading.is_none() && r.problem.is_none(),
             )
         }),
-        focused: search.focused(),
-        caret: search.caret(),
         empty_note: revision.empty_note,
     };
     if next.open == fold.closing {
@@ -598,14 +591,9 @@ pub fn sync_log(
         return;
     }
 
-    // Everything again: the panel opened, or what every line is written
-    // from changed under it. The root removal owns the old row entities.
+    // Keep the frame, buttons and editor attached during a search. Full
+    // redraws here used to drop pointer captures and reset caret scrolling.
     revision.rows.reset();
-    if let Some(kids) = standing {
-        for kid in kids {
-            commands.entity(*kid).try_despawn();
-        }
-    }
     let lookup = LogTexts(texts.as_deref());
     let wording = wording(&duel, lang, &lookup);
     let (entries, run) = if search.active() {
@@ -621,16 +609,41 @@ pub fn sync_log(
     } else {
         virtual_list::entries(&duel.log.lines(&wording))
     };
-    let no_results = entries.is_empty();
-    let (parts, list, empty_note) = draw_all(
-        &mut commands,
-        &fonts,
-        &wording,
-        duel.log.is_empty(),
-        &search,
-        no_results,
-    );
-    crate::hud::add_children_if_alive(&mut commands, panel, &parts);
+    let list = if revision.panel == Some(panel)
+        && revision.open
+        && revision.lang == next.lang
+        && revision.search.same_buttons(&next.search)
+        && let Ok((list, _, _)) = lists.single_mut()
+    {
+        crate::hud::despawn_children_if_alive(&mut commands, list);
+        list
+    } else {
+        if let Some(kids) = standing {
+            for kid in kids {
+                commands.entity(*kid).try_despawn();
+            }
+        }
+        let (parts, list) = draw_all(&mut commands, &fonts, lang, &search);
+        crate::hud::add_children_if_alive(&mut commands, panel, &parts);
+        list
+    };
+    let empty_note = entries.is_empty().then(|| {
+        let text = if duel.log.is_empty() {
+            Phrase::GameLogEmpty
+        } else {
+            Phrase::PanelLogNoMatches
+        };
+        let note = commands
+            .spawn((
+                Text::new(text.text(lang)),
+                tf(&fonts, LOG_LINE_PT),
+                TextColor(palette::LOG_SOFT),
+                Pickable::IGNORE,
+            ))
+            .id();
+        crate::hud::add_child_if_alive(&mut commands, list, note);
+        note
+    });
     let mut rows = std::mem::take(&mut revision.rows);
     rows.replace(entries);
     if !search.active()
@@ -638,10 +651,12 @@ pub fn sync_log(
     {
         rows.fold_with(folds, 0.0);
     }
-    if len > 0 && !no_results {
-        let mut follow = LogFollow::default();
+    // A newly empty search must also reset the previous scroll offset and
+    // "new below" pill when reusing the list.
+    let mut follow = LogFollow::default();
+    let mut scroll = ScrollPosition::default();
+    if len > 0 && empty_note.is_none() {
         rows.cite(citations.as_deref(), &mut follow);
-        let mut scroll = ScrollPosition::default();
         rows.sync(
             &mut commands,
             list,
@@ -655,8 +670,8 @@ pub fn sync_log(
             &mut spacers,
             &mut |_, line, _, row| media::draw(row, line, &duel, &fonts, &wording),
         );
-        commands.entity(list).insert((follow, scroll));
     }
+    commands.entity(list).insert((follow, scroll));
     *revision = LogRevision {
         drawn: len,
         run,
@@ -666,17 +681,13 @@ pub fn sync_log(
     revision.rows = rows;
 }
 
-/// The whole panel's inside: the head, and the list with its scrollbar and
-/// its pill, holding `lines` or, for none, the sentence that says so.
+/// The panel's frame and its list. A query changes only the list's children.
 fn draw_all(
     commands: &mut Commands,
     fonts: &UiFonts,
-    wording: &Wording,
-    empty: bool,
+    lang: Lang,
     search: &search::LogSearch,
-    no_results: bool,
-) -> ([Entity; 5], Entity, Option<Entity>) {
-    let lang = wording.lang;
+) -> ([Entity; 5], Entity) {
     let head = head(commands, fonts, lang);
     let controls = search::controls(commands, fonts, lang, search);
     let topics = insights::topics(commands, fonts, lang, search.topic);
@@ -697,6 +708,7 @@ fn draw_all(
     let list = commands
         .spawn((
             LogList,
+            Virtualized,
             LogFollow::default(),
             Scrolls,
             ScrollPosition::default(),
@@ -710,22 +722,6 @@ fn draw_all(
             },
         ))
         .id();
-    let note = (empty || no_results).then(|| {
-        let empty = commands
-            .spawn((
-                Text::new(if empty {
-                    Phrase::GameLogEmpty.text(lang)
-                } else {
-                    Phrase::PanelLogNoMatches.text(lang)
-                }),
-                tf(fonts, LOG_LINE_PT),
-                TextColor(palette::LOG_SOFT),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(list).add_child(empty);
-        empty
-    });
     let track = scrollbar(
         commands,
         list,
@@ -746,7 +742,7 @@ fn draw_all(
             px(STRIP_R),
         ))
         .id();
-    ([head, controls, topics, body, rim], list, note)
+    ([head, controls, topics, body, rim], list)
 }
 
 /// The catalog's text as the log reads it: card names, and the words of a
@@ -1010,7 +1006,7 @@ pub fn spawn_phase(
     commands
         .spawn((
             Node {
-                margin: UiRect::new(px(PHASE_INDENT), px(0), px(PHASE_GAP), px(1)),
+                margin: UiRect::new(px(PHASE_INDENT), px(0), px(PHASE_GAP), px(PHASE_BOTTOM)),
                 column_gap: px(5),
                 align_items: AlignItems::Center,
                 flex_shrink: 0.0,
@@ -1027,6 +1023,7 @@ const PHASE_SCALE: f32 = 0.85;
 
 /// Above a phase's heading.
 const PHASE_GAP: f32 = 5.5;
+const PHASE_BOTTOM: f32 = 1.;
 
 /// How far a phase's heading stands in: past the time column, over the
 /// sentences it heads.
@@ -1820,11 +1817,19 @@ pub fn times(line: &LogLine, lang: Lang) -> Option<String> {
 /// new end then.
 #[allow(clippy::type_complexity)] // the pill's words are nodes beside the pill's own
 pub fn follow_the_log(
-    mut lists: Query<(&mut ScrollPosition, &ComputedNode, &mut LogFollow), With<LogList>>,
+    mut lists: Query<
+        (
+            &mut ScrollPosition,
+            &ComputedNode,
+            &mut LogFollow,
+            Has<Virtualized>,
+        ),
+        With<LogList>,
+    >,
     mut pills: Query<&mut Node, With<LogNewBelow>>,
     mut words: Query<(&mut Node, &LogPillWords), Without<LogNewBelow>>,
 ) {
-    for (mut at, computed, mut follow) in &mut lists {
+    for (mut at, computed, mut follow, virtualized) in &mut lists {
         let scale = computed.inverse_scale_factor();
         let end = (computed.content_size().y - computed.size().y).max(0.0) * scale;
         // The player moved it, with the wheel or the bar: it follows again
@@ -1834,7 +1839,7 @@ pub fn follow_the_log(
             follow.set = at.y;
         }
         if follow.stuck {
-            if (at.y - end).abs() > f32::EPSILON {
+            if !virtualized && (at.y - end).abs() > f32::EPSILON {
                 at.y = end;
                 follow.set = end;
             }

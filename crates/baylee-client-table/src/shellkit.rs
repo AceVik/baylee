@@ -30,6 +30,7 @@
 
 pub mod avatar;
 pub use baylee_client_kit::controls;
+pub mod entry;
 pub mod focus;
 #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
 pub mod gallery;
