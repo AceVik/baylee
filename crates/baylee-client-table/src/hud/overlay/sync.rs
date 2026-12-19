@@ -636,7 +636,7 @@ pub fn sync_overlay(
             } else {
                 surfaces.badge(count)
             };
-            let shells = group.map_or_default(crate::shellmat::Shells::of);
+            let shells = group.map_or_default(|group| duel.protections.shells(group));
             let edge = object
                 .map(crate::marksmat::strip_of)
                 .filter(|strip| !strip.is_empty())

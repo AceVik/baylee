@@ -402,6 +402,7 @@ impl Duel {
         self.follow_the_turn(&view);
         self.end_a_controlled_decision(&view);
         self.table_mana = manasources::table_mana(&view);
+        self.protections.read(&view);
         // A chair shown that this seat no longer controls is shown no
         // longer: the control ended mid-perspective.
         if self.perspective.read(&view) {

@@ -586,6 +586,8 @@ pub struct Duel {
     /// snapshot boundary in `receive_view`. The firewheel animates towards
     /// these values without rereading card abilities every rendered frame.
     pub table_mana: [f32; 5],
+    /// Public protection colours for the table and hover preview, read once per view.
+    pub protections: shellmat::Protections,
     /// The render model derived from it.
     pub board: Option<BoardModel>,
     /// The choice being answered, if any.
