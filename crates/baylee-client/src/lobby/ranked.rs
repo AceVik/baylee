@@ -19,6 +19,7 @@ mod choice;
 pub(crate) mod draw;
 mod inline;
 pub(crate) mod native;
+pub(super) use native::recorded_deck;
 mod participants;
 mod picker;
 mod preview;

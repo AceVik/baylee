@@ -77,6 +77,62 @@ fn advance(state: &mut LobbyState, now: Instant) {
 }
 
 #[test]
+fn shelf_and_picker_only_reuse_recorded_ratings_without_requesting_a_deck() {
+    let (mut state, jobs, source) = room();
+    let deck = state.lobby.decks()[0].clone();
+    let now = Instant::now();
+    for kind in [PreviewSource::New, PreviewSource::Inherited] {
+        state
+            .ranked_net
+            .room_ratings
+            .remember(source, rating(kind), now);
+        assert!(recorded_deck(&state, &deck).is_none());
+    }
+    let value = rating(PreviewSource::Recorded);
+    state.ranked_net.room_ratings.remember(source, value, now);
+    assert_eq!(recorded_deck(&state, &deck), Some(value));
+    let twin = DeckSummary {
+        id: Uuid::now_v7().to_string(),
+        ..deck.clone()
+    };
+    let account = state.central_handle().unwrap();
+    account.set_listed_revision_for_test(Uuid::parse_str(&twin.id).unwrap(), 4);
+    assert!(recorded_deck(&state, &twin).is_none());
+    let other_format = DeckSummary {
+        format: "commander".into(),
+        ..deck.clone()
+    };
+    assert!(recorded_deck(&state, &other_format).is_none());
+    account.set_listed_revision_for_test(source.id(), 5);
+    assert!(recorded_deck(&state, &deck).is_none());
+    assert!(jobs.try_recv().is_err());
+}
+
+#[test]
+fn account_switch_and_expiry_revoke_even_an_identical_library_row() {
+    let (mut state, jobs, source) = room();
+    let deck = state.lobby.decks()[0].clone();
+    let value = rating(PreviewSource::Recorded);
+    let now = Instant::now();
+    let owner = state.central_handle().unwrap();
+    state.ranked_net.room_ratings.remember(source, value, now);
+    let (other, other_jobs) = central::Handle::queued_for_test();
+    other.set_listed_revision_for_test(source.id(), 4);
+    state.central.as_mut().unwrap().handle = Some(other);
+    assert!(recorded_deck(&state, &deck).is_none());
+    state.central.as_mut().unwrap().handle = Some(owner.clone());
+    assert_eq!(recorded_deck(&state, &deck), Some(value));
+    assert!(
+        state
+            .ranked_net
+            .room_ratings
+            .prune(Some(&owner), now + LIFETIME)
+    );
+    assert!(recorded_deck(&state, &deck).is_none());
+    assert!(jobs.try_recv().is_err() && other_jobs.try_recv().is_err());
+}
+
+#[test]
 fn browsing_is_silent_and_only_the_explicit_own_action_can_enqueue_once() {
     let (mut state, jobs, source) = room();
     let now = Instant::now();

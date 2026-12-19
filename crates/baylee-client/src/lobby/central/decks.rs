@@ -56,7 +56,7 @@ impl Handle {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "dev-control"))]
     pub(in crate::lobby) fn set_listed_revision_for_test(&self, id: Uuid, revision: u64) {
         self.library.lock().unwrap().listed.insert(id, revision);
     }
