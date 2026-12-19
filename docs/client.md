@@ -3718,9 +3718,28 @@ on objects of its own:
   refreshes `shellmat::Protections` from the public keyword bit for protection
   from black and unconditional clauses on a visible rules face, registry
   token or attached source. It respects colour word substitutions and
-  recognises ward with mana, life or waterbend costs. The client cannot
-  infer arbitrary temporary or conditional grants from these fields. The
-  bands never change gameplay or targeting.
+  recognises ward with mana, life or waterbend costs. The bands never
+  change gameplay or targeting.
+
+  **What a missing protection band does not say.** It does not say that
+  the permanent is unprotected. The view carries protection from black as a
+  keyword and nothing else of protection or ward, so the client reads the
+  rest from printed abilities, and only those whose recipient is the
+  permanent itself or the one the source is attached to. It shows nothing yet
+  for protection or ward that
+
+  - is given to a group ("all creatures", "creatures you control", "other
+    Knights"), on the giver as on every recipient,
+  - holds under a condition ("as long as …"),
+  - comes from a spell or ability that has resolved, until end of turn or
+    longer, Mother of Runes' chosen colour included. Protection from black
+    is the exception, since its keyword is in the view.
+
+  The other direction is safe: a face-down, phased-out or ability-less
+  source draws no band. What may be targeted is the engine's answer alone,
+  and showing these cases needs a permanent's present protection and ward in
+  the view.
+
   The high bits in the ward word select the gem colours. Each style's fine
   particles are analytic in that same band, using the existing pixel footprint
   and clock. No particle entities or per-frame material writes. A dark hairline
