@@ -11,13 +11,15 @@ use bevy::ui::CalculatedClip;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, mpsc};
 mod awards;
+mod decks;
+pub(crate) use decks::{MatchDeck, RoomDecks};
 mod draw;
 mod journal;
 mod model;
 mod ribbon;
 pub(super) use ribbon::ribbon;
 pub(in crate::lobby) mod table;
-pub(crate) use model::Profile;
+pub(crate) use model::{Profile, badge, deck_frame, frame};
 #[cfg(test)]
 mod tests;
 use awards::Collection;

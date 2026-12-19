@@ -1,6 +1,8 @@
 RankPromotionDivision = Повышение дивизиона
 RankPromotionLeague = Повышение лиги
 RankPromotionElite = Получен элитный ранг
+RankDemotionDivision = Понижение дивизиона
+RankDemotionLeague = Понижение лиги
 RankedPlayerProfile = Профиль игрока
 RankedTitle = Ранговая игра
 RankedModeEntry = Играйте 1 на 1 за Elo игрока и колоды.
@@ -82,6 +84,7 @@ RankedPage = Страница { $number }
 RankedPlacements = Калибровка: { $number }/10
 RankedPublicHelp = В формате { $format } ваши рейтинги игрока и колоды публичны. Другие игроки и зрители не могут просмотреть отправленный список колоды.
 RankedDeckResult = Колода · { $delta } Elo ({ $elo }) · { $rank }
+RankedDeckNoGain = Учитывается рейтинг обеих колод и обоих игроков. Ваша колода была явным фаворитом и получила менее половины балла, после округления — 0.
 RankedResume = Вернуться к ранговому матчу
 RankedSeasons = Сезоны
 RankedCurrentSeason = Текущий сезон

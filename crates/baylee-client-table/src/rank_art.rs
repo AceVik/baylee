@@ -152,10 +152,35 @@ impl RankArt {
         }
     }
 
+    /// Only confirmed ranks have a painting and earn the engraved metal.
+    #[must_use]
+    pub fn is_placed(self) -> bool {
+        self.tier < catalog::UNRANKED
+    }
+
+    /// Metal for small text on the dark seat plates, including podium alloys.
+    #[must_use]
+    pub fn label_ink(self) -> Color {
+        let [r, g, b] = self.colours().0;
+        let metal = Color::srgb_u8(r, g, b);
+        match self.tier {
+            1 => metal.mix(&crate::hud::palette::INK, 0.42),
+            2 | 3 => metal.mix(&crate::hud::palette::INK, 0.24),
+            _ => metal,
+        }
+    }
+
+    /// Jewel colour of this exact rank, including the three Champion finishes.
+    #[must_use]
+    pub fn gem(self) -> Color {
+        let [r, g, b] = self.colours().1;
+        Color::srgb_u8(r, g, b)
+    }
+
     /// Preloads the embedded PNG backing this rank emblem/frame into Bevy's
     /// asset server ahead of reveal so it renders on frame 1 with zero pop-in.
     pub fn warm(self, server: &AssetServer) -> Option<Handle<Image>> {
-        (self.tier != catalog::UNRANKED).then(|| server.load(self.path()))
+        self.is_placed().then(|| server.load(self.path()))
     }
 }
 

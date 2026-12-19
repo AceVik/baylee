@@ -9,7 +9,7 @@ use bevy::{
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
-pub use tiles::SeatFrame;
+pub use tiles::{LineupTrim, SeatFrame};
 
 /// Public player and deck decoration associated with a seat.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -41,7 +41,7 @@ pub(crate) struct Engravings(pub Handle<Image>);
 /// One-based tile, reflection period, division step and relief. Tile zero
 /// is transparent. The exporter writes base leagues before earned divisions.
 pub fn trim(art: Option<RankArt>) -> Vec4 {
-    let Some(art) = art.filter(|art| art.tier < super::catalog::UNRANKED) else {
+    let Some(art) = art.filter(|art| art.is_placed()) else {
         return Vec4::ZERO;
     };
     let style = super::catalog::STYLES[usize::from(art.tier)];
@@ -111,7 +111,9 @@ struct PaletteMaterial {
 struct PaletteParams {
     trim: Vec4,
     metal: Vec4,
-    /// Turn, priority, motion and detail-panel mode.
+    /// Keep the jewel colour separate from the live plate's input channels.
+    gem: Vec4,
+    /// Turn (lineup plates use the free rail height), priority, motion and surface mode.
     signals: Vec4,
     /// Pointer warmth, press energy, selected target and keyboard aim.
     interaction: Vec4,
@@ -292,8 +294,10 @@ fn light_palettes(
         Res<crate::prefs::Prefs>,
         Res<Time>,
     ),
+    quality: Option<Res<crate::quality::InUse>>,
 ) {
     let still = prefs.all().reduce_motion;
+    let motion = !crate::quality::ambient_still(still, quality.as_deref());
     let ease = if still {
         1.0
     } else {
@@ -308,14 +312,17 @@ fn light_palettes(
         let target = Vec4::new(
             if turn { 1.0 } else { 0.0 },
             if priority { 1.0 } else { 0.0 },
-            if still { 0.0 } else { 1.0 },
+            f32::from(motion),
             if seat.1 { 1.0 } else { 0.0 },
         );
-        let art = standings.of(seat.0).player;
-        let design = trim(art);
-        let metal = art.map_or(Vec4::new(0.16, 0.22, 0.32, 1.), |a| {
-            super::linear(a.colours().0)
-        });
+        let colours = || {
+            let art = standings.of(seat.0).player;
+            let (metal, gem) = art.map_or((Vec4::new(0.16, 0.22, 0.32, 1.), Vec4::ZERO), |a| {
+                let (metal, gem) = a.colours();
+                (super::linear(metal), super::linear(gem))
+            });
+            (trim(art), metal, gem)
+        };
         if let Some(handle) = material {
             let Some(current) = assets.get(handle) else {
                 continue;
@@ -337,23 +344,29 @@ fn light_palettes(
                         + delta * crate::hud::motion::exp_step(22., time.delta_secs(), still);
                 }
             }
-            let next = PaletteParams {
-                trim: design,
-                metal,
+            let mut next = PaletteParams {
                 signals,
                 interaction,
+                ..current.params
             };
+            // A plate belongs to one seat for its whole lifetime. Only a
+            // new public standing can change the engraving or jewel paint.
+            if standings.is_changed() {
+                (next.trim, next.metal, next.gem) = colours();
+            }
             if current.params != next
                 && let Some(mut material) = assets.get_mut(handle)
             {
                 material.params = next;
             }
         } else {
+            let (trim, metal, gem) = colours();
             let handle = assets.add(PaletteMaterial {
                 engraving: atlas.0.clone(),
                 params: PaletteParams {
-                    trim: design,
+                    trim,
                     metal,
+                    gem,
                     signals: target,
                     interaction: feedback,
                 },
@@ -387,7 +400,10 @@ pub(crate) fn install(app: &mut App) {
         tiles::dress
             .in_set(super::Dress)
             .before(bevy::asset::AssetEventSystems)
-            .before(bevy::ui::UiSystems::Prepare),
+            .before(bevy::ui::UiSystems::Prepare)
+            .before(bevy::ui::UiSystems::Content)
+            .before(bevy::ui::UiSystems::Layout)
+            .before(bevy::ui::UiSystems::Stack),
     );
     app.add_plugins(UiMaterialPlugin::<PaletteMaterial>::default())
         .add_systems(
@@ -454,6 +470,73 @@ mod tests {
     fn the_palette_shader_parses() {
         let prelude = "struct Globals {time:f32}; struct UiVertexOutput { @builtin(position) position:vec4<f32>, @location(0) uv:vec2<f32>, @location(1) size:vec2<f32> };";
         crate::cardmat::tests::check_wgsl(include_str!("table_palette.wesl"), prelude);
+    }
+
+    #[test]
+    fn a_late_player_rank_redresses_plate_and_roster_in_place_without_using_deck_elo() {
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<crate::Duel>()
+            .init_resource::<crate::prefs::Prefs>()
+            .init_resource::<Standings>()
+            .init_resource::<Assets<PaletteMaterial>>()
+            .insert_resource(Engravings(Handle::default()))
+            .add_systems(PostUpdate, light_palettes);
+        let surfaces = [(55., 0.), (27., 10.)].map(|(height, inset)| {
+            let world = app.world_mut();
+            let plate = world.spawn(Node::default()).id();
+            surface(
+                &mut world.commands(),
+                plate,
+                PlayerId::new(0),
+                height,
+                inset,
+            );
+            world.flush();
+            world.get::<Children>(plate).unwrap()[0]
+        });
+        let paints = |app: &App| {
+            surfaces.map(|surface| {
+                let world = app.world();
+                let handle = world.get::<MaterialNode<PaletteMaterial>>(surface).unwrap();
+                let material = world
+                    .resource::<Assets<PaletteMaterial>>()
+                    .get(handle)
+                    .unwrap();
+                (handle.0.id(), material.params)
+            })
+        };
+        let tick = |app: &App| {
+            app.world()
+                .resource_ref::<Assets<PaletteMaterial>>()
+                .last_changed()
+        };
+        app.world_mut().resource_mut::<Standings>().0[0].deck =
+            RankArt::deck_frame("champion", None, Some(1));
+        app.update();
+        let first = paints(&app);
+        assert!(first.iter().all(|(_, p)| p.trim == Vec4::ZERO));
+        for art in [
+            RankArt::frame("silver", Some(3), None),
+            RankArt::frame("silver", Some(1), None),
+            RankArt::frame("champion", None, Some(2)),
+            None,
+        ] {
+            app.world_mut().resource_mut::<Standings>().0[0].player = art;
+            app.update();
+            for ((id, p), (initial, _)) in paints(&app).into_iter().zip(first) {
+                assert_eq!(id, initial);
+                assert_eq!(p.trim, trim(art));
+                assert_eq!(
+                    p.gem,
+                    art.map_or(Vec4::ZERO, |a| super::super::linear(a.colours().1))
+                );
+                assert_eq!(p.interaction, Vec4::ZERO);
+            }
+            let before = tick(&app);
+            app.update();
+            assert_eq!(tick(&app), before, "the settled surface has no GPU upload");
+        }
     }
 
     #[test]

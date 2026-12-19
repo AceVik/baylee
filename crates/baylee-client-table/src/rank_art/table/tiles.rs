@@ -17,17 +17,29 @@ impl SeatFrame {
     /// The badge and the rectangular frame share a single paint per deck rank.
     #[must_use]
     pub fn deck(art: Option<RankArt>) -> Self {
-        Self::Deck(
-            art.filter(|art| art.tier < super::super::catalog::UNRANKED)
-                .map(|mut art| {
-                    art.surface = super::super::Surface::DeckFrame;
-                    art
-                }),
-        )
+        Self::Deck(art.filter(|art| art.is_placed()).map(|mut art| {
+            art.surface = super::super::Surface::DeckFrame;
+            art
+        }))
     }
 }
 
-fn design(frame: SeatFrame, still: bool) -> Option<PaletteParams> {
+/// Space above the player name or below the deck record reserved for a
+/// division clasp. The fixed lineup layout supplies it once, before reveal.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
+#[component(immutable)]
+pub struct LineupTrim(u8);
+
+impl LineupTrim {
+    /// Round down to a whole percent. This bounds the material cache and
+    /// keeps the clasp clear of the text at every physical pixel scale.
+    #[must_use]
+    pub fn within(clearance: f32, height: f32) -> Self {
+        Self((clearance * 100. / height.max(1.)).clamp(0., 16.) as u8)
+    }
+}
+
+fn design(frame: SeatFrame, still: bool, lineup: LineupTrim) -> Option<PaletteParams> {
     let (art, mode) = match frame {
         SeatFrame::Player(art) => (art, 2.),
         SeatFrame::Deck(art) => (art, 3.),
@@ -37,38 +49,45 @@ fn design(frame: SeatFrame, still: bool) -> Option<PaletteParams> {
         return None;
     }
     let (metal, gem) = art.map_or(([115, 145, 161], [149, 179, 187]), RankArt::colours);
+    let clearance = if trim.x > 0. {
+        f32::from(lineup.0) * 0.01
+    } else {
+        0.
+    };
     Some(PaletteParams {
         trim,
         metal: super::super::linear(metal),
-        signals: Vec4::new(0., 0., f32::from(!still), mode),
-        interaction: super::super::linear(gem),
+        gem: super::super::linear(gem),
+        signals: Vec4::new(clearance, 0., f32::from(!still), mode),
+        interaction: Vec4::ZERO,
     })
 }
 
-type Materials = HashMap<(SeatFrame, bool), Handle<PaletteMaterial>>;
+type Materials = HashMap<(SeatFrame, bool, LineupTrim), Handle<PaletteMaterial>>;
 
 pub(super) fn dress(
     mut commands: Commands,
-    tiles: Query<(Entity, Ref<SeatFrame>)>,
+    tiles: Query<(Entity, Ref<SeatFrame>, Option<&LineupTrim>)>,
     atlas: Res<Engravings>,
     mut materials: ResMut<Assets<PaletteMaterial>>,
     mut cache: Local<Materials>,
-    prefs: Res<crate::prefs::Prefs>,
+    (prefs, quality): (Res<crate::prefs::Prefs>, Option<Res<crate::quality::InUse>>),
     mut previous: Local<Option<bool>>,
 ) {
-    let still = prefs.all().reduce_motion;
+    let still = crate::quality::ambient_still(prefs.all().reduce_motion, quality.as_deref());
     let changed = previous.replace(still) != Some(still);
-    for (entity, frame) in &tiles {
+    for (entity, frame, lineup) in &tiles {
         if !frame.is_changed() && !changed {
             continue;
         }
-        let Some(params) = design(*frame, still) else {
+        let lineup = lineup.copied().unwrap_or_default();
+        let Some(params) = design(*frame, still, lineup) else {
             commands
                 .entity(entity)
                 .try_remove::<MaterialNode<PaletteMaterial>>();
             continue;
         };
-        let paint = cache.entry((*frame, still)).or_insert_with(|| {
+        let paint = cache.entry((*frame, still, lineup)).or_insert_with(|| {
             materials.add(PaletteMaterial {
                 params,
                 engraving: atlas.0.clone(),
@@ -87,10 +106,66 @@ mod tests {
     #[test]
     fn only_a_published_league_receives_an_engraving() {
         for art in [None, RankArt::frame("unranked", None, None)] {
-            assert!(design(SeatFrame::Player(art), false).is_none());
-            let neutral = design(SeatFrame::deck(art), false).unwrap();
+            let lineup = LineupTrim::within(12., 100.);
+            assert!(design(SeatFrame::Player(art), false, lineup).is_none());
+            let neutral = design(SeatFrame::deck(art), false, lineup).unwrap();
             assert_eq!(neutral.trim, Vec4::ZERO);
+            assert!(neutral.signals.x.abs() < f32::EPSILON);
         }
+    }
+
+    #[test]
+    fn the_lineup_clasp_stays_in_its_own_margin_and_leaves_the_room_unchanged() {
+        let player = SeatFrame::Player(RankArt::frame("silver", Some(1), None));
+        let deck = SeatFrame::deck(RankArt::deck_frame("gold", Some(3), None));
+        for frame in [player, deck] {
+            let room = design(frame, false, LineupTrim::default()).unwrap();
+            assert!(room.signals.x.abs() < f32::EPSILON);
+            for (clearance, height) in [(2., 47.), (7., 69.), (11., 89.), (17., 104.)] {
+                let rail = LineupTrim::within(clearance, height);
+                let p = design(frame, false, rail).unwrap();
+                let still = design(frame, true, rail).unwrap();
+                assert!(p.signals.x > 0. && p.signals.x * height <= clearance);
+                assert_eq!(p.trim, room.trim);
+                assert_eq!(p.metal, room.metal);
+                assert_eq!(p.signals.xy(), still.signals.xy());
+                assert!(p.signals.z > still.signals.z);
+            }
+        }
+    }
+
+    #[test]
+    fn matching_lineup_rails_share_one_paint_and_leave_it_untouched_at_rest() {
+        let mut app = App::new();
+        app.init_resource::<crate::prefs::Prefs>()
+            .init_resource::<Assets<PaletteMaterial>>()
+            .insert_resource(Engravings(Handle::default()))
+            .add_systems(PostUpdate, dress);
+        let frame = SeatFrame::Player(RankArt::frame("silver", Some(1), None));
+        let rail = LineupTrim::within(14., 96.);
+        let room = app.world_mut().spawn(frame).id();
+        let a = app.world_mut().spawn((frame, rail)).id();
+        let b = app.world_mut().spawn((SeatFrame::Player(None), rail)).id();
+        app.update();
+        let handle = |app: &App, entity| {
+            app.world()
+                .get::<MaterialNode<PaletteMaterial>>(entity)
+                .map(|h| h.0.id())
+        };
+        assert!(handle(&app, a).is_some());
+        assert!(handle(&app, b).is_none());
+        assert_ne!(handle(&app, room), handle(&app, a));
+        app.world_mut().entity_mut(b).insert(frame);
+        app.update();
+        assert_eq!(handle(&app, a), handle(&app, b));
+        let paints = |app: &App| {
+            app.world()
+                .resource_ref::<Assets<PaletteMaterial>>()
+                .last_changed()
+        };
+        let before = paints(&app);
+        app.update();
+        assert_eq!(paints(&app), before);
     }
 
     #[test]
@@ -100,8 +175,8 @@ mod tests {
             for step in (1..=3).rev() {
                 let frame =
                     SeatFrame::Player(RankArt::frame(league, Some(step), Some(u32::from(step))));
-                let animated = design(frame, false).unwrap();
-                let still = design(frame, true).unwrap();
+                let animated = design(frame, false, LineupTrim::default()).unwrap();
+                let still = design(frame, true, LineupTrim::default()).unwrap();
                 assert!(animated.trim.w > last);
                 assert_eq!(animated.trim, still.trim);
                 assert!(animated.signals.z > still.signals.z);
@@ -115,10 +190,11 @@ mod tests {
         let badge = RankArt::badge("silver", Some(1), true, None);
         let frame = RankArt::deck_frame("silver", Some(1), None);
         assert!(SeatFrame::deck(badge) == SeatFrame::deck(frame));
-        let silver = design(SeatFrame::deck(frame), false).unwrap();
+        let silver = design(SeatFrame::deck(frame), false, LineupTrim::default()).unwrap();
         let early = design(
             SeatFrame::deck(RankArt::deck_frame("silver", Some(2), None)),
             false,
+            LineupTrim::default(),
         )
         .unwrap();
         assert!(silver.trim.w > early.trim.w);

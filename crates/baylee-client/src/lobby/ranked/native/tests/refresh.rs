@@ -28,6 +28,77 @@ fn deliver(worker: &mut Worker, result: Result<Response, Error>) {
 }
 
 #[test]
+fn finding_my_row_and_refreshing_read_the_same_full_league_on_both_ladders() {
+    use crate::lobby::{
+        LobbyState,
+        ranked::{OwnTarget, load_own_league},
+    };
+    use baylee_account::ranked::{Request, Track};
+    use std::sync::atomic::AtomicBool;
+
+    for (track, deck) in [(Track::Player, None), (Track::Deck, Some([5; 32]))] {
+        let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+        state.ranked.track = track;
+        let own = OwnTarget {
+            account: [2; 16],
+            is_ai: false,
+            season: sample_season().id,
+            elo: Some(1500),
+            league: League::Silver,
+            division: Some(2),
+            deck,
+        };
+        load_own_league(&mut state, own, false);
+        let ui = &state.ranked;
+        let worker = &mut state.ranked_net;
+        let now = Instant::now();
+        let job = next_job(worker, Some(ui), now).unwrap();
+        let outcome = public::execute_job(job, &AtomicBool::new(false), |request| {
+            assert_eq!(request, ui.board_request());
+            assert!(matches!(
+                request,
+                Request::Board {
+                    league: League::Silver,
+                    division: None,
+                    after: None,
+                    ..
+                }
+            ));
+            let entries = (1..=3)
+                .map(|division| {
+                    let mut row = sample_row([division; 16], League::Silver, deck);
+                    row.standing.track = track;
+                    row.standing.rank.division = Some(division);
+                    row
+                })
+                .collect();
+            Ok(Response::Board {
+                season: sample_season(),
+                entries,
+                next: None,
+            })
+        })
+        .unwrap();
+        let resolved = outcome.resolved.as_ref().unwrap();
+        assert!(resolved.found_self);
+        assert_eq!(resolved.division, None);
+        *worker.reading.get_or_insert_default().lock().unwrap() = Some(Ok(outcome));
+        assert_eq!(next_job(worker, Some(ui), now), None);
+        assert_eq!(
+            next_job(worker, Some(ui), now + Duration::from_secs(15)),
+            Some(BoardJob::Direct(ui.board_request()))
+        );
+        state.ranked.players = baylee_account::ranked::ai::BoardPlayers::Ai;
+        load_own_league(&mut state, own, false);
+        assert_eq!(
+            next_job(&mut state.ranked_net, Some(&state.ranked), now),
+            Some(BoardJob::Direct(state.ranked.board_request())),
+            "a human is never on the AI-only pages"
+        );
+    }
+}
+
+#[test]
 fn a_timer_reply_changes_the_visible_elo_without_a_tab_switch() {
     use crate::lobby::{
         Hub, LobbyState,

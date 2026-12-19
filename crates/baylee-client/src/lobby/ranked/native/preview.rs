@@ -2,7 +2,7 @@
 //! account worker performs one debounced query per saved revision. Neither
 //! painting the picker nor typing a search requests any other deck's rating.
 use super::{Error, Format, LobbyState, Worker, central, deck};
-use baylee_account::ranked::{DeckPreview, PoolEntry};
+use baylee_account::ranked::{DeckPreview, PoolEntry, PreviewSource, QueueState};
 use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -58,6 +58,79 @@ pub(super) fn clear(worker: &mut Worker) {
         worker.preview_error = None;
         worker.changed();
     }
+}
+
+fn remember(worker: &mut Worker, source: deck::Source, value: DeckPreview) {
+    worker.preview = Some((value.format, source.id(), value));
+    worker.preview_jobs.target = Some((value.format, source));
+    worker.preview_jobs.shown = Some(source.version());
+    worker.room_ratings.remember(source, value, Instant::now());
+}
+
+/// Central's receipt already holds the new rating. Bind it to the played
+/// revision before releasing the frozen deck. A different device's receipt,
+/// an edited deck or a missing binding falls back to the usual fresh read.
+pub(super) fn settle(worker: &mut Worker, queue: &QueueState) {
+    let QueueState::Finished {
+        key,
+        match_id,
+        seat,
+        format,
+        deck,
+        ..
+    } = queue
+    else {
+        return;
+    };
+    // Supersede any outstanding pre-game preview, including for a list
+    // whose revision has not changed. Identical pools may share the rating.
+    clear(worker);
+    worker.room_ratings = super::room_rating::Session::default();
+    let QueueState::Assigned {
+        key: ticket,
+        assignment,
+    } = &worker.queue
+    else {
+        return;
+    };
+    let Some((frozen_ticket, frozen)) = &worker.frozen else {
+        return;
+    };
+    let (id, revision) = frozen.version;
+    if key != ticket
+        || key != frozen_ticket
+        || worker.played != Some(*match_id)
+        || assignment.match_id != *match_id
+        || assignment.seat != *seat
+        || assignment.format != *format
+        || frozen.deck.format != *format
+        || frozen.digest != assignment.deck
+        || !worker.session.as_ref().is_some_and(|handle| {
+            handle.is_active()
+                && handle.public_id == Some(assignment.account)
+                && handle.listed_deck_revision(id) == Ok(revision)
+        })
+    {
+        return;
+    }
+    let Some(compared_copies) = frozen
+        .rating_pool
+        .iter()
+        .try_fold(0_u16, |n, entry| n.checked_add(entry.copies))
+    else {
+        return;
+    };
+    let value = DeckPreview {
+        format: *format,
+        source: PreviewSource::Recorded,
+        elo: deck.elo,
+        rank: deck.after,
+        placement_games: deck.placement_games,
+        edit_loss: 0,
+        changed_copies: 0,
+        compared_copies,
+    };
+    remember(worker, deck::Source::at_revision(id, revision), value);
 }
 
 pub(crate) fn preview(state: &mut LobbyState) {
@@ -179,11 +252,7 @@ pub(super) fn poll(worker: &mut Worker, desk_open: bool) {
                             .is_some_and(|deck| deck.version == (id, revision))
                             || !handle.deck_revision_changed(id, revision)) =>
                 {
-                    worker.preview = Some((query.format, id, value));
-                    worker.preview_jobs.shown = Some((id, revision));
-                    worker
-                        .room_ratings
-                        .remember(query.source, value, Instant::now());
+                    remember(worker, query.source, value);
                 }
                 Ok(_) => worker.preview_error = Some(Error::Conflict),
                 Err(error) => worker.preview_error = Some(error),

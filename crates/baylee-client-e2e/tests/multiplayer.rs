@@ -140,6 +140,44 @@ fn table_8_separate() {
 }
 
 #[test]
+#[ignore = "opens a client window for the offline ranked lineup"]
+fn ranked_loading_plates() {
+    e2e::run_with(
+        Launch::new().lang("de").viewport(Viewport::DESKTOP_FLOOR),
+        |client| {
+            client.play_offline()?;
+            for size in [Viewport::DESKTOP_FLOOR, Viewport::FULL_HD] {
+                client.resize(size)?;
+                client
+                    .devctl()
+                    .post("seed", &serde_json::json!({"arrival_preview":"ranked_1v1"}))?;
+                let lineup = client.wait_until("ranked plates have settled", |s| {
+                    s.at("/loading/total").as_u64() == Some(2)
+                        && s.at("/loading/lineup_seconds")
+                            .as_f64()
+                            .is_some_and(|age| age > 0.2)
+                })?;
+                let player = lineup.locate(&text("Diamant II"))?;
+                let deck = lineup.locate(&text("Platin I"))?;
+                anyhow::ensure!(
+                    player.bottom() <= deck.y,
+                    "deck rank must sit below the player"
+                );
+                lineup.expect_shows("Temur Cascade")?;
+                lineup.expect_shows("2034 Elo")?;
+                lineup.expect_not_shown("Deckdetails privat")?;
+                client.screenshot(&format!("ranked-plates-{}", size.name))?;
+                client
+                    .devctl()
+                    .post("seed", &serde_json::json!({"arrival_preview":"clear"}))?;
+                client.wait_until("preview cleared", Screen::at_rest)?;
+            }
+            Ok(())
+        },
+    );
+}
+
+#[test]
 #[ignore = "opens a client window for the offline multiplayer sweep"]
 fn loading_lineups() {
     e2e::run_with(

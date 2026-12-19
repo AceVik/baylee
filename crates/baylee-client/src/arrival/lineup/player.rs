@@ -1,9 +1,11 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::rank_art::table::{LineupTrim, SeatFrame};
 
 /// Complete seat assembly:
 /// 1. Upper **Player Plate** (exact 3-row height-aligned Avatar | Name, Rating/Elo, Season Record with icons | Borderless Shadow-Glow Rank Emblem)
-/// 2. Flush **Hanging Deck Sub-Plate** inset slightly on left & right with a richly ornamented filigree separator + suspension clasps, left Deck Picture / ornamental private card-back crest, center Deck Name + current-season Rank/Elo/Record, and right borderless Shadow-Glow Deck Rank Emblem!
+/// 2. Deck plate with its own artwork or crest, name, rating and season record.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) fn spawn_seat_assembly(
     commands: &mut Commands,
@@ -69,9 +71,10 @@ pub(super) fn spawn_seat_assembly(
         .id();
 
     #[cfg(not(target_arch = "wasm32"))]
-    commands
-        .entity(player_plate)
-        .insert(crate::rank_art::table::SeatFrame::Player(seat.player_frame));
+    commands.entity(player_plate).insert((
+        SeatFrame::Player(seat.player_frame),
+        LineupTrim::within(s.top_bar_h + s.pad_y + s.border_w, s.player_plate_height()),
+    ));
 
     // Inset top metallic accent crown bar (avoids needing Overflow::clip on the
     // outer plate so the right rank emblem's shadow-glow radiates cleanly).
@@ -94,7 +97,7 @@ pub(super) fn spawn_seat_assembly(
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(accent.with_alpha(if seat.own { 0.90 } else { 0.62 })),
+            BackgroundColor(top_bar_colour(seat, accent)),
             Pickable::IGNORE,
         ))
         .id();
@@ -177,9 +180,10 @@ pub(super) fn spawn_seat_assembly(
         .id();
 
     #[cfg(not(target_arch = "wasm32"))]
-    commands
-        .entity(deck_plate)
-        .insert(crate::rank_art::table::SeatFrame::deck(seat.deck_badge));
+    commands.entity(deck_plate).insert((
+        SeatFrame::deck(seat.deck_frame),
+        LineupTrim::within(s.deck_pad_bot + s.border_w, s.deck_plate_height()),
+    ));
 
     let separator = team_band
         .unwrap_or_else(|| spawn_ornate_separator(commands, seat_idx, accent, seat_gem(seat), s));

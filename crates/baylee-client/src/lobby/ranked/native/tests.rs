@@ -3,6 +3,7 @@ use baylee_account::{RankedDeck, RankedSeat, ranked::Assignment};
 use baylee_client_core::aiplayers::Opponents;
 
 mod refresh;
+mod settlement;
 
 fn frozen() -> deck::Frozen {
     let id = Uuid::now_v7();

@@ -194,15 +194,9 @@ mod tests {
 
     fn socket(seat: u8, opponent_ai: Option<AiBadge>) -> RankedSocket {
         RankedSocket {
-            generation: 1,
-            look: None,
-            match_id: *uuid::Uuid::now_v7().as_bytes(),
-            game_id: *uuid::Uuid::now_v7().as_bytes(),
-            protected: true,
             seat,
             opponent_ai,
-            format: baylee_account::ranked::Format::Standard,
-            arrival_deck: None,
+            ..RankedSocket::for_test()
         }
     }
 

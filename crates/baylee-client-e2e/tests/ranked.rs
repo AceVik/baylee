@@ -17,8 +17,87 @@ struct PublicLadder {
     task: Option<std::thread::JoinHandle<()>>,
 }
 
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn ranked_result_separates_player_and_deck_notices() {
+    let launch = Launch::new()
+        .preference("reduce_motion", false.into())
+        .env("BAYLEE_E2E_RANKED_FIXTURE", "1")
+        .env("BAYLEE_E2E_RANKED_RESULT", "1");
+    e2e::run_with(launch, |client| {
+        client.play_local_table(2)?;
+        client.arm_concession()?;
+        client.click(text("Concede? Press again"))?;
+        client.hover(at(80., 100.))?;
+        let result = client.wait_until("both confirmed ratings on the verdict", |s| {
+            s.at("/phase") == "Finished"
+                && s.shows("-12 · 1810 Elo")
+                && s.shows("-11 · 1845 Elo")
+                && s.shows("Division demotion")
+        })?;
+        result.expect_not_shown("League demotion")?;
+        capture_change(
+            client,
+            "Division demotion",
+            "player-division",
+            ["Gold I", "Gold II"],
+            2450,
+        )?;
+        client.click(text("Back to the lobby"))?;
+        let lobby = client.wait_until("only the deck change in the lobby", |s| {
+            s.at("/phase") == "Closed" && s.shows("League demotion")
+        })?;
+        lobby.expect_not_shown("Division demotion")?;
+        capture_change(
+            client,
+            "League demotion",
+            "deck-league",
+            ["Platinum IV", "Gold I"],
+            2760,
+        )?;
+        Ok(())
+    });
+}
+
+// The time spent capturing a frame must not shift the next capture.
+fn capture_change(
+    client: &mut Client,
+    heading: &str,
+    name: &str,
+    ranks: [&str; 2],
+    after: u64,
+) -> Result<()> {
+    let start = std::time::Instant::now();
+    let clip = std::env::var_os("BAYLEE_E2E_VIDEO")
+        .map(|_| client.start_clip(3500))
+        .transpose()?;
+    std::thread::sleep(Duration::from_millis(450).saturating_sub(start.elapsed()));
+    let screen = client.screen()?;
+    let bounds = screen.locate(&text(heading))?;
+    // A min-content flex regression wrapped these captions one glyph per line.
+    anyhow::ensure!(
+        bounds.w >= 160. && bounds.h > 0. && bounds.h < 70.,
+        "{heading} should fit in two lines, got {bounds}"
+    );
+    for rank in ranks {
+        anyhow::ensure!(presented(&screen, rank), "the notice must retain {rank}");
+    }
+    for (ms, suffix) in [(550, "old"), (1570, "transition"), (after, "new")] {
+        std::thread::sleep(Duration::from_millis(ms).saturating_sub(start.elapsed()));
+        capture(client, &format!("{name}-{suffix}"))?;
+    }
+    if let Some(id) = clip {
+        client.finish_clip(&id, name, || Ok(()))?;
+    }
+    Ok(())
+}
+
 impl PublicLadder {
     fn new() -> Self {
+        Self::start(false)
+    }
+
+    fn start(own_profile: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("loopback fixture");
         let addr = listener.local_addr().unwrap();
         let stop = Arc::new(AtomicBool::new(false));
@@ -30,7 +109,7 @@ impl PublicLadder {
                 if stopping.load(Ordering::Acquire) {
                     break;
                 }
-                let _ = respond(stream, published.load(Ordering::Acquire));
+                let _ = respond(stream, published.load(Ordering::Acquire), own_profile);
             }
         });
         Self {
@@ -74,13 +153,49 @@ fn read_request(stream: &TcpStream) -> std::io::Result<Value> {
     Ok(serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
-fn respond(mut stream: TcpStream, result: bool) -> std::io::Result<()> {
+/// The account sits between two players from neighbouring divisions. A
+/// division-filtered request hides both of them, as it would at Central.
+fn gold_row(division: u8, result: bool) -> Value {
+    let query = json!({"format":"standard","track":"player","league":"gold","division":division});
+    let mut row = standing(&query, division);
+    row["standing"]["elo"] = json!(1840 - i32::from(division) * 40);
+    match division {
+        1 if result => {
+            row["name"] = json!("Saffron-01");
+            row["account"] = json!(vec![73u8; 16]);
+        }
+        2 => {
+            row["name"] = json!("Laurel");
+            row["tag"] = json!(1);
+        }
+        3 => row["name"] = json!("Cinder-03"),
+        _ => {}
+    }
+    row
+}
+
+fn respond(mut stream: TcpStream, result: bool, own_profile: bool) -> std::io::Result<()> {
     let request = read_request(&stream)?;
     let current = json!({"id":vec![1u8;16],"name":"Solstice","starts":1_782_864_000,"ends":null});
     let past =
         json!({"id":vec![2u8;16],"name":"Equinox","starts":1_767_225_600,"ends":1_782_864_000});
     let reply = if request.pointer("/request/seasons").is_some() {
         json!({"seasons":{"items":[current,past],"next":null}})
+    } else if own_profile
+        && request.pointer("/request/profile/target/handle") == Some(&json!("Laurel#0001"))
+    {
+        let player = gold_row(2, false);
+        json!({"profile":{"season":current,"account":player["account"],"name":player["name"],
+            "tag":player["tag"],"formats":[player["standing"]],"awards":[]}})
+    } else if own_profile
+        && let Some(query) = request.pointer("/request/board")
+        && query["league"] == "gold"
+    {
+        let entries: Vec<_> = (1..=3)
+            .filter(|division| query["division"].is_null() || query["division"] == *division)
+            .map(|division| gold_row(division, result))
+            .collect();
+        json!({"board":{"season":current,"entries":entries,"next":null}})
     } else if request.pointer("/request/profile/target/handle") == Some(&json!("Mistral-01#0001")) {
         let player = standing(
             &json!({"format":"standard","track":"player","league":"champion","division":null}),
@@ -124,15 +239,7 @@ fn respond(mut stream: TcpStream, result: bool) -> std::io::Result<()> {
         // Whom the board lists (protocol 3): an absent `players` is everyone.
         let players = query["players"].as_str().unwrap_or("everyone");
         let entries: Vec<_> = range
-            .map(|n| {
-                let mut row = standing(query, n);
-                if result && n == 1 {
-                    row["name"] = json!("Saffron-01");
-                    row["standing"]["elo"] = json!(3046);
-                    row["account"] = json!(vec![73u8; 16]);
-                }
-                row
-            })
+            .map(|n| standing(query, n))
             .filter(|row| match players {
                 "ai" => row.get("ai").is_some(),
                 "people" => row.get("ai").is_none(),
@@ -445,7 +552,7 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
 #[test]
 #[ignore = "opens a passive client window: cargo dev e2e"]
 fn ranked_updates_the_first_open_board_without_a_tab_switch() {
-    let fixture = PublicLadder::new();
+    let fixture = PublicLadder::start(true);
     let launch = Launch::new()
         .viewport(Viewport::LAPTOP)
         .lang("de")
@@ -463,8 +570,11 @@ fn ranked_updates_the_first_open_board_without_a_tab_switch() {
                 && !s.flag("/account/journey_active")
         })?;
         client.click(press("Ranked(Open)"))?;
-        client.wait_until("first deck and standings on entry", |s| {
-            s.shows("Morgenrot") && s.shows("Mistral-01")
+        client.wait_until("first deck and all divisions on entry", |s| {
+            s.shows("Morgenrot")
+                && s.shows("Mistral-01")
+                && s.shows("Laurel#0001")
+                && s.shows("Cinder-03")
         })?;
         let first = client.steady_control("Ranked(Refresh)")?;
         let header = first.locate(&press("Ranked(Refresh)"))?;
@@ -487,9 +597,18 @@ fn ranked_updates_the_first_open_board_without_a_tab_switch() {
             "the current ladder vanished during the background read"
         );
         updated.expect_not_shown("Mistral-01")?;
+        updated.expect_shows("Cinder-03")?;
         updated.expect_shows("Morgenrot")?;
         anyhow::ensure!(updated.locate(&press("Ranked(Refresh)"))? == header);
         client.screenshot("after-result")?;
+        client.click(press("Ranked(Division(Some(2)))"))?;
+        client.wait_until("only Gold II after selecting the division", |s| {
+            s.shows("Laurel#0001") && !s.shows("Cinder-03") && !s.shows("Saffron-01")
+        })?;
+        client.click(press("Ranked(League(Gold))"))?;
+        client.wait_until("the same league tab restores all divisions", |s| {
+            s.shows("Saffron-01") && s.shows("Cinder-03")
+        })?;
         Ok(())
     });
 }
@@ -499,6 +618,7 @@ fn ranked_updates_the_first_open_board_without_a_tab_switch() {
 fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
     let fixture = PublicLadder::new();
     let launch = Launch::new()
+        .preference("reduce_motion", false.into())
         .viewport(Viewport::LAPTOP)
         .lang("de")
         .env("BAYLEE_CENTRAL_DEV_ENDPOINT", &fixture.origin)
@@ -561,16 +681,28 @@ fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
         client.wait_until("Commander deck and ladder", |s| s.shows("Solstice"))?;
         client.click(press("Ranked(Join)"))?;
         client.wait_until("player division promotion", |s| {
-            presented(s, "Commander · Spieler · Gold I")
+            presented(s, "Commander · Spieler") && presented(s, "Gold II") && presented(s, "Gold I")
         })?;
         client.wait_until("the result names its AI opponent with its badge", |s| {
             s.shows("Gegen") && s.shows("KI-Haus-Expert") && s.shows("Haus-KI · Expert")
         })?;
-        capture(client, "ranked-division-fixture")?;
+        capture_change(
+            client,
+            "Divisionsaufstieg",
+            "ranked-division-fixture",
+            ["Gold II", "Gold I"],
+            2450,
+        )?;
         client.wait_until("deck league promotion", |s| {
-            presented(s, "Commander · Deck · Platin IV")
+            presented(s, "Commander · Deck") && presented(s, "Gold I") && presented(s, "Platin IV")
         })?;
-        capture(client, "ranked-league-fixture")?;
+        capture_change(
+            client,
+            "Ligaaufstieg",
+            "ranked-league-fixture",
+            ["Gold I", "Platin IV"],
+            2760,
+        )?;
         client.click(press("Ranked(Back)"))?;
         client.wait_until("Play again, the tile saying the result", |s| {
             s.shows("Abendrunde") && s.control("Ranked(Open)").is_some()

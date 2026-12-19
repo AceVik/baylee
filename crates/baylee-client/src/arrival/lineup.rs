@@ -14,7 +14,7 @@ use super::{Destination, Journey, OUTER_FRAME_INSET_RATIO, cover_padding};
 use crate::rank_art::{GLOW_PAD_RATIO, RankArt, RankGlow};
 use crate::{
     Duel,
-    hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic},
+    hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold},
     shellkit::avatar,
 };
 use baylee_client_core::{
@@ -90,8 +90,8 @@ enum SlotField {
     DeckSubPlate,
     DeckArtFrame,
     DeckArtImage,
-    DeckCrestIcon,
     DeckName,
+    DeckFormat,
     DeckRank,
     DeckEloSep,
     DeckElo,
@@ -121,14 +121,11 @@ pub(super) struct Seat {
     team_name: Option<String>,
     pub(super) is_ranked: bool,
     pub(super) format_label: String,
-    pub(super) tier_index: Option<u8>,
     pub(super) player_rank: String,
     pub(super) player_elo: String,
     pub(super) season_stats: Option<SeasonStats>,
     pub(super) deck_name: String,
-    pub(super) deck_private: bool,
     pub(super) deck_art_path: Option<String>,
-    pub(super) deck_tier_index: Option<u8>,
     pub(super) deck_rank: String,
     pub(super) deck_elo: String,
     pub(super) deck_stats: Option<SeasonStats>,
@@ -139,6 +136,8 @@ pub(super) struct Seat {
     pub(super) player_frame: Option<RankArt>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) deck_badge: Option<RankArt>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) deck_frame: Option<RankArt>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,7 +278,8 @@ pub(super) fn sync(
     portraits: Query<(Entity, &Portrait, &ChildOf, Option<&avatar::Avatar>)>,
     mut painted: Local<Painted>,
     teams: Option<Res<crate::hud::hint::seat::TableTeams>>,
-    #[cfg(not(target_arch = "wasm32"))] (socket, book, mut deck, rating): ranked::Sources,
+    #[cfg(not(target_arch = "wasm32"))]
+    (socket, book, mut deck, rating, room_decks): ranked::Sources,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pictures: Option<Res<crate::portraits::PictureWork>>,
 ) {
@@ -417,6 +417,17 @@ pub(super) fn sync(
         }
         if let Some(game) = room {
             let game_id = projected_game_id(game, handover);
+            #[cfg(not(target_arch = "wasm32"))]
+            if duel.replay.is_none()
+                && enrich.socket.is_none()
+                && room_decks
+                    .as_deref()
+                    .is_none_or(|decks| !decks.matches(game_id, game))
+            {
+                commands.insert_resource(crate::lobby::ranked_profile::RoomDecks::from_room(
+                    game_id, game,
+                ));
+            }
             if duel.replay.is_none()
                 && teams.as_deref().is_none_or(|current| {
                     current.game_id != game_id || current.names.as_ref() != game.team_name_book()
@@ -465,14 +476,11 @@ pub(super) fn sync(
         {
             painted.rank_art = ranked::warm_seat_art(&seats, assets);
         }
-        painted.deck_art.retain(|path, _| {
-            seats
-                .iter()
-                .any(|s| !s.deck_private && s.deck_art_path.as_ref() == Some(path))
-        });
+        painted
+            .deck_art
+            .retain(|path, _| seats.iter().any(|s| s.deck_art_path.as_ref() == Some(path)));
         for seat in &seats {
-            if !seat.deck_private
-                && let Some(path) = seat.deck_art_path.as_deref()
+            if let Some(path) = seat.deck_art_path.as_deref()
                 && !painted.deck_art.contains_key(path)
             {
                 painted
@@ -643,7 +651,7 @@ fn collect_seats(
                         {
                             name.clone_into(&mut s.deck_name);
                         }
-                        if s.deck_art_path.is_none() && !s.deck_private {
+                        if s.deck_art_path.is_none() {
                             s.deck_art_path.clone_from(art_url);
                         }
                     }
@@ -660,7 +668,13 @@ fn collect_seats(
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 if duel.replay.is_none() && !identity.guest {
-                    enrich.seat(&mut s, listed, duel.ai_badge(identity.player), lang);
+                    enrich.seat(
+                        identity.player.get(),
+                        &mut s,
+                        listed,
+                        duel.ai_badge(identity.player),
+                        lang,
+                    );
                 }
                 s
             })
@@ -687,8 +701,11 @@ fn collect_seats(
                 #[cfg(not(target_arch = "wasm32"))]
                 let s = {
                     let mut s = s;
-                    if duel.replay.is_none() && !chair.guest {
-                        enrich.seat(&mut s, Some(chair), None, lang);
+                    if duel.replay.is_none()
+                        && !chair.guest
+                        && let Ok(index) = u8::try_from(chair.seat)
+                    {
+                        enrich.seat(index, &mut s, Some(chair), None, lang);
                     }
                     s
                 };
@@ -742,7 +759,6 @@ pub(super) fn seat(
         team_name: None,
         is_ranked: false,
         format_label: format_label.clone(),
-        tier_index: None,
         player_rank: String::new(),
         player_elo: String::new(),
         season_stats: None,
@@ -750,9 +766,7 @@ pub(super) fn seat(
             || Phrase::ArrivalDeckUndisclosed.text(lang).into(),
             |chair| chair.deck.clone(),
         ),
-        deck_private: false,
         deck_art_path: None,
-        deck_tier_index: None,
         deck_rank: format_label,
         deck_elo: String::new(),
         deck_stats: None,
@@ -763,6 +777,8 @@ pub(super) fn seat(
         player_frame: None,
         #[cfg(not(target_arch = "wasm32"))]
         deck_badge: None,
+        #[cfg(not(target_arch = "wasm32"))]
+        deck_frame: None,
     }
 }
 
@@ -795,21 +811,29 @@ fn deck_rank_display(seat: &Seat) -> &str {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn rank_ink(tier: u8) -> Color {
-    let metal = RankArt::tier_metal(tier);
-    // The darker starter metals need more contrast at small label sizes.
-    match tier {
-        1 => metal.mix(&palette::INK, 0.42),
-        2 | 3 => metal.mix(&palette::INK, 0.24),
-        _ => metal,
+impl Seat {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn accent_frame(&self) -> Option<RankArt> {
+        self.player_frame
+            .filter(|art| self.is_ranked || art.is_placed())
+    }
+
+    fn engraved(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.player_frame.is_some_and(RankArt::is_placed)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            false
+        }
     }
 }
 
 fn seat_accent(seat: &Seat) -> Color {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(tier) = seat.tier_index {
-        return rank_ink(tier);
+    if let Some(frame) = seat.accent_frame() {
+        return frame.label_ink();
     }
     if seat.own {
         GOLD_ACCENT
@@ -822,10 +846,10 @@ fn deck_accent(seat: &Seat) -> Color {
     #[cfg(target_arch = "wasm32")]
     let _ = seat;
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(tier) = seat.deck_tier_index {
-        return rank_ink(tier);
+    if let Some(frame) = seat.deck_frame {
+        return frame.label_ink();
     }
-    // Unknown, private and estimated decks never inherit the player's metal.
+    // Unknown and estimated decks never inherit the player's metal.
     Color::srgb(0.70, 0.75, 0.88)
 }
 
@@ -833,18 +857,27 @@ fn seat_gem(seat: &Seat) -> Color {
     #[cfg(target_arch = "wasm32")]
     let _ = seat;
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(tier) = seat.tier_index {
-        return RankArt::tier_gem(tier);
+    if let Some(frame) = seat.accent_frame() {
+        return frame.gem();
     }
     GOLD_ACCENT
 }
 
 fn seat_rim(seat: &Seat, accent: Color) -> Color {
-    if seat.own || seat.is_ranked {
+    if seat.own || seat.is_ranked || seat.engraved() {
         accent.with_alpha(if seat.own { 0.72 } else { 0.54 })
     } else {
         Color::srgba(0.50, 0.56, 0.72, 0.48)
     }
+}
+
+fn top_bar_colour(seat: &Seat, accent: Color) -> Color {
+    // The ranked material draws a cut jewel in this space. Leave only
+    // a faint tint over it while keeping the same reserved layout height.
+    if seat.engraved() {
+        return accent.with_alpha(0.10);
+    }
+    accent.with_alpha(if seat.own { 0.90 } else { 0.62 })
 }
 
 fn deck_subplate_rim(seat: &Seat, deck_acc: Color) -> Color {

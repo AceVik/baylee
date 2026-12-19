@@ -2,7 +2,7 @@
 use super::*;
 
 /// Content row inside the Hanging Deck Sub-Plate:
-/// Left: Framed Deck Picture / ornamental private card-back crest (`deck_art_w × deck_h`)
+/// Left: Framed Deck Picture / card-back crest (`deck_art_w × deck_h`)
 /// Center: Deck Name + Current-Season Deck Rank/Elo + Current-Season Record (`deck_h`)
 /// Right: Borderless Shadow-Glow Deck Rank Badge (`deck_h × deck_h`)
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -44,7 +44,8 @@ pub(super) fn spawn_deck_content_row(
     let has_deck_elo = !seat.deck_elo.is_empty();
     let has_deck_stats = seat.deck_stats.is_some_and(|st| st.games > 0);
     let d_stats = seat.deck_stats.unwrap_or_default();
-    let note = slots::deck_note(seat, lang);
+    let note = slots::deck_note(seat);
+    let format = slots::deck_format(seat, lang);
 
     let center_col = commands
         .spawn((
@@ -73,24 +74,49 @@ pub(super) fn spawn_deck_content_row(
                 Pickable::IGNORE,
             ))
             .with_children(|name_row| {
+                name_row
+                    .spawn((
+                        Node {
+                            min_width: px(0),
+                            flex_grow: 1.,
+                            overflow: Overflow::clip_x(),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|clip| {
+                        clip.spawn((
+                            SeatSlot {
+                                seat: seat_idx,
+                                field: SlotField::DeckName,
+                            },
+                            Text::new(seat.deck_name.clone()),
+                            ElideText::new(&seat.deck_name),
+                            tf_bold(fonts, s.deck_name_sz),
+                            TextColor(palette::INK),
+                            TextLayout::no_wrap(),
+                            Pickable::IGNORE,
+                        ));
+                    });
                 name_row.spawn((
                     SeatSlot {
                         seat: seat_idx,
-                        field: SlotField::DeckName,
+                        field: SlotField::DeckFormat,
                     },
-                    Text::new(seat.deck_name.clone()),
-                    ElideText::new(&seat.deck_name),
-                    if seat.deck_private {
-                        tf_italic(fonts, s.deck_name_sz)
-                    } else {
-                        tf_bold(fonts, s.deck_name_sz)
+                    Node {
+                        display: if format.is_empty() {
+                            Display::None
+                        } else {
+                            Display::Flex
+                        },
+                        flex_shrink: 0.,
+                        margin: UiRect::left(px(5.)),
+                        ..default()
                     },
-                    TextColor(if seat.deck_private {
-                        palette::INK.with_alpha(0.72)
-                    } else {
-                        palette::INK
-                    }),
+                    Text::new(format),
                     TextLayout::no_wrap(),
+                    tf(fonts, s.deck_elo_sz),
+                    TextColor(palette::INK.with_alpha(0.7)),
                     Pickable::IGNORE,
                 ));
             });
@@ -236,8 +262,7 @@ pub(super) fn spawn_deck_content_row(
 
 /// Framed Deck Picture/Artwork slot on the left of the Hanging Deck Sub-Plate.
 /// Shows featured/commander card artwork when available and loaded; always
-/// layers a tasteful ornamental card-back / deck crest underneath for private
-/// opponent decks or while artwork is decoding (zero blank frames).
+/// uses a deck crest where there is no image or while artwork is decoding.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn spawn_deck_picture_slot(
     commands: &mut Commands,
@@ -250,11 +275,6 @@ fn spawn_deck_picture_slot(
     images: Option<&Assets<Image>>,
 ) -> Entity {
     let resolved = resolved_deck_art(seat, deck_art, images);
-    let crest_glyph = if seat.deck_private {
-        glyph::LOCK
-    } else {
-        glyph::LIBRARY
-    };
     let diamond_rot = UiTransform::from_rotation(Rot2::radians(std::f32::consts::FRAC_PI_4));
 
     let frame = commands
@@ -280,7 +300,7 @@ fn spawn_deck_picture_slot(
         ))
         .id();
 
-    // Ornamental card-back / deck crest underlay (always visible for private decks!).
+    // No remote artwork is inferred from a name or from seen cards.
     let crest = commands
         .spawn((
             Node {
@@ -300,7 +320,7 @@ fn spawn_deck_picture_slot(
             Pickable::IGNORE,
         ))
         .with_children(|inner| {
-            // Subtle inner diamond halo behind the lock/deck crest.
+            // Subtle inner diamond halo behind the deck crest.
             let medallion_sz = (s.deck_h * 0.44).clamp(14.0, 24.0);
             inner.spawn((
                 Node {
@@ -316,11 +336,7 @@ fn spawn_deck_picture_slot(
                 Pickable::IGNORE,
             ));
             inner.spawn((
-                SeatSlot {
-                    seat: seat_idx,
-                    field: SlotField::DeckCrestIcon,
-                },
-                Text::new(crest_glyph.to_string()),
+                Text::new(glyph::LIBRARY.to_string()),
                 icon_tf(fonts, (s.deck_h * 0.30).clamp(10.0, 16.0)),
                 TextColor(GOLD_ACCENT.with_alpha(0.84)),
                 Pickable::IGNORE,

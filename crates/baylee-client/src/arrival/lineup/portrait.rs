@@ -5,11 +5,7 @@ use super::*;
 /// unranked glow is a white hotspot behind the small fallback glyphs.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn glow_art(art: Option<RankArt>) -> Option<RankArt> {
-    art.filter(|&badge| {
-        ![false, true]
-            .into_iter()
-            .any(|deck| RankArt::badge("unranked", None, deck, None) == Some(badge))
-    })
+    art.filter(|badge| badge.is_placed())
 }
 
 /// Borderless seasonal Rank Emblem with zero background box/circle and a custom

@@ -38,7 +38,10 @@ whose standings appear (Central's `players`, protocol 3).
 The current list and its scroll position stay visible while a new selection
 loads. The replacement starts at the top, and a refresh of the same selection
 keeps its scroll position. An empty AI group has its own message.
-Opening Ranked revalidates the signed-in player's cached profile. Until
+Opening Ranked revalidates the signed-in player's cached profile. The
+page opens on the player's row across all divisions of their league.
+Jumping to that row also shows the full league. A division pill narrows
+the list until the player selects all divisions or a league tab. Until
 the player chooses a league, division or page, a corrected standing can
 move the list to the player's current row. The visible current-season
 page refreshes 15 seconds after the last result. An unchanged page keeps
@@ -121,6 +124,15 @@ names its source, edit deduction and placement progress. The worker binds
 the result to the account, format, deck and saved revision. Looking at a
 projection does not reserve a seat or change either rating.
 
+After a game, the worker replaces the pre-game preview with Central's
+settled deck Elo, rank and placement count before releasing the frozen
+deck. This requires the same account session, ticket, match, seat, format,
+deck commitment and saved revision. If any binding is missing, the desk
+requests a new preview. The player and deck scores can move independently.
+Central considers both players and both decks when rating the deck. A win
+as a heavy favourite can earn less than half a deck point. The result card
+explains why this rounds to zero.
+
 The selected deck is frozen before a queue entry is sent. The waiting card
 keeps that version's illustration, artist, identity, counts and rating even
 if its owner subsequently edits the shelf copy. Central selects the
@@ -128,12 +140,35 @@ verified game host and the client opens a separate seat connection to it. The
 home gateway and chat session continue on their original connections. The
 queue card displays elapsed time, cancellation while waiting, deck recovery
 and the option to resume a previously opened game. Once Central settles that
-game, the receipt shows each rating change. A division, league or Champion
-podium promotion plays once per locally entered match. Simultaneous player
-and deck promotions play in sequence. The medal turns from its old face to
-the new one. The new league determines the weight and timing of the turn.
-Reduced motion shows the new face immediately. Placement counters always
+game, the receipt shows each rating change. A league or division change in
+either direction, or a new Champion podium place, plays once per track of a
+locally entered match. The player sees their rank on the result screen and
+the deck's in the lobby. If the receipt arrives after the return, both play
+in sequence there. Both badges and rank names remain visible while a moving
+line of light reveals the new crest over the previous one. It sweeps upwards
+on a rise and falls on a demotion. The new league sets the timing.
+Reduced motion shows the new face immediately and keeps the ring still.
+Placement counters always
 belong to the selected format and track.
+
+The result sheet reserves two fixed cells for the signed player and deck
+Elo changes. The worker asks for settlement when the game ends. If Central
+answers first, the client leaves up to one poll period for the engine's
+final frame to arrive before releasing that socket. Only the matching
+game, match, seat and format can populate the cells. Replays, spectators
+and other games never inherit a previous receipt. Missing results fall
+back to the lobby when the player leaves.
+
+The loading cover and table hover use the same deck summary. Once a client
+has the assigned socket, it can publish its frozen deck title through
+`TableDecks` on its authenticated Central worker. The two participants may
+read those titles and the season record for each host-confirmed deck pool.
+The title is display text, never an identity for a rating. The response
+includes no deck ID, card list or shelf data. The worker retries incomplete
+responses at most three times as the other seat arrives. A refusal by an
+older service leaves the game playable. Old clients cannot supply a title.
+For casual games the room already publishes deck names and formats. Only
+verified ratings decorate a deck, independently of its owner's best deck.
 
 The assigned host receives a game-scoped admission. When it requires new
 terms, the client shows the verified origin and the version published at

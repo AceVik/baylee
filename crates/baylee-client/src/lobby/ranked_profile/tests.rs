@@ -96,7 +96,7 @@ fn seat_details_pair_current_ratings_with_the_highest_earned_badge() {
     let record =
         |preview| table::Record::from_profile(Some(&profile), Some(Format::Standard), preview);
     let active = rank(League::Gold, Some(4));
-    let local = record(Some(DeckPreview {
+    let recorded = DeckPreview {
         format: Format::Standard,
         source: PreviewSource::Recorded,
         elo: 1745,
@@ -105,20 +105,17 @@ fn seat_details_pair_current_ratings_with_the_highest_earned_badge() {
         placement_games: 10,
         changed_copies: 0,
         compared_copies: 60,
-    }));
+    };
+    let local = record(Some(recorded));
     assert_eq!(local.decoration().player, model::frame(player));
     assert_eq!(local.decoration().deck, model::deck_frame(active));
     assert_eq!(record(None).decoration().deck, None);
     assert_eq!(
         record(Some(DeckPreview {
-            format: Format::Standard,
             source: PreviewSource::Inherited,
-            elo: 1745,
             edit_loss: 5,
-            rank: active,
-            placement_games: 10,
             changed_copies: 2,
-            compared_copies: 60,
+            ..recorded
         }))
         .decoration()
         .deck,
@@ -126,6 +123,7 @@ fn seat_details_pair_current_ratings_with_the_highest_earned_badge() {
     );
     let mut records = table::Records::default();
     records.0[0] = local;
+    records.1[0] = ("Ridge".into(), "standard".into());
     let mut app = App::new();
     app.init_resource::<UiFonts>()
         .init_resource::<crate::settings::ClientSettings>()
@@ -146,13 +144,38 @@ fn seat_details_pair_current_ratings_with_the_highest_earned_badge() {
     );
     let mut says = |app: &App, value: &str| words.iter(app.world()).any(|t| t.0.contains(value));
     assert!(says(&app, "2130") && says(&app, "1745") && !says(&app, "1920"));
+    assert!(says(&app, "Standard · Ridge"));
     app.world_mut().resource_mut::<table::Records>().0[0] = record(None);
     app.update();
-    assert!(says(&app, "1920") && says(&app, "Best deck") && !says(&app, "1745"));
+    assert!(!says(&app, "1920") && !says(&app, "Best deck") && !says(&app, "1745"));
+    let exact = seat_record_with_season(active);
+    assert_eq!(exact.decoration().deck, model::deck_frame(active));
+    app.world_mut().resource_mut::<table::Records>().0[0] = exact;
+    app.update();
+    assert!(says(&app, "1802") && says(&app, "9 W") && says(&app, "4 L") && says(&app, "1 D"));
     app.world_mut().resource_mut::<table::Records>().0[0] = table::Record::default();
+    app.update();
+    assert!(says(&app, "Ridge") && !says(&app, "1802"));
+    app.world_mut().resource_mut::<table::Records>().1[0] = (String::new(), String::new());
     app.update();
     assert_eq!(app.world().get::<Node>(row).unwrap().display, Display::None);
     assert_eq!(badges.iter(app.world()).count(), 0);
+}
+
+fn seat_record_with_season(active: Rank) -> table::Record {
+    let exact = Standing {
+        games: 14,
+        wins: 9,
+        losses: 4,
+        draws: 1,
+        ..standing(Track::Deck, active, 1802)
+    };
+    let deck = MatchDeck {
+        name: Some("Ridge"),
+        standing: Some(&exact),
+        preview: None,
+    };
+    table::Record::read(&Book::default(), None, "Seat#0412", 0, Some(&deck), None)
 }
 
 #[test]

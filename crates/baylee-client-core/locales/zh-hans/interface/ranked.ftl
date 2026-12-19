@@ -1,6 +1,8 @@
 RankPromotionDivision = 晋升分段
 RankPromotionLeague = 晋升联赛
 RankPromotionElite = 获得精英段位
+RankDemotionDivision = 分段下降
+RankDemotionLeague = 联赛降级
 RankedPlayerProfile = 玩家资料
 RankedTitle = 排位赛
 RankedModeEntry = 进行 1v1 对局，争夺玩家和 Deck 的 Elo 积分。
@@ -82,6 +84,7 @@ RankedPage = 第 { $number } 页
 RankedPlacements = 定级赛 { $number }/10
 RankedPublicHelp = 在 { $format } 中，你的玩家和 Deck 排名是公开的。其他玩家和观众无法查看提交的 Deck 列表。
 RankedDeckResult = Deck · { $delta } Elo（{ $elo }） · { $rank }
+RankedDeckNoGain = 综合双方的套牌和玩家评分，你的套牌明显占优。获得的分数不足半分，四舍五入后为 0。
 RankedResume = 返回排位对局
 RankedSeasons = 赛季
 RankedCurrentSeason = 当前赛季

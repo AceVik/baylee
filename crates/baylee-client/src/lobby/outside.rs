@@ -160,36 +160,75 @@ fn ranked_table_standings(
     book: Option<Res<super::ranked_profile::Book>>,
     duel: Option<Res<crate::Duel>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
-    selected: Option<Res<super::ranked::native::RoomRating>>,
+    (selected, decks): (
+        Option<Res<super::ranked::native::RoomRating>>,
+        Option<Res<super::ranked_profile::RoomDecks>>,
+    ),
 ) {
-    use super::ranked_profile::table::{Record, Records};
+    use super::ranked_profile::{MatchDeck, table::Record};
     let mut next = crate::rank_art::table::Standings::default();
-    let mut details = Records::default();
+    let mut details = [Record::default(); 8];
+    let mut captions = [("", ""); 8];
     let live = phase
         .as_deref()
         .is_none_or(|phase| *phase.get() != crate::DuelPhase::Closed);
-    if let (true, Some(book), Some(duel)) = (live, book, duel)
+    if let (true, Some(book), Some(duel)) = (live, book.as_deref(), duel.as_deref())
         && let Some(statics) = duel.display_statics()
     {
+        let socket = socket.as_deref().filter(|s| {
+            duel.replay.is_none()
+                && uuid::Uuid::parse_str(&statics.game_id)
+                    .is_ok_and(|id| id.into_bytes() == s.game_id)
+        });
+        let room = decks
+            .as_deref()
+            .filter(|_| duel.replay.is_none() && socket.is_none());
         for seat in &statics.seats {
-            let at = usize::from(seat.player.get());
-            if seat.guest || at >= details.0.len() {
+            let id = seat.player.get();
+            let at = usize::from(id);
+            if at >= details.len() {
                 continue;
             }
+            let ranked = socket.map(|s| MatchDeck::read(s, id, None));
+            let listed = room.and_then(|r| r.get(&statics.game_id, id));
+            captions[at] = if let (Some(s), Some(deck)) = (socket, &ranked) {
+                (deck.name.unwrap_or_default(), s.format.as_str())
+            } else {
+                listed.unwrap_or_default()
+            };
+            if seat.guest {
+                continue;
+            }
+            let casual = selected
+                .as_deref()
+                .filter(|_| socket.is_none() && duel.replay.is_none() && !duel.watching)
+                .and_then(|rating| match listed {
+                    Some((name, format)) => {
+                        rating.for_seat(&statics.game_id, u32::from(id), name, format)
+                    }
+                    None => rating.for_game(&statics.game_id, u32::from(id)),
+                });
             let record = Record::read(
-                &book,
-                socket.as_deref(),
+                book,
+                socket,
                 &seat.display_name,
-                seat.player.get(),
-                selected
-                    .as_deref()
-                    .and_then(|r| r.for_game(&statics.game_id, u32::from(seat.player.get()))),
+                id,
+                ranked.as_ref(),
+                casual,
             );
-            details.0[at] = record;
+            details[at] = record;
             next.0[at] = record.decoration();
         }
     }
-    records.set_if_neq(details);
+    if records.0 != details {
+        records.0 = details;
+    }
+    // Compare borrowed captions first. This mirror runs on every frame.
+    for (at, (name, format)) in captions.into_iter().enumerate() {
+        if records.1[at].0 != name || records.1[at].1 != format {
+            records.1[at] = (name.into(), format.into());
+        }
+    }
     stands.set_if_neq(next);
 }
 
@@ -344,6 +383,59 @@ mod tests {
         );
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn ranked_socket() -> super::super::ranked::native::RankedSocket {
+        super::super::ranked::native::RankedSocket::for_test()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn seat_hover_receives_late_titles_for_both_seats_and_clears_on_the_next_game() {
+        use super::super::ranked::SeatDeck;
+        use super::super::ranked_profile::{Book, table::Records};
+        use crate::rank_art::table::Standings;
+        use baylee_client_core::test_support::statics;
+        use baylee_core::ids::PlayerId;
+
+        let mut socket = ranked_socket();
+        let mut table = statics(0);
+        table.game_id = uuid::Uuid::from_bytes(socket.game_id).to_string();
+        let mut away = table.seats[0].clone();
+        away.player = PlayerId::new(1);
+        away.display_name = "Rhea#0042".into();
+        table.seats.insert(0, away);
+        let mut app = App::new();
+        app.init_resource::<crate::Duel>()
+            .init_resource::<Book>()
+            .init_resource::<Standings>()
+            .init_resource::<Records>()
+            .add_systems(Update, ranked_table_standings);
+        app.world_mut().resource_mut::<crate::Duel>().statics = Some(table);
+        app.update();
+        assert!(app.world().resource::<Records>().1[1].0.is_empty());
+        socket.decks = ["Fjord", "Ridge"].map(|title| {
+            Some(SeatDeck {
+                title: Some(title.into()),
+                standing: None,
+            })
+        });
+        app.insert_resource(socket);
+        app.update();
+        let records = app.world().resource::<Records>();
+        assert_eq!(records.1[0].0, "Fjord");
+        assert_eq!(records.1[1].0, "Ridge");
+        assert_eq!(records.1[1].1, "standard");
+        app.world_mut().resource_mut::<crate::Duel>().statics = Some(statics(0));
+        app.update();
+        let records = app.world().resource::<Records>();
+        assert!(
+            records
+                .1
+                .iter()
+                .all(|(name, format)| name.is_empty() && format.is_empty())
+        );
+    }
+
     /// The Ranked theme comes up only with a live Ranked socket, and an
     /// Advent table keeps its own until then.
     #[cfg(not(target_arch = "wasm32"))]
@@ -365,18 +457,7 @@ mod tests {
             app.world().resource::<ActiveTableTheme>().0,
             TableTheme::Advent { door: 3 }
         );
-        app.world_mut()
-            .insert_resource(super::super::ranked::native::RankedSocket {
-                generation: 1,
-                look: None,
-                match_id: [1; 16],
-                game_id: [2; 16],
-                protected: true,
-                seat: 0,
-                opponent_ai: None,
-                format: baylee_account::ranked::Format::Standard,
-                arrival_deck: None,
-            });
+        app.world_mut().insert_resource(ranked_socket());
         app.update();
         assert_eq!(
             app.world().resource::<ActiveTableTheme>().0,
