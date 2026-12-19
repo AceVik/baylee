@@ -11,6 +11,7 @@ use super::{
     PINNED_CRATES, RENDERER_CRATES, REPORT_UNMATCHED, UNMATCHED, clear_directory, output_of,
     require_counts_written, run,
 };
+use crate::warm::{self, Identity, Kept};
 
 /// One profile-guided build of the client, on a machine with a screen.
 ///
@@ -42,12 +43,45 @@ pub struct ClientPlan {
     pub root: PathBuf,
     /// Where this commit's counts and profile go.
     pub work: PathBuf,
-    /// Where the two builds keep their target directories. Emptied first.
+    /// Where the builds keep their target directories: the profiled one always,
+    /// emptied first, and the instrumented one and the local engine's unless
+    /// [`Self::warm`] keeps them.
     pub targets: PathBuf,
     /// The cargo profile: `dist` for what ships.
     pub profile: String,
     /// The target triple, which has to be this machine's: it runs the build.
     pub triple: String,
+    /// Where this machine keeps the instrumented build from one training to the
+    /// next (`BAYLEE_PGO_WARM_DIR`, [`crate::warm`]); `None` builds it in
+    /// `targets`, emptied first. What ships is built cold either way.
+    pub warm: Option<PathBuf>,
+}
+
+/// The instrumented client, built and waiting for its training.
+#[derive(Debug)]
+pub struct InstrumentedClient {
+    /// The client with the harness, the local engine beside it.
+    pub client: PathBuf,
+    /// The directory the training's runs write their counts to
+    /// (`LLVM_PROFILE_FILE`), emptied before the build.
+    pub raw: PathBuf,
+    /// The kept directory it was built in, held until the counts are merged.
+    kept: Option<Kept>,
+}
+
+impl InstrumentedClient {
+    /// The kept directory it was built in, if the plan keeps one.
+    #[must_use]
+    pub fn kept(&self) -> Option<&Path> {
+        self.kept.as_ref().map(|kept| kept.dir.as_path())
+    }
+
+    /// Directories of the same target that an older toolchain or wrapper had
+    /// kept, removed before this build.
+    #[must_use]
+    pub fn evicted(&self) -> &[PathBuf] {
+        self.kept.as_ref().map_or(&[], |kept| &kept.evicted)
+    }
 }
 
 /// What a finished [`ClientPlan`] made and what the compiler said of it.
@@ -78,7 +112,7 @@ pub struct CrateCounts {
 
 impl ClientPlan {
     /// Builds instrumented, has `train` run the binary, and builds what ships
-    /// from the counts it left.
+    /// from the counts it left, in `targets/profiled`.
     ///
     /// `train` gets the instrumented client and the directory its runs write to
     /// through `LLVM_PROFILE_FILE`.
@@ -95,7 +129,8 @@ impl ClientPlan {
     }
 
     /// The first half of [`Self::build`]: answers the merged profile, which belongs
-    /// to this commit and this toolchain.
+    /// to this commit and this toolchain. [`Self::instrument`], `train`, then
+    /// [`Self::merge`].
     ///
     /// # Errors
     /// [`Failure`] at the first step that fails, and when training left nothing.
@@ -103,31 +138,87 @@ impl ClientPlan {
         &self,
         train: impl FnOnce(&Path, &Path) -> Result<(), Failure>,
     ) -> Result<PathBuf, Failure> {
-        let raw = self.work.join("raw");
-        let generate = self.targets.join("generate");
+        let instrumented = self.instrument()?;
+        train(&instrumented.client, &instrumented.raw)?;
+        self.merge(&instrumented)
+    }
+
+    /// Builds the client with the harness and the counters, and the local engine
+    /// beside it: in [`Self::warm`]'s kept directory, with the workspace's own
+    /// crates cleaned out ([`crate::warm`]), or else in `targets/generate`,
+    /// emptied first. Either way the counts' directory starts empty.
+    ///
+    /// # Errors
+    /// [`Failure`] when the kept directory cannot be readied or a build fails.
+    pub fn instrument(&self) -> Result<InstrumentedClient, Failure> {
+        let kept = match &self.warm {
+            Some(root) => Some(Kept::open(
+                root,
+                &self.identity()?,
+                &self.cargo,
+                &self.root,
+            )?),
+            None => None,
+        };
+        let (generate, raw) = if let Some(kept) = &kept {
+            (kept.dir.join("generate"), kept.dir.join("raw"))
+        } else {
+            let generate = self.targets.join("generate");
+            clear_directory(&generate)?;
+            (generate, self.work.join("raw"))
+        };
         clear_directory(&raw)?;
-        clear_directory(&generate)?;
         fs::create_dir_all(&raw).map_err(|e| Failure(format!("{}: {e}", raw.display())))?;
 
-        let flag = format!("-Cprofile-generate={}", raw.display());
-        self.cargo(&generate, &[&flag], true)?;
+        let flags = generate_flags(&raw);
+        let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+        self.cargo(&generate, &flags, true)?;
         let client = self
             .out(&generate)
             .join(format!("baylee-client{}", env::consts::EXE_SUFFIX));
         self.stage_engine(&self.out(&generate))?;
-        train(&client, &raw)?;
-        require_counts_written(&raw)?;
+        Ok(InstrumentedClient { client, raw, kept })
+    }
 
+    /// Merges what the training left into one profile in `work`, and lets the
+    /// kept directory go.
+    ///
+    /// # Errors
+    /// [`Failure`] when the training left no counts or the merge fails.
+    pub fn merge(&self, instrumented: &InstrumentedClient) -> Result<PathBuf, Failure> {
+        require_counts_written(&instrumented.raw)?;
+        fs::create_dir_all(&self.work)
+            .map_err(|e| Failure(format!("{}: {e}", self.work.display())))?;
         let merged = self.work.join("merged.profdata");
         run(
             Command::new(&self.profdata)
                 .arg("merge")
                 .arg("-o")
                 .arg(&merged)
-                .arg(&raw),
+                .arg(&instrumented.raw),
             "merging the counts",
         )?;
         Ok(merged)
+    }
+
+    /// What the kept directory is kept for: this toolchain, target and profile,
+    /// and the flags of [`Self::instrument`].
+    fn identity(&self) -> Result<Identity, Failure> {
+        Ok(Identity {
+            toolchain: warm::toolchain(&self.root)?,
+            triple: self.triple.clone(),
+            profile: self.profile.clone(),
+            flags: generate_flags(Path::new("<raw>")),
+        })
+    }
+
+    /// Where the local engine is built: a plain build, which cargo sees whole,
+    /// so it is kept beside the instrumented one when that is.
+    fn engine_target(&self) -> Result<PathBuf, Failure> {
+        Ok(match &self.warm {
+            Some(root) => warm::directory(root, &self.identity()?).join("engine"),
+            None => self.targets.join("engine"),
+        })
     }
 
     /// The second half of [`Self::build`]: what ships, in `target`, from a merged
@@ -318,7 +409,7 @@ impl ClientPlan {
     /// The renderer's scenes start the headless engine. Keep its build outside the
     /// renderer's instrumentation and use the same engine for a full local build.
     fn stage_engine(&self, beside: &Path) -> Result<(), Failure> {
-        let target = self.targets.join("engine");
+        let target = self.engine_target()?;
         run(
             Command::new(&self.cargo)
                 .args([
@@ -346,6 +437,12 @@ impl ClientPlan {
     fn out(&self, target: &Path) -> PathBuf {
         target.join(&self.triple).join(&self.profile)
     }
+}
+
+/// The wrapper's flags for the instrumented build. The training names where
+/// its runs write (`LLVM_PROFILE_FILE`), so `raw` is only the default.
+fn generate_flags(raw: &Path) -> Vec<String> {
+    vec![format!("-Cprofile-generate={}", raw.display())]
 }
 
 impl ClientBuild {
@@ -454,5 +551,119 @@ mod tests {
         assert!(require_counts_written(dir.path()).is_err());
         fs::write(dir.path().join("run.profraw"), b"counts").unwrap();
         assert!(require_counts_written(dir.path()).is_ok());
+    }
+
+    /// A plan whose cargo logs each call's target directory, flags and
+    /// arguments, and leaves the binary a build names where cargo would.
+    #[cfg(unix)]
+    fn plan(dir: &Path, warm: Option<PathBuf>) -> ClientPlan {
+        use std::os::unix::fs::PermissionsExt;
+        let cargo = dir.join("bin/cargo");
+        fs::create_dir_all(cargo.parent().unwrap()).unwrap();
+        fs::write(
+            &cargo,
+            format!(
+                r#"#!/bin/sh
+echo "$CARGO_TARGET_DIR|$BAYLEE_PGO_RUSTC_FLAGS|$*" >> {log}
+[ "$1" = build ] || exit 0
+out="$CARGO_TARGET_DIR/aarch64-apple-darwin/dist"
+mkdir -p "$out"
+case "$*" in
+  *baylee-engine-local*) : > "$out/baylee-engine-local";;
+  *) : > "$out/baylee-client";;
+esac"#,
+                log = dir.join("cargo.log").display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).unwrap();
+        ClientPlan {
+            cargo,
+            profdata: dir.join("bin/llvm-profdata"),
+            wrapper: dir.join("bin/wrapper"),
+            root: dir.to_owned(),
+            work: dir.join("work"),
+            targets: dir.join("targets"),
+            profile: "dist".to_owned(),
+            triple: "aarch64-apple-darwin".to_owned(),
+            warm,
+        }
+    }
+
+    /// Kept, the instrumented build keeps what it compiled, writes its counts
+    /// inside the kept directory, so the flags follow from the directory's
+    /// name, and has the workspace cleaned out of both builds the next time.
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_instrumented_build_keeps_its_dependencies_and_rebuilds_the_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("warm");
+        let plan = plan(dir.path(), Some(root.clone()));
+        let first = plan.instrument().unwrap();
+        let kept = first.kept().unwrap().to_owned();
+        assert_eq!(kept.parent(), Some(root.as_path()));
+        assert_eq!(first.raw, kept.join("raw"));
+        assert_eq!(
+            first.client,
+            kept.join("generate/aarch64-apple-darwin/dist/baylee-client")
+        );
+        assert!(first.client.with_file_name("baylee-engine-local").is_file());
+        let dependency = kept.join("generate/aarch64-apple-darwin/dist/deps/libbevy.rlib");
+        fs::create_dir_all(dependency.parent().unwrap()).unwrap();
+        fs::write(&dependency, b"kept").unwrap();
+        drop(first);
+
+        let second = plan.instrument().unwrap();
+        assert_eq!(second.kept(), Some(kept.as_path()));
+        assert!(dependency.is_file(), "a kept dependency survives");
+        assert!(!plan.targets.join("generate").exists());
+        let log = fs::read_to_string(dir.path().join("cargo.log")).unwrap();
+        let calls: Vec<&str> = log.lines().collect();
+        let flags = format!("-Cprofile-generate={}", kept.join("raw").display());
+        let generate = kept.join("generate").display().to_string();
+        let engine = kept.join("engine").display().to_string();
+        assert_eq!(calls.len(), 6, "{log}");
+        for build in [calls[0], calls[4]] {
+            assert!(
+                build.starts_with(&format!("{generate}|{flags}|build "))
+                    && build.contains("--features dev-control"),
+                "{build}"
+            );
+        }
+        for build in [calls[1], calls[5]] {
+            assert!(build.starts_with(&format!("{engine}||build ")), "{build}");
+        }
+        for (clean, target) in [(calls[2], &generate), (calls[3], &engine)] {
+            assert!(
+                clean.contains("|clean --locked --quiet --workspace --profile dist")
+                    && clean.ends_with(&format!("--target-dir {target}")),
+                "{clean}"
+            );
+        }
+    }
+
+    /// Without a kept directory everything is built cold, as before.
+    #[cfg(unix)]
+    #[test]
+    fn without_a_kept_directory_the_instrumented_build_starts_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let plan = plan(dir.path(), None);
+        let stale = plan.targets.join("generate/stale");
+        fs::create_dir_all(stale.parent().unwrap()).unwrap();
+        fs::write(&stale, b"").unwrap();
+        let built = plan.instrument().unwrap();
+        assert!(!stale.exists());
+        assert_eq!(built.kept(), None);
+        assert_eq!(built.raw, plan.work.join("raw"));
+        let log = fs::read_to_string(dir.path().join("cargo.log")).unwrap();
+        assert!(
+            log.starts_with(&format!(
+                "{}|-Cprofile-generate={}|build ",
+                plan.targets.join("generate").display(),
+                plan.work.join("raw").display()
+            )),
+            "{log}"
+        );
+        assert!(!log.contains("clean"), "{log}");
     }
 }
