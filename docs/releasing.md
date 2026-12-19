@@ -2127,13 +2127,29 @@ functions under the same names and hashes, the same counters.
   emptied first, on the row: a profile's content reaches every crate, and a
   kept crate would keep another profile's code and replay its report.
 
+Measured on the M1 Max on 19.12.2026. The kept crates are the cold ones: all
+585 third-party libraries of a cold build at the same commit and path were
+byte-identical to the kept ones, most of which 0.4.2's commit had compiled. Of
+the workspace's 94 libraries 86 were; the other eight are `baylee-build`, which
+stamps the second it was built, and crates that link it. The linked client is
+not reproducible to the function: two builds over the same kept libraries
+differed by 405 and 231 of 320 000 functions, the profile 0.4.3 published
+(trained cold) and a kept build by 337 and 88, mostly in third-party crates the
+link had dropped or kept (`moxcms`, `clap_builder`), and never in a name that
+both had with another hash. Such a function is one without counts, and the row
+allows 5 %.
+
+What it saves is less than the cold build's length suggests, since the
+workspace and the link are most of it: 4 735 s of CPU against 6 435 s cold, a
+quarter less (the Mac was busy, so its wall times say little).
+
 **Disk.** One directory a target: a new toolchain (CI's `stable` moves every
 six weeks) or a change to the wrapper's code names a new one, and the old one
 of the same target is removed before the build. Nothing under the root without
 its `identity` file is touched. Every version of the workspace's crates is
 removed before each build, so what grows between toolchains is only the
 third-party crates a release changed: from 0.4.2 to 0.4.3, 23 libraries. One
-directory is about 11 GB on the Mac (19.12.2026). The root may be deleted at any
+directory is 13 GB on the Mac (19.12.2026). The root may be deleted at any
 time; the next training builds cold. One training at a time holds
 `<root>/lock`.
 
