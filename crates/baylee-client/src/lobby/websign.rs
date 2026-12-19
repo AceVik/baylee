@@ -16,7 +16,10 @@ use crate::shellkit::surfaces;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::webpage::{self, Resumed, SignIn};
 use bevy::prelude::*;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use wasm_bindgen::JsValue;
 use zeroize::{Zeroize as _, Zeroizing};
 
@@ -36,6 +39,20 @@ pub(super) struct Web {
     offers: Option<bool>,
     /// The session was asked for since the page started.
     asked: bool,
+    /// A question to the gateway is out. One at a time: each answer brings the
+    /// cookie's next value, and two under way would race for the last word.
+    asking: Arc<AtomicBool>,
+}
+
+/// Why the session is asked for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Why {
+    /// The page started: is anyone signed in?
+    Start,
+    /// The bearer held is refused.
+    Lost,
+    /// Time to carry the session on, while the bearer still works.
+    Refresh,
 }
 
 impl Web {
@@ -73,9 +90,11 @@ pub(super) fn settle(state: &mut LobbyState, mailbox: &Mailbox) {
     state.web.asked = true;
     let lang = state.lobby.lang();
     match came_back().as_deref() {
-        None | Some("in") if state.web.offers == Some(true) => resume(state, mailbox),
+        None | Some("in") if state.web.offers == Some(true) => resume(state, mailbox, Why::Start),
         None | Some("in") => {}
-        Some("later") => state.lobby.tell_refusal(Phrase::CentralAdmissionUnavailable, &[]),
+        Some("later") => state
+            .lobby
+            .tell_refusal(Phrase::CentralAdmissionUnavailable, &[]),
         Some("stale") => state.lobby.tell_refusal(Phrase::WebSignInStale, &[]),
         // The gateway's own words for an account it turned away.
         Some(said) => {
@@ -92,7 +111,9 @@ pub(super) fn settle(state: &mut LobbyState, mailbox: &Mailbox) {
 fn came_back() -> Option<String> {
     let window = web_sys::window()?;
     let key = JsValue::from_str(CAME_BACK);
-    let said = web_sys::js_sys::Reflect::get(&window, &key).ok()?.as_string()?;
+    let said = web_sys::js_sys::Reflect::get(&window, &key)
+        .ok()?
+        .as_string()?;
     let _ = web_sys::js_sys::Reflect::delete_property(&window, &key);
     Some(said)
 }
@@ -100,21 +121,36 @@ fn came_back() -> Option<String> {
 /// Asks the gateway for the bearer of the browser's session. With one held this
 /// carries the session on; without one it finds out whether anyone is signed
 /// in.
-pub(super) fn resume(state: &LobbyState, mailbox: &Mailbox) {
+pub(super) fn resume(state: &LobbyState, mailbox: &Mailbox, why: Why) {
+    let asking = Arc::clone(&state.web.asking);
+    if asking.swap(true, Ordering::AcqRel) {
+        return;
+    }
     let held = state.lobby.token().map(str::to_owned);
     let came_in = came_in_now(state);
     let epoch = state.gateway_epoch;
     let lang = state.lobby.lang();
     let box_ = Arc::clone(&mailbox.0);
     crate::transport::fetch(request(state, "resume"), move |answer| {
+        asking.store(false, Ordering::Release);
         let answer = answer.ok();
         let said = webpage::resumed(
             answer.as_ref().map(|a| (a.status, a.bytes.as_slice())),
             lang,
         );
         if let Ok(mut messages) = box_.lock() {
-            let replies = replies(said, held, came_in, lang);
-            messages.extend(replies.into_iter().map(|r| Reply::Remote(epoch, Box::new(r))));
+            // A cookie from minutes before a crash is refused while the bearer
+            // works: the player plays on and signs in when that one ends.
+            let replies = if why == Why::Refresh && said == Resumed::Out {
+                Vec::new()
+            } else {
+                replies(said, held, came_in, lang)
+            };
+            messages.extend(
+                replies
+                    .into_iter()
+                    .map(|r| Reply::Remote(epoch, Box::new(r))),
+            );
         }
     });
 }

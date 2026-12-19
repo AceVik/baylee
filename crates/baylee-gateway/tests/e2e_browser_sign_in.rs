@@ -134,8 +134,7 @@ fn signed_in(label: &str) -> (Stub, Gateway, stub_central::Settings, Browser) {
 #[test]
 fn a_code_becomes_a_session_that_a_reload_finds_again() {
     let (stub, gw, _settings, mut browser) = signed_in("browser_whole");
-    let (_, config) = http(gw.port, "GET", "/auth/config", None, "");
-    assert!(config.contains("\"web_sign_in\":true"), "{config}");
+    eventually("the page is offered the way", || offered(&gw));
     let first = browser.bearer();
     assert_eq!(me(&gw, &first), 200);
     // A reload: a new bearer for the same session.
@@ -226,27 +225,64 @@ fn a_code_is_good_once_and_only_with_its_verifier() {
     assert_eq!(other.post("/auth/browser/resume", "{}").status, 401);
 }
 
-/// A copy of the cookie cannot be used beside the original: whoever comes
-/// second with a secret already replaced ends the session for both.
+/// Of two who hold one cookie, only one goes on: the other comes with a secret
+/// that was already replaced, and signs in again. The session is not taken from
+/// the player at the table, who may be that very player in another window.
 #[test]
-fn two_holders_of_one_cookie_lose_the_session() {
+fn a_copied_cookie_is_good_for_one_holder() {
     let (stub, gw, _settings, mut browser) = signed_in("browser_copied");
-    let mut thief = Browser {
+    let mut copy = Browser {
         port: gw.port,
         cookie: browser.cookie.clone(),
     };
-    let stolen = thief.bearer();
-    // The player's own cookie is the one before: taken once more, since an
-    // answer may be lost on the way.
+    copy.bearer();
     let own = browser.bearer();
-    assert_eq!(me(&gw, &own), 200);
-    let answer = thief.post("/auth/browser/resume", "{}");
+    let answer = copy.post("/auth/browser/resume", "{}");
     assert_eq!(answer.status, 401);
-    assert!(thief.cookie.is_none(), "the cookie is taken away");
-    assert_eq!(me(&gw, &own), 401);
-    assert_eq!(me(&gw, &stolen), 401);
+    assert!(copy.cookie.is_none(), "that browser's cookie is taken away");
+    assert_eq!(me(&gw, &own), 200, "the other one plays on");
+    assert!(!stub.web_ended(PLAYER));
+    let own = browser.bearer();
+    // The holder who was turned away signs in again, which is one session an
+    // account: what is left of the copied one finds nothing.
+    let code = stub.code(PLAYER, &VERIFIER);
+    assert_eq!(copy.login(&code, &VERIFIER).status, 204);
+    assert_eq!(me(&gw, &copy.bearer()), 200);
     assert_eq!(browser.post("/auth/browser/resume", "{}").status, 401);
-    eventually("Central hears of it", || stub.web_ended(PLAYER));
+    let _ = own;
+}
+
+/// A bad line: the answer with the next secret never arrives, and then not
+/// again. The secret the browser still has goes on working.
+#[test]
+fn an_answer_that_is_lost_time_and_again_signs_nobody_out() {
+    let (_stub, gw, _settings, mut browser) = signed_in("browser_lost");
+    let kept = browser.cookie.clone();
+    for _ in 0..4 {
+        browser.bearer();
+        browser.cookie.clone_from(&kept);
+    }
+    browser.bearer();
+    let bearer = browser.bearer();
+    assert_eq!(me(&gw, &bearer), 200);
+}
+
+/// The gateway's question whether Central offers this is nobody else's wait: a
+/// Central that never answers it lets the desktop client in as fast as ever.
+#[test]
+fn a_question_without_an_answer_delays_no_other_sign_in() {
+    let stub = Stub::serve(Duration::ZERO);
+    stub.web_play_hangs();
+    let began = Instant::now();
+    let (gw, _settings) = gateway(&stub, "browser_hangs");
+    let bearer = stub_central::linked(&gw, &stub, PLAYER);
+    assert_eq!(me(&gw, &bearer), 200);
+    assert!(
+        began.elapsed() < stub_central::webplay::HANGS,
+        "a native sign-in waited {:?}",
+        began.elapsed()
+    );
+    assert!(!offered(&gw));
 }
 
 #[test]
@@ -324,8 +360,9 @@ fn a_central_without_it_offers_nothing() {
     stub.knows(PLAYER);
     let (gw, _settings) = gateway(&stub, "browser_older");
     let config = http(gw.port, "GET", "/auth/config", None, "").1;
-    assert!(config.contains("\"web_sign_in\":false"), "{config}");
     assert!(config.contains("\"central\":true"), "{config}");
+    stub.web_play_asked_after(0);
+    assert!(!offered(&gw), "a refusal offers nothing");
     let code = stub.code(PLAYER, &VERIFIER);
     let mut browser = Browser::new(gw.port);
     assert_eq!(browser.login(&code, &VERIFIER).status, 401);
@@ -356,6 +393,12 @@ fn no_other_route_reads_the_cookie() {
         ],
     );
     assert!(!head.contains("access-control-allow-credentials"), "{head}");
+}
+
+fn offered(gw: &Gateway) -> bool {
+    let config = http(gw.port, "GET", "/auth/config", None, "").1;
+    assert!(config.contains("\"web_sign_in\":"), "{config}");
+    config.contains("\"web_sign_in\":true")
 }
 
 fn eventually(what: &str, so: impl Fn() -> bool) {

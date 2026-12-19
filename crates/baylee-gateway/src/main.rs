@@ -789,13 +789,20 @@ async fn read_body(
 /// no CORS refuses `OPTIONS /auth/login` outright, which is the whole lobby.
 ///
 /// `*` rather than an allowlist, and that is a decision rather than a
-/// shortcut. This gateway authenticates with a **bearer token in a header**
-/// and sets no cookie anywhere, so a browser sends nothing ambient with a
-/// cross-origin request: a page on another origin can reach these routes as
-/// an anonymous client and no further, which is exactly what any HTTP client
-/// can already do. `Allow-Credentials` is therefore never sent, and the two
-/// together are the pair that must not drift apart — `*` with credentials is
-/// the combination the fetch spec refuses, and for good reason.
+/// shortcut. This gateway authenticates with a **bearer token in a header**,
+/// so a browser sends nothing ambient with a cross-origin request: a page on
+/// another origin can reach these routes as an anonymous client and no
+/// further, which is exactly what any HTTP client can already do.
+/// `Allow-Credentials` is therefore never sent, and the two together are the
+/// pair that must not drift apart — `*` with credentials is the combination
+/// the fetch spec refuses, and for good reason. The one cookie there is, the
+/// browser client's (`central::webplay`), is read by three routes that first
+/// hold a request to this gateway's own page.
+///
+/// The other two headers are for that page's sake, which shares this origin:
+/// nothing this gateway answers is ever a page or a script, whatever a player
+/// uploaded or typed, so a browser is told to guess no type and to run
+/// nothing.
 ///
 /// The preflight is answered here rather than routed, because axum resolves a
 /// path to a `MethodRouter` that knows only the methods a handler registered:
@@ -829,6 +836,14 @@ async fn cors(
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
         HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'; sandbox"),
     );
     if preflight {
         headers.insert(

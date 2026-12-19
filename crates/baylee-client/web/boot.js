@@ -325,6 +325,7 @@ function explain(reason) {
   if (document.getElementById("baylee-unsupported")) return;
   const box = document.createElement("main");
   box.id = "baylee-unsupported";
+  box.dataset.reason = reason;
   const title = document.createElement("h1");
   const supported = reason === "load" || reason === "render" || reason === "onetab";
   title.textContent = reason === "render" ? "Baylee" : reason === "onetab" ? words.elsewhere

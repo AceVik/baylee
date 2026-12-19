@@ -27,6 +27,7 @@ mod webplay;
 pub(crate) use link::{console_routes, restore};
 pub(crate) use routes::router;
 pub(crate) use sync::spawn as spawn_sync;
+pub(crate) use webplay::spawn as spawn_web_play_look;
 
 /// How many exchanges may be on their way to Central at once.
 const IN_FLIGHT: usize = 16;

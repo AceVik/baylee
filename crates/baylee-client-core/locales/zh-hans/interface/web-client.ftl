@@ -19,3 +19,5 @@ WebDesktopOnly = 仅限桌面应用
 WebTermsChanged = 此 Gateway 有新的使用条款。请在 baylee.app 重新登录，阅读并接受。
 
 WebNoCookies = 你的浏览器不保存本页面的 Cookie，因此无法保持登录。请为此网站允许 Cookie 后重试。
+
+WebReload = Baylee 已更新。请刷新此页面以使用新版本。

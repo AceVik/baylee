@@ -14,6 +14,10 @@ use baylee_protocol::refusal::{Reason, Refusal};
 #[must_use]
 pub fn say(refusal: &Refusal, lang: Lang) -> String {
     let own = match refusal.reason() {
+        // A page has no updater: loading it again is the update.
+        Reason::UpdateRequired if cfg!(target_arch = "wasm32") => {
+            Phrase::WebReload.text(lang).to_string()
+        }
         Reason::UpdateRequired => refusal.min_version.as_deref().map_or_else(
             || Phrase::RefusalUpdateRequired.text(lang).to_string(),
             |version| Phrase::RefusalUpdateRequiredTo.fill(lang, &[version]),

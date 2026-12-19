@@ -17,7 +17,7 @@ async fn ida(db: &DatabaseConnection) -> Uuid {
 }
 
 #[tokio::test]
-async fn a_secret_turns_and_a_replaced_one_ends_the_session() {
+async fn a_secret_turns_and_a_replaced_one_is_refused() {
     let sandbox = Sandbox::open("browser_turn").await;
     let db = &sandbox.db;
     let account = ida(db).await.to_string();
@@ -41,14 +41,12 @@ async fn a_secret_turns_and_a_replaced_one_ends_the_session() {
     );
     assert_eq!(
         turn(db, &ID, &secret(11), &secret(14)).await.unwrap(),
-        Turned::Reused {
-            sid: "sid-1".into()
-        }
+        Turned::Stale
     );
     assert_eq!(
         turn(db, &ID, &secret(13), &secret(14)).await.unwrap(),
-        Turned::Unknown,
-        "gone for the rightful holder too"
+        good,
+        "the holder of the current one goes on"
     );
     sandbox.close().await;
 }

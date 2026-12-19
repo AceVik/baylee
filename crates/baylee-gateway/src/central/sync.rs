@@ -18,8 +18,6 @@ const EVERY: Duration = Duration::from_secs(30);
 /// How soon it asks again while it has not caught up since it started: Central's
 /// accounts wait on this.
 const UNTIL_CAUGHT_UP: Duration = Duration::from_secs(5);
-/// How often Central is asked whether it serves a browser's sign-in.
-const WEB_PLAY_EVERY: Duration = Duration::from_secs(300);
 /// The most pages one catch-up reads. Far past what two hours of revocations at
 /// one gateway come to; a Central that keeps answering is not followed for ever.
 const MAX_PAGES: usize = 4096;
@@ -105,20 +103,13 @@ async fn register(bridge: &Arc<Bridge>) {
 /// Runs for the life of the process, with whichever link is in use.
 pub(crate) fn spawn(state: Shared) {
     tokio::spawn(async move {
-        let mut web_play_due = None;
         loop {
             let Some(bridge) = state.central.get() else {
-                // A link pasted later is asked at once.
-                web_play_due = None;
                 tokio::time::sleep(UNTIL_CAUGHT_UP).await;
                 continue;
             };
             bridge.refresh_keys(false).await;
             register(&bridge).await;
-            if web_play_due.is_none_or(|due| tokio::time::Instant::now() >= due) {
-                bridge.look_for_web_play().await;
-                web_play_due = Some(tokio::time::Instant::now() + WEB_PLAY_EVERY);
-            }
             if bridge.trust.has_keys() && catch_up(&state, &bridge).await {
                 bridge.trust.caught_up();
             }

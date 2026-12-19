@@ -456,7 +456,7 @@ pub(super) fn poll(
                     #[cfg(not(target_arch = "wasm32"))]
                     super::central::refresh_gateway(&state, &mailbox);
                     #[cfg(target_arch = "wasm32")]
-                    super::websign::resume(&state, &mailbox);
+                    super::websign::resume(&state, &mailbox, super::websign::Why::Lost);
                 }
                 // A bearer lives a minute or two, so a `401` may say no more
                 // than that one lapsed: a later token decides whether the
@@ -467,7 +467,7 @@ pub(super) fn poll(
                 }
                 #[cfg(target_arch = "wasm32")]
                 Reply::Expired if state.lobby.central_bound() => {
-                    super::websign::resume(&state, &mailbox);
+                    super::websign::resume(&state, &mailbox, super::websign::Why::Lost);
                 }
                 reply @ (Reply::Expired | Reply::ClosedSaying(_)) => {
                     state.gateway_epoch = state.gateway_epoch.wrapping_add(1);

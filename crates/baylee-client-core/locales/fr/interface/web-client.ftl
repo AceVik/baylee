@@ -19,3 +19,5 @@ WebDesktopOnly = Seulement dans l’application de bureau
 WebTermsChanged = Ce gateway a de nouvelles conditions d’utilisation. Reconnectez-vous sur baylee.app pour les lire et les accepter.
 
 WebNoCookies = Votre navigateur ne garde aucun cookie pour cette page, vous ne pouvez donc pas rester connecté. Autorisez-les pour ce site et réessayez.
+
+WebReload = Baylee a été mis à jour. Rechargez cette page pour obtenir la nouvelle version.

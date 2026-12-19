@@ -30,3 +30,6 @@ WebTermsChanged = This gateway has new terms of use. Sign in again at baylee.app
 
 # The sign-in worked and the browser kept nothing of it.
 WebNoCookies = Your browser keeps no cookies for this page, so you can't stay signed in. Allow them for this site and try again.
+
+# A page loaded before the gateway was updated. It cannot update itself.
+WebReload = Baylee was updated. Reload this page to get the new version.

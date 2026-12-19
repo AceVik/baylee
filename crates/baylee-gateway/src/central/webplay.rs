@@ -33,7 +33,7 @@ use baylee_protocol::refusal::Refusal;
 use central_crypto::jwt::Purpose;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use std::{net::SocketAddr, sync::Arc, sync::atomic::Ordering};
+use std::{net::SocketAddr, sync::Arc, sync::atomic::Ordering, time::Duration};
 use zeroize::{Zeroize, Zeroizing};
 
 /// What this asks Central. The pinned `central_api::wire` does not have these
@@ -65,16 +65,58 @@ enum Said {
     Done,
 }
 
+/// How often Central is asked whether it serves a browser's sign-in, while it
+/// answers.
+const LOOK_EVERY: Duration = Duration::from_secs(300);
+/// The longest wait between two questions nobody answered.
+const LOOK_AT_MOST: Duration = Duration::from_secs(3600);
+/// How soon a link that is new, or has not caught up yet, is looked at again.
+const LOOK_FOR_A_LINK: Duration = Duration::from_secs(1);
+
+/// The wait after `unanswered` questions in a row got no answer.
+fn next_look(unanswered: u32) -> Duration {
+    LOOK_EVERY
+        .saturating_mul(1 << unanswered.min(10))
+        .min(LOOK_AT_MOST)
+}
+
+/// Keeps asking, for the life of the process, with whichever link is in use. A
+/// task of its own, and only once the link has caught up: nothing a sign-in
+/// waits for ever waits for this.
+pub(crate) fn spawn(state: Shared) {
+    tokio::spawn(async move {
+        let mut asked: std::sync::Weak<Bridge> = std::sync::Weak::new();
+        let mut due = tokio::time::Instant::now();
+        let mut unanswered = 0;
+        loop {
+            let link = state.central.get().filter(|b| b.trust.is_ready());
+            if let Some(bridge) = link {
+                let known = std::ptr::eq(asked.as_ptr(), Arc::as_ptr(&bridge));
+                if !known || tokio::time::Instant::now() >= due {
+                    asked = Arc::downgrade(&bridge);
+                    unanswered = if bridge.look_for_web_play().await {
+                        0
+                    } else {
+                        unanswered + 1
+                    };
+                    due = tokio::time::Instant::now() + next_look(unanswered);
+                }
+            }
+            tokio::time::sleep(LOOK_FOR_A_LINK).await;
+        }
+    });
+}
+
 impl Bridge {
     /// Asks Central whether it serves a browser's sign-in to this link: ending
     /// a session nobody has is `Done` there, and an operation a Central does
-    /// not know is refused. No answer changes nothing.
-    pub(super) async fn look_for_web_play(&self) {
-        let Ok(mut nobody) = random::<16>() else {
-            return;
+    /// not know, or does not offer, is refused. `false` when there was no
+    /// answer, which changes nothing.
+    async fn look_for_web_play(&self) -> bool {
+        let Ok(nobody) = random::<16>() else {
+            return false;
         };
         let sid = hex(&nobody);
-        nobody.zeroize();
         let serves = match self
             .ask::<_, Said>(&Ask::WebPlayEnd { sid: &sid }, &self.credential)
             .await
@@ -82,11 +124,12 @@ impl Bridge {
             Ok(Said::Done) => true,
             Ok(Said::WebPlaySession { .. })
             | Err(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => false,
-            Err(_) => return,
+            Err(_) => return false,
         };
         if self.web_play.swap(serves, Ordering::AcqRel) != serves {
             tracing::info!(serves, "Baylee Central and a browser's sign-in here");
         }
+        true
     }
 
     async fn web_session(&self, ask: &Ask<'_>) -> Result<(SignedToken, i64), StatusCode> {
@@ -390,10 +433,10 @@ async fn redeemed(
 /// @description Answers a new bearer for the session the cookie stands for, as
 /// a sign-in does, and replaces the cookie. The page asks when it starts and
 /// every ten minutes; the gateway then asks Baylee Central whether the session
-/// still stands, at most once a minute. The cookie's value is good once, and
-/// the one before it once more, for an answer that was lost. An older one means
-/// two hold the cookie, and ends the session for both. Only for the page this
-/// gateway itself serves.
+/// still stands, at most once a minute. The cookie's value is good once; the
+/// one before it is taken too, for an answer that was lost. Whoever comes with
+/// an older one signs in again, while the session goes on. Only for the page
+/// this gateway itself serves.
 /// @tag Central
 /// @security none
 /// @return 200: `$CentralSession` "The session"
@@ -433,10 +476,10 @@ async fn resume(
             ends_at,
         }) => (sid, account, ends_at),
         Ok(Cookie::Unknown) => return page.over(),
-        Ok(Cookie::Reused { sid }) => {
-            tracing::warn!("a browser's cookie was used twice: its session is over");
-            state.sessions.end(&key_of(&sid), Ended::Revoked);
-            bridge.end_web_play(sid);
+        // Only this holder signs in again. A browser that crashed may have
+        // kept a cookie from minutes before, and its player is at a table.
+        Ok(Cookie::Stale) => {
+            tracing::info!("a browser came back with a cookie that was already replaced");
             return page.over();
         }
         Err(error) => {
@@ -668,6 +711,13 @@ mod tests {
             serde_json::from_str(r#"{"result":"done"}"#).unwrap(),
             Said::Done
         ));
+    }
+
+    #[test]
+    fn a_central_nobody_hears_from_is_asked_ever_less_often() {
+        let waits: Vec<u64> = (0..6).map(|n| next_look(n).as_secs()).collect();
+        assert_eq!(waits, [300, 600, 1200, 2400, 3600, 3600]);
+        assert_eq!(next_look(u32::MAX), LOOK_AT_MOST);
     }
 
     #[test]

@@ -19,3 +19,5 @@ WebDesktopOnly = デスクトップアプリ専用
 WebTermsChanged = このGatewayの利用規約が新しくなりました。baylee.app でもう一度ログインし、読んで同意してください。
 
 WebNoCookies = ブラウザーがこのページの Cookie を保存しないため、ログイン状態を保てません。このサイトで許可してから、もう一度お試しください。
+
+WebReload = Baylee が更新されました。このページを再読み込みすると新しいバージョンになります。

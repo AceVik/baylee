@@ -35,8 +35,19 @@ fn the_bootstrap_can_explain_startup_and_recovery_before_fluent_loads() {
             .unwrap_or_else(|| panic!("missing bootstrap text for {language:?}"));
         let (words, _) = word_list.split_once('}').unwrap();
         for key in [
-            "loading", "title", "browser", "insecure", "adapter", "which", "startup", "load",
-            "render", "retry", "elsewhere", "onetab", "here",
+            "loading",
+            "title",
+            "browser",
+            "insecure",
+            "adapter",
+            "which",
+            "startup",
+            "load",
+            "render",
+            "retry",
+            "elsewhere",
+            "onetab",
+            "here",
         ] {
             assert!(
                 words.lines().any(|line| line
@@ -226,8 +237,39 @@ fn the_policy_compiles_webassembly_and_evaluates_no_javascript() {
     assert_eq!(sources("base-uri"), ["'none'"]);
 }
 
-/// A page address can carry a seat token (`?game=…&token=…`); an access log
-/// would keep it (`docs/privacy.md`).
+/// The host's bare address leads to the client, and nothing else moves: one
+/// directive, its path exactly `/`, its target the page, and a status no browser
+/// keeps for good.
+#[test]
+fn the_bare_address_leads_to_the_page_and_nothing_else_moves() {
+    let start =
+        std::fs::read_to_string(repo().join("scripts/server/start.caddy")).expect("start.caddy");
+    let directives: Vec<&str> = start
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or("").trim())
+        .filter(|line| !line.is_empty())
+        .collect();
+    assert_eq!(directives, ["redir / /play/ 302"]);
+    // The play snippet does not bring it along: it goes live on its own.
+    assert!(!self::directives().contains("redir / "));
+}
+
+/// The page signs in with a cookie on its gateway's host.
+#[test]
+fn the_page_is_https_for_good_and_shares_no_window() {
+    let caddy = directives();
+    for header in [
+        "Strict-Transport-Security \"max-age=63072000\"",
+        "Cross-Origin-Opener-Policy same-origin",
+        "Cross-Origin-Resource-Policy same-origin",
+        "Referrer-Policy no-referrer",
+        "X-Content-Type-Options nosniff",
+    ] {
+        assert!(caddy.contains(header), "{header}: {caddy}");
+    }
+}
+
+/// An access log would keep who plays from where (`docs/privacy.md`).
 #[test]
 fn the_snippet_keeps_no_access_log() {
     for line in directives().lines() {

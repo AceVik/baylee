@@ -321,6 +321,7 @@ pub(super) async fn run() {
     // gateway depends on it.
     central::restore(&state).await;
     central::spawn_sync(state.clone());
+    central::spawn_web_play_look(state.clone());
     state
         .auth_mode
         .restore(&state.db)

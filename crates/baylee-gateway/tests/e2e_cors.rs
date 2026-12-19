@@ -80,3 +80,23 @@ fn a_browser_on_another_origin_may_read_what_the_gateway_answers() {
         "credentials must never be allowed beside a wildcard origin: {head}"
     );
 }
+
+/// The browser client's page shares this origin. Nothing the gateway answers is
+/// a page or a script there, whatever a player uploaded or typed.
+#[test]
+fn no_answer_is_a_page_on_this_origin() {
+    let gw = spawn_gateway("cors_sandbox");
+    for path in ["/info", "/source", "/auth/config", "/me", "/nothing/here"] {
+        let (_, head) = http_headers(gw.port, "GET", path, &[]);
+        assert!(
+            head.contains("x-content-type-options: nosniff"),
+            "{path}: {head}"
+        );
+        assert!(
+            head.contains(
+                "content-security-policy: default-src 'none'; frame-ancestors 'none'; sandbox"
+            ),
+            "{path}: {head}"
+        );
+    }
+}

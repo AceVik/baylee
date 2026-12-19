@@ -3,9 +3,10 @@
 //!
 //! The page holds a cookie of two halves, an id and a secret; this table holds
 //! their digests. The secret changes each time it is used ([`turn`]), so a
-//! copy of a cookie cannot be used beside the original without one of the two
-//! meeting a secret that was already replaced, which ends the session for
-//! both.
+//! copy of a cookie cannot be used beside the original for long: one of the
+//! two soon holds a secret that was already replaced, and has to sign in
+//! again. If that is the player, the new sign-in takes this row's place and
+//! ends the copy's session with it.
 
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DbBackend, DbErr, QueryResult, Statement, TransactionTrait,
@@ -19,12 +20,10 @@ pub type Digest = [u8; 32];
 pub enum Turned {
     /// Not one this gateway holds: never made here, run out or signed out.
     Unknown,
-    /// The secret was replaced and its replacement was used: two holders of
-    /// one cookie. The row is gone, and the session it stood for must end.
-    Reused {
-        /// Central's name for the session.
-        sid: String,
-    },
+    /// The secret was replaced, and its replacement was used: a copy, or a
+    /// browser that lost its last minutes. This holder signs in again; the
+    /// session goes on for the one that holds the current secret.
+    Stale,
     /// Good; the new secret is stored and belongs in the answer.
     Good {
         /// Central's name for the session.
@@ -69,9 +68,9 @@ pub async fn keep(
 
 /// Takes the cookie `id` with `secret` and puts `next` in the secret's place.
 ///
-/// The secret before the current one is taken as well: the answer that brought
-/// the current one may have been lost on the way. Any older one is proof that
-/// two hold the cookie.
+/// The secret before the current one is taken as well, as often as it comes:
+/// the answer that brought the current one may have been lost on the way, and
+/// the next one too.
 ///
 /// # Errors
 /// Storage failure; the stored secret is then unchanged.
@@ -96,11 +95,8 @@ pub async fn turn(
     let Some(row) = row else {
         return Ok(Turned::Unknown);
     };
-    let sid: String = row.try_get("", "sid")?;
     if !known(&row)? {
-        forget(&tx, id).await?;
-        tx.commit().await?;
-        return Ok(Turned::Reused { sid });
+        return Ok(Turned::Stale);
     }
     tx.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
@@ -112,6 +108,7 @@ pub async fn turn(
         ],
     ))
     .await?;
+    let sid = row.try_get("", "sid")?;
     let account = row.try_get("", "account")?;
     let ends_at = row.try_get("", "ends_at")?;
     tx.commit().await?;

@@ -2819,6 +2819,7 @@ dependencies = [
  "tempfile",
  "time",
  "toml",
+ "tungstenite 0.30.0",
  "ureq",
  "uuid",
  "zip",

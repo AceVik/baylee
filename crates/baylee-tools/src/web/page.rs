@@ -1,0 +1,218 @@
+//! The page's host in a smoke test: trunk's dist under `/play/` with the headers
+//! `scripts/server/play.caddy` gives it, and the few answers of a gateway the
+//! front door asks for.
+
+use std::collections::BTreeSet;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Context, Result, ensure};
+use serde_json::Value;
+
+use crate::site::serve::{file, mime};
+
+/// The longest body a request here has any reason to carry.
+const MAX_BODY: u64 = 64 * 1024;
+
+#[derive(Default)]
+struct Seen {
+    files: usize,
+    bytes: u64,
+    missing: BTreeSet<String>,
+    signed_in: Vec<Value>,
+}
+
+struct Site {
+    dist: PathBuf,
+    headers: String,
+    seen: Mutex<Seen>,
+}
+
+pub(super) struct Server {
+    port: u16,
+    site: Arc<Site>,
+}
+
+/// The headers of `play.caddy`'s one `header` block, as Caddy would send them
+/// from `host`.
+fn headers(caddy: &str, host: &str) -> Result<String> {
+    let block = caddy
+        .split_once("\n\theader {\n")
+        .and_then(|(_, rest)| rest.split_once("\n\t}\n"))
+        .map(|(block, _)| block)
+        .context("play.caddy has no header block")?;
+    let mut out = String::new();
+    for line in block.lines() {
+        let (name, value) = line.trim().split_once(' ').context("a header line")?;
+        // The host here is loopback http, which no browser holds to https.
+        if name == "Strict-Transport-Security" {
+            continue;
+        }
+        out += &format!(
+            "{name}: {}\r\n",
+            value.trim_matches('"').replace("{host}", host)
+        );
+    }
+    ensure!(
+        out.contains("Content-Security-Policy: "),
+        "play.caddy sets no policy"
+    );
+    Ok(out)
+}
+
+impl Server {
+    pub(super) fn start(root: &Path, dist: &Path) -> Result<Self> {
+        ensure!(
+            dist.join("index.html").is_file(),
+            "{} is no trunk build",
+            dist.display()
+        );
+        let caddy = std::fs::read_to_string(root.join("scripts/server/play.caddy"))?;
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let port = listener.local_addr()?.port();
+        let site = Arc::new(Site {
+            dist: dist.canonicalize()?,
+            headers: headers(&caddy, &format!("127.0.0.1:{port}"))?,
+            seen: Mutex::default(),
+        });
+        let serving = Arc::clone(&site);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let site = Arc::clone(&serving);
+                // A browser that hung up is no failure of the page.
+                std::thread::spawn(move || site.answer(&stream));
+            }
+        });
+        Ok(Self { port, site })
+    }
+
+    pub(super) fn url(&self, path: &str) -> String {
+        format!("http://127.0.0.1:{}{path}", self.port)
+    }
+
+    fn seen<T>(&self, read: impl FnOnce(&Seen) -> T) -> T {
+        read(&self.site.seen.lock().expect("nothing panics holding it"))
+    }
+
+    /// How many files the page took so far.
+    pub(super) fn files(&self) -> usize {
+        self.seen(|seen| seen.files)
+    }
+
+    /// How many bytes they came to, uncompressed.
+    pub(super) fn bytes(&self) -> u64 {
+        self.seen(|seen| seen.bytes)
+    }
+
+    /// What the page asked for under `/play/` that the build does not hold.
+    pub(super) fn missing(&self) -> BTreeSet<String> {
+        self.seen(|seen| seen.missing.clone())
+    }
+
+    /// Every sign-in the gateway was asked to finish.
+    pub(super) fn signed_in(&self) -> Vec<Value> {
+        self.seen(|seen| seen.signed_in.clone())
+    }
+}
+
+impl Site {
+    fn answer(&self, stream: &TcpStream) -> Result<()> {
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        let target = line.split(' ').nth(1).unwrap_or("/").to_owned();
+        let mut length = 0;
+        loop {
+            let mut header = String::new();
+            if reader.read_line(&mut header)? == 0 || header == "\r\n" {
+                break;
+            }
+            if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = value.trim().parse::<u64>()?.min(MAX_BODY);
+            }
+        }
+        let mut body = Vec::new();
+        reader.take(length).read_to_end(&mut body)?;
+        let path = target.split('?').next().unwrap_or("/");
+        match path.strip_prefix("/play") {
+            // A page of the same origin that loads nothing.
+            Some("/keep") => send(stream, "200 OK", "text/html", &self.headers, b"<p>keep"),
+            Some(rest) => self.file(stream, rest),
+            None => self.gateway(stream, path, &body),
+        }
+    }
+
+    fn file(&self, stream: &TcpStream, rest: &str) -> Result<()> {
+        let Some(found) = file(&self.dist, rest) else {
+            let mut seen = self.seen.lock().expect("nothing panics holding it");
+            seen.missing.insert(rest.to_owned());
+            drop(seen);
+            return send(stream, "404 Not Found", "text/plain", &self.headers, b"");
+        };
+        let body = std::fs::read(&found)?;
+        let mut seen = self.seen.lock().expect("nothing panics holding it");
+        seen.files += 1;
+        seen.bytes += body.len() as u64;
+        drop(seen);
+        send(stream, "200 OK", mime(&found), &self.headers, &body)
+    }
+
+    fn gateway(&self, stream: &TcpStream, path: &str, body: &[u8]) -> Result<()> {
+        let json = "application/json";
+        match path {
+            "/auth/config" => send(
+                stream,
+                "200 OK",
+                json,
+                "",
+                br#"{"registration_enabled":false,"registration":"open","guests_enabled":false,"central":true,"web_sign_in":true,"auth_mode":"central","clocks":[]}"#,
+            ),
+            "/auth/browser/login" => {
+                let asked = serde_json::from_slice(body).unwrap_or(Value::Null);
+                let mut seen = self.seen.lock().expect("nothing panics holding it");
+                seen.signed_in.push(asked);
+                drop(seen);
+                send(stream, "204 No Content", json, "", b"")
+            }
+            // Nobody is signed in: what the door looks like to a newcomer.
+            "/auth/browser/resume" => send(stream, "401 Unauthorized", json, "", b""),
+            _ => send(stream, "404 Not Found", json, "", b"{}"),
+        }
+    }
+}
+
+fn send(mut stream: &TcpStream, status: &str, kind: &str, more: &str, body: &[u8]) -> Result<()> {
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\n{more}Connection: close\r\n\r\n",
+        body.len()
+    )?;
+    stream.write_all(body)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The snippet that ships is the one the smoke test serves under.
+    #[test]
+    fn the_headers_are_the_snippets_own() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let caddy = std::fs::read_to_string(root.join("scripts/server/play.caddy")).unwrap();
+        let headers = headers(&caddy, "127.0.0.1:1").unwrap();
+        assert!(headers.contains("script-src 'self' 'wasm-unsafe-eval'"));
+        assert!(headers.contains("wss://127.0.0.1:1 "), "{headers}");
+        assert!(headers.contains("\r\nCross-Origin-Opener-Policy: same-origin\r\n"));
+        assert!(
+            !headers.contains('"') && !headers.contains("{host}"),
+            "{headers}"
+        );
+        assert!(!headers.contains("Strict-Transport-Security"));
+        for line in headers.lines() {
+            assert!(line.contains(": "), "{line}");
+        }
+    }
+}

@@ -7,7 +7,7 @@ mod checks;
 mod html;
 mod impressum;
 mod qr;
-mod serve;
+pub(crate) mod serve;
 mod showcase;
 mod stamp;
 

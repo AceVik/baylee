@@ -1,0 +1,212 @@
+//! The browser client as a player meets it: the built page in a real browser,
+//! behind the headers Caddy puts on it (`docs/client.md` §"Serving it at
+//! /play/").
+
+mod chrome;
+mod page;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail, ensure};
+use chrome::{Browser, Tab};
+use clap::{Parser, Subcommand};
+use page::Server;
+use serde_json::Value;
+
+#[derive(Parser)]
+#[command(name = "cargo tools web")]
+struct Args {
+    #[command(subcommand)]
+    task: Task,
+}
+
+#[derive(Subcommand)]
+enum Task {
+    /// Start a built client (trunk's dist) in headless Chrome and walk through
+    /// its first minute: it draws, it keeps to its policy, it finishes a
+    /// sign-in, and a second tab stands back.
+    Smoke {
+        /// trunk's dist, built for `/play/`.
+        dist: PathBuf,
+        /// The browser; by default the first of the usual ones that is there.
+        #[arg(long)]
+        chrome: Option<PathBuf>,
+        /// How long the first picture may take. A machine without a GPU draws
+        /// in software.
+        #[arg(long, default_value_t = 240)]
+        seconds: u64,
+        /// Draw in software even where there is a GPU, as CI does.
+        #[arg(long)]
+        software: bool,
+        /// Keep the first picture here, as PNG.
+        #[arg(long)]
+        picture: Option<PathBuf>,
+    },
+}
+
+pub fn run(root: &Path, args: &[String]) -> Result<()> {
+    let args =
+        Args::parse_from(std::iter::once("cargo tools web").chain(args.iter().map(String::as_str)));
+    match args.task {
+        Task::Smoke {
+            dist,
+            chrome,
+            seconds,
+            software,
+            picture,
+        } => {
+            let server = Server::start(root, &dist)?;
+            let program = chrome.map_or_else(chrome::find, Ok)?;
+            let browser = Browser::start(&program, software)?;
+            let patience = Duration::from_secs(seconds);
+            let mut walk = Walk {
+                server: &server,
+                browser,
+                patience,
+            };
+            walk.it_draws(picture.as_deref())?;
+            walk.a_sign_in_is_finished()?;
+            walk.one_tab_plays()?;
+            println!("web smoke: ok");
+            Ok(())
+        }
+    }
+}
+
+/// Where the page stands, read from its own two elements (`web/boot.js`).
+const STAGE: &str = "document.getElementById('baylee-unsupported')?.dataset.reason \
+     ?? (document.querySelector('canvas') && !document.getElementById('baylee-loading') \
+         ? 'drawn' : 'loading')";
+
+struct Walk<'a> {
+    server: &'a Server,
+    browser: Browser,
+    patience: Duration,
+}
+
+impl Walk<'_> {
+    fn it_draws(&mut self, picture: Option<&Path>) -> Result<()> {
+        let began = Instant::now();
+        let tab = self.browser.open(&self.server.url("/play/"))?;
+        self.reaches(&tab, "drawn")?;
+        let took = began.elapsed();
+        // A few frames on, so the picture is the door and not its first blank.
+        std::thread::sleep(Duration::from_secs(5));
+        let png = self.browser.picture(&tab)?;
+        if let Some(path) = picture {
+            std::fs::write(path, &png).with_context(|| path.display().to_string())?;
+        }
+        let colours = colours(&png)?;
+        ensure!(
+            colours > 64,
+            "the page drew {colours} colours: an empty canvas"
+        );
+        self.kept_to_its_policy(&tab)?;
+        println!(
+            "web smoke: first picture after {:.1} s, {colours} colours, {} files, {:.1} MB",
+            took.as_secs_f64(),
+            self.server.files(),
+            self.server.bytes() as f64 / 1e6,
+        );
+        self.browser.close(&tab)
+    }
+
+    /// The way back from baylee.app (`web/boot.js`): the code leaves the
+    /// address at once, and reaches the gateway with the verifier its tab kept.
+    fn a_sign_in_is_finished(&mut self) -> Result<()> {
+        let (code, state, verifier) = ("c0".repeat(32), "5a".repeat(32), "7e".repeat(32));
+        let tab = self.browser.open(&self.server.url("/play/keep"))?;
+        let keep = format!(
+            "sessionStorage.setItem('baylee:sign-in', \
+             JSON.stringify({{state:'{state}',verifier:'{verifier}',at:Date.now()}}))"
+        );
+        self.browser.evaluate(&tab, &keep)?;
+        let back = format!("/play/#code={code}&state={state}");
+        self.browser.go(&tab, &self.server.url(&back))?;
+        self.reaches(&tab, "drawn")?;
+        let asked = self.server.signed_in();
+        ensure!(
+            asked == [serde_json::json!({"code": code, "verifier": verifier})],
+            "the gateway was asked {asked:?}"
+        );
+        let address = self.browser.evaluate(&tab, "location.href")?;
+        ensure!(
+            address == Value::String(self.server.url("/play/")),
+            "the address still says {address}"
+        );
+        // The same address again, as from the history: the code is spent here
+        // too, and nobody is asked.
+        self.browser.go(&tab, &self.server.url("/play/keep"))?;
+        self.browser.go(&tab, &self.server.url(&back))?;
+        self.reaches(&tab, "drawn")?;
+        ensure!(
+            self.server.signed_in().len() == 1,
+            "a spent code was sent to the gateway again"
+        );
+        self.kept_to_its_policy(&tab)?;
+        self.browser.close(&tab)
+    }
+
+    fn one_tab_plays(&mut self) -> Result<()> {
+        let first = self.browser.open(&self.server.url("/play/"))?;
+        self.reaches(&first, "drawn")?;
+        let second = self.browser.open(&self.server.url("/play/"))?;
+        self.reaches(&second, "onetab")?;
+        self.browser
+            .evaluate(&second, "document.querySelector('button').click()")?;
+        self.reaches(&second, "drawn")?;
+        self.reaches(&first, "onetab")?;
+        self.browser.close(&first)?;
+        self.browser.close(&second)
+    }
+
+    fn reaches(&mut self, tab: &Tab, wanted: &str) -> Result<()> {
+        let deadline = Instant::now() + self.patience;
+        let mut stage = String::new();
+        while Instant::now() < deadline {
+            // Between two pages there is nothing to ask.
+            if let Ok(Value::String(now)) = self.browser.evaluate(tab, STAGE) {
+                if now.contains(wanted) {
+                    return Ok(());
+                }
+                ensure!(
+                    now == "loading" || now == "drawn",
+                    "the page says {now:?}, not {wanted:?}\n{}",
+                    self.browser.complaints(tab).join("\n")
+                );
+                stage = now;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        bail!(
+            "still {stage:?} after {} s, not {wanted:?}\n{}",
+            self.patience.as_secs(),
+            self.browser.complaints(tab).join("\n")
+        )
+    }
+
+    /// Nothing the policy refused, no script that fell over, no file missing.
+    fn kept_to_its_policy(&mut self, tab: &Tab) -> Result<()> {
+        let complaints = self.browser.complaints(tab);
+        ensure!(
+            complaints.is_empty(),
+            "the browser complained:\n{}",
+            complaints.join("\n")
+        );
+        let missing = self.server.missing();
+        ensure!(missing.is_empty(), "the build lacks {missing:?}");
+        Ok(())
+    }
+}
+
+/// How many different colours a picture holds, counted coarsely so that dither
+/// and compression do not make many of one.
+fn colours(png: &[u8]) -> Result<usize> {
+    let picture = image::load_from_memory(png)?.to_rgb8();
+    let seen: std::collections::HashSet<[u8; 3]> = picture
+        .pixels()
+        .map(|pixel| pixel.0.map(|channel| channel >> 3))
+        .collect();
+    Ok(seen.len())
+}
