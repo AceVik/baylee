@@ -26,7 +26,14 @@ pub(in crate::lobby) fn tile(
 }
 
 /// One line even when a long title or signature arrives from Central later.
-fn clipped_line(commands: &mut Commands, text: &str, font: TextFont, ink: Color) -> Entity {
+/// The clipping cell takes the room its row leaves, and the ellipsis is
+/// measured against that cell.
+pub(in crate::lobby) fn clipped_line(
+    commands: &mut Commands,
+    text: &str,
+    font: TextFont,
+    ink: Color,
+) -> Entity {
     let clip = commands
         .spawn((
             Node {
