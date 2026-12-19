@@ -172,7 +172,7 @@ pub fn view<R: Source>(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                width: px(1.5),
+                width: super::px_fixed(1.5),
                 height: px(height),
                 ..default()
             },
