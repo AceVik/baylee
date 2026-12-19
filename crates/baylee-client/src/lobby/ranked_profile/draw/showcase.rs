@@ -359,6 +359,7 @@ fn favourite(c: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState, j: 
                 c,
                 kit,
                 d,
+                None,
                 j.data.favourite == Some(id),
                 Choice::Favourite(Some(id)),
             );

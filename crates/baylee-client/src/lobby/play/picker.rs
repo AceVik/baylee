@@ -28,6 +28,7 @@ pub(super) fn picker(
             commands,
             kit,
             &lobby.decks()[index],
+            deck_picker::LeagueMark::recorded(state, &lobby.decks()[index], kit.lang()),
             lobby.selected() == Some(index),
             Press::Play(PlayPress::PickDeck(index)),
         );
@@ -49,6 +50,7 @@ pub(super) fn picker(
             commands,
             kit,
             &house[index],
+            None,
             false,
             Press::Decks(DecksPress::AddAndUse(index)),
         );
