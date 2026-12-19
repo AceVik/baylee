@@ -52,6 +52,7 @@ pub struct DuelPlugin {
 /// it is drawn once at full strength before its arrival is ever applied.
 #[allow(clippy::too_many_lines)] // one registration list, which grows with every animation
 pub(super) fn add_present_systems(app: &mut App) {
+    crate::shellkit::entry::install::<hud::log_search::LogSearch>(app);
     hud::tower::install(app);
     elimination::install(app);
     app.init_resource::<hud::StackFold>()

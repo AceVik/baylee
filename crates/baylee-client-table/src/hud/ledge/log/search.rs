@@ -3,9 +3,10 @@ use super::{
     Duel, LOG_CLOSE_PT, LOG_LINE_PT, LOG_PAD, Lang, LogLine, LogPanel, Phrase, PlayerId, UiButton,
     UiFonts, btn_radius, glyph, icon_tf, palette, tf,
 };
+use crate::shellkit::entry;
 use baylee_client_core::gamelog::Topic;
-use baylee_client_core::{cardsearch::Gesture, textbuf::TextBuffer};
-use bevy::input::keyboard::KeyboardInput;
+use baylee_client_core::textbuf::TextBuffer;
+use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 
 /// The selected kind of visible log event.
@@ -40,6 +41,7 @@ impl LogFilter {
 #[derive(Resource, Default, Debug)]
 pub struct LogSearch {
     field: TextBuffer,
+    edits: entry::Editing,
     filter: LogFilter,
     pub(crate) topic: Option<Topic>,
     focused: bool,
@@ -51,9 +53,37 @@ pub struct LogSearch {
         Option<baylee_client_core::replay::Perspective>,
     )>,
 }
+impl entry::Source for LogSearch {
+    fn buffer(&self) -> &TextBuffer {
+        &self.field
+    }
+
+    fn focused(&self) -> bool {
+        self.focused
+    }
+
+    fn place(&mut self, cursor: usize, anchor: Option<usize>) {
+        self.focus();
+        self.edits.cancel();
+        self.field.place(cursor, anchor);
+    }
+}
+
+/// Only these changes affect the rows. A selection does not invalidate
+/// the rendered log or the position the player was reading.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct FilterRevision(u64, LogFilter, Option<Topic>);
+
+impl FilterRevision {
+    pub(crate) fn same_buttons(&self, next: &Self) -> bool {
+        self.1 == next.1 && self.2 == next.2
+    }
+}
+
 impl LogSearch {
     /// A citation addresses the complete book even under an unrelated filter.
     pub(super) fn reveal_citation(&mut self) {
+        self.edits = entry::Editing::default();
         self.field.clear();
         self.filter = LogFilter::All;
         self.topic = None;
@@ -73,11 +103,8 @@ impl LogSearch {
     pub(super) fn query(&self) -> &str {
         self.field.text()
     }
-    pub(super) fn filter(&self) -> LogFilter {
-        self.filter
-    }
-    pub(super) fn caret(&self) -> (usize, Option<std::ops::Range<usize>>) {
-        (self.field.cursor(), self.field.selection())
+    pub(crate) fn revision(&self) -> FilterRevision {
+        FilterRevision(self.field.revision(), self.filter, self.topic)
     }
     pub(crate) fn active(&self) -> bool {
         !self.query().trim().is_empty() || self.filter != LogFilter::All || self.topic.is_some()
@@ -89,10 +116,11 @@ impl LogSearch {
         }
     }
     fn dismiss(&mut self) {
+        self.edits.cancel();
         if self.query().is_empty() {
             self.focused = false;
         } else {
-            self.field.clear();
+            self.edits.edit(&mut self.field, TextBuffer::clear);
             self.epoch = self.epoch.wrapping_add(1);
         }
     }
@@ -204,9 +232,11 @@ pub fn keyboard(
     fired: crate::keys::Fired,
     events: &mut MessageReader<KeyboardInput>,
     mounted: bool,
+    mut clipboard: Option<&mut bevy::clipboard::Clipboard>,
 ) -> bool {
     if !mounted || (duel.ending().is_none() && (!duel.log_open || duel.game_menu)) {
         state.focused = false;
+        state.edits.cancel();
         return false;
     }
     if shortcut(keys) {
@@ -227,22 +257,20 @@ pub fn keyboard(
         events.clear();
         return true;
     }
-    let chords = crate::filterui::Chords::read(keys);
     for event in events.read() {
         if !event.state.is_pressed() {
             continue;
         }
-        if matches!(event.logical_key, bevy::input::keyboard::Key::Tab) {
-            state.filter = state.filter.next();
-            continue;
-        }
-        if let Some(gesture) = crate::filterui::gesture(event, chords) {
-            if gesture == Gesture::Done {
+        match event.logical_key {
+            Key::Tab => state.filter = state.filter.next(),
+            Key::Enter | Key::Escape => {
                 state.focused = false;
-            } else {
-                gesture.on_field(&mut state.field);
-                state.limit();
+                state.edits.cancel();
+                break;
             }
+            _ => state
+                .edits
+                .key(&mut state.field, event, keys, clipboard.as_deref_mut(), 64),
         }
     }
     true
@@ -259,6 +287,7 @@ pub fn finished_keys(
     mut typed: MessageReader<KeyboardInput>,
     outside: Option<Res<crate::outside::OuterKeys>>,
     logs: Query<(), With<crate::hud::finish::FinishLog>>,
+    mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
 ) {
     let active = !logs.is_empty() && (state.focused() || shortcut(&keys));
     state.bypass_change_detection().finish_key = active;
@@ -275,7 +304,15 @@ pub fn finished_keys(
     }
     if shortcut(&keys) || (state.focused() && !typed.is_empty()) {
         let fired = crate::keys::Fired::of_layout(&keys, logical.as_deref(), prefs.keymap());
-        keyboard(&mut state, &mut duel, &keys, fired, &mut typed, true);
+        keyboard(
+            &mut state,
+            &mut duel,
+            &keys,
+            fired,
+            &mut typed,
+            true,
+            clipboard.as_deref_mut(),
+        );
     }
 }
 
@@ -302,6 +339,7 @@ pub fn softkeys(
         .map(|(id, seat, perspective)| (id.as_str(), *seat, *perspective))
         != game
     {
+        state.edits = entry::Editing::default();
         state.field.clear();
         state.filter = LogFilter::All;
         state.topic = None;
@@ -311,6 +349,7 @@ pub fn softkeys(
     if outside.is_some_and(|o| o.hold_the_table()) {
         if state.focused {
             state.focused = false;
+            state.edits.cancel();
         }
         *had_focus = false;
         return;
@@ -325,6 +364,14 @@ pub fn softkeys(
         state.focused = false;
     }
     if !crate::softkeys::SoftKeyboard::owns_typing() {
+        if state.edits.pending() {
+            let state = &mut *state;
+            if state.focused {
+                state.edits.poll(&mut state.field, 64);
+            } else {
+                state.edits.cancel();
+            }
+        }
         return;
     }
     if state.focused && *epoch != state.epoch {
@@ -367,61 +414,39 @@ pub fn softkeys(
     }
 }
 
-fn field_button(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    lang: Lang,
-    search: &LogSearch,
-) -> Entity {
-    let text = if search.field.text().is_empty() {
-        if search.focused {
-            format!("│ {}", Phrase::PanelLogSearchHint.text(lang))
-        } else {
-            Phrase::PanelLogSearchHint.text(lang).to_owned()
-        }
-    } else {
-        let s = search.field.segments();
-        if search.focused {
-            if s.caret_after_selection {
-                format!("{}{}│{}", s.head, s.selected, s.tail)
-            } else {
-                format!("{}│{}{}", s.head, s.selected, s.tail)
-            }
-        } else {
-            search.field.text().to_owned()
-        }
-    };
+fn field_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
+    let field = entry::view::<LogSearch>(
+        commands,
+        tf(fonts, LOG_LINE_PT),
+        Phrase::PanelLogSearchHint.text(lang),
+        palette::INK,
+        palette::LOG_SOFT,
+        false,
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            min_width: px(0),
+            height: px(44),
+            padding: UiRect::horizontal(px(8)),
+            align_items: AlignItems::Center,
+            border: UiRect::all(px(1)),
+            border_radius: btn_radius(),
+            ..default()
+        },
+    );
     commands
-        .spawn((
+        .entity(field)
+        .insert((
             UiButton,
-            Node {
-                flex_grow: 1.0,
-                min_width: px(0),
-                min_height: px(44),
-                padding: UiRect::horizontal(px(8)),
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(1)),
-                border_radius: btn_radius(),
-                overflow: Overflow::clip(),
-                ..default()
-            },
             BackgroundColor(palette::LOG_GLASS_TOP),
             BorderColor::all(palette::LOG_GLASS_RULE),
             crate::hud::Hint(Phrase::PanelLogSearchShortcut.text(lang).to_owned()),
-            children![(
-                Text::new(text),
-                tf(fonts, LOG_LINE_PT),
-                TextColor(palette::LOG_SOFT),
-                Pickable::IGNORE
-            )],
         ))
-        .observe(
-            |mut click: On<PointerClick>, mut state: ResMut<LogSearch>, mut duel: ResMut<Duel>| {
-                click.propagate(false);
+        .observe(|press: On<PointerPress>, mut duel: ResMut<Duel>| {
+            if press.button == PointerButton::Primary && duel.browser.is_typing() {
                 duel.browser.stop_typing();
-                state.focus();
-            },
-        )
+            }
+        })
         .id()
 }
 
@@ -432,7 +457,7 @@ pub(crate) fn controls(
     lang: Lang,
     search: &LogSearch,
 ) -> Entity {
-    let field = field_button(commands, fonts, lang, search);
+    let field = field_button(commands, fonts, lang);
     let filter = commands
         .spawn((
             UiButton,
@@ -484,7 +509,8 @@ pub(crate) fn controls(
         .observe(
             |mut click: On<PointerClick>, mut state: ResMut<LogSearch>| {
                 click.propagate(false);
-                state.field.clear();
+                let state = &mut *state;
+                state.edits.edit(&mut state.field, TextBuffer::clear);
                 state.epoch = state.epoch.wrapping_add(1);
             },
         )
@@ -507,6 +533,7 @@ pub(crate) fn controls(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_client_core::cardsearch::Gesture;
 
     #[test]
     fn trigger_detail_requires_a_projected_source_and_uses_the_stack_language() {

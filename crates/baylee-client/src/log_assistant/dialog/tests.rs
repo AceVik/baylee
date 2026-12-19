@@ -29,6 +29,35 @@ fn both_logs_claim_the_escape_frame_and_release_the_next() {
 }
 
 #[test]
+fn closing_releases_the_editor_but_preserves_the_rendered_draft_until_exit() {
+    let mut app = App::new();
+    app.init_resource::<Time>()
+        .insert_resource(UiFonts::default())
+        .insert_resource(Questions {
+            open: true,
+            prompt: "Why now?".into(),
+            ..default()
+        });
+    install(&mut app);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(32));
+    app.update();
+    let mut labels = app.world_mut().query::<&Text>();
+    let mut visible = |app: &App| labels.iter(app.world()).any(|line| line.0 == "Why now?");
+    assert!(visible(&app));
+    app.world_mut().resource_mut::<Questions>().close();
+    app.update();
+    let editor = app.world().resource::<Editor>();
+    assert!(editor.closed && editor.text.is_empty() && !editor.edits.pending());
+    app.update();
+    assert!(visible(&app));
+    app.update();
+    app.update();
+    assert!(!visible(&app));
+}
+
+#[test]
 fn bounded_single_line_paste_respects_selection_and_unicode() {
     let mut text = TextBuffer::new(&"🌕".repeat(400));
     insert(&mut text, "x", 400);
@@ -111,6 +140,72 @@ fn both_sheets_accept_free_text_after_success_without_replacing_the_answer() {
 }
 
 #[test]
+fn typing_selecting_and_clearing_leave_the_sheet_and_answer_mounted() {
+    let mut app = App::new();
+    app.init_resource::<Questions>()
+        .insert_resource(UiFonts::default())
+        .insert_resource(State::new(DuelPhase::Finished));
+    install(&mut app);
+    app.world_mut().write_message(crate::OpenLogAssistant);
+    app.update();
+    app.world_mut()
+        .resource_mut::<Questions>()
+        .accept("An ability triggered.".into());
+    app.update();
+    let key = |logical_key| KeyboardInput {
+        key_code: KeyCode::KeyW,
+        logical_key,
+        state: bevy::input::ButtonState::Pressed,
+        text: None,
+        repeat: false,
+        window: Entity::PLACEHOLDER,
+    };
+    let mut roots = app.world_mut().query_filtered::<Entity, With<Root>>();
+    let root = roots.single(app.world()).unwrap();
+    let mut replies = app
+        .world_mut()
+        .query_filtered::<Entity, With<motion::Reply>>();
+    let reply = replies.single(app.world()).unwrap();
+    let mut enabled = app
+        .world_mut()
+        .query_filtered::<&Action, Without<Disabled>>();
+    let mut can_send = |app: &App| enabled.iter(app.world()).any(|a| matches!(a, Action::Ask));
+    assert!(!can_send(&app));
+    app.world_mut()
+        .write_message(key(Key::Character("hy".into())));
+    app.update();
+    assert_eq!(roots.single(app.world()).unwrap(), root);
+    assert!(can_send(&app));
+    app.world_mut().write_message(key(Key::Home));
+    app.update();
+    assert_eq!(roots.single(app.world()).unwrap(), root);
+    app.world_mut()
+        .write_message(key(Key::Character("W".into())));
+    app.update();
+    assert_eq!(app.world().resource::<Questions>().prompt, "Why");
+    assert_eq!(roots.single(app.world()).unwrap(), root);
+    assert_eq!(replies.single(app.world()).unwrap(), reply);
+    let mut labels = app.world_mut().query::<&Text>();
+    let expected = Phrase::AssistCount.fill(Lang::En, &["3", "280"]);
+    assert!(labels.iter(app.world()).any(|line| line.0 == expected));
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::ControlLeft);
+    app.world_mut()
+        .write_message(key(Key::Character("a".into())));
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::ControlLeft);
+    app.world_mut().write_message(key(Key::Backspace));
+    app.update();
+    assert!(app.world().resource::<Questions>().prompt.is_empty());
+    assert_eq!(roots.single(app.world()).unwrap(), root);
+    assert_eq!(replies.single(app.world()).unwrap(), reply);
+    assert!(!can_send(&app));
+}
+
+#[test]
 fn quoting_is_an_explicit_edit_and_changing_topic_forgets_context() {
     let mut q = Questions {
         open: true,
@@ -188,13 +283,7 @@ fn narrow_sheet_keeps_consent_and_treats_the_reply_as_inert_text() {
         ..default()
     };
     let mut world = World::new();
-    sheet(
-        &mut world.commands(),
-        kit,
-        &q,
-        &TextBuffer::new(&q.prompt),
-        (),
-    );
+    sheet(&mut world.commands(), kit, &q, ());
     world.flush();
     for expected in [
         Phrase::LogQuestionConsent.text(Lang::De),

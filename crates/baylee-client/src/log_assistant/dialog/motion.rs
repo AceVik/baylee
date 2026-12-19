@@ -14,6 +14,29 @@ use bevy::{
 struct Pulse(f32);
 
 #[derive(Component)]
+struct Progress(super::Lang);
+
+fn progress(
+    q: Res<Questions>,
+    mut captions: Query<(&Progress, &mut Text)>,
+    mut last: Local<Option<(u16, u16)>>,
+) {
+    if q.progress == *last {
+        return;
+    }
+    *last = q.progress;
+    if let Some((elapsed, limit)) = q.progress {
+        for (lang, mut label) in &mut captions {
+            let value = super::Phrase::AssistProgress
+                .fill(lang.0, &[&elapsed.to_string(), &limit.to_string()]);
+            if label.0 != value {
+                label.0 = value;
+            }
+        }
+    }
+}
+
+#[derive(Component)]
 pub(super) struct Reply;
 
 #[derive(Component)]
@@ -81,6 +104,7 @@ fn reveal(
 }
 
 pub(super) fn install(app: &mut App) {
+    app.add_systems(Update, progress.after(super::draw));
     app.add_systems(PostUpdate, show_draft.after(UiSystems::Layout));
     app.add_systems(
         PostUpdate,
@@ -97,6 +121,7 @@ pub(super) fn install(app: &mut App) {
 pub(super) fn waiting(commands: &mut Commands, kit: Kit, progress: &str) -> Entity {
     let panel = surfaces::panel(commands, kit, percent(100));
     let caption = paragraph(commands, kit, progress, false);
+    commands.entity(caption).insert(Progress(kit.lang()));
     let wave = commands
         .spawn(Node {
             height: px(16),

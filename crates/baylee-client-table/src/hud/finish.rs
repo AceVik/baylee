@@ -136,6 +136,10 @@ pub struct FinishInputVeil;
 #[derive(Component)]
 pub struct FinishExits;
 
+/// Empty until the embedding shell binds a ranked match to this verdict.
+#[derive(Component)]
+pub struct FinishRatings;
+
 /// The game log's scrolling list on the sheet.
 #[derive(Component, Debug)]
 pub struct FinishLog {
@@ -143,6 +147,7 @@ pub struct FinishLog {
     lang: Lang,
     controls: Entity,
     texts: Option<u64>,
+    search: search::FilterRevision,
     empty: bool,
 }
 
@@ -339,7 +344,17 @@ pub fn spawn_finish(
         },
     );
 
+    if duel.closed.is_none() && !duel.watching && duel.replay.is_none() {
+        commands.entity(columns.summary).with_child((
+            FinishRatings,
+            Node::default(),
+            Pickable::IGNORE,
+        ));
+    }
     result::roster(&mut commands, &fonts, columns.summary, &duel, *result, lang);
+    // The roster shares the verdict's fade, including its portraits and
+    // status chips. Otherwise they flash at full strength on the first frame.
+    commands.queue(move |world: &mut World| capture_colours(world, columns.summary));
     if let Some(log) = columns.log {
         write_the_log(&mut commands, &fonts, log, lang, duel.log.len());
     }
@@ -624,6 +639,7 @@ fn write_the_log(
         lang,
         controls,
         texts: None,
+        search: search::FilterRevision::default(),
         empty: false,
     };
     let list = commands
@@ -740,7 +756,6 @@ pub fn sync_finish_log(
         return;
     };
     let fallback = search::LogSearch::default();
-    let changed = search.as_ref().is_some_and(DetectChanges::is_changed);
     let generation = texts.as_ref().map_or(0, |t| t.generation());
     let search = search.as_deref().unwrap_or(&fallback);
     for (list, mut log, mut follow, mut scroll) in &mut lists {
@@ -748,13 +763,16 @@ pub fn sync_finish_log(
         let lang = log.lang;
         let lookup = LogTexts(texts.as_deref());
         let words = wording(&duel, lang, &lookup);
-        if log.texts != Some(generation) || changed {
-            let controls = search::controls(&mut commands, &fonts, lang, search);
-            let topics = insights::topics(&mut commands, &fonts, lang, search.topic);
-            commands
-                .entity(log.controls)
-                .despawn_children()
-                .add_children(&[controls, topics]);
+        if log.texts != Some(generation) || log.search != search.revision() {
+            if log.texts.is_none() || !log.search.same_buttons(&search.revision()) {
+                let controls = search::controls(&mut commands, &fonts, lang, search);
+                let topics = insights::topics(&mut commands, &fonts, lang, search.topic);
+                commands
+                    .entity(log.controls)
+                    .despawn_children()
+                    .add_children(&[controls, topics]);
+            }
+            log.search = search.revision();
             commands.entity(list).despawn_children();
             log.rows.reset();
             let entries = if search.active() {
@@ -832,7 +850,7 @@ pub struct FinishLoss;
 /// is right to refuse: five `Option`s in a row say nothing about what they are
 /// for.
 type Painted = (
-    &'static Settling,
+    Ref<'static, Settling>,
     Option<&'static mut BackgroundColor>,
     Option<&'static mut BorderColor>,
     Option<&'static mut TextColor>,
@@ -859,14 +877,21 @@ type Painted = (
 /// appear.
 pub fn settle_the_sheet(
     veil: Res<Veil>,
+    mut last_lit: Local<Option<f32>>,
     mut presentation: result::Presentation,
     mut nodes: Query<Painted>,
     mut sheets: Query<&mut UiTransform, With<FinishSheet>>,
 ) {
     let lit = veil.lit.clamp(0.0, 1.0);
     presentation.arrange(lit);
+    let steady = last_lit.replace(lit) == Some(lit);
     let at = |colour: Color| colour.with_alpha(colour.alpha() * lit);
     for (settling, fill, border, ink, image) in &mut nodes {
+        // A live control owns its colours again after the fade. Reapplying
+        // its original tint every frame competes with hover and caret blink.
+        if steady && !settling.is_changed() {
+            continue;
+        }
         if let (Some(colour), Some(mut node)) = (settling.fill, fill) {
             node.set_if_neq(BackgroundColor(at(colour)));
         }
@@ -1303,6 +1328,29 @@ mod tests {
     }
 
     #[test]
+    fn focusing_search_keeps_the_result_rows_and_reading_position() {
+        use crate::shellkit::entry::Source;
+        let mut app = App::new();
+        app.insert_resource(logged(180))
+            .insert_resource(crate::settings::ClientSettings::default())
+            .insert_resource(fonts())
+            .init_resource::<search::LogSearch>()
+            .add_systems(Startup, spawn_finish)
+            .add_systems(Update, sync_finish_log);
+        app.update();
+        let list = the_log(&mut app).expect("finished book");
+        app.world_mut().get_mut::<ScrollPosition>(list).unwrap().y = 820.;
+        app.update();
+        let before = under(&app, list);
+        app.world_mut()
+            .resource_mut::<search::LogSearch>()
+            .place(0, None);
+        app.update();
+        assert_eq!(before, under(&app, list));
+        assert!((app.world().get::<ScrollPosition>(list).unwrap().y - 820.).abs() < 0.01);
+    }
+
+    #[test]
     fn finished_log_filters_the_same_book_and_restores_it() {
         use baylee_client_core::gamelog::Topic;
         let mut app = App::new();
@@ -1488,6 +1536,24 @@ mod tests {
     }
 
     /// Once the veil is fully lit, another frame writes nothing at all.
+    #[test]
+    fn a_settled_control_can_blink_and_new_rows_still_appear() {
+        let mut app = App::new();
+        app.insert_resource(Veil { lit: 1.0 })
+            .add_systems(Update, settle_the_sheet);
+        let row = || (Settling::ink(Color::WHITE), TextColor(Color::NONE));
+        let caret = app.world_mut().spawn(row()).id();
+        app.update();
+        assert_eq!(app.world().get::<TextColor>(caret).unwrap().0, Color::WHITE);
+        app.world_mut()
+            .entity_mut(caret)
+            .insert(TextColor(Color::NONE));
+        let added = app.world_mut().spawn(row()).id();
+        app.update();
+        assert_eq!(app.world().get::<TextColor>(caret).unwrap().0, Color::NONE);
+        assert_eq!(app.world().get::<TextColor>(added).unwrap().0, Color::WHITE);
+    }
+
     #[test]
     fn a_settled_sheet_writes_neither_transform_nor_colours() {
         use bevy::ecs::system::RunSystemOnce;

@@ -443,11 +443,19 @@ fn sync_question(
         .off(task)
         .or_else(|| state.assist.core.hold(task))
         .or_else(|| duel.log.is_empty().then_some(Phrase::GameLogEmpty));
-    if q.latest != latest || q.progress != progress || q.hold != hold || q.via != via {
+    if q.latest != latest
+        || q.progress.is_some() != progress.is_some()
+        || q.hold != hold
+        || q.via != via
+    {
         q.latest = latest;
         q.progress = progress;
         q.hold = hold;
         q.via = via;
+    } else if q.progress != progress {
+        // The waiting caption has its own update. Preserve the modal, its
+        // scroll position and the Cancel button during a running request.
+        q.bypass_change_detection().progress = progress;
     }
 }
 

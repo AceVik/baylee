@@ -857,6 +857,29 @@ fn rows(app: &mut App) -> Vec<Entity> {
         .collect()
 }
 
+#[test]
+fn focusing_and_selecting_text_preserve_the_mounted_panel() {
+    use crate::shellkit::entry::Source;
+    let (mut app, _) = panel_over(8);
+    let first = rows(&mut app);
+    app.world_mut()
+        .resource_mut::<search::LogSearch>()
+        .place(0, None);
+    app.update();
+    assert_eq!(rows(&mut app), first);
+}
+
+#[test]
+fn opening_a_long_log_keeps_its_virtual_end_before_the_first_measurement() {
+    let (mut app, _) = panel_over(200);
+    app.add_systems(Update, follow_the_log.after(sync_log));
+    app.update();
+    let mut list = app
+        .world_mut()
+        .query_filtered::<&ScrollPosition, With<LogList>>();
+    assert!(list.single(app.world()).unwrap().y > 1000.);
+}
+
 /// Lines that arrive are added under the ones drawn, and nothing drawn
 /// is written again; a change of language writes everything again.
 ///

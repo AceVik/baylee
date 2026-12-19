@@ -3,11 +3,14 @@
 use super::Questions;
 use crate::hud::{UiFonts, glyph};
 use crate::settings::ClientSettings;
-use crate::shellkit::InputClass;
 use crate::shellkit::controls::{self, Disabled, Kit, Live, Weight};
 use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
+use crate::shellkit::{
+    InputClass,
+    entry::{self, insert},
+};
 use baylee_client_core::i18n::{Lang, Phrase};
-use baylee_client_core::textbuf::{Dir, Step, TextBuffer};
+use baylee_client_core::textbuf::TextBuffer;
 use baylee_client_kit::tokens;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
@@ -18,6 +21,7 @@ mod motion;
 
 pub(super) fn install(app: &mut App) {
     motion::install(app);
+    entry::install::<Editor>(app);
     app.add_systems(Update, links::tint);
     app.add_message::<crate::OpenLogAssistant>()
         .add_message::<KeyboardInput>()
@@ -29,7 +33,10 @@ pub(super) fn install(app: &mut App) {
         .add_systems(Update, keys.before(crate::outside::TellTheTable))
         .add_systems(
             Update,
-            (reconcile, draw).chain().after(keys).after(super::sync),
+            (reconcile, draw, readings)
+                .chain()
+                .after(keys)
+                .after(super::sync),
         );
 }
 
@@ -40,14 +47,45 @@ pub(crate) struct Held(pub(crate) bool);
 #[derive(Resource, Default)]
 struct Editor {
     text: TextBuffer,
-    paste: Option<bevy::clipboard::ClipboardRead>,
+    edits: entry::Editing,
     focus: bool,
+    closed: bool,
+}
+
+impl entry::Source for Editor {
+    fn buffer(&self) -> &TextBuffer {
+        &self.text
+    }
+
+    fn focused(&self) -> bool {
+        !self.closed
+    }
+
+    fn frozen(&self) -> bool {
+        self.closed
+    }
+
+    fn place(&mut self, cursor: usize, anchor: Option<usize>) {
+        self.edits.cancel();
+        self.text.place(cursor, anchor);
+    }
 }
 
 // Success, including a reply that arrives between two input frames, starts
 // a fresh draft. A clipboard request made for the old draft dies with it.
 fn reconcile(q: Res<Questions>, mut editor: ResMut<Editor>) {
-    if q.open && (editor.text.text() != q.prompt || q.progress.is_some() && editor.paste.is_some())
+    if !q.open {
+        if !editor.closed {
+            // Release the draft, undo stack and pending paste immediately.
+            // The outgoing sheet keeps only what it already rendered.
+            *editor = Editor {
+                closed: true,
+                ..default()
+            };
+        }
+    } else if editor.closed
+        || editor.text.text() != q.prompt
+        || q.progress.is_some() && editor.edits.pending()
     {
         *editor = Editor {
             text: TextBuffer::new(&q.prompt),
@@ -74,10 +112,10 @@ fn claim(
         })
     {
         q.open = true;
-        editor.text = TextBuffer::new(&q.prompt);
-    }
-    if !q.open && held.0 {
-        *editor = Editor::default();
+        *editor = Editor {
+            text: TextBuffer::new(&q.prompt),
+            ..default()
+        };
     }
     held.set_if_neq(Held(q.open));
 }
@@ -187,9 +225,7 @@ fn press(
                     return;
                 }
                 Action::Paste => {
-                    editor.paste = clipboard
-                        .as_deref_mut()
-                        .map(bevy::clipboard::Clipboard::fetch_text);
+                    editor.edits.paste(clipboard.as_deref_mut());
                     return;
                 }
                 _ => {}
@@ -205,33 +241,34 @@ fn draft(q: &mut Questions, editor: &mut Editor, action: Action) {
     }
     match action {
         Action::Template(phrase, lang) if editor.text.is_empty() => {
-            editor.text = TextBuffer::new(phrase.text(lang));
+            editor.edits.edit(&mut editor.text, |t| {
+                insert(t, phrase.text(lang), q.limit());
+            });
         }
-        Action::Clear => editor.text.clear(),
+        Action::Clear => editor.edits.edit(&mut editor.text, TextBuffer::clear),
         Action::Quote => {
             let Some(answer) = &q.answer else { return };
             let quote = super::conversation::clip(answer, 128);
-            insert(&mut editor.text, &format!("«{quote}» "), q.limit());
+            editor.edits.edit(&mut editor.text, |t| {
+                insert(t, &format!("«{quote}» "), q.limit());
+            });
         }
         _ => return,
     }
-    editor.paste = None;
+    editor.edits.cancel();
     sync(q, &editor.text);
 }
 
-fn insert(text: &mut TextBuffer, input: &str, limit: usize) {
-    let parts = text.segments();
-    let remaining = limit.saturating_sub(parts.head.chars().chain(parts.tail.chars()).count());
-    let printable: String = input
-        .chars()
-        .take(4000)
-        .map(|c| if c.is_whitespace() { ' ' } else { c })
-        .filter(|c| !c.is_control())
-        .take(remaining)
-        .collect();
-    if !printable.is_empty() {
-        text.replace_selection(&printable);
+// The field, buttons and meter update in place. Removing a previous error
+// also removes its paragraph; that changes the structure of the sheet.
+fn sync_edit(q: &mut ResMut<Questions>, text: &TextBuffer) {
+    if q.prompt == text.text() {
+        return;
     }
+    if q.error.is_some() {
+        q.set_changed();
+    }
+    sync(q.bypass_change_detection(), text);
 }
 
 fn sync(q: &mut Questions, text: &TextBuffer) {
@@ -241,6 +278,7 @@ fn sync(q: &mut Questions, text: &TextBuffer) {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // Bevy system parameters
 fn keys(
     mut q: ResMut<Questions>,
     mut editor: ResMut<Editor>,
@@ -249,32 +287,22 @@ fn keys(
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
     desk: Option<Res<crate::report::ReportDesk>>,
     settings: Option<Res<ClientSettings>>,
+    lines: entry::Lines<Editor>,
 ) {
     if !q.open || desk.is_some_and(|d| d.holds_keyboard()) {
         typed.clear();
         return;
     }
-    let shift = codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let command = codes.any_pressed([
         KeyCode::ControlLeft,
         KeyCode::ControlRight,
         KeyCode::SuperLeft,
         KeyCode::SuperRight,
     ]);
-    let step = if command { Step::Word } else { Step::Char };
-    if editor.paste.is_some()
-        && let Some(result) = editor
-            .paste
-            .as_mut()
-            .and_then(bevy::clipboard::ClipboardRead::poll_result)
-    {
-        editor.paste = None;
-        if let Ok(value) = result
-            && q.progress.is_none()
-        {
-            insert(&mut editor.text, &value, q.limit());
-            sync(&mut q, &editor.text);
-        }
+    if editor.edits.pending() && q.progress.is_none() {
+        let editor = &mut *editor;
+        editor.edits.poll(&mut editor.text, q.limit());
+        sync_edit(&mut q, &editor.text);
     }
     for key in typed.read().filter(|key| key.state.is_pressed()) {
         if key.logical_key == Key::Escape {
@@ -299,46 +327,24 @@ fn keys(
             }
             continue;
         }
-        let text = &mut editor.text;
-        match &key.logical_key {
-            Key::Enter if !key.repeat => {
+        if key.logical_key == Key::Enter {
+            if !key.repeat {
                 act(&mut q, Action::Ask);
-                break;
             }
-            Key::Backspace => text.delete_back(),
-            Key::Delete => text.delete_forward(),
-            Key::ArrowLeft => text.move_caret(step, Dir::Left, shift),
-            Key::ArrowRight => text.move_caret(step, Dir::Right, shift),
-            Key::Home => text.move_caret(Step::Line, Dir::Left, shift),
-            Key::End => text.move_caret(Step::Line, Dir::Right, shift),
-            Key::Character(c) if command && c.eq_ignore_ascii_case("a") => text.select_all(),
-            Key::Character(c)
-                if command && (c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x")) =>
-            {
-                let selected = text.segments().selected;
-                if !selected.is_empty()
-                    && clipboard
-                        .as_deref_mut()
-                        .is_some_and(|cb| cb.set_text(selected.to_owned()).is_ok())
-                    && c.eq_ignore_ascii_case("x")
-                {
-                    text.replace_selection("");
-                }
-            }
-            Key::Character(c) if command && c.eq_ignore_ascii_case("v") => {
-                editor.paste = clipboard
-                    .as_deref_mut()
-                    .map(bevy::clipboard::Clipboard::fetch_text);
-                continue;
-            }
-            _ if !command => {
-                if let Some(value) = key.text.as_deref() {
-                    insert(text, value, q.limit());
-                }
-            }
-            _ => continue,
+            break;
         }
-        sync(&mut q, text);
+        if key.logical_key == Key::Tab || lines.navigate(&mut editor, key, &codes) {
+            continue;
+        }
+        let editor = &mut *editor;
+        editor.edits.key(
+            &mut editor.text,
+            key,
+            &codes,
+            clipboard.as_deref_mut(),
+            q.limit(),
+        );
+        sync_edit(&mut q, &editor.text);
     }
 }
 
@@ -347,6 +353,23 @@ struct Root;
 
 #[derive(Component, PartialEq, Eq)]
 struct Context(u32, bool, bool);
+
+// Only these two controls can change shape when typing the first letter
+// or clearing the last one. Keep the answer, editor and scroll list mounted.
+#[derive(Component)]
+enum DraftControl {
+    Shortcuts { empty: bool },
+    Submit { blank: bool },
+}
+
+fn shortcuts(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
+    let empty = q.prompt.is_empty();
+    let row = insights::shortcuts(commands, kit, empty, q.answer.is_some());
+    commands
+        .entity(row)
+        .insert(DraftControl::Shortcuts { empty });
+    row
+}
 
 #[allow(clippy::too_many_arguments)] // Bevy resources for the current viewport and sheet.
 fn draw(
@@ -360,6 +383,8 @@ fn draw(
     scale: Option<Res<UiScale>>,
     roots: Query<Entity, With<Root>>,
     scroll: Query<(&Context, &ScrollPosition)>,
+    controls: Query<(Entity, &ChildOf, &DraftControl)>,
+    children: Query<&Children>,
     mut previous: Local<Option<(Vec2, f32, InputClass, Lang)>>,
 ) {
     if !q.open {
@@ -372,12 +397,28 @@ fn draw(
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
     let input = input.as_deref().copied().unwrap_or(InputClass::Pointer);
     let view = (size, ui, input, lang);
-    if q.open
-        && !q.is_changed()
-        && !editor.is_changed()
-        && !roots.is_empty()
-        && *previous == Some(view)
-    {
+    if !q.is_changed() && !roots.is_empty() && *previous == Some(view) {
+        if !editor.is_changed() || q.progress.is_some() {
+            return;
+        }
+        let Some(fonts) = fonts else { return };
+        for (old, parent, control) in &controls {
+            let build = match control {
+                DraftControl::Shortcuts { empty } if *empty != q.prompt.is_empty() => shortcuts,
+                DraftControl::Submit { blank } if *blank != q.prompt.trim().is_empty() => submit,
+                _ => continue,
+            };
+            if let Ok(siblings) = children.get(parent.parent())
+                && let Some(index) = siblings[..].iter().position(|&child| child == old)
+            {
+                let kit = crate::report::form::kit_for(&fonts, size, input, lang, ui);
+                let new = build(&mut commands, kit, &q);
+                commands
+                    .entity(parent.parent())
+                    .insert_children(index, &[new]);
+                commands.entity(old).try_despawn();
+            }
+        }
         return;
     }
     for root in &roots {
@@ -394,7 +435,7 @@ fn draw(
         .ok()
         .filter(|(seen, _)| **seen == context)
         .map_or_else(ScrollPosition::default, |(_, pos)| pos.clone());
-    let sheet = sheet(&mut commands, kit, &q, &editor.text, (context, offset));
+    let sheet = sheet(&mut commands, kit, &q, (context, offset));
     let root = surfaces::sheet(&mut commands, sheet);
     commands.entity(root).insert((
         Root,
@@ -455,37 +496,99 @@ fn paragraph(commands: &mut Commands, kit: Kit, value: &str, muted: bool) -> Ent
     text
 }
 
-fn field(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) -> Entity {
-    let panel = surfaces::panel(commands, kit, percent(100));
-    let value = if q.progress.is_some() {
-        q.sending().to_owned()
-    } else if text.is_empty() {
-        hint(q).text(kit.lang()).to_owned()
-    } else {
-        let s = text.segments();
-        if s.selected.is_empty() {
-            format!("{}│{}", s.head, s.tail)
-        } else {
-            format!("{}⟦{}⟧{}", s.head, s.selected, s.tail)
-        }
-    };
-    let words = paragraph(commands, kit, &value, text.is_empty());
-    commands.entity(words).insert(motion::Draft);
+#[derive(Component)]
+struct Meter {
+    lang: Lang,
+    count: Entity,
+    fill: Entity,
+    rail: Entity,
+}
+
+fn reading(q: &Questions, lang: Lang) -> (String, Val, Color) {
     let length = q.sending().chars().count();
     let limit = q.limit();
-    let count = Phrase::AssistCount.fill(kit.lang(), &[&length.to_string(), &limit.to_string()]);
-    let counter = surfaces::prose(commands, kit, &count, true);
+    let count = Phrase::AssistCount.fill(lang, &[&length.to_string(), &limit.to_string()]);
     let ink = if length >= limit {
         tokens::GOLD
     } else {
         tokens::ACCENT
     };
+    let width = percent(f32::from(
+        u16::try_from(100 * length.min(limit) / limit).unwrap_or(100),
+    ));
+    (count, width, ink)
+}
+
+fn readings(
+    q: Res<Questions>,
+    editor: Res<Editor>,
+    mut meters: Query<(&Meter, &mut BorderColor)>,
+    mut labels: Query<&mut Text>,
+    mut nodes: Query<&mut Node>,
+    mut colors: Query<&mut BackgroundColor>,
+    mut last: Local<u64>,
+) {
+    if !q.open || q.progress.is_some() || !editor.is_changed() || *last == editor.text.revision() {
+        return;
+    }
+    *last = editor.text.revision();
+    for (meter, mut border) in &mut meters {
+        let (count, width, ink) = reading(&q, meter.lang);
+        if let Ok(mut label) = labels.get_mut(meter.count)
+            && label.0 != count
+        {
+            label.0 = count;
+        }
+        if let Ok(mut node) = nodes.get_mut(meter.fill)
+            && node.width != width
+        {
+            node.width = width;
+        }
+        if let Ok(mut color) = colors.get_mut(meter.fill) {
+            color.set_if_neq(BackgroundColor(ink));
+        }
+        if let Ok(mut color) = colors.get_mut(meter.rail) {
+            color.set_if_neq(BackgroundColor(ink.with_alpha(0.20)));
+        }
+        border.set_if_neq(BorderColor::all(ink.with_alpha(0.42)));
+    }
+}
+
+fn field(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
+    let panel = surfaces::panel(commands, kit, percent(100));
+    let words = if q.progress.is_some() {
+        paragraph(commands, kit, q.sending(), false)
+    } else {
+        let field = entry::view::<Editor>(
+            commands,
+            crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+            hint(q).text(kit.lang()),
+            tokens::INK,
+            tokens::MUTED,
+            true,
+            Node {
+                width: percent(100),
+                height: px(kit.m.text * 5. + 20.),
+                flex_shrink: 0.,
+                padding: UiRect::axes(px(12), px(8)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+        );
+        commands.entity(field).insert((
+            motion::Draft,
+            BackgroundColor(crate::hud::palette::PANEL_LIT),
+            BorderColor::all(tokens::ACCENT.with_alpha(0.6)),
+        ));
+        field
+    };
+    let (count, width, ink) = reading(q, kit.lang());
+    let counter = surfaces::prose(commands, kit, &count, true);
     let fill = commands
         .spawn((
             Node {
-                width: percent(f32::from(
-                    u16::try_from(100 * length.min(limit) / limit).unwrap_or(100),
-                )),
+                width,
                 height: percent(100),
                 ..default()
             },
@@ -513,10 +616,18 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions, text: &TextBuffer) ->
         .id();
     commands
         .entity(panel)
-        .insert(BorderColor::all(ink.with_alpha(0.42)))
+        .insert((
+            BorderColor::all(ink.with_alpha(0.42)),
+            Meter {
+                lang: kit.lang(),
+                count: counter,
+                fill,
+                rail,
+            },
+        ))
         .add_child(words);
     if q.progress.is_none() {
-        let shortcuts = insights::shortcuts(commands, kit, text.is_empty(), q.answer.is_some());
+        let shortcuts = shortcuts(commands, kit, q);
         commands.entity(panel).add_child(shortcuts);
     }
     commands.entity(panel).add_child(meter);
@@ -531,20 +642,14 @@ fn hint(q: &Questions) -> Phrase {
     }
 }
 
-fn sheet(
-    commands: &mut Commands,
-    kit: Kit,
-    q: &Questions,
-    text: &TextBuffer,
-    marker: impl Bundle,
-) -> Entity {
+fn sheet(commands: &mut Commands, kit: Kit, q: &Questions, marker: impl Bundle) -> Entity {
     let lang = kit.lang();
     let mut body = Vec::new();
     if let Some(answer) = &q.answer
         && q.progress.is_none()
     {
         body.push(links::response(commands, kit, q, answer));
-        body.push(field(commands, kit, q, text));
+        body.push(field(commands, kit, q));
         body.push(paragraph(
             commands,
             kit,
@@ -561,7 +666,7 @@ fn sheet(
     }
     body.push(turn_control(commands, kit, q));
     if q.answer.is_none() || q.progress.is_some() {
-        body.push(field(commands, kit, q, text));
+        body.push(field(commands, kit, q));
     }
     if let Some(reason) = q.error.or(q.hold).filter(|_| q.progress.is_none()) {
         body.push(paragraph(commands, kit, reason.text(lang), false));
@@ -632,7 +737,7 @@ fn submit(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
         Phrase::StartAsk
     };
     let caption = expand.map(|n| Phrase::LogExpand.fill(lang, &[&n.to_string()]));
-    controls::button_with_icon(
+    let button = controls::button_with_icon(
         commands,
         kit,
         glyph::ASSIST,
@@ -645,7 +750,11 @@ fn submit(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
         } else {
             Action::Ask
         },
-    )
+    );
+    commands
+        .entity(button)
+        .insert(DraftControl::Submit { blank });
+    button
 }
 
 #[cfg(test)]

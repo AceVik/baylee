@@ -629,7 +629,13 @@ fn what_stands_beside_a_preview_leaves_its_plate_and_shells_uncovered() {
     use crate::hud::overlay::{place_around, plate_reach, preview_taken, shell_reach};
     use crate::shellmat::{Shells, Ward};
     let all = Shells {
-        ward: Ward::of(Ward::INDESTRUCTIBLE | Ward::DEFENDER | Ward::SHROUD),
+        ward: Ward::of(
+            Ward::INDESTRUCTIBLE
+                | Ward::DEFENDER
+                | Ward::SHROUD
+                | Ward::PROTECTION
+                | Ward::TARGET_TAX,
+        ),
         wave: true,
     };
     let (mut on_the_left, mut on_the_right) = (0, 0);
@@ -669,7 +675,7 @@ fn what_stands_beside_a_preview_leaves_its_plate_and_shells_uncovered() {
 }
 
 /// A preview wears its card's shells as the table does (the PM, 25.09): a
-/// border's foot off every edge, three layers deep at most. The panel is
+/// border's foot off every edge, five layers deep at most. The panel is
 /// placed as one that much bigger all round, so every shell lands on the
 /// screen at the window's edges, and the bubble's clip lets each out as far
 /// as it reaches.
@@ -681,7 +687,13 @@ fn a_preview_keeps_its_shells_on_the_screen() {
     // The widest border reaches as far off every edge.
     let margin = border_margin(MAX_LAYERS);
     let all = Shells {
-        ward: Ward::of(Ward::INDESTRUCTIBLE | Ward::DEFENDER | Ward::SHROUD),
+        ward: Ward::of(
+            Ward::INDESTRUCTIBLE
+                | Ward::DEFENDER
+                | Ward::SHROUD
+                | Ward::PROTECTION
+                | Ward::TARGET_TAX,
+        ),
         wave: true,
     };
     let wave = Shells {
