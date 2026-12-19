@@ -1,5 +1,5 @@
-//! A private rating for the exact revision the gateway accepted for this seat.
-//! A room can reuse a confirmed Ranked preview. Only an explicit press can
+//! Private, revision-bound ratings shared by the library, pickers and room.
+//! Browsing can reuse a confirmed Ranked preview. Only an explicit press can
 //! send this deck's rating pool to Central from the room.
 use super::{Format, LobbyState, RankedSocket, central, deck::Source, preview};
 use crate::lobby::http::submitted::worn::{Binding, confirmed_deck};
@@ -16,6 +16,26 @@ const CAPACITY: usize = 32;
 const LIFETIME: Duration = Duration::from_mins(15);
 const DEBOUNCE: Duration = Duration::from_millis(180);
 const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Read only a recorded rating of this account's current library revision.
+/// A frozen queue entry uses its own preview, even if its shelf copy changed.
+pub(in crate::lobby) fn recorded_deck(
+    state: &LobbyState,
+    deck: &baylee_client_core::lobby::DeckSummary,
+) -> Option<DeckPreview> {
+    let cache = &state.ranked_net.room_ratings;
+    if cache.saved.is_empty() || !state.has_central_account() || state.central_terms_pending() {
+        return None;
+    }
+    let account = state.central.as_ref()?.handle.as_ref()?;
+    if !account.is_active() || !state.ranked_net.belongs_to(account) {
+        return None;
+    }
+    let id = uuid::Uuid::parse_str(&deck.id).ok()?;
+    let source = Source::at_revision(id, account.listed_deck_revision(id).ok()?);
+    let sample = cache.recorded(source, deck.format.parse().ok()?, Instant::now())?;
+    Some(sample.value)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Sample {
@@ -110,15 +130,24 @@ impl Session {
         }
     }
 
-    fn prune(&mut self, account: Option<&central::Handle>, now: Instant) {
+    fn prune(&mut self, account: Option<&central::Handle>, now: Instant) -> bool {
         if self.saved.is_empty() || self.sweep.is_some_and(|at| now < at) {
-            return;
+            return false;
         }
+        let before = self.saved.len();
         self.saved.retain(|sample| {
             let (id, revision) = sample.source.version();
             sample.until > now && account.is_some_and(|h| !h.deck_revision_changed(id, revision))
         });
         self.sweep = Some(now + Duration::from_secs(5));
+        self.saved.len() != before
+    }
+
+    fn recorded(&self, source: Source, format: Format, now: Instant) -> Option<Sample> {
+        self.saved
+            .iter()
+            .copied()
+            .find(|s| s.source == source && s.value.format == format && s.until > now)
     }
 
     fn sample(&self, selected: &Selection, now: Instant) -> Option<Sample> {
@@ -129,9 +158,7 @@ impl Session {
         {
             return Some(*s);
         }
-        self.saved.iter().copied().find(|s| {
-            s.source == selected.source && s.value.format == selected.format && s.until > now
-        })
+        self.recorded(selected.source, selected.format, now)
     }
 
     fn advance(&mut self, selected: Option<&Selection>, now: Instant, waiting: bool) -> bool {
@@ -339,7 +366,7 @@ fn refresh(
     }
     let now = Instant::now();
     let mut cache = std::mem::take(&mut state.bypass_change_detection().ranked_net.room_ratings);
-    cache.prune(state.ranked_net.session.as_ref(), now);
+    let pruned = cache.prune(state.ranked_net.session.as_ref(), now);
     let selected = if ranked.is_some() || duel.is_some_and(|d| d.watching || d.replay.is_some()) {
         None
     } else {
@@ -364,7 +391,7 @@ fn refresh(
         });
     }
     state.bypass_change_detection().ranked_net.room_ratings = cache;
-    if redraw || changed {
+    if pruned || redraw || changed {
         state.set_changed();
     }
 }

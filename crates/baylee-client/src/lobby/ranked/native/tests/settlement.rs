@@ -98,6 +98,30 @@ fn receipt_updates_the_played_revision_even_when_the_preview_was_still_loading()
 }
 
 #[test]
+fn library_keeps_the_settled_rating_after_leaving_the_ranked_desk() {
+    let (mut worker, receipt) = playing();
+    let deck = worker.registered().unwrap().summary.as_ref().clone();
+    worker.observe(receipt);
+    let mut state = super::LobbyState::default();
+    central::restored_for_test(&mut state, Vec::new());
+    state
+        .central
+        .as_mut()
+        .unwrap()
+        .handle
+        .clone_from(&worker.session);
+    state.ranked_net = worker;
+    state
+        .lobby
+        .apply(baylee_client_core::lobby::LobbyEvent::Decks(vec![deck]));
+    preview::clear_preview(&mut state);
+    assert!(state.ranked_net.preview.is_none());
+    let recorded = super::recorded_deck(&state, &state.lobby.decks()[0]).unwrap();
+    assert_eq!(recorded.elo, 1566);
+    assert_eq!(recorded.rank.league, League::Silver);
+}
+
+#[test]
 fn no_deck_elo_is_invented_for_a_win_rounded_to_zero() {
     let (mut worker, mut receipt) = playing();
     let QueueState::Finished { deck, .. } = &mut receipt else {

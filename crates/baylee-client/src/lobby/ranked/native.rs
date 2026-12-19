@@ -26,6 +26,7 @@ pub(crate) use preview::{clear_preview, matches_deck, preview};
 pub(crate) mod public;
 mod replication;
 mod room_rating;
+pub(in crate::lobby) use room_rating::recorded_deck;
 pub(crate) use room_rating::{
     RoomRating, install_room_rating, request_room_rating, room_rating_status,
 };
@@ -407,6 +408,20 @@ impl Worker {
     /// prefetch their public profile/awards before the pre-table loading cover opens.
     pub(crate) fn active_opponent_handle(&self) -> Option<&str> {
         self.opponent()?.name.as_deref()
+    }
+
+    /// Simulate a preview received earlier in the fixture's account session.
+    #[cfg(feature = "dev-control")]
+    pub(super) fn recorded_for_fixture(
+        &mut self,
+        handle: central::Handle,
+        id: Uuid,
+        rating: baylee_account::ranked::DeckPreview,
+    ) {
+        handle.set_listed_revision_for_test(id, 1);
+        self.session(Some(handle));
+        self.room_ratings
+            .remember(deck::Source::at_revision(id, 1), rating, Instant::now());
     }
 
     /// The rendering fixture names its match's opponent (`visual_fixture`).

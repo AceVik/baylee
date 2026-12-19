@@ -36,28 +36,29 @@ pub(super) fn deck_rating(state: &LobbyState) -> Option<(Format, Uuid, api::Deck
     }
     let format = queue::effective_format(state);
     let (id, _) = queue::selected(state)?;
-    Some((
+    Some((format, id, preview(format)))
+}
+
+fn preview(format: Format) -> api::DeckPreview {
+    let recorded = format == Format::Highlander;
+    api::DeckPreview {
         format,
-        id,
-        api::DeckPreview {
-            format,
-            elo: 1463,
-            source: if format == Format::Highlander {
-                api::PreviewSource::Recorded
-            } else {
-                api::PreviewSource::Inherited
-            },
-            edit_loss: 7,
-            changed_copies: 2,
-            compared_copies: 60,
-            rank: Rank {
-                league: League::Gold,
-                division: Some(2),
-                champion_place: None,
-            },
-            placement_games: 10,
+        elo: 1463,
+        source: if recorded {
+            api::PreviewSource::Recorded
+        } else {
+            api::PreviewSource::Inherited
         },
-    ))
+        edit_loss: if recorded { 0 } else { 7 },
+        changed_copies: if recorded { 0 } else { 2 },
+        compared_copies: if recorded { 100 } else { 60 },
+        rank: Rank {
+            league: League::Gold,
+            division: Some(2),
+            champion_place: None,
+        },
+        placement_games: 10,
+    }
 }
 
 /// A different deck league under the champion player in the test room.
@@ -193,10 +194,27 @@ pub(super) fn install(app: &mut App) {
             (
                 seat_an_ai,
                 room_profiles,
+                refresh_library,
                 dev_own_profile.before(super::apply_player_defaults),
             ),
         );
     }
+}
+
+/// Opening Decks refreshes the library and then the table list. The isolated
+/// account's inert worker cannot answer, so finish the chain with its own rows.
+fn refresh_library(mut state: ResMut<LobbyState>) {
+    if state.hub != Hub::Decks
+        || !state.lobby.refreshing()
+        || !fixture_session(&state)
+        || std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT").is_some()
+    {
+        return;
+    }
+    let decks = state.lobby.decks().to_vec();
+    let games = GameListing::of(state.lobby.games().to_vec());
+    state.lobby.apply(LobbyEvent::Decks(decks));
+    state.lobby.apply(LobbyEvent::Games(games));
 }
 
 /// Exercise both surfaces after a real offline concession. This is only
@@ -440,7 +458,8 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
     let Some(account) = &mut state.central else {
         return false;
     };
-    account.handle = Some(central::Handle::inert_fixture_handle());
+    let handle = central::Handle::inert_fixture_handle();
+    account.handle = Some(handle.clone());
     account.profile_handle = Some("Laurel#0001".into());
     // This fixture supplies its two table rows in memory. As in the ordinary
     // headless lobby harness, no endpoint means there is no live feed to dial.
@@ -461,13 +480,21 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
         decks
             .into_iter()
             .map(|(name, format, lead)| {
+                let id = Uuid::now_v7();
+                if format == Format::Highlander
+                    && std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT").is_none()
+                {
+                    state
+                        .ranked_net
+                        .recorded_for_fixture(handle.clone(), id, preview(format));
+                }
                 let commanders: Vec<String> = (format == Format::Commander)
                     .then(|| lead.to_owned())
                     .into_iter()
                     .collect();
                 let digest = baylee_cards::digest::digest(&[format!("1 {lead}")], &[], &commanders);
                 DeckSummary {
-                    id: Uuid::now_v7().to_string(),
+                    id: id.to_string(),
                     name: name.into(),
                     format: format.as_str().into(),
                     copies: if format == Format::Standard { 60 } else { 100 },
