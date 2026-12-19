@@ -11,12 +11,27 @@ use crate::ranked::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Both chairs in seat order, and the format Central holds the match in.
-pub type TableDecks = (Format, [TableDeck; 2]);
+/// What Central showed of a match's two decks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableDecks {
+    /// The format Central holds the match in.
+    pub format: Format,
+    /// Both chairs in seat order. The other chair's details are missing
+    /// until the game has started.
+    pub decks: [TableDeck; 2],
+    /// Central has taken this chair's title, or refused it for this match:
+    /// it is not sent again.
+    pub title_settled: bool,
+}
 
 /// Whether this session's Central has answered a request for table decks.
 #[derive(Debug, Default)]
 pub(in crate::account) struct TakesPart(AtomicBool);
+
+/// A failure that says nothing about the question.
+const fn passing(error: Error) -> bool {
+    matches!(error, Error::Busy | Error::Unavailable)
+}
 
 fn read(
     takes_part: &TakesPart,
@@ -24,30 +39,48 @@ fn read(
     title: Option<String>,
     mut ask: impl FnMut(SeatRequest) -> Result<SeatResponse, Error>,
 ) -> Result<TableDecks, Error> {
-    let mut decks = |title| match ask(SeatRequest::TableDecks { match_id, title })? {
+    let mut decks = |title, title_settled| match ask(SeatRequest::TableDecks { match_id, title })? {
         SeatResponse::TableDecks {
             match_id: answered,
             format,
             decks,
-        } if answered == match_id => Ok((format, decks)),
+        } if answered == match_id => Ok(TableDecks {
+            format,
+            decks,
+            title_settled,
+        }),
         _ => Err(Error::Rejected),
     };
-    let answer = if title.is_none() || takes_part.0.load(Ordering::Acquire) {
-        decks(title)
-    } else {
-        decks(None).and_then(|_| {
-            takes_part.0.store(true, Ordering::Release);
-            decks(title)
-        })
-    };
-    match &answer {
-        Ok(_) => takes_part.0.store(true, Ordering::Release),
-        // Switched off, or the match is over: the next title waits for an
-        // answer again.
-        Err(Error::Rejected) => takes_part.0.store(false, Ordering::Release),
-        Err(_) => {}
+    let mut refused = false;
+    if title.is_some() && takes_part.0.load(Ordering::Acquire) {
+        match decks(title.clone(), true) {
+            Err(error) if !passing(error) => refused = true,
+            answer => return answer,
+        }
     }
-    answer
+    let untitled = match decks(None, refused) {
+        Ok(untitled) => untitled,
+        Err(error) => {
+            // Switched off, or the match is over: the next title waits for
+            // an answer again.
+            if !passing(error) {
+                takes_part.0.store(false, Ordering::Release);
+            }
+            return Err(error);
+        }
+    };
+    takes_part.0.store(true, Ordering::Release);
+    if title.is_none() || refused {
+        return Ok(untitled);
+    }
+    // Reading is open to more accounts than publishing (one whose terms are
+    // out of date reads), so a refused title leaves what was read standing.
+    decks(title, true).or_else(|error| {
+        Ok(TableDecks {
+            title_settled: !passing(error),
+            ..untitled
+        })
+    })
 }
 
 impl Account {
@@ -78,6 +111,8 @@ mod tests {
     /// Central as one switch, and every title it was sent.
     struct Central {
         answers: bool,
+        /// What it says to a title, where not "taken".
+        title: Option<Error>,
         sent: Vec<Option<String>>,
     }
 
@@ -89,6 +124,9 @@ mod tests {
             self.sent.push(title.clone());
             if !self.answers {
                 return Err(Error::Rejected);
+            }
+            if let Some(refusal) = self.title.filter(|_| title.is_some()) {
+                return Err(refusal);
             }
             let mine = TableDeck {
                 title,
@@ -111,6 +149,7 @@ mod tests {
         let known = TakesPart::default();
         let mut central = Central {
             answers: false,
+            title: None,
             sent: Vec::new(),
         };
         for _ in 0..3 {
@@ -120,8 +159,9 @@ mod tests {
         assert_eq!(central.sent, [None, None, None]);
         // Switched on meanwhile: the question without a title finds out.
         central.answers = true;
-        let (_, decks) = central.read(&known, Some("Fjord")).unwrap();
-        assert_eq!(decks[0].title.as_deref(), Some("Fjord"));
+        let shown = central.read(&known, Some("Fjord")).unwrap();
+        assert!(shown.title_settled);
+        assert_eq!(shown.decks[0].title.as_deref(), Some("Fjord"));
         assert_eq!(central.sent[3..], [None, Some("Fjord".into())]);
     }
 
@@ -130,6 +170,7 @@ mod tests {
         let known = TakesPart::default();
         let mut central = Central {
             answers: true,
+            title: None,
             sent: Vec::new(),
         };
         central.read(&known, Some("Fjord")).unwrap();
@@ -142,6 +183,33 @@ mod tests {
         central.sent.clear();
         assert!(central.read(&known, Some("Fjord")).is_err());
         assert_eq!(central.sent, [None]);
+    }
+
+    /// Outdated terms close publishing and leave reading open.
+    #[test]
+    fn a_refused_title_is_not_sent_again_and_hides_nothing_that_was_read() {
+        let known = TakesPart::default();
+        let mut central = Central {
+            answers: true,
+            title: Some(Error::TermsRequired),
+            sent: Vec::new(),
+        };
+        // The first match finds out, the second knows Central answers.
+        for sent in [vec![None, Some("Fjord")], vec![Some("Fjord"), None]] {
+            central.sent.clear();
+            let shown = central.read(&known, Some("Fjord")).unwrap();
+            assert!(shown.title_settled);
+            assert_eq!(shown.decks, [TableDeck::default(), TableDeck::default()]);
+            let sent: Vec<_> = sent.into_iter().map(|t| t.map(str::to_owned)).collect();
+            assert_eq!(central.sent, sent);
+        }
+        // Only a passing failure leaves the title to be sent later.
+        let known = TakesPart::default();
+        central.title = Some(Error::Busy);
+        assert!(!central.read(&known, Some("Fjord")).unwrap().title_settled);
+        assert_eq!(central.read(&known, Some("Fjord")), Err(Error::Busy));
+        central.title = None;
+        assert!(central.read(&known, Some("Fjord")).unwrap().title_settled);
     }
 
     #[test]

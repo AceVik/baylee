@@ -68,8 +68,9 @@ account session does a title follow. A Central that has it switched off
 refuses the question exactly like one that does not know it, so the title
 never leaves the machine and the opponent sees none.
 Where Central answers, it receives the title the deck was queued with and
-keeps it beside that match, and only the match's two players can read it
-while the match is live. A title that is empty, has more than 128 bytes,
+keeps it beside that match. The other player can read it once the game has
+started and while the match is live, nobody else can. Central takes no title
+from an account that has not accepted its terms in force. A title that is empty, has more than 128 bytes,
 several lines or direction marks is not sent, nor is one of the runner's that
 looks like a path. The answer is kept in memory until the session ends, and
 neither program logs a title.

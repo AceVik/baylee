@@ -176,8 +176,12 @@ answered this in the current session receives the frozen deck's title
 (`Account::ranked_table_decks`). The two participants may read those titles
 and the season record for each host-confirmed deck pool.
 The title is display text, never an identity for a rating. The response
-includes no deck ID, card list or shelf data. The worker retries incomplete
-responses at most three times as the other seat arrives. A Central that is
+includes no deck ID, card list or shelf data. Central shows the other seat's
+title and record once the game has started, so the worker repeats an
+incomplete read six times, over about two and a half minutes. What is known
+stays shown meanwhile, and the cover waits for the first answer only. A
+title Central refuses, for instance because its terms are out of date, is not
+sent again in that match, and the player is told nothing. A Central that is
 older, or has this switched off, refuses the question. The captions then stay
 empty, the game is unaffected and the player is told nothing. Old clients cannot supply a title.
 For casual games the room already publishes deck names and formats. Only
