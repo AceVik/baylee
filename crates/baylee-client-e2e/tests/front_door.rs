@@ -183,6 +183,21 @@ fn deck_mana_filters_keep_their_positions_and_do_not_leak_into_the_library() {
         let key = |n| press(format!("DeckPicker(ToggleColor({n}))"));
         let first = client.settled()?;
         let white = first.locate(&key(1))?;
+        // The offline library and the copyable templates use separate grids.
+        // Selection and the different numbers of mana symbols must not push
+        // one of the two decks out of line in either grid.
+        for action in ["Play(PickDeck", "Decks(AddAndUse"] {
+            let a = first.locate(&press(format!("{action}(0))")))?;
+            let b = first.locate(&press(format!("{action}(1))")))?;
+            ensure!(
+                !a.is_empty()
+                    && a.overlap(&b).is_empty()
+                    && (a.y - b.y).abs() <= 1.
+                    && (a.w - b.w).abs() <= 1.
+                    && (a.h - b.h).abs() <= 1.,
+                "offline deck choices {action} must form an even row: {a}, {b}"
+            );
+        }
         client.screenshot("picker-offline")?;
         for bit in [1, 2, 32] {
             client.click(key(bit))?;

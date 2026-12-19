@@ -783,8 +783,71 @@ fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
         })?;
         client.settled()?;
         capture(client, "highlander-recorded-picker")?;
-        Ok(())
+        recorded_deck_across_views(client)
     });
+}
+
+fn recorded_deck_across_views(client: &mut Client) -> Result<()> {
+    client.press("Escape")?;
+    client.wait_until("the ranked picker closed", |s| {
+        s.control("DeckPicker(ToggleColor(1))").is_none() && s.control("Ranked(Back)").is_some()
+    })?;
+    client.click(press("Ranked(Back)"))?;
+    client.wait_until("Play", |s| s.control("Ranked(Open)").is_some())?;
+    client.click(press("Header(Nav(1))"))?;
+    client.wait_until("the library with the recorded deck", |s| {
+        s.control("Decks(SetView(List))").is_some() && s.shows("Sternenmeer")
+    })?;
+    capture_rated_tile(client, "Decks(Edit(", "league-gallery")?;
+    for (mode, name) in [("Compact", "league-compact"), ("List", "league-list")] {
+        client.click(press(format!("Decks(SetView({mode}))")))?;
+        capture_rated_tile(client, "Decks(Edit(", name)?;
+    }
+
+    client.click(press("Header(Nav(0))"))?;
+    client.wait_until("Play", |s| s.control("Ranked(Open)").is_some())?;
+    let reply = client
+        .devctl()
+        .post("shell", &json!({"hosted_room":"two"}))?;
+    anyhow::ensure!(reply["hosted_room"] == true, "isolated room unavailable");
+    client.wait_until("the host's deck slot", |s| {
+        s.control("Room(RoomDeckPicker(0))").is_some()
+    })?;
+    client.click(press("Room(RoomDeckPicker(0))"))?;
+    client.wait_until("the seat's deck picker", |s| {
+        s.control("DeckPicker(ToggleColor(2))").is_some()
+    })?;
+    client.click(press("DeckPicker(ToggleColor(2))"))?;
+    client.wait_until("the blue deck in the room", |s| {
+        s.shows("Sternenmeer") && !s.shows("Waldwache")
+    })?;
+    client.hover(text("Sternenmeer"))?;
+    capture_rated_tile(client, "Room(RoomDeck(", "league-room-picker")
+}
+
+// A badge in a tooltip, on another deck or outside the scroll viewport
+// cannot stand in for the one beside the deck's own title.
+fn capture_rated_tile(client: &mut Client, action: &str, name: &str) -> Result<()> {
+    client.hover(at(4., 4.))?;
+    let screen = client.settled()?;
+    let title = screen.locate(&text("Sternenmeer"))?;
+    let tile = screen
+        .controls()
+        .iter()
+        .find(|c| c.press.starts_with(action) && c.rect.contains(&title, 1.))
+        .ok_or_else(|| anyhow::anyhow!("{name}: missing deck tile around {title}"))?;
+    anyhow::ensure!(
+        screen.nodes().iter().enumerate().any(|(i, node)| {
+            !node.hidden
+                && matches!(node.text.as_deref(), Some("Gold II" | "Gold II · 1463 Elo"))
+                && tile.rect.contains(&node.rect, 1.)
+                && screen.window().contains(&node.rect, 1.)
+                && screen.clipped_by(i).is_none()
+        }),
+        "{name}: Sternenmeer must show Gold II inside {}",
+        tile.rect
+    );
+    capture(client, name)
 }
 
 fn check_mana_keys(client: &mut Client) -> Result<()> {
