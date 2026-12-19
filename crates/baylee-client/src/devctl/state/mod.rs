@@ -152,6 +152,8 @@ pub(super) struct Believed<'w, 's> {
     >,
     /// The lobby's rebuild count (`shell_nodes_json`'s companion).
     rebuilds: Option<Res<'w, crate::lobby::UiRebuilds>>,
+    /// How long the assistant's draft is, and its selection: never its words.
+    draft: crate::log_assistant::dialog::DraftProbe<'w>,
     /// The report form, for its own redraw count beside the lobby's.
     report: Option<Res<'w, crate::report::ReportDesk>>,
     /// The chat (`/state.chat`): the machine and the window, and every chat
@@ -1459,7 +1461,7 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
          \"last_cue\":{last_cue},\"last_count\":{last_count},\"cues_suppressed\":{cues_suppressed},\
          \"departing\":{departing},\"cards\":{cards},\"buttons\":{buttons},\"browser\":{browser},\"shelves\":{shelves},\
          \"presentation\":{presentation},\"phase\":{phase},\"loading\":{loading},\"account\":{account},\"lobby_controls\":{lobby_controls},\"update_buttons\":{update_buttons},\"exits\":{exits},\"face_builds\":{face_builds},\
-         \"adventure\":{adventure},\"ui_rebuilds\":{ui_rebuilds},\"shell_nodes\":{shell_nodes},\"ui_nodes\":{ui_nodes},\"desk_controls\":{desk_controls},\"report\":{report},\"chat\":{chat},\
+         \"adventure\":{adventure},\"ui_rebuilds\":{ui_rebuilds},\"shell_nodes\":{shell_nodes},\"ui_nodes\":{ui_nodes},\"desk_controls\":{desk_controls},\"report\":{report},\"chat\":{chat},\"draft\":{draft},\
          \"reveal\":{reveal},\"shell\":{shell},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"control\":{control},\"portraits\":{portraits}}}",
         portraits = portraits_json(believed),
         replay = replay_json(duel),
@@ -1475,6 +1477,12 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
         desk_controls = desk_controls_json(believed),
         report = report_json(believed),
         chat = chat_json(believed),
+        draft = believed
+            .draft
+            .measures()
+            .map_or(serde_json::Value::Null, |[chars, selected, caret]| {
+                serde_json::json!({"chars": chars, "selected": selected, "caret": caret})
+            }),
         shell_nodes = shell_nodes_json(believed),
         ui_nodes = ui_nodes_json(believed),
         // Which screen this is, and — on the end screen only — the ways off
