@@ -351,7 +351,9 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   `wait_for` with a deadline of its own). A `Screen` answers `shows`,
   `expect_shows`, `expect_not_shown`, `locate`, `control`, `cards_in`,
   `hovered`, `in_duel`, `flag("/account/offline")`, and `at("/json/pointer")`
-  for anything else in `/state`.
+  for anything else in `/state`. The log assistant's words are left out of
+  every dump. `/state.draft` carries only the draft's `chars`, `selected` and
+  `caret` as counts, null while the assistant is closed, to check its editing.
 - **Ways through**: `client.play_offline()`, `client.play_the_house()`
   (`src/flows.rs`). A way a second test needs belongs there.
 - **Window sizes**: `client.across(Viewport::ALL, |client, viewport| …)` runs

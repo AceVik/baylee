@@ -3,19 +3,54 @@
 use baylee_client_e2e::prelude::*;
 use std::time::Duration;
 
+/// The assistant's draft never reaches the dump, so its editing is checked by
+/// its measures (`/state.draft`): how long it is and how much is selected.
+fn draft(client: &Client, what: &str, chars: u64, selected: u64) -> Result<()> {
+    let is = |s: &Screen, field: &str| s.at(&format!("/draft/{field}")).as_u64();
+    let screen = client.wait_until(what, |s| {
+        is(s, "chars") == Some(chars) && is(s, "selected") == Some(selected)
+    })?;
+    screen.expect_not_shown("What happened?")
+}
+
 fn edit_private_draft(client: &mut Client) -> Result<()> {
     client.press(Key::named("Digit1").ctrl())?;
+    let filled = client.wait_until("a suggested question in the draft", |s| {
+        s.at("/draft/chars").as_u64().is_some_and(|n| n > 1)
+    })?;
+    let whole = filled.at("/draft/chars").as_u64().unwrap_or_default();
     client.settled()?;
     client.screenshot("log-template")?;
     // The assistant remains private even when the draft spans three runs.
     client.press(Key::named("KeyA").ctrl())?;
-    client.settled()?.expect_not_shown("What happened?")?;
+    draft(client, "the whole draft selected", whole, whole)?;
+    client.settled()?;
     client.screenshot("draft-selected")?;
     client.type_text("Ö")?;
+    draft(client, "one letter in place of the selection", 1, 0)?;
     client.settled()?;
     client.screenshot("draft-replaced")?;
     client.press(Key::named("KeyZ").ctrl())?;
-    client.settled()?.expect_not_shown("What happened?")?;
+    draft(
+        client,
+        "the question back, selected as it was",
+        whole,
+        whole,
+    )?;
+    client.press(Key::named("KeyY").ctrl())?;
+    draft(client, "the letter again", 1, 0)?;
+    // Typing is undone a word at a time.
+    client.type_text(" zwei drei")?;
+    draft(client, "three words", 11, 0)?;
+    client.press(Key::named("KeyZ").ctrl())?;
+    draft(client, "the last word undone", 7, 0)?;
+    for left in [2, 1] {
+        client.press(Key::named("KeyZ").ctrl())?;
+        draft(client, "another step undone", left, 0)?;
+    }
+    client.press(Key::named("KeyZ").ctrl())?;
+    draft(client, "the question back once more", whole, whole)?;
+    client.settled()?;
     client.screenshot("draft-restored")?;
     Ok(())
 }

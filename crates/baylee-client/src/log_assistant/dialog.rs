@@ -71,6 +71,29 @@ impl entry::Source for Editor {
     }
 }
 
+/// The draft's measures in characters: how long it is, how much of it is
+/// selected and where the caret stands. A harness checks the editing by them,
+/// because the words themselves never reach it ([`super::PrivateText`]).
+#[cfg(feature = "dev-control")]
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct DraftProbe<'w> {
+    editor: Option<Res<'w, Editor>>,
+}
+
+#[cfg(feature = "dev-control")]
+impl DraftProbe<'_> {
+    /// `None` while the assistant is closed.
+    pub(crate) fn measures(&self) -> Option<[usize; 3]> {
+        let editor = self.editor.as_deref().filter(|editor| !editor.closed)?;
+        let text = &editor.text;
+        Some([
+            text.text().chars().count(),
+            text.segments().selected.chars().count(),
+            text.text()[..text.cursor()].chars().count(),
+        ])
+    }
+}
+
 // Success, including a reply that arrives between two input frames, starts
 // a fresh draft. A clipboard request made for the old draft dies with it.
 fn reconcile(q: Res<Questions>, mut editor: ResMut<Editor>) {
