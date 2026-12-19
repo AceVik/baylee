@@ -101,8 +101,8 @@ the scheduled departure is at least five seconds after `loading.lineup_since`.
 cover, the handoff and the usable login form. It seeds
 `{"arrival_preview":"login:3"}` then `{"arrival_preview":"login:reveal"}`.
 The latter releases only the fixture override and runs normal readiness
-and the logo handoff. The
-`clear` command skips the transition.
+and the logo handoff. Set `BAYLEE_E2E_VIDEO=1` to capture the transition
+in `login-handoff.mp4`. The `clear` command skips the transition.
 
 `cargo dev e2e offline_chat` uses a local conversation
 with fictional names and no credentials. `cargo dev e2e seek_and_open_history`

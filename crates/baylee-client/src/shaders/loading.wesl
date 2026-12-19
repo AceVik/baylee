@@ -34,9 +34,19 @@ fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
     let q = (uv - vec2<f32>(0.5, 0.41)) * vec2<f32>(aspect, 1.0);
     let flight = clamp(p.scene.z, 0.0, 1.0);
     let motion = 1.0 - p.scene.w;
-    let opening = smoothstep(0.04, 0.79, flight) * motion;
-    let radius = max(0.02, p.login.w) * (1.0 + opening * (0.36 + opening * 0.58));
-    let r = length(q);
+    // The orbit travels with the actual logo. Once it docks, uncover the
+    // underlying login in a single outward sweep, all the way to the most
+    // distant corner. No colour grading or full-screen light on the scene.
+    let center = p.state.zw;
+    let scale = vec2<f32>(aspect, 1.0);
+    let delta = (uv - center) * scale;
+    let r = length(delta);
+    let reach = length(max(center, vec2<f32>(1.0) - center) * scale);
+    let opening = smoothstep(0.37, 1.0, flight) * motion;
+    let feather = 0.062;
+    let front = mix(-feather, reach + feather, opening);
+    let focus = 1.0 - 0.10 * smoothstep(0.0, 0.4, flight) * motion;
+    let radius = max(max(0.02, p.login.w) * focus, front + 0.03);
     let aa = max(fwidth(q.x), 0.00028);
     let gold = vec3<f32>(0.815, 0.565, 0.220);
     let ink = vec3<f32>(0.0021, 0.0040, 0.0116);
@@ -69,7 +79,7 @@ fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
         c = mix(c, ink, smoothstep(0.67, 1.0, uv.y));
     }
     let sky_before_orbit = c;
-    let normal = q / max(r, 0.0001);
+    let normal = delta / max(r, 0.0001);
     let phase = t * 0.76 + opening * 1.15;
     let head = dot(normal, vec2<f32>(cos(phase), sin(phase)));
     let glint = pow(max(0.0, head), 22.0);
@@ -79,15 +89,15 @@ fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
     let echo = line(arc + radius * 0.027, aa * 0.25, aa) + line(arc + radius * 0.125, aa * 0.18, aa) * 0.55;
     c += gold * (edge * (0.13 + glint * 0.58) + echo * (0.07 + 0.09 * breath));
     c += gold * exp(-abs(arc) * 115.0) * (0.009 + glint * 0.12);
-    let cut = abs(vec2<f32>(max(abs(q.x), abs(q.y)) - radius, min(abs(q.x), abs(q.y))));
+    let cut = abs(vec2<f32>(max(abs(delta.x), abs(delta.y)) - radius, min(abs(delta.x), abs(delta.y))));
     let gem = cut.x + cut.y * 1.5;
     c += gold * (0.76 * (1.0 - smoothstep(0.008, 0.008 + aa, gem))
         + 0.26 * line(gem - 0.016, aa * 0.28, aa));
     // Two small cut stones, with quiet light behind the moving one.
     let orbit = radius * vec2<f32>(cos(phase), sin(phase));
-    let d = min(length(q - orbit), length(q + orbit));
+    let d = min(length(delta - orbit), length(delta + orbit));
     c += gold * (exp(-d * 125.0) * 0.23 + (1.0 - smoothstep(0.0022, 0.0022 + aa, d)) * 0.83);
-    let orbit_fade = mix(smoothstep(0.02, 0.34, flight), smoothstep(0.11, 0.56, flight), motion);
+    let orbit_fade = mix(smoothstep(0.02, 0.34, flight), smoothstep(0.32, 0.80, flight), motion);
     c = mix(c, sky_before_orbit, orbit_fade);
     let rail_y = uv.y - 0.826;
     if (p.login.z < 0.5 && abs(rail_y) < 0.09 && abs(q.x) < p.login.y * 0.5 + 0.09) {
@@ -111,18 +121,15 @@ fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
     }
     let noise = hash(dot(pixel, vec2<f32>(0.067, 0.113))) - 0.5;
     c += noise * 0.0006;
-    // Let daylight in at the sides first. The centre stays opaque until
-    // the moving logo has landed on the actual mark above the login form.
-    let outer = smoothstep(0.16, 0.56, abs(uv.x - 0.5) + 0.22 * abs(uv.y - 0.28));
-    let dawn = smoothstep(0.12, 0.52, flight) * (1.0 - smoothstep(0.52, 0.91, flight)) * motion;
-    let haze = exp(-abs(uv.y - 0.50 + 0.10 * outer) * 7.0);
-    c += dawn * (vec3<f32>(0.016, 0.046, 0.084) + vec3<f32>(0.19, 0.105, 0.036) * haze);
-    let start = mix(0.58, 0.18, outer);
-    let end = mix(1.0, 0.86, outer);
-    // With reduced motion the stationary emblem fades out by 0.34 (login.rs).
-    // The form's logo must never show through it at a different position.
-    let reveal = mix(smoothstep(0.35, 0.98, flight), smoothstep(start, end, flight), motion);
-    return vec4<f32>(c, 1.0 - reveal);
+    // A trace of the orbit remains only on the departing ink. The pixels
+    // inside the aperture show the real scene, even during the transition.
+    let rim = 1.0 - smoothstep(0.0, 0.035, abs(r - front - 0.01));
+    let taper = smoothstep(0.0, 0.14, opening) * (1.0 - smoothstep(0.64, 0.97, opening));
+    c += gold * rim * rim * taper * (0.046 + 0.085 * glint);
+    // A stationary dissolve starts after the still emblem has faded out.
+    let quiet = 1.0 - smoothstep(0.35, 0.95, flight);
+    let cover = smoothstep(-feather, feather, r - front);
+    return vec4<f32>(c, mix(quiet, cover, motion));
 }
 
 @fragment
