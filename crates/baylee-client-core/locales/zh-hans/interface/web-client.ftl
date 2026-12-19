@@ -1,0 +1,21 @@
+WebSignIn = 在 baylee.app 登录
+
+WebSignInWhy = 在 baylee.app 登录后会立即返回这里。本页面绝不会询问你的密码。
+
+WebNoSignIn = 目前还不能在这里用浏览器登录。请使用 Baylee 桌面应用。
+
+WebGetDesktop = 获取桌面应用
+
+WebSignInStale = 此次登录已使用过或耗时过长。请重新开始。
+
+WebSignedOut = 你已在这里退出登录。你在 baylee.app 可能仍处于登录状态。
+
+WebDecks = 在这里保存的套牌留在此 Gateway。你账户中的套牌已加密，只有桌面应用能打开；桌面应用也可以导入这里的套牌。
+
+WebNotHere = 排位赛、好友、私人聊天、高塔、挑战和降临节日历仅在桌面应用中提供。
+
+WebDesktopOnly = 仅限桌面应用
+
+WebTermsChanged = 此 Gateway 有新的使用条款。请在 baylee.app 重新登录，阅读并接受。
+
+WebNoCookies = 你的浏览器不保存本页面的 Cookie，因此无法保持登录。请为此网站允许 Cookie 后重试。

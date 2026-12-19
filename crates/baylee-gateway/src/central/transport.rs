@@ -13,7 +13,7 @@
 //! Central does not send, the wrong content type and a body that does not
 //! decode are what something in the way sends, and read as `Unavailable`.
 
-use baylee_account::{Endpoint, Error, Token, wire};
+use baylee_account::{Endpoint, Error, Token};
 use bytes::Bytes;
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
@@ -117,16 +117,23 @@ impl Transport {
         }
     }
 
-    /// One request under `bearer`, asked again while Central is busy.
+    /// One request under `bearer`, asked again while Central is busy:
+    /// [`baylee_account::wire::Request`] and its answer, or one of the
+    /// browser sign-in's, which the pinned wire does not have yet
+    /// (`webplay`).
     ///
     /// # Errors
     /// `Rejected` only for Central's own `401` (the module says why), `Busy`,
     /// `Conflict` and `TermsRequired` as it says them, `Unavailable` otherwise.
-    pub(super) async fn exchange(
+    pub(super) async fn exchange<Asked, Said>(
         &self,
-        request: &wire::Request,
+        request: &Asked,
         bearer: Option<&Token>,
-    ) -> Result<wire::Response, Error> {
+    ) -> Result<Said, Error>
+    where
+        Asked: serde::Serialize + Sync,
+        Said: serde::de::DeserializeOwned,
+    {
         // Wiped when the last attempt lets go of it: a request can carry a lease.
         let body = Bytes::from_owner(Zeroizing::new(central_api::encode(request)?));
         let bearer = bearer
@@ -147,21 +154,21 @@ impl Transport {
         self.attempt(body, bearer.as_ref()).await
     }
 
-    async fn attempt(
+    async fn attempt<Said: serde::de::DeserializeOwned>(
         &self,
         body: Bytes,
         bearer: Option<&HeaderValue>,
-    ) -> Result<wire::Response, Error> {
+    ) -> Result<Said, Error> {
         tokio::time::timeout(ONE_ATTEMPT, self.send(body, bearer))
             .await
             .unwrap_or(Err(Error::Unavailable))
     }
 
-    async fn send(
+    async fn send<Said: serde::de::DeserializeOwned>(
         &self,
         body: Bytes,
         bearer: Option<&HeaderValue>,
-    ) -> Result<wire::Response, Error> {
+    ) -> Result<Said, Error> {
         let mut request = hyper::Request::post(self.url.as_str())
             .header(CONTENT_TYPE, "application/json")
             .header(central_api::advent::framing::CAPABILITY_HEADER, "1")

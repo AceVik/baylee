@@ -81,6 +81,8 @@ pub(crate) struct Signed {
     pub(crate) ranked_generation: Option<u64>,
     /// The newest terms of this gateway the account accepted.
     terms: Mutex<Option<central_crypto::jwt::TermsClaim>>,
+    /// When this session last had a token from Central, Unix seconds.
+    token_at: AtomicI64,
 }
 
 impl Signed {
@@ -95,7 +97,13 @@ impl Signed {
             ranked_match: None,
             ranked_generation: None,
             terms: Mutex::new(terms),
+            token_at: AtomicI64::new(now()),
         }
+    }
+
+    /// When this session last had a token from Central, Unix seconds.
+    pub(crate) fn token_at(&self) -> i64 {
+        self.token_at.load(Ordering::Acquire)
     }
 
     /// Whether the account accepted exactly these terms.
@@ -108,6 +116,7 @@ impl Signed {
 
     /// What a fresh token of this session says.
     pub(crate) fn set_terms(&self, terms: Option<central_crypto::jwt::TermsClaim>) {
+        self.token_at.store(now(), Ordering::Release);
         *self.terms.lock() = terms;
     }
 }

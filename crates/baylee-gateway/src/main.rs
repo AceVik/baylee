@@ -351,6 +351,9 @@ fn spawn_cleanup(state: Shared) {
                 Ok(_) => {}
                 Err(e) => tracing::warn!("{e:#}"),
             }
+            if let Err(e) = baylee_db::browser_sessions::sweep(&state.db).await {
+                tracing::warn!("lapsed browser sessions were not swept: {e:#}");
+            }
             // After the sessions, because a guest goes with its last one
             // (#269), and out of the lobby with it (#292).
             match account::depart(&state, store::purge_guests(&state.db, now, None)).await {

@@ -1372,6 +1372,8 @@ fn bearer_news_at_a_table(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) 
             }
             #[cfg(not(target_arch = "wasm32"))]
             Reply::BearerLost => super::central::refresh_gateway(&state, &mailbox),
+            #[cfg(target_arch = "wasm32")]
+            Reply::BearerLost => super::websign::resume(&state, &mailbox),
             _ => {}
         }
     }
@@ -1405,6 +1407,10 @@ pub(super) fn keep_the_bearer(
         #[cfg(not(target_arch = "wasm32"))]
         if state.central_ready() && state.lobby.token().is_some() {
             super::central::refresh_gateway(&state, &mailbox);
+        }
+        #[cfg(target_arch = "wasm32")]
+        if state.lobby.central_bound() && state.lobby.token().is_some() {
+            super::websign::resume(&state, &mailbox);
         }
     }
 }

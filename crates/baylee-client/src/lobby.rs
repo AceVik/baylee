@@ -97,6 +97,9 @@ pub(crate) enum LeftCentral {
 pub struct LobbyState {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) central: Option<central::State>,
+    /// The browser client's way in (`websign`).
+    #[cfg(target_arch = "wasm32")]
+    web: websign::Web,
     /// The session's current bearer, for what outlives one: a replay.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) bearer: crate::replay::Bearer,
@@ -642,6 +645,8 @@ impl LobbyState {
         Self {
             #[cfg(not(target_arch = "wasm32"))]
             central: None,
+            #[cfg(target_arch = "wasm32")]
+            web: websign::Web::new(page.is_some()),
             gateways,
             uses: stored.gateway_uses,
             guests: stored.guests,
@@ -1130,6 +1135,9 @@ enum Reply {
         central: bool,
         /// Whether guests are all it takes (`Lobby::guests_only`).
         guests_only: bool,
+        /// Whether a page it serves may bring an account (`websign`).
+        #[cfg(target_arch = "wasm32")]
+        web_sign_in: bool,
     },
     /// The gateway no longer honours the account token we hold.
     Expired,
@@ -1226,6 +1234,8 @@ mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod auto_login;
+#[cfg(target_arch = "wasm32")]
+mod websign;
 mod build_press;
 pub(crate) mod card_fill;
 mod challenges;

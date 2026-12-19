@@ -175,6 +175,13 @@ impl LobbyState {
     /// From Central's sign-in, which a gateway asked for, it is the way back
     /// to the device's own gateways (`central::leave`).
     pub(super) fn leave_gateway(&mut self) {
+        // A served page reaches its own gateway and no other
+        // (`docs/client.md` §"Serving it at /play/"): there is no list to go
+        // back to.
+        #[cfg(target_arch = "wasm32")]
+        if self.web.page {
+            return;
+        }
         if self.central_pending() {
             #[cfg(not(target_arch = "wasm32"))]
             super::central::leave(self);

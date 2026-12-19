@@ -34,6 +34,8 @@ use sea_orm_migration::MigratorTrait as _;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+#[path = "schema/browser_sessions.rs"]
+mod browser_sessions;
 #[path = "schema/challenges.rs"]
 mod challenges;
 #[path = "schema/mana.rs"]

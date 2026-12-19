@@ -52,6 +52,7 @@ mod m20261212_000038_mana_compare;
 mod m20261213_000039_world_encounter;
 mod m20261216_000040_world_life;
 mod m20261216_000041_world_foes;
+mod m20261219_000042_browser_sessions;
 
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
@@ -106,6 +107,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261213_000039_world_encounter::Migration),
             Box::new(m20261216_000040_world_life::Migration),
             Box::new(m20261216_000041_world_foes::Migration),
+            Box::new(m20261219_000042_browser_sessions::Migration),
         ]
     }
 }

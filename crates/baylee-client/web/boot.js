@@ -32,6 +32,92 @@
   }
 })();
 
+// The way back from baylee.app (docs/proposals/browser-sign-in.md), before
+// anything else runs: the code leaves the address and the history, and is
+// traded for the gateway's session, which is a cookie no script can read. The
+// client asks for its bearer once it runs. Here and not in the client, because
+// a code is good for a minute and the first download may take longer.
+//
+// A code counts only beside the state and the verifier this very tab put away
+// when its player left (baylee_client_core::webpage), and those count once. A
+// page opened from the history, or by somebody's link, has neither.
+const PENDING = "baylee:sign-in";
+const cameBack = (() => {
+  const given = new URLSearchParams(location.hash.slice(1));
+  // Nothing in the address is kept: not a code, and nothing a link brought.
+  // A developer's page keeps its query (`?gateway=`).
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  if (location.hash || (location.search && !local)) {
+    history.replaceState(null, "", location.pathname + (local ? location.search : ""));
+  }
+  const code = given.get("code");
+  if (!code) return null;
+  return redeem(code, given.get("state")).catch(() => "later");
+})();
+
+async function redeem(code, state) {
+  let kept = null;
+  try {
+    kept = JSON.parse(sessionStorage.getItem(PENDING));
+    sessionStorage.removeItem(PENDING);
+  } catch {
+    // Storage is shut or held something else: there is no sign-in to finish.
+  }
+  const hex = /^[0-9a-f]{64}$/;
+  if (!kept || !hex.test(code) || state !== kept.state || Date.now() - kept.at > 600000) {
+    return "stale";
+  }
+  const answer = await fetch(new URL("/auth/browser/login", location.origin), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, verifier: kept.verifier }),
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+  });
+  if (answer.status === 204) {
+    sessionStorage.setItem(PENDING + ":in", "1");
+    return "in";
+  }
+  if (answer.status === 401 || answer.status === 400) return "stale";
+  // An account the gateway turned away: its own words, which the client reads.
+  if (answer.status === 403) return (await answer.text()) || "{}";
+  return "later";
+}
+
+// One tab plays at a time: two would share one session and one table, and each
+// would take both away from the other. The lock is the browser's and goes with
+// the tab. Told to play here, a tab asks the one that plays to stop; that one
+// loads its page again, finds the lock taken and says so. One that does not
+// answer loses the lock.
+const holdsTheTable = await (async () => {
+  if (!navigator.locks) return true;
+  const NAME = "baylee-play";
+  const told = new BroadcastChannel(NAME);
+  const take = options => new Promise(resolve => {
+    let held = false;
+    navigator.locks.request(NAME, options, lock => {
+      held = Boolean(lock);
+      resolve(held);
+      return held ? new Promise(() => {}) : undefined;
+    }).catch(() => held ? location.reload() : resolve(false));
+  });
+  const asked = sessionStorage.getItem(NAME);
+  sessionStorage.removeItem(NAME);
+  let mine;
+  if (asked) {
+    told.postMessage("stop");
+    mine = await take({ signal: AbortSignal.timeout(3000) }) || await take({ steal: true });
+  } else {
+    mine = await take({ ifAvailable: true });
+  }
+  told.onmessage = () => { if (mine) location.reload(); };
+  return mine;
+})().catch(() => true);
+// A page taken out of the browser's back cache has lost its lock and its
+// sockets: it starts over.
+addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+
 // Why this browser cannot draw the table, or null when it can. The client
 // renders through WebGPU only (bevy's `webgpu` feature); without an adapter
 // wgpu finds nothing to draw with and the page stays black, so it is asked
@@ -61,6 +147,9 @@ const WORDS = {
     load: "Check your connection and try again.",
     render: "Rendering stopped. Reload the page to restart the client.",
     retry: "Reload",
+    elsewhere: "Baylee is open in another tab",
+    onetab: "Only one tab can play at a time.",
+    here: "Play here",
   },
   "de": {
     loading: "Baylee wird geladen …",
@@ -73,6 +162,9 @@ const WORDS = {
     load: "Prüfe deine Verbindung und versuche es erneut.",
     render: "Die Grafikausgabe wurde gestoppt. Lade die Seite neu, um den Client zu starten.",
     retry: "Neu laden",
+    elsewhere: "Baylee ist in einem anderen Tab offen",
+    onetab: "Es kann immer nur ein Tab spielen.",
+    here: "Hier spielen",
   },
   "fr": {
     loading: "Chargement de Baylee…",
@@ -85,6 +177,9 @@ const WORDS = {
     load: "Vérifiez votre connexion et réessayez.",
     render: "Le rendu s’est arrêté. Rechargez la page pour relancer le client.",
     retry: "Recharger",
+    elsewhere: "Baylee est ouvert dans un autre onglet",
+    onetab: "Un seul onglet peut jouer à la fois.",
+    here: "Jouer ici",
   },
   "es": {
     loading: "Cargando Baylee…",
@@ -97,6 +192,9 @@ const WORDS = {
     load: "Comprueba la conexión e inténtalo de nuevo.",
     render: "Se detuvo el renderizado. Recarga la página para reiniciar el cliente.",
     retry: "Recargar",
+    elsewhere: "Baylee está abierto en otra pestaña",
+    onetab: "Solo una pestaña puede jugar a la vez.",
+    here: "Jugar aquí",
   },
   "it": {
     loading: "Caricamento di Baylee…",
@@ -109,6 +207,9 @@ const WORDS = {
     load: "Controlla la connessione e riprova.",
     render: "Il rendering si è interrotto. Ricarica la pagina per riavviare il client.",
     retry: "Ricarica",
+    elsewhere: "Baylee è aperto in un'altra scheda",
+    onetab: "Può giocare una sola scheda alla volta.",
+    here: "Gioca qui",
   },
   "pt-BR": {
     loading: "Carregando Baylee…",
@@ -121,6 +222,9 @@ const WORDS = {
     load: "Verifique sua conexão e tente de novo.",
     render: "A renderização parou. Recarregue a página para reiniciar o cliente.",
     retry: "Recarregar",
+    elsewhere: "O Baylee está aberto em outra aba",
+    onetab: "Só uma aba pode jogar por vez.",
+    here: "Jogar aqui",
   },
   "ru": {
     loading: "Загрузка Baylee…",
@@ -133,6 +237,9 @@ const WORDS = {
     load: "Проверьте подключение и повторите попытку.",
     render: "Отрисовка остановлена. Обновите страницу для перезапуска клиента.",
     retry: "Обновить страницу",
+    elsewhere: "Baylee открыт в другой вкладке",
+    onetab: "Играть можно только в одной вкладке.",
+    here: "Играть здесь",
   },
   "ja": {
     loading: "Baylee を読み込み中…",
@@ -145,6 +252,9 @@ const WORDS = {
     load: "接続を確認して、もう一度お試しください。",
     render: "描画が停止しました。ページを再読み込みして再起動してください。",
     retry: "再読み込み",
+    elsewhere: "Baylee は別のタブで開いています",
+    onetab: "同時にプレイできるタブは 1 つだけです。",
+    here: "ここでプレイ",
   },
   "ko": {
     loading: "Baylee 불러오는 중…",
@@ -157,6 +267,9 @@ const WORDS = {
     load: "연결을 확인하고 다시 시도하세요.",
     render: "렌더링이 중단되었습니다. 페이지를 새로고침해 클라이언트를 다시 시작하세요.",
     retry: "새로고침",
+    elsewhere: "Baylee가 다른 탭에서 열려 있습니다",
+    onetab: "한 번에 한 탭에서만 플레이할 수 있습니다.",
+    here: "여기서 플레이",
   },
   "zh-Hans": {
     loading: "正在加载 Baylee…",
@@ -169,6 +282,9 @@ const WORDS = {
     load: "请检查网络连接后重试。",
     render: "渲染已停止。请刷新页面以重启客户端。",
     retry: "刷新",
+    elsewhere: "Baylee 已在另一个标签页中打开",
+    onetab: "同一时间只能在一个标签页中游戏。",
+    here: "在此游戏",
   },
   "zh-Hant": {
     loading: "正在載入 Baylee…",
@@ -181,6 +297,9 @@ const WORDS = {
     load: "請檢查網路連線後再試。",
     render: "畫面算繪已停止。請重新載入頁面以重新啟動用戶端。",
     retry: "重新載入",
+    elsewhere: "Baylee 已在另一個分頁中開啟",
+    onetab: "同一時間只能在一個分頁中遊戲。",
+    here: "在此遊戲",
   },
 };
 function browserLanguage() {
@@ -207,8 +326,9 @@ function explain(reason) {
   const box = document.createElement("main");
   box.id = "baylee-unsupported";
   const title = document.createElement("h1");
-  const supported = reason === "load" || reason === "render";
-  title.textContent = reason === "render" ? "Baylee" : supported ? words.startup : words.title;
+  const supported = reason === "load" || reason === "render" || reason === "onetab";
+  title.textContent = reason === "render" ? "Baylee" : reason === "onetab" ? words.elsewhere
+    : supported ? words.startup : words.title;
   box.append(title);
   for (const line of supported ? [words[reason]] : [words[reason], words.which]) {
     const p = document.createElement("p");
@@ -216,8 +336,11 @@ function explain(reason) {
     box.append(p);
   }
   const retry = document.createElement("button");
-  retry.textContent = words.retry;
-  retry.addEventListener("click", () => location.reload());
+  retry.textContent = reason === "onetab" ? words.here : words.retry;
+  retry.addEventListener("click", () => {
+    if (reason === "onetab") sessionStorage.setItem("baylee-play", "here");
+    location.reload();
+  });
   box.append(retry);
   box.setAttribute("role", "alert");
   document.body.append(box);
@@ -225,7 +348,7 @@ function explain(reason) {
 }
 
 const tag = document.querySelector("script[data-wasm]");
-const reason = await missingWebGpu();
+const reason = await missingWebGpu() || (holdsTheTable ? null : "onetab");
 if (reason) {
   explain(reason);
 } else {
@@ -243,6 +366,9 @@ if (reason) {
     loading.remove();
   }, { once: true });
   window.addEventListener("baylee-render-failed", () => explain("render"), { once: true });
+  // The session is there before the client asks for it.
+  const signedIn = await cameBack;
+  if (signedIn) window.bayleeSignIn = signedIn;
   try {
     const bindings = await import(tag.dataset.js);
     // The Trunk hook keeps the digest on this tag. An older page may

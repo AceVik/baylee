@@ -95,6 +95,8 @@ impl Plugin for LobbyPlugin {
         room::motion::install(app);
         assistant::install(app);
         install_builder(app);
+        #[cfg(target_arch = "wasm32")]
+        app.add_systems(Startup, websign::enter.after(ask_about_saved_gateways));
         // `--auto-login-env`, between the mailbox and the door's motion as
         // they are chained below. A page has no arguments.
         #[cfg(not(target_arch = "wasm32"))]

@@ -86,6 +86,10 @@ fn central_web_origin_from_env(
     None
 }
 
+/// Where the desktop client is downloaded; the website picks the language.
+#[cfg(target_arch = "wasm32")]
+const DOWNLOADS_URL: &str = "https://baylee.app/download";
+
 /// Releases and changelog on GitHub, opened when clicking the bottom-left
 /// version badge.
 pub(crate) const CHANGELOG_URL: &str = "https://github.com/AceVik/baylee/releases";
@@ -267,6 +271,8 @@ pub(crate) fn address_of(press: super::front::FrontPress, state: &LobbyState) ->
         FrontPress::OpenWhatsApp => web_address(WHATSAPP_URL),
         FrontPress::OpenWebsite => web_address(&central_website_url()),
         FrontPress::OpenCentralRegister => web_address(&central_register_url()),
+        #[cfg(target_arch = "wasm32")]
+        FrontPress::GetDesktop => web_address(DOWNLOADS_URL),
         FrontPress::OpenChangelog => web_address(CHANGELOG_URL),
         FrontPress::OpenExternal(link) => web_address(link.url()),
         FrontPress::OpenGiving(platform) => web_address(platform.address()),

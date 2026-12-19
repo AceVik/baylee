@@ -23,6 +23,7 @@ mod routes;
 mod sync;
 mod transport;
 mod trust;
+mod webplay;
 pub(crate) use link::{console_routes, restore};
 pub(crate) use routes::router;
 pub(crate) use sync::spawn as spawn_sync;
@@ -54,6 +55,8 @@ pub(crate) struct Bridge {
     sync: tokio::sync::Notify,
     /// Central has taken this link's invalidate path.
     registered: std::sync::atomic::AtomicBool,
+    /// Central serves a browser's sign-in to this link (`webplay`).
+    web_play: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Deserialize)]
@@ -359,6 +362,7 @@ impl Bridge {
             pending: tokio::sync::Semaphore::new(PENDING),
             sync: tokio::sync::Notify::new(),
             registered: std::sync::atomic::AtomicBool::new(false),
+            web_play: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -443,14 +447,6 @@ impl Bridge {
     /// the way, and refused `429` at once or after two seconds in line. A
     /// refusal here says nothing about any session.
     async fn exchange(&self, request: wire::Request) -> Result<wire::Response, StatusCode> {
-        let queued = self
-            .pending
-            .try_acquire()
-            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
-        let turn = tokio::time::timeout(Duration::from_secs(2), self.in_flight.acquire())
-            .await
-            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         // A registered gateway beats with its heartbeat token; the official
         // gateway's bridge beats with the bridge credential, for the
         // official directory entry alone (baylee-central
@@ -460,7 +456,28 @@ impl Bridge {
         } else {
             &self.credential
         };
-        let answer = self.transport.exchange(&request, Some(credential)).await;
+        self.ask(&request, credential).await
+    }
+
+    /// One request under `credential`, within the bounds every exchange has.
+    async fn ask<Asked, Said>(
+        &self,
+        request: &Asked,
+        credential: &Token,
+    ) -> Result<Said, StatusCode>
+    where
+        Asked: serde::Serialize + Sync,
+        Said: serde::de::DeserializeOwned,
+    {
+        let queued = self
+            .pending
+            .try_acquire()
+            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+        let turn = tokio::time::timeout(Duration::from_secs(2), self.in_flight.acquire())
+            .await
+            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        let answer = self.transport.exchange(request, Some(credential)).await;
         drop((turn, queued));
         answer.map_err(|error| match error {
             baylee_account::Error::Conflict => StatusCode::CONFLICT,

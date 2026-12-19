@@ -1381,6 +1381,13 @@ pub(crate) enum FrontPress {
     /// From the device's own gateways back to Central's sign-in.
     BackToCentral,
     AddGateway,
+    /// Off to baylee.app, where the browser client's player signs in
+    /// (`websign`).
+    #[cfg(target_arch = "wasm32")]
+    WebSignIn,
+    /// The page with the desktop client's downloads.
+    #[cfg(target_arch = "wasm32")]
+    GetDesktop,
     /// Offer the development stack's Adventure gateway, through the ordinary
     /// save and sign-in paths. A stale selection must never become a save.
     StackGateway {
@@ -1486,6 +1493,10 @@ impl FrontPress {
                 #[cfg(not(target_arch = "wasm32"))]
                 super::central::back_to_sign_in(state);
             }
+            #[cfg(target_arch = "wasm32")]
+            FrontPress::WebSignIn => super::websign::leave(state),
+            #[cfg(target_arch = "wasm32")]
+            FrontPress::GetDesktop => super::source::open(self, state),
             FrontPress::AddGateway => {
                 if let Some(url) = state.check_gateway() {
                     http::probe_gateway(url, mailbox);

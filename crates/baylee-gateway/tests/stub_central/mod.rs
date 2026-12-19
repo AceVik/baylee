@@ -6,6 +6,7 @@
 #![allow(dead_code)] // each test binary uses its own part of this
 
 pub mod ranked;
+pub mod webplay;
 use super::common;
 use baylee_account::wire::{Request, Response};
 use baylee_account::{Endpoint, SignedToken, Token};
@@ -43,6 +44,7 @@ pub struct Shared {
     says: Mutex<Says>,
     ranked: Mutex<Option<ranked::Reservation>>,
     ranked_capacity: AtomicU64,
+    web: Mutex<webplay::Web>,
     /// The account each first byte names.
     accounts: Mutex<HashMap<u8, uuid::Uuid>>,
     /// The revoked sessions in the order they ended: number one is first.
@@ -105,6 +107,35 @@ impl Shared {
         self.key.sign(&claims).expect("signed")
     }
 
+    /// What a token for session `key` at the gateway `audience` says.
+    fn claims(&self, audience: String, key: u8) -> GatewayClaims {
+        let account = *self
+            .accounts
+            .lock()
+            .expect("the map")
+            .get(&key)
+            .expect("an account the stub knows");
+        let now = now();
+        GatewayClaims {
+            iss: self.origin.clone(),
+            aud: audience,
+            sub: account.to_string(),
+            sid: sid_of(key),
+            jti: fresh_id(),
+            iat: now,
+            nbf: now,
+            exp: now + 3600,
+            purpose: Purpose::Admit,
+            ranked_match: None,
+            ranked_generation: None,
+            name: None,
+            tag: None,
+            legacy_id: None,
+            legacy_deck_source: None,
+            terms: None,
+        }
+    }
+
     /// The last number given.
     fn last(&self) -> u64 {
         let revoked = self.revoked.lock().expect("the list");
@@ -125,6 +156,7 @@ impl Stub {
             says: Mutex::new(Says::Good),
             ranked: Mutex::default(),
             ranked_capacity: AtomicU64::new(0),
+            web: Mutex::default(),
             accounts: Mutex::default(),
             revoked: Mutex::default(),
             gateway: Mutex::default(),
@@ -181,32 +213,7 @@ impl Stub {
 
     /// What a token for session `key` says.
     fn claims(&self, port: u16, key: u8) -> GatewayClaims {
-        let account = *self
-            .shared
-            .accounts
-            .lock()
-            .expect("the map")
-            .get(&key)
-            .expect("an account the stub knows");
-        let now = now();
-        GatewayClaims {
-            iss: self.shared.origin.clone(),
-            aud: origin_of(port),
-            sub: account.to_string(),
-            sid: sid_of(key),
-            jti: fresh_id(),
-            iat: now,
-            nbf: now,
-            exp: now + 3600,
-            purpose: Purpose::Admit,
-            ranked_match: None,
-            ranked_generation: None,
-            name: None,
-            tag: None,
-            legacy_id: None,
-            legacy_deck_source: None,
-            terms: None,
-        }
+        self.shared.claims(origin_of(port), key)
     }
 
     /// `POST /auth/central/login` for session `key`, whose move from the
@@ -307,6 +314,9 @@ fn good_answer(line: &str, body: &[u8], shared: &Shared) -> Answer {
         let keys = KeySet::new(vec![shared.key.public().clone()]).expect("a key set");
         let document = keys.to_jwks().expect("a document");
         return ("200 OK", "application/jwk-set+json", document);
+    }
+    if let Some(answer) = webplay::reply(shared, body) {
+        return answer;
     }
     match central_api::decode::<Request>(body) {
         Ok(Request::RankedHost { request }) => match ranked::reply(shared, request) {

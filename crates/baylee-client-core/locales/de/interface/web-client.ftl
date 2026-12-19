@@ -1,0 +1,21 @@
+WebSignIn = Auf baylee.app anmelden
+
+WebSignInWhy = Du meldest dich auf baylee.app an und kommst direkt zurück. Diese Seite fragt nie nach deinem Passwort.
+
+WebNoSignIn = Die Anmeldung im Browser geht hier noch nicht. Nimm dafür die Baylee-App für den Desktop.
+
+WebGetDesktop = Desktop-App holen
+
+WebSignInStale = Diese Anmeldung wurde schon benutzt oder hat zu lange gedauert. Bitte fang neu an.
+
+WebSignedOut = Du bist hier abgemeldet. Auf baylee.app bist du vielleicht noch angemeldet.
+
+WebDecks = Decks, die du hier speicherst, bleiben bei diesem Gateway. Die Decks deines Kontos sind verschlüsselt, nur die Desktop-App kann sie öffnen. Sie kann auch die Decks von hier übernehmen.
+
+WebNotHere = Ranked, Freunde, private Chats, den Turm, die Herausforderungen und den Adventskalender gibt es nur in der Desktop-App.
+
+WebDesktopOnly = Nur in der Desktop-App
+
+WebTermsChanged = Dieses Gateway hat neue Nutzungsbedingungen. Melde dich auf baylee.app neu an, um sie zu lesen und anzunehmen.
+
+WebNoCookies = Dein Browser behält keine Cookies für diese Seite, deshalb bleibst du nicht angemeldet. Erlaube sie für diese Seite und versuche es noch einmal.

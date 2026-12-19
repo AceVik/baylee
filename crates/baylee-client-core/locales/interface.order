@@ -5017,3 +5017,14 @@ LogQuote
 RankDemotionDivision
 RankDemotionLeague
 RankedDeckNoGain
+WebSignIn
+WebSignInWhy
+WebNoSignIn
+WebGetDesktop
+WebSignInStale
+WebSignedOut
+WebDecks
+WebNotHere
+WebDesktopOnly
+WebTermsChanged
+WebNoCookies

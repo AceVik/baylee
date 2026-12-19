@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 use zeroize::Zeroizing;
 
-fn bridge(state: &Shared) -> Result<Arc<Bridge>, StatusCode> {
+pub(super) fn bridge(state: &Shared) -> Result<Arc<Bridge>, StatusCode> {
     state.central.get().ok_or(StatusCode::SERVICE_UNAVAILABLE)
 }
 
@@ -27,7 +27,7 @@ async fn exclusive(state: &Shared) -> Result<tokio::sync::RwLockWriteGuard<'_, (
 
 /// What a sign-in is turned away with: a status, or a refusal a client says in
 /// its own words (`docs/protocol.md` §"Refusals").
-struct Turned(Box<Response>);
+pub(super) struct Turned(Box<Response>);
 
 impl From<StatusCode> for Turned {
     fn from(status: StatusCode) -> Self {
@@ -41,7 +41,10 @@ impl IntoResponse for Turned {
     }
 }
 
-async fn allowed(state: &Shared, account_id: &str) -> Result<crate::store::Account, Turned> {
+pub(super) async fn allowed(
+    state: &Shared,
+    account_id: &str,
+) -> Result<crate::store::Account, Turned> {
     let account = crate::store::account(&state.db, account_id)
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
@@ -95,7 +98,10 @@ fn read_token(body: &[u8]) -> Result<Zeroizing<String>, Box<Response>> {
 
 /// A gateway token checked here, with no word from Central unless it names a
 /// key not held, which may ask for the keys once.
-async fn checked(bridge: &Arc<Bridge>, token: &str) -> Result<GatewayClaims, StatusCode> {
+pub(super) async fn checked(
+    bridge: &Arc<Bridge>,
+    token: &str,
+) -> Result<GatewayClaims, StatusCode> {
     let first = bridge.trust.gateway_token(token, sessions::now());
     let claims = if matches!(first, Err(Refused::UnknownKey)) {
         bridge.refresh_keys(true).await;
@@ -184,6 +190,26 @@ async fn sign_in(state: &Shared, token: &str, purpose: Purpose) -> Result<Json<V
     if purpose == Purpose::Ranked {
         return ranked_session(state, &bridge.trust, &claims, central).map_err(Into::into);
     }
+    let admitted = admitted(state, &bridge, &claims).await?;
+    session_answer(state, &admitted)
+        .map(Json)
+        .map_err(Into::into)
+}
+
+/// An account let in here, and its session in the book.
+pub(super) struct Admitted {
+    pub(super) live: Arc<sessions::Live>,
+    pub(super) account: crate::store::Account,
+}
+
+/// Lets in the account a checked token names, to play or to administer: its
+/// account here, and the session opened for the token's `sid`.
+pub(super) async fn admitted(
+    state: &Shared,
+    bridge: &Arc<Bridge>,
+    claims: &GatewayClaims,
+) -> Result<Admitted, Turned> {
+    let central = claims.account().ok_or(StatusCode::UNAUTHORIZED)?;
     // The barrier drains the requests of a legacy account while its link is
     // fixed, and that is the only sign-in with anything to wait for: a new
     // projection has no requests, and one refused leaves nothing. Taking it
@@ -204,7 +230,7 @@ async fn sign_in(state: &Shared, token: &str, purpose: Purpose) -> Result<Json<V
     } else {
         None
     };
-    let admin = purpose == Purpose::Admin;
+    let admin = claims.purpose == Purpose::Admin;
     let account_id = match (bridge.legacy, claims.legacy_id.clone()) {
         // The official gateway: a moved account is the legacy account it
         // moved from, and nothing else. Central names the legacy account only
@@ -242,7 +268,7 @@ async fn sign_in(state: &Shared, token: &str, purpose: Purpose) -> Result<Json<V
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?,
     };
     let mut account = allowed(state, &account_id).await?;
-    if take_profile(state, &claims, &account_id).await {
+    if take_profile(state, claims, &account_id).await {
         account = allowed(state, &account_id).await?;
     }
     let now = sessions::now();
@@ -250,14 +276,22 @@ async fn sign_in(state: &Shared, token: &str, purpose: Purpose) -> Result<Json<V
     let live = opened(
         &state.sessions,
         &bridge.trust,
-        &claims,
+        claims,
         &account_id,
         now,
         signed,
     )?;
+    Ok(Admitted { live, account })
+}
+
+/// What a sign-in is answered with: a new bearer for the session, and who is
+/// signed in.
+pub(super) fn session_answer(state: &Shared, admitted: &Admitted) -> Result<Value, StatusCode> {
+    let Admitted { live, account } = admitted;
+    let admin = live.signed().is_some_and(|signed| signed.admin);
     let issued = state
         .sessions
-        .issue(&live, now)
+        .issue(live, sessions::now())
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let mut answer = json!({
         "token": issued.token,
@@ -271,9 +305,9 @@ async fn sign_in(state: &Shared, token: &str, purpose: Purpose) -> Result<Json<V
     // Central's own are a condition of the token. An admin session is
     // checked for neither (`docs/protocol.md` §"Terms of use (WG-1)").
     if !admin {
-        crate::routes::mark_standing(state, super::standing(state, &live), &mut answer);
+        crate::routes::mark_standing(state, super::standing(state, live), &mut answer);
     }
-    Ok(Json(answer))
+    Ok(answer)
 }
 
 /// The ranked subject is an alias usable only on this host and in this match.
@@ -316,7 +350,7 @@ fn ranked_session(
 
 /// Whether this address may have a token checked now. A signature is checked
 /// in this process, for anyone who sends one, so a flood is stopped here.
-fn within_budget(state: &Shared, addr: SocketAddr, headers: &HeaderMap) -> bool {
+pub(super) fn within_budget(state: &Shared, addr: SocketAddr, headers: &HeaderMap) -> bool {
     let ip = crate::rate_limit_ip(&state.trusted_proxies, addr.ip(), headers);
     state.token_limiter.allow(&ip)
 }
@@ -779,7 +813,7 @@ pub(crate) fn router() -> Router<Shared> {
     let invalidating = Router::new()
         .route("/auth/central/invalidate", post(invalidate))
         .layer(DefaultBodyLimit::max(Kind::Revocation.max_bytes()));
-    sign_in.merge(invalidating)
+    sign_in.merge(invalidating).merge(super::webplay::router())
 }
 
 #[cfg(test)]

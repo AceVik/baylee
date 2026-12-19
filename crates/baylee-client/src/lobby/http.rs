@@ -1053,6 +1053,11 @@ struct AuthConfig {
     /// from before the field signs people in with its own routes.
     #[serde(default)]
     central: bool,
+    /// Whether a page it serves may bring an account of Central's
+    /// (`websign`). Defaulted to no: a gateway from before has no way in.
+    #[cfg(target_arch = "wasm32")]
+    #[serde(default)]
+    web_sign_in: bool,
 }
 
 /// The clocks `GET /auth/config` lists, for the Create-table sheet. Read
@@ -1116,7 +1121,11 @@ pub(super) fn auth_config(body: &str) -> Option<Reply> {
         // No gateway has a password of its own: past the cutover an account
         // comes through Central or not at all. This must not rest on anything
         // else a gateway says, or a hostile one could ask for the password.
-        guests_only: !body.central,
+        // A browser has no form for an account either: its player signs in on
+        // baylee.app (`websign::door`).
+        guests_only: !body.central || cfg!(target_arch = "wasm32"),
+        #[cfg(target_arch = "wasm32")]
+        web_sign_in: body.web_sign_in,
     })
 }
 

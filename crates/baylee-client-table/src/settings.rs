@@ -379,12 +379,11 @@ impl Default for ClientSettings {
 /// `BAYLEE_GATEWAY` in the environment, then a `.env` file in the working
 /// directory, then the development default.
 ///
-/// In a browser there is neither, and the page's own origin is only the right
-/// answer when the gateway is what served the page. A dev build from `trunk
-/// serve` is not: it comes off `:8080` and the gateway is somewhere else. So a
-/// `?gateway=…` on the page URL wins, and is **remembered** — a browser drops
-/// the query string on the first internal navigation, and a client that
-/// forgot where its table was would be worse than one that never knew.
+/// In a browser there is neither. The page belongs to the gateway that served
+/// it, so its origin is the answer. A page off this machine is a developer's
+/// (`trunk serve` comes off `:8080` and the gateway is somewhere else) and may
+/// name one with `?gateway=…`; a served page obeys nothing in its address
+/// (`baylee_client_core::webpage`).
 #[must_use]
 pub fn gateway_url() -> String {
     #[cfg(not(target_arch = "wasm32"))]
@@ -421,25 +420,22 @@ pub fn gateway_url() -> String {
     }
     #[cfg(target_arch = "wasm32")]
     {
-        /// `localStorage` key remembering the gateway a `?gateway=` named.
-        const KEY: &str = "baylee:gateway";
         let query = web_sys::window()
             .and_then(|w| w.location().search().ok())
             .unwrap_or_default();
-        if let Some(url) = crate::net::query_value(&query, "gateway").filter(|u| !u.is_empty()) {
-            let url = trim_url(&url);
-            store::write_key(KEY, &url);
-            return url;
-        }
-        if let Some(url) = store::read_key(KEY).filter(|u| !u.is_empty()) {
+        let origin = page_origin();
+        // What an earlier build remembered of such an address, which a link
+        // could have planted.
+        store::remove_key("baylee:gateway");
+        if let Some(url) =
+            baylee_client_core::webpage::named_gateway(origin.as_deref(), &query)
+        {
             return trim_url(&url);
         }
-        web_sys::window()
-            .and_then(|w| w.location().origin().ok())
-            .map_or_else(
-                || "http://127.0.0.1:28766".to_string(),
-                |origin| trim_url(&origin),
-            )
+        origin.map_or_else(
+            || "http://127.0.0.1:28766".to_string(),
+            |origin| trim_url(&origin),
+        )
     }
 }
 
@@ -447,15 +443,6 @@ pub fn gateway_url() -> String {
 /// `{base}//decks`, which is a 404 with no explanation.
 fn trim_url(url: &str) -> String {
     url.trim().trim_end_matches('/').to_string()
-}
-
-/// Forgets a remembered browser gateway, so the page origin decides again.
-///
-/// Only reachable from a browser: everywhere else the address comes from the
-/// environment on every launch and there is nothing to forget.
-#[cfg(target_arch = "wasm32")]
-pub fn forget_gateway() {
-    store::remove_key("baylee:gateway");
 }
 
 /// The page's origin (`window.location.origin`) in a browser; `None`

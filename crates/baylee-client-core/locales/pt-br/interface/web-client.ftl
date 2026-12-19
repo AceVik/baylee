@@ -1,0 +1,21 @@
+WebSignIn = Entrar em baylee.app
+
+WebSignInWhy = Você entra em baylee.app e volta direto para cá. Esta página nunca pede sua senha.
+
+WebNoSignIn = Ainda não é possível entrar por um navegador aqui. Use o aplicativo Baylee para desktop.
+
+WebGetDesktop = Obter o aplicativo para desktop
+
+WebSignInStale = Esse login já foi usado ou demorou demais. Comece de novo.
+
+WebSignedOut = Você saiu daqui. Talvez ainda esteja conectado em baylee.app.
+
+WebDecks = Os decks salvos aqui ficam neste gateway. Os da sua conta são criptografados e só o aplicativo para desktop pode abri-los. Ele também importa os decks daqui.
+
+WebNotHere = Ranqueadas, amigos, chats privados, a Torre, os desafios e o calendário do Advento estão só no aplicativo para desktop.
+
+WebDesktopOnly = Só no aplicativo para desktop
+
+WebTermsChanged = Este gateway tem novos termos de uso. Entre de novo em baylee.app para lê-los e aceitá-los.
+
+WebNoCookies = Seu navegador não guarda cookies desta página, por isso você não continua conectado. Permita-os para este site e tente de novo.
