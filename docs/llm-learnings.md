@@ -9377,3 +9377,26 @@ main of 09.12.2026:
   `CANT_BLOCK` keyword the new definition no longer grants. The five
   changed `Implemented` cards' tests now play both revisions
   (`lk::game_at`).
+
+## 2026-12-19 — Seven cards for an Esika deck
+
+Claude Opus 5.5 wrote Anzrag, the Quake-Mole; Athreos, God of Passage;
+Athreos, Shroud-Veiled; Beseech the Mirror; Chromatic Orrery; Keranos, God
+of Storms; and Nylea, Keen-Eyed by hand.
+
+- **The reader refuses each of them at one sentence.** `transcode-report
+  --scripts <a folder with only these scripts>` names it in a second:
+  `ManaConvert`, `ChangeZone.ExileFaceDown`, `Dig.DestZone2Optional`,
+  `Drawn.Static`, the opponent as `UnlessPayer$`, the hidden "must be
+  blocked" keyword and the last-known coin counter. The cards take over
+  nothing the reader could write; teaching it is open.
+- **"Reveal the first card you draw" is no trigger.** Written as one it
+  would wait on the stack, could be countered, and would miss a card that
+  left the hand meanwhile. The static reveals in the draw itself, and only
+  "whenever you reveal …" uses the stack.
+- **A cap on "that spell's mana value" belongs to the cast, not to a filter
+  on the card.** A face-down card has no characteristics to filter
+  (CR 406.3a), and a split card's halves each have their own mana value.
+- **A choice of none is how a move is mandatory.** `ChooseCardEx` with
+  `max: Amount::Fixed(0)` and a `not_chosen_movement` moves every match
+  without a question (Nylea's creature goes to the hand unasked).

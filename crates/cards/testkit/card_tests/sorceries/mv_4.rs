@@ -19,6 +19,7 @@ mod avalanche;
 mod barter_in_blood;
 mod battle_screech;
 mod bee_sting;
+mod beseech_the_mirror;
 mod break_asunder;
 mod breaking_wave;
 mod calming_verse;

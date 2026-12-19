@@ -344,6 +344,24 @@ pub fn through_combat(e: &mut Engine<RegistryLookup>) {
     pass_until(e, |e| e.state().turn.phase == Phase::SecondMain);
 }
 
+/// Puts a card of `seat`'s hand on top of their library, where the harness'
+/// own deck is all Forests.
+#[track_caller]
+pub fn put_on_top(e: &mut Engine<RegistryLookup>, seat: PlayerId, card: CardIndex) -> ObjectId {
+    let id = in_hand(e, seat, card).expect("the card is in hand");
+    let state = e.dev_state_mut(seat).expect("the harness may set up");
+    state
+        .move_object(
+            id,
+            baylee_engine::zone::ZoneLocation::Library(seat),
+            baylee_engine::zone::ZonePosition::Top,
+            baylee_engine::event::Cause::Setup,
+        )
+        .expect("a hand card may be moved");
+    e.refresh_offer();
+    id
+}
+
 pub fn zone_of(e: &Engine<RegistryLookup>, id: ObjectId) -> Zone {
     e.state().object(id).expect("object exists").zone
 }
