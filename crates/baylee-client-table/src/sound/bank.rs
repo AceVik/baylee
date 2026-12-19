@@ -5,17 +5,17 @@ use baylee_client_core::cue::{Beat, Cue};
 use baylee_client_core::social::ChatCue;
 
 macro_rules! recordings {
-    ($($name:ident => $file:literal),+ $(,)?) => {
+    ($($(#[$attr:meta])* $name:ident => $file:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-        pub(super) enum Clip { $($name),+ }
+        pub(super) enum Clip { $($(#[$attr])* $name),+ }
 
         impl Clip {
             #[cfg(test)]
-            pub(super) const ALL: &[Self] = &[$(Self::$name),+];
+            pub(super) const ALL: &[Self] = &[$($(#[$attr])* Self::$name),+];
 
             pub(super) fn wav(self) -> &'static [u8] {
                 match self {
-                    $(Self::$name => include_bytes!(concat!("../../../../art/baylee/foley/out/", $file, ".wav"))),+
+                    $($(#[$attr])* Self::$name => include_bytes!(concat!("../../../../art/baylee/foley/out/", $file, ".wav"))),+
                 }
             }
         }
@@ -52,6 +52,10 @@ recordings! {
     Turn => "turn",
     Whisper => "whisper",
     Win => "win",
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    DieBody => "dice-body",
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    DieTip => "dice-tip",
 }
 
 /// A playback instruction for one existing asset. The master never exceeds

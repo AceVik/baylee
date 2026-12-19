@@ -319,7 +319,15 @@ fn bake_text(out: &mut [u8], font: FontRef<'_>) {
 /// Clipped rather than trusted: a glyph whose sidebearing puts it past the
 /// cell wall is a bake bug, and the alternative to clipping is an index that
 /// wraps into the row above and draws a slice of the wrong character.
-fn stamp(mask: &mut [bool], side: usize, data: &[u8], gw: usize, gh: usize, x0: i32, y0: i32) {
+pub(crate) fn stamp(
+    mask: &mut [bool],
+    side: usize,
+    data: &[u8],
+    gw: usize,
+    gh: usize,
+    x0: i32,
+    y0: i32,
+) {
     for y in 0..gh {
         let ty = y0 + y as i32;
         if ty < 0 || ty >= side as i32 {
@@ -402,7 +410,7 @@ fn shaped(
 /// An embedded bitmap is accepted after an outline, because a symbol font is
 /// allowed to carry one and a mark drawn from a strike is still a mark; what
 /// it must not be is nothing.
-fn render_glyph(
+pub(crate) fn render_glyph(
     context: &mut ScaleContext,
     font: FontRef<'_>,
     id: u16,
@@ -446,7 +454,7 @@ pub fn missing(font: &[u8]) -> Vec<char> {
 /// search, and a window is a lie at exactly the distance that matters — it
 /// reports the window's own radius for everything beyond it, so a mark's halo
 /// would end in a ring.
-fn signed_distance(mask: &[bool], side: usize) -> Vec<f32> {
+pub(crate) fn signed_distance(mask: &[bool], side: usize) -> Vec<f32> {
     let inside = squared_distance(mask, side, false);
     let outside = squared_distance(mask, side, true);
     (0..side * side)
