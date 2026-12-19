@@ -1058,6 +1058,32 @@ fn the_release_fetches_exactly_the_profiles_its_rows_build_from() {
     assert_eq!(trained, marked);
 }
 
+/// A trainer keeps its instrumented build where no checkout cleans it, and
+/// only the training's step is told so: the packaging rows build what ships
+/// from the profile cold (`docs/releasing.md` §"The training's kept build").
+#[test]
+fn only_the_training_keeps_its_build_outside_the_checkout() {
+    let workflows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let ci = fs::read_to_string(workflows.join("ci.yml")).unwrap();
+    let pgo = job_block(ci.split_once("\njobs:\n").unwrap().1, "pgo");
+    let (_, step) = pgo
+        .split_once("name: Train the client at this commit")
+        .expect("the training step");
+    let step = step.split("\n      - ").next().unwrap();
+    assert!(
+        step.contains("BAYLEE_PGO_WARM_DIR: ${{ runner.tool_cache }}/baylee-pgo")
+            && step.contains("cargo tools pgo client --target \"$PACKAGE_TARGET\" --save "),
+        "{step}"
+    );
+    for workflow in fs::read_dir(&workflows).unwrap() {
+        let path = workflow.unwrap().path();
+        let text = fs::read_to_string(&path).unwrap();
+        let named = text.matches("BAYLEE_PGO_WARM_DIR").count();
+        let expected = usize::from(path.ends_with("ci.yml"));
+        assert_eq!(named, expected, "{}", path.display());
+    }
+}
+
 /// The section written by hand for 0.2.3-beta.o1, now from the row's record,
 /// and the profile's checksum beside it in the `sha256sum` form of every other.
 #[test]

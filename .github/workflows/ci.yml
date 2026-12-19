@@ -507,8 +507,8 @@ jobs:
   # `profile:` values). Training runs the instrumented client, so it needs a
   # machine with a screen and a GPU: a row trains here only while its
   # repository variable is `self-hosted`, on the runner its `trainer` names
-  # (none set up yet, 17.12.2026: acenb's and bigace's need the owner's
-  # yes, the Mac VM a trial). Otherwise the row does nothing, and
+  # (bigace's since 17.12.2026; acenb's needs the owner's yes, the Mac VM a
+  # trial). Otherwise the row does nothing, and
   # `client-profile` waits for that target's profile trained by hand at this
   # commit (`cargo tools pgo client --publish`). Switching a target to CI is
   # its variable and a runner with its label; `release verify-run` refuses a
@@ -547,12 +547,16 @@ jobs:
           targets: ${{ matrix.target }}
       # The machine's screen and GPU are its own setting (the runner's
       # environment: `WAYLAND_DISPLAY` on acenb, `BAYLEE_E2E_MONITOR` on
-      # bigace), as for training by hand.
+      # bigace), as for training by hand. The instrumented build keeps its
+      # third-party crates in the runner's tool cache, which no checkout
+      # cleans, one toolchain a target (`docs/releasing.md` §"The training's
+      # kept build"); what ships is built cold from the profile on its row.
       - if: matrix.trainer
         name: Train the client at this commit
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
+          BAYLEE_PGO_WARM_DIR: ${{ runner.tool_cache }}/baylee-pgo
         run: cargo tools pgo client --target "$PACKAGE_TARGET" --save "$RUNNER_TEMP/client-profile"
       - if: matrix.trainer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

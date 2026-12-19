@@ -253,7 +253,7 @@ fn baylee_train(root: &Path, target: &Path, args: &[&str]) -> Result<()> {
 }
 
 /// Where this machine keeps the client's instrumented build between trainings
-/// (`docs/releasing.md` §"The client's profile"): unset or empty, nowhere.
+/// (`docs/releasing.md` §"The training's kept build"): unset or empty, nowhere.
 const WARM_DIR: &str = "BAYLEE_PGO_WARM_DIR";
 
 fn client_plan(root: &Path, target: &Path, triple: &str) -> Result<ClientPlan> {
