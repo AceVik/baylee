@@ -97,6 +97,14 @@ fn a_tap_on_the_chip_explains_it_and_the_next_tap_closes_that() {
     let close = part(&mut app, Does::Close);
     tap(&mut app, close);
     assert!(words(&mut app).is_empty());
+    // So does the back button, which is Escape here.
+    tap(&mut app, chip);
+    assert!(!words(&mut app).is_empty());
+    let mut keys = ButtonInput::<KeyCode>::default();
+    keys.press(KeyCode::Escape);
+    app.insert_resource(keys);
+    app.update();
+    assert!(words(&mut app).is_empty());
 }
 
 #[test]

@@ -12,7 +12,7 @@ use super::artifacts::{checksum, digest};
 use anyhow::{Context, Result, ensure};
 use baylee_update::{Version, release, version};
 use serde::Deserialize;
-use std::{collections::BTreeSet, fs, io::Write as _, path::Path};
+use std::{collections::BTreeSet, fs, io::Write as _, path::Path, process::Command};
 use tempfile::NamedTempFile;
 
 pub(super) mod handoff;
@@ -85,10 +85,58 @@ fn files(commit: &str) -> [String; 2] {
     ["apk", "json"].map(|ext| format!("mobile-android-{commit}.{ext}"))
 }
 
-/// Checks an isolated handoff for exactly one commit, writes the APK under
-/// its public name with its checksum into `out`, and answers the paragraph
-/// the release's notes gain.
-pub(super) fn stage(input: &Path, out: &Path, commit: &str, version: &str) -> Result<String> {
+/// The SHA-256 of the one certificate that signed `apk`, as the Android
+/// SDK's own verifier reads it. The tools are `ANDROID_HOME`'s.
+pub(super) fn signer(apk: &Path) -> Result<String> {
+    let sdk = std::env::var_os("ANDROID_HOME").context("ANDROID_HOME names no Android SDK")?;
+    let tools = Path::new(&sdk).join("build-tools");
+    let mut found: Vec<_> = fs::read_dir(&tools)
+        .with_context(|| format!("no Android build tools in {}", tools.display()))?
+        .filter_map(|entry| Some(entry.ok()?.path().join("apksigner")))
+        .filter(|path| path.is_file())
+        .collect();
+    found.sort();
+    let apksigner = found.pop().context("no apksigner in the Android SDK")?;
+    let result = Command::new(apksigner)
+        .args(["verify", "--print-certs"])
+        .arg(apk)
+        .output()
+        .context("running apksigner")?;
+    ensure!(
+        result.status.success(),
+        "apksigner does not verify the APK: {}",
+        String::from_utf8_lossy(&result.stderr).trim()
+    );
+    certificate_of(&String::from_utf8_lossy(&result.stdout))
+}
+
+/// The one certificate digest of an apksigner report: a package signed by
+/// more than one key is nobody's.
+fn certificate_of(report: &str) -> Result<String> {
+    let digests: BTreeSet<&str> = report
+        .lines()
+        .filter_map(|line| line.split_once("certificate SHA-256 digest: "))
+        .map(|(_, digest)| digest.trim())
+        .collect();
+    let mut digests = digests.into_iter();
+    match (digests.next(), digests.next()) {
+        (Some(digest), None) if lower_hex(digest, 64) => Ok(digest.to_owned()),
+        _ => anyhow::bail!("expected exactly one signing certificate"),
+    }
+}
+
+/// Checks an isolated handoff for exactly one commit and one signer, writes
+/// the APK under its public name with its checksum into `out`, and answers
+/// the paragraph the release's notes gain. `certificate` is the SHA-256 the
+/// owner's signing step printed; `signer` reads the APK's own.
+pub(super) fn stage(
+    input: &Path,
+    out: &Path,
+    commit: &str,
+    version: &str,
+    certificate: &str,
+    signer: &dyn Fn(&Path) -> Result<String>,
+) -> Result<String> {
     ensure!(
         lower_hex(commit, 40),
         "expected a full lowercase release commit"
@@ -109,6 +157,10 @@ pub(super) fn stage(input: &Path, out: &Path, commit: &str, version: &str) -> Re
     }
     ensure!(expected.is_empty(), "incomplete Android handoff");
     let record = record(input, commit, &version)?;
+    ensure!(
+        record.certificate_sha256 == certificate,
+        "the build record names another signing certificate"
+    );
 
     fs::create_dir_all(out)?;
     let name = release::apk_name(&version.to_string());
@@ -124,6 +176,10 @@ pub(super) fn stage(input: &Path, out: &Path, commit: &str, version: &str) -> Re
     ensure!(
         bytes == record.bytes && digest(app.path())? == record.sha256,
         "the APK differs from its build record"
+    );
+    ensure!(
+        signer(app.path())? == certificate,
+        "the APK is signed with another certificate"
     );
     let mut receipt = NamedTempFile::new_in(out)?;
     receipt.write_all(checksum(&record.sha256, &name).as_bytes())?;

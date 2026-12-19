@@ -10,6 +10,12 @@ use std::{
     process::Command,
 };
 
+pub(super) fn default_directory() -> Result<PathBuf> {
+    std::env::home_dir()
+        .map(|home| home.join(".local/share/baylee/mobile-release"))
+        .context("no home directory")
+}
+
 pub(super) fn private_directory(path: &Path, root: &Path) -> Result<PathBuf> {
     ensure!(path.is_absolute(), "use an absolute output directory");
     let mut builder = fs::DirBuilder::new();

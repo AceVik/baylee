@@ -64,7 +64,7 @@ pub(super) fn package(input: &Package<'_>) -> Result<()> {
         aligned
     } else {
         let signed = input.work.join("signed.apk");
-        signing::sign(&sdk, &aligned, &signed, true, false)?;
+        signing::sign(&sdk, &aligned, &signed, true)?;
         signed
     };
     check_alignment(&sdk, &artifact)?;
@@ -93,7 +93,7 @@ pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
     let signed = place.join("android");
     if !signed.try_exists()? {
         let sdk = Sdk::load()?;
-        signing::preflight_release(&sdk, args.interactive)?;
+        signing::preflight_release(&sdk, !args.check)?;
         let unsigned = prepared.join(UNSIGNED);
         ensure!(
             unsigned.is_file(),
@@ -116,22 +116,32 @@ pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
             .prefix(".signed-")
             .tempdir_in(destination)?;
         let app = staged.path().join(format!("mobile-android-{sha}.apk"));
-        let certificate = signing::sign(&sdk, &unsigned, &app, false, args.interactive)?;
+        let certificate = signing::sign(&sdk, &unsigned, &app, false)?;
         check_alignment(&sdk, &app)?;
         record["bytes"] = app.metadata()?.len().into();
         record["sha256"] = output::digest(&app)?.into();
-        record["certificate_sha256"] = certificate.clone().into();
+        record["certificate_sha256"] = certificate.into();
         output::write(&staged.path().join(&name), &record)?;
         output::publish(staged, &signed)?;
-        eprintln!("Signed and verified. Certificate SHA-256 {certificate}");
+        eprintln!("Signed and verified.");
     } else if args.check {
         eprintln!("{} is signed already", signed.display());
         return Ok(0);
     }
-    let status = crate::run::cargo()
+    // The release tool built beside this one, so nothing compiles now.
+    let beside =
+        env::current_exe()?.with_file_name(format!("baylee-tools{}", env::consts::EXE_SUFFIX));
+    let mut upload = if beside.is_file() {
+        Command::new(beside)
+    } else {
+        let mut cargo = crate::run::cargo();
+        cargo.arg("tools");
+        cargo
+    };
+    let status = upload
         .env_remove("BAYLEE_ANDROID_STORE_PASSWORD")
         .env_remove("BAYLEE_ANDROID_KEY_PASSWORD")
-        .args(["tools", "release", "android-upload"])
+        .args(["release", "android-upload"])
         .arg(destination)
         .status()?;
     ensure!(
@@ -298,12 +308,14 @@ fn assemble(sdk: &Sdk, input: &Package<'_>, id: &str) -> Result<PathBuf> {
             .arg(compiled),
     )?;
 
-    // Add only the verified libraries, stored uncompressed so the native
-    // loader can mmap them directly. The JDK is already needed by apksigner.
+    // Add only the verified libraries. Compressed, though Android would map
+    // them straight from the package: nobody but the player's browser
+    // carries this file, and the client is 510 MB plain and 145 MB packed.
+    // The JDK is already needed by apksigner.
     let libs = native::stage(sdk, input)?;
     checked(
         sdk.command("jar")
-            .args(["--update", "--no-compress", "--no-manifest", "--file"])
+            .args(["--update", "--no-manifest", "--file"])
             .arg(&apk)
             .arg("-C")
             .arg(work)
@@ -339,7 +351,7 @@ fn manifest(id: &str, build: u32, training: bool) -> String {
     <uses-sdk android:minSdkVersion="{MIN_API}" android:targetSdkVersion="{TARGET_API}" />
     {internet}
     <application android:label="{label}" android:icon="@mipmap/launcher"
-        android:hasCode="false" android:extractNativeLibs="false"
+        android:hasCode="false" android:extractNativeLibs="true"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:testOnly="{training}" android:debuggable="{training}">
         <activity android:name="{ACTIVITY}" android:exported="true"
@@ -371,7 +383,7 @@ mod tests {
         assert!(release.contains(r#"android:testOnly="false""#));
         assert!(release.contains(r#"android:allowBackup="false""#));
         assert!(release.contains(r#"android:usesCleartextTraffic="false""#));
-        assert!(release.contains(r#"android:extractNativeLibs="false""#));
+        assert!(release.contains(r#"android:extractNativeLibs="true""#));
         assert!(release.contains(r#"android:value="baylee_client_android""#));
         let train = manifest("app.baylee.client.pgo.runabc", 402, true);
         assert!(!train.contains("android.permission.INTERNET"));

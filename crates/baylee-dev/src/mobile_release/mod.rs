@@ -22,24 +22,21 @@ use std::{
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Args)]
-#[allow(clippy::struct_excessive_bools)] // a command line's switches
 pub struct Options {
     platform: Platform,
     /// Android adb serial or registered iPhone UDID to train on. Never choose the first device.
     #[arg(long, env = "BAYLEE_MOBILE_DEVICE", hide_env_values = true)]
     device: Option<String>,
-    /// Private persistent directory outside the checkout.
+    /// Private persistent directory outside the checkout
+    /// [default: ~/.local/share/baylee/mobile-release].
     #[arg(long)]
-    output: PathBuf,
+    output: Option<PathBuf>,
     /// Verify what the chosen step needs (tools, device, key) and stop.
     #[arg(long)]
     check: bool,
     /// Android: sign the package built from HEAD and send it to the private draft.
     #[arg(long, conflicts_with = "trial")]
     sign: bool,
-    /// Ask for the Android password in apksigner at signing time (local TTY only).
-    #[arg(long, requires = "sign")]
-    interactive: bool,
     /// Android: the release client without a profile, signed with the SDK's debug key, to try
     /// on an emulator. It has no build record and cannot be published.
     #[arg(long)]
@@ -164,6 +161,20 @@ fn build_number() -> Result<u32> {
         .with_context(|| format!("{VERSION} has no build number"))
 }
 
+/// Says what begins and how long after the start, for the next plan.
+struct Clock(std::time::Instant);
+
+impl Clock {
+    fn start() -> Self {
+        Self(std::time::Instant::now())
+    }
+
+    fn phase(&self, what: &str) {
+        let seconds = self.0.elapsed().as_secs();
+        eprintln!("[{:>3}:{:02}] {what}", seconds / 60, seconds % 60);
+    }
+}
+
 fn commit() -> Result<String> {
     let git = |args: &[&str]| -> Result<String> {
         let result = Command::new("git")
@@ -210,7 +221,11 @@ pub fn run(args: &Options) -> Result<i32> {
         "--sign and --trial are for Android only"
     );
     let root = env::current_dir()?;
-    let destination = output::private_directory(&args.output, &root)?;
+    let destination = match &args.output {
+        Some(output) => output.clone(),
+        None => output::default_directory()?,
+    };
+    let destination = output::private_directory(&destination, &root)?;
     if args.sign {
         return android::finish(args, &destination);
     }
@@ -232,11 +247,18 @@ pub fn run(args: &Options) -> Result<i32> {
         eprintln!("{} build and training are ready", args.platform.name());
         return Ok(0);
     }
+    build(args, root, profdata, &destination)
+}
+
+/// Both builds with the training between them, and the package.
+fn build(args: &Options, root: PathBuf, profdata: PathBuf, destination: &Path) -> Result<i32> {
+    let android = matches!(args.platform, Platform::Android);
     let sha = commit()?;
+    let clock = Clock::start();
     let (triple, binary) = args.platform.target();
     let scratch = tempfile::Builder::new()
         .prefix(".training-")
-        .tempdir_in(&destination)?;
+        .tempdir_in(destination)?;
     let dir = scratch.path();
     let plan = ClientPlan {
         root,
@@ -252,16 +274,16 @@ pub fn run(args: &Options) -> Result<i32> {
     {
         let train = tempfile::tempdir_in(dir)?;
         let target = train.path().join("target");
-        eprintln!("Building instrumented {triple} at {sha}");
+        clock.phase(&format!("building the instrumented {triple} at {sha}"));
         plan.instrument_mobile(&mut args.platform.cargo(Kind::Training)?, &target)?;
         let exe = target.join(triple).join("dist").join(binary);
-        eprintln!("Training on selected device");
+        clock.phase("packing it and training on the selected device");
         args.package(&exe, &train.path().join("app"), &raw, Kind::Training)?;
     }
     let merged = dir.join("merged.profdata");
     output::merge(&plan.profdata, &raw, &merged)?;
     ensure!(commit()? == sha, "checkout changed during training");
-    eprintln!("Building profiled {triple}");
+    clock.phase(&format!("building the profiled {triple}"));
     let build = plan.ship_mobile(
         &mut args.platform.cargo(Kind::Release)?,
         &dir.join("ship"),
@@ -271,9 +293,10 @@ pub fn run(args: &Options) -> Result<i32> {
         Platform::Android => android::UNSIGNED.to_owned(),
         Platform::Ios => format!("Baylee-{VERSION}-arm64.ipa"),
     };
+    clock.phase("packing the release");
     let staged = tempfile::Builder::new()
         .prefix(".signed-")
-        .tempdir_in(&destination)?;
+        .tempdir_in(destination)?;
     let app = staged.path().join(name);
     args.package(
         &build.binaries.join(binary),
@@ -295,8 +318,17 @@ pub fn run(args: &Options) -> Result<i32> {
         build.functions,
         build.unmatched
     );
+    clock.phase("done");
     if android {
-        eprintln!("It is unsigned: `mobile-release android --sign` signs it and sends it on.");
+        eprintln!(
+            "It is unsigned. The owner signs it and sends it on with this one command, from \
+             anywhere, as often as it takes:\n\n(cd '{}' && '{}' mobile-release android --sign{})",
+            env::current_dir()?.display(),
+            env::current_exe()?.display(),
+            args.output
+                .as_ref()
+                .map_or_default(|output| format!(" --output '{}'", output.display()))
+        );
     }
     Ok(0)
 }

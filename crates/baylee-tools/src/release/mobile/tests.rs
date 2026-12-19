@@ -3,6 +3,13 @@ use crate::release::profile::assets;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
+/// [`super::stage`] with the certificate the owner's step printed, and an
+/// APK that one signed.
+fn stage(input: &Path, out: &Path, commit: &str, version: &str) -> Result<String> {
+    let signer = |_: &Path| Ok("d".repeat(64));
+    super::stage(input, out, commit, version, &"d".repeat(64), &signer)
+}
+
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 const VERSION: &str = "0.4.4-beta.o1";
 const APK: &str = "Baylee-0.4.4-beta.o1-android-arm64-test.apk";
@@ -115,6 +122,42 @@ fn rejects_unsafe_arguments_extra_inputs_and_changed_apks() -> Result<()> {
     Ok(())
 }
 
+/// A package is taken only with the certificate the owner's step printed:
+/// not when its record names another, not when the APK itself is signed by
+/// another whatever its record says, and not when nobody can read its signer.
+#[test]
+fn a_package_of_another_signer_is_refused() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (input, out) = handoff(dir.path())?;
+    let ours = "d".repeat(64);
+    let other = "e".repeat(64);
+    let signed = |by: &'static str| move |_: &Path| Ok(by.repeat(64));
+    let take = |certificate: &str, signer: &dyn Fn(&Path) -> Result<String>| {
+        super::stage(&input, &out, COMMIT, VERSION, certificate, signer)
+    };
+    assert!(take(&other, &signed("e")).is_err(), "the record's");
+    assert!(take(&ours, &signed("e")).is_err(), "the APK's own");
+    assert!(take(&ours, &|_| anyhow::bail!("unsigned")).is_err());
+    assert!(take("", &signed("d")).is_err());
+    assert_eq!(fs::read_dir(&out)?.count(), 0, "nothing is left behind");
+    assert!(take(&ours, &signed("d")).is_ok());
+    Ok(())
+}
+
+#[test]
+fn a_report_names_one_certificate_or_none() {
+    let line = |n: u32, hex: &str| {
+        format!(
+            "Signer #{n} certificate DN: CN=x\nSigner #{n} certificate SHA-256 digest: {}\nSigner #{n} certificate SHA-1 digest: {}\n",
+            hex.repeat(64),
+            hex.repeat(40)
+        )
+    };
+    assert_eq!(certificate_of(&line(1, "a")).unwrap(), "a".repeat(64));
+    assert!(certificate_of(&(line(1, "a") + &line(2, "b"))).is_err());
+    assert!(certificate_of("").is_err());
+}
+
 #[cfg(unix)]
 #[test]
 fn handoff_does_not_follow_links() -> Result<()> {
@@ -164,7 +207,7 @@ fn the_android_package_joins_a_published_release_and_holds_no_tag_up() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(
-        code.contains("\non:\n  workflow_dispatch:\n\n"),
+        code.contains("\non:\n  workflow_dispatch:\n    inputs:\n") && !code.contains("  push:"),
         "by hand only"
     );
     let job = |id: &str| -> String {
@@ -175,7 +218,9 @@ fn the_android_package_joins_a_published_release_and_holds_no_tag_up() {
     let (sign, publish) = (job("sign"), job("publish"));
     assert!(input.contains("if: startsWith(github.ref, 'refs/tags/v')"));
     assert!(input.contains("mobile-android-$GITHUB_SHA.apk"));
-    assert!(package.contains("release android-assets android-input out \"$GITHUB_SHA\""));
+    assert!(package.contains(
+        "release android-assets android-input out \"$GITHUB_SHA\" \"$version\" \"$CERTIFICATE\""
+    ));
     assert!(sign.contains("environment: release") && sign.contains("sign release out"));
     for (name, held) in [("input", &input), ("sign", &sign), ("publish", &publish)] {
         for compiles in ["cargo ", "rust-toolchain", "actions/checkout"] {
@@ -204,4 +249,81 @@ fn ci_checks_that_the_client_compiles_for_android() {
         "cargo check --locked -p baylee-client-android --lib --target aarch64-linux-android"
     ));
     assert!(!crate::release::policy::REQUIRED_JOBS.contains(&"android"));
+}
+
+/// The publishing step itself, run against a release that is a directory:
+/// it adds the three files, may be repeated, and refuses a release that has
+/// another file under one of the names, replacing nothing.
+#[cfg(unix)]
+#[test]
+fn the_publishing_step_adds_three_files_once_and_replaces_none() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let workflow =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/android.yml");
+    let workflow = fs::read_to_string(workflow).unwrap();
+    let step = workflow
+        .split_once(
+            "- name: Add the package to the release and check what arrived\n        run: |\n",
+        )
+        .expect("the step")
+        .1;
+    let script: String = step
+        .lines()
+        .take_while(|line| line.is_empty() || line.starts_with("          "))
+        .flat_map(|line| [line.trim_start_matches("          "), "\n"])
+        .collect();
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    for sub in ["bin", "release", "out"] {
+        fs::create_dir(path(sub)).unwrap();
+    }
+    let program = |name: &str, text: &str| {
+        let file = path("bin").join(name);
+        fs::write(&file, text).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    program(
+        "gh",
+        "#!/bin/sh\nset -e\ncase \"$2\" in\n  view) ls ../release ;;\n  upload) [ ! -e \"../release/${4##*/}\" ]; cp \"$4\" ../release/ ;;\n  download) mkdir -p \"$7\"; cp \"../release/$5\" \"$7/\" ;;\n  *) exit 9 ;;\nesac\n",
+    );
+    program(
+        "sha256sum",
+        "#!/bin/sh\n[ \"$1\" = --check ] || exit 9\nexec shasum -a 256 --check \"$2\"\n",
+    );
+    fs::write(path("out").join(APK), APP).unwrap();
+    let sum = checksum(&digest(&path("out").join(APK)).unwrap(), APK);
+    fs::write(path("out").join(format!("{APK}.sha256")), sum).unwrap();
+    let signature = path("out").join(format!("{APK}.sig"));
+    let run = |round: &str| {
+        let work = path(round);
+        fs::create_dir(&work).unwrap();
+        std::os::unix::fs::symlink(path("out"), work.join("out")).unwrap();
+        let search = format!(
+            "{}:{}",
+            path("bin").display(),
+            std::env::var("PATH").unwrap()
+        );
+        std::process::Command::new("bash")
+            .args(["-e", "-o", "pipefail", "-c", &script])
+            .current_dir(work)
+            .env("PATH", search)
+            .env("GITHUB_REF_NAME", format!("v{VERSION}"))
+            .status()
+            .unwrap()
+            .success()
+    };
+    let there = || fs::read_dir(path("release")).unwrap().count();
+    assert!(!run("unsigned"), "a missing signature stops it");
+    assert_eq!(there(), 0);
+    fs::write(signature, b"signature").unwrap();
+    assert!(run("first"));
+    assert_eq!(there(), 3);
+    assert!(run("again"), "the same three files");
+    fs::write(path("release").join(APK), b"another build").unwrap();
+    assert!(!run("other"), "another package is there");
+    assert_eq!(
+        fs::read(path("release").join(APK)).unwrap(),
+        b"another build"
+    );
 }

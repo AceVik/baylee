@@ -69,8 +69,8 @@ Commands:
                                   COMMIT is a release without a profile
   android-upload PRIVATE_ROOT      Check the signed Android build of HEAD and send it to the private draft
   preflight                       Verify main CI and every package before tagging HEAD
-  android-assets INPUT OUT COMMIT VERSION
-                                  Check the signed Android build, write the APK and its
+  android-assets INPUT OUT COMMIT VERSION CERTIFICATE
+                                  Check the signed Android build and its signer, write the APK and its
                                   checksum to OUT and print the release notes' section
   assets DIR                      List what a release publishes from DIR, a path a line
   timings OWNER/REPO RUN [ATTEMPT] Show workflow, queue, job and step durations
@@ -127,9 +127,16 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ),
         ["android-upload", dir] => mobile::handoff::upload(&root.join(dir))?,
         ["preflight"] => mobile::handoff::preflight()?,
-        ["android-assets", input, out, commit, version] => print!(
+        ["android-assets", input, out, commit, version, certificate] => print!(
             "{}",
-            mobile::stage(&root.join(input), &root.join(out), commit, version)?
+            mobile::stage(
+                &root.join(input),
+                &root.join(out),
+                commit,
+                version,
+                certificate,
+                &mobile::signer
+            )?
         ),
         ["assets", directory] => print!("{}", profile::assets(&root.join(directory), directory)?),
         ["timings", repository, run] => print!("{}", timing::write(repository, run, None)?),
@@ -151,7 +158,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET PACKAGES VERSION|profiles-await DIR COMMIT|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|android-assets INPUT OUT COMMIT VERSION|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
+            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET PACKAGES VERSION|profiles-await DIR COMMIT|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|android-assets INPUT OUT COMMIT VERSION CERTIFICATE|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
         ),
     }
     Ok(())

@@ -21,30 +21,42 @@ checkout, on the Mac:
 
    ```text
    cargo build --locked --profile tools -p baylee-dev -p baylee-tools --bin baylee-dev --bin baylee-tools
-   target/tools/baylee-dev mobile-release android --device emulator-5554 --output "$HOME/.local/share/baylee/mobile-release"
+   target/tools/baylee-dev mobile-release android --device emulator-5554
    ```
 
    It installs an instrumented client under a random id on that device, lets
    it play a local match for 600 frames, builds the release client from the
    counts and leaves it **unsigned** in `<output>/<commit>/android-unsigned`
-   with its build record.
-2. **Sign and send it** (the owner, under a minute). It asks for the
-   keystore's password in the SDK's own signer, verifies the result and puts
-   package and record into the private draft `client-profiles`:
+   with its build record. The output is
+   `~/.local/share/baylee/mobile-release` unless `--output` says otherwise.
+   Each phase prints how long after the start it began, and the last lines
+   are the command for step 2.
+2. **Sign and send it** (the owner, under a minute). One command, from any
+   directory, in a terminal:
 
    ```text
-   BAYLEE_ANDROID_KEYSTORE="$HOME/.config/baylee/signing/baylee-release.p12" BAYLEE_ANDROID_ALIAS=baylee-release target/tools/baylee-dev mobile-release android --sign --interactive --output "$HOME/.local/share/baylee/mobile-release"
+   (cd '<that checkout>' && target/tools/baylee-dev mobile-release android --sign)
    ```
 
-   A second run signs nothing again; it only sends what was not sent.
+   The SDK's signer asks for the keystore's password; nothing else sees it.
+   The result is verified and goes with its record to the private draft
+   `client-profiles`. Then it prints the command for step 3, with the
+   certificate's SHA-256 in it. A wrong password signs and sends nothing.
+   The command can be repeated as often as it takes: what is signed is not
+   signed again, what is sent is not sent again. The keystore is
+   `~/.config/baylee/signing/baylee-release.p12` with the key
+   `baylee-release`, unless `BAYLEE_ANDROID_KEYSTORE` and
+   `BAYLEE_ANDROID_ALIAS` say otherwise. `--sign --check` looks whether the
+   package and the keystore are there, without a password.
 3. **Add it to the release**, once the tag's release is published:
 
    ```text
-   gh workflow run android.yml --repo AceVik/baylee --ref v<version>
+   gh workflow run android.yml --repo AceVik/baylee --ref v<version> -f certificate=<SHA-256>
    ```
 
    It takes the package built from exactly the tag's commit, checks it
-   against its record, signs it with the update key in a job that compiles
+   against its record, checks with the SDK's own verifier that the APK is
+   signed with exactly that certificate, signs it with the update key in a job that compiles
    nothing, uploads the three files, downloads them again, compares them and
    adds the section "Android test version" to the release's notes. Started
    again after a failure it goes on where it stopped; it never replaces a
@@ -59,7 +71,15 @@ of a pre-release (`0.4.4-beta.o1` is 404001) and 999 for the release itself.
 0.4.4 is the first package ever published, so any code would have done for
 it; every later version is higher. The word "test" is in the file name and
 the app's label, never in the id, so a finished version installs over this
-one. A lost key cannot be replaced: keep the encrypted offline backup.
+one.
+
+**A lost password.** As long as no Android package was ever published,
+nothing is lost: move the old keystore aside, make a new one as below, and
+run step 2 again; the new certificate's SHA-256 goes into step 3. Once a
+package is out, a new key makes every installed one refuse the next version
+(the player has to uninstall first, and loses what is only on the device).
+So keep the password in a password manager and the keystore in an encrypted
+offline backup before the first package is published.
 
 **The signing host, once.** Install the Rust target and LLVM tools, the
 Android dependencies below, SDK platform 35, build tools 35.0.0 and JDK 17,

@@ -85,7 +85,10 @@ pub(crate) fn badge(commands: &mut Commands, kit: Kit, lang: Lang) -> Option<Ent
     marked(std::env::consts::OS).then(|| chip(commands, kit, lang))
 }
 
-fn chip(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
+fn chip(commands: &mut Commands, mut kit: Kit, lang: Lang) -> Entity {
+    // The sign-in screen's row measures its icons large for a finger; a word
+    // keeps the size of the language's beside it.
+    kit.m.small = kit.m.small.min(14.0);
     let word = Phrase::TestVersionBadge.text(lang);
     let mut spoken = accesskit::Node::new(accesskit::Role::Button);
     spoken.set_label(Phrase::TestVersionTitle.text(lang));
@@ -124,10 +127,15 @@ impl Plugin for TestVersionPlugin {
 fn press(
     mut clicks: MessageReader<PointerClick>,
     mut keyed: MessageReader<Activated>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
     badges: Query<(), With<TestBadge>>,
     parts: Query<&Does>,
     mut open: ResMut<Open>,
 ) {
+    // Android's back button, too (`standalone::back_is_escape`).
+    if *open == Open::Explained && keys.is_some_and(|keys| keys.just_pressed(KeyCode::Escape)) {
+        *open = Open::Nothing;
+    }
     let pressed = clicks
         .read()
         .filter(|click| click.button == PointerButton::Primary)

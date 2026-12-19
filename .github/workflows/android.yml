@@ -5,12 +5,13 @@
 # (`baylee-dev mobile-release android --sign` puts it there), one command at
 # the tag does the rest:
 #
-#     gh workflow run android.yml --ref v<version>
+#     gh workflow run android.yml --ref v<version> -f certificate=<SHA-256>
 #
 # Started at the tag, every step, tool and key list here is the tagged
 # commit's, and the `release` environment, whose secret signs the updates,
 # admits it as it admits the release itself. It takes only the package built
-# from exactly this commit, publishes it as
+# from exactly this commit and signed with the certificate it is told, which
+# the owner's signing step printed, publishes it as
 # `Baylee-<version>-android-arm64-test.apk` with its `.sha256` and `.sig`
 # (the Ed25519 signature every archive has), checks the uploaded bytes, and
 # adds a section to the release's notes. It can be started again after a
@@ -21,6 +22,11 @@ name: android
 
 on:
   workflow_dispatch:
+    inputs:
+      certificate:
+        description: The SHA-256 of the signing certificate, as the signing step printed it
+        required: true
+        type: string
 
 concurrency:
   group: android-${{ github.ref }}
@@ -76,10 +82,12 @@ jobs:
         with:
           name: android-input
           path: android-input
-      - name: Check the package against its build record and this commit
+      - name: Check the package against its build record, this commit and its signer
+        env:
+          CERTIFICATE: ${{ inputs.certificate }}
         run: |
           version=${GITHUB_REF_NAME#v}
-          cargo tools release android-assets android-input out "$GITHUB_SHA" "$version" > android-notes.md
+          cargo tools release android-assets android-input out "$GITHUB_SHA" "$version" "$CERTIFICATE" > android-notes.md
           cat android-notes.md >> "$GITHUB_STEP_SUMMARY"
       - run: cargo build --locked -q -p baylee-update --bin baylee-update-sign
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -153,9 +161,11 @@ jobs:
       - name: Add the package to the release and check what arrived
         run: |
           apk="Baylee-${GITHUB_REF_NAME#v}-android-arm64-test.apk"
-          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > there.txt
           for file in "$apk.sha256" "$apk.sig" "$apk"; do
             [ -s "out/$file" ] || { echo "::error::$file is missing"; exit 1; }
+          done
+          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > there.txt
+          for file in "$apk.sha256" "$apk.sig" "$apk"; do
             grep -qxF "$file" there.txt || gh release upload "$GITHUB_REF_NAME" "out/$file"
             gh release download "$GITHUB_REF_NAME" --pattern "$file" --dir arrived
             cmp "out/$file" "arrived/$file" || { echo "::error::the release's $file is another file"; exit 1; }

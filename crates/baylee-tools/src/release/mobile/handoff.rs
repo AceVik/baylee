@@ -56,7 +56,12 @@ fn draft() -> Result<Value> {
 
 /// The signed build's two files in `<directory>/android`, copied and checked
 /// as `android.yml` will check them.
-fn stage_private(directory: &Path, sha: &str, version: &str, work: &Path) -> Result<[PathBuf; 2]> {
+fn stage_private(
+    directory: &Path,
+    sha: &str,
+    version: &str,
+    work: &Path,
+) -> Result<([PathBuf; 2], String)> {
     let input = work.join("input");
     fs::create_dir(&input)?;
     let paths = files(sha).map(|name| input.join(name));
@@ -72,8 +77,16 @@ fn stage_private(directory: &Path, sha: &str, version: &str, work: &Path) -> Res
         );
         fs::copy(src, path)?;
     }
-    stage(&input, &work.join("verify"), sha, version)?;
-    Ok(paths)
+    let record: Value = serde_json::from_slice(&fs::read(&paths[1])?)?;
+    let certificate = record["certificate_sha256"]
+        .as_str()
+        .context("the build record names no certificate")?
+        .to_owned();
+    // The signing step verified this APK's signature a moment ago.
+    let signer = |_: &Path| Ok(certificate.clone());
+    let out = work.join("verify");
+    stage(&input, &out, sha, version, &certificate, &signer)?;
+    Ok((paths, certificate))
 }
 
 /// Sends the signed APK and its build record to the private draft: the last
@@ -81,7 +94,7 @@ fn stage_private(directory: &Path, sha: &str, version: &str, work: &Path) -> Res
 pub(in crate::release) fn upload(directory: &Path) -> Result<()> {
     let sha = head()?;
     let work = tempfile::tempdir()?;
-    let paths = stage_private(&directory.join(&sha), &sha, VERSION, work.path())?;
+    let (paths, certificate) = stage_private(&directory.join(&sha), &sha, VERSION, work.path())?;
     let existing = draft()?;
     let mut upload = release("upload");
     let mut changed = false;
@@ -110,8 +123,9 @@ pub(in crate::release) fn upload(directory: &Path) -> Result<()> {
         "uploading the Android handoff failed"
     );
     println!(
-        "The signed Android package of {VERSION} ({sha}) is in the draft {DRAFT}.\n\
-         Next: gh workflow run android.yml --repo {REPOSITORY} --ref v{VERSION}"
+        "Done: the signed Android package of Baylee {VERSION} is in the private draft {DRAFT}.\n\
+         Nothing is published yet. Once release v{VERSION} is out, this adds it:\n\n\
+         gh workflow run android.yml --repo {REPOSITORY} --ref v{VERSION} -f certificate={certificate}"
     );
     Ok(())
 }
