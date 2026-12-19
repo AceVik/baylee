@@ -1051,9 +1051,14 @@ headless Sway (wlroots' headless backend, Vulkan renderer on
 install target. Every window floats there: tiled, Sway stretched the client to
 the whole output and the first scene stopped ("the window stays 1920×1080
 where laptop (1440×900) was asked for", 02.12.2026).
-`baylee-pgo-client.service` requires it and runs `cargo tools pgo client` as
-user `baylee-pgo` in `/var/lib/baylee-pgo/baylee` (check out the commit there
-first), in the same slice, and the session stops with it. `vkcube` drew
+`baylee-pgo-client.service` requires it and runs as user `baylee-pgo` in
+`/var/lib/baylee-pgo/baylee` (check out the commit there first), in the same
+slice, and the session stops with it. It is to run `cargo tools pgo client
+--save /var/lib/baylee-pgo/out`, which trains, checks the profile's own counts
+and stops. The bare command, which it ran up to 0.4.3, goes on to build the
+client from the profile, 25.9 min there; the Linux row makes that build and
+its coverage check anyway (§"The client's profile"). `systemctl cat
+baylee-pgo-client.service` says which of the two it runs. `vkcube` drew
 through RADV there, not llvmpipe, and the client's first window was steady
 after 10 seconds. A trial on main 933372c6b (02.12.2026) played every scene
 and left 5 610 of 328 638 functions without counts (1.7 %), in 1 h 29 min
@@ -2037,9 +2042,11 @@ run the instrumented build):
 - `x86_64-unknown-linux-gnu` ships from a profile since 0.3.2 (02.12.2026), trained
   on acenb in its headless Sway session (§"The Linux and Windows runners"). At the
   version commit: check it out in `/var/lib/baylee-pgo/baylee`, start
-  `baylee-pgo-client.service` (about 1 h 30 min), then copy the merged profile to
-  the Mac and upload it there as
-  `client-x86_64-unknown-linux-gnu-<commit>.profdata` to the draft
+  `baylee-pgo-client.service` (76 min in 0.4.3 with the bare command, 25.9 of
+  them the build `--save` leaves out), then copy
+  `/var/lib/baylee-pgo/out/client-x86_64-unknown-linux-gnu-<commit>.profdata`
+  (the bare command leaves it as `target/pgo-profiles/client/merged.profdata`,
+  to be renamed so) to the Mac and upload it there to the draft
   `client-profiles` (`gh release upload client-profiles <file> --clobber`): the
   user `baylee-pgo` has no `gh` token, so `--publish` does not run on acenb.
 - `aarch64-unknown-linux-gnu` and `aarch64-pc-windows-msvc` are to be trained in
