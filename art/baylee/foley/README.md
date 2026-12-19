@@ -12,7 +12,7 @@ No reference audio was used. See [the project asset review](../../../docs/legal.
 and [Higgsfield's terms](https://higgsfield.ai/terms-of-use-agreement).
 Keep these recordings and derived data out of model training.
 
-The four `el_` files are original ElevenLabs Sound Effects v2 generations
+Four `el_` files are original ElevenLabs Sound Effects v2 generations
 from 18 December 2026. Each filename contains the generation ID. The
 prompts described a resonating crystal fracture, an inward rush of air,
 a deep pressure wave and a small closing brass mechanism. No reference
@@ -20,6 +20,13 @@ recordings or voice models were used. The low-pass cuts tame the glass
 transient. The reversed swell leads into the impact at 780 ms. The two
 new masters can be rebuilt separately by passing `mana-burst homeward`
 to the compiled editor. Their in-game mix is quieter than the masters.
+
+The local dice preview uses two additional ElevenLabs Sound Effects v2
+takes from 19 December 2026. Both were prompted as isolated resin dice
+contacts on a tabletop. Pass `dice-body dice-tip` to the editor to rebuild
+just these masters. Each has a short attack so the throw clock can trigger
+it on contact, with separate pitch, pan and gain per bounce. These two
+recordings are only linked into native development clients with `dev-control`.
 
 ## Reproduce the masters
 
