@@ -386,6 +386,11 @@ pub(super) fn keyboard(
     // The Decks and Play screens' menus and sheets (WP2, WP3): Esc closes
     // the innermost one and nothing behind it hears the key (`KEYBOARD.md`
     // §2.5); a room is never left by Esc.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if state.api.is_some() && state.lobby.refusal().is_none() {
+        super::room::api::keys(&mut keys, &codes, &mut state, clipboard.as_deref_mut());
+        return;
+    }
     // The chair sheet's key box (a language model's adapter, in a room)
     // types as the settings panel's does: masked, `Enter` hands the key
     // over, `Esc` and `Tab` take the caret out, before `Esc` is the sheet's.

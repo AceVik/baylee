@@ -5,7 +5,50 @@ use baylee_seat::WakeFilter;
 use rmcp::{ServiceExt, model::CallToolRequestParams};
 use tokio::time::{sleep, timeout};
 
+mod agent_deck;
 mod casting;
+
+#[test]
+fn agent_pool_accepts_implemented_and_generated_together() {
+    use baylee_cards::dsl::Coverage;
+    let example = |coverage| {
+        baylee_cards::all()
+            .find_map(|card| {
+                let face = card.faces.first()?;
+                (card.coverage == coverage
+                    && baylee_cards::decks::by_name(face.name) == Some(card.index))
+                .then_some(face.name)
+            })
+            .expect("a resolvable card in this coverage")
+    };
+    let first = example(Coverage::Implemented);
+    let second = example(Coverage::Generated);
+    let deck = setup::parse_deck(super::super::setup_tools::Import {
+        document: format!("1 {first}\n1 {second}"),
+        name: Some("Two statuses".into()),
+    })
+    .unwrap();
+    assert_eq!(deck.list.main.len(), 2);
+}
+
+#[test]
+fn named_decks_keep_their_commander_and_count_sideboard_and_leader_once() {
+    let read = |lands: usize| {
+        setup::parse_deck(super::super::setup_tools::Import {
+            document: format!(
+                "Commander\n1 Ezuri, Renegade Leader\n\nDeck\n{lands} Forest\nSideboard\n1 Island"
+            ),
+            name: Some("Waldläufer".into()),
+        })
+    };
+    let deck = read(248).unwrap();
+    assert_eq!(deck.name, "Waldläufer");
+    assert_eq!(deck.list.name, deck.name);
+    assert_eq!(deck.cards, ["248 Forest"]);
+    assert_eq!(deck.commanders, ["Ezuri, Renegade Leader"]);
+    assert_eq!(deck.sideboard, ["1 Island"]);
+    assert!(read(249).unwrap_err().contains("250"));
+}
 
 fn test_chair(table: &Table, seat: u8, reports: bool) -> (ipc::Id, super::super::Seat) {
     let mut state = table.hub.state();
@@ -200,7 +243,8 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
     });
     let tools = ().serve(tokio::io::split(right)).await.unwrap();
     let list = tools.list_all_tools().await.unwrap();
-    assert_eq!(list.len(), 10);
+    assert_eq!(list.len(), 11);
+    assert!(list.iter().any(|tool| tool.name == "seat_deck_set"));
     assert!(list.iter().all(|tool| !tool.name.starts_with("dev_")));
 
     {
@@ -212,7 +256,7 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
                 serde_json::from_str::<Value>(&text.text).unwrap()
             }
         };
-        let waiting = call("seat_ready", json!({}));
+        let waiting = call("seat_ready", json!({"setup_only":true}));
         tokio::pin!(waiting);
         tokio::select! {
             _ = &mut waiting => panic!("readiness returned before approval"),
@@ -230,7 +274,12 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
         .unwrap();
         assert!(!table.approve(1, Uuid::now_v7()));
         assert!(table.approve(1, pending));
-        assert_eq!(waiting.await["status"], "ready");
+        assert_eq!(waiting.await["status"], "configuring");
+        assert!(!table.pairing(1).unwrap().ready);
+        assert_eq!(
+            call("seat_deck_set", json!({"document":"60 Island"})).await["status"],
+            "waiting"
+        );
         table.publish_setup(
             id.seat,
             Rules {
@@ -282,7 +331,60 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
             }
         );
         assert_eq!(selected["status"], "updated");
+        assert_eq!(selected["deck"], "Canopy");
+        for invalid in [
+            json!({"document":"1000000 Island"}),
+            json!({"name":"\n", "document":"60 Island"}),
+            json!({"name":"Broken", "document":"2 Baylee Nonexistent Card"}),
+        ] {
+            assert_eq!(
+                call("seat_deck_set", invalid).await["status"],
+                "invalid_deck"
+            );
+        }
+        let offer = json!({"document":"23 Island\n37 Forest", "name":"Hain am See"});
+        for accepted in [false, true] {
+            let (response, ()) = tokio::join!(call("seat_deck_set", offer.clone()), async {
+                timeout(Duration::from_secs(2), async {
+                    loop {
+                        if let Some(request) = table.take_setup(id.seat) {
+                            let setup::Edit::Deck(deck) = &request.edit else {
+                                panic!("expected deck")
+                            };
+                            assert_eq!(deck.name, "Hain am See");
+                            assert_eq!(deck.list.name, deck.name);
+                            assert_eq!(deck.cards, ["23 Island", "37 Forest"]);
+                            table.finish_setup(
+                                request,
+                                accepted.then_some(()).ok_or("blocked".into()),
+                            );
+                            break;
+                        }
+                        sleep(Duration::from_millis(5)).await;
+                    }
+                })
+                .await
+                .unwrap();
+            });
+            let view = call("seat_setup", json!({})).await;
+            assert_eq!(view["imported_decks"].as_array().unwrap().len(), 1);
+            assert_eq!(view["setup_pending"], false);
+            if accepted {
+                assert_eq!(response["status"], "updated");
+                assert_eq!(response["deck"], "Hain am See");
+                assert_eq!(view["deck"], "Hain am See");
+            } else {
+                assert_eq!(response["status"], "setup_refused");
+                assert_eq!(view["deck"], "Canopy");
+            }
+        }
         assert!(!table.pairing(id.seat).unwrap().ready);
+        assert_eq!(call("seat_ready", json!({})).await["status"], "ready");
+        assert_eq!(
+            call("seat_ready", json!({"setup_only":true})).await["status"],
+            "configuring"
+        );
+        assert!(!table.pairing(1).unwrap().ready);
         assert_eq!(call("seat_ready", json!({})).await["status"], "ready");
         assert_eq!(
             call("seat_next", json!({"wait_ms":5})).await["status"],
@@ -451,6 +553,7 @@ async fn seat_stops_reads_sets_and_survives_ready() {
 
     let off = Ready {
         priority_rail: Some(false),
+        ..Ready::default()
     };
     let ready = table.hub.ready(id, instance, &off).await;
     assert_eq!(ready["priority_rail"], false);

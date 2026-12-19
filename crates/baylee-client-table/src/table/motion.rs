@@ -389,9 +389,9 @@ impl GlideReport {
     }
 }
 
-/// Only live cards own grounded shadows; departing cards keep their exit pose.
+/// A tumbling card also leaves its shadow behind on the felt.
 /// The exclusion makes the card and shadow transform queries disjoint.
-type ShadowOwners = (With<CardVisual>, Without<CardShadow>);
+type ShadowOwners = (Or<(With<CardVisual>, With<Thrown>)>, Without<CardShadow>);
 
 /// The materials of the objects lying on and round a card: its strip, its
 /// count badge, its plate, the offer's light on the felt round it and its

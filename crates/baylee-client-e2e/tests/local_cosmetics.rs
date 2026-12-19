@@ -3,14 +3,10 @@
 use anyhow::Context;
 use baylee_client_e2e::prelude::*;
 use serde_json::json;
-use std::{
-    env, fs,
-    path::{Path, PathBuf},
-    time::{Duration, Instant},
-};
+use std::{env, path::PathBuf, time::Duration};
 
 const SOURCE: &str = "BAYLEE_E2E_COSMETICS";
-const LENGTH_MS: u64 = 8_500;
+const LENGTH_MS: u32 = 8_500;
 
 #[test]
 #[ignore = "requires BAYLEE_E2E_COSMETICS and a passive desktop client"]
@@ -114,54 +110,24 @@ fn photograph(client: &mut Client, name: &str) -> Result<()> {
 /// the actual texture to rule out a still poster
 /// under moving particles, a spinning finish or the live 3D background.
 fn record(client: &Client, name: &str) -> Result<()> {
-    let start = client.devctl().post(
-        "recording/start",
-        &json!({"duration_ms": LENGTH_MS, "fps": 24, "video": true}),
-    )?;
-    let id = start["recording"]["id"]
-        .as_str()
-        .context("missing recording id")?;
-    ensure!(id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
-    let directory = env::temp_dir().join(format!("baylee-recording-{id}"));
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let id = client.start_clip(LENGTH_MS)?;
     let mut probes = [
         std::collections::BTreeSet::new(),
         std::collections::BTreeSet::new(),
     ];
-    loop {
-        ensure!(Instant::now() < deadline, "{name} recording timed out");
-        std::thread::sleep(Duration::from_millis(150));
-        let response = client
+    client.finish_clip(&id, name, || {
+        let sample = client
             .devctl()
-            .get("recording/status", Duration::from_secs(8))?;
-        let status = &response["recording"];
-        ensure!(status["id"] == id && status["error"].is_null(), "{status}");
-        match status["phase"].as_str() {
-            Some("starting" | "draining") => {}
-            Some("capturing") => {
-                let sample = client
-                    .devctl()
-                    .post("advent", &json!({"action":"local_frames"}))?;
-                for (i, probe) in probes.iter_mut().enumerate() {
-                    probe.insert(
-                        sample["frames"][i]
-                            .as_u64()
-                            .context("missing texture probe")?,
-                    );
-                }
-            }
-            Some("complete") => {
-                ensure!(
-                    status["reason"] == "duration"
-                        && status["written"].as_u64().is_some_and(|n| n >= 8),
-                    "{status}"
-                );
-                save_clip(&directory, &client.dir().join(format!("{name}.mp4")))?;
-                break;
-            }
-            _ => bail!("unexpected recording status: {status}"),
+            .post("advent", &json!({"action":"local_frames"}))?;
+        for (i, probe) in probes.iter_mut().enumerate() {
+            probe.insert(
+                sample["frames"][i]
+                    .as_u64()
+                    .context("missing texture probe")?,
+            );
         }
-    }
+        Ok(())
+    })?;
     for (texture, probe) in ["sleeve", "playmat"].into_iter().zip(probes) {
         if name != "table" && name != texture {
             continue;
@@ -176,12 +142,5 @@ fn record(client: &Client, name: &str) -> Result<()> {
             probe.len()
         );
     }
-    Ok(())
-}
-
-fn save_clip(directory: &Path, destination: &Path) -> Result<()> {
-    let recording = directory.join("recording.mp4");
-    ensure!(directory.symlink_metadata()?.is_dir() && recording.symlink_metadata()?.is_file());
-    ensure!(fs::copy(recording, destination)? > 32, "empty recording");
     Ok(())
 }

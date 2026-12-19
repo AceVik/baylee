@@ -4708,6 +4708,13 @@ prefixes stream in 1 MiB pieces. The renderer's accumulated record shares that
 limit. The UI queues at most eight commands and one
 unconsumed response; overflow interrupts the game instead of losing an action.
 
+On local tables with three or more seats, `Session::watch_after_loss`
+keeps normal batching while the local player is in the game. Once that
+player is out, the host yields after each house answer. The desktop
+supervisor allows 150 ms between those ongoing views, cancellable on
+exit, so two remaining house players cannot finish in a single frame.
+The same seat keeps its original projection throughout.
+
 The parent measures startup, unresponsive work and resident memory through
 `baylee-worker`, outside the rules kernel. Thinking and renderer backpressure
 are idle, not engine work. Dropping the host cancels without blocking a frame;
@@ -6420,6 +6427,38 @@ closes the dialog. Both boxes raise a phone's keyboard like every other
 field (`softkeys`).
 
 ## The assistant
+
+During play and on the results screen, the log can ask Central about
+the latest events or an earlier turn. Only an explicit submission sends
+the question and up to 100 lines ending there (400 characters per line,
+12,000 combined). Names are replaced at rendering time. No chat, full
+player view, replay, roster or clipboard is passed to the model. The same
+worker runs an optional check of the report draft with its frozen log.
+Both answers are untrusted plain text. Neither can issue a game action,
+prevent reporting or submit a report. A cancelled start reply must be
+discarded even if the player has already asked another question.
+
+The session offer selects `log_explanation` when Central has loaded its
+printing catalog. Otherwise the existing `game_log` path remains available.
+Both screens share one question dialog, excerpt builder and citation state.
+The structured excerpt covers three turns by default. It freezes the last
+included event and carries turn, phase and visible printing references.
+The player can emphasize up to eight of those printings. Central resolves
+the exact Oracle ID, printing ID and finish against its catalog. The client
+uses only permitted art for that same tuple. UB links stay text-only.
+Tokens and printings in a language Central's catalog does not hold are
+never linked. Central refuses the whole question before it runs when one
+link is still unknown to it (a digital or unlisted printing, or a finish
+that printing never had). The client then asks the same question once more
+without links and, if that is refused too, as the plain `game_log` question
+about the same lines. It says why only when that fails as well; the sheet
+keeps this until it closes (`log_assistant::Fallback`).
+
+Both ends check replies against the request. Cause, effect, error and note
+spans use one-based inclusive rows. The client maps them to the frozen book
+before unfolding and scrolling. A changed reader or rewritten book cancels
+the question. A request for older turns offers a metered follow-up only
+when additional events fit, up to nine turns with the same size limits.
 
 The player's own words become a search filter or a table's settings
 (owner, 2.12.2026). Baylee Central does the work: it holds the provider,
@@ -8768,6 +8807,13 @@ AI, a chip for a kind this build does not know), and their hint adds the
 badge read out ("KI-Spieler: Haus-KI · Expert (Haus-KI)"). A badge arriving
 changes `roster_revision`, which the bar's revision carries.
 
+Delegated models carry the speech bubble before their name in the room,
+loading roster and table. The room uses the seat's controller. In the
+game the gateway preserves the `LLM-` disclosure, and local games preserve
+the translated MCP seat label. A tagged player handle does not qualify.
+An MCP profile's chosen symbol stays a portrait decoration. A seat that
+is away or out of play retains its status mark in the compact HUD.
+
 #### The rim says it where the bar cannot
 
 `Density::Mark` is 151 projected pixels of shelf and has no name cell in it, so
@@ -9686,39 +9732,54 @@ the card glow, the ordering badge — where it sits on its own fill.
 `the_parchment_writes_no_letters_in_brass` holds it, over both parchment
 surfaces.
 
-## The end of a game is a sheet, not a line in the bar
+## The end of a game
 
-A finished game used to be said the way everything else is said: one line in
-the prompt bar at thirteen pixels, with the board still being drawn
-underneath and two buttons floating over it sixty-four pixels from the top of
-the window. But a result is not a prompt — there is nothing to answer — so
-the bar now goes quiet the moment `Duel::ending()` has something in it, and
-the verdict gets the sheet the prompt slip grows into.
+`elimination::Bursts` observes a previously active seat acquiring a public
+`SeatView::loss`. Each new loss takes the last measured nameplate position
+before the HUD rebuilds. A seat already out on first observation makes no
+wave. Closing the table and jumping in a replay reset this history.
+The inward spiral and the low swell start 780 ms before impact. One
+sound covers simultaneous losses. A single loss pans towards the plate,
+and a group plays in the centre. The verdict cue waits for the sheet to
+start its reveal.
 
-`hud::finish` is **spawned once, on `OnEnter(DuelPhase::Finished)`**, and that
-is the one thing about it that is different from every other tree here.
-Everything else on this overlay is retained behind a revision because
-everything else changes — a hover, a card drawn, a life total.
-`Pending::GameOver` is the last thing the engine ever says at this table, so
-there is nothing to synchronise: it is built on the edge, taken down on the
-way out, and never touched in between.
+The light and the visible 3D cards share an impact time based on their
+projected distance from the plate. A wave crosses 1.5 screen diagonals per
+second. `table::sync_scene` detaches the existing faces by their last public
+owner, including a card controlled by someone else. The temporary meshes
+have no input and expire within 1.25 seconds of impact. The animation neither alters
+the view nor uncovers a hidden card. Other seats can keep playing.
 
-**Won, lost and drawn are the same sheet.** Every hue in this palette already
-carries a claim — `INK_DANGER` is damage, `HEAL` is life gained, `BRASS` is a
-thing already taken, `CANDLE` is an offer — so a red loss would read as
-damage and a gold win as something taken, and `docs/proposals/redesign-proposal.md` §1
-retires hues rather than handing out new ones. Only the sentence differs.
-Size carries the feeling instead: **forty pixels**, against the twenty this
-overlay had never gone above.
+At a free-for-all with at least two survivors, `arrangement::roster`
+removes the eliminated mats in turn order. `Regroup` holds the surviving
+positions until 190 ms after impact, then eases the mats into the ordinary layout for the
+new seat count over 540 ms. A second loss starts from those intermediate
+positions. The camera, player strip, peeks and controls use that seated
+roster. A team game retains its sides. A terminal view with fewer than two
+survivors keeps the previous playable arrangement under the verdict.
 
-The width is measured rather than chosen. `Das Spiel endet unentschieden` is
-the longest verdict there is, and it sets **585 px** in the shipped
-`Faustina.ttf` at `VERDICT_PT` times `SERIF_SCALE` on the `wght` 600 axis —
-so the sheet is 720, whose inner 638 leaves it fifty pixels of air. (Inter
-set the same line at 561 px. The serif is the wider face here by 4.4%,
-because it is drawn 10% larger to match Inter's x-height and does not give
-all of that back in the advances — a cost of the change, recorded as one.) A headline that shrank to fit its own sentence would
-be saying that sentence matters less.
+An eliminated player at a continuing multiplayer table can choose *Keep
+watching* (also the primary key) or *Leave the table*. Staying dismisses
+the invitation and leaves *Stop watching* in the action row. The original
+seat stays the reader even if another mat now occupies the near edge.
+There is no new spectator ticket, reconnect privilege or shared hand.
+The client silences outgoing seat traffic and keeps receiving the public
+view, the log and the actual final result over the existing connection.
+Stopping closes this stream without an account-wide departure.
+
+`hud::finish` builds the sheet once on `OnEnter(DuelPhase::Finished)`.
+The input shield appears immediately. When a wave is still travelling, its
+clock sets the reveal of the sheet and its veil, beginning at 0.53 seconds
+and overlapping the flight. A draw without a wave starts revealing right
+away. Reduced motion skips the flight and both transitions.
+
+The 1090 px sheet places a 32 px verdict, a Baylee landscape and public
+seat statistics beside the interactive log. Each pane scrolls independently.
+Below 838 UI pixels the panes stack without replacing the log. Spectators
+get a neutral account of the result. A technical interruption has no winner.
+On the way back to the lobby `arrival::return_trip` closes the same aperture
+used on arrival. It sends a single close request at full coverage and
+reveals the next scene after the duel reaches `Closed`.
 
 ### The verdict says who, the line under it says how
 
@@ -9783,14 +9844,12 @@ applied at the end of that schedule, and a system merely ordered *after* it
 would query a row that does not exist yet — while an explicit sync point
 between two plugins that do not know each other is exactly the coupling the
 marker exists to avoid. It runs every frame the game is over and stops the
-moment its buttons are standing. The row is held at a fixed 32 px — what
-`answer_node` renders at, confirmed against a live prompt slip — so the sheet
-does not reflow as they land.
+moment its buttons are standing. The row reserves 40 px so the sheet does
+not reflow as they land.
 
-The exits are the slip's own answers, from the same `hud::answer_button`, so
-they obey the slip's own rule: the first answer is what the sheet is *for*
-and is the only one in brass. A lone "back to the lobby" is therefore a lead
-answer, which is right — there is nothing left for it to be quieter than.
+The exits use the slip's `hud::answer_sized` with the shell's glass gradients
+and an icon for each route. Only the lead answer has the candle colour.
+A lone "back to the lobby" is therefore a lead answer.
 
 Two things fall out of that, and both were found by putting the buttons where
 someone would look at them. A launch handed a `SeatTicket` adds no
@@ -9896,7 +9955,7 @@ listening at the right moment.
 
 ### Shared recordings for short effects
 
-The client embeds 27 short stereo WAV masters. The effect sources, edits
+The client embeds 29 short stereo WAV masters. The effect sources, edits
 and attribution are listed in `NOTICE` and `docs/legal.md`. The table,
 Tower and chat map events to clips in `sound::bank`. They share the same
 lazy Bevy audio cache and respect the interface volume, device mix, focus
@@ -11769,25 +11828,49 @@ lines are gold and another seat's are its team's. A line about the table
 (a block, counters, day and night, the end of the game) keeps the swatch's
 width and draws it empty, so every sentence starts at one edge
 (`ledge::log::subject_ink`). The panel's words are `GameLog…` phrases,
-because every `Log…` phrase is a sentence of the book's.
+because every `Log…` phrase is a sentence of the book's; the one exception
+is the log assistant's sheet, whose words live in `log-question.ftl`.
 
-**The end screen** (`hud::finish::write_the_log`) wears `Density::Reading` glass
-(`shellkit::glass::ground`, `shellkit::glass::rim`, and card shadow) and carries
-the whole log between the loss lines and the way out, under a "Game log" caption,
-in a box at most 320 high that scrolls. It uses the panel's own rows
-(`ledge::log::spawn_line`) in Reading-glass inks (`LineInks`): primary ink
-(`tokens::INK`), headings, times and "(×N)" in muted ink (`tokens::MUTED`),
-links in accent (`tokens::ACCENT`), and no seat swatch. Its colours
-go on clear and rise with the veil (`finish::Settling`), like the rest of the
-sheet. It starts at the top and does not follow its end, because it is read
-from the start of the game and nothing arrives any more. It is built once:
-the host sends every line before the game's last question (`Session::pump`),
-so the book is whole when the sheet is drawn. A game that logged nothing gets
-no box. The sheet is at most the window less `SHEET_AIR` high, and a short
-window takes its room out of the box and out of nothing else. `hud::scrolls`
-is the one input system that runs in `DuelPhase::Finished` as well, so the
-wheel reaches the box. `settle_the_sheet` writes a colour only when it
-changes, because a long game puts thousands of spans on the sheet.
+**The end screen** (`hud::finish::write_the_log`) carries the whole log
+beside the result. The header shows the projected entry
+count and the same assistant button as the live log. A press requests the
+outer client's dialog via `OpenLogAssistant`. The button itself sends no data.
+The dark glass inset uses the live log's search controls, topic totals,
+player swatches, thumbnails, hover previews, fold choices and virtual rows.
+The viewport shrinks with the window. It starts at the top and
+preserves the live filters. Ctrl/Cmd+F works on the result too. While the
+search owns the keyboard, including the key that closes it, the result's
+shortcuts stay silent. A game that logged nothing gets no box.
+
+The same assistant window offers three question starters, turn navigation,
+paginated preview, selection editing and answer copying in either log. The
+preview and character count use the bounded, anonymised lines of the
+selected task. The local turn totals reuse `LogBook::impact` and stay out
+of the request. Choosing a starter or inspecting a page costs no quota.
+
+After a checked reply the composer becomes a blank follow-up field. The
+last answer stays readable while editing or retrying. Four older exchanges
+can be unfolded locally. Closing the sheet, switching books, seats, accounts
+or turns, and starting a new topic discard this history. A transition from
+the table to its result retains the same book.
+
+Follow-ups use the same offered task, frozen excerpt, chosen prints, secret
+check, validation and one explicit quota-bearing request. Of Central’s 400
+characters, 280 are available for the new question, with space reserved for
+the previous anonymised question and checked line numbers. Earlier events
+renumber those references from their absolute book positions. No previous
+model prose is replayed automatically. Quote inserts an editable excerpt
+in the draft and never submits it. A request to widen the excerpt remains
+a separate explicit choice when the follow-up field is empty.
+
+**Manual placement** (`ledge::log::frame`) applies to the live panel.
+Drag the header's move handle or resize from the upper left against the
+docked corner. A double press on either grip restores automatic placement.
+Manual dimensions survive panel redraws within the duel. A smaller window
+clips the chosen rectangle to the space beneath the report button and
+restores it when the window grows again. Turn folds animate only the
+mounted rows and leave the layout anchor intact. Reduced motion skips
+the transitions.
 
 Known limits, each a later view version:
 
@@ -14569,7 +14652,7 @@ Pairing opens a per-chair MCP setup sheet with registration commands,
 JSON, a game prompt and the current approval request. The public address
 and executable path come from the live pairing and current client. The
 prompt refers only to the server name. Closing the sheet keeps the grant.
-See [Game Seat setup](client-mcp.md) for all four registration options.
+See [Game Seat setup](client-mcp.md) for all six registration options.
 
 The Seating view selects a destination on the numbered roster. The host
 can select a different source, lock or release an assignment, or exchange

@@ -1,0 +1,12 @@
+ApiSeatSetup = API 設定
+ApiSeatDisclosure = 着席するとオフライン卓でもこの席から見えるゲーム情報を下記の API に送信します。料金が発生する場合があります。失敗時は内蔵 AI が代わります。
+ApiSeatInvalid = HTTPS アドレスとモデルを確認してください。
+ApiSeatFailure = デッキ、キー、資格情報ストアを確認してください。
+ApiSeatCustom = カスタム
+ApiSeatAwsKey = AWS の長期 API キーを貼り付け
+ApiAuthError = キーが拒否されたためハウスAIが引き継ぎます
+ApiQuotaError = API制限のためハウスAIが引き継ぎます
+ApiNetworkError = APIに接続できないためハウスAIが引き継ぎます
+ApiAnswerError = 無効な応答のためハウスAIが代行します
+ApiSeatKeyStore = キーにアクセスできません。システムの資格情報ストアのロックを解除して再試行してください。
+ApiSeatAgentDeck = エージェントにデッキを選ばせる

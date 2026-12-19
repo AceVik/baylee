@@ -241,6 +241,21 @@ fn connectivity_loss_drops_both_previously_queued_and_new_input_until_a_view_arr
 }
 
 #[test]
+fn final_result_wins_over_the_socket_closing_in_the_same_frame() {
+    let (mut app, _, dials) = app_with(LinkState::Closed(Phrase::WorldWatchUnavailable), ORDINARY);
+    app.world_mut().resource_mut::<Duel>().receive_choice(
+        baylee_engine::choice::Pending::GameOver(baylee_engine::win::GameResult {
+            winner: None,
+            reason: baylee_engine::win::EndReason::Draw,
+        }),
+    );
+    advance(&mut app, 0.1);
+    assert_eq!(*dials.lock().unwrap(), 0);
+    assert_eq!(app.world().resource::<Unreachables>().0, 0);
+    assert!(app.world().resource::<Duel>().link_note.is_none());
+}
+
+#[test]
 fn local_finished_and_terminal_hosts_are_left_alone_on_app_switch() {
     for (state, phase) in [
         (LinkState::Local, DuelPhase::Playing),

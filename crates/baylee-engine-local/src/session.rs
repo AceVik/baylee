@@ -107,6 +107,7 @@ impl<D: LoopDetection> LocalGame<D> {
         let mut preset = preset.clone();
         preset.house_rules.decision_timeout_secs = 0;
         let mut session = Session::recorded_with_detection(&preset, baylee_build::short())?;
+        session.watch_after_loss(seat);
         session.describe(
             "local".to_string(),
             seat_names.iter().map(|n| (*n).to_string()).collect(),
@@ -164,6 +165,7 @@ impl<D: LoopDetection> LocalGame<D> {
         if seat.get() as usize >= preset.seats.len() {
             return Err("no such seat".to_string());
         }
+        session.watch_after_loss(seat);
         let statics = session.game_static_envelope(seat);
         Ok(Self {
             session,

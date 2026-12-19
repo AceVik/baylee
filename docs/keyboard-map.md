@@ -53,6 +53,7 @@ the form and its draft alone. Reduced motion skips the fade.
 | Open the zone browser (graveyards, exile, the stack) | `G`, a tap on the top card of a pile (unless that card is lit: then the tap casts it), or the tray's button | implemented |
 | Minimise the zone browser into the tray (the same three doors, and the button on its own head) | `G` / `Esc` / the button | implemented |
 | Open the game log, or shut it (#262) | `L`, the tray's scroll, or the cross on its head; `Esc` shuts it | implemented |
+| Log assistant, at the table and on the result sheet | `Ctrl`/`Cmd` + `P` toggles preview, with the same modifier `PageUp` and `PageDown` page through it. `Ctrl`/`Cmd` + `1`…`3` fills an empty draft. `Enter` asks the question. A wider excerpt requires an explicit press. `Esc` closes. | implemented |
 | Move the zone browser / resize it (remembered per client; a sheet a *question* opened is centred, stays put, and draws neither corner nor minimise button) | drag its title row / its bottom-right corner | implemented |
 | Inspect the battlefield and pan the view | Pinch or drag with two fingers on the table. On desktop drag with the middle button, holding `Ctrl` to zoom vertically. `H` restores the automatic view. | implemented |
 | Fan out identical permanents | Right-click or hold on the pile. Repeat on the pile to page through it, or on an individual card to close it. | implemented |

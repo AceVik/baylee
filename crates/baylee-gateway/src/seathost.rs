@@ -995,6 +995,7 @@ fn seat_it(
         if minted.is_err() {
             game.seats[seat].hosted = None;
         } else {
+            game.seats[seat].mcp_offer = None;
             game.places.vacate(seat);
         }
     }

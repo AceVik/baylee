@@ -293,6 +293,40 @@ fn pump_slice_streams_incremental_views_without_premature_questions_and_matches_
     );
 }
 
+#[test]
+fn watch_after_loss_streams_the_same_house_steps_only_after_elimination() {
+    let player = PlayerId::new(0);
+    let mut preset = teamed_preset([None; 4]);
+    for seat in &mut preset.seats[1..] {
+        seat.controller = SeatController::Ai(AIProfile::default());
+    }
+    let mut reference = Session::new(&preset).unwrap();
+    let mut watched = Session::new(&preset).unwrap();
+    watched.watch_after_loss(player);
+    for game in [&mut reference, &mut watched] {
+        game.pump_slice(4096);
+        assert!(!game.needs_pump(), "the house still keeps in one slice");
+        game.act(player, PlayerAction::MulliganKeep).unwrap();
+    }
+    assert_eq!(watched.seq(), reference.seq());
+    assert_eq!(watched.snapshot_hash(), reference.snapshot_hash());
+
+    reference
+        .act_slice(player, PlayerAction::Concede, 6)
+        .unwrap();
+    let mut frames = watched.act(player, PlayerAction::Concede).unwrap();
+    for _ in 1..6 {
+        assert!(watched.needs_pump());
+        assert!(asked(&frames).is_empty());
+        let view = routed_view(&frames, player);
+        assert!(view.seat(player).unwrap().has_lost());
+        assert_eq!(view.seq, watched.seq());
+        frames = watched.pump_slice(4096);
+    }
+    assert_eq!(watched.seq(), reference.seq());
+    assert_eq!(watched.snapshot_hash(), reference.snapshot_hash());
+}
+
 /// A table whose frames nobody reads is the table that sends them, answer
 /// for answer: the same questions, the same views to every seat, the same
 /// hash and the same record. Only the frames stop, and with them what each

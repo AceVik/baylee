@@ -37,6 +37,58 @@ fn concession_releases_only_that_participant_while_others_keep_playing() {
 }
 
 #[test]
+fn an_eliminated_viewer_sees_the_pause_without_running_the_reconnect_clock() {
+    let mut runner = table();
+    act(&mut runner, 0, &PlayerAction::Concede);
+    detach(&mut runner, 1);
+    let waiting = clock_of(&runner, 1).expect("player 2 is still playing");
+    assert_eq!(waiting.what, Deadline::StandIn);
+
+    let paused = detach(&mut runner, 2);
+    let view = last_view(&paused, 0).expect("the eliminated player is still watching");
+    assert_eq!(view.seat, PlayerId::new(0));
+    assert!(view.hand.is_empty() && view.shared_hands.is_empty());
+    assert!(view.lost.contains(&baylee_view::LostSeat {
+        seat: PlayerId::new(2),
+        remaining_ms: None,
+    }));
+    let hold = on_clock(&runner).expect("the pause must be bounded");
+    assert_eq!((hold.what, hold.secs), (Deadline::Hold, HOLD_SECS));
+    assert!(runner.timeout(waiting).is_empty(), "the old clock expired");
+    assert!(matches!(
+        runner.session().unwrap().seat_kind(PlayerId::new(1)),
+        Some(SeatKind::Human)
+    ));
+
+    let back = attach(&mut runner, 1);
+    assert!(last_view(&back, 0).is_some());
+    assert_eq!(clock_of(&runner, 2).unwrap().what, Deadline::StandIn);
+}
+
+#[test]
+fn an_eliminated_viewer_leaves_silently_without_a_stand_in() {
+    for intentional in [false, true] {
+        let mut runner = table();
+        act(&mut runner, 0, &PlayerAction::Concede);
+        let out = if intentional {
+            leave(&mut runner, 0)
+        } else {
+            detach(&mut runner, 0)
+        };
+        assert!(out.is_empty());
+        assert!(!runner.attached.contains(&0));
+        assert!(!runner.lost.contains(&0));
+        assert!(matches!(
+            runner.session().unwrap().seat_kind(PlayerId::new(0)),
+            Some(SeatKind::Human)
+        ));
+        let next = act(&mut runner, 1, &PlayerAction::MulliganKeep);
+        assert!(last_view(&next, 0).is_none());
+        assert!(last_view(&next, 2).is_some());
+    }
+}
+
+#[test]
 fn the_terminal_report_marks_a_winning_teammate_who_conceded_at_positive_life() {
     let mut preset = two_humans(0);
     preset.seats.extend_from_within(..);

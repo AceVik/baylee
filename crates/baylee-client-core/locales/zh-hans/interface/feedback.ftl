@@ -85,6 +85,14 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = 使用你的会话发送至 { $gateway }
 ReportAccountBug = Baylee 会将此错误报告关联到你的账号。从柏林时间 2027 年 1 月 1 日 00:00 起，每份新报告只计一次。
+ReportAiAsk = AI 检查
+ReportAiConsent = 仅应请求，Central 才会将描述和部分日志发送给 { $provider }。请勿填写个人信息。除非移除，否则将附上 AI 意见。
+ReportAiDraftConsent = Central 只会将描述发送给 { $provider }。请勿填写个人信息。AI 意见会附在报告中，除非你将其移除。
+ReportAiPending = 检查中… 无需等待即可发送。
+ReportAiFailed = AI 暂不可用。仍可发送。
+ReportAiWarning = 可能误解了规则 · 已附上未经核实的 AI 意见。仍可发送。
+ReportAiAttached = 已附上 AI 意见 · 未核实
+ReportAiRemove = 移除 AI 意见
 ReportOpen = 报告问题
 ReportTopic = 类别
 ReportDescription = 描述

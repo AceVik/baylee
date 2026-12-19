@@ -88,6 +88,14 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = Va a { $gateway } con la tua sessione
 ReportAccountBug = Baylee associa questa segnalazione di errore al tuo account. Dal 1° gennaio 2027 alle 00:00 (ora di Berlino), ogni nuova segnalazione conta una volta sola.
+ReportAiAsk = Verifica con IA
+ReportAiConsent = Su richiesta, Central invia descrizione ed estratto del registro a { $provider }. Ometti dati personali. Il parere viene allegato salvo rimozione.
+ReportAiDraftConsent = Central invia solo la descrizione a { $provider }. Ometti dati personali. Il parere viene allegato salvo rimozione.
+ReportAiPending = Verifica in corso… Puoi inviare senza esito.
+ReportAiFailed = IA non disponibile. Puoi inviare comunque.
+ReportAiWarning = Possibile equivoco sulle regole · Parere IA non verificato allegato. Puoi inviare comunque.
+ReportAiAttached = Parere IA allegato · Non verificato
+ReportAiRemove = Rimuovi parere
 ReportOpen = Segnala un problema
 ReportTopic = Categoria
 ReportDescription = Descrizione

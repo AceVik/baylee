@@ -25,6 +25,22 @@ impl Drop for Invitation {
 }
 
 impl Offline {
+    /// The API driver takes the same deck document as a companion. Never
+    /// include private deck notes or cosmetics in that document.
+    pub(in crate::lobby) fn api_deck(
+        &self,
+        id: &str,
+    ) -> Option<baylee_client_core::deckbuilder::transfer::VersionRows> {
+        use crate::lobby::central::decks::{play_commanders, play_rows};
+        let deck = self.deck(id)?;
+        Some(baylee_client_core::deckbuilder::transfer::VersionRows {
+            name: deck.name.clone(),
+            cards: play_rows(&deck.cards).ok()?,
+            sideboard: play_rows(&deck.sideboard).ok()?,
+            commanders: play_commanders(&deck.commanders).ok()?,
+        })
+    }
+
     /// Apply broker edits at the same room that handles Start, then publish its public rules.
     pub(in crate::lobby) fn poll_mcp_setup(&mut self, changed: bool) -> bool {
         let Some(table) = self.mcp().cloned() else {
@@ -46,6 +62,9 @@ impl Offline {
                     if room.playing || chair.kind != SeatKind::Human || !table.owns_setup(&request)
                     {
                         Err("The seat is no longer waiting for setup.".into())
+                    } else if chair.deck_locked && matches!(&request.edit, Edit::Deck(_)) {
+                        // The host may have assigned a deck since the broker queued this edit.
+                        Err("The host assigned this deck. Keep the assigned deck.".into())
                     } else {
                         if let Edit::Deck(deck) = &request.edit {
                             room.mcp_decks.insert(
@@ -112,11 +131,12 @@ impl Offline {
                 .filter(|(i, _)| *i != room.keyboard)
             {
                 if chair.kind == SeatKind::Human {
-                    table.publish_setup(
+                    table.publish_setup_with_lock(
                         at as u8,
                         rules.clone(),
                         self.chair_deck(room, at, chair).map(|d| d.name.clone()),
                         false,
+                        chair.deck_locked,
                     );
                 }
             }
@@ -144,6 +164,14 @@ impl Offline {
     }
 
     pub(in crate::lobby) fn pair_mcp(&mut self, seat: u8) -> Result<(), ()> {
+        self.pair_agent(seat, None)
+    }
+
+    pub(in crate::lobby) fn pair_agent(
+        &mut self,
+        seat: u8,
+        agent: Option<baylee_client_mcp::seat::ApiAgent>,
+    ) -> Result<(), ()> {
         let room = self
             .room
             .as_mut()
@@ -164,7 +192,7 @@ impl Offline {
                 let result = existing
                     .map_or_else(|| Table::open(Some(directory)), Ok)
                     .and_then(|table| {
-                        let pair = table.pair(seat, true)?;
+                        let pair = table.pair_with_agent(seat, true, agent)?;
                         Ok((table, pair.id))
                     });
                 let _ = sender.send(Invitation {

@@ -62,6 +62,8 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 mod mcp;
+mod offer;
+pub(crate) use offer::{McpOffer, Proposal, change as offer_mcp};
 mod mcp_setup;
 pub(crate) use mcp::restore as restore_mcp;
 pub(crate) use mcp::retired as retired_mcp;
@@ -458,6 +460,7 @@ pub(crate) async fn redeem(
             guard.admit(&deck)?;
         }
         game.places.vacate(seat);
+        chair.mcp_offer = None;
         chair.delegate = Some(lobby::Delegate {
             mcp: false,
             by: host,
@@ -567,6 +570,11 @@ pub(crate) async fn status(
                 .delegate
                 .as_ref()
                 .is_some_and(|delegate| delegate.mcp),
+        mcp_deck_locked: game.seats[seat].mcp_deck_locked()
+            && game.seats[seat]
+                .delegate
+                .as_ref()
+                .is_some_and(|delegate| delegate.mcp),
         game_id: id,
         seat,
         state: match game.state {
@@ -605,6 +613,9 @@ pub(crate) struct ChairStatus {
     /// @description Whether the room's ban list currently refuses this MCP chair's deck.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     mcp_deck_blocked: bool,
+    /// @description True when a host-assigned deck is protected from MCP replacement.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    mcp_deck_locked: bool,
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
     /// @description Seconds a player has for each decision; 0 for no
     /// decision clock.
@@ -763,13 +774,15 @@ pub(crate) async fn leave(
             ));
         };
         if game.state == lobby::LobbyState::Waiting {
-            let keep_deck = delegate.mcp;
+            let keep_deck = delegate.mcp && game.host.as_ref() == Some(&delegate.by);
+            let upload = chair.mcp_upload.take();
             let deck = keep_deck.then(|| std::mem::take(&mut chair.deck)).flatten();
             let deck_name = keep_deck.then(|| std::mem::take(&mut chair.deck_name));
             let off_list = chair.off_list;
             game.places.vacate(seat);
             chair.vacate();
             if let Some(name) = deck_name {
+                chair.mcp_upload = upload;
                 chair.deck = deck;
                 chair.deck_name = name;
                 chair.off_list = off_list;

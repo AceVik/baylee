@@ -151,6 +151,11 @@ pub fn keyboard(
     if fired.quiet() {
         return;
     }
+    // The local invitation remains safe to accept while mats move.
+    if fired.has(Action::Primary) && !duel.game_menu && duel.offer_to_watch() {
+        menu_click(&mut duel, MenuAction::KeepWatching, false);
+        return;
+    }
     // A table the follow switch is still moving drops the confirm key: the
     // card under the finger moved, and the press was meant for the one that
     // was there (DESIGN-v8 §1.1). Only the follow's moves — a switch or a
@@ -160,7 +165,7 @@ pub fn keyboard(
     }
     // And the same for a table tearing (the owner's of 07.10.2026): the
     // keys that act on a card under the cursor wait until it has docked.
-    if duel.tear.is_some()
+    if (duel.tear.is_some() || duel.regroup.is_some())
         && (fired.has(Action::Confirm)
             || fired.has(Action::Primary)
             || fired.has(Action::ActivateCard)

@@ -33,13 +33,11 @@ impl Id {
         let table = Uuid::parse_str(table).ok()?;
         let seat = seat.parse().ok()?;
         let generation = generation.parse().ok()?;
-        (table.get_version_num() == 7 && (1..8).contains(&seat) && generation != 0).then_some(
-            Self {
-                table,
-                seat,
-                generation,
-            },
-        )
+        (table.get_version_num() == 7 && seat < 8 && generation != 0).then_some(Self {
+            table,
+            seat,
+            generation,
+        })
     }
 
     fn key(self) -> Result<baylee_keyring::Entry, &'static str> {
@@ -57,6 +55,19 @@ impl Id {
         if let Ok(entry) = self.key() {
             let _ = entry.delete_credential();
         }
+    }
+}
+
+#[test]
+fn pairing_address_round_trips_every_online_chair() {
+    let table = Uuid::now_v7();
+    for seat in 0..=8 {
+        let id = Id {
+            table,
+            seat,
+            generation: 1,
+        };
+        assert_eq!(Id::parse(&id.to_string()), (seat < 8).then_some(id));
     }
 }
 

@@ -1,0 +1,12 @@
+ApiSeatSetup = Configurar API
+ApiSeatDisclosure = Ao ocupar o lugar, a visão de jogo dele é enviada à API abaixo mesmo em mesas offline. Pode haver custos. Em caso de falha, a IA local joga.
+ApiSeatInvalid = Confira o endereço HTTPS e o modelo.
+ApiSeatFailure = Confira o deck, a chave e o cofre de credenciais.
+ApiSeatCustom = Personalizado
+ApiSeatAwsKey = Cole uma chave de API de longo prazo da AWS
+ApiAuthError = Chave recusada · A IA da casa assume
+ApiQuotaError = Limite da API atingido · A IA da casa assume
+ApiNetworkError = API inacessível · A IA da casa assume
+ApiAnswerError = Resposta inválida · A IA da casa intervém
+ApiSeatKeyStore = Não foi possível acessar a chave. Desbloqueie o cofre de credenciais do sistema e tente novamente.
+ApiSeatAgentDeck = Deixar o agente escolher o deck

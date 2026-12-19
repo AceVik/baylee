@@ -3,6 +3,42 @@
 #[allow(clippy::wildcard_imports)] // the tests' shared fixtures
 use super::*;
 
+#[test]
+fn surviving_spells_do_not_replace_the_exit_button_under_the_pointer() {
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    let mut view = ViewBuilder::new(3).with_awaiting(Some(1)).build();
+    view.seats[0].loss = Some(baylee_view::LossCause::Conceded);
+    let mut duel = Duel::default();
+    duel.receive_view(view.clone());
+    duel.stayed_after_loss = true;
+    let mut app = App::new();
+    app.insert_resource(duel)
+        .init_resource::<UiFonts>()
+        .init_resource::<LedgeRevision>()
+        .init_resource::<LedgeLayout>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<crate::cardtext::CardTexts>()
+        .add_systems(Update, sync_ledge);
+    spawn_ledge(&mut app.world_mut().commands(), None);
+    app.world_mut().flush();
+    app.update();
+    let exit = |world: &mut World| {
+        world
+            .query::<(Entity, &MenuButton)>()
+            .iter(world)
+            .find(|(_, button)| button.action == MenuAction::LeaveGame)
+            .expect("spectator exit")
+            .0
+    };
+    let button = exit(app.world_mut());
+    view.seq += 1;
+    view.stack.push(printed(11, 1, "Shock", 1));
+    app.world_mut().resource_mut::<Duel>().receive_view(view);
+    app.update();
+    assert_eq!(exit(app.world_mut()), button);
+}
+
 /// The seconds are written into the cell, and only when they change.
 ///
 /// Two claims in one run, and the second is the one worth the harness.

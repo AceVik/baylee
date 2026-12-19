@@ -87,7 +87,7 @@ pub use crash::{
     crash_submission, scrub_home,
 };
 pub use form::{
-    Outcome, Part, ReportForm, Status, Suggestion, Suggestions, Via, outcome, outcome_via,
+    Finding, Outcome, Part, ReportForm, Status, Suggestion, Suggestions, Via, outcome, outcome_via,
 };
 pub use localrecord::{
     KEEP_RECORD_BYTES, KEEP_RECORDS, LocalRecord, MAX_INFLATED_BYTES, MAX_RECORD_BYTES, ReadBack,
@@ -384,8 +384,8 @@ impl Screenshot {
 ///
 /// Assembled field by field on purpose — see the module header. A field
 /// added here is a decision about what leaves a player's machine, which is
-/// why there is no catch-all and why [`seal`] exists. Every optional part but
-/// `crash` is one [`Category`] and is `None` unless the player ticked it.
+/// why there is no catch-all and why [`seal`] exists. Crash consent, the
+/// text's references and explicit review requests have their own rules.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct BugReport {
     /// Which build. Always there.
@@ -414,6 +414,9 @@ pub struct BugReport {
     /// an account.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refs: Option<Refs>,
+    /// Advisory, user-supplied AI output. Never a trusted triage decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assistant_review: Option<form::Finding>,
 }
 
 /// Everything the client could attach, before the player has chosen.
@@ -485,6 +488,7 @@ impl Gathered {
                 .filter(|_| take(Category::Screenshot)),
             crash: None,
             refs: None,
+            assistant_review: None,
         }
     }
 

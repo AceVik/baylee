@@ -184,6 +184,11 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         let Some(session) = self.session.as_mut() else {
             return Vec::new();
         };
+        // An eliminated player's socket carried only the remaining views.
+        // Closing it neither loses a player nor gives the house a chair.
+        if session.seat_kind(player).is_none() || session.has_left(player) {
+            return Vec::new();
+        }
         if detached.left {
             self.lost.retain(|s| *s != seat);
             session.stand_in(player);

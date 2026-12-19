@@ -665,8 +665,8 @@ paths:
     post:
       summary: Reserve an online chair for a local MCP companion
       description: |-
-        The signed-in room host hands a waiting casual chair to its
-        desktop's MCP companion. The gateway assigns the
+        The signed-in host or the author of an approved offer
+        reserves a waiting casual chair. The gateway assigns the
         public `LLM-MCP-Pn` name and issues a bearer for that seat only.
       operationId: reserve_mcp_chair
       tags:
@@ -688,6 +688,12 @@ paths:
           minimum: 0
       security:
       - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpClaim"
+        required: false
       responses:
         "200":
           description: The MCP delegate's seat capability
@@ -695,6 +701,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ChairGrant"
+        "400":
+          description: Invalid offer claim
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "401":
           description: No bearer token, or one that is invalid or expired
           content:
@@ -737,7 +749,7 @@ paths:
     put:
       summary: Choose a deck for an MCP seat
       description: |-
-        Validates and replaces this waiting delegate's deck.
+        Validates and replaces this waiting delegate's own deck.
         The delegate confirms readiness again after changing its deck.
       operationId: configure_mcp_deck
       tags:
@@ -773,7 +785,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "403":
-          description: The seat is not an MCP delegate
+          description: The seat is not an MCP delegate or the host assigned the deck
           content:
             application/json:
               schema:
@@ -843,6 +855,85 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "429":
           description: Too many chair changes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/chairs/{seat}/mcp-offer":
+    post:
+      summary: Propose or authorize a local agent
+      description: |-
+        A seated account may offer an agent for an unoccupied casual
+        chair. Only the host approves. Either party may dismiss before assignment.
+      operationId: change_mcp_offer
+      tags:
+      - Chairs
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Game id
+        schema:
+          type: string
+      - name: seat
+        in: path
+        required: true
+        description: Target seat counted from zero
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpOfferChange"
+        required: true
+      responses:
+        "204":
+          description: Offer updated
+        "400":
+          description: Invalid action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - Caller cannot make this change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: Unknown room or chair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: Room, chair or offer changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many chair changes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
           content:
             application/json:
               schema:
@@ -1374,7 +1465,7 @@ paths:
       description: |-
         What a client sends when its player leaves on purpose (never
         when the application merely closes). The caller stands up from every
-        waiting room at once, and every running casual game it sits in is told the
+        waiting room at once, and every casual game it still plays in is told the
         player left: the house takes the chair if another player is at the
         table, and the game ends if none is. `204` whether or not there was
         anything to leave. Ranked games use their own game connection for departure,
@@ -7953,6 +8044,9 @@ components:
         mcp_deck_blocked:
           type: boolean
           description: Whether the room's ban list currently refuses this MCP chair's deck.
+        mcp_deck_locked:
+          type: boolean
+          description: True when a host-assigned deck is protected from MCP replacement.
         decide_secs:
           type: integer
           format: int64
@@ -10509,6 +10603,12 @@ components:
     LobbyChair:
       type: object
       properties:
+        mcp_deck_locked:
+          type: boolean
+          description: The host assigned a deck. A local agent cannot replace it.
+        mcp_offer:
+          $ref: "#/components/schemas/McpOffer"
+          description: Local agent offered by a seated player, visible to that player and the host.
         ai:
           type:
           - string
@@ -10884,6 +10984,16 @@ components:
       - starting_life
       - controller
       description: One seat's public place at the table, independent of account identity.
+    McpClaim:
+      type: object
+      properties:
+        offer_id:
+          type:
+          - string
+          - "null"
+          description: The approved offer revision, absent for a host reservation.
+      additionalProperties: false
+      description: Claim an approved local agent offer. Omit the body for the host's own chair.
     McpController:
       type: string
       enum:
@@ -10902,6 +11012,49 @@ components:
       - triangle
       - square
       description: A small built-in icon shown beside a delegate's name.
+    McpOffer:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Revision required to approve, dismiss or claim.
+        from:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Zero-based seat of the offering account.
+        api:
+          type: boolean
+          description: Whether this is a local API adapter instead of a paired MCP companion.
+        approved:
+          type: boolean
+          description: Whether the host has approved this revision.
+      required:
+      - id
+      - from
+      - api
+      - approved
+      description: An offer to run an agent on a player's device.
+    McpOfferChange:
+      type: object
+      properties:
+        action:
+          type: string
+          description: Offer a local controller, accept an offer or withdraw it.
+          enum:
+          - offer_mcp
+          - offer_api
+          - approve
+          - dismiss
+        id:
+          type:
+          - string
+          - "null"
+          description: Required for approval and dismissal only.
+      required:
+      - action
+      additionalProperties: false
+      description: A new offer or a decision on an existing offer.
     McpProfile:
       type: object
       properties:

@@ -249,11 +249,19 @@ pub(super) fn act(
         return;
     }
     match press {
+        DeskPress::Review(revision) => {
+            desk.review
+                .request(revision, desk.opening, desk.form.text.text());
+        }
+        DeskPress::RemoveReview => desk.form.clear_review(),
         DeskPress::Kind(kind) => {
             desk.form.kind = kind;
             desk.form.edited();
         }
         DeskPress::Toggle(category) => {
+            if category == baylee_client_core::bugreport::Category::Log {
+                desk.form.clear_review();
+            }
             super::consent_mut(settings).toggle(category);
             settings.save();
             desk.form.edited();

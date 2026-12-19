@@ -34,6 +34,13 @@ use baylee_client_core::i18n::{Lang, Phrase};
 /// The assistant's state in the lobby.
 #[derive(Default)]
 pub(crate) struct Assist {
+    /// Validated plain text for one open log question or report review.
+    pub(crate) finding: Option<(Task, baylee_client_core::assistant::LogAnswer)>,
+    /// Validated against the exact excerpt, never interpreted as an action.
+    pub(crate) explanation: Option<baylee_client_core::assistant::Explanation>,
+    /// The task whose last ask Central refused before running it
+    /// (`Declined::NotOffered`), for a place that can ask another way.
+    pub(crate) refused: Option<Task>,
     /// What Central offers, the one job and the sentence it left.
     pub(crate) core: Assistant,
     /// The deck builder's search.
@@ -151,6 +158,7 @@ impl Assist {
         if !self.core.ask(task, ask) {
             return false;
         }
+        self.refused = None;
         if let Some(provider) = self.core.offer.as_ref().map(|offer| offer.provider.clone()) {
             self.told = provider;
         }
@@ -162,6 +170,8 @@ impl Assist {
     /// stay where they were, and Central is told on the next frame.
     pub(crate) fn call_off(&mut self, task: Task) {
         if self.core.running(task) {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.io.discard_start();
             if let Some(job) = self.core.cancel() {
                 self.dropping.push(job);
             }
@@ -228,6 +238,7 @@ impl Seen {
 }
 
 pub(super) fn install(app: &mut bevy::prelude::App) {
+    crate::log_assistant::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     io::install(app);
     #[cfg(target_arch = "wasm32")]

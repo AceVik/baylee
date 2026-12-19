@@ -45,11 +45,7 @@ impl Duel {
             return None;
         }
         if self.my_seat_eliminated() {
-            return Some(
-                baylee_client_core::i18n::Phrase::SeatEliminated
-                    .text(lang)
-                    .to_string(),
-            );
+            return Some(self.after_loss(lang));
         }
         let prompt = self
             .cast_menu
@@ -1727,7 +1723,17 @@ impl Duel {
     /// that changed hands shows its active seat, now or once nothing holds
     /// the table still; a seat waiting to be shown is shown when that is so.
     fn follow_the_turn(&mut self, view: &PlayerView) {
-        if view.seats.len() <= 2 {
+        // Only a free-for-all shrinks to a duel. Team sides stay seated,
+        // so even the last two players can take turns on parked boards.
+        // The layout still describes the previous view at this point.
+        let team_table = view.seats.len() > 2
+            && self
+                .statics
+                .as_ref()
+                .is_some_and(|roster| roster.seats.iter().any(|seat| seat.team.is_some()));
+        let remaining = view.seats.iter().filter(|s| !s.has_lost()).count();
+        if remaining < 2 || (remaining == 2 && !team_table) {
+            self.follow_pending = None;
             return;
         }
         let question_for_me = view.awaiting == Some(view.seat);
@@ -1804,7 +1810,11 @@ impl Duel {
     /// so neither breathes with the tear's stages.
     #[must_use]
     pub fn settled_layout(&self) -> Option<&TableLayout> {
-        self.tear.as_ref().map(Tear::to).or(self.layout.as_ref())
+        self.tear
+            .as_ref()
+            .map(Tear::to)
+            .or_else(|| self.regroup.as_ref().map(|r| &r.to))
+            .or(self.layout.as_ref())
     }
 
     /// The table the camera, the slab and a theme's dressing are framed to:
@@ -1816,6 +1826,11 @@ impl Duel {
     /// board. What draws a seat where it **is** reads the laid boards.
     #[must_use]
     pub fn framed_layout(&self) -> Option<&TableLayout> {
+        // Keep the entire old slab underneath moving mats until they land.
+        // Recutting every tick would also rebake the cloth warp every tick.
+        if let Some(change) = &self.regroup {
+            return Some(&change.from);
+        }
         self.tear
             .as_ref()
             .map(Tear::to)
@@ -1896,6 +1911,37 @@ impl Duel {
                 .as_ref()
                 .and_then(|v| v.seat(v.seat))
                 .is_some_and(baylee_view::SeatView::has_lost)
+    }
+
+    fn after_loss(&self, lang: baylee_client_core::i18n::Lang) -> String {
+        if self.offer_to_watch() {
+            format!(
+                "{} · {}",
+                Phrase::PlateLost.text(lang),
+                Phrase::SeatWatchHint.text(lang)
+            )
+        } else {
+            Phrase::SeatEliminated.text(lang).to_owned()
+        }
+    }
+
+    /// The handless spectator HUD is also useful to an eliminated seat.
+    /// This does not change the perspective used by the game or result.
+    pub(crate) fn spectator_layout(&self) -> bool {
+        self.replay.is_none() && (self.watching || self.stayed_after_loss)
+    }
+
+    /// Stay on the same live, seat-filtered feed. No new role, permissions
+    /// or subscription. An end result supersedes the offer immediately.
+    pub(crate) fn offer_to_watch(&self) -> bool {
+        !self.stayed_after_loss
+            && self.closed.is_none()
+            && self.ending().is_none()
+            && self.link_note.is_none()
+            && self.my_seat_eliminated()
+            && self.view.as_ref().is_some_and(|v| {
+                v.seats.len() > 2 && v.seats.iter().filter(|s| !s.has_lost()).nth(1).is_some()
+            })
     }
 
     /// Whether this seat's own standing order is currently withholding its

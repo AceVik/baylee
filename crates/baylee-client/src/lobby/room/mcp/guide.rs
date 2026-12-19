@@ -39,7 +39,7 @@ impl Sheet {
 }
 
 pub(super) fn open(state: &mut LobbyState, seat: u8, scroll: &mut Scrolled) {
-    let Some(game) = room::host_game(state) else {
+    let Some(game) = online::current_game(state) else {
         return;
     };
     if !game
@@ -88,7 +88,7 @@ fn copy(state: &mut LobbyState, seat: u8, format: Format, kind: Snippet) {
     let pair = if let Some(offline) = &state.offline {
         offline.mcp().and_then(|table| table.pairing(seat))
     } else {
-        room::host_game(state).and_then(|game| online::card(state, game, seat)?.1)
+        online::current_game(state).and_then(|game| online::card(state, game, seat)?.1)
     };
     let Some(pair) = pair else {
         state.lobby.tell(Phrase::RoomMcpRequestExpired, &[]);
@@ -113,7 +113,7 @@ fn copy(state: &mut LobbyState, seat: u8, format: Format, kind: Snippet) {
 pub(super) fn handle(press: Press, state: &mut LobbyState, scroll: &mut Scrolled) -> bool {
     if let Some(sheet) = &state.room_mcp_sheet {
         if state.lobby.session_serial() != sheet.session
-            || room::host_game(state).is_none_or(|game| game.id != sheet.game)
+            || online::current_game(state).is_none_or(|game| game.id != sheet.game)
         {
             state.room_mcp_sheet = None;
             return true;
@@ -147,6 +147,27 @@ pub(super) fn handle(press: Press, state: &mut LobbyState, scroll: &mut Scrolled
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_prompt_waits_for_a_verified_named_deck_before_ready() {
+        for lang in crate::lobby::Lang::ALL {
+            let brief = prompt(lang, 2);
+            assert!(brief.contains("baylee-p3"));
+            let (_, setup) = brief.split_once("setup_only=true").unwrap();
+            // Some languages put the command after its arguments.
+            let (fields, finish) = setup.rsplit_once("seat_setup").unwrap();
+            let (before_set, _) = fields.split_once("seat_deck_set").unwrap();
+            for field in ["seat_profile", "seat_setup", "deck_locked=true"] {
+                assert!(before_set.contains(field), "{lang:?}: missing {field}");
+            }
+            for field in ["name", "document"] {
+                assert!(fields.contains(field), "{lang:?}: missing {field}");
+            }
+            assert!(finish.contains("seat_ready"));
+            assert!(finish.contains("seat_next") && finish.contains("seat_submit"));
+        }
+    }
+
     #[test]
     fn only_the_shown_seat_can_be_approved_and_copy_needs_a_receipt() {
         let mut sheet = Sheet {

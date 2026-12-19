@@ -36,6 +36,8 @@ RoomOpenSeats =
 PlaySortBy = { $order }
 # Table status and device display switches.
 SeatEliminated = Du bist ausgeschieden · Der Tisch spielt weiter
+SeatWatchHint = Die Partie läuft noch. Du kannst bis zum Ende zuschauen.
+SeatKeepWatching = Weiter zuschauen
 RoomRulesList = Bannliste: { $list }
 RoomRulesNoList = Keine Bannliste · Alle Decks sind erlaubt
 RoomRulesOwnList = Bannliste: die des Gastgebers

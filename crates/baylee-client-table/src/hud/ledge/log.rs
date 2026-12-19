@@ -70,8 +70,11 @@ use bevy::ui::ScrollPosition;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use std::collections::BTreeMap;
 
+pub(crate) mod citations;
 pub mod focus;
+pub(crate) mod frame;
 pub(crate) mod insights;
+pub use insights::topic_detail;
 pub mod items;
 pub(crate) mod media;
 pub mod search;
@@ -201,6 +204,7 @@ impl Default for LogFollow {
 pub struct LogZoom {
     t: f32,
     closing: bool,
+    manual: Option<frame::Placement>,
 }
 
 impl Default for LogZoom {
@@ -208,6 +212,7 @@ impl Default for LogZoom {
         Self {
             t: 1.0,
             closing: true,
+            manual: None,
         }
     }
 }
@@ -449,6 +454,7 @@ pub fn sync_log(
     mut spacers: Query<&mut Node, With<virtual_list::LogSpacer>>,
     folds: Option<Res<LogFolds>>,
     search: Res<search::LogSearch>,
+    citations: Option<Res<crate::LogCitations>>,
 ) {
     let Ok((panel, standing, mut fold, mut node)) = panel.single_mut() else {
         return;
@@ -456,7 +462,7 @@ pub fn sync_log(
     let window = crate::hud::scale::window_space(&windows, ui.as_deref())
         .unwrap_or(Vec2::new(1280.0, 720.0));
     let stack_clear = crate::hud::stack::stack_clearance(&duel, settings.stack_panel_at, window);
-    let right = if stack_clear > 0.0 && window.x - stack_clear - EDGE >= 280.0 {
+    let mut right = if stack_clear > 0.0 && window.x - stack_clear - EDGE >= 280.0 {
         stack_clear
     } else {
         EDGE
@@ -464,6 +470,18 @@ pub fn sync_log(
     let (mut width, height) = log_size(log_band(window));
     if right > EDGE {
         width = width.min((window.x - right - EDGE).max(0.0));
+    }
+    let mut bottom = hand::HAND_ZONE_H - STRIP_LIP + STRIP_H;
+    let mut height = height;
+    if let Some(place) = fold.manual {
+        let visible = place.fit(window);
+        right = visible.inset.x;
+        bottom = visible.inset.y;
+        width = visible.size.x;
+        height = visible.size.y;
+    }
+    if node.bottom != px(bottom) {
+        node.bottom = px(bottom);
     }
     if node.right != px(right) {
         node.right = px(right);
@@ -558,6 +576,7 @@ pub fn sync_log(
             rev.rows.fold_with(folds, next_scroll.y);
         }
         if len > 0 && rev.empty_note.is_none() {
+            rev.rows.cite(citations.as_deref(), &mut next_follow);
             rev.rows.sync(
                 &mut commands,
                 list,
@@ -621,6 +640,7 @@ pub fn sync_log(
     }
     if len > 0 && !no_results {
         let mut follow = LogFollow::default();
+        rows.cite(citations.as_deref(), &mut follow);
         let mut scroll = ScrollPosition::default();
         rows.sync(
             &mut commands,
@@ -776,6 +796,8 @@ impl PhaseRun {
 /// turn's heading writes it ([`spawn_turn`]), and nothing else does.
 #[derive(Resource, Default, Debug)]
 pub struct LogFolds {
+    /// Explicit clicks only. Automatic folds as the next turn begins stay quiet.
+    pulse: Option<(u32, bool, f32)>,
     /// The turns the player opened (`true`) or folded (`false`).
     chosen: BTreeMap<u32, bool>,
     /// The game these are about: its first line's time and how often its
@@ -806,6 +828,7 @@ impl LogFolds {
     /// The choices are about `game` from now on; another game's are
     /// forgotten.
     fn about(&mut self, game: (u64, u32)) {
+        self.pulse = None;
         self.game = Some(game);
         if !self.chosen.is_empty() {
             self.chosen.clear();
@@ -919,6 +942,7 @@ pub fn spawn_turn(
                 };
                 click.propagate(false);
                 folds.set(toggle.turn, !toggle.open);
+                folds.pulse = Some((toggle.turn, !toggle.open, 0.0));
                 // The heading stays under the pointer and the turn opens
                 // below it, rather than the list following its end away
                 // from what was pressed.
@@ -1029,8 +1053,52 @@ pub fn subject_ink(wording: &Wording, subject: Option<PlayerId>) -> Color {
     })
 }
 
-/// Minimal top control strip: right-aligned close button with no header title label.
+/// The same entry point is available throughout the game and on its result.
+pub(crate) fn assistant(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
+    let fill = palette::LOG_GLASS_TOP;
+    commands
+        .spawn((
+            UiButton,
+            Node {
+                height: px(LOG_CLOSE),
+                align_items: AlignItems::Center,
+                column_gap: px(6),
+                padding: UiRect::horizontal(px(10)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BackgroundColor(fill),
+            Feel::new(fill),
+            BorderColor::all(palette::CANDLE.with_alpha(0.55)),
+            children![
+                (
+                    Text::new(glyph::ASSIST.to_string()),
+                    icon_tf(fonts, 11.0),
+                    TextColor(palette::CANDLE),
+                    Pickable::IGNORE
+                ),
+                (
+                    Text::new(Phrase::StartAssistant.text(lang)),
+                    tf(fonts, 12.0),
+                    TextColor(palette::INK),
+                    Pickable::IGNORE
+                )
+            ],
+        ))
+        .observe(
+            |mut click: On<PointerClick>, mut open: MessageWriter<crate::OpenLogAssistant>| {
+                click.propagate(false);
+                open.write(crate::OpenLogAssistant);
+            },
+        )
+        .id()
+}
+
 fn head(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
+    let resize = frame::grip(commands, fonts, true);
+    let drag = frame::grip(commands, fonts, false);
+    let ask = assistant(commands, fonts, lang);
     let close = commands
         .spawn((
             UiButton,
@@ -1067,7 +1135,8 @@ fn head(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::FlexEnd,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: px(6),
                 padding: UiRect::new(px(6), px(4), px(2), px(0)),
                 border_radius: BorderRadius::top(px(STRIP_R)),
                 ..default()
@@ -1076,7 +1145,7 @@ fn head(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
             ZIndex(1),
             Pickable::IGNORE,
         ))
-        .add_child(close)
+        .add_children(&[resize, drag, ask, close])
         .id()
 }
 
@@ -1825,11 +1894,7 @@ pub fn grow_the_log(
         if fold.t >= 1.0 {
             continue;
         }
-        let span = if fold.closing {
-            motion::ZOOM_OUT
-        } else {
-            motion::ZOOM_IN
-        };
+        let span = if fold.closing { 0.09 } else { 0.13 };
         fold.t = motion::step(fold.t, span, time.delta_secs(), still);
         if fold.closing {
             if fold.t >= 1.0 {

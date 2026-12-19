@@ -87,14 +87,18 @@ fn sign_in(client: &Client, username: &str, password: &str) -> Result<()> {
         let screen = client.wait_until("admission or the saved gateway row", |s| {
             s.state()["account"]["gateway_authenticated"] == true
                 || s.control("GotIt").is_some()
-                || saved(s).is_some()
+                || (saved(s).is_some()
+                    && s.shows("Online · Compatible")
+                    && s.state()["account"]["front_moving"] != true)
         })?;
         if screen.control("GotIt").is_some() {
             client.click(press("GotIt"))?;
         } else if screen.state()["account"]["gateway_authenticated"] == true {
             break;
         } else if let Some(row) = saved(&screen) {
+            client.steady_control(&row)?;
             client.click(press(row))?;
+            break;
         }
     }
     client.wait_until("online gateway admission", |s| {
@@ -153,10 +157,21 @@ async fn assign_private_deck(first: &Companion, second: &Companion) -> Result<()
             && setup["table"]["seats"].as_array().unwrap().len() == 3
     );
     ensure!(setup["deck"].is_null() && !setup.to_string().contains("synthetic"));
+    ensure!(setup["deck_locked"] == false);
+    let assigned = second.call("seat_setup", json!({})).await?;
+    ensure!(assigned["deck_locked"] == true && assigned["deck"].is_string());
+    let blocked = second
+        .call(
+            "seat_deck_set",
+            json!({"name":"Forbidden","document":"60 Mountain"}),
+        )
+        .await?;
+    ensure!(blocked["status"] == "deck_locked");
+    ensure!(second.call("seat_setup", json!({})).await?["deck"] == assigned["deck"]);
     let imported = first
         .call(
             "seat_deck_import",
-            json!({"document":"60 Forest", "name":"Independent Grove"}),
+            json!({"document":"60 Island", "name":"Island Alternative"}),
         )
         .await?;
     ensure!(imported["status"] == "imported", "{imported}");
@@ -164,6 +179,18 @@ async fn assign_private_deck(first: &Companion, second: &Companion) -> Result<()
     ensure!(second.call("seat_deck_select", choice.clone()).await?["status"] == "unknown_deck");
     let selected = first.call("seat_deck_select", choice).await?;
     ensure!(selected["status"] == "updated", "{selected}");
+    ensure!(selected["deck"] == "Island Alternative");
+    let replaced = first
+        .call(
+            "seat_deck_set",
+            json!({"name":"Independent Grove", "document":"60 Forest"}),
+        )
+        .await?;
+    ensure!(
+        replaced["status"] == "updated" && replaced["deck"] == "Independent Grove",
+        "{replaced}"
+    );
+    ensure!(first.call("seat_setup", json!({})).await?["deck"] == "Independent Grove");
     let named = first
         .call("seat_profile", json!({"name":"Canopy", "icon":"star"}))
         .await?;
@@ -244,7 +271,14 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
         ensure!(companion.call("report_bug", report).await?["report_id"] == saved["report_id"]);
     }
     client.wait_until("both disclosed seats playing", |s| {
-        s.shows("LLM-MCP-P2 Canopy") && s.shows("LLM-MCP-P3") && s.shows("\u{f005}")
+        // The narrow seat chip ellipsizes long names. Its hover hint
+        // carries the full disclosed identity, including the profile icon.
+        s.shows("LLM-MCP-P2")
+            && s.shows("LLM-MCP-P3")
+            && s.shows("\u{f005}")
+            && s.state()["chips"][1]["hint"]
+                .as_str()
+                .is_some_and(|hint| hint.contains("LLM-MCP-P2 ★ Canopy"))
     })?;
     client.screenshot("04-table-mcp-seats")?;
     revoke_first_chair(client, &second).await?;
@@ -279,6 +313,30 @@ async fn revoke_first_chair(client: &mut Client, second: &Companion) -> Result<(
 #[ignore = "opens a client window against an owned Central and gateway fixture"]
 fn online_room_pairs_two_agents_and_applies_real_gateway_answers() {
     let fixture = fixture().expect("owned online test fixture");
+    // A freshly provisioned local stack has no starter decks.
+    if std::env::var_os("BAYLEE_E2E_ONLINE_NATIVE_FIXTURE").is_none() {
+        let mut account = baylee_account::Account::login(
+            baylee_account::Endpoint::development(&fixture.central).unwrap(),
+            fixture.username.clone(),
+            fixture.password.to_string(),
+            vec![],
+        )
+        .expect("sign in to owned Central");
+        if account.list_decks().unwrap().is_empty() {
+            account
+                .save_deck(
+                    None,
+                    None,
+                    baylee_account::decks::DeckDraft {
+                        name: "Island test".into(),
+                        format: "freeform".into(),
+                        cards: vec!["60 Island".into()],
+                        ..Default::default()
+                    },
+                )
+                .expect("seed empty test library");
+        }
+    }
     e2e::run_with(
         Launch::new()
             .lang("en")
@@ -293,6 +351,10 @@ fn online_room_pairs_two_agents_and_applies_real_gateway_answers() {
                 .is_none()
             {
                 client.click(press("Play(CreateTable)"))?;
+                client.wait_until("the table configuration", |s| {
+                    s.control("Play(Open)").is_some()
+                })?;
+                client.click(press("Play(Template(Mixed))"))?;
                 client.click(press("Play(Players(3))"))?;
                 client.click(press("Play(Open)"))?;
             }

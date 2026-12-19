@@ -75,11 +75,20 @@ pub(super) async fn persist_retirement(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// @description Claim an approved local agent offer. Omit the body for the host's own chair.
+/// @openapi
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct McpClaim {
+    /// @description The approved offer revision, absent for a host reservation.
+    offer_id: Option<String>,
+}
+
 /// @route POST /lobby/games/{id}/chairs/{seat}/mcp
 /// @scope public
 /// @summary Reserve an online chair for a local MCP companion
-/// @description The signed-in room host hands a waiting casual chair to its
-/// desktop's MCP companion. The gateway assigns the
+/// @description The signed-in host or the author of an approved offer
+/// reserves a waiting casual chair. The gateway assigns the
 /// public `LLM-MCP-Pn` name and issues a bearer for that seat only.
 /// @tag Chairs
 /// @operation-id `reserve_mcp_chair`
@@ -87,6 +96,8 @@ pub(super) async fn persist_retirement(
 /// @insert `SessionRefusals`
 /// @path-param id: String "The room's game id"
 /// @path-param seat: usize "The opponent chair, counted from 0"
+/// @body optional `$McpClaim`
+/// @return 400: `$ErrorBody` "Invalid offer claim"
 /// @return 200: `$ChairGrant` "The MCP delegate's seat capability"
 /// @return 403: `$ErrorBody` "The caller cannot assign a model to this room"
 /// @return 404: `$ErrorBody` "No such room or chair"
@@ -96,16 +107,24 @@ pub(crate) async fn reserve(
     State(state): State<Shared>,
     headers: HeaderMap,
     Path((id, seat)): Path<(String, usize)>,
+    body: axum::body::Bytes,
 ) -> Result<Json<ChairGrant>, (StatusCode, Json<ErrorBody>)> {
-    Reservation::authorize(&state, &headers)
-        .await?
-        .assign(&state, id, seat)
+    let reservation = Reservation::authorize(&state, &headers).await?;
+    let offer = if body.is_empty() {
+        None
+    } else {
+        serde_json::from_slice::<McpClaim>(&body)
+            .map_err(|_| err(StatusCode::BAD_REQUEST, "invalid chair claim"))?
+            .offer_id
+    };
+    reservation
+        .claim(&state, id, seat, offer.as_deref())
         .map(Json)
 }
 
 /// A checked host session before assigning a chair or claiming worker capacity.
 pub(crate) struct Reservation {
-    host: String,
+    pub(super) host: String,
     central_session: Option<Vec<u8>>,
 }
 
@@ -137,33 +156,59 @@ impl Reservation {
         id: String,
         seat: usize,
     ) -> Result<ChairGrant, (StatusCode, Json<ErrorBody>)> {
+        self.claim(state, id, seat, None)
+    }
+
+    fn claim(
+        self,
+        state: &Shared,
+        id: String,
+        seat: usize,
+        offer: Option<&str>,
+    ) -> Result<ChairGrant, (StatusCode, Json<ErrorBody>)> {
         let seat_token = auth::new_token();
         let mut lobby = state.lobby.lock();
         let game = lobby
             .games
             .get_mut(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
-        if game.ranked.is_some() || !game.hosted_by(&self.host) {
+        let allowed = match offer {
+            None => game.hosted_by(&self.host),
+            Some(revision) => game
+                .seats
+                .get(seat)
+                .and_then(|chair| chair.mcp_offer.as_ref())
+                .is_some_and(|o| o.permits(game, &self.host, revision)),
+        };
+        if game.ranked.is_some() || game.world.is_some() || game.challenge.is_some() || !allowed {
             return Err(err(
                 StatusCode::FORBIDDEN,
-                "only a casual room's host assigns an MCP chair",
+                "a casual room's host must approve this agent",
             ));
         }
         if game.state != lobby::LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
-        // Chair 0 is the host's own in a room, but a lab table's host sits in
-        // no chair (`lab.rs`), so there every chair may be a model's.
-        let first = usize::from(game.lab.is_none());
+        // A host can hand the room on and leave chair zero free.
         let chair = game
             .seats
             .get_mut(seat)
-            .filter(|_| (first..8).contains(&seat))
+            .filter(|s| seat < 8 && (seat != 0 || s.account_id.is_none()))
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such MCP chair"))?;
         if chair.occupied() {
             return Err(err(StatusCode::CONFLICT, "select an unoccupied chair"));
         }
+        if offer.is_some() && chair.mcp_deck_locked() {
+            return Err(err(StatusCode::CONFLICT, "the host assigned this deck"));
+        }
         game.places.vacate(seat);
+        chair.mcp_offer = None;
+        if offer.is_some() {
+            // Host approval never implicitly shares a preselected private deck.
+            chair.deck = None;
+            chair.mcp_upload = None;
+            chair.off_list = false;
+        }
         chair.kind = lobby::SeatKind::Human;
         chair.ai = None;
         chair.hosted = None;

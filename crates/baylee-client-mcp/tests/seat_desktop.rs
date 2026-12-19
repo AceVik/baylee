@@ -10,10 +10,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "seat_desktop/api.rs"]
+mod api;
 #[path = "seat_desktop/dialog.rs"]
 mod dialog;
 #[path = "seat_desktop/hosts.rs"]
 mod hosts;
+#[path = "seat_desktop/live.rs"]
+mod live;
 #[path = "seat_desktop/multiplayer.rs"]
 mod multiplayer;
 #[path = "seat_desktop/online.rs"]
@@ -104,6 +108,13 @@ async fn sample_open_mulligan(tools: &RunningService<RoleClient, ()>, decision: 
     Ok(())
 }
 
+fn verify_offline_setup(setup: &Value) -> Result<()> {
+    ensure!(setup["status"] == "ok" && setup["table"]["online"] == false);
+    ensure!(setup["table"]["mode"] == "duel");
+    ensure!(setup["table"]["seats"][1]["controller"] == "mcp");
+    Ok(())
+}
+
 async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
     let binary =
         std::env::var_os("BAYLEE_E2E_CLIENT").context("Select the dev-control client binary")?;
@@ -120,32 +131,29 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
         let tools = ().serve((stdout, stdin)).await?;
         let call = |name, args| call_tool(&tools, name, args);
         let (ready, approval) = tokio::join!(biased;
-            call("seat_ready", json!({})), async {
+            call("seat_ready", json!({"setup_only":true})), async {
                 tokio::task::block_in_place(|| dialog::approve(client, 1, Duration::from_secs(20)))
             }
         );
         approval?;
         let ready = ready?;
         ensure!(
-            ready["status"] == "ready" && ready["seat"] == "P2" && ready["reports"] == true,
+            ready["status"] == "configuring",
             "unexpected readiness {ready}"
         );
-        let setup = call("seat_setup", json!({})).await?;
-        ensure!(setup["status"] == "ok" && setup["table"]["online"] == false);
-        ensure!(
-            setup["table"]["mode"] == "duel" && setup["table"]["seats"][1]["controller"] == "mcp"
-        );
-        let imported = call(
-            "seat_deck_import",
+        verify_offline_setup(&call("seat_setup", json!({})).await?)?;
+        let selected = call(
+            "seat_deck_set",
             json!({"document":"60 Forest", "name":"Local Canopy"}),
         )
         .await?;
-        ensure!(imported["status"] == "imported", "{imported}");
-        let selected = call("seat_deck_select", json!({"deck_id": imported["deck_id"]})).await?;
         ensure!(selected["status"] == "updated", "{selected}");
+        ensure!(selected["deck"] == "Local Canopy");
+        ensure!(call("seat_setup", json!({})).await?["deck"] == "Local Canopy");
         let named = call("seat_profile", json!({"name":"Canopy", "icon":"star"})).await?;
         ensure!(named["status"] == "updated", "{named}");
-        ensure!(call("seat_ready", json!({})).await?["status"] == "ready");
+        let ready = call("seat_ready", json!({})).await?;
+        ensure!(ready["status"] == "ready" && ready["seat"] == "P2" && ready["reports"] == true);
         for _ in 0..2 {
             ensure!(call("seat_next", json!({"wait_ms": 10})).await?["status"] == "waiting");
         }

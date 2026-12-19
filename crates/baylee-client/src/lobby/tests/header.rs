@@ -230,6 +230,67 @@ fn opens_hosted(p: &Press) -> bool {
     matches!(p, Press::Room(RoomPress::HostedOpen(0, 3)))
 }
 
+#[test]
+fn gateway_picker_shows_the_limit_with_a_disabled_tooltip_and_refreshes() {
+    let mut profiles = hosted_sonnet();
+    profiles.push(HostedProfile {
+        id: "paused".into(),
+        label: "Paused".into(),
+        state: "exhausted".into(),
+        available: false,
+        ..profiles[0].clone()
+    });
+    let mut app = hosting_listed(crate::tableseats::Offer::Absent, profiles);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.hosted_sheet = true;
+        state.chair_sheet = Some(3);
+    }
+    app.update();
+    let disabled = press_target(&mut app, Press::Room(RoomPress::HostedNothing));
+    assert!(
+        app.world()
+            .get::<crate::shellkit::controls::Disabled>(disabled)
+            .is_some()
+    );
+    assert!(
+        app.world()
+            .get::<crate::shellkit::controls::Tooltip>(disabled)
+            .is_some()
+    );
+    let lang = app.world().resource::<LobbyState>().lobby.lang();
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|text| text == Phrase::HostedLimit.text(lang))
+    );
+    assert!(presses(&mut app).contains(&Press::Room(RoomPress::HostedOrder(0, 3, 0))));
+    assert!(!presses(&mut app).contains(&Press::Room(RoomPress::HostedOrder(0, 3, 1))));
+    tap(&mut app, disabled);
+    app.update();
+    assert!(!app.world().resource::<LobbyState>().lobby.busy());
+    assert!(app.world().resource::<LobbyState>().hosted_sheet);
+    assert!(presses(&mut app).contains(&Press::Room(RoomPress::HostedRefresh)));
+    assert_eq!(
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .lobby
+            .list_hosted(),
+        Some(LobbyRequest::HostedProfiles)
+    );
+    assert!(!app.world().resource::<LobbyState>().lobby.hosted_listed());
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .apply(LobbyEvent::HostedProfiles(Vec::new()));
+    app.update();
+    assert!(
+        !presses(&mut app)
+            .iter()
+            .any(|p| matches!(p, Press::Room(RoomPress::HostedOrder(..))))
+    );
+}
+
 /// D5: a hosted model runs beside the gateway, so its entry never waits on
 /// this machine's bridge. Whatever the local control is (live, off for a
 /// missing bridge, or not drawn at all), the open chair offers the

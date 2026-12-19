@@ -1283,8 +1283,8 @@ fn plate_first_line(
         Some(glyph::SKULL)
     } else if role == baylee_client_core::board::SeatRole::Away {
         Some(glyph::AWAY)
-    } else if let Some((mark, _)) = &profile {
-        Some(*mark)
+    } else if glyph::model_seat(called) {
+        Some(glyph::AI_MODEL)
     } else if let Some(kind) = ai {
         // An AI player wears its kind's mark where a house chair wears
         // the robot (`aibadge`), its badge read out in the plate's hint.
@@ -1297,7 +1297,7 @@ fn plate_first_line(
     // At overview scale the portrait already identifies an AI. Leave room
     // for the differentiating number in names like "Solide 3" and "Solide 4".
     if let Some(mark) = mark
-        && (!compact || plate.lost || role == SeatRole::Away)
+        && (!compact || plate.lost || role == SeatRole::Away || mark == glyph::AI_MODEL)
     {
         parts.push(plate_icon(
             commands,

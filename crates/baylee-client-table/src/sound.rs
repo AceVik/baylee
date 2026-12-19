@@ -9,9 +9,9 @@ mod duck;
 mod tests;
 pub mod tower;
 
-use crate::Duel;
 use crate::prefs::Prefs;
 use crate::settings::ClientSettings;
+use crate::{Duel, elimination::Bursts};
 use balance::{Pan, Recording};
 use bank::{Clip, Voice};
 use baylee_client_core::audiomix::{AudioMix, Channel};
@@ -41,6 +41,65 @@ pub struct Voices {
     priority_cycle: usize,
 }
 
+/// One attack for all plates broken in one frame. A lone plate sounds
+/// from its last screen position, a simultaneous group from the centre.
+#[derive(Default)]
+pub(crate) struct Finale {
+    attack: Option<Pan>,
+    verdict: Option<Beat>,
+}
+
+impl Finale {
+    pub(crate) fn strike(&mut self, x: f32, width: f32) {
+        self.attack = Some(if self.attack.is_some() {
+            Pan::default()
+        } else {
+            Pan::at(x, width)
+        });
+    }
+
+    pub(crate) fn pending(&self, light: Option<f32>) -> bool {
+        self.attack.is_some() || (light.is_some_and(|x| x > 0.) && self.verdict.is_some())
+    }
+
+    fn arrange(
+        &mut self,
+        light: Option<f32>,
+        effects: &mut Effects,
+        playing: &Query<&EffectPlayback>,
+        beats: &mut Vec<Beat>,
+    ) -> f32 {
+        // Adjacent frames of the same exchange can eliminate different
+        // seats. Do not layer the same bass attack over itself. The audio
+        // always runs at its recorded pitch, regardless of visual speed.
+        let wave = Clip::ManaBurst.at(0.159, 1.);
+        let pan = self.attack.take();
+        let sounding = playing.iter().any(|p| p.voice.clip == wave.clip)
+            || pan.is_some_and(|at| effects.play(wave, Channel::Battlefield, at));
+
+        if sounding
+            && light == Some(0.)
+            && let Some(&ending) = beats.iter().find(|beat| beat.cue.ends_the_game())
+        {
+            // Only defer a verdict that could be heard now. Unmuting during
+            // the build-up must not resurrect a notification.
+            let playback = EffectPlayback {
+                voice: bank::duel(ending, 0),
+                channel: group(ending.cue),
+            };
+            if effects.voices.is_some() && effects.gain(&playback) > 0. {
+                self.verdict = Some(ending);
+            }
+            beats.clear();
+        } else if light.is_some_and(|x| x > 0.)
+            && let Some(ending) = self.verdict.take()
+        {
+            beats.push(ending);
+        }
+        if sounding { 1. - wave.gain } else { 1. }
+    }
+}
+
 /// Headless runs omit the audio plugin and need no cache.
 pub(crate) fn voice_the_cues(mut commands: Commands, sources: Option<Res<Assets<Recording>>>) {
     if sources.is_some() {
@@ -66,13 +125,17 @@ impl Effects<'_, '_> {
             .map_or_else(AudioMix::default, |s| s.audio)
     }
 
-    fn play(&mut self, voice: Voice, channel: Channel, pan: Pan) -> bool {
-        let playback = EffectPlayback { voice, channel };
-        let gain = playback.gain(
+    fn gain(&self, playback: &EffectPlayback) -> f32 {
+        playback.gain(
             self.mix(),
             self.prefs.as_deref(),
             crate::quality::focused(&self.windows),
-        );
+        )
+    }
+
+    fn play(&mut self, voice: Voice, channel: Channel, pan: Pan) -> bool {
+        let playback = EffectPlayback { voice, channel };
+        let gain = self.gain(&playback);
         if gain <= 0.0 {
             return false;
         }
@@ -111,6 +174,15 @@ impl Effects<'_, '_> {
             Channel::Atmosphere => Clip::Turn.at(0.14, 1.0),
         };
         self.play(voice, channel, Pan::default());
+    }
+
+    /// The aperture returning to the lobby, once when the cover appears.
+    pub fn homeward(&mut self) {
+        self.play(
+            Clip::Homeward.at(0.0557, 1.0),
+            Channel::Atmosphere,
+            Pan::default(),
+        );
     }
 
     /// A quiet page turn or a drawer opening in the lobby.
@@ -154,12 +226,27 @@ pub fn play_the_cues(
     mut duck: Option<ResMut<Duck>>,
     shown: Option<Res<crate::table::ShownRig>>,
     ui: Option<Res<UiScale>>,
+    mut bursts: Option<ResMut<Bursts>>,
+    playing: Query<&EffectPlayback>,
 ) {
-    if duel.cues.pending().is_empty() {
+    let light = bursts.as_ref().and_then(|b| b.reveal());
+    if duel.cues.pending().is_empty() && !bursts.as_ref().is_some_and(|b| b.sound.pending(light)) {
         return;
     }
-    let beats = duel.cues.take();
-    if effects.voices.is_none() {
+    // Keep diagnostics current even if the verdict will only be heard
+    // after the wave, or if this client has no audio device.
+    let mut beats = if duel.cues.pending().is_empty() {
+        Vec::new()
+    } else {
+        duel.cues.take()
+    };
+    let room = bursts.as_mut().map_or(1., |bursts| {
+        bursts
+            .bypass_change_detection()
+            .sound
+            .arrange(light, &mut effects, &playing, &mut beats)
+    });
+    if beats.is_empty() || effects.voices.is_none() {
         return;
     }
     let mix = effects.mix();
@@ -173,7 +260,7 @@ pub fn play_the_cues(
         .settings
         .as_ref()
         .map_or(1.0, |s| s.text_size.factor());
-    for beat in audible(&beats, mix) {
+    for beat in audible(&beats, mix, room) {
         let cycle = if beat.cue == Cue::YourMove
             && let Some(voices) = effects.voices.as_mut()
         {
@@ -217,13 +304,12 @@ fn rank(cue: Cue) -> u8 {
 
 /// Endings play alone. Keep the highest-priority beats that fit under a
 /// common peak ceiling, preserving their original event order.
-fn audible(beats: &[Beat], mix: AudioMix) -> Vec<Beat> {
+fn audible(beats: &[Beat], mix: AudioMix, mut room: f32) -> Vec<Beat> {
     if let Some(&ending) = beats.iter().find(|beat| beat.cue.ends_the_game()) {
         return vec![ending];
     }
     let mut wanted = beats.to_vec();
     wanted.sort_by_key(|beat| rank(beat.cue));
-    let mut room = 1.0;
     wanted.retain(|beat| {
         let trim = mix.channel(group(beat.cue));
         let peak = if beat.cue == Cue::YourMove && !mix.priority_cue {

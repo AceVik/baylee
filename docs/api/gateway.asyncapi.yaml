@@ -10229,7 +10229,7 @@ operations:
     description: |-
       One chair's socket at a running game. Every frame is one
       protobuf `Envelope` (`baylee.v1`) in a binary frame: the gateway wraps
-      each frame the client sends in a `SeatFrame` with this seat's number for
+      each participating client's frame in a `SeatFrame` with this seat's number for
       the game's engine, and hands back each frame the engine addresses to the
       seat, decoding neither. Buy a ticket with the seat token
       (`POST /ws-ticket` with `{"socket":"seat","game":"<id>"}` and the seat
@@ -10267,7 +10267,7 @@ operations:
       and 2 MiB of frames of a KiB or more at once and 256 KiB a second after
       that, and past either it is closed with 1008 and `too many frames`. Text frames
       are passed over. A seat token holding 32 sockets is refused `429` until
-      one closes. A socket that falls behind the engine is not dropped:
+      one closes. If a participating seat falls behind the engine,
       the engine is asked to send it a fresh snapshot. A newer socket for the
       same chair replaces this one, which closes. The socket watches the session
       behind its chair, and each frame is checked against that in memory before it
@@ -10276,10 +10276,13 @@ operations:
       `docs/protocol.md` §"Refusals") and nothing more reaches the engine. Baylee
       Central being away ends nothing. The chair's authorization is checked again
       every 5 seconds, and the socket closes, with a close frame without a code,
-      once it no longer holds (the seat token was replaced or ended), once the
-      engine's link ends, and at the
-      first frame the client sends after the engine said the seat is out of
-      the game. While a chair has no socket, its frames are dropped and the
+      once it no longer holds (the seat token was replaced or ended) or the
+      engine's link ends. After the engine reports a player out of a running
+      game with three or more seats, that player's existing connection can
+      keep receiving its own views. Further binary input still counts against
+      the limits and is discarded. Other terminal seats close on such input.
+      A terminal seat cannot resync or reconnect.
+      While a chair has no socket, its frames are dropped and the
       engine holds its place for the reconnect window (`docs/protocol.md`,
       Leaving, and losing the connection).
   game_ws_receive:
@@ -10299,7 +10302,7 @@ operations:
     description: |-
       One chair's socket at a running game. Every frame is one
       protobuf `Envelope` (`baylee.v1`) in a binary frame: the gateway wraps
-      each frame the client sends in a `SeatFrame` with this seat's number for
+      each participating client's frame in a `SeatFrame` with this seat's number for
       the game's engine, and hands back each frame the engine addresses to the
       seat, decoding neither. Buy a ticket with the seat token
       (`POST /ws-ticket` with `{"socket":"seat","game":"<id>"}` and the seat
@@ -10337,7 +10340,7 @@ operations:
       and 2 MiB of frames of a KiB or more at once and 256 KiB a second after
       that, and past either it is closed with 1008 and `too many frames`. Text frames
       are passed over. A seat token holding 32 sockets is refused `429` until
-      one closes. A socket that falls behind the engine is not dropped:
+      one closes. If a participating seat falls behind the engine,
       the engine is asked to send it a fresh snapshot. A newer socket for the
       same chair replaces this one, which closes. The socket watches the session
       behind its chair, and each frame is checked against that in memory before it
@@ -10346,10 +10349,13 @@ operations:
       `docs/protocol.md` §"Refusals") and nothing more reaches the engine. Baylee
       Central being away ends nothing. The chair's authorization is checked again
       every 5 seconds, and the socket closes, with a close frame without a code,
-      once it no longer holds (the seat token was replaced or ended), once the
-      engine's link ends, and at the
-      first frame the client sends after the engine said the seat is out of
-      the game. While a chair has no socket, its frames are dropped and the
+      once it no longer holds (the seat token was replaced or ended) or the
+      engine's link ends. After the engine reports a player out of a running
+      game with three or more seats, that player's existing connection can
+      keep receiving its own views. Further binary input still counts against
+      the limits and is discarded. Other terminal seats close on such input.
+      A terminal seat cannot resync or reconnect.
+      While a chair has no socket, its frames are dropped and the
       engine holds its place for the reconnect window (`docs/protocol.md`,
       Leaving, and losing the connection).
   watch_ws:
@@ -48565,6 +48571,12 @@ components:
     LobbyChair:
       type: object
       properties:
+        mcp_deck_locked:
+          type: boolean
+          description: The host assigned a deck. A local agent cannot replace it.
+        mcp_offer:
+          $ref: "#/components/schemas/McpOffer"
+          description: Local agent offered by a seated player, visible to that player and the host.
         ai:
           type:
           - string
@@ -48835,6 +48847,29 @@ components:
       - "Off"
       default: RunOnceThenBreak
       description: "Automatic repetition handling: `Off`, `RunOnceThenBreak`, or `CompRulesDraw`. New ordinary tables use `Off`."
+    McpOffer:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Revision required to approve, dismiss or claim.
+        from:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Zero-based seat of the offering account.
+        api:
+          type: boolean
+          description: Whether this is a local API adapter instead of a paired MCP companion.
+        approved:
+          type: boolean
+          description: Whether the host has approved this revision.
+      required:
+      - id
+      - from
+      - api
+      - approved
+      description: An offer to run an agent on a player's device.
     Member:
       type: object
       properties:

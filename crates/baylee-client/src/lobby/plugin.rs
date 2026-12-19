@@ -290,7 +290,11 @@ impl Plugin for LobbyPlugin {
             )
             .add_systems(
                 Update,
-                (leave_clicks, leave_keys).run_if(in_state(DuelPhase::Finished)),
+                (
+                    leave_clicks,
+                    leave_keys.after(crate::hud::log_search::finished_keys),
+                )
+                    .run_if(in_state(DuelPhase::Finished)),
             )
             // The front door's half of the kit's focus (`front::keys`), and
             // the terms sheet's: after the walker moved focus, before the

@@ -53,7 +53,9 @@ pub struct DuelPlugin {
 #[allow(clippy::too_many_lines)] // one registration list, which grows with every animation
 pub(super) fn add_present_systems(app: &mut App) {
     hud::tower::install(app);
+    elimination::install(app);
     app.init_resource::<hud::StackFold>()
+        .add_message::<crate::OpenLogAssistant>()
         .init_resource::<hud::HandArrival>()
         .init_resource::<depart::draw::Draws>()
         .init_resource::<hud::PreviewPop>()
@@ -63,6 +65,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::logpanel::focus::Focus>()
         .init_resource::<hud::log_search::LogSearch>()
         .init_resource::<hud::LogFolds>()
+        .init_resource::<crate::LogCitations>()
         .init_resource::<hud::StepPace>()
         .init_resource::<hud::WaitPace>()
         .init_resource::<hud::StepLights>()
@@ -113,7 +116,8 @@ pub(super) fn add_present_systems(app: &mut App) {
             (
                 combatfx::animate.before(table::sync_scene),
                 combatfx::age.before(table::sync_scene),
-                table::glide.after(table::sync_scene),
+                table::scatter.after(table::sync_scene),
+                table::glide,
                 table::retire,
                 table::ground_the_shadows,
                 table::keep_upright,
@@ -710,9 +714,35 @@ impl Plugin for DuelPlugin {
             // covers the way to `Closed` too, so it needs no line in the
             // teardown below.
             .add_systems(OnEnter(DuelPhase::Finished), hud::spawn_finish)
+            .add_systems(OnEnter(DuelPhase::Closed), hud::logpanel::citations::clear)
             .add_systems(
                 Update,
-                hud::sync_finish_log.run_if(in_state(DuelPhase::Finished)),
+                hud::logpanel::citations::prepare
+                    .after(hud::keep_the_folds)
+                    .after(hud::log_search::finished_keys)
+                    .before(hud::sync_log)
+                    .before(hud::sync_finish_log)
+                    .run_if(in_state(DuelPhase::Playing).or_else(in_state(DuelPhase::Finished))),
+            )
+            .add_systems(
+                Update,
+                hud::logpanel::frame::animate_turn
+                    .after(hud::sync_log)
+                    .after(hud::sync_finish_log)
+                    .run_if(in_state(DuelPhase::Playing).or_else(in_state(DuelPhase::Finished))),
+            )
+            .add_systems(
+                Update,
+                (
+                    hud::log_search::softkeys.after(crate::outside::TellTheTable),
+                    hud::log_search::finished_keys,
+                    hud::sync_finish_log
+                        .before(hud::settle_the_sheet)
+                        .before(hud::logpanel::insights::update)
+                        .before(hud::logpanel::media::load),
+                )
+                    .chain()
+                    .run_if(in_state(DuelPhase::Finished)),
             )
             .add_systems(OnExit(DuelPhase::Finished), hud::despawn_finish);
         tear_the_table_down(app);

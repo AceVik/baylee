@@ -33,6 +33,34 @@ pub struct Deck {
 }
 
 impl Deck {
+    /// Apply the model card pool independently of the table's format and bans.
+    ///
+    /// # Errors
+    /// Names incomplete cards so the agent can fix its list in one revision.
+    pub fn check_agent_pool(&self) -> Result<(), String> {
+        let incomplete = self
+            .list
+            .main
+            .iter()
+            .chain(&self.list.sideboard)
+            .chain(&self.list.commanders)
+            .filter(|row| !crate::deckbuild::check::complete(row.card))
+            .map(|row| {
+                baylee_cards::by_index(row.card)
+                    .and_then(|def| def.faces.first())
+                    .map_or("unknown", |face| face.name)
+            })
+            .collect::<Vec<_>>();
+        if incomplete.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "Replace {}. Choose Implemented or Generated cards.",
+                incomplete.join(", ")
+            ))
+        }
+    }
+
     /// One of the acceptance decks, by name (`Allytifact`, `Victory`).
     ///
     /// # Errors
@@ -86,6 +114,15 @@ impl Deck {
     /// # Errors
     /// As [`Deck::from_file`].
     pub fn from_text(text: &str, fallback: &str) -> anyhow::Result<Self> {
+        Self::from_text_bounded(text, fallback, u64::MAX)
+    }
+
+    /// Like [`Self::from_text`], with a limit checked before the resolver
+    /// expands each card row into individual copies.
+    ///
+    /// # Errors
+    /// The document exceeds the limit or cannot be read as a deck.
+    pub fn from_text_bounded(text: &str, fallback: &str, limit: u64) -> anyhow::Result<Self> {
         let read = match baylee_deckio::import(text).map_err(|e| anyhow!("the deck: {e:?}"))? {
             baylee_deckio::Import::Read { read, .. } => read,
             baylee_deckio::Import::Source(_) | baylee_deckio::Import::UnknownLink(_) => {
@@ -102,6 +139,16 @@ impl Deck {
                 "lines the deck reader could not read: {}",
                 lines.join(" | ")
             );
+        }
+        let total: u64 = read
+            .document
+            .cards
+            .iter()
+            .filter(|card| card.zone != baylee_deckio::Zone::Maybe)
+            .map(|card| u64::from(card.count))
+            .sum();
+        if total > limit {
+            bail!("A deck can have at most {limit} cards.");
         }
         let stored = read.document.stored();
         let mut deck = Self {

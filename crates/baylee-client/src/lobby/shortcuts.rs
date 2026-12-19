@@ -66,9 +66,10 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
         // panel's boxes do.
         true
     } else {
-        state.lobby.typing_here()
-            && (!matches!(state.lobby.screen(), Screen::Table)
-                || super::keyboard::field_drawn(state))
+        api_typing(state)
+            || state.lobby.typing_here()
+                && (!matches!(state.lobby.screen(), Screen::Table)
+                    || super::keyboard::field_drawn(state))
     };
     ShellStack {
         stack: Stack {
@@ -154,6 +155,20 @@ pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str>
     .collect()
 }
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn api_typing(state: &LobbyState) -> bool {
+    state
+        .api
+        .as_ref()
+        .is_some_and(super::room::api::Sheet::typing)
+        && state.menu.is_none()
+}
+
+#[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+fn api_typing(_: &LobbyState) -> bool {
+    false
+}
+
 /// Whether something of the builder's stands over it as a sheet: the
 /// printing picker, import or export, the card, "Discard changes?", the
 /// phone's Stats.
@@ -205,7 +220,8 @@ pub(super) fn write_stack(
     // So does the account deletion's confirmation over the terms sheet
     // (its Decline): its password box is a lobby field with no stop, and
     // the walker would take Tab back to the sheet under it.
-    let seat = ((state.settings_open() || state.chair_sheet.is_some()) && state.seat.typing())
+    let seat = api_typing(&state)
+        || ((state.settings_open() || state.chair_sheet.is_some()) && state.seat.typing())
         || (state.terms.up() && state.lobby.deleting_account().is_some());
     if yields.0 != seat {
         yields.0 = seat;

@@ -85,6 +85,10 @@ PlaySortBy = Sort: { $order }
 
 # Table status and device display switches.
 SeatEliminated = You are out of the game · The table plays on
+# Shown when your seat has been eliminated but the game continues.
+SeatWatchHint = The game is still in progress. You can watch until it ends.
+# Stay at the table after elimination.
+SeatKeepWatching = Keep watching
 # A room's rules line: `$list` the list it holds decks to.
 # Arguments: list
 RoomRulesList = Ban list: { $list }

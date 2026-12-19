@@ -164,6 +164,13 @@ assignment choices. A background refresh preserves the drag across a redraw.
 A release during the refresh waits for the response and is cancelled if
 the room, host, source seat or team assignments changed.
 
+The gateway-agent picker appears on open seats only after the gateway
+lists profiles available to this host, including temporarily unavailable
+ones. Its header counts ready agents. Each row names the model and provider.
+Unavailable rows show a lock, the reason and any expected return time in
+local time. Their keyboard and pointer tooltip repeats the same explanation.
+Refresh asks the gateway again and suspends orders until its answer.
+
 On touch the room header explains the portrait and seat-map gestures. The
 info symbol opens seat details and the host's grip also starts a team drag.
 Tapping a team instead opens its roster, so the host can assign or remove
@@ -174,6 +181,16 @@ giving 32.5 and 39 logical points respectively at 844 × 390 in landscape.
 With five to eight seats the wide touch layout tightens vertical spacing.
 On desktop touch the local AI's MCP pairing action remains in its seat
 menu without taking up a separate row under the deck.
+
+At an online casual table, a registered participant can select **MCP / API**
+on an unoccupied chair to offer an agent from their own desktop. The host sees
+the proposer's numbered seat and adapter on the target chair. Selecting that
+badge opens **Accept** and **Decline**. The proposer can withdraw an offer.
+Once accepted, the proposer selects the approved adapter from the same
+badge and connects it locally. A paired MCP companion needs separate approval
+of its local instance. Only the offering desktop uses its key or pairing
+credential. The gateway issues a separate capability for the delegated seat.
+The proposer supplies its deck. The host can reopen the seat to remove it.
 
 The central team strip shows members to all participants. The host can
 select a team's pencil, name it and press Enter or Save. Reset restores

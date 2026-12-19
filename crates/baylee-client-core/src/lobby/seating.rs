@@ -465,6 +465,29 @@ impl Lobby {
         })
     }
 
+    /// Submit a participant's proposal or a decision on the displayed proposal.
+    pub fn mcp_offer(&mut self, seat: u8, command: super::McpOfferAction) -> Option<LobbyRequest> {
+        if self.busy || self.offline() || self.guest() || self.token().is_none() {
+            return None;
+        }
+        let game_id = self.awaiting.as_ref()?.game_id.clone();
+        let game = self
+            .games
+            .iter()
+            .find(|g| g.id == game_id && g.state == "waiting")?;
+        let chair = game.seats.iter().find(|s| s.seat == u32::from(seat))?;
+        if !game.may_reply(chair, command) {
+            return None;
+        }
+        self.busy = true;
+        self.note(Phrase::ArrangingTable);
+        Some(LobbyRequest::McpOffer {
+            game_id,
+            seat,
+            command,
+        })
+    }
+
     /// Bind consent to the displayed arrangement even when a fresh listing
     /// arrives between pointer-down and pointer-up.
     pub fn seating(

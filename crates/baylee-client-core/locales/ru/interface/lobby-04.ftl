@@ -37,6 +37,8 @@ RoomOpenSeats =
     }
 PlaySortBy = Сортировка: { $order }
 SeatEliminated = Вы вне игры · Игра за столом продолжается
+SeatWatchHint = Игра продолжается. Вы можете досмотреть её до конца.
+SeatKeepWatching = Смотреть дальше
 RoomRulesList = Список запретов: { $list }
 RoomRulesNoList = Без списка запретов: допускается любая колода
 RoomRulesOwnList = Список запретов: собственный список хозяина

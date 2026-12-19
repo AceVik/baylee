@@ -1,0 +1,12 @@
+ApiSeatSetup = 設定 API
+ApiSeatDisclosure = 入座後，此座位可見的遊戲資訊將傳送至下方的 API，離線牌桌也一樣。可能產生費用。出錯時由內建 AI 接手。
+ApiSeatInvalid = 請檢查 HTTPS 位址和模型。
+ApiSeatFailure = 請檢查套牌、金鑰和認證儲存區。
+ApiSeatCustom = 自訂
+ApiSeatAwsKey = 貼上 AWS 長期 API 金鑰
+ApiAuthError = 金鑰遭拒 · 由內建 AI 接手
+ApiQuotaError = 已達 API 限額 · 由內建 AI 接手
+ApiNetworkError = 無法連線至 API · 由內建 AI 接手
+ApiAnswerError = 回覆無效 · 由內建 AI 代為操作
+ApiSeatKeyStore = 無法存取金鑰。請解除系統認證儲存區的鎖定，然後重試。
+ApiSeatAgentDeck = 由代理自行選擇套牌

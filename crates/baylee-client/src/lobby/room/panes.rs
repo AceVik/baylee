@@ -7,6 +7,7 @@ pub(in crate::lobby) fn close(state: &mut LobbyState) {
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     {
         state.room_mcp_sheet = None;
+        state.api = None;
     }
     state.room_detail = None;
     state.room_target = None;
@@ -68,6 +69,14 @@ fn show(
     c.entity(root).add_child(scrim);
 }
 
+fn preset_title(state: &LobbyState) -> Phrase {
+    if state.starts.host_mode() {
+        Phrase::HostAssistant
+    } else {
+        Phrase::StartOpen
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw(
     c: &mut Commands,
@@ -82,8 +91,15 @@ pub(super) fn draw(
     let lang = kit.lang();
     let game = &state.lobby.games()[index];
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if let Some(sheet) = &state.api
+        && game.id == sheet.game
+    {
+        c.entity(body).despawn();
+        api::draw(c, root, kit, m, scroll, sheet, state);
+        return;
+    }
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if let Some(sheet) = &state.room_mcp_sheet
-        && game.yours
         && game.id == sheet.game
     {
         c.entity(body).despawn();
@@ -98,13 +114,7 @@ pub(super) fn draw(
     } else if game.yours && presets::here(state) {
         close = RoomPress::Preset(presets::Action::Close);
         (
-            if state.starts.host_mode() {
-                Phrase::HostAssistant
-            } else {
-                Phrase::StartOpen
-            }
-            .text(lang)
-            .to_owned(),
+            preset_title(state).text(lang).to_owned(),
             crate::hud::glyph::ASSIST,
         )
     } else if let Some(at) = state.room_deck_seat {

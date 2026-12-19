@@ -7,6 +7,64 @@ use baylee_client_core::lobby::play::ClockChoice;
 mod drag;
 
 #[test]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn online_agent_menu_preserves_host_consent_and_adapter_choice() {
+    use crate::lobby::room::{api, mcp};
+    use baylee_client_core::lobby::{McpOffer, McpOfferAction as Action};
+    let id = uuid::Uuid::now_v7();
+    let menu = |host: bool, offered: bool, approved: bool, via_api: bool| {
+        let mut app = llm_deck_room(false, host);
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            let mut games = state.lobby.games().to_vec();
+            games[0].seats[1] = GameSeat {
+                seat: 1,
+                mcp_offer: offered.then_some(McpOffer {
+                    id,
+                    from: if host { 2 } else { 0 },
+                    approved,
+                    api: via_api,
+                }),
+                ..Default::default()
+            };
+            games[0].seats.push(GameSeat {
+                seat: 2,
+                taken: true,
+                host: !host,
+                ..Default::default()
+            });
+            state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+        }
+        app.update();
+        press(
+            &mut app,
+            Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(1))),
+        );
+        app.update();
+        presses(&mut app)
+    };
+    let mcp = Press::Room(RoomPress::Mcp(mcp::Press::Pair(1)));
+    let api = Press::Room(RoomPress::Api(api::Press::Open(1)));
+    let decide = |action| Press::Room(RoomPress::McpOffer(1, action));
+    let initial = menu(false, false, false, false);
+    assert!(initial.contains(&decide(Action::OfferApi)));
+    assert!(initial.contains(&decide(Action::OfferMcp)));
+    assert!(!initial.contains(&mcp) && !initial.contains(&api));
+    assert!(!initial.contains(&Press::Room(RoomPress::LifeOverride(1))));
+    for via_api in [false, true] {
+        for host in [false, true] {
+            let pending = menu(host, true, false, via_api);
+            assert!(pending.contains(&decide(Action::Dismiss { id })));
+            assert_eq!(pending.contains(&decide(Action::Approve { id })), host);
+            assert!(!pending.contains(&mcp) && !pending.contains(&api));
+        }
+        let approved = menu(false, true, true, via_api);
+        assert_eq!(approved.contains(&api), via_api);
+        assert_eq!(approved.contains(&mcp), !via_api);
+    }
+}
+
+#[test]
 fn touch_create_explains_the_selected_template_and_rules_without_hover() {
     use baylee_client_core::lobby::play::Template;
     let mut app = headless();

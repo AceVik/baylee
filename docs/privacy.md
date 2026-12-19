@@ -8,6 +8,26 @@ the pointers, because line numbers move.
 
 "Kept until deleted by hand" means no code path removes it.
 
+## Desktop API chairs
+
+The person supplying a model chooses its HTTPS endpoint and authorizes
+the [API chair](client-mcp.md#bring-your-own-api-key). This includes local
+rules games. On seating, the desktop asks for a display name. For agent-built
+decks it also sends public room rules and template names, and may send the
+agent's proposed list and validation result once to correct a rejected list.
+The host's private library is excluded. During play the desktop sends that
+seat's narrator text (including visible
+cards, the seat's own hand and legal choices), model and generation settings
+to the endpoint. Provider retention and billing apply. The gateway receives
+ordinary seat actions and deck setup. It never needs the API token.
+
+The desktop stores API credentials in its native credential store under
+`baylee-api-seat-v1`, indexed by adapter and a digest of the normalized
+destination including port and path. They remain until forgotten. There is
+no plaintext storage fallback. A worker owns an in-memory copy for the
+running seat. Close or revoke the chair to stop further decisions. The
+dialog does not call a model to populate its lists.
+
 ## Global ranked games and private decks
 
 The signed-in Ranked desk automatically requests a private Elo preview for
@@ -154,6 +174,7 @@ from sync and normal history pruning and remain until removed locally.
 | Adventure encounter correlation | gateway `world_encounter` (encounter UUID, game UUID, party size), realm encounter UUID and roster until settlement, then a receipt digest in place of the roster | retained to prevent duplicate launches and rewards | settlement removes the roster, no automatic expiry for the identifiers and receipt |
 | Socket ticket (hash only) | gateway memory | ≤ 45 s (`BAYLEE_WS_TICKET_SECS`), or until used | use, the ticket sweep, a restart |
 | Chair ticket (hash only), with the room, chair and host account it is for | gateway memory | ≤ 120 s (`BAYLEE_CHAIR_TICKET_SECS`), or until used | use, its host leaving the room or being deleted, the ticket sweep, a restart |
+| Participant's agent offer (revision, host and provider accounts, source and target seats, API or MCP, approval). Only the two parties see the offer, without account IDs | gateway memory | at most the room lifetime, visible while waiting | claim, dismissal, seat takeover, host change, provider leaving, room cleanup or restart |
 | Rate-limit keys (IP, typed login name) | gateway memory | a window (300 s), then until the next check | the limiter itself |
 | Chat devices (public keys, the OS family as a label, when added and last seen) | Postgres `social_device` | until removed | the player (Settings → Chat & privacy), or the account's deletion |
 | Blocks (from before Central; Central's blocks do not reach the gateway, so these still keep a blocked player's table chat away) | Postgres `social_block` | until the account's deletion | the account's deletion, or the operator on request (the client sends new blocks to Central) |
@@ -439,6 +460,20 @@ Central's: the client sends what the player asks for to Central under the
 player's Central session, and Central asks the language model the operator
 configured. What goes out, by place:
 
+- **Game log** sends the question and at most 100 visible events through
+  the selected turn. The client formats these without roster names, chat,
+  wall times, screenshots or a replay. A player's own question may still
+  identify them. The log can include cards that player saw privately.
+  With the structured explanation task each event includes its turn,
+  phase and any linked Oracle IDs, printing IDs and finishes. Central adds
+  English card names and Oracle text. The initial window covers up to
+  three turns. Only player confirmation sends an expanded excerpt of up
+  to nine turns as another metered request.
+- **Bug review** sends the draft on explicit request. Only with the log
+  selected does it include the same bounded context from the frozen
+  report log. The player can remove the model's
+  assessment before sending the report. An assessment submitted with a
+  report follows that report's retention policy.
 - **The builder's search**: the player's sentence and the box's current
   filter.
 - **A new table**: the sentence and the clocks the form lists (and the house
@@ -452,7 +487,7 @@ configured. What goes out, by place:
   nor the AI receives the file URL.
 
 Each carries the client's language and the chosen tier, nothing else. The
-provider learns no one (Central's `docs/assistant.md` §6): no account id,
+client adds no account identifiers (Central's `docs/assistant.md` §6): no account id,
 name, tag or address, no `user` or metadata field. Central keeps a job in
 memory until it is read, at most two minutes after it finished, and the
 daily counts per account in memory too (a restart forgets them); it logs a
@@ -1339,6 +1374,16 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   `.claude/b8/TERMS-REPLAYS-DRAFT.md`).
 
 ## Reports and crash reports (#309, #310, #314)
+
+Before submitting a manual bug, the player can separately request an AI
+check. Only that button sends the draft (up to 2,000 characters) and,
+if selected, a seat-visible log excerpt with placeholder names through Central to its
+configured provider. Names or other personal data typed into the draft
+remain in it. Without log consent only the draft is sent. The check never includes the
+screenshot, technical diagnostics or full replay. The visible assessment
+is attached separately to the bug until removed, the log is deselected,
+the description changes or the form is reopened. A check never files a
+report. Sending before it finishes skips the assessment.
 
 The client's half; what the gateway and the feedback service do with a
 report once it has it is theirs to describe.

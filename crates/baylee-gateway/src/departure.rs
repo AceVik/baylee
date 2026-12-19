@@ -69,8 +69,8 @@ pub(crate) fn leave_waiting_rooms(state: &Shared, account_id: &str) -> usize {
 
 /// `POST /lobby/depart`: the client is quitting on purpose.
 ///
-/// Every waiting room it sits in is left at once, and every running casual game it
-/// has a chair in is told the player left (`SeatDetached { left: true }`):
+/// Every waiting room it sits in is left at once, and every running casual game
+/// it still plays in is told the player left (`SeatDetached { left: true }`):
 /// the house takes the chair now if another player is at the table, and the
 /// game ends if none is. A crash says none of this and is waited for
 /// instead. Answers `204` whether or not there was anything to leave.
@@ -80,7 +80,7 @@ pub(crate) fn leave_waiting_rooms(state: &Shared, account_id: &str) -> usize {
 /// @summary Leave every table on purpose
 /// @description What a client sends when its player leaves on purpose (never
 /// when the application merely closes). The caller stands up from every
-/// waiting room at once, and every running casual game it sits in is told the
+/// waiting room at once, and every casual game it still plays in is told the
 /// player left: the house takes the chair if another player is at the
 /// table, and the game ends if none is. `204` whether or not there was
 /// anything to leave. Ranked games use their own game connection for departure,
@@ -95,38 +95,38 @@ pub(crate) async fn depart(
 ) -> Result<StatusCode, (StatusCode, Json<ErrorBody>)> {
     let account_id = authed(&state, &headers).await?;
     leave_waiting_rooms(&state, &account_id);
-    let links = {
-        let lobby = state.lobby.lock();
-        depart_links(&lobby, &account_id)
-    };
-    for (link, seat) in links {
+    depart_running(&mut state.lobby.lock(), &account_id);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Keep the departure, socket revocation and synchronous engine enqueue
+/// under the same lock as attachment. A chair handed to the house cannot
+/// retain an old viewer. Already eliminated players hold no chair to give
+/// up, even if they are still watching when they leave another game.
+fn depart_running(lobby: &mut crate::lobby::Lobby, account_id: &str) {
+    for game in lobby.games.values_mut() {
+        if game.state != crate::lobby::LobbyState::Playing
+            || game.ranked.is_some()
+            || game.is_tower()
+        {
+            continue;
+        }
+        let Some(link) = &game.engine else { continue };
+        let Some(chair) = game.seats.iter_mut().find(|chair| {
+            !chair.participation_ended && chair.account_id.as_deref() == Some(account_id)
+        }) else {
+            continue;
+        };
+        chair.socket_pending = None;
+        chair.socket_owner = None;
         routes::to_engine(
-            &link,
+            link,
             v1::envelope::Msg::SeatDetached(v1::SeatDetached {
-                seat: seat as u32,
+                seat: chair.seat as u32,
                 left: true,
             }),
         );
     }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-fn depart_links(
-    lobby: &crate::lobby::Lobby,
-    account_id: &str,
-) -> Vec<(crate::lobby::EngineLink, usize)> {
-    lobby
-        .running()
-        .filter(|game| game.ranked.is_none() && !game.is_tower())
-        .filter_map(|game| {
-            let link = game.engine.clone()?;
-            let seat = game
-                .seats
-                .iter()
-                .find(|s| s.account_id.as_deref() == Some(account_id))?;
-            Some((link, seat.seat))
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -164,31 +164,51 @@ mod tests {
     }
 
     #[test]
-    fn depart_links_skips_tower_games_while_detaching_casual_games() {
+    fn depart_skips_tower_games_while_detaching_casual_games() {
         let mut lobby = Lobby::default();
         let (casual, mut casual_rx) = running_game("casual-1", "acct-1", false);
         let (tower, mut tower_rx) = running_game("tower-1", "acct-1", true);
         lobby.games.insert("casual-1".into(), casual);
         lobby.games.insert("tower-1".into(), tower);
 
-        let links = depart_links(&lobby, "acct-1");
-        assert_eq!(links.len(), 1, "only the casual game should be detached");
-        for (link, seat) in links {
-            routes::to_engine(
-                &link,
-                v1::envelope::Msg::SeatDetached(v1::SeatDetached {
-                    seat: seat as u32,
-                    left: true,
-                }),
-            );
-        }
-        assert!(
-            casual_rx.try_recv().is_ok(),
-            "casual table receives SeatDetached"
-        );
+        depart_running(&mut lobby, "acct-1");
+        assert!(matches!(
+            casual_rx.try_recv().unwrap().msg,
+            Some(v1::envelope::Msg::SeatDetached(v1::SeatDetached {
+                seat: 0,
+                left: true
+            }))
+        ));
         assert!(
             tower_rx.try_recv().is_err(),
             "Tower table must stay paused and never receive SeatDetached {{ left: true }}"
         );
+    }
+
+    #[test]
+    fn leaving_one_game_cannot_give_an_eliminated_seat_to_the_house() {
+        let mut lobby = Lobby::default();
+        let owner = uuid::Uuid::now_v7();
+        let pending = uuid::Uuid::now_v7();
+        let (mut previous, mut previous_rx) = running_game("previous", "guest", false);
+        previous.seats.push(LobbySeat::open(2));
+        previous.seats[0].socket_owner = Some(owner);
+        assert!(previous.end_participation(&[0]));
+        let (mut next, mut next_rx) = running_game("next", "guest", false);
+        next.seats[0].socket_pending = Some(pending);
+        next.seats[0].socket_owner = Some(owner);
+        lobby.games.insert("previous".into(), previous);
+        lobby.games.insert("next".into(), next);
+
+        depart_running(&mut lobby, "other");
+        assert_eq!(lobby.games["next"].seats[0].socket_pending, Some(pending));
+        assert_eq!(lobby.games["next"].seats[0].socket_owner, Some(owner));
+        assert!(next_rx.try_recv().is_err());
+        depart_running(&mut lobby, "guest");
+        assert_eq!(lobby.games["previous"].seats[0].socket_owner, Some(owner));
+        assert!(previous_rx.try_recv().is_err());
+        assert!(lobby.games["next"].seats[0].socket_pending.is_none());
+        assert!(lobby.games["next"].seats[0].socket_owner.is_none());
+        assert!(next_rx.try_recv().is_ok());
     }
 }

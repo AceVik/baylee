@@ -610,6 +610,63 @@ impl Client {
         Ok(path)
     }
 
+    /// Begin a native video capture. The caller can drive the client between
+    /// this request and `finish_clip` without blocking the render thread.
+    pub fn start_clip(&self, length_ms: u32) -> Result<String> {
+        let start = self.devctl.post(
+            "recording/start",
+            &json!({"duration_ms": length_ms, "fps": 24, "video": true}),
+        )?;
+        let id = start["recording"]["id"]
+            .as_str()
+            .context("missing recording id")?;
+        Ok(id.to_owned())
+    }
+
+    /// Poll an isolated clip, optionally sampling the scene during capture.
+    /// Only take the file belonging to this request from the recorder.
+    pub fn finish_clip(
+        &self,
+        id: &str,
+        name: &str,
+        mut sample: impl FnMut() -> Result<()>,
+    ) -> Result<()> {
+        ensure!(id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
+        let directory = std::env::temp_dir().join(format!("baylee-recording-{id}"));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            ensure!(Instant::now() < deadline, "{name} recording timed out");
+            std::thread::sleep(Duration::from_millis(150));
+            let response = self
+                .devctl
+                .get("recording/status", Duration::from_secs(8))?;
+            let status = &response["recording"];
+            ensure!(status["id"] == id && status["error"].is_null(), "{status}");
+            match status["phase"].as_str() {
+                Some("starting" | "draining") => {}
+                Some("capturing") => sample()?,
+                Some("complete") => {
+                    ensure!(
+                        status["reason"] == "duration"
+                            && status["written"].as_u64().is_some_and(|n| n >= 8),
+                        "{status}"
+                    );
+                    let recording = directory.join("recording.mp4");
+                    ensure!(
+                        directory.symlink_metadata()?.is_dir()
+                            && recording.symlink_metadata()?.is_file()
+                    );
+                    ensure!(
+                        fs::copy(recording, self.dir.join(format!("{name}.mp4")))? > 32,
+                        "empty recording"
+                    );
+                    return Ok(());
+                }
+                _ => bail!("unexpected recording status: {status}"),
+            }
+        }
+    }
+
     /// Stops or restarts the game clock (`Time<Virtual>`).
     pub fn pause(&self, paused: bool) -> Result<()> {
         self.devctl.post("pause", &json!({"paused": paused}))?;

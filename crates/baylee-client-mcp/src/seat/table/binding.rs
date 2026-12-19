@@ -59,13 +59,14 @@ fn after_action(
 }
 
 pub(super) struct Offer {
-    request: Request,
+    pub(super) request: Request,
     wake: Option<baylee_seat::narrator::Wake>,
     base: Option<u64>,
     rail_checked: bool,
 }
 
 pub(super) struct Binding {
+    pub(super) api: Option<super::api::ApiStatus>,
     pub(super) setup: super::setup::Setup,
     pub(super) id: ipc::Id,
     pub(super) key: Option<ipc::Key>,
@@ -102,6 +103,7 @@ impl Binding {
     pub(super) fn new(id: ipc::Id, key: Option<ipc::Key>, reports: bool) -> Self {
         Self {
             setup: super::setup::Setup::default(),
+            api: None,
             id,
             key,
             reports,
@@ -145,6 +147,7 @@ impl Binding {
 
     pub(super) fn pairing(&self) -> Pairing {
         Pairing {
+            api: self.api,
             id: self.id.to_string(),
             ready: self.confirmed && self.recent() && self.setup.ready_problem().is_none(),
             approved: self.approved.is_some(),
@@ -243,12 +246,27 @@ impl Binding {
         ) else {
             return None;
         };
+        let decision = offer.request.question;
+        self.automatic_action(decision, action)
+    }
+
+    pub(super) fn automatic_action(
+        &mut self,
+        decision: u64,
+        action: PlayerAction,
+    ) -> Option<Command> {
+        if self.automatic.is_some()
+            || self.submitting()
+            || self.offer.as_ref()?.request.question != decision
+        {
+            return None;
+        }
         self.sequence += 1;
-        self.automatic = Some((self.sequence, offer.request.question));
+        self.automatic = Some((self.sequence, decision));
         Some(Command::Submit {
             seat: PlayerId::new(self.id.seat),
             generation: self.id.generation,
-            decision: offer.request.question,
+            decision,
             request: self.sequence,
             action,
         })

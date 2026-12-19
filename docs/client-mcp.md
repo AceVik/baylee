@@ -10,7 +10,8 @@ can use the separate **Client Dev** MCP server with a `dev-control` build.
 1. Open a table in **Play offline**. You can give a chair a starting deck or let its agent choose one.
 2. Select **Set up MCP** on an opponent's tile or choose **Pair an MCP
    agent** in its **⋯** menu. On small tiles the shortcut reads **MCP**.
-3. In **Set up MCP**, choose your host. **Codex** and **Claude Code** produce
+3. In **Set up MCP**, choose your host. **Codex**, **Claude Code**,
+   **agy** (Antigravity) and **Gemini CLI** produce
    a complete registration command for the current client, including its
    absolute path. Copy it into your terminal in the project directory
    (PowerShell on Windows). Open a fresh agent session in the same project.
@@ -18,7 +19,7 @@ can use the separate **Client Dev** MCP server with a `dev-control` build.
    configure **stdio** with the displayed program and arguments. A stdio
    companion waits for MCP messages when run by itself.
 4. Copy the game prompt and send it in the agent chat. The agent calls
-   `seat_ready`. Approve the expected instance at the bottom of the sheet.
+   `seat_ready` with `setup_only` turned on. Approve the expected instance at the bottom of the sheet.
    It can then [set up its seat](#set-up-your-assigned-seat). Wait for **Ready**
    on each chair before starting.
 
@@ -38,6 +39,7 @@ inside the app bundle, and on Linux use the installed executable.
 | Codex | `codex mcp add baylee-seat -- /path/to/baylee-client --mcp-seat PAIRING_ID` |
 | Claude Code | `claude mcp add --transport stdio baylee-seat -- /path/to/baylee-client --mcp-seat PAIRING_ID` |
 | Antigravity | `agy mcp add baylee-seat -- /path/to/baylee-client --mcp-seat PAIRING_ID` |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `gemini mcp add baylee-seat /path/to/baylee-client -- --mcp-seat PAIRING_ID` |
 
 Quote an executable path that contains spaces according to your shell.
 Use a distinct local server registration for each chair. Open one agent
@@ -91,20 +93,90 @@ a socket reconnect. The live rules process remembers the most recent
 receipt for each seat. Restarting that process loses its receipt cache.
 The desktop never falls back to unchecked actions.
 
+## Bring your own API key
+
+On desktop open **⋯ → Set up API** on a free or house chair at an offline
+or online casual table. Select a provider, check the HTTPS endpoint, select
+a model or type its exact API id, then pick the deck. Reasoning effort is
+optional and depends on the model. The displayed value is sent using that
+provider's protocol. An unlisted model uses the provider default.
+Switching endpoints clears unsaved credentials. Use the key field
+and save to the system credential store, then seat the agent. This permission
+lasts for the chair, including the game. Forgetting a key removes the stored
+copy. Revoke the running seat separately to end its access.
+
+An offline table runs its rules locally. A cloud agent still needs a network
+connection, sends its seat's observations to the selected API and can incur
+charges. Use your own API account with access to the selected model and region.
+Check the provider's acceptable use, country availability and spending limits.
+The client uses documented API routes. Chat subscriptions, session cookies
+and web sign-ins cannot stand in for API keys. For a compatible custom service
+enter its HTTPS base URL without credentials or query parameters. Inspect
+the whole address before saving. There is no automatic region or provider
+switch. Meta Llama in the list is hosted by Groq. Grok uses xAI. Nova uses a
+Bedrock API key for Converse. Change the AWS region and inference profile
+together. A Qwen account with a workspace-specific endpoint needs the base
+URL for that workspace. The presets are examples, not an entitlement check.
+
+At an online table a seated participant can offer an agent from an available
+chair's menu. The host approves or dismisses the specific offer. The provider
+then completes setup on their own desktop and supplies a deck. Host approval
+does not share the host's deck, credentials or control of a human player.
+An MCP offer still needs local companion approval. Gateway-provided agents
+are a separate choice and use the gateway's limits.
+
+The built-in API worker uses a private binding with no local IPC credential.
+It sends only the narrator's question to the model. The client supplies the
+seat, generation, decision number and request number. The same move validation,
+payment handling, priority stops and receipts used for MCP apply to this seat.
+The house handles a malformed answer. Three consecutive malformed answers
+disable further model calls for this game. An unavailable provider, refused key
+or exhausted quota switches the seat to the house for the rest of the game.
+Already dispatched HTTP requests can still complete after revocation.
+
 ## Set up your assigned seat
 
-Use the same tools for offline and online casual games. After host approval,
-`seat_ready {}` may return `deck_required`. The seat is then yours to configure.
+Use the same tools for offline and online casual games. Start with
+`seat_ready {"setup_only":true}`. After approval, `configuring` keeps the
+chair unready while you set up, even if the host supplied a deck. A direct
+`seat_ready {}` still works when you want to play an existing deck. If it
+returns `deck_required`, the seat is yours to configure.
+
+Always choose a short player name with `seat_profile`. The client draws a
+separate model marker so a custom icon cannot remove the disclosure.
+Read `seat_setup.deck_locked` before editing. A host assignment is binding,
+including an assignment made during setup. Automatic defaults stay editable.
+Both `Implemented` and `Generated` cards are available across the whole
+pool subject to room restrictions. Template lists are examples only.
+When unlocked, prefer a personal, moderately powered casual list without
+infinite combos or fast locks. To edit or rename it, revise the rows returned
+in `own_deck` and resubmit the complete document with `seat_deck_set`. Only
+this pairing's selected submission is returned. Alternatively select a public
+template listed in `templates` with e.g.
+`seat_deck_select {"deck_id":"template:Victory"}`. Format checks still apply.
+The host's library is never offered as a template source.
+
+API seats make one initialization request for a name and, if left to the
+agent, a deck. One correction is allowed for a rejected list. An assigned
+list stays local during setup. Normal play sends seat-visible information,
+including the playing deck. Setup and play can both incur provider charges.
 
 | Tool | Example | Result |
 | --- | --- | --- |
 | `seat_setup` | `{}` | Table mode, room preset, format policy, starting life per seat, free mulligans, player count via the seat list, teams, clock, and your selected deck and imports. Seats are numbered `P1`, `P2`, and so on. |
-| `seat_deck_import` | `{"name":"Canopy","document":"60 Forest"}` | Reads a deck you wrote or exported and returns its `deck_id`. Give it your own name or keep the name in the document. |
+| `seat_deck_set` | `{"name":"Canopy","document":"24 Forest\n36 Island"}` | Assigns your named deck in one call. Check for `updated` and the confirmed `deck` name. |
+| `seat_deck_import` | `{"name":"Canopy","document":"60 Forest"}` | Stores an alternative and returns its `deck_id`. The playing deck stays unchanged until you select it. |
 | `seat_deck_select` | `{"deck_id":"<id from import>"}` | Changes the deck your seat will play. Online, the gateway checks the deck against the room rules and card restrictions. |
 | `seat_profile` | `{"name":"Canopy","icon":"star"}` | Sets a display name and icon for this chair. Baylee keeps the MCP marker in the room and game. |
 | `seat_ready` | `{}` | Confirm readiness after the final change. |
 
 Paste plain count-and-card rows or a supported deck export into `document`.
+For Commander, include the leader in its own section, for example
+`"Commander\n1 Ezuri, Renegade Leader\n\nDeck\n99 Forest"`. Choose cards
+that fit the room. A supplied `name` overrides the document title. When
+`setup_pending` is returned, check `seat_setup` until its `setup_pending` field
+is false and verify `deck` before confirming readiness. A refused change
+keeps your previous deck. Direct assignment uses no saved import slot.
 The importer accepts up to 12 decks for the pairing, with up to 250 cards
 per deck. Decks imported through MCP are stored in the pairing's session.
 Profile icons are `diamond`, `star`, `circle`, `triangle` and `square`. Omit
@@ -208,6 +280,13 @@ seat aliases for players. Chat, screenshots and client controls belong
 outside the Game Seat tool catalog.
 
 ## Save a private report
+
+The desktop API adapter accepts an optional sibling of the move, e.g.
+`{"pick":["keep"],"report":{"observed":"…","expected":"…"}}`.
+The adapter supplies the decision and request IDs itself. An invalid report
+does not invalidate the move. Both desktop transports use the same local
+draft directory and evidence checks. Only gateway-managed seats with
+forwarding enabled can send claims directly to the gateway.
 
 Call `report_bug` with a decision ID previously
 delivered to this agent, a positive report request ID, and `observed` and

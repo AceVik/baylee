@@ -402,6 +402,8 @@ impl SeatFacts {
     fn portrait_mark(&self) -> char {
         if let Some((icon, _)) = glyph::mcp_roster_profile(&self.name) {
             icon
+        } else if glyph::model_seat(&self.name) {
+            glyph::AI_MODEL
         } else if let Some(ai) = &self.ai {
             crate::aibadge::glyph(ai.kind)
         } else if self.role == SeatRole::House {
@@ -418,6 +420,13 @@ impl SeatFacts {
             None
         } else if self.role == SeatRole::Away {
             Some(glyph::AWAY)
+        } else if glyph::model_seat(&self.name)
+            || self
+                .ai
+                .as_ref()
+                .is_some_and(|ai| crate::aibadge::glyph(ai.kind) == glyph::AI_MODEL)
+        {
+            Some(glyph::AI_MODEL)
         } else if self.portrait.is_some() && self.ai.is_some() {
             Some(self.portrait_mark())
         } else {
@@ -662,6 +671,9 @@ pub(in crate::hud) fn roster(duel: &Duel, lang: Lang) -> Vec<SeatFacts> {
     let mut order: Vec<PlayerId> = board.pods.iter().map(|pod| pod.player).collect();
     if let Some(at) = order.iter().position(|p| *p == view.seat) {
         order.rotate_left(at);
+    }
+    if let Some(layout) = duel.settled_layout() {
+        order.retain(|p| layout.slot(*p).is_some());
     }
     // Teams together, each where its first member sits — the reader's first,
     // because the reader is first. A seat on no team is a side of its own,
@@ -1745,14 +1757,18 @@ pub(in crate::hud) fn framed(duel: &Duel, player: PlayerId) -> bool {
     };
     if duel.arrangement.moves_cards()
         && let Some(layout) = duel.settled_layout()
-        && let Some(mine) = layout.shown(me)
+        && let Some(mine) = layout.shown(me).or_else(|| layout.local())
         && layout.slots.len() > 2
     {
         return layout.shown(player).is_some_and(|slot| {
             (slot.scale - mine.scale).abs() < 1e-3 && (slot.facing - mine.facing).cos() < -0.5
         });
     }
-    duel.visiting.map_or(player == me, |focus| focus == player)
+    let home = duel
+        .settled_layout()
+        .and_then(|l| l.local())
+        .map_or(me, |s| s.player);
+    duel.visiting.unwrap_or(home) == player
 }
 
 /// Runs the three edges and the lit life (#264): the turn's line along the

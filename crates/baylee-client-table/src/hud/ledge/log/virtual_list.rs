@@ -169,6 +169,8 @@ pub struct LogSpacer;
 /// A bounded, scrollable log window.
 #[derive(Default, Debug)]
 pub struct VirtualLog {
+    /// Checked absolute book ranges, retained across mounting and scrolling.
+    marks: Vec<citations::Mark>,
     /// Every entry of the book; `entries` is what of it is shown.
     book: Vec<Entry>,
     /// The [`LogFolds`] generation last folded with, once the list folds.
@@ -194,6 +196,25 @@ pub struct VirtualLog {
 }
 
 impl VirtualLog {
+    /// Resolve a jump after filtering and folding, before the next measurement.
+    pub(crate) fn cite(&mut self, source: Option<&crate::LogCitations>, follow: &mut LogFollow) {
+        let Some(source) = source else { return };
+        if self.marks != source.marks {
+            self.marks.clone_from(&source.marks);
+            self.dirty = true;
+        }
+        if let Some(index) = source.target
+            && let Some(row) = self
+                .entries
+                .iter()
+                .position(|entry| entry.order() == Some(index))
+        {
+            self.reanchor = Some(self.offset(row));
+            follow.stuck = false;
+            follow.unseen = false;
+        }
+    }
+
     /// Forgets a list whose root the caller is about to remove. The caller
     /// owns that removal; this does not despawn anything twice.
     pub fn reset(&mut self) {
@@ -506,6 +527,11 @@ impl VirtualLog {
                         row
                     }
                 };
+                if !self.marks.is_empty()
+                    && let Some(order) = self.entries[index].order()
+                {
+                    citations::decorate(&mut commands.entity(entity), fonts, order, &self.marks);
+                }
                 self.mounted.insert(index, entity);
                 entity
             };

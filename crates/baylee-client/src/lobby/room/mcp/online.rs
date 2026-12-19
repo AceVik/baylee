@@ -3,7 +3,7 @@ use super::{
     pair_item, parts, status, tokens,
 };
 use crate::lobby::Press as LobbyPress;
-use baylee_client_core::lobby::{GameSeat, GameSummary};
+use baylee_client_core::lobby::{GameSeat, GameSummary, McpOfferAction};
 use baylee_client_mcp::seat::{OnlinePhase, OnlineSeat};
 use bevy::prelude::{Commands, Entity};
 use std::collections::BTreeMap;
@@ -50,23 +50,60 @@ impl Online {
     }
 }
 
-pub(in crate::lobby::room) fn can_offer(
-    state: &LobbyState,
-    game: &GameSummary,
-    chair: &GameSeat,
-) -> bool {
+pub(in crate::lobby) fn current_game(state: &LobbyState) -> Option<&GameSummary> {
+    let ticket = state.lobby.awaiting()?;
+    state
+        .lobby
+        .games()
+        .iter()
+        .find(|g| g.id == ticket.game_id && g.state == "waiting" && (g.yours || g.mine().is_some()))
+}
+
+fn available(state: &LobbyState, game: &GameSummary, chair: &GameSeat) -> bool {
     state.offline.is_none()
-        && game.yours
         && game.state == "waiting"
+        && !game.host_guest
         && !state.lobby.guest()
         && state.lobby.token().is_some()
-        && (1..8).contains(&chair.seat)
+        && chair.seat < 8
         && !chair.taken
         && state.llm.planned(chair.seat).is_none()
         && !chair
             .hosted
             .as_ref()
             .is_some_and(baylee_client_core::lobby::hosted::HostedChair::standing)
+}
+
+pub(in crate::lobby::room) fn can_offer(
+    state: &LobbyState,
+    game: &GameSummary,
+    chair: &GameSeat,
+) -> bool {
+    available(state, game, chair) && game.can_claim_agent(chair, false)
+}
+
+pub(in crate::lobby::room) fn can_offer_api(
+    state: &LobbyState,
+    game: &GameSummary,
+    chair: &GameSeat,
+) -> bool {
+    available(state, game, chair) && game.can_claim_agent(chair, true)
+}
+
+pub(in crate::lobby::room) fn proposal(
+    state: &LobbyState,
+    game: &GameSummary,
+    chair: &GameSeat,
+) -> bool {
+    available(state, game, chair)
+        && game.may_reply(
+            chair,
+            chair
+                .mcp_offer
+                .map_or(McpOfferAction::OfferMcp, |offer| McpOfferAction::Dismiss {
+                    id: offer.id,
+                }),
+        )
 }
 
 pub(in crate::lobby::room) fn menu(
@@ -79,12 +116,19 @@ pub(in crate::lobby::room) fn menu(
 ) -> bool {
     if let Some(online) = state.online_mcp.chair(&game.id, seat) {
         if online.phase() != OnlinePhase::Retiring {
-            items.push(menus::item(
-                Phrase::McpSetupTitle.text(lang),
-                action(Press::Setup(seat)),
-            ));
+            if online.pairing().is_some_and(|pair| pair.api.is_none()) {
+                items.push(menus::item(
+                    Phrase::McpSetupTitle.text(lang),
+                    action(Press::Setup(seat)),
+                ));
+            }
             items.push(menus::danger(
-                Phrase::RoomMcpOnlineStop.text(lang),
+                if online.pairing().is_some_and(|p| p.api.is_some()) {
+                    Phrase::RoomMcpRevokeLive
+                } else {
+                    Phrase::RoomMcpOnlineStop
+                }
+                .text(lang),
                 action(Press::Revoke(seat)),
             ));
         }
@@ -92,6 +136,39 @@ pub(in crate::lobby::room) fn menu(
     }
     if can_offer(state, game, chair) {
         items.push(pair_item(lang, seat));
+    }
+    if can_offer_api(state, game, chair) {
+        items.push(super::api_item(lang, seat));
+    }
+    if proposal(state, game, chair) {
+        let reply = |command| LobbyPress::Room(super::RoomPress::McpOffer(seat, command));
+        if let Some(offer) = chair.mcp_offer {
+            let id = offer.id;
+            if game.may_reply(chair, McpOfferAction::Approve { id }) {
+                items.push(menus::item(
+                    Phrase::PlaceAccept.text(lang),
+                    reply(McpOfferAction::Approve { id }),
+                ));
+            }
+            let label = if game.yours {
+                Phrase::PlaceDecline
+            } else {
+                Phrase::PlaceCancel
+            };
+            items.push(menus::danger(
+                label.text(lang),
+                reply(McpOfferAction::Dismiss { id }),
+            ));
+        } else {
+            items.push(menus::item(
+                Phrase::AgentOfferMcp.text(lang),
+                reply(McpOfferAction::OfferMcp),
+            ));
+            items.push(menus::item(
+                Phrase::AgentOfferApi.text(lang),
+                reply(McpOfferAction::OfferApi),
+            ));
+        }
     }
     false
 }
@@ -118,7 +195,9 @@ pub(super) fn handle(press: Press, state: &mut LobbyState) {
         return;
     };
     match press {
-        Press::Pair(seat) => reserve(state, game, seat),
+        Press::Pair(seat) => {
+            reserve(state, game, seat, None);
+        }
         Press::Approve(seat, request) => {
             if !state
                 .online_mcp
@@ -137,36 +216,47 @@ pub(super) fn handle(press: Press, state: &mut LobbyState) {
     }
 }
 
-fn reserve(state: &mut LobbyState, id: String, seat: u8) {
-    let eligible = state
-        .lobby
-        .games()
+pub(super) fn reserve(
+    state: &mut LobbyState,
+    id: String,
+    seat: u8,
+    api: Option<baylee_client_mcp::seat::ApiAgent>,
+) -> bool {
+    let Some(room) = current_game(state).filter(|room| room.id == id) else {
+        return false;
+    };
+    let Some(chair) = room
+        .seats
         .iter()
-        .find(|room| room.id == id)
-        .and_then(|room| {
-            let chair = room
-                .seats
-                .iter()
-                .find(|chair| chair.seat == u32::from(seat))?;
-            Some(can_offer(state, room, chair))
-        })
-        .unwrap_or(false);
-    if !eligible {
-        return;
+        .find(|chair| chair.seat == u32::from(seat))
+    else {
+        return false;
+    };
+    if !available(state, room, chair) || !room.can_claim_agent(chair, api.is_some()) {
+        return false;
     }
+    let offer = chair.mcp_offer.map(|o| o.id);
     if state.online_mcp.chair(&id, seat).is_some() {
-        return;
+        return false;
     }
     let Some(host) = state.lobby.token().map(str::to_owned) else {
-        return;
+        return false;
     };
     let Some(path) = crate::settings::store::path("mcp-reports") else {
         state.lobby.tell(Phrase::RoomMcpPairFailed, &[]);
-        return;
+        return false;
     };
-    let Ok(network) = OnlineSeat::spawn(state.gateway.clone(), host, id.clone(), seat, path) else {
+    let Ok(network) = OnlineSeat::spawn_with_agent(
+        state.gateway.clone(),
+        host,
+        id.clone(),
+        seat,
+        path,
+        api,
+        offer,
+    ) else {
         state.lobby.tell(Phrase::RoomMcpOnlineFailed, &[]);
-        return;
+        return false;
     };
     let session = state.lobby.session_serial();
     if state.online_mcp.room.as_ref().is_some_and(|room| {
@@ -187,9 +277,11 @@ fn reserve(state: &mut LobbyState, id: String, seat: u8) {
             shown: None,
         },
     );
+    true
 }
 
-pub(super) fn sync(state: &mut LobbyState) -> Option<bool> {
+pub(super) fn sync(state: &mut LobbyState) -> Option<Result<(), (u8, Phrase)>> {
+    use baylee_client_mcp::seat::ReservationFailure as Failure;
     let room = state.online_mcp.room.as_mut()?;
     if room.gateway != state.gateway
         || room.session != state.lobby.session_serial()
@@ -199,22 +291,39 @@ pub(super) fn sync(state: &mut LobbyState) -> Option<bool> {
             .is_none_or(|table| table.game_id != room.id)
     {
         state.online_mcp.room = None;
-        return Some(false);
+        return Some(Ok(()));
     }
     let mut dirty = false;
-    let mut failed = false;
+    let mut update = Ok(());
     let waiting = state.lobby.awaiting().is_some();
-    room.seats.retain(|_, chair| {
+    room.seats.retain(|&seat, chair| {
         let phase = chair.network.phase();
         let status = (phase, chair.network.pairing());
         if chair.shown.as_ref() != Some(&status) {
             dirty = true;
-            failed |= phase == OnlinePhase::Failed;
+            if phase == OnlinePhase::Failed {
+                let reason = match chair.network.refusal() {
+                    Some(Failure::Disabled) => Phrase::AgentDisabled,
+                    Some(Failure::Limited) => Phrase::AgentLimited,
+                    Some(Failure::Changed) => Phrase::PlaceChanged,
+                    Some(Failure::Denied) => Phrase::AgentDenied,
+                    Some(Failure::Session) => Phrase::AdventureUnauthorized,
+                    None if chair
+                        .shown
+                        .as_ref()
+                        .is_none_or(|(phase, _)| *phase == OnlinePhase::Preparing) =>
+                    {
+                        Phrase::RoomMcpPairFailed
+                    }
+                    Some(Failure::Gateway) | None => Phrase::RoomMcpOnlineFailed,
+                };
+                update = Err((seat, reason));
+            }
             chair.shown = Some(status);
         }
         phase != OnlinePhase::Failed && (phase != OnlinePhase::Retired || !waiting)
     });
-    dirty.then_some(failed)
+    dirty.then_some(update)
 }
 
 pub(super) fn live_controls(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit) {
@@ -235,7 +344,11 @@ pub(super) fn live_controls(commands: &mut Commands, root: Entity, state: &Lobby
     commands.entity(root).add_child(title);
     for (&seat, chair) in &room.seats {
         let row = parts::row(commands, kit, true);
-        let name = Phrase::RoomMcpSeat.fill(lang, &[&(seat + 1).to_string()]);
+        let name = if let Some(api) = chair.network.pairing().and_then(|p| p.api) {
+            format!("API · P{} · {}", seat + 1, super::api_label(api).text(lang))
+        } else {
+            Phrase::RoomMcpSeat.fill(lang, &[&(seat + 1).to_string()])
+        };
         let label = parts::line(commands, kit, &name, kit.m.text, tokens::INK);
         commands.entity(root).add_child(row);
         commands.entity(row).add_child(label);

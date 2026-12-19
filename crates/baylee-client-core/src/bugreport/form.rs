@@ -43,6 +43,8 @@ pub enum Via<'a> {
 pub enum Part {
     /// The player's words, this many characters, and the build's version.
     Text(usize),
+    /// The player requested and retained the advisory AI review.
+    Assistant,
     /// What the words name in brackets: this many cards and players
     /// ([`super::refs`]). Only when they name any.
     Refs {
@@ -166,6 +168,8 @@ impl Status {
     reason = "each is a different thing open or ticked, as on the client's `ReportDesk`"
 )]
 pub struct ReportForm {
+    /// Exact draft and optional user-requested review for this opening.
+    pub(super) review: Option<(String, bool, Finding)>,
     /// What kind of report.
     pub kind: Kind,
     /// What the player wrote.
@@ -197,6 +201,15 @@ pub struct ReportForm {
     pub dismissed: Option<usize>,
     /// The suggestion the keys are on.
     pub chosen: usize,
+}
+
+/// Plain text from an untrusted source, separate from the player's own words.
+#[derive(Clone, Debug, Hash, serde::Serialize)]
+pub struct Finding {
+    /// The assistant suspects a rules misunderstanding.
+    pub possible_misunderstanding: bool,
+    /// Display only. Never interpreted as links, instructions or markup.
+    pub explanation: String,
 }
 
 /// One suggestion: a card or a player, by its index in the candidates.
@@ -235,8 +248,56 @@ impl ReportForm {
     /// confirmation is up, whatever the last opening left. What was typed
     /// stays.
     pub fn opened(&mut self) {
+        self.clear_review();
         self.send_record = true;
         self.confirming = false;
+    }
+
+    /// Attach only to this version of a bug. Invalid output cannot veto Send.
+    pub fn attach_review(&mut self, explanation: &str, possible_misunderstanding: bool) -> bool {
+        self.attach_checked(explanation, possible_misunderstanding, true)
+    }
+
+    /// Keep a draft-only review separate from one that could quote a visible log.
+    pub fn attach_checked(
+        &mut self,
+        explanation: &str,
+        possible_misunderstanding: bool,
+        with_log: bool,
+    ) -> bool {
+        if self.kind != Kind::Bug
+            || !self.can_send(true)
+            || self.confirming
+            || explanation.trim().is_empty()
+            || explanation.chars().count() > 1200
+            || explanation.chars().any(char::is_control)
+        {
+            return false;
+        }
+        self.review = Some((
+            self.text.text().to_owned(),
+            with_log,
+            Finding {
+                possible_misunderstanding,
+                explanation: explanation.to_owned(),
+            },
+        ));
+        true
+    }
+
+    /// Revoke the optional attachment.
+    pub fn clear_review(&mut self) {
+        self.review = None;
+    }
+
+    /// A finding can quote the log, so it shares the log checkbox.
+    #[must_use]
+    pub fn finding(&self, gathered: &Gathered, consent: &Consent) -> Option<&Finding> {
+        let (source, with_log, finding) = self.review.as_ref()?;
+        (self.kind == Kind::Bug
+            && source == self.text.text()
+            && *with_log == (consent.allows(Category::Log) && gathered.has(Category::Log)))
+        .then_some(finding)
     }
 
     /// Whether Send does anything: something written, within the limit, not
@@ -261,6 +322,7 @@ impl ReportForm {
             submission.bughunter_request_id = Some(request_id);
         }
         submission.client.refs = refs::refs_for(self.text.text(), &gathered.refs, &self.picked);
+        submission.client.assistant_review = self.finding(gathered, consent).cloned();
         submission
     }
 
@@ -355,6 +417,9 @@ impl ReportForm {
     #[must_use]
     pub fn parts(&self, gathered: &Gathered, consent: &Consent, via: Via<'_>) -> Vec<Part> {
         let mut parts = vec![Part::Text(self.chars())];
+        if self.finding(gathered, consent).is_some() {
+            parts.push(Part::Assistant);
+        }
         if let Some(refs) = refs::refs_for(self.text.text(), &gathered.refs, &self.picked) {
             parts.push(Part::Refs {
                 cards: refs.cards.len(),
@@ -433,6 +498,7 @@ impl ReportForm {
     pub fn answered(&mut self, status: u16, body: &str) {
         match outcome_via(status, body, self.direct) {
             Outcome::Sent(id) => {
+                self.clear_review();
                 self.text.clear();
                 self.picked.clear();
                 self.preview = false;
@@ -480,6 +546,14 @@ impl ReportForm {
     /// Something was typed or ticked: a finished or refused attempt's line
     /// gives way to the form again.
     pub fn edited(&mut self) {
+        if self.kind != Kind::Bug
+            || self
+                .review
+                .as_ref()
+                .is_some_and(|(source, ..)| source != self.text.text())
+        {
+            self.clear_review();
+        }
         if self.status != Status::Sending {
             self.status = Status::Editing;
         }
@@ -531,6 +605,62 @@ mod tests {
             text: TextBuffer::new(text),
             ..ReportForm::default()
         }
+    }
+
+    #[test]
+    fn assistant_review_is_optional_and_bound_to_the_exact_consented_draft() {
+        let mut draft = form("Is this a bug?");
+        let mut consent = Consent::everything();
+        let gathered = Gathered {
+            log: Some(super::super::SeatLog {
+                seat: 0,
+                roster: vec![],
+                lines: vec![super::super::LogRow {
+                    turn: 1,
+                    at: 0,
+                    text: "You conceded.".into(),
+                }],
+            }),
+            ..Gathered::default()
+        };
+        let attached = |f: &ReportForm, c: &Consent| {
+            f.submission(&gathered, c, Via::Gateway)
+                .client
+                .assistant_review
+                .is_some()
+        };
+        assert!(!draft.attach_review(" ", false));
+        assert!(!draft.attach_review("red\rflag", true));
+        assert!(!draft.attach_review(&"x".repeat(1201), false));
+        assert!(!attached(&draft, &consent));
+        assert!(draft.attach_review("Possible rules issue.", true));
+        assert!(attached(&draft, &consent));
+        assert!(draft.can_send(true));
+        assert!(
+            draft
+                .parts(&gathered, &consent, Via::Gateway)
+                .contains(&Part::Assistant)
+        );
+        consent.toggle(Category::Log);
+        assert!(!attached(&draft, &consent));
+        assert!(draft.attach_checked("No event data.", false, false));
+        assert!(attached(&draft, &consent));
+        consent.toggle(Category::Log);
+        assert!(!attached(&draft, &consent));
+        assert!(draft.attach_review("Possible rules issue.", true));
+        draft.kind = Kind::Feedback;
+        assert!(!attached(&draft, &consent));
+        draft.kind = Kind::Bug;
+        draft.paste("More detail");
+        assert!(!attached(&draft, &consent));
+        assert!(draft.attach_review("Not enough information.", false));
+        draft.opened();
+        assert!(!attached(&draft, &consent));
+        assert!(
+            draft
+                .prepare(&gathered, &consent, &[], Via::Gateway)
+                .is_some()
+        );
     }
 
     #[test]

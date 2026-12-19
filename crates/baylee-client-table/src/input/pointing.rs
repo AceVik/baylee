@@ -109,7 +109,7 @@ pub fn pointer(
             continue;
         }
         if let Some(card) = find_in_lineage(e, &cards, &parents) {
-            if duel.tear.is_some() || choices.dragged(click) {
+            if duel.tear.is_some() || duel.regroup.is_some() || choices.dragged(click) {
                 continue;
             }
             if click.button == PointerButton::Secondary

@@ -1151,6 +1151,7 @@ fn veil_at(lit: f32) -> Color {
 pub fn dim_the_table(
     time: Res<Time>,
     duel: Res<crate::Duel>,
+    bursts: Option<Res<crate::elimination::Bursts>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     mut veil: ResMut<Veil>,
     mut nodes: Query<&mut BackgroundColor, With<TableVeil>>,
@@ -1170,6 +1171,14 @@ pub fn dim_the_table(
     };
     let step = super::motion::exp_step(VEIL_RATE, time.delta_secs() * speed, still);
     let mut next_lit = veil.lit + (target - veil.lit) * step;
+    if !still
+        && duel.ending().is_some()
+        && let Some(lit) = bursts
+            .as_deref()
+            .and_then(crate::elimination::Bursts::reveal)
+    {
+        next_lit = lit;
+    }
     if (next_lit - target).abs() < 0.001 {
         next_lit = target;
     }

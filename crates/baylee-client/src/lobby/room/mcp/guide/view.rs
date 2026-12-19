@@ -57,7 +57,7 @@ pub(in crate::lobby::room) fn draw(
                 None,
                 action(Press::Approve(seat, request)),
             );
-            orders::item(c, button, &orders::CHAIR, "controls", 6);
+            orders::item(c, button, &orders::CHAIR, "controls", HOSTS.len() + 2);
             footer.push(button);
         } else {
             footer.push(parts::badge_with(
@@ -84,7 +84,10 @@ pub(in crate::lobby::room) fn draw(
         .icon('\u{f0c1}')
         .subtitle(&subtitle)
         .close(action(Press::Close));
-    let surface = surfaces::sheet_box_headed(
+    // Filled clips overflow at the content column's actual laid-out height.
+    // Otherwise Bevy counts the min-content height of long paths and prompts
+    // as scrollable space below step 03.
+    let surface = surfaces::sheet_box_filled(
         c,
         lobby::form::table_sheet(kit),
         surfaces::SheetWidth::Large,
@@ -95,6 +98,7 @@ pub(in crate::lobby::room) fn draw(
             Scrollable(List::ChairSheet),
             ScrollPosition(Vec2::new(0., scroll.get(List::ChairSheet))),
         ),
+        654.,
     );
     let scrim = surfaces::sheet(c, surface);
     c.entity(scrim)
@@ -150,17 +154,18 @@ fn step(c: &mut Commands, kit: Kit, number: &str, title: Phrase, color: Color) -
     Step { panel, heading }
 }
 
+const HOSTS: [(Format, &str); 6] = [
+    (Format::Codex, "Codex"),
+    (Format::Claude, "Claude Code"),
+    (Format::Agy, "agy"),
+    (Format::Gemini, "Gemini CLI"),
+    (Format::Json, "JSON"),
+    (Format::Stdio, "stdio"),
+];
+
 fn connection(c: &mut Commands, step: Step, kit: Kit, sheet: &Sheet, id: &str) {
     let switch = parts::row(c, kit, true);
-    for (i, (choice, label)) in [
-        (Format::Codex, "Codex"),
-        (Format::Claude, "Claude Code"),
-        (Format::Json, "JSON"),
-        (Format::Stdio, "stdio"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (i, (choice, label)) in HOSTS.into_iter().enumerate() {
         let selected = choice == sheet.format;
         let button = controls::button(
             c,
@@ -179,8 +184,13 @@ fn connection(c: &mut Commands, step: Step, kit: Kit, sheet: &Sheet, id: &str) {
         c.entity(switch).add_child(button);
     }
     let hint = match sheet.format {
-        Format::Codex | Format::Claude if cfg!(windows) => Phrase::McpSetupPowerShell,
-        Format::Codex | Format::Claude => Phrase::McpSetupShell,
+        Format::Codex | Format::Claude | Format::Agy | Format::Gemini => {
+            if cfg!(windows) {
+                Phrase::McpSetupPowerShell
+            } else {
+                Phrase::McpSetupShell
+            }
+        }
         Format::Json => Phrase::McpSetupJson,
         Format::Stdio => Phrase::McpSetupStdio,
     };
@@ -196,8 +206,12 @@ fn connection(c: &mut Commands, step: Step, kit: Kit, sheet: &Sheet, id: &str) {
 
 fn snippet(c: &mut Commands, step: Step, kit: Kit, sheet: &Sheet, text: &str, kind: Snippet) {
     let (press, label, index) = match kind {
-        Snippet::Command => (Press::CopySelected, Phrase::CopyToClipboard, 4),
-        Snippet::Prompt => (Press::CopyPrompt(sheet.seat), Phrase::McpSetupCopyPrompt, 5),
+        Snippet::Command => (Press::CopySelected, Phrase::CopyToClipboard, HOSTS.len()),
+        Snippet::Prompt => (
+            Press::CopyPrompt(sheet.seat),
+            Phrase::McpSetupCopyPrompt,
+            HOSTS.len() + 1,
+        ),
     };
     let line = paragraph(c, kit, text);
     let block = c

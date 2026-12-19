@@ -63,59 +63,77 @@ pub fn sync_ledge(
     } else {
         Controls::default()
     };
-    let next = LedgeRevision {
-        chosen_index: duel
-            .interaction
-            .as_ref()
-            .and_then(baylee_client_core::Interaction::chosen_index),
-        decision_id: duel
-            .interaction
-            .as_ref()
-            .and_then(baylee_client_core::Interaction::decision_id),
-        hand_order: duel.hand_order,
-        seq: duel.board.as_ref().map(|b| b.seq),
-        over,
-        prompt,
-        error: duel.last_error.clone().filter(|_| !over),
-        link_note: duel.link_note.filter(|_| !over),
-        clock: duel.clock.shown().is_some() && !over,
-        waiting,
-        elsewhere,
-        selected: duel
-            .interaction
-            .as_ref()
-            .map_or_default(|i| i.selected().collect()),
-        selected_players: duel
-            .interaction
-            .as_ref()
-            .map_or_default(|i| i.selected_players().collect()),
-        declared: duel
-            .interaction
-            .as_ref()
-            .map_or(0, baylee_client_core::Interaction::declared),
-        armed: duel.armed.clone(),
-        staged: duel.pay_staged.clone(),
-        suggestion: if duel.drafting() {
-            duel.owed_plan.clone()
-        } else {
-            None
-        },
-        cast_menu: duel.cast_menu.is_some() && !over,
-        holdable: duel.can_hold_for_stack(),
-        can_offer_draw: duel.can_offer_draw(),
-        concede_armed: duel.concede_armed,
-        menu_open: duel.game_menu,
-        priority_held: duel.priority_held(),
-        autopilot: duel.autopilot.is_some(),
-        lang: Some(lang),
-        // Compared in place below and cloned only for a rebuild: a keymap is
-        // a map of lists, and copying it to compare it was ~70 allocations
-        // on every frame of a table at rest.
-        keys: None,
-        window_w,
-        controls,
-        replay: duel.replay.is_some(),
-        switches: super::switches::SWITCHES.map(|rule| rule.get(prefs.auto())),
+    // Both spectator choices are local. Changes in a survivor's stack,
+    // priority, clock or decision between press and release must not replace
+    // the UI entity that owns the click.
+    let next = if duel.my_seat_eliminated() {
+        LedgeRevision {
+            over,
+            prompt,
+            error: duel.last_error.clone().filter(|_| !over),
+            link_note: duel.link_note.filter(|_| !over),
+            waiting: true,
+            menu_open: duel.game_menu,
+            lang: Some(lang),
+            window_w,
+            controls,
+            ..default()
+        }
+    } else {
+        LedgeRevision {
+            chosen_index: duel
+                .interaction
+                .as_ref()
+                .and_then(baylee_client_core::Interaction::chosen_index),
+            decision_id: duel
+                .interaction
+                .as_ref()
+                .and_then(baylee_client_core::Interaction::decision_id),
+            hand_order: duel.hand_order,
+            seq: duel.board.as_ref().map(|b| b.seq),
+            over,
+            prompt,
+            error: duel.last_error.clone().filter(|_| !over),
+            link_note: duel.link_note.filter(|_| !over),
+            clock: duel.clock.shown().is_some() && !over,
+            waiting,
+            elsewhere,
+            selected: duel
+                .interaction
+                .as_ref()
+                .map_or_default(|i| i.selected().collect()),
+            selected_players: duel
+                .interaction
+                .as_ref()
+                .map_or_default(|i| i.selected_players().collect()),
+            declared: duel
+                .interaction
+                .as_ref()
+                .map_or(0, baylee_client_core::Interaction::declared),
+            armed: duel.armed.clone(),
+            staged: duel.pay_staged.clone(),
+            suggestion: if duel.drafting() {
+                duel.owed_plan.clone()
+            } else {
+                None
+            },
+            cast_menu: duel.cast_menu.is_some() && !over,
+            holdable: duel.can_hold_for_stack(),
+            can_offer_draw: duel.can_offer_draw(),
+            concede_armed: duel.concede_armed,
+            menu_open: duel.game_menu,
+            priority_held: duel.priority_held(),
+            autopilot: duel.autopilot.is_some(),
+            lang: Some(lang),
+            // Compared in place below and cloned only for a rebuild: a keymap is
+            // a map of lists, and copying it to compare it was ~70 allocations
+            // on every frame of a table at rest.
+            keys: None,
+            window_w,
+            controls,
+            replay: duel.replay.is_some(),
+            switches: super::switches::SWITCHES.map(|rule| rule.get(prefs.auto())),
+        }
     };
     // The second half of the gate is what covers a shelf that was spawned
     // afresh with the revision still describing the tree before it. Everything
@@ -166,7 +184,7 @@ pub fn sync_ledge(
     // A replay's bar takes the shelf's whole width: the hand's tools are
     // the live table's, and a spectator holds no hand to sort.
     let wide_tools = window_w >= WIDE_ENOUGH_FOR_FIVE && !controls.gestures;
-    let orders = if duel.replay.is_some() || duel.watching {
+    let orders = if duel.replay.is_some() || duel.watching || duel.my_seat_eliminated() {
         Vec::new()
     } else if wide_tools {
         crate::hand_order::HandOrder::ALL.to_vec()
@@ -454,14 +472,11 @@ pub fn sync_ledge(
             } else {
                 None
             };
-            // The candle is the first *answer*'s and stays there whatever
-            // else joins the row: a command is never the thing the shelf is
-            // inviting, and the invitation is what the candle is for. Which
-            // is why this reads the `Says` and not only the index — the hold
-            // row is one command standing alone at zero, and a burning "Ask
-            // me again" would say the game is waiting for it.
+            // Only the first answer and the invitation to watch use the
+            // candle. An unrelated command such as ReleaseHold never does.
             let weight = match says {
                 Says::Command(super::MenuAction::ReleaseHold) => Weight::Ghost,
+                Says::Command(super::MenuAction::KeepWatching) => Weight::Candle,
                 Says::Answer(_) if i == 0 => Weight::Candle,
                 Says::Answer(_) | Says::Command(_) => Weight::Secondary,
                 Says::Switch(rule) => {
@@ -492,12 +507,16 @@ pub fn sync_ledge(
                     });
                 }
                 Says::Command(action) => {
-                    if action == super::MenuAction::ToggleGrantedActions {
+                    if let Some(mark) = match action {
+                        super::MenuAction::ToggleGrantedActions => Some(super::glyph::HOURGLASS),
+                        super::MenuAction::KeepWatching => Some(super::glyph::EYE),
+                        _ => None,
+                    } {
                         let icon = commands
                             .spawn((
-                                Text::new(super::glyph::HOURGLASS.to_string()),
+                                Text::new(mark.to_string()),
                                 super::icon_tf(&fonts, 13.0),
-                                TextColor(palette::DIALOG_INK),
+                                TextColor(weight.colours().2),
                                 Pickable::IGNORE,
                             ))
                             .id();

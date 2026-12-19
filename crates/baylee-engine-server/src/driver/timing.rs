@@ -43,8 +43,9 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         clocks
     }
 
-    /// Whether a player other than `seat` is at the table: a chair answered
-    /// over a socket, with its socket open. What decides between waiting
+    /// Whether a player other than `seat` is at the table: a chair still
+    /// playing over an open socket. An eliminated viewer cannot keep the
+    /// reconnect clock running. What decides between waiting
     /// for a lost seat (someone is here to wait) and pausing the game
     /// (nobody is).
     pub(crate) fn another_player_here(
@@ -53,10 +54,12 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         seat: Option<PlayerId>,
     ) -> bool {
         self.attached.iter().any(|&other| {
-            Some(other) != seat.map(PlayerId::get)
+            let other = PlayerId::new(other);
+            Some(other) != seat
                 && session
-                    .seat_kind(PlayerId::new(other))
+                    .seat_kind(other)
                     .is_some_and(SeatKind::answers_over_socket)
+                && !session.has_left(other)
         })
     }
 
@@ -160,6 +163,11 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         }
         if clock.what == Deadline::Hold {
             return self.hold_expired();
+        }
+        // The last other player may have left or been eliminated between
+        // arming this clock and its delivery, even on the same question.
+        if clock.what == Deadline::StandIn && !self.another_player_here_now(clock.seat) {
+            return Vec::new();
         }
         if self.ranked_duel {
             // A detach/reattach can race a queued timer for the same question.

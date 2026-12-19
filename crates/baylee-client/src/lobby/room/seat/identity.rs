@@ -128,86 +128,112 @@ pub(super) fn draw(
     // A person in the chair: their name opens their card (`social::card`).
     // The house and a language model have none.
     let mut person = None;
-    let (name, under): (String, Option<(String, Color)>) =
-        if online_delegate || online_status.is_some() {
-            let status = online_status.unwrap_or(if seat.ready {
-                Phrase::Ready
-            } else {
-                Phrase::RoomMcpNotReady
-            });
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    let local_api = if let Some(offline) = &state.offline {
+        offline
+            .mcp()
+            .and_then(|t| t.pairing(at))
+            .filter(|p| p.api.is_some())
+            .as_ref()
+            .map(mcp::status)
+    } else {
+        mcp::online::card(state, &state.lobby.games()[chair.index], at)
+            .and_then(|(label, p)| p?.api.map(|_| label))
+    };
+    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+    let local_api: Option<Phrase> = None;
+    let (name, under): (String, Option<(String, Color)>) = if let Some(status) = local_api {
+        let label = seat.player.as_deref();
+        let profile = if state.offline.is_some() {
             let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
-            let profile = seat
-                .player
-                .as_deref()
-                .filter(|_| online_delegate)
-                .and_then(|label| label.split_once(' '))
-                .map(|(_, profile)| profile);
-            mcp_identity(marker, status, lang, profile)
-        } else if seat.kind == SeatKind::Ai {
-            (
-                crate::lobby::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),
-                Some((Phrase::RoomHouseAi.text(lang).to_string(), tokens::MUTED)),
-            )
-        } else if state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human {
-            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-            let status = state
-                .offline
-                .as_ref()
-                .and_then(|offline| {
-                    if offline.mcp_opening() == Some(at) {
-                        return Some(Phrase::RoomMcpOpening);
-                    }
-                    offline.mcp()?.pairing(at).as_ref().map(mcp::status)
-                })
-                .unwrap_or(Phrase::RoomMcpNotReady);
-            #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
-            let status = Phrase::RoomMcpNotReady;
-            let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
-            let profile = seat
-                .player
-                .as_deref()
-                .and_then(|label| label.strip_prefix(marker.as_str()))
-                .and_then(|suffix| suffix.strip_prefix(' '));
-            mcp_identity(marker, status, lang, profile)
-        } else if let Some(hosted) = seat.hosted.as_ref().filter(|h| h.standing()) {
-            (
-                hosted.label.clone(),
-                Some((
-                    format!("{} · {}", Phrase::HostedEntry.text(lang), hosted.vendor),
-                    tokens::MUTED,
-                )),
-            )
-        } else if let Some(model) = planned.filter(|_| !seat.taken || seat.delegated_by.is_some()) {
-            (
-                model.model.clone(),
-                Some((
-                    Phrase::RoomLanguageModel.text(lang).to_string(),
-                    tokens::MUTED,
-                )),
-            )
-        } else if empty {
-            (Phrase::RoomEmptySeat.text(lang).to_string(), None)
+            label
+                .and_then(|name| name.strip_prefix(&marker))
+                .map(str::trim_start)
         } else {
-            let player = seat.player.as_deref().unwrap_or_default();
-            let player = player
-                .rsplit_once('#')
-                .map_or(player, |(name, _)| name)
-                .to_owned();
-            person.clone_from(&seat.player);
-            let guest = (seat.guest && !seat.you).then(|| ChatPhrase::GuestTag.text(lang));
-            let under = if seat.host {
-                let host = Phrase::RoomHost.text(lang);
-                let said = guest.map_or_else(|| host.to_string(), |tag| format!("{host} · {tag}"));
-                Some((said, tokens::GOLD))
-            } else if let Some(tag) = guest {
-                Some((tag.to_string(), tokens::MUTED))
-            } else {
-                seat.delegated_by
-                    .as_ref()
-                    .map(|by| (Phrase::RoomFor.fill(lang, &[by]), tokens::MUTED))
-            };
-            (player, under)
+            label
+                .and_then(|name| name.split_once(' '))
+                .map(|(_, name)| name)
         };
+        mcp_identity(format!("API · P{}", seat.seat + 1), status, lang, profile)
+    } else if online_delegate || online_status.is_some() {
+        let status = online_status.unwrap_or(if seat.ready {
+            Phrase::Ready
+        } else {
+            Phrase::RoomMcpNotReady
+        });
+        let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
+        let profile = seat
+            .player
+            .as_deref()
+            .filter(|_| online_delegate)
+            .and_then(|label| label.split_once(' '))
+            .map(|(_, profile)| profile);
+        mcp_identity(marker, status, lang, profile)
+    } else if seat.kind == SeatKind::Ai {
+        (
+            crate::lobby::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),
+            Some((Phrase::RoomHouseAi.text(lang).to_string(), tokens::MUTED)),
+        )
+    } else if state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human {
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        let status = state
+            .offline
+            .as_ref()
+            .and_then(|offline| {
+                if offline.mcp_opening() == Some(at) {
+                    return Some(Phrase::RoomMcpOpening);
+                }
+                offline.mcp()?.pairing(at).as_ref().map(mcp::status)
+            })
+            .unwrap_or(Phrase::RoomMcpNotReady);
+        #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+        let status = Phrase::RoomMcpNotReady;
+        let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
+        let profile = seat
+            .player
+            .as_deref()
+            .and_then(|label| label.strip_prefix(marker.as_str()))
+            .and_then(|suffix| suffix.strip_prefix(' '));
+        mcp_identity(marker, status, lang, profile)
+    } else if let Some(hosted) = seat.hosted.as_ref().filter(|h| h.standing()) {
+        (
+            hosted.label.clone(),
+            Some((
+                format!("{} · {}", Phrase::HostedEntry.text(lang), hosted.vendor),
+                tokens::MUTED,
+            )),
+        )
+    } else if let Some(model) = planned.filter(|_| !seat.taken || seat.delegated_by.is_some()) {
+        (
+            model.model.clone(),
+            Some((
+                Phrase::RoomLanguageModel.text(lang).to_string(),
+                tokens::MUTED,
+            )),
+        )
+    } else if empty {
+        (Phrase::RoomEmptySeat.text(lang).to_string(), None)
+    } else {
+        let player = seat.player.as_deref().unwrap_or_default();
+        let player = player
+            .rsplit_once('#')
+            .map_or(player, |(name, _)| name)
+            .to_owned();
+        person.clone_from(&seat.player);
+        let guest = (seat.guest && !seat.you).then(|| ChatPhrase::GuestTag.text(lang));
+        let under = if seat.host {
+            let host = Phrase::RoomHost.text(lang);
+            let said = guest.map_or_else(|| host.to_string(), |tag| format!("{host} · {tag}"));
+            Some((said, tokens::GOLD))
+        } else if let Some(tag) = guest {
+            Some((tag.to_string(), tokens::MUTED))
+        } else {
+            seat.delegated_by
+                .as_ref()
+                .map(|by| (Phrase::RoomFor.fill(lang, &[by]), tokens::MUTED))
+        };
+        (player, under)
+    };
     let mcp =
         online_delegate || (state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human);
     let mut name = name;
@@ -319,7 +345,36 @@ pub(super) fn draw(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(who).add_child(title);
+    if online_status.is_some() || places::bound(state, seat) {
+        let mark = commands
+            .spawn((
+                Text::new(crate::hud::glyph::AI_MODEL.to_string()),
+                crate::hud::icon_tf(kit.fonts, kit.m.small),
+                TextColor(crate::aibadge::ink(client_core::aiplayers::AiKind::Model)),
+                Node {
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let line = commands
+            .spawn((
+                Node {
+                    max_width: percent(100),
+                    min_width: px(0),
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(5.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(line).add_children(&[mark, title]);
+        commands.entity(who).add_child(line);
+    } else {
+        commands.entity(who).add_child(title);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(handle) = &person
         && !seat.guest

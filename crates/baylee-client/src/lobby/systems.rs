@@ -995,7 +995,7 @@ pub(super) fn leave_clicks(
     presses: Query<&Press>,
     parents: Query<&ChildOf>,
     mut state: ResMut<LobbyState>,
-    mut closes: MessageWriter<DuelCommand>,
+    mut closes: crate::arrival::return_trip::Exit,
     host: Option<Res<InstalledHost>>,
     mailbox: Res<Mailbox>,
 ) {
@@ -1024,15 +1024,20 @@ pub(super) fn leave_clicks(
 #[allow(clippy::too_many_arguments)] // a Bevy system: the keys, the sheet and where each way goes
 pub(super) fn leave_keys(
     keys: Res<ButtonInput<KeyCode>>,
+    search: Option<Res<crate::hud::log_search::LogSearch>>,
+    assistant: Option<Res<crate::log_assistant::dialog::Held>>,
     prefs: Res<crate::prefs::Prefs>,
     exits: Query<&Press, With<super::DuelExit>>,
     mut state: ResMut<LobbyState>,
-    mut closes: MessageWriter<DuelCommand>,
+    mut closes: crate::arrival::return_trip::Exit,
     desk: Option<Res<crate::report::ReportDesk>>,
     host: Option<Res<InstalledHost>>,
     mailbox: Res<Mailbox>,
 ) {
     use baylee_client_core::prefs::Action;
+    if search.is_some_and(|s| s.holds_finish_keys()) || assistant.is_some_and(|held| held.0) {
+        return;
+    }
     // The report form opens over the end screen too (F8, the corner
     // button): while it is up, `Esc` shuts the form and `Enter` is a line
     // break in its text, and neither is an answer to this sheet.
@@ -1092,10 +1097,13 @@ pub(super) fn leave_keys(
 fn take_the_way_out(
     way: Press,
     state: &mut LobbyState,
-    closes: &mut MessageWriter<DuelCommand>,
+    closes: &mut crate::arrival::return_trip::Exit,
     host: Option<&InstalledHost>,
     mailbox: &Mailbox,
 ) {
+    if closes.blocked() {
+        return;
+    }
     match way {
         Press::End(EndPress::Leave) => {}
         Press::End(EndPress::Share) => {
@@ -1127,7 +1135,7 @@ fn take_the_way_out(
         }
         _ => return,
     }
-    closes.write(DuelCommand::Close);
+    closes.close(matches!(way, Press::End(EndPress::Leave)));
 }
 
 /// The lobby is on screen again: forget the seat and re-read the tables.

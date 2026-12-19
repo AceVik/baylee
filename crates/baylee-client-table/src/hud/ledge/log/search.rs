@@ -43,6 +43,7 @@ pub struct LogSearch {
     filter: LogFilter,
     pub(crate) topic: Option<Topic>,
     focused: bool,
+    finish_key: bool,
     epoch: u64,
     game: Option<(
         String,
@@ -51,9 +52,23 @@ pub struct LogSearch {
     )>,
 }
 impl LogSearch {
+    /// A citation addresses the complete book even under an unrelated filter.
+    pub(super) fn reveal_citation(&mut self) {
+        self.field.clear();
+        self.filter = LogFilter::All;
+        self.topic = None;
+        self.focused = false;
+        self.epoch = self.epoch.wrapping_add(1);
+    }
+
     /// Whether this field owns the keyboard.
     pub const fn focused(&self) -> bool {
         self.focused
+    }
+
+    /// Also claim the press that ended a search so it cannot leave the table.
+    pub const fn holds_finish_keys(&self) -> bool {
+        self.focused || self.finish_key
     }
     pub(super) fn query(&self) -> &str {
         self.field.text()
@@ -64,7 +79,7 @@ impl LogSearch {
     pub(super) fn caret(&self) -> (usize, Option<std::ops::Range<usize>>) {
         (self.field.cursor(), self.field.selection())
     }
-    pub(super) fn active(&self) -> bool {
+    pub(crate) fn active(&self) -> bool {
         !self.query().trim().is_empty() || self.filter != LogFilter::All || self.topic.is_some()
     }
     fn focus(&mut self) {
@@ -94,7 +109,7 @@ impl LogSearch {
         kind && (needle.is_empty() || line.text.to_lowercase().contains(needle))
     }
 
-    pub(super) fn results(
+    pub(crate) fn results(
         &self,
         duel: &Duel,
         lines: Vec<LogLine>,
@@ -190,7 +205,7 @@ pub fn keyboard(
     events: &mut MessageReader<KeyboardInput>,
     mounted: bool,
 ) -> bool {
-    if !mounted || !duel.log_open || duel.game_menu || duel.ending().is_some() {
+    if !mounted || (duel.ending().is_none() && (!duel.log_open || duel.game_menu)) {
         state.focused = false;
         return false;
     }
@@ -233,6 +248,37 @@ pub fn keyboard(
     true
 }
 
+/// The result keeps the search gestures but no live gameplay shortcuts.
+#[allow(clippy::too_many_arguments)] // Bevy system
+pub fn finished_keys(
+    mut state: ResMut<LogSearch>,
+    mut duel: ResMut<Duel>,
+    keys: Res<ButtonInput<KeyCode>>,
+    logical: Option<Res<ButtonInput<bevy::input::keyboard::Key>>>,
+    prefs: Res<crate::prefs::Prefs>,
+    mut typed: MessageReader<KeyboardInput>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
+    logs: Query<(), With<crate::hud::finish::FinishLog>>,
+) {
+    let active = !logs.is_empty() && (state.focused() || shortcut(&keys));
+    state.bypass_change_detection().finish_key = active;
+    if logs.is_empty() {
+        if state.focused() {
+            state.focused = false;
+        }
+        typed.clear();
+        return;
+    }
+    if outside.is_some_and(|o| o.hold_the_table()) {
+        typed.clear();
+        return;
+    }
+    if shortcut(&keys) || (state.focused() && !typed.is_empty()) {
+        let fired = crate::keys::Fired::of_layout(&keys, logical.as_deref(), prefs.keymap());
+        keyboard(&mut state, &mut duel, &keys, fired, &mut typed, true);
+    }
+}
+
 /// Mirrors the platform input for touch and web, only while this field owns it.
 pub fn softkeys(
     mut state: ResMut<LogSearch>,
@@ -273,11 +319,8 @@ pub fn softkeys(
         .iter()
         .any(|visibility| *visibility != Visibility::Hidden);
     if state.focused
-        && (!mounted
-            || !duel.log_open
-            || duel.game_menu
-            || duel.ending().is_some()
-            || duel.browser.is_typing())
+        && duel.ending().is_none()
+        && (!mounted || !duel.log_open || duel.game_menu || duel.browser.is_typing())
     {
         state.focused = false;
     }
@@ -383,7 +426,7 @@ fn field_button(
 }
 
 /// A compact field and a cycling filter, both usable by touch.
-pub(super) fn controls(
+pub(crate) fn controls(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,

@@ -463,6 +463,39 @@ pub enum SeatKind {
     Ai,
 }
 
+/// A seated player's proposal to operate another chair, without any credentials.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct McpOffer {
+    /// Opaque identifier bound to this specific proposal.
+    pub id: uuid::Uuid,
+    /// Index of the proposer in the room.
+    pub from: u32,
+    /// Whether a local API adapter will drive this seat.
+    pub api: bool,
+    /// Host consent. Claiming the chair still requires the proposer's session.
+    pub approved: bool,
+}
+
+/// One room action, with decisions pinned to the exact proposal the user saw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum McpOfferAction {
+    /// Offer a local MCP companion.
+    OfferMcp,
+    /// Offer a local API connection.
+    OfferApi,
+    /// Accept this player's proposal.
+    Approve {
+        /// Offer identifier.
+        id: uuid::Uuid,
+    },
+    /// Withdraw or refuse this proposal.
+    Dismiss {
+        /// Offer identifier.
+        id: uuid::Uuid,
+    },
+}
+
 /// A seat in a listed game.
 #[expect(
     clippy::struct_excessive_bools,
@@ -515,6 +548,12 @@ pub struct GameSeat {
     /// the host's chair ticket. `None` for every other chair.
     #[serde(default)]
     pub delegated_by: Option<String>,
+    /// A participant's pending or accepted delegation proposal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_offer: Option<McpOffer>,
+    /// The host explicitly chose a deck. Automatic defaults remain replaceable.
+    #[serde(default)]
+    pub mcp_deck_locked: bool,
     /// A hosted model ordered for this chair (`hosted`), as the gateway
     /// says it stands; `None` for every other chair.
     #[serde(default)]
@@ -625,6 +664,49 @@ impl GameSummary {
     #[must_use]
     pub fn my_seat(&self) -> Option<u32> {
         self.seats.iter().find(|s| s.you).map(|s| s.seat)
+    }
+
+    /// Only the host or the approved proposer of this adapter can claim the seat.
+    #[must_use]
+    pub fn can_claim_agent(&self, chair: &GameSeat, api: bool) -> bool {
+        match chair.mcp_offer {
+            None => self.yours,
+            Some(offer) => {
+                !self.yours
+                    && !chair.mcp_deck_locked
+                    && offer.api == api
+                    && offer.approved
+                    && self.my_seat() == Some(offer.from)
+            }
+        }
+    }
+
+    /// Check the displayed offer again before sending a decision. The gateway
+    /// separately checks the actual accounts and current occupants.
+    #[must_use]
+    pub fn may_reply(&self, chair: &GameSeat, action: McpOfferAction) -> bool {
+        let Some(me) = self.my_seat() else {
+            return false;
+        };
+        if chair.taken
+            || chair.mcp_deck_locked
+            || chair.seat >= 8
+            || chair.seat == me
+            || chair
+                .hosted
+                .as_ref()
+                .is_some_and(hosted::HostedChair::standing)
+        {
+            return false;
+        }
+        match (chair.mcp_offer, action) {
+            (None, McpOfferAction::OfferMcp | McpOfferAction::OfferApi) => !self.yours,
+            (Some(o), McpOfferAction::Approve { id }) => {
+                self.yours && !o.approved && o.id == id && me != o.from
+            }
+            (Some(o), McpOfferAction::Dismiss { id }) => o.id == id && (self.yours || me == o.from),
+            _ => false,
+        }
     }
 
     /// This player's own chair, if they are at the table.
@@ -1009,6 +1091,15 @@ pub enum LobbyRequest {
     TakeSeat {
         /// The table this player has a chair at.
         game_id: String,
+    },
+    /// Offer or approve a participant-run companion.
+    McpOffer {
+        /// Current waiting room.
+        game_id: String,
+        /// Empty chair.
+        seat: u8,
+        /// The participant's request or the host's decision.
+        command: McpOfferAction,
     },
     /// Request a move, decide a swap or arrange the table's seats.
     Seating {

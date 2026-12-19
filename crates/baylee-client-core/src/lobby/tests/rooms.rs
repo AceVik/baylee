@@ -4,6 +4,88 @@
 use super::*;
 
 #[test]
+fn agent_offers_bind_consent_to_proposer_adapter_and_current_id() {
+    use crate::lobby::{McpOffer, McpOfferAction as Action};
+    let mut game = GameSummary {
+        seats: vec![GameSeat {
+            seat: 1,
+            you: true,
+            taken: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut chair = GameSeat::default();
+    let id = uuid::Uuid::now_v7();
+    for api in [false, true] {
+        let propose = if api {
+            Action::OfferApi
+        } else {
+            Action::OfferMcp
+        };
+        let vote = Action::Approve { id };
+        let decline = Action::Dismiss { id };
+        assert!(game.may_reply(&chair, propose));
+        assert!(!game.can_claim_agent(&chair, api));
+        let offer = McpOffer {
+            id,
+            from: 1,
+            api,
+            approved: false,
+        };
+        chair.mcp_offer = Some(offer);
+        assert!(!game.may_reply(&chair, vote));
+        assert!(!game.may_reply(&chair, propose));
+        assert!(game.may_reply(&chair, decline));
+        assert!(!game.can_claim_agent(&chair, api));
+        game.seats[0].seat = 2;
+        assert!(!game.may_reply(&chair, decline));
+        game.yours = true;
+        assert!(game.may_reply(&chair, vote));
+        assert!(game.may_reply(&chair, decline));
+        assert!(!game.may_reply(
+            &chair,
+            Action::Approve {
+                id: uuid::Uuid::now_v7()
+            }
+        ));
+        assert!(!game.may_reply(
+            &chair,
+            Action::Dismiss {
+                id: uuid::Uuid::now_v7()
+            }
+        ));
+        chair.mcp_offer = Some(McpOffer {
+            approved: true,
+            ..offer
+        });
+        assert!(!game.may_reply(&chair, vote));
+        assert!(!game.can_claim_agent(&chair, api));
+        game.yours = false;
+        assert!(!game.can_claim_agent(&chair, api));
+        game.seats[0].seat = 1;
+        assert!(game.can_claim_agent(&chair, api));
+        assert!(!game.can_claim_agent(&chair, !api));
+        chair.mcp_deck_locked = true;
+        assert!(!game.can_claim_agent(&chair, api));
+        chair.mcp_offer = None;
+        assert!(!game.may_reply(&chair, propose));
+        game.yours = true;
+        assert!(game.can_claim_agent(&chair, api));
+        game.yours = false;
+        chair.mcp_deck_locked = false;
+    }
+    assert_eq!(
+        serde_json::to_value(Action::OfferApi).unwrap(),
+        serde_json::json!({"action":"offer_api"})
+    );
+    assert_eq!(
+        serde_json::to_value(Action::Approve { id }).unwrap(),
+        serde_json::json!({"action":"approve","id":id})
+    );
+}
+
+#[test]
 fn a_table_cannot_be_opened_without_a_deck() {
     let mut lobby = seated_lobby();
     lobby.apply(LobbyEvent::Decks(vec![]));

@@ -323,6 +323,9 @@ pub struct Session<
     last_attempt: Option<(PlayerId, Source, PlayerAction)>,
     /// Whether anybody reads this session's frames ([`Session::discard_frames`]).
     frames_read: bool,
+    /// A local player who can stay and watch the house after losing.
+    /// Only changes when the host publishes its next progress view.
+    watch_after_loss: Option<PlayerId>,
 }
 
 /// The most declared minds one seat's record holds: a client that changes

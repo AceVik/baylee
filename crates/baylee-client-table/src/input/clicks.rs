@@ -23,7 +23,9 @@ fn sort_hand(duel: &mut Duel, order: crate::hand_order::HandOrder) {
 /// out. Nothing is conceded: the seat plays on.
 pub fn leave_click(duel: &mut Duel, was_leaving: bool) {
     if was_leaving || duel.my_seat_eliminated() {
-        duel.departing = true;
+        // An eliminated seat has no chair to hand over. In particular do
+        // not issue an account-level departure for a different live game.
+        duel.departing = !duel.my_seat_eliminated();
         duel.leave_asked = true;
         duel.game_menu = false;
     } else {
@@ -99,6 +101,12 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // Answered by `leave_click`, which reads its own arming; a click
         // routed here (a test, a later door) arms it.
         MenuAction::LeaveGame => leave_click(duel, false),
+        MenuAction::KeepWatching => {
+            if duel.offer_to_watch() {
+                duel.stayed_after_loss = true;
+                duel.game_menu = false;
+            }
+        }
         MenuAction::Concede if duel.watching => {
             duel.leave_asked = true;
             duel.game_menu = false;
