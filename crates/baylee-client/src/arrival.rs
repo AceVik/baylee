@@ -111,7 +111,8 @@ pub(crate) struct PassageMaterial {
 struct PassageParams {
     // aspect, time, flight, reduced motion
     scene: Vec4,
-    // actual preparation milestone, table/login, ranked prestige flag, league tier (0..11)
+    // Milestone, table/login. The last pair is either the ranked flag and
+    // league tier at the table, or the moving login emblem centre in UVs.
     state: Vec4,
     // Login emblem height, progress rail width, error, orbit radius (height units).
     // At the table x is layer opacity, y is the initial light-up.
@@ -173,8 +174,8 @@ pub(crate) fn install(app: &mut App) {
         (
             cover_requests,
             lineup::sync,
-            paint,
             login::update,
+            paint,
             lineup::motion::animate,
         )
             .chain()
@@ -187,8 +188,8 @@ pub(crate) fn install(app: &mut App) {
         (
             cover_requests,
             lineup::sync,
-            paint,
             login::update,
+            paint,
             lineup::motion::animate,
         )
             .chain()
@@ -757,6 +758,7 @@ fn paint(
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
         Res<DevPreview>,
     >,
+    orbit: Query<&login::Origin>,
     mut root: Query<(&mut Visibility, &mut BackgroundColor, &mut Node), With<Cover>>,
     mut surface: Query<
         (
@@ -897,6 +899,11 @@ fn paint(
             t * t * (3. - 2. * t)
         })
     };
+    let detail = if table {
+        Vec2::new(f32::from(ranked_backdrop), f32::from(ranked_tier))
+    } else {
+        orbit.single().map_or(Vec2::splat(0.5), |origin| origin.0)
+    };
     for (size, handle, over, mut node) in &mut surface {
         if over {
             let draw = table
@@ -928,8 +935,8 @@ fn paint(
             state: Vec4::new(
                 f32::from(journey.milestone),
                 f32::from(table),
-                if table && ranked_backdrop { 1.0 } else { 0.0 },
-                f32::from(ranked_tier),
+                detail.x,
+                detail.y,
             ),
             login: if table {
                 Vec4::new(if over { veil } else { 1. }, light, 0., 0.)

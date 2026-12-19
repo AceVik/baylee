@@ -9,6 +9,12 @@ use bevy::{prelude::*, window::PrimaryWindow};
 pub(super) const INK: Color = Color::srgb_u8(7, 13, 28);
 const GOLD: Color = Color::srgb_u8(233, 198, 129);
 const ASPECT: f32 = 1942.0 / 809.0;
+const START: Vec2 = Vec2::new(0.5, 0.41);
+
+/// One centre in screen UVs for the image and the engraved orbit. The
+/// shader consumes this frame's pose before Bevy lays out the image.
+#[derive(Component, PartialEq)]
+pub(super) struct Origin(pub(super) Vec2);
 
 /// Fractions of the canvas height. Match the launch window's emblem, but
 /// keep the rings and the rail inside the safe area in portrait too.
@@ -88,7 +94,12 @@ pub(super) fn mount(root: &mut ChildSpawnerCommands, logo: Handle<Image>) {
         Pickable::IGNORE,
     ))
     .with_children(|scene| {
-        scene.spawn((Layer::Emblem, centered(41.0), ImageNode::new(logo)));
+        scene.spawn((
+            Layer::Emblem,
+            Origin(START),
+            centered(START.y * 100.),
+            ImageNode::new(logo),
+        ));
         scene
             .spawn(centered(76.6))
             .with_child(caption(Caption::Status));
@@ -148,7 +159,7 @@ fn handoff(
     canvas: Vec2,
     target: Option<(Vec2, f32)>,
     progress: f32,
-) -> (UiTransform, f32) {
+) -> (UiTransform, f32, Vec2) {
     let mut pose = UiTransform::from_translation(Val2::percent(-50., -50.));
     let Some((center, width)) = target.filter(|(center, width)| {
         center.is_finite()
@@ -158,13 +169,16 @@ fn handoff(
             && *width <= canvas.x
             && size.x > 0.
     }) else {
-        return (pose, 1. - ease(progress, 0.05, 0.34));
+        return (pose, 1. - ease(progress, 0.05, 0.34), START);
     };
-    let travel = ease(progress, 0.04, 0.59);
-    let offset = (center - canvas * Vec2::new(0.5, 0.41)) * travel - size * 0.5;
+    // Arrive just before the aperture opens. Avoid showing two logos
+    // sliding past one another, even at a very low rendering rate.
+    let travel = ease(progress, 0.02, 0.37);
+    let origin = START.lerp(center / canvas, travel);
+    let offset = (origin - START) * canvas - size * 0.5;
     pose.translation = Val2::px(offset.x, offset.y);
     pose.scale = Vec2::splat(1. + (width / size.x - 1.) * travel);
-    (pose, 1. - ease(progress, 0.68, 0.97))
+    (pose, 1. - ease(progress, 0.54, 0.68), origin)
 }
 
 #[allow(clippy::too_many_arguments)] // The login cover's own components, current viewport and locale.
@@ -182,6 +196,7 @@ pub(super) fn update(
     >,
     scale: Option<Res<UiScale>>,
     mut layers: Query<Layers>,
+    mut orbit: Query<&mut Origin>,
     mut captions: Query<(&Caption, &mut Text, &mut TextFont, &mut TextColor)>,
 ) {
     if !journey.active() {
@@ -221,7 +236,10 @@ pub(super) fn update(
                     node.width = px(height * ASPECT);
                 }
                 let size = Vec2::new(height * ASPECT, height);
-                let (pose, opacity) = handoff(size, canvas, target, progress);
+                let (pose, opacity, center) = handoff(size, canvas, target, progress);
+                if let Ok(mut origin) = orbit.single_mut() {
+                    origin.set_if_neq(Origin(center));
+                }
                 if let Some(mut transform) = transform {
                     transform.set_if_neq(pose);
                 }
@@ -330,7 +348,8 @@ mod tests {
         let screen = Vec2::new(1920., 1080.);
         let size = Vec2::new(360., 150.);
         let target = Some((Vec2::new(960., 300.), 504.));
-        let (pose, opacity) = handoff(size, screen, target, 0.62);
+        let (pose, opacity, origin) = handoff(size, screen, target, 0.37);
+        assert!(origin.abs_diff_eq(Vec2::new(0.5, 300. / 1080.), 0.0001));
         let (Val::Px(x), Val::Px(y)) = (pose.translation.x, pose.translation.y) else {
             unreachable!()
         };
@@ -338,7 +357,8 @@ mod tests {
         assert!((pose.scale.x - 1.4).abs() < 0.001 && opacity > 0.999);
         assert!(handoff(size, screen, target, 1.).1 < 0.001);
         // The reduced-motion shader starts uncovering the form at 0.35.
-        let (quiet, alpha) = handoff(size, screen, None, 0.34);
+        let (quiet, alpha, origin) = handoff(size, screen, None, 0.34);
+        assert_eq!(origin, START);
         assert_eq!(quiet.scale, Vec2::ONE);
         assert!(alpha < 0.001);
     }

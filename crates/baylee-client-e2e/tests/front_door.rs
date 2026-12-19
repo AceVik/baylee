@@ -21,12 +21,15 @@ fn login_cover_flows_into_the_ready_form() {
                 && s.at("/loading/progress").as_f64() == Some(0.)
         })?;
         client.screenshot("loading")?;
+        let clip = std::env::var_os("BAYLEE_E2E_VIDEO")
+            .map(|_| client.start_clip(3100))
+            .transpose()?;
         stage(client, "login:reveal")?;
         client.wait_until("an intermediate frame of the login handoff", |s| {
             s.at("/loading/destination") == "login"
                 && s.at("/loading/progress")
                     .as_f64()
-                    .is_some_and(|p| p > 0.2 && p < 1.)
+                    .is_some_and(|p| p > 0.51 && p < 1.)
         })?;
         client.screenshot("handoff")?;
         let form = client.wait_until("the uncovered login form", |s| {
@@ -34,6 +37,9 @@ fn login_cover_flows_into_the_ready_form() {
         })?;
         form.expect_layout_ok()?;
         client.screenshot("login")?;
+        if let Some(id) = clip {
+            client.finish_clip(&id, "login-handoff", || Ok(()))?;
+        }
         Ok(())
     });
 }

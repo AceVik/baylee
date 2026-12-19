@@ -5604,9 +5604,12 @@ can delay the arrival screen by at most twelve seconds. Cached movies work
 offline. The bundled still remains usable on a fresh offline installation.
 
 On the initial handoff to login, the loading mark follows the laid-out
-front-door emblem in logical screen coordinates. The rail and captions
-fade first. Light opens at the sides before the central form is revealed.
-An absent destination mark or reduced motion keeps the loading mark still.
+front-door emblem in logical screen coordinates. The orbit shares its
+measured centre. After the rail and captions fade and the mark comes to
+rest, the orbit opens to the farthest corner. Only the narrow edge blends
+with the loading scene. Inside it, the login and form are already drawn
+in their final colours. An absent destination mark keeps the loading mark
+still. Reduced motion uses a stationary dissolve without the moving rim.
 The transition uses the existing departure time and adds no startup wait.
 
 Desktop uses 3840 × 2160 at 60 fps,
