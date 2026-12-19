@@ -2041,7 +2041,7 @@ fn decorate_tile_card(
 }
 
 mod tiles;
-pub(super) use tiles::tile;
+pub(super) use tiles::{clipped_line, tile};
 
 /// `text` cut to at most `most` characters at a word, with an ellipsis
 /// when anything was cut.
