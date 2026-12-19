@@ -26,6 +26,15 @@ use std::{
 /// What `pgo client ship` writes beside the binaries it stands.
 pub(crate) const RECORD: &str = "profile-build.json";
 
+/// What a release row without a client profile and without `dsymutil` (the
+/// Linux and Windows arm rows) builds on top of `dist`, each as a `--config`
+/// (`client-packages.yml`): the renderer's two largest crates at three
+/// codegen units, so its rebuilding command names them.
+pub(super) const UNPROFILED_UNITS: [&str; 2] = [
+    "profile.dist.package.baylee-client.codegen-units=3",
+    "profile.dist.package.baylee-client-table.codegen-units=3",
+];
+
 /// The compiler of a build, from `rustc -vV`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Toolchain {
@@ -325,10 +334,17 @@ fn section(records: &[(PathBuf, Build)], commit: &str, tag: &str) -> String {
             build.target
         );
     }
-    text.push_str(
-        "- Every other row: `cargo build-client --profile dist --target <triple>`.\n\n\
+    let units: Vec<String> = UNPROFILED_UNITS
+        .iter()
+        .map(|setting| format!("--config {setting}"))
+        .collect();
+    let _ = write!(
+        text,
+        "- Every other row: `cargo build-client --profile dist --target <triple>`, the Linux \
+         and Windows ones with `{}`.\n\n\
          Bit-for-bit identical archives are not verified yet. The build stamp names the CI run, \
          and paths, timestamps and signatures still differ (`docs/releasing.md`).\n",
+        units.join(" ")
     );
     text
 }

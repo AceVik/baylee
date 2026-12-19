@@ -270,6 +270,54 @@ target on its own machine, but its flags reach rustc past cargo, so only
 identical flags, pin list and compiler make that sound, and a train + ship
 coverage run must show it; to measure once a target trains in CI.
 
+**The unprofiled rows' renderer** (since 19.12.2026). The Linux and Windows
+arm rows build `baylee-client` and `baylee-client-table`, the renderer's two
+largest crates, at three codegen units in a release (`--config
+profile.dist.package.<crate>.codegen-units=3`, `client-packages.yml`;
+`UNPROFILED_UNITS` in `baylee-tools`, which also writes them into the
+rebuilding section of the notes). Three is the most the owner allows for
+what ships (30.10.2026). At one unit each crate's code generation is one
+rustc thread, and the two are the end of the build: a version commit
+rebuilds every workspace crate, and the dependencies come from the row's
+cache. Nothing else changes: the engine half, its key, the dependencies and
+their cache, and the profiled rows, whose profiles match only the names one
+unit gives (docs/perf-client.md §"The client crate's codegen units", which
+also has the cost at run time of three units in the client crate: 0 to 1 %
+of the main schedule on the lobby and a duel, 10 % on a full board, frames
+unchanged at the cap). The Intel Mac keeps one unit, measured on the M1 Max
+(19.12.2026, at 61cd8fca58, `cargo build-client-front --profile dist
+--target x86_64-apple-darwin -j 8`, `--timings`; the three-unit run with
+the dependencies already built, the one-unit run cold. One run each; both
+shared the machine with another agent's build, load about 30: the one-unit
+run during its code generation, the three-unit run during its code
+generation and the first 20 minutes of its `dsymutil`, which may have
+lengthened that):
+
+| | One unit (`dist`) | Three units |
+| --- | ---: | ---: |
+| `baylee-client-table` | 10:43 | 5:39 |
+| `baylee-client` (library) | 11:42 | 6:15 |
+| Both, from the table's start to the library's end | 12:27 | 7:25 |
+| The binary: thin LTO and link | about 4:40 | about 5:00 |
+| The binary: `dsymutil`, one thread | about 26:30 | about 32:00 |
+| From the table's start to the end | 43:35 | 44:15 |
+| `baylee-client`, bytes | 566,734,232 | 580,499,248 (+2.4 %) |
+| its `__TEXT` | 314,470,400 | 317,059,072 (+0.8 %) |
+| `baylee-client.dSYM`, KiB | 1,065,896 | 1,100,472 (+3.2 %) |
+
+On a Mac the five minutes the two crates save go to `dsymutil`, which
+merges more units' debug information on one thread; it grew the same way
+at one unit against three in the client crate before, at load 5 to 7
+(6 and 11 minutes there, docs/perf-client.md). The cold build
+of the whole row at one unit took 48:37, more than half of it `dsymutil`:
+that, not code generation, is the Intel Mac's long step. Its 85-minute job in
+0.4.3 was 15 minutes of engine, built first in the same VM, 61 of renderer
+and 6 uploading the cache. The Linux and Windows arm rows run no `dsymutil`
+(their line tables stay in the binary, or go to a `.pdb` from `link.exe`), so
+they should keep most of the five minutes. That is an expectation: neither
+row has been built at three units on its runner yet, and how long `link.exe`
+takes over the `.pdb` then is unknown. The next release run shows both.
+
 The successful 0.2.5 release attempt (run 46342492538, attempt 2) took
 7 h 08 min. Its Apple Silicon row waited 4 h 36 min and ran for 2 h 22 min.
 The profile-guided build step itself took 2 h. The Intel v2 row occupied the
@@ -353,7 +401,19 @@ every row. Run 49906552709, behind one `package` job, had its rows done after
 53 minutes, 11 more than before the halves. A renderer built on the
 owner's machines hands its part on as well, and `package (<target>)` packs
 that row on GitHub's image of the platform, with the same steps (YAML
-anchors, held alike by a test). Either way `release handoff stage` takes
+anchors, held alike by a test). Since 19.12.2026 each row's two halves are
+a job of their own (`build-<row>`, a matrix over `part`) and its
+`package (<target>)` needs only that job (`package-<row>`): a job can wait
+only for a whole job, and behind one `build` matrix every `package` had
+waited for the slowest half of any row. In 0.4.3-beta.o1 (run 50468826627)
+the Linux and Windows x64 renderers were done at 11:05 and 11:09, the arm
+Mac's at 11:20, and all three rows were packed only from 11:49, behind the
+Intel Mac. The twelve jobs keep the names they had, which `release
+verify-run` looks for, and are one recipe: the first build and the first
+package job anchor their keys, the others alias them (GitHub reads YAML
+anchors but no merge keys), and every row names every field (`''` or
+`false` where it has none), held together by
+`every_row_is_built_and_packed_by_jobs_of_its_own`. Either way `release handoff stage` takes
 only parts of this run and commit, for this target and profile, the two
 halves or one whole build, built with one engine key, puts the programs
 where `cargo build` would have (beside what a restored cache brought, minus
@@ -494,7 +554,9 @@ entries stayed until evicted: 39.5 GB in all.
 debug assertions and overflow checks disabled, but disables LTO and uses 16
 codegen units. This avoids whole-program optimization for every test executable.
 It is a release-semantics regression check, not a claim to test the exact shipping
-link configuration: `dist` packages retain thin LTO and one codegen unit.
+link configuration: `dist` packages retain thin LTO and one codegen unit (the
+renderer's two largest crates three on the Linux and Windows arm rows,
+§"Build reuse and caches").
 The crates that are only tests or developer tools (the card-test crates and
 their kit, the client's e2e harness, `xtask`, `cargo dev`, `cargo tools`, the
 monitor, the Mac runner and codegen) build at opt-level 1 there since
@@ -534,7 +596,7 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (6 rows in 12 build halves, each renderer on GitHub's image packing its row; 6 `package` jobs pack the rows built on the owner's machines) |
+| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (6 rows, each built in two halves by a job of its own, `build-<row>`, and packed after them alone: by its renderer on GitHub's image, or by its `package-<row>` job when built on the owner's machines) |
 | main push of a version commit (`chore(release)`) | everything above, with the packages in `dist` from the commit's client profiles (`pgo ×3`, `release-tools`, `client-profile`) and, while `SERVER_PACKAGES` is on, the server package (`server-build ×5`, `server-package`); the one run a tag promotes |
 | main push (docs only) | fmt, test ×5 (tests read docs); not taggable |
 | pull request | fmt, and as their inputs changed: clippy, test ×5, shipped-features, validate, deny, web-feedback |

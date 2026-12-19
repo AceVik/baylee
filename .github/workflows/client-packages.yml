@@ -92,10 +92,25 @@ jobs:
   # 22.04 container (label `baylee-acenb-jammy`) while `LINUX_CLIENT_RUNNER`
   # is `self-hosted`: 22.04's glibc is the floor the package promises, and
   # `package` checks it (`release glibc-floor`).
-  build:
-    name: build (${{ matrix.target }}, ${{ matrix.part }})
-    if: inputs.source-run == ''
-    runs-on: ${{ matrix.part == 'engine' && (matrix.mac && matrix.away && 'ubuntu-24.04' || matrix.os) || matrix.away && fromJSON(matrix.away) || matrix.os }}
+  #
+  # Each row has a build job and a package job of its own, `build-<row>`
+  # (its two halves, `part`) and `package-<row>`, which needs only its own
+  # row's build. A job can wait only for a whole job, every leg of its matrix:
+  # behind one `build` matrix every row's `package` waited for the slowest
+  # half of any row. In 0.4.3-beta.o1 (run 50468826627) the Linux and
+  # Windows x64 renderers were done by 11:09 and their rows packed only after
+  # 11:49, behind the Intel Mac's renderer. The twelve jobs are one recipe:
+  # the first build and the first package job anchor their name, condition,
+  # runner, time limit, environment and steps, the others alias each of them
+  # (GitHub's YAML has anchors but no merge keys), and only the row, an
+  # `include` of its own, differs. A test holds them together
+  # (`every_row_is_built_and_packed_by_jobs_of_its_own`). The job names are
+  # unchanged, `build (<target>, <part>)` and `package (<target>)`, which is
+  # how `release verify-run` finds every leg of a row.
+  build-linux-x64:
+    name: &build-name build (${{ matrix.target }}, ${{ matrix.part }})
+    if: &build-if inputs.source-run == ''
+    runs-on: &build-runner ${{ matrix.part == 'engine' && (matrix.mac && matrix.away && 'ubuntu-24.04' || matrix.os) || matrix.away && fromJSON(matrix.away) || matrix.os }}
     # A build's p95 ×1.5 (06.–08.10.2026, before the build was narrowed to the
     # shipped desktop programs). Those bounds are `package-check`'s: a
     # release builds `dist` cold (no release writes a cache), which took the
@@ -103,71 +118,33 @@ jobs:
     # them building). A release has 360, GitHub's most for its own runners:
     # 300 stopped the aarch64 macOS row of 0.2.2-beta.o1 while packing, after
     # 292 minutes of `dist` build on GitHub's image (x86_64: 230 and 242).
-    timeout-minutes: ${{ inputs.release && 360 || matrix.timeout }}
+    timeout-minutes: &build-timeout ${{ inputs.release && 360 || matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        part: [engine, renderer]
-        target: &targets
-          - x86_64-unknown-linux-gnu
-          - aarch64-unknown-linux-gnu
-          - x86_64-pc-windows-msvc
-          - aarch64-pc-windows-msvc
-          - aarch64-apple-darwin
-          - x86_64-apple-darwin
-        include: &rows
-          # `away`: the labels of the owner's runner the row's renderer builds
-          # on, as JSON, or empty for GitHub's image; the conditions are the
-          # ones above, and each job reads them from here.
-          #
-          # Trained on acenb's GPU (docs/releasing.md §"The Linux and Windows
-          # runners"); first trial 02.12.2026, 1.7 % of functions without counts.
-          - os: ubuntu-22.04
+        part: &parts [engine, renderer]
+        # The row, every field named in every row (`''` and `false` where it
+        # has none), so a job that reads one row sees the same fields as the
+        # next. `away` holds the labels of the owner's runner its renderer
+        # builds on, as JSON, or is empty for GitHub's image; the conditions
+        # are the ones above, and each job reads them from here.
+        # `profile`: the target whose client profile a release row builds
+        # from, always the row's own. A version commit trains exactly these
+        # (`ci.yml`'s `pgo` rows, `PROFILED_TARGETS` in baylee-tools; a test
+        # holds the three lists together). Mark a row only once its target
+        # has been trained and shipped by hand: a marked row without its
+        # profile stops the release.
+        #
+        # Trained on acenb's GPU (docs/releasing.md §"The Linux and Windows
+        # runners"); first trial 02.12.2026, 1.7 % of functions without counts.
+        include:
+          - &linux-x64
+            os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            mac: false
             profile: x86_64-unknown-linux-gnu
             timeout: 50
             away: ${{ vars.LINUX_CLIENT_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && '["self-hosted","Linux","X64","baylee-acenb-jammy"]' || '' }}
-          - os: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-            timeout: 40
-          # Trained on bigace's Windows (docs/releasing.md §"The client's
-          # profile"); trial 03.12.2026, 1.8 % of functions without counts. Its
-          # profiled build needs up to 15.5 GB, so a tag builds it on bigace.
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            profile: x86_64-pc-windows-msvc
-            timeout: 80
-            away: ${{ vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["self-hosted","Windows","X64","baylee-bigace"]' || '' }}
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            timeout: 60
-          # A lockfile change gives rust-cache a new key, and the dist build
-          # starts cold: 21.10.2026 (Central pin) aarch64 needed 87 of 105
-          # minutes and the x86_64 cross build ran past them.
-          # `profile`: the target whose client profile a release row builds
-          # from, always the row's own.
-          # A version commit trains exactly these (`ci.yml`'s `pgo` rows,
-          # `PROFILED_TARGETS` in baylee-tools; a test holds the three lists
-          # together). Mark a row only once its target has been trained and
-          # shipped by hand: a marked row without its profile stops the
-          # release.
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            mac: true
-            profile: aarch64-apple-darwin
-            timeout: 150
-            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
-          # Intel Macs: cross-compiled on the arm runner (the macOS SDK
-          # carries both slices; `rustup target add` is all it takes), and
-          # the dmg's smoke start runs under Rosetta 2. GitHub's x86_64 macOS
-          # runners are on their way out (`macos-13` retired, sat 91 minutes
-          # in `queued`; `macos-15-intel` is the last image, until 2027), and
-          # the arm runner is the faster machine of the two.
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            mac: true
-            timeout: 150
-            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
     env: &row-env
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
@@ -181,7 +158,7 @@ jobs:
       # 10.11.2026). A release whose client profiles are switched off
       # (`CLIENT_PROFILES`) still ships `dist`.
       PACKAGE_PROFILE: ${{ (inputs.release || inputs.client-profile != '') && 'dist' || 'package-check' }}
-    steps:
+    steps: &build-steps
       # What this leg builds: `engine`, `renderer`, `all` or `none`. A Mac row
       # on the owner's Mac builds both halves in its renderer leg, since its
       # VMs (two, `Settings::max_vms`, docs/releasing.md §"The macOS runner")
@@ -311,17 +288,32 @@ jobs:
           path: target/${{ matrix.target }}/dist/profile-build.json
           if-no-files-found: error
           retention-days: 14
+      # A release row without a client profile (no `profile:`, so built the
+      # same with `CLIENT_PROFILES` on or off) and without `dsymutil` (not a
+      # Mac) builds the renderer's two largest crates at three codegen units,
+      # the most the owner allows for what ships (30.10.2026), instead of
+      # `dist`'s one. Only those two crates: the engine, its key, the
+      # dependencies (and the cache they come from) and the profiled rows stay
+      # as `dist` makes them. On the Intel Mac (M1 Max, 19.12.2026) the two
+      # crates' code generation took 5 minutes less and the single-threaded
+      # `dsymutil` 6 minutes more, so the Mac rows keep one unit
+      # (docs/releasing.md §"Build reuse and caches").
       - if: (env.HALF == 'renderer' || env.HALF == 'all') && !(inputs.client-profile != '' && matrix.profile)
         name: Build the desktop programs
         shell: bash
         env:
           BAYLEE_RELEASE_BUILD: '1'
           PACKAGE_TARGET: ${{ matrix.target }}
+          THREE_UNITS: ${{ inputs.release && !matrix.profile && !matrix.mac }}
         run: |
+          recipe=()
+          if [[ "$THREE_UNITS" == true ]]; then
+            recipe=(--config profile.dist.package.baylee-client.codegen-units=3 --config profile.dist.package.baylee-client-table.codegen-units=3)
+          fi
           if [[ -n "${BAYLEE_RELEASE_ENGINE_KEY:-}" || "$HALF" == renderer ]]; then
-            cargo build-client-front --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
+            cargo build-client-front --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET" "${recipe[@]}"
           else
-            cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
+            cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET" "${recipe[@]}"
           fi
       # On GitHub's image, beside the build; on the owner's Mac the VM is the
       # row's bottleneck, and `package` checks instead (the handoff says so).
@@ -462,6 +454,118 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+  build-linux-arm:
+    name: *build-name
+    if: *build-if
+    runs-on: *build-runner
+    timeout-minutes: *build-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        part: *parts
+        include:
+          - &linux-arm
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            mac: false
+            profile: ''
+            timeout: 40
+            away: ''
+    env: *row-env
+    steps: *build-steps
+
+  build-windows-x64:
+    name: *build-name
+    if: *build-if
+    runs-on: *build-runner
+    timeout-minutes: *build-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        part: *parts
+        # Trained on bigace's Windows (docs/releasing.md §"The client's
+        # profile"); trial 03.12.2026, 1.8 % of functions without counts. Its
+        # profiled build needs up to 15.5 GB, so a release builds it on bigace.
+        include:
+          - &windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            mac: false
+            profile: x86_64-pc-windows-msvc
+            timeout: 80
+            away: ${{ vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["self-hosted","Windows","X64","baylee-bigace"]' || '' }}
+    env: *row-env
+    steps: *build-steps
+
+  build-windows-arm:
+    name: *build-name
+    if: *build-if
+    runs-on: *build-runner
+    timeout-minutes: *build-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        part: *parts
+        include:
+          - &windows-arm
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            mac: false
+            profile: ''
+            timeout: 60
+            away: ''
+    env: *row-env
+    steps: *build-steps
+
+  # A lockfile change gives rust-cache a new key, and the dist build starts
+  # cold: 21.10.2026 (Central pin) aarch64 needed 87 of 105 minutes and the
+  # x86_64 cross build ran past them.
+  build-macos-arm:
+    name: *build-name
+    if: *build-if
+    runs-on: *build-runner
+    timeout-minutes: *build-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        part: *parts
+        include:
+          - &macos-arm
+            os: macos-latest
+            target: aarch64-apple-darwin
+            mac: true
+            profile: aarch64-apple-darwin
+            timeout: 150
+            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
+    env: *row-env
+    steps: *build-steps
+
+  # Intel Macs: cross-compiled on the arm runner (the macOS SDK carries both
+  # slices; `rustup target add` is all it takes), and the dmg's smoke start
+  # runs under Rosetta 2. GitHub's x86_64 macOS runners are on their way out
+  # (`macos-13` retired, sat 91 minutes in `queued`; `macos-15-intel` is the
+  # last image, until 2027), and the arm runner is the faster machine of the
+  # two.
+  build-macos-x64:
+    name: *build-name
+    if: *build-if
+    runs-on: *build-runner
+    timeout-minutes: *build-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        part: *parts
+        include:
+          - &macos-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            mac: true
+            profile: ''
+            timeout: 150
+            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
+    env: *row-env
+    steps: *build-steps
+
   # Packs a row whose renderer was built on the owner's machines (`away`) on
   # GitHub's image of its platform, from the parts its halves handed on and
   # with the build's own steps (the anchors): the Mac rows' VM, bigace and
@@ -469,25 +573,26 @@ jobs:
   # for Linux x64; its upload from acenb stalled and failed the 0.4.0 row
   # after 80 minutes) to GitHub. For a promotion it verifies a source run's
   # packages instead. A row its renderer packed has nothing left to do here.
-  package:
-    name: package (${{ matrix.target }})
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: ${{ (inputs.source-run != '' || !matrix.away) && 'ubuntu-24.04' || matrix.os }}
+  # One a row, each waiting for its own row's build only.
+  package-linux-x64:
+    name: &package-name package (${{ matrix.target }})
+    needs: build-linux-x64
+    if: &package-if ${{ !cancelled() }}
+    runs-on: &package-runner ${{ (inputs.source-run != '' || !matrix.away) && 'ubuntu-24.04' || matrix.os }}
     # A promotion verifies and copies in 2–3 minutes, so 15 is its bound. A
     # package's own steps took 4–7 minutes in the rows before the halves
     # (`release timings`), with `cargo tools` compiled on top. A Mac row from
     # the owner's VM keeps the 90 minutes `package-mac` had: no half checked
     # its client crates, so a cold `cargo check-client` runs here on GitHub's
     # three-core macOS, beside compiling `cargo tools`.
-    timeout-minutes: ${{ inputs.source-run != '' && 15 || matrix.mac && matrix.away != '' && 90 || 45 }}
+    timeout-minutes: &package-timeout ${{ inputs.source-run != '' && 15 || matrix.mac && matrix.away != '' && 90 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        target: *targets
-        include: *rows
+        include:
+          - *linux-x64
     env: *row-env
-    steps:
+    steps: &package-steps
       - name: Decide whether this row is packed here
         shell: bash
         env:
@@ -580,3 +685,73 @@ jobs:
       - *client
       - *legacy
       - *compatibility
+
+  package-linux-arm:
+    name: *package-name
+    needs: build-linux-arm
+    if: *package-if
+    runs-on: *package-runner
+    timeout-minutes: *package-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - *linux-arm
+    env: *row-env
+    steps: *package-steps
+
+  package-windows-x64:
+    name: *package-name
+    needs: build-windows-x64
+    if: *package-if
+    runs-on: *package-runner
+    timeout-minutes: *package-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - *windows-x64
+    env: *row-env
+    steps: *package-steps
+
+  package-windows-arm:
+    name: *package-name
+    needs: build-windows-arm
+    if: *package-if
+    runs-on: *package-runner
+    timeout-minutes: *package-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - *windows-arm
+    env: *row-env
+    steps: *package-steps
+
+  package-macos-arm:
+    name: *package-name
+    needs: build-macos-arm
+    if: *package-if
+    runs-on: *package-runner
+    timeout-minutes: *package-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - *macos-arm
+    env: *row-env
+    steps: *package-steps
+
+  package-macos-x64:
+    name: *package-name
+    needs: build-macos-x64
+    if: *package-if
+    runs-on: *package-runner
+    timeout-minutes: *package-timeout
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - *macos-x64
+    env: *row-env
+    steps: *package-steps

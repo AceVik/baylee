@@ -569,19 +569,23 @@ fn where_a_row_builds_is_its_away_alone() {
          {release}) && '[\"self-hosted\",\"Linux\",\"X64\",\"baylee-acenb-jammy\"]'"
     )));
     // Each row's owner's runner is the one `release verify-run` lets it
-    // build on, and no tag builds a row any more: it promotes.
+    // build on, and no tag builds a row any more: it promotes. A row that
+    // may not build away says so (`away: ''`).
     let mut row_target = None;
+    let mut away_rows = Vec::new();
     for line in workflow.lines().map(str::trim) {
         if let Some(target) = line.strip_prefix("target: ") {
             row_target = Some(target);
         } else if let Some(away) = line.strip_prefix("away: ") {
             let target = row_target.expect("a row names its target first");
-            let (_, own) = OWN_RUNNERS
-                .iter()
-                .find(|(row, _)| *row == target)
-                .unwrap_or_else(|| panic!("{target} may build away"));
-            assert!(away.contains(&format!("\"{own}\"]'")), "{target}: {away}");
             assert!(!away.contains("refs/tags/"), "{target}: {away}");
+            match OWN_RUNNERS.iter().find(|(row, _)| *row == target) {
+                Some((_, own)) => {
+                    assert!(away.contains(&format!("\"{own}\"]'")), "{target}: {away}");
+                    away_rows.push(target);
+                }
+                None => assert_eq!(away, "''", "{target} may not build away"),
+            }
         }
     }
     for line in workflow
@@ -591,12 +595,17 @@ fn where_a_row_builds_is_its_away_alone() {
         assert!(line.trim_start().starts_with("away: "), "{line}");
     }
     assert_eq!(
+        away_rows.len(),
+        4,
+        "Linux x64, Windows x64 and the two Mac rows can build away: {away_rows:?}"
+    );
+    assert_eq!(
         workflow
             .lines()
             .filter(|l| l.trim_start().starts_with("away: "))
             .count(),
-        4,
-        "Linux x64, Windows x64 and the two Mac rows can build away"
+        TARGETS.len(),
+        "every row names its `away`"
     );
 }
 
@@ -607,14 +616,15 @@ fn where_a_row_builds_is_its_away_alone() {
 fn both_jobs_that_pack_a_row_pack_it_alike() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
-    let (build, package) = workflow.split_once("\n  package:\n").unwrap();
+    let (build, package) = workflow.split_once(FIRST_PACKAGE_JOB).unwrap();
+    // A step is a `      - ` line; a row (`          - &linux-x64`) is not.
     let anchored: Vec<&str> = build
         .lines()
-        .filter_map(|l| l.trim_start().strip_prefix("- &"))
+        .filter_map(|l| l.strip_prefix("      - &"))
         .collect();
     let aliased: Vec<&str> = package
         .lines()
-        .filter_map(|l| l.trim_start().strip_prefix("- *"))
+        .filter_map(|l| l.strip_prefix("      - *"))
         .collect();
     assert_eq!(
         anchored,
@@ -634,6 +644,129 @@ fn both_jobs_that_pack_a_row_pack_it_alike() {
     // A renderer that packs takes its own engine half's part, and nothing
     // but the engine is awaited.
     assert!(workflow.contains("cargo tools release handoff await \"$PACKAGE_TARGET\""));
+}
+
+/// The first package job of `client-packages.yml`: the build jobs stand
+/// above it, the package jobs from it on.
+const FIRST_PACKAGE_JOB: &str = "\n  package-linux-x64:\n";
+
+/// Each row is built by a job of its own and packed by one that needs only
+/// that job (`build-<row>`, `package-<row>`), so no row's packages wait for
+/// another row's build (0.4.3: Linux and Windows x64 waited 40 minutes for
+/// the Intel Mac). The twelve jobs are one recipe: the first of each kind
+/// anchors every key but its row, the others alias each one, the rows are
+/// `TARGETS` in order, and every row names every field. The names are the
+/// ones `release verify-run` looks for (`packages / build (<target>,
+/// engine)`, `packages / package (<target>)`).
+#[test]
+fn every_row_is_built_and_packed_by_jobs_of_its_own() {
+    let workflow = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/client-packages.yml"),
+    )
+    .unwrap();
+    let jobs = workflow.split_once("\njobs:\n").unwrap().1;
+    let ids: Vec<&str> = jobs
+        .lines()
+        .filter_map(|line| line.strip_prefix("  ")?.strip_suffix(':'))
+        .filter(|id| !id.starts_with([' ', '#']))
+        .collect();
+    let of =
+        |kind: &str| -> Vec<&str> { ids.iter().filter_map(|id| id.strip_prefix(kind)).collect() };
+    let rows = of("build-");
+    assert_eq!(rows, of("package-"), "a package job for each build job");
+    assert_eq!(ids.len(), 2 * rows.len(), "no other job: {ids:?}");
+    assert!(ids[..rows.len()].iter().all(|id| id.starts_with("build-")));
+    assert_eq!(FIRST_PACKAGE_JOB, format!("\n  package-{}:\n", rows[0]));
+    jobs_share_one_recipe(
+        jobs,
+        "build",
+        &rows,
+        "build (${{ matrix.target }}, ${{ matrix.part }})",
+    );
+    jobs_share_one_recipe(jobs, "package", &rows, "package (${{ matrix.target }})");
+
+    let mut targets = Vec::new();
+    for (at, row) in rows.iter().enumerate() {
+        let build = job_block(jobs, &format!("build-{row}"));
+        let first = at == 0;
+        let env = if first { "&row-env" } else { "*row-env" };
+        assert_eq!(job_value(build, "env"), env, "build-{row}");
+        let parts = if first {
+            "&parts [engine, renderer]"
+        } else {
+            "*parts"
+        };
+        assert!(
+            build.contains(&format!("\n        part: {parts}\n")),
+            "build-{row}"
+        );
+        // The row, anchored by its own name, with every field.
+        let (_, rest) = build
+            .split_once(&format!("\n          - &{row}\n"))
+            .unwrap_or_else(|| panic!("build-{row} anchors its row as {row}"));
+        let (keys, values): (Vec<&str>, Vec<&str>) = rest
+            .lines()
+            .map_while(|l| l.strip_prefix("            ")?.split_once(": "))
+            .unzip();
+        assert_eq!(
+            keys,
+            ["os", "target", "mac", "profile", "timeout", "away"],
+            "{row}"
+        );
+        targets.push(values[1]);
+
+        let package = job_block(jobs, &format!("package-{row}"));
+        assert_eq!(job_value(package, "env"), "*row-env", "package-{row}");
+        assert_eq!(job_value(package, "needs"), format!("build-{row}"));
+        assert!(
+            package.contains(&format!("\n          - *{row}\n")),
+            "package-{row}"
+        );
+    }
+    assert_eq!(targets, TARGETS.map(|(target, _)| target));
+}
+
+/// A job's own key, `    key: value`.
+fn job_value<'a>(block: &'a str, key: &str) -> &'a str {
+    block
+        .lines()
+        .find_map(|l| {
+            l.strip_prefix("    ")?
+                .strip_prefix(key)?
+                .strip_prefix(": ")
+        })
+        .unwrap_or_else(|| panic!("no {key} in {block}"))
+}
+
+/// The jobs `<kind>-<row>` are the first one's recipe: it anchors what they
+/// share, under the display `name`, and each other one aliases it and has no
+/// step of its own.
+fn jobs_share_one_recipe(jobs: &str, kind: &str, rows: &[&str], name: &str) {
+    let first = job_block(jobs, &format!("{kind}-{}", rows[0]));
+    assert!(
+        job_value(first, "name").ends_with(&format!(" {name}")),
+        "{first}"
+    );
+    for key in ["name", "if", "runs-on", "timeout-minutes", "steps"] {
+        let anchored = job_value(first, key);
+        let anchor = anchored
+            .strip_prefix('&')
+            .and_then(|rest| rest.split(' ').next())
+            .unwrap_or_else(|| panic!("the first {kind} job anchors {key}: {anchored}"));
+        for row in &rows[1..] {
+            let block = job_block(jobs, &format!("{kind}-{row}"));
+            assert_eq!(
+                job_value(block, key),
+                format!("*{anchor}"),
+                "{kind}-{row}: {key}"
+            );
+            assert!(!block.contains("\n      - "), "{kind}-{row} has own steps");
+        }
+    }
+    for row in rows {
+        let block = job_block(jobs, &format!("{kind}-{row}"));
+        assert!(block.contains("\n      fail-fast: false\n"), "{kind}-{row}");
+    }
 }
 
 #[cfg(unix)]
@@ -659,24 +792,10 @@ fn every_release_build_makes_the_seat_bridge() {
     }
 }
 
-/// `cargo check-client` checks every target of the shipped client's crates on
-/// every platform, since the servers and tools are built for Linux `x86_64`
-/// only. A client crate that carries a platform `cfg` and is missing from the
-/// alias would have its tests meet only that one platform. Pointer width is
-/// not a platform difference here: every target is 64-bit.
-#[test]
-fn client_check_covers_every_platform_cfg() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let check = cargo_alias(&root, "check-client");
-    let words: Vec<_> = check.split_whitespace().collect();
-    let checked: BTreeSet<_> = words
-        .windows(2)
-        .filter(|pair| pair[0] == "-p")
-        .map(|pair| pair[1].to_owned())
-        .collect();
-
-    // The workspace crates the shipped binaries link, through every normal
-    // dependency table, target-specific ones included.
+/// The workspace crates these crates link, themselves included, through every
+/// normal dependency table, target-specific ones included (a crate outside
+/// `crates/<name>`, such as a card set, ends its branch).
+fn workspace_closure(root: &Path, crates: &[&str]) -> BTreeSet<String> {
     let dependencies = |name: &str| -> Vec<String> {
         let manifest = fs::read_to_string(root.join("crates").join(name).join("Cargo.toml"))
             .unwrap_or_default();
@@ -703,20 +822,93 @@ fn client_check_covers_every_platform_cfg() {
         }
         found
     };
-    let mut client = BTreeSet::new();
-    let mut queue: VecDeque<String> = [
-        "baylee-client",
-        "baylee-update",
-        "baylee-seat",
-        "baylee-engine-local",
-    ]
-    .map(str::to_owned)
-    .into();
+    let mut closure = BTreeSet::new();
+    let mut queue: VecDeque<String> = crates.iter().map(|c| (*c).to_owned()).collect();
     while let Some(name) = queue.pop_front() {
-        if client.insert(name.clone()) {
+        if closure.insert(name.clone()) {
             queue.extend(dependencies(&name));
         }
     }
+    closure
+}
+
+/// A release row without a client profile and without `dsymutil` builds the
+/// renderer's largest crates at more codegen units than `dist`'s one
+/// (`UNPROFILED_UNITS`, each a `--config` in `client-packages.yml`). Only
+/// that: two or three units (the owner's limit for what ships, 30.10.2026),
+/// for crates the renderer links and the local engine does not, so the
+/// engine half, its key and the dependencies the cache holds stay as `dist`
+/// makes them. Only the step that builds such a row's programs passes them;
+/// a profiled row's `pgo client ship` never does (its profile matches only
+/// the names one unit gives), nor does a Mac row, whose `dsymutil` grew by
+/// more than the code generation saved (19.12.2026).
+#[test]
+fn an_unprofiled_release_row_changes_only_its_renderer_crates() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let renderer = workspace_closure(&root, &["baylee-client"]);
+    let engine = workspace_closure(&root, &["baylee-engine-local"]);
+    assert!(engine.contains("baylee-engine"), "{engine:?}");
+    let settings = super::profile::UNPROFILED_UNITS;
+    for setting in settings {
+        let (name, units) = setting
+            .strip_prefix("profile.dist.package.")
+            .and_then(|rest| rest.split_once(".codegen-units="))
+            .unwrap_or_else(|| panic!("{setting} is not a crate's codegen units in dist"));
+        let units: u32 = units.parse().unwrap();
+        assert!((2..=3).contains(&units), "{name}: {units} units");
+        assert!(renderer.contains(name), "{name} is no renderer crate");
+        assert!(
+            !engine.contains(name),
+            "{name} is built into the local engine"
+        );
+    }
+    let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
+    let recipe = settings
+        .map(|setting| format!("--config {setting}"))
+        .join(" ");
+    let passing: Vec<&str> = workflow
+        .split("\n      - ")
+        .filter(|step| step.contains("--config"))
+        .collect();
+    assert_eq!(passing.len(), 1, "one step passes a --config");
+    let step = passing[0];
+    assert!(step.contains("name: Build the desktop programs"), "{step}");
+    assert!(
+        step.contains("THREE_UNITS: ${{ inputs.release && !matrix.profile && !matrix.mac }}")
+            && step.contains(&format!(
+                "if [[ \"$THREE_UNITS\" == true ]]; then\n            recipe=({recipe})\n"
+            )),
+        "{step}"
+    );
+    assert_eq!(step.matches("\"${recipe[@]}\"").count(), 2, "{step}");
+    assert!(!step.contains("pgo client ship"), "{step}");
+}
+
+/// `cargo check-client` checks every target of the shipped client's crates on
+/// every platform, since the servers and tools are built for Linux `x86_64`
+/// only. A client crate that carries a platform `cfg` and is missing from the
+/// alias would have its tests meet only that one platform. Pointer width is
+/// not a platform difference here: every target is 64-bit.
+#[test]
+fn client_check_covers_every_platform_cfg() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let check = cargo_alias(&root, "check-client");
+    let words: Vec<_> = check.split_whitespace().collect();
+    let checked: BTreeSet<_> = words
+        .windows(2)
+        .filter(|pair| pair[0] == "-p")
+        .map(|pair| pair[1].to_owned())
+        .collect();
+
+    let client = workspace_closure(
+        &root,
+        &[
+            "baylee-client",
+            "baylee-update",
+            "baylee-seat",
+            "baylee-engine-local",
+        ],
+    );
     assert!(
         client.contains("baylee-engine"),
         "the walk found {client:?}"
@@ -1025,6 +1217,10 @@ fn the_release_fetches_exactly_the_profiles_its_rows_build_from() {
         if let Some(target) = line.strip_prefix("target: ") {
             row_target = Some(target.to_owned());
         } else if let Some(profile) = line.strip_prefix("profile: ") {
+            // A row without a profile says so.
+            if profile == "''" {
+                continue;
+            }
             assert_eq!(
                 row_target.as_deref(),
                 Some(profile),
@@ -1080,7 +1276,9 @@ fn a_profiled_release_gets_the_profiles_checksum_and_the_rebuilding_section() {
              report URLs).\n\
              - Apple silicon: `cargo tools pgo client ship <profile> --target aarch64-apple-darwin`, then \
              `cargo tools package client target/aarch64-apple-darwin/dist …`.\n\
-             - Every other row: `cargo build-client --profile dist --target <triple>`.\n\n\
+             - Every other row: `cargo build-client --profile dist --target <triple>`, the Linux and Windows ones \
+             with `--config profile.dist.package.baylee-client.codegen-units=3 \
+             --config profile.dist.package.baylee-client-table.codegen-units=3`.\n\n\
              Bit-for-bit identical archives are not verified yet. The build stamp names the CI run, and paths, \
              timestamps and signatures still differ (`docs/releasing.md`).\n"
         )
@@ -1835,7 +2033,7 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/client-packages.yml"),
     )
     .unwrap();
-    let package = packages.split_once("\n  package:\n").unwrap().1;
+    let package = packages.split_once(FIRST_PACKAGE_JOB).unwrap().1;
     for line in [
         "cargo tools release verify-run --release \"$SOURCE_RUN\"",
         "cargo tools release verify out \"$PACKAGE_VERSION\" \"$PACKAGE_NAME\" \"$SOURCE_RUN\" \"$PACKAGE_PROFILE\"",
@@ -2010,7 +2208,7 @@ fn every_package_cache_read_has_a_writer() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/client-packages.yml"),
     )
     .unwrap();
-    let (build, package) = packages.split_once("\n  package:\n").unwrap();
+    let (build, package) = packages.split_once(FIRST_PACKAGE_JOB).unwrap();
     let keys = |text: &str| -> Vec<String> {
         text.lines()
             .filter_map(|l| l.trim().strip_prefix("shared-key: "))
