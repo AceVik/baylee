@@ -72,7 +72,9 @@ impl Assist {
         if self.core.offered(task) {
             return None;
         }
-        Some(if self.signed_in() {
+        Some(if cfg!(target_arch = "wasm32") {
+            Phrase::WebDesktopOnly
+        } else if self.signed_in() {
             Phrase::AssistNotOffered
         } else {
             Phrase::AssistNeedsCentral
@@ -85,6 +87,7 @@ impl Assist {
         {
             self.io.signed_in()
         }
+        // No page speaks to Central (`websign`).
         #[cfg(target_arch = "wasm32")]
         {
             false

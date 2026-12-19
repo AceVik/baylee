@@ -12,7 +12,7 @@ WebSignedOut = Has cerrado sesión aquí. Puede que sigas con la sesión abierta
 
 WebDecks = Los mazos que guardas aquí se quedan en este gateway. Los de tu cuenta están cifrados y solo los abre la aplicación de escritorio, que también puede importar los de aquí.
 
-WebNotHere = Las partidas clasificatorias, los amigos, los chats privados, la Torre, los desafíos y el calendario de Adviento solo están en la aplicación de escritorio.
+WebNotHere = Las partidas clasificatorias, los amigos, el chat, la Torre, los desafíos y el calendario de Adviento solo están en la aplicación de escritorio.
 
 WebDesktopOnly = Solo en la aplicación de escritorio
 

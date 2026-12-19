@@ -12,7 +12,7 @@ WebSignedOut = Vous êtes déconnecté ici. Vous êtes peut-être encore connect
 
 WebDecks = Les decks enregistrés ici restent sur ce gateway. Ceux de votre compte sont chiffrés : seule l’application de bureau peut les ouvrir. Elle peut aussi importer les decks d’ici.
 
-WebNotHere = Le mode classé, les amis, les messages privés, la Tour, les défis et le calendrier de l’Avent sont réservés à l’application de bureau.
+WebNotHere = Le mode classé, les amis, le chat, la Tour, les défis et le calendrier de l’Avent sont réservés à l’application de bureau.
 
 WebDesktopOnly = Seulement dans l’application de bureau
 

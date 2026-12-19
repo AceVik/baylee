@@ -12,7 +12,7 @@ WebSignedOut = Qui sei disconnesso. Su baylee.app potresti essere ancora conness
 
 WebDecks = I mazzi salvati qui restano su questo gateway. Quelli del tuo account sono cifrati e li apre solo l'app desktop, che può anche importare i mazzi da qui.
 
-WebNotHere = Classificate, amici, chat private, la Torre, le sfide e il calendario dell'Avvento sono solo nell'app desktop.
+WebNotHere = Classificate, amici, chat, la Torre, le sfide e il calendario dell'Avvento sono solo nell'app desktop.
 
 WebDesktopOnly = Solo nell'app desktop
 

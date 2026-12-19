@@ -12,7 +12,7 @@ WebSignedOut = 你已在这里退出登录。你在 baylee.app 可能仍处于�
 
 WebDecks = 在这里保存的套牌留在此 Gateway。你账户中的套牌已加密，只有桌面应用能打开；桌面应用也可以导入这里的套牌。
 
-WebNotHere = 排位赛、好友、私人聊天、高塔、挑战和降临节日历仅在桌面应用中提供。
+WebNotHere = 排位赛、好友、聊天、高塔、挑战和降临节日历仅在桌面应用中提供。
 
 WebDesktopOnly = 仅限桌面应用
 

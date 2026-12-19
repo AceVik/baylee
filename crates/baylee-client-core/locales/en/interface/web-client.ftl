@@ -20,7 +20,7 @@ WebSignedOut = You are signed out here. You may still be signed in at baylee.app
 WebDecks = Decks you save here stay at this gateway. Your account's own decks are encrypted, so only the desktop app can open them. It can also import the decks from here.
 
 # On the Play page of a browser client: what it leaves out.
-WebNotHere = Ranked, friends, private chat, the Tower, challenges and the Advent calendar are only in the desktop app.
+WebNotHere = Ranked, friends, chat, the Tower, challenges and the Advent calendar are only in the desktop app.
 
 # A short mark on what a browser leaves out.
 WebDesktopOnly = Only in the desktop app

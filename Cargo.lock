@@ -2019,6 +2019,7 @@ dependencies = [
  "serde",
  "serde_json",
  "swash",
+ "web-sys",
 ]
 
 [[package]]
@@ -2215,6 +2216,7 @@ dependencies = [
  "baylee-client-e2e",
  "baylee-pgo",
  "clap",
+ "flate2",
  "getrandom 0.4.4",
  "serde",
  "serde_json",

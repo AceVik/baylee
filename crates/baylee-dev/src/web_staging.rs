@@ -1,21 +1,31 @@
 //! Trunk 0.21 puts the wasm integrity hash only on a speculative preload.
 //! Safari can fetch it again when wasm-bindgen starts. Carry the digest
-//! on the bootstrap script instead, keeping the JS module preload intact.
+//! on the bootstrap script instead, keeping the JS module preload intact, and
+//! say beside it how much a first visit downloads.
 use anyhow::{Context, Result, ensure};
-use std::{env, fs, path::PathBuf};
+use flate2::{Compression, write::GzEncoder};
+use std::{env, fs, io::Write as _, path::PathBuf};
 
 pub(super) fn run() -> Result<i32> {
     let staging = env::var_os("TRUNK_STAGING_DIR").context("missing Trunk staging directory")?;
-    let page = PathBuf::from(staging).join("index.html");
+    let staging = PathBuf::from(staging);
+    let page = staging.join("index.html");
     let original = fs::read_to_string(&page).with_context(|| format!("read {}", page.display()))?;
-    let updated = defer_wasm(&original)?;
+    let updated = defer_wasm(&original, |name| {
+        let path = staging.join(name);
+        let bytes = fs::read(&path).with_context(|| format!("read {}", path.display()))?;
+        let mut packed = GzEncoder::new(Vec::new(), Compression::new(5));
+        packed.write_all(&bytes)?;
+        Ok(packed.finish()?.len().div_ceil(1_000_000))
+    })?;
     fs::write(&page, updated).with_context(|| format!("write {}", page.display()))?;
     Ok(0)
 }
 
 /// This handles our fixed `pattern_script` and Trunk's generated link.
 /// A toolchain change must fail the build before publishing an unchecked fetch.
-fn defer_wasm(page: &str) -> Result<String> {
+/// `megabytes` is what the named file comes to over the wire.
+fn defer_wasm(page: &str, megabytes: impl Fn(&str) -> Result<usize>) -> Result<String> {
     const ATTR: &str = " data-wasm=\"";
     ensure!(
         page.matches(ATTR).count() == 1,
@@ -46,7 +56,11 @@ fn defer_wasm(page: &str) -> Result<String> {
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/')),
         "invalid wasm SHA-384 integrity"
     );
-    let replacement = format!(r#" data-integrity="sha384-{digest}"{ATTR}"#);
+    let name = url.rsplit('/').next().unwrap_or(url);
+    let replacement = format!(
+        r#" data-integrity="sha384-{digest}" data-megabytes="{}"{ATTR}"#,
+        megabytes(name)?
+    );
     Ok(format!("{before}{rest}").replacen(ATTR, &replacement, 1))
 }
 
@@ -66,11 +80,15 @@ mod tests {
 
     #[test]
     fn only_the_module_is_preloaded() {
-        let out = defer_wasm(&format!("{SCRIPT}{MODULE}{}", link())).unwrap();
+        let out = defer_wasm(&format!("{SCRIPT}{MODULE}{}", link()), |name| {
+            assert_eq!(name, "game_bg.wasm");
+            Ok(45)
+        })
+        .unwrap();
         assert_eq!(
             out,
             format!(
-                r#"<script src="/play/boot.js" data-integrity="sha384-{HASH}" data-wasm="/play/game_bg.wasm"></script>{MODULE}"#
+                r#"<script src="/play/boot.js" data-integrity="sha384-{HASH}" data-megabytes="45" data-wasm="/play/game_bg.wasm"></script>{MODULE}"#
             )
         );
     }
@@ -86,7 +104,7 @@ mod tests {
             link().replace("integrity", "title"),
             link().replace("integrity", "data-integrity"),
         ] {
-            assert!(defer_wasm(&format!("{SCRIPT}{bad}")).is_err());
+            assert!(defer_wasm(&format!("{SCRIPT}{bad}"), |_| Ok(1)).is_err());
         }
     }
 }

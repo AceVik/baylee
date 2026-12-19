@@ -187,6 +187,8 @@ fn replies(said: Resumed, held: Option<String>, came_in: bool, lang: Lang) -> Ve
         } => {
             let mut replies = Vec::new();
             if held.is_none() {
+                // Read and accepted on baylee.app, before the code was given.
+                replies.push(Reply::Terms(TermsReply::Stale(false)));
                 replies.push(Reply::Event(LobbyEvent::LoggedIn {
                     token: token.clone(),
                     username,
@@ -226,6 +228,9 @@ fn request(state: &LobbyState, what: &str) -> ehttp::Request {
         ("Accept", "application/json"),
         ("Content-Type", "application/json"),
     ]);
+    // Left out unless asked for, and the cookie is the whole question here. No
+    // other request of the client's carries it.
+    request.credentials = ehttp::Credentials::SameOrigin;
     request
 }
 

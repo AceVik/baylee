@@ -12,7 +12,7 @@ WebSignedOut = Du bist hier abgemeldet. Auf baylee.app bist du vielleicht noch a
 
 WebDecks = Decks, die du hier speicherst, bleiben bei diesem Gateway. Die Decks deines Kontos sind verschlüsselt, nur die Desktop-App kann sie öffnen. Sie kann auch die Decks von hier übernehmen.
 
-WebNotHere = Ranked, Freunde, private Chats, den Turm, die Herausforderungen und den Adventskalender gibt es nur in der Desktop-App.
+WebNotHere = Ranked, Freunde, den Chat, den Turm, die Herausforderungen und den Adventskalender gibt es nur in der Desktop-App.
 
 WebDesktopOnly = Nur in der Desktop-App
 

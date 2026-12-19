@@ -427,9 +427,7 @@ pub fn gateway_url() -> String {
         // What an earlier build remembered of such an address, which a link
         // could have planted.
         store::remove_key("baylee:gateway");
-        if let Some(url) =
-            baylee_client_core::webpage::named_gateway(origin.as_deref(), &query)
-        {
+        if let Some(url) = baylee_client_core::webpage::named_gateway(origin.as_deref(), &query) {
             return trim_url(&url);
         }
         origin.map_or_else(
@@ -502,7 +500,26 @@ impl ClientSettings {
     pub fn load() -> Self {
         store::read()
             .and_then(|text| serde_json::from_str::<Self>(&text).ok())
-            .map_or_default(Self::moved)
+            .map_or_else(Self::first, Self::moved)
+    }
+
+    /// The settings of a client that has none yet. A browser tells its page
+    /// which language it speaks, and `web/boot.js` has matched that to ours
+    /// for its own words; everywhere else the player chooses.
+    fn first() -> Self {
+        #[allow(unused_mut)] // only a page changes them
+        let mut first = Self::default();
+        #[cfg(target_arch = "wasm32")]
+        if let Some(said) = web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.document_element())
+            .and_then(|page| page.get_attribute("lang"))
+        {
+            baylee_client_core::Lang::of(&said)
+                .code()
+                .clone_into(&mut first.lang);
+        }
+        first
     }
 
     /// The settings with what a client from before the live gateway's move

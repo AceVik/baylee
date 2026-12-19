@@ -36,6 +36,7 @@ fn the_bootstrap_can_explain_startup_and_recovery_before_fluent_loads() {
         let (words, _) = word_list.split_once('}').unwrap();
         for key in [
             "loading",
+            "first",
             "title",
             "browser",
             "insecure",

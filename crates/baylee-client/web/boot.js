@@ -32,6 +32,75 @@
   }
 })();
 
+// winit keeps every key the canvas hears from the browser. These stay the
+// browser's: loading the page again, its full screen, its address bar and its
+// tools. None of them means anything to the game. Cmd or Ctrl with +, - and 0
+// does, the text size.
+const command = event => (event.ctrlKey || event.metaKey) && !event.altKey;
+const browsersOwn = event => ["F5", "F11", "F12"].includes(event.key) ||
+  (command(event) && ["r", "l"].includes(event.key.toLowerCase()));
+for (const way of ["keydown", "keyup"]) {
+  window.addEventListener(way, event => {
+    if (browsersOwn(event)) event.stopImmediatePropagation();
+  }, true);
+}
+
+// A Mac's browser reports no key as let go while Cmd is held. The client would
+// take S for held after Cmd+S and miss the next one, so letting go of Cmd lets
+// go of them.
+const heldWithCmd = new Map();
+window.addEventListener("keydown", event => {
+  if (event.metaKey && event.key !== "Meta") heldWithCmd.set(event.code, event);
+}, true);
+window.addEventListener("keyup", event => {
+  heldWithCmd.delete(event.code);
+  if (event.key !== "Meta") return;
+  for (const key of heldWithCmd.values()) {
+    key.target.dispatchEvent(new KeyboardEvent("keyup", key));
+  }
+  heldWithCmd.clear();
+}, true);
+
+// Pasting without a question. The client reads the clipboard when it hears Ctrl
+// or Cmd+V, and a browser asks the player before it lets a page read. What it
+// hands over with a paste of its own needs no question, so the key goes to the
+// browser first and to the client once the text is there, or a moment later
+// where no paste comes.
+(() => {
+  const clipboard = navigator.clipboard;
+  if (!clipboard?.readText) return;
+  const read = clipboard.readText.bind(clipboard);
+  let key = null;
+  let pasted = null;
+  clipboard.readText = () => {
+    const text = pasted;
+    pasted = null;
+    return text === null ? read() : Promise.resolve(text);
+  };
+  const hand = () => {
+    const held = key;
+    key = null;
+    if (!held) return;
+    held.target.dispatchEvent(new KeyboardEvent("keydown", held));
+    held.target.dispatchEvent(new KeyboardEvent("keyup", held));
+  };
+  const onCanvas = event => event.target instanceof HTMLCanvasElement;
+  window.addEventListener("keydown", event => {
+    if (!event.isTrusted || !command(event) || event.code !== "KeyV" || !onCanvas(event)) return;
+    event.stopImmediatePropagation();
+    key = event;
+    setTimeout(hand, 100);
+  }, true);
+  // Safari asks this first where the focus is in no field.
+  window.addEventListener("beforepaste", event => { if (key) event.preventDefault(); });
+  window.addEventListener("paste", event => {
+    if (!key) return;
+    pasted = event.clipboardData?.getData("text/plain") || null;
+    event.preventDefault();
+    hand();
+  });
+})();
+
 // The way back from baylee.app (docs/proposals/browser-sign-in.md), before
 // anything else runs: the code leaves the address and the history, and is
 // traded for the gateway's session, which is a cookie no script can read. The
@@ -138,6 +207,7 @@ async function missingWebGpu() {
 const WORDS = {
   "en": {
     loading: "Loading Baylee…",
+    first: "The first visit downloads {} MB. After that it starts at once.",
     title: "Baylee needs WebGPU",
     browser: "This browser doesn’t support WebGPU.",
     insecure: "Open the page over HTTPS or on localhost.",
@@ -153,6 +223,7 @@ const WORDS = {
   },
   "de": {
     loading: "Baylee wird geladen …",
+    first: "Der erste Besuch lädt {} MB. Danach geht es sofort los.",
     title: "Baylee braucht WebGPU",
     browser: "Dieser Browser unterstützt WebGPU nicht.",
     insecure: "Öffne die Seite über HTTPS oder auf localhost.",
@@ -168,6 +239,7 @@ const WORDS = {
   },
   "fr": {
     loading: "Chargement de Baylee…",
+    first: "La première visite télécharge {} Mo. Ensuite, le jeu démarre aussitôt.",
     title: "Baylee nécessite WebGPU",
     browser: "Ce navigateur ne prend pas en charge WebGPU.",
     insecure: "Ouvrez la page en HTTPS ou sur localhost.",
@@ -183,6 +255,7 @@ const WORDS = {
   },
   "es": {
     loading: "Cargando Baylee…",
+    first: "La primera visita descarga {} MB. Después, el juego arranca al momento.",
     title: "Baylee necesita WebGPU",
     browser: "Este navegador no admite WebGPU.",
     insecure: "Abre la página con HTTPS o en localhost.",
@@ -198,6 +271,7 @@ const WORDS = {
   },
   "it": {
     loading: "Caricamento di Baylee…",
+    first: "La prima visita scarica {} MB. Poi il gioco parte subito.",
     title: "Baylee richiede WebGPU",
     browser: "Questo browser non supporta WebGPU.",
     insecure: "Apri la pagina tramite HTTPS o su localhost.",
@@ -213,6 +287,7 @@ const WORDS = {
   },
   "pt-BR": {
     loading: "Carregando Baylee…",
+    first: "A primeira visita baixa {} MB. Depois, o jogo começa na hora.",
     title: "Baylee requer WebGPU",
     browser: "Este navegador não oferece suporte a WebGPU.",
     insecure: "Abra a página via HTTPS ou em localhost.",
@@ -228,6 +303,7 @@ const WORDS = {
   },
   "ru": {
     loading: "Загрузка Baylee…",
+    first: "При первом посещении загружается {} МБ. Потом игра запускается сразу.",
     title: "Для Baylee нужен WebGPU",
     browser: "Этот браузер не поддерживает WebGPU.",
     insecure: "Откройте страницу по HTTPS или на localhost.",
@@ -243,6 +319,7 @@ const WORDS = {
   },
   "ja": {
     loading: "Baylee を読み込み中…",
+    first: "初回は {} MB をダウンロードします。次回からはすぐに始まります。",
     title: "Baylee には WebGPU が必要です",
     browser: "このブラウザーは WebGPU に対応していません。",
     insecure: "HTTPS または localhost で開いてください。",
@@ -258,6 +335,7 @@ const WORDS = {
   },
   "ko": {
     loading: "Baylee 불러오는 중…",
+    first: "처음 방문할 때 {}MB를 내려받습니다. 다음부터는 바로 시작됩니다.",
     title: "Baylee에는 WebGPU가 필요합니다",
     browser: "이 브라우저는 WebGPU를 지원하지 않습니다.",
     insecure: "HTTPS 또는 localhost로 페이지를 여세요.",
@@ -273,6 +351,7 @@ const WORDS = {
   },
   "zh-Hans": {
     loading: "正在加载 Baylee…",
+    first: "首次访问需要下载 {} MB，之后会立即启动。",
     title: "Baylee 需要 WebGPU",
     browser: "此浏览器不支持 WebGPU。",
     insecure: "请使用 HTTPS 或 localhost 打开页面。",
@@ -288,6 +367,7 @@ const WORDS = {
   },
   "zh-Hant": {
     loading: "正在載入 Baylee…",
+    first: "首次造訪需要下載 {} MB，之後會立即啟動。",
     title: "Baylee 需要 WebGPU",
     browser: "此瀏覽器不支援 WebGPU。",
     insecure: "請使用 HTTPS 或 localhost 開啟頁面。",
@@ -319,6 +399,15 @@ loading.id = "baylee-loading";
 loading.setAttribute("role", "status");
 loading.textContent = words.loading;
 document.body.append(loading);
+// How long a first visit takes is the line's, and the line's alone: said once
+// the wait is longer than a start out of the cache.
+const megabytes = document.querySelector("script[data-wasm]").dataset.megabytes;
+setTimeout(() => {
+  if (!megabytes) return;
+  const size = document.createElement("small");
+  size.textContent = words.first.replace("{}", megabytes);
+  loading.append(size);
+}, 2500);
 
 function explain(reason) {
   loading.remove();

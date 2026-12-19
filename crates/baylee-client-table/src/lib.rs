@@ -73,7 +73,6 @@ pub mod combatlines;
 /// The console a Windows release build opens only on `--console`.
 pub mod console;
 pub mod deck_frame;
-pub mod device;
 pub mod depart;
 pub mod dial;
 pub mod elimination;

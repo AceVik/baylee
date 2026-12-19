@@ -579,6 +579,10 @@ pub(crate) fn account(out: &mut Out, view: &View) {
     let shown = out.words(&handle, false);
     let both = out.wrap(&[shown, copy]);
     out.row(Row::Handle, both);
+    // An account of Central's ends on baylee.app, and no page can ask for it.
+    if cfg!(target_arch = "wasm32") && view.state.lobby.central_bound() {
+        return;
+    }
     let delete = out.button(
         "delete-account",
         Phrase::DeleteAccount.text(lang),
@@ -615,13 +619,15 @@ pub(crate) fn network(out: &mut Out, view: &View) {
         None => shown,
     };
     out.row(Row::Gateway, shown);
-    let switch = out.button(
-        "switch-gateway",
-        Phrase::ShellSwitchGateway.text(lang),
-        Weight::Secondary,
-        Press::Settings(SettingsPress::SwitchGateway),
-    );
-    out.row(Row::SwitchGateway, switch);
+    if !state.one_gateway() {
+        let switch = out.button(
+            "switch-gateway",
+            Phrase::ShellSwitchGateway.text(lang),
+            Weight::Secondary,
+            Press::Settings(SettingsPress::SwitchGateway),
+        );
+        out.row(Row::SwitchGateway, switch);
+    }
     let copy = out.button(
         "copy-diagnostics",
         Phrase::CopyAsText.text(lang),

@@ -30,3 +30,7 @@ swash.workspace = true
 
 [dev-dependencies]
 baylee-core.workspace = true
+
+# The one question to the browser: whether a finger is its first pointer.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { workspace = true, features = ["MediaQueryList", "Window"] }

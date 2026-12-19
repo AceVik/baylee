@@ -74,6 +74,9 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     }
 }
 
+/// What the client does of itself once it stands, it has done by then.
+const SETTLES: Duration = Duration::from_secs(20);
+
 /// Where the page stands, read from its own two elements (`web/boot.js`).
 const STAGE: &str = "document.getElementById('baylee-unsupported')?.dataset.reason \
      ?? (document.querySelector('canvas') && !document.getElementById('baylee-loading') \
@@ -135,6 +138,15 @@ impl Walk<'_> {
             address == Value::String(self.server.url("/play/")),
             "the address still says {address}"
         );
+        // Asked for a moment after the door stands.
+        let deadline = Instant::now() + SETTLES;
+        while self.server.cookies() == 0 {
+            ensure!(
+                Instant::now() < deadline,
+                "the client never asked for its session with the sign-in's cookie"
+            );
+            std::thread::sleep(Duration::from_millis(250));
+        }
         // The same address again, as from the history: the code is spent here
         // too, and nobody is asked.
         self.browser.go(&tab, &self.server.url("/play/keep"))?;

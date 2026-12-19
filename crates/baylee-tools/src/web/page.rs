@@ -22,7 +22,11 @@ struct Seen {
     bytes: u64,
     missing: BTreeSet<String>,
     signed_in: Vec<Value>,
+    cookies: usize,
 }
+
+/// The cookie a sign-in sets, as the gateway spells it on plain http.
+const COOKIE: &str = "baylee-play=5e55; Path=/; HttpOnly; SameSite=Strict";
 
 struct Site {
     dist: PathBuf,
@@ -112,6 +116,11 @@ impl Server {
         self.seen(|seen| seen.missing.clone())
     }
 
+    /// How many questions for the session came with the sign-in's cookie.
+    pub(super) fn cookies(&self) -> usize {
+        self.seen(|seen| seen.cookies)
+    }
+
     /// Every sign-in the gateway was asked to finish.
     pub(super) fn signed_in(&self) -> Vec<Value> {
         self.seen(|seen| seen.signed_in.clone())
@@ -124,12 +133,14 @@ impl Site {
         let mut line = String::new();
         reader.read_line(&mut line)?;
         let target = line.split(' ').nth(1).unwrap_or("/").to_owned();
-        let mut length = 0;
+        let (mut length, mut known) = (0, false);
         loop {
             let mut header = String::new();
             if reader.read_line(&mut header)? == 0 || header == "\r\n" {
                 break;
             }
+            known |= header.to_ascii_lowercase().starts_with("cookie:")
+                && header.contains("baylee-play=5e55");
             if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
                 length = value.trim().parse::<u64>()?.min(MAX_BODY);
             }
@@ -141,7 +152,7 @@ impl Site {
             // A page of the same origin that loads nothing.
             Some("/keep") => send(stream, "200 OK", "text/html", &self.headers, b"<p>keep"),
             Some(rest) => self.file(stream, rest),
-            None => self.gateway(stream, path, &body),
+            None => self.gateway(stream, path, &body, known),
         }
     }
 
@@ -160,7 +171,7 @@ impl Site {
         send(stream, "200 OK", mime(&found), &self.headers, &body)
     }
 
-    fn gateway(&self, stream: &TcpStream, path: &str, body: &[u8]) -> Result<()> {
+    fn gateway(&self, stream: &TcpStream, path: &str, body: &[u8], known: bool) -> Result<()> {
         let json = "application/json";
         match path {
             "/auth/config" => send(
@@ -175,10 +186,17 @@ impl Site {
                 let mut seen = self.seen.lock().expect("nothing panics holding it");
                 seen.signed_in.push(asked);
                 drop(seen);
-                send(stream, "204 No Content", json, "", b"")
+                let cookie = format!("Set-Cookie: {COOKIE}\r\n");
+                send(stream, "204 No Content", json, &cookie, b"")
             }
-            // Nobody is signed in: what the door looks like to a newcomer.
-            "/auth/browser/resume" => send(stream, "401 Unauthorized", json, "", b""),
+            // Nobody stays signed in: what the door looks like to a newcomer.
+            "/auth/browser/resume" => {
+                let mut seen = self.seen.lock().expect("nothing panics holding it");
+                seen.cookies += usize::from(known);
+                drop(seen);
+                let gone = format!("Set-Cookie: {COOKIE}; Max-Age=0\r\n");
+                send(stream, "401 Unauthorized", json, &gone, b"")
+            }
             _ => send(stream, "404 Not Found", json, "", b"{}"),
         }
     }
