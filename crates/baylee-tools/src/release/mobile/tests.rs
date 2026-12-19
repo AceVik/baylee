@@ -217,9 +217,9 @@ fn the_android_package_joins_a_published_release_and_holds_no_tag_up() {
     let (input, package) = (job("input"), job("package"));
     let (sign, publish) = (job("sign"), job("publish"));
     assert!(input.contains("if: startsWith(github.ref, 'refs/tags/v')"));
-    assert!(input.contains("mobile-android-$GITHUB_SHA.apk"));
+    assert!(input.contains("mobile-android-$commit.apk"));
     assert!(package.contains(
-        "release android-assets android-input out \"$GITHUB_SHA\" \"$version\" \"$CERTIFICATE\""
+        "release android-assets android-input out \"$(git rev-parse HEAD)\" \"$version\" \"$CERTIFICATE\""
     ));
     assert!(sign.contains("environment: release") && sign.contains("sign release out"));
     for (name, held) in [("input", &input), ("sign", &sign), ("publish", &publish)] {

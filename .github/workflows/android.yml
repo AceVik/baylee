@@ -53,8 +53,9 @@ jobs:
           [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = false ] || { echo "::error::$GITHUB_REF_NAME is not published"; exit 1; }
       - name: Take the package built from this commit
         run: |
-          gh release download client-profiles --pattern "mobile-android-$GITHUB_SHA.apk" --dir android-input
-          gh release download client-profiles --pattern "mobile-android-$GITHUB_SHA.json" --dir android-input
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          gh release download client-profiles --pattern "mobile-android-$commit.apk" --dir android-input
+          gh release download client-profiles --pattern "mobile-android-$commit.json" --dir android-input
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-input
@@ -87,7 +88,7 @@ jobs:
           CERTIFICATE: ${{ inputs.certificate }}
         run: |
           version=${GITHUB_REF_NAME#v}
-          cargo tools release android-assets android-input out "$GITHUB_SHA" "$version" "$CERTIFICATE" > android-notes.md
+          cargo tools release android-assets android-input out "$(git rev-parse HEAD)" "$version" "$CERTIFICATE" > android-notes.md
           cat android-notes.md >> "$GITHUB_STEP_SUMMARY"
       - run: cargo build --locked -q -p baylee-update --bin baylee-update-sign
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
