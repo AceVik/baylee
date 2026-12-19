@@ -1,9 +1,12 @@
 //! A match-scoped caption and exact deck record, independent of admission,
 //! the player's shelf and the best-deck entry on their public profile.
+//! The account asks Central without a title before it ever sends one
+//! (`Account::ranked_table_decks`); a Central that has this switched off, or
+//! is too old for it, leaves the captions empty and nothing is said of it.
 use super::{Format, LobbyState, SeatDeck, api, native::RankedSocket};
 use crate::lobby::central::Handle;
-use api::replica::{SeatRequest, SeatResponse, valid_table_title};
-use baylee_account::Error;
+use api::replica::valid_table_title;
+use baylee_account::{Error, RankedTableDecks};
 use bevy::prelude::*;
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
@@ -20,19 +23,19 @@ pub(super) struct Read {
     pending: Option<Receiver<Result<Pair, Error>>>,
     due: Option<Instant>,
     attempts: u8,
+    /// The read in flight carries the title, and one that did was answered.
+    publishing: bool,
     published: bool,
 }
 
-fn answer(reply: SeatResponse, id: api::Id, expected: Format) -> Result<Pair, Error> {
-    // The SDK validates the titles, exact deck track and record arithmetic.
-    // This consumer additionally knows which format the socket is playing.
-    match reply {
-        SeatResponse::TableDecks {
-            match_id,
-            format,
-            decks,
-        } if match_id == id && format == expected => Ok(decks),
-        _ => Err(Error::Rejected),
+fn answer((format, decks): RankedTableDecks, expected: Format) -> Result<Pair, Error> {
+    // The SDK validates the match, the titles, the exact deck track and the
+    // record arithmetic. This consumer additionally knows which format the
+    // socket is playing.
+    if format == expected {
+        Ok(decks)
+    } else {
+        Err(Error::Rejected)
     }
 }
 
@@ -44,6 +47,7 @@ impl Read {
             pending: None,
             due: Some(Instant::now()),
             attempts: 0,
+            publishing: false,
             published: false,
         }
     }
@@ -72,19 +76,18 @@ impl Read {
             .map(|deck| deck.name.trim())
             .filter(|name| !self.published && valid_table_title(name))
             .map(str::to_owned);
+        let publishes = title.is_some();
         let (send, receive) = mpsc::sync_channel(1);
         self.attempts += 1;
         self.due = None;
         if self.owner.submit(move |account| {
             let result = account
-                .replica(SeatRequest::TableDecks {
-                    match_id: id,
-                    title,
-                })
-                .and_then(|reply| answer(reply, id, format));
+                .ranked_table_decks(id, title)
+                .and_then(|reply| answer(reply, format));
             let _ = send.send(result);
         }) {
             self.pending = Some(receive);
+            self.publishing = publishes;
         } else {
             self.retry(now);
         }
@@ -147,7 +150,7 @@ pub(super) fn poll(
         read.pending = None;
         match result {
             Ok(pair) => {
-                read.published = true;
+                read.published |= read.publishing;
                 if pair
                     .iter()
                     .any(|d| d.title.is_none() || d.standing.is_none())
@@ -160,7 +163,7 @@ pub(super) fn poll(
                 }
             }
             Err(Error::Busy | Error::Unavailable) => read.retry(now),
-            // Older versions of Central do not implement this optional request.
+            // Switched off at Central, or a Central older than this request.
             Err(_) => {}
         }
     }
@@ -196,19 +199,16 @@ mod tests {
     }
 
     #[test]
-    fn captions_never_cross_a_match_or_format_boundary() {
-        let id = uuid::Uuid::now_v7().into_bytes();
-        let reply = || SeatResponse::TableDecks {
-            match_id: id,
-            format: Format::Standard,
-            decks: ["Fjord", "Ridge"].map(|name| SeatDeck {
+    fn captions_never_cross_a_format_boundary() {
+        let reply = || {
+            let decks = ["Fjord", "Ridge"].map(|name| SeatDeck {
                 title: Some(name.into()),
                 standing: None,
-            }),
+            });
+            (Format::Standard, decks)
         };
-        assert!(answer(reply(), [0; 16], Format::Standard).is_err());
-        assert!(answer(reply(), id, Format::Commander).is_err());
-        let decks = answer(reply(), id, Format::Standard).unwrap();
+        assert!(answer(reply(), Format::Commander).is_err());
+        let decks = answer(reply(), Format::Standard).unwrap();
         assert_eq!(decks[1].title.as_deref(), Some("Ridge"));
         assert!(decks[1].standing.is_none());
     }

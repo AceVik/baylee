@@ -98,7 +98,7 @@ fn write_version(dir: &std::path::Path, number: u32, rows: &str) {
 
 #[test]
 fn only_the_assigned_decks_explicit_title_goes_to_this_match() {
-    use baylee_account::ranked::{Assignment, replica::SeatRequest};
+    use baylee_account::ranked::{Assignment, replica::valid_table_title};
     let scratch = Scratch::new();
     let path = scratch.0.join("private-filename.txt");
     let freeze = |text| {
@@ -119,15 +119,12 @@ fn only_the_assigned_decks_explicit_title_goes_to_this_match() {
         opponent_ai: None,
     };
     let account = assignment.account;
-    let request = link::table_request(account, &assignment, &deck).unwrap();
-    assert!(request.validate(false).is_ok());
-    assert!(
-        matches!(request, SeatRequest::TableDecks { match_id, title: Some(name) }
-        if match_id == assignment.match_id && name == "Grüße vom Wald")
-    );
+    let title = link::table_title(account, &assignment, &deck).unwrap();
+    assert!(valid_table_title(&title));
+    assert_eq!(title, "Grüße vom Wald");
     let mut unnamed = freeze("60 Forest\n");
     assert_eq!(unnamed.digest, deck.digest);
-    assert!(link::table_request(account, &assignment, &unnamed).is_none());
+    assert!(link::table_title(account, &assignment, &unnamed).is_none());
     for rejected in [
         "/home/ops/private.txt",
         r"C:\private\deck.txt",
@@ -137,14 +134,14 @@ fn only_the_assigned_decks_explicit_title_goes_to_this_match() {
         &"é".repeat(65),
     ] {
         rejected.clone_into(&mut unnamed.bridge.name);
-        assert!(link::table_request(account, &assignment, &unnamed).is_none());
+        assert!(link::table_title(account, &assignment, &unnamed).is_none());
     }
-    assert!(link::table_request(id(), &assignment, &deck).is_none());
+    assert!(link::table_title(id(), &assignment, &deck).is_none());
     assignment.format = Format::Commander;
-    assert!(link::table_request(account, &assignment, &deck).is_none());
+    assert!(link::table_title(account, &assignment, &deck).is_none());
     assignment.format = Format::Standard;
     assignment.deck[0] ^= 1;
-    assert!(link::table_request(account, &assignment, &deck).is_none());
+    assert!(link::table_title(account, &assignment, &deck).is_none());
 }
 
 #[test]
