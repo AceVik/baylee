@@ -25,37 +25,73 @@ pub(in crate::lobby) mod create;
 mod history;
 mod play;
 pub(in crate::lobby) mod portraits;
+pub(in crate::lobby) mod rated;
 pub(crate) use play::{play_commanders, play_rows};
 pub(in crate::lobby) use portraits::summaries;
 mod shared;
+use rated::RatedCards;
 
 /// The library's current revisions. Pickers and the shelf read them in every
 /// painted frame, while the worker keeps [`Versions`] locked across a whole
 /// network call. They therefore have a lock of their own, and nobody holds it
-/// for longer than one read or write of the map.
+/// for longer than one read or write of the maps.
 #[derive(Clone, Default)]
-pub(super) struct Listed(Arc<Mutex<BTreeMap<Uuid, u64>>>);
+pub(super) struct Listed(Arc<Mutex<Heads>>);
+
+#[derive(Default)]
+struct Heads {
+    revisions: BTreeMap<Uuid, u64>,
+    /// The rated cards of revisions this session has read or written. A
+    /// saved revision never changes, so an entry cannot go stale.
+    cards: BTreeMap<(Uuid, u64), RatedCards>,
+}
+
+/// Revisions per deck whose cards stay known: the head and a few behind it,
+/// for a room or a match still bound to one of them.
+const KNOWN_REVISIONS: usize = 8;
 
 impl Listed {
-    fn map(&self) -> MutexGuard<'_, BTreeMap<Uuid, u64>> {
+    fn heads(&self) -> MutexGuard<'_, Heads> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn get(&self, id: Uuid) -> Option<u64> {
-        self.map().get(&id).copied()
+        self.heads().revisions.get(&id).copied()
     }
 
     fn insert(&self, id: Uuid, revision: u64) {
-        self.map().insert(id, revision);
+        self.heads().revisions.insert(id, revision);
     }
 
     fn remove(&self, id: Uuid) {
-        self.map().remove(&id);
+        let mut heads = self.heads();
+        heads.revisions.remove(&id);
+        heads.cards.retain(|(deck, _), _| *deck != id);
     }
 
     /// A fresh list from Central: what it no longer names is gone.
-    fn replace(&self, heads: BTreeMap<Uuid, u64>) {
-        *self.map() = heads;
+    fn replace(&self, revisions: BTreeMap<Uuid, u64>) {
+        let mut heads = self.heads();
+        heads.cards.retain(|(id, _), _| revisions.contains_key(id));
+        heads.revisions = revisions;
+    }
+
+    fn learn(&self, id: Uuid, revision: u64, cards: Option<RatedCards>) {
+        let Some(cards) = cards else { return };
+        let mut heads = self.heads();
+        heads.cards.insert((id, revision), cards);
+        let known: Vec<_> = heads
+            .cards
+            .range((id, 0)..=(id, u64::MAX))
+            .map(|(&at, _)| at)
+            .collect();
+        for old in &known[..known.len().saturating_sub(KNOWN_REVISIONS)] {
+            heads.cards.remove(old);
+        }
+    }
+
+    fn cards(&self, id: Uuid, revision: u64) -> Option<RatedCards> {
+        self.heads().cards.get(&(id, revision)).copied()
     }
 }
 
@@ -92,7 +128,10 @@ impl Handle {
             versions.edited.insert(id, saved);
         }
         self.listed
-            .map()
+            .learn(id, saved, self.listed.cards(id, previous));
+        self.listed
+            .heads()
+            .revisions
             .entry(id)
             .and_modify(|r| *r = (*r).max(saved))
             .or_insert(saved);
@@ -114,10 +153,28 @@ impl Handle {
         self.listed.get(id).ok_or(Error::Conflict)
     }
 
-    /// A preview belongs to the concrete deck revision read. The render
-    /// thread never waits behind an account-worker network operation.
-    pub(crate) fn deck_revision_changed(&self, id: Uuid, revision: u64) -> bool {
-        self.listed.get(id).is_none_or(|latest| latest > revision)
+    /// The rated cards of a revision this session has seen.
+    pub(in crate::lobby) fn deck_cards(&self, id: Uuid, revision: u64) -> Option<RatedCards> {
+        self.listed.cards(id, revision)
+    }
+
+    /// A worker job read or wrote this revision and knows what it holds.
+    pub(in crate::lobby) fn learn_deck_cards(&self, id: Uuid, revision: u64, cards: RatedCards) {
+        self.listed.learn(id, revision, Some(cards));
+    }
+
+    /// Whether the library no longer holds the cards of `revision`: the deck
+    /// is gone, or a later save is not known to have kept every card. The
+    /// render thread never waits behind an account-worker network operation.
+    pub(crate) fn deck_cards_changed(&self, id: Uuid, revision: u64) -> bool {
+        let heads = self.listed.heads();
+        heads.revisions.get(&id).is_none_or(|&latest| {
+            latest > revision
+                && heads
+                    .cards
+                    .get(&(id, revision))
+                    .is_none_or(|cards| heads.cards.get(&(id, latest)) != Some(cards))
+        })
     }
 
     pub(crate) fn draft_store(&self) -> Option<crate::buildui::draft::private::Private> {
@@ -289,6 +346,9 @@ pub(in crate::lobby) fn dispatch(
                 let deck = account.load_deck(id)?;
                 versions.edited.insert(id, deck.revision);
                 let d = deck.draft;
+                versions
+                    .listed
+                    .learn(id, deck.revision, RatedCards::of_draft(&d));
                 Ok(Reply::Event(LobbyEvent::DeckLoaded {
                     id: deck_id,
                     name: d.name,
@@ -333,21 +393,24 @@ pub(in crate::lobby) fn dispatch(
         LobbyRequest::Library(LibraryRequest::Copy(key)) => {
             let source = copy_source(state, &key);
             submit(state, mailbox, Target::Library, move |account, versions| {
-                let (saved, portrait) = match source? {
+                let (saved, portrait, cards) = match source? {
                     CopySource::Own { id, existing, lang } => {
                         let snapshot = account.load_deck(id)?;
                         let name = copy_name(&snapshot.draft.name, &existing, lang);
                         let portrait = portraits::from_draft(&snapshot.draft);
-                        (account.copy_deck(snapshot, name)?, portrait)
+                        let cards = RatedCards::of_draft(&snapshot.draft);
+                        (account.copy_deck(snapshot, name)?, portrait, cards)
                     }
                     CopySource::Published(published) => {
                         let draft = published.read()?;
                         let portrait = portraits::from_draft(&draft);
-                        (account.save_deck(None, None, draft)?, portrait)
+                        let cards = RatedCards::of_draft(&draft);
+                        (account.save_deck(None, None, draft)?, portrait, cards)
                     }
                 };
                 portraits::remember(account, saved.id, saved.revision, portrait);
                 versions.listed.insert(saved.id, saved.revision);
+                versions.listed.learn(saved.id, saved.revision, cards);
                 Ok(Reply::Event(LobbyEvent::Library(library::Reply::Copied(
                     saved.id.to_string(),
                 ))))
@@ -513,10 +576,12 @@ impl Versions {
             .into();
         }
         let portrait = portraits::from_draft(&draft);
+        let cards = RatedCards::of_draft(&draft);
         let saved = account.save_deck_visit(deck, expected, draft, archive)?;
         portraits::remember(account, saved.id, saved.revision, portrait);
         self.edited.insert(saved.id, saved.revision);
         self.listed.insert(saved.id, saved.revision);
+        self.listed.learn(saved.id, saved.revision, cards);
         Ok(saved)
     }
 }

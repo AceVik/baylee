@@ -14743,8 +14743,8 @@ public profile is a separate historical statistic. A public deck title
 and format alone cannot identify a revision or earn a frame.
 
 On an ordinary table the client's private rating is bound to the local
-seat and a confirmed account deck revision. Reuse a recent rating from
-the same account session when available. Opening the picker sends no
+seat and a confirmed account deck revision. Reuse a rating of the same
+cards and format from the same account session when available. Opening the picker sends no
 card information. The owner can request a preview there after reading
 the disclosure about card identities and copy counts.
 

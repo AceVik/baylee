@@ -1,5 +1,6 @@
 use super::{Format, QueueState, Worker, assigned, central, frozen, preview};
 use baylee_account::ranked::{DeckResult, League, Outcome, PoolEntry, PreviewSource, Rank};
+use baylee_client_core::lobby::DeckSummary;
 use uuid::Uuid;
 
 fn playing() -> (Worker, QueueState) {
@@ -101,6 +102,34 @@ fn receipt_updates_the_played_revision_even_when_the_preview_was_still_loading()
 fn library_keeps_the_settled_rating_after_leaving_the_ranked_desk() {
     let (mut worker, receipt) = playing();
     let deck = worker.registered().unwrap().summary.as_ref().clone();
+    let rested = DeckSummary {
+        id: Uuid::now_v7().to_string(),
+        ..deck.clone()
+    };
+    let before = baylee_account::ranked::DeckPreview {
+        format: Format::Standard,
+        source: PreviewSource::Recorded,
+        elo: 1710,
+        edit_loss: 0,
+        rank: Rank {
+            league: League::Gold,
+            division: Some(4),
+            champion_place: None,
+        },
+        placement_games: 10,
+        changed_copies: 0,
+        compared_copies: 60,
+    };
+    let pool = std::sync::Arc::from([PoolEntry {
+        card: [6; 32],
+        copies: 60,
+    }]);
+    let (id, session) = (Uuid::parse_str(&rested.id).unwrap(), worker.session.clone());
+    let handle = session.unwrap();
+    handle.set_listed_revision_for_test(id, 3);
+    handle.learn_deck_cards(id, 3, super::RatedCards::of(Format::Standard, &pool));
+    let now = super::Instant::now();
+    worker.room_ratings.remember(&pool, before, now);
     worker.observe(receipt);
     let mut state = super::LobbyState::default();
     central::restored_for_test(&mut state, Vec::new());
@@ -113,12 +142,17 @@ fn library_keeps_the_settled_rating_after_leaving_the_ranked_desk() {
     state.ranked_net = worker;
     state
         .lobby
-        .apply(baylee_client_core::lobby::LobbyEvent::Decks(vec![deck]));
+        .apply(baylee_client_core::lobby::LobbyEvent::Decks(vec![
+            deck, rested,
+        ]));
     preview::clear_preview(&mut state);
     assert!(state.ranked_net.preview.is_none());
     let recorded = super::recorded_deck(&state, &state.lobby.decks()[0]).unwrap();
     assert_eq!(recorded.elo, 1566);
     assert_eq!(recorded.rank.league, League::Silver);
+    // The match said nothing about the deck that stayed on the shelf.
+    let rested = super::recorded_deck(&state, &state.lobby.decks()[1]);
+    assert_eq!(rested, Some(before));
 }
 
 #[test]

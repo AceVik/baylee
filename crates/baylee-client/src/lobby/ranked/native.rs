@@ -2,7 +2,10 @@
 //! home lobby, presence, chat and its gateway session remain live throughout.
 use crate::{
     DuelCommand, DuelPhase, InstalledHost,
-    lobby::{LobbyState, central},
+    lobby::{
+        LobbyState,
+        central::{self, decks::rated::RatedCards},
+    },
     net::{NetworkHost, SeatTicket, replica::Table},
 };
 use baylee_account::{
@@ -419,9 +422,11 @@ impl Worker {
         rating: baylee_account::ranked::DeckPreview,
     ) {
         handle.set_listed_revision_for_test(id, 1);
+        // The fixture's shelf has no readable list behind it.
+        let pool = room_rating::stand_in_pool(id);
+        handle.learn_deck_cards(id, 1, RatedCards::of(rating.format, &pool));
         self.session(Some(handle));
-        self.room_ratings
-            .remember(deck::Source::at_revision(id, 1), rating, Instant::now());
+        self.room_ratings.remember(&pool, rating, Instant::now());
     }
 
     /// The rendering fixture names its match's opponent (`visual_fixture`).
@@ -536,6 +541,10 @@ impl Worker {
                 key
             }
         };
+        if let Some(handle) = &self.session {
+            let cards = RatedCards::of(frozen.deck.format, &frozen.rating_pool);
+            handle.learn_deck_cards(frozen.version.0, frozen.version.1, cards);
+        }
         self.frozen = Some((key, Arc::new(frozen)));
         Ok(())
     }
