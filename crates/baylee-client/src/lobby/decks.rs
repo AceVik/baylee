@@ -10,7 +10,7 @@
 //!   Delete. Delete takes the deck off the shelf at once and sends nothing
 //!   until its Undo toast has run out, the screen changes, the player signs
 //!   out or the client closes (S-10).
-//! - The grid is `minmax(320 × factor, 1fr)` over the body: four tiles a row
+//! - The grid is `minmax(304 × factor, 1fr)` over the body: four tiles a row
 //!   at 1920, three at 1180, two narrower; two on a phone, where the
 //!   toolbar is one 44-px row (M4-6).
 
@@ -411,23 +411,6 @@ const CROWN: char = '\u{f521}';
 /// The cup before a deck's record, in the icon face.
 const CUP: char = '\u{f091}';
 
-/// A tile's record: "3 W / 5 G (60 %)" behind the cup, or "no games yet".
-fn stats_label(
-    commands: &mut Commands,
-    kit: Kit,
-    look: &TileLook,
-    most: usize,
-    size: f32,
-) -> Option<Entity> {
-    let (cup, text, ink) = look.stats_line.as_ref()?;
-    let text = shortened(text, most);
-    Some(if *cup {
-        parts::marked_line(commands, kit, CUP, &text, size, *ink)
-    } else {
-        parts::line(commands, kit, &text, size, *ink)
-    })
-}
-
 /// The tile's picture, with the deck's hover preview nowhere on it, and its
 /// credit as a line of its own: `(picture, credit)`.
 fn tile_art(
@@ -457,33 +440,14 @@ fn tile_art(
     } else {
         // The illustration and credit arrive together. Reserving the exact
         // crop ahead of time keeps adjacent tiles and the scroll offset still.
-        let blank = commands
-            .spawn((
-                Node {
-                    width: kit.m.px(width),
-                    height: kit.m.px(width * 457.0 / 626.0),
-                    border: UiRect::all(px_fixed(1.0)),
-                    border_radius: BorderRadius::all(px_fixed(6.0)),
-                    flex_shrink: 0.0,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                BackgroundColor(tokens::OPAQUE),
-                BorderColor::all(tokens::BORDER),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let icon = commands
-            .spawn((
-                Text::new(crate::hud::glyph::LIBRARY.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.text * 1.30),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(blank).add_child(icon);
-        blank
+        crate::lobby::deck_picker::cover(
+            commands,
+            kit,
+            width,
+            look.identity,
+            look.crowned,
+            matches!(look.format, "highlander" | "euhighlander"),
+        )
     };
     (picture, credit)
 }
@@ -1336,7 +1300,6 @@ fn mine(
                 ],
             );
             Some((
-                true,
                 text,
                 if rank_tier >= 4 {
                     tokens::GOLD
@@ -1346,7 +1309,6 @@ fn mine(
             ))
         } else {
             Some((
-                false,
                 Phrase::DecksNoGamesYet.text(lang).to_string(),
                 tokens::MUTED,
             ))
@@ -1358,6 +1320,7 @@ fn mine(
         };
         let look = TileLook {
             name: &deck.name,
+            format: &deck.format,
             subtitle,
             crowned: !deck.commanders.is_empty(),
             identity: &deck.identity,
@@ -1370,6 +1333,7 @@ fn mine(
             star: favourite,
             star_action: Some(Press::Decks(DecksPress::Favourite(index))),
             blurb: None,
+            league: crate::lobby::deck_picker::LeagueMark::recorded(state, deck, lang),
             rank_tier,
             rank_badge,
             stats_line,
@@ -1438,6 +1402,40 @@ fn mine(
     }
 }
 
+/// The shelf's round icon for empty slots and unrated deck statistics.
+fn glyph_disc(
+    commands: &mut Commands,
+    kit: Kit,
+    glyph: char,
+    edge: f32,
+    font: f32,
+    ink: Color,
+) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: kit.m.px(edge),
+                height: kit.m.px(edge),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::MAX,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(ink.with_alpha(0.14)),
+            BorderColor::all(ink.with_alpha(0.45)),
+            Pickable::IGNORE,
+            children![(
+                Text::new(glyph.to_string()),
+                crate::hud::icon_tf(kit.fonts, font),
+                TextColor(ink),
+                Pickable::IGNORE,
+            )],
+        ))
+        .id()
+}
+
 /// Polished empty state when no decks exist yet: hero icon badge, inviting
 /// headline and subtitle, primary New Deck & Import actions, and quick-start
 /// Vorlagen mini-tiles.
@@ -1462,31 +1460,14 @@ fn empty_shelf(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity 
             Pickable::IGNORE,
         ))
         .id();
-    let icon_disc = commands
-        .spawn((
-            Node {
-                width: kit.m.px(56.0),
-                height: kit.m.px(56.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                ..default()
-            },
-            BackgroundColor(tokens::ACCENT.with_alpha(0.14)),
-            BorderColor::all(tokens::ACCENT.with_alpha(0.45)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let icon = commands
-        .spawn((
-            Text::new(crate::hud::glyph::LIBRARY.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.head * 1.15),
-            TextColor(tokens::ACCENT),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(icon_disc).add_child(icon);
+    let icon_disc = glyph_disc(
+        commands,
+        kit,
+        crate::hud::glyph::LIBRARY,
+        56.0,
+        kit.m.head * 1.15,
+        tokens::ACCENT,
+    );
 
     let title = commands
         .spawn((
@@ -1548,11 +1529,13 @@ fn empty_shelf(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity 
     card
 }
 
+/// First-paint estimate for the loading slots. Real tiles can
+/// still grow for optional banners, extra tags and longer translations.
 fn tile_height(kit: Kit, view: DecksView) -> f32 {
     match view {
-        DecksView::Gallery => kit.m.tile,
-        DecksView::List => kit.m.scaled(74.0),
-        DecksView::Compact => kit.m.scaled(132.0),
+        DecksView::Gallery => kit.m.scaled(350.0),
+        DecksView::List => kit.m.scaled(98.0),
+        DecksView::Compact => kit.m.scaled(286.0),
     }
 }
 
@@ -1581,7 +1564,9 @@ fn loading_tiles(commands: &mut Commands, grid: Entity, kit: Kit, view: DecksVie
 #[allow(clippy::too_many_lines)] // Gallery/Compact card and List-row layout in one tile constructor
 fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> Entity {
     let is_list = view == DecksView::List;
-    let min_h = tile_height(kit, view);
+    // Grid stretch already matches the adjacent cards. On a row of its
+    // own the call to action only needs space for its icon and two lines.
+    let min_h = tile_height(kit, view).min(kit.m.tile);
     let rest_bg = tokens::CONTROL.with_alpha(0.24);
     let rest_border = tokens::ACCENT.with_alpha(0.38);
     let face = commands
@@ -1617,32 +1602,14 @@ fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> E
             crate::ambience::ClickPulse::secondary(),
         ))
         .id();
-    let plus_disc = commands
-        .spawn((
-            Node {
-                width: kit.m.px(if is_list { 36.0 } else { 44.0 }),
-                height: kit.m.px(if is_list { 36.0 } else { 44.0 }),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BackgroundColor(tokens::ACCENT.with_alpha(0.16)),
-            BorderColor::all(tokens::ACCENT.with_alpha(0.55)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let plus_glyph = commands
-        .spawn((
-            Text::new("\u{f067}"),
-            crate::hud::icon_tf(kit.fonts, kit.m.text * 1.1),
-            TextColor(tokens::ACCENT),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(plus_disc).add_child(plus_glyph);
+    let plus_disc = glyph_disc(
+        commands,
+        kit,
+        crate::hud::glyph::PLUS,
+        if is_list { 36.0 } else { 44.0 },
+        kit.m.text * 1.1,
+        tokens::ACCENT,
+    );
 
     let text_col = commands
         .spawn((
@@ -1816,6 +1783,7 @@ fn house(
         };
         let look = TileLook {
             name: &deck.name,
+            format: &deck.format,
             subtitle,
             crowned: !deck.commanders.is_empty(),
             identity: &deck.identity,
@@ -1828,6 +1796,7 @@ fn house(
             star: false,
             star_action: None,
             blurb: (!deck.description.is_empty()).then_some(deck.description.as_str()),
+            league: None,
             rank_tier: 0,
             rank_badge: None,
             stats_line: None,
@@ -1868,6 +1837,8 @@ fn house(
 /// What a tile shows.
 pub(super) struct TileLook<'a> {
     pub(super) name: &'a str,
+    /// Wire identifier, independent of the localized label on the card.
+    pub(super) format: &'a str,
     pub(super) subtitle: Option<String>,
     /// The subtitle names the deck's commanders: the crown leads it.
     pub(super) crowned: bool,
@@ -1881,13 +1852,14 @@ pub(super) struct TileLook<'a> {
     pub(super) star: bool,
     pub(super) star_action: Option<Press>,
     pub(super) blurb: Option<&'a str>,
+    /// Competitive rank of this exact deck, independent of its play achievements.
+    pub(super) league: Option<crate::lobby::deck_picker::LeagueMark>,
     /// Achievement rank tier (`0..=11`) earned by playing and winning with this deck.
     pub(super) rank_tier: u8,
     /// Optional `(badge_text, color, tooltip)` for the deck's achievement rank.
     pub(super) rank_badge: Option<(String, Color, String)>,
-    /// Optional `(cup, stats_text, color)` summarizing Central play/win
-    /// statistics; the cup leads a record, not "no games yet".
-    pub(super) stats_line: Option<(bool, String, Color)>,
+    /// Optional `(stats_text, color)` summarizing Central play/win statistics.
+    pub(super) stats_line: Option<(String, Color)>,
 }
 
 /// Spawns an interactive favourite star button when `star_action` is present,
@@ -2012,18 +1984,8 @@ fn spawn_vertical_more(commands: &mut Commands, kit: Kit, lang: Lang, press: Pre
     btn
 }
 
-/// Spawns a badge with an optional hover tooltip (`HoverHint`) for the deck's achievement rank.
-fn spawn_rank_badge(commands: &mut Commands, kit: Kit, look: &TileLook) -> Option<Entity> {
-    let (label, ink, tooltip) = look.rank_badge.as_ref()?;
-    let pill = parts::badge_with(commands, kit, '\u{f091}', label, *ink);
-    commands
-        .entity(pill)
-        .insert((Pickable::default(), super::hint::HoverHint(tooltip.clone())));
-    Some(pill)
-}
-
-/// Configures hover/press feel, golden favourite border, click-to-open action,
-/// and shader-animated achievement frame on a deck tile's root entity.
+/// A rated deck wears its competitive frame. The achievement stays in the
+/// record and supplies the fallback frame for decks without a standing.
 fn decorate_tile_card(
     commands: &mut Commands,
     card: Entity,
@@ -2031,7 +1993,9 @@ fn decorate_tile_card(
     open: Option<Press>,
     room: f32,
 ) {
-    let (rest_border, hover_border) = if look.star {
+    let (rest_border, hover_border) = if let Some(mark) = look.league.as_ref() {
+        (mark.ink.with_alpha(0.52), mark.ink)
+    } else if look.star {
         (tokens::GOLD.with_alpha(0.72), tokens::GOLD)
     } else if look.rank_tier >= 4 {
         let ink = rank_tier_ink(look.rank_tier);
@@ -2052,7 +2016,28 @@ fn decorate_tile_card(
     if let Some(press) = open {
         commands.entity(card).insert(press);
     }
-    super::deck_frame::attach(commands, card, card, look.rank_tier, look.star, room);
+    if let Some(mark) = look.league.as_ref() {
+        // The illustration band is opaque. Draw all four sides over it,
+        // with no input target or extra space in the grid.
+        let overlay = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(-1),
+                    right: px(-1),
+                    top: px(-1),
+                    bottom: px(-1),
+                    ..default()
+                },
+                ZIndex(1),
+                Pickable::IGNORE,
+                ChildOf(card),
+            ))
+            .id();
+        mark.frame(commands, overlay);
+    } else {
+        super::deck_frame::attach(commands, card, card, look.rank_tier, look.star, room);
+    }
 }
 
 mod tiles;
@@ -3249,6 +3234,7 @@ mod tests {
         };
         let mut look = TileLook {
             name: "Cats",
+            format: "commander",
             subtitle: None,
             crowned: false,
             identity: "GW",
@@ -3261,6 +3247,7 @@ mod tests {
             star: false,
             star_action: None,
             blurb: None,
+            league: None,
             rank_tier: 0,
             rank_badge: None,
             stats_line: None,

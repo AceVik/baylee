@@ -2,11 +2,11 @@
 //! expands the ranked rail, resets the standings or restarts the search.
 use super::{
     Action, Format, Hub, Kit, LobbyState, Phrase, Press, Scrolled, draw, orders, parts, preview,
-    queue, rank_name, tokens,
+    queue, tokens,
 };
 use crate::lobby::{
     Field, List,
-    deck_picker::{self, Dialog, TileConfig},
+    deck_picker::{self, Dialog, LeagueMark, TileConfig},
 };
 use crate::shellkit::{ShellMetrics, px_fixed};
 use baylee_client_core::lobby::DeckSummary;
@@ -129,7 +129,7 @@ fn draw_picker(
         .skip(page * PAGE)
         .take(PAGE)
         .enumerate()
-        .map(|(index, &(id, deck))| tile(commands, kit, view, index, id, deck))
+        .map(|(index, &(id, deck))| tile(commands, kit, state, view, index, id, deck))
         .collect();
     let mut footer = Vec::new();
     if pages > 1 {
@@ -186,6 +186,7 @@ fn draw_picker(
 fn tile(
     commands: &mut Commands,
     kit: Kit,
+    state: &LobbyState,
     view: &Painted,
     index: usize,
     id: Uuid,
@@ -193,24 +194,25 @@ fn tile(
 ) -> Entity {
     let lang = kit.lang();
     let selected = Some(id) == view.preview.selected;
-    let mut rank = None;
-    let mut estimate = None;
-    if let Some(rating) = view.preview.result.filter(|_| selected) {
-        let text = format!(
-            "{} · {}",
-            rank_name(rating.rank, lang),
-            Phrase::RankedElo.fill(lang, &[&rating.elo.to_string()])
-        );
-        if rating.source == super::api::PreviewSource::Recorded {
-            rank = Some(text);
-        } else {
-            estimate = Some(deck_picker::StatusBadge {
-                icon: None,
-                text: format!("≈ {text}"),
-                color: tokens::MUTED,
-            });
+    // An active preview takes precedence, including a fresh estimate.
+    let preview = view.preview.result.filter(|_| selected);
+    let league = match preview {
+        Some(value) => LeagueMark::from_preview(value, lang),
+        None => LeagueMark::recorded(state, deck, lang),
+    };
+    let fallback = preview.filter(|_| league.is_none()).map(|value| {
+        let label = LeagueMark::rating(value, lang);
+        let recorded = value.source == super::api::PreviewSource::Recorded;
+        deck_picker::StatusBadge {
+            icon: None,
+            text: if recorded {
+                label
+            } else {
+                format!("≈ {label}")
+            },
+            color: tokens::MUTED,
         }
-    }
+    });
     let enabled = !deck.legality.illegal();
     let tile = deck_picker::deck_tile(
         commands,
@@ -222,14 +224,11 @@ fn tile(
             enabled,
             press: Press::Ranked(Action::Deck(id)),
             disabled_hint: (!enabled).then(|| Phrase::DeckPickerNotLegalHere.text(lang).to_owned()),
-            rank_badge: rank.as_deref(),
-            extra_badge: estimate,
+            league,
+            extra_badge: fallback,
             compact: true,
         },
     );
-    if selected && enabled {
-        commands.entity(tile).insert(view.preview.frame());
-    }
     if enabled {
         orders::item(commands, tile, &orders::PICKER, "tiles", index);
     }

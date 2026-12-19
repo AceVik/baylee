@@ -5,6 +5,16 @@ use super::*;
 /// A selection grid can live inside a sheet that owns its own actions (e.g.
 /// applying a reward). Each row stretches evenly, including long names.
 pub(crate) fn choice_grid(commands: &mut Commands, kit: Kit, tiles: &[Entity]) -> Entity {
+    if let [only] = tiles {
+        let maximum = kit.m.px(540.);
+        commands
+            .entity(*only)
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                node.max_width = maximum;
+                node.justify_self = JustifySelf::Center;
+            });
+    }
     let columns = if matches!(
         kit.m.frame,
         crate::shellkit::Frame::Compact | crate::shellkit::Frame::Phone
@@ -13,7 +23,7 @@ pub(crate) fn choice_grid(commands: &mut Commands, kit: Kit, tiles: &[Entity]) -
     } else {
         vec![RepeatedGridTrack::minmax(
             GridTrackRepetition::AutoFit,
-            MinTrackSizingFunction::Px(kit.m.scaled(304.0)),
+            MinTrackSizingFunction::Px(kit.m.scaled(366.0)),
             MaxTrackSizingFunction::Fraction(1.0),
         )]
     };
@@ -41,6 +51,7 @@ pub(crate) fn choice_card(
     commands: &mut Commands,
     kit: Kit,
     deck: &DeckSummary,
+    league: Option<LeagueMark>,
     selected: bool,
     action: impl Bundle,
 ) -> Entity {
@@ -54,7 +65,7 @@ pub(crate) fn choice_card(
             enabled: true,
             press: action,
             disabled_hint: None,
-            rank_badge: None,
+            league,
             extra_badge: None,
             compact: kit.m.touch(),
         },
@@ -69,7 +80,7 @@ pub(crate) fn deck_tile(
     kit: Kit,
     lang: Lang,
     deck: &DeckSummary,
-    cfg: TileConfig<'_, impl Bundle>,
+    cfg: TileConfig<impl Bundle>,
 ) -> Entity {
     paint_tile(commands, kit, lang, deck, cfg, Mode::Choice)
 }
@@ -100,7 +111,7 @@ pub(crate) fn trigger_card(
             enabled: true,
             press,
             disabled_hint: None,
-            rank_badge: None,
+            league: None,
             extra_badge: None,
             compact: true,
         },
@@ -121,7 +132,7 @@ pub(crate) fn locked_card(commands: &mut Commands, kit: Kit, deck: &DeckSummary)
             enabled: true,
             press: (),
             disabled_hint: None,
-            rank_badge: None,
+            league: None,
             extra_badge: Some(StatusBadge {
                 icon: Some(glyph::LOCK),
                 text: Phrase::RankedChosenDeck.text(kit.lang()).to_owned(),
@@ -139,7 +150,7 @@ fn paint_tile(
     kit: Kit,
     lang: Lang,
     deck: &DeckSummary,
-    cfg: TileConfig<'_, impl Bundle>,
+    cfg: TileConfig<impl Bundle>,
     mode: Mode,
 ) -> Entity {
     let extra = if cfg.selected { 1.0 } else { 0.0 };
@@ -179,6 +190,8 @@ fn paint_tile(
         ))
         .id();
 
+    let art = deck.art();
+    crate::lobby::thumbnails::palette::request(commands, tile, art.as_ref());
     if mode == Mode::Locked {
         commands.entity(tile).insert(Pickable::IGNORE);
     } else if cfg.enabled {
@@ -218,94 +231,87 @@ fn paint_tile(
         ))
         .id();
 
+    let narrow = kit.m.touch() || matches!(kit.m.frame, crate::shellkit::Frame::Compact);
     let art_size = match mode {
-        _ if kit.m.touch() || matches!(kit.m.frame, crate::shellkit::Frame::Compact) => 70.,
+        _ if narrow => 70.,
         Mode::Locked => 112.,
         Mode::Trigger => 92.,
-        Mode::Choice => 104.,
+        Mode::Choice => 108.,
     };
-    let thumb = deck_thumbnail(commands, kit, deck, art_size);
-    commands.entity(top).add_child(thumb);
-
+    let thumb = if let Some(art) = art.as_ref() {
+        parts::art_picture(commands, kit, art, art_size)
+    } else {
+        cover(
+            commands,
+            kit,
+            art_size,
+            &deck.identity,
+            !deck.commanders.is_empty(),
+            matches!(deck.format.as_str(), "highlander" | "euhighlander"),
+        )
+    };
     let words = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
-                flex_shrink: 1.0,
                 flex_basis: px_fixed(0.0),
                 min_width: px_fixed(0.0),
                 row_gap: kit.m.px(3.0),
-                overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-
-    // Keep the entire name line available to the deck, even in five colours.
-    let head = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(6.0),
-                min_width: px_fixed(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let name_node = commands
-        .spawn((
-            Text::new(&deck.name),
-            tf_bold(kit.fonts, kit.m.text),
-            TextColor(if cfg.enabled {
-                tokens::INK
-            } else {
-                tokens::MUTED
-            }),
-            TextLayout::no_wrap(),
-            crate::buildui::ElideText::new(&deck.name),
-            Node {
-                flex_shrink: 1.0,
-                min_width: px_fixed(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(head).add_child(name_node);
-    if cfg.selected || mode == Mode::Trigger {
-        let grow = parts::grow(commands);
-        let check = commands
-            .spawn((
-                Text::new(
-                    if cfg.selected {
-                        glyph::CHECK
-                    } else {
-                        glyph::CHEVRON_DOWN
-                    }
-                    .to_string(),
-                ),
-                icon_tf(kit.fonts, kit.m.small),
-                TextColor(tokens::ACCENT),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(head).add_children(&[grow, check]);
+    commands.entity(top).add_children(&[thumb, words]);
+    commands.entity(tile).add_child(top);
+    if let Some(mark) = &cfg.league {
+        mark.frame(commands, tile);
+        if !narrow {
+            let mount = commands
+                .spawn((
+                    Node {
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        width: kit.m.px(62.0),
+                        height: kit.m.px(70.0),
+                        flex_shrink: 0.0,
+                        border: UiRect::all(px_fixed(1.0)),
+                        border_radius: BorderRadius::all(kit.m.px(8.0)),
+                        ..default()
+                    },
+                    BorderColor::all(mark.ink.with_alpha(0.26)),
+                    BackgroundColor(tokens::OPAQUE.with_alpha(0.74)),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            let medal = mark.medal(commands, kit, 54.);
+            commands.entity(mount).add_child(medal);
+            commands.entity(top).add_child(mount);
+        }
     }
-    commands.entity(words).add_child(head);
 
-    let meta = parts::row(commands, kit, true);
+    let head = rail(commands, kit, false);
+    let name = title(
+        commands,
+        kit,
+        &deck.name,
+        kit.m.text,
+        if cfg.enabled {
+            tokens::INK
+        } else {
+            tokens::MUTED
+        },
+    );
+    commands.entity(head).add_child(name);
+    let format = rail(commands, kit, true);
     let format_label = shelf::format_label(lang, &deck.format);
     let format_pill = parts::badge(commands, kit, &format_label, tokens::ACCENT);
-    commands.entity(meta).add_child(format_pill);
+    commands.entity(format).add_child(format_pill);
     if let Some(style) = deck.style.and_then(shelf::portrait::Style::label) {
-        let badge = parts::badge(commands, kit, style.text(lang), tokens::INK);
-        commands.entity(meta).add_child(badge);
+        let label = parts::line(commands, kit, style.text(lang), kit.m.small, tokens::INK);
+        commands.entity(format).add_child(label);
     }
-
     if !deck.identity.is_empty() || deck.copies > 0 || deck.cards > 0 {
         let identity = if deck.identity.trim().is_empty() {
             "C"
@@ -316,16 +322,62 @@ fn paint_tile(
             commands,
             kit.fonts,
             identity,
-            kit.m.scaled(19.).max(16.),
+            kit.m.scaled(18.).max(16.),
             kit.m.px(3.),
         );
-        commands.entity(meta).add_child(discs);
+        // Long names retain the full title line on smaller screens.
+        let row = if narrow || mode != Mode::Choice || (cfg.league.is_some() && identity.len() > 2)
+        {
+            format
+        } else {
+            head
+        };
+        commands.entity(row).add_child(discs);
     }
-    commands.entity(words).add_child(meta);
-    let meta = parts::row(commands, kit, true);
+    if cfg.selected || mode == Mode::Trigger {
+        let check = commands
+            .spawn((
+                Node {
+                    width: kit.m.px(19.),
+                    height: kit.m.px(19.),
+                    flex_shrink: 0.,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(if cfg.selected {
+                    tokens::ACCENT
+                } else {
+                    Color::NONE
+                }),
+                Pickable::IGNORE,
+            ))
+            .with_child((
+                Text::new(
+                    if cfg.selected {
+                        glyph::CHECK
+                    } else {
+                        glyph::CHEVRON_DOWN
+                    }
+                    .to_string(),
+                ),
+                icon_tf(kit.fonts, kit.m.small * 0.84),
+                TextColor(if cfg.selected {
+                    tokens::OPAQUE
+                } else {
+                    tokens::ACCENT
+                }),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(head).add_child(check);
+    }
+
+    let meta = rail(commands, kit, true);
     let counts = count_summary(deck, lang);
     if !counts.is_empty() {
-        let count_node = parts::marked_line(
+        let line = parts::marked_line(
             commands,
             kit,
             glyph::LIBRARY,
@@ -333,106 +385,120 @@ fn paint_tile(
             kit.m.small,
             tokens::MUTED,
         );
-        commands.entity(meta).add_child(count_node);
+        commands.entity(meta).add_child(line);
     }
-    if let Some(rank) = cfg.rank_badge {
-        let rb = parts::badge_with(commands, kit, glyph::TROPHY, rank, tokens::GOLD);
-        commands.entity(meta).add_child(rb);
+    if let Some(status) = default_status_badge(deck, lang) {
+        let tag = status_line(commands, kit, status);
+        commands.entity(meta).add_child(tag);
     }
-    for status in default_status_badge(deck, lang)
-        .into_iter()
-        .chain(cfg.extra_badge)
-    {
-        let sb = match status.icon {
-            Some(ic) => parts::badge_with(commands, kit, ic, &status.text, status.color),
-            None => parts::badge(commands, kit, &status.text, status.color),
-        };
-        commands.entity(meta).add_child(sb);
-    }
-    commands.entity(words).add_child(meta);
+    commands.entity(words).add_children(&[head, format, meta]);
 
-    commands.entity(top).add_child(words);
-    commands.entity(tile).add_child(top);
-
-    let has_lead =
-        !deck.commanders.is_empty() || (mode == Mode::Locked && deck.signature.is_some());
-    let art = deck.art();
-    if !has_lead && art.is_none() {
+    let lead = if deck.commanders.is_empty() {
+        deck.signature
+            .as_ref()
+            .filter(|_| mode == Mode::Locked || (mode == Mode::Choice && art.is_none()))
+            .map(|s| s.name.clone())
+    } else {
+        Some(deck.commanders.join(" · "))
+    };
+    if lead.is_none() && art.is_none() && cfg.league.is_none() && cfg.extra_badge.is_none() {
         return tile;
     }
-    let footer = parts::row(commands, kit, true);
+
+    // The credit and commander share a baseline independent of thumbnail loading.
+    let footer = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(10.),
+                row_gap: kit.m.px(4.),
+                border: UiRect::top(px_fixed(1.)),
+                padding: UiRect::top(kit.m.px(5.)),
+                ..default()
+            },
+            BorderColor::all(tokens::INK.with_alpha(0.13)),
+            Pickable::IGNORE,
+        ))
+        .id();
     commands.entity(tile).add_child(footer);
-    if let Some(art) = art {
-        let credit = parts::art_credit(commands, kit, lang, &art);
+    if let Some(art) = &art {
+        let credit = parts::art_credit(commands, kit, lang, art);
         commands.entity(footer).add_child(credit);
     }
-    if has_lead {
-        let cmd = if deck.commanders.is_empty() {
-            deck.signature
-                .as_ref()
-                .map_or_default(|lead| lead.name.clone())
-        } else {
-            deck.commanders.join(" · ")
-        };
-        let line = commands
-            .spawn((
-                Text::new(&cmd),
-                tf_bold(kit.fonts, kit.m.small * 0.94),
-                TextColor(tokens::MUTED),
-                TextLayout::no_wrap(),
-                crate::buildui::ElideText::new(&cmd),
-                Node {
-                    min_width: px_fixed(0.0),
-                    max_width: percent(100),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
+    let has_lead = lead.is_some();
+    if let Some(lead) = lead {
+        let line = title(commands, kit, &lead, kit.m.small, tokens::MUTED);
+        commands.entity(footer).add_child(line);
+    }
+    if let Some(mark) = cfg.league {
+        if !has_lead && art.is_none() {
+            let spacer = parts::grow(commands);
+            commands.entity(footer).add_child(spacer);
+        }
+        let rank = rail(commands, kit, false);
+        if narrow {
+            let medal = mark.medal(commands, kit, 32.);
+            commands.entity(rank).add_child(medal);
+        }
+        let label = parts::line(commands, kit, &mark.label, kit.m.small, mark.ink);
+        commands.entity(rank).add_child(label);
+        commands.entity(footer).add_child(rank);
+    }
+    if let Some(status) = cfg.extra_badge {
+        let line = status_line(commands, kit, status);
         commands.entity(footer).add_child(line);
     }
     tile
 }
 
-/// Deck artwork picture when an artist-credited art crop is available, or a
-/// stylized format/color crest box so every deck keeps a crisp visual silhouette.
-pub(super) fn deck_thumbnail(
-    commands: &mut Commands,
-    kit: Kit,
-    deck: &DeckSummary,
-    width: f32,
-) -> Entity {
-    if let Some(art) = deck.art() {
-        return parts::art_picture(commands, kit, &art, width);
+fn status_line(commands: &mut Commands, kit: Kit, status: StatusBadge) -> Entity {
+    match status.icon {
+        Some(icon) => {
+            parts::marked_line(commands, kit, icon, &status.text, kit.m.small, status.color)
+        }
+        None => parts::line(commands, kit, &status.text, kit.m.small, status.color),
     }
-    let height = (width * 0.74).round();
-    let emblem = if !deck.commanders.is_empty() {
-        glyph::CROWN
-    } else if deck.format.eq_ignore_ascii_case("highlander") {
-        glyph::DIAMOND
-    } else {
-        glyph::LIBRARY
-    };
+}
+
+fn rail(commands: &mut Commands, kit: Kit, wrap: bool) -> Entity {
     commands
         .spawn((
             Node {
-                width: kit.m.px(width),
-                height: kit.m.px(height),
-                flex_shrink: 0.0,
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(6.0)),
+                column_gap: kit.m.px(9.),
+                row_gap: kit.m.px(3.),
+                flex_wrap: if wrap {
+                    FlexWrap::Wrap
+                } else {
+                    FlexWrap::NoWrap
+                },
+                min_width: px_fixed(0.),
+                max_width: percent(100),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.75)),
-            BorderColor::all(tokens::BORDER),
             Pickable::IGNORE,
         ))
-        .with_child((
-            Text::new(emblem.to_string()),
-            icon_tf(kit.fonts, kit.m.head * 0.85),
-            TextColor(tokens::ACCENT.with_alpha(0.85)),
+        .id()
+}
+
+fn title(commands: &mut Commands, kit: Kit, text: &str, size: f32, ink: Color) -> Entity {
+    commands
+        .spawn((
+            Text::new(text),
+            tf_bold(kit.fonts, size),
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            crate::buildui::ElideText::new(text),
+            Node {
+                flex_grow: 1.,
+                flex_basis: px_fixed(0.),
+                min_width: px_fixed(0.0),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id()

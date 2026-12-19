@@ -243,15 +243,20 @@ pub(crate) fn default_status_badge(deck: &DeckSummary, lang: Lang) -> Option<Sta
 }
 
 /// Configuration for one tile inside a `DeckPicker`.
-pub(crate) struct TileConfig<'a, A = Press> {
+pub(crate) struct TileConfig<A = Press> {
     pub(crate) selected: bool,
     pub(crate) enabled: bool,
     pub(crate) press: A,
     pub(crate) disabled_hint: Option<String>,
-    pub(crate) rank_badge: Option<&'a str>,
+    pub(crate) league: Option<LeagueMark>,
     pub(crate) extra_badge: Option<StatusBadge>,
     pub(crate) compact: bool,
 }
+
+mod cover;
+pub(super) use cover::cover;
+mod league;
+pub(crate) use league::LeagueMark;
 
 mod toolbar;
 pub(crate) use toolbar::{color_filters, toolbar};

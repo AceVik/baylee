@@ -138,6 +138,7 @@ pub(super) fn draw(c: &mut Commands, kit: Kit, body: Entity, foot: Entity, page:
                 c,
                 kit,
                 &page.decks[i],
+                None,
                 page.last_viewed == Some(id),
                 (Action::Deck(id), choice(index)),
             )

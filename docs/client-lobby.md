@@ -688,6 +688,14 @@ The gallery and pickers read the cached portrait and keep space for the
 image and credit while loading. Search covers artist, signature card and
 the localized strategy as well as the deck name.
 
+Gallery, Compact, List and the Play, room and Ranked pickers share a
+deck medal and matching division border. They use the signed-in account's
+recorded rating for the listed revision and format. The existing session
+cache holds up to 32 results for 15 minutes each. A confirmed match result
+updates the played revision. Browsing the collection sends no rating request.
+The local trophy still measures games with that deck. Estimates in Ranked
+carry an ≈ and leave the league decoration empty, as do unplaced decks.
+
 On touch, tapping a card's name or picture in the deck editor opens the
 card window. In the import review, tapping a known card or a search result
 opens its print and Oracle text. Back, the cross and Escape return to the

@@ -477,6 +477,10 @@ pub(super) fn picker(
                     }
                 }
             });
+        let league = crate::lobby::deck_picker::LeagueMark::recorded(chair.state, deck, lang);
+        #[cfg(not(target_arch = "wasm32"))]
+        let needs_seat_frame =
+            league.is_none() && active.is_some_and(|chosen| chosen.id == deck.id);
         let tile = crate::lobby::deck_picker::deck_tile(
             commands,
             kit,
@@ -487,13 +491,13 @@ pub(super) fn picker(
                 enabled: blocked.is_none(),
                 press: Press::Room(RoomPress::RoomDeck(index, seat.seat, at)),
                 disabled_hint: blocked,
-                rank_badge: None,
+                league,
                 extra_badge: fit_badge,
                 compact: true,
             },
         );
         #[cfg(not(target_arch = "wasm32"))]
-        if active.is_some_and(|chosen| chosen.id == deck.id) {
+        if needs_seat_frame {
             super::deck_frame::attach(commands, tile, chair);
         }
         if deck.blocked.is_empty() {
