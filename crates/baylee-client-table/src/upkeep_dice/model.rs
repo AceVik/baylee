@@ -92,7 +92,7 @@ impl Face {
         let edge = (CORE + BEVEL * 3.0_f32.sqrt()) * SQRT_2;
         let uv = (local.xz() / edge + Vec2::new(0.5 - x, mid - y)) / size;
         // Eight units per cell so the triangle can extend beyond the glyph.
-        uv + Vec2::new((self as u8 as f32) * 8. + 4., 0.5)
+        uv + Vec2::new(f32::from(self as u8) * 8. + 4., 0.5)
     }
 }
 
@@ -118,13 +118,12 @@ impl Skin {
         i
     }
 
-    fn triangle(&mut self, [a, b, c]: [u32; 3]) {
-        let [p, q, r] = [a, b, c].map(|i| self.positions[i as usize]);
-        if (q - p).cross(r - p).dot(p) > 0. {
-            self.triangles.extend([a, b, c]);
-        } else {
-            self.triangles.extend([a, c, b]);
+    fn triangle(&mut self, mut indices: [u32; 3]) {
+        let [a, b, c] = indices.map(|i| self.positions[i as usize]);
+        if (b - a).cross(c - a).dot(a) < 0. {
+            indices.swap(1, 2);
         }
+        self.triangles.extend(indices);
     }
 
     fn patch(&mut self, cols: usize, sample: impl Fn(f32, f32) -> (V, V)) {
@@ -162,6 +161,12 @@ fn build() -> Skin {
 
 pub(super) fn die() -> Mesh {
     let skin = build();
+    // The first three vertices of every plane are unique. Barycentric
+    // coordinates let the clear coat turn gently just before the fillet.
+    let mut edges = vec![Vec2::NEG_ONE; skin.positions.len()];
+    for face in edges[..Face::ALL.len() * 3].as_chunks_mut::<3>().0 {
+        *face = [Vec2::X, Vec2::Y, Vec2::ZERO];
+    }
     Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
@@ -169,6 +174,7 @@ pub(super) fn die() -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, skin.positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, skin.normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, skin.uv)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, edges)
     .with_inserted_indices(Indices::U32(skin.triangles))
 }
 
@@ -205,7 +211,7 @@ mod tests {
             assert!((face.seated() * frame.x_axis).abs_diff_eq(V::X, 1e-5));
             assert_eq!(frame.z_axis.dot(tip) > 0., matches!(face, Scry | Beast));
             for p in [tip, b, c] {
-                assert_eq!((face.uv(p).x / 8.).floor(), f32::from(face as u8));
+                assert_eq!((face.uv(p).x / 8.).floor() as u8, face as u8);
             }
         }
     }
@@ -215,11 +221,12 @@ mod tests {
         use std::collections::BTreeMap;
         let m = build();
         let mut edges = BTreeMap::new();
-        for tri in m.triangles.chunks_exact(3) {
-            let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| m.positions[i as usize]);
+        for tri in m.triangles.as_chunks::<3>().0 {
+            let [a, b, c] = tri.map(|i| m.positions[i as usize]);
             assert!((b - a).cross(c - a).dot(a) > 0.);
-            let [p, q, r] = [a, b, c].map(|p| (p * 10000.).round().as_ivec3().to_array());
-            for (i, j) in [(p, q), (q, r), (r, p)] {
+            let [first, second, third] =
+                [a, b, c].map(|p| (p * 10000.).round().as_ivec3().to_array());
+            for (i, j) in [(first, second), (second, third), (third, first)] {
                 *edges.entry((i.min(j), i.max(j))).or_insert(0) += 1;
             }
         }

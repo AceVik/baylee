@@ -62,25 +62,29 @@ Run `cargo dev e2e upkeep_dice` to test the preview at a 1920 × 1080
 offline table against the house. The test sets `BAYLEE_PREVIEW_DICE=1` for
 its native `dev-control` client. On the owner's Mac, check the display mapping
 first. When the PG32UCDMR is primary, use this command to listen live and
-record a silent clip. Otherwise replace `primary` with the OLED's current
+record four silent clips. Otherwise replace `primary` with the OLED's current
 monitor index.
 
 ```bash
 BAYLEE_E2E_MONITOR=primary BAYLEE_E2E_DICE_SOUND=1 BAYLEE_E2E_VIDEO=1 cargo dev e2e upkeep_dice
 ```
 
-The test clicks **Roll dice** eight times, starting with **Scry 3** and
-**Lightning**, then **Grave** and **Life +1**. After the results clear, the same priority
+The test clicks **Würfeln** eight times, starting with **Hellsicht 3** and
+**Blitz**, then **Grab** and **Leben +1**. After the results clear, the same priority
 decision and game sequence must still be present. The button cycles through
 eight fixed pairs so a developer can inspect every face on both dice. There
 is no automatic upkeep trigger or rules effect.
 
-The run saves a shot of the first throw and one of each result in
+The run saves a still of each result in
 `target/e2e/<run>/upkeep_dice_roll_at_the_house_table/`. The two options
 work independently. `BAYLEE_E2E_DICE_SOUND=1` plays effects through the
 client with music muted for listening to the impacts. `BAYLEE_E2E_VIDEO=1`
-saves the second throw as `dice-reroll.mp4`. The recorder captures video
-only, even when the effects are audible.
+saves the first four throws as MP4s, covering every mark. Without video the
+test also captures a still during the first throw. For full-resolution study
+use `BAYLEE_E2E_VIDEO=dice-study` with audio off. It runs the first four
+throws at one eighth speed. The log names each temporary recording directory.
+Use the `virtual_us` timestamps in `frames.jsonl` to play the PNGs at game
+speed. The recorder captures video only, even when the effects are audible.
 
 ## Multiplayer and visual checks
 

@@ -31,7 +31,7 @@ pub(super) fn install(app: &mut App) {
         .add_systems(Startup, prepare)
         .add_systems(OnEnter(DuelPhase::Playing), open)
         .add_systems(OnExit(DuelPhase::Playing), |mut commands: Commands| {
-            commands.remove_resource::<Preview>()
+            commands.remove_resource::<Preview>();
         })
         .add_systems(
             Update,
@@ -68,7 +68,10 @@ fn prepare(
     ];
     commands.insert_resource(Kit {
         shell: meshes.add(model::die()),
-        ground: meshes.add(Rectangle::new(1., 1.)),
+        ground: meshes.add(
+            Mesh::from(Rectangle::new(1., 1.))
+                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, vec![Vec2::NEG_ONE; 4]),
+        ),
         font: fonts.add(Font::from_bytes(material::FONT.to_vec())),
         shadows: finishes.each_ref().map(|m| materials.add(m.shadow())),
         skins: finishes.map(|m| materials.add(m)),

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024" fill="white"
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024" fill="currentColor"
      stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 2048 1024">
   <!-- Editable outlines for the upkeep dice font. Each named group occupies
        a 512-unit square with a 30-unit bearing. The eight paired photographs
@@ -6,7 +6,7 @@
        The first two marks read upright on a triangle with its point down.
        All lettering is drawn here. No linked images or external fonts. -->
   <g id="scry" transform="translate(256 256) scale(1.125) translate(-200 -187)"
-     fill="none" stroke="white">
+     fill="none" stroke="currentColor">
     <g stroke-width="20">
       <path d="M75 76 10 114 163 364 228 341 M73 77 191 10 210 35"/>
       <path d="M159 339 76 77 293 10 301 37 M158 350 211 337"/>
@@ -101,14 +101,14 @@
       63 210Z"/>
   </g>
   <g id="grave" transform="translate(1792 768) scale(1.078) translate(-144 -209)"
-     fill="none" stroke="white" stroke-width="16">
+     fill="none" stroke="currentColor" stroke-width="16">
     <path d="M51 131 Q65 129 75 116 Q49 130 20 107 L48 100
       Q19 104 6 80 Q74 84 58 51 C44 0 117 -8 163 45
       Q184 32 201 55 M217 42 Q237 23 263 23 Q303 31 246 95 L248 140
       Q220 141 204 120 M145 91 Q160 109 188 100
       M144 99 Q128 120 166 135"/>
     <path stroke-width="10" d="M178 62 Q178 79 223 104 Q216 80 198 66"/>
-    <circle cx="195" cy="77" r="6" fill="white" stroke="none"/>
+    <circle cx="195" cy="77" r="6" fill="currentColor" stroke="none"/>
     <path d="M85 386 Q64 278 69 217 C74 160 106 136 147 136
       C210 136 241 177 245 243 Q251 311 244 375
       M27 394 Q44 397 60 410 M42 367 Q65 372 86 394 L103 372

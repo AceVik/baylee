@@ -68,24 +68,33 @@ fn fragment(in:VertexOutput)->@location(0) vec4<f32>{
     let offset=(du*dot(eye,s)+dv*dot(eye,t))*(inv*travel/max(uv_per_unit,0.001));
     let low=distance_at(in.uv-offset);
     let ink=smoothstep(-width,width,min(d,low)+0.001);
-    let depth=-0.008*fall/max(uv_per_unit,0.001);
+    let depth=-0.013*fall/max(uv_per_unit,0.001);
     let grad=(s*dpdx(depth)+t*dpdy(depth))*inv;
-    let n=normalize(normal-grad);
-    let rim=exp(-abs(d)*115.0);
+    let bary=vec3<f32>(in.uv_b,1.0-in.uv_b.x-in.uv_b.y);
+    let edge=min(bary.x,min(bary.y,bary.z));
+    let plane=step(-0.02,edge);
+    let border=max(0.0,edge);
+    let crown=(0.010*dot(bary,bary)+0.005*exp(-border*36.0))*plane;
+    let slope=(s*dpdx(crown)+t*dpdy(crown))*inv;
+    let coat=normalize(normal+slope/max(length(slope),0.00001)*min(0.24,0.032+0.20*exp(-border*30.0))*plane);
+    let n=normalize(coat-grad);
+    let rim=exp(-abs(d)*96.0);
     let pigment=mix(paint.resin.rgb,paint.enamel.rgb,ink);
     let key=normalize(vec3<f32>(-0.49,0.87,0.38));
     let lift=0.5+0.5*dot(n,key);
     let cool=vec3<f32>(0.65,0.78,1.0);
     let warm=vec3<f32>(1.0,0.87,0.66);
     let irradiance=vec3<f32>(0.09)+cool*(0.15+0.17*n.y)+warm*0.68*lift*lift;
-    let diffuse=pigment*irradiance*(1.0-0.34*rim-0.075*fall);
+    let diffuse=pigment*irradiance*(1.0-0.48*rim-0.085*fall);
     let r=reflect(-eye,n);
-    let glaze=0.04+0.73*pow(max(1.0-facing,0.0),4.0);
-    let window=softbox(r,vec3<f32>(-0.72,0.74,-0.6),vec2<f32>(0.13,0.54));
+    let glaze=0.047+0.65*pow(max(1.0-facing,0.0),4.0);
+    let window=softbox(r,vec3<f32>(-0.70,0.74,-0.6),vec2<f32>(0.23,0.64));
     let strip=softbox(r,vec3<f32>(0.86,0.46,0.21),vec2<f32>(0.36,0.069));
-    let reflected=cool*(0.09+0.36*max(r.y,0.0)+9.0*window)
-        +warm*(8.0*strip+4.0*pow(max(dot(r,key),0.0),42.0));
+    let skylight=softbox(r,vec3<f32>(-0.18,0.82,-0.56),vec2<f32>(0.098,0.37));
+    let reflected=cool*(0.06+0.18*max(r.y,0.0)+12.0*window+3.8*skylight)
+        +warm*(12.0*strip+5.0*pow(max(dot(r,key),0.0),36.0));
     let spec=glaze*reflected*(1.0-0.76*fall);
-    let sheen=cool*pow(1.0-facing,3.0)*0.21;
+    let edge_glint=exp(-border*85.0)*plane+0.74*(1.0-plane);
+    let sheen=cool*(pow(1.0-facing,3.0)*0.16+edge_glint*(0.038+0.25*pow(lift,4.0)));
     return vec4<f32>(diffuse+spec/(vec3<f32>(1.0)+spec)+sheen,1.0);
 }
