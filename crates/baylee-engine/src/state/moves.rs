@@ -2118,7 +2118,7 @@ impl GameState {
                 first_in_draw_step,
                 drawn_this_turn_after,
             });
-            if first_of_turn && self.turn.active == player {
+            if first_of_turn {
                 self.reveal_first_draw(player, drawn[0]);
             }
         }
@@ -2126,16 +2126,22 @@ impl GameState {
     }
 
     /// "Reveal the first card you draw on each of your turns"
-    /// (`Modifier::RevealsFirstDrawOnOwnTurns`): each source with it shows
+    /// (`Modifier::RevealsFirstDrawOnOwnTurns`), or "each turn"
+    /// (`Modifier::RevealsFirstDrawEachTurn`): each source with it shows
     /// the card to every player (CR 701.20a) as it is drawn, and triggers on
     /// its own reveal.
     fn reveal_first_draw(&mut self, player: PlayerId, card: ObjectId) {
+        let own_turn = self.turn.active == player;
         let sources: smallvec::SmallVec<[ObjectId; 2]> = self
             .effects
             .iter()
             .filter(|fx| {
                 fx.controller == player
-                    && fx.modifier == baylee_cards_dsl::Modifier::RevealsFirstDrawOnOwnTurns
+                    && match fx.modifier {
+                        baylee_cards_dsl::Modifier::RevealsFirstDrawEachTurn => true,
+                        baylee_cards_dsl::Modifier::RevealsFirstDrawOnOwnTurns => own_turn,
+                        _ => false,
+                    }
             })
             .filter_map(|fx| fx.source)
             .collect();

@@ -1,5 +1,5 @@
-//! `Modifier::RevealsFirstDrawOnOwnTurns` with `Trigger::DrawRevealed`, which
-//! reveal a drawn card (CR 701.20a).
+//! `Modifier::RevealsFirstDrawOnOwnTurns` and `Modifier::RevealsFirstDrawEachTurn`
+//! with `Trigger::DrawRevealed`, which reveal a drawn card (CR 701.20a).
 //!
 //! And a card found into face-down exile (`Find::EXILE_FACE_DOWN`,
 //! CR 406.3) with a free cast capped by the spell's mana value
@@ -14,6 +14,7 @@ const REVEALER: u32 = 7960;
 const FINDER: u32 = 7961;
 const CHEAP: u32 = 7962;
 const DEAR: u32 = 7963;
+const EACH_TURN: u32 = 7964;
 
 static REVEALS: &[AbilityDef] = &[
     static_ability!(Filter::This, Modifier::RevealsFirstDrawOnOwnTurns),
@@ -24,6 +25,13 @@ static REVEALS: &[AbilityDef] = &[
     triggered!(
         Trigger::DrawRevealed(&Filter::NONLAND),
         &[Effect::gain_life(100)]
+    ),
+];
+static REVEALS_EACH_TURN: &[AbilityDef] = &[
+    static_ability!(Filter::This, Modifier::RevealsFirstDrawEachTurn),
+    triggered!(
+        Trigger::DrawRevealed(&Filter::LAND),
+        &[Effect::gain_life(1)]
     ),
 ];
 static FINDS: &[AbilityDef] = &[triggered!(
@@ -55,6 +63,13 @@ fn cards() -> Vec<&'static CardDef> {
     };
     vec![
         make(REVEALER, "Open hand", "{0}", TypeSet::ENCHANTMENT, REVEALS),
+        make(
+            EACH_TURN,
+            "Open book",
+            "{0}",
+            TypeSet::ENCHANTMENT,
+            REVEALS_EACH_TURN,
+        ),
         make(FINDER, "Sealed wish", "{0}", TypeSet::ARTIFACT, FINDS),
         make(CHEAP, "Cheap relic", "{2}", TypeSet::ARTIFACT, &[]),
         make(DEAR, "Dear relic", "{3}", TypeSet::ARTIFACT, &[]),
@@ -96,6 +111,26 @@ fn the_first_card_drawn_on_your_own_turn_is_revealed_by_each_source() {
         e.state().zones.list(ZoneLocation::Stack).is_empty()
     });
     assert_eq!(e.state().players[0].life, 22, "not your turn");
+}
+
+/// "Reveal the first card you draw each turn": the turn's first draw on either
+/// player's turn, once each, and never an opponent's card.
+#[test]
+fn the_first_card_drawn_each_turn_is_revealed_on_either_players_turn() {
+    let mut e = bench_now(7964, cards(), [Seat::with(&[EACH_TURN]), Seat::default()]);
+    let mut life = 20;
+    for active in [me(), them()] {
+        to_main(&mut e, active);
+        e.state.draw_cards(them(), 2);
+        e.state.draw_cards(me(), 1);
+        e.state.draw_cards(me(), 1);
+        e.apply(active, PlayerAction::PassPriority).unwrap();
+        walk_until(&mut e, |e| {
+            e.state().zones.list(ZoneLocation::Stack).is_empty()
+        });
+        life += 1;
+        assert_eq!(e.state().players[0].life, life, "once on {active:?}'s turn");
+    }
 }
 
 /// The found card is face down in exile, seen by its finder alone. A spell

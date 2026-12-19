@@ -1095,6 +1095,7 @@ impl Tx<'_> {
             }
             "LandPlayed" => self.land_played_trigger(p),
             "Drawn" => self.drawn_trigger(p, zoned),
+            super::first_draw_reveal::REVEALED_MODE => self.draw_revealed_trigger(p),
             "TurnFaceUp" => self.turn_face_up_trigger(p, zoned),
             "Transformed" => self.transformed_trigger(p),
             "Cycled" => self.cycled_trigger(p, zoned),
@@ -2388,7 +2389,7 @@ impl Tx<'_> {
         Some(format!("Trigger::Cycled {{ by: {by}, filter: {filter} }}"))
     }
 
-    fn split_cycled_valid(&self, valid: &str) -> Option<(Option<&'static str>, String)> {
+    pub(super) fn split_cycled_valid(&self, valid: &str) -> Option<(Option<&'static str>, String)> {
         if valid.contains(',') {
             let has_player_atom = valid
                 .split(['.', '+', ','])
@@ -2747,6 +2748,9 @@ impl Tx<'_> {
             .is_some_and(|valid| Self::wave17a_routes_to_cast_self_trigger(&mode, valid))
         {
             return self.cast_self_protection_trigger(&mode, p);
+        }
+        if Self::is_first_draw_reveal(&mode, &p) {
+            return self.first_draw_reveal(p);
         }
         let sac_prose_one_or_more = mode == "Sacrificed"
             && p.peek("TriggerDescription")

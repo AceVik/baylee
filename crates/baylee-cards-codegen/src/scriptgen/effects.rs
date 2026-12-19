@@ -1445,6 +1445,9 @@ impl Tx<'_> {
                         prevent.push("Modifier::MustBeBlockedByAllAble".to_string());
                     }
                 }
+                "HIDDEN CARDNAME must be blocked if able." => {
+                    prevent.push("Modifier::MustBeBlockedByAtLeastIfAble(1)".to_string());
+                }
                 "HIDDEN CARDNAME attacks each combat if able." => {
                     prevent.push("Modifier::AttacksEachCombat".to_string());
                 }
@@ -6896,6 +6899,17 @@ impl Tx<'_> {
         } else {
             return None;
         };
+        // "Dies or is put into exile" leaves the card in one of two zones, and the
+        // trigger knows which; a script names both.
+        let origin = if self.trigger_changes_zone_to_graveyard_or_exile
+            && matches!(origin.as_str(), "Graveyard,Exile" | "Exile,Graveyard")
+            && p.peek("Defined")
+                .is_some_and(|d| self.is_event_object_defined(d))
+        {
+            "All".to_string()
+        } else {
+            origin
+        };
         let destination = p.take("Destination")?;
         if destination == "Battlefield" && (p.has("AttachedTo") || p.has("AttachedToPlayer")) {
             return self.wave27b_change_zone_attached(p, &origin, target, targets_here);
@@ -7168,6 +7182,8 @@ impl Tx<'_> {
             }
             Some(def)
                 if (target == "TargetSpec::AnyPlayer"
+                    || targets_here
+                        && Self::pays_for_the_return(&origin, &destination, target)
                     || (prior_target_used
                         && !targets_here
                         && self.trigger_is_self
@@ -10788,6 +10804,18 @@ impl Tx<'_> {
     }
 
     #[allow(clippy::too_many_lines)]
+    /// "Return it to your hand unless target opponent pays 3 life": the player
+    /// this line targets is the one who pays, and the card that moves is the
+    /// event's.
+    fn pays_for_the_return(origin: &str, destination: &str, target: &str) -> bool {
+        origin == "Graveyard"
+            && destination == "Hand"
+            && matches!(
+                target,
+                "TargetSpec::AnyOpponent" | "TargetSpec::Player(PlayerRel::Chosen)"
+            )
+    }
+
     fn change_zone_event_object(
         &mut self,
         p: &mut Params,
@@ -10842,9 +10870,17 @@ impl Tx<'_> {
                 Some(vec!["Effect::ExileSource".to_string()])
             }
             ("Graveyard", "Exile") => self.wave29a_event_graveyard_to_exile(p, defined),
-            ("Graveyard", "Hand") => Some(vec![
-                "Effect::GraveyardToHand { target: TargetSpec::EventObject }".to_string(),
-            ]),
+            ("Graveyard", "Hand") => {
+                // `Hidden$` and `DefinedPlayer$` say how a card would be picked
+                // from a hidden zone; the event already names this one.
+                if p.peek("Hidden") == Some("True") && p.peek("DefinedPlayer") == Some("You") {
+                    p.take("Hidden");
+                    p.take("DefinedPlayer");
+                }
+                Some(vec![
+                    "Effect::GraveyardToHand { target: TargetSpec::EventObject }".to_string(),
+                ])
+            }
             ("Graveyard", "Library") if p.peek("Shuffle") == Some("True") => self
                 .wave28a_self_dies_shuffle_into_library(p, defined, Some("Graveyard"), "Library"),
             ("Graveyard", "Library") if !p.has("Shuffle") => {
@@ -10967,6 +11003,9 @@ impl Tx<'_> {
                     "Duration::Indefinitely",
                 )])
             }
+            ("All", to @ ("Hand" | "Library")) => self.deny(format!(
+                "a card that left for the graveyard or exile to `{to}`"
+            )),
             _ => None,
         }
     }

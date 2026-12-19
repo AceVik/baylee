@@ -388,6 +388,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::SpendManaAs { .. }
         | Modifier::SpendManaAsAnyColor
         | Modifier::RevealsFirstDrawOnOwnTurns
+        | Modifier::RevealsFirstDrawEachTurn
         | Modifier::SearchTakeover
         // CR 611.2c locks the set for an effect that changes
         // characteristics or control; this changes a rule, so a permanent
@@ -2349,6 +2350,7 @@ mod tests {
             Modifier::ManaIsAnyColor,
             Modifier::SpendManaAsAnyColor,
             Modifier::RevealsFirstDrawOnOwnTurns,
+            Modifier::RevealsFirstDrawEachTurn,
             Modifier::SpendManaAs {
                 from: baylee_core::mana::ManaColor::White,
                 to: baylee_core::mana::ManaColor::Red,
@@ -2846,7 +2848,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            338,
+            339,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -2986,7 +2988,7 @@ mod tests {
         // Wave 17c adds GrantsUnearth, GrantsScavengeManaCost, and GrantsDredge on
         // Layer::Ability (+3 locking -> 70) and ten cost/permission modifiers on
         // Layer::Text (+10 rules-only -> 194).
-        assert_eq!((locking, all.len() - locking), (94, 249));
+        assert_eq!((locking, all.len() - locking), (94, 250));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

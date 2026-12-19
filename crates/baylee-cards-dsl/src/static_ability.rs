@@ -2524,6 +2524,10 @@ pub enum Modifier {
     /// triggered ability and not a replacement. Appended to preserve replay
     /// identities.
     RevealsFirstDrawOnOwnTurns,
+    /// "Reveal the first card you draw each turn" (Rowen, Primitive Etchings):
+    /// [`Self::RevealsFirstDrawOnOwnTurns`] on every player's turn. Appended to
+    /// preserve replay identities.
+    RevealsFirstDrawEachTurn,
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -3191,6 +3195,7 @@ impl Modifier {
             | Self::SpendManaAs { .. }
             | Self::SpendManaAsAnyColor
             | Self::RevealsFirstDrawOnOwnTurns
+            | Self::RevealsFirstDrawEachTurn
             | Self::SearchTakeover
             | Self::RemoveCountersInsteadOfUntapping(_)
             | Self::DoesNotUntap
@@ -4535,6 +4540,7 @@ mod tests {
             Modifier::ManaIsAnyColor,
             Modifier::SpendManaAsAnyColor,
             Modifier::RevealsFirstDrawOnOwnTurns,
+            Modifier::RevealsFirstDrawEachTurn,
             Modifier::SpendManaAs {
                 from: baylee_core::mana::ManaColor::White,
                 to: baylee_core::mana::ManaColor::Red,
