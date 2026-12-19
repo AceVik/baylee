@@ -282,12 +282,7 @@ fn copy_selection(
     let Some(keys) = keys else {
         return;
     };
-    let command = keys.any_pressed([
-        KeyCode::ControlLeft,
-        KeyCode::ControlRight,
-        KeyCode::SuperLeft,
-        KeyCode::SuperRight,
-    ]);
+    let command = crate::shellkit::keys::command_held(&keys);
     if !command || !keys.just_pressed(KeyCode::KeyC) || ui.typing {
         return;
     }

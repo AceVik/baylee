@@ -164,12 +164,7 @@ fn typing(
         }
     }
     let shift = codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let command = codes.any_pressed([
-        KeyCode::ControlLeft,
-        KeyCode::ControlRight,
-        KeyCode::SuperLeft,
-        KeyCode::SuperRight,
-    ]);
+    let command = crate::shellkit::keys::command_held(&codes);
     for key in keys.read() {
         if !key.state.is_pressed() {
             continue;

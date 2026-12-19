@@ -165,6 +165,27 @@ fn a_letter_typed_on_a_button_goes_nowhere() {
     assert_eq!(state.lobby.field(Field::Password), "x");
 }
 
+/// What `AltGr` produces is part of a name or a password: Windows reports the
+/// key as Ctrl and Alt together, and Ctrl alone still is the shortcut.
+#[test]
+fn altgr_types_into_the_sign_in_form() {
+    let mut app = at_the_door();
+    tab(&mut app, false);
+    assert_eq!(focused_id(&app), Some("password"));
+    let alt_gr = [KeyCode::ControlLeft, KeyCode::AltRight];
+    for (code, typed) in [
+        (KeyCode::KeyQ, "@"),
+        (KeyCode::Digit8, "["),
+        (KeyCode::KeyS, "ś"),
+    ] {
+        press_key(&mut app, code, Key::Character(typed.into()), &alt_gr);
+    }
+    let a = Key::Character("a".into());
+    press_key(&mut app, KeyCode::KeyA, a, &[KeyCode::ControlLeft]);
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.field(Field::Password), "@[ś");
+}
+
 /// W1 step 2: Tab ×5 from the username reaches Play as guest; Enter opens
 /// the guest's face with the caret in its name; Esc goes back.
 #[test]

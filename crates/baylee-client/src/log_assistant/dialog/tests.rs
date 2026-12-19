@@ -200,6 +200,27 @@ fn typing_selecting_and_clearing_leave_the_sheet_and_answer_mounted() {
     app.world_mut().write_message(key(Key::Backspace));
     app.update();
     assert!(app.world().resource::<Questions>().prompt.is_empty());
+    // AltGr+2 is `@` on a Spanish keyboard, not the second suggestion.
+    let alt_gr = [KeyCode::ControlLeft, KeyCode::AltRight];
+    for held in alt_gr {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(held);
+    }
+    app.world_mut().write_message(KeyboardInput {
+        key_code: KeyCode::Digit2,
+        ..key(Key::Character("@".into()))
+    });
+    app.update();
+    for held in alt_gr {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(held);
+    }
+    assert_eq!(app.world().resource::<Questions>().prompt, "@");
+    app.world_mut().write_message(key(Key::Backspace));
+    app.update();
+    assert!(app.world().resource::<Questions>().prompt.is_empty());
     assert_eq!(roots.single(app.world()).unwrap(), root);
     assert_eq!(replies.single(app.world()).unwrap(), reply);
     assert!(!can_send(&app));

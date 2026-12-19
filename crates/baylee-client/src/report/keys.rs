@@ -44,7 +44,7 @@ pub(super) fn typing(
         KeyCode::ControlRight,
     ]);
     let line = codes.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight]);
-    let command = line || codes.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+    let command = crate::shellkit::keys::command_held(codes);
     let reach = if line {
         Step::Line
     } else if word {

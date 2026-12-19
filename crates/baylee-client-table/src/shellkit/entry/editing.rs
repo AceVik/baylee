@@ -305,6 +305,34 @@ mod tests {
     }
 
     #[test]
+    fn altgr_types_its_character_and_ctrl_alone_still_edits() {
+        let (mut edit, mut text) = (Editing::default(), TextBuffer::new("a"));
+        text.place(1, None);
+        let mut press = |held: &[KeyCode], typed: &str| {
+            let mut keys = ButtonInput::default();
+            for key in held {
+                keys.press(*key);
+            }
+            let event = KeyboardInput {
+                key_code: KeyCode::KeyZ,
+                logical_key: Key::Character(typed.into()),
+                state: bevy::input::ButtonState::Pressed,
+                text: Some(typed.into()),
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            };
+            edit.key(&mut text, &event, &keys, None, 20);
+            text.text().to_owned()
+        };
+        let alt_gr = [KeyCode::ControlLeft, KeyCode::AltRight];
+        assert_eq!(press(&alt_gr, "@"), "a@");
+        assert_eq!(press(&alt_gr, "€"), "a@€");
+        assert_eq!(press(&alt_gr, "ż"), "a@€ż");
+        assert_eq!(press(&[KeyCode::ControlLeft], "q"), "a@€ż");
+        assert_eq!(press(&[KeyCode::ControlLeft], "z"), "a");
+    }
+
+    #[test]
     fn selection_paste_and_history_preserve_the_suffix_and_character_limit() {
         let mut edit = Editing {
             paste: Some(ClipboardRead::Ready(Ok("🌕🌕!".into()))),
