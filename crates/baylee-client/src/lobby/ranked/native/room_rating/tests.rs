@@ -109,6 +109,29 @@ fn shelf_and_picker_only_reuse_recorded_ratings_without_requesting_a_deck() {
 }
 
 #[test]
+fn a_rating_stays_readable_while_the_account_worker_is_on_the_network() {
+    let (mut state, _jobs, source) = room();
+    let deck = state.lobby.decks()[0].clone();
+    let value = rating(PreviewSource::Recorded);
+    state
+        .ranked_net
+        .room_ratings
+        .remember(source, value, Instant::now());
+    let account = state.central_handle().unwrap();
+    // Every visit to the library starts a list read, which keeps the
+    // library locked until Central has answered.
+    let request = account.busy_library_for_test();
+    assert_eq!(recorded_deck(&state, &deck), Some(value));
+    assert!(selection(&state).is_some());
+    assert!(Source::selected(&state, &deck.id, Format::Standard).is_ok());
+    // The read still sees an edit saved while a later request is running.
+    account.set_listed_revision_for_test(source.id(), 5);
+    assert!(recorded_deck(&state, &deck).is_none());
+    assert!(selection(&state).is_none());
+    drop(request);
+}
+
+#[test]
 fn account_switch_and_expiry_revoke_even_an_identical_library_row() {
     let (mut state, jobs, source) = room();
     let deck = state.lobby.decks()[0].clone();
