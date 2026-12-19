@@ -98,14 +98,20 @@ impl Deck {
     /// When the file cannot be read, is a link rather than a deck, or names
     /// a card that is not in the pool.
     pub fn from_file(path: &std::path::Path) -> anyhow::Result<Self> {
-        let text =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         let fallback = path
             .file_stem()
             .and_then(|stem| stem.to_str())
-            .unwrap_or("Deck")
-            .to_string();
-        Self::from_text(&text, &fallback)
+            .unwrap_or("Deck");
+        Self::from_file_with_fallback(path, fallback)
+    }
+
+    pub(crate) fn from_file_with_fallback(
+        path: &std::path::Path,
+        fallback: &str,
+    ) -> anyhow::Result<Self> {
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        Self::from_text(&text, fallback)
     }
 
     /// A deck document's text, named `fallback` when it names itself

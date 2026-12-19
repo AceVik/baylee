@@ -53,7 +53,9 @@ impl Frozen {
     /// An unreadable file, a deck of another format, or one that cannot be
     /// registered (a card this build does not know).
     pub fn from_file(path: &Path, format: Format) -> anyhow::Result<Self> {
-        let read = crate::deck::Deck::from_file(path)?;
+        // The ranked title is shown to the opponent. Only the document
+        // itself may name the deck, never the operator's local filename.
+        let read = crate::deck::Deck::from_file_with_fallback(path, "")?;
         let mut cards = read.cards.clone();
         // The commanders go in with the cards, as a shelf deck lists them;
         // the registration takes each one out again.
