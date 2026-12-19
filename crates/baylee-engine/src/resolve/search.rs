@@ -406,7 +406,9 @@ pub(super) fn resolve_find(
 /// becomes a permanent the same way whichever sentence put it there.
 pub(super) fn put_found(state: &mut GameState, player: PlayerId, card: ObjectId, dest: SearchDest) {
     let to = match dest {
-        SearchDest::Exile => ZoneLocation::Exile(state.object(card).map_or(player, |o| o.owner)),
+        SearchDest::Exile | SearchDest::ExileFaceDown => {
+            ZoneLocation::Exile(state.object(card).map_or(player, |o| o.owner))
+        }
         SearchDest::Graveyard => {
             ZoneLocation::Graveyard(state.object(card).map_or(player, |o| o.owner))
         }
@@ -435,6 +437,10 @@ pub(super) fn put_found_with_link(
     card: ObjectId,
     find: baylee_cards_dsl::Find,
 ) {
+    if find.dest == SearchDest::ExileFaceDown {
+        super::hidden_exile::exile_found(state, res, player, card);
+        return;
+    }
     let link = if find.linked_exile && find.dest == SearchDest::Exile {
         state
             .source_identity(card)

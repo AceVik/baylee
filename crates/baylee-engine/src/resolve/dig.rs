@@ -74,7 +74,9 @@ pub(super) fn start(
             SearchDest::Hand => ChoicePrompt::PutIntoHand,
             SearchDest::Battlefield => ChoicePrompt::PutOntoBattlefield,
             SearchDest::TopOfLibrary => ChoicePrompt::PutBackOnTop,
-            SearchDest::Graveyard | SearchDest::Exile => ChoicePrompt::Generic,
+            SearchDest::Graveyard | SearchDest::Exile | SearchDest::ExileFaceDown => {
+                ChoicePrompt::Generic
+            }
         },
         total: None,
     })
@@ -111,7 +113,7 @@ fn find_zone(
     let owner = state.object(card).map_or(player, |object| object.owner);
     match destination {
         SearchDest::Graveyard => ZoneLocation::Graveyard(owner),
-        SearchDest::Exile => ZoneLocation::Exile(owner),
+        SearchDest::Exile | SearchDest::ExileFaceDown => ZoneLocation::Exile(owner),
         SearchDest::Hand => ZoneLocation::Hand(player),
         SearchDest::TopOfLibrary => ZoneLocation::Library(player),
         SearchDest::Battlefield => ZoneLocation::Battlefield,

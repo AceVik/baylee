@@ -49,6 +49,10 @@ pub enum SearchDest {
     Graveyard,
     /// Into public exile, owned by the searched card's owner.
     Exile,
+    /// Into exile face down (CR 406.3), where the searching player alone may
+    /// look at it. The card is linked to the source as with
+    /// [`Find::linked_exile`]. Appended to preserve replay identities.
+    ExileFaceDown,
 }
 
 /// Where one card found by [`Effect::SearchLibrary`] goes.
@@ -101,6 +105,12 @@ impl core::hash::Hash for Find {
 }
 
 impl Find {
+    /// Into exile face down, linked to the source (Beseech the Mirror).
+    pub const EXILE_FACE_DOWN: Self = Self {
+        dest: SearchDest::ExileFaceDown,
+        linked_exile: true,
+        ..Self::HAND
+    };
     /// Into public exile.
     pub const EXILE: Self = Self {
         dest: SearchDest::Exile,

@@ -75,7 +75,13 @@ pub(super) fn choose(
         .filter(|&id| state.zones.contains(id, library))
         .collect();
     if let Some(&card) = chosen.first().filter(|id| rest.contains(id)) {
-        exile(state, res, card, true);
+        exile(
+            state,
+            res,
+            card,
+            true,
+            std::iter::once(res.controller).collect(),
+        );
         rest.retain(|&id| id != card);
     }
     bottom_in_random_order(state, res.controller, rest);
@@ -199,11 +205,22 @@ pub(super) fn exile_top(state: &mut GameState, res: &Resolution) {
         .list(ZoneLocation::Library(res.controller))
         .last()
     {
-        exile(state, res, card, false);
+        exile(state, res, card, false, SeatSet::new());
     }
 }
 
-fn exile(state: &mut GameState, res: &Resolution, card: ObjectId, hideaway: bool) {
+/// A searched card goes to exile face down (CR 406.3): the player who found
+/// it knows it and may look at it, nobody else learns it.
+pub(super) fn exile_found(
+    state: &mut GameState,
+    res: &Resolution,
+    player: PlayerId,
+    card: ObjectId,
+) {
+    exile(state, res, card, false, std::iter::once(player).collect());
+}
+
+fn exile(state: &mut GameState, res: &Resolution, card: ObjectId, hideaway: bool, seen: SeatSet) {
     let Some(Rider::LinkedExile {
         source,
         acquisition,
@@ -224,10 +241,6 @@ fn exile(state: &mut GameState, res: &Resolution, card: ObjectId, hideaway: bool
         .is_err()
     {
         return;
-    }
-    let mut seen = SeatSet::new();
-    if hideaway {
-        seen.insert(res.controller);
     }
     state.hide_exiled_card(card, source, acquisition, seen, hideaway);
 }
@@ -316,7 +329,7 @@ pub(super) fn exile_top_until_own_end(state: &mut GameState, res: &Resolution) {
     else {
         return;
     };
-    exile(state, res, card, false);
+    exile(state, res, card, false, SeatSet::new());
     let Some(object) = state.object(card).filter(|o| o.zone == Zone::Exile) else {
         return;
     };

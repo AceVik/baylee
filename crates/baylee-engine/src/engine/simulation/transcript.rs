@@ -220,6 +220,7 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
         | GameEvent::CommittedCrime { .. }
         | GameEvent::ManaExpended { .. }
         | GameEvent::Clashed { .. }
+        | GameEvent::DrawRevealed { .. }
         | GameEvent::DevCommandApplied { .. } => {}
     }
 }

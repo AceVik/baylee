@@ -760,6 +760,8 @@ impl GameLog {
             | GameEvent::CommittedCrime { .. }
             | GameEvent::ManaExpended { .. }
             | GameEvent::Clashed { .. }
+            // Its `Revealed` is the line.
+            | GameEvent::DrawRevealed { .. }
             | GameEvent::AttackerUnblocked { .. }
             // The table as the preset laid it out is not something that
             // happened in the game.

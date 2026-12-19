@@ -2513,6 +2513,17 @@ pub enum Modifier {
     /// block unless a creature with strictly greater power also blocks (*Okk*).
     /// Appended to preserve replay identities.
     CantBlockUnlessGreaterPowerBlocks,
+    /// "You may spend mana as though it were mana of any color" (Chromatic
+    /// Orrery, CR 609.4b): [`Self::ManaIsAnyColor`] for the effect's
+    /// controller alone. Appended to preserve replay identities.
+    SpendManaAsAnyColor,
+    /// "Reveal the first card you draw on each of your turns" (Keranos, God
+    /// of Storms): the effect's controller reveals that card as it is drawn
+    /// (CR 701.20a), before anything else is drawn, and
+    /// [`crate::Trigger::DrawRevealed`] on the same source sees it. Not a
+    /// triggered ability and not a replacement. Appended to preserve replay
+    /// identities.
+    RevealsFirstDrawOnOwnTurns,
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -3178,6 +3189,8 @@ impl Modifier {
             | Self::SorceriesHaveFlash
             | Self::ManaIsAnyColor
             | Self::SpendManaAs { .. }
+            | Self::SpendManaAsAnyColor
+            | Self::RevealsFirstDrawOnOwnTurns
             | Self::SearchTakeover
             | Self::RemoveCountersInsteadOfUntapping(_)
             | Self::DoesNotUntap
@@ -4520,6 +4533,8 @@ mod tests {
             Modifier::SpellsHaveFlash(Some(TypeSet::CREATURE)),
             Modifier::SorceriesHaveFlash,
             Modifier::ManaIsAnyColor,
+            Modifier::SpendManaAsAnyColor,
+            Modifier::RevealsFirstDrawOnOwnTurns,
             Modifier::SpendManaAs {
                 from: baylee_core::mana::ManaColor::White,
                 to: baylee_core::mana::ManaColor::Red,

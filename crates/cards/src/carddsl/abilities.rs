@@ -449,6 +449,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Draws(_)
         | Trigger::DrawsExceptFirst(_)
         | Trigger::NthCardDrawnInTurn { .. }
+        | Trigger::DrawRevealed(_)
         | Trigger::CoinFlipped { .. }
         | Trigger::DieRolled { .. }
         | Trigger::DiceRolledOnce { .. }

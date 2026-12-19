@@ -386,6 +386,8 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::SorceriesHaveFlash
         | Modifier::ManaIsAnyColor
         | Modifier::SpendManaAs { .. }
+        | Modifier::SpendManaAsAnyColor
+        | Modifier::RevealsFirstDrawOnOwnTurns
         | Modifier::SearchTakeover
         // CR 611.2c locks the set for an effect that changes
         // characteristics or control; this changes a rule, so a permanent
@@ -868,6 +870,7 @@ impl EffectTable {
             matches!(
                 fx.modifier,
                 Modifier::ManaIsAnyColor
+                    | Modifier::SpendManaAsAnyColor
                     | Modifier::SpendManaAs { .. }
                     | Modifier::CreatureAbilityManaAnyColor
                     | Modifier::OneSpellManaAnyType
@@ -2344,6 +2347,8 @@ mod tests {
             Modifier::SpellsHaveFlash(None),
             Modifier::SorceriesHaveFlash,
             Modifier::ManaIsAnyColor,
+            Modifier::SpendManaAsAnyColor,
+            Modifier::RevealsFirstDrawOnOwnTurns,
             Modifier::SpendManaAs {
                 from: baylee_core::mana::ManaColor::White,
                 to: baylee_core::mana::ManaColor::Red,
@@ -2841,7 +2846,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            336,
+            338,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -2981,7 +2986,7 @@ mod tests {
         // Wave 17c adds GrantsUnearth, GrantsScavengeManaCost, and GrantsDredge on
         // Layer::Ability (+3 locking -> 70) and ten cost/permission modifiers on
         // Layer::Text (+10 rules-only -> 194).
-        assert_eq!((locking, all.len() - locking), (94, 247));
+        assert_eq!((locking, all.len() - locking), (94, 249));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole
