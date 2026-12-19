@@ -131,9 +131,9 @@ projection does not reserve a seat or change either rating.
 
 After a game, the worker replaces the pre-game preview with Central's
 settled deck Elo, rank and placement count before releasing the frozen
-deck. This requires the same account session, ticket, match, seat, format,
-deck commitment and saved revision. If any binding is missing, the desk
-requests a new preview. The player and deck scores can move independently.
+deck. This requires the same account session, ticket, match, seat, format and
+deck commitment, and for the desk also the saved revision. If any binding
+is missing, the desk requests a new preview. The player and deck scores can move independently.
 Central considers both players and both decks when rating the deck. A win
 as a heavy favourite can earn less than half a deck point. The result card
 explains why this rounds to zero.
@@ -690,9 +690,16 @@ the localized strategy as well as the deck name.
 
 Gallery, Compact, List and the Play, room and Ranked pickers share a
 deck medal and matching division border. They use the signed-in account's
-recorded rating for the listed revision and format. The existing session
-cache holds up to 32 results for 15 minutes each. A confirmed match result
-updates the played revision. Browsing the collection sends no rating request.
+recorded rating for the format and the cards of the listed revision, which is
+how Central tells ratings apart. A new sleeve, mat or name keeps it, a changed
+card loses it. A rating confirmed in this session (up to 128) stays for the
+session. After 15 minutes the lobby asks again in the background, one read at
+a time, with the card pool it already sent, and the old value stays until the
+answer. A confirmed match result replaces only the rating of the played cards.
+A receipt that cannot be tied to a deck of this client (a match of another
+device) has every rating of the format asked again. A revision saved on
+another device shows no rating until the client has read its cards. Browsing
+the collection never sends a deck that was not asked for.
 The local trophy still measures games with that deck. Estimates in Ranked
 carry an ≈ and leave the league decoration empty, as do unplaced decks.
 

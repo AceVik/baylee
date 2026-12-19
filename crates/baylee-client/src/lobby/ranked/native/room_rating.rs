@@ -1,9 +1,15 @@
-//! Private, revision-bound ratings shared by the library, pickers and room.
-//! Browsing can reuse a confirmed Ranked preview. Only an explicit press can
-//! send this deck's rating pool to Central from the room.
+//! Private ratings shared by the library, pickers and room, kept for the
+//! account's session by format and card pool. Browsing can reuse a confirmed
+//! Ranked preview and never sends a deck of its own accord: only the Ranked
+//! desk and an explicit press in the room do. A rating that has grown old is
+//! asked again in the background with the pool that was sent for it.
 use super::{Format, LobbyState, RankedSocket, central, deck::Source, preview};
-use crate::lobby::http::submitted::worn::{Binding, confirmed_deck};
-use baylee_account::ranked::{DeckPreview, PreviewSource};
+use crate::DuelPhase;
+use crate::lobby::{
+    central::decks::rated::RatedCards,
+    http::submitted::worn::{Binding, confirmed_deck},
+};
+use baylee_account::ranked::{DeckPreview, PoolEntry, PreviewSource};
 use baylee_client_core::{i18n::Phrase, lobby::Screen};
 use bevy::prelude::*;
 use std::{
@@ -12,12 +18,20 @@ use std::{
     time::{Duration, Instant},
 };
 
-const CAPACITY: usize = 32;
-const LIFETIME: Duration = Duration::from_mins(15);
+const CAPACITY: usize = 128;
+/// When a confirmed rating is asked again. It stays in use meanwhile.
+const FRESH: Duration = Duration::from_mins(15);
+/// The wait after a background read that brought no answer.
+const RETRY: Duration = Duration::from_mins(5);
+/// An estimate is not a rating, and belongs to one seat for this long.
+const ESTIMATE: Duration = Duration::from_mins(15);
+const SWEEP: Duration = Duration::from_secs(5);
 const DEBOUNCE: Duration = Duration::from_millis(180);
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Read only a recorded rating of this account's current library revision.
+type Pool = Arc<[PoolEntry]>;
+
+/// Read only a recorded rating of the cards this account's library lists.
 /// A frozen queue entry uses its own preview, even if its shelf copy changed.
 pub(in crate::lobby) fn recorded_deck(
     state: &LobbyState,
@@ -32,16 +46,29 @@ pub(in crate::lobby) fn recorded_deck(
         return None;
     }
     let id = uuid::Uuid::parse_str(&deck.id).ok()?;
-    let source = Source::at_revision(id, account.listed_deck_revision(id).ok()?);
-    let sample = cache.recorded(source, deck.format.parse().ok()?, Instant::now())?;
-    Some(sample.value)
+    let cards = account.deck_cards(id, account.listed_deck_revision(id).ok()?)?;
+    cache.recorded(cards, deck.format.parse().ok()?)
 }
 
+/// A rating Central confirmed for one format and card pool of this account.
+struct Rated {
+    cards: RatedCards,
+    pool: Pool,
+    value: DeckPreview,
+    due: Instant,
+}
+
+/// What a seat shows: a confirmed rating, or an estimate with its end.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Sample {
-    source: Source,
     value: DeckPreview,
-    until: Instant,
+    until: Option<Instant>,
+}
+
+impl Sample {
+    fn stands(self, now: Instant) -> bool {
+        self.until.is_none_or(|until| until > now)
+    }
 }
 
 /// A change of seat, account, gateway or accepted submission replaces this
@@ -68,7 +95,7 @@ fn selection(state: &LobbyState) -> Option<Selection<'_>> {
     let account = state.central.as_ref()?.handle.as_ref()?;
     if !account.is_active()
         || !state.ranked_net.belongs_to(account)
-        || account.deck_revision_changed(id, revision)
+        || account.deck_cards_changed(id, revision)
     {
         return None;
     }
@@ -111,54 +138,159 @@ fn in_room(state: &LobbyState) -> bool {
 
 #[derive(Default)]
 pub(super) struct Session {
-    saved: VecDeque<Sample>,
+    saved: VecDeque<Rated>,
     sweep: Option<Instant>,
     request: Option<Request>,
+    renewal: Option<Renewal>,
+}
+
+/// One background read of a rating this session already had.
+struct Renewal {
+    cards: RatedCards,
+    pool: Pool,
+    receive: Mutex<mpsc::Receiver<Option<DeckPreview>>>,
+    _lifetime: Arc<()>,
+    until: Instant,
 }
 
 impl Session {
-    pub(super) fn remember(&mut self, source: Source, value: DeckPreview, now: Instant) {
-        self.saved
-            .retain(|s| s.until > now && s.source.id() != source.id());
+    /// Central's answer for this pool. Only a recorded rating is kept, and
+    /// any other answer ends the one held before it.
+    pub(super) fn remember(&mut self, pool: &Pool, value: DeckPreview, now: Instant) {
+        let cards = RatedCards::of(value.format, pool);
+        self.saved.retain(|rated| rated.cards != cards);
         if value.source == PreviewSource::Recorded {
-            self.saved.push_front(Sample {
-                source,
+            self.saved.push_front(Rated {
+                cards,
+                pool: pool.clone(),
                 value,
-                until: now + LIFETIME,
+                due: now + FRESH,
             });
             self.saved.truncate(CAPACITY);
         }
     }
 
-    fn prune(&mut self, account: Option<&central::Handle>, now: Instant) -> bool {
-        if self.saved.is_empty() || self.sweep.is_some_and(|at| now < at) {
-            return false;
+    /// A match was rated. With the played pool known, only its rating is
+    /// replaced, since Central rates every composition on its own. Without
+    /// it (a match of another device), every rating of the format is asked
+    /// again. A read that set out before the result is not used.
+    pub(super) fn settled(
+        &mut self,
+        format: Format,
+        played: Option<(&Pool, DeckPreview)>,
+        now: Instant,
+    ) {
+        let cards = played.map(|(pool, _)| RatedCards::of(format, pool));
+        if self
+            .renewal
+            .as_ref()
+            .is_some_and(|r| cards.is_none_or(|cards| cards == r.cards))
+        {
+            self.renewal = None;
         }
-        let before = self.saved.len();
-        self.saved.retain(|sample| {
-            let (id, revision) = sample.source.version();
-            sample.until > now && account.is_some_and(|h| !h.deck_revision_changed(id, revision))
-        });
-        self.sweep = Some(now + Duration::from_secs(5));
-        self.saved.len() != before
+        if self.request.as_ref().is_some_and(|r| r.format == format) {
+            self.request = None;
+        }
+        if let Some((pool, value)) = played {
+            self.remember(pool, value, now);
+            return;
+        }
+        for rated in &mut self.saved {
+            if rated.value.format == format {
+                rated.due = now;
+            }
+        }
     }
 
-    fn recorded(&self, source: Source, format: Format, now: Instant) -> Option<Sample> {
+    fn recorded(&self, cards: RatedCards, format: Format) -> Option<DeckPreview> {
         self.saved
             .iter()
-            .copied()
-            .find(|s| s.source == source && s.value.format == format && s.until > now)
+            .find(|rated| rated.cards == cards && rated.value.format == format)
+            .map(|rated| rated.value)
     }
 
     fn sample(&self, selected: &Selection, now: Instant) -> Option<Sample> {
         // A projected initial Elo belongs only to the requesting seat.
         if let Some(request) = self.request.as_ref().filter(|r| r.matches(selected))
-            && let Step::Estimate(s) = &request.step
-            && s.until > now
+            && let Step::Estimate(sample) = request.step
+            && sample.stands(now)
         {
-            return Some(*s);
+            return Some(sample);
         }
-        self.recorded(selected.source, selected.format, now)
+        let (id, revision) = selected.source.version();
+        let cards = selected.account.deck_cards(id, revision)?;
+        Some(Sample {
+            value: self.recorded(cards, selected.format)?,
+            until: None,
+        })
+    }
+
+    /// Takes the answer of the read in flight, and starts the next one that
+    /// is due for a deck `listed` still names. Whether a shown value changed.
+    fn renew(
+        &mut self,
+        account: &central::Handle,
+        listed: impl Fn(RatedCards) -> bool,
+        now: Instant,
+    ) -> bool {
+        if let Some(renewal) = &mut self.renewal {
+            let answer = renewal
+                .receive
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .try_recv();
+            let value = match answer {
+                Err(mpsc::TryRecvError::Empty) if now < renewal.until => return false,
+                Err(_) => None,
+                Ok(value) => value,
+            };
+            let (cards, pool) = (renewal.cards, renewal.pool.clone());
+            self.renewal = None;
+            let Some(rated) = self.saved.iter_mut().find(|rated| rated.cards == cards) else {
+                return false;
+            };
+            let Some(value) = value.filter(|value| value.format == rated.value.format) else {
+                rated.due = now + RETRY;
+                return false;
+            };
+            let changed = rated.value != value;
+            if changed {
+                self.remember(&pool, value, now);
+            } else {
+                rated.due = now + FRESH;
+            }
+            return changed;
+        }
+        if self.sweep.is_some_and(|at| now < at) {
+            return false;
+        }
+        self.sweep = Some(now + SWEEP);
+        let Some(rated) = self
+            .saved
+            .iter()
+            .find(|rated| rated.due <= now && listed(rated.cards))
+        else {
+            return false;
+        };
+        let (send, receive) = mpsc::sync_channel(1);
+        let lifetime = Arc::new(());
+        let live = Arc::downgrade(&lifetime);
+        let (format, pool) = (rated.value.format, rated.pool.clone());
+        let until = now + TIMEOUT;
+        if account.submit(move |account| {
+            if live.strong_count() > 0 {
+                let _ = send.try_send(account.preview_ranked_deck(format, pool.to_vec()).ok());
+            }
+        }) {
+            self.renewal = Some(Renewal {
+                cards: rated.cards,
+                pool: rated.pool.clone(),
+                receive: Mutex::new(receive),
+                _lifetime: lifetime,
+                until,
+            });
+        }
+        false
     }
 
     fn advance(&mut self, selected: Option<&Selection>, now: Instant, waiting: bool) -> bool {
@@ -190,13 +322,13 @@ impl Session {
                 }
             }
             Step::Reading { .. } => None,
-            Step::Estimate(s) if s.until <= now => {
+            Step::Estimate(sample) if !sample.stands(now) => {
                 self.request = None;
                 return true;
             }
             _ => return false,
         };
-        let Some(value) = result.filter(|value| value.format == seat.format) else {
+        let Some((pool, value)) = result.filter(|(_, value)| value.format == seat.format) else {
             request.step = Step::Failed;
             return true;
         };
@@ -204,12 +336,11 @@ impl Session {
             self.request = None;
         } else {
             request.step = Step::Estimate(Sample {
-                source: seat.source,
                 value,
-                until: now + LIFETIME,
+                until: Some(now + ESTIMATE),
             });
         }
-        self.remember(seat.source, value, now);
+        self.remember(&pool, value, now);
         true
     }
 }
@@ -232,7 +363,7 @@ impl Request {
 enum Step {
     Delayed(Instant),
     Reading {
-        receive: Mutex<mpsc::Receiver<Option<DeckPreview>>>,
+        receive: Mutex<mpsc::Receiver<Option<(Pool, DeckPreview)>>>,
         _lifetime: Arc<()>,
         until: Instant,
     },
@@ -254,7 +385,7 @@ fn start(seat: &Selection, now: Instant) -> Step {
             live.strong_count() > 0
                 && Instant::now() < until
                 && handle.is_active()
-                && handle.listed_deck_revision(id) == Ok(revision)
+                && !handle.deck_cards_changed(id, revision)
         };
         if !current() {
             return;
@@ -262,8 +393,10 @@ fn start(seat: &Selection, now: Instant) -> Step {
         let Ok(pool) = preview::pool(source, account, format) else {
             return;
         };
+        handle.learn_deck_cards(id, revision, RatedCards::of(format, &pool));
         if current() {
-            let _ = send.try_send(account.preview_ranked_deck(format, pool).ok());
+            let value = account.preview_ranked_deck(format, pool.to_vec()).ok();
+            let _ = send.try_send(value.map(|value| (pool, value)));
         }
     }) {
         return Step::Failed;
@@ -337,7 +470,7 @@ impl RoomRating {
         let shown = self.0.as_ref()?;
         (shown.game == game
             && shown.seat == seat
-            && shown.sample.until > Instant::now()
+            && shown.sample.stands(Instant::now())
             && shown.binding.strong_count() > 0)
             .then_some(shown.sample.value)
     }
@@ -354,11 +487,34 @@ impl RoomRating {
     }
 }
 
+/// Ratings are asked again only in the lobby, for a deck still on the shelf.
+fn renew(state: &LobbyState, cache: &mut Session, in_lobby: bool, now: Instant) -> bool {
+    let Some(account) = state.ranked_net.session.as_ref().filter(|account| {
+        in_lobby
+            && account.is_active()
+            && state.has_central_account()
+            && !state.central_terms_pending()
+    }) else {
+        return false;
+    };
+    let listed = |cards| {
+        state.lobby.decks().iter().any(|deck| {
+            uuid::Uuid::parse_str(&deck.id).is_ok_and(|id| {
+                account
+                    .listed_deck_revision(id)
+                    .is_ok_and(|revision| account.deck_cards(id, revision) == Some(cards))
+            })
+        })
+    };
+    cache.renew(account, listed, now)
+}
+
 fn refresh(
     mut state: ResMut<LobbyState>,
     mut rating: ResMut<RoomRating>,
     duel: Option<Res<crate::Duel>>,
     ranked: Option<Res<RankedSocket>>,
+    phase: Option<Res<State<DuelPhase>>>,
 ) {
     let current = &state.ranked_net.room_ratings;
     if current.saved.is_empty() && current.request.is_none() && rating.0.is_none() {
@@ -366,7 +522,12 @@ fn refresh(
     }
     let now = Instant::now();
     let mut cache = std::mem::take(&mut state.bypass_change_detection().ranked_net.room_ratings);
-    let pruned = cache.prune(state.ranked_net.session.as_ref(), now);
+    let renewed = renew(
+        &state,
+        &mut cache,
+        ranked.is_none() && phase.is_none_or(|p| *p.get() == DuelPhase::Closed),
+        now,
+    );
     let selected = if ranked.is_some() || duel.is_some_and(|d| d.watching || d.replay.is_some()) {
         None
     } else {
@@ -391,7 +552,7 @@ fn refresh(
         });
     }
     state.bypass_change_detection().ranked_net.room_ratings = cache;
-    if pruned || redraw || changed {
+    if renewed || redraw || changed {
         state.set_changed();
     }
 }
@@ -399,6 +560,14 @@ fn refresh(
 pub(crate) fn install_room_rating(app: &mut App) {
     app.init_resource::<RoomRating>()
         .add_systems(Update, refresh.after(super::poll).before(crate::lobby::ui));
+}
+
+/// One pool per deck, for a fixture or test whose decks hold no cards.
+#[cfg(any(test, feature = "dev-control"))]
+pub(super) fn stand_in_pool(id: uuid::Uuid) -> Pool {
+    let mut card = [0; 32];
+    card[..16].copy_from_slice(id.as_bytes());
+    [PoolEntry { card, copies: 60 }].into()
 }
 
 #[cfg(test)]

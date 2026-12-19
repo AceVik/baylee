@@ -63,8 +63,11 @@ The owner may also request a private deck rating from their own seat
 at a casual table. The picker explains that this sends card-identity
 digests and quantities from the chosen deck and sideboard to Central.
 Looking at the table or browsing the picker sends no preview request.
-The client can reuse a recent result for that exact account deck and
-revision in memory. The rating and private identifier stay off the
+The client can reuse a result for the same cards and format in memory
+until the account session ends. While the player is in the lobby, it repeats
+such a request about every 15 minutes, with the same digests and quantities
+and only for a deck still in the library. A deck whose rating was never
+requested is not sent. The rating and private identifier stay off the
 casual gateway's public seat list.
 
 **AI opponents** (`docs/proposals/ai-players.md`, protocol 3). A ranked search

@@ -209,6 +209,7 @@ impl Backfill {
 
     fn submit(handle: &Handle, id: Uuid, revision: u64) -> Option<Pending> {
         let (send, result) = mpsc::sync_channel(1);
+        let listed = handle.listed.clone();
         handle
             .submit(move |account| {
                 let ready = account.load_deck(id).and_then(|snapshot| {
@@ -217,6 +218,7 @@ impl Backfill {
                     }
                     let portrait = from_draft(&snapshot.draft);
                     remember(account, id, revision, portrait.clone());
+                    listed.learn(id, revision, super::RatedCards::of_draft(&snapshot.draft));
                     Ok(portrait)
                 });
                 let _ = send.send(ready);
