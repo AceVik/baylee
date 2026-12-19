@@ -4,6 +4,7 @@ mod material;
 mod model;
 mod motion;
 mod ribbon;
+mod stage;
 #[cfg(test)]
 mod tests;
 
@@ -11,7 +12,7 @@ use crate::{
     Duel, DuelPhase, DuelSet, InstalledHost, host::LinkState, prefs::Prefs, sound::Effects, table,
     ui_button::Clicks,
 };
-use bevy::{asset::embedded_asset, prelude::*, window::PrimaryWindow};
+use bevy::{asset::embedded_asset, prelude::*};
 use material::Resin;
 use model::Face;
 
@@ -40,6 +41,7 @@ pub(super) fn install(app: &mut App) {
                 .in_set(DuelSet::Present)
                 .after(table::apply_camera_rig)
                 .after(table::sync_scene)
+                .after(crate::hud::place_seat_bars)
                 .run_if(in_state(DuelPhase::Playing))
                 .run_if(resource_exists::<Preview>),
         );
@@ -227,27 +229,16 @@ fn advance(
 
 fn sync_scene(
     state: Res<Preview>,
-    shown: Res<table::ShownRig>,
+    stage: stage::Stage,
     prefs: Res<Prefs>,
-    window: Single<Ref<Window>, With<PrimaryWindow>>,
     kit: Res<Kit>,
     mut materials: ResMut<Assets<Resin>>,
     mut pieces: Query<(&Piece, &mut Sampled, &mut Visibility)>,
 ) {
-    if !state.is_changed() && !shown.is_changed() && !window.is_changed() {
+    if state.roll.is_none() && !state.is_changed() {
         return;
     }
-    let size = window.size();
-    let stage = shown.rig().and_then(|rig| {
-        let lens = table::Lens::new(rig, size);
-        let at = size * Vec2::new(0.5, 0.445);
-        let plane = table::CARD_LIFT + 0.035;
-        let origin = lens.on_plane(at, plane)?;
-        let radius = origin
-            .distance(lens.on_plane(at + Vec2::X * (size.y * 0.095).min(size.x * 0.077), plane)?);
-        Some((origin, radius, Quat::from_rotation_y(rig.yaw)))
-    });
-    let (Some(roll), Some((origin, radius, heading))) = (state.roll, stage) else {
+    let Some((roll, (origin, radius, heading))) = state.roll.zip(stage.placement()) else {
         for (_, _, mut visibility) in &mut pieces {
             visibility.set_if_neq(Visibility::Hidden);
         }
@@ -260,25 +251,18 @@ fn sync_scene(
         let sign = if side == 0 { -1. } else { 1. };
         let target = Quat::from_rotation_y(sign * 0.095) * roll.faces[side].seated();
         let pose = motion::sample(side, roll.variant, target, roll.seconds);
-        let point =
-            origin + heading * (pose.position.with_y(0.) + Vec3::X * (sign * 1.525)) * radius;
-        let height = (pose.position.y - (BEVEL + (1. - BEVEL) / 3.0_f32.sqrt())).max(0.);
-        let pulse = if reduced {
-            0.
-        } else {
-            ((roll.seconds - motion::impacts(side, roll.variant)[3]) / 0.54).clamp(0., 1.)
-        };
-        if let Some(mut mat) = materials.get_mut(&kit.shadows[side]) {
-            mat.ground(height, pulse, scale);
-        }
-        pair[0] = Transform::from_translation(point + Vec3::Y * (pose.position.y * radius * scale))
+        let point = origin
+            + heading * (pose.position.with_y(0.) + Vec3::X * (sign * motion::LANE)) * radius;
+        let r = (radius * scale).max(0.0001);
+        pair[0] = Transform::from_translation(point + Vec3::Y * (pose.position.y * r))
             .with_rotation(heading * pose.rotation)
-            .with_scale(Vec3::splat((radius * scale).max(0.0001)));
-        pair[1] = Transform::from_translation(
-            point + heading * Vec3::new(0.12, 0., 0.09) * radius * (1. + height),
-        )
-        .with_rotation(heading * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
-        .with_scale(Vec3::splat(radius * (4.4 + height * 0.38)));
+            .with_scale(Vec3::splat(r));
+        if let Some(mut mat) = materials.get_mut(&kit.shadows[side]) {
+            let (offset, width) = mat.ground(&pose, heading, scale);
+            pair[1] = Transform::from_translation(point + heading * offset * r)
+                .with_rotation(heading * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+                .with_scale(Vec3::splat(r * width));
+        }
     }
     for (piece, mut sampled, mut visibility) in &mut pieces {
         let target = poses[piece.side][usize::from(piece.shadow)];
