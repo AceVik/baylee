@@ -25,8 +25,10 @@
 # `systemctl reload caddy`. Not under sites/: that directory is imported at
 # the top level, where these directives mean nothing.
 #
-# No `log` here, on purpose: a page address can carry a seat token
-# (`?game=…&token=…`, docs/privacy.md), and an access log would keep it.
+# No `log` here, on purpose: the page keeps nothing about a player beyond the
+# game, and an access log would (docs/privacy.md).
+#
+# Where the host's bare address leads is start.caddy.
 
 redir /play /play/ 308
 
@@ -52,12 +54,24 @@ handle_path /play/* {
 	# and the three Scryfall hosts the client fetches art, printings and card
 	# text from (baylee_client_core::images::SCRYFALL_*): a browser takes its
 	# art from Scryfall, not the mirror (docs/protocol.md §"Card art").
+	#
+	# The page signs in with a cookie, so the host is https for good
+	# (Strict-Transport-Security), and no window that opened the page keeps a
+	# hold on it (Cross-Origin-Opener-Policy).
 	header {
 		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://{host} https://cards.scryfall.io https://backs.scryfall.io https://api.scryfall.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=63072000"
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Resource-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=()"
 	}
 
+	# The WebAssembly lies packed beside itself, harder than `encode` has the
+	# time for (baylee_ops::webclient::pack); the rest is packed as it goes out.
 	encode zstd gzip
-	file_server
+	file_server {
+		precompressed zstd br
+	}
 }

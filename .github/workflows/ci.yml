@@ -278,14 +278,17 @@ jobs:
         group: [cards, rules, host, client, servers]
     services:
       postgres:
-        # The official image, `postgres:18-alpine` as of 16.12.2026, pinned by
-        # digest and pulled from Amazon's mirror of the Docker Official Images
-        # (the same digest on both registries): on 16.12.2026 Docker Hub
-        # refused GitHub's runners ("incorrect username or password", then
-        # "too many failed login attempts"), and every test job failed before
-        # its first step (runs 49895543620, 49905954513). A new PostgreSQL is a
-        # new digest here and in `test-release`.
-        image: public.ecr.aws/docker/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+        # The official image, `postgres:18.7-alpine3.25`, pinned by digest and
+        # pulled from the repository's own copy on GitHub's registry (the same
+        # digest as Docker Hub's and Amazon's; docs/releasing.md §"The
+        # PostgreSQL test image"). Both public registries have stopped every
+        # test job before its first step: Docker Hub refused GitHub's runners
+        # on 16.12.2026 ("too many failed login attempts", runs 49895543620,
+        # 49905954513), and Amazon's mirror refused one on 19.12.2026
+        # ("toomanyrequests: Data limit exceeded", run 50468826627, a 10
+        # minute re-run of 0.4.3's version commit). A new PostgreSQL is a new
+        # digest, copied there first, here and in `test-release`.
+        image: ghcr.io/acevik/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
         env:
           POSTGRES_USER: baylee
           POSTGRES_PASSWORD: baylee
@@ -438,7 +441,7 @@ jobs:
     services:
       postgres:
         # The image of `test` (where its comment says why it is pinned there).
-        image: public.ecr.aws/docker/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+        image: ghcr.io/acevik/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
         env:
           POSTGRES_USER: baylee
           POSTGRES_PASSWORD: baylee
@@ -787,6 +790,11 @@ jobs:
           programs=(parts/*/programs/*)
           [ "${#programs[@]}" -gt 0 ] || { echo "::error::no programs in the parts"; exit 1; }
           cargo tools release glibc-floor 2.35 "${programs[@]}"
+      # The browser client as players get it, in the image's own Chrome: it
+      # draws, keeps to its policy, finishes a sign-in, and one tab plays. The
+      # part that built it already held it to its size and to no warning.
+      - name: Start the browser client in a browser
+        run: cargo tools web smoke parts/server-part-trees/trees/play --software
       # The version the tag will name: the workspace's, which the tag must
       # match (`release.yml`'s `version`).
       - name: Pack and check the package as a deploy does
@@ -916,8 +924,10 @@ jobs:
           path: data/scryfall-cache
           key: ${{ steps.scryfall.outputs.key }}
 
-  # Android, iOS and the wasm client are coming soon. Their target-specific
-  # checks are not part of desktop CI or release promotion.
+  # Android and iOS are coming soon. Their target-specific checks are not part
+  # of desktop CI or release promotion. The browser client is built and started
+  # at the version commit, in the server package (`server-build` and
+  # `server-package`); before that, landing checks that it compiles.
 
   # Development-feature builds/tests run locally before landing, not in CI.
   # Only release-relevant graph checks remain: neither verification hook may

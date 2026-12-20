@@ -33,9 +33,11 @@
 
 > [!NOTE]
 > **Baylee ist in der offenen Beta.** Aktuell ist Version **0.4.2-beta.o1**,
-> eine Vorabversion für **Windows-, macOS- und Linux-Rechner**. Ab 0.4.4
-> gibt es dazu eine **Testversion für Android**; **iOS und der Browser kommen
-> bald** und gehören nicht zu dieser Version. Auf
+> eine Vorabversion für **Windows-, macOS- und Linux-Rechner**. Ab 0.4.4 läuft
+> Baylee auch **im Browser**, unter
+> [gateway.baylee.app/play](https://gateway.baylee.app/play/), mit
+> Casual-Tischen und ohne Ranked, und es gibt eine **Testversion für
+> Android**; **iOS kommt bald**. Auf
 > dem öffentlichen Server **Baylee Sanctuary** unter
 > `https://gateway.baylee.app` spielst du mit einem Baylee-Account, den jeder
 > auf [baylee.app](https://baylee.app/register) anlegen kann. Ohne Account
@@ -878,10 +880,11 @@ cargo run --release -p baylee-client          # das Spiel; offline braucht es ni
 
 - **Ein lokaler Tisch mit Plätzen:** Starte Gateway und Agent (oben), dann
   `cargo run -p xtask -- dev-table --seats 4 --ai sharp --play`.
-- **Browser- und Handy-Versionen** lassen sich weiter bauen
-  (`trunk serve index.html --release` in `crates/baylee-client/`;
-  `cargo dev android`, `cargo dev ios-sim`); davon wird nur die
-  Android-Testversion veröffentlicht ([docs/mobile.md](docs/mobile.md)).
+- **Der Browser-Client:** `trunk serve index.html --release` in
+  `crates/baylee-client/` ([docs/client.md](docs/client.md) §"In the browser").
+- **Die Handy-Versionen** baust du mit `cargo dev android` und
+  `cargo dev ios-sim`; davon wird nur die Android-Testversion veröffentlicht
+  ([docs/mobile.md](docs/mobile.md)).
 
 Für Mitwirkende die Prüfungen, die auch die CI ausführt:
 

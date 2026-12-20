@@ -9,7 +9,7 @@ mod html;
 mod impressum;
 mod pictures;
 mod qr;
-mod serve;
+pub(crate) mod serve;
 mod showcase;
 mod stamp;
 

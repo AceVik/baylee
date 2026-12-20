@@ -104,6 +104,13 @@ fn next_table(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: 
     }
     orders::stop(commands, refresh, &orders::PLAY, "refresh");
     commands.entity(card).add_child(refresh);
+    // What the desktop has beside this and a browser leaves out.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let said = Phrase::WebNotHere.text(lang);
+        let said = crate::shellkit::surfaces::prose(commands, kit, said, true);
+        commands.entity(card).add_child(said);
+    }
 }
 
 /// Seat occupancy is a small structural diagram as well as a text count.

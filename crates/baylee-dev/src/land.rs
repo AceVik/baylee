@@ -1,4 +1,4 @@
-//! Lands the checked-out commit on main: the two desktop gates, then a
+//! Lands the checked-out commit on main: the local gates, then a
 //! fast-forward push of exactly the commit they passed. The rule since
 //! 08.10.2026 (`docs/releasing.md` §"Landing on main"): a change lands after
 //! the local gates and does not wait for CI; CI runs on the main push, and a
@@ -132,7 +132,8 @@ fn under_lock(push: bool, branch: &str) -> Result<i32> {
     Ok(0)
 }
 
-/// Both desktop gates run even when one fails, so one run reports every red.
+/// Every gate runs even when one fails, so one run reports every red: the two
+/// desktop gates, and the browser client's.
 fn gates() -> Result<bool> {
     let timed = |name: &str, rc: i32, started: Instant| {
         println!("LAND {name} rc={rc} {}s", started.elapsed().as_secs());
@@ -142,7 +143,9 @@ fn gates() -> Result<bool> {
     let full = timed("gate", gate::full(gate::Scope::Workspace)?, started);
     let started = Instant::now();
     let features = timed("gate features", features::run(), started);
-    Ok(full && features)
+    let started = Instant::now();
+    let browser = timed("gate wasm", gate::wasm(), started);
+    Ok(full && features && browser)
 }
 
 fn lock_script() -> Option<PathBuf> {

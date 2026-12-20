@@ -65,6 +65,7 @@
 pub mod accounts;
 pub mod auth_mode;
 pub mod banlists;
+pub mod browser_sessions;
 pub mod card_blocks;
 pub mod central;
 pub mod challenges;

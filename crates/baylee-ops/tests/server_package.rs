@@ -340,7 +340,8 @@ fn a_part_lands_where_it_was_asked_for_wherever_its_steps_run() {
         &stubs,
         "trunk",
         r#"while [ $# -gt 0 ]; do [ "$1" = --dist ] && dist=$2; shift; done
-mkdir -p "$dist/assets" && echo '<html>play' > "$dist/index.html" && echo js > "$dist/assets/boot.js""#,
+mkdir -p "$dist" && echo js > "$dist/boot.js" && echo wasm > "$dist/a_bg.wasm"
+echo '<html data-integrity="sha384-x" data-wasm="/play/a_bg.wasm">play' > "$dist/index.html""#,
     );
     let npm = stand_in(
         &stubs,
@@ -362,9 +363,9 @@ mkdir -p "$dist/assets" && echo '<html>play' > "$dist/index.html" && echo js > "
     let part = root.join("server-part-trees");
     assert_eq!(
         std::fs::read_to_string(part.join("trees/play/index.html")).unwrap(),
-        "<html>play\n"
+        "<html data-integrity=\"sha384-x\" data-wasm=\"/play/a_bg.wasm\">play\n"
     );
-    assert!(part.join("trees/play/assets/boot.js").is_file());
+    assert!(part.join("trees/play/a_bg.wasm").is_file());
     assert!(part.join("trees/feedback-web/index.html").is_file());
     assert_eq!(
         std::fs::read_to_string(part.join("commit")).unwrap().trim(),

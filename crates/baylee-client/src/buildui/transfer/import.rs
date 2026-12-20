@@ -412,14 +412,18 @@ fn paste_face(
             Phrase::ImportHowTo.text(lang),
             Some(paste),
         );
-        let reads = controls::label(
-            commands,
-            kit,
-            Phrase::ImportFileHint.text(lang),
-            kit.m.small,
-            tokens::MUTED,
-        );
-        commands.entity(said).add_child(reads);
+        // A page reaches its own gateway and the card pictures, no file of
+        // anybody else's.
+        if cfg!(not(target_arch = "wasm32")) {
+            let reads = controls::label(
+                commands,
+                kit,
+                Phrase::ImportFileHint.text(lang),
+                kit.m.small,
+                tokens::MUTED,
+            );
+            commands.entity(said).add_child(reads);
+        }
         if takes_drops() {
             let drop = controls::label(
                 commands,

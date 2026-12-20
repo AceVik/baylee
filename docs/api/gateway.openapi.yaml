@@ -661,6 +661,104 @@ paths:
           description: "Too many from this address, or too many at once: try again"
         "503":
           description: No Baylee Central is configured, or this gateway holds no keys yet
+  /auth/browser/login:
+    post:
+      summary: Sign in from the browser client
+      description: |-
+        Trades the code Baylee Central's website sent the browser back
+        with, and the verifier the page made before it left, for a session at this
+        gateway. Answers no bearer: it sets a cookie no script can read, and
+        `POST /auth/browser/resume` answers the bearer. Only for the page this
+        gateway itself serves: the request must carry its `Origin` and
+        `Sec-Fetch-Site: same-origin`. A code is good once, for a minute, and one
+        answered `429` was not used.
+      operationId: browser_login
+      tags:
+      - Central
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrowserSignIn"
+        required: true
+      responses:
+        "204":
+          description: Signed in; the cookie is set
+        "400":
+          description: The body is no code and verifier
+        "401":
+          description: >-
+            The code is spent, has run out or is not this gateway's, or the verifier is not
+            its
+        "403":
+          description: "The account is banned here: `banned`. Bare: not this gateway's own page, or this gateway takes no Central account"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefusalBody"
+        "429":
+          description: "Too many sign-ins or too many codes that were no good from this address or its network, or too many at this moment: ask again in a second"
+        "503":
+          description: >-
+            No Baylee Central is configured, it cannot be reached or it offers no browser's
+            sign-in to this gateway, the database is unavailable, or the account is new here
+            and this gateway's registration is not open
+  /auth/browser/resume:
+    post:
+      summary: Carry a browser's session on
+      description: |-
+        Answers a new bearer for the session the cookie stands for, as
+        a sign-in does, and replaces the cookie. The page asks when it starts and
+        every ten minutes; the gateway then asks Baylee Central whether the session
+        still stands, at most once a minute. The cookie's value is good once; the
+        one before it is taken too, for an answer that was lost, and brings the
+        same next value to two who ask at once. Whoever comes with an older one
+        signs in again, while the session goes on. Only for the page this gateway
+        itself serves.
+      operationId: browser_resume
+      tags:
+      - Central
+      security: []
+      responses:
+        "200":
+          description: The session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CentralSession"
+        "401":
+          description: No cookie, or its session is over; the cookie is taken away
+        "403":
+          description: "The account is banned here: `banned`. Bare: not this gateway's own page"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefusalBody"
+        "429":
+          description: Too many requests from this address
+        "503":
+          description: Baylee Central or the database cannot be reached; ask again
+  /auth/browser/logout:
+    post:
+      summary: Sign out in the browser client
+      description: |-
+        Ends the session the cookie stands for, here and at Baylee
+        Central, and takes the cookie away, one whose value was already replaced
+        included: a player whose cookie was copied ends the copy with it. A cookie
+        that stands for nothing is answered the same. The player's sign-in on baylee.app is not touched. Only
+        for the page this gateway itself serves.
+      operationId: browser_logout
+      tags:
+      - Central
+      security: []
+      responses:
+        "204":
+          description: Signed out
+        "403":
+          description: Not this gateway's own page
+        "503":
+          description: No Baylee Central is configured, or the database is unavailable
   "/lobby/games/{id}/chairs/{seat}/mcp":
     post:
       summary: Reserve an online chair for a local MCP companion
@@ -7440,6 +7538,9 @@ components:
         central:
           type: boolean
           description: "Whether this gateway takes Baylee Central sign-ins (`POST /auth/central/login`): it is connected to Central and its mode is `central` or `mixed`."
+        web_sign_in:
+          type: boolean
+          description: "Whether a page served by this gateway can sign in with a Baylee Central account (`POST /auth/browser/login`): `central` is true and Central serves a browser's sign-in to this gateway."
         auth_mode:
           $ref: "#/components/schemas/AuthMode"
           description: "Who comes in: `guests`, `central` (the default) or `mixed`."
@@ -7460,6 +7561,7 @@ components:
       - registration
       - guests_enabled
       - central
+      - web_sign_in
       - auth_mode
       - art_cache
       - deck_images
@@ -7614,6 +7716,20 @@ components:
       required:
       - blocked
       description: "`GET /cards/blocked`."
+    BrowserSignIn:
+      type: object
+      description: The code baylee.app sent the browser back with, and the page's own secret.
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: "The code from the page's address: 64 lowercase hex characters."
+        verifier:
+          type: string
+          description: "The secret whose SHA-256 the page sent to baylee.app: 64 lowercase hex characters."
+      required:
+      - code
+      - verifier
     Build:
       type: object
       properties:

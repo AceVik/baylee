@@ -4,7 +4,7 @@ use super::testing::{HANDLE, bounds, layout_app};
 use super::*;
 use crate::hud::UiFonts;
 use crate::shellkit::focus::Stop;
-use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+use crate::shellkit::{InputClass, Platform, ShellMetrics, TextSize, Viewport};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::replay::words::ReplayPhrase;
 
@@ -90,9 +90,22 @@ fn draw(
     lang: Lang,
     gateway: &str,
 ) -> Entity {
+    let view = Viewport::desktop(width, 800.0);
+    draw_in(app, fonts, view, step, lang, gateway)
+}
+
+fn draw_in(
+    app: &mut App,
+    fonts: &UiFonts,
+    view: Viewport,
+    step: TextSize,
+    lang: Lang,
+    gateway: &str,
+) -> Entity {
+    let width = view.width;
     let kit = Kit {
         fonts,
-        m: ShellMetrics::of(Viewport::desktop(width, 800.0), step),
+        m: ShellMetrics::of(view, step),
         language: lang,
     };
     let nav = [
@@ -439,6 +452,48 @@ fn desktop_header_gives_the_gateway_space_back_on_resize() {
 fn narrow_desktop_with_large_german_text_wraps_without_losing_actions() {
     let (mut app, fonts) = layout_app();
     let root = draw(&mut app, &fonts, 960.0, TextSize::Xl, Lang::De, "Local QA");
+    assert_every_action_is_reachable(&mut app, root, 160.0);
+}
+
+/// 20.12.2026: a browser on a phone held upright showed the brand, two tabs
+/// and half a dot; settings, the language and the account, with it the way to
+/// sign out, stood beyond the window.
+#[test]
+fn the_bar_takes_a_second_row_in_a_narrow_window_and_never_in_a_native_app() {
+    for frame in [Frame::Phone, Frame::Compact, Frame::Narrow] {
+        assert!(wraps(frame, Platform::Web), "{frame:?}");
+        assert!(wraps(frame, Platform::Desktop), "{frame:?}");
+        assert!(!wraps(frame, Platform::Mobile), "{frame:?}");
+    }
+    for frame in [Frame::Wide, Frame::Vast] {
+        assert!(!wraps(frame, Platform::Web), "{frame:?}");
+    }
+}
+
+/// And on it everything is within reach.
+#[test]
+fn an_upright_phone_in_a_browser_keeps_every_action() {
+    for width in [360.0, 390.0, 430.0] {
+        let (mut app, fonts) = layout_app();
+        let view = Viewport {
+            width,
+            height: 780.0,
+            platform: Platform::Web,
+            input: InputClass::Touch,
+        };
+        let root = draw_in(
+            &mut app,
+            &fonts,
+            view,
+            TextSize::M,
+            Lang::De,
+            "gateway.baylee.app",
+        );
+        assert_every_action_is_reachable(&mut app, root, 260.0);
+    }
+}
+
+fn assert_every_action_is_reachable(app: &mut App, root: Entity, depth: f32) {
     let viewport = bounds(app.world(), root);
     let world = app.world_mut();
     let entities: Vec<_> = world
@@ -461,7 +516,7 @@ fn narrow_desktop_with_large_german_text_wraps_without_losing_actions() {
             "{action:?}: {rect:?}"
         );
         assert!(
-            rect.min.y >= viewport.min.y && rect.max.y <= viewport.min.y + 160.0,
+            rect.min.y >= viewport.min.y && rect.max.y <= viewport.min.y + depth,
             "{action:?}: {rect:?}"
         );
         for (other, next) in &rects[index + 1..] {

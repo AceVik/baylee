@@ -10,9 +10,10 @@ fails. `CLAUDE.md` imports this file.
 
 Baylee plays Magic: The Gathering: a deterministic rules engine, the servers
 that host it (gateway, agent, one engine process per game, a feedback
-service) and a Bevy desktop client. Android is a test version that joins a
-release after its tag (`docs/mobile.md`). iOS and browser/wasm support are
-coming soon and are not current release targets. Accounts live
+service) and a Bevy client for the desktop and, from 0.4.4, the browser.
+Android is a test version that joins a release after its tag
+(`docs/mobile.md`). iOS is coming soon and no current release target. Accounts
+live
 in Baylee Central, a separate repository (`docs/central-login.md`). It is an
 unofficial, non-commercial fan project.
 
@@ -29,13 +30,14 @@ unofficial, non-commercial fan project.
 - **Gate before you land or ready a PR.** `cargo dev gate` and
   `cargo dev gate features` (with `DATABASE_URL`, or `cargo dev stack gate`
   and `cargo dev stack gate --features` using an owned local PostgreSQL 18
-  instance); `cargo dev land` runs both desktop gates and fast-forwards `main`.
+  instance); `cargo dev land` runs both and `cargo dev gate wasm`, and
+  fast-forwards `main`. Client work also keeps `cargo dev gate wasm` green: the
+  browser build ships, and the release compiles it with warnings denied.
   On a branch the gate tests the crates its diff reaches; `land` and
   `cargo dev gate --workspace` test every crate. When the owner explicitly asks
   to commit and push current WIP state on an agent branch (`agy/*`, `codex/*`,
   `claude/*`) for handoff, commit and push immediately without blocking on the
-  full gates. Wasm is an optional experimental check until browser support
-  ships. A change lands after the local gates, not after CI
+  full gates. A change lands after the local gates, not after CI
   (`docs/dev/commands.md`, `docs/releasing.md` §"CI").
 - **Work does not lie around (owner, 19.11.2026; all agents).** After each
   finished piece, at least once a day, and before a session ends or its quota

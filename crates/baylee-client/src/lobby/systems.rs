@@ -440,21 +440,36 @@ pub(super) fn poll(
                     guests,
                     central,
                     guests_only,
+                    #[cfg(target_arch = "wasm32")]
+                    web_sign_in,
                 } => {
                     state.submitted_decks_epoch = submitted_decks.then_some(state.gateway_epoch);
                     state.auth_config(registration, art_cache, guests, central);
                     state.lobby.set_guests_only(guests_only);
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        super::websign::told(&mut state, central, web_sign_in);
+                        super::websign::settle(&mut state, &mailbox);
+                    }
                 }
                 Reply::BearerLost => {
                     #[cfg(not(target_arch = "wasm32"))]
                     super::central::refresh_gateway(&state, &mailbox);
+                    #[cfg(target_arch = "wasm32")]
+                    super::websign::resume(&state, &mailbox, super::websign::Why::Lost);
                 }
+                #[cfg(target_arch = "wasm32")]
+                Reply::WebSignedOut(done) => super::websign::signed_out(&mut state, done),
                 // A bearer lives a minute or two, so a `401` may say no more
                 // than that one lapsed: a later token decides whether the
                 // session stands (`docs/central-login.md` §"Sessions").
                 #[cfg(not(target_arch = "wasm32"))]
                 Reply::Expired if state.central_ready() && state.lobby.central_bound() => {
                     super::central::refresh_gateway(&state, &mailbox);
+                }
+                #[cfg(target_arch = "wasm32")]
+                Reply::Expired if state.lobby.central_bound() => {
+                    super::websign::resume(&state, &mailbox, super::websign::Why::Lost);
                 }
                 reply @ (Reply::Expired | Reply::ClosedSaying(_)) => {
                     state.gateway_epoch = state.gateway_epoch.wrapping_add(1);

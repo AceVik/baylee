@@ -135,6 +135,9 @@ fn the_package_is_built_in_parts_on_the_glibc_floor_its_manifest_promises_and_se
         "{pack}"
     );
     assert!(at("glibc-floor") < at("\"$packer\" pack parts server/package"));
+    // The browser client runs in a browser before it is packed.
+    let smoke = at("cargo tools web smoke parts/server-part-trees/trees/play --software");
+    assert!(smoke < at("\"$packer\" pack parts server/package"));
     assert!(at("\"$packer\" pack parts") < at("\"$packer\" selftest server/package"));
     assert!(at("selftest") < at("name: server-package"));
     // The manifest names the version the tag must, and the commit.

@@ -4081,12 +4081,9 @@ wins.
 window, and nothing about the frames changed. A new client needs a gateway
 that sells tickets, which one build (gateway first) guarantees.
 
-What is still in an address: in a browser, the page URL a table is
-handed over with from outside the client (`?game=…&token=…`,
-`docs/client.md`), which the static host serving the page and the
-browser's history see. The client's own lobby never builds that URL; it
-hands the seat over in memory. Moving that handover off the address is not
-part of #294.
+Nothing is left in an address: the browser client's page took a seat in its
+own (`?game=…&token=…`) until 0.4.4 and obeys nothing there since
+(`docs/client.md` §"In the browser").
 
 ### Once a socket is open
 
@@ -6704,8 +6701,7 @@ one API that is a background thread natively and the browser's own
 `unsafe impl` that would be a claim nobody could enforce.
 
 Where a ticket comes from: `BAYLEE_GAME` + `BAYLEE_SEAT_TOKEN` in the
-environment natively, `?game=…&token=…` in the page URL in a browser — which
-is how a web lobby hands a player to the table. Without one the client plays
+environment natively; a browser is handed none. Without one the client plays
 solo against the house AI, in process, exactly as before. A ticket that is
 present but unusable is a hard stop, not a quiet fall back to solo play:
 somebody is waiting at that table.

@@ -248,6 +248,8 @@ pub(super) async fn run() {
         sessions: sessions::Book::default(),
         invalidate_limiter: auth::RateLimiter::new(std::time::Duration::from_secs(60), 600),
         token_limiter: auth::RateLimiter::new(std::time::Duration::from_secs(60), 60),
+        code_door: crate::central::CodeDoor::default(),
+        next_cookie: crate::central::NextKey::new().expect("the system gives randomness"),
         agents: Mutex::new(engine::Agents::default()),
         metrics: metrics::Metrics::default(),
         agent_token,
@@ -321,6 +323,7 @@ pub(super) async fn run() {
     // gateway depends on it.
     central::restore(&state).await;
     central::spawn_sync(state.clone());
+    central::spawn_web_play_look(state.clone());
     state
         .auth_mode
         .restore(&state.db)

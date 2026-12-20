@@ -284,10 +284,11 @@ impl Viewport {
 
 /// Finger or pointer (§2.7): decides target sizes and affordances.
 ///
-/// `Touch` on Android and iOS from the start, and on any platform after the
-/// first touch; `Pointer` otherwise, and again at the first mouse move (a
-/// tablet with a trackpad). The browser's `pointer: coarse` query is not
-/// read yet: the first touch is.
+/// `Touch` from the start where [`touch_first`] says so, and on any platform
+/// after the first touch; `Pointer` otherwise, and again at the first mouse
+/// move (a tablet with a trackpad). The change lays every screen out anew, and
+/// a tap that causes it lands on a button that is no longer there, so a phone's
+/// browser has to start out right.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum InputClass {
     /// A mouse or a trackpad: hover exists, key caps are drawn.
@@ -298,11 +299,35 @@ pub enum InputClass {
 
 impl Default for InputClass {
     fn default() -> Self {
-        if Platform::current().is_mobile() {
+        if touch_first() {
             Self::Touch
         } else {
             Self::Pointer
         }
+    }
+}
+
+/// Whether the device is worked by touch first: a phone or a tablet, as an app
+/// and in its browser alike. A laptop with a touch screen is not, and neither
+/// is any desktop, whatever the width of its window.
+///
+/// In a browser that is the primary pointer's accuracy, as CSS has it. Not
+/// `any-pointer`, which every laptop with a touch screen answers, and not
+/// `hover`, which some phones claim to have.
+///
+/// The notice that touch play is still a test version asks here, so an app and
+/// a browser on the same phone say the same.
+#[must_use]
+pub fn touch_first() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|window| window.match_media("(pointer: coarse)").ok().flatten())
+            .is_some_and(|query| query.matches())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Platform::current().is_mobile()
     }
 }
 

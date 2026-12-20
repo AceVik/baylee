@@ -4,7 +4,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_client_core::{
-    assistant::{self as ai, Answer, Ask, TableAsk, TableTemplate, Task},
+    assistant::{self as ai, Ask, TableAsk, Task},
     lobby::{GameSeat, room::StartChange},
 };
 use baylee_core::preset::RoomSetup;
@@ -79,12 +79,21 @@ pub(in crate::lobby) struct State {
 }
 
 struct Request {
-    revision: Option<u64>,
     prompt: String,
+    task: Task,
+    /// What the form held when the assistant was asked: its answer lands on
+    /// nothing else. A browser has no assistant to answer.
+    #[cfg(not(target_arch = "wasm32"))]
+    asked: AskedOf,
+}
+
+/// The form an assistant's answer is for.
+#[cfg(not(target_arch = "wasm32"))]
+struct AskedOf {
+    revision: Option<u64>,
     before: RoomSetup,
     chairs: usize,
     mask: u8,
-    task: Task,
 }
 
 struct Proposal {
@@ -267,7 +276,6 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
         }
     };
     let task = state.starts.mode.task();
-    let revision = host::revision(state);
     if state.assist.send(task, ask) {
         state.starts.suggestion = None;
         state.starts.result_prompt = None;
@@ -275,12 +283,15 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
         state.starts.preview = None;
         state.starts.found.clear();
         state.starts.request = Some(Request {
-            revision,
             prompt,
-            before: d.setup.clone(),
-            chairs: d.chairs,
-            mask: state.starts.mask,
             task,
+            #[cfg(not(target_arch = "wasm32"))]
+            asked: AskedOf {
+                revision: host::revision(state),
+                before: d.setup.clone(),
+                chairs: d.chairs,
+                mask: state.starts.mask,
+            },
         });
     }
 }
@@ -341,34 +352,35 @@ pub(in crate::lobby) fn local(state: &mut LobbyState) {
     }
 }
 
-pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &Answer) {
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &ai::Answer) {
     let Some(req) = state.starts.request.take() else {
         return;
     };
     if !here(state)
-        || req.mask != state.starts.mask
+        || req.asked.mask != state.starts.mask
         || state.lobby.field(Field::RoomAssist).trim() != req.prompt
         || !state
             .lobby
             .room_draft()
-            .is_some_and(|d| d.chairs == req.chairs && d.setup == req.before)
+            .is_some_and(|d| d.chairs == req.asked.chairs && d.setup == req.asked.before)
     {
         state.starts.problem = Some(Phrase::StartChanged);
         return;
     }
     state.starts.result_prompt = Some(req.prompt.clone());
     let change = match answer {
-        Answer::Room(plan) if req.task == Task::Room => {
-            if host::revision(state) != req.revision {
+        ai::Answer::Room(plan) if req.task == Task::Room => {
+            if host::revision(state) != req.asked.revision {
                 state.starts.problem = Some(Phrase::StartChanged);
             } else if host::propose(state, plan).is_none() {
                 state.starts.problem = Some(Phrase::HostUnavailable);
             }
             return;
         }
-        Answer::Table(plan) if req.task == Task::Table => {
-            let lands = plan.template == Some(TableTemplate::FiveLand);
-            if plan.mulligans.is_some() && req.mask != everyone(req.chairs) {
+        ai::Answer::Table(plan) if req.task == Task::Table => {
+            let lands = plan.template == Some(ai::TableTemplate::FiveLand);
+            if plan.mulligans.is_some() && req.asked.mask != everyone(req.asked.chairs) {
                 state.starts.problem = Some(Phrase::StartAllOnly);
                 return;
             }
@@ -380,10 +392,10 @@ pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &Answer) {
                 },
             )
         }
-        Answer::Deck(plan) if req.task == Task::Deck => {
+        ai::Answer::Deck(plan) if req.task == Task::Deck => {
             state.lobby.starting_cards(plan, &req.prompt)
         }
-        Answer::Search(plan) if req.task == Task::Search => {
+        ai::Answer::Search(plan) if req.task == Task::Search => {
             if let Some(query) = ai::filter(plan)
                 && search(state, query)
             {

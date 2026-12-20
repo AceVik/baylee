@@ -518,6 +518,11 @@ fn gateway_head(commands: &mut Commands, state: &LobbyState, kit: Kit, _music_on
         ))
         .id();
     let busy = state.lobby.busy();
+    // A page has its own gateway and no list behind it (`leave_gateway`).
+    #[cfg(target_arch = "wasm32")]
+    let leads_back = !state.web.page;
+    #[cfg(not(target_arch = "wasm32"))]
+    let leads_back = true;
     let back = glyph_button(
         commands,
         kit,
@@ -605,7 +610,12 @@ fn gateway_head(commands: &mut Commands, state: &LobbyState, kit: Kit, _music_on
         ))
         .id();
     commands.entity(right).add_child(version);
-    commands.entity(head).add_children(&[back, names, right]);
+    if leads_back {
+        commands.entity(head).add_children(&[back, names, right]);
+    } else {
+        commands.entity(back).try_despawn();
+        commands.entity(head).add_children(&[names, right]);
+    }
     head
 }
 
@@ -722,7 +732,7 @@ fn unreachable_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Op
 /// Full-width primary form submit button with a leading Font Awesome icon and
 /// a stationary optical [`crate::ambience::ClickPulse`] (never changing size
 /// or position on hover or click).
-fn primary_submit_button(
+pub(in crate::lobby) fn primary_submit_button(
     commands: &mut Commands,
     kit: Kit,
     glyph: char,
@@ -918,8 +928,9 @@ pub(super) fn sign_in(
         commands.entity(card).add_child(gone);
     }
     // Where guests are all it takes, no sign-in reaches it: the doors below
-    // are the whole of the face.
-    if !lobby.guests_only() {
+    // are the whole of the face. And a page never asks for a password, whatever
+    // its gateway has said or not said yet: that belongs on baylee.app.
+    if !lobby.guests_only() && cfg!(not(target_arch = "wasm32")) {
         let username = field(
             commands,
             state,
@@ -951,10 +962,17 @@ pub(super) fn sign_in(
         let go = submit(commands, state, kit, Phrase::SignIn.text(lang));
         commands.entity(card).add_child(go);
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let way = super::super::websign::door(commands, state, kit);
+        commands.entity(card).add_children(&way);
+    }
     if let Some(said) = status(commands, state, kit) {
         commands.entity(card).add_child(said);
     }
-    let create = (lobby.registration_enabled() && !lobby.guests_only()).then(|| {
+    let registers =
+        lobby.registration_enabled() && !lobby.guests_only() && cfg!(not(target_arch = "wasm32"));
+    let create = registers.then(|| {
         controls::wide_button(
             commands,
             kit,

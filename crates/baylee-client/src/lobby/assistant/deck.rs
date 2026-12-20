@@ -3,7 +3,7 @@
 //! Downloading a public export and requesting an interpretation are separate.
 
 use super::super::{LobbyState, Screen};
-use baylee_client_core::assistant::{self as core, DeckPlan, Task};
+use baylee_client_core::assistant::{self as core, Task};
 use baylee_client_core::deckbuilder::transfer::Transfer;
 use baylee_client_core::i18n::Phrase;
 
@@ -70,7 +70,8 @@ pub(crate) fn cancel(state: &mut LobbyState) {
 
 /// The answer came: its rows wait in the dialog for the player, if it still
 /// holds the paste that was read.
-pub(super) fn land(state: &mut LobbyState, plan: &DeckPlan) {
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn land(state: &mut LobbyState, plan: &core::DeckPlan) {
     let Some(asked) = state.assist.deck.asked.take() else {
         return;
     };
@@ -94,6 +95,7 @@ pub(super) fn land(state: &mut LobbyState, plan: &DeckPlan) {
 
 /// The sentence and the job go once the dialog holds another paste or is
 /// closed, or the builder is left.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn settle(state: &mut LobbyState) {
     #[cfg(not(target_arch = "wasm32"))]
     super::public_file::settle(state);
@@ -127,6 +129,7 @@ pub(crate) fn settle(state: &mut LobbyState) {
 }
 
 /// Whether something of the import's side waits to be let go.
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn busy(surface: &Surface) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     if surface.file.status() != super::public_file::Status::Idle {
@@ -149,7 +152,7 @@ mod tests {
             });
         let _ = state.lobby.build_deck();
         let text = "2 Forest (M11) 247 *F*";
-        let mut plan = DeckPlan {
+        let mut plan = core::DeckPlan {
             name: None,
             rows: vec![core::DeckRow {
                 name: "Forest".into(),

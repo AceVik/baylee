@@ -200,17 +200,12 @@ pub fn page_gateway(page_origin: Option<&str>, configured: &str) -> Option<Strin
     (served && origin == configured.trim().trim_end_matches('/')).then(|| origin.to_string())
 }
 
-/// The list a page served by a gateway opens with: that gateway joins it at
-/// the front if it is missing, after the pinned one's rule has run. Without a
-/// page gateway the list is unchanged.
+/// The list a page served by a gateway opens with: that gateway and no other,
+/// because the page's policy lets it reach no other (`play.caddy`'s
+/// `connect-src`). Without a page gateway the list is unchanged.
 #[must_use]
-pub fn with_page(mut list: Vec<String>, page: Option<&str>) -> Vec<String> {
-    if let Some(page) = page
-        && !list.iter().any(|url| url == page)
-    {
-        list.insert(0, page.to_string());
-    }
-    list
+pub fn with_page(list: Vec<String>, page: Option<&str>) -> Vec<String> {
+    page.map_or(list, |page| vec![page.to_string()])
 }
 
 /// The row the keyboard's cursor starts on, the page's gateway first: a
@@ -574,14 +569,13 @@ mod tests {
     }
 
     #[test]
-    fn the_page_gateway_joins_the_list_once_at_the_front() {
+    fn a_page_knows_its_own_gateway_and_no_other() {
         let page = "https://play.example";
-        let list = with_page(with_pinned(Vec::new()), Some(page));
-        assert_eq!(list, vec![page.to_string()]);
-        // Already saved: kept where it is, not doubled.
+        let only = vec![page.to_string()];
+        assert_eq!(with_page(with_pinned(Vec::new()), Some(page)), only);
+        // One it could never reach does not stand in the list as unreachable.
         let saved = with_pinned(vec!["http://10.0.0.2:28766".to_string(), page.to_string()]);
-        assert_eq!(with_page(saved.clone(), Some(page)), saved);
-        // The pinned gateway's own page changes nothing when already saved.
+        assert_eq!(with_page(saved, Some(page)), only);
         let pinned = with_pinned(vec![PINNED.to_string()]);
         assert_eq!(with_page(pinned.clone(), Some(PINNED)), pinned);
         // No page, no change.

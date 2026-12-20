@@ -567,7 +567,7 @@ pub(super) fn top_right_controls(
 
 /// Top-right utility cluster: Music toggle, Language Dropdown (with flag icon
 /// + animated popover), Settings and the application quit button.
-pub(super) fn header_controls(
+pub(in crate::lobby) fn header_controls(
     commands: &mut Commands,
     state: &LobbyState,
     kit: Kit,
@@ -624,6 +624,11 @@ pub(super) fn header_controls(
     commands
         .entity(cluster)
         .add_children(&[music, lang_btn, settings]);
+    // Under the button its right edge would leave a phone too little room.
+    if kit.m.frame == Frame::Compact {
+        let menu = crate::lobby::languages::front(commands, kit, table, lang, state.front_menu);
+        commands.entity(cluster).add_child(menu);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         let quit = header_icon_btn(
@@ -720,8 +725,10 @@ pub(in crate::lobby) fn lang_dropdown(
         ),
     );
     commands.entity(holder).add_child(trigger);
-    let menu = crate::lobby::languages::front(commands, kit, table, lang, open);
-    commands.entity(holder).add_child(menu);
+    if kit.m.frame != Frame::Compact {
+        let menu = crate::lobby::languages::front(commands, kit, table, lang, open);
+        commands.entity(holder).add_child(menu);
+    }
     holder
 }
 

@@ -43,8 +43,10 @@ pub(crate) enum List {
     SettingsNav,
     /// The Replays tab's list.
     Replays,
+    #[cfg(not(target_arch = "wasm32"))]
     Ranked,
     /// The Ranked page's left matchmaking desk.
+    #[cfg(not(target_arch = "wasm32"))]
     RankedDesk,
     /// Play's deck picker (Change deck).
     DeckPicker,
@@ -92,7 +94,9 @@ pub(crate) struct Scrolled {
     profile_sheet: f32,
     settings_nav: f32,
     replays: f32,
+    #[cfg(not(target_arch = "wasm32"))]
     ranked: f32,
+    #[cfg(not(target_arch = "wasm32"))]
     ranked_desk: f32,
     deck_picker: f32,
     table_rules: f32,
@@ -145,7 +149,9 @@ impl Scrolled {
             List::ProfileSheet => self.profile_sheet,
             List::SettingsNav => self.settings_nav,
             List::Replays => self.replays,
+            #[cfg(not(target_arch = "wasm32"))]
             List::Ranked => self.ranked,
+            #[cfg(not(target_arch = "wasm32"))]
             List::RankedDesk => self.ranked_desk,
             List::DeckPicker => self.deck_picker,
             List::TableRules => self.table_rules,
@@ -180,7 +186,9 @@ impl Scrolled {
             List::ProfileSheet => self.profile_sheet = at,
             List::SettingsNav => self.settings_nav = at,
             List::Replays => self.replays = at,
+            #[cfg(not(target_arch = "wasm32"))]
             List::Ranked => self.ranked = at,
+            #[cfg(not(target_arch = "wasm32"))]
             List::RankedDesk => self.ranked_desk = at,
             List::DeckPicker => self.deck_picker = at,
             List::TableRules => self.table_rules = at,

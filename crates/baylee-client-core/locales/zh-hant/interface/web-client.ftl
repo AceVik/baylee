@@ -1,0 +1,27 @@
+WebSignIn = 在 baylee.app 登入
+
+WebSignInWhy = 在 baylee.app 登入後會立即返回這裡。本頁面絕不會詢問你的密碼。
+
+WebNoSignIn = 目前還不能在這裡用瀏覽器登入。請使用 Baylee 桌面應用程式。
+
+WebGetDesktop = 取得桌面應用程式
+
+WebSignInStale = 此次登入已使用過或耗時過長。請重新開始。
+
+WebSignedOut = 你已在這裡登出。你在 baylee.app 可能仍處於登入狀態。
+
+WebSignOutFailed = 登出的請求沒有到達 Gateway。此瀏覽器仍處於登入狀態：請重新整理頁面後再次登出。
+
+WebDecks = 在這裡儲存的牌組留在此 Gateway。你帳戶中的牌組已加密，只有桌面應用程式能開啟；桌面應用程式也可以匯入這裡的牌組。
+
+WebNotHere = 排位賽、好友、聊天、高塔、挑戰和降臨節日曆僅在桌面應用程式中提供。
+
+WebDesktopOnly = 僅限桌面應用程式
+
+WebTermsChanged = 此 Gateway 有新的使用條款。請在 baylee.app 重新登入，閱讀並接受。
+
+WebNoCookies = 你的瀏覽器不儲存本頁面的 Cookie，因此無法保持登入。請為此網站允許 Cookie 後再試。
+
+WebReload = Baylee 已更新。請重新整理此頁面以使用新版本。
+
+WebTestVersion = 這是手機和平板測試版。它還沒有桌面版那麼完善，尤其是觸控操作。有些在桌面版上正常的功能，在這裡可能還無法正常使用。想要完整體驗，請在 Windows、Linux 或 Mac 上使用 Baylee。

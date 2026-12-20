@@ -2,12 +2,9 @@ use super::*;
 use bevy::ecs::world::CommandQueue;
 
 #[test]
-fn only_android_is_a_test_version() {
-    assert!(marked("android"));
-    for os in ["macos", "windows", "linux", "ios", ""] {
-        assert!(!marked(os), "{os}");
-    }
-    // And this desktop draws no chip.
+fn a_desktop_is_no_test_version() {
+    assert!(!marked());
+    // And draws no chip.
     let mut world = World::new();
     world.init_resource::<UiFonts>();
     let fonts = world.remove_resource::<UiFonts>().unwrap();
@@ -75,7 +72,7 @@ fn part(app: &mut App, does: Does) -> Entity {
 fn the_notice_stays_until_its_button_is_pressed() {
     let mut app = app(Open::Warning);
     app.update();
-    let notice = Phrase::TestVersionNotice.text(Lang::En);
+    let notice = NOTICE.text(Lang::En);
     assert!(words(&mut app).iter().any(|text| text == notice));
     // A tap beside it does not answer it.
     let beside = app.world_mut().spawn(Does::Close).id();
@@ -92,7 +89,7 @@ fn a_tap_on_the_chip_explains_it_and_the_next_tap_closes_that() {
     let mut app = app(Open::Nothing);
     let chip = app.world_mut().spawn(TestBadge).id();
     tap(&mut app, chip);
-    let notice = Phrase::TestVersionNotice.text(Lang::En);
+    let notice = NOTICE.text(Lang::En);
     assert!(words(&mut app).iter().any(|text| text == notice));
     let close = part(&mut app, Does::Close);
     tap(&mut app, close);
@@ -129,6 +126,7 @@ fn every_language_says_what_a_test_version_is() {
         for phrase in [
             Phrase::TestVersionTitle,
             Phrase::TestVersionNotice,
+            Phrase::WebTestVersion,
             Phrase::UpdateWhyPhone,
             Phrase::RefusalUpdatePhone,
         ] {

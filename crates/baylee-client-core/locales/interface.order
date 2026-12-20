@@ -5023,3 +5023,17 @@ UpdateDownloadPage
 TestVersionBadge
 TestVersionTitle
 TestVersionNotice
+WebSignIn
+WebSignInWhy
+WebNoSignIn
+WebGetDesktop
+WebSignInStale
+WebSignedOut
+WebDecks
+WebNotHere
+WebDesktopOnly
+WebTermsChanged
+WebNoCookies
+WebReload
+WebTestVersion
+WebSignOutFailed

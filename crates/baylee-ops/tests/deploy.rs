@@ -159,8 +159,8 @@ fn machine_stubs(stubs: &Path, feedback_installed: bool, tower: bool) {
 
 /// The stand-ins for the browser client's toolchain (#327): trunk writes the
 /// page into `--dist` and says where it ran (a failing build writes one too
-/// before it fails, so only its exit status can tell), and rustup lists the
-/// wasm target or not.
+/// before it fails, so only its exit status can tell; and it fails when
+/// it was not told to deny warnings), and rustup lists the wasm target or not.
 fn browser_stubs(stubs: &Path, trunk: Trunk, wasm_target: bool) {
     stub(
         stubs,
@@ -169,7 +169,9 @@ fn browser_stubs(stubs: &Path, trunk: Trunk, wasm_target: bool) {
             r#"[ "$1" = --version ] && {{ echo "trunk 0.21.14"; exit 0; }}
 echo "trunk ran in $PWD" >> "$DEPLOY_CALLS"
 while [ $# -gt 0 ]; do [ "$1" = --dist ] && dist=$2; shift; done
-mkdir -p "$dist" && echo '<script src="/play/baylee-client-0123456789abcdef.js">' > "$dist/index.html"
+[ "$CARGO_BUILD_WARNINGS" = deny ] || exit 9
+mkdir -p "$dist" && touch "$dist/boot.js" "$dist/a_bg.wasm"
+echo '<script src="/play/boot.js" data-integrity="sha384-x" data-wasm="/play/a_bg.wasm">' > "$dist/index.html"
 exit {}"#,
             u8::from(trunk == Trunk::Fails)
         ),

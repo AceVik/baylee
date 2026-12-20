@@ -637,7 +637,8 @@ Desktop CI and landing cover Windows, macOS and Linux. The Android test
 package is signed by hand and added to the published release by
 `android.yml` ([its steps](mobile.md#the-android-package-of-a-release)); no
 tag and no landing waits for it. iOS is not released.
-`cargo dev gate wasm` remains an explicit experimental command.
+The browser client ships in the server package (§"The server package"), and
+landing runs `cargo dev gate wasm`.
 
 Development-feature builds and tests run **only locally** through
 `cargo dev gate features` before landing (owner, 24.10.2026). CI and release
@@ -807,6 +808,54 @@ own actions and six others run (`allowed_actions` `selected`:
 fails at "Set up job"; a new action needs its pattern in
 `gh api repos/AceVik/baylee/actions/permissions/selected-actions` first.
 The code-scanning workflow pins `github/codeql-action` by SHA as well.
+
+### The PostgreSQL test image
+
+The test jobs' PostgreSQL service (`ci.yml`, `test` and `test-release`) and
+the Central fixture's container (`POSTGRES_IMAGE` in
+`crates/baylee-dev/src/fixture.rs`, which `central-native-integration`
+and local runs with Docker pull) come from the repository's own copy of the
+official image on GitHub's registry, `ghcr.io/acevik/postgres`, each pinned
+by the digest it has on Docker Hub as well. Both public registries have
+stopped test jobs before their first step: Docker Hub refused GitHub's
+runners on 16.12.2026 ("too many failed login attempts"), and Amazon's
+mirror (`public.ecr.aws`), used from then on, refused a test job of
+0.4.3's version commit on 19.12.2026 ("toomanyrequests: Data limit
+exceeded", run 50468826627; the re-run cost 10 minutes). A public image on
+GitHub's registry needs no sign-in and is pulled from GitHub's own network;
+whether it has a limit a CI run can reach is not known yet.
+
+| Digest | Version | Used by |
+| --- | --- | --- |
+| `sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d` | `18.7-alpine3.25` | `ci.yml` |
+| `sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873` | `18.6-alpine3.24` | `fixture.rs` |
+
+The copy is made by hand, once a digest, with a token that may write
+packages (the owner's `gh` token has `write:packages`), and is public, so
+CI and every local Docker pull it without signing in.
+`docker buildx imagetools create` copies the multi-platform index unchanged,
+so the copy keeps the digest it is pinned by (checked against a local
+registry and then on GitHub's, 19.12.2026, both rows; about three minutes
+for the first, every platform of the index). Amazon's mirror answered such a
+copy with HTTP 429, so the source is Docker Hub, whose anonymous limit one
+copy does not reach.
+
+```sh
+gh auth token | docker login ghcr.io -u AceVik --password-stdin
+docker buildx imagetools create --tag ghcr.io/acevik/postgres:18.7-alpine3.25 docker.io/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+docker buildx imagetools create --tag ghcr.io/acevik/postgres:18.6-alpine3.24 docker.io/library/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+docker buildx imagetools inspect ghcr.io/acevik/postgres:18.7-alpine3.25 --format '{{.Manifest.Digest}}'
+docker buildx imagetools inspect ghcr.io/acevik/postgres:18.6-alpine3.24 --format '{{.Manifest.Digest}}'
+docker logout ghcr.io
+```
+
+Each `inspect` must print the digest of its row in the table. A package
+pushed this way starts private: make it public once, on
+`https://github.com/users/AceVik/packages/container/postgres/settings`
+(Danger Zone, Change visibility, Public; this cannot be undone), and check
+the anonymous pull with `docker pull ghcr.io/acevik/postgres@sha256:<digest>`
+for both. A new PostgreSQL is a new row here: copy it first, then change
+the pins in `ci.yml` (both jobs) or `fixture.rs`.
 
 ### The macOS runner
 
@@ -1392,7 +1441,13 @@ cannot drift, split in five parts on five machines at once:
   and target directories of its own, so building them apart changes nothing
   of them;
 - `trees`: the browser client (`trunk build … --public-url /play/`, trunk
-  0.21.14) and the feedback UI (`npm ci`, `npm run build`, node 26).
+  0.21.14) and the feedback UI (`npm ci`, `npm run build`, node 26). Since 0.4.4
+  the browser client is a supported product: a compiler warning fails the part
+  (`CARGO_BUILD_WARNINGS=deny`, since `RUSTFLAGS` would replace the target's
+  own flags and with them wasm SIMD), so does a build over its size budget
+  (`baylee_ops::webclient`), and `server-package` starts it in headless Chrome
+  (`cargo tools web smoke`) before it packs anything. Its first picture is
+  drawn in software there, which says that it runs and not how fast.
 
 No `RUSTFLAGS`, no target CPU, as on the server. Each part refuses a
 checkout that is not the commit with nothing tracked changed, so every
@@ -1853,8 +1908,12 @@ The server builds each release itself, as the deploy user, in its checkout
 - The toolchain component `llvm-tools`, for the profile-guided engine server
   (§"Profile-guided builds"). `baylee-deploy stage` adds it itself with `rustup
   component add llvm-tools`, so the machine needs to reach the network for it once.
-- For the experimental browser client at `/play` (coming soon): `trunk` (0.21.14) and the
-  `wasm32-unknown-unknown` target. Without them the installed client stays.
+- For the browser client at `/play`: `trunk` (0.21.14) and the
+  `wasm32-unknown-unknown` target. Without them, or when it does not build, the
+  installed client stays, and after a protocol step that one is too old for the
+  new gateway: it tells its players to load the page again, which brings the
+  same page. Build it before players are back, or deploy the release's package,
+  which always carries the matching one.
 - For the feedback service's UI: `npm`. Without it the installed UI stays.
 
 A build that fails shows its first error, and for the first two causes

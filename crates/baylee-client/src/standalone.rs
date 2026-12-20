@@ -143,7 +143,7 @@ fn run_player() {
             app.add_plugins(crate::tablellm::TableLlmPlugin);
         }
     }
-    if crate::testversion::marked(std::env::consts::OS) {
+    if crate::testversion::marked() {
         app.add_plugins(crate::testversion::TestVersionPlugin);
     }
     #[cfg(target_os = "android")]

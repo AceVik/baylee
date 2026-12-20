@@ -55,6 +55,12 @@ GRANT UPDATE (key, avif, png, sequence, sha256, side, set_at) ON central_identit
 -- Pairings (Baylee's deep links): the runtime starts, claims, approves and
 -- redeems them, and deletes each when it is used or over.
 GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.pairings TO central_runtime;
+-- A browser's sign-in at a gateway (docs/web-accounts.md, migration 000072):
+-- the runtime stores a code's digest and deletes it at the first redeem, and
+-- starts, renews and ends play sessions; it changes no other column of either.
+-- Both tables are new, so the previous release's role check does not see them.
+GRANT SELECT, INSERT, DELETE ON central_identity.play_codes, central_identity.play_sessions TO central_runtime;
+GRANT UPDATE (expires_at, website_session) ON central_identity.play_sessions TO central_runtime;
 -- Reports (docs/reports.md): the runtime files them and their parts once,
 -- triages them by column, and deletes them (the trash's purge and the
 -- sweep); it never changes a report's words, a part or the history.
@@ -158,6 +164,9 @@ GRANT INSERT (season_id, format, account_a, account_b, commitment_a, commitment_
   ON central_identity.ranked_matches TO central_runtime;
 GRANT INSERT (account_id, request_id, season_id, format, commitment, queue_elo, replicable), UPDATE (state, match_id)
   ON central_identity.ranked_tickets TO central_runtime;
+-- A seat's deck title for the table (migration 000071): added once. The
+-- update that ends the match removes it, through the migration's trigger.
+GRANT SELECT, INSERT ON central_identity.ranked_table_titles TO central_runtime;
 GRANT SELECT, INSERT, UPDATE (elo, queue_elo, score, placement, allowance, games, wins, losses, draws, league, division, last_at)
   ON central_identity.ranked_ratings TO central_runtime;
 GRANT SELECT, INSERT, UPDATE (elo, anchor) ON central_identity.ranked_deck_versions TO central_runtime;
