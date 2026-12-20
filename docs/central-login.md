@@ -147,7 +147,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-Central `ffc01cbc122fe2e80b539e4e1396a0951c1c54bb` adds a presentation
+Central `edc6599b59bd86f5b8c76a2431bfbd7a6c1cddfa` adds a presentation
 label for personal gifts (Central #187, migration 000073). The central-crypto
 tree is still `09c4427e0baa415cb689a9e5da58f80222d23d7d`. The package manifests
 and lockfile are unchanged from the browser login pin. After an authenticated
