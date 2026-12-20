@@ -130,8 +130,9 @@ const cameBack = (() => {
 async function redeem(code, state) {
   let kept = null;
   try {
-    kept = JSON.parse(sessionStorage.getItem(PENDING));
+    const put = sessionStorage.getItem(PENDING);
     sessionStorage.removeItem(PENDING);
+    kept = JSON.parse(put);
   } catch {
     // Storage is shut or held something else: there is no sign-in to finish.
   }
