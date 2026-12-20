@@ -77,6 +77,10 @@ impl Browser {
                 "--enable-unsafe-webgpu",
                 "--enable-features=Vulkan",
                 "--use-webgpu-adapter=swiftshader",
+                // And what puts the picture on the page: without these a
+                // Linux without a GPU has no adapter at all.
+                "--use-vulkan=swiftshader",
+                "--use-angle=swiftshader",
             ]);
         }
         // Ubuntu's runners allow no unprivileged user namespaces, which
