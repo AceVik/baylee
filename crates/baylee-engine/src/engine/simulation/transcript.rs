@@ -136,6 +136,10 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
             f(object);
             f(with);
         }
+        GameEvent::DrawRevealed { source, object, .. } => {
+            f(source);
+            f(object);
+        }
         GameEvent::BecameBlocker { object, attacker } => {
             f(object);
             f(attacker);
@@ -175,6 +179,7 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
         | GameEvent::BecameMonstrous { object, .. }
         | GameEvent::ClassLevelChanged { object, .. }
         | GameEvent::VotedOption { source: object, .. }
+        | GameEvent::FoundFaceDown { object, .. }
         | GameEvent::PlayerFirebent { source: object, .. } => f(object),
         GameEvent::RingTempted { ring_bearer, .. } => {
             if let Some(id) = ring_bearer {

@@ -277,6 +277,8 @@ pub mod kardur_doomscourge;
 pub mod karfell_kennel_master;
 #[path = "khm/kaya_s_onslaught.rs"]
 pub mod kaya_s_onslaught;
+#[path = "khm/king_harald_s_revenge.rs"]
+pub mod king_harald_s_revenge;
 #[path = "khm/koll_the_forgemaster.rs"]
 pub mod koll_the_forgemaster;
 #[path = "khm/kolvori_god_of_kinship.rs"]

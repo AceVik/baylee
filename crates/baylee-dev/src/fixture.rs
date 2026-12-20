@@ -20,11 +20,11 @@ use std::{
 };
 
 /// The official multi-architecture PostgreSQL 18 image, pinned by digest
-/// rather than a moving tag, from Amazon's mirror of the Docker Official
-/// Images (the same digest as on Docker Hub, which refused GitHub's runners
-/// on 16.12.2026: "too many failed login attempts", and CI's Central job
-/// with them).
-pub const POSTGRES_IMAGE: &str = "public.ecr.aws/docker/library/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873";
+/// rather than a moving tag, from Google's mirror of Docker Hub (the same
+/// digest on every registry). Docker Hub itself refused GitHub's runners on
+/// 16.12.2026 ("too many failed login attempts") and Amazon's mirror on
+/// 19.12. and 20.12.2026 ("Data limit exceeded").
+pub const POSTGRES_IMAGE: &str = "mirror.gcr.io/library/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873";
 const LABEL: &str = "baylee.central.test";
 
 /// The variable that chooses the fixture's PostgreSQL: `docker`, `native`,

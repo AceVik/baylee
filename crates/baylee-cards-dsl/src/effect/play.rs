@@ -213,4 +213,9 @@ pub enum PlayCostMode {
     AnyManaColor,
     /// Pay an explicit alternative mana cost rather than the card's mana cost (`PlayCost$`).
     Alternative(baylee_core::mana::ManaCost),
+    /// Cast without paying its mana cost, if the resulting spell's mana value
+    /// is at most this (Beseech the Mirror). It is the mana value of the face
+    /// being cast, with X = 0 (CR 107.3b, 202.3d), not of the card. Appended
+    /// to preserve replay identities.
+    WithoutPayingIfManaValueAtMost(u8),
 }

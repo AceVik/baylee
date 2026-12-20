@@ -467,6 +467,8 @@ pub mod eldritch_evolution;
 pub mod electrostatic_pummeler;
 #[path = "kld/elegant_edgecrafters.rs"]
 pub mod elegant_edgecrafters;
+#[path = "ogw/elemental_uprising.rs"]
+pub mod elemental_uprising;
 #[path = "kld/eliminate_the_competition.rs"]
 pub mod eliminate_the_competition;
 #[path = "psoi/elusive_tormentor.rs"]

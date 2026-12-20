@@ -292,7 +292,7 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 
 `HouseRules.rules_revision` names the rules a game plays by
 (`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026,
-3 from 17.12.2026, 4 from 18.12.2026).
+3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026).
 A rule or card fix that changes play is written for a revision, and a game
 below it plays as
 before, so a record replays exactly, every engine hash included (owner,
@@ -370,6 +370,24 @@ commander, is still rewound in full and then keeps the leaving (CR 104.3a,
 800.4a, 734.1; `Engine::rewind_cast`). Below revision 4 the rewind to the
 start of the cast took the leaving back.
 No prompt, view or protocol changes: view 116 and protocol 70 stay.
+Revision 5 returns Auras with Replenish. Each Aura among the returning
+enchantments enters attached to an object or player its controller chooses
+for it, before any of them enters; a card entering with it is no choice (CR
+303.4f), and an Aura with nothing legal to enchant stays in the graveyard (CR
+303.4g). The questions are the ones every Aura put onto the battlefield
+without being cast already asks (`ChoicePrompt::NewHost`,
+`Pending::ChoosePlayer`, or `Pending::ChooseTargets` where objects and players
+are both legal). Below revision 5 Replenish leaves every Aura in the
+graveyard. Rowen and Primitive Etchings, stubs below it, reveal the first card
+their controller draws each turn from revision 5. All three keep their old
+definitions in `crates/cards/src/legacy`. The seven Esika cards (Anzrag, the
+Quake-Mole and six more) and sixteen others join the pool in the same release,
+ungated, and shift the training vocabulary of every revision
+(`convert4 --rules-revision`), though every record replays as before. Ungated
+too are the two fixes by which a card found face down in exile can be played
+(a linked permission reaches it, and a land is judged by the face its player
+may look at): no record from before them reaches either. View 116 and protocol
+70 stay.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
@@ -378,8 +396,8 @@ a table with a compatibility switch off (`colorless_pays_generic_first`,
 (owner, 08.12.2026; in a doc comment the marker stands in backticks, for
 Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
 together once the records below that revision are retired. A revision that
-has not shipped yet (4 until the next release; 1 shipped with 0.4.0, 2 with
-0.4.1, 3 with 0.4.2) may still
+has not shipped yet (5 until the next release; 1 shipped with 0.4.0, 2 with
+0.4.1, 3 with 0.4.2, 4 with 0.4.3) may still
 take further fixes; one that has shipped is closed, and a later fix is written
 for the next.
 

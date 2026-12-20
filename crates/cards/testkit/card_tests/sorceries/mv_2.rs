@@ -13,6 +13,7 @@ mod canopy_surge;
 mod chain_of_smog;
 mod chainer_s_edict;
 mod channel;
+mod compelled_duel;
 mod consume_spirit;
 mod cruel_edict;
 mod dai_li_indoctrination;

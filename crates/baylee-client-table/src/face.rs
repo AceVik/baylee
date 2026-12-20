@@ -1653,9 +1653,6 @@ fn text_font(fonts: &UiFonts, size: f32) -> TextFont {
 #[derive(Component)]
 pub struct WorldFace;
 
-/// Text stands above the slab's printed surface, not above its bottom plane.
-pub const WORLD_FACE_Z: f32 = crate::table::CARD_THICKNESS + 0.002;
-
 /// `Text2d` is laid out in pixels and scaled into the card's units: a
 /// hundred to a card width, so an em in card widths is a hundredth of its
 /// font size. `world_text` rasterises at twice that logical size and shares
@@ -1826,10 +1823,11 @@ fn on_the_card(x: f32, y: f32) -> Vec2 {
 /// `word`, the card's [`textface::face_word`]). Children inherit the
 /// parent's rotation, so a tapped card's face turns with it and needs no
 /// special case. `plate` is what the card's plate already says, so the face
-/// does not say it twice ([`world_stats`]).
+/// does not say it twice ([`world_stats`]). `z` is the height the words lie
+/// at in the card's own space (`table::words_z`).
 pub fn spawn_world(
     commands: &mut Commands,
-    card: Entity,
+    (card, z): (Entity, f32),
     face: &CardFace,
     fit: &WorldFit,
     word: u32,
@@ -1864,7 +1862,7 @@ pub fn spawn_world(
                     anchor,
                     // z lifts the text off the quad so it is never z-fought
                     // by the card.
-                    Transform::from_translation(at.extend(WORLD_FACE_Z))
+                    Transform::from_translation(at.extend(z))
                         .with_scale(Vec3::splat(1.0 / PX_PER_UNIT)),
                     ChildOf(card),
                 ))
@@ -1925,12 +1923,13 @@ pub fn spawn_world(
         let ink = TextColor(Color::srgb_from_array(textface::cost_ink(word).srgb()));
         spawn_cost_spans(commands, cost, &face.cost, ink, fonts);
     }
-    texts.extend(spawn_discs(commands, card, word, &regions, fonts));
+    texts.extend(spawn_discs(commands, card, word, &regions, z, fonts));
     texts.extend(spawn_sentence(
         commands,
         card,
         &fit.sentence,
         &regions,
+        z,
         fonts,
     ));
     texts
@@ -1984,6 +1983,7 @@ fn spawn_discs(
     card: Entity,
     word: u32,
     regions: &Regions,
+    z: f32,
     fonts: &UiFonts,
 ) -> Vec<Entity> {
     use baylee_client_core::manapip::{Pip, of_color};
@@ -2007,7 +2007,7 @@ fn spawn_discs(
                     TextColor(FACE_INKS.0),
                     crate::manaui::ManaInk::in_line(glyph, DISC_GLYPH_EM * PX_PER_UNIT),
                     Anchor::CENTER,
-                    Transform::from_translation(on_the_card(x, y).extend(WORLD_FACE_Z))
+                    Transform::from_translation(on_the_card(x, y).extend(z))
                         .with_scale(Vec3::splat(1.0 / PX_PER_UNIT)),
                     ChildOf(card),
                 ))
@@ -2025,6 +2025,7 @@ fn spawn_sentence(
     card: Entity,
     lines: &[String],
     regions: &Regions,
+    z: f32,
     fonts: &UiFonts,
 ) -> Option<Entity> {
     use bevy::sprite::Anchor;
@@ -2047,10 +2048,8 @@ fn spawn_sentence(
             TextColor(FACE_INKS.0),
             TextLayout::new(Justify::Left, LineBreak::NoWrap),
             Anchor::TOP_LEFT,
-            Transform::from_translation(
-                on_the_card(x0 + TEXT_INSET, top + BAR_PAD).extend(WORLD_FACE_Z),
-            )
-            .with_scale(Vec3::splat(1.0 / PX_PER_UNIT)),
+            Transform::from_translation(on_the_card(x0 + TEXT_INSET, top + BAR_PAD).extend(z))
+                .with_scale(Vec3::splat(1.0 / PX_PER_UNIT)),
             ChildOf(card),
         ))
         .id();

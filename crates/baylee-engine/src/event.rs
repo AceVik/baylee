@@ -771,6 +771,26 @@ pub enum GameEvent {
         /// The player who unlocked the half that completed the Room.
         player: PlayerId,
     },
+    /// A drawn card was revealed by a permanent's "Reveal the first card you
+    /// draw on each of your turns" (Keranos, God of Storms), beside the
+    /// [`Self::Revealed`] that shows it to every player.
+    DrawRevealed {
+        /// The permanent whose ability revealed it.
+        source: ObjectId,
+        /// The player who drew and revealed the card.
+        player: PlayerId,
+        /// The revealed card.
+        object: ObjectId,
+    },
+    /// A card a player found is about to be exiled face down (CR 406.3):
+    /// recorded before its zone change, so that whoever tells of the move
+    /// after the fact knows that no other player saw the card.
+    FoundFaceDown {
+        /// The found card.
+        object: ObjectId,
+        /// The player who found it and may look at it.
+        player: PlayerId,
+    },
 }
 
 /// Where in a library a card was put.

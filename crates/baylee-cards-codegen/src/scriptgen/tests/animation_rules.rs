@@ -557,7 +557,7 @@ fn wave22d_animate_static_grants_and_refusals() {
 
     for bad in [
         "Name:BadSingleDynamicMissingSVar\nManaCost:1 U\nTypes:Instant\nA:SP$ Animate | ValidTgts$ Creature | Power$ X\nSVar:X:Count$UnknownMetric",
-        "Name:BadHiddenMustBlock\nManaCost:1 R\nTypes:Instant\nA:SP$ Animate | ValidTgts$ Creature | HiddenKeywords$ CARDNAME must be blocked if able.",
+        "Name:BadHiddenAlone\nManaCost:1 R\nTypes:Instant\nA:SP$ Animate | ValidTgts$ Creature | HiddenKeywords$ CARDNAME can't attack alone.",
         "Name:BadSweepMixedCtrl\nManaCost:2 U\nTypes:Instant\nA:SP$ AnimateAll | ValidTgts$ Player | ValidCards$ Creature.TargetedPlayerCtrl,Artifact | Power$ 1 | Toughness$ 1",
         "Name:BadSweepWrongCtrl\nManaCost:2 U\nTypes:Instant\nA:SP$ AnimateAll | ValidTgts$ Player | ValidCards$ Creature.YouCtrl | Power$ 1 | Toughness$ 1",
         "Name:BadTargetedStaticGrant\nManaCost:1 U\nTypes:Instant\nA:SP$ Animate | ValidTgts$ Creature | staticAbilities$ U\nSVar:U:Mode$ CantBlockBy | ValidAttacker$ Creature.Self",

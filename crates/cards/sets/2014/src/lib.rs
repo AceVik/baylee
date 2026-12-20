@@ -115,6 +115,8 @@ pub mod aspect_of_hydra;
 pub mod asphyxiate;
 #[path = "bng/astral_cornucopia.rs"]
 pub mod astral_cornucopia;
+#[path = "jou/athreos_god_of_passage.rs"]
+pub mod athreos_god_of_passage;
 #[path = "m15/avacyn_guardian_angel.rs"]
 pub mod avacyn_guardian_angel;
 #[path = "ktk/avalanche_tusker.rs"]
@@ -535,6 +537,8 @@ pub mod godhunter_octopus;
 pub mod gold_forged_sentinel;
 #[path = "jou/golden_hind.rs"]
 pub mod golden_hind;
+#[path = "jou/goldenhide_ox.rs"]
+pub mod goldenhide_ox;
 #[path = "bng/gorgon_s_head.rs"]
 pub mod gorgon_s_head;
 #[path = "bng/graverobber_spider.rs"]
@@ -665,6 +669,8 @@ pub mod kapsho_kitefins;
 pub mod karametra_god_of_harvests;
 #[path = "bng/karametra_s_favor.rs"]
 pub mod karametra_s_favor;
+#[path = "jou/keranos_god_of_storms.rs"]
+pub mod keranos_god_of_storms;
 #[path = "ktk/kheru_bloodsucker.rs"]
 pub mod kheru_bloodsucker;
 #[path = "ktk/kheru_dreadmaw.rs"]

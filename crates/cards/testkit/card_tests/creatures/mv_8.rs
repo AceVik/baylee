@@ -110,6 +110,7 @@ mod goliath_spider;
 mod griselbrand;
 mod hearthcage_giant;
 mod hellkite_overlord;
+mod hoarding_broodlord;
 mod living_hive;
 mod maelstrom_wanderer;
 mod magmatic_force;

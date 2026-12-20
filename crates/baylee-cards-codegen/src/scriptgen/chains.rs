@@ -112,6 +112,9 @@ impl Tx<'_> {
         }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
+        if Self::is_face_down_search(&api, &p) {
+            return self.face_down_search_chain(p, chain);
+        }
         if api == "UntapAll"
             && p.peek("RememberUntapped") == Some("True")
             && chain.target.is_none()

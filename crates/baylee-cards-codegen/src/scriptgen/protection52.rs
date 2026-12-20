@@ -1284,6 +1284,18 @@ impl Tx<'_> {
             self.push_static_with_cond("Filter::Any", "Modifier::ManaIsAnyColor", &cond);
             return Some(());
         }
+        // "You may spend mana as though it were mana of any color": the same
+        // for this permanent's controller alone (CR 609.4b). With a
+        // `ValidCard$` or `ValidSA$` the sentence names what the mana may be
+        // spent on, which no modifier says yet.
+        if player.as_deref() == Some("You")
+            && card.is_none()
+            && sa.is_none()
+            && conv.trim() == "AnyType->AnyColor"
+        {
+            self.push_static_with_cond("Filter::Any", "Modifier::SpendManaAsAnyColor", &cond);
+            return Some(());
+        }
         if player.as_deref() == Some("You")
             && card.as_deref() == Some("Creature.YouCtrl+inZoneBattlefield")
             && sa.as_deref() == Some("Activated")

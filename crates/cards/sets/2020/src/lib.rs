@@ -121,6 +121,8 @@ pub mod ashiok_sculptor_of_fears;
 pub mod aspect_of_lamprey;
 #[path = "thb/aspect_of_manticore.rs"]
 pub mod aspect_of_manticore;
+#[path = "thb/athreos_shroud_veiled.rs"]
+pub mod athreos_shroud_veiled;
 #[path = "m21/aven_gagglemaster.rs"]
 pub mod aven_gagglemaster;
 #[path = "c20/avenging_huntbonder.rs"]
@@ -285,6 +287,8 @@ pub mod chevill_bane_of_monsters;
 pub mod chilling_trap;
 #[path = "iko/chittering_harvester.rs"]
 pub mod chittering_harvester;
+#[path = "m21/chromatic_orrery.rs"]
+pub mod chromatic_orrery;
 #[path = "znr/cinderclasm.rs"]
 pub mod cinderclasm;
 #[path = "iko/clash_of_titans.rs"]
@@ -1113,6 +1117,8 @@ pub mod nissa_s_zendikon;
 pub mod nocturnal_feeder;
 #[path = "pznr/nullpriest_of_oblivion.rs"]
 pub mod nullpriest_of_oblivion;
+#[path = "pthb/nylea_keen_eyed.rs"]
+pub mod nylea_keen_eyed;
 #[path = "thb/nylea_s_forerunner.rs"]
 pub mod nylea_s_forerunner;
 #[path = "thb/nylea_s_huntmaster.rs"]

@@ -17,6 +17,7 @@ mod devastate;
 mod doomskar;
 mod dosan_s_oldest_chant;
 mod dregs_of_sorrow;
+mod enlarge;
 mod epicenter;
 mod essence_drain;
 mod essence_fracture;

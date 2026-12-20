@@ -23,6 +23,7 @@ mod flip_omen_set_state_meld;
 mod goal_mem_slice_a;
 mod greatest_toughness;
 mod hand_and_draw;
+mod hand_written_sentences;
 mod imprison;
 mod kicker;
 mod mana_from_spent;

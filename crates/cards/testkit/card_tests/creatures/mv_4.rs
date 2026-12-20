@@ -26,6 +26,7 @@ mod angelic_protector;
 mod anger;
 mod angry_mob;
 mod anthroplasm;
+mod anzrag_the_quake_mole;
 mod apes_of_rath;
 mod archaeomancer;
 mod archangel_of_tithes;

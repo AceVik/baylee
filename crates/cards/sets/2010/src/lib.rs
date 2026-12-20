@@ -565,6 +565,8 @@ pub mod inspired_charge;
 pub mod instill_infection;
 #[path = "wwk/iona_s_judgment.rs"]
 pub mod iona_s_judgment;
+#[path = "roe/irresistible_prey.rs"]
+pub mod irresistible_prey;
 #[path = "roe/it_that_betrays.rs"]
 pub mod it_that_betrays;
 #[path = "m11/jace_s_erasure.rs"]

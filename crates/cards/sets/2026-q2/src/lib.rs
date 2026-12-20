@@ -371,6 +371,8 @@ pub mod eccentric_pestfinder;
 pub mod eclipsed_steppe;
 #[path = "sos/efflorescence.rs"]
 pub mod efflorescence;
+#[path = "soc/eiganjo_dynastorian.rs"]
+pub mod eiganjo_dynastorian;
 #[path = "msh/elektra_daughter_of_the_hand.rs"]
 pub mod elektra_daughter_of_the_hand;
 #[path = "msc/elektra_femme_fatale.rs"]

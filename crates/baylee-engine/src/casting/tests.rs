@@ -351,6 +351,25 @@ fn disguise_uses_creature_characteristics_for_restrictions_and_payment() {
     );
 }
 
+/// "You may spend mana as though it were mana of any color" is its
+/// controller's permission alone, and "any color" is never colorless
+/// (CR 609.4b). `ManaIsAnyColor` gives the same to every player.
+#[test]
+fn spending_mana_as_any_color_belongs_to_the_effects_controller() {
+    let mut state = state();
+    register(&mut state, me(), Modifier::SpendManaAsAnyColor);
+    for color in ManaColor::ALL {
+        for required in ManaColor::ALL {
+            let own = required != ManaColor::Colorless || color == required;
+            assert_eq!(mana_spending(&state, me()).permits(color, required), own);
+            assert_eq!(
+                mana_spending(&state, them()).permits(color, required),
+                color == required
+            );
+        }
+    }
+}
+
 #[test]
 fn directed_spending_preserves_restrictions_snow_and_actual_rider_units() {
     for snow in [false, true] {

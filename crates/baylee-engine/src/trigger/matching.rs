@@ -2036,6 +2036,18 @@ fn matches(
                 && eval::players_for_source(*who, state, you, Some(source))
                     .is_some_and(|seats| seats.contains(player))
         }
+        // "This way" is this source's own reveal, not another Keranos's.
+        (
+            Trigger::DrawRevealed(filter),
+            GameEvent::DrawRevealed {
+                source: by, object, ..
+            },
+        ) => {
+            *by == source
+                && state
+                    .object(*object)
+                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
+        }
         (Trigger::Clashed { who, won_only }, GameEvent::Clashed { player, won }) => {
             (!*won_only || *won)
                 && eval::players_for_source(*who, state, you, Some(source))

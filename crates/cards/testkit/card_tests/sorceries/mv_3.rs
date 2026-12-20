@@ -60,6 +60,7 @@ mod infest;
 mod inquisition;
 mod journey_of_discovery;
 mod jovial_evil;
+mod king_harald_s_revenge;
 mod kodama_s_reach;
 mod last_caress;
 mod maelstrom_pulse;
