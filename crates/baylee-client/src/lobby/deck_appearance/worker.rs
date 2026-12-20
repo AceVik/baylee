@@ -38,7 +38,7 @@ pub(super) fn slot(look: Equipment, kind: Kind) -> Option<Id> {
     }
 }
 
-fn replace(
+pub(super) fn replace(
     look: &mut Equipment,
     kind: Kind,
     previous: Option<Id>,

@@ -7,6 +7,7 @@
 //! every other card (`cargo tools site pictures`).
 use super::studio::{Studio, Take, pointer_away, scene};
 use baylee_client_e2e::prelude::*;
+use std::time::Duration;
 
 /// As low as the pool shows two whole rows and nothing of a third.
 const WIDE: Viewport = Viewport::new("site-wide", 1424, 834);
@@ -79,43 +80,44 @@ fn to_the_curve(client: &Client) -> Result<()> {
     client.scroll(at(1130.0, 480.0), 19.0)
 }
 
+/// The deck's list from its first row: the two tabs share one place.
+fn to_the_top(client: &Client) -> Result<()> {
+    client.scroll(at(1130.0, 480.0), -80.0)
+}
+
 /// Under the two panels.
 const AWAY: (f32, f32) = (840.0, 822.0);
 
-fn film(client: &Client, studio: &Studio) -> Result<()> {
-    let take = Take {
-        seconds: 8.0,
-        fps: 30,
-        slower: 3,
-    };
-    studio.roll(client, take, |client, cue| {
-        for (letter, second) in MORE.chars().zip(0_u8..) {
-            cue(0.12_f32.mul_add(f32::from(second), 0.7));
-            client.type_text(&letter.to_string())?;
-        }
-        cue(2.3);
-        let screen = client.screen()?;
-        client.click(add_to_deck(&screen, CARD)?)?;
-        pointer_away(client, AWAY)?;
-        cue(4.0);
-        client.click(press("Build(SetTab(Main))"))?;
-        pointer_away(client, AWAY)?;
-        cue(5.1);
-        let screen = client.screen()?;
-        client.click(take_out(&screen, CARD)?)?;
-        pointer_away(client, AWAY)?;
-        cue(6.0);
-        client.click(press("Build(SetTab(Stats))"))?;
-        to_the_curve(client)?;
-        client.click(press("Build(FocusBuild(Search))"))?;
-        pointer_away(client, AWAY)?;
-        for step in 0..MORE.len() {
-            #[allow(clippy::cast_precision_loss)]
-            cue(0.07_f32.mul_add(step as f32, 6.7));
-            client.press("Backspace")?;
-        }
-        Ok(())
-    })
+/// Types the search out, adds the card, shows the list, takes the card out
+/// again and ends where it began.
+fn perform(client: &Client, cue: &dyn Fn(f32)) -> Result<()> {
+    for (letter, second) in MORE.chars().zip(0_u8..) {
+        cue(0.12_f32.mul_add(f32::from(second), 0.7));
+        client.type_text(&letter.to_string())?;
+    }
+    cue(2.3);
+    let screen = client.screen()?;
+    client.click(add_to_deck(&screen, CARD)?)?;
+    pointer_away(client, AWAY)?;
+    cue(4.0);
+    client.click(press("Build(SetTab(Main))"))?;
+    to_the_top(client)?;
+    pointer_away(client, AWAY)?;
+    cue(5.1);
+    let screen = client.screen()?;
+    client.click(take_out(&screen, CARD)?)?;
+    pointer_away(client, AWAY)?;
+    cue(6.0);
+    client.click(press("Build(SetTab(Stats))"))?;
+    to_the_curve(client)?;
+    client.click(press("Build(FocusBuild(Search))"))?;
+    pointer_away(client, AWAY)?;
+    for step in 0..MORE.len() {
+        #[allow(clippy::cast_precision_loss)]
+        cue(0.07_f32.mul_add(step as f32, 6.7));
+        client.press("Backspace")?;
+    }
+    Ok(())
 }
 
 #[test]
@@ -129,6 +131,17 @@ fn deck_builder() {
     };
     scene("deck-builder", set, |client, studio| {
         open(client)?;
-        film(client, studio)
+        // The builder opened on a pool nobody had searched yet.
+        studio.start_over(client)?;
+        // Once for the pictures: every result on the way is then at hand,
+        // and no frame shows a tile still empty.
+        perform(client, &|_| std::thread::sleep(Duration::from_millis(600)))?;
+        client.settled()?;
+        let take = Take {
+            seconds: 8.0,
+            fps: 30,
+            slower: 3,
+        };
+        studio.roll(client, take, |client, cue| perform(client, cue))
     });
 }

@@ -486,7 +486,9 @@ fn seed_the_scenario(
     duel: Option<ResMut<Duel>>,
     images: Res<Assets<Image>>,
     assets: Res<AssetServer>,
-    textures: Option<Res<crate::textures::CardTextures>>,
+    mut textures: Option<ResMut<crate::textures::CardTextures>>,
+    mut rows: Option<ResMut<crate::lobby::thumbnails::Cache>>,
+    mut previews: Option<ResMut<crate::cardmat::UiCardMaterials>>,
     mut pictures: Option<ResMut<seed::Pictures>>,
     mut theme: Option<ResMut<crate::feltmat::ActiveTableTheme>>,
     mut journey: Option<ResMut<crate::arrival::Journey>>,
@@ -498,9 +500,16 @@ fn seed_the_scenario(
     let (mut host, mut lobby, mut duel) = (host, lobby, duel);
     for job in std::mem::take(&mut control.seed_jobs) {
         let answer = if job.path == "/images" {
-            match job.body.contains("pictures") {
-                true => images::pictures(&images, &assets, textures.as_deref()),
-                false => images::answer(&images),
+            if job.body.contains("start_over") {
+                images::start_over(
+                    textures.as_deref_mut(),
+                    rows.as_deref_mut(),
+                    previews.as_deref_mut(),
+                )
+            } else if job.body.contains("pictures") {
+                images::pictures(&images, &assets, textures.as_deref(), rows.as_deref())
+            } else {
+                images::answer(&images)
             }
         } else {
             seed::apply_visual_overrides(

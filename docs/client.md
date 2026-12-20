@@ -14087,10 +14087,12 @@ buried card in play, so only one that does nothing while it is shown belongs
 there, and no creature of the own seat, which the attack would ask about.
 `/shell {"filming":"true"}` hides the controls that are only tools
 (`devctl/filming.rs`), gives a name plate the step panel's room on its board's
-edge and draws a hit between the cards and never over a print
+edge, and lets nothing of ours lie on a print: a hit is drawn between the
+cards, and a keyword strip without room beside its card is left out
 (`staged::filmed`). `/advent` takes `example_gallery` and `example_table` for
 the designs of `BAYLEE_DEV_LOOKS`, and `/images {"pictures":true}` lists every
-card picture the client holds and how many it still waits for.
+card picture the client holds and how many it still waits for;
+`{"start_over":true}` first drops those no screen shows any more.
 
 **The clock is a lever, because almost nothing worth photographing here waits.**
 A card's exit lives 0.55 s, a sheen sweep less, and one `/screenshot` round trip

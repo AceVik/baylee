@@ -11,11 +11,11 @@ use serde_json::json;
 
 /// Tall enough that the appearance page stands clear of the version badge.
 const GALLERY: Frame = Frame {
-    viewport: Viewport::new("site-gallery", 1280, 800),
+    viewport: Viewport::new("site-gallery", 1280, 790),
     scale: "1.5",
 };
 /// Under the page, where nothing lights up.
-const AWAY: (f32, f32) = (640.0, 785.0);
+const AWAY: (f32, f32) = (640.0, 775.0);
 const SLEEVE: &str = "night-watch";
 const PLAYMAT: &str = "sun-garden";
 
@@ -33,14 +33,14 @@ fn looks_gallery() {
             "action": "example_gallery",
             "deck": "Azorius Skies",
             "sleeve": "crystal-peak",
-            "playmat": "moonlit-falls",
+            "playmat": "twilight-arena",
         });
         stage(client, "advent", &page)?;
         client.wait_until("the appearance page", |s| s.shows("Deck appearance"))?;
         pointer_away(client, AWAY)?;
         client.settled()?;
         let take = Take {
-            seconds: 5.6,
+            seconds: 5.7,
             fps: 30,
             slower: 3,
         };
@@ -50,10 +50,11 @@ fn looks_gallery() {
                 client.click(text(what))?;
                 pointer_away(client, AWAY)
             };
-            choose(0.9, "Night Watch")?;
-            choose(2.0, "Playmat")?;
-            choose(3.0, "\u{f060}")?;
-            choose(3.9, "Sun Garden")
+            choose(0.8, "Night Watch")?;
+            choose(1.9, "Apply to this deck")?;
+            choose(2.9, "Playmat")?;
+            choose(3.8, "Sun Garden")?;
+            choose(4.9, "Apply to this deck")
         })
     });
 }
@@ -65,6 +66,7 @@ fn looks_table() {
         FRAME_TALL
             .of(launch)
             .env("BAYLEE_DEV_DECKS", "duel-skies;duel-stompy")
+            .env("BAYLEE_DEV_SEAT_LIFE", "0:20;1:20")
             .setting("table", boards(2, &[(-9000, 2500, 1150), (9000, -2500, 1150)]))
     };
     scene("looks-table", set, |client, studio| {
@@ -81,7 +83,7 @@ fn looks_table() {
         })?;
         camera(client, 72.0, (-250.0, -170.0))?;
         let take = Take {
-            seconds: 4.0,
+            seconds: 3.0,
             fps: 30,
             slower: 3,
         };

@@ -134,6 +134,15 @@ impl Studio {
     }
 
     /// A still for looking at, beside the take.
+    /// Lets go of every card picture an earlier screen loaded, so that the
+    /// list names what this one draws.
+    pub fn start_over(&self, client: &Client) -> Result<()> {
+        asked(client, "images", &json!({"start_over": true}))?;
+        self.pictures(client, "opening")?;
+        client.settled()?;
+        Ok(())
+    }
+
     pub fn still(&self, client: &Client, name: &str) -> Result<()> {
         let path = self.dir.join(format!("{name}.png"));
         asked(client, "screenshot", &json!({"path": path}))?;

@@ -66,8 +66,9 @@ static FILMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 /// Takes the tools out of the picture, or gives them back. Two things of the
 /// table follow it beside what the harness hides: a name plate takes the step
 /// tiles' place on a board's edge, which a board drawn large at the free table
-/// otherwise has no room for, and a hit is drawn between the cards and never
-/// over their prints (`docs/legal.md` §3: a recording shows no card tinted).
+/// otherwise has no room for; and nothing of ours lies on a print: a hit is
+/// drawn between the cards, and a keyword strip its lane has no room for is
+/// left out (`docs/legal.md` §3, the conditions for a published recording).
 pub fn film(on: bool) {
     FILMED.store(on, std::sync::atomic::Ordering::Relaxed);
 }

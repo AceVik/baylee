@@ -42,6 +42,10 @@ pub(super) struct Args {
     /// How many slots to use (default: to the end).
     #[arg(long)]
     take: Option<u32>,
+    /// Leave these slots out, such as the one in which a card on its way off
+    /// the table stands half outside the picture.
+    #[arg(long, value_delimiter = ',')]
+    skip: Vec<u32>,
     /// Cross-fade the last N slots into the first N. Only over frames whose
     /// cards stand still: a fade between two positions would show a card
     /// image half transparent (`docs/legal.md` §3).
@@ -115,6 +119,7 @@ impl std::str::FromStr for Crop {
 /// One slot of the loop and the PNG that fills it.
 #[derive(Debug, PartialEq, Eq)]
 struct Slot {
+    at: u32,
     file: String,
     /// The recorder missed this slot, so the frame before it stands again.
     repeated: bool,
@@ -142,13 +147,14 @@ fn slots(ledger: &str, from: u32, take: Option<u32>) -> Result<Vec<Slot>> {
     );
     (from..end)
         .map(|slot| {
-            let (at, file) = frames
+            let (held, file) = frames
                 .range(..=slot)
                 .next_back()
                 .with_context(|| format!("nothing recorded up to slot {slot}"))?;
             Ok(Slot {
+                at: slot,
                 file: file.clone(),
-                repeated: *at != slot,
+                repeated: *held != slot,
             })
         })
         .collect()
@@ -493,6 +499,11 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
         .with_context(|| args.recording.display().to_string())?;
     let ledger = fs::read_to_string(recording.join("frames.jsonl"))?;
     let mut slots = slots(&ledger, args.from, args.take)?;
+    for skipped in &args.skip {
+        let before = slots.len();
+        slots.retain(|slot| slot.at != *skipped);
+        ensure!(slots.len() < before, "slot {skipped} is none of these");
+    }
     let recorded = u32::try_from(slots.len())?;
     ensure!(
         recorded >= 2 && recorded > 3 * args.fade,

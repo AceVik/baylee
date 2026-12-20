@@ -232,6 +232,15 @@ impl Page {
         if selected.is_none() && self.selected.is_some() {
             return;
         }
+        #[cfg(feature = "dev-control")]
+        if self.fixture(book) {
+            // The offline page has no account to ask: it keeps the choice.
+            let chosen = self.selected;
+            if let Some(deck) = &mut self.deck {
+                self.saved = worker::replace(&mut deck.look, kind, current, chosen).is_ok();
+            }
+            return;
+        }
         self.request(Job::Apply {
             deck: deck.id,
             kind,
@@ -459,7 +468,10 @@ fn act(
             continue;
         }
         #[cfg(feature = "dev-control")]
-        if page.fixture(&book) && matches!(action, Action::Apply | Action::Retry) {
+        if page.fixture(&book)
+            && (action == Action::Retry
+                || (action == Action::Apply && page.framing.is_some()))
+        {
             continue;
         }
         match action {

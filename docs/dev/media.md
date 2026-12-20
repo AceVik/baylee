@@ -299,8 +299,9 @@ cargo tools site film target/site-film/hero/take --name hero --crop 1792x1050+0+
   `site join` puts two takes one after the other.
 - **The film set.** `/shell {"filming":"true"}` takes the tools out of the
   table's picture (the arrangement's pill, the report button, the hand's
-  sorting chip, the slip over the hand, the step panels) and keeps a hit off
-  the cards it strikes. `/seed {"past":{"turns":7,"names":["","Joren"],
+  sorting chip, the slip over the hand, the step panels) and keeps ours off
+  the prints: a hit is drawn between the cards, and a keyword strip that
+  finds no room beside its card is left out. `/seed {"past":{"turns":7,"names":["","Joren"],
   "buried":["Anger"]}}` stages what happened before the deal, and
   `BAYLEE_DEV_SEAT_LIFE="0:14;1:27"` deals life totals. Say in
   `web/site/img/README.md` what a picture stages.
@@ -313,5 +314,9 @@ cargo tools site film target/site-film/hero/take --name hero --crop 1792x1050+0+
 - **The card pictures** come from the scenes' own cache
   (`target/site-film/cache`), filled on the first run. A take is only made
   once every picture asked for has arrived.
+- A screen that draws cards nobody dealt starts with
+  `/images {"start_over":true}` (`Studio::start_over`), which drops what
+  earlier screens had loaded, and plays its scene once before the take, so
+  every picture on the way is at hand.
 - Film on a quiet machine. The take's line says how many frames the recorder
   dropped; film again when it is more than two.

@@ -66,6 +66,7 @@ pub(super) fn pictures(
     images: &Assets<Image>,
     assets: &AssetServer,
     textures: Option<&crate::textures::CardTextures>,
+    rows: Option<&crate::lobby::thumbnails::Cache>,
 ) -> String {
     let held: std::collections::BTreeSet<String> = images
         .ids()
@@ -75,8 +76,30 @@ pub(super) fn pictures(
         .collect();
     serde_json::json!({
         "ok": true,
-        "waiting": textures.map(crate::textures::CardTextures::waiting),
+        "waiting": textures.map_or(0, crate::textures::CardTextures::waiting)
+            + rows.map_or(0, |rows| rows.waiting(assets)),
         "pictures": held,
     })
     .to_string()
+}
+
+/// Answers one `/images {"start_over":true}`: the client lets go of every
+/// card picture that is not on screen: the table's, the lobby rows' and the
+/// large previews'. The next `pictures` then names what this screen loads, and
+/// nothing an earlier one had.
+pub(super) fn start_over(
+    textures: Option<&mut crate::textures::CardTextures>,
+    rows: Option<&mut crate::lobby::thumbnails::Cache>,
+    previews: Option<&mut crate::cardmat::UiCardMaterials>,
+) -> String {
+    if let Some(textures) = textures {
+        textures.start_over();
+    }
+    if let Some(rows) = rows {
+        rows.start_over();
+    }
+    if let Some(previews) = previews {
+        previews.clear_previews();
+    }
+    "{\"ok\":true}".to_owned()
 }

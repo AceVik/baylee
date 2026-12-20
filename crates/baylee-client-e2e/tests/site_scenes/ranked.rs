@@ -11,7 +11,9 @@ use serde_json::json;
 #[test]
 #[ignore = "films a scene for the website: BAYLEE_SITE_FILM"]
 fn ranked() {
-    let set = |launch: Launch| launch.env("BAYLEE_DEV_DECKS", "duel-skies;duel-stompy");
+    let set = |launch: Launch| launch
+            .text_step(TextStep::Xl)
+            .env("BAYLEE_DEV_DECKS", "duel-skies;duel-stompy");
     scene("ranked", set, |client, studio| {
         client.play_offline()?;
         pointer_away(client, (640.0, 735.0))?;
