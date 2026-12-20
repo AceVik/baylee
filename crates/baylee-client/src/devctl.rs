@@ -81,6 +81,7 @@
 //! --features dev-control`, then `curl -s localhost:28770/state`.
 
 mod changed;
+mod filming;
 mod images;
 mod music;
 mod perf;
@@ -540,7 +541,8 @@ fn text_step(name: &str) -> Option<crate::shellkit::TextSize> {
 /// language (a code in `Lang::ALL`), in both settings and lobby; `input` pins the
 /// input class (`touch pointer`, `auto` unpins it); `gallery` opens or
 /// closes the kit's gallery; `update` (an object) feeds the update card a
-/// state (`update::native::dev`). In the isolated ranked lobby, `card_fill`
+/// state (`update::native::dev`); `filming` takes the tools out of the
+/// table's picture (`filming.rs`). In the isolated ranked lobby, `card_fill`
 /// selects a cache reading (`downloading`, `budget` or `off`). Nothing is
 /// written to the settings file.
 fn shell_knobs(
@@ -551,6 +553,7 @@ fn shell_knobs(
     lobby: Option<ResMut<crate::lobby::LobbyState>>,
     auth_progress: Option<ResMut<crate::lobby::front::progress::AuthProgressMemory>>,
     notice: Option<ResMut<crate::update::UpdateNotice>>,
+    mut filming: ResMut<filming::Filming>,
 ) {
     if control.shell_jobs.is_empty() {
         return;
@@ -587,6 +590,10 @@ fn shell_knobs(
                 _ => commands.remove_resource::<PinnedInput>(),
             }
             said.push(format!("\"input\":{}", quoted(input)));
+        }
+        if let Some(on @ ("true" | "false")) = field(body, "filming") {
+            filming.0 = on == "true";
+            said.push(format!("\"filming\":{on}"));
         }
         if let (Some(open), Some(gallery)) = (field(body, "gallery"), gallery.as_mut()) {
             gallery.open = open == "true";
@@ -902,6 +909,7 @@ impl Plugin for DevControlPlugin {
         touch::install(app);
         perf::install(app);
         recording::install(app);
+        filming::install(app);
         app.init_resource::<changed::Tally>()
             .add_systems(Last, changed::watch);
     }

@@ -28,6 +28,10 @@ pub(super) struct Args {
     /// same at `-640`.
     #[arg(long)]
     name: String,
+    /// The part of each frame to use, `WIDTHxHEIGHT+LEFT+TOP` in its own
+    /// pixels: the table without the hand under it.
+    #[arg(long)]
+    crop: Option<Crop>,
     /// Frames a second of the loop. A recording made with the game clock
     /// slowed to a fifth at 6 frames a second plays at 30.
     #[arg(long, default_value_t = 30)]
@@ -60,6 +64,37 @@ pub(super) struct Args {
     /// Where the lossless master, the contact sheet and the log stay.
     #[arg(long, default_value = "target/site-film")]
     work: PathBuf,
+}
+
+/// A part of the recorded frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Crop {
+    width: u32,
+    height: u32,
+    left: u32,
+    top: u32,
+}
+
+impl std::str::FromStr for Crop {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> Result<Self> {
+        let mut parts = text.split(['x', '+']).map(str::parse::<u32>);
+        let mut next = || {
+            parts
+                .next()
+                .context("a crop reads WIDTHxHEIGHT+LEFT+TOP")?
+                .map_err(anyhow::Error::from)
+        };
+        let crop = Self {
+            width: next()?,
+            height: next()?,
+            left: next()?,
+            top: next()?,
+        };
+        ensure!(crop.width > 0 && crop.height > 0, "an empty crop");
+        Ok(crop)
+    }
 }
 
 /// One slot of the loop and the PNG that fills it.
@@ -136,10 +171,13 @@ fn text(path: &Path) -> Result<&str> {
 
 /// The filter that makes the loop: every frame scaled uniformly, its odd
 /// last row or column cut, and the tail faded into the head.
-fn filter(size: (u32, u32), frames: u32, fade: u32, fps: u32) -> String {
+fn filter(size: (u32, u32), crop: Option<Crop>, frames: u32, fade: u32, fps: u32) -> String {
     let (w, h) = size;
+    let part = crop.map_or_else(String::new, |c| {
+        format!("crop={}:{}:{}:{},", c.width, c.height, c.left, c.top)
+    });
     let scale = format!(
-        "format=rgb24,scale=w={w}:h={h}:force_original_aspect_ratio=increase:flags=lanczos,\
+        "format=rgb24,{part}scale=w={w}:h={h}:force_original_aspect_ratio=increase:flags=lanczos,\
          crop={w}:{h}:0:0"
     );
     if fade == 0 {
@@ -176,7 +214,13 @@ struct Film<'a> {
 impl Film<'_> {
     fn master(&self, list: &Path, size: (u32, u32)) -> Result<PathBuf> {
         let path = self.work.join(format!("master-{}.mkv", size.0));
-        let filter = filter(size, self.recorded(), self.args.fade, self.args.fps);
+        let filter = filter(
+            size,
+            self.args.crop,
+            self.recorded(),
+            self.args.fade,
+            self.args.fps,
+        );
         ffmpeg(&[
             "-r",
             &self.args.fps.to_string(),
@@ -269,9 +313,13 @@ impl Film<'_> {
             "-i",
             text(&master)?,
             "-filter_complex",
-            "[0:v:1]setpts=N,format=yuv420p[a];\
-             [1:v]setpts=N,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[b];\
-             [a][b]libvmaf=n_threads=6",
+            &format!(
+                "[0:v:1]settb=1/{fps},setpts=N,format=yuv420p[a];\
+                 [1:v]settb=1/{fps},setpts=N,\
+                 scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[b];\
+                 [a][b]libvmaf=n_threads=6",
+                fps = self.args.fps,
+            ),
             "-f",
             "null",
             "-",
@@ -371,6 +419,7 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
     );
     let work = root.join(&args.work).join(&args.name);
     fs::create_dir_all(&work)?;
+    fs::create_dir_all(root.join(&args.out))?;
     let list = work.join("frames.ffconcat");
     let mut lines = String::from("ffconcat version 1.0\n");
     for slot in &slots {
@@ -426,11 +475,19 @@ mod tests {
 
     #[test]
     fn a_fade_ends_on_the_frame_the_loop_starts_over_with() {
-        let plain = filter(LARGE, 90, 0, 30);
+        let plain = filter(LARGE, None, 90, 0, 30);
         assert!(!plain.contains("xfade") && plain.contains("crop=1200:703"));
         // 166 recorded, 15 faded: 151 frames play, and the fade begins at
         // frame 136 of the body.
-        assert!(filter(LARGE, 166, 15, 30).ends_with("duration=0.500000:offset=4.533333"));
+        assert!(filter(LARGE, None, 166, 15, 30).ends_with("duration=0.500000:offset=4.533333"));
+    }
+
+    #[test]
+    fn a_crop_is_cut_before_the_frame_is_scaled() {
+        let crop: Crop = "1792x1050+0+4".parse().unwrap();
+        assert!(filter(SMALL, Some(crop), 90, 0, 30).contains("crop=1792:1050:0:4,scale=w=640"));
+        assert!("1792x1050".parse::<Crop>().is_err());
+        assert!("0x1050+0+0".parse::<Crop>().is_err());
     }
 
     #[test]

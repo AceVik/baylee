@@ -68,7 +68,15 @@ fn plate_at(
     // Turned with the edge itself, folded upright as every panel is.
     let tilt = upright(along.y.atan2(along.x));
     let window = lens.window();
-    let phase_width = Panel::Phases.size().x * band_scale;
+    #[cfg(feature = "dev-control")]
+    let bare = crate::staged::steps_are_out();
+    #[cfg(not(feature = "dev-control"))]
+    let bare = false;
+    let phase_width = if bare {
+        0.0
+    } else {
+        Panel::Phases.size().x * band_scale
+    };
     let plate_width = size.x + super::super::plateclock::RESERVE_W;
     let length = corner.distance(right);
     let scale = (band_scale * step).min((length - phase_width - 1.0) / plate_width);
@@ -90,7 +98,7 @@ fn plate_at(
             count += 1;
         }
     }
-    let steps = &steps[..count];
+    let steps = if bare { &steps[..0] } else { &steps[..count] };
     let search = |off_other_seats: bool| {
         (0..=12u8)
             .map(|k| f32::from(k) * half.x * 0.5)

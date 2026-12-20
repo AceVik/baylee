@@ -1,0 +1,77 @@
+//! What a filmed scene says of the game it was dealt into: how many turns
+//! went by, which cards lie in the graveyards, who sits in the chairs.
+//!
+//! A position for a picture is dealt, not played into, so the host knows it
+//! as turn one of a game with empty graveyards between house players. This
+//! lays the rest over each view and roster as it arrives, on this client's
+//! table alone: the engine, the log and every other seat know nothing of it.
+//! It exists in `dev-control` builds only (`/seed {"past":…}`).
+
+use baylee_view::{GameStatic, PlayerView};
+
+/// The staged past of one table.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Past {
+    /// Turns played before the deal.
+    pub turns: u32,
+    /// Cards dealt onto the battlefield that lie in their owner's graveyard
+    /// instead, the last named on top. Only a card that does nothing while
+    /// it is shown belongs here, since the engine still has it in play.
+    pub buried: Vec<String>,
+    /// The chairs' names by seat: a named chair is drawn as a person's,
+    /// whoever plays it. An empty name leaves a chair as it is.
+    pub names: Vec<String>,
+}
+
+impl Past {
+    /// Whether nothing is staged.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Lays the turns and the buried cards over a view the host sent.
+    pub fn lay_over_view(&self, view: &mut PlayerView) {
+        view.turn += self.turns;
+        for name in &self.buried {
+            let Some(at) = view.battlefield.iter().position(|o| o.name == *name) else {
+                continue;
+            };
+            let card = view.battlefield.remove(at);
+            if let Some(pile) = view.graveyards.get_mut(usize::from(card.owner.get())) {
+                pile.push(card);
+            }
+        }
+    }
+
+    /// Names the chairs of a roster the host sent.
+    pub fn lay_over_roster(&self, roster: &mut GameStatic) {
+        for chair in &mut roster.seats {
+            if let Some(name) = self
+                .names
+                .get(usize::from(chair.player.get()))
+                .filter(|name| !name.is_empty())
+            {
+                chair.display_name.clone_from(name);
+                chair.is_ai = false;
+            }
+        }
+    }
+}
+
+/// Whether the step tiles are out of the picture (`/shell {"filming":…}`).
+static STEPS_OUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Takes the step tiles out of the picture, or gives them back. Their place
+/// on a board's edge is then the name plate's, which a board drawn large at
+/// the free table otherwise has no room for beside them.
+pub fn take_the_steps_out(out: bool) {
+    STEPS_OUT.store(out, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a plate may use the step tiles' place.
+#[must_use]
+pub fn steps_are_out() -> bool {
+    STEPS_OUT.load(std::sync::atomic::Ordering::Relaxed)
+}

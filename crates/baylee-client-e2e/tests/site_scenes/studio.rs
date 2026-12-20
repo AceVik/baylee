@@ -17,8 +17,28 @@ pub const FRAME: Viewport = Viewport::new("site", 1280, 750);
 /// Physical pixels to a logical one: 1920 across, which the website's 1200
 /// are scaled down from.
 const SCALE: &str = "1.5";
-/// Nothing lies here at a table: the hand drawer's right end.
-const PARKED: (f32, f32) = (1215.0, 690.0);
+
+/// A window of another shape than the picture, which `cargo tools site film
+/// --crop` cuts out of it.
+pub struct Frame {
+    viewport: Viewport,
+    scale: &'static str,
+}
+
+impl Frame {
+    pub fn of(&self, launch: Launch) -> Launch {
+        launch
+            .viewport(self.viewport)
+            .env("BAYLEE_DEV_SCALE", self.scale)
+    }
+}
+
+/// The table above, the hand and the bars under the picture's foot: cards of
+/// the fight stand larger than in a window as low as the picture.
+pub const FRAME_TALL: Frame = Frame {
+    viewport: Viewport::new("site-tall", 1280, 1010),
+    scale: "1.4",
+};
 
 /// A client for a scene: English, by day, with motion, in the frame, and
 /// with a picture cache every scene shares, so a card is never half loaded.
@@ -188,9 +208,25 @@ impl Studio {
     }
 }
 
-/// The pointer over nothing.
+/// Takes the tools out of the picture and stages what happened before the
+/// deal: turns, buried cards and the chairs' names.
+pub fn film_set(client: &Client, past: &Value) -> Result<()> {
+    asked(client, "seed", &json!({"past": past}))?;
+    asked(client, "shell", &json!({"filming": "true"}))?;
+    Ok(())
+}
+
+/// The pointer over nothing at a table: the hand drawer's right end.
 pub fn park(client: &Client) -> Result<()> {
-    client.hover(at(PARKED.0, PARKED.1))
+    let window = client.viewport();
+    #[allow(clippy::cast_precision_loss)] // a window of a few thousand pixels
+    let (width, height) = (window.width as f32, window.height as f32);
+    pointer_away(client, (width - 65.0, height - 60.0))
+}
+
+/// The pointer to a place where nothing answers it.
+pub fn pointer_away(client: &Client, to: (f32, f32)) -> Result<()> {
+    client.hover(at(to.0, to.1))
 }
 
 /// A drag with the middle button, in steps as a hand makes it.

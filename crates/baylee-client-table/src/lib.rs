@@ -131,6 +131,8 @@ pub mod shellui;
 pub mod sky;
 pub mod softkeys;
 pub mod sound;
+#[cfg(feature = "dev-control")]
+pub mod staged;
 pub mod table;
 pub mod targeting;
 #[cfg(any(test, feature = "test-support"))]
@@ -556,6 +558,9 @@ pub const FOLLOW_DWELL: f32 = 1.0;
 // comparisons.
 #[allow(clippy::struct_excessive_bools)]
 pub struct Duel {
+    /// What a filmed scene stages over the host's views (`staged`).
+    #[cfg(feature = "dev-control")]
+    pub past: staged::Past,
     /// The names the table shows for its participants.
     pub participant_names: participant_names::Names,
     /// Finite identical may decisions explicitly approved together.
@@ -1264,8 +1269,11 @@ fn receive_static(
     duel: &mut Duel,
     host: &dyn DuelHost,
     textures: &mut textures::CardTextures,
-    statics: baylee_view::GameStatic,
+    #[cfg_attr(not(feature = "dev-control"), allow(unused_mut))]
+    mut statics: baylee_view::GameStatic,
 ) {
+    #[cfg(feature = "dev-control")]
+    duel.past.lay_over_roster(&mut statics);
     let seed = statics.surface_seed();
     if seed != 0 {
         duel.table_pattern = feltmat::TablePattern::from_seed(seed);
@@ -1373,6 +1381,12 @@ fn poll_host(
                     journey.changed_scene();
                 }
                 sent.write(Sent::Accepted);
+                #[cfg(feature = "dev-control")]
+                let view = {
+                    let mut view = view;
+                    duel.past.lay_over_view(&mut view);
+                    view
+                };
                 duel.receive_view(*view);
                 rebuild_board(&mut duel);
                 if journey.is_none() && *phase.get() == DuelPhase::Opening {

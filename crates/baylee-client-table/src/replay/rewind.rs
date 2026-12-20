@@ -24,6 +24,8 @@ impl Duel {
     pub fn rewind(&mut self) {
         let old = take(self);
         *self = Duel {
+            #[cfg(feature = "dev-control")]
+            past: std::mem::take(&mut self.past),
             // ---- forgotten: the question and every answer being built.
             // A replay asks nothing; a jump from the end takes the end's
             // `GameOver` down with the interaction that held it.

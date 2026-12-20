@@ -51,7 +51,7 @@ mod refs;
 mod review;
 mod shot;
 mod transition;
-#[cfg(test)]
+#[cfg(any(test, feature = "dev-control"))]
 pub(crate) use corner::ReportCorner;
 #[cfg(test)]
 pub(crate) use field::{DeskBox, DeskCaret, DeskSuggest, DeskSuggestMeta, DeskText, ReportLink};

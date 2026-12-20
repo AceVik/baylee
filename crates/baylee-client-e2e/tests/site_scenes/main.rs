@@ -14,4 +14,6 @@
 //! films other sleeves and playmats when `BAYLEE_DEV_LOOKS` names another
 //! directory with the same keys.
 mod combat;
+mod deck_builder;
+mod hero;
 mod studio;
