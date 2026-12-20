@@ -279,13 +279,14 @@ jobs:
     services:
       postgres:
         # The official image, `postgres:18-alpine` as of 16.12.2026, pinned by
-        # digest and pulled from Amazon's mirror of the Docker Official Images
-        # (the same digest on both registries): on 16.12.2026 Docker Hub
+        # digest and pulled from Google's mirror of Docker Hub (the same digest
+        # on every registry). Amazon's refused the jobs with "toomanyrequests:
+        # Data limit exceeded" on 19.12. and 20.12.2026; on 16.12.2026 Docker Hub
         # refused GitHub's runners ("incorrect username or password", then
         # "too many failed login attempts"), and every test job failed before
         # its first step (runs 49895543620, 49905954513). A new PostgreSQL is a
         # new digest here and in `test-release`.
-        image: public.ecr.aws/docker/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+        image: mirror.gcr.io/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
         env:
           POSTGRES_USER: baylee
           POSTGRES_PASSWORD: baylee
@@ -438,7 +439,7 @@ jobs:
     services:
       postgres:
         # The image of `test` (where its comment says why it is pinned there).
-        image: public.ecr.aws/docker/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+        image: mirror.gcr.io/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
         env:
           POSTGRES_USER: baylee
           POSTGRES_PASSWORD: baylee
