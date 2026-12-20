@@ -928,8 +928,9 @@ pub(super) fn sign_in(
         commands.entity(card).add_child(gone);
     }
     // Where guests are all it takes, no sign-in reaches it: the doors below
-    // are the whole of the face.
-    if !lobby.guests_only() {
+    // are the whole of the face. And a page never asks for a password, whatever
+    // its gateway has said or not said yet: that belongs on baylee.app.
+    if !lobby.guests_only() && cfg!(not(target_arch = "wasm32")) {
         let username = field(
             commands,
             state,
@@ -969,7 +970,9 @@ pub(super) fn sign_in(
     if let Some(said) = status(commands, state, kit) {
         commands.entity(card).add_child(said);
     }
-    let create = (lobby.registration_enabled() && !lobby.guests_only()).then(|| {
+    let registers =
+        lobby.registration_enabled() && !lobby.guests_only() && cfg!(not(target_arch = "wasm32"));
+    let create = registers.then(|| {
         controls::wide_button(
             commands,
             kit,
