@@ -1130,6 +1130,24 @@ pub(crate) fn matches_projected_with_choices(
                 .any(|commander| obj_subs.intersects(commander.characteristics().subtypes))
         }
         Filter::HasKeyword(k) => chars.keywords.contains(*k),
+        Filter::ByGift { ordinary, promised } => {
+            // Offers see either possible announcement. On the stack the choice is fixed.
+            if let Some(spell) = state.object(this).filter(|o| o.zone == Zone::Stack) {
+                matches(
+                    if spell
+                        .riders
+                        .iter()
+                        .any(|r| matches!(r, crate::object::Rider::GiftPromisedTo(_)))
+                    {
+                        promised
+                    } else {
+                        ordinary
+                    },
+                )
+            } else {
+                matches(ordinary) || matches(promised)
+            }
+        }
         Filter::Kicked => obj.kicked(),
         Filter::CastFromHand => obj.cast_history.was_from_hand(),
         Filter::WasCast => obj.cast_history.caster().is_some(),

@@ -1707,6 +1707,8 @@ pub enum Trigger {
     /// `EventPlayer` the player who drew it). Appended to preserve replay
     /// identities.
     DrawRevealed(&'static Filter),
+    /// A player searches their own library (CR 701.23).
+    SearchesOwnLibrary(crate::effect::PlayerRel),
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

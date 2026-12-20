@@ -137,6 +137,7 @@ mod r2_wayta_trainer_prodigy;
 mod r4_primitive_etchings;
 mod r4_replenish;
 mod r4_rowen;
+mod r5_grand_abolisher;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -322,6 +323,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::GOBLIN_LOCKSMITH,
         fixed_in: 3,
         old: &r2_goblin_locksmith::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::GRAND_ABOLISHER,
+        fixed_in: 6,
+        old: &r5_grand_abolisher::CARD,
     },
     Row {
         card: baylee_core::generated::index::GRAND_ARCHITECT,

@@ -3350,6 +3350,22 @@ pub(super) fn exec_immediate(
             }
             None
         }
+        Effect::ExtraTurnWithEndStep { effects } => {
+            if !state.has_left(you) {
+                state.delayed.push(crate::state::DelayedTrigger {
+                    controller: you,
+                    when: crate::state::DelayedWhen::ExtraTurnPending(state.extra_turns.len()),
+                    action: crate::state::DelayedAction::Trigger {
+                        source: res.source,
+                        source_version: source_version(state, res).unwrap_or(0),
+                        effects,
+                        text: res.text,
+                    },
+                });
+                state.extra_turns.push_front(you);
+            }
+            None
+        }
         Effect::TakeExtraTurn => {
             let beneficiary = res
                 .chosen_player
@@ -4884,7 +4900,36 @@ pub(super) fn exec_immediate(
                 source: resolving_ability(state, res),
             })
         }
-        Effect::ReturnDelayedObjectsToBattlefield { owner_control } => {
+        Effect::GrantExiledThisWayPermission(permission) => {
+            for card in super::delayed_general::still_exiled(state, res) {
+                super::permissions::grant_exile_permission(state, res, card.object, permission);
+            }
+            None
+        }
+        Effect::AtNextEndStepIfStillExiled { effects } => {
+            let related_objects = super::delayed_general::still_exiled(state, res);
+            if !related_objects.is_empty() {
+                state.delayed.push(crate::state::DelayedTrigger {
+                    controller: you,
+                    when: crate::state::DelayedWhen::NextEndStepIfStillExiled,
+                    action: crate::state::DelayedAction::GeneralTrigger(Box::new(
+                        crate::state::DelayedTriggerSpec {
+                            source: res.source,
+                            source_version: source_version(state, res).unwrap_or(0),
+                            effects,
+                            text: res.text,
+                            condition: None,
+                            targets: None,
+                            remembered: None,
+                            related_objects,
+                        },
+                    )),
+                });
+            }
+            None
+        }
+        Effect::ReturnDelayedObjectsToBattlefield { .. }
+        | Effect::ReturnDelayedExileToGraveyard => {
             let objects: Vec<_> = state
                 .object(res.on_stack)
                 .into_iter()
@@ -4895,6 +4940,19 @@ pub(super) fn exec_immediate(
                 })
                 .collect();
             for reference in objects {
+                let Effect::ReturnDelayedObjectsToBattlefield { owner_control } = op else {
+                    if let Some(card) = state.object(reference.object).filter(|o| {
+                        o.version == reference.version && o.zone == crate::zone::Zone::Exile
+                    }) {
+                        let _ = state.move_object(
+                            reference.object,
+                            crate::zone::ZoneLocation::Graveyard(card.owner),
+                            crate::zone::ZonePosition::Top,
+                            crate::event::Cause::Effect,
+                        );
+                    }
+                    continue;
+                };
                 if state.object(reference.object).is_some_and(|o| {
                     o.zone == crate::zone::Zone::Graveyard && o.version == reference.version
                 }) {

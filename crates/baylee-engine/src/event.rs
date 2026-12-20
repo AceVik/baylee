@@ -791,6 +791,11 @@ pub enum GameEvent {
         /// The player who found it and may look at it.
         player: PlayerId,
     },
+    /// The searcher searched another player's library.
+    OtherLibrarySearched {
+        /// The player who searched.
+        player: PlayerId,
+    },
 }
 
 /// Where in a library a card was put.

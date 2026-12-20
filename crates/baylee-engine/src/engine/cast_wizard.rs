@@ -2285,6 +2285,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 _ => None,
             }),
         }
+        .map(|mut req| {
+            if let TargetSpec::Object(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
+                req.spec
+            {
+                req.spec = TargetSpec::Object(if wizard.gift_recipient.is_some() {
+                    promised
+                } else {
+                    ordinary
+                });
+            }
+            req
+        })
     }
 
     pub(super) fn wizard_modal_clause(

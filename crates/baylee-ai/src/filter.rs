@@ -550,7 +550,8 @@ impl HeuristicAgent {
             | Filter::CmcAtMostX
             | Filter::CmcExactlyX
             | Filter::CmcAtMostColorsSpent
-            | Filter::CmcAtMostSnowManaSpent
+            | Filter::ByGift { .. }
+        | Filter::CmcAtMostSnowManaSpent
             | Filter::SameManaValueAsSource
             | Filter::AttackingYou
             | Filter::PowerAtMostSourcePower

@@ -767,6 +767,8 @@ pub enum Amount {
     /// more spells this turn" — one opponent, not all of them together).
     /// Appended to preserve replay identities.
     HighestSpellsCastThisTurn(super::PlayerRel),
+    /// Distinct opponents dealt combat damage by any source this turn.
+    OpponentsDealtCombatDamageThisTurn,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

@@ -428,7 +428,9 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
             | Effect::Empower { .. } => {
                 m.value = 500;
             }
-            Effect::TakeExtraTurn | Effect::ExileLibraryAndShuffleHand { .. } => m.value = 10_000,
+            Effect::TakeExtraTurn
+            | Effect::ExtraTurnWithEndStep { .. }
+            | Effect::ExileLibraryAndShuffleHand { .. } => m.value = 10_000,
             Effect::SearchLibrary { .. }
             | Effect::SearchLibraryUpTo { .. }
             | Effect::LookAtTopPick { .. }

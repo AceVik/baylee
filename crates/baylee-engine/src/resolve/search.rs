@@ -206,9 +206,14 @@ fn begin_search_in_zones(
     }
     let continuing = res.subject.inspected_library.take();
     if can_search_library && continuing.is_none() {
+        // COMPAT(rules_revision 6): earlier journals did not distinguish ownership.
         state
             .journal
-            .record(GameEvent::LibrarySearched { player: searcher });
+            .record(if searcher != library && state.rules_revision >= 6 {
+                GameEvent::OtherLibrarySearched { player: searcher }
+            } else {
+                GameEvent::LibrarySearched { player: searcher }
+            });
     }
     // Opposition Agent: an opponent of the searching player takes the
     // search over — they choose, and the find goes to exile playable by

@@ -290,6 +290,18 @@ fn sacrificed_contexts(state: &GameState, res: &Resolution) -> SmallVec<[Remembe
     out
 }
 
+pub(super) fn still_exiled(state: &GameState, res: &Resolution) -> Vec<DamageSourceRef> {
+    exiled_this_way_contexts(state, res)
+        .into_iter()
+        .filter_map(|ctx| {
+            Some(DamageSourceRef {
+                object: ctx.object?,
+                version: ctx.identity?.0,
+            })
+        })
+        .collect()
+}
+
 fn exiled_this_way_contexts(
     state: &GameState,
     res: &Resolution,

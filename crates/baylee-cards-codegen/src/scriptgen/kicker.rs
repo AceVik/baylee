@@ -56,8 +56,9 @@ impl Tx<'_> {
         p: &mut Params,
         chain: &mut Chain,
     ) -> Option<Option<String>> {
+        let gift = self.body.gift.is_some() && !self.has_single_kicker;
         if !self.on_a_spell
-            || !self.has_single_kicker
+            || !(self.has_single_kicker || gift)
             || chain.target.is_some()
             || self.body.kicked_targets.is_some()
         {
@@ -66,7 +67,19 @@ impl Tx<'_> {
         let valid1 = p.peek("ValidTgts")?.to_string();
         let min1 = p.peek("TargetMin")?;
         let max1 = p.peek("TargetMax")?;
-        if min1 != max1 || self.kicked_pair(min1) != Some((0, 1)) {
+        let counts = |var: &str| {
+            if gift {
+                let (yes, no) = self
+                    .svars
+                    .get(var)?
+                    .strip_prefix("Count$PromisedGift.")?
+                    .split_once('.')?;
+                Some((yes.parse().ok()?, no.parse().ok()?))
+            } else {
+                self.kicked_pair(var)
+            }
+        };
+        if min1 != max1 || counts(min1) != Some((0, 1)) {
             return None;
         }
         let sub_name = p.peek("SubAbility")?.to_string();
@@ -79,7 +92,7 @@ impl Tx<'_> {
         let valid2 = cp.peek("ValidTgts")?.to_string();
         let min2 = cp.peek("TargetMin")?;
         let max2 = cp.peek("TargetMax")?;
-        if min2 != max2 || self.kicked_pair(min2) != Some((1, 0)) {
+        if min2 != max2 || counts(min2) != Some((1, 0)) {
             return None;
         }
         for forbidden in [
@@ -95,7 +108,7 @@ impl Tx<'_> {
             }
         }
         if let Some(cond) = cp.peek("Condition")
-            && cond != "Kicked"
+            && (gift || cond != "Kicked")
         {
             return None;
         }
@@ -144,8 +157,22 @@ impl Tx<'_> {
         p.take("SubAbility");
         p.take("TgtZone");
         let child_sub = cp.take("SubAbility");
-        chain.target = Some(spec1);
-        self.body.kicked_targets = Some(format!("Some(TargetReq::one({spec2}))"));
+        if gift {
+            let ordinary = spec1
+                .strip_prefix("TargetSpec::Object(")?
+                .strip_suffix(')')?;
+            let promised = spec2
+                .strip_prefix("TargetSpec::Object(")?
+                .strip_suffix(')')?;
+            let filter = self.body.filter_static(
+                "GIFT",
+                &format!("Filter::ByGift {{ ordinary: {ordinary}, promised: {promised} }}"),
+            );
+            chain.target = Some(format!("TargetSpec::Object(&{filter})"));
+        } else {
+            chain.target = Some(spec1);
+            self.body.kicked_targets = Some(format!("Some(TargetReq::one({spec2}))"));
+        }
         Some(child_sub)
     }
 

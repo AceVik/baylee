@@ -1985,7 +1985,14 @@ impl Tx<'_> {
                 let kind = counter_kind(kind_code)?;
                 return Some(format!("Filter::CmcEqualsCountersOnSource({kind})"));
             }
-            let amt = self.dynamic_filter_amount(number, 0)?;
+            let amt = if def == Some("Count$CastTotalManaSpent")
+                && !self.in_delayed
+                && self.trigger_mode.is_none()
+            {
+                "Amount::ManaSpentToCast".to_string()
+            } else {
+                self.dynamic_filter_amount(number, 0)?
+            };
             return match cmp {
                 "LE" => Some(format!("Filter::CmcAtMostAmount(&{amt})")),
                 "EQ" => Some(format!("Filter::CmcEqualsAmount(&{amt})")),

@@ -138,6 +138,7 @@ const fn breaks_zone_run(event: &GameEvent) -> bool {
             | GameEvent::DamageDealt { .. }
             | GameEvent::LifeChanged { .. }
             | GameEvent::LibrarySearched { .. }
+            | GameEvent::OtherLibrarySearched { .. }
             | GameEvent::Shuffled { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::DiceRolled { .. }

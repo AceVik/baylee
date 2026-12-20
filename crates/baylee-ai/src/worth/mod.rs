@@ -3028,7 +3028,7 @@ impl HeuristicAgent {
                     }
                 })
             }
-            Effect::TakeExtraTurn => 10_000,
+            Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } => 10_000,
             Effect::TakeInitiative(who) => self
                 .players(view, *who, aim)?
                 .iter()

@@ -4036,6 +4036,12 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(613);
             hash_mana_cost(h, cost);
         }
+        F::ByGift { ordinary, promised } => {
+            h.u8(255);
+            h.u16(615);
+            filter_hash(h, ordinary);
+            filter_hash(h, promised);
+        }
         F::ManaFromSpentAtLeast(kind, count) => {
             h.u8(255);
             h.u16(614);
@@ -4065,6 +4071,10 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::PowerAtLeastAmount(amt)
         | F::PowerEqualsAmount(amt)
         | F::ToughnessEqualsAmount(amt) => amount_filter_depth_exceeds(amt, depth + 1),
+        F::ByGift { ordinary, promised } => {
+            filter_amount_depth_exceeds(ordinary, depth)
+                || filter_amount_depth_exceeds(promised, depth)
+        }
         F::And(parts) | F::Or(parts) => parts
             .iter()
             .any(|inner| filter_amount_depth_exceeds(inner, depth)),

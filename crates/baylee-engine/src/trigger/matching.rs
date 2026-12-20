@@ -1781,7 +1781,11 @@ fn matches(
                 _ => false,
             }
         }
-        (Trigger::SearchesLibrary(rel), GameEvent::LibrarySearched { player }) => {
+        (
+            Trigger::SearchesLibrary(rel),
+            GameEvent::LibrarySearched { player } | GameEvent::OtherLibrarySearched { player },
+        )
+        | (Trigger::SearchesOwnLibrary(rel), GameEvent::LibrarySearched { player }) => {
             eval::players_for_source(*rel, state, you, Some(source))
                 .is_some_and(|seats| seats.contains(player))
         }

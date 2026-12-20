@@ -801,6 +801,7 @@ fn matches_at(
         | Filter::LowestManaValueOnBattlefield(_)
         | Filter::SameNameAsLinkedExile
         | Filter::SharesColorWithExiledWithSource
+        | Filter::ByGift { .. }
         | Filter::CmcAtMostSnowManaSpent
         | Filter::Monstrous
         | Filter::Saddled

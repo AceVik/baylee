@@ -1393,6 +1393,15 @@ impl Tx<'_> {
             self.push_static_with_cond("Filter::Any", "Modifier::CantActivateArtifacts", &cond);
             return Some(());
         }
+        if activator.as_deref() == Some("Opponent")
+            && affected_zone.as_deref() == Some("Battlefield")
+            && matches!(valid_sa.as_deref(), None | Some("Activated"))
+        {
+            let base = self.filter_expr(&valid_card)?;
+            let filter = format!("Filter::And(&[{base}, Filter::ControlledByOpponent])");
+            self.push_static_with_cond(&filter, "Modifier::CantActivate", &cond);
+            return Some(());
+        }
         if !matches!(activator.as_deref(), None | Some("Player")) {
             return self.deny("static ability `S: Mode$ CantBeActivated`".into());
         }

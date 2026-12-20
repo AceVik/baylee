@@ -48,6 +48,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.state
                 .delayed
                 .retain(|d| !d.when.lapses_with_the_turn());
+            if extra.is_some() {
+                let pending =
+                    crate::state::DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
+                for trigger in &mut self.state.delayed {
+                    if trigger.when == pending {
+                        trigger.when = crate::state::DelayedWhen::AtStep {
+                            step: baylee_cards_dsl::DelayedStep::EndStep,
+                            players: None,
+                            this_turn_only: true,
+                            recurring: false,
+                        };
+                    }
+                }
+            }
             // Control of a player's turn ends as the next one begins, and
             // one waiting for this player's turn begins it (CR 724.1).
             self.begin_turn_controls();
@@ -296,7 +310,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             unreachable!("a turn can only be skipped at its boundary")
         };
         let after = match self.state.extra_turns.pop_front() {
-            Some(_) => after,
+            Some(_) => {
+                let skipped =
+                    crate::state::DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
+                self.state.delayed.retain(|d| d.when != skipped);
+                after
+            }
             None => self.next_alive_after(after),
         };
         self.cleanup = Cleanup::Ended { after };
@@ -601,6 +620,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             ) && self.state.delayed[i].controller == active;
             if fire {
                 let trigger = self.state.delayed.remove(i);
+                if when == crate::state::DelayedWhen::NextEndStepIfStillExiled
+                    && let crate::state::DelayedAction::GeneralTrigger(spec) = &trigger.action
+                    && !spec.related_objects.iter().any(|r| {
+                        self.state.object(r.object).is_some_and(|o| {
+                            o.version == r.version && o.zone == crate::zone::Zone::Exile
+                        })
+                    })
+                {
+                    continue;
+                }
                 self.delayed_queue
                     .push_back((trigger.controller, trigger.action));
             } else {
@@ -818,6 +847,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// just the active player.
     pub(crate) fn queue_end_step_delayed(&mut self) {
         self.queue_delayed_at(crate::state::DelayedWhen::NextEndStep);
+        self.queue_delayed_at(crate::state::DelayedWhen::NextEndStepIfStillExiled);
         self.queue_delayed_at(crate::state::DelayedWhen::NextYourEndStep);
         self.queue_at_step(baylee_cards_dsl::DelayedStep::EndStep);
     }
