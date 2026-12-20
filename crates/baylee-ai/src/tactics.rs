@@ -430,7 +430,7 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
             }
             // The one-ply estimate cannot assume lethal before the loss.
             Effect::ExtraTurnWithEndStep { effects } if effects.contains(&Effect::LoseGame) => {
-                m.value = -10_000
+                m.value = -10_000;
             }
             Effect::TakeExtraTurn
             | Effect::ExtraTurnWithEndStep { .. }

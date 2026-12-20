@@ -112,33 +112,7 @@ impl Tx<'_> {
         {
             return None;
         }
-        let mut p_rest = p.clone();
-        for key in [
-            "ValidTgts",
-            "ValidTgtsDesc",
-            "TargetMin",
-            "TargetMax",
-            "SubAbility",
-        ] {
-            p_rest.take(key);
-        }
-        let mut cp_rest = cp.clone();
-        for key in [
-            "ValidTgts",
-            "ValidTgtsDesc",
-            "TargetMin",
-            "TargetMax",
-            "SubAbility",
-        ] {
-            cp_rest.take(key);
-        }
-        if cp_rest.peek("Condition") == Some("Kicked") {
-            cp_rest.take("Condition");
-            cp_rest.take("ConditionDescription");
-        }
-        p_rest.entries.sort();
-        cp_rest.entries.sort();
-        if p_rest.entries != cp_rest.entries {
+        if !Self::same_instruction_without_targets(p, &cp) {
             return None;
         }
         let mut p_spec1 = p.clone();
@@ -150,13 +124,6 @@ impl Tx<'_> {
         if !Self::same_target_domain(&spec1, &spec2) {
             return None;
         }
-        p.claim_label("ValidTgtsDesc", "ValidTgts");
-        p.take("ValidTgts");
-        p.take("TargetMin");
-        p.take("TargetMax");
-        p.take("SubAbility");
-        p.take("TgtZone");
-        let child_sub = cp.take("SubAbility");
         if gift {
             let ordinary = spec1
                 .strip_prefix("TargetSpec::Object(")?
@@ -173,7 +140,41 @@ impl Tx<'_> {
             chain.target = Some(spec1);
             self.body.kicked_targets = Some(format!("Some(TargetReq::one({spec2}))"));
         }
-        Some(child_sub)
+        p.claim_label("ValidTgtsDesc", "ValidTgts");
+        for key in [
+            "ValidTgts",
+            "TargetMin",
+            "TargetMax",
+            "SubAbility",
+            "TgtZone",
+        ] {
+            p.take(key);
+        }
+        Some(cp.take("SubAbility"))
+    }
+
+    /// The two instructions must differ only in targeting and the optional
+    /// kicker guard. Compare normalized copies before consuming either line.
+    fn same_instruction_without_targets(first: &Params, second: &Params) -> bool {
+        let mut left = first.clone();
+        let mut right = second.clone();
+        if right.peek("Condition") == Some("Kicked") {
+            right.take("Condition");
+            right.take("ConditionDescription");
+        }
+        for line in [&mut left, &mut right] {
+            for key in [
+                "ValidTgts",
+                "ValidTgtsDesc",
+                "TargetMin",
+                "TargetMax",
+                "SubAbility",
+            ] {
+                line.take(key);
+            }
+            line.entries.sort();
+        }
+        left.entries == right.entries
     }
 
     fn same_target_domain(a: &str, b: &str) -> bool {
