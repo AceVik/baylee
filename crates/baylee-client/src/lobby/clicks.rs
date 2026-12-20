@@ -98,7 +98,9 @@ fn end_the_session(
     #[cfg(target_arch = "wasm32")]
     if from_the_website {
         super::websign::sign_out(state);
-        state.lobby.tell(baylee_client_core::i18n::Phrase::WebSignedOut, &[]);
+        state
+            .lobby
+            .tell(baylee_client_core::i18n::Phrase::WebSignedOut, &[]);
     }
     if guest {
         forget_the_guest(state, settings);

@@ -1254,8 +1254,6 @@ mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod auto_login;
-#[cfg(target_arch = "wasm32")]
-mod websign;
 mod build_press;
 pub(crate) mod card_fill;
 mod challenges;
@@ -1270,6 +1268,8 @@ pub(crate) mod entrance;
 mod feed;
 mod field;
 mod focusing;
+#[cfg(target_arch = "wasm32")]
+mod websign;
 pub(crate) use focusing::Primary;
 mod header;
 pub(crate) use header::Notice;
