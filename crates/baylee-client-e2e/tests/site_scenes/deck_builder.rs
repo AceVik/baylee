@@ -5,7 +5,7 @@
 //! with crossover cards. So the scene opens on a search, every letter it
 //! types narrows that search, and what the search shows is checked like
 //! every other card (`cargo tools site pictures`).
-use super::studio::{Studio, Take, pointer_away, scene};
+use super::studio::{Take, pointer_away, scene, start_over};
 use baylee_client_e2e::prelude::*;
 use std::time::Duration;
 
@@ -132,7 +132,7 @@ fn deck_builder() {
     scene("deck-builder", set, |client, studio| {
         open(client)?;
         // The builder opened on a pool nobody had searched yet.
-        studio.start_over(client)?;
+        start_over(client)?;
         // Once for the pictures: every result on the way is then at hand,
         // and no frame shows a tile still empty.
         perform(client, &|_| std::thread::sleep(Duration::from_millis(600)))?;

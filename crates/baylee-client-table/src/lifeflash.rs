@@ -234,6 +234,12 @@ fn spawn_flash(
 /// The whole bar is then the seat's identity, so the number hangs over the
 /// middle of it.
 ///
+/// A plate standing at the side of a ring has the number beside it instead,
+/// where the feet of its letters are: its board lies behind their heads, so
+/// that is the side of the table's middle. Above the cell it lay on the
+/// player's name and on the edge of a card, and nothing we paint lies on a
+/// card image (`docs/legal.md` §3).
+///
 /// `None` means the node has not been laid out yet, which the caller answers
 /// by keeping the anchor it already had.
 fn anchor(
@@ -248,7 +254,14 @@ fn anchor(
         // guards: it stands at the origin with no size, and a flash placed on
         // it would be drawn in the corner of the window.
         (size.x > 0.0 && size.y > 0.0).then(|| {
-            at.translation * scale - Vec2::new(0.0, size.y / 2.0 + BOX.y / 2.0 + CLEARANCE)
+            let centre = at.translation * scale;
+            let foot = at.matrix2.y_axis.normalize_or_zero();
+            if foot.x.abs() > foot.y.abs() {
+                let aside = size.y / 2.0 + BOX.x / 2.0 + 3.0 * CLEARANCE;
+                centre + Vec2::new(foot.x.signum() * aside, 0.0)
+            } else {
+                centre - Vec2::new(0.0, size.y / 2.0 + BOX.y / 2.0 + CLEARANCE)
+            }
         })
     };
     cells
@@ -466,6 +479,46 @@ mod running {
                 "seat {player:?}'s number sits at {top}, which is not above {}",
                 heart.y
             );
+        }
+    }
+
+    /// A plate standing at the side of a ring keeps its name in sight: the
+    /// number stands beside it, where the feet of its letters are, and not
+    /// on the board behind their heads.
+    #[test]
+    fn a_standing_plates_number_stands_beside_it() {
+        use std::f32::consts::FRAC_PI_2;
+        let mut app = seated([20, 20]);
+        let heart = Vec2::new(300.0, 400.0);
+        for (player, turn) in [(0, -FRAC_PI_2), (1, FRAC_PI_2)] {
+            app.world_mut().spawn((
+                crate::hud::LifeCell {
+                    player: PlayerId::new(player),
+                },
+                ComputedNode {
+                    size: Vec2::new(48.0, 20.0) * SCALE,
+                    inverse_scale_factor: 1.0 / SCALE,
+                    ..default()
+                },
+                UiGlobalTransform::from(bevy::math::Affine2::from_angle_translation(
+                    turn,
+                    heart * SCALE,
+                )),
+            ));
+        }
+        arrives(&mut app, [17, 15]);
+        app.update();
+        for (player, side) in [(0, 1.0), (1, -1.0)] {
+            let anchor = app
+                .world_mut()
+                .query::<&Flashing>()
+                .iter(app.world())
+                .find(|f| f.player == PlayerId::new(player))
+                .map(|f| f.anchor)
+                .expect("a flash for every seat that was hit");
+            let clear = (anchor.x - heart.x) * side - BOX.x / 2.0;
+            assert!(clear > 10.0, "seat {player}'s number lies on its plate");
+            assert!((anchor.y - heart.y).abs() < 0.01);
         }
     }
 

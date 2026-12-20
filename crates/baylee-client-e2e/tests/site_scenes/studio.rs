@@ -112,37 +112,45 @@ pub fn stage(client: &Client, route: &str, body: &Value) -> Result<Value> {
     asked(client, route, body)
 }
 
+/// Waits until every card picture the client asked for has arrived, and
+/// answers which it holds.
+fn arrived(client: &Client) -> Result<Value> {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let answer = asked(client, "images", &json!({"pictures": true}))?;
+        if answer["waiting"] == 0 {
+            return Ok(answer);
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "{} card pictures never arrived",
+            answer["waiting"]
+        );
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+/// Lets go of every card picture an earlier screen loaded, so that the lists
+/// beside the take name what its own screens draw.
+pub fn start_over(client: &Client) -> Result<()> {
+    asked(client, "images", &json!({"start_over": true}))?;
+    arrived(client)?;
+    client.settled()?;
+    Ok(())
+}
+
 impl Studio {
     /// Every card picture the client holds has arrived; written down for
     /// `cargo tools site pictures`.
     pub fn pictures(&self, client: &Client, when: &str) -> Result<()> {
-        let deadline = Instant::now() + Duration::from_secs(60);
-        loop {
-            let answer = asked(client, "images", &json!({"pictures": true}))?;
-            if answer["waiting"] == 0 {
-                let path = self.dir.join(format!("pictures-{when}.json"));
-                fs::write(path, serde_json::to_vec_pretty(&answer)?)?;
-                return Ok(());
-            }
-            ensure!(
-                Instant::now() < deadline,
-                "{} card pictures never arrived",
-                answer["waiting"]
-            );
-            std::thread::sleep(Duration::from_millis(250));
-        }
+        let path = self.dir.join(format!("pictures-{when}.json"));
+        Ok(fs::write(
+            path,
+            serde_json::to_vec_pretty(&arrived(client)?)?,
+        )?)
     }
 
     /// A still for looking at, beside the take.
-    /// Lets go of every card picture an earlier screen loaded, so that the
-    /// list names what this one draws.
-    pub fn start_over(&self, client: &Client) -> Result<()> {
-        asked(client, "images", &json!({"start_over": true}))?;
-        self.pictures(client, "opening")?;
-        client.settled()?;
-        Ok(())
-    }
-
     pub fn still(&self, client: &Client, name: &str) -> Result<()> {
         let path = self.dir.join(format!("{name}.png"));
         asked(client, "screenshot", &json!({"path": path}))?;

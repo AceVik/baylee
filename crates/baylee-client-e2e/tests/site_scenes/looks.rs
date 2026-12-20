@@ -67,7 +67,10 @@ fn looks_table() {
             .of(launch)
             .env("BAYLEE_DEV_DECKS", "duel-skies;duel-stompy")
             .env("BAYLEE_DEV_SEAT_LIFE", "0:20;1:20")
-            .setting("table", boards(2, &[(-9000, 2500, 1150), (9000, -2500, 1150)]))
+            .setting(
+                "table",
+                boards(2, &[(-9000, 2500, 1150), (9000, -2500, 1150)]),
+            )
     };
     scene("looks-table", set, |client, studio| {
         client.play_the_house()?;
@@ -76,7 +79,11 @@ fn looks_table() {
             {"seat": 0, "sleeve": SLEEVE, "playmat": PLAYMAT},
             {"seat": 1, "sleeve": "tidal-palace", "playmat": "star-observatory"},
         ]);
-        stage(client, "advent", &json!({"action": "example_table", "wear": wear}))?;
+        stage(
+            client,
+            "advent",
+            &json!({"action": "example_table", "wear": wear}),
+        )?;
         client.press("K")?;
         client.wait_until("the first turn", |s| {
             s.at_rest() && s.control("Keep").is_none() && s.control("Confirm").is_some()

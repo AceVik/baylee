@@ -84,7 +84,11 @@ fn hero() {
             {"seat": 0, "sleeve": "crystal-peak", "playmat": "moonlit-falls"},
             {"seat": 2, "sleeve": "emerald-grove", "playmat": "dawn-terrace"},
         ]);
-        stage(client, "advent", &json!({"action": "example_table", "wear": wear}))?;
+        stage(
+            client,
+            "advent",
+            &json!({"action": "example_table", "wear": wear}),
+        )?;
         fight(client, &ATTACK)?;
         let take = Take {
             seconds: 5.9,

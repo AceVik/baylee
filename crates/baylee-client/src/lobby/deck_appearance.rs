@@ -469,8 +469,7 @@ fn act(
         }
         #[cfg(feature = "dev-control")]
         if page.fixture(&book)
-            && (action == Action::Retry
-                || (action == Action::Apply && page.framing.is_some()))
+            && (action == Action::Retry || (action == Action::Apply && page.framing.is_some()))
         {
             continue;
         }

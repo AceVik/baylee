@@ -90,7 +90,10 @@ pub fn fight(client: &Client, attack: &[(&str, u8, Option<&str>)]) -> Result<()>
         let plate = client.screen()?.at(&format!("/plates/{seat}/rect")).clone();
         let side = |n: usize| plate[n].as_f64().unwrap_or_default();
         #[allow(clippy::cast_possible_truncation)] // a place in the window
-        let middle = ((side(0) + side(2) / 2.0) as f32, (side(1) + side(3) / 2.0) as f32);
+        let middle = (
+            (side(0) + side(2) / 2.0) as f32,
+            (side(1) + side(3) / 2.0) as f32,
+        );
         client.click(at(middle.0, middle.1))?;
         client.wait_until("the aim at the defender", |s| {
             s.at("/interaction/focus") == aim.as_str()
@@ -160,7 +163,10 @@ fn combat() {
             .env("BAYLEE_DEV_SEAT_BOARD", BOARD)
             .env("BAYLEE_DEV_SEAT_HAND", HAND)
             .env("BAYLEE_DEV_SEAT_LIFE", "0:14;1:27")
-            .setting("table", boards(2, &[(12_000, -1500, 1200), (-12_000, 1500, 1200)]))
+            .setting(
+                "table",
+                boards(2, &[(12_000, -1500, 1200), (-12_000, 1500, 1200)]),
+            )
     };
     scene("combat", set, |client, studio| {
         client.play_the_house()?;
@@ -169,7 +175,11 @@ fn combat() {
             {"seat": 0, "playmat": "moonlit-falls"},
             {"seat": 1, "playmat": "dawn-terrace"},
         ]);
-        stage(client, "advent", &json!({"action": "example_table", "wear": wear}))?;
+        stage(
+            client,
+            "advent",
+            &json!({"action": "example_table", "wear": wear}),
+        )?;
         client.press("K")?;
         let attack = ATTACK.map(|(attacker, blocker)| (attacker, 1, blocker));
         fight(client, &attack)?;

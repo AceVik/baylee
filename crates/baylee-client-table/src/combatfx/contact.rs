@@ -237,7 +237,10 @@ impl Painter<'_, '_, '_> {
 /// The part of a stroke that lies between two cards: from the rim of the
 /// print it leaves to the rim of the one it meets, each card given by its
 /// middle and its scale. A scale of nothing is a place and no card.
-pub(super) fn between_the_prints((from, out): (Vec3, f32), (to, into): (Vec3, f32)) -> (Vec3, Vec3) {
+pub(super) fn between_the_prints(
+    (from, out): (Vec3, f32),
+    (to, into): (Vec3, f32),
+) -> (Vec3, Vec3) {
     use baylee_client_core::layout::{CARD_HEIGHT, CARD_WIDTH};
     let rim = 0.5 * CARD_HEIGHT.hypot(CARD_WIDTH) + 0.08;
     let way = ((to - from) * Vec3::new(1., 0., 1.)).normalize_or_zero();
@@ -259,9 +262,15 @@ mod tests {
         let (from, to) = (Vec3::new(0., 0.1, 6.), Vec3::new(1., 0.1, -6.));
         let (start, end) = between_the_prints((from, 1.3), (to, 1.3));
         let half = 0.5 * 1.397 * 1.3;
-        assert!(from.z - start.z > half && end.z - to.z > half, "{start} {end}");
+        assert!(
+            from.z - start.z > half && end.z - to.z > half,
+            "{start} {end}"
+        );
         let (_, plate) = between_the_prints((from, 1.), (to, 0.));
-        assert!((plate - to).length() < 1e-5, "a name plate is met in its middle");
+        assert!(
+            (plate - to).length() < 1e-5,
+            "a name plate is met in its middle"
+        );
     }
 
     #[test]

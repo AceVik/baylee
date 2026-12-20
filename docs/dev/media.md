@@ -283,7 +283,7 @@ cargo build --profile ci-release -p baylee-client -p baylee-engine-local --featu
 BAYLEE_SITE_FILM=$PWD/target/site-film BAYLEE_E2E_CLIENT=$PWD/target/ci-release/baylee-client \
   cargo test -p baylee-client-e2e --test site_scenes -- --ignored hero
 cargo tools site pictures --fetch-bulk target/site-film/hero/pictures-*.json
-cargo tools site film target/site-film/hero/take --name hero --crop 1792x1050+0+0 --cut 24
+cargo tools site film target/site-film/hero/take --name hero --crop 1792x1050+0+0 --cut 24 --rate 520
 ```
 
 - **`site pictures`** holds every card picture the client had loaded, on
@@ -296,7 +296,9 @@ cargo tools site film target/site-film/hero/take --name hero --crop 1792x1050+0+
   hard cut where the two pictures are most alike. `--fade N` dissolves, and
   only where no card is in the picture or none of them changes: no frame may
   show a card dimmed, tinted or half transparent ([legal](../legal.md) §3).
-  `site join` puts two takes one after the other.
+  `--skip` leaves single slots out, such as one in which a card stands half
+  outside the picture: look at every frame of a take, not at a sheet of
+  twelve. `site join` puts two takes one after the other.
 - **The film set.** `/shell {"filming":"true"}` takes the tools out of the
   table's picture (the arrangement's pill, the report button, the hand's
   sorting chip, the slip over the hand, the step panels) and keeps ours off
@@ -315,7 +317,7 @@ cargo tools site film target/site-film/hero/take --name hero --crop 1792x1050+0+
   (`target/site-film/cache`), filled on the first run. A take is only made
   once every picture asked for has arrived.
 - A screen that draws cards nobody dealt starts with
-  `/images {"start_over":true}` (`Studio::start_over`), which drops what
+  `/images {"start_over":true}` (`studio::start_over`), which drops what
   earlier screens had loaded, and plays its scene once before the take, so
   every picture on the way is at hand.
 - Film on a quiet machine. The take's line says how many frames the recorder
