@@ -333,8 +333,29 @@ fn build(args: &Options, root: PathBuf, profdata: PathBuf, destination: &Path) -
     Ok(0)
 }
 
+/// Files of the client's `assets` that no native client reads from disk, 24
+/// MB of a package a phone has to download: the two stills are compiled into
+/// the library (`vista::embed_stills`; only the browser fetches them by
+/// name), the icons are other systems' or the masters others are rendered
+/// from, and the rest no code names.
+const NOT_FOR_A_PHONE: [&str; 10] = [
+    "brand/apple-touch-icon.png",
+    "brand/baylee-icon.png",
+    "brand/baylee-window.png",
+    "brand/baylee.icns",
+    "brand/favicon-32.png",
+    "scenes/baylee-guardian.png",
+    "scenes/baylees-world.png",
+    "scenes/sanctuary-frame.png",
+    "scenes/tavern-lobby.png",
+    "scenes/wayfinder-lantern.png",
+];
+
 fn resources(dir: &Path) -> Result<()> {
     copy_assets(Path::new("crates/baylee-client/assets"), dir, true)?;
+    for file in NOT_FOR_A_PHONE {
+        fs::remove_file(dir.join(file)).with_context(|| format!("leaving out {file}"))?;
+    }
     for item in ["LICENSE", "NOTICE"] {
         fs::copy(item, dir.join(item))?;
     }
@@ -367,6 +388,46 @@ fn copy_assets(source: &Path, dest: &Path, root: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a phone's package leaves out, no client code loads from disk: a
+    /// name in quotes is a load, but for the browser's two stills, the
+    /// developer's preview of a lineup and the icons compiled in.
+    #[test]
+    fn nothing_a_phone_goes_without_is_loaded_by_name() {
+        fn sources(dir: &Path, into: &mut Vec<PathBuf>) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, into);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    into.push(path);
+                }
+            }
+        }
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for file in NOT_FOR_A_PHONE {
+            let asset = crates.join("baylee-client/assets").join(file);
+            assert!(asset.is_file(), "{file} is gone, and so is its reason");
+        }
+        let mut files = Vec::new();
+        for name in ["", "-core", "-kit", "-table"] {
+            sources(&crates.join(format!("baylee-client{name}/src")), &mut files);
+        }
+        assert!(files.len() > 300, "the client's sources");
+        for path in files {
+            if path.ends_with("vista/interior.rs") || path.ends_with("lineup/ranked.rs") {
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap();
+            for file in NOT_FOR_A_PHONE {
+                assert!(
+                    !text.contains(&format!("\"{file}\"")),
+                    "{} loads {file}",
+                    path.display()
+                );
+            }
+        }
+    }
 
     #[test]
     fn embedded_world_is_not_a_loose_asset() {

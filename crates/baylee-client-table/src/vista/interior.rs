@@ -3,9 +3,9 @@ use super::{FrontScene, Vista, VistaMaterial};
 use bevy::{asset::LoadState, prelude::*};
 
 #[cfg(target_arch = "wasm32")]
-pub(super) const WORLD: &str = "scenes/baylees-world.png";
+pub(crate) const WORLD: &str = "scenes/baylees-world.png";
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) const WORLD: &str = "embedded://baylee_client_table/stills/baylees-world.png";
+pub(crate) const WORLD: &str = "embedded://baylee_client_table/stills/baylees-world.png";
 #[cfg(target_arch = "wasm32")]
 pub(super) const TAVERN: &str = "scenes/tavern-lobby.png";
 #[cfg(not(target_arch = "wasm32"))]
