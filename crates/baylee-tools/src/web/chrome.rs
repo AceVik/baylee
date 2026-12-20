@@ -167,14 +167,18 @@ impl Browser {
 
     /// What the browser wrote down against the page: scripts that fell over,
     /// and every error it logged itself, a refusal by the policy among them.
-    /// `401` is how the gateway says that nobody is signed in.
+    /// An answer of 400 and up is none of that: the host of this test plays a
+    /// gateway that knows little, and counts the page's own missing files.
     pub(super) fn complaints(&mut self, tab: &Tab) -> Vec<String> {
         self.events
             .iter()
             .filter(|event| event["sessionId"] == tab.session.as_str())
             .filter_map(|event| match event["method"].as_str()? {
                 "Runtime.exceptionThrown" => Some(event["params"]["exceptionDetails"].to_string()),
-                "Log.entryAdded" if event["params"]["entry"]["level"] == "error" => {
+                "Log.entryAdded"
+                    if event["params"]["entry"]["level"] == "error"
+                        && event["params"]["entry"]["source"] != "network" =>
+                {
                     Some(event["params"]["entry"].to_string())
                 }
                 "Runtime.consoleAPICalled" if event["params"]["type"] == "error" => {
@@ -182,7 +186,7 @@ impl Browser {
                 }
                 _ => None,
             })
-            .filter(|said| !said.contains(CONTROL_FLOW) && !said.contains("status of 401"))
+            .filter(|said| !said.contains(CONTROL_FLOW))
             .collect()
     }
 

@@ -181,7 +181,9 @@ const holdsTheTable = await (async () => {
     told.postMessage("stop");
     mine = await take({ signal: AbortSignal.timeout(3000) }) || await take({ steal: true });
   } else {
-    mine = await take({ ifAvailable: true });
+    // The page this very tab showed a moment ago lets go only once the browser
+    // has cleared it away, which for a page of this size takes its time.
+    mine = await take({ ifAvailable: true }) || await take({ signal: AbortSignal.timeout(2500) });
   }
   told.onmessage = () => { if (mine) location.reload(); };
   return mine;
