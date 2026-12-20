@@ -48,6 +48,7 @@ pub fn world(
     key: Option<ImageKey>,
     band: [f32; 4],
     veil: u32,
+    z: f32,
 ) -> Option<Entity> {
     let goods = super::identity::of(key)?;
     let rect = square(band);
@@ -69,7 +70,7 @@ pub fn world(
                     (center.x - 0.5) * baylee_client_core::layout::CARD_WIDTH,
                     baylee_client_core::layout::CARD_HEIGHT * 0.5
                         - center.y * crate::table::DOWN_THE_CARD,
-                    crate::face::WORLD_FACE_Z + 0.001,
+                    z,
                 )
                 .with_scale(Vec3::new(side, side, 1.0)),
             ))

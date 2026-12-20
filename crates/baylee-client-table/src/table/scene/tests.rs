@@ -257,6 +257,62 @@ fn a_face_arrives_with_fonts_then_refreshes_on_a_same_sequence_replay_view() {
     assert!(words(&mut app).is_empty());
 }
 
+/// A card's words lie over its own face and under the face of every card
+/// laid over it: the creature a Sword is tucked under, and the next one in a
+/// crowded row. On a first visit, before any print is there, the Sword's
+/// type line was read across its creature.
+#[test]
+fn a_covered_card_s_words_do_not_show_through_the_card_over_it() {
+    let sworn = {
+        let mut sword = crate::registry_printed(2, 0, "Sword of Fire and Ice");
+        sword.attached_to = Some(ObjectId::new(1, 0));
+        vec![crate::registry_printed(1, 0, "Tolarian Terror"), sword]
+    };
+    let crowded = (1..=17)
+        .map(|slot| token(slot, 0, &format!("Creature {slot}"), 2, 2))
+        .collect();
+    for (case, battlefield) in [("a tucked Sword", sworn), ("a crowded row", crowded)] {
+        let cards = battlefield.len();
+        let mut app = app();
+        app.init_resource::<crate::hud::UiFonts>();
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.receive_view(ViewBuilder::new(2).with_battlefield(0, battlefield).build());
+        crate::rebuild_board(&mut duel);
+        app.update();
+        let world = app.world();
+        let index = world.resource::<SceneIndex>();
+        assert_eq!(
+            index.cards.len(),
+            cards,
+            "{case}: every card is on the table"
+        );
+        let height = |pose: Transform, z: f32| pose.transform_point(Vec3::Z * z).y;
+        let faces: Vec<(f32, Transform, &[Entity])> = index
+            .cards
+            .iter()
+            .map(|(id, &card)| {
+                let pose = world.get::<Motion>(card).expect("a place").target;
+                let texts = index.faces[id].texts.as_slice();
+                (height(pose, CARD_THICKNESS), pose, texts)
+            })
+            .collect();
+        for (face, pose, texts) in &faces {
+            assert!(!texts.is_empty(), "{case}: no card shows its words");
+            for &text in *texts {
+                let at = world.get::<Transform>(text).expect("a place").translation.z;
+                let words = height(*pose, at);
+                assert!(words > *face, "{case}: words under their own face");
+                for (over, ..) in faces.iter().filter(|(over, ..)| over > face) {
+                    assert!(
+                        words < *over,
+                        "{case}: words at {words} show through the face at {over}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn hovering_a_cached_card_updates_its_target_without_rebuilding_its_words() {
     let mut app = app();

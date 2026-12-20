@@ -67,15 +67,18 @@ pub(super) struct ShownFace {
     /// How many lines its name took: its name bar's depth, which its
     /// material draws.
     pub(super) lines: usize,
+    /// The height it lies at on its card ([`words_z`]).
+    pub(super) z: f32,
     /// The `Text2d` children.
     pub(super) texts: Vec<Entity>,
 }
 
 impl ShownFace {
-    /// Whether it is still the face to show: built from this snapshot, and
-    /// measured the way the table can measure now.
-    pub(super) fn is(&self, seq: u64, measured: bool) -> bool {
-        self.seq == seq && self.measured == measured
+    /// Whether it is still the face to show: built from this snapshot,
+    /// measured the way the table can measure now, and lying at the height
+    /// `z` its card's row leaves it.
+    pub(super) fn is(&self, seq: u64, measured: bool, z: f32) -> bool {
+        self.seq == seq && self.measured == measured && self.z.to_bits() == z.to_bits()
     }
 }
 
@@ -107,10 +110,11 @@ impl FaceNow {
 pub(super) fn face_now(
     shown: Option<&ShownFace>,
     seq: u64,
+    z: f32,
     widths: &face::Widths<'_>,
     build: impl FnOnce() -> Option<CardFace>,
 ) -> FaceNow {
-    if let Some(shown) = shown.filter(|shown| shown.is(seq, widths.measured())) {
+    if let Some(shown) = shown.filter(|shown| shown.is(seq, widths.measured(), z)) {
         return FaceNow::Kept(shown.lines);
     }
     build().map_or(FaceNow::Unbuilt, |built| {

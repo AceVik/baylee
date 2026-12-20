@@ -14,14 +14,19 @@ fn a_face_fitted_by_the_average_is_fitted_again_when_the_font_arrives() {
         seq: 7,
         measured: false,
         lines: 1,
+        z: 0.1,
         texts: Vec::new(),
     };
-    assert!(shown.is(7, false), "an unchanged face was rebuilt");
+    assert!(shown.is(7, false, 0.1), "an unchanged face was rebuilt");
     assert!(
-        !shown.is(7, true),
+        !shown.is(7, true, 0.1),
         "the font arrived and the face kept the average's lines"
     );
-    assert!(!shown.is(8, false), "a new snapshot kept the old face");
+    assert!(!shown.is(8, false, 0.1), "a new snapshot kept the old face");
+    assert!(
+        !shown.is(7, false, 0.2),
+        "the row's step changed and the words stayed at their old height"
+    );
 }
 
 /// The shipped Regular cut, read the way the client reads it.
@@ -65,7 +70,7 @@ fn the_font_s_arrival_re_keys_the_material_with_the_text() {
     };
 
     // Before the font: fitted by the average, on one line, under a one-line bar.
-    let first = face_now(None, 7, &guessed, || Some(outpost()));
+    let first = face_now(None, 7, 0.1, &guessed, || Some(outpost()));
     let FaceNow::Fitted(fitted) = &first else {
         panic!("a card with no face was given none");
     };
@@ -79,9 +84,10 @@ fn the_font_s_arrival_re_keys_the_material_with_the_text() {
         seq: 7,
         measured: false,
         lines: first.lines(),
+        z: 0.1,
         texts: Vec::new(),
     };
-    let second = face_now(Some(&shown), 7, &measured, || Some(outpost()));
+    let second = face_now(Some(&shown), 7, 0.1, &measured, || Some(outpost()));
     let FaceNow::Fitted(refitted) = &second else {
         panic!("the font arrived and the face was kept");
     };
@@ -98,9 +104,10 @@ fn the_font_s_arrival_re_keys_the_material_with_the_text() {
         seq: 7,
         measured: true,
         lines: second.lines(),
+        z: 0.1,
         texts: Vec::new(),
     };
-    let third = face_now(Some(&shown), 7, &measured, || {
+    let third = face_now(Some(&shown), 7, 0.1, &measured, || {
         panic!("a current face was built again")
     });
     assert!(matches!(third, FaceNow::Kept(2)));
