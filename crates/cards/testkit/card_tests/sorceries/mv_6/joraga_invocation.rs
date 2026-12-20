@@ -52,3 +52,34 @@ fn joraga_invocation_makes_each_of_your_creatures_larger_and_wanted() {
     }
     lk::block(&mut e, &[(stone, bears), (wood, giant)]);
 }
+
+/// CR 611.2c: the size goes to the creatures that were there as it resolved,
+/// and "must be blocked" is a rule for the turn, which a creature arriving
+/// later is under too.
+#[test]
+fn joraga_invocation_makes_a_later_creature_wanted_but_no_larger() {
+    let mut e = lk::game_now(
+        SEED,
+        &[index::GRIZZLY_BEARS],
+        &[index::WALL_OF_STONE],
+        &[joraga_invocation(), index::RAGING_GOBLIN],
+        &[],
+    );
+    lk::float(
+        &mut e,
+        P0,
+        &[(ManaColor::Green, 2), (ManaColor::Colorless, 4)],
+    );
+    lk::cast_at(&mut e, P0, joraga_invocation(), &[], &[]);
+    lk::float(&mut e, P0, &[(ManaColor::Red, 1)]);
+    lk::cast_at(&mut e, P0, index::RAGING_GOBLIN, &[], &[]);
+    let goblin = lk::obj(&e, P0, index::RAGING_GOBLIN);
+    let wall = lk::obj(&e, P1, index::WALL_OF_STONE);
+    assert_eq!(pt(&e, goblin), (1, 1));
+    lk::attack(&mut e, &[goblin]);
+    assert!(
+        e.apply(P1, PlayerAction::DeclareBlockers { blockers: vec![] })
+            .is_err()
+    );
+    lk::block(&mut e, &[(wall, goblin)]);
+}

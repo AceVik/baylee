@@ -317,8 +317,13 @@ pub(super) fn grant_linked_exile_permission(
         super::source_version(state, res),
         &baylee_cards_dsl::Filter::Any,
     );
+    let face_down = |id| {
+        state
+            .object(id)
+            .is_some_and(|o| o.status.contains(crate::object::Status::FACE_DOWN))
+    };
     for hidden in super::hidden_exile::linked(state, res) {
-        if !cards.contains(&hidden.object) {
+        if face_down(hidden.object) && !cards.contains(&hidden.object) {
             cards.push(hidden.object);
         }
     }

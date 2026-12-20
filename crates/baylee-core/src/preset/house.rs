@@ -240,6 +240,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   the graveyard (CR 303.4g). Before, it left every Aura there.
 ///   Rowen and Primitive Etchings, stubs below it, play their printed rules.
 ///   Each keeps its old definition in `crates/cards/src/legacy`.
+///   The seven Esika cards and sixteen more join the pool in the same
+///   release, ungated, so converted shards change as for revision 3; so do
+///   the two fixes that let a card found face down in exile be played, which
+///   no record from before them reaches.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

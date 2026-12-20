@@ -52,7 +52,7 @@ fn hoarding_broodlord_hides_a_card_its_controller_may_play_later() {
     let hidden = e.state().object(bears).unwrap();
     assert_eq!(hidden.zone, Zone::Exile);
     assert!(hidden.status.contains(Status::FACE_DOWN));
-    assert!(!offered(&e, bears) || lk::pool_total(&e, P0) == 0);
+    assert!(!offered(&e, bears), "its mana cost is still to be paid");
 
     // Even after the Dragon has left, on P0's next turn.
     let dragon = lk::obj(&e, P0, hoarding_broodlord());

@@ -60,3 +60,33 @@ fn primitive_etchings_draws_for_a_creature_card_drawn_first() {
         }
     }
 }
+
+/// `COMPAT(rules_revision 5)`: below it the card was a stub that reveals and
+/// draws nothing, as every conversion of an older record reads it.
+#[test]
+fn primitive_etchings_below_revision_5_does_nothing() {
+    for revision in [0, 4] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[primitive_etchings()],
+            &[],
+            &[index::ANCESTRAL_RECALL, index::GRIZZLY_BEARS],
+            &[],
+        );
+        lk::put_on_top(&mut e, P0, index::GRIZZLY_BEARS);
+        let before = e.state().zones.list(ZoneLocation::Hand(P0)).len();
+        lk::float(&mut e, P0, &[(ManaColor::Blue, 1)]);
+        cast_with_floating(&mut e, P0, index::ANCESTRAL_RECALL);
+        lk::aim_player(&mut e, P0);
+        lk::settle(&mut e);
+        assert_eq!(
+            e.state().zones.list(ZoneLocation::Hand(P0)).len(),
+            before - 1 + 3
+        );
+        assert!(!e.state().journal.entries().iter().any(|entry| matches!(
+            entry.event,
+            baylee_engine::event::GameEvent::Revealed { .. }
+        )));
+    }
+}
