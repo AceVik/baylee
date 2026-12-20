@@ -35,12 +35,18 @@ pub(super) fn install(app: &mut App) {
     }
     embedded_asset!(app, "insignia.wesl");
     app.add_plugins(UiMaterialPlugin::<Relief>::default())
-        .add_systems(
-            PostUpdate,
-            (currency, present).before(bevy::ui::UiSystems::Prepare),
-        );
+        .add_systems(PostUpdate, present.before(bevy::ui::UiSystems::Prepare));
+    // The Adventure's coins; only a desktop client has the Adventure.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    app.add_systems(
+        PostUpdate,
+        currency
+            .before(present)
+            .before(bevy::ui::UiSystems::Prepare),
+    );
 }
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 fn currency(
     mut commands: Commands,
     coins: Query<Entity, Added<baylee_client_world_ui::AdventureCoin>>,

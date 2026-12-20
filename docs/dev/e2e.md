@@ -42,8 +42,8 @@ ranked loopback harness. It never queues a match.
 | `deck_mana_filters` | In offline Play, check the alignment of the personal and template tiles, combine colours, switch to colourless and verify the keys stay in place and the library keeps its own filters. |
 | `ranked_loading_plates` | Check the separate player and deck divisions, the opponent's public deck details and both frame sizes on a synthetic 1v1 loading cover. |
 | `ranked_updates` | Publish a new leader on the first open ladder. Check it updates without input, a blank interval or a moving header. |
+| `protection_borders` | Deal Mirran Crusader, Tolarian Terror and Sword of Fire and Ice, equip the Sword, and check the layers and colours of the borders drawn on the table and in the preview (`/state.cards[].border`, `/state.preview_border`). |
 | `combat_stage` | Declare a flank attack, force a block and photograph the strike in slow motion. Verify damage and the two creatures' destinations. |
-| [`upkeep_dice`](#upkeep-dice-preview) | Roll every face of both dice at the same priority stop and check the results clear without advancing the game. |
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
 | `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
 | `room_position` | The host handover, guest controls, seat exchanges, two aligned rows, eight teams and a reversible starting-position preview. |
@@ -53,38 +53,6 @@ These checks use isolated accounts or local games. The puzzle check does
 not submit a win. The independent replay check runs with
 `cargo test -p baylee-gamehost --lib door_eight` and also covers a refused
 second mana click, two pump timings, two priority settings and both land choices.
-
-## Upkeep dice preview
-
-Run `cargo dev e2e upkeep_dice` to test the preview at a 1920 × 1080
-offline table against the house. The test sets `BAYLEE_PREVIEW_DICE=1` for
-its native `dev-control` client. On the owner's Mac, check the display mapping
-first. When the PG32UCDMR is primary, use this command to listen live and
-record four silent clips. Otherwise replace `primary` with the OLED's current
-monitor index.
-
-```bash
-BAYLEE_E2E_MONITOR=primary BAYLEE_E2E_DICE_SOUND=1 BAYLEE_E2E_VIDEO=1 cargo dev e2e upkeep_dice
-```
-
-The test clicks **Würfeln** eight times, starting with **Hellsicht 3** and
-**Blitz**, then **Grab** and **Leben +1**. It compares the first landing with
-the cleared table to check for both the ivory body and the light engraving
-on the black die. After the results clear, the same priority decision and
-game sequence must still be present. The button cycles through
-eight fixed pairs so a developer can inspect every face on both dice. There
-is no automatic upkeep trigger or rules effect.
-
-The run saves a still of each result in
-`target/e2e/<run>/upkeep_dice_roll_at_the_house_table/`. The two options
-work independently. `BAYLEE_E2E_DICE_SOUND=1` plays effects through the
-client with music muted for listening to the impacts. `BAYLEE_E2E_VIDEO=1`
-saves the first four throws as MP4s, covering every mark. Without video the
-test also captures a still during the first throw. For full-resolution study
-use `BAYLEE_E2E_VIDEO=dice-study` with audio off. It runs the first four
-throws at one eighth speed. The log names each temporary recording directory.
-Use the `virtual_us` timestamps in `frames.jsonl` to play the PNGs at game
-speed. The recorder captures video only, even when the effects are audible.
 
 ## Multiplayer and visual checks
 
@@ -384,7 +352,9 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   `wait_for` with a deadline of its own). A `Screen` answers `shows`,
   `expect_shows`, `expect_not_shown`, `locate`, `control`, `cards_in`,
   `hovered`, `in_duel`, `flag("/account/offline")`, and `at("/json/pointer")`
-  for anything else in `/state`.
+  for anything else in `/state`. The log assistant's words are left out of
+  every dump. `/state.draft` carries only the draft's `chars`, `selected` and
+  `caret` as counts, null while the assistant is closed, to check its editing.
 - **Ways through**: `client.play_offline()`, `client.play_the_house()`
   (`src/flows.rs`). A way a second test needs belongs there.
 - **Window sizes**: `client.across(Viewport::ALL, |client, viewport| …)` runs
@@ -428,8 +398,8 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
 ## Safety, and what a run leaves
 
 Every client gets configuration, cache and data directories of its own
-under `target/e2e/<run>/<test>/`, a free loopback port, a passive window
-at scale 1 (`BAYLEE_DEV_PASSIVE`, `BAYLEE_DEV_SOUND` empty by default,
+under `target/e2e/<run>/<test>/`, a free loopback port, a passive and silent
+window at scale 1 (`BAYLEE_DEV_PASSIVE`, `BAYLEE_DEV_SOUND` empty,
 `BAYLEE_DEV_SCALE=1`), a two-minute idle exit as the backstop, and
 dead loopback addresses for the gateway and the updater: without
 `BAYLEE_GATEWAY` a client takes the production gateway even when it only

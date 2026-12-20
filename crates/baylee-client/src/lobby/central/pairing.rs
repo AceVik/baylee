@@ -16,7 +16,7 @@
 use super::super::{Field, LobbyState, Mailbox, Reply};
 use super::Restored;
 use baylee_account::{Account, Endpoint, Error, PairedSession, PairingClaim};
-use baylee_client_core::{Phrase, deeplink::PairLink};
+use baylee_client_core::{Phrase, deeplink::PairLink, refusal};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     mpsc,
@@ -153,7 +153,7 @@ impl Ending {
             Ending::Ended => Phrase::PairEnded,
             Ending::Refused => Phrase::PairRefused,
             Ending::Unavailable => Phrase::PairUnavailable,
-            Ending::UpdateRequired => Phrase::RefusalUpdateRequired,
+            Ending::UpdateRequired => refusal::update_required(refusal::UPDATES_ITSELF),
         }
     }
 }

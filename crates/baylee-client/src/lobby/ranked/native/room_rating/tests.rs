@@ -67,7 +67,46 @@ fn room() -> (LobbyState, mpsc::Receiver<central::Job>, Source) {
         }])));
     bind_for_test(&mut state, id, 4);
     state.room_deck_seat = Some(0);
-    (state, jobs, Source::at_revision(id, 4))
+    let source = Source::at_revision(id, 4);
+    holds(&state, source, &stand_in_pool(id));
+    (state, jobs, source)
+}
+
+/// The worker read this revision and found `pool` in it.
+fn holds(state: &LobbyState, source: Source, pool: &Pool) {
+    let (id, revision) = source.version();
+    state.central_handle().unwrap().learn_deck_cards(
+        id,
+        revision,
+        RatedCards::of(Format::Standard, pool),
+    );
+}
+
+fn confirm(state: &mut LobbyState, source: Source, value: DeckPreview, now: Instant) {
+    let pool = stand_in_pool(source.id());
+    state.ranked_net.room_ratings.remember(&pool, value, now);
+}
+
+/// One frame of the lobby's background reads.
+fn renew_at(state: &mut LobbyState, in_lobby: bool, now: Instant) -> bool {
+    let mut cache = std::mem::take(&mut state.ranked_net.room_ratings);
+    let changed = renew(state, &mut cache, in_lobby, now);
+    state.ranked_net.room_ratings = cache;
+    changed
+}
+
+/// What the shelf shows, after Central answered the read in flight.
+fn answer(state: &mut LobbyState, value: Option<DeckPreview>, now: Instant) -> bool {
+    let (send, receive) = mpsc::sync_channel(1);
+    state
+        .ranked_net
+        .room_ratings
+        .renewal
+        .as_mut()
+        .unwrap()
+        .receive = Mutex::new(receive);
+    send.try_send(value).unwrap();
+    renew_at(state, true, now)
 }
 
 fn advance(state: &mut LobbyState, now: Instant) {
@@ -82,14 +121,11 @@ fn shelf_and_picker_only_reuse_recorded_ratings_without_requesting_a_deck() {
     let deck = state.lobby.decks()[0].clone();
     let now = Instant::now();
     for kind in [PreviewSource::New, PreviewSource::Inherited] {
-        state
-            .ranked_net
-            .room_ratings
-            .remember(source, rating(kind), now);
+        confirm(&mut state, source, rating(kind), now);
         assert!(recorded_deck(&state, &deck).is_none());
     }
     let value = rating(PreviewSource::Recorded);
-    state.ranked_net.room_ratings.remember(source, value, now);
+    confirm(&mut state, source, value, now);
     assert_eq!(recorded_deck(&state, &deck), Some(value));
     let twin = DeckSummary {
         id: Uuid::now_v7().to_string(),
@@ -103,31 +139,167 @@ fn shelf_and_picker_only_reuse_recorded_ratings_without_requesting_a_deck() {
         ..deck.clone()
     };
     assert!(recorded_deck(&state, &other_format).is_none());
+    // Only the cards decide, for any deck of the same format: an unread
+    // save shows nothing until it is known to hold the same ones.
+    holds(
+        &state,
+        Source::at_revision(Uuid::parse_str(&twin.id).unwrap(), 4),
+        &stand_in_pool(source.id()),
+    );
+    assert_eq!(recorded_deck(&state, &twin), Some(value));
     account.set_listed_revision_for_test(source.id(), 5);
     assert!(recorded_deck(&state, &deck).is_none());
     assert!(jobs.try_recv().is_err());
 }
 
 #[test]
-fn account_switch_and_expiry_revoke_even_an_identical_library_row() {
+fn a_new_sleeve_or_name_keeps_the_rating_and_a_changed_card_loses_it() {
+    let (mut state, jobs, source) = room();
+    let deck = state.lobby.decks()[0].clone();
+    let value = rating(PreviewSource::Recorded);
+    confirm(&mut state, source, value, Instant::now());
+    let account = state.central_handle().unwrap();
+    // Equipping a sleeve advances the head without reading a card.
+    account.appearance_saved(source.id(), 4, 5);
+    assert_eq!(account.listed_deck_revision(source.id()), Ok(5));
+    assert_eq!(recorded_deck(&state, &deck), Some(value));
+    // The room stays bound to the revision it handed in.
+    let seat = selection(&state).unwrap();
+    let shown = state.ranked_net.room_ratings.sample(&seat, Instant::now());
+    assert_eq!(shown.map(|sample| sample.value), Some(value));
+    // A rename is a save whose draft holds the same cards.
+    account.set_listed_revision_for_test(source.id(), 6);
+    let pool = stand_in_pool(source.id());
+    holds(&state, Source::at_revision(source.id(), 6), &pool);
+    assert_eq!(recorded_deck(&state, &deck), Some(value));
+    let edited = [PoolEntry {
+        copies: 59,
+        ..pool[0]
+    }]
+    .into();
+    account.set_listed_revision_for_test(source.id(), 7);
+    holds(&state, Source::at_revision(source.id(), 7), &edited);
+    assert!(recorded_deck(&state, &deck).is_none());
+    assert!(selection(&state).is_none());
+    assert!(jobs.try_recv().is_err());
+}
+
+#[test]
+fn an_old_rating_stays_in_place_while_the_lobby_asks_for_it_again() {
+    let (mut state, jobs, source) = room();
+    let deck = state.lobby.decks()[0].clone();
+    let value = rating(PreviewSource::Recorded);
+    let now = Instant::now();
+    confirm(&mut state, source, value, now);
+    assert!(!renew_at(&mut state, true, now));
+    assert!(
+        jobs.try_recv().is_err(),
+        "a fresh rating is not asked again"
+    );
+    let due = now + FRESH;
+    assert!(!renew_at(&mut state, false, due));
+    assert!(jobs.try_recv().is_err(), "nothing is asked during a game");
+    assert!(!renew_at(&mut state, true, due));
+    // Dropping the job is a worker that went away without an answer.
+    let _running = jobs.try_recv().expect("the rating is asked again");
+    assert!(!renew_at(&mut state, true, due + SWEEP));
+    assert!(jobs.try_recv().is_err(), "one read at a time");
+    assert_eq!(recorded_deck(&state, &deck), Some(value));
+    // A read without an answer changes nothing and is repeated later.
+    assert!(!answer(&mut state, None, due));
+    assert_eq!(recorded_deck(&state, &deck), Some(value));
+    assert!(!renew_at(&mut state, true, due + SWEEP * 2));
+    assert!(jobs.try_recv().is_err());
+    let again = due + RETRY;
+    assert!(!renew_at(&mut state, true, again));
+    assert!(jobs.try_recv().is_ok());
+    let risen = DeckPreview { elo: 1620, ..value };
+    assert!(answer(&mut state, Some(risen), again));
+    assert_eq!(recorded_deck(&state, &deck), Some(risen));
+    // Central no longer holds a record for these cards.
+    let later = again + FRESH;
+    assert!(!renew_at(&mut state, true, later));
+    assert!(answer(
+        &mut state,
+        Some(rating(PreviewSource::Inherited)),
+        later
+    ));
+    assert!(recorded_deck(&state, &deck).is_none());
+}
+
+#[test]
+fn a_deck_that_left_the_shelf_is_never_asked_again() {
+    let (mut state, jobs, source) = room();
+    let now = Instant::now();
+    confirm(&mut state, source, rating(PreviewSource::Recorded), now);
+    let _ = state.lobby.apply(LobbyEvent::Decks(Vec::new()));
+    assert!(!renew_at(&mut state, true, now + FRESH));
+    assert!(jobs.try_recv().is_err());
+}
+
+#[test]
+fn a_settled_match_replaces_only_the_rating_of_the_cards_that_were_played() {
+    let (_state, _jobs, source) = room();
+    let now = Instant::now();
+    let value = rating(PreviewSource::Recorded);
+    let (played, rested) = (stand_in_pool(source.id()), stand_in_pool(Uuid::now_v7()));
+    let cards = |pool| RatedCards::of(Format::Standard, pool);
+    let mut cache = Session::default();
+    cache.remember(&played, value, now);
+    cache.remember(&rested, value, now);
+    let after = DeckPreview { elo: 1612, ..value };
+    cache.settled(Format::Standard, Some((&played, after)), now);
+    let recorded = |cache: &Session, pool| cache.recorded(cards(pool), Format::Standard);
+    assert_eq!(recorded(&cache, &played), Some(after));
+    assert_eq!(recorded(&cache, &rested), Some(value));
+    assert!(cache.saved.iter().all(|rated| rated.due > now));
+    // A match of another device names no deck: everything it may have
+    // changed is asked again, and stays in place until then.
+    cache.settled(Format::Commander, None, now);
+    assert!(cache.saved.iter().all(|rated| rated.due > now));
+    cache.settled(Format::Standard, None, now);
+    assert!(cache.saved.iter().all(|rated| rated.due <= now));
+    assert_eq!(recorded(&cache, &played), Some(after));
+    assert_eq!(recorded(&cache, &rested), Some(value));
+}
+
+#[test]
+fn a_rating_stays_readable_while_the_account_worker_is_on_the_network() {
+    let (mut state, _jobs, source) = room();
+    let deck = state.lobby.decks()[0].clone();
+    let value = rating(PreviewSource::Recorded);
+    confirm(&mut state, source, value, Instant::now());
+    let account = state.central_handle().unwrap();
+    // Every visit to the library starts a list read, which keeps the
+    // library locked until Central has answered.
+    let request = account.busy_library_for_test();
+    assert_eq!(recorded_deck(&state, &deck), Some(value));
+    assert!(selection(&state).is_some());
+    assert!(Source::selected(&state, &deck.id, Format::Standard).is_ok());
+    // The read still sees an edit saved while a later request is running.
+    account.set_listed_revision_for_test(source.id(), 5);
+    assert!(recorded_deck(&state, &deck).is_none());
+    assert!(selection(&state).is_none());
+    drop(request);
+}
+
+#[test]
+fn an_account_switch_revokes_even_an_identical_library_row() {
     let (mut state, jobs, source) = room();
     let deck = state.lobby.decks()[0].clone();
     let value = rating(PreviewSource::Recorded);
     let now = Instant::now();
     let owner = state.central_handle().unwrap();
-    state.ranked_net.room_ratings.remember(source, value, now);
+    confirm(&mut state, source, value, now);
     let (other, other_jobs) = central::Handle::queued_for_test();
     other.set_listed_revision_for_test(source.id(), 4);
+    let cards = owner.deck_cards(source.id(), 4).unwrap();
+    other.learn_deck_cards(source.id(), 4, cards);
     state.central.as_mut().unwrap().handle = Some(other);
     assert!(recorded_deck(&state, &deck).is_none());
-    state.central.as_mut().unwrap().handle = Some(owner.clone());
+    state.central.as_mut().unwrap().handle = Some(owner);
     assert_eq!(recorded_deck(&state, &deck), Some(value));
-    assert!(
-        state
-            .ranked_net
-            .room_ratings
-            .prune(Some(&owner), now + LIFETIME)
-    );
+    state.ranked_net.session(None);
     assert!(recorded_deck(&state, &deck).is_none());
     assert!(jobs.try_recv().is_err() && other_jobs.try_recv().is_err());
 }
@@ -162,25 +334,27 @@ fn browsing_is_silent_and_only_the_explicit_own_action_can_enqueue_once() {
         room_rating_status(&state),
         Some(Phrase::RankedPreviewFailed)
     );
-    advance(&mut state, now + LIFETIME);
+    advance(&mut state, now + FRESH);
+    assert!(!renew_at(&mut state, true, now + FRESH));
     assert!(jobs.try_recv().is_err());
     assert_eq!(state.ranked_net.preview, Some(desk));
 }
 
 #[test]
-fn only_recorded_results_survive_a_seat_change_and_only_for_exact_revisions() {
+fn only_recorded_results_survive_a_seat_change_and_only_for_the_cards_it_brought() {
     let (mut state, jobs, source) = room();
     let now = Instant::now();
     let value = rating(PreviewSource::Recorded);
     let mut cache = Session::default();
     let seat = selection(&state).unwrap();
-    cache.remember(source, rating(PreviewSource::New), now);
+    let pool = stand_in_pool(source.id());
+    cache.remember(&pool, rating(PreviewSource::New), now);
     assert!(cache.sample(&seat, now).is_none());
-    cache.remember(Source::at_revision(source.id(), 3), value, now);
+    cache.remember(&stand_in_pool(Uuid::now_v7()), value, now);
     assert!(cache.sample(&seat, now).is_none());
-    cache.remember(source, value, now);
+    cache.remember(&pool, value, now);
     assert_eq!(cache.sample(&seat, now).unwrap().value, value);
-    assert!(cache.sample(&seat, now + LIFETIME).is_none());
+    assert_eq!(cache.sample(&seat, now + FRESH * 8).unwrap().value, value);
     state.ranked_net.room_ratings = cache;
     let game = state.lobby.table().unwrap().game_id.clone();
     let mut app = App::new();
@@ -218,7 +392,8 @@ fn queued_reply(state: &mut LobbyState, value: DeckPreview) {
         _lifetime: Arc::new(()),
         until: Instant::now() + TIMEOUT,
     };
-    send.try_send(Some(value)).unwrap();
+    let id = selection(state).unwrap().source.id();
+    send.try_send(Some((stand_in_pool(id), value))).unwrap();
 }
 
 #[test]
@@ -279,7 +454,7 @@ fn bounded_history_dies_with_the_account_worker() {
     let preview = rating(PreviewSource::Recorded);
     for _ in 0..=CAPACITY {
         state.ranked_net.room_ratings.remember(
-            Source::at_revision(Uuid::now_v7(), 1),
+            &stand_in_pool(Uuid::now_v7()),
             preview,
             Instant::now(),
         );

@@ -68,16 +68,6 @@ fn output(command: &mut Command) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// In run 49326626570 a cold Intel launch on an Arm runner reached the
-/// paravirtual GPU just before the native deadline. Rosetta translates the
-/// launcher and its child. Give that pair time to finish loading the assets.
-pub(super) fn mac_start_limit(host: &str, package: &str) -> Duration {
-    match (host, package) {
-        ("aarch64", "x86_64") => Duration::from_secs(180),
-        _ => Duration::from_secs(60),
-    }
-}
-
 /// The launcher logs `assets from <dir>` once the client is up; that line is
 /// how a smoke test sees which folder the started client reads
 /// (`docs/client.md` §"Where a packaged desktop build finds its fonts").
@@ -91,11 +81,11 @@ pub(super) fn mac_start_limit(host: &str, package: &str) -> Duration {
 /// ended: the client it starts, and their helpers, end with it even when the
 /// launcher is gone first. Ending only the launcher's children by `pgrep` left
 /// the client running after the job.
-fn started_from(program: &Path, expect: &Path, arch: &str) -> Result<()> {
+fn started_from(program: &Path, expect: &Path) -> Result<()> {
     started_within(
         program,
         expect,
-        mac_start_limit(std::env::consts::ARCH, arch),
+        Duration::from_secs(60),
         Duration::from_millis(500),
     )
 }
@@ -168,7 +158,7 @@ fn mac(root: &Path, out: &Path, install: bool, version: &str, arch: &str) -> Res
         .arg(mnt)
         .arg(&dmg)
         .stdout(Stdio::null()))?;
-    let result = mac_mounted(root, mnt, install, arch);
+    let result = mac_mounted(root, mnt, install);
     let detached = Command::new("hdiutil")
         .arg("detach")
         .arg(mnt)
@@ -185,7 +175,7 @@ fn mac(root: &Path, out: &Path, install: bool, version: &str, arch: &str) -> Res
     result
 }
 
-fn mac_mounted(root: &Path, mnt: &Path, install: bool, arch: &str) -> Result<()> {
+fn mac_mounted(root: &Path, mnt: &Path, install: bool) -> Result<()> {
     let mut listing: Vec<String> = fs::read_dir(mnt)?
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -212,9 +202,8 @@ fn mac_mounted(root: &Path, mnt: &Path, install: bool, arch: &str) -> Result<()>
         link_target(&macos.join("assets")) == "../Resources/assets",
         "the bundle lost its assets link"
     );
-    // Each program is the target's one slice: an Intel dmg holding an arm
-    // build (or the reverse) would install and then refuse to start.
-    let slice = if arch == "x86_64" { "x86_64" } else { "arm64" };
+    // Each program is the target's one slice: an app holding another would
+    // install and then refuse to start.
     for program in [
         "baylee-client",
         "baylee-runtime",
@@ -224,8 +213,8 @@ fn mac_mounted(root: &Path, mnt: &Path, install: bool, arch: &str) -> Result<()>
         need(&macos.join(program))?;
         let archs = output(Command::new("lipo").arg("-archs").arg(macos.join(program)))?;
         ensure!(
-            archs.trim() == slice,
-            "{program} is {}, not {slice}",
+            archs.trim() == "arm64",
+            "{program} is {}, not arm64",
             archs.trim()
         );
     }
@@ -264,7 +253,6 @@ fn mac_mounted(root: &Path, mnt: &Path, install: bool, arch: &str) -> Result<()>
         started_from(
             &app.join("Contents/MacOS/baylee-client"),
             &app.join("Contents/MacOS/assets"),
-            arch,
         )
     })();
     fs::remove_dir_all(app)?;

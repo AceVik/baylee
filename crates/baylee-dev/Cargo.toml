@@ -25,5 +25,6 @@ serde.workspace = true
 serde_json.workspace = true
 baylee-client-e2e.workspace = true
 baylee-pgo.workspace = true
+baylee-update.workspace = true
 sha2.workspace = true
 tempfile.workspace = true

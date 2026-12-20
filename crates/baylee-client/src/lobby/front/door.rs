@@ -606,6 +606,9 @@ pub(super) fn header_controls(
             Stop::new(table, "music"),
         ),
     );
+    if let Some(test) = crate::testversion::badge(commands, kit, lang) {
+        commands.entity(cluster).add_child(test);
+    }
     let lang_btn = lang_dropdown(commands, state, kit, table);
     let settings = header_icon_btn(
         commands,

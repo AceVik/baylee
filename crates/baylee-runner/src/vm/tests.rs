@@ -489,8 +489,6 @@ fn prepare_builds_the_image_without_a_start_runner_file() {
                 "minimal",
                 "--default-toolchain",
                 "stable",
-                "--target",
-                "x86_64-apple-darwin",
             ],
             Duration::from_secs(600),
         ),

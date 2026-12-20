@@ -21,3 +21,5 @@ WebTermsChanged = 此 Gateway 有新的使用條款。請在 baylee.app 重新�
 WebNoCookies = 你的瀏覽器不儲存本頁面的 Cookie，因此無法保持登入。請為此網站允許 Cookie 後再試。
 
 WebReload = Baylee 已更新。請重新整理此頁面以使用新版本。
+
+WebTestVersion = 這是手機和平板測試版。它還沒有桌面版那麼完善，尤其是觸控操作。有些在桌面版上正常的功能，在這裡可能還無法正常使用。想要完整體驗，請在 Windows、Linux 或 Mac 上使用 Baylee。

@@ -2,6 +2,7 @@
 //! account worker performs one debounced query per saved revision. Neither
 //! painting the picker nor typing a search requests any other deck's rating.
 use super::{Error, Format, LobbyState, Worker, central, deck};
+use crate::lobby::central::decks::rated::{RatedCards, rating_pool};
 use baylee_account::ranked::{DeckPreview, PoolEntry, PreviewSource, QueueState};
 use std::{
     sync::{Arc, Mutex},
@@ -16,7 +17,9 @@ struct Query {
     source: deck::Source,
 }
 
-type Inbox = Arc<Mutex<Option<(Query, Result<(u64, DeckPreview), Error>)>>>;
+type Pool = Arc<[PoolEntry]>;
+type Answer = (u64, Pool, DeckPreview);
+type Inbox = Arc<Mutex<Option<(Query, Result<Answer, Error>)>>>;
 
 pub(super) fn for_frozen(worker: &Worker, frozen: &deck::Frozen) -> Option<DeckPreview> {
     let (format, _, preview) = worker.preview?;
@@ -60,17 +63,47 @@ pub(super) fn clear(worker: &mut Worker) {
     }
 }
 
-fn remember(worker: &mut Worker, source: deck::Source, value: DeckPreview) {
+fn show(worker: &mut Worker, source: deck::Source, value: DeckPreview) {
     worker.preview = Some((value.format, source.id(), value));
     worker.preview_jobs.target = Some((value.format, source));
     worker.preview_jobs.shown = Some(source.version());
-    worker.room_ratings.remember(source, value, Instant::now());
 }
 
 /// Central's receipt already holds the new rating. Bind it to the played
-/// revision before releasing the frozen deck. A different device's receipt,
-/// an edited deck or a missing binding falls back to the usual fresh read.
+/// cards before releasing the frozen deck, and to the desk where the shelf
+/// still holds them. A different device's receipt or a missing binding
+/// falls back to the usual fresh read.
 pub(super) fn settle(worker: &mut Worker, queue: &QueueState) {
+    let QueueState::Finished { format, .. } = queue else {
+        return;
+    };
+    // Supersede any outstanding pre-game preview, including for a list
+    // whose revision has not changed. Identical pools may share the rating.
+    clear(worker);
+    let played = played(worker, queue);
+    let now = Instant::now();
+    worker.room_ratings.settled(
+        *format,
+        played
+            .as_ref()
+            .map(|(frozen, value)| (&frozen.rating_pool, *value)),
+        now,
+    );
+    if let Some((frozen, value)) = played
+        && let Some(handle) = &worker.session
+    {
+        let (id, revision) = frozen.version;
+        let cards = RatedCards::of(*format, &frozen.rating_pool);
+        handle.learn_deck_cards(id, revision, cards);
+        if handle.listed_deck_revision(id) == Ok(revision) {
+            show(worker, deck::Source::at_revision(id, revision), value);
+        }
+    }
+}
+
+/// The frozen deck this worker entered the settled match with, and the
+/// rating the receipt gives it.
+fn played(worker: &Worker, receipt: &QueueState) -> Option<(Arc<deck::Frozen>, DeckPreview)> {
     let QueueState::Finished {
         key,
         match_id,
@@ -78,25 +111,18 @@ pub(super) fn settle(worker: &mut Worker, queue: &QueueState) {
         format,
         deck,
         ..
-    } = queue
+    } = receipt
     else {
-        return;
+        return None;
     };
-    // Supersede any outstanding pre-game preview, including for a list
-    // whose revision has not changed. Identical pools may share the rating.
-    clear(worker);
-    worker.room_ratings = super::room_rating::Session::default();
     let QueueState::Assigned {
         key: ticket,
         assignment,
     } = &worker.queue
     else {
-        return;
+        return None;
     };
-    let Some((frozen_ticket, frozen)) = &worker.frozen else {
-        return;
-    };
-    let (id, revision) = frozen.version;
+    let (frozen_ticket, frozen) = worker.frozen.as_ref()?;
     if key != ticket
         || key != frozen_ticket
         || worker.played != Some(*match_id)
@@ -106,20 +132,15 @@ pub(super) fn settle(worker: &mut Worker, queue: &QueueState) {
         || frozen.deck.format != *format
         || frozen.digest != assignment.deck
         || !worker.session.as_ref().is_some_and(|handle| {
-            handle.is_active()
-                && handle.public_id == Some(assignment.account)
-                && handle.listed_deck_revision(id) == Ok(revision)
+            handle.is_active() && handle.public_id == Some(assignment.account)
         })
     {
-        return;
+        return None;
     }
-    let Some(compared_copies) = frozen
+    let compared_copies = frozen
         .rating_pool
         .iter()
-        .try_fold(0_u16, |n, entry| n.checked_add(entry.copies))
-    else {
-        return;
-    };
+        .try_fold(0_u16, |n, entry| n.checked_add(entry.copies))?;
     let value = DeckPreview {
         format: *format,
         source: PreviewSource::Recorded,
@@ -130,7 +151,7 @@ pub(super) fn settle(worker: &mut Worker, queue: &QueueState) {
         changed_copies: 0,
         compared_copies,
     };
-    remember(worker, deck::Source::at_revision(id, revision), value);
+    Some((Arc::clone(frozen), value))
 }
 
 pub(crate) fn preview(state: &mut LobbyState) {
@@ -168,11 +189,7 @@ fn request(state: &mut LobbyState, retry: bool) {
     let version = if let Some(deck) = state.ranked_net.registered() {
         Some(deck.version)
     } else if let Some((id, _)) = super::super::queue::selected(state) {
-        match handle.listed_deck_revision(id) {
-            Ok(revision) => Some((id, revision)),
-            Err(Error::Busy) => return,
-            Err(_) => None,
-        }
+        handle.listed_deck_revision(id).ok().map(|r| (id, r))
     } else {
         None
     };
@@ -220,12 +237,9 @@ pub(super) fn pool(
     source: deck::Source,
     account: &mut super::Account,
     format: Format,
-) -> Result<Vec<PoolEntry>, Error> {
+) -> Result<Pool, Error> {
     let snapshot = source.read(account, format)?;
-    Ok(baylee_cards::ranked::rating_pool(&snapshot.registration)
-        .into_iter()
-        .map(|(card, copies)| PoolEntry { card, copies })
-        .collect())
+    Ok(rating_pool(&snapshot.registration))
 }
 
 pub(super) fn poll(worker: &mut Worker, desk_open: bool) {
@@ -244,15 +258,18 @@ pub(super) fn poll(worker: &mut Worker, desk_open: bool) {
             worker.preview_busy = false;
             let id = query.source.id();
             match result {
-                Ok((revision, value))
+                Ok((revision, pool, value))
                     if value.format == query.format
                         && query.source.version() == (id, revision)
                         && (worker
                             .registered()
                             .is_some_and(|deck| deck.version == (id, revision))
-                            || !handle.deck_revision_changed(id, revision)) =>
+                            || !handle.deck_cards_changed(id, revision)) =>
                 {
-                    remember(worker, query.source, value);
+                    let cards = RatedCards::of(query.format, &pool);
+                    handle.learn_deck_cards(id, revision, cards);
+                    worker.room_ratings.remember(&pool, value, Instant::now());
+                    show(worker, query.source, value);
                 }
                 Ok(_) => worker.preview_error = Some(Error::Conflict),
                 Err(error) => worker.preview_error = Some(error),
@@ -276,13 +293,14 @@ pub(super) fn poll(worker: &mut Worker, desk_open: bool) {
     let writer = inbox.clone();
     let accepted = handle.submit(move |account| {
         let pool = if let Some(pool) = registered {
-            Ok(pool.to_vec())
+            Ok(pool)
         } else {
             pool(query.source, account, query.format)
         };
-        let result = pool
-            .and_then(|pool| account.preview_ranked_deck(query.format, pool))
-            .map(|value| (query.source.version().1, value));
+        let result = pool.and_then(|pool| {
+            let value = account.preview_ranked_deck(query.format, pool.to_vec())?;
+            Ok((query.source.version().1, pool, value))
+        });
         if let Ok(mut slot) = writer.lock() {
             *slot = Some((query, result));
         }
@@ -358,7 +376,10 @@ mod tests {
             compared_copies: 0,
         };
         worker.preview_busy = true;
-        worker.preview_jobs.live = Some(Arc::new(Mutex::new(Some((query, Ok((1, unseen)))))));
+        worker.preview_jobs.live = Some(Arc::new(Mutex::new(Some((
+            query,
+            Ok((1, Arc::from([]), unseen)),
+        )))));
         clear(&mut worker);
         poll(&mut worker, true);
         assert!(worker.preview.is_none());

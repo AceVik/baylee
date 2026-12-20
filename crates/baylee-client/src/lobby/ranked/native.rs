@@ -2,7 +2,10 @@
 //! home lobby, presence, chat and its gateway session remain live throughout.
 use crate::{
     DuelCommand, DuelPhase, InstalledHost,
-    lobby::{LobbyState, central},
+    lobby::{
+        LobbyState,
+        central::{self, decks::rated::RatedCards},
+    },
     net::{NetworkHost, SeatTicket, replica::Table},
 };
 use baylee_account::{
@@ -67,6 +70,9 @@ pub(crate) struct RankedSocket {
     pub(crate) format: Format,
     pub(crate) arrival_deck: Option<ArrivalDeck>,
     pub(crate) decks: [Option<super::SeatDeck>; 2],
+    /// The first question for `decks` has come back, whatever it brought.
+    /// The next one is seconds away, so nobody waits for it.
+    pub(crate) decks_heard: bool,
 }
 
 impl RankedSocket {
@@ -82,6 +88,7 @@ impl RankedSocket {
             opponent_ai: None,
             format: Format::Standard,
             decks: [None, None],
+            decks_heard: false,
             arrival_deck: None,
         }
     }
@@ -98,8 +105,14 @@ pub(crate) struct ArrivalDeck {
     pub(crate) pool: Arc<[baylee_account::ranked::PoolEntry]>,
 }
 
+/// What was confirmed of both seats while the game ran, for the hover cards
+/// under its result. The transport is gone with [`RankedSocket`]: this one
+/// asks nothing, renews nothing and leaves with the table.
+#[derive(Resource)]
+pub(crate) struct PlayedTable(pub(crate) RankedSocket);
+
 pub(crate) fn close_game_transport(
-    commands: Commands,
+    mut commands: Commands,
     live: Option<Res<RankedSocket>>,
     mut state: ResMut<LobbyState>,
 ) {
@@ -112,7 +125,14 @@ pub(crate) fn close_game_transport(
         // backoff and account checks still apply to the receipt.
         worker.next = Some(Instant::now());
     }
-    clear_game_marker(commands, live);
+    if live.is_some() {
+        commands.remove_resource::<InstalledHost>();
+        commands.queue(|world: &mut World| {
+            if let Some(socket) = world.remove_resource::<RankedSocket>() {
+                world.insert_resource(PlayedTable(socket));
+            }
+        });
+    }
 }
 
 pub(crate) fn clear_game_marker(mut commands: Commands, live: Option<Res<RankedSocket>>) {
@@ -120,6 +140,7 @@ pub(crate) fn clear_game_marker(mut commands: Commands, live: Option<Res<RankedS
         commands.remove_resource::<InstalledHost>();
         commands.remove_resource::<RankedSocket>();
     }
+    commands.remove_resource::<PlayedTable>();
 }
 
 #[expect(
@@ -419,9 +440,11 @@ impl Worker {
         rating: baylee_account::ranked::DeckPreview,
     ) {
         handle.set_listed_revision_for_test(id, 1);
+        // The fixture's shelf has no readable list behind it.
+        let pool = room_rating::stand_in_pool(id);
+        handle.learn_deck_cards(id, 1, RatedCards::of(rating.format, &pool));
         self.session(Some(handle));
-        self.room_ratings
-            .remember(deck::Source::at_revision(id, 1), rating, Instant::now());
+        self.room_ratings.remember(&pool, rating, Instant::now());
     }
 
     /// The rendering fixture names its match's opponent (`visual_fixture`).
@@ -536,6 +559,10 @@ impl Worker {
                 key
             }
         };
+        if let Some(handle) = &self.session {
+            let cards = RatedCards::of(frozen.deck.format, &frozen.rating_pool);
+            handle.learn_deck_cards(frozen.version.0, frozen.version.1, cards);
+        }
         self.frozen = Some((key, Arc::new(frozen)));
         Ok(())
     }

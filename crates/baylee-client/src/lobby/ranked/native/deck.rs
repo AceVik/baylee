@@ -164,10 +164,7 @@ impl Source {
             look: snapshot.look,
             deck: snapshot.deck,
             digest: snapshot.registration.digest,
-            rating_pool: baylee_cards::ranked::rating_pool(&snapshot.registration)
-                .into_iter()
-                .map(|(card, copies)| baylee_account::ranked::PoolEntry { card, copies })
-                .collect(),
+            rating_pool: crate::lobby::central::decks::rated::rating_pool(&snapshot.registration),
         })
     }
 

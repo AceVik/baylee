@@ -53,6 +53,17 @@ pub struct LogSearch {
         Option<baylee_client_core::replay::Perspective>,
     )>,
 }
+#[cfg(test)]
+impl LogSearch {
+    /// A search somebody typed during the game.
+    pub(crate) fn holding(text: &str) -> Self {
+        Self {
+            field: TextBuffer::new(text),
+            ..Self::default()
+        }
+    }
+}
+
 impl entry::Source for LogSearch {
     fn buffer(&self) -> &TextBuffer {
         &self.field
@@ -414,13 +425,16 @@ pub fn softkeys(
     }
 }
 
-fn field_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
+fn field_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang, text: &str) -> Entity {
     let field = entry::view::<LogSearch>(
         commands,
         tf(fonts, LOG_LINE_PT),
-        Phrase::PanelLogSearchHint.text(lang),
-        palette::INK,
-        palette::LOG_SOFT,
+        entry::Said {
+            text,
+            hint: Phrase::PanelLogSearchHint.text(lang),
+            ink: palette::INK,
+            muted: palette::LOG_SOFT,
+        },
         false,
         Node {
             flex_grow: 1.0,
@@ -457,7 +471,7 @@ pub(crate) fn controls(
     lang: Lang,
     search: &LogSearch,
 ) -> Entity {
-    let field = field_button(commands, fonts, lang);
+    let field = field_button(commands, fonts, lang, search.field.text());
     let filter = commands
         .spawn((
             UiButton,

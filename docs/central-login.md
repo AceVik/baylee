@@ -145,7 +145,7 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 19.12.2026 Baylee pins Central `cf3e8e54cfdf78bb8cb54b5732d377c3701189b7`
+On 19.12.2026 Baylee pins Central `226ccd040ce01e4a921bd190433df811aeed8f6e`
 for the optional `TableDecks` seat operation. The central-crypto tree remains
 `09c4427e0baa415cb689a9e5da58f80222d23d7d`. The client and API changes
 add the match-specific display data and validate the response. The manifests

@@ -1,6 +1,10 @@
 //! Cards and artwork shared by shelf and seat selection.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::lobby::decks::clipped_line;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;
 
 /// A selection grid can live inside a sheet that owns its own actions (e.g.
 /// applying a reward). Each row stretches evenly, including long names.
@@ -35,6 +39,10 @@ pub(crate) fn choice_grid(commands: &mut Commands, kit: Kit, tiles: &[Entity]) -
                 min_width: px_fixed(0.0),
                 flex_shrink: 0.0,
                 grid_template_columns: columns,
+                // A tile has a least height of its own, and an ordinary row
+                // shrinks to it where the sheet is full: a tile whose mana or
+                // league took a second line was cut at its foot.
+                grid_auto_rows: vec![GridTrack::max_content()],
                 column_gap: px_fixed(kit.m.gap),
                 row_gap: px_fixed(kit.m.gap),
                 ..default()
@@ -292,11 +300,10 @@ fn paint_tile(
     }
 
     let head = rail(commands, kit, false);
-    let name = title(
+    let name = clipped_line(
         commands,
-        kit,
         &deck.name,
-        kit.m.text,
+        tf_bold(kit.fonts, kit.m.text),
         if cfg.enabled {
             tokens::INK
         } else {
@@ -430,7 +437,14 @@ fn paint_tile(
     }
     let has_lead = lead.is_some();
     if let Some(lead) = lead {
-        let line = title(commands, kit, &lead, kit.m.small, tokens::MUTED);
+        let font = tf_bold(kit.fonts, kit.m.small);
+        let line = clipped_line(commands, &lead, font, tokens::MUTED);
+        // Room for a name to be recognised by, or a line of its own.
+        let least = kit.m.px(128.);
+        commands
+            .entity(line)
+            .entry::<Node>()
+            .and_modify(move |mut node| node.min_width = least);
         commands.entity(footer).add_child(line);
     }
     if let Some(mark) = cfg.league {
@@ -477,26 +491,6 @@ fn rail(commands: &mut Commands, kit: Kit, wrap: bool) -> Entity {
                 },
                 min_width: px_fixed(0.),
                 max_width: percent(100),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id()
-}
-
-fn title(commands: &mut Commands, kit: Kit, text: &str, size: f32, ink: Color) -> Entity {
-    commands
-        .spawn((
-            Text::new(text),
-            tf_bold(kit.fonts, size),
-            TextColor(ink),
-            TextLayout::no_wrap(),
-            crate::buildui::ElideText::new(text),
-            Node {
-                flex_grow: 1.,
-                flex_basis: px_fixed(0.),
-                min_width: px_fixed(0.0),
-                overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,

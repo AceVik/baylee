@@ -228,6 +228,34 @@ impl Ward {
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
+
+    /// The layers by name, inside out, and the colours a protection names
+    /// (`WUBRG`, `*` for any other quality): what a harness reads.
+    #[cfg(any(test, feature = "dev-control"))]
+    #[must_use]
+    pub fn named(self) -> (Vec<&'static str>, String) {
+        let layers = [
+            (Self::INDESTRUCTIBLE, "indestructible"),
+            (Self::DEFENDER, "defender"),
+            (Self::HEXPROOF, "hexproof"),
+            (Self::SHROUD, "shroud"),
+            (Self::PROTECTION, "protection"),
+            (Self::TARGET_TAX, "ward"),
+        ];
+        (
+            layers
+                .into_iter()
+                .filter(|(bit, _)| self.0 & bit != 0)
+                .map(|(_, name)| name)
+                .collect(),
+            "WUBRG*"
+                .chars()
+                .enumerate()
+                .filter(|(at, _)| self.0 & (1 << (Self::COLOUR_SHIFT as usize + at)) != 0)
+                .map(|(_, colour)| colour)
+                .collect(),
+        )
+    }
 }
 
 /// The shells a permanent wears, from its keywords and its summoning

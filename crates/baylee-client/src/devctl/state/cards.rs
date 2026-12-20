@@ -2,7 +2,46 @@
 
 use super::hits::Quad;
 use super::{Believed, Duel, Vec2, Visibility, quoted};
-use bevy::math::Rect;
+use crate::shellmat::{ShellKind, Ward};
+use crate::shellui::{PreviewShell, ShellUiMaterial};
+use bevy::{ecs::system::SystemParam, math::Rect, prelude::*};
+use serde_json::Value;
+
+/// The protection borders as they are drawn, round the cards on the table and
+/// round the hover preview.
+#[derive(SystemParam)]
+pub(super) struct Borders<'w, 's> {
+    scene: Option<Res<'w, crate::table::SceneIndex>>,
+    preview: Query<'w, 's, &'static MaterialNode<ShellUiMaterial>, With<PreviewShell>>,
+    looks: Option<Res<'w, Assets<ShellUiMaterial>>>,
+}
+
+impl Borders<'_, '_> {
+    fn said(ward: Ward, standing: bool) -> Value {
+        let (layers, colours) = ward.named();
+        serde_json::json!({"layers": layers, "colours": colours, "standing": standing})
+    }
+
+    fn round(&self, object: baylee_core::ids::ObjectId) -> Value {
+        self.scene
+            .as_deref()
+            .and_then(|scene| scene.border_round(object))
+            .map_or(Value::Null, |(ward, standing)| Self::said(ward, standing))
+    }
+
+    /// The preview's border, null while nothing is held up or it wears none.
+    pub(super) fn on_the_preview(&self) -> Value {
+        self.looks
+            .as_deref()
+            .and_then(|looks| {
+                self.preview.iter().find_map(|node| {
+                    let params = looks.get(&node.0)?.params;
+                    (params.kind == ShellKind::Border as u32).then_some(Ward(params.ward))
+                })
+            })
+            .map_or(Value::Null, |ward| Self::said(ward, true))
+    }
+}
 
 /// Where every drawn card is on screen, and which card it is.
 ///
@@ -66,6 +105,7 @@ pub(super) fn cards_json(believed: &Believed, duel: &Duel, window: Vec2) -> Stri
             visual.count,
             mid,
             quad.size,
+            &believed.borders.round(visual.object),
         ))
     });
     // The hand is `bevy_ui` and needs no projection at all: the layout has
@@ -83,6 +123,7 @@ pub(super) fn cards_json(believed: &Believed, duel: &Duel, window: Vec2) -> Stri
             1,
             place.translation * scale,
             computed.size() * scale,
+            &Value::Null,
         )
     });
     // The stack reads exactly like the hand — a `bevy_ui` node whose computed
@@ -97,6 +138,7 @@ pub(super) fn cards_json(believed: &Believed, duel: &Duel, window: Vec2) -> Stri
             1,
             place.translation * scale,
             computed.size() * scale,
+            &Value::Null,
         )
     });
     // By zone and then by object, so two runs of the same board answer in the
@@ -119,13 +161,15 @@ fn card_row(
     count: usize,
     mid: Vec2,
     size: Vec2,
+    border: &Value,
 ) -> (&'static str, u32, String) {
     (
         zone,
         object.slot(),
         format!(
             "{{\"object\":{object},\"zone\":\"{zone}\",\"count\":{count},\"name\":{name},\
-             \"at_x\":{x:.1},\"at_y\":{y:.1},\"w\":{w:.1},\"h\":{h:.1}}}",
+             \"at_x\":{x:.1},\"at_y\":{y:.1},\"w\":{w:.1},\"h\":{h:.1},\
+             \"border\":{border}}}",
             object = object.slot(),
             name = name_of(duel, object),
             x = mid.x,

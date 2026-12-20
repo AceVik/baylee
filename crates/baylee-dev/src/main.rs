@@ -36,7 +36,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Task {
-    /// Train on one selected mobile device and sign an arm64 test release.
+    /// The Android test release (train and build, then `--sign`), or a private iOS build.
     MobileRelease(mobile_release::Options),
     /// The gates; without a name, the full gate (needs `DATABASE_URL`): fmt,
     /// clippy and the rest over everything, and the tests of the crates the

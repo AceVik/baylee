@@ -33,3 +33,6 @@ WebNoCookies = Your browser keeps no cookies for this page, so you can't stay si
 
 # A page loaded before the gateway was updated. It cannot update itself.
 WebReload = Baylee was updated. Reload this page to get the new version.
+
+# TestVersionNotice for a browser on a phone or a tablet, whichever it is.
+WebTestVersion = This is a test version for phones and tablets. It isn't as far along as the desktop version, touch controls above all. Some things that work on the desktop may not work properly here yet. For the full experience, use Baylee on Windows, Linux or Mac.

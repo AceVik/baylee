@@ -1,8 +1,8 @@
 //! Pass a package row's compiled programs between the jobs of one run
 //! (`client-packages.yml`). The local engine and the renderer of a row are
 //! built side by side, each on a runner of its own, and `package` packs what
-//! both built; the two Mac rows build both halves in one job (`all`) on the
-//! owner's Mac and are packed on GitHub's.
+//! both built; the Mac row builds both halves in one job (`all`) on the
+//! owner's Mac and is packed on GitHub's.
 //!
 //! A part travels as one `tar.gz` with its programs (their modes kept), the
 //! renderer's symbols, and who built it: target, profile, commit, run, the

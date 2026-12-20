@@ -65,10 +65,12 @@ fn send(state: &LobbyState, mailbox: &Mailbox, save: &DeckSave, reservation: Res
         Target::Autosave,
         move |account, versions| {
             let portrait = super::portraits::from_draft(&desired);
+            let cards = super::RatedCards::of_draft(&desired);
             let saved = commit(account, &reservation, desired)?;
             super::portraits::remember(account, saved.id, saved.revision, portrait);
             versions.edited.insert(saved.id, saved.revision);
             versions.listed.insert(saved.id, saved.revision);
+            versions.listed.learn(saved.id, saved.revision, cards);
             Ok(Reply::AutoSaved {
                 deck_id: Some(saved.id.to_string()),
                 archived: false,

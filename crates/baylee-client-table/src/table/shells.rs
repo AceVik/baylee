@@ -49,6 +49,17 @@ impl Shell {
     }
 }
 
+impl SceneIndex {
+    /// The border drawn round `object` and whether it stands, where it lies
+    /// on the felt otherwise: what a harness reads.
+    #[cfg(any(test, feature = "dev-control"))]
+    #[must_use]
+    pub fn border_round(&self, object: ObjectId) -> Option<(shellmat::Ward, bool)> {
+        let layer = self.shells.get(&object)?.border?;
+        Some((layer.ward, layer.standing))
+    }
+}
+
 /// The material for `look`, made the first time a table asks for it.
 fn shell_material(
     index: &mut SceneIndex,

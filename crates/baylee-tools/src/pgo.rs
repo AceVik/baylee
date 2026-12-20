@@ -124,8 +124,8 @@ fn client_command(root: &Path, target: &Path, args: &[&str]) -> Result<()> {
         Some(triple) => triple.to_owned(),
         None => host()?,
     };
-    // A row builds for its own target, which on an arm Mac can be the Intel
-    // one: `ship` runs nothing it builds, the whole run does.
+    // `ship` runs nothing it builds, so it takes any target; the whole run
+    // trains the client it builds.
     if let Some(profile) = args.ship {
         ship(root, target, Path::new(profile), &triple)
     } else {
@@ -140,25 +140,11 @@ fn client_command(root: &Path, target: &Path, args: &[&str]) -> Result<()> {
 }
 
 /// Training runs the client it builds, so the target has to be one this
-/// machine runs: its own, or on an Apple silicon Mac the Intel one, through
-/// Rosetta 2. Rosetta changes how fast the instructions run and not which
-/// branches they take, and the counts are branches and calls.
+/// machine runs: its own.
 fn can_run(host: &str, triple: &str) -> Result<()> {
-    if host == triple {
-        return Ok(());
-    }
     ensure!(
-        host == "aarch64-apple-darwin" && triple == "x86_64-apple-darwin",
+        host == triple,
         "this {host} machine cannot run a {triple} client, so it cannot train one"
-    );
-    let rosetta = Command::new("/usr/bin/arch")
-        .args(["-x86_64", "/usr/bin/true"])
-        .status()
-        .is_ok_and(|status| status.success());
-    ensure!(
-        rosetta,
-        "an Intel client trains under Rosetta 2, which this Mac lacks \
-         (`softwareupdate --install-rosetta`)"
     );
     Ok(())
 }
@@ -477,9 +463,9 @@ mod tests {
             })
         );
         assert_eq!(
-            parsed(&["--target", "x86_64-apple-darwin", "--publish"]),
+            parsed(&["--target", "aarch64-apple-darwin", "--publish"]),
             Ok(ClientArgs {
-                triple: Some("x86_64-apple-darwin"),
+                triple: Some("aarch64-apple-darwin"),
                 publish: true,
                 save: None,
                 ship: None
@@ -487,9 +473,9 @@ mod tests {
         );
         // The release row's call, and the order it was written in before.
         assert_eq!(
-            parsed(&["ship", "p.profdata", "--target", "x86_64-apple-darwin"]),
+            parsed(&["ship", "p.profdata", "--target", "aarch64-apple-darwin"]),
             Ok(ClientArgs {
-                triple: Some("x86_64-apple-darwin"),
+                triple: Some("aarch64-apple-darwin"),
                 publish: false,
                 save: None,
                 ship: Some("p.profdata")
@@ -521,11 +507,11 @@ mod tests {
     }
 
     #[test]
-    fn only_this_machine_or_rosetta_runs_what_training_builds() {
+    fn only_this_machine_runs_what_training_builds() {
         assert!(can_run("x86_64-pc-windows-msvc", "x86_64-pc-windows-msvc").is_ok());
         for (host, triple) in [
             ("aarch64-apple-darwin", "x86_64-unknown-linux-gnu"),
-            ("x86_64-apple-darwin", "aarch64-apple-darwin"),
+            ("aarch64-apple-darwin", "x86_64-apple-darwin"),
             ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"),
         ] {
             let error = can_run(host, triple).unwrap_err().to_string();

@@ -2048,7 +2048,7 @@ fn decorate_tile_card(
 }
 
 mod tiles;
-pub(super) use tiles::tile;
+pub(super) use tiles::{clipped_line, tile};
 
 /// `text` cut to at most `most` characters at a word, with an ellipsis
 /// when anything was cut.
@@ -3081,7 +3081,7 @@ pub(super) fn paste_or_drop(
         if crate::shellkit::keys::mac() {
             keys.pressed(KeyCode::SuperLeft) || keys.pressed(KeyCode::SuperRight)
         } else {
-            keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight)
+            crate::shellkit::keys::command_held(keys)
         }
     });
     if bare

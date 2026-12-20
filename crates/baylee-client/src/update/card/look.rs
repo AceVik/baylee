@@ -347,7 +347,13 @@ impl Look {
                 } else {
                     Weight::Secondary
                 };
-                look.actions.push(Action::notes(lang, page, weight));
+                let mut link = Action::notes(lang, page, weight);
+                if *why == Why::Phone {
+                    Phrase::UpdateDownloadPage
+                        .text(lang)
+                        .clone_into(&mut link.label);
+                }
+                look.actions.push(link);
                 look.with_folds(card, lang, true);
                 look
             }

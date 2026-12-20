@@ -1,9 +1,12 @@
 //! A match-scoped caption and exact deck record, independent of admission,
 //! the player's shelf and the best-deck entry on their public profile.
+//! The account asks Central without a title before it ever sends one
+//! (`Account::ranked_table_decks`); a Central that has this switched off, or
+//! is too old for it, leaves the captions empty and nothing is said of it.
 use super::{Format, LobbyState, SeatDeck, api, native::RankedSocket};
 use crate::lobby::central::Handle;
-use api::replica::{SeatRequest, SeatResponse, valid_table_title};
-use baylee_account::Error;
+use api::replica::valid_table_title;
+use baylee_account::{Error, RankedTableDecks};
 use bevy::prelude::*;
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
@@ -12,28 +15,35 @@ use std::{
 
 type Pair = [SeatDeck; 2];
 
+/// The waits between two reads of one match. Central shows the other seat's
+/// deck once the game has started, which follows within seconds or, when
+/// that player is slow to arrive, later. A new deck can also legitimately
+/// have no record, so the asking ends and never runs throughout the game.
+const RETRIES: [u64; 6] = [1, 4, 12, 20, 40, 80];
+
 /// One mailbox per authenticated session and match. On reconnect even the
 /// same account can acquire a different socket generation.
 pub(super) struct Read {
     owner: Handle,
     key: (api::Id, api::Id, u64, u8, Format),
-    pending: Option<Receiver<Result<Pair, Error>>>,
+    pending: Option<Receiver<Result<RankedTableDecks, Error>>>,
     due: Option<Instant>,
     attempts: u8,
+    /// Central has taken or refused the title: it is sent no more.
     published: bool,
 }
 
-fn answer(reply: SeatResponse, id: api::Id, expected: Format) -> Result<Pair, Error> {
-    // The SDK validates the titles, exact deck track and record arithmetic.
-    // This consumer additionally knows which format the socket is playing.
-    match reply {
-        SeatResponse::TableDecks {
-            match_id,
-            format,
-            decks,
-        } if match_id == id && format == expected => Ok(decks),
-        _ => Err(Error::Rejected),
-    }
+/// A later reply can know more, and never less, than an earlier one.
+fn known(pair: Pair, before: &[Option<SeatDeck>; 2]) -> [Option<SeatDeck>; 2] {
+    let mut before = before.iter();
+    pair.map(|deck| {
+        let old = before.next().cloned().flatten().unwrap_or_default();
+        let deck = SeatDeck {
+            title: deck.title.or(old.title),
+            standing: deck.standing.or(old.standing),
+        };
+        (deck != SeatDeck::default()).then_some(deck)
+    })
 }
 
 impl Read {
@@ -53,19 +63,13 @@ impl Read {
     }
 
     fn retry(&mut self, now: Instant) {
-        // The two clients may attach seconds apart. A new deck can also
-        // legitimately have no record, so never poll throughout the game.
-        self.due = match self.attempts {
-            1 => Some(now + Duration::from_secs(1)),
-            2 => Some(now + Duration::from_secs(4)),
-            3 => Some(now + Duration::from_secs(12)),
-            _ => None,
-        };
+        self.due = RETRIES
+            .get(usize::from(self.attempts).wrapping_sub(1))
+            .map(|&wait| now + Duration::from_secs(wait));
     }
 
     fn start(&mut self, socket: &RankedSocket, now: Instant) {
         let id = socket.match_id;
-        let format = socket.format;
         let title = socket
             .arrival_deck
             .as_ref()
@@ -76,13 +80,7 @@ impl Read {
         self.attempts += 1;
         self.due = None;
         if self.owner.submit(move |account| {
-            let result = account
-                .replica(SeatRequest::TableDecks {
-                    match_id: id,
-                    title,
-                })
-                .and_then(|reply| answer(reply, id, format));
-            let _ = send.send(result);
+            let _ = send.send(account.ranked_table_decks(id, title));
         }) {
             self.pending = Some(receive);
         } else {
@@ -96,24 +94,95 @@ impl Read {
 pub(super) fn restore(new: &mut RankedSocket, previous: &RankedSocket) {
     if Read::key(previous) == Read::key(new) {
         new.decks.clone_from(&previous.decks);
+        new.decks_heard = previous.decks_heard;
+    }
+}
+
+/// The reads of one match, and what this session learnt at the last one.
+#[derive(Default)]
+pub(super) struct Reader {
+    read: Option<Read>,
+    /// The session whose Central refused the question. The next match still
+    /// asks it once, only nobody waits for the answer.
+    refused: Option<Handle>,
+}
+
+impl Reader {
+    fn settled(&self, socket: &RankedSocket) -> bool {
+        self.read.as_ref().is_some_and(|read| {
+            read.pending.is_none()
+                && read.due.is_none()
+                && read.key == Read::key(socket)
+                && read.owner.is_active()
+        })
+    }
+
+    fn advance(&mut self, owner: Handle, mut socket: Mut<RankedSocket>, now: Instant) {
+        if self
+            .read
+            .as_ref()
+            .is_none_or(|read| read.key != Read::key(&socket) || !read.owner.same_session(&owner))
+        {
+            let refused = self.refused.as_ref();
+            if !socket.decks_heard && refused.is_some_and(|by| by.same_session(&owner)) {
+                socket.decks_heard = true;
+            }
+            self.read = Some(Read::new(owner, &socket));
+        }
+        let Some(read) = self.read.as_mut() else {
+            return;
+        };
+        if let Some(pending) = &read.pending {
+            let result = match pending.try_recv() {
+                Ok(value) => value,
+                Err(TryRecvError::Disconnected) => Err(Error::Unavailable),
+                Err(TryRecvError::Empty) => return,
+            };
+            read.pending = None;
+            if !socket.decks_heard {
+                socket.decks_heard = true;
+            }
+            match result {
+                // The SDK validates the match, the titles, the exact deck
+                // track and the record arithmetic. This consumer
+                // additionally knows which format the socket is playing.
+                Ok(reply) if reply.format == socket.format => {
+                    self.refused = None;
+                    read.published |= reply.title_settled;
+                    let decks = known(reply.decks, &socket.decks);
+                    let whole = |deck: &Option<SeatDeck>| {
+                        deck.as_ref()
+                            .is_some_and(|d| d.title.is_some() && d.standing.is_some())
+                    };
+                    if !decks.iter().all(whole) {
+                        read.retry(now);
+                    }
+                    if socket.decks != decks {
+                        socket.decks = decks;
+                    }
+                }
+                Ok(_) => {}
+                Err(Error::Busy | Error::Unavailable) => read.retry(now),
+                // Switched off at Central, or a Central older than this request.
+                Err(_) => self.refused = Some(read.owner.clone()),
+            }
+        }
+        if read.due.is_some_and(|when| now >= when) {
+            read.start(&socket, now);
+        }
     }
 }
 
 pub(super) fn poll(
     lobby: Res<LobbyState>,
     socket: Option<ResMut<RankedSocket>>,
-    mut state: Local<Option<Read>>,
+    mut reader: Local<Reader>,
 ) {
     let Some(mut socket) = socket else {
-        *state = None;
+        reader.read = None;
         return;
     };
-    if state.as_ref().is_some_and(|read| {
-        read.pending.is_none()
-            && read.due.is_none()
-            && read.key == Read::key(&socket)
-            && read.owner.is_active()
-    }) {
+    if reader.settled(&socket) {
         return;
     }
     let worker = &lobby.ranked_net;
@@ -127,46 +196,10 @@ pub(super) fn poll(
                 && assignment.seat == socket.seat
                 && Some(assignment.account) == h.public_id)
     }) else {
-        *state = None;
+        reader.read = None;
         return;
     };
-    if state
-        .as_ref()
-        .is_none_or(|read| read.key != Read::key(&socket) || !read.owner.same_session(&owner))
-    {
-        *state = Some(Read::new(owner, &socket));
-    }
-    let Some(read) = state.as_mut() else { return };
-    let now = Instant::now();
-    if let Some(pending) = &read.pending {
-        let result = match pending.try_recv() {
-            Ok(value) => value,
-            Err(TryRecvError::Disconnected) => Err(Error::Unavailable),
-            Err(TryRecvError::Empty) => return,
-        };
-        read.pending = None;
-        match result {
-            Ok(pair) => {
-                read.published = true;
-                if pair
-                    .iter()
-                    .any(|d| d.title.is_none() || d.standing.is_none())
-                {
-                    read.retry(now);
-                }
-                let decks = pair.map(|d| (d.title.is_some() || d.standing.is_some()).then_some(d));
-                if socket.decks != decks {
-                    socket.decks = decks;
-                }
-            }
-            Err(Error::Busy | Error::Unavailable) => read.retry(now),
-            // Older versions of Central do not implement this optional request.
-            Err(_) => {}
-        }
-    }
-    if read.due.is_some_and(|when| now >= when) {
-        read.start(&socket, now);
-    }
+    reader.advance(owner, socket.reborrow(), Instant::now());
 }
 
 #[cfg(test)]
@@ -195,21 +228,127 @@ mod tests {
         assert_eq!(next.decks, previous.decks);
     }
 
+    fn reply(format: Format, decks: Pair) -> RankedTableDecks {
+        RankedTableDecks {
+            format,
+            decks,
+            title_settled: true,
+        }
+    }
+
+    fn titled(title: &str) -> SeatDeck {
+        SeatDeck {
+            title: Some(title.into()),
+            standing: None,
+        }
+    }
+
+    /// One match of `owner`'s at a table of its own.
+    struct Table {
+        world: World,
+        owner: Handle,
+        now: Instant,
+    }
+
+    impl Table {
+        fn new(owner: &Handle) -> Self {
+            let mut world = World::new();
+            world.insert_resource(RankedSocket::for_test());
+            Self {
+                world,
+                owner: owner.clone(),
+                now: Instant::now() + Duration::from_mins(1),
+            }
+        }
+
+        fn advance(&mut self, reader: &mut Reader) -> bool {
+            let socket = self.world.resource_mut::<RankedSocket>();
+            reader.advance(self.owner.clone(), socket, self.now);
+            self.world.resource::<RankedSocket>().decks_heard
+        }
+
+        /// Central's word on the read in flight.
+        fn hear(&mut self, reader: &mut Reader, result: Result<Pair, Error>) -> bool {
+            let result = result.map(|decks| reply(Format::Standard, decks));
+            let (send, receive) = mpsc::sync_channel(1);
+            reader.read.as_mut().unwrap().pending = Some(receive);
+            send.send(result).unwrap();
+            self.advance(reader)
+        }
+    }
+
     #[test]
-    fn captions_never_cross_a_match_or_format_boundary() {
-        let id = uuid::Uuid::now_v7().into_bytes();
-        let reply = || SeatResponse::TableDecks {
-            match_id: id,
-            format: Format::Standard,
-            decks: ["Fjord", "Ridge"].map(|name| SeatDeck {
-                title: Some(name.into()),
-                standing: None,
-            }),
-        };
-        assert!(answer(reply(), [0; 16], Format::Standard).is_err());
-        assert!(answer(reply(), id, Format::Commander).is_err());
-        let decks = answer(reply(), id, Format::Standard).unwrap();
-        assert_eq!(decks[1].title.as_deref(), Some("Ridge"));
-        assert!(decks[1].standing.is_none());
+    fn a_refusal_ends_the_asking_for_a_match_and_spares_the_next_one_the_wait() {
+        let (owner, jobs) = Handle::queued_for_test();
+        let mut reader = Reader::default();
+        let mut table = Table::new(&owner);
+        assert!(!table.advance(&mut reader), "nothing is known yet");
+        assert!(jobs.try_recv().is_ok());
+        assert!(table.hear(&mut reader, Err(Error::Rejected)));
+        assert!(reader.settled(table.world.resource()));
+        assert_eq!(table.world.resource::<RankedSocket>().decks, [None, None]);
+        assert!(jobs.try_recv().is_err());
+        // The same session's next match asks once more and waits for nothing.
+        let mut table = Table::new(&owner);
+        assert!(table.advance(&mut reader));
+        assert!(jobs.try_recv().is_ok());
+        // Another account may be signed in to another Central.
+        let (other, _other_jobs) = Handle::queued_for_test();
+        assert!(!Table::new(&other).advance(&mut reader));
+    }
+
+    #[test]
+    fn the_other_seats_missing_title_ends_the_wait_but_not_the_asking() {
+        let (owner, _jobs) = Handle::queued_for_test();
+        let mut reader = Reader::default();
+        let mut table = Table::new(&owner);
+        table.advance(&mut reader);
+        let early = [titled("Fjord"), SeatDeck::default()];
+        assert!(table.hear(&mut reader, Ok(early)));
+        assert!(!reader.settled(table.world.resource()), "asked again later");
+        let shown = |table: &Table| table.world.resource::<RankedSocket>().decks.clone();
+        assert_eq!(shown(&table), [Some(titled("Fjord")), None]);
+        // The other title comes with the start of the game. What is already
+        // on the cover stays there, whatever a later reply leaves out.
+        assert!(table.hear(&mut reader, Ok([SeatDeck::default(), titled("Ridge")])));
+        let both = [Some(titled("Fjord")), Some(titled("Ridge"))];
+        assert_eq!(shown(&table), both);
+        assert!(table.hear(&mut reader, Err(Error::Unavailable)));
+        assert_eq!(shown(&table), both);
+        // Central can be heard, so its next match is worth the wait.
+        assert!(!Table::new(&owner).advance(&mut reader));
+    }
+
+    #[test]
+    fn the_asking_for_a_start_that_never_comes_ends() {
+        let (owner, _jobs) = Handle::queued_for_test();
+        let mut reader = Reader::default();
+        let mut table = Table::new(&owner);
+        table.advance(&mut reader);
+        let nothing = || Ok([SeatDeck::default(), SeatDeck::default()]);
+        for wait in RETRIES {
+            assert!(table.hear(&mut reader, nothing()));
+            let due = reader.read.as_ref().unwrap().due;
+            assert_eq!(due, Some(table.now + Duration::from_secs(wait)));
+            table.now += Duration::from_secs(wait);
+            table.advance(&mut reader);
+        }
+        assert!(table.hear(&mut reader, nothing()));
+        assert!(reader.settled(table.world.resource()));
+    }
+
+    #[test]
+    fn captions_never_cross_a_format_boundary() {
+        let (owner, _jobs) = Handle::queued_for_test();
+        let mut reader = Reader::default();
+        let mut table = Table::new(&owner);
+        table.advance(&mut reader);
+        let (send, receive) = mpsc::sync_channel(1);
+        reader.read.as_mut().unwrap().pending = Some(receive);
+        let decks = [titled("Fjord"), titled("Ridge")];
+        send.send(Ok(reply(Format::Commander, decks))).unwrap();
+        table.advance(&mut reader);
+        assert_eq!(table.world.resource::<RankedSocket>().decks, [None, None]);
+        assert!(reader.settled(table.world.resource()));
     }
 }

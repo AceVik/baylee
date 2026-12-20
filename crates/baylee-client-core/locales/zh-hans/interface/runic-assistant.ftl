@@ -22,7 +22,6 @@ FilterSectionSort = 排序
 FilterSectionQuery = 高级搜索查询
 PlatePlayerRank = 玩家
 PlateDeckRank = Deck
-PlateBestDeck = 最佳 Deck
 PlateTopAward = 最高徽章
 PlateEstimated = Deck（估计）
 PrivateDeckChanged = 此 Deck 已在另一设备上更改。保存前请加载其当前版本。

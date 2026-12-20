@@ -1559,7 +1559,6 @@ ArrivalPreparing
 ArrivalSeatReady
 ArrivalSeatAi
 ArrivalTeam
-ArrivalPrivateDeck
 ArrivalDeckUndisclosed
 ArrivalDeckRating
 ArrivalWaiting
@@ -3797,7 +3796,6 @@ RankedQueue
 RankedPlayers
 PlatePlayerRank
 PlateDeckRank
-PlateBestDeck
 PlateTopAward
 PlateEstimated
 RankedDecks
@@ -5017,6 +5015,14 @@ LogQuote
 RankDemotionDivision
 RankDemotionLeague
 RankedDeckNoGain
+RankedResultVoid
+RankedResultLate
+RefusalUpdatePhone
+UpdateWhyPhone
+UpdateDownloadPage
+TestVersionBadge
+TestVersionTitle
+TestVersionNotice
 WebSignIn
 WebSignInWhy
 WebNoSignIn
@@ -5029,3 +5035,4 @@ WebDesktopOnly
 WebTermsChanged
 WebNoCookies
 WebReload
+WebTestVersion

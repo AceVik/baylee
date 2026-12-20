@@ -71,6 +71,29 @@ impl entry::Source for Editor {
     }
 }
 
+/// The draft's measures in characters: how long it is, how much of it is
+/// selected and where the caret stands. A harness checks the editing by them,
+/// because the words themselves never reach it ([`super::PrivateText`]).
+#[cfg(feature = "dev-control")]
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct DraftProbe<'w> {
+    editor: Option<Res<'w, Editor>>,
+}
+
+#[cfg(feature = "dev-control")]
+impl DraftProbe<'_> {
+    /// `None` while the assistant is closed.
+    pub(crate) fn measures(&self) -> Option<[usize; 3]> {
+        let editor = self.editor.as_deref().filter(|editor| !editor.closed)?;
+        let text = &editor.text;
+        Some([
+            text.text().chars().count(),
+            text.segments().selected.chars().count(),
+            text.text()[..text.cursor()].chars().count(),
+        ])
+    }
+}
+
 // Success, including a reply that arrives between two input frames, starts
 // a fresh draft. A clipboard request made for the old draft dies with it.
 fn reconcile(q: Res<Questions>, mut editor: ResMut<Editor>) {
@@ -293,12 +316,7 @@ fn keys(
         typed.clear();
         return;
     }
-    let command = codes.any_pressed([
-        KeyCode::ControlLeft,
-        KeyCode::ControlRight,
-        KeyCode::SuperLeft,
-        KeyCode::SuperRight,
-    ]);
+    let command = crate::shellkit::keys::command_held(&codes);
     if editor.edits.pending() && q.progress.is_none() {
         let editor = &mut *editor;
         editor.edits.poll(&mut editor.text, q.limit());
@@ -562,9 +580,12 @@ fn field(commands: &mut Commands, kit: Kit, q: &Questions) -> Entity {
         let field = entry::view::<Editor>(
             commands,
             crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.text)),
-            hint(q).text(kit.lang()),
-            tokens::INK,
-            tokens::MUTED,
+            entry::Said {
+                text: &q.prompt,
+                hint: hint(q).text(kit.lang()),
+                ink: tokens::INK,
+                muted: tokens::MUTED,
+            },
             true,
             Node {
                 width: percent(100),

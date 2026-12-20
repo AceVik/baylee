@@ -4,11 +4,14 @@ use super::{Account, Error};
 use crate::ranked::replica::{self, Fence, SeatRequest, SeatResponse};
 mod documents;
 mod relay;
+mod table;
 use crate::{
     CentralHttp, Endpoint, RankedDeck, RankedSeat,
     ranked::{Assignment, Id, QueueState, Request, Response, ai},
 };
 pub use documents::{RankedHostDocument, RankedHostDocuments};
+pub use table::TableDecks as RankedTableDecks;
+pub(super) use table::TakesPart;
 
 /// Read a public Ranked leaderboard, season or published profile without logging in.
 ///

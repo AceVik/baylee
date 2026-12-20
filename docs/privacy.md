@@ -59,12 +59,31 @@ availability uses existing account requests.
 
 Competitive Ranked games publish the participating account's public handle, league, division and seasonal results. Deck leaderboard rows use an opaque ID. Central stores the match and seat identities, confirmed result, rating changes, timestamps and card-identity digests with copy counts for version restoration and edit calculation. Those digests can be compared with the known card catalogue. The assigned host receives the selected playable deck. The private deck library uses Central's client-encrypted account objects. Personal chat keys and account vault keys stay on the client. A ranked account's private queue and rating rows are removed by account-deletion foreign-key cascades.
 
+**Deck titles at a ranked table.** Whether the two players of a ranked match
+see the titles of each other's decks is decided at Central, which has this
+switched on or off (`SeatRequest::TableDecks`). The client and the AI seat
+runner never send a title to find out. They ask for the match's table decks
+without one, and only after Central has answered that question in the current
+account session does a title follow. A Central that has it switched off
+refuses the question exactly like one that does not know it, so the title
+never leaves the machine and the opponent sees none.
+Where Central answers, it receives the title the deck was queued with and
+keeps it beside that match. The other player can read it once the game has
+started and while the match is live, nobody else can. Central takes no title
+from an account that has not accepted its terms in force. A title that is empty, has more than 128 bytes,
+several lines or direction marks is not sent, nor is one of the runner's that
+looks like a path. The answer is kept in memory until the session ends, and
+neither program logs a title.
+
 The owner may also request a private deck rating from their own seat
 at a casual table. The picker explains that this sends card-identity
 digests and quantities from the chosen deck and sideboard to Central.
 Looking at the table or browsing the picker sends no preview request.
-The client can reuse a recent result for that exact account deck and
-revision in memory. The rating and private identifier stay off the
+The client can reuse a result for the same cards and format in memory
+until the account session ends. While the player is in the lobby, it repeats
+such a request about every 15 minutes, with the same digests and quantities
+and only for a deck still in the library. A deck whose rating was never
+requested is not sent. The rating and private identifier stay off the
 casual gateway's public seat list.
 
 **AI opponents** (`docs/proposals/ai-players.md`, protocol 3). A ranked search
@@ -1189,7 +1208,9 @@ hashes, which stay in the file only.
     are removed at a subsequent launch only when no runtime can use them.
     Interrupted recovery keeps its records and required files until it can
     finish. The original package stays untouched. None of this local state
-    is uploaded; a browser or phone build makes no updater request.
+    is uploaded. An Android build makes the same request for the list of
+    releases at start and every six hours and downloads nothing; a browser or
+    iOS build makes no updater request.
 - **No tracking:** no cookie is set by the gateway, no analytics or
   telemetry library is linked, and the CORS policy allows no credentials.
 

@@ -8,7 +8,7 @@ mod page;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use chrome::{Browser, Tab};
 use clap::{Parser, Subcommand};
 use page::Server;
@@ -222,33 +222,39 @@ impl Walk<'_> {
                 if now.contains(wanted) {
                     return Ok(());
                 }
-                ensure!(
-                    now == "loading" || now == "drawn",
-                    "the page says {now:?}, not {wanted:?}\n{}",
-                    self.browser.complaints(tab).join("\n")
-                );
+                if now != "loading" && now != "drawn" {
+                    return Err(self.failed(tab, &format!("the page says {now:?}, not {wanted:?}")));
+                }
                 stage = now;
             }
             std::thread::sleep(Duration::from_millis(250));
         }
-        bail!(
-            "still {stage:?} after {} s, not {wanted:?}\n{}",
-            self.patience.as_secs(),
-            self.browser.complaints(tab).join("\n")
-        )
+        let waited = self.patience.as_secs();
+        let what = format!("still {stage:?} after {waited} s, not {wanted:?}");
+        Err(self.failed(tab, &what))
     }
 
-    /// Nothing the policy refused, no script that fell over, no file missing.
+    /// Still drawing, with nothing the policy refused, no script that fell over
+    /// and no file missing.
     fn kept_to_its_policy(&mut self, tab: &Tab) -> Result<()> {
-        let complaints = self.browser.complaints(tab);
-        ensure!(
-            complaints.is_empty(),
-            "the browser complained:\n{}",
-            complaints.join("\n")
-        );
+        self.reaches(tab, "drawn")?;
+        if !self.browser.complaints(tab).is_empty() {
+            return Err(self.failed(tab, "the browser complained"));
+        }
         let missing = self.server.missing();
         ensure!(missing.is_empty(), "the build lacks {missing:?}");
         Ok(())
+    }
+
+    /// What went wrong, with what the browser and the client said of it.
+    fn failed(&mut self, tab: &Tab, what: &str) -> anyhow::Error {
+        let said = self.browser.complaints(tab).join("\n");
+        let log = self.browser.log(tab);
+        let short: Vec<String> = format!("{said}\n--- the client's log\n{log}")
+            .lines()
+            .map(|line| line.chars().take(600).collect())
+            .collect();
+        anyhow::anyhow!("{what}\n{}", short.join("\n"))
     }
 }
 

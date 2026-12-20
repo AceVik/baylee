@@ -3718,9 +3718,28 @@ on objects of its own:
   refreshes `shellmat::Protections` from the public keyword bit for protection
   from black and unconditional clauses on a visible rules face, registry
   token or attached source. It respects colour word substitutions and
-  recognises ward with mana, life or waterbend costs. The client cannot
-  infer arbitrary temporary or conditional grants from these fields. The
-  bands never change gameplay or targeting.
+  recognises ward with mana, life or waterbend costs. The bands never
+  change gameplay or targeting.
+
+  **What a missing protection band does not say.** It does not say that
+  the permanent is unprotected. The view carries protection from black as a
+  keyword and nothing else of protection or ward, so the client reads the
+  rest from printed abilities, and only those whose recipient is the
+  permanent itself or the one the source is attached to. It shows nothing yet
+  for protection or ward that
+
+  - is given to a group ("all creatures", "creatures you control", "other
+    Knights"), on the giver as on every recipient,
+  - holds under a condition ("as long as …"),
+  - comes from a spell or ability that has resolved, until end of turn or
+    longer, Mother of Runes' chosen colour included. Protection from black
+    is the exception, since its keyword is in the view.
+
+  The other direction is safe: a face-down, phased-out or ability-less
+  source draws no band. What may be targeted is the engine's answer alone,
+  and showing these cases needs a permanent's present protection and ward in
+  the view.
+
   The high bits in the ward word select the gem colours. Each style's fine
   particles are analytic in that same band, using the existing pixel footprint
   and clock. No particle entities or per-frame material writes. A dark hairline
@@ -12760,9 +12779,12 @@ exists would make the next duel's first frame skip its own rebuild.
 
 ## Updating
 
-A desktop build updates itself (#326). A browser build has no updater (the
-page is the update), and neither has a phone build (its store is); both
-compile `baylee-update` out, and `update::controls` draws no switches there.
+A desktop build updates itself (#326). An Android build checks the same way
+and links to the download page, because only its player can install the new
+version (`update::phone`, `docs/mobile.md` §"Updates on Android"). A browser
+build has no updater (the page is the update), and neither has an iOS one;
+both compile `baylee-update` out. `update::controls` draws its switches on a
+desktop alone.
 
 **Checking.** A thread of its own (`baylee_update::service`) asks
 `https://api.github.com/repos/AceVik/baylee/releases?per_page=10` at start
@@ -13163,8 +13185,8 @@ continue where you left off". Then:
   the drawer, the fold and the zone browser, written once and only where
   they differ.
 
-**What it does not do.** A browser or phone build has no updater and so
-no restart. A restart the player starts by hand (not through "Restart
+**What it does not do.** A browser or phone build replaces nothing and so
+has no restart. A restart the player starts by hand (not through "Restart
 now") comes back to the normal start; a hosted chair is then still found
 by the listing as before (`reclaim_a_seat`). Windows hands the pipe through
 a launcher started with `CREATE_NO_WINDOW` by inheritance, which is
@@ -14785,8 +14807,8 @@ public profile is a separate historical statistic. A public deck title
 and format alone cannot identify a revision or earn a frame.
 
 On an ordinary table the client's private rating is bound to the local
-seat and a confirmed account deck revision. Reuse a recent rating from
-the same account session when available. Opening the picker sends no
+seat and a confirmed account deck revision. Reuse a rating of the same
+cards and format from the same account session when available. Opening the picker sends no
 card information. The owner can request a preview there after reading
 the disclosure about card identities and copy counts.
 

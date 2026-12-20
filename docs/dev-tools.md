@@ -104,8 +104,9 @@ Chrome, under the headers of `scripts/server/play.caddy`, and walks through its
 first minute (`docs/client.md` §"Serving it at /play/").
 
 Current landing runs the full gate, the desktop/server feature gate and
-`cargo dev gate wasm`. Android and iOS support are coming soon: the mobile
-commands remain opt-in experiments outside release requirements
+`cargo dev gate wasm`. Android is a test version that joins a release after its
+tag (`docs/mobile.md`); iOS support is coming soon. The mobile commands stay
+outside CI and release requirements
 (`docs/releasing.md`). Development features run only locally;
 CI's `cargo dev gate shipped-features` only checks that test hooks cannot
 reach shipped feature graphs.

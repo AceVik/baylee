@@ -160,11 +160,7 @@ type PlaySeat<T> = fn(
 
 /// Only display the name of the exact deck this account brought. Do not
 /// publish a path, even if a deck export used it as an explicit name.
-pub(super) fn table_request(
-    account: Id,
-    assignment: &Assignment,
-    deck: &Frozen,
-) -> Option<SeatRequest> {
+pub(super) fn table_title(account: Id, assignment: &Assignment, deck: &Frozen) -> Option<String> {
     let title = deck.bridge.name.as_str();
     if assignment.account != account
         || assignment.deck != deck.digest
@@ -178,10 +174,7 @@ pub(super) fn table_request(
     {
         return None;
     }
-    Some(SeatRequest::TableDecks {
-        match_id: assignment.match_id,
-        title: Some(title.to_owned()),
-    })
+    Some(title.to_owned())
 }
 
 impl RankedLink {
@@ -289,17 +282,22 @@ impl RankedLink {
             Ok(Asked::Played(Some(play))) => {
                 // Admission is complete. Neither dialing the socket nor
                 // handing off to MCP waits for this presentation-only call.
+                // The session asks Central without the title first.
                 if self.title.is_none()
-                    && let Some(request) =
-                        table_request(self.player.account(), &self.assignment, &self.deck)
+                    && let Some(title) =
+                        table_title(self.player.account(), &self.assignment, &self.deck)
                 {
                     let session = self.session.clone();
                     self.title = Some(Aborting(tokio::spawn(async move {
                         if let Err(error) = session
-                            .call(move |account| account.replica(request).map(|_| ()))
+                            .call(move |account| {
+                                account
+                                    .ranked_table_decks(match_id, Some(title))
+                                    .map(|_| ())
+                            })
                             .await
                         {
-                            tracing::debug!(%error, "Central did not accept the ranked table title");
+                            tracing::debug!(%error, "Central shows no deck title at this table");
                         }
                     })));
                 }

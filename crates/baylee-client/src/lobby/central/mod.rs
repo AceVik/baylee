@@ -9,6 +9,7 @@ use super::{
     advent_table::cache::Cache as Cosmetics, http,
 };
 use baylee_account::{Account, Endpoint, Error};
+use baylee_client_core::refusal::{UPDATES_ITSELF, update_required};
 use baylee_client_core::{
     Phrase, i18n::Lang, lobby::gateway_list, prefs::Preferences, social::presence,
 };
@@ -97,6 +98,7 @@ pub(crate) struct Handle {
     pub(super) cosmetics: Cosmetics,
     draft_store: Option<crate::buildui::draft::private::Private>,
     library: Arc<Mutex<decks::Versions>>,
+    listed: decks::Listed,
     library_epoch: u64,
     send: mpsc::SyncSender<Job>,
     active: Arc<AtomicBool>,
@@ -184,11 +186,13 @@ impl crate::prefs::CentralPrefs for Handle {
 
 impl Handle {
     fn from_sender(send: mpsc::SyncSender<Job>) -> Self {
+        let listed = decks::Listed::default();
         Self {
             public_id: None,
             cosmetics: Cosmetics::default(),
             draft_store: None,
-            library: Arc::default(),
+            library: Arc::new(Mutex::new(decks::Versions::new(listed.clone()))),
+            listed,
             library_epoch: decks::new_epoch(),
             send,
             active: Arc::new(AtomicBool::new(true)),
@@ -1008,7 +1012,7 @@ pub(super) fn receive(
 /// words, and everything else is the one sentence that names no reason.
 fn sign_in_refusal(lang: Lang, error: Error) -> &'static str {
     match error {
-        Error::UpdateRequired => Phrase::RefusalUpdateRequired.text(lang),
+        Error::UpdateRequired => update_required(UPDATES_ITSELF).text(lang),
         _ => message(lang),
     }
 }
@@ -1107,7 +1111,7 @@ fn refusal(lang: Lang, turned: baylee_account::Turned) -> String {
         return baylee_client_core::refusal::say(&said, lang);
     }
     match turned.error {
-        Error::UpdateRequired => Phrase::RefusalUpdateRequired.text(lang),
+        Error::UpdateRequired => update_required(UPDATES_ITSELF).text(lang),
         Error::Unavailable | Error::Busy => Phrase::CentralAdmissionUnavailable.text(lang),
         _ => Phrase::CentralAdmissionRefused.text(lang),
     }
@@ -1404,7 +1408,7 @@ pub(super) fn logout(state: &mut LobbyState, prefs: &mut crate::prefs::Prefs) {
 /// Central signed in with `gateways` as the account's list, as a restore
 /// leaves it, for tests of what follows a sign-in.
 #[cfg(test)]
-pub(super) fn restored_for_test(state: &mut LobbyState, gateways: Vec<String>) {
+pub(crate) fn restored_for_test(state: &mut LobbyState, gateways: Vec<String>) {
     if state.central.is_none() {
         enable(state);
     }

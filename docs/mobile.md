@@ -1,38 +1,160 @@
 # The client on a phone
 
-## Signed ARM64 test builds
+## The Android package of a release
 
-While `MOBILE_RELEASE` in `.github/workflows/release.yml` is `on`, the
-release includes a signed Android APK and an iOS Ad Hoc build for
-registered devices. Both require on-device PGO from the release commit.
-It is `off` for 0.4.0-beta.o1, which ships desktop only (owner,
-15.12.2026): iOS signing is not set up yet, and Android follows together
-with it. Switching it is a commit, so do it before the release commit
-is trained. The desktop gates still run independently. Browser support
-remains experimental.
+Since 0.4.4 a release can carry an Android package (owner, 19.12.2026), a
+test version for 64-bit ARM and Android 8 or later:
+`Baylee-<version>-android-arm64-test.apk`, with its `.sha256` and its
+`.sig` (the Ed25519 signature every archive of a release has,
+`docs/releasing.md` §"Signing"). iOS is not released and nothing here asks
+for it.
 
-### Prepare the signing host once
+**It holds no release up.** The package is signed by the owner's hand,
+since its key is on no server, so it may come hours after the tag. A tag
+neither builds nor waits for it nor mentions a missing one; the workflow
+`android.yml` adds it to the published release, from the same commit,
+whenever it is there. Three steps, at the release commit in a clean
+checkout, on the Mac:
 
-Use an isolated, trusted Apple silicon host with Xcode, a signed-in Apple
-Developer team, an unlocked signing keychain and a paired, unlocked iPhone
-with Developer Mode enabled. Install the two Rust targets and LLVM tools.
+1. **Build it** (nobody's key; two long builds with a training between them,
+   so start it as soon as the release commit stands):
+
+   ```text
+   cargo build --locked --profile tools -p baylee-dev -p baylee-tools --bin baylee-dev --bin baylee-tools
+   target/tools/baylee-dev mobile-release android --device emulator-5554
+   ```
+
+   It installs an instrumented client under a random id on that device, lets
+   it play a local match for 600 frames, builds the release client from the
+   counts and leaves it **unsigned** in `<output>/<commit>/android-unsigned`
+   with its build record. The output is
+   `~/.local/share/baylee/mobile-release` unless `--output` says otherwise.
+   It took 34 minutes on the M1 Max (20.12.2026: 19:30 for the instrumented
+   build, 1:12 for the training, 13:34 for the profiled build) and prints
+   when each phase began. The last lines are the command for step 2.
+2. **Sign and send it** (the owner, under a minute). One command, from any
+   directory, in a terminal:
+
+   ```text
+   (cd '<that checkout>' && target/tools/baylee-dev mobile-release android --sign)
+   ```
+
+   The SDK's signer asks for the keystore's password; nothing else sees it.
+   The result is verified and goes with its record to the private draft
+   `client-profiles`. Then it prints the command for step 3, with the
+   certificate's SHA-256 in it. A wrong password signs and sends nothing.
+   The command can be repeated as often as it takes: what is signed is not
+   signed again, what is sent is not sent again. The keystore is
+   `~/.config/baylee/signing/baylee-release.p12` with the key
+   `baylee-release`, unless `BAYLEE_ANDROID_KEYSTORE` and
+   `BAYLEE_ANDROID_ALIAS` say otherwise. `--sign --check` looks whether the
+   package and the keystore are there, without a password.
+3. **Add it to the release**, once the tag's release is published:
+
+   ```text
+   gh workflow run android.yml --repo AceVik/baylee --ref v<version> -f certificate=<SHA-256>
+   ```
+
+   It takes the package built from exactly the tag's commit, checks it
+   against its record, checks with the SDK's own verifier that the APK is
+   signed with exactly that certificate, signs it with the update key in a job that compiles
+   nothing, uploads the three files, downloads them again, compares them and
+   adds the section "Android test version" to the release's notes. Started
+   again after a failure it goes on where it stopped; it never replaces a
+   file. A package that turns out bad is followed by the next version.
+
+**Which build replaces which.** Android installs a package over another only
+when both are signed with the same key, have the same id
+(`app.baylee.client`) and the `versionCode` is no lower. The code therefore
+comes from the version alone (`baylee_update::version::build_number`):
+`major·10⁷ + minor·10⁵ + patch·10³ + stage`, where the stage is the number
+of a pre-release (`0.4.4-beta.o1` is 404001) and 999 for the release itself.
+0.4.4 is the first package ever published, so any code would have done for
+it; every later version is higher. The word "test" is in the file name and
+the app's label, never in the id, so a finished version installs over this
+one.
+
+**A lost password.** As long as no Android package was ever published,
+nothing is lost: move the old keystore aside, make a new one as below, and
+run step 2 again; the new certificate's SHA-256 goes into step 3. Once a
+package is out, a new key makes every installed one refuse the next version
+(the player has to uninstall first, and loses what is only on the device).
+So keep the password in a password manager and the keystore in an encrypted
+offline backup before the first package is published.
+
+**The signing host, once.** Install the Rust target and LLVM tools, the
+Android dependencies below, SDK platform 35, build tools 35.0.0 and JDK 17,
+and create the [release key](https://developer.android.com/studio/publish/app-signing)
+in a private directory outside Git (mode 0700). keytool prompts for the
+password.
 
 ```text
-rustup target add aarch64-apple-ios aarch64-linux-android
+rustup target add aarch64-linux-android
 rustup component add llvm-tools
-```
-
-Install the Android dependencies below, SDK platform 35, build tools 35.0.0
-and JDK 17. Start one ARM64 device or emulator and authorize adb. The SDK
-debug keystore is used only for the disposable training app. Create a
-[release key](https://developer.android.com/studio/publish/app-signing)
-once and keep an encrypted offline backup. Retain the same key for updates.
-For a new installation only, run keytool in a private directory outside Git.
-It prompts for the password.
-
-```text
 keytool -genkeypair -storetype PKCS12 -keystore baylee-release.p12 -alias baylee-release -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity 12000 -dname "CN=Baylee Android Release"
 ```
+
+The training app uses the SDK's debug key. `--check` on either step verifies
+what that step needs and stops. If Android times out waiting for the first
+frame of the training activity, the host still waits up to ten minutes for
+the completed profile.
+
+**A trial build.** `target/tools/baylee-dev mobile-release android --trial
+--output <private directory>` builds the release client of the working tree
+without a profile, signs it with the SDK's debug key and prints the APK's
+path, for an emulator. It has no build record, so nothing can publish it,
+and no signed version installs over it: uninstall it first.
+
+**It must keep compiling.** CI's job `android` runs `cargo check` for
+`aarch64-linux-android` on every Rust change. Nothing else compiles the
+client for Android before a package is due: from 16.12. to 19.12.2026 it did
+not compile there (`reward/crest.rs` used the desktop-only
+`baylee-client-world-ui` outside a `cfg`), and no job said so.
+
+**The launcher icon** is rendered from the painting
+(`assets/brand/baylee-icon.png`) by `cargo tools installers art` into
+`scripts/installers/android/res`, which is committed and packed as it is: an
+adaptive icon whose moon fills the circle no launcher mask cuts, in five
+densities, and a plain one. `--review <directory>` writes previews under the
+round, squircle and square masks.
+
+### A test version, and saying so
+
+Touch is behind the desktop's controls, so the Android client says what it
+is (owner, 19.12.2026): the app is called "Baylee Test", a small "Test" chip
+stands on the sign-in screen and in the lobby's header and explains itself
+on a tap, and every installed version says it once at its first start, until
+the player has answered. The words are one phrase in every language
+(`TestVersionNotice`, `crates/baylee-client/src/testversion.rs`); the
+release's notes carry the English ones (a test holds the two together) and
+the website the same. No desktop build draws any of it. The browser client
+does on a phone or a tablet, and only there
+(`shellkit::size::touch_first`, the `pointer: coarse` query): the same chip and
+the same first start, with words that name phones and tablets
+(`WebTestVersion`).
+
+> This is a test version for Android. It isn't as far along as the desktop
+> version, touch controls above all. Some things that work on the desktop may
+> not work properly here yet. For the full experience, use Baylee on Windows,
+> Linux or Mac.
+
+### Updates on Android
+
+Android lets nobody but the player replace an app, so the client downloads
+nothing. It asks GitHub like a desktop (`docs/client.md` §"Updating") and
+offers the newest release **that has an Android package**, with a button to
+`https://baylee.app/download`. A server that refuses the client as too old
+gets the same answer: the text names that page instead of claiming that the
+client updates itself.
+
+## A private iOS build
+
+Not part of any release. `target/tools/baylee-dev mobile-release ios
+--device <UDID> --output <private directory>` trains on a registered iPhone
+and signs an Ad Hoc IPA for the registered devices. It needs an isolated,
+trusted Apple silicon host with Xcode, a signed-in Apple Developer team, an
+unlocked signing keychain, a paired iPhone with Developer Mode, and the
+target `aarch64-apple-ios`.
 
 In the Apple developer account, [register the devices](https://developer.apple.com/help/account/devices/register-a-single-device/).
 Create explicit iOS identifiers and matching certificates in the same team.
@@ -44,52 +166,10 @@ certificate fingerprints with `security find-identity -v -p codesigning`.
 | Training | `app.baylee.client.pgo` | Apple Development, [iOS App Development](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile/) including the training iPhone |
 | Testers | `app.baylee.client` | Apple Distribution, [Ad Hoc](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile/) including the registered test devices |
 
-Store both profiles and the encrypted keystore outside the checkout, e.g.
-in `~/.config/baylee/signing` with directory mode 0700. Renew profiles before
-expiry and after changing the tester list. Keep the IPA private because
-its embedded profile identifies devices. Install it via Apple Configurator
-on the registered devices. No App Store or Play upload takes place.
-
-### Prepare both apps before a tag
-
-Use a private directory with mode 0700. The two builds must share a positive,
-increasing build number. From a clean checkout, build the tool before
-injecting credentials into its process. Set the environment as described in
-[the environment guide](dev/environment.md#mobile-release). Pass each device
-via `BAYLEE_MOBILE_DEVICE` in the relevant step. Add `--check` for preflight
-without installation. For a manual run replace 40001 with the build number.
-On a local terminal, `--interactive` on the Android build defers the password
-prompt to the SDK signer after training. No signing password is needed in
-the environment for that run. CI keeps the non-interactive preflight.
-If Android times out waiting for the first frame of the selected training
-activity, the host still waits up to ten minutes for the completed profile.
-
-```text
-cargo build --locked --profile tools -p baylee-dev -p baylee-tools --bin baylee-dev --bin baylee-tools
-target/tools/baylee-dev mobile-release ios --build 40001 --output "$HOME/.local/share/baylee/mobile-release"
-target/tools/baylee-dev mobile-release android --build 40001 --output "$HOME/.local/share/baylee/mobile-release"
-target/tools/baylee-tools release mobile-upload "$HOME/.local/share/baylee/mobile-release"
-```
-
-The trainer runs a local match for 600 frames, checks game progress and
-writes counts to private app storage. It installs and removes a separate
-training ID. Both shipping builds exclude the training mode and dev-control.
-The host merges the counts with the Rust toolchain's llvm-profdata, checks
-the renderer coverage limits, signs and verifies the result. The private
-directory contains one folder per commit and platform. Keep it through
-distribution. The uploader checks both binaries against their build records
-and sends only the APK and two records to the private client-profiles draft.
-
-For automation, configure the GitHub environment `mobile-release` for
-the branch `main` only. Prefer an isolated, ephemeral signing runner
-restricted to this trusted workflow. Never expose a signing host to pull
-requests or arbitrary jobs from the public repository. Set the repository
-variable `BAYLEE_MOBILE_RUNNER` to its unique label only once that isolation,
-the signing inputs and the devices are ready. The mobile workflow then runs
-on `chore(release):` pushes to main or manual dispatch, using the workflow
-run number as the shared build number. A rerun needs an unused destination
-for each build. Preserve any previous private package before retrying.
-Without that runner, use the local commands above. Neither route tags.
+Keep both profiles outside the checkout and the IPA private, because its
+embedded profile identifies devices. Install it via Apple Configurator on
+the registered devices. The environment guide lists
+[the variables](dev/environment.md#mobile-release).
 
 ## Development clients
 
@@ -315,7 +395,9 @@ the IME connection across field changes. The lobby renders the text and
 selection, translating Android UTF-16 offsets to UTF-8. Android window
 panning is disabled. The lobby measures the covered height and lifts the
 form only as far as the caret needs, keeping the UI scale constant.
-Back dismisses the keyboard without submitting. Life and mulligans use
+Back dismisses the keyboard without submitting. With no keyboard up it means
+what Escape means on a desktop: the topmost sheet, menu or prompt closes
+(`standalone::back_is_escape`). Life and mulligans use
 numeric input and the clock requests time input. Android 11 and later use
 IME insets. Earlier versions have a best-effort system inset fallback.
 

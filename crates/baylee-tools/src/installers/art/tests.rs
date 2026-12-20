@@ -155,3 +155,82 @@ fn installer_background_keeps_retina_dimensions_gradient_arrow_and_lettering() {
         assert!(image.pixels().all(|p| p[3] == 255));
     }
 }
+
+/// What every launcher mask leaves of the Android icon: the moon and the
+/// cat, whole. Positions are the painting's own (`assets/brand/
+/// baylee-icon.png`, 1254 px): the two tips of the moon, its outermost
+/// points, both ears and the cat's nose and paws.
+#[test]
+fn no_launcher_mask_cuts_the_cat_or_the_moon() {
+    let source = RgbaImage::from_pixel(1254, 1254, Rgba([40, 60, 90, 255]));
+    let (background, foreground) = android::layers(&source, 432);
+    assert_eq!(background.dimensions(), (432, 432));
+    assert!(background.pixels().all(|pixel| pixel[3] == 255));
+    // The painting lies in the foreground layer with its moon on the middle.
+    let opaque: Vec<(u32, u32)> = foreground
+        .enumerate_pixels()
+        .filter(|(_, _, pixel)| pixel[3] == 255)
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let (left, right) = (
+        opaque.iter().map(|at| at.0).min().unwrap(),
+        opaque.iter().map(|at| at.0).max().unwrap(),
+    );
+    let side = f64::from(right - left) + 2.0 * 9.6; // the fade on both sides
+    let scale = side / 1254.0;
+    let place = |x: f64, y: f64| {
+        (
+            216.0 + (x - 0.527 * 1254.0) * scale,
+            216.0 + (y - 0.457 * 1254.0) * scale,
+        )
+    };
+    // 66 of 108 dp: the circle Android promises to every icon.
+    let safe = 66.0 / 108.0 * 432.0 / 2.0;
+    for (name, x, y) in [
+        ("upper tip", 950.0, 155.0),
+        ("lower tip", 1137.0, 635.0),
+        ("top", 640.0, 42.0),
+        ("left", 130.0, 530.0),
+        ("bottom", 650.0, 1103.0),
+        ("left ear", 577.0, 240.0),
+        ("right ear", 775.0, 162.0),
+        ("nose", 815.0, 352.0),
+        ("paws", 870.0, 915.0),
+    ] {
+        let (px, py) = place(x, y);
+        let reach = (px - 216.0).hypot(py - 216.0);
+        assert!(reach <= safe + 1.5, "{name}: {reach:.1} of {safe:.1}");
+        assert_eq!(
+            foreground.get_pixel(px as u32, py as u32)[3],
+            255,
+            "{name} is whole"
+        );
+    }
+}
+
+/// The committed resources are complete: every density, each layer 108 dp
+/// and the plain icon 48, and the adaptive icon that names the layers.
+#[test]
+fn the_committed_android_icon_has_every_density() {
+    let res = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/installers/android/res");
+    for (density, layer, plain) in [
+        ("mdpi", 108, 48),
+        ("hdpi", 162, 72),
+        ("xhdpi", 216, 96),
+        ("xxhdpi", 324, 144),
+        ("xxxhdpi", 432, 192),
+    ] {
+        let dir = res.join(format!("mipmap-{density}"));
+        for (file, side) in [
+            ("launcher_background.png", layer),
+            ("launcher_foreground.png", layer),
+            ("launcher.png", plain),
+        ] {
+            let size = image::image_dimensions(dir.join(file)).unwrap();
+            assert_eq!(size, (side, side), "{density}/{file}");
+        }
+    }
+    let adaptive = fs::read_to_string(res.join("mipmap-anydpi-v26/launcher.xml")).unwrap();
+    assert!(adaptive.contains("@mipmap/launcher_background"));
+    assert!(adaptive.contains("@mipmap/launcher_foreground"));
+}

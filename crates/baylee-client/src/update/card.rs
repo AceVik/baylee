@@ -138,7 +138,7 @@ pub(super) struct Drawn {
 /// The kit's metrics for the card: the window in the UI's units, the
 /// device's text step and input, and over a table the HUD's own scale taken
 /// out (`ShellMetrics::under`), so the card is the same size in both places.
-fn metrics(
+pub(crate) fn metrics(
     window: Option<&Window>,
     ui: Option<&UiScale>,
     settings: Option<&ClientSettings>,

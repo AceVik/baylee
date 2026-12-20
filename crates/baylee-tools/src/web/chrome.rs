@@ -14,6 +14,9 @@ use tungstenite::{Message, WebSocket};
 /// How long one command may take.
 const ANSWER: Duration = Duration::from_secs(60);
 
+/// How many lines of its log a failure shows.
+const LOGGED: usize = 25;
+
 /// winit leaves Rust's `main` by throwing this, and the browser goes on.
 const CONTROL_FLOW: &str = "Using exceptions for control flow";
 
@@ -188,6 +191,21 @@ impl Browser {
             })
             .filter(|said| !said.contains(CONTROL_FLOW))
             .collect()
+    }
+
+    /// What the client logged last, for whoever reads a failure.
+    pub(super) fn log(&self, tab: &Tab) -> String {
+        let said: Vec<&str> = self
+            .events
+            .iter()
+            .filter(|event| event["sessionId"] == tab.session.as_str())
+            .filter_map(|event| match event["method"].as_str()? {
+                "Runtime.consoleAPICalled" => event["params"]["args"][0]["value"].as_str(),
+                "Log.entryAdded" => event["params"]["entry"]["text"].as_str(),
+                _ => None,
+            })
+            .collect();
+        said[said.len().saturating_sub(LOGGED)..].join("\n")
     }
 
     fn call(&mut self, tab: Option<&Tab>, method: &str, params: &Value) -> Result<Value> {

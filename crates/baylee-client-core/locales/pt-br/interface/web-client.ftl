@@ -21,3 +21,5 @@ WebTermsChanged = Este gateway tem novos termos de uso. Entre de novo em baylee.
 WebNoCookies = Seu navegador não guarda cookies desta página, por isso você não continua conectado. Permita-os para este site e tente de novo.
 
 WebReload = O Baylee foi atualizado. Recarregue esta página para usar a nova versão.
+
+WebTestVersion = Esta é uma versão de teste para celulares e tablets. Ela ainda não está tão avançada quanto a versão para computador, principalmente nos controles por toque. Algumas coisas que funcionam no computador podem ainda não funcionar direito aqui. Para a experiência completa, use o Baylee no Windows, Linux ou Mac.

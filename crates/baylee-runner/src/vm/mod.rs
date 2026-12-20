@@ -441,8 +441,6 @@ pub fn prepare(settings: &Settings, operations: &mut dyn Operations) -> Result<(
         "minimal",
         "--default-toolchain",
         "stable",
-        "--target",
-        "x86_64-apple-darwin",
     ])?;
     vm.checked_exec(["/bin/mkdir", "-p", RUNNER_DIR])?;
     let archive = format!(

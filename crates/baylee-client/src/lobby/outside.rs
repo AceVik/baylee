@@ -156,7 +156,10 @@ pub(crate) fn ranked_table_theme(
 fn ranked_table_standings(
     mut records: ResMut<super::ranked_profile::table::Records>,
     mut stands: ResMut<crate::rank_art::table::Standings>,
-    socket: Option<Res<super::ranked::native::RankedSocket>>,
+    (socket, played): (
+        Option<Res<super::ranked::native::RankedSocket>>,
+        Option<Res<super::ranked::native::PlayedTable>>,
+    ),
     book: Option<Res<super::ranked_profile::Book>>,
     duel: Option<Res<crate::Duel>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
@@ -175,7 +178,9 @@ fn ranked_table_standings(
     if let (true, Some(book), Some(duel)) = (live, book.as_deref(), duel.as_deref())
         && let Some(statics) = duel.display_statics()
     {
-        let socket = socket.as_deref().filter(|s| {
+        // The result keeps the captions its players already had.
+        let socket = socket.as_deref().or(played.as_deref().map(|p| &p.0));
+        let socket = socket.filter(|s| {
             duel.replay.is_none()
                 && uuid::Uuid::parse_str(&statics.game_id)
                     .is_ok_and(|id| id.into_bytes() == s.game_id)
@@ -392,12 +397,23 @@ mod tests {
     #[test]
     fn seat_hover_receives_late_titles_for_both_seats_and_clears_on_the_next_game() {
         use super::super::ranked::SeatDeck;
+        use super::super::ranked::native::{PlayedTable, RankedSocket};
         use super::super::ranked_profile::{Book, table::Records};
         use crate::rank_art::table::Standings;
         use baylee_client_core::test_support::statics;
         use baylee_core::ids::PlayerId;
+        use bevy::ecs::system::RunSystemOnce;
 
-        let mut socket = ranked_socket();
+        let titled = |socket: RankedSocket| RankedSocket {
+            decks: ["Fjord", "Ridge"].map(|title| {
+                Some(SeatDeck {
+                    title: Some(title.into()),
+                    standing: None,
+                })
+            }),
+            ..socket
+        };
+        let socket = ranked_socket();
         let mut table = statics(0);
         table.game_id = uuid::Uuid::from_bytes(socket.game_id).to_string();
         let mut away = table.seats[0].clone();
@@ -406,6 +422,7 @@ mod tests {
         table.seats.insert(0, away);
         let mut app = App::new();
         app.init_resource::<crate::Duel>()
+            .init_resource::<super::super::LobbyState>()
             .init_resource::<Book>()
             .init_resource::<Standings>()
             .init_resource::<Records>()
@@ -413,18 +430,28 @@ mod tests {
         app.world_mut().resource_mut::<crate::Duel>().statics = Some(table);
         app.update();
         assert!(app.world().resource::<Records>().1[1].0.is_empty());
-        socket.decks = ["Fjord", "Ridge"].map(|title| {
-            Some(SeatDeck {
-                title: Some(title.into()),
-                standing: None,
-            })
-        });
-        app.insert_resource(socket);
+        app.insert_resource(titled(socket));
         app.update();
         let records = app.world().resource::<Records>();
         assert_eq!(records.1[0].0, "Fjord");
         assert_eq!(records.1[1].0, "Ridge");
         assert_eq!(records.1[1].1, "standard");
+        // The game ends and its transport goes; the result still stands.
+        let captions = records.1.clone();
+        app.world_mut()
+            .run_system_once(super::super::ranked::native::close_game_transport)
+            .unwrap();
+        assert!(!app.world().contains_resource::<RankedSocket>());
+        app.update();
+        assert_eq!(app.world().resource::<Records>().1, captions);
+        app.world_mut()
+            .run_system_once(super::super::ranked::native::clear_game_marker)
+            .unwrap();
+        assert!(!app.world().contains_resource::<PlayedTable>());
+        app.update();
+        let records = app.world().resource::<Records>();
+        assert!(records.1.iter().all(|(name, _)| name.is_empty()));
+        app.insert_resource(titled(ranked_socket()));
         app.world_mut().resource_mut::<crate::Duel>().statics = Some(statics(0));
         app.update();
         let records = app.world().resource::<Records>();

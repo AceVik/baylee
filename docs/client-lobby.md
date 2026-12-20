@@ -131,9 +131,9 @@ projection does not reserve a seat or change either rating.
 
 After a game, the worker replaces the pre-game preview with Central's
 settled deck Elo, rank and placement count before releasing the frozen
-deck. This requires the same account session, ticket, match, seat, format,
-deck commitment and saved revision. If any binding is missing, the desk
-requests a new preview. The player and deck scores can move independently.
+deck. This requires the same account session, ticket, match, seat, format and
+deck commitment, and for the desk also the saved revision. If any binding
+is missing, the desk requests a new preview. The player and deck scores can move independently.
 Central considers both players and both decks when rating the deck. A win
 as a heavy favourite can earn less than half a deck point. The result card
 explains why this rounds to zero.
@@ -161,17 +161,29 @@ Elo changes. The worker asks for settlement when the game ends. If Central
 answers first, the client leaves up to one poll period for the engine's
 final frame to arrive before releasing that socket. Only the matching
 game, match, seat and format can populate the cells. Replays, spectators
-and other games never inherit a previous receipt. Missing results fall
-back to the lobby when the player leaves.
+and other games never inherit a previous receipt. When Central released
+the match without a rating, the sheet says so. When no rating has come
+after 20 seconds, it says that the rating is not confirmed yet, and a later
+receipt still takes the cells. Missing results fall
+back to the lobby when the player leaves. The hover cards keep the deck
+titles and ratings that were confirmed during the game until the table
+closes, although the game's socket is released with the result.
 
 The loading cover and table hover use the same deck summary. Once a client
-has the assigned socket, it can publish its frozen deck title through
-`TableDecks` on its authenticated Central worker. The two participants may
-read those titles and the season record for each host-confirmed deck pool.
+has the assigned socket, it asks Central for the match's `TableDecks` on its
+authenticated account worker, without a title. Only a Central that has
+answered this in the current session receives the frozen deck's title
+(`Account::ranked_table_decks`). The two participants may read those titles
+and the season record for each host-confirmed deck pool.
 The title is display text, never an identity for a rating. The response
-includes no deck ID, card list or shelf data. The worker retries incomplete
-responses at most three times as the other seat arrives. A refusal by an
-older service leaves the game playable. Old clients cannot supply a title.
+includes no deck ID, card list or shelf data. Central shows the other seat's
+title and record once the game has started, so the worker repeats an
+incomplete read six times, over about two and a half minutes. What is known
+stays shown meanwhile, and the cover waits for the first answer only. A
+title Central refuses, for instance because its terms are out of date, is not
+sent again in that match, and the player is told nothing. A Central that is
+older, or has this switched off, refuses the question. The captions then stay
+empty, the game is unaffected and the player is told nothing. Old clients cannot supply a title.
 For casual games the room already publishes deck names and formats. Only
 verified ratings decorate a deck, independently of its owner's best deck.
 
@@ -690,9 +702,16 @@ the localized strategy as well as the deck name.
 
 Gallery, Compact, List and the Play, room and Ranked pickers share a
 deck medal and matching division border. They use the signed-in account's
-recorded rating for the listed revision and format. The existing session
-cache holds up to 32 results for 15 minutes each. A confirmed match result
-updates the played revision. Browsing the collection sends no rating request.
+recorded rating for the format and the cards of the listed revision, which is
+how Central tells ratings apart. A new sleeve, mat or name keeps it, a changed
+card loses it. A rating confirmed in this session (up to 128) stays for the
+session. After 15 minutes the lobby asks again in the background, one read at
+a time, with the card pool it already sent, and the old value stays until the
+answer. A confirmed match result replaces only the rating of the played cards.
+A receipt that cannot be tied to a deck of this client (a match of another
+device) has every rating of the format asked again. A revision saved on
+another device shows no rating until the client has read its cards. Browsing
+the collection never sends a deck that was not asked for.
 The local trophy still measures games with that deck. Estimates in Ranked
 carry an ≈ and leave the league decoration empty, as do unplaced decks.
 

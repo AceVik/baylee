@@ -11,8 +11,12 @@ use bevy::{
     prelude::*,
 };
 use std::collections::VecDeque;
+use web_time::{Duration, Instant};
 
+/// Undo steps kept: a word or a pause each, not a key.
 const HISTORY: usize = 32;
+/// Typing that stops for this long starts a new step.
+const PAUSE: Duration = Duration::from_secs(1);
 
 /// Bound the inserted run, preserving the unselected suffix even at capacity.
 pub fn insert(text: &mut TextBuffer, input: &str, limit: usize) {
@@ -30,29 +34,89 @@ pub fn insert(text: &mut TextBuffer, input: &str, limit: usize) {
     }
 }
 
+/// What single keys do to the text at the caret.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Run {
+    Typed,
+    Erased,
+}
+
+/// The last step, while the next key may still belong to it.
+#[derive(Debug)]
+struct Open {
+    run: Run,
+    at: Instant,
+    /// The text and caret it left. Any other edit or movement ends it.
+    left: (u64, usize),
+}
+
+impl Open {
+    fn continues(&self, run: Run, before: &TextBuffer, after: &TextBuffer, now: Instant) -> bool {
+        self.run == run
+            && now.saturating_duration_since(self.at) < PAUSE
+            && self.left == (before.revision(), before.cursor())
+            && before.selection().is_none()
+            && !(run == Run::Typed && starts_a_word(before, after))
+    }
+}
+
+/// Whether what was typed at the caret begins a word after a blank.
+fn starts_a_word(before: &TextBuffer, after: &TextBuffer) -> bool {
+    let caret = before.cursor();
+    let blank = |c: Option<char>| c.is_some_and(char::is_whitespace);
+    blank(before.text()[..caret].chars().next_back())
+        && !blank(after.text()[caret..].chars().next())
+}
+
 /// Temporary state for a bounded, non-password editor.
 #[derive(Default, Debug)]
 pub struct Editing {
     paste: Option<ClipboardRead>,
     undo: VecDeque<TextBuffer>,
     redo: Vec<TextBuffer>,
+    open: Option<Open>,
 }
 
 impl Editing {
     /// Also used for edits from buttons, e.g. a quote or a question starter.
+    /// Always a step of its own.
     pub fn edit(&mut self, field: &mut TextBuffer, edit: impl FnOnce(&mut TextBuffer)) {
+        self.step(field, None, Instant::now(), edit);
+    }
+
+    /// One edit, joined to the step before it where `run` goes on.
+    fn step(
+        &mut self,
+        field: &mut TextBuffer,
+        run: Option<Run>,
+        now: Instant,
+        edit: impl FnOnce(&mut TextBuffer),
+    ) {
         let before = field.clone();
         edit(field);
-        if *field != before {
-            self.paste = None;
-            if field.text() != before.text() {
-                if self.undo.len() == HISTORY {
-                    self.undo.pop_front();
-                }
-                self.undo.push_back(before);
-                self.redo.clear();
-            }
+        if *field == before {
+            return;
         }
+        self.paste = None;
+        let open = self.open.take();
+        if field.text() == before.text() {
+            return;
+        }
+        let joined = run
+            .zip(open)
+            .is_some_and(|(run, open)| open.continues(run, &before, field, now));
+        if !joined {
+            if self.undo.len() == HISTORY {
+                self.undo.pop_front();
+            }
+            self.undo.push_back(before);
+        }
+        self.redo.clear();
+        self.open = run.map(|run| Open {
+            run,
+            at: now,
+            left: (field.revision(), field.cursor()),
+        });
     }
 
     /// Request paste explicitly, never read the clipboard on focus.
@@ -96,6 +160,7 @@ impl Editing {
         {
             if c.eq_ignore_ascii_case("z") || c.eq_ignore_ascii_case("y") {
                 self.cancel();
+                self.open = None;
                 if chords.shift || c.eq_ignore_ascii_case("y") {
                     if let Some(next) = self.redo.pop() {
                         self.undo.push_back(std::mem::replace(field, next));
@@ -122,7 +187,13 @@ impl Editing {
             }
         }
         if let Some(action) = gesture(event, chords) {
-            self.edit(field, |field| {
+            // Word and line deletions remove enough to be undone alone.
+            let run = match action {
+                Gesture::Insert(_) => Some(Run::Typed),
+                Gesture::Back | Gesture::Forward if chords.reach == Step::Char => Some(Run::Erased),
+                _ => None,
+            };
+            self.step(field, run, Instant::now(), |field| {
                 if let Gesture::Insert(value) = action {
                     insert(field, &value, limit);
                     return;
@@ -143,6 +214,123 @@ impl Editing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Types `text` a key at a time, `apart` from one key to the next.
+    fn type_at(
+        edit: &mut Editing,
+        field: &mut TextBuffer,
+        text: &str,
+        now: &mut Instant,
+        apart: Duration,
+    ) {
+        for c in text.chars() {
+            *now += apart;
+            edit.step(field, Some(Run::Typed), *now, |f| {
+                insert(f, c.encode_utf8(&mut [0; 4]), 200);
+            });
+        }
+    }
+
+    fn press(edit: &mut Editing, field: &mut TextBuffer, key: &str) {
+        let mut keys = ButtonInput::default();
+        keys.press(KeyCode::ControlLeft);
+        let event = KeyboardInput {
+            key_code: KeyCode::KeyZ,
+            logical_key: Key::Character(key.into()),
+            state: bevy::input::ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        };
+        edit.key(field, &event, &keys, None, 200);
+    }
+
+    #[test]
+    fn undo_takes_back_a_word_or_what_was_typed_before_a_pause() {
+        let (mut edit, mut text) = (Editing::default(), TextBuffer::new(""));
+        let (mut now, quick) = (Instant::now(), Duration::from_millis(120));
+        type_at(&mut edit, &mut text, "why did it tap", &mut now, quick);
+        for left in ["why did it ", "why did ", "why ", ""] {
+            press(&mut edit, &mut text, "z");
+            assert_eq!(text.text(), left);
+        }
+        for right in ["why ", "why did "] {
+            press(&mut edit, &mut text, "y");
+            assert_eq!(text.text(), right);
+        }
+        // A pause inside a word ends the step too.
+        type_at(&mut edit, &mut text, "th", &mut now, quick);
+        now += PAUSE;
+        type_at(&mut edit, &mut text, "is", &mut now, quick);
+        press(&mut edit, &mut text, "z");
+        assert_eq!(text.text(), "why did th");
+        press(&mut edit, &mut text, "z");
+        assert_eq!(text.text(), "why did ");
+        // A whole question stays within reach of the history.
+        let question = "one two three four five six seven eight nine ten ".repeat(3);
+        let (mut edit, mut text) = (Editing::default(), TextBuffer::new(""));
+        type_at(&mut edit, &mut text, &question, &mut now, quick);
+        for _ in 0..30 {
+            press(&mut edit, &mut text, "z");
+        }
+        assert_eq!(text.text(), "");
+    }
+
+    #[test]
+    fn a_moved_caret_a_selection_and_a_deletion_are_steps_of_their_own() {
+        let (mut edit, mut text) = (Editing::default(), TextBuffer::new(""));
+        let (mut now, quick) = (Instant::now(), Duration::from_millis(120));
+        type_at(&mut edit, &mut text, "Grn", &mut now, quick);
+        text.place(2, None);
+        type_at(&mut edit, &mut text, "ü", &mut now, quick);
+        press(&mut edit, &mut text, "z");
+        assert_eq!(text.text(), "Grn");
+        press(&mut edit, &mut text, "y");
+        assert_eq!(text.text(), "Grün");
+        // Two keys of one deletion, after the typing.
+        for _ in 0..2 {
+            now += quick;
+            edit.step(&mut text, Some(Run::Erased), now, TextBuffer::delete_back);
+        }
+        assert_eq!(text.text(), "Gn");
+        press(&mut edit, &mut text, "z");
+        assert_eq!(text.text(), "Grün");
+        // Typing over a selection is one word, and brings the old one back
+        // selected.
+        text.select_all();
+        type_at(&mut edit, &mut text, "Öl", &mut now, quick);
+        assert_eq!(text.text(), "Öl");
+        press(&mut edit, &mut text, "z");
+        assert_eq!(text.segments().selected, "Grün");
+    }
+
+    #[test]
+    fn altgr_types_its_character_and_ctrl_alone_still_edits() {
+        let (mut edit, mut text) = (Editing::default(), TextBuffer::new("a"));
+        text.place(1, None);
+        let mut press = |held: &[KeyCode], typed: &str| {
+            let mut keys = ButtonInput::default();
+            for key in held {
+                keys.press(*key);
+            }
+            let event = KeyboardInput {
+                key_code: KeyCode::KeyZ,
+                logical_key: Key::Character(typed.into()),
+                state: bevy::input::ButtonState::Pressed,
+                text: Some(typed.into()),
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            };
+            edit.key(&mut text, &event, &keys, None, 20);
+            text.text().to_owned()
+        };
+        let alt_gr = [KeyCode::ControlLeft, KeyCode::AltRight];
+        assert_eq!(press(&alt_gr, "@"), "a@");
+        assert_eq!(press(&alt_gr, "€"), "a@€");
+        assert_eq!(press(&alt_gr, "ż"), "a@€ż");
+        assert_eq!(press(&[KeyCode::ControlLeft], "q"), "a@€ż");
+        assert_eq!(press(&[KeyCode::ControlLeft], "z"), "a");
+    }
 
     #[test]
     fn selection_paste_and_history_preserve_the_suffix_and_character_limit() {

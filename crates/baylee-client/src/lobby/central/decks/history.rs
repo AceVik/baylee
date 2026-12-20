@@ -61,14 +61,13 @@ pub(super) fn apply(
                 .history
                 .filter(|(deck, _)| *deck == id)
                 .ok_or(Error::Conflict)?;
-            let saved = account.revert_deck(
-                id,
-                expected,
-                u64::try_from(version).map_err(|_| Error::Rejected)?,
-            )?;
+            let version = u64::try_from(version).map_err(|_| Error::Rejected)?;
+            let saved = account.revert_deck(id, expected, version)?;
             versions.history = Some((id, saved.revision));
             versions.edited.insert(id, saved.revision);
             versions.listed.insert(id, saved.revision);
+            let cards = versions.listed.cards(id, version);
+            versions.listed.learn(id, saved.revision, cards);
             Ok(Reply::Restored(key))
         }
         LibraryRequest::House | LibraryRequest::Copy(_) => Err(Error::Rejected),
