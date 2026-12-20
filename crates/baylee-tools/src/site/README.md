@@ -9,6 +9,9 @@ All commands run through `cargo run --profile tools -p baylee-tools -- site`:
 | `scripts/site/impressum_blob.py` | `site impressum-blob PRIVATE_JSON [OUT_BIN]` |
 | Site/static privacy checks | `site check` |
 | (new, 18.12.2026) | `site showcase [--bulk PATH] [--fetch-bulk] [--pin] [--suggest] [--rev REV]` |
+| (new, 20.12.2026) | `site pictures FILE… [--bulk PATH] [--fetch-bulk]` |
+| (new, 20.12.2026) | `site film TAKE --name NAME [--crop WxH+X+Y] [--cut N] [--fade N] [--rate KBPS]` |
+| (new, 20.12.2026) | `site join TAKE[]… --out DIR [--dissolve N]` |
 | `cd web && python3 -m http.server 8000` | `site serve --port 8000 [--bind 127.0.0.1]` |
 | Three Python regression files | `cargo test -p baylee-tools site::` |
 

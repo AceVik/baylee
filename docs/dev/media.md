@@ -268,5 +268,50 @@ a starting board the room's rules lay out, and the client stops at the start
 rather than deal a card the seat's deck does not hold, because only the
 deck's printings are checked. The guarantee covers the cards of the game.
 The deck builder's pool, a card search and any other screen that draws a
-card nobody dealt still show the registry's printings, so keep them out of
-a published picture.
+card nobody dealt still show the registry's printings. Publish one only after
+`cargo tools site pictures` has passed everything it loaded (below).
+
+### Film a scene for the website
+
+The website's moving pictures are scenes in
+[site_scenes](../../crates/baylee-client-e2e/tests/site_scenes/main.rs),
+one test each: it starts a client of its own, deals a position, frames it and
+leaves one lossless take. Two tools make the files of it and check it.
+
+```sh
+cargo build --profile ci-release -p baylee-client -p baylee-engine-local --features dev-control
+BAYLEE_SITE_FILM=$PWD/target/site-film BAYLEE_E2E_CLIENT=$PWD/target/ci-release/baylee-client \
+  cargo test -p baylee-client-e2e --test site_scenes -- --ignored hero
+cargo tools site pictures --fetch-bulk target/site-film/hero/pictures-*.json
+cargo tools site film target/site-film/hero/take --name hero --crop 1792x1050+0+0 --cut 24
+```
+
+- **`site pictures`** holds every card picture the client had loaded, on
+  screen or not, to the showcase rule and names each with its artist. It is
+  what covers a screen that draws cards nobody dealt (the deck builder's
+  pool).
+- **`site film`** writes `shot-<name>.avif` and `.webp` at 1200×703 and
+  640×375, a contact sheet, the VMAF against the lossless master, and how the
+  loop's last picture compares with its first. `--cut N` ends the loop with a
+  hard cut where the two pictures are most alike. `--fade N` dissolves, and
+  only where no card is in the picture or none of them changes: no frame may
+  show a card dimmed, tinted or half transparent ([legal](../legal.md) §3).
+  `site join` puts two takes one after the other.
+- **The film set.** `/shell {"filming":"true"}` takes the tools out of the
+  table's picture (the arrangement's pill, the report button, the hand's
+  sorting chip, the slip over the hand, the step panels) and keeps a hit off
+  the cards it strikes. `/seed {"past":{"turns":7,"names":["","Joren"],
+  "buried":["Anger"]}}` stages what happened before the deal, and
+  `BAYLEE_DEV_SEAT_LIFE="0:14;1:27"` deals life totals. Say in
+  `web/site/img/README.md` what a picture stages.
+- **Sleeves and playmats.** The scenes wear the designs of the directory
+  `BAYLEE_DEV_LOOKS` names, by default
+  [data/looks/examples](../../data/looks/examples/looks.json): crops of
+  Baylee's own world paintings, which the client ships. Nobody can own them,
+  so a picture whose subject they are says "example designs" in its caption
+  and alt text. Another directory with the same keys films other designs.
+- **The card pictures** come from the scenes' own cache
+  (`target/site-film/cache`), filled on the first run. A take is only made
+  once every picture asked for has arrived.
+- Film on a quiet machine. The take's line says how many frames the recorder
+  dropped; film again when it is more than two.

@@ -17,4 +17,5 @@ mod combat;
 mod deck_builder;
 mod hero;
 mod looks;
+mod ranked;
 mod studio;

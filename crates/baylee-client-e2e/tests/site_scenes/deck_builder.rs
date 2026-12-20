@@ -8,7 +8,8 @@
 use super::studio::{Studio, Take, pointer_away, scene};
 use baylee_client_e2e::prelude::*;
 
-const WIDE: Viewport = Viewport::new("site-wide", 1440, 844);
+/// As low as the pool shows two whole rows and nothing of a third.
+const WIDE: Viewport = Viewport::new("site-wide", 1424, 834);
 const SEARCH: &str = "serra";
 const MORE: &str = " angel";
 const CARD: &str = "Serra Angel";
@@ -73,14 +74,13 @@ fn open(client: &Client) -> Result<()> {
     Ok(())
 }
 
-/// Down from the figures to the curve and the colours under it, with the
-/// pointer on the panel's rim, where nothing lights up.
+/// Down from the figures to the curve and the colours under it.
 fn to_the_curve(client: &Client) -> Result<()> {
-    client.scroll(at(868.0, 500.0), 19.0)
+    client.scroll(at(1130.0, 480.0), 19.0)
 }
 
-/// Between the two panels' feet.
-const AWAY: (f32, f32) = (849.0, 800.0);
+/// Under the two panels.
+const AWAY: (f32, f32) = (840.0, 822.0);
 
 fn film(client: &Client, studio: &Studio) -> Result<()> {
     let take = Take {
@@ -124,7 +124,7 @@ fn deck_builder() {
     let set = |launch: Launch| {
         launch
             .viewport(WIDE)
-            .env("BAYLEE_DEV_SCALE", "1.3333334")
+            .env("BAYLEE_DEV_SCALE", "1.35")
             .env("BAYLEE_DEV_DECKS", "duel-skies;duel-stompy")
     };
     scene("deck-builder", set, |client, studio| {
