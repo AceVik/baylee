@@ -93,11 +93,14 @@ impl Browser {
             .with_context(|| program.display().to_string())?;
         let connected = endpoint(profile.path(), &mut process).and_then(|(port, path)| {
             let stream = TcpStream::connect(("127.0.0.1", port))?;
-            stream.set_read_timeout(Some(Duration::from_millis(200)))?;
+            stream.set_read_timeout(Some(ANSWER))?;
             let url = format!("ws://127.0.0.1:{port}{path}");
-            tungstenite::client(url, stream)
-                .map(|(socket, _)| socket)
-                .map_err(|error| anyhow::anyhow!("no DevTools connection: {error}"))
+            let (socket, _) = tungstenite::client(url, stream)
+                .map_err(|error| anyhow::anyhow!("no DevTools connection: {error}"))?;
+            // From here on a read that brings nothing only looks at the clock.
+            let brief = Some(Duration::from_millis(200));
+            socket.get_ref().set_read_timeout(brief)?;
+            Ok(socket)
         });
         match connected {
             Ok(socket) => Ok(Self {
