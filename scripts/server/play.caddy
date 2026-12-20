@@ -68,6 +68,10 @@ handle_path /play/* {
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=()"
 	}
 
+	# The WebAssembly lies packed beside itself, harder than `encode` has the
+	# time for (baylee_ops::webclient::pack); the rest is packed as it goes out.
 	encode zstd gzip
-	file_server
+	file_server {
+		precompressed zstd br
+	}
 }

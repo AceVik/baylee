@@ -13546,8 +13546,12 @@ has no route under `/play` and a test keeps it so
   so the server needs to reach GitHub then. A release build is
   237 MB of wasm (20.12.2026: 76 MB of code, 126 MB of the cards' tables, which
   are nearly all zeros, 11 MB of instrument samples, the rest fonts, card text
-  and sounds), 44 MB over the wire. `baylee_ops::webclient` holds both numbers
-  to a budget. On an M-series Mac with an empty cache and the file beside it the
+  and sounds), 44 MB as gzip. `baylee_ops::webclient` holds both numbers to a
+  budget and then has `zstd -19` and `brotli` pack the file beside itself, where
+  the machine has them: 32 and 34 MB, which Caddy hands out as they are
+  (`precompressed`) instead of packing 44 anew for each visitor. The first
+  picture also waits for a painting and the logo, 10.7 MB of PNG, and the lobby
+  for its own, 7.6. On an M-series Mac with an empty cache and the file beside it the
   first picture took 5.3 s in Chrome, 2.1 of them the download, and 1.7 s from
   the cache; a frame takes 2.5 ms of the main thread and a game holds 1.4 GB.
   `opt-level = "s"` makes it 39 MB and a frame 2.7 ms, which was not worth a

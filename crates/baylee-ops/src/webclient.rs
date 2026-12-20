@@ -4,7 +4,8 @@
 
 use std::fs;
 use std::io::{self, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use flate2::{Compression, write::GzEncoder};
 
@@ -21,7 +22,9 @@ pub const MOST_WASM: u64 = 265_000_000;
 /// What a build came to.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Size {
-    /// The WebAssembly as it lies on disk.
+    /// The WebAssembly's file.
+    pub file: PathBuf,
+    /// What it is as it lies on disk.
     pub wasm: u64,
     /// The same as it travels.
     pub wasm_gzip: u64,
@@ -48,6 +51,7 @@ pub fn check(dist: &Path) -> Result<Size, String> {
     read("boot.js")?;
     let bytes = read(wasm)?;
     let size = Size {
+        file: dist.join(wasm),
         wasm: bytes.len() as u64,
         wasm_gzip: gzipped(&bytes).map_err(|error| format!("{wasm}: {error}"))?,
     };
@@ -63,6 +67,40 @@ pub fn check(dist: &Path) -> Result<Size, String> {
         }
     }
     Ok(size)
+}
+
+/// Packs `file` beside itself as hard as each packer goes, which Caddy then
+/// hands out instead of packing it lightly for every visit (`precompressed` in
+/// `scripts/server/play.caddy`): 32 MB where it made 44. The packers are the
+/// machine's own, and one it lacks costs only the saving: the page is whole
+/// without. Answers what it packed.
+pub fn pack(file: &Path) -> Vec<String> {
+    let mut packed = Vec::new();
+    for (packer, args, ending) in [
+        // Not its `--ultra` levels: they save three parts in a hundred more
+        // and want a window some browsers refuse.
+        ("zstd", &["-q", "-f", "-19", "-T0", "-o"][..], "zst"),
+        // For Safari. At 11 it takes ten times as long for a twentieth less.
+        ("brotli", &["-f", "-q", "9", "-o"][..], "br"),
+    ] {
+        let mut beside = file.as_os_str().to_owned();
+        beside.push(".");
+        beside.push(ending);
+        let done = Command::new(packer)
+            .args(args)
+            .arg(&beside)
+            .arg(file)
+            .stdin(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if done && let Ok(made) = fs::metadata(&beside) {
+            packed.push(format!("{packer} {} bytes", made.len()));
+        } else {
+            let _ = fs::remove_file(&beside);
+            packed.push(format!("no {packer}"));
+        }
+    }
+    packed
 }
 
 fn gzipped(bytes: &[u8]) -> io::Result<u64> {
@@ -100,6 +138,21 @@ mod tests {
         let size = check(dist(PAGE, 1000).path()).unwrap();
         assert_eq!(size.wasm, 1000);
         assert!(size.wasm_gzip < 100);
+    }
+
+    /// Each packer the machine has leaves a file Caddy can hand out, and none
+    /// leaves half of one.
+    #[test]
+    fn a_build_is_packed_by_what_is_there() {
+        let dist = dist(PAGE, 5000);
+        let size = check(dist.path()).unwrap();
+        let said = pack(&size.file);
+        assert_eq!(said.len(), 2);
+        for (line, ending) in said.iter().zip(["zst", "br"]) {
+            let beside = dist.path().join(format!("a_bg.wasm.{ending}"));
+            assert_eq!(beside.exists(), !line.starts_with("no "), "{line}");
+        }
+        assert_eq!(fs::metadata(&size.file).unwrap().len(), 5000);
     }
 
     #[test]

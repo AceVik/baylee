@@ -213,8 +213,10 @@ impl Build<'_> {
         match crate::webclient::check(dist) {
             Ok(size) => {
                 self.say(&format!(
-                    "browser client: {} bytes of WebAssembly, {} over the wire",
-                    size.wasm, size.wasm_gzip
+                    "browser client: {} bytes of WebAssembly, {} as gzip, {}",
+                    size.wasm,
+                    size.wasm_gzip,
+                    crate::webclient::pack(&size.file).join(", ")
                 ));
                 true
             }

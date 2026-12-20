@@ -152,7 +152,7 @@ mod tests {
             });
         let _ = state.lobby.build_deck();
         let text = "2 Forest (M11) 247 *F*";
-        let mut plan = DeckPlan {
+        let mut plan = core::DeckPlan {
             name: None,
             rows: vec![core::DeckRow {
                 name: "Forest".into(),

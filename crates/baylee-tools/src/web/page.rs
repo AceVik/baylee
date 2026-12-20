@@ -106,7 +106,7 @@ impl Server {
         self.seen(|seen| seen.files)
     }
 
-    /// How many bytes they came to, uncompressed.
+    /// How many bytes they came to as they were sent.
     pub(super) fn bytes(&self) -> u64 {
         self.seen(|seen| seen.bytes)
     }
@@ -133,7 +133,7 @@ impl Site {
         let mut line = String::new();
         reader.read_line(&mut line)?;
         let target = line.split(' ').nth(1).unwrap_or("/").to_owned();
-        let (mut length, mut known) = (0, false);
+        let (mut length, mut known, mut packings) = (0, false, String::new());
         loop {
             let mut header = String::new();
             if reader.read_line(&mut header)? == 0 || header == "\r\n" {
@@ -141,6 +141,9 @@ impl Site {
             }
             known |= header.to_ascii_lowercase().starts_with("cookie:")
                 && header.contains("baylee-play=5e55");
+            if let Some(value) = header.to_ascii_lowercase().strip_prefix("accept-encoding:") {
+                value.clone_into(&mut packings);
+            }
             if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
                 length = value.trim().parse::<u64>()?.min(MAX_BODY);
             }
@@ -151,24 +154,37 @@ impl Site {
         match path.strip_prefix("/play") {
             // A page of the same origin that loads nothing.
             Some("/keep") => send(stream, "200 OK", "text/html", &self.headers, b"<p>keep"),
-            Some(rest) => self.file(stream, rest),
+            Some(rest) => self.file(stream, rest, &packings),
             None => self.gateway(stream, path, &body, known),
         }
     }
 
-    fn file(&self, stream: &TcpStream, rest: &str) -> Result<()> {
+    fn file(&self, stream: &TcpStream, rest: &str, packings: &str) -> Result<()> {
         let Some(found) = file(&self.dist, rest) else {
             let mut seen = self.seen.lock().expect("nothing panics holding it");
             seen.missing.insert(rest.to_owned());
             drop(seen);
             return send(stream, "404 Not Found", "text/plain", &self.headers, b"");
         };
-        let body = std::fs::read(&found)?;
+        // Packed beside itself, as `precompressed` hands it out.
+        let packed = [("zstd", "zst"), ("br", "br")]
+            .into_iter()
+            .find_map(|(name, ending)| {
+                let mut beside = found.clone().into_os_string();
+                beside.push(format!(".{ending}"));
+                let beside = PathBuf::from(beside);
+                (packings.split(',').any(|p| p.trim() == name) && beside.is_file()).then_some((
+                    beside,
+                    format!("Content-Encoding: {name}\r\n{}", self.headers),
+                ))
+            });
+        let (from, headers) = packed.unwrap_or_else(|| (found.clone(), self.headers.clone()));
+        let body = std::fs::read(from)?;
         let mut seen = self.seen.lock().expect("nothing panics holding it");
         seen.files += 1;
         seen.bytes += body.len() as u64;
         drop(seen);
-        send(stream, "200 OK", mime(&found), &self.headers, &body)
+        send(stream, "200 OK", mime(&found), &headers, &body)
     }
 
     fn gateway(&self, stream: &TcpStream, path: &str, body: &[u8], known: bool) -> Result<()> {
