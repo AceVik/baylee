@@ -20,6 +20,8 @@ pub(super) fn unreadable_leaf<'f>(
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().find_map(|p| unreadable_leaf(view, probe, p))
         }
+        Filter::ByGift { ordinary, promised } => unreadable_leaf(view, probe, ordinary)
+            .or_else(|| unreadable_leaf(view, probe, promised)),
         Filter::Not(f) | Filter::AttachedTo(f) => unreadable_leaf(view, probe, f),
         leaf => matches(view, probe, leaf).is_none().then_some(leaf),
     }

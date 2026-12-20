@@ -455,6 +455,9 @@ fn filter_reaches_other_zones(filter: &Filter) -> bool {
         Filter::InZone(zone) => !matches!(zone, baylee_cards_dsl::ZoneRef::Battlefield),
         Filter::ExiledByYou => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reaches_other_zones),
+        Filter::ByGift { ordinary, promised } => {
+            filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(promised)
+        }
         Filter::Not(inner) | Filter::AttachedTo(inner) => filter_reaches_other_zones(inner),
         _ => false,
     }
@@ -548,6 +551,12 @@ fn matches_at(
                 any |= matches_at(view, object, part, depth + 1)?;
             }
             any
+        }
+        // Before announcement either choice can supply a legal target.
+        // After announcement the engine supplies the exact target offer.
+        Filter::ByGift { ordinary, promised } => {
+            matches_at(view, object, ordinary, depth + 1)?
+                || matches_at(view, object, promised, depth + 1)?
         }
         Filter::Not(f) => !matches_at(view, object, f, depth + 1)?,
         Filter::HasType(t) => object.types.intersects(*t),
@@ -1099,6 +1108,30 @@ mod tests {
             assert!(
                 !provably_targetless(&view, in_hand("Swords to Plowshares")),
                 "seat {seat}'s creature is a legal target"
+            );
+        }
+    }
+
+    #[test]
+    fn gift_target_preview_accepts_either_choice_only_for_opposing_permanents() {
+        let spell = in_hand("Into the Flood Maw");
+        for (seat, name, targetless) in [
+            (0, "Grizzly Bears", true),
+            (0, "Sol Ring", true),
+            (1, "Forest", true),
+            (1, "Dryad Arbor", false),
+            (1, "Sol Ring", false),
+            (1, "Grizzly Bears", false),
+        ] {
+            let mut object = printed(3, seat, name, 3);
+            object.types = baylee_cards::by_index(in_hand(name).index).unwrap().faces[0].types;
+            let view = ViewBuilder::new(2)
+                .with_battlefield(seat, vec![object])
+                .build();
+            assert_eq!(
+                provably_targetless(&view, spell),
+                targetless,
+                "{seat} {name}"
             );
         }
     }

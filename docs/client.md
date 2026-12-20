@@ -7590,6 +7590,8 @@ ability, a removed member or a duplicate must be reviewed. The known gaps
 require turn history, unannounced X or authoritative stack-source facts absent
 from `PlayerView`; marked damage and the current combat cannot substitute for
 that history. The engine remains authoritative when the preflight is unknown.
+Before a gift is announced, a target for either branch of `Filter::ByGift`
+keeps the spell available. After the choice, use the engine's target offer.
 
 #### A card in a pile is reached for too (#242)
 
