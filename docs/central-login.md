@@ -147,6 +147,15 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+Central `ffc01cbc122fe2e80b539e4e1396a0951c1c54bb` adds a presentation
+label for personal gifts (Central #187, migration 000073). The central-crypto
+tree is still `09c4427e0baa415cb689a9e5da58f80222d23d7d`. The package manifests
+and lockfile are unchanged from the browser login pin. After an authenticated
+collection read the lobby opens each new gift in the existing reward viewer.
+An empty file named after the image digest in the local cache suppresses
+repeat presentations on that device. Clearing the cache allows a repeat.
+The marker confers no access and contains no name, account ID or artwork.
+
 On 20.12.2026 Baylee pins Central `64ac0ea48bdd39fc8d3a772b0d6e7c62c291e61e`
 for the browser's sign-in at a gateway (Central #183). The central-crypto tree
 remains `09c4427e0baa415cb689a9e5da58f80222d23d7d`; Central's manifests and

@@ -26,6 +26,7 @@ mod dev_seed;
 ))]
 pub(crate) use dev_seed::examples;
 mod draw;
+mod personal;
 mod puzzle;
 mod seasonal;
 pub(crate) use draw::ORDER;
@@ -503,6 +504,7 @@ pub(super) fn install(app: &mut App) {
         Update,
         (
             draw::actions,
+            personal::present,
             seasonal::advance_opening,
             draw::render,
             draw::entries,
