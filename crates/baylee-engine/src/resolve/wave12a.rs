@@ -532,7 +532,7 @@ pub(super) fn snapshot_zone_candidates(
         ZoneSel::HandYou => state.zones.list(ZoneLocation::Hand(you)).clone(),
         ZoneSel::HandActivePlayer => state
             .zones
-            .list(ZoneLocation::Hand(state.turn.active))
+            .list(ZoneLocation::Hand(state.active_subject()))
             .clone(),
         ZoneSel::HandChosen => {
             apnap_seats_of(state, players_of(PlayerRel::Chosen, state, you, res))

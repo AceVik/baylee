@@ -171,6 +171,17 @@ pub(super) fn draw(
     let frame = kit.m.frame;
     let phone = frame == ShellFrame::Phone;
     let side = phone || matches!(frame, ShellFrame::Wide | ShellFrame::Vast);
+    if state.draft.visible(state) {
+        super::drafting::draw(
+            commands,
+            root,
+            state,
+            kit,
+            scrolled,
+            metrics.frame == super::Frame::Compact,
+        );
+        return;
+    }
     let activities = state.draws_activities();
     let solo = !activities && offline_home(state);
     let body = commands
@@ -209,6 +220,9 @@ pub(super) fn draw(
         .id();
     commands.entity(root).add_child(body);
     let lane = activity_lane(commands, body, metrics, kit, scrolled, solo);
+    if !state.lobby.offline() && state.lobby.token().is_some() && state.lobby.awaiting().is_none() {
+        super::drafting::entry(commands, lane, kit);
+    }
     // Where the lane carries the Daily and Weekly tasks the Adventure stands
     // below them (owner, 15.12.2026); elsewhere it opens the lane.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -790,26 +804,39 @@ impl PlayPress {
                     return;
                 };
                 let request = if state.lobby.offline() || game.game_id.is_empty() {
-                    // Offline there is no gateway to keep a chair: the
-                    // house again, with the same deck.
-                    let level = difficulty(state.play.difficulty);
-                    state.lobby.play_house(level)
+                    if let Some(draft) = game.giant {
+                        // A one-click house game always opens a duel. Give
+                        // the host the paired room to confirm its roster.
+                        state.lobby.set_field(Field::RoomName, &game.name);
+                        state.lobby.set_field(Field::RoomPassword, "");
+                        state.lobby.open_table(&draft)
+                    } else {
+                        // Offline there is no gateway to keep a chair: the
+                        // house again, with the same deck.
+                        let level = difficulty(state.play.difficulty);
+                        state.lobby.play_house(level)
+                    }
                 } else {
                     state.lobby.rematch(&game.game_id)
                 };
                 dispatch(state, mailbox, request);
             }
             PlayPress::EditAndRematch(at) => {
-                let chairs = state.lobby.recent().get(at).map_or(2, |g| g.chairs);
-                let template = if chairs == 2 {
-                    Template::Duel
-                } else {
-                    Template::Commander
+                let Some(game) = state.lobby.recent().get(at) else {
+                    return;
                 };
+                let draft = game.giant.clone().unwrap_or_else(|| {
+                    let template = if game.chairs == 2 {
+                        Template::Duel
+                    } else {
+                        Template::Commander
+                    };
+                    TableDraft::of(template, game.chairs)
+                });
                 open_sheet(
                     state,
                     scrolled,
-                    TableDraft::of(template, chairs),
+                    draft,
                     false,
                     crate::shellkit::focus::Stop::item(
                         orders::PLAY.name,
@@ -819,7 +846,9 @@ impl PlayPress {
                 );
             }
             PlayPress::Players(n) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                if let Some((draft, _)) = state.play.sheet.as_mut()
+                    && draft.template != Template::TwoHeadedGiant
+                {
                     draft.players = n.clamp(2, 8);
                 }
             }
@@ -841,13 +870,17 @@ impl PlayPress {
                 values::write(state, Field::TableMulligans);
             }
             PlayPress::Life(delta) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                if let Some((draft, _)) = state.play.sheet.as_mut()
+                    && draft.template != Template::TwoHeadedGiant
+                {
                     draft.life = (draft.life + delta).clamp(1, 999);
                 }
                 values::write(state, Field::TableLife);
             }
             PlayPress::LifePreset(value) => {
-                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                if let Some((draft, _)) = state.play.sheet.as_mut()
+                    && (draft.template != Template::TwoHeadedGiant || matches!(value, 30 | 60))
+                {
                     draft.life = value.clamp(1, 999);
                 }
                 values::write(state, Field::TableLife);
@@ -1067,7 +1100,7 @@ pub(super) fn remember(
             statics
                 .seats
                 .iter()
-                .filter(|s| s.player != seat)
+                .filter(|s| s.player != seat && (team.is_none() || s.team != team))
                 .map(|s| s.display_name.clone())
                 .collect()
         });
@@ -1096,6 +1129,18 @@ pub(super) fn remember(
         outcome,
         deck,
         chairs: listed.as_ref().map_or(2, |g| g.seats.len()),
+        giant: listed
+            .as_ref()
+            .filter(|g| g.setup.two_headed_giant)
+            .map(|g| TableDraft {
+                life: g.setup.starting_life,
+                mulligans: g.setup.free_mulligans,
+                loop_policy: g
+                    .setup
+                    .loop_policy
+                    .unwrap_or(baylee_core::preset::LoopPolicy::Off),
+                ..TableDraft::of(Template::TwoHeadedGiant, 4)
+            }),
         name: listed.map_or_default(|g| g.name),
         house,
     });

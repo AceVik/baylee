@@ -8,6 +8,7 @@
 #[allow(clippy::wildcard_imports)] // the room's own vocabulary
 use super::*;
 use crate::shellkit::surfaces::{self, SheetWidth};
+use baylee_cardtext::HiddenViolation;
 use baylee_client_core::deckcheck::format_name;
 
 /// The room's line about its list, as this reader may see it.
@@ -74,6 +75,88 @@ pub(super) fn draw(
             Press::Room(RoomPress::ReadList(index)),
         );
         commands.entity(rail).add_child(read);
+    }
+}
+
+fn hidden_reason(reason: HiddenViolation) -> Phrase {
+    match reason {
+        HiddenViolation::Banned => Phrase::BadgeBanned,
+        HiddenViolation::Restricted => Phrase::BadgeRestricted,
+        HiddenViolation::NotLegal => Phrase::BadgeNotLegal,
+        HiddenViolation::TooManyCopies => Phrase::BadgeTooMany,
+        HiddenViolation::OutsideIdentity => Phrase::BadgeOffColour,
+        HiddenViolation::Leader => Phrase::BadgeNoLeader,
+        HiddenViolation::RoomList => Phrase::RoomOffList,
+    }
+}
+
+/// The seats keep their compact warning marks. The full reasons follow
+/// the grid in the room's scroll area, readable without hovering or picking
+/// somebody else's deck. Never infer card names from a local namesake.
+pub(super) fn warnings(
+    commands: &mut Commands,
+    seats: Entity,
+    state: &LobbyState,
+    kit: Kit,
+    game: &GameSummary,
+) {
+    if !(game.yours || game.seated()) {
+        return;
+    }
+    let lobby = &state.lobby;
+    let lang = kit.lang();
+    let list = game
+        .rules
+        .list
+        .as_ref()
+        .and_then(|l| lobby.table_list_name(l));
+    for seat in &game.seats {
+        let Some(report) = &seat.deck_warning else {
+            continue;
+        };
+        let panel = super::panel(commands, seats, kit, tokens::GOLD);
+        let format = format_name(&report.format, lang);
+        let number = Phrase::SeatNumbered.fill(lang, &[&seat.seat.saturating_add(1).to_string()]);
+        let mut caption = if seat.deck.is_empty() {
+            format!("{number} · {format}")
+        } else {
+            format!("{number} · {} · {format}", seat.deck)
+        };
+        if !report.problems.is_empty() || !report.hidden.is_empty() {
+            caption.push_str(" · ");
+            caption.push_str(Phrase::DeckTileIllegal.text(lang));
+        }
+        let heading = parts::marked_line(
+            commands,
+            kit,
+            parts::WARNING,
+            &caption,
+            kit.m.text,
+            tokens::GOLD,
+        );
+        commands.entity(panel).add_child(heading);
+        let mut lines = lobby.problem_lines(
+            &report.problems,
+            &report.format,
+            list.as_deref()
+                .unwrap_or_else(|| Phrase::CheckList.text(lang)),
+        );
+        if !report.hidden.is_empty() {
+            let reasons = report
+                .hidden
+                .iter()
+                .map(|&reason| hidden_reason(reason).text(lang))
+                .collect::<Vec<_>>()
+                .join(" · ");
+            lines.push(Phrase::RoomDeckPrivate.fill(lang, &[&reasons]));
+        }
+        if report.catalog_missing {
+            lines.push(Phrase::RoomDeckNoCatalog.text(lang).into());
+        } else if report.unchecked {
+            lines.push(Phrase::RoomDeckUnchecked.text(lang).into());
+        }
+        let text = parts::line(commands, kit, &lines.join("\n"), kit.m.small, tokens::INK);
+        commands.entity(panel).add_child(text);
     }
 }
 

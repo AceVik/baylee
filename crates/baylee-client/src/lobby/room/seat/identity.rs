@@ -420,10 +420,15 @@ pub(super) fn draw(
     } else {
         &seat.deck
     };
-    let hint = format!(
+    let mut hint = format!(
         "{tag}    ·    {}\n{side}    ·    {}\n{deck}\n{}",
         person.as_deref().unwrap_or(&name),
-        Phrase::RoomSeatLife.fill(lang, &[&life.to_string()]),
+        (if setup.two_headed_giant {
+            Phrase::TeamLife
+        } else {
+            Phrase::RoomSeatLife
+        })
+        .fill(lang, &[&life.to_string()]),
         if game.yours {
             Phrase::RoomTeamMoveHint
         } else {
@@ -431,6 +436,17 @@ pub(super) fn draw(
         }
         .text(lang)
     );
+    if setup.two_headed_giant
+        && seat.team.is_some()
+        && game
+            .seats
+            .iter()
+            .find(|s| s.team == seat.team)
+            .is_some_and(|s| s.seat == seat.seat)
+    {
+        hint.push('\n');
+        hint.push_str(Phrase::GiantCaptain.text(lang));
+    }
     let inspect = commands
         .spawn((
             frame::inspect_area(kit),

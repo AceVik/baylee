@@ -141,9 +141,7 @@ pub(crate) fn capture(state: &mut GameState, since: u64) {
         }
     }
     // Each owner chooses in APNAP order (CR 101.4).
-    let active = usize::from(state.turn.active.get());
-    let seats = state.players.len();
-    batches.sort_by_key(|b| (usize::from(b.owner.get()) + seats - active) % seats);
+    batches.sort_by_key(|b| state.apnap_distance(b.owner));
     state
         .graveyard_order
         .batches

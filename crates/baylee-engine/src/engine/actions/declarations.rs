@@ -1,9 +1,10 @@
 //! Declaring attackers and blockers: the attack tax and its payment window, the blocks made, and what a declaration records (CR 508.1, 509.1).
 
 use super::super::attack_sacrifice::{
-    AttackCostKind, AttackSacrificeCost, AttackSacrificePayment, BlockTapWork, block_tap_options,
-    block_tap_payable,
+    AttackCostKind, AttackSacrificeCost, AttackSacrificePayment, BlockTapCost, BlockTapWork,
+    block_tap_options, block_tap_payable,
 };
+use super::super::combat_costs::CombatTaxes;
 use super::{
     AttackerInfo, CardLookup, Cause, CombatDeclared, Engine, EngineError, GameEvent, ObjectId,
     ObjectKind, PlayerId, combat,
@@ -13,60 +14,33 @@ use super::{
 /// (CR 508.1h).
 struct AttackCosts {
     sacrifices: Vec<AttackSacrificeCost>,
-    mana: baylee_core::mana::ManaCost,
-    life: i32,
+    taxes: CombatTaxes,
 }
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
-    /// The automatic progression machine: SBAs, stack resolution, and
-    /// step/turn transitions until a decision is required.
+    /// Validate the team declaration and determine all costs before
+    /// asking any controller to pay (CR 508.1h).
     pub(crate) fn declare_attackers(
         &mut self,
         player: PlayerId,
         attackers: Vec<(ObjectId, baylee_core::ids::Defender)>,
     ) -> Result<(), EngineError> {
-        let reach = if combat::AttackRules::new(&self.state).has_mana_tax() {
-            self.attack_mana_reach(player)
-        } else {
-            0
-        };
+        let reach =
+            self.combat_mana_reach(player, combat::AttackRules::new(&self.state).has_mana_tax());
         let costs = self.attack_costs(player, &attackers, reach)?;
-        // Before any permanent is chosen: nothing takes a declaration back
-        // once its sacrifices are being asked for.
-        if !self.attack_tax_within_reach(player, &costs.mana, reach) {
+        if !costs
+            .taxes
+            .payers()
+            .all(|tax| tax.within_reach(&self.state))
+        {
             return Err(EngineError::IllegalAction(
                 "cannot pay mana required to declare those attackers",
             ));
         }
         if !costs.sacrifices.is_empty() {
-            return self.ask_attack_sacrifices(
-                player,
-                attackers,
-                costs.sacrifices,
-                costs.mana,
-                costs.life,
-                reach,
-            );
+            return self.ask_attack_sacrifices(attackers, costs.sacrifices, costs.taxes);
         }
-        self.finish_attack_declaration(player, attackers, Vec::new(), costs.mana, costs.life, reach)
-    }
-
-    /// Whether the pool, and up to `reach` more mana made in a payment window,
-    /// could cover a mana tax.
-    fn attack_tax_within_reach(
-        &self,
-        player: PlayerId,
-        tax: &baylee_core::mana::ManaCost,
-        reach: u64,
-    ) -> bool {
-        if tax.is_empty() {
-            return true;
-        }
-        let pool = &self.state.players[usize::from(player.get())].mana_pool;
-        if crate::mana_pay::can_pay(pool, tax) {
-            return true;
-        }
-        reach > 0 && pool.total().saturating_add(reach) >= u64::from(tax.cmc())
+        self.finish_attack_declaration(attackers, Vec::new(), costs.taxes, true)
     }
 
     /// What a mana tax the attacking player's pool does not cover may still
@@ -99,7 +73,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         &self,
         player: PlayerId,
         attackers: &[(ObjectId, baylee_core::ids::Defender)],
-        reach: u64,
+        reach: combat::ManaReach,
     ) -> Result<AttackCosts, EngineError> {
         // Checked against the same list the request offered, so a client
         // can never name a defender the engine did not put on the table:
@@ -110,7 +84,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // tokens, and a `contains` per attacker made it quadratic (33,600
         // attackers cost 190 ms in self-play, r001 game 431).
         let mut seen = std::collections::BTreeSet::new();
-        let rules = combat::AttackRules::new(&self.state).reaching(reach);
+        let rules = combat::AttackRules::new(&self.state).with_reach(reach);
         if let Some(max) = rules.max_attackers()
             && attackers.len() > max
         {
@@ -168,43 +142,63 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 return Err(crate::choice::AnswerFault::MustAttack.into());
             }
         }
-        let total_life_tax = attackers
-            .iter()
-            .map(|&(creature, defending)| rules.life_tax(creature, defending))
-            .fold(0_i32, i32::saturating_add);
-        if total_life_tax > 0 && !self.state.can_pay_life(player, total_life_tax) {
+        let mut taxes = CombatTaxes::new(player, reach);
+        let mut sacrifices = Vec::new();
+        // Keep the existing question order within and across cost kinds.
+        let payer = |id| {
+            self.state
+                .object(id)
+                .expect("validated attacker")
+                .controller
+        };
+        for &(creature, defending) in attackers {
+            let tax = taxes.of_mut(payer(creature));
+            tax.life = tax.life.saturating_add(rules.life_tax(creature, defending));
+            if rules.has_mana_tax() {
+                tax.mana = tax
+                    .mana
+                    .with_more_generic(rules.mana_tax_for(creature, defending));
+            }
+            sacrifices.extend(
+                rules
+                    .sacrifice_tax(creature)
+                    .into_iter()
+                    .map(|cost| AttackSacrificeCost::from(cost).for_payer(player, tax.player)),
+            );
+        }
+        if !self.state.can_pay_life(player, taxes.life()) {
             return Err(EngineError::IllegalAction(
                 "cannot pay life required to declare those attackers",
             ));
         }
-        let mut sacrifices: Vec<AttackSacrificeCost> = attackers
-            .iter()
-            .flat_map(|&(creature, _)| rules.sacrifice_tax(creature))
-            .map(AttackSacrificeCost::from)
-            .chain(attackers.iter().flat_map(|&(creature, _)| {
-                rules
-                    .return_tax(creature)
-                    .into_iter()
-                    .map(|(count, filter, you, source)| {
-                        AttackSacrificeCost::return_to_hand(count, filter, you, source)
-                    })
-            }))
-            .chain(attackers.iter().flat_map(|&(creature, _)| {
-                rules
-                    .tap_tax(creature)
-                    .into_iter()
-                    .map(|(count, filter, you, source)| {
-                        AttackSacrificeCost::tap(count, filter, you, source)
-                    })
-            }))
-            .chain(attackers.iter().flat_map(|&(creature, defending)| {
+        for &(creature, _) in attackers {
+            sacrifices.extend(rules.return_tax(creature).into_iter().map(
+                |(count, filter, you, source)| {
+                    AttackSacrificeCost::return_to_hand(count, filter, you, source)
+                        .for_payer(player, payer(creature))
+                },
+            ));
+        }
+        for &(creature, _) in attackers {
+            sacrifices.extend(rules.tap_tax(creature).into_iter().map(
+                |(count, filter, you, source)| {
+                    AttackSacrificeCost::tap(count, filter, you, source)
+                        .for_payer(player, payer(creature))
+                },
+            ));
+        }
+        for &(creature, defending) in attackers {
+            sacrifices.extend(
                 rules
                     .phyrexian_tax_for(creature, defending)
                     .into_iter()
-                    .map(|(color, source)| AttackSacrificeCost::phyrexian(color, source))
-            }))
-            .filter(|cost| !cost.is_empty_cost())
-            .collect();
+                    .map(|(color, source)| {
+                        AttackSacrificeCost::phyrexian(color, source)
+                            .for_payer(player, payer(creature))
+                    }),
+            );
+        }
+        sacrifices.retain(|cost| !cost.is_empty_cost());
         // CR 508.1g, CR 702.154a–d: each instance of enlist on a declared
         // attacker offers an independent optional tap cost after mandatory
         // sacrifice costs.
@@ -217,22 +211,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 )
             });
             for _ in 0..enlist_n {
-                sacrifices.push(AttackSacrificeCost::enlist(creature));
+                sacrifices
+                    .push(AttackSacrificeCost::enlist(creature).for_payer(player, payer(creature)));
             }
         }
-        // CR 508.1h–i: every cost is now known and none is paid yet. A mana
-        // tax the pool does not cover is made in a payment window, and the
-        // declaration waits in it with nothing paid.
-        let generic_mana = attackers
-            .iter()
-            .map(|&(creature, defending)| rules.mana_tax_for(creature, defending))
-            .fold(0_u32, u32::saturating_add);
-        let mana = baylee_core::mana::ManaCost::ZERO.with_more_generic(generic_mana);
-        Ok(AttackCosts {
-            sacrifices,
-            mana,
-            life: total_life_tax,
-        })
+        Ok(AttackCosts { sacrifices, taxes })
     }
 
     /// Pays the already determined costs with the permanents their controller
@@ -240,13 +223,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     #[allow(clippy::too_many_lines)] // CR 508.1h–k cost settlement + attacker registration
     pub(in crate::engine) fn finish_attack_declaration(
         &mut self,
-        player: PlayerId,
         attackers: Vec<(ObjectId, baylee_core::ids::Defender)>,
         sacrifices: Vec<AttackSacrificePayment>,
-        total_mana_tax: baylee_core::mana::ManaCost,
-        total_life_tax: i32,
-        reach: u64,
+        taxes: CombatTaxes,
+        window: bool,
     ) -> Result<(), EngineError> {
+        let player = taxes.primary.player;
         if !super::super::attack_sacrifice::valid_payments(
             &self.state,
             player,
@@ -257,37 +239,36 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 "chosen permanents no longer pay the attack sacrifice cost",
             ));
         }
-        if total_life_tax > 0 && !self.state.can_pay_life(player, total_life_tax) {
+        if !self.state.can_pay_life(player, taxes.life()) {
             return Err(EngineError::IllegalAction(
                 "cannot pay life required to declare those attackers",
             ));
         }
-        let pool = &self.state.players[usize::from(player.get())].mana_pool;
-        if !total_mana_tax.is_empty() && !crate::mana_pay::can_pay(pool, &total_mana_tax) {
-            if !self.attack_tax_within_reach(player, &total_mana_tax, reach) {
+        let unpaid = taxes
+            .payers()
+            .find(|t| !t.covered(&self.state))
+            .map(|t| t.player);
+        if let Some(payer) = unpaid {
+            if !window || !taxes.payers().all(|t| t.within_reach(&self.state)) {
                 return Err(EngineError::IllegalAction(
                     "cannot pay mana required to declare those attackers",
                 ));
             }
-            self.open_attack_tax_window(
-                player,
-                attackers,
-                sacrifices,
-                total_life_tax,
-                total_mana_tax,
+            self.open_combat_window(
+                payer,
+                super::PaymentContinuation::AttackTax {
+                    attackers,
+                    sacrifices,
+                    taxes: Box::new(taxes),
+                    opened: self.combat_window_start(player),
+                },
             );
             return Ok(());
         }
-        if total_life_tax > 0 {
-            self.state
-                .change_life(player, -total_life_tax, Cause::TurnBased);
-        }
-        if !total_mana_tax.is_empty() {
-            let paid = self.pay_tax(player, &total_mana_tax);
-            debug_assert!(paid, "mana tax was validated");
-        }
-        let mut enlists: Vec<(ObjectId, ObjectId)> = Vec::new();
+        self.pay_combat_taxes(&taxes);
+        let mut enlists = Vec::new();
         for payment in sacrifices {
+            let payer = payment.cost.payer(player);
             match payment.cost.kind {
                 AttackCostKind::Sacrifice { .. } => {
                     for sac_id in payment.objects {
@@ -317,7 +298,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 AttackCostKind::Tap { .. } => {
                     for tap_id in payment.objects {
                         if self.state.object(tap_id).is_some_and(|o| {
-                            o.zone == crate::zone::Zone::Battlefield && o.controller == player
+                            o.zone == crate::zone::Zone::Battlefield && o.controller == payer
                         }) {
                             self.state.set_tapped(tap_id, true);
                             self.state.record_tap_event(tap_id, true, Cause::Cost);
@@ -326,7 +307,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 AttackCostKind::Enlist => {
                     for enlisted in payment.objects {
-                        enlists.push((payment.cost.source, enlisted));
+                        enlists.push((payment.cost.source, enlisted, payer));
                     }
                 }
                 AttackCostKind::Phyrexian { .. } => {}
@@ -338,13 +319,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .into_iter()
             .filter(|(creature, _)| {
                 self.state.object(*creature).is_some_and(|object| {
-                    object.zone == crate::zone::Zone::Battlefield && object.controller == player
+                    object.zone == crate::zone::Zone::Battlefield
+                        && self.state.turn_member(object.controller, player)
                 })
             })
             .collect();
         // CR 508.1j, CR 702.154c: pay chosen enlist tap costs and emit one
         // CreatureEnlisted event per paid enlist instance.
-        for (attacker, enlisted) in enlists {
+        for (attacker, enlisted, player) in enlists {
             if attackers.iter().any(|&(c, _)| c == attacker)
                 && self.state.object(enlisted).is_some_and(|o| {
                     o.zone == crate::zone::Zone::Battlefield && o.controller == player
@@ -371,7 +353,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             });
             // "If it attacked this turn" (CR 508.1): this declaration is the
             // one way a creature attacks, so it is the one writer.
-            if let Some(version) = self.state.object(creature).map(|o| o.version) {
+            if let Some((version, player)) = self
+                .state
+                .object(creature)
+                .map(|o| (o.version, o.controller))
+            {
                 self.state
                     .per_turn
                     .attacked
@@ -475,53 +461,33 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         true
     }
 
-    /// Opens the CR 508.1i window for a declaration whose mana tax the pool
-    /// does not cover: the attacking player makes mana in it, and passing
-    /// settles the declaration ([`Self::settle_attack_tax`]).
-    fn open_attack_tax_window(
-        &mut self,
-        player: PlayerId,
-        attackers: Vec<(ObjectId, baylee_core::ids::Defender)>,
-        sacrifices: Vec<AttackSacrificePayment>,
-        life: i32,
-        cost: baylee_core::mana::ManaCost,
-    ) {
-        let mut legal = self.compute_legal(player);
-        self.narrow_to_mana(&mut legal);
-        self.mana_window = Some(super::PaymentWindow {
-            player,
-            suspended: super::PaymentContinuation::AttackTax {
-                attackers,
-                sacrifices,
-                life,
-                cost,
-                opened: Box::new(self.window_start(player)),
-            },
-        });
-        self.pending = self.window_priority(player, legal);
-        self.awaiting_answer = true;
+    fn pay_combat_taxes(&mut self, taxes: &CombatTaxes) {
+        for tax in taxes.payers() {
+            if tax.life > 0 {
+                self.state
+                    .change_life(tax.player, -tax.life, Cause::TurnBased);
+            }
+            if !tax.mana.is_empty() {
+                let paid = self.pay_tax(tax.player, &tax.mana);
+                debug_assert!(paid, "mana tax was validated");
+            }
+        }
     }
 
-    /// The window of [`Self::open_attack_tax_window`] closing: the
-    /// declaration is made out of the pool if it now pays, and otherwise it
-    /// was never made, and what the window made is given back (CR 508.1i,
-    /// CR 734.1). Returns whether it was made.
+    /// Recheck the attack after mana abilities, but pay the locked costs.
     pub(in crate::engine) fn settle_attack_tax(
         &mut self,
-        player: PlayerId,
         attackers: Vec<(ObjectId, baylee_core::ids::Defender)>,
         sacrifices: Vec<AttackSacrificePayment>,
-        life: i32,
-        cost: baylee_core::mana::ManaCost,
+        taxes: CombatTaxes,
         opened: &super::WindowStart,
     ) -> bool {
         self.awaiting_answer = false;
-        // The window's mana abilities ran after the declaration was checked:
-        // a creature they tapped or sacrificed is no longer one that may
-        // attack. The costs stay the ones determined before it (CR 508.1h).
-        if self.attack_costs(player, &attackers, 0).is_ok()
+        let player = taxes.primary.player;
+        let reach = self.combat_mana_reach(player, false);
+        if self.attack_costs(player, &attackers, reach).is_ok()
             && self
-                .finish_attack_declaration(player, attackers, sacrifices, cost, life, 0)
+                .finish_attack_declaration(attackers, sacrifices, taxes, false)
                 .is_ok()
         {
             return true;
@@ -539,16 +505,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.declare_blockers_paying(defending, blockers, true)
     }
 
-    /// The block declaration, with a payment window only on the outer call.
+    /// Validate the complete block and collect its required tap costs.
     #[allow(clippy::too_many_lines)]
-    fn declare_blockers_paying(
-        &mut self,
+    fn validate_blocks(
+        &self,
+        rules: &combat::BlockRules<'_>,
         defending: PlayerId,
         blockers: &[(ObjectId, ObjectId)],
         window: bool,
-    ) -> Result<(), EngineError> {
+    ) -> Result<Vec<BlockTapCost>, EngineError> {
         // Sets for the reason `declare_attackers` keeps one.
-        let rules = combat::BlockRules::new(&self.state);
         let mut seen = std::collections::BTreeSet::new();
         let mut blocks = std::collections::BTreeMap::<ObjectId, usize>::new();
         for (blocker, attacker) in blockers {
@@ -571,7 +537,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ));
             }
         }
-        if let Some(max) = rules.max_blockers() {
+        if rules.max_blockers().is_some() || rules.has_group_restrictions() {
             let mut distinct_blockers: std::collections::BTreeSet<ObjectId> = self
                 .state
                 .combat
@@ -580,21 +546,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .map(|b| b.blocker)
                 .collect();
             distinct_blockers.extend(blocks.keys().copied());
-            if distinct_blockers.len() > max {
+            if rules
+                .max_blockers()
+                .is_some_and(|max| distinct_blockers.len() > max)
+            {
                 return Err(EngineError::IllegalAction("too many blockers declared"));
             }
-        }
-        if rules.has_group_restrictions() {
-            let mut distinct_blockers: std::collections::BTreeSet<ObjectId> = self
-                .state
-                .combat
-                .blockers
-                .iter()
-                .map(|b| b.blocker)
-                .collect();
-            distinct_blockers.extend(blocks.keys().copied());
-            let group: Vec<ObjectId> = distinct_blockers.into_iter().collect();
-            if !rules.satisfies_blocker_group(&group) {
+            if rules.has_group_restrictions()
+                && !rules
+                    .satisfies_blocker_group(&distinct_blockers.into_iter().collect::<Vec<_>>())
+            {
                 return Err(EngineError::IllegalAction(
                     "creature's co-blocker restriction is not met",
                 ));
@@ -630,31 +591,49 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // blocker that costs mana counts on neither side, since nobody has
         // to pay to obey (`BlockRules::demands`); the options still offer it.
         if rules.has_requirements() {
-            let mana_reach = if window && rules.has_mana_tax() {
-                self.attack_mana_reach(defending)
-            } else {
-                0
-            };
-            let options = combat::block_options(&self.state, defending, mana_reach);
+            let mana_reach = self.combat_mana_reach(defending, window && rules.has_mana_tax());
+            let options = combat::block_options_with_reach(&self.state, defending, mana_reach);
             let most = rules.obeyed(&rules.obeying(&options));
             if rules.obeyed(blockers) < most {
                 return Err(crate::choice::AnswerFault::MustBlock.into());
             }
         }
-        let tap_costs: Vec<(u8, &'static baylee_cards_dsl::Filter, PlayerId, ObjectId)> = blocks
-            .keys()
-            .flat_map(|&blocker| rules.tap_tax(blocker))
-            .filter(|&(count, _, _, _)| count > 0)
-            .collect();
-        let total_mana_tax = blockers
-            .iter()
-            .map(|&(blocker, attacker)| rules.mana_tax(blocker, attacker))
-            .fold(0_u32, u32::saturating_add);
+        let mut tap_costs = Vec::new();
+        for &blocker in blocks.keys() {
+            let payer = self
+                .state
+                .object(blocker)
+                .expect("validated blocker")
+                .controller;
+            for (count, filter, you, source) in rules.tap_tax(blocker) {
+                if count > 0 {
+                    tap_costs.push(BlockTapCost {
+                        count,
+                        filter,
+                        you,
+                        source,
+                        payer,
+                    });
+                }
+            }
+        }
+        Ok(tap_costs)
+    }
+
+    /// The block declaration, with a payment window only on the outer call.
+    fn declare_blockers_paying(
+        &mut self,
+        defending: PlayerId,
+        blockers: &[(ObjectId, ObjectId)],
+        window: bool,
+    ) -> Result<(), EngineError> {
+        let rules = combat::BlockRules::new(&self.state);
+        let tap_costs = self.validate_blocks(&rules, defending, blockers, window)?;
+        let taxes = self.block_taxes(&rules, defending, blockers, window);
         drop(rules);
         if !tap_costs.is_empty() {
             if !block_tap_payable(
                 &self.state,
-                defending,
                 blockers,
                 &tap_costs,
                 &std::collections::BTreeSet::new(),
@@ -663,21 +642,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     "cannot pay tap cost required to declare those blockers",
                 ));
             }
-            if total_mana_tax > 0 {
-                let reach = if window {
-                    self.attack_mana_reach(defending)
-                } else {
-                    0
-                };
-                let available = self.state.players[usize::from(defending.get())]
-                    .mana_pool
-                    .total()
-                    .saturating_add(reach);
-                if available < u64::from(total_mana_tax) {
-                    return Err(EngineError::IllegalAction(
-                        "cannot pay mana required to declare those blockers",
-                    ));
-                }
+            if !taxes.payers().all(|t| t.within_reach(&self.state)) {
+                return Err(EngineError::IllegalAction(
+                    "cannot pay mana required to declare those blockers",
+                ));
             }
             return self.advance_block_taps(BlockTapWork {
                 defending,
@@ -688,32 +656,60 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 window,
             });
         }
-        self.finish_block_declaration(defending, blockers, &[], total_mana_tax, window)
+        self.finish_block_declaration(defending, blockers, &[], taxes, window)
+    }
+
+    fn block_taxes(
+        &self,
+        rules: &combat::BlockRules<'_>,
+        defending: PlayerId,
+        blockers: &[(ObjectId, ObjectId)],
+        window: bool,
+    ) -> CombatTaxes {
+        let reach = self.combat_mana_reach(
+            defending,
+            window && rules.has_mana_tax() && !blockers.is_empty(),
+        );
+        let mut taxes = CombatTaxes::new(defending, reach);
+        if !rules.has_mana_tax() {
+            return taxes;
+        }
+        for &(blocker, attacker) in blockers {
+            if let Some(obj) = self.state.object(blocker) {
+                let tax = taxes.of_mut(obj.controller);
+                tax.mana = tax
+                    .mana
+                    .with_more_generic(rules.mana_tax(blocker, attacker));
+            }
+        }
+        taxes
     }
 
     fn advance_block_taps(&mut self, work: BlockTapWork) -> Result<(), EngineError> {
         if work.remaining.is_empty() {
             let rules = combat::BlockRules::new(&self.state);
-            let total_mana_tax = work
-                .blockers
-                .iter()
-                .map(|&(blocker, attacker)| rules.mana_tax(blocker, attacker))
-                .fold(0_u32, u32::saturating_add);
+            let taxes = self.block_taxes(&rules, work.defending, &work.blockers, work.window);
             drop(rules);
             return self.finish_block_declaration(
                 work.defending,
                 &work.blockers,
                 &work.tapped,
-                total_mana_tax,
+                taxes,
                 work.window,
             );
         }
-        let &(count, filter, you, source) = work.remaining.front().expect("block tap cost");
+        let &BlockTapCost {
+            count,
+            filter,
+            you,
+            source,
+            payer,
+        } = work.remaining.front().expect("block tap cost");
         let mut owed: Vec<_> = work.remaining.iter().copied().collect();
-        owed[0].0 -= 1;
+        owed[0].count -= 1;
         let legal: Vec<ObjectId> = block_tap_options(
             &self.state,
-            work.defending,
+            payer,
             &work.blockers,
             filter,
             you,
@@ -724,19 +720,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         .filter(|id| {
             let mut reserved = work.reserved.clone();
             reserved.insert(*id);
-            block_tap_payable(
-                &self.state,
-                work.defending,
-                &work.blockers,
-                &owed,
-                &reserved,
-            )
+            block_tap_payable(&self.state, &work.blockers, &owed, &reserved)
         })
         .collect();
-        let defending = work.defending;
         self.pending_plan = Some(super::PlanKind::BlockTapCost(Box::new(work)));
         self.pending = crate::choice::Pending::ChooseCards {
-            player: defending,
+            player: payer,
             options: legal,
             min: count,
             max: count,
@@ -752,12 +741,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         mut work: BlockTapWork,
         objects: Vec<ObjectId>,
     ) -> Result<(), EngineError> {
-        let Some((count, filter, you, source)) = work.remaining.pop_front() else {
+        let Some(BlockTapCost {
+            count,
+            filter,
+            you,
+            source,
+            payer,
+        }) = work.remaining.pop_front()
+        else {
             return Err(EngineError::IllegalAction("no block tap cost waiting"));
         };
         let legal = block_tap_options(
             &self.state,
-            work.defending,
+            payer,
             &work.blockers,
             filter,
             you,
@@ -776,13 +772,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         work.reserved.extend(objects.iter().copied());
         let rem: Vec<_> = work.remaining.iter().copied().collect();
-        if !block_tap_payable(
-            &self.state,
-            work.defending,
-            &work.blockers,
-            &rem,
-            &work.reserved,
-        ) {
+        if !block_tap_payable(&self.state, &work.blockers, &rem, &work.reserved) {
             return Err(EngineError::IllegalAction(
                 "those permanents would leave another block tap cost unpayable",
             ));
@@ -796,14 +786,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         defending: PlayerId,
         blockers: &[(ObjectId, ObjectId)],
         tapped: &[ObjectId],
-        total_mana_tax: u32,
+        taxes: CombatTaxes,
         window: bool,
     ) -> Result<(), EngineError> {
         for &id in tapped {
             if blockers.iter().any(|&(b, _)| b == id)
                 || !self.state.object(id).is_some_and(|o| {
                     o.zone == crate::zone::Zone::Battlefield
-                        && o.controller == defending
+                        && self.state.turn_member(o.controller, defending)
                         && !o.status.contains(crate::object::Status::TAPPED)
                 })
             {
@@ -812,34 +802,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ));
             }
         }
-        let tax = baylee_core::mana::ManaCost::ZERO.with_more_generic(total_mana_tax);
-        let can_pay = crate::mana_pay::can_pay(
-            &self.state.players[usize::from(defending.get())].mana_pool,
-            &tax,
-        );
-        if total_mana_tax > 0 && !can_pay {
-            if !window {
+        let unpaid = taxes
+            .payers()
+            .find(|t| !t.covered(&self.state))
+            .map(|t| t.player);
+        if let Some(payer) = unpaid {
+            if !window || !taxes.payers().all(|t| t.within_reach(&self.state)) {
                 return Err(EngineError::IllegalAction(
                     "cannot pay mana required to declare those blockers",
                 ));
             }
-            let reach = self.attack_mana_reach(defending);
-            let available = self.state.players[usize::from(defending.get())]
-                .mana_pool
-                .total()
-                .saturating_add(reach);
-            if available < u64::from(total_mana_tax) {
-                return Err(EngineError::IllegalAction(
-                    "cannot pay mana required to declare those blockers",
-                ));
-            }
-            self.open_block_tax_window(defending, blockers.to_vec(), tapped.to_vec(), tax);
+            self.open_combat_window(
+                payer,
+                super::PaymentContinuation::BlockTax {
+                    defending,
+                    blockers: blockers.to_vec(),
+                    tapped: tapped.to_vec(),
+                    taxes: Box::new(taxes),
+                    opened: self.combat_window_start(defending),
+                },
+            );
             return Ok(());
         }
-        if total_mana_tax > 0 {
-            let paid = self.pay_tax(defending, &tax);
-            debug_assert!(paid, "block mana tax was validated");
-        }
+        self.pay_combat_taxes(&taxes);
         for &tap_id in tapped {
             self.state.set_tapped(tap_id, true);
             self.state.record_tap_event(tap_id, true, Cause::Cost);
@@ -848,55 +833,38 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         Ok(())
     }
 
-    /// Opens the CR 509.1d–f payment window for a block declaration.
-    fn open_block_tax_window(
-        &mut self,
-        defending: PlayerId,
-        blockers: Vec<(ObjectId, ObjectId)>,
-        tapped: Vec<ObjectId>,
-        cost: baylee_core::mana::ManaCost,
-    ) {
-        let mut legal = self.compute_legal(defending);
-        self.narrow_to_mana(&mut legal);
-        self.mana_window = Some(super::PaymentWindow {
-            player: defending,
-            suspended: super::PaymentContinuation::BlockTax {
-                defending,
-                blockers,
-                tapped,
-                cost,
-                opened: Box::new(self.window_start(defending)),
-            },
-        });
-        self.pending = self.window_priority(defending, legal);
-        self.awaiting_answer = true;
-    }
-
     /// Settles a block declaration, or reverses the window without declaring.
     pub(in crate::engine) fn settle_block_tax(
         &mut self,
         defending: PlayerId,
         blockers: &[(ObjectId, ObjectId)],
         tapped: &[ObjectId],
+        taxes: &CombatTaxes,
         opened: &super::WindowStart,
     ) -> bool {
         self.awaiting_answer = false;
-        let ok = if tapped.is_empty() {
+        let ok = if tapped.is_empty() && !self.state.two_headed_giant() {
             self.declare_blockers_paying(defending, blockers, false)
                 .is_ok()
         } else {
             let rules = combat::BlockRules::new(&self.state);
-            let legal = blockers.iter().all(|&(b, a)| {
-                self.state.combat.is_attacking(a) && rules.can_declare(defending, b, a)
-            });
-            let total_mana_tax = blockers
-                .iter()
-                .map(|&(b, a)| rules.mana_tax(b, a))
-                .fold(0_u32, u32::saturating_add);
+            let legal = if self.state.two_headed_giant() {
+                self.validate_blocks(&rules, defending, blockers, false)
+                    .is_ok()
+            } else {
+                blockers.iter().all(|&(b, a)| {
+                    self.state.combat.is_attacking(a) && rules.can_declare(defending, b, a)
+                })
+            };
+            let locked = if self.state.two_headed_giant() {
+                taxes.clone()
+            } else {
+                self.block_taxes(&rules, defending, blockers, false)
+            };
             drop(rules);
             legal
                 && self
-                    .finish_block_declaration(defending, blockers, tapped, total_mana_tax, false)
+                    .finish_block_declaration(defending, blockers, tapped, locked, false)
                     .is_ok()
         };
         if ok {

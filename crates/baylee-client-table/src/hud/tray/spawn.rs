@@ -699,7 +699,7 @@ pub(super) fn spawn_tray(
                 fonts,
                 &answering.prompt_in(view).headline(
                     lang,
-                    baylee_client_core::Turn::of(view.active, view.seat),
+                    baylee_client_core::Turn::for_player(view, view.seat),
                     Some(statics),
                     false,
                 ),

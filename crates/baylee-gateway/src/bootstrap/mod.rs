@@ -230,6 +230,7 @@ pub(super) async fn run() {
         search_limiter: auth::RateLimiter::new(std::time::Duration::from_mins(1), 240),
         search_turns: tokio::sync::Semaphore::new(3),
         game_limiter: auth::RateLimiter::new(std::time::Duration::from_hours(1), 120),
+        drafts: routes::draft::Host::default(),
         limiter: auth::RateLimiter::new(std::time::Duration::from_secs(300), 10),
         guest_limiter: auth::RateLimiter::new(
             std::time::Duration::from_hours(24),

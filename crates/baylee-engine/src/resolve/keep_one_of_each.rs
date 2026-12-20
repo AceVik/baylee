@@ -65,15 +65,13 @@ pub(super) fn start(
     if filters.is_empty() {
         return None;
     }
-    let seats = state.players.len();
-    let active = usize::from(state.turn.active.get());
     let mut players = players_of(
         baylee_cards_dsl::PlayerRel::EachPlayer,
         state,
         res.controller,
         res,
     );
-    players.sort_by_key(|player| (usize::from(player.get()) + seats - active) % seats);
+    players.sort_by_key(|player| state.apnap_distance(*player));
     let groups = players
         .into_iter()
         .map(|player| Group {

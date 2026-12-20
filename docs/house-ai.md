@@ -452,9 +452,11 @@ friendly or hostile by side (`HeuristicAgent::hostile`, and a counter weighs
 what a spell is aimed at of the whole side), and the engine offers an attack
 at opponents and their planeswalkers alone (`combat::defender_options`),
 which `tests/team_play.rs` holds every level to on a two-against-two table.
-The engine asks each defending player for the blocks of what attacks it
-(`Engine::ask_blockers`), so in the formats it plays no block protects an
-ally; a shared-life format would change that.
+On separate turns each player blocks for themselves. In Two-Headed Giant
+the captain declares attackers and blockers for both heads. Both boards
+contribute creatures to the combat estimate, hits at either player threaten
+shared life, and the captain can protect either player's planeswalker.
+Each head still spends its own mana and makes its own priority decisions.
 
 Measured on 10.11.2026 (commit a83eca936's selfplay build, CPU):
 
@@ -692,14 +694,15 @@ what stays home, creatures are kept home one at a time, the one that stops the
 most first, until it would not. Vigilant attackers count as home (CR
 702.20b); flying, reach, menace and trample are read through the same
 `Fighter` model, and leftover blockers soak a trampler's excess. A table that
-dies whatever it keeps home attacks as it meant to. Each hostile seat is asked
-on its own, so damage that several opponents add up to over one round, and
+dies whatever it keeps home attacks as it meant to. Each hostile turn is
+considered separately, pooling both heads in Two-Headed Giant. Damage
+that several opponents add up to over separate turns, and
 commander damage and poison, are not modelled here. SHARP and EXPERT still
 part on a swing back that does not kill, which EXPERT prices and SHARP does
 not look at.
 
 **A walker is blocked for when the attack would kill it.** Only attackers
-aimed at the seat count toward its life (CR 508.1b); the shallow path used to
+aimed at the seat or its other head count toward its life (CR 508.1b). The shallow path used to
 sum every attacker in combat, so a 5/5 at its walker, or at another seat, made
 a 3/3 read as lethal and the only 2/2 was thrown away. Damage aimed at one of
 its walkers is kept per walker against loyalty (CR 120.3c, CR 704.5i). A

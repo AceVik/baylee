@@ -64,6 +64,7 @@ pub(super) fn follow_format(state: &mut LobbyState, format: Format) {
         return;
     }
     native::clear_preview(state);
+    state.ranked_net.clear_deck_rejection();
     state.ranked.queue_format = format;
     state.ranked.deck_id = None;
     state.ranked.deck_page = 0;

@@ -234,6 +234,9 @@ impl TableFormat {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RoomSetup {
+    /// @description Two teams of two with shared turns and shared life.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub two_headed_giant: bool,
     /// @description The automatic repetition rule. Absent preserves the
     /// preset's rule; new ordinary tables use `Off`.
     /// @internal
@@ -241,7 +244,8 @@ pub struct RoomSetup {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loop_policy: Option<LoopPolicy>,
     /// @description The life every player starts with, 1 to 999, unless
-    /// their seat says otherwise.
+    /// their seat says otherwise. In Two-Headed Giant choose 30 for
+    /// Constructed or 60 for Commander, shared by the team.
     /// @openapi minimum: 1
     /// @openapi maximum: 999
     /// @internal
@@ -270,6 +274,7 @@ impl Default for RoomSetup {
     fn default() -> Self {
         Self {
             loop_policy: None,
+            two_headed_giant: false,
             starting_life: 40,
             free_mulligans: 1,
             seats: Vec::new(),
@@ -346,6 +351,13 @@ impl RoomSetup {
     /// # Errors
     /// A human-readable reason when a setting is outside the supported range.
     pub fn validate(&self, chairs: usize) -> Result<(), String> {
+        if self.two_headed_giant
+            && (chairs != 4
+                || !matches!(self.starting_life, 30 | 60)
+                || self.seats.iter().any(|s| s.life.is_some()))
+        {
+            return Err("Two-Headed Giant requires four seats and 30 or 60 shared life".into());
+        }
         if !(1..=999).contains(&self.starting_life) || self.free_mulligans > 7 {
             return Err("starting life must be 1–999; free mulligans must be 0–7".into());
         }
@@ -1071,9 +1083,27 @@ pub const MAX_EMBLEMS_PER_SEAT: usize = 32;
 /// [`PrintRef`] is a `u16`, so the table can never usefully exceed this.
 pub const MAX_PRINTS: usize = u16::MAX as usize + 1;
 
+/// Two distinct teams of two, in any seating order. Empty chairs are
+/// represented by an absent team and cannot take part in the game.
+pub fn two_headed_giant_teams(mut teams: impl Iterator<Item = Option<u8>>) -> bool {
+    let (Some(Some(a)), Some(Some(b)), Some(Some(c)), Some(Some(d)), None) = (
+        teams.next(),
+        teams.next(),
+        teams.next(),
+        teams.next(),
+        teams.next(),
+    ) else {
+        return false;
+    };
+    (a == b && c == d && a != c) || (a == c && b == d && a != b) || (a == d && b == c && a != b)
+}
+
 /// Structural preset errors (rules validation is the gateway's job).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PresetError {
+    /// A shared turn cannot be formed from these seats.
+    #[error("Two-Headed Giant requires two teams of two with a common starting life total")]
+    GiantTeams,
     /// Printing rules or per-copy choices contain invalid values or references.
     #[error("invalid printing rules or deck choices")]
     CardMetadata,
@@ -1178,20 +1208,27 @@ impl core::fmt::Display for CardList {
 }
 
 impl GamePreset {
-    /// Structural validation (cheap; runs at engine construction).
-    ///
-    /// This is the trust boundary: a preset arrives from a client over the
-    /// wire, so every index it carries is checked against the table it
-    /// indexes and every list is checked against a size bound before the
-    /// engine allocates anything from it. The engine itself never reads a
-    /// [`PrintRef`], but the *client* does — it indexes
-    /// [`GamePreset::prints`] to pick artwork — so an unchecked print
-    /// reference is a crash in every other player's client, planted by
-    /// one player's preset.
-    ///
-    /// # Errors
-    /// [`PresetError`] describing the first violation.
-    pub fn validate(&self) -> Result<(), PresetError> {
+    /// Starting total for an individual or, in Two-Headed Giant, a team.
+    #[must_use]
+    pub fn default_starting_life(&self) -> i32 {
+        match (self.format, self.house_rules.two_headed_giant) {
+            (FormatId::Commander, true) => 60,
+            (FormatId::Commander, false) => 40,
+            (_, true) => 30,
+            (_, false) => 20,
+        }
+    }
+
+    fn validate_setup(&self) -> Result<(), PresetError> {
+        if self.house_rules.two_headed_giant
+            && (!two_headed_giant_teams(self.seats.iter().map(|s| s.team))
+                || self.seats.iter().any(|s| {
+                    s.starting_life
+                        .is_some_and(|life| life != self.default_starting_life())
+                }))
+        {
+            return Err(PresetError::GiantTeams);
+        }
         if !self.rules.is_valid() {
             return Err(PresetError::CardMetadata);
         }
@@ -1208,6 +1245,24 @@ impl GamePreset {
         {
             return Err(PresetError::StartingCounters);
         }
+        Ok(())
+    }
+
+    /// Structural validation (cheap; runs at engine construction).
+    ///
+    /// This is the trust boundary: a preset arrives from a client over the
+    /// wire, so every index it carries is checked against the table it
+    /// indexes and every list is checked against a size bound before the
+    /// engine allocates anything from it. The engine itself never reads a
+    /// [`PrintRef`], but the *client* does — it indexes
+    /// [`GamePreset::prints`] to pick artwork — so an unchecked print
+    /// reference is a crash in every other player's client, planted by
+    /// one player's preset.
+    ///
+    /// # Errors
+    /// [`PresetError`] describing the first violation.
+    pub fn validate(&self) -> Result<(), PresetError> {
+        self.validate_setup()?;
         if self.house_rules.free_mulligan_count() > 7 {
             return Err(PresetError::TooManyFreeMulligans);
         }

@@ -421,7 +421,7 @@ fn seat_rows(view: &PlayerView, teams: &[Option<u8>]) -> Vec<[i16; SEAT_COLS.len
             i64::from(r),
             i64::from(same_team),
             i64::from(sv.loss.is_some()),
-            i64::from(view.active == sv.player),
+            i64::from(view.is_active(sv.player)),
             i64::from(view.awaiting == Some(sv.player) || view.deciding.contains(sv.player)),
             i64::from(view.monarch == Some(sv.player)),
             i64::from(sv.life),

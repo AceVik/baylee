@@ -70,7 +70,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(super) fn opponents_in_turn_order(&self, controller: PlayerId) -> Vec<PlayerId> {
         let seats = self.state.players.len();
         (1..seats)
-            .map(|step| PlayerId::new(((usize::from(controller.get()) + step) % seats) as u8))
+            .map(|step| self.state.turn_order_player(controller, step))
             .filter(|p| self.state.is_opponent(*p, controller))
             .collect()
     }

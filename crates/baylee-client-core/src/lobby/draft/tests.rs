@@ -1,0 +1,119 @@
+use super::*;
+use baylee_cards::draft::{Draft, DraftRoom, DraftSource, DraftTable};
+use baylee_core::generated::index::{FOREST, GRIZZLY_BEARS, PLAINS, WASTES};
+
+fn pod() -> Draft {
+    let source = DraftSource::Cube {
+        cards: vec!["90 Grizzly Bears".to_owned()],
+    };
+    Draft::new(&source, vec![false, true], 17).unwrap()
+}
+
+fn snapshot(draft: &Draft, id: &str) -> DraftLobby {
+    DraftLobby {
+        current: Some(DraftTable {
+            room: DraftRoom {
+                id: id.into(),
+                name: "Pod".into(),
+                seats: 2,
+                players: vec!["Me".into(), "Bot".into()],
+            },
+            host: true,
+            view: draft.view(0),
+            game_id: None,
+            seconds_left: Some(20),
+            round: 0,
+            rounds: 1,
+            opponent: None,
+            waiting: false,
+            done: false,
+        }),
+        ..DraftLobby::default()
+    }
+}
+
+#[test]
+fn a_click_targets_the_shown_pick_even_when_an_older_poll_arrives() {
+    let mut draft = pod();
+    let mut desk = DraftDesk::default();
+    let first = snapshot(&draft, "a");
+    desk.sync(&first);
+    assert!(!desk.add(PLAINS));
+    assert!(desk.submit().is_none());
+    assert!(desk.pick(15).is_none());
+    let DraftRequest::Act { id, action } = desk.pick(0).unwrap() else {
+        panic!()
+    };
+    assert_eq!(id, "a");
+    draft.act(0, action.clone()).unwrap();
+    desk.sync(&snapshot(&draft, "a"));
+    desk.sync(&first);
+    assert!(draft.act(0, action).is_err());
+    let DraftRequest::Act { action, .. } = desk.pick(0).unwrap() else {
+        panic!()
+    };
+    draft.act(0, action).unwrap();
+    assert_eq!(draft.view(0).unwrap().pick, 3);
+}
+
+#[test]
+fn poll_preserves_edits_but_submission_freezes_the_authoritative_deck() {
+    let mut draft = pod();
+    for _ in 0..45 {
+        draft.timeout();
+    }
+    let mut desk = DraftDesk::default();
+    let mut before = snapshot(&draft, "a");
+    desk.sync(&before);
+    assert!(desk.editable());
+    assert!(desk.pick(0).is_none());
+    assert_eq!(desk.count(GRIZZLY_BEARS), 23);
+    assert_eq!(desk.available(GRIZZLY_BEARS), 22);
+    assert!(!desk.add(WASTES));
+    assert!(desk.remove(FOREST));
+    assert!(desk.submit().is_none());
+    before.current.as_mut().unwrap().seconds_left = Some(8);
+    desk.sync(&before);
+    assert_eq!(desk.count(FOREST), 16);
+    assert!(desk.add(PLAINS));
+    let DraftRequest::Act { action, .. } = desk.submit().unwrap() else {
+        panic!()
+    };
+    draft.act(0, action).unwrap();
+    desk.sync(&snapshot(&draft, "a"));
+    desk.sync(&before);
+    assert!(!desk.editable());
+    assert!(desk.submit().is_none());
+    assert!(!desk.add(PLAINS));
+    assert!(!desk.remove(FOREST));
+    assert_eq!(desk.main(), draft.view(0).unwrap().main);
+    assert_eq!(desk.count(PLAINS), 1);
+}
+
+#[test]
+fn duplicate_limits_and_land_station_follow_the_current_room() {
+    let mut draft = pod();
+    for _ in 0..45 {
+        draft.timeout();
+    }
+    let mut desk = DraftDesk::default();
+    desk.sync(&snapshot(&draft, "a"));
+    for _ in 0..22 {
+        assert!(desk.add(GRIZZLY_BEARS));
+    }
+    assert!(!desk.add(GRIZZLY_BEARS));
+    assert!(desk.remove(GRIZZLY_BEARS));
+    assert!(desk.add(GRIZZLY_BEARS));
+    desk.reset();
+    assert_eq!(desk.main().len(), 40);
+    for _ in 40..MAX_MAIN {
+        assert!(desk.add(PLAINS));
+    }
+    assert!(!desk.add(FOREST));
+    desk.sync(&snapshot(&draft, "b"));
+    assert_eq!(desk.main().len(), 40);
+    assert_eq!(desk.count(PLAINS), 0);
+    desk.sync(&DraftLobby::default());
+    assert!(desk.main().is_empty());
+    assert!(desk.submit().is_none());
+}

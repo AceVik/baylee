@@ -225,7 +225,7 @@ pub(super) fn zone_sel_candidates(
         ZoneSel::HandYou => state.zones.list(ZoneLocation::Hand(you)).clone(),
         ZoneSel::HandActivePlayer => state
             .zones
-            .list(ZoneLocation::Hand(state.turn.active))
+            .list(ZoneLocation::Hand(state.active_subject()))
             .clone(),
         ZoneSel::HandChosen => players_of(PlayerRel::Chosen, state, you, res)
             .into_iter()

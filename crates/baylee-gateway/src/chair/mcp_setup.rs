@@ -51,6 +51,7 @@ pub(crate) async fn set_deck(
         .blocks
         .check_loaded(&loaded, time::OffsetDateTime::now_utc())?;
     let guard = crate::routes::room_list::guard(&state, &id).await?;
+    let facts = crate::routes::room_list::review_facts(&state, guard.as_ref()).await;
     {
         let mut lobby = state.lobby.lock();
         let (game, seat) = by_seat_token(&mut lobby, &id, &headers)?;
@@ -67,10 +68,12 @@ pub(crate) async fn set_deck(
         chair.deck_name.clone_from(&deck.name);
         chair.mcp_upload = Some(deck.id.clone());
         chair.deck = Some(deck);
+        chair.review = None;
         chair.off_list = false;
         if let Some(delegate) = chair.delegate.as_mut() {
             delegate.ready = false;
         }
+        game.review_decks(facts.as_ref(), Some(seat));
     }
     state.lobby_moved();
     Ok(StatusCode::NO_CONTENT)

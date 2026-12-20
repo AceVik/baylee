@@ -833,7 +833,7 @@ pub enum LossReason {
     Life,
     /// Drew from an empty library (CR 104.3c).
     EmptyDraw,
-    /// Ten or more poison counters (CR 104.3d).
+    /// Ten poison counters, or fifteen in Two-Headed Giant (CR 104.3d, 704.6b).
     Poison,
     /// Twenty-one combat damage from one commander (CR 903.10a).
     ///

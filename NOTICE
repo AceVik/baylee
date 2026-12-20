@@ -101,11 +101,12 @@ cannot grant what its author does not hold. So the licence here is clean and
 the symbol is used on sufferance. docs/legal.md §2 is where that is reasoned
 out.
 
-The preconstructed deck lists in data/decks/precon/ are taken from MTGJSON
-(https://mtgjson.com, https://mtgjson.com/license/), card lines only, and
-so are the token printings in crates/cards/src/tokens/printing_rows.rs
-(Scryfall identifier, set code and collector number only). Both are used
-under its MIT License:
+MTGJSON (https://mtgjson.com, https://mtgjson.com/license/) provides the
+preconstructed deck lists in data/decks/precon/ (card lines only), token
+printings in crates/cards/src/tokens/printing_rows.rs (Scryfall identifier,
+set code and collector number only) and the set membership, rarities and
+print sheet weights in crates/cards/src/draft/packs/catalog.tsv. These are
+used under its MIT License:
 
     Copyright © 2018 – Present, Zach Halpern
 

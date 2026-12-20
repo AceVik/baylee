@@ -85,6 +85,7 @@ pub fn from_proto(msg: &v1::GamePresetMsg) -> Result<GamePreset, String> {
         order_triggers: true,
         divide_trample: true,
         colorless_pays_generic_first: true,
+        two_headed_giant: false,
         stack_hold_tracks_objects: true,
         rules_revision: baylee_core::preset::RULES_REVISION,
         hand_sharing: baylee_core::preset::HandSharingRule::default(),

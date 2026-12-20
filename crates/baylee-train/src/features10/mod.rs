@@ -39,11 +39,13 @@ fn object_value(view: &PlayerView, side: TargetSide, id: ObjectId) -> f32 {
         .iter()
         .chain(&view.stack)
         .find(|o| o.id == id)
-        .map_or(0.0, |o| stands(o.controller == view.seat, side))
+        .map_or(0.0, |o| {
+            stands(view.shares_turn(o.controller, view.seat), side)
+        })
 }
 
 fn player_value(view: &PlayerView, side: TargetSide, player: PlayerId) -> f32 {
-    stands(player == view.seat, side)
+    stands(view.shares_turn(player, view.seat), side)
 }
 
 /// Where `candidate` stands against `side`: `1`, `-1`, or `0` on neither side.

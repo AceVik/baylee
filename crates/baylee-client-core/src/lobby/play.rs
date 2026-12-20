@@ -352,6 +352,15 @@ pub fn host_format(game: &GameSummary) -> Option<&str> {
 /// host chooses a deck. What the list, the room's title and its rules rail say.
 #[must_use]
 pub fn table_format(game: &GameSummary) -> Option<&str> {
+    if game.setup.two_headed_giant {
+        return Some(if game.setup.starting_life == 60 {
+            "commander"
+        } else {
+            host_format(game)
+                .filter(|format| *format != "commander")
+                .unwrap_or("freeform")
+        });
+    }
     match game.setup.format {
         TableFormat::Mixed => Some(MIXED),
         TableFormat::Host => host_format(game).or_else(|| {
@@ -460,6 +469,7 @@ pub fn matches_search(game: &GameSummary, query: &str) -> bool {
         name.contains(word)
             || id.contains(word)
             || fmt.contains(word)
+            || (game.setup.two_headed_giant && "2hg two-headed giant".contains(word))
             || game.seats.iter().any(|s| {
                 s.player
                     .as_deref()
@@ -507,7 +517,7 @@ pub struct RecentGame {
     pub game_id: String,
     /// When it ended, as the client's clock read it (`HH:MM`).
     pub at: String,
-    /// Who else sat there, by the names the table used.
+    /// Opposing seats, by the names the table used.
     pub opponents: Vec<String>,
     /// How it went.
     pub outcome: Outcome,
@@ -515,6 +525,9 @@ pub struct RecentGame {
     pub deck: String,
     /// The chairs it had, for Edit and rematch.
     pub chairs: usize,
+    /// Shared-turn settings for a new room when the gateway cannot
+    /// restore the original chairs.
+    pub giant: Option<TableDraft>,
     /// The table's name.
     pub name: String,
     /// Whether it was against the house: offline, or `mode: "ai"`.
@@ -540,11 +553,19 @@ pub enum Template {
     /// The starting life field or a seat's own life gives a commander deck its
     /// 40.
     Mixed,
+    /// Two pairs sharing turns and 30 life per pair.
+    TwoHeadedGiant,
 }
 
 impl Template {
     /// Every template, in the sheet's order.
-    pub const ALL: [Self; 4] = [Self::Commander, Self::Duel, Self::FiveLand, Self::Mixed];
+    pub const ALL: [Self; 5] = [
+        Self::Commander,
+        Self::Duel,
+        Self::FiveLand,
+        Self::Mixed,
+        Self::TwoHeadedGiant,
+    ];
 
     /// Its card's title.
     #[must_use]
@@ -554,6 +575,7 @@ impl Template {
             Self::Duel => Phrase::TemplateDuel,
             Self::FiveLand => Phrase::TemplateFiveLand,
             Self::Mixed => Phrase::TemplateMixed,
+            Self::TwoHeadedGiant => Phrase::TemplateGiant,
         }
     }
 
@@ -562,6 +584,7 @@ impl Template {
     pub const fn life(self) -> i32 {
         match self {
             Self::Commander => 40,
+            Self::TwoHeadedGiant => 30,
             Self::Duel | Self::FiveLand | Self::Mixed => 20,
         }
     }
@@ -571,7 +594,9 @@ impl Template {
     pub const fn format(self) -> TableFormat {
         match self {
             Self::Mixed => TableFormat::Mixed,
-            Self::Commander | Self::Duel | Self::FiveLand => TableFormat::Host,
+            Self::Commander | Self::Duel | Self::FiveLand | Self::TwoHeadedGiant => {
+                TableFormat::Host
+            }
         }
     }
 }
@@ -608,7 +633,11 @@ impl TableDraft {
     #[must_use]
     pub fn of(template: Template, players: usize) -> Self {
         Self {
-            players: players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS),
+            players: if template == Template::TwoHeadedGiant {
+                4
+            } else {
+                players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS)
+            },
             loop_policy: LoopPolicy::Off,
             template,
             life: template.life(),
@@ -622,13 +651,18 @@ impl TableDraft {
     pub fn pick(&mut self, template: Template) {
         self.template = template;
         self.life = template.life();
-        if template == Template::Duel && self.players > 2 {
+        if template == Template::TwoHeadedGiant {
+            self.players = 4;
+        } else if template == Template::Duel && self.players > 2 {
             self.players = 2;
         }
     }
 
     /// One more or one fewer chair, within two to eight.
     pub fn step_players(&mut self, more: bool) {
+        if self.template == Template::TwoHeadedGiant {
+            return;
+        }
         self.players = if more {
             (self.players + 1).min(super::MAX_CHAIRS)
         } else {
@@ -640,6 +674,7 @@ impl TableDraft {
     #[must_use]
     pub fn setup(&self) -> RoomSetup {
         let mut setup = RoomSetup {
+            two_headed_giant: self.template == Template::TwoHeadedGiant,
             loop_policy: Some(self.loop_policy),
             starting_life: self.life.clamp(1, 999),
             free_mulligans: self.mulligans.min(7),
@@ -663,7 +698,7 @@ impl TableDraft {
     /// mulligan".
     #[must_use]
     pub fn summary(&self, lang: Lang) -> String {
-        let mut line = Phrase::RulesLife.fill(lang, &[&self.life.to_string()]);
+        let mut line = life_label(lang, self.life, self.template == Template::TwoHeadedGiant);
         line.push_str(" · ");
         line.push_str(&Phrase::RulesMulligans.fill_count(lang, usize::from(self.mulligans), &[]));
         if self.template == Template::FiveLand {
@@ -676,6 +711,17 @@ impl TableDraft {
         }
         line
     }
+}
+
+/// Display a team total distinctly from a per-player total.
+#[must_use]
+pub fn life_label(lang: Lang, amount: i32, shared: bool) -> String {
+    let phrase = if shared {
+        Phrase::TeamLife
+    } else {
+        Phrase::RulesLife
+    };
+    phrase.fill(lang, &[&amount.to_string()])
 }
 
 impl Lobby {
@@ -785,6 +831,7 @@ impl Lobby {
         let setup = &draft.update.setup;
         let lands = !setup.seats.is_empty() && setup.seats.iter().all(|s| s.permanents.len() == 5);
         let template = match (setup.format, setup.starting_life, lands) {
+            _ if setup.two_headed_giant => Template::TwoHeadedGiant,
             (TableFormat::Mixed, ..) => Template::Mixed,
             (_, _, true) => Template::FiveLand,
             (_, 20, false) => Template::Duel,
@@ -810,6 +857,12 @@ impl Lobby {
         let update = &mut draft.update;
         update.chairs = table.players.clamp(super::MIN_CHAIRS, super::MAX_CHAIRS);
         update.setup.starting_life = table.life.clamp(1, 999);
+        update.setup.two_headed_giant = table.template == Template::TwoHeadedGiant;
+        if update.setup.two_headed_giant {
+            for seat in &mut update.setup.seats {
+                seat.life = None;
+            }
+        }
         update.setup.free_mulligans = table.mulligans.min(7);
         update.setup.format = table.template.format();
         update.setup.loop_policy = Some(table.loop_policy);
@@ -1130,7 +1183,7 @@ mod tests {
             d.summary(Lang::En),
             "20 life · 1 free mulligan · decks of any format"
         );
-        assert_eq!(Template::ALL.len(), 4);
+        assert_eq!(Template::ALL.len(), 5);
         for template in Template::ALL {
             assert_ne!(
                 template.phrase().text(Lang::De),
@@ -1144,6 +1197,21 @@ mod tests {
             TableFormat::Host,
             "picking back clears it"
         );
+    }
+
+    #[test]
+    fn giant_selects_two_pairs_and_leaves_other_team_games_unchanged() {
+        let mut draft = TableDraft::of(Template::Duel, 2);
+        draft.pick(Template::TwoHeadedGiant);
+        draft.step_players(true);
+        assert_eq!(draft.players, 4);
+        assert_eq!(draft.setup().starting_life, 30);
+        assert!(draft.setup().two_headed_giant);
+        assert!(draft.setup().validate(4).is_ok());
+        assert!(draft.summary(Lang::En).contains("30 shared life"));
+        draft.pick(Template::Commander);
+        assert!(!draft.setup().two_headed_giant);
+        assert_eq!(draft.life, 40);
     }
 
     #[test]
@@ -1185,6 +1253,7 @@ mod tests {
                 outcome: Outcome::Won,
                 deck: String::new(),
                 chairs: 2,
+                giant: None,
                 name: String::new(),
                 house: true,
             });

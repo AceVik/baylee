@@ -22,11 +22,7 @@ pub(in crate::resolve) fn start(
     res: &mut Resolution,
     discard: bool,
 ) -> Option<Pending> {
-    let start = usize::from(state.turn.active.get());
-    let players = (0..state.players.len())
-        .map(|offset| state.players[(start + offset) % state.players.len()].id)
-        .filter(|p| !state.has_left(*p))
-        .collect();
+    let players = crate::eval::living_players_in_turn_order(state);
     advance(
         state,
         res,

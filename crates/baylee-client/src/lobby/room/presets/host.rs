@@ -273,6 +273,9 @@ fn setup_button(state: &LobbyState, game: &GameSummary, plan: &RoomPlan) -> Opti
             life,
             mulligans,
         } => {
+            if game.setup.two_headed_giant && (players.is_some() || life.is_some()) {
+                return None;
+            }
             let mut fields = Vec::new();
             if let Some(n) = players {
                 if game
@@ -368,6 +371,9 @@ fn resolve(state: &LobbyState, game: &GameSummary, plan: &RoomPlan) -> Option<Re
             ))
         }
         RoomPlan::Balance { teams } => {
+            if game.setup.two_headed_giant && *teams != 2 {
+                return None;
+            }
             let title = teams::split_label(game.seats.len(), *teams, lang);
             Some(Resolved::new(title, Button::Balance(*teams)))
         }

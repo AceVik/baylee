@@ -145,6 +145,13 @@ pub struct PlayerView {
     pub step: Step,
     /// The active player (whose turn it is).
     pub active: PlayerId,
+    /// The other active player during a shared team turn.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::seats::omit_partner",
+        deserialize_with = "crate::seats::read_partner"
+    )]
+    pub active_partner: Option<PlayerId>,
     /// The seat the table is waiting for: whoever the pending question is
     /// addressed to, whatever kind of question it is.
     ///
@@ -482,6 +489,40 @@ pub struct TargetingContext {
 }
 
 impl PlayerView {
+    /// Whether both heads take this turn together.
+    #[must_use]
+    pub const fn two_headed_giant(&self) -> bool {
+        self.active_partner.is_some()
+    }
+
+    /// Both members of a team are active together under CR 805.
+    #[must_use]
+    pub fn is_active(&self, player: PlayerId) -> bool {
+        self.active == player || self.active_partner == Some(player)
+    }
+
+    /// Two-Headed Giant has exactly one active and one defending team.
+    /// Ordinary teams have separate turns and defend separately.
+    #[must_use]
+    pub fn shares_turn(&self, a: PlayerId, b: PlayerId) -> bool {
+        a == b || (self.two_headed_giant() && self.is_active(a) == self.is_active(b))
+    }
+
+    /// Whether an unblocked hit at this defender threatens the player's
+    /// life total. Planeswalkers and battles take damage independently.
+    #[must_use]
+    pub fn defends_life(&self, player: PlayerId, defender: baylee_core::ids::Defender) -> bool {
+        matches!(defender, baylee_core::ids::Defender::Player(target) if self.shares_turn(player, target))
+    }
+
+    /// Permanents on a player's side of combat, including both heads
+    /// during shared turns. For costs and ownership use `battlefield_of`.
+    pub fn combat_permanents(&self, player: PlayerId) -> impl Iterator<Item = &PublicObject> + '_ {
+        self.battlefield
+            .iter()
+            .filter(move |o| self.shares_turn(o.controller, player))
+    }
+
     /// How `object` on the stack divides its damage among its targets
     /// ([`Self::divided`]): each target with its share, in the order
     /// announced; empty for anything that divides nothing.

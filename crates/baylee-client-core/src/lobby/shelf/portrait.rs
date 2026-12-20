@@ -103,7 +103,7 @@ pub struct Portrait {
 
 impl Portrait {
     /// Invalidate derived data across client versions and council changes,
-    /// even if the user hasn't edited a single card. Bump v1 when changing
+    /// even if the user hasn't edited a single card. Bump the key when changing
     /// the analysis or legality rules within the same client version.
     #[must_use]
     pub fn revision() -> &'static str {
@@ -112,7 +112,8 @@ impl Portrait {
         static REVISION: OnceLock<String> = OnceLock::new();
         REVISION.get_or_init(|| {
             let mut hash = Sha256::new();
-            hash.update(b"baylee/deck-analysis/v1");
+            // v2 preserves per-copy colour choices during legality checks.
+            hash.update(b"baylee/deck-analysis/v2");
             hash.update(env!("CARGO_PKG_VERSION"));
             for card in baylee_cards::formats::EUROPEAN_BANS {
                 hash.update(card.get().to_le_bytes());

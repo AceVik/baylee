@@ -779,7 +779,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             for (i, alt) in face.alternative_costs.iter().enumerate() {
                 let condition_ok = match alt.condition {
                     AltCondition::Always => true,
-                    AltCondition::NotYourTurn => self.state.turn.active != player,
+                    AltCondition::NotYourTurn => !self.state.is_active_player(player),
                     AltCondition::CommanderControlled => self.has_commander_on_battlefield(player),
                     AltCondition::If(condition) => {
                         crate::eval::condition_holds(&self.state, player, card, *condition)
@@ -1596,7 +1596,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             });
         }
         if commanded
-            && self.state.turn.active == player
+            && self.state.is_active_player(player)
             && casting::has_a_land_drop_left(&self.state, player)
         {
             for face in def.land_faces_from_hand() {

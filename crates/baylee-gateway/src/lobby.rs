@@ -12,6 +12,9 @@ use bytes::Bytes;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tokio::sync::{broadcast, mpsc, watch};
 
+mod giant;
+mod warnings;
+
 /// Lobby state of a game.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum LobbyState {
@@ -97,6 +100,8 @@ pub struct LobbySeat {
     /// choice, or the deck the host gave an AI — and what the preset is built
     /// from when the game starts.
     pub deck: Option<crate::store::Deck>,
+    /// Ephemeral check of this exact deck. Never persisted with the game.
+    pub(crate) review: Option<Box<warnings::Review>>,
     /// Whether the room's list, chosen over this deck, would turn it away.
     /// It stays in its chair and is refused at its next ready; this is what
     /// tells the table so until then.
@@ -206,6 +211,7 @@ impl LobbySeat {
             participation_ended: false,
             deck_name: String::new(),
             deck: None,
+            review: None,
             off_list: false,
             said_ready: false,
             team: None,
@@ -299,6 +305,7 @@ impl LobbySeat {
         }
         Self {
             seat_token_hash: None,
+            review: None,
             mcp_retirement: None,
             mcp_offer: None,
             mcp_upload: None,
@@ -410,7 +417,7 @@ pub struct LobbyGame {
     /// The custom starting state, visible to every participant.
     pub setup: baylee_core::preset::RoomSetup,
     /// The format the host says the table plays, by Scryfall's key. Without
-    /// a list it is a word on the table and checks nothing.
+    /// a list its deck checks are advisory.
     pub format: Option<String>,
     /// The list a deck must keep to here; `None` and everything may sit
     /// down. While the room waits it is read again before every check; from
@@ -621,6 +628,8 @@ impl LobbyGame {
     #[must_use]
     pub fn all_ready(&self) -> bool {
         !self.places.offers.iter().any(|o| o.setup)
+            && (!self.setup.two_headed_giant
+                || baylee_core::preset::two_headed_giant_teams(self.seats.iter().map(|s| s.team)))
             && self.seats.iter().all(|seat| {
                 self.seat_ready(seat)
                     && (seat.occupied()
@@ -696,6 +705,7 @@ impl LobbyGame {
                     seat.mcp_offer = None;
                 }
                 self.host = Some(account_id);
+                self.review_after_handover();
                 true
             }
             None => false,
@@ -1305,6 +1315,7 @@ impl Lobby {
     )]
     fn row(&self, g: &LobbyGame, me: &str, names: &crate::namebook::Names) -> LobbyTable {
         let now = crate::auth::now_secs();
+        let seated = g.state == LobbyState::Waiting && g.resumable_seat(me).is_some();
         LobbyTable {
             id: g.id.clone(),
             team_names: (g.host.is_some() && g.parent.is_none() && g.resumable_seat(me).is_some())
@@ -1406,6 +1417,7 @@ impl Lobby {
                     delegated_by: s.delegate.as_ref().and_then(|d| names.get(&d.by)).cloned(),
                     guest: s.account_id.as_ref().is_some_and(|a| names.is_guest(a)),
                     off_list: s.off_list,
+                    deck_warning: if seated { g.warning_for(s, me) } else { None },
                     // A model a seat agent runs for this chair
                     // (`seathost.rs`); `null` for every other chair.
                     hosted: crate::seathost::hosted_seat(s),
@@ -1610,6 +1622,9 @@ pub struct LobbyChair {
     /// @description Whether the room's list would turn this chair's deck away
     /// at its next ready; the reasons are its player's alone.
     off_list: bool,
+    /// @description Format violations for claimed participants of a waiting room only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deck_warning: Option<baylee_cardtext::DeckWarning>,
     /// @description The hosted model ordered for this chair; `null` for
     /// every other chair.
     hosted: Option<crate::seathost::HostedSeat>,
@@ -1691,6 +1706,7 @@ mod tests {
             participation_ended: false,
             deck_name: "Deck".into(),
             deck: Some(deck()),
+            review: None,
             off_list: false,
             said_ready: true,
             team: Some(1),
@@ -1754,6 +1770,175 @@ mod tests {
         rows.iter()
             .map(|r| r["id"].as_str().unwrap_or_default().to_string())
             .collect()
+    }
+
+    #[test]
+    fn format_warnings_reach_claimed_chairs_but_never_observers_or_reservations() {
+        let lobby = Lobby::default();
+        let mut game = LobbyGame::blank("g".into(), 0);
+        game.state = LobbyState::Waiting;
+        game.host = Some("host".into());
+        game.seats = vec![occupied(0, "host", 1), occupied(1, "guest", 2)];
+        let guest = game.seats[1].deck.as_mut().unwrap();
+        guest.format = "highlander".into();
+        guest.cards = vec!["98 Forest".into(), "2 Sol Ring".into()];
+        let names = crate::namebook::Names::default();
+        let warning = |game: &LobbyGame, me: &str| {
+            let row = serde_json::to_value(lobby.row(game, me, &names)).unwrap();
+            row["seats"][1].get("deck_warning").cloned()
+        };
+        game.review_decks(None, Some(1));
+        let report = warning(&game, "guest").unwrap();
+        assert_eq!(report["format"], "highlander");
+        assert_eq!(report["unchecked"], true);
+        assert_eq!(report["catalog_missing"], true);
+        assert_eq!(report["problems"][0]["kind"], "too_many_copies");
+        assert_eq!(warning(&game, "host"), Some(report));
+        assert!(warning(&game, "observer").is_none());
+        // A host cannot repeatedly change a seated player's format to
+        // discover what cards a different catalog would have rejected.
+        game.format = Some("commander".into());
+        game.review_decks(None, None);
+        assert_eq!(warning(&game, "guest").unwrap()["format"], "commander");
+        let changed = warning(&game, "host").unwrap();
+        assert_eq!(changed["hidden"], serde_json::json!(["too_many_copies"]));
+        assert_eq!(
+            changed["problems"],
+            serde_json::json!([{"kind":"leaders","have":0}])
+        );
+        assert!(warning(&game, "guest").unwrap().get("hidden").is_none());
+        game.review_decks(None, Some(1));
+        assert_eq!(warning(&game, "host"), warning(&game, "guest"));
+        game.seats[1].seat_token_hash = None;
+        assert!(warning(&game, "host").is_none());
+        assert!(warning(&game, "guest").is_none());
+        game.seats[1].seat_token_hash = Some("token".into());
+        game.state = LobbyState::Playing;
+        assert!(warning(&game, "host").is_none());
+    }
+
+    #[test]
+    fn a_new_format_names_all_banned_cards_only_after_the_player_confirms() {
+        use baylee_cardtext::{CardLine, HiddenViolation, PoolFacts, PoolFactsBody, Problem};
+        use std::sync::Arc;
+        let rows = ["Forest", "Sol Ring", "Mind Stone"]
+            .into_iter()
+            .map(|name| {
+                let verdict = if name == "Forest" { "legal" } else { "banned" };
+                CardLine {
+                    index: baylee_cards::decks::by_name(name).unwrap().get(),
+                    legalities: ["standard", "commander", "vintage"]
+                        .map(|key| (key.to_owned(), verdict.to_owned()))
+                        .into(),
+                    printed: Vec::new(),
+                }
+            })
+            .collect();
+        let facts = Arc::new(PoolFacts::from(PoolFactsBody::assemble(Vec::new(), rows)));
+        let mut game = LobbyGame::blank("g".into(), 0);
+        game.host = Some("host".into());
+        game.seats = vec![occupied(0, "host", 1), occupied(1, "guest", 2)];
+        game.seats[1].deck.as_mut().unwrap().cards = vec![
+            "98 Forest".into(),
+            "1 Sol Ring".into(),
+            "1 Mind Stone".into(),
+        ];
+        game.review_decks(Some(&facts), Some(1));
+        for key in ["standard", "commander", "highlander"] {
+            game.format = Some(key.into());
+            game.review_decks(Some(&facts), None);
+            let guest = &game.seats[1];
+            let private = game.warning_for(guest, "guest").unwrap();
+            let public = game.warning_for(guest, "host").unwrap();
+            assert!(!public.unchecked && !public.catalog_missing);
+            assert_eq!(public.hidden, [HiddenViolation::Banned]);
+            assert!(public.problems.iter().all(|p| p.card().is_none()));
+            let banned: std::collections::BTreeSet<_> = private
+                .problems
+                .iter()
+                .filter_map(|p| {
+                    if let Problem::Banned { card } = p {
+                        Some(*card)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            assert_eq!(
+                banned,
+                BTreeSet::from(
+                    ["Sol Ring", "Mind Stone"]
+                        .map(|name| baylee_cards::decks::by_name(name).unwrap().get())
+                )
+            );
+            game.review_decks(Some(&facts), Some(1));
+            assert_eq!(game.warning_for(&game.seats[1], "host"), Some(private));
+        }
+    }
+
+    #[test]
+    fn switching_to_giant_does_not_name_a_previously_legal_card_without_confirmation() {
+        use baylee_cardtext::{HiddenViolation, Problem};
+        let mut game = LobbyGame::blank("g".into(), 0);
+        game.host = Some("host".into());
+        game.seats = vec![occupied(0, "host", 1), occupied(1, "guest", 2)];
+        game.seats[1].deck.as_mut().unwrap().cards =
+            vec!["59 Forest".into(), "1 Erayo, Soratami Ascendant".into()];
+        game.review_decks(None, Some(1));
+        assert!(game.warning_for(&game.seats[1], "host").is_none());
+        game.setup.two_headed_giant = true;
+        game.setup.starting_life = 30;
+        game.review_decks(None, None);
+        let public = game.warning_for(&game.seats[1], "host").unwrap();
+        assert!(public.problems.is_empty());
+        assert_eq!(public.hidden, [HiddenViolation::Banned]);
+        let private = game.warning_for(&game.seats[1], "guest").unwrap();
+        assert!(matches!(
+            private.problems.as_slice(),
+            [Problem::Banned { .. }]
+        ));
+        game.review_decks(None, Some(1));
+        assert_eq!(game.warning_for(&game.seats[1], "host"), Some(private));
+    }
+
+    #[test]
+    fn giant_overlap_names_no_cards_and_needs_both_chairs_ready() {
+        let mut game = LobbyGame::blank("g".into(), 0);
+        game.host = Some("host".into());
+        game.setup.two_headed_giant = true;
+        game.setup.starting_life = 30;
+        game.seats = ["host", "guest", "third", "fourth"]
+            .into_iter()
+            .enumerate()
+            .map(|(at, name)| {
+                let mut seat = occupied(at, name, at as u64);
+                seat.team = Some(if at < 2 { 1 } else { 2 });
+                seat.said_ready = true;
+                let deck = seat.deck.as_mut().unwrap();
+                deck.cards = vec!["59 Forest".into(), "1 Llanowar Elves".into()];
+                seat
+            })
+            .collect();
+        game.review_decks(None, None);
+        let overlap = |game: &LobbyGame, account| {
+            game.warning_for(&game.seats[0], account)
+                .is_some_and(|warning| {
+                    warning
+                        .problems
+                        .contains(&baylee_cardtext::Problem::TeamOverlap)
+                })
+        };
+        assert!(overlap(&game, "host"));
+        assert!(overlap(&game, "third"));
+        let public = game.warning_for(&game.seats[0], "third").unwrap();
+        assert!(public.problems.iter().all(|p| p.card().is_none()));
+        game.seats[1].said_ready = false;
+        assert!(!overlap(&game, "third"));
+        assert!(!overlap(&game, "host"));
+        game.seats[1].said_ready = true;
+        game.seats[1].seat_token_hash = None;
+        assert!(!overlap(&game, "host"));
+        assert!(!overlap(&game, "third"));
     }
 
     #[test]

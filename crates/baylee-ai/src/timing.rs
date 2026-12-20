@@ -208,7 +208,7 @@ impl HeuristicAgent {
                 .trick_turns(view, boon)
                 .is_some_and(|(gain, _)| gain >= TRICK_FLOOR),
             Purpose::Lasting => {
-                if view.active == view.seat {
+                if view.is_active(view.seat) {
                     matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
                 } else {
                     view.combat.is_active() || view.step == Step::End

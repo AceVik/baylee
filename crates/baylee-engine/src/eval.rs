@@ -430,7 +430,7 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ControlledByYou => obj.controller == you,
         Filter::ControlledByYourTeam => !state.is_opponent(obj.controller, you),
         Filter::ControlledByOpponent => state.is_opponent(obj.controller, you),
-        Filter::ControlledByActivePlayer => obj.controller == state.turn.active,
+        Filter::ControlledByActivePlayer => obj.controller == state.active_subject(),
         // CR 508.5: an attack trigger can belong to the attacker itself or
         // to its Equipment. The latter gets the attacker from the event.
         Filter::ControlledByDefendingPlayer => {
@@ -1859,5 +1859,5 @@ pub(crate) fn object_was_cast_from_zone(
 #[cfg(test)]
 mod tests;
 
-pub(crate) use amounts::{domain_for_player, player_counter_count};
+pub(crate) use amounts::{domain_for_player, player_counter_count, player_counter_total};
 pub(crate) use conditions::{object_spent_treasure_mana, object_was_foretold, object_was_sneaked};

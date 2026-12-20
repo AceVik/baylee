@@ -145,6 +145,7 @@ impl GameState {
             // hash folds it in, and only when it is on.
             colorless_pays_generic_first: _,
             rules_revision: _,
+            two_headed_giant: _,
             // Drained by every pass, before anyone can look.
             token_cleanup: _,
             // This hash's cache of its own bytes, read below.
@@ -431,6 +432,7 @@ impl GameState {
         // present battlefield is identical, so it distinguishes situations.
         h.u32(self.per_turn.untapped_lands_at_start);
         h.u32(self.per_turn.hand_size_at_start);
+        self.per_turn.other_head.hash(&mut h);
         self.live_damage_pairs(&position).hash(&mut h);
         let mut damaged_deaths: Vec<_> = self
             .per_turn

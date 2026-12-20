@@ -2112,6 +2112,20 @@ fn the_table_is_asked_for_once_and_forgotten_with_the_pool() {
     b.pool_facts_unavailable();
     assert!(!b.pool_facts_pending());
     assert!(b.pool_facts().is_none());
+    b.retry_pool_facts();
+    assert!(b.ask_pool_facts());
+    b.retry_pool_facts();
+    assert!(
+        !b.ask_pool_facts(),
+        "a retry never overlaps an in-flight read"
+    );
+    b.set_pool_facts(pool_facts());
+    b.retry_pool_facts();
+    assert!(
+        b.pool_facts().is_none(),
+        "a failed refresh cannot reuse stale verdicts"
+    );
+    assert!(b.ask_pool_facts());
 }
 
 #[test]

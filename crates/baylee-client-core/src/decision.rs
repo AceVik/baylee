@@ -2,6 +2,24 @@
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_view::{HandObject, PlayerView, PublicObject, TargetRef};
 
+/// Which chair to point a single turn indicator or camera at. On our
+/// team's turn, keep it at home even when our partner leads the pair.
+#[must_use]
+pub fn turn_focus(view: &PlayerView) -> PlayerId {
+    if view.is_active(view.seat) {
+        view.seat
+    } else {
+        view.active
+    }
+}
+
+/// Whether two chairs use the same phase stops. The active pair and the
+/// defending pair partition a Giant table. Ordinary teams take separate turns.
+#[must_use]
+pub fn shares_turn(view: &PlayerView, a: PlayerId, b: PlayerId) -> bool {
+    a == b || (view.two_headed_giant() && view.is_active(a) == view.is_active(b))
+}
+
 /// Resource owner only during an entitled local decision; otherwise the viewer.
 #[must_use]
 pub fn resource_player(view: &PlayerView) -> PlayerId {

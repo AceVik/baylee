@@ -568,7 +568,7 @@ fn attack_position(
         return None;
     }
     let mut defending: Vec<_> = view
-        .battlefield_of(victim)
+        .combat_permanents(victim)
         .filter(|o| {
             o.types.contains(TypeSet::CREATURE) && !o.status.contains(ObjectStatus::PHASED_OUT)
         })
@@ -601,7 +601,7 @@ fn attack_position(
         .filter_map(|(&id, &f)| board.object(id).map(|o| refreshed(o, f)))
         .collect();
     defenders.extend(
-        view.battlefield_of(view.seat)
+        view.combat_permanents(view.seat)
             .filter(|o| {
                 o.types.contains(TypeSet::CREATURE)
                     && !o.status.contains(ObjectStatus::TAPPED)
@@ -816,7 +816,9 @@ fn defended(board: &Board, ids: &[ObjectId]) -> Defended {
         let baylee_core::ids::Defender::Planeswalker(walker) = board.aim(id)? else {
             return None;
         };
-        let object = board.object(walker).filter(|o| o.controller == view.seat)?;
+        let object = board
+            .object(walker)
+            .filter(|o| view.shares_turn(o.controller, view.seat))?;
         if let Some(i) = walker_ids.iter().position(|w| *w == walker) {
             return u8::try_from(i).ok();
         }
@@ -839,7 +841,7 @@ fn defended(board: &Board, ids: &[ObjectId]) -> Defended {
         .iter()
         .filter(|a| !ids.contains(&a.creature))
         .filter_map(|a| {
-            let at_me = a.defending == baylee_core::ids::Defender::Player(view.seat);
+            let at_me = view.defends_life(view.seat, a.defending);
             let walker = walker_of(a.creature);
             (at_me || walker.is_some())
                 .then(|| board.fighter(a.creature).map(|f| (a.creature, f, walker)))
@@ -999,9 +1001,12 @@ pub(crate) fn blockers_within_rules(
             .map(|&id| commander_remaining(&board, view.seat, id))
             .collect(),
         player_damage: ids.iter().enumerate().fold(0, |mask, (i, id)| {
-            mask | if view.combat.attackers.iter().any(|a| {
-                a.creature == *id && a.defending == baylee_core::ids::Defender::Player(view.seat)
-            }) {
+            mask | if view
+                .combat
+                .attackers
+                .iter()
+                .any(|a| a.creature == *id && view.defends_life(view.seat, a.defending))
+            {
                 1 << i
             } else {
                 0

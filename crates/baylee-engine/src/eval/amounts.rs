@@ -676,7 +676,11 @@ pub(crate) fn amount_with_event_amount(
             .map_or(0, |p| p.mana_types_spent_on_x[color.index()]),
         Amount::TappedPower => tapped_power(state, this),
         Amount::CreaturesDiedThisTurn => state.per_turn.creatures_died,
-        Amount::UntappedLandsAtTurnStart => state.per_turn.untapped_lands_at_start,
+        Amount::UntappedLandsAtTurnStart => if state.active_subject() == state.turn.active {
+            state.per_turn.untapped_lands_at_start
+        } else {
+            state.per_turn.other_head.untapped_lands_at_start
+        },
         Amount::DamageDealtToYouThisTurn => state
             .per_turn
             .damage_dealt_to
@@ -824,9 +828,7 @@ pub(crate) fn amount_with_event_amount(
             }),
         Amount::PlayerCounters { player, kind } => {
             super::players_for_source(*player, state, you, Some(context.source)).map_or(0, |seats| {
-                seats.into_iter().fold(0_u32, |acc, seat| {
-                    acc.saturating_add(player_counter_count(state, seat, *kind))
-                })
+                player_counter_total(state, &seats, *kind)
             })
         }
         Amount::RingTemptedCount(who) => {
@@ -1440,7 +1442,7 @@ fn visit_zone(
         }
         ZoneSel::LibraryYou => ZoneLocation::Library(you),
         ZoneSel::GraveyardYou => ZoneLocation::Graveyard(you),
-        ZoneSel::HandActivePlayer => ZoneLocation::Hand(state.turn.active),
+        ZoneSel::HandActivePlayer => ZoneLocation::Hand(state.active_subject()),
         ZoneSel::HandYou => ZoneLocation::Hand(you),
         ZoneSel::HandChosen => {
             if let Some(chosen) = state.object(context.source).and_then(|o| o.chosen_player) {
@@ -1558,6 +1560,28 @@ pub(crate) fn domain_for_player(state: &GameState, seat: PlayerId) -> u32 {
         }
     }
     seen.into_iter().filter(|&b| b).count() as u32
+}
+
+/// CR 810.10a: "poison counters your opponents have" counts each team's
+/// counters just once. A query naming only one head still sees all of them.
+pub(crate) fn player_counter_total(
+    state: &GameState,
+    seats: &[PlayerId],
+    kind: baylee_cards_dsl::CounterKind,
+) -> u32 {
+    let shared = kind == baylee_cards_dsl::CounterKind::Poison && state.two_headed_giant();
+    let mut total = 0_u32;
+    for (i, &seat) in seats.iter().enumerate() {
+        if shared
+            && state
+                .other_head(seat)
+                .is_some_and(|other| seats[..i].contains(&other))
+        {
+            continue;
+        }
+        total = total.saturating_add(player_counter_count(state, seat, kind));
+    }
+    total
 }
 
 /// Number of `kind` counters currently on `seat`.

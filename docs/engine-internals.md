@@ -416,6 +416,18 @@ only stops a dependency loop. Summoning sickness restarts once per
 permanent whose controller ended the refresh different from how it began it.
 
 ## Combat
+Under Two-Headed Giant (CR 805.10, 810.7), the lowest seat on each team
+submits one declaration for both players through the usual attack and block
+questions. Requirements, attacker caps and menace see the whole declaration.
+Either teammate's creatures may block an attack on either head, a planeswalker
+they control or a battle they protect. Landwalk, damage and attack history
+still use the specific defender. Each controller answers their own cost
+questions. The engine checks both players' life costs against one shared
+total, opens any needed mana windows in seat order, and spends neither
+pool until both can pay. A short payment reverses eligible mana abilities
+from both windows together. Ordinary team free-for-all keeps individual
+declarations.
+
 An attack names a `Defender` — a player or one of the defending player's
 planeswalkers (CR 506.2); battles will be the third case, and every match
 on the enum is written so adding one is a compile error. The engine
@@ -864,9 +876,42 @@ carries. `GamePreset::validate` refuses a table where every seat shares a
 team, which would otherwise be over at the first state-based-action pass.
 
 `team` is deliberately absent from `snapshot_hash`: it is preset-constant, so
-it can tell no two states of one game apart. Turns stay individual and life
-totals stay separate — Two-Headed Giant (one turn per team, one life total,
-blocking for a teammate) is a further step, not this one.
+it can tell no two states of one game apart. Ordinary teams keep individual
+turns and life totals. `HouseRules.two_headed_giant` selects two teams of two
+with shared turns, life and poison.
+
+### Two-Headed Giant totals
+
+Both player states mirror the same life and poison totals. Apply replacement
+effects to the affected player and attribute damage, gain and loss to that
+head. Mirroring the result does not create a second event. Keep commander
+damage per commander and per recipient. Check defeat for the whole team,
+including a concession or the fifteenth poison counter. The variant is
+opt-in so historical games with ordinary teams keep their own rules and
+state fingerprints.
+
+### Two-Headed Giant priority and step triggers
+
+The lower seat of each team is its captain. `turn.active` names the active
+captain. `GameState::is_active_player` recognizes both heads for timing,
+land plays and abilities that say "your turn". Hands, mana pools, land
+allowances and first draws are per player. A control effect on one head
+covers both heads (CR 805.8).
+
+The engine serializes team priority through the usual single-seat questions
+(CR 805.5). The captain goes first. A pass lets the partner act, and two
+successive passes hand priority to the opposing captain. An action resets
+the pass count and returns priority to the actor, so even a partner who
+passed earlier may respond. Four consecutive passes resolve the top of
+the stack or end the step. `apnap_player` and `apnap_distance` put both
+active heads before both opponents, with seat order within each team for
+simultaneous choices (CR 805.6).
+
+One `StepChanged` event represents the shared step. `trigger::shared_step`
+binds a step ability that refers to "that player" separately to each
+qualifying head (CR 805.4d). The stack records that head as `EventPlayer`.
+The condition at collection, its recheck and the resolution read the same
+player, even when the ability's controller is on the other team.
 
 ## Events, replacement, triggers
 Proposed events are rewritten by applicable replacement effects (each at
@@ -892,6 +937,12 @@ marks what they have settled: the queue's sort leaves those first, in the order
 chosen, and nobody is asked about them again, so an answer outlives the target
 questions and the re-sorts between it and the stack. A trigger found after the
 answer waits behind them and is asked about in turn.
+
+In Two-Headed Giant the captain can interleave the team's triggers in one
+order question (CR 805.7). Each controller still chooses their own modes
+and targets. The queue's stable sort preserves that order across both
+controllers. `priority_giant_tests` exercises interleaved seats, priority
+after a response, and an upkeep condition met by only one head.
 
 Only triggers that differ are asked about. Two are the same when their bodies are
 equal (`Body`: effects, targets and intervening condition, not the trigger event),

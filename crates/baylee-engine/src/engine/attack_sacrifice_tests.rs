@@ -269,11 +269,13 @@ fn a_tax_window_without_sacrifices_keeps_the_fingerprint_a_written_record_holds(
         .wrapping_add(crate::state::mana_cost_fingerprint(&cost))
         .wrapping_mul(31)
         .wrapping_add(opened.fingerprint());
+    let mut taxes = super::combat_costs::CombatTaxes::new(P0, crate::combat::ManaReach::default());
+    taxes.primary.life = 2;
+    taxes.primary.mana = cost;
     let window = PaymentContinuation::AttackTax {
         attackers,
         sacrifices: Vec::new(),
-        life: 2,
-        cost,
+        taxes: Box::new(taxes),
         opened,
     };
     assert_eq!(window.fingerprint(), recorded);

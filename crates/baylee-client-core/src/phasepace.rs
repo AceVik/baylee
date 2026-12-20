@@ -57,6 +57,8 @@ pub struct Shown {
     pub turn: u32,
     /// Whose turn it is.
     pub active: PlayerId,
+    /// Also active during that step, even if a later turn is queued.
+    pub active_partner: Option<PlayerId>,
     /// The phase.
     pub phase: Phase,
     /// The step.
@@ -64,6 +66,11 @@ pub struct Shown {
 }
 
 impl Shown {
+    /// The seat or pair that took this step.
+    pub fn players(self) -> impl Iterator<Item = PlayerId> {
+        std::iter::once(self.active).chain(self.active_partner)
+    }
+
     /// The step as the bars' tiles name it.
     #[must_use]
     pub fn row(&self) -> RailRow {
@@ -235,6 +242,7 @@ mod tests {
         let shown = Shown {
             turn: 3,
             active: PlayerId::new(1),
+            active_partner: None,
             phase,
             step,
         };

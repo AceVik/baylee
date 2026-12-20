@@ -129,6 +129,9 @@ fn the_tags_follow_the_turn_and_the_wait() {
     view.awaiting = Some(PlayerId::new(1));
     assert_eq!(shows(&view, TagKind::Priority), [1], "both on one seat");
     assert_eq!(shows(&view, TagKind::Turn), [1]);
+    view.active_partner = Some(PlayerId::new(3));
+    assert_eq!(shows(&view, TagKind::Turn), [1, 3]);
+    assert_eq!(shows(&view, TagKind::Priority), [1]);
 }
 
 /// The bottom bar is on the seat the reader is shown: the camera's seat

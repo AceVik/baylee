@@ -130,7 +130,7 @@ pub(super) fn spawn_footer(
     } else {
         let why = it.answer_fault().map_or_else(
             || {
-                let turn = baylee_client_core::Turn::of(view.active, view.seat);
+                let turn = baylee_client_core::Turn::for_player(view, view.seat);
                 it.prompt_in(view).headline(lang, turn, None, false)
             },
             |fault| baylee_client_core::i18n::server_message(lang, fault.reason()),

@@ -1800,7 +1800,8 @@ pub(super) fn exec_immediate(
         // one its player's life can make.
         Effect::ExchangeLifeTotals { with } => {
             let other = players_of(with, state, you, res).first().copied()?;
-            if other == you {
+            // CR 810.9e: teammates cannot exchange a shared life total.
+            if other == you || state.other_head(you) == Some(other) {
                 return None;
             }
             let mine = state.players[usize::from(you.get())].life;
@@ -3331,7 +3332,16 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::SkipNextCombatPhase { player } => {
+            // A single instruction naming both heads skips one combat
+            // for their team, not two consecutive combats (CR 805.8).
+            let mut covered = baylee_core::ids::SeatSet::new();
             for player in players_of(player, state, you, res) {
+                if let Some(partner) = state.other_head(player) {
+                    if covered.contains(player) {
+                        continue;
+                    }
+                    covered.insert(partner);
+                }
                 let skips = &mut state.players[usize::from(player.get())].combats_to_skip;
                 if let Some(next) = skips.checked_add(1) {
                     *skips = next;

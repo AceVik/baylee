@@ -1507,7 +1507,8 @@ pub fn keeps_tapped<'a>(
     untapping: PlayerId,
 ) -> bool {
     holds.into_iter().any(|fx| {
-        (fx.duration != Duration::UntilYourNextUntapStep || fx.controller == untapping)
+        (fx.duration != Duration::UntilYourNextUntapStep
+            || state.turn_member(fx.controller, untapping))
             && applies_to(state, fx, obj)
     })
 }

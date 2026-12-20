@@ -39,21 +39,27 @@ impl GameState {
             return;
         };
         *count = next;
-        let new_val = *count;
-        if kind == CounterKind::Energy && new_val < old && self.per_turn.energy_removed.tracked {
+        // CR 810.10: poison belongs to the team, but only the recipient
+        // gets counters. Energy and radiation always belong to one seat.
+        if kind == CounterKind::Poison
+            && let Some(other) = self.other_head(player)
+        {
+            self.players[usize::from(other.get())].poison = next;
+        }
+        if kind == CounterKind::Energy && next < old && self.per_turn.energy_removed.tracked {
             self.per_turn
                 .energy_removed
                 .items
                 .push(super::per_turn::EnergyRemovedRecord {
                     player,
-                    amount: u32::from(old - new_val),
+                    amount: u32::from(old - next),
                 });
         }
         self.journal.record(GameEvent::PlayerCountersChanged {
             player,
             kind,
             old,
-            new: new_val,
+            new: next,
         });
     }
 
@@ -132,8 +138,19 @@ impl GameState {
             if rule_kind.is_some_and(|k| k != kind) {
                 continue;
             }
-            let recipient_ok = crate::eval::players(recipient, self, entry.controller)
-                .is_some_and(|ps| ps.contains(&player));
+            // CR 810.10c: a prohibition (represented by removing the full
+            // range, e.g. Melira) covers both heads. Ordinary replacements
+            // such as Winding Constrictor still check the actual recipient.
+            let bans_poison = kind == CounterKind::Poison
+                && matches!(op, baylee_cards_dsl::CounterReplaceOp::Sub(u16::MAX));
+            let recipient_ok =
+                crate::eval::players(recipient, self, entry.controller).is_some_and(|ps| {
+                    if bans_poison {
+                        self.affected_head(player, &ps)
+                    } else {
+                        ps.contains(&player)
+                    }
+                });
             let placer_ok = placer.is_none_or(|rel| {
                 crate::eval::players(rel, self, entry.controller).is_some_and(|ps| ps.contains(&by))
             });

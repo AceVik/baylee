@@ -48,6 +48,7 @@ fn translated_captions_and_template_names_stay_in_their_cells() {
             Phrase::CreateMulligans,
             Phrase::TablePerDecision,
             Phrase::TemplateFiveLand,
+            Phrase::TemplateGiant,
         ] {
             let label = phrase.text(lang);
             let (_, node, parent, layout) = text

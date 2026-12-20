@@ -368,7 +368,7 @@ pub enum Prompt {
 ///
 /// It is a two-value enum rather than a `bool` because the call site reads
 /// `Turn::Theirs` and a `false` reads as nothing at all. The client answers
-/// it with `view.active == view.seat`.
+/// it with `view.is_active(seat)`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Turn {
     /// The viewing seat is the active player.
@@ -378,6 +378,16 @@ pub enum Turn {
 }
 
 impl Turn {
+    /// Whose turn a given player sees, including a shared turn.
+    #[must_use]
+    pub fn for_player(view: &baylee_view::PlayerView, seat: PlayerId) -> Self {
+        if view.is_active(seat) {
+            Self::Mine
+        } else {
+            Self::Theirs
+        }
+    }
+
     /// Which one a seat is looking at.
     #[must_use]
     pub fn of(active: PlayerId, seat: PlayerId) -> Self {

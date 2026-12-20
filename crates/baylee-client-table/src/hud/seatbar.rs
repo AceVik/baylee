@@ -1413,7 +1413,7 @@ fn hinge(
     width: f32,
     height: f32,
 ) -> Entity {
-    if view.active != seat.player {
+    if !view.is_active(seat.player) {
         return commands
             .spawn((
                 cell_node(width, height),
@@ -1500,7 +1500,7 @@ fn steps(
     density: Density,
     length: f32,
 ) -> Entity {
-    let side = if seat.player == view.seat {
+    let side = if baylee_client_core::decision::shares_turn(view, seat.player, view.seat) {
         RailSide::Mine
     } else {
         RailSide::Theirs
@@ -1534,7 +1534,7 @@ fn steps(
     // a brass under-tick on every other. That is the whole answer to "where
     // is the game" from anywhere on the table — every bar says which step,
     // and gold says whose.
-    let is_active_seat = view.active == seat.player;
+    let is_active_seat = view.is_active(seat.player);
     for phase in baylee_client_core::automation::RAIL_PHASES {
         // A recessed channel joins the steps of one phase. No border or
         // padding: the existing tile arithmetic and hitboxes stay exact.

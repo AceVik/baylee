@@ -130,6 +130,39 @@ fn a_room_with_one_side_is_no_game() {
 }
 
 #[test]
+fn giant_room_uses_the_selected_variant_even_with_house_decks() {
+    let mut game = lobby::LobbyGame::blank("table".into(), 1);
+    game.seats = [2, 1, 2, 1]
+        .into_iter()
+        .enumerate()
+        .map(|(at, team)| {
+            let mut seat = chair(at, SeatKind::Ai, None);
+            seat.team = Some(team);
+            seat
+        })
+        .collect();
+    game.setup.two_headed_giant = true;
+    for life in [30, 60] {
+        game.setup.starting_life = life;
+        assert!(game.all_ready());
+        let preset = table_preset(&Blocks::default(), &game, 4).ok().unwrap();
+        assert!(preset.house_rules.two_headed_giant);
+        assert_eq!(preset.default_starting_life(), life);
+        assert!(preset.seats.iter().all(|seat| seat.starting_life.is_none()));
+        assert_eq!(preset.seats[0].team, Some(2));
+        assert_eq!(preset.seats[2].team, Some(2));
+    }
+    game.seats[0].team = Some(1);
+    assert!(!game.all_ready());
+    assert_eq!(
+        status(table_preset(&Blocks::default(), &game, 4)),
+        Some(StatusCode::CONFLICT)
+    );
+    game.setup.two_headed_giant = false;
+    assert!(game.all_ready(), "ordinary teams can be uneven");
+}
+
+#[test]
 fn a_card_blocked_after_the_deck_was_chosen_keeps_the_game_from_starting() {
     let now = time::OffsetDateTime::now_utc();
     let blocks = Blocks::default();

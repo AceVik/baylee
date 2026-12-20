@@ -1,6 +1,7 @@
 //! Host-side ranked admission and the only supported ranked table configuration.
 
 use baylee_cards::decks::LoadedDeck;
+use baylee_cardtext::PoolFacts;
 use baylee_core::preset::{FormatId, GamePreset, HouseRules, SeatController};
 use central_api::ranked::{Format, PoolEntry};
 
@@ -8,10 +9,7 @@ use crate::{ErrorBody, Json, Shared, StatusCode, db_down, err, err_saying};
 
 type Failure = (StatusCode, Json<ErrorBody>);
 
-async fn legal(state: &Shared, format: Format, deck: &LoadedDeck) -> Result<(), Failure> {
-    state
-        .blocks
-        .check_loaded(deck, time::OffsetDateTime::now_utc())?;
+async fn catalog_facts(state: &Shared) -> Result<std::sync::Arc<PoolFacts>, Failure> {
     let unavailable = || {
         err(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -24,7 +22,16 @@ async fn legal(state: &Shared, format: Format, deck: &LoadedDeck) -> Result<(), 
         .get(catalog)
         .await
         .map_err(|e| db_down(&e))?;
-    let facts = held.table.as_deref().ok_or_else(unavailable)?;
+    held.table.clone().ok_or_else(unavailable)
+}
+
+fn legal(
+    blocks: &crate::blocks::Blocks,
+    format: Format,
+    deck: &LoadedDeck,
+    facts: &PoolFacts,
+) -> Result<(), Failure> {
+    blocks.check_loaded(deck, time::OffsetDateTime::now_utc())?;
     baylee_cards::ranked::admit(format.as_str(), deck, facts)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))
 }
@@ -39,7 +46,8 @@ pub(crate) async fn validate(
 ) -> Result<(LoadedDeck, [u8; 32], Vec<PoolEntry>), Failure> {
     let reg = baylee_cards::ranked::registration(format.as_str(), cards, sideboard, commanders)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
-    legal(state, format, &reg.deck).await?;
+    let facts = catalog_facts(state).await?;
+    legal(&state.blocks, format, &reg.deck, &facts)?;
     // Verify alternate physical printings before accepting even the first seat.
     let mut single = baylee_cards::decks::preset_for_all(0, &[&reg.deck]);
     crate::routes::hydrate_rules(state, &mut single).await?;
@@ -93,6 +101,21 @@ pub(super) fn duel(format: Format, decks: [&LoadedDeck; 2], seed: u64, ai_seats:
     preset
 }
 
+/// Both seats must pass against the same snapshot. Either caller may
+/// trigger launch, so only single-seat registration may name rejected cards.
+fn check_pair(
+    blocks: &crate::blocks::Blocks,
+    format: Format,
+    decks: [&LoadedDeck; 2],
+    facts: &PoolFacts,
+) -> Result<(), Failure> {
+    for deck in decks {
+        legal(blocks, format, deck, facts)
+            .map_err(|(code, _)| err(code, "ranked registration no longer valid"))?;
+    }
+    Ok(())
+}
+
 pub(super) async fn preset(
     state: &Shared,
     format: Format,
@@ -102,9 +125,8 @@ pub(super) async fn preset(
 ) -> Result<GamePreset, Failure> {
     // Recheck both registrations after the second player arrives. A catalog
     // revision or a gateway block may have changed while the first waited.
-    for deck in decks {
-        legal(state, format, deck).await?;
-    }
+    let facts = catalog_facts(state).await?;
+    check_pair(&state.blocks, format, decks, &facts)?;
     let mut preset = duel(format, decks, seed, ai_seats);
     crate::routes::hydrate_rules(state, &mut preset).await?;
     preset
@@ -117,6 +139,39 @@ pub(super) async fn preset(
 mod tests {
     use super::*;
     use baylee_core::preset::LoopPolicy;
+
+    #[test]
+    fn a_new_sideboard_ban_stops_either_seat_without_disclosing_the_card() {
+        use baylee_cardtext::{CardLine, Legality, PoolFactsBody};
+        let deck = |side: &[String]| {
+            baylee_cards::ranked::registration("standard", &["60 Forest".into()], side, &[])
+                .unwrap()
+                .deck
+        };
+        let first = deck(&[]);
+        let second = deck(&["1 Sol Ring".into()]);
+        let blocks = crate::blocks::Blocks::default();
+        let table = |status| {
+            let rows = [("Forest", Legality::Legal), ("Sol Ring", status)]
+                .into_iter()
+                .map(|(name, verdict)| CardLine {
+                    index: baylee_cards::decks::by_name(name).unwrap().get(),
+                    legalities: [("standard".to_owned(), verdict.word().to_owned())].into(),
+                    printed: Vec::new(),
+                })
+                .collect();
+            PoolFacts::from(PoolFactsBody::assemble(Vec::new(), rows))
+        };
+        for pair in [[&first, &second], [&second, &first]] {
+            assert!(check_pair(&blocks, Format::Standard, pair, &table(Legality::Legal)).is_ok());
+            let (code, Json(body)) =
+                check_pair(&blocks, Format::Standard, pair, &table(Legality::Banned)).unwrap_err();
+            assert_eq!(code, StatusCode::BAD_REQUEST);
+            assert_eq!(body.error, "ranked registration no longer valid");
+            assert!(body.refused.is_none());
+            assert!(check_pair(&blocks, Format::Standard, pair, &PoolFacts::default()).is_err());
+        }
+    }
 
     #[test]
     fn ranked_duels_have_two_ordinary_human_seats_and_immutable_rules() {

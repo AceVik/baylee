@@ -33,6 +33,32 @@ the hero's current life, its ordinary command zone and per-commander tax.
 House-rule overrides per lobby are out of scope for now: a lobby's host picks one
 list or none, and that is all a lobby can say about legality.
 
+## Booster Draft
+
+The pool for each player is the list of copies that player picked.
+The [Limited rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020260619.pdf#page=6)
+(CR 100.2b and 100.4b) require at least 40 main-deck cards. Baylee accepts
+up to 250 in the main deck. A player who drafted five copies can play all
+five. All unused picks form the sideboard. Only Plains, Island, Swamp,
+Mountain and Forest can be added freely. A snow basic or Wastes must
+come from the draft, as specified by
+[MTR 7.2](https://media.wizards.com/ContentResources/WPN/MTG_MTR_2026_Feb27_EN.pdf#page=37).
+
+Baylee seats two, four, six or eight players. A Baylee pool or custom cube
+deals three boosters of 15 cards per player. Historical eight-card products
+use six boosters per player so each player drafts 48 cards. Each player
+picks one card at a time. When everyone has picked, the remaining cards
+pass left in odd-numbered boosters and right in even-numbered boosters
+([Booster Draft](https://magic.wizards.com/en/formats/booster-draft)).
+
+`baylee_cards::draft::Draft` checks the submitted list against the private
+pool and freezes it for match play. A player can edit the suggested deck
+before submitting it. The house drafter scores the cards in its own pack
+using its previous picks, favouring two colours and a mix of mana costs.
+Its suggested deck aims for 23 spells and 17 lands and allocates basics
+according to the selected spells’ mana symbols. A timeout delegates only
+the outstanding decision to the house.
+
 ## Ranked duels
 
 Each ranked table has two human seats. The assigned gateway validates every
@@ -40,12 +66,38 @@ copy, including the sideboard and command zone, against its compiled registry,
 local card blocks and current catalog. It checks both decks again at start.
 An absent verdict or an incomplete card script prevents ranked play. Cards
 marked `Generated` and `Implemented` both have rules-complete coverage.
+The client and the [AI runner](llm-seat.md#the-ranked-runner) also need
+catalog verdicts before offering a new deck. `ranked::admit` uses the
+same `formats::validate_loaded` report as the table. The report names
+each banned or ineligible card, including a commander, and checks the
+colours circled on Cryptic Spires against the commanders’ identity.
 
 | Ranked format | Deck shape | Catalog key | Starting life |
 | --- | --- | --- | --- |
 | Standard | At least 60 main, up to 15 sideboard, four copies outside basic lands | `standard` | 20 |
 | Baylee Highlander | Exactly 100 main, up to 15 sideboard, one copy outside basic lands over both zones | `vintage` | 20 |
 | Commander | Ordinary Commander, 100 including the leaders, singleton, no sideboard, commander identity including circled colors | `commander` | 40 |
+
+### Paper ban list check
+
+The [Wizards lists](https://magic.wizards.com/en/banned-restricted-list)
+and the local Scryfall bulk data checked on 20 December 2026 agreed for
+all three keys. The counts below record that comparison. Runtime verdicts
+follow the gateway's latest ingest.
+
+| Catalog key | Banned across the feed | Banned in the compiled pool | Restricted across the feed | Restricted in the compiled pool |
+| --- | ---: | ---: | ---: | ---: |
+| `standard` | 13 | 12 | 0 | 0 |
+| `commander` | 81 | 41 | 0 | 0 |
+| `vintage` | 101 | 7 | 52 | 49 |
+
+To repeat the check, group the bulk verdicts by Oracle ID using
+`rows::VERDICT_ORDER`, then intersect with the IDs in
+`crates/cards/pool/src/generated.rs`. All 28,035 identities in that
+build were present. Include category bans. Exclude the Arena-only
+best-of-one restriction on Leyline of Resonance and count Lutri's
+Commander ban only for the companion role, which Baylee does not offer.
+Rotation and other `not_legal` verdicts are separate from bans.
 
 Baylee Highlander uses its existing singleton shape with Vintage paper-card
 legality. The catalog has no separate Baylee Highlander verdict. Open decks

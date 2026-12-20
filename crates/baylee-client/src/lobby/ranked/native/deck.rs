@@ -20,7 +20,7 @@ pub(super) struct Frozen {
 
 pub(super) enum FreezeError {
     Account(Error),
-    InvalidDeck(String),
+    InvalidDeck(Rejection),
 }
 
 impl From<Error> for FreezeError {
@@ -29,68 +29,69 @@ impl From<Error> for FreezeError {
     }
 }
 
-/// Validates ranked deck shape, card rules coverage, commander identity and
-/// (when catalog `PoolFacts` are available) full format legality BEFORE sending
-/// a queue ticket, preventing late gateway HTTP 400 -> `Error::Rejected` failures.
+/// Keep the reason typed until draw, so changing language also updates a refusal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::lobby::ranked) enum Rejection {
+    Catalog,
+    MissingVerdicts(usize),
+    Format(Format, Vec<baylee_cardtext::Problem>),
+    Incomplete(u32),
+}
+
+impl Rejection {
+    pub(in crate::lobby::ranked) fn message(&self, lang: baylee_client_core::i18n::Lang) -> String {
+        use baylee_client_core::{deckcheck, i18n::Phrase};
+        match self {
+            Self::Catalog => Phrase::CheckNoStatuses.text(lang).into(),
+            Self::MissingVerdicts(count) => Phrase::CheckCardsUnknown.fill_count(lang, *count, &[]),
+            Self::Incomplete(card) => {
+                Phrase::RankedIncompleteCard.fill(lang, &[&deckcheck::english_name(*card)])
+            }
+            Self::Format(format, problems) => {
+                let context = deckcheck::Context {
+                    format: format.as_str(),
+                    list: "",
+                    lang,
+                };
+                problems
+                    .iter()
+                    .map(|&problem| deckcheck::problem(problem, context, &deckcheck::english_name))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+        }
+    }
+}
+
+/// Only the exact frozen deck with complete verdicts can request a ticket.
+/// Counts from Central's shelf are hints, never proof of eligibility.
 pub(super) fn validate_ranked_deck(
     format: Format,
     deck: &baylee_cards::decks::LoadedDeck,
     facts: Option<&PoolFacts>,
-) -> Result<(), String> {
-    if let Some(facts) = facts.filter(|f| !f.is_empty()) {
-        return baylee_cards::ranked::admit(format.as_str(), deck, facts);
+) -> Result<(), Rejection> {
+    let facts = facts.filter(|f| !f.is_empty()).ok_or(Rejection::Catalog)?;
+    if baylee_cards::ranked::admit(format.as_str(), deck, facts).is_ok() {
+        return Ok(());
     }
-    // Even without catalog PoolFacts loaded yet, verify format shape, commander
-    // rules and ranked card rules coverage locally against the compiled registry.
     let report = baylee_cards::formats::validate_loaded(
         deck,
         baylee_cards::formats::Rules {
             format: format.as_str(),
-            facts: None,
+            facts: Some(facts),
             list: None,
         },
     );
-    if report.standing() == baylee_cards::formats::Standing::Illegal {
-        return Err(
-            "deck has an invalid shape, copy count or commander identity for this ranked format"
-                .into(),
-        );
+    if !report.problems.is_empty() {
+        return Err(Rejection::Format(format, report.problems));
     }
-    for card in deck
-        .main
-        .iter()
-        .chain(&deck.sideboard)
-        .chain(&deck.commanders)
-    {
-        let def = baylee_cards::by_index(card.index).ok_or("unknown ranked card")?;
-        if !matches!(
-            def.coverage,
-            baylee_cards::dsl::Coverage::Implemented | baylee_cards::dsl::Coverage::Generated
-        ) {
-            return Err(format!(
-                "{} has incomplete ranked rules coverage",
-                def.faces[0].name
-            ));
-        }
+    if !report.unchecked.cards.is_empty() {
+        return Err(Rejection::MissingVerdicts(report.unchecked.cards.len()));
     }
-    if format == Format::Commander {
-        let allowed = deck
-            .commanders
-            .iter()
-            .filter_map(|c| baylee_cards::print_rules::identity(c.index, c.choices))
-            .fold(
-                baylee_core::color::ColorSet::EMPTY,
-                baylee_core::color::ColorSet::union,
-            );
-        if deck
-            .main
-            .iter()
-            .any(|c| !c.choices.colors().difference(allowed).is_empty())
-        {
-            return Err("circled colors exceed commander identity".into());
-        }
+    if let Some(card) = baylee_cards::ranked::incomplete(deck) {
+        return Err(Rejection::Incomplete(card.get()));
     }
-    Ok(())
+    Err(Rejection::Catalog)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -117,7 +118,7 @@ impl Source {
             .lobby
             .decks()
             .iter()
-            .any(|d| d.id == id && d.format == format.as_str())
+            .any(|d| d.id == id && d.format == format.as_str() && super::super::queue::candidate(d))
         {
             return Err(Error::Conflict);
         }
@@ -267,14 +268,72 @@ mod tests {
         );
     }
 
+    fn catalog(key: &str, verdict: &str) -> PoolFacts {
+        let line = |name, status: &str| baylee_cardtext::CardLine {
+            index: baylee_cards::decks::by_name(name).unwrap().get(),
+            legalities: [(key.to_owned(), status.to_owned())].into(),
+            printed: Vec::new(),
+        };
+        let lines = if key == "commander" {
+            vec![line("Forest", "legal"), line("General Tazri", verdict)]
+        } else {
+            vec![line("Forest", verdict)]
+        };
+        baylee_cardtext::PoolFactsBody::assemble(Vec::new(), lines).into()
+    }
+
     #[test]
-    fn pre_queue_validation_rejects_short_standard_decks_and_accepts_legal_ones() {
+    fn a_ranked_ticket_requires_complete_and_legal_catalog_verdicts() {
+        for (format, key, cards, leader) in [
+            (Format::Standard, "standard", "60 Forest", None),
+            (Format::Highlander, "vintage", "100 Forest", None),
+            (
+                Format::Commander,
+                "commander",
+                "99 Forest",
+                Some("General Tazri"),
+            ),
+        ] {
+            let leaders: Vec<_> = leader.into_iter().map(str::to_string).collect();
+            let registration =
+                baylee_cards::ranked::registration(format.as_str(), &[cards.into()], &[], &leaders)
+                    .unwrap();
+            let check =
+                |facts: Option<&PoolFacts>| validate_ranked_deck(format, &registration.deck, facts);
+            assert_eq!(check(None), Err(Rejection::Catalog));
+            assert_eq!(check(Some(&PoolFacts::default())), Err(Rejection::Catalog));
+            assert_eq!(
+                check(Some(&catalog("legacy", "legal"))),
+                Err(Rejection::Catalog)
+            );
+            let rejected = check(Some(&catalog(key, "banned"))).unwrap_err();
+            assert!(matches!(rejected, Rejection::Format(_, _)));
+            let said = rejected.message(baylee_client_core::i18n::Lang::De);
+            assert!(said.contains(leader.unwrap_or("Forest")), "{said}");
+            assert_eq!(check(Some(&catalog(key, "legal"))), Ok(()));
+        }
+    }
+
+    #[test]
+    fn pre_queue_validation_rejects_short_standard_decks_and_unchecked_sideboards() {
+        let facts = catalog("standard", "legal");
         let short = baylee_cards::ranked::registration("standard", &["59 Forest".into()], &[], &[])
             .unwrap();
-        assert!(validate_ranked_deck(Format::Standard, &short.deck, None).is_err());
-        let valid = baylee_cards::ranked::registration("standard", &["60 Forest".into()], &[], &[])
-            .unwrap();
-        assert!(validate_ranked_deck(Format::Standard, &valid.deck, None).is_ok());
+        assert!(matches!(
+            validate_ranked_deck(Format::Standard, &short.deck, Some(&facts)),
+            Err(Rejection::Format(_, _))
+        ));
+        let partial = baylee_cards::ranked::registration(
+            "standard",
+            &["60 Forest".into()],
+            &["1 Island".into()],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            validate_ranked_deck(Format::Standard, &partial.deck, Some(&facts)),
+            Err(Rejection::MissingVerdicts(1))
+        );
     }
 
     #[test]

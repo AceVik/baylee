@@ -29,10 +29,7 @@ fn defending_players(state: &GameState) -> Vec<PlayerId> {
     let active = state.turn.active;
     let n = state.players.len();
     (1..n)
-        .map(|k| {
-            let seat = (usize::from(active.get()) + k) % n;
-            PlayerId::new(u8::try_from(seat).unwrap_or(u8::MAX))
-        })
+        .map(|k| state.apnap_player(k))
         .filter(|&p| state.is_opponent(p, active) && !state.has_left(p))
         .collect()
 }

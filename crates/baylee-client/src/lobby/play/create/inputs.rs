@@ -269,6 +269,19 @@ pub(super) fn life(
     draft: &TableDraft,
 ) -> Entity {
     const VALUES: [i32; 6] = [20, 25, 30, 40, 60, 100];
+    if draft.template == Template::TwoHeadedGiant {
+        let commander = format!("{} · 60", Phrase::FormatCommander.text(kit.lang()));
+        let buttons = controls::segmented(
+            commands,
+            kit,
+            &["30", &commander],
+            usize::from(draft.life == 60),
+            |at| Press::Play(PlayPress::LifePreset([30, 60][at])),
+        );
+        orders::items_of(commands, buttons, &orders::CREATE, LIFE.stops[0]);
+        let title = form::caption(commands, kit, Phrase::CreateLife.text(kit.lang()));
+        return overview::row(commands, kit, split(kit, state), &[title], &[buttons]);
+    }
     let labels = VALUES.map(|n| n.to_string());
     let selected = VALUES
         .iter()

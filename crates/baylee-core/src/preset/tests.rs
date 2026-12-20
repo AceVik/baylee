@@ -202,6 +202,33 @@ fn a_challenge_policy_is_private_preset_data_and_absent_from_ordinary_records() 
     );
 }
 
+#[test]
+fn shared_turns_require_two_complete_pairs_and_matching_life_totals() {
+    let mut game = preset(4, 1, 0);
+    assert!(
+        serde_json::to_value(&game.house_rules)
+            .unwrap()
+            .get("two_headed_giant")
+            .is_none()
+    );
+    game.house_rules.two_headed_giant = true;
+    game.format = FormatId::Freeform;
+    assert_eq!(game.validate(), Err(PresetError::GiantTeams));
+    for (seat, team) in game.seats.iter_mut().zip([9, 3, 9, 3]) {
+        seat.team = Some(team);
+        seat.starting_life = Some(30);
+    }
+    game.validate().unwrap();
+    game.format = FormatId::Commander;
+    assert_eq!(game.validate(), Err(PresetError::GiantTeams));
+    for seat in &mut game.seats {
+        seat.starting_life = Some(60);
+    }
+    game.validate().unwrap();
+    game.seats[0].team = Some(3);
+    assert_eq!(game.validate(), Err(PresetError::GiantTeams));
+}
+
 fn preset(seats: usize, prints: usize, print_ref: u16) -> GamePreset {
     GamePreset {
         rules: crate::card_metadata::RulesMetadata::default(),

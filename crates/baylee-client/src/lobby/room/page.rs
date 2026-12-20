@@ -406,13 +406,16 @@ pub(in crate::lobby) fn draw(
         ),
         (
             '\u{f004}',
-            Phrase::RulesLife.fill(lang, &[&setup.starting_life.to_string()]),
+            client_core::lobby::play::life_label(lang, setup.starting_life, setup.two_headed_giant),
         ),
         (
             '\u{f2f1}',
             Phrase::RulesMulligans.fill_count(lang, usize::from(setup.free_mulligans), &[]),
         ),
     ];
+    if setup.two_headed_giant {
+        lines.insert(0, ('\u{f0c0}', Phrase::TemplateGiant.text(lang).to_owned()));
+    }
     if let Some(clock) = game.clock {
         lines.push((
             '\u{f017}',
@@ -584,6 +587,7 @@ pub(in crate::lobby) fn draw(
         presets::editor(commands, details, state, kit, m, game);
     }
     let anchors = seat::grid::draw(commands, seats, details, state, kit, m, index);
+    rules::warnings(commands, seats, state, kit, game);
     panes::draw(commands, root, details, state, kit, m, scroll, index);
     // The open seat menu, hung from its `⋯` or caret.
     for (seat, anchor, ai) in anchors {

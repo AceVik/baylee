@@ -113,7 +113,7 @@ impl Asked4 {
             turn: view.turn,
             kind: baylee_seat::scripted::kind(&asked.pending),
             step: view.step,
-            their_turn: view.active != seat,
+            their_turn: !view.is_active(seat),
             controlled: asked.pending.asked().filter(|player| *player != seat),
         }
     }

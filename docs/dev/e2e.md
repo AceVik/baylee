@@ -48,6 +48,7 @@ ranked loopback harness. It never queues a match.
 | [`upkeep_dice`](#upkeep-dice-preview) | Roll every face of both dice at the same priority stop and check the results clear without advancing the game. |
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
 | `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
+| `room_deck_warnings` | A seated guest sees the host's banned card and duplicate, each with its own reason. |
 | `room_position` | The host handover, guest controls, seat exchanges, two aligned rows, eight teams and a reversible starting-position preview. |
 | `door_eight` | Casting Giant Growth, choosing the Hawk, resolving the stack and attacking twice. The engine must report a win with the drawn Forest still in hand. Only then does the test stage a reward preview. |
 

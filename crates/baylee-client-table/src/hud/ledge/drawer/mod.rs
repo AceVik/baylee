@@ -1921,6 +1921,25 @@ const fn pick_hint(prompt: &Prompt) -> Option<Phrase> {
     }
 }
 
+/// Identical permanents in the two heads' rows need their controllers' names.
+fn combat_card_name(
+    duel: &Duel,
+    view: &baylee_view::PlayerView,
+    lang: Lang,
+    texts: &crate::cardtext::CardTexts,
+    id: baylee_core::ids::ObjectId,
+) -> String {
+    let Some(card) = view.object(id) else {
+        return Phrase::NounCards.fill_count(lang, 1, &[]);
+    };
+    let name = crate::face::name_in(card, view, texts, lang);
+    if view.two_headed_giant() {
+        format!("{} · {name}", target_seat_name(duel, lang, card.controller))
+    } else {
+        name
+    }
+}
+
 fn target_seat_name(duel: &Duel, lang: Lang, seat: baylee_core::ids::PlayerId) -> String {
     use baylee_client_core::board::SeatRole;
     let role = duel

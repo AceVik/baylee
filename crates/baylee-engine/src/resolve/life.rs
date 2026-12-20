@@ -14,6 +14,32 @@ pub(super) mod batch57;
 mod damage_pair_tests;
 pub(super) mod ice_combat;
 
+/// CR 810.9d: setting both heads' life totals affects just one head,
+/// chosen by that team. Collect every choice before applying any change.
+pub(super) fn set_totals(
+    state: &mut GameState,
+    res: &mut Resolution,
+    changes: Vec<(PlayerId, i32)>,
+) -> Option<Pending> {
+    if state.two_headed_giant() {
+        for &(player, _) in &changes {
+            if let Some(other) = state.other_head(player)
+                && changes.iter().any(|&(head, _)| head == other)
+            {
+                res.awaiting = Some(AwaitingOp::SetTeamLife(changes));
+                return Some(Pending::ChoosePlayer {
+                    player,
+                    options: vec![player, other],
+                });
+            }
+        }
+    }
+    for (player, change) in changes {
+        state.change_life(player, change, Cause::Effect);
+    }
+    None
+}
+
 /// Executes one life/damage effect.
 #[allow(clippy::too_many_lines)] // the family is one flat table
 pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
@@ -77,7 +103,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         }
         Effect::SetLifeTotal { who, amount } | Effect::RaiseLifeTotalTo { who, amount } => {
             let raise_only = matches!(op, Effect::RaiseLifeTotalTo { .. });
-            let changes: Vec<(PlayerId, i32)> = super::players_of(who, state, you, res)
+            let mut changes: Vec<(PlayerId, i32)> = super::players_of(who, state, you, res)
                 .into_iter()
                 .map(|player| {
                     let target = i32::try_from(amount_for_player(&amount, state, you, res, player))
@@ -87,10 +113,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 })
                 .filter(|(_, change)| !raise_only || *change > 0)
                 .collect();
-            for (player, change) in changes {
-                state.change_life(player, change, Cause::Effect);
+            if state.two_headed_giant() {
+                changes.sort_by_key(|&(head, _)| state.apnap_distance(head));
             }
-            None
+            set_totals(state, res, changes)
         }
         Effect::PlayersWhoCastRevealedNameThisTurnLoseLife { who, amount } => {
             let mut names = Vec::new();
@@ -171,10 +197,16 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::LoseHalfLife { player } => {
-            for player in super::players_of(player, state, you, res) {
-                let life = state.players[usize::from(player.get())].life;
-                let loss = u32::try_from(life).unwrap_or(0).div_ceil(2);
-                state.change_life(player, -(loss as i32), Cause::Effect);
+            // Both heads see the same pre-event life total (CR 810.9a).
+            let losses: smallvec::SmallVec<[_; 4]> = super::players_of(player, state, you, res)
+                .into_iter()
+                .map(|p| {
+                    let life = state.players[usize::from(p.get())].life;
+                    (p, u32::try_from(life).unwrap_or(0).div_ceil(2) as i32)
+                })
+                .collect();
+            for (p, loss) in losses {
+                state.change_life(p, -loss, Cause::Effect);
             }
             None
         }

@@ -268,10 +268,9 @@ fn legal_targets_from(
                     .filter(|(seat, _)| *seat != mine)
                     .flat_map(|(_, pile)| pile)
                     .collect(),
-                PlayerRel::ActivePlayer => view
-                    .graveyards
-                    .get(usize::from(view.active.get()))
-                    .into_iter()
+                PlayerRel::ActivePlayer => std::iter::once(view.active)
+                    .chain(view.active_partner)
+                    .filter_map(|p| view.graveyards.get(usize::from(p.get())))
                     .flatten()
                     .collect(),
                 // Whose the enchanted permanent is, the view could say only
@@ -615,7 +614,7 @@ fn matches_at(
         // approximation for it either, because a `Not` around this arm turns
         // an over-count into an under-count and the proof being built is a
         // negative. With exactly two seats there is no third answer.
-        Filter::ControlledByActivePlayer => object.controller == view.active,
+        Filter::ControlledByActivePlayer => view.is_active(object.controller),
         // The active player's opponents during combat (CR 506.2), refused
         // above a duel for the reason `ControlledByOpponent` gives.
         Filter::ControlledByDefendingPlayer => {
@@ -991,7 +990,7 @@ fn player_rel_matches(
         baylee_cards_dsl::PlayerRel::Opponent | baylee_cards_dsl::PlayerRel::EachOpponent => {
             (view.seats.len() == 2).then_some(seat != you(view))
         }
-        baylee_cards_dsl::PlayerRel::ActivePlayer => Some(seat == view.active),
+        baylee_cards_dsl::PlayerRel::ActivePlayer => Some(view.is_active(seat)),
         baylee_cards_dsl::PlayerRel::EachPlayer => Some(true),
         baylee_cards_dsl::PlayerRel::EachOtherPlayer => Some(seat != you(view)),
         _ => None,

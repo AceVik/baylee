@@ -808,7 +808,10 @@ its taps: buyback and multikicker among them (`docs/llm-protocol.md`, "Prices
 above the printed one"). The narrator says what buyback does as it asks, and
 where more than one effect wants a resolved spell, what each answer does.
 
-A model orders its own triggers (CR 603.3b). The question lists each ability with
+A model orders its own triggers (CR 603.3b). In Two-Headed Giant the captain
+orders the team's triggers and declares attackers and blockers for both
+heads (CR 805). The narrator names both active players and tells the model
+when the menu covers the whole team. The question lists each ability with
 its sentence, what it is about, and whether a target or a mode follows, under a
 short id (`#T3`), and says which end goes first: the id listed first resolves
 first. The answer is one list in `piles` holding every id. Rows that need no order
@@ -1256,11 +1259,10 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   `--accept-host`, unless `--facts-file`) at start and every 30 minutes and
   keeps as `<decks>/facts.json` (`deckbuild::facts`), or reads from the
   operator's `--facts-file` (never written), the fresher of the two
-  counting. Facts are best effort: a fetch that fails keeps the facts
-  saved and says why, and with no facts at all every deck that freezes is
-  offered, the host's own check at seating standing behind it (a host
-  that takes no guests, as the live gateway in its closed beta, gives
-  none). A newer version that fails is passed over for the one before it,
+  counting. A failed fetch keeps the saved facts and says why. With no
+  facts the runner withdraws its offers until a refresh succeeds. Use
+  `--facts-file` when the host does not take guests. The host checks again
+  at seating. A newer version that fails is passed over for the one before it,
   told once. Each deck is frozen as the native client freezes one, and its
   commitment is computed as a person's search computes it
   (`baylee_cards::ranked::registration`); every deck the runner offered

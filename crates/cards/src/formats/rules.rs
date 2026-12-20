@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 
 use baylee_cards_dsl::Coverage;
 use baylee_cardtext::{Legality, ListRules, ListStatus, PoolFacts, Problem, Report};
+use baylee_core::color::ColorSet;
 use baylee_core::ids::CardIndex;
 
 use super::{
@@ -114,20 +115,39 @@ fn check_deck(deck: DeckCards<'_>, rules: Rules<'_>, shape: Option<Shape>) -> Re
     report
 }
 
-/// [`validate`] over a deck as the gateway loads it.
+/// [`validate`] over a deck as the gateway loads it, including the colours
+/// circled on individual copies of Cryptic Spires.
 #[must_use]
 pub fn validate_loaded(deck: &LoadedDeck, rules: Rules<'_>) -> Report {
     let cards = |list: &[crate::decks::DeckCard]| -> Vec<CardIndex> {
         list.iter().map(|card| card.index).collect()
     };
-    validate(
+    let mut report = validate(
         DeckCards {
             main: &cards(&deck.main),
             side: &cards(&deck.sideboard),
             leaders: &cards(&deck.commanders),
         },
         rules,
-    )
+    );
+    if shape_of(rules.format) == Some(Shape::Commander) && !deck.commanders.is_empty() {
+        let allowed = deck
+            .commanders
+            .iter()
+            .filter_map(|c| crate::print_rules::identity(c.index, c.choices))
+            .fold(ColorSet::EMPTY, ColorSet::union);
+        for copy in &deck.main {
+            if !copy.choices.colors().difference(allowed).is_empty() {
+                let problem = Problem::OutsideIdentity {
+                    card: copy.index.get(),
+                };
+                if !report.problems.contains(&problem) {
+                    report.problems.push(problem);
+                }
+            }
+        }
+    }
+    report
 }
 
 /// How many copies of each card the deck holds in all, in index order.

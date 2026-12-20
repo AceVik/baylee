@@ -197,6 +197,9 @@ pub enum Problem {
         /// The card.
         card: u32,
     },
+    /// Two teammates share a card their decks may not share. Do not
+    /// reveal the card's identity to the rest of the table.
+    TeamOverlap,
 }
 
 impl Problem {
@@ -220,7 +223,8 @@ impl Problem {
             | Self::WrongSize { .. }
             | Self::SideboardTooBig { .. }
             | Self::Leaders { .. }
-            | Self::LeadersNotTaken => None,
+            | Self::LeadersNotTaken
+            | Self::TeamOverlap => None,
         }
     }
 
@@ -296,6 +300,67 @@ impl Report {
             .iter()
             .copied()
             .filter(move |problem| problem.concerns(card))
+    }
+}
+
+/// A reason visible without any card identity or copy count. Never send
+/// one entry per card. A host can change room rules after seeing a deck.
+///
+/// @description A violation whose card details are private to the deck owner.
+/// @openapi
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HiddenViolation {
+    /// The format bans a card.
+    Banned,
+    /// The format restricts a card.
+    Restricted,
+    /// A card is outside the format's pool.
+    NotLegal,
+    /// A copy limit is exceeded.
+    TooManyCopies,
+    /// The deck exceeds its commanders' color identity.
+    OutsideIdentity,
+    /// The chosen commanders cannot lead this deck.
+    Leader,
+    /// A host-defined list conflicts with the deck.
+    RoomList,
+}
+
+/// Public portion of a casual deck check, for members of this room only.
+/// Missing verdicts and script coverage never identify cards to other players.
+///
+/// @description The deck's format violations. No card without a violation is identified.
+/// @openapi
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeckWarning {
+    /// @description The format against which the deck was checked.
+    pub format: String,
+    /// @description Each violation, with the registry index of an affected card where applicable.
+    pub problems: Vec<Problem>,
+    /// @description Whether part of the format or its catalog could not be checked.
+    pub unchecked: bool,
+    /// @description The gateway has no catalog verdicts for this format.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub catalog_missing: bool,
+    /// @description Reasons with card details withheld, once per category.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<HiddenViolation>,
+}
+
+impl DeckWarning {
+    /// Keep a missing verdict distinct from a clean report. Do not copy
+    /// unchecked indices or unscripted cards into the room projection.
+    #[must_use]
+    pub fn from_report(format: &str, report: Report) -> Option<Self> {
+        let unchecked = report.unchecked.any();
+        (unchecked || !report.problems.is_empty()).then(|| Self {
+            format: format.to_owned(),
+            problems: report.problems,
+            unchecked,
+            catalog_missing: report.unchecked.statuses,
+            hidden: Vec::new(),
+        })
     }
 }
 
@@ -417,6 +482,37 @@ mod tests {
         assert_eq!(written, r#"{"kind":"list_restricted","card":7,"have":3}"#);
         let read: Problem = serde_json::from_str(&written).expect("reads");
         assert_eq!(read, problem);
+    }
+
+    #[test]
+    fn a_team_overlap_discloses_no_card() {
+        assert_eq!(Problem::TeamOverlap.card(), None);
+        assert_eq!(
+            serde_json::to_string(&Problem::TeamOverlap).unwrap(),
+            r#"{"kind":"team_overlap"}"#
+        );
+    }
+
+    #[test]
+    fn a_deck_warning_names_only_violations() {
+        assert!(DeckWarning::from_report("standard", Report::default()).is_none());
+        let report = Report {
+            problems: vec![Problem::Banned { card: 7 }],
+            unchecked: Unchecked {
+                cards: vec![8],
+                ..Unchecked::default()
+            },
+            unscripted: vec![9],
+        };
+        let warning = DeckWarning::from_report("standard", report).unwrap();
+        assert_eq!(
+            serde_json::to_value(warning).unwrap(),
+            serde_json::json!({
+                "format": "standard",
+                "problems": [{"kind": "banned", "card": 7}],
+                "unchecked": true
+            })
+        );
     }
 
     #[test]

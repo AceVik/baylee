@@ -862,6 +862,16 @@ pub fn apply_room_setup(
 ) -> Result<(), String> {
     setup.validate(preset.seats.len())?;
     let mut candidate = preset.clone();
+    candidate.house_rules.two_headed_giant = setup.two_headed_giant;
+    if setup.two_headed_giant {
+        // A house deck with a commander must not silently turn a 30-life
+        // game into Commander. The room chooses the variant explicitly.
+        if setup.starting_life == 60 {
+            candidate.format = FormatId::Commander;
+        } else if candidate.format == FormatId::Commander {
+            candidate.format = FormatId::Freeform;
+        }
+    }
     if let Some(policy) = setup.loop_policy {
         candidate.house_rules.loop_policy = policy;
     }
@@ -869,8 +879,8 @@ pub fn apply_room_setup(
     candidate.house_rules.mulligan_free_first = setup.free_mulligans > 0;
     for at in 0..candidate.seats.len() {
         let settings = setup.seats.get(at);
-        candidate.seats[at].starting_life =
-            Some(settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
+        candidate.seats[at].starting_life = (!setup.two_headed_giant)
+            .then(|| settings.and_then(|s| s.life).unwrap_or(setup.starting_life));
         if let Some(settings) = settings {
             for (position, line) in settings.permanents.iter().enumerate() {
                 let row = baylee_core::deckrow::parse(&format!("1 {line}"))

@@ -150,8 +150,7 @@ pub(crate) fn plan(
 }
 
 pub(crate) fn apnap_distance(state: &GameState, player: PlayerId) -> usize {
-    (usize::from(player.get()) + state.players.len() - usize::from(state.turn.active.get()))
-        % state.players.len()
+    state.apnap_distance(player)
 }
 
 /// A valid answer records intent only: no protector changes before the full pass.

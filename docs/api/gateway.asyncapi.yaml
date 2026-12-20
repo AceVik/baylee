@@ -47657,6 +47657,33 @@ components:
       - enable
       - disable
       description: "An action on a profile: `probe` (run its check now), `enable` or `disable`."
+    DeckWarning:
+      type: object
+      properties:
+        format:
+          type: string
+          description: The format against which the deck was checked.
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/Problem"
+          description: Each violation, with the registry index of an affected card where applicable.
+        unchecked:
+          type: boolean
+          description: Whether part of the format or its catalog could not be checked.
+        catalog_missing:
+          type: boolean
+          description: The gateway has no catalog verdicts for this format.
+        hidden:
+          type: array
+          items:
+            $ref: "#/components/schemas/HiddenViolation"
+          description: Reasons with card details withheld, once per category.
+      required:
+      - format
+      - problems
+      - unchecked
+      description: The deck's format violations. No card without a violation is identified.
     Definition:
       type: object
       properties:
@@ -48513,6 +48540,17 @@ components:
       - inviter
       - at
       description: An invite to a group, as the invitee sees it.
+    HiddenViolation:
+      type: string
+      enum:
+      - banned
+      - restricted
+      - not_legal
+      - too_many_copies
+      - outside_identity
+      - leader
+      - room_list
+      description: A violation whose card details are private to the deck owner.
     HostedSeat:
       type: object
       properties:
@@ -48616,6 +48654,9 @@ components:
           description: >-
             Whether the room's list would turn this chair's deck away at its next ready;
             the reasons are its player's alone.
+        deck_warning:
+          $ref: "#/components/schemas/DeckWarning"
+          description: Format violations for claimed participants of a waiting room only.
         hosted:
           anyOf:
           - $ref: "#/components/schemas/HostedSeat"
@@ -49138,6 +49179,381 @@ components:
       required:
       - status
       description: The status a client sets for itself, and what it says it is doing.
+    Problem:
+      type: object
+      oneOf:
+      - $ref: "#/components/schemas/ProblemUnknownCard"
+      - $ref: "#/components/schemas/ProblemTooFew"
+      - $ref: "#/components/schemas/ProblemWrongSize"
+      - $ref: "#/components/schemas/ProblemTooManyCopies"
+      - $ref: "#/components/schemas/ProblemSideboardTooBig"
+      - $ref: "#/components/schemas/ProblemLeaders"
+      - $ref: "#/components/schemas/ProblemNotALeader"
+      - $ref: "#/components/schemas/ProblemCannotLeadTogether"
+      - $ref: "#/components/schemas/ProblemOutsideIdentity"
+      - $ref: "#/components/schemas/ProblemLeadersNotTaken"
+      - $ref: "#/components/schemas/ProblemBanned"
+      - $ref: "#/components/schemas/ProblemRestricted"
+      - $ref: "#/components/schemas/ProblemNotLegal"
+      - $ref: "#/components/schemas/ProblemListBanned"
+      - $ref: "#/components/schemas/ProblemListRestricted"
+      - $ref: "#/components/schemas/ProblemListBannedAsCommander"
+      - $ref: "#/components/schemas/ProblemTeamOverlap"
+      discriminator: kind
+      description: >-
+        One reason a deck fails a check; `kind` says which, and the other fields are
+        that kind's. A card is its registry index, as in `GET /pool`. A client words each
+        kind itself.
+    ProblemBanned:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - banned
+          description: "Discriminator: banned"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+      required:
+      - kind
+      - card
+      description: The format bans the card.
+    ProblemCannotLeadTogether:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - cannot_lead_together
+          description: "Discriminator: cannot_lead_together"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: One of them.
+        with:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The other.
+      required:
+      - kind
+      - card
+      - with
+      description: Two leaders that may not lead together.
+    ProblemLeaders:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - leaders
+          description: "Discriminator: leaders"
+        have:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Leaders named.
+      required:
+      - kind
+      - have
+      description: A Commander deck without a leader, or with more than two.
+    ProblemLeadersNotTaken:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - leaders_not_taken
+          description: "Discriminator: leaders_not_taken"
+      required:
+      - kind
+      description: Leaders were named for a shape that has none.
+    ProblemListBanned:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - list_banned
+          description: "Discriminator: list_banned"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+      required:
+      - kind
+      - card
+      description: The chosen list bans the card.
+    ProblemListBannedAsCommander:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - list_banned_as_commander
+          description: "Discriminator: list_banned_as_commander"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+      required:
+      - kind
+      - card
+      description: The chosen list bans the card as a commander, and it leads the deck.
+    ProblemListRestricted:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - list_restricted
+          description: "Discriminator: list_restricted"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+        have:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Copies in the deck and its sideboard.
+      required:
+      - kind
+      - card
+      - have
+      description: The chosen list restricts the card to one copy, and the deck holds more.
+    ProblemNotALeader:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - not_a_leader
+          description: "Discriminator: not_a_leader"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+      required:
+      - kind
+      - card
+      description: A leader that may not lead a deck.
+    ProblemNotLegal:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - not_legal
+          description: "Discriminator: not_legal"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+      required:
+      - kind
+      - card
+      description: The format does not have the card at all.
+    ProblemOutsideIdentity:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - outside_identity
+          description: "Discriminator: outside_identity"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+      required:
+      - kind
+      - card
+      description: A card outside the leaders' colour identity.
+    ProblemRestricted:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - restricted
+          description: "Discriminator: restricted"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+        have:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Copies in the deck and its sideboard.
+      required:
+      - kind
+      - card
+      - have
+      description: The format restricts the card to one copy, and the deck holds more.
+    ProblemSideboardTooBig:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - sideboard_too_big
+          description: "Discriminator: sideboard_too_big"
+        have:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Cards in the sideboard.
+        limit:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The most the shape takes.
+      required:
+      - kind
+      - have
+      - limit
+      description: A sideboard over what the shape takes; a Commander deck takes none.
+    ProblemTeamOverlap:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - team_overlap
+          description: "Discriminator: team_overlap"
+      required:
+      - kind
+      description: >-
+        Two teammates share a card their decks may not share. Do not reveal the card's
+        identity to the rest of the table.
+    ProblemTooFew:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - too_few
+          description: "Discriminator: too_few"
+        have:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Cards in the deck, leaders included.
+        need:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The least the shape takes.
+      required:
+      - kind
+      - have
+      - need
+      description: Fewer cards than the shape needs.
+    ProblemTooManyCopies:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - too_many_copies
+          description: "Discriminator: too_many_copies"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+        have:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Copies in the deck and its sideboard.
+        limit:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Copies allowed.
+      required:
+      - kind
+      - card
+      - have
+      - limit
+      description: More copies of a card than the shape allows.
+    ProblemUnknownCard:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - unknown_card
+          description: "Discriminator: unknown_card"
+        card:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The card.
+      required:
+      - kind
+      - card
+      description: A card the pool has no definition for.
+    ProblemWrongSize:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - wrong_size
+          description: "Discriminator: wrong_size"
+        have:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Cards in the deck, leaders included.
+        need:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The size the shape takes.
+      required:
+      - kind
+      - have
+      - need
+      description: Not the exact size a singleton shape takes.
     Reported:
       type: object
       properties:
@@ -49261,6 +49677,9 @@ components:
     RoomSetup:
       type: object
       properties:
+        two_headed_giant:
+          type: boolean
+          description: Two teams of two with shared turns and shared life.
         loop_policy:
           anyOf:
           - $ref: "#/components/schemas/LoopPolicy"
@@ -49271,7 +49690,10 @@ components:
         starting_life:
           type: integer
           format: int32
-          description: The life every player starts with, 1 to 999, unless their seat says otherwise.
+          description: >-
+            The life every player starts with, 1 to 999, unless their seat says otherwise.
+            In Two-Headed Giant choose 30 for Constructed or 60 for Commander, shared by the
+            team.
           minimum: 1
           maximum: 999
         free_mulligans:

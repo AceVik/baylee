@@ -105,6 +105,27 @@ fn reads_opponents_creature_as_right(spell: &str, seed: u64, side: TargetSide, r
 }
 
 #[test]
+fn a_giant_partner_is_friendly_for_both_heads() {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(4).build();
+    let partner = PlayerId::new(2);
+    let other = PlayerId::new(3);
+    view.active = P0;
+    view.active_partner = Some(partner);
+    assert_eq!(
+        super::player_value(&view, TargetSide::Helpful, partner),
+        1.0
+    );
+    assert_eq!(super::player_value(&view, TargetSide::Helpful, P1), -1.0);
+    view.active = P1;
+    view.active_partner = Some(other);
+    assert_eq!(
+        super::player_value(&view, TargetSide::Harmful, partner),
+        -1.0
+    );
+    assert_eq!(super::player_value(&view, TargetSide::Harmful, other), 1.0);
+}
+
+#[test]
 fn removal_wants_the_other_side_of_the_table() {
     reads_opponents_creature_as_right("Swords to Plowshares", 3, TargetSide::Harmful, 1.0);
 }

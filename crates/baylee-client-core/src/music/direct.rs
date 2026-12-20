@@ -522,7 +522,7 @@ fn reading(view: &PlayerView) -> (f32, ScoreRequest) {
         .battlefield
         .iter()
         .filter(|object| {
-            object.controller == view.active
+            view.is_active(object.controller)
                 && object.types.contains(TypeSet::CREATURE)
                 && !object.status.contains(ObjectStatus::TAPPED)
                 && !object.summoning_sick
@@ -531,8 +531,8 @@ fn reading(view: &PlayerView) -> (f32, ScoreRequest) {
         .map(|power| i32::from(power.max(0)))
         .sum();
     request.lethal =
-        power > 0 && playing().any(|seat| seat.player != view.active && power >= seat.life);
-    request.own_turn = view.active == view.seat;
+        power > 0 && playing().any(|seat| !view.is_active(seat.player) && power >= seat.life);
+    request.own_turn = view.is_active(view.seat);
     #[allow(clippy::cast_possible_truncation)] // masked to three bits
     {
         request.turn_seat = view.active.get() & 7;

@@ -61,7 +61,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 {
                     return true;
                 }
-                let doubled = self.state.turn.active == player
+                let doubled = self.state.is_active_player(player)
                     && self.state.effects.iter().any(|effect| {
                         effect.controller == player
                             && effect.modifier == baylee_cards_dsl::Modifier::BoastTwice

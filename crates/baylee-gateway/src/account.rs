@@ -182,6 +182,7 @@ pub fn forget_accounts(state: &Shared, accounts: &[String]) {
     }
     let now = auth::now_secs();
     let mut sat = false;
+    state.drafts.forget(accounts, now);
     {
         let mut lobby = state.lobby.lock();
         for account in accounts {

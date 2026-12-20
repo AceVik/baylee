@@ -398,7 +398,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let main_phase = matches!(self.state.turn.phase, Phase::FirstMain | Phase::SecondMain);
         let sorcery_timing =
-            main_phase && self.state.turn.active == player && self.state.zones.stack_is_empty();
+            main_phase && self.state.is_active_player(player) && self.state.zones.stack_is_empty();
         // Check broad zone access once; native Mayhem opens only its own card.
         let graveyard_open = casting::land_zone_open(&self.state, player, Zone::Graveyard);
         let graveyard: &[ObjectId] = if graveyard_open

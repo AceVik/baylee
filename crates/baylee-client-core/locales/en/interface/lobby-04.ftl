@@ -53,6 +53,17 @@ RoomFits = fits
 # On a deck the table's list would turn away at its next ready.
 RoomOffList = refused by the list
 
+# Seat marker pointing to the explanations below the seats.
+RoomDeckWarnings = Deck warnings
+RoomDeckUnchecked = The format and ban list check is incomplete.
+RoomDeckNoCatalog = No catalog is available for this format. Bans and eligibility could not be fully checked.
+# Arguments: reasons
+RoomDeckPrivate = { $reasons } · Card names are private
+ProblemTeamOverlap = Both teammates use a card that only one of their decks may contain.
+RankedInvalidDeck = This deck cannot enter ranked play.
+# Arguments: card
+RankedIncompleteCard = The rules for { $card } are not fully implemented.
+
 # The seat's deck plays another format. `$format` the host's.
 # Arguments: format
 RoomOtherFormat = { $format } table

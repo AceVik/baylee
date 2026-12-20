@@ -155,6 +155,7 @@ impl ViewBuilder {
                 phase: Phase::FirstMain,
                 step: Step::Main,
                 active: PlayerId::new(0),
+                active_partner: None,
                 awaiting: Some(PlayerId::new(0)),
                 deciding: SeatSet::new(),
                 decision_remaining_ms: None,

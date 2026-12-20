@@ -285,7 +285,12 @@ fn detail(
         c,
         kit,
         '\u{f004}',
-        &Phrase::RoomSeatLife.fill(lang, &[&life.to_string()]),
+        &(if setup.two_headed_giant {
+            Phrase::TeamLife
+        } else {
+            Phrase::RoomSeatLife
+        })
+        .fill(lang, &[&life.to_string()]),
         tokens::GOLD,
     );
     let team = parts::badge_with(

@@ -80,6 +80,7 @@ fn empty_view(me: PlayerId) -> PlayerView {
         phase: Phase::FirstMain,
         step: Step::Main,
         active: me,
+        active_partner: None,
         awaiting: Some(me),
         deciding: SeatSet::new(),
         decision_remaining_ms: None,

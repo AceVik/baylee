@@ -280,7 +280,9 @@ impl Rounds<'_> {
             let kept = self.facts();
             self.shelf
                 .refresh(kept.as_ref(), |line| tracing::info!("{line}"));
-            self.reread = Some(Instant::now());
+            // The first guest fetch runs concurrently. Pick up its file
+            // on the next poll instead of waiting a whole refresh cycle.
+            self.reread = kept.map(|_| Instant::now());
         }
         match self
             .player
@@ -525,9 +527,8 @@ impl Rounds<'_> {
     }
 
     /// The legality facts the decks are checked against: the fresher of
-    /// the operator's file and the fetched ones beside the decks. Best
-    /// effort: with none, every deck that freezes is offered, and the
-    /// host's own check at seating is what stands.
+    /// the operator's file and the fetched ones beside the decks.
+    /// No facts means no offers until a later refresh succeeds.
     fn facts(&self) -> Option<facts::Facts> {
         let read = |path: std::path::PathBuf| {
             facts::load(&path)

@@ -55,7 +55,14 @@ fn clock_choice(text: &str, clocks: &[ClockPreset]) -> Option<ClockChoice<usize>
 pub(in crate::lobby) fn valid(state: &LobbyState, field: Field) -> bool {
     let text = state.lobby.field(field);
     match field {
-        Field::TableLife => number(text).is_some_and(|n| (1..=999).contains(&n)),
+        Field::TableLife => {
+            state
+                .play
+                .sheet
+                .as_ref()
+                .is_some_and(|(d, _)| d.template == super::Template::TwoHeadedGiant)
+                || number(text).is_some_and(|n| (1..=999).contains(&n))
+        }
         Field::TableTime => {
             !state.can_play_online()
                 || matches!(state.play.sheet, Some((_, true)))
@@ -99,9 +106,13 @@ pub(in crate::lobby) fn read(state: &mut LobbyState) -> bool {
     let Some((draft, editing)) = &mut state.play.sheet else {
         return false;
     };
-    let life = number(state.lobby.field(Field::TableLife))
-        .and_then(|n| i32::try_from(n).ok())
-        .filter(|n| (1..=999).contains(n));
+    let life = if draft.template == super::Template::TwoHeadedGiant {
+        Some(draft.life)
+    } else {
+        number(state.lobby.field(Field::TableLife))
+            .and_then(|n| i32::try_from(n).ok())
+            .filter(|n| (1..=999).contains(n))
+    };
     let mulligans = number(state.lobby.field(Field::TableMulligans))
         .and_then(|n| u8::try_from(n).ok())
         .filter(|n| *n <= 7);

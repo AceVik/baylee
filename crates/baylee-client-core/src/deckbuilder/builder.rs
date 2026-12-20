@@ -277,13 +277,24 @@ impl DeckBuilder {
         self.pool_facts_pending = false;
     }
 
+    /// Let an explicit retry after a failed ranked check ask the gateway
+    /// again. Never race an outstanding read for this session.
+    pub fn retry_pool_facts(&mut self) {
+        if !self.pool_facts_pending {
+            self.pool_facts_asked = false;
+            if self.pool_facts.take().is_some() {
+                self.pool_revision = self.pool_revision.wrapping_add(1);
+                self.recheck();
+            }
+        }
+    }
+
     /// Takes the gateway's table (`GET /pool/facts`) and rebuilds the results,
     /// because a filter that said nothing a moment ago may now say something.
     pub fn set_pool_facts(&mut self, facts: std::sync::Arc<crate::cardquery::PoolFacts>) {
         self.pool_facts_pending = false;
         self.pool_facts = Some(facts);
         self.pool_revision = self.pool_revision.wrapping_add(1);
-        self.refilter();
         self.recheck();
     }
 

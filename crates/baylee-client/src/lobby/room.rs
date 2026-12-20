@@ -135,8 +135,8 @@ fn start_reason(state: &LobbyState, game: &GameSummary, lang: Lang) -> Option<St
     {
         return Some(Phrase::RoomResolveSeats.text(lang).into());
     }
-    if teams::same_side(game) {
-        return Some(Phrase::RoomTeamConflict.text(lang).into());
+    if let Some(conflict) = teams::conflict(game) {
+        return Some(conflict.text(lang).into());
     }
     if !lobby.games_can_start() {
         return Some(Phrase::PlayNoHost.text(lang).to_string());
@@ -238,10 +238,12 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
             Press::Room(RoomPress::SeatTeam(index, chair.seat, next)),
         ));
     }
-    items.push(super::menus::item(
-        Phrase::RoomLifeOverride.text(lang),
-        Press::Room(RoomPress::LifeOverride(seat)),
-    ));
+    if !game.setup.two_headed_giant {
+        items.push(super::menus::item(
+            Phrase::RoomLifeOverride.text(lang),
+            Press::Room(RoomPress::LifeOverride(seat)),
+        ));
+    }
     items.push(super::menus::item(
         Phrase::RoomStartingPosition.text(lang),
         Press::Room(RoomPress::RoomSetup(seat)),
@@ -582,7 +584,12 @@ impl RoomPress {
             }
             RoomPress::StartRoom(index) => {
                 if state.team_batch.is_some()
-                    || state.lobby.games().get(index).is_some_and(teams::same_side)
+                    || state
+                        .lobby
+                        .games()
+                        .get(index)
+                        .and_then(teams::conflict)
+                        .is_some()
                 {
                     return;
                 }

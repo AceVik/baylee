@@ -353,10 +353,10 @@ pub fn condition_holds_with_context(
             .get(usize::from(you.get()))
             .is_some_and(|entered| types.iter().any(|kind| entered.contains(*kind))),
         Condition::DuringYourFirstTurns(maximum) => {
-            state.turn.active == you
+            state.is_active_player(you)
                 && (1..=maximum).contains(&state.players[usize::from(you.get())].turns_started)
         }
-        Condition::YourTurn => state.turn.active == you,
+        Condition::YourTurn => state.is_active_player(you),
         Condition::LifeAtMost(n) => state.players[you.get() as usize].life <= n,
         Condition::LifeLostLastTurn { by_opponent } => state
             .per_turn
@@ -474,7 +474,7 @@ pub fn condition_holds_with_context(
         // ability's controller: "an opponent controls four or more lands"
         // asks the question of each seat in turn, and a filter evaluated
         // with the asker's seat would read `ControlledByYou` backwards.
-        Condition::NotStartingPlayer => state.starting_player != you,
+        Condition::NotStartingPlayer => !state.turn_member(you, state.starting_player),
         Condition::OpponentControlsMore(filter) | Condition::OpponentControlsMoreBy(filter, _) => {
             let minimum = if let Condition::OpponentControlsMoreBy(_, n) = condition {
                 usize::try_from(n).unwrap_or(usize::MAX)
@@ -565,7 +565,12 @@ pub fn condition_holds_with_context(
             state.zones.list(ZoneLocation::Hand(you)).len() <= max as usize
         }
         Condition::HandSizeAtTurnStartAtMost(max) => {
-            state.per_turn.hand_size_at_start <= u32::from(max)
+            let size = if state.other_head(state.turn.active) == Some(you) {
+                state.per_turn.other_head.hand_size_at_start
+            } else {
+                state.per_turn.hand_size_at_start
+            };
+            size <= u32::from(max)
         }
         Condition::APlayerHandSizeAtMost(n) => (0..state.players.len())
             .map(|seat| PlayerId::new(seat as u8))

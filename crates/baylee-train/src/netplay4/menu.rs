@@ -327,7 +327,7 @@ impl PayableMenu4 {
         let (first, script) = Script4::begin(view, plan, action.clone())?;
         let actor = view.decision_player.unwrap_or(view.seat);
         self.stats.chosen += 1;
-        if view.active != actor {
+        if !view.is_active(actor) {
             self.stats.chosen_their_turn += 1;
         } else if matches!(view.phase, Phase::FirstMain | Phase::SecondMain) {
             self.stats.chosen_own_main += 1;

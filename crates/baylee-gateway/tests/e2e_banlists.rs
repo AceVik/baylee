@@ -286,6 +286,70 @@ async fn an_official_list_follows_the_feed_and_is_copied_whole() {
     assert_eq!(copy["entries"][0]["status"], "banned");
 }
 
+/// Without an enforced list the whole table sees the actual issue and can
+/// still play. The ordinary lobby and a later replacement retain no details.
+#[tokio::test(flavor = "multi_thread")]
+async fn casual_warnings_share_violations_only_until_a_deck_is_replaced() {
+    let gw = spawn_gateway("banlist_warnings");
+    let host = login(gw.port, "host", "Host");
+    let guest = login(gw.port, "guest", "Guest");
+    let passer = login(gw.port, "passer", "Passer");
+    let catalog = Catalog::connect(&gw.database_url()).await.unwrap();
+    catalog
+        .upsert(&[
+            printing(
+                1,
+                "Sol Ring",
+                oracle_of("Sol Ring"),
+                &[("standard", "banned")],
+            ),
+            printing(2, "Forest", oracle_of("Forest"), &[("standard", "legal")]),
+        ])
+        .await
+        .unwrap();
+    catalog.bump_data_version().await.unwrap();
+    let game = open_room(gw.port, &host);
+    let post = |suffix: &str, user: &str, body: Value| {
+        let path = format!("/lobby/games/{game}/{suffix}");
+        let (status, answer) = http(gw.port, "POST", &path, Some(user), &body.to_string());
+        assert_eq!(status, 200, "{answer}");
+    };
+    post("list", &host, json!({"format": "standard"}));
+    let bad = make_deck(
+        gw.port,
+        &guest,
+        "First",
+        &["59 Forest", "1 Sol Ring"],
+        "freeform",
+    );
+    post("join", &guest, json!({"deck_id":bad}));
+    post("ready", &guest, json!({}));
+    let card = baylee_cards::decks::by_name("Sol Ring").unwrap().get();
+    for who in [&guest, &host] {
+        let row = table(gw.port, who, &game);
+        assert_eq!(row["seats"][1]["ready"], true);
+        assert_eq!(
+            row["seats"][1]["deck_warning"],
+            json!({
+                "format":"standard", "unchecked":false,
+                "problems":[{"kind":"banned","card":card}]
+            })
+        );
+    }
+    assert!(
+        table(gw.port, &passer, &game)["seats"][1]
+            .get("deck_warning")
+            .is_none()
+    );
+    let good = make_deck(gw.port, &guest, "Replacement", &["60 Forest"], "standard");
+    post("seats/1", &guest, json!({"deck_id":good}));
+    assert!(
+        table(gw.port, &host, &game)["seats"][1]
+            .get("deck_warning")
+            .is_none()
+    );
+}
+
 /// A table with a list turns a deck away at every door and says why; a table
 /// without one takes everything.
 #[tokio::test(flavor = "multi_thread")]
@@ -397,6 +461,14 @@ async fn a_deck_a_new_list_rejects_is_told_at_ready_and_its_cards_stay_its_own()
     assert_eq!(row["seats"][1]["deck"], "Ringed", "it stays in its chair");
     assert_eq!(row["seats"][1]["off_list"], true, "and the table says so");
     assert_eq!(row["seats"][0]["off_list"], false, "of that deck alone");
+    assert_eq!(
+        row["seats"][1]["deck_warning"]["problems"][0]["kind"],
+        "list_banned"
+    );
+    assert_eq!(
+        table(gw.port, &host, &game)["seats"][1]["deck_warning"],
+        json!({"format":"freeform", "problems":[], "unchecked":false, "hidden":["room_list"]})
+    );
 
     let (status, body) = http(gw.port, "POST", &ready, Some(&guest), "{}");
     assert_eq!(status, 409, "{body}");

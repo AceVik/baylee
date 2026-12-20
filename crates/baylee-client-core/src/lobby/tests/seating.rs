@@ -8,6 +8,29 @@ use super::*;
 use baylee_engine::win::{EndReason, Victor};
 
 #[test]
+fn a_private_draft_match_takes_a_ticket_without_a_public_listing() {
+    let mut lobby = seated_lobby();
+    assert!(offline_lobby().draft_seat("game-3").is_none());
+    assert!(lobby.draft_seat("../other").is_none());
+    assert_eq!(
+        lobby.draft_seat("game-3"),
+        Some(LobbyRequest::TakeSeat {
+            game_id: "game-3".into()
+        })
+    );
+    assert!(lobby.draft_seat("game-3").is_none());
+    let handover = SeatHandover {
+        game_id: "game-3".into(),
+        seat: 1,
+        seat_token: "fresh".into(),
+        local: false,
+    };
+    assert_eq!(lobby.apply(LobbyEvent::Seated(handover.clone())), None);
+    assert_eq!(*lobby.screen(), Screen::Seated(handover));
+    assert!(lobby.draft_seat("game-4").is_none());
+}
+
+#[test]
 fn a_granted_seat_ends_on_the_seated_screen() {
     let mut lobby = seated_lobby();
     lobby.host(GameMode::Ai);

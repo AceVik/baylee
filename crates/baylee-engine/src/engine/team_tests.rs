@@ -10,6 +10,9 @@
 //! Turns stay individual and life totals stay separate — that is what makes
 //! this format the free-for-all and not Two-Headed Giant.
 
+mod giant_combat;
+mod giant_life;
+
 use super::*;
 use crate::engine::testkit::RegistryLookup;
 use crate::state::Side;

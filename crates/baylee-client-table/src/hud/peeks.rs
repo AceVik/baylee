@@ -136,7 +136,7 @@ pub fn columns(duel: &Duel, lang: Lang) -> (Vec<PeekFacts>, Vec<PeekFacts>) {
             colour: crate::hud::seat_colour(view.seat, duel.display_statics(), player),
             life: seat.life,
             hand: seat.hand_count,
-            turn: view.active == player,
+            turn: view.is_active(player),
             waited: view.awaiting == Some(player),
             lost: seat.has_lost(),
             chips,

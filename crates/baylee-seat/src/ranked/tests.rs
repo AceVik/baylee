@@ -150,24 +150,47 @@ fn a_shelf_offers_the_newest_deck_that_freezes_and_keeps_what_it_offered() {
     write_version(&scratch.0, 1, "60 Forest\n");
     let mut shelf = Shelf::directory(scratch.0.clone(), vec![Format::Standard]);
     let mut said = Vec::new();
-    shelf.refresh(None, |line| said.push(line));
+    let catalog = facts("l", Vec::new());
+    shelf.refresh(Some(&catalog), |line| said.push(line));
     let first = shelf.offers();
     assert_eq!(first.len(), 1, "{said:?}");
     // A newer version that does not freeze is passed over, and told once.
     write_version(&scratch.0, 2, "60 No Such Card Anywhere\n");
-    shelf.refresh(None, |line| said.push(line));
-    shelf.refresh(None, |line| said.push(line));
+    shelf.refresh(Some(&catalog), |line| said.push(line));
+    shelf.refresh(Some(&catalog), |line| said.push(line));
     assert_eq!(shelf.offers(), first, "the version before it stands");
     let passed = said.iter().filter(|l| l.contains("passing over")).count();
     assert_eq!(passed, 1, "{said:?}");
     // A newer one that freezes is offered, and the old deck stays on the
     // shelf for a match made with it.
-    write_version(&scratch.0, 3, "20 Forest\n40 Grizzly Bears\n");
-    shelf.refresh(None, |line| said.push(line));
+    write_version(&scratch.0, 3, "61 Forest\n");
+    shelf.refresh(Some(&catalog), |line| said.push(line));
     let third = shelf.offers();
     assert_ne!(third, first);
     assert!(shelf.by_digest(&first[0].deck).is_some());
     assert!(shelf.by_digest(&third[0].deck).is_some());
+}
+
+#[test]
+fn missing_catalog_withdraws_offers_but_keeps_assigned_decks() {
+    let scratch = Scratch::new();
+    write_version(&scratch.0, 1, "60 Forest\n");
+    let mut shelf = Shelf::directory(scratch.0.clone(), vec![Format::Standard]);
+    let mut said = Vec::new();
+    shelf.refresh(None, |line| said.push(line));
+    shelf.refresh(None, |line| said.push(line));
+    assert!(shelf.offers().is_empty());
+    assert_eq!(said.len(), 1);
+    assert!(said[0].contains("legality facts"));
+    let catalog = facts("l", Vec::new());
+    shelf.refresh(Some(&catalog), |_| {});
+    let first = shelf.offers();
+    assert_eq!(first.len(), 1);
+    shelf.refresh(None, |_| {});
+    assert!(shelf.offers().is_empty());
+    assert!(shelf.by_digest(&first[0].deck).is_some());
+    shelf.refresh(Some(&catalog), |_| {});
+    assert_eq!(shelf.offers(), first);
 }
 
 #[test]
@@ -313,10 +336,8 @@ fn a_restarted_runner_finds_an_older_version_a_match_was_made_with() {
         &[],
     )
     .unwrap();
-    assert!(
-        shelf.by_digest(&old.digest).is_none(),
-        "the newest is offered"
-    );
+    assert!(shelf.offers().is_empty(), "no facts since restart");
+    assert!(shelf.by_digest(&old.digest).is_none());
     let found = shelf
         .recall(Format::Standard, &old.digest)
         .expect("version 1");
@@ -345,9 +366,10 @@ fn a_commander_deck_file_freezes_with_its_commander() {
 fn a_deck_the_host_refused_is_offered_no_more_and_the_one_before_it_is() {
     let scratch = Scratch::new();
     write_version(&scratch.0, 1, "60 Forest\n");
-    write_version(&scratch.0, 2, "20 Forest\n40 Grizzly Bears\n");
+    write_version(&scratch.0, 2, "61 Forest\n");
     let mut shelf = Shelf::directory(scratch.0.clone(), vec![Format::Standard]);
-    shelf.refresh(None, |_| {});
+    let catalog = facts("l", Vec::new());
+    shelf.refresh(Some(&catalog), |_| {});
     let newest = shelf.offers()[0].deck;
     assert_eq!(
         shelf.version_of(&newest),
@@ -357,7 +379,7 @@ fn a_deck_the_host_refused_is_offered_no_more_and_the_one_before_it_is() {
     shelf.refuse(newest);
     assert!(shelf.offers().is_empty(), "withdrawn at once");
     let mut said = Vec::new();
-    shelf.refresh(None, |line| said.push(line));
+    shelf.refresh(Some(&catalog), |line| said.push(line));
     let before = shelf.offers()[0].deck;
     assert_ne!(before, newest);
     assert_eq!(shelf.version_of(&before), Some(1));
@@ -366,14 +388,12 @@ fn a_deck_the_host_refused_is_offered_no_more_and_the_one_before_it_is() {
         "a match made with it still plays"
     );
     // Under other facts the refusal lapses: the newer version is weighed
-    // again (and these facts, which know no Grizzly Bears, pass it over).
+    // again and offered now that both decks are legal.
     said.clear();
-    shelf.refresh(Some(&facts("l", Vec::new())), |line| said.push(line));
-    assert!(
-        said.iter()
-            .any(|l| l.contains("v0002") && l.contains("would not seat it")),
-        "{said:?}"
-    );
+    let mut updated = catalog;
+    updated.pool.version = "new-catalog".into();
+    shelf.refresh(Some(&updated), |line| said.push(line));
+    assert_eq!(shelf.offers()[0].deck, newest, "{said:?}");
 }
 
 #[test]

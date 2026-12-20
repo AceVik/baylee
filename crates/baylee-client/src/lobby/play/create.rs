@@ -33,6 +33,11 @@ fn template_visuals(template: Template, lang: Lang) -> (char, Color, &'static st
             Color::srgb(0.74, 0.56, 0.96),
             Phrase::CreateTemplateMixed.text(lang),
         ),
+        Template::TwoHeadedGiant => (
+            '\u{f0c0}',
+            Color::srgb(0.35, 0.79, 1.0),
+            Phrase::CreateTemplateGiant.text(lang),
+        ),
     }
 }
 
@@ -423,7 +428,10 @@ pub(super) fn create_sheet(
     ));
 
     // ---- Players and spectator access
-    let players = if stacked {
+    let giant = draft.template == Template::TwoHeadedGiant;
+    let players = if giant {
+        controls::label(commands, kit, "2 vs 2", kit.m.text, tokens::INK)
+    } else if stacked {
         controls::stepper(
             commands,
             kit,
@@ -442,7 +450,9 @@ pub(super) fn create_sheet(
             |i| Press::Play(PlayPress::Players(i + 2)),
         )
     };
-    orders::items_of(commands, players, &orders::CREATE, "players");
+    if !giant {
+        orders::items_of(commands, players, &orders::CREATE, "players");
+    }
     let caption = marked(commands, Phrase::SheetPlayers.text(lang), Filled::Players);
     let player_row = if state.can_play_online() && !editing {
         let watch = spectator_toggle(commands, kit, state, draft.spectators);
@@ -512,7 +522,7 @@ pub(super) fn create_sheet(
                 display: Display::Grid,
                 width: percent(100),
                 grid_template_columns: vec![RepeatedGridTrack::flex(
-                    if stacked { 2 } else { 4 },
+                    if stacked { 2 } else { 5 },
                     1.0,
                 )],
                 column_gap: kit.m.px(12.0),
@@ -528,7 +538,7 @@ pub(super) fn create_sheet(
     }
     let caption = marked(commands, Phrase::SheetTemplate.text(lang), Filled::Template);
     let mut choices = vec![tiles];
-    if kit.m.touch() || !editing {
+    if giant || kit.m.touch() || !editing {
         choices.push(form::status(commands, kit, Tone::Plain, description));
     }
     group.push(overview::row(commands, kit, columns, &caption, &choices));

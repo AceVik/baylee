@@ -18,7 +18,10 @@ pub(crate) const MAX_WAITING_ROOMS: usize = 8;
 
 /// Whether `account` may make one more game: each leaves its record for good
 /// and may start an engine process.
-fn may_make_a_game(state: &Shared, account: &str) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+pub(super) fn may_make_a_game(
+    state: &Shared,
+    account: &str,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
     if state.game_limiter.allow(account) {
         Ok(())
     } else {
@@ -205,6 +208,7 @@ pub(crate) async fn create_game(
             "a table seats between two and eight",
         ));
     }
+    let facts = state.pool_table().await;
     {
         let mut lobby = state.lobby.lock();
         super::participation::account(&lobby, &account_id, None)?;
@@ -223,6 +227,7 @@ pub(crate) async fn create_game(
         }
         game.seats[0].seat_token_hash = Some(auth::token_hash(&seat_token));
         game.seats[0].central_session = central_session;
+        game.review_decks(facts.as_ref(), Some(0));
         game.house_rules = house_rules;
         game.allow_spectators = body.allow_spectators.unwrap_or(true);
         if !body.password.is_empty() {
@@ -250,7 +255,7 @@ fn room_for_a_room(
 
 /// A room's name as the lobby lists it: 60 characters, and nothing that could
 /// dress a line up as another, as the room's own settings refuse it.
-fn listed_name(name: &str) -> String {
+pub(super) fn listed_name(name: &str) -> String {
     name.chars()
         .filter(|c| !c.is_control() && !crate::is_bidi_control(*c))
         .take(60)
@@ -323,6 +328,7 @@ pub(crate) async fn join_game(
     )
     .await?;
     let guard = super::room_list::guard(&state, &id).await?;
+    let facts = super::room_list::review_facts(&state, guard.as_ref()).await;
     let seat_token = auth::new_token();
     let seat = {
         let mut lobby = state.lobby.lock();
@@ -391,6 +397,7 @@ pub(crate) async fn join_game(
         if let Some((name, deck)) = chosen {
             chair.deck_name = name;
             chair.deck = Some(deck);
+            chair.review = None;
             chair.off_list = false;
         }
         chair.joined_seq = Some(seq);
@@ -405,6 +412,7 @@ pub(crate) async fn join_game(
         for (to, frame) in tell {
             state.social.push(&to, &frame);
         }
+        game.review_decks(facts.as_ref(), Some(seat));
         seat
     };
     state.lobby_moved();
@@ -628,6 +636,8 @@ pub(crate) async fn set_seat(
         Some(_) => super::room_list::guard(&state, &id).await?,
         None => None,
     };
+    let facts = super::room_list::review_facts(&state, guard.as_ref()).await;
+    let confirmed = chosen.is_some().then_some(seat);
     {
         let mut lobby = state.lobby.lock();
         let game = lobby
@@ -741,6 +751,7 @@ pub(crate) async fn set_seat(
             chair.mcp_offer = None;
             chair.mcp_upload = None;
             chair.deck = Some(deck);
+            chair.review = None;
             chair.off_list = false;
             // A deck they have not seen yet is not a deck they said yes to.
             // Without this the host could swap an opponent into a game they
@@ -759,6 +770,7 @@ pub(crate) async fn set_seat(
             game.places.changed();
         }
         game.seats[seat] = chair;
+        game.review_decks(facts.as_ref(), confirmed);
         if team_changed {
             game.team_names
                 .membership_changed(game.seats.iter().filter_map(|s| s.team));
@@ -826,6 +838,7 @@ pub(crate) async fn set_ready(
     } else {
         None
     };
+    let facts = super::room_list::review_facts(&state, guard.as_ref()).await;
     let rematch = {
         let mut lobby = state.lobby.lock();
         let game = lobby
@@ -858,6 +871,8 @@ pub(crate) async fn set_ready(
             }
         }
         chair.said_ready = body.ready;
+        let confirmed = body.ready.then_some(chair.seat);
+        game.review_decks(facts.as_ref(), confirmed);
         is_rematch
     };
     // A rematch room starts itself, and the rule belongs to the *room* rather
@@ -965,6 +980,7 @@ pub(crate) async fn hand_over(
     Json(body): Json<HostBody>,
 ) -> Result<Json<LobbyListing>, (StatusCode, Json<ErrorBody>)> {
     let account_id = authed(&state, &headers).await?;
+    let facts = state.pool_table().await;
     {
         let mut lobby = state.lobby.lock();
         let game = lobby
@@ -989,6 +1005,7 @@ pub(crate) async fn hand_over(
             seat.mcp_offer = None;
         }
         game.host = Some(new_host);
+        game.review_decks(facts.as_ref(), None);
     }
     // The chairs it handed out and nobody took yet were the host's to give.
     chair::revoke(&state, &id, &account_id);

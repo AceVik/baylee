@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct HouseRules {
+    /// Play with shared turns, team combat and shared totals (CR 805, 810).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub two_headed_giant: bool,
     /// First mulligan is free (default).
     pub mulligan_free_first: bool,
     /// Explicit house-rule count; absent preserves the legacy first-free flag.
@@ -268,6 +271,7 @@ fn legacy_starting_player() -> Option<u8> {
 impl Default for HouseRules {
     fn default() -> Self {
         Self {
+            two_headed_giant: false,
             mulligan_free_first: true,
             free_mulligans: None,
             starting_counters: Vec::new(),

@@ -34,11 +34,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     })
                     .sum()
             });
-            self.state.change_player_counters(
-                player,
-                baylee_cards_dsl::CounterKind::Poison,
-                i32::from(toxic),
-            );
+            let kind = baylee_cards_dsl::CounterKind::Poison;
+            if self.state.two_headed_giant()
+                && let Some(by) = self.state.object(source).map(|object| object.controller)
+            {
+                // A poison prohibition on either head also stops toxic (810.10c).
+                self.state
+                    .put_player_counters_by(by, player, kind, u32::from(toxic));
+            } else {
+                // COMPAT(two_headed_giant): ordinary games have always
+                // applied toxic without the placement replacements.
+                self.state
+                    .change_player_counters(player, kind, i32::from(toxic));
+            }
         }
     }
 
@@ -94,12 +102,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // (CR 503.1). The player who plays first skips it on turn 1
                 // of a two-player game (CR 103.8a), whichever seat that is.
                 let skip = self.state.per_turn.skip_draw_step
-                    || self.state.skips_draw_step(self.state.turn.active)
+                    || self
+                        .active_heads()
+                        .any(|head| self.state.skips_draw_step(head))
                     || (self.state.turn.number == 1
-                        && self.state.players.len() == 2
-                        && self.state.turn.active == self.state.starting_player);
+                        && (self.state.players.len() == 2 || self.state.two_headed_giant())
+                        && self.state.is_active_player(self.state.starting_player));
                 if skip {
-                    // CR 103.8a skips the *step*, not only its draw: there is
+                    // CR 103.8a and CR 810.6 skip the *step*, not only its draw: there is
                     // no beginning of it for "at the beginning of your draw
                     // step" to trigger on, and Sylvan Library drew two cards
                     // on the play's first turn when this went on to
@@ -122,8 +132,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if !self.active_has_left() {
                         // A draw Island Sanctuary may replace waits to be
                         // asked about (`offer_queued_draw`).
-                        let active = self.state.turn.active;
-                        self.state.draw_cards(active, 1);
+                        // CR 805.4b, 805.6a. A replacement that suspends the
+                        // first draw queues the second behind it.
+                        for head in self.active_heads() {
+                            self.state.draw_cards(head, 1);
+                        }
                         self.offer_queued_draw();
                     }
                     (Phase::Beginning, Step::Draw)
@@ -205,6 +218,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.begin_step(next_phase, next_step);
     }
 
+    fn remember_combat_attackers(&mut self) {
+        let active = self.state.turn.active;
+        let entries = std::mem::take(&mut self.state.combat.declared_against_players);
+        let Some(mate) = self.state.other_head(active) else {
+            self.state.players[usize::from(active.get())].last_combat_attacked = entries;
+            return;
+        };
+        // A creature may already have left combat or changed hands. Use
+        // the most recent declaration for that exact incarnation.
+        let controllers: std::collections::BTreeMap<_, _> = self
+            .state
+            .per_turn
+            .attacked
+            .iter()
+            .map(|&(id, version, player)| ((id, version), player))
+            .collect();
+        let (mine, theirs) = entries.into_iter().partition(|(source, _)| {
+            controllers.get(&(source.object, source.version)) == Some(&active)
+        });
+        self.state.players[usize::from(active.get())].last_combat_attacked = mine;
+        self.state.players[usize::from(mate.get())].last_combat_attacked = theirs;
+    }
+
     fn finish_combat_end(&mut self) -> (Phase, Step) {
         self.state.delayed.retain(|watch| {
             !matches!(
@@ -218,9 +254,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
             )
         });
-        let active_seat = usize::from(self.state.turn.active.get());
-        self.state.players[active_seat].last_combat_attacked =
-            std::mem::take(&mut self.state.combat.declared_against_players);
+        self.remember_combat_attackers();
         self.state.combat = crate::combat::CombatState::default();
         self.state
             .per_turn
@@ -264,17 +298,24 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
-    fn enter_combat_or_skip(&mut self) -> (Phase, Step) {
-        let active = usize::from(self.state.turn.active.get());
-        let skipped_anyway = self.state.per_turn.skip_combat_phases;
-        let player = &mut self.state.players[active];
-        // "Skips their next combat phase" waits for a combat phase it can
-        // skip (CR 614.10a): one another effect skips already does not use it.
-        let delayed_skip = !skipped_anyway && player.combats_to_skip > 0;
-        if delayed_skip {
-            player.combats_to_skip -= 1;
+    /// A skip for either head skips the whole phase. A second obligation
+    /// waits for a phase that would actually happen (CR 805.8, 614.10a).
+    fn skip_combat(&mut self) -> bool {
+        if self.state.per_turn.skip_combat_phases {
+            return true;
         }
-        if skipped_anyway || delayed_skip {
+        for head in self.active_heads() {
+            let skips = &mut self.state.players[usize::from(head.get())].combats_to_skip;
+            if *skips != 0 {
+                *skips -= 1;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn enter_combat_or_skip(&mut self) -> (Phase, Step) {
+        if self.skip_combat() {
             self.enter_second_main_or_skip()
         } else {
             (Phase::Combat, Step::CombatBegin)
@@ -302,14 +343,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                 }
                 Phase::Combat => {
-                    let active = usize::from(self.state.turn.active.get());
-                    let skipped_anyway = self.state.per_turn.skip_combat_phases;
-                    let player = &mut self.state.players[active];
-                    let delayed_skip = !skipped_anyway && player.combats_to_skip > 0;
-                    if delayed_skip {
-                        player.combats_to_skip -= 1;
-                    }
-                    if !skipped_anyway && !delayed_skip {
+                    if !self.skip_combat() {
                         return (Phase::Combat, Step::CombatBegin);
                     }
                 }
@@ -340,16 +374,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // "Until your next upkeep" ends as that upkeep begins, before
         // anything triggers at it (CR 503.1).
         if next_step == Step::Upkeep {
-            let active = self.state.turn.active;
-            self.state.begin_upkeep_history(active);
-            self.state.play_permissions.retain(|permission| {
-                permission.player != active || !permission.window.expires_at_upkeep()
-            });
-            self.state.effects.begin_upkeep(active);
-            self.state.effects.remove_where(|fx| {
-                matches!(fx.duration, baylee_cards_dsl::Duration::UntilYourNextUpkeep)
-                    && fx.controller == active
-            });
+            for active in self.active_heads() {
+                self.state.begin_upkeep_history(active);
+                self.state.play_permissions.retain(|permission| {
+                    permission.player != active || !permission.window.expires_at_upkeep()
+                });
+                self.state.effects.begin_upkeep(active);
+                self.state.effects.remove_where(|fx| {
+                    matches!(fx.duration, baylee_cards_dsl::Duration::UntilYourNextUpkeep)
+                        && fx.controller == active
+                });
+            }
         }
         if next_step == Step::CombatBegin {
             // A combat phase begins with its beginning of combat step
@@ -398,7 +433,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(crate) fn cleanup_step(&mut self) -> bool {
         self.queue_delayed_at(crate::state::DelayedWhen::NextCleanup);
         self.queue_at_step(baylee_cards_dsl::DelayedStep::Cleanup);
-        let active = self.state.turn.active;
+        if self
+            .active_heads()
+            .any(|head| self.ask_cleanup_discard(head))
+        {
+            return true;
+        }
+        self.cleanup_ends_the_turns_effects();
+        false
+    }
+
+    fn ask_cleanup_discard(&mut self, active: PlayerId) -> bool {
         let hand_size = self.state.zones.list(ZoneLocation::Hand(active)).len();
         if let Some(max_hand) = self.state.maximum_hand_size(active)
             && hand_size > max_hand
@@ -410,8 +455,38 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.awaiting_answer = true;
             return true;
         }
-        self.cleanup_ends_the_turns_effects();
         false
+    }
+
+    /// CR 805.6: collect both selections privately before either discard
+    /// becomes visible. The same hand-size effects apply to both choices.
+    pub(in crate::engine) fn answer_cleanup_discard(
+        &mut self,
+        player: PlayerId,
+        cards: Vec<ObjectId>,
+    ) {
+        let leader = self.state.turn.active;
+        if player == leader
+            && let Some(partner) = self.state.other_head(leader)
+            && self.ask_cleanup_discard(partner)
+        {
+            self.pending_plan = Some(PlanKind::CleanupDiscard(cards));
+            return;
+        }
+        let since = self.state.journal.last_seq();
+        if let Some(PlanKind::CleanupDiscard(first)) = &mut self.pending_plan {
+            for card in std::mem::take(first) {
+                self.state
+                    .discard_card(card, leader, Cause::TurnBased, None);
+            }
+            self.pending_plan = None;
+        }
+        for card in cards {
+            self.state
+                .discard_card(card, player, Cause::TurnBased, None);
+        }
+        crate::graveyard_order::capture(&mut self.state, since);
+        self.cleanup_ends_the_turns_effects();
     }
 
     /// CR 514.2: all damage is removed and every "until end of turn" and

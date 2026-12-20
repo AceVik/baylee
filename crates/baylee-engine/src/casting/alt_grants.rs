@@ -201,7 +201,7 @@ fn grant_matches_face(
         return false;
     };
     if def.faces[face].types.contains(TypeSet::LAND)
-        || (grant.your_turn_only && state.turn.active != player)
+        || (grant.your_turn_only && !state.is_active_player(player))
         || (grant.as_sorcery_only && !super::sorcery_window(state, player))
         || !effect_allows_player(state, effect, player, grant.who, grant.once_per_turn)
         || !zone_matches_grant(state, player, effect, obj, grant.zones)
@@ -406,7 +406,7 @@ pub fn alt_cast_land_open(state: &GameState, player: PlayerId, card: ObjectId) -
         };
         if !grant.grant_zone_permission
             || !grant.allow_lands
-            || (grant.your_turn_only && state.turn.active != player)
+            || (grant.your_turn_only && !state.is_active_player(player))
             || (grant.as_sorcery_only && !super::sorcery_window(state, player))
             || grant.mana_cost_must_contain.is_some()
         {
@@ -436,7 +436,7 @@ pub(crate) fn alt_cast_graveyard_land_zone_open(state: &GameState, player: Playe
             };
             if !grant.grant_zone_permission
                 || !grant.allow_lands
-                || (grant.your_turn_only && state.turn.active != player)
+                || (grant.your_turn_only && !state.is_active_player(player))
             {
                 return false;
             }
@@ -475,7 +475,7 @@ pub(crate) fn consume_alt_cast_land_allowance(
         };
         if !grant.grant_zone_permission
             || !grant.allow_lands
-            || (grant.your_turn_only && state.turn.active != player)
+            || (grant.your_turn_only && !state.is_active_player(player))
             || (grant.as_sorcery_only && !super::sorcery_window(state, player))
             || grant.mana_cost_must_contain.is_some()
         {
@@ -605,7 +605,7 @@ pub(crate) fn alt_cast_zone_spell_open(
         }
         _ => as_zone_play_grant(&effect.modifier).is_some_and(|grant| {
             grant.grant_zone_permission
-                && (!grant.your_turn_only || state.turn.active == player)
+                && (!grant.your_turn_only || state.is_active_player(player))
                 && (!grant.as_sorcery_only || super::sorcery_window(state, player))
                 && effect_allows_player(state, effect, player, grant.who, grant.once_per_turn)
                 && zone_matches_grant(state, player, effect, obj, grant.zones)

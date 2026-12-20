@@ -208,7 +208,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .trigger_queue
             .iter()
             .map(|t| {
-                t.controller == controller && !t.in_chosen_order && self.trigger_finds_no_target(t)
+                self.state.turn_member(t.controller, controller)
+                    && !t.in_chosen_order
+                    && self.trigger_finds_no_target(t)
             })
             .collect();
         if !lost.contains(&true) {
@@ -238,7 +240,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let spent: Vec<bool> = self
             .trigger_queue
             .iter()
-            .map(|t| t.controller == controller && self.trigger_spent(t))
+            .map(|t| self.state.turn_member(t.controller, controller) && self.trigger_spent(t))
             .collect();
         let mut spent = spent.into_iter();
         self.trigger_queue
@@ -249,7 +251,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let run = self
             .trigger_queue
             .iter()
-            .take_while(|t| t.controller == controller)
+            .take_while(|t| self.state.turn_member(t.controller, controller))
             .count();
         if self.twins(run).iter().all(|twin| *twin == 0) {
             for t in self.trigger_queue.iter_mut().take(run) {
@@ -259,8 +261,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let n = u32::try_from(run).unwrap_or(u32::MAX);
         self.pending_plan = Some(PlanKind::TriggerOrder);
+        // The captain orders both heads' triggers. Individual controllers
+        // still choose the modes and targets of their own abilities.
+        let player = self
+            .state
+            .other_head(controller)
+            .map_or(controller, |p| controller.min(p));
         self.pending = Pending::Arrange {
-            player: controller,
+            player,
             cards: (0..n).rev().map(ObjectId::queued_trigger).collect(),
             piles: vec![ArrangePile::all_of(ArrangePlace::Stack, n)],
             prompt: ArrangePrompt::TriggerOrder,
@@ -394,7 +402,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// abilities and the reason this question exists.
     fn same_to_order(&self, a: &PendingTrigger, b: &PendingTrigger) -> bool {
         let aim = |t: &PendingTrigger| t.implicit_target.filter(|id| *id != t.source);
-        if a.text != b.text
+        if a.controller != b.controller
+            || (self.state.two_headed_giant() && a.event_player != b.event_player)
+            || a.text != b.text
             || a.chosen_mode != b.chosen_mode
             || a.related_objects != b.related_objects
             || a.found_objects != b.found_objects

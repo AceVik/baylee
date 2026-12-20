@@ -2317,7 +2317,7 @@ fn build_pod(
         graveyard_count: seat.map_or(0, |s| s.graveyard_count),
         has_lost: seat.is_some_and(baylee_view::SeatView::has_lost),
         is_local: player == view.seat,
-        is_active: player == view.active,
+        is_active: view.is_active(player),
         is_awaited: is_awaited(view, player),
         role,
         lanes,

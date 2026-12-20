@@ -178,7 +178,7 @@ fn attacking(view: &PlayerView, options: &[BlockOption]) -> Vec<ObjectId> {
 ///    worth nothing after the game is over. An attacker the view cannot
 ///    describe counts here as well: the engine offered a pairing against it,
 ///    so it exists, and what it will deal is unknown rather than nought.
-///    One aimed at a walker or at another seat does not (CR 508.1b).
+///    Both heads defend shared life. A walker takes its own hits (CR 508.1b).
 ///
 ///    **1b. Keep a walker that would die.** When what is aimed at one of
 ///    this seat's planeswalkers reaches its loyalty (CR 120.3c, CR 704.5i),
@@ -785,10 +785,15 @@ fn survives_with(
     remaining - max_other < life
 }
 
-/// What an attacker is aimed at (CR 508.1b). One the view does not describe
+/// What an attacker is aimed at (CR 508.1b). Both heads map to the captain
+/// when estimating damage to shared life. One the view does not describe
 /// is taken to be aimed at this seat, the reading that cannot cost the game.
 fn aimed(board: &Board, id: ObjectId) -> Defender {
-    board.aim(id).unwrap_or(Defender::Player(board.view.seat))
+    let me = board.view.seat;
+    match board.aim(id) {
+        Some(aim) if !board.view.defends_life(me, aim) => aim,
+        _ => Defender::Player(me),
+    }
 }
 
 /// One of this seat's planeswalkers under attack.
@@ -808,7 +813,7 @@ fn walkers_under_attack(board: &Board, attacking: &[ObjectId]) -> Vec<Besieged> 
         };
         let Some(object) = board
             .object(walker)
-            .filter(|o| o.controller == board.view.seat)
+            .filter(|o| board.view.shares_turn(o.controller, board.view.seat))
         else {
             continue;
         };
@@ -1009,7 +1014,7 @@ pub(crate) fn choose_attackers(
 ) -> Vec<ObjectId> {
     let view = board.view;
     let defenders: Vec<Fighter> = view
-        .battlefield_of(victim)
+        .combat_permanents(victim)
         .filter(|o| {
             o.types.contains(baylee_core::types::TypeSet::CREATURE)
                 && !o.status.contains(baylee_view::ObjectStatus::TAPPED)
@@ -1080,9 +1085,9 @@ pub(crate) fn choose_attackers(
 /// [`Fighter`] model the rest of this file uses — flying needs flying or
 /// reach, menace needs two, trample pushes the excess through a chump.
 ///
-/// Each hostile seat is asked on its own, because each attacks in its own
-/// turn and a creature that blocks is not tapped by it; damage that several
-/// opponents add up to over one round is not modelled, and neither is
+/// Estimate each hostile turn separately, pooling both boards in Two-Headed
+/// Giant. Blocking does not tap a creature. Damage accumulated across turns
+/// is not modelled, and neither is
 /// commander damage or poison. Double strike is twice the power, and with
 /// trample its second step meets no blocker at all (CR 702.19d). Deathtouch
 /// makes one point lethal damage (CR 702.2c), which is not read into a
@@ -1104,6 +1109,7 @@ pub(crate) fn hold_back_for_the_crack_back(
         .seats
         .iter()
         .filter(|s| !s.has_lost() && hostile(s.player))
+        .filter(|s| !view.two_headed_giant() || s.player == victim)
         .filter(|s| !(attack_is_lethal && s.player == victim))
         .map(|s| {
             creatures(view, s.player, |_| true)
@@ -1224,7 +1230,7 @@ pub(crate) fn aim(
                 return None;
             };
             let walker = board.object(id)?;
-            if walker.controller != victim {
+            if !board.view.shares_turn(walker.controller, victim) {
                 return None;
             }
             let loyalty = i32::from(walker.counter_count(baylee_view::CounterKind::Loyalty));
@@ -1283,7 +1289,7 @@ pub(crate) fn creatures(
     seat: PlayerId,
     keep: impl Fn(&PublicObject) -> bool,
 ) -> Vec<Fighter> {
-    view.battlefield_of(seat)
+    view.combat_permanents(seat)
         .filter(|o| o.types.contains(TypeSet::CREATURE) && keep(o))
         .filter_map(|o| {
             Fighter::from_object(o).map(|mut f| {

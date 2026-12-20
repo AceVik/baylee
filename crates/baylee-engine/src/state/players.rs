@@ -6,6 +6,71 @@ use crate::turn::DayNight;
 use baylee_core::ids::{ObjectId, PlayerId};
 
 impl GameState {
+    /// Which active player a step ability refers to. Reading a singular
+    /// player must never change the turn or simultaneous-choice order.
+    pub(crate) fn active_subject(&self) -> PlayerId {
+        self.per_turn
+            .other_head
+            .step_subject
+            .unwrap_or(self.turn.active)
+    }
+
+    /// Simultaneous choices follow turn order (CR 101.4). Two-Headed Giant
+    /// uses both active seats first, then both opponents, in seat order
+    /// within each team (CR 805.6). Departed seats keep their positions.
+    pub(crate) fn apnap_player(&self, distance: usize) -> PlayerId {
+        self.turn_order_player(self.turn.active, distance)
+    }
+
+    /// The same sequence for instructions that start with a particular
+    /// player, for example "starting with you, each player votes".
+    pub(crate) fn turn_order_player(&self, first: PlayerId, distance: usize) -> PlayerId {
+        if let Some(partner) = self.other_head(first) {
+            return match distance {
+                0 => first,
+                1 => partner,
+                _ => {
+                    self.players
+                        .iter()
+                        .filter(|p| p.id != first && p.id != partner)
+                        .nth(distance - 2)
+                        .expect("distance within table")
+                        .id
+                }
+            };
+        }
+        self.players[(usize::from(first.get()) + distance) % self.players.len()].id
+    }
+
+    /// Inverse of [`Self::apnap_player`] for stable sorts.
+    pub(crate) fn apnap_distance(&self, player: PlayerId) -> usize {
+        let active = self.turn.active;
+        if let Some(partner) = self.other_head(active) {
+            if player == active {
+                return 0;
+            }
+            if player == partner {
+                return 1;
+            }
+            // Moving the two active players to the front shifts a player
+            // back one place per active seat originally behind them.
+            return usize::from(player.get())
+                + usize::from(active > player)
+                + usize::from(partner > player);
+        }
+        let seats = self.players.len();
+        (usize::from(player.get()) + seats - usize::from(active.get()) % seats) % seats
+    }
+
+    /// Both heads' triggers share one ordering decision (CR 805.7).
+    pub(crate) fn trigger_order_group(&self, controller: PlayerId) -> usize {
+        if self.two_headed_giant() {
+            usize::from(!self.is_active_player(controller))
+        } else {
+            self.apnap_distance(controller)
+        }
+    }
+
     /// The latest applicable hand-size setting, or the normal seven-card limit.
     /// Removing the maximum is itself a timestamped setting (CR 613.11).
     #[must_use]
@@ -87,9 +152,8 @@ impl GameState {
     /// Zero is always payable whatever the life total, including a negative
     /// one, which is CR 119.4b said exactly.
     ///
-    /// Two-Headed Giant pays out of the team's life total (CR 119.4a), which
-    /// this does not model: teams exist here ([`Player::team`]) but life
-    /// does not pool — every seat carries its own — so this asks the seat.
+    /// In Two-Headed Giant each seat reads the same total, updated with
+    /// each payment (CR 119.4a).
     ///
     /// A player who can't lose life can't pay any (CR 119.8), which
     /// [`Self::life_payable`] answers for this and for the pay-X-life cap.
@@ -114,6 +178,16 @@ impl GameState {
             .map_or(0, |p| p.life)
     }
 
+    /// A prohibition on gaining or losing life, or winning or losing the
+    /// game, reaches both heads in Two-Headed Giant (CR 810.8a, 810.9g–h).
+    /// Replacements of individual events still check the actual recipient.
+    pub(crate) fn affected_head(&self, player: PlayerId, players: &[PlayerId]) -> bool {
+        players.contains(&player)
+            || self
+                .other_head(player)
+                .is_some_and(|other| players.contains(&other))
+    }
+
     /// Whether a continuous rule forbids any change to this player's life total.
     #[must_use]
     pub fn life_total_cant_change(&self, player: PlayerId) -> bool {
@@ -124,7 +198,7 @@ impl GameState {
                     return false;
                 };
                 crate::eval::players_for_source(who, self, effect.controller, effect.source)
-                    .is_some_and(|players| players.contains(&player))
+                    .is_some_and(|players| self.affected_head(player, &players))
             })
     }
 
@@ -143,7 +217,7 @@ impl GameState {
                     return false;
                 };
                 crate::eval::players_for_source(who, self, fx.controller, fx.source)
-                    .is_some_and(|p| p.contains(&player))
+                    .is_some_and(|p| self.affected_head(player, &p))
             })
     }
 
@@ -160,10 +234,11 @@ impl GameState {
                     return false;
                 }
                 if let Some(seats) = fx.filter.seats() {
-                    return seats.contains(player) && !self.has_left(player);
+                    return !self.has_left(player)
+                        && self.heads(player).any(|head| seats.contains(head));
                 }
                 crate::eval::players_for_source(who, self, fx.controller, fx.source)
-                    .is_some_and(|p| p.contains(&player))
+                    .is_some_and(|p| self.affected_head(player, &p))
             })
     }
 
@@ -285,7 +360,7 @@ impl GameState {
                     return false;
                 };
                 crate::eval::players_for_source(who, self, fx.controller, fx.source)
-                    .is_some_and(|p| p.contains(&player))
+                    .is_some_and(|p| self.affected_head(player, &p))
             })
     }
 
@@ -484,9 +559,8 @@ impl GameState {
             return;
         }
         let seats = self.players.len();
-        let active = usize::from(self.turn.active.get());
         let heir = (0..seats)
-            .map(|offset| PlayerId::new(((active + offset) % seats) as u8))
+            .map(|offset| self.apnap_player(offset))
             .find(|&p| !self.has_left(p) && !leaving.contains(&p));
         match heir {
             Some(heir) => self.set_monarch(heir),
@@ -520,9 +594,8 @@ impl GameState {
             return;
         }
         let seats = self.players.len();
-        let active = usize::from(self.turn.active.get());
         let heir = (0..seats)
-            .map(|offset| PlayerId::new(((active + offset) % seats) as u8))
+            .map(|offset| self.apnap_player(offset))
             .find(|&p| !self.has_left(p) && !leaving.contains(&p));
         match heir {
             Some(heir) => self.take_initiative(heir),

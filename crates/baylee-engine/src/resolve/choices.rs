@@ -1596,11 +1596,7 @@ pub(super) fn exec_choice(
             })
         }
         Effect::EachPlayerMayPutFromHandOntoBattlefieldRepeatUntilNone { filter } => {
-            let seats = state.players.len();
-            let initial_round: Vec<PlayerId> = (0..seats)
-                .map(|offset| PlayerId::new(((usize::from(you.get()) + offset) % seats) as u8))
-                .filter(|&p| !state.has_left(p))
-                .collect();
+            let initial_round = super::player_number_choices::turn_order_starting_with(state, you);
             advance_eureka(state, res, initial_round, false, filter)
         }
         Effect::PlayerMayMillOr {
@@ -1805,13 +1801,8 @@ pub(super) fn advance_eureka(
         if !any_put_this_round {
             return None;
         }
-        let seats = state.players.len();
-        remaining_in_round = (0..seats)
-            .map(|offset| {
-                PlayerId::new(((usize::from(res.controller.get()) + offset) % seats) as u8)
-            })
-            .filter(|&p| !state.has_left(p))
-            .collect();
+        remaining_in_round =
+            super::player_number_choices::turn_order_starting_with(state, res.controller);
         any_put_this_round = false;
         if remaining_in_round.is_empty() {
             return None;
@@ -1896,10 +1887,8 @@ fn payment_player(
         .is_none_or(|batch| batch.operation != operation)
     {
         let mut remaining = players_of(relation, state, res.controller, res);
-        let seats = state.players.len();
-        let active = usize::from(state.turn.active.get());
         // CR 101.4: active player first, then the other players in turn order.
-        remaining.sort_by_key(|player| (usize::from(player.get()) + seats - active) % seats);
+        remaining.sort_by_key(|player| state.apnap_distance(*player));
         remaining.reverse();
         let previous_player = res.subject.event_player();
         res.subject.payment_batches.push(PaymentBatch {

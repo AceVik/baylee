@@ -254,36 +254,16 @@ impl<'a> Checker<'a> {
         let report = formats::validate_loaded(
             deck,
             Rules {
-                format: key,
+                format: format.as_str(),
                 facts: Some(&self.table),
                 list: None,
             },
         );
-        let mut problems: Vec<Problem> = report.problems.clone();
-        if format == Format::Highlander {
-            // Vintage's own shape is sixty cards and four copies; Baylee
-            // Highlander asks for its singleton shape instead, which
-            // `admit` checks over the deck and its sideboard. Gladiator is
-            // that shape under its own key, asked of no table.
-            let cards = |list: &[baylee_cards::decks::DeckCard]| -> Vec<CardIndex> {
-                list.iter().map(|c| c.index).collect()
-            };
-            let shape = formats::validate(
-                formats::DeckCards {
-                    main: &cards(&deck.main),
-                    side: &cards(&deck.sideboard),
-                    leaders: &cards(&deck.commanders),
-                },
-                Rules {
-                    format: "gladiator",
-                    facts: None,
-                    list: None,
-                },
-            );
-            problems.retain(|problem| !is_shape(*problem));
-            problems.extend(shape.problems);
-        }
-        let mut out: Vec<String> = problems.iter().map(|p| word(*p, format)).collect();
+        let mut out: Vec<String> = report
+            .problems
+            .into_iter()
+            .map(|p| word(p, format))
+            .collect();
         if report.unchecked.statuses {
             out.push(format!(
                 "the legality facts from {} hold no verdicts for {key}: fetch them again",
@@ -297,43 +277,9 @@ impl<'a> Checker<'a> {
                 name_of(CardIndex::new(*card))
             ));
         }
-        if format == Format::Commander {
-            let allowed = deck
-                .commanders
-                .iter()
-                .filter_map(|c| baylee_cards::print_rules::identity(c.index, c.choices))
-                .fold(
-                    baylee_core::color::ColorSet::EMPTY,
-                    baylee_core::color::ColorSet::union,
-                );
-            for card in &deck.main {
-                if !card.choices.colors().difference(allowed).is_empty() {
-                    out.push(format!(
-                        "«{}» has circled colours outside the commanders' identity",
-                        name_of(card.index)
-                    ));
-                }
-            }
-        }
         out.dedup();
         out
     }
-}
-
-/// Whether `problem` is about a deck's shape rather than a card's verdict.
-const fn is_shape(problem: Problem) -> bool {
-    matches!(
-        problem,
-        Problem::TooFew { .. }
-            | Problem::WrongSize { .. }
-            | Problem::TooManyCopies { .. }
-            | Problem::SideboardTooBig { .. }
-            | Problem::Leaders { .. }
-            | Problem::NotALeader { .. }
-            | Problem::CannotLeadTogether { .. }
-            | Problem::OutsideIdentity { .. }
-            | Problem::LeadersNotTaken
-    )
 }
 
 /// `problem` in a sentence, its card named.
@@ -378,6 +324,7 @@ fn word(problem: Problem, format: Format) -> String {
             format!("«{}» is outside the commanders' colour identity", card(n))
         }
         Problem::LeadersNotTaken => "only a Commander deck has commanders".to_string(),
+        Problem::TeamOverlap => "the teammates' decks share a card they may not share".to_owned(),
         Problem::Banned { card: n } => format!("«{}» is banned in {key}", card(n)),
         Problem::Restricted { card: n, have } => format!(
             "«{}» is restricted in {key}: one copy, and the deck holds {have}",

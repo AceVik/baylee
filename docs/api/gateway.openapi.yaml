@@ -3402,6 +3402,122 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /lobby/draft:
+    get:
+      summary: Discover open drafts and recover the caller's own seat
+      description: |-
+        Returns `DraftLobby` with open rooms and the signed-in player's
+        private draft table. Reconnecting with the same account recovers their pack,
+        pool, registration and current game.
+      operationId: list_drafts
+      tags:
+      - Lobby
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: Rooms and the caller's own draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftLobby"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            The account is banned (`ban`) or must accept the terms in force first
+            (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many draft requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+    post:
+      summary: Create, join, start or leave a draft, answer a pack or play a round
+      description: |-
+        Send one `DraftRequest` with the room identifier after creation.
+        The server chooses the seat from the session. A confirmed match returns a
+        game identifier for the usual seat claim.
+      operationId: change_draft
+      tags:
+      - Lobby
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DraftRequest"
+        required: true
+        description: One externally tagged draft command
+      responses:
+        "200":
+          description: The caller's refreshed draft lobby
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftLobby"
+        "400":
+          description: Invalid source or request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            The account is banned (`ban`) or must accept the terms in force first
+            (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: Draft unavailable to this player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: Stale action or unavailable seat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Draft or game limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: |-
+            - The account store is unavailable
+            - No engine or account store available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   "/games/{id}/event-look":
     post:
       summary: Present equipped event rewards to this table
@@ -9219,6 +9335,33 @@ components:
       required:
       - archived
       description: "`PUT /decks/{id}`."
+    DeckWarning:
+      type: object
+      properties:
+        format:
+          type: string
+          description: The format against which the deck was checked.
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/Problem"
+          description: Each violation, with the registry index of an affected card where applicable.
+        unchecked:
+          type: boolean
+          description: Whether part of the format or its catalog could not be checked.
+        catalog_missing:
+          type: boolean
+          description: The gateway has no catalog verdicts for this format.
+        hidden:
+          type: array
+          items:
+            $ref: "#/components/schemas/HiddenViolation"
+          description: Reasons with card details withheld, once per category.
+      required:
+      - format
+      - problems
+      - unchecked
+      description: The deck's format violations. No card without a violation is identified.
     Delivered:
       type: object
       properties:
@@ -9389,6 +9532,366 @@ components:
       description: >-
         A report from a client signed in to no gateway; every field named, no other
         taken.
+    DraftAction:
+      oneOf:
+      - type: string
+        enum:
+        - AutoBuild
+        description: Register the suggested main deck unchanged.
+      - type: object
+        required:
+        - Pick
+        additionalProperties: false
+        properties:
+          Pick:
+            type: object
+            additionalProperties: false
+            required:
+            - round
+            - pick
+            - index
+            properties:
+              round:
+                type: integer
+                minimum: 1
+                maximum: 6
+                description: Booster number from DraftView.
+              pick:
+                type: integer
+                minimum: 1
+                maximum: 15
+                description: Current pick within the booster.
+              index:
+                type: integer
+                minimum: 0
+                maximum: 14
+                description: Position in your open pack.
+      - type: object
+        required:
+        - Submit
+        additionalProperties: false
+        properties:
+          Submit:
+            type: object
+            additionalProperties: false
+            required:
+            - main
+            properties:
+              main:
+                description: One index per copy. Unused picks form the sideboard.
+                type: array
+                minItems: 40
+                maxItems: 250
+                items:
+                  $ref: "#/components/schemas/DraftCard"
+    DraftCard:
+      type: integer
+      description: CardIndex from this build's registry.
+      minimum: 0
+      maximum: 4294967295
+    DraftLobby:
+      type: object
+      required:
+      - rooms
+      - current
+      properties:
+        rooms:
+          description: Other drafts accepting players.
+          type: array
+          maxItems: 128
+          items:
+            $ref: "#/components/schemas/DraftRoom"
+        current:
+          oneOf:
+          - $ref: "#/components/schemas/DraftTable"
+          - type: "null"
+    DraftRequest:
+      description: One command. The bearer determines the caller's seat.
+      type: object
+      minProperties: 1
+      maxProperties: 1
+      additionalProperties: false
+      properties:
+        Create:
+          type: object
+          additionalProperties: false
+          required:
+          - name
+          - seats
+          - source
+          properties:
+            name:
+              type: string
+              description: Public room name truncated to 60 characters.
+            seats:
+              $ref: "#/components/schemas/DraftSeatCount"
+            source:
+              $ref: "#/components/schemas/DraftSource"
+        Join:
+          $ref: "#/components/schemas/DraftRoomCommand"
+        Start:
+          $ref: "#/components/schemas/DraftRoomCommand"
+        Leave:
+          $ref: "#/components/schemas/DraftRoomCommand"
+        Act:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - action
+          properties:
+            id:
+              type: string
+              format: uuid
+            action:
+              $ref: "#/components/schemas/DraftAction"
+        Play:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - round
+          properties:
+            id:
+              type: string
+              format: uuid
+            round:
+              type: integer
+              minimum: 1
+              maximum: 7
+              description: Current match round from DraftTable.
+      examples:
+      - Create:
+          name: Friday
+          seats: 4
+          source:
+            Baylee:
+              set: null
+      - Act:
+          id: 019a01f8-8898-7f10-8f8d-4dead32ca718
+          action:
+            Pick:
+              round: 1
+              pick: 1
+              index: 0
+    DraftRoom:
+      type: object
+      required:
+      - id
+      - name
+      - seats
+      - players
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 60
+        seats:
+          $ref: "#/components/schemas/DraftSeatCount"
+        players:
+          description: Public handles in chair order. The house fills empty chairs at start.
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+    DraftRoomCommand:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifier of the waiting or active draft.
+    DraftSeatCount:
+      type: integer
+      enum:
+      - 2
+      - 4
+      - 6
+      - 8
+    DraftSource:
+      type: object
+      minProperties: 1
+      maxProperties: 1
+      additionalProperties: false
+      properties:
+        Baylee:
+          description: Three 15-card boosters per chair from supported cards.
+          type: object
+          additionalProperties: false
+          properties:
+            set:
+              type:
+              - string
+              - "null"
+              description: Optional set code. Omit for the whole registry.
+        Edition:
+          description: Six eight-card boosters per chair from weighted sheets.
+          type: object
+          additionalProperties: false
+          required:
+          - set
+          properties:
+            set:
+              type: string
+              description: DRK or FEM or a CHAOS mix of three boosters each.
+        Cube:
+          description: >-
+            At least 45 copies per chair and at most 1000 in total. Dealt without
+            replacement.
+          type: object
+          additionalProperties: false
+          required:
+          - cards
+          properties:
+            cards:
+              type: array
+              minItems: 1
+              maxItems: 1000
+              items:
+                type: string
+                description: English card name or counted deck row.
+    DraftTable:
+      type: object
+      required:
+      - room
+      - host
+      - view
+      - game_id
+      - seconds_left
+      - round
+      - rounds
+      - opponent
+      - waiting
+      - done
+      properties:
+        room:
+          $ref: "#/components/schemas/DraftRoom"
+        host:
+          type: boolean
+        view:
+          description: Private to the signed-in chair after dealing.
+          oneOf:
+          - $ref: "#/components/schemas/DraftView"
+          - type: "null"
+        game_id:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Claim the assigned game through the usual seat endpoint.
+        seconds_left:
+          type:
+          - integer
+          - "null"
+          minimum: 0
+          description: >-
+            Time until automatic pick or registration, or until a house substitute may be
+            requested.
+        round:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: Match round.
+        rounds:
+          type: integer
+          enum:
+          - 1
+          - 3
+          - 5
+          - 7
+        opponent:
+          type:
+          - integer
+          - "null"
+          minimum: 0
+          maximum: 7
+          description: Paired chair index.
+        waiting:
+          type: boolean
+          description: Awaiting confirmation or another pairing's result.
+        done:
+          type: boolean
+          description: All rounds have ended.
+    DraftView:
+      type: object
+      required:
+      - seat
+      - seats
+      - round
+      - rounds
+      - pick
+      - phase
+      - ready
+      - pack
+      - pool
+      - main
+      - basics
+      properties:
+        seat:
+          type: integer
+          minimum: 0
+          maximum: 7
+        seats:
+          $ref: "#/components/schemas/DraftSeatCount"
+        round:
+          type: integer
+          minimum: 1
+          maximum: 6
+          description: Booster number.
+        rounds:
+          type: integer
+          enum:
+          - 3
+          - 6
+          description: Total boosters per chair.
+        pick:
+          type: integer
+          minimum: 1
+          maximum: 15
+        phase:
+          type: string
+          enum:
+          - Picking
+          - Building
+          - Complete
+        ready:
+          type: array
+          description: One flag per seat for the current decision.
+          minItems: 2
+          maxItems: 8
+          items:
+            type: boolean
+        pack:
+          type: array
+          maxItems: 15
+          description: Your current pack. Empty after your pick until the next pass.
+          items:
+            $ref: "#/components/schemas/DraftCard"
+        pool:
+          type: array
+          maxItems: 48
+          description: Your own picks in order.
+          items:
+            $ref: "#/components/schemas/DraftCard"
+        main:
+          type: array
+          maxItems: 250
+          description: Suggested main deck during construction and registered list upon submission.
+          items:
+            $ref: "#/components/schemas/DraftCard"
+        basics:
+          type: array
+          minItems: 5
+          maxItems: 5
+          description: Plains, Island, Swamp, Mountain and Forest in that order.
+          items:
+            $ref: "#/components/schemas/DraftCard"
     Equipment:
       type: object
       additionalProperties: false
@@ -10079,6 +10582,17 @@ components:
       allOf:
       - $ref: "#/components/schemas/Build"
       description: "`GET /health`."
+    HiddenViolation:
+      type: string
+      enum:
+      - banned
+      - restricted
+      - not_legal
+      - too_many_copies
+      - outside_identity
+      - leader
+      - room_list
+      description: A violation whose card details are private to the deck owner.
     HostBody:
       type: object
       properties:
@@ -10769,6 +11283,9 @@ components:
           description: >-
             Whether the room's list would turn this chair's deck away at its next ready;
             the reasons are its player's alone.
+        deck_warning:
+          $ref: "#/components/schemas/DeckWarning"
+          description: Format violations for claimed participants of a waiting room only.
         hosted:
           anyOf:
           - $ref: "#/components/schemas/HostedSeat"
@@ -11827,6 +12344,7 @@ components:
       - $ref: "#/components/schemas/ProblemListBanned"
       - $ref: "#/components/schemas/ProblemListRestricted"
       - $ref: "#/components/schemas/ProblemListBannedAsCommander"
+      - $ref: "#/components/schemas/ProblemTeamOverlap"
       discriminator:
         propertyName: kind
         mapping:
@@ -11846,6 +12364,7 @@ components:
           list_banned: "#/components/schemas/ProblemListBanned"
           list_restricted: "#/components/schemas/ProblemListRestricted"
           list_banned_as_commander: "#/components/schemas/ProblemListBannedAsCommander"
+          team_overlap: "#/components/schemas/ProblemTeamOverlap"
       description: >-
         One reason a deck fails a check; `kind` says which, and the other fields are
         that kind's. A card is its registry index, as in `GET /pool`. A client words each
@@ -12087,6 +12606,19 @@ components:
       - have
       - limit
       description: A sideboard over what the shape takes; a Commander deck takes none.
+    ProblemTeamOverlap:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - team_overlap
+          description: "Discriminator: team_overlap"
+      required:
+      - kind
+      description: >-
+        Two teammates share a card their decks may not share. Do not reveal the card's
+        identity to the rest of the table.
     ProblemTooFew:
       type: object
       properties:
@@ -12684,8 +13216,8 @@ components:
           - "null"
           description: >-
             The format the table plays, by Scryfall's key. With a list it must be the
-            list's, unless the list is `freeform`; absent, it is the list's. Without a list it is
-            said on the table and checks nothing.
+            list's, unless the list is `freeform`; absent, it is the list's. Without a list this
+            selects advisory format checks.
       description: >-
         The list a room holds decks to, and the format it plays. Both absent take any
         list away and leave a table that takes every deck.
@@ -12720,6 +13252,9 @@ components:
     RoomSetup:
       type: object
       properties:
+        two_headed_giant:
+          type: boolean
+          description: Two teams of two with shared turns and shared life.
         loop_policy:
           anyOf:
           - $ref: "#/components/schemas/LoopPolicy"
@@ -12730,7 +13265,10 @@ components:
         starting_life:
           type: integer
           format: int32
-          description: The life every player starts with, 1 to 999, unless their seat says otherwise.
+          description: >-
+            The life every player starts with, 1 to 999, unless their seat says otherwise.
+            In Two-Headed Giant choose 30 for Constructed or 60 for Commander, shared by the
+            team.
           minimum: 1
           maximum: 999
         free_mulligans:

@@ -176,6 +176,7 @@ impl GameState {
             // A house rule, the same on every fork.
             colorless_pays_generic_first: _,
             rules_revision: _,
+            two_headed_giant: _,
             // The snapshot hash's cache of its own bytes; a clone starts
             // without it.
             snapshot_memo: _,

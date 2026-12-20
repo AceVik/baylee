@@ -9065,6 +9065,17 @@ an arithmetic.
 
 ### The turn goes round at a pace a person can follow (30.10.2026)
 
+For Two-Headed Giant the pace remembers the active partner with each
+step. Both teammates' phase bars and roster chips light together. The
+waiting marker still follows the one chair being asked. Both plates
+show the team's life, and the seat detail identifies it as shared.
+The local team's bars use the same phase stops. The casting preview,
+automatic passes and camera treat either teammate's turn as their own.
+The lower-numbered chair on each team declares attacks and blocks for
+both players. Its detail card explains the role. The declaration drawer
+names each creature's controller. Damage and lifelink estimates combine
+both heads' contributions into one balance per team.
+
 The owner, 29.10.2026: phase transitions at the table should be smooth,
 good-looking animations, and slower, so a person can follow what happened.
 The engine moves through the steps as fast as the seats pass, and when the

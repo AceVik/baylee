@@ -1122,6 +1122,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 | resolve::AwaitingOp::PutAttachedHostPlayer(_)
                                 | resolve::AwaitingOp::CreateTokenAttachedPlayer { .. }
                                 | resolve::AwaitingOp::DemonstrateOpponent
+                                | resolve::AwaitingOp::SetTeamLife(_)
+                                | resolve::AwaitingOp::ProliferatePoison(..)
                                 | resolve::AwaitingOp::ChoosePlayerEx { .. }
                                 | resolve::AwaitingOp::SecretGuessPickGuesser { .. }
                         )
@@ -1634,7 +1636,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     // determination is not targeting at all (CR 115.1), and
                     // the step it belongs to grants nobody priority to cast
                     // anything that could be.
-                    PlanKind::UntapChoice
+                    PlanKind::UntapChoice(_)
+                    | PlanKind::CleanupDiscard(_)
                     | PlanKind::UntapLimit { .. }
                     | PlanKind::UntapReplacements(_)
                     | PlanKind::BlockTapCost(_) => {
@@ -3207,15 +3210,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     // any untap limit and then "then they untap them all
                     // simultaneously" — never from the top, where phasing
                     // and the day/night check have already happened.
-                    Some(PlanKind::UntapChoice) => {
-                        self.untap_under_limits(objects, Vec::new());
+                    Some(PlanKind::UntapChoice(mut kept)) => {
+                        kept.extend(objects);
+                        self.untap_under_limits(player, kept, Vec::new());
                         return Ok(());
                     }
                     // What untaps under a limit (CR 502.3): counted against
                     // every limit, and asked again while any has room.
                     Some(PlanKind::UntapLimit { kept, mut chosen }) => {
                         chosen.extend(objects);
-                        self.untap_under_limits(kept, chosen);
+                        self.untap_under_limits(player, kept, chosen);
                         return Ok(());
                     }
                     // The attackers in a band with an attacker with banding
@@ -3437,16 +3441,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         return Err(EngineError::IllegalAction("card not in hand"));
                     }
                 }
-                let since = self.state.journal.last_seq();
-                for card in objects {
-                    self.state
-                        .discard_card(card, player, Cause::TurnBased, None);
-                }
-                crate::graveyard_order::capture(&mut self.state, since);
-                // Then CR 514.2, and the step's check after it (CR 514.3a):
-                // a trigger on the discard waits for that check like any
-                // other, since triggers are collected from the journal.
-                self.cleanup_ends_the_turns_effects();
+                self.answer_cleanup_discard(player, objects);
                 Ok(())
             }
             (

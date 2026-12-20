@@ -176,7 +176,7 @@ pub(super) fn spend(
     legal: &LegalActions,
 ) -> Option<usize> {
     let actor = view.decision_player.unwrap_or(view.seat);
-    if view.active != actor
+    if !view.is_active(actor)
         || view.phase != Phase::SecondMain
         || !view.stack.is_empty()
         || view.owed.is_some()
@@ -197,7 +197,7 @@ pub(super) fn react_window(
     legal: &LegalActions,
 ) -> Option<(usize, Vec<ObjectId>)> {
     let actor = view.decision_player.unwrap_or(view.seat);
-    if view.active == actor || view.owed.is_some() {
+    if view.is_active(actor) || view.owed.is_some() {
         return None;
     }
     let theirs_on_stack = !view.stack.is_empty()
@@ -270,7 +270,7 @@ pub(super) fn counter(
     legal: &LegalActions,
 ) -> Option<usize> {
     let actor = view.decision_player.unwrap_or(view.seat);
-    if view.active == actor
+    if view.is_active(actor)
         || view.owed.is_some()
         || view.stack.is_empty()
         || !view

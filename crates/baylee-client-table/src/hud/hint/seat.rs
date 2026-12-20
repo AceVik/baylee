@@ -112,7 +112,7 @@ pub(crate) fn sync(
         return;
     };
     let lang = Lang::of(&settings.lang);
-    let turn = view.active == player;
+    let turn = view.is_active(player);
     let waiting = rail::shows_awaited(view, wait.as_deref(), player);
     let mut progress = 0.;
     if let Some((entity, mut old, _)) = current {
@@ -259,6 +259,26 @@ fn build(
             .filter(|_| duel.replay.is_none())
             .and_then(|labels| labels.label(&game.game_id, number, &numbered))
             .unwrap_or((numbered, palette::LEDGE_SOFT));
+        let text = if duel
+            .view
+            .as_ref()
+            .is_some_and(baylee_view::PlayerView::two_headed_giant)
+        {
+            let shared = Phrase::TeamLife.fill(lang, &[&plate.life.to_string()]);
+            let mut line = format!("{} · {text} · {shared}", Phrase::TemplateGiant.text(lang));
+            if game
+                .seats
+                .iter()
+                .find(|s| s.team == Some(number))
+                .is_some_and(|s| s.player == player)
+            {
+                line.push('\n');
+                line.push_str(Phrase::GiantCaptain.text(lang));
+            }
+            line
+        } else {
+            text
+        };
         label(commands, root, fonts, glyph::SHIELD, text, tint, scale);
     }
     commands.spawn((
@@ -591,8 +611,7 @@ fn custom_team_labels_stay_on_their_own_table() {
 }
 
 #[cfg(test)]
-#[test]
-fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
+fn hovered_team_seat() -> (App, Entity) {
     use baylee_client_core::test_support::{ViewBuilder, statics};
     use baylee_protocol::seating::{TeamNameCommand, TeamNames};
     use bevy::picking::hover::PickingInteraction;
@@ -637,6 +656,14 @@ fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
             PickingInteraction::Hovered,
         ))
         .id();
+    (app, source)
+}
+
+#[cfg(test)]
+#[test]
+fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
+    use baylee_client_core::test_support::ViewBuilder;
+    let (mut app, source) = hovered_team_seat();
     let mut cards = app.world_mut().query_filtered::<Entity, With<Panel>>();
     let mut words = app.world_mut().query::<&Text>();
     app.update();
@@ -668,16 +695,28 @@ fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
     );
     app.update();
     assert_eq!(cards.single(app.world()).unwrap(), first);
-    app.world_mut()
-        .resource_mut::<Duel>()
-        .view
-        .as_mut()
-        .unwrap()
-        .seats[0]
-        .life = 123;
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        let mut view = ViewBuilder::new(4).build();
+        view.active_partner = Some(PlayerId::new(1));
+        view.seats[0].life = 123;
+        view.seats[1].life = 123;
+        duel.view = Some(view);
+    }
     app.update();
     assert_eq!(cards.iter(app.world()).count(), 1);
     assert!(words.iter(app.world()).any(|t| t.0 == "123"));
+    let lang = Lang::of(
+        &app.world()
+            .resource::<crate::settings::ClientSettings>()
+            .lang,
+    );
+    let shared = Phrase::TeamLife.fill(lang, &["123"]);
+    assert!(
+        words
+            .iter(app.world())
+            .any(|t| t.0.contains(&shared) && t.0.contains(Phrase::GiantCaptain.text(lang)))
+    );
     let active = cards.single(app.world()).unwrap();
     app.world_mut().get_mut::<Panel>(active).unwrap().progress = 1.;
     app.world_mut()

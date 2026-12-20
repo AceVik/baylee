@@ -45,7 +45,8 @@ use baylee_core::types::TypeSet;
 pub use attack::{
     AttackRules, blocking_player, can_attack, defender_options, defending_player, summoning_sick,
 };
-pub(crate) use attack::{can_afford_attack_mana_and_phyrexian, mana_symbol_of};
+pub(crate) use attack::{attack_life_needed, mana_symbol_of};
+pub(crate) use block::block_options_with_reach;
 pub use block::{
     BlockRules, block_bound, block_options, can_block, controls_land_of_type, menace_satisfiable,
     ready_blockers,
@@ -53,6 +54,21 @@ pub use block::{
 pub use damage::divisions_owed;
 pub(crate) use damage::unblocked_damage_owed;
 pub(crate) use damage::{collect_combat_damage, prepare_damage_step, unpreventable};
+
+/// Mana each controller can still produce for a declaration (CR 810.5).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ManaReach {
+    pub primary: u64,
+    pub partner: Option<(PlayerId, u64)>,
+}
+
+impl ManaReach {
+    pub(crate) fn of(self, player: PlayerId) -> u64 {
+        self.partner
+            .filter(|&(id, _)| id == player)
+            .map_or(self.primary, |(_, amount)| amount)
+    }
+}
 
 /// The creatures each player controls, counted once for a combat declaration.
 ///

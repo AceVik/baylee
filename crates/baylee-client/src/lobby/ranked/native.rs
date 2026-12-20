@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 pub(in crate::lobby) mod consent;
 mod deck;
+pub(super) use deck::Rejection;
 mod host_documents;
 mod preview;
 pub(crate) use preview::{clear_preview, matches_deck, preview};
@@ -154,7 +155,7 @@ pub(crate) struct Worker {
     pub(crate) error: Option<Error>,
     /// Specific client-side ranked deck rejection reason (e.g. shape, coverage
     /// or legality) discovered before queuing.
-    pub(crate) deck_rejection: Option<String>,
+    pub(super) deck_rejection: Option<Rejection>,
     pub(crate) board: Option<Response>,
     pub(crate) board_busy: bool,
     pub(crate) board_error: Option<Error>,
@@ -506,7 +507,7 @@ impl Worker {
         self.delay = (self.delay * 2).min(MAX_DELAY);
     }
 
-    fn failed_deck(&mut self, reason: String) {
+    fn failed_deck(&mut self, reason: Rejection) {
         self.error = Some(Error::Rejected);
         self.deck_rejection = Some(reason);
         self.busy = false;

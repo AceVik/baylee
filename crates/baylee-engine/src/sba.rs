@@ -54,8 +54,7 @@ pub(crate) struct LegendDecision {
 /// The next unanswered legend group, in APNAP order.
 fn legend_choice(state: &GameState) -> Option<(PlayerId, Vec<baylee_core::ids::ObjectId>)> {
     for distance in 0..state.players.len() {
-        let seat = (usize::from(state.turn.active.get()) + distance) % state.players.len();
-        let player = PlayerId::new(seat as u8);
+        let player = state.apnap_player(distance);
         // Sakashima-style suppression: the legend rule doesn't apply to
         // permanents this player controls.
         let legend_off = state.effects.may_change_player_or_sba_rules()
@@ -149,6 +148,7 @@ pub(crate) fn run_with_context(
     // event (CR 704.3), and the crown passes over every player leaving in it
     // (CR 726.4), not through one of them on its way to the heir.
     let mut losers: Vec<(PlayerId, LossReason)> = Vec::new();
+    let poison_limit = if state.two_headed_giant() { 15 } else { 10 };
     for player in 0..state.players.len() {
         let p = PlayerId::new(player as u8);
         if player_cant_lose(state, p) {
@@ -174,7 +174,7 @@ pub(crate) fn run_with_context(
         // Lich lifts this one loss and no other (CR 704.5a).
         let reason = if life <= 0 && !state.no_loss_for_zero_life(p) {
             Some(LossReason::Life)
-        } else if poison >= 10 {
+        } else if poison >= poison_limit {
             Some(LossReason::Poison)
         } else if empty_draw {
             Some(LossReason::EmptyDraw)
@@ -187,7 +187,13 @@ pub(crate) fn run_with_context(
         } else {
             None
         };
-        if let Some(reason) = reason {
+        // CR 704.6a–b, 810.8. A team loses once, even when both heads
+        // would lose in the same check. A replacement sees that one loss.
+        if let Some(reason) = reason
+            && state
+                .other_head(p)
+                .is_none_or(|other| !losers.iter().any(|&(head, _)| head == other))
+        {
             losers.push((p, reason));
         }
     }
@@ -196,7 +202,7 @@ pub(crate) fn run_with_context(
         if try_replace_game_loss(state, p) {
             outcome.changed = true;
         } else {
-            actual_losers.push((p, reason));
+            actual_losers.extend(state.heads(p).map(|head| (head, reason)));
         }
     }
     let leaving: Vec<PlayerId> = actual_losers.iter().map(|&(p, _)| p).collect();
@@ -1018,9 +1024,7 @@ fn destroy_with_replacements(
         && let Some(object) = state.object(id)
         && object.regeneration_shields > 0
     {
-        let order = (usize::from(object.controller.get()) + state.players.len()
-            - usize::from(state.turn.active.get()))
-            % state.players.len();
+        let order = state.apnap_distance(object.controller);
         state.regeneration_choices.push(
             baylee_core::ids::DamageSourceRef {
                 object: id,
@@ -1246,7 +1250,7 @@ pub fn player_cant_lose(state: &GameState, player: PlayerId) -> bool {
                     return false;
                 };
                 crate::eval::players_for_source(who, state, fx.controller, fx.source)
-                    .is_some_and(|players| players.contains(&player))
+                    .is_some_and(|players| state.affected_head(player, &players))
             }))
 }
 
@@ -1259,7 +1263,7 @@ pub fn player_cant_win(state: &GameState, player: PlayerId) -> bool {
                 return false;
             };
             crate::eval::players_for_source(who, state, fx.controller, fx.source)
-                .is_some_and(|players| players.contains(&player))
+                .is_some_and(|players| state.affected_head(player, &players))
         })
 }
 
@@ -1282,22 +1286,32 @@ pub(crate) fn try_replace_game_loss(state: &mut GameState, player: PlayerId) -> 
         let baylee_cards_dsl::Modifier::ReplaceNextGameLoss { draw, set_life } = fx.modifier else {
             return None;
         };
-        (fx.controller == player).then_some((fx.id, draw, set_life))
+        state
+            .turn_member(fx.controller, player)
+            .then_some((fx.id, fx.controller, draw, set_life))
     });
-    let Some((fx_id, draw, set_life)) = found else {
+    let Some((fx_id, controller, draw, set_life)) = found else {
         return false;
     };
     state.effects.remove_where(|fx| fx.id == fx_id);
-    if let Some(p) = state.players.get_mut(usize::from(player.get())) {
-        p.tried_empty_draw = false;
+    // Stunning Reversal (Battlebond release notes) replaces a loss by
+    // either head. Only its controller draws and sets the life total.
+    for head in state.heads(player) {
+        if let Some(p) = state.players.get_mut(usize::from(head.get())) {
+            p.tried_empty_draw = false;
+        }
     }
     if draw > 0 {
-        let _ = state.draw_cards(player, usize::from(draw));
+        let _ = state.draw_cards(controller, usize::from(draw));
     }
-    if let Some(current) = state.players.get(usize::from(player.get())).map(|p| p.life) {
+    if let Some(current) = state
+        .players
+        .get(usize::from(controller.get()))
+        .map(|p| p.life)
+    {
         let delta = set_life.saturating_sub(current);
         if delta != 0 {
-            state.change_life(player, delta, crate::event::Cause::Effect);
+            state.change_life(controller, delta, crate::event::Cause::Effect);
         }
     }
     true
@@ -1342,7 +1356,19 @@ pub fn eliminate_player(
     player: PlayerId,
     reason: LossReason,
 ) -> Vec<baylee_core::ids::ObjectId> {
-    leave(state, player, reason, &[player])
+    let Some(other) = state.other_head(player) else {
+        return leave(state, player, reason, &[player]);
+    };
+    // CR 810.8a–b: a concession or an unreplaced loss by effect
+    // takes both heads out together, with neither eligible to inherit.
+    let leaving = [player, other];
+    let mut exiled = Vec::new();
+    for head in leaving {
+        if !state.has_left(head) {
+            exiled.extend(leave(state, head, reason, &leaving));
+        }
+    }
+    exiled
 }
 
 /// [`eliminate_player`] for one of `leaving`, the players leaving the game
