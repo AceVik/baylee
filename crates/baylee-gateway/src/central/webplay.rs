@@ -451,15 +451,22 @@ async fn redeemed(
     };
     let code = Token::from_secret_bytes(read(&sign_in.code)?);
     let verifier = read(&sign_in.verifier)?;
+    let proxies = &state.trusted_proxies;
+    let named = !crate::client_address(proxies, addr.ip(), headers)
+        .to_canonical()
+        .is_loopback();
     let caller = door::Caller {
-        address: crate::rate_limit_ip(&state.trusted_proxies, addr.ip(), headers),
-        network: crate::rate_limit_network(&state.trusted_proxies, addr.ip(), headers),
+        address: named.then(|| crate::rate_limit_ip(proxies, addr.ip(), headers)),
+        network: named
+            .then(|| crate::rate_limit_network(proxies, addr.ip(), headers))
+            .flatten(),
     };
     if !state.code_door.opens(&caller) {
         return Err(StatusCode::TOO_MANY_REQUESTS.into());
     }
     let redeemed = bridge.redeem(&state.code_door, &code, &*verifier).await;
-    if matches!(redeemed, Ok(_) | Err(StatusCode::SERVICE_UNAVAILABLE)) {
+    // Everything but Central's "no".
+    if !matches!(redeemed, Err(StatusCode::UNAUTHORIZED)) {
         state.code_door.forgive(&caller);
     }
     let (token, ends_at) = redeemed?;

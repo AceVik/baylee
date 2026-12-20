@@ -459,6 +459,19 @@ fn narrow_desktop_with_large_german_text_wraps_without_losing_actions() {
 /// and half a dot; settings, the language and the account, with it the way to
 /// sign out, stood beyond the window.
 #[test]
+fn the_bar_takes_a_second_row_in_a_narrow_window_and_never_in_a_native_app() {
+    for frame in [Frame::Phone, Frame::Compact, Frame::Narrow] {
+        assert!(wraps(frame, Platform::Web), "{frame:?}");
+        assert!(wraps(frame, Platform::Desktop), "{frame:?}");
+        assert!(!wraps(frame, Platform::Mobile), "{frame:?}");
+    }
+    for frame in [Frame::Wide, Frame::Vast] {
+        assert!(!wraps(frame, Platform::Web), "{frame:?}");
+    }
+}
+
+/// And on it everything is within reach.
+#[test]
 fn an_upright_phone_in_a_browser_keeps_every_action() {
     for width in [360.0, 390.0, 430.0] {
         let (mut app, fonts) = layout_app();

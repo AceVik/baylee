@@ -123,6 +123,13 @@ pub enum HeaderTrigger {
     CardFill,
 }
 
+/// Whether the bar may take a second row. Not in a native app on a phone or a
+/// tablet, whose canvas is never narrower than 1280 units: there what is on the
+/// bar gives way to the rest.
+const fn wraps(frame: Frame, platform: super::Platform) -> bool {
+    !matches!(frame, Frame::Wide | Frame::Vast) && !matches!(platform, super::Platform::Mobile)
+}
+
 /// The shared navigation frame: spacing, wrapping, surface and elevation.
 /// Screen-specific controls are attached by the caller.
 pub fn frame(commands: &mut Commands, kit: Kit) -> Entity {
@@ -139,10 +146,10 @@ pub fn frame(commands: &mut Commands, kit: Kit) -> Entity {
                 // Large text at a narrow desktop, or an upright phone in a
                 // browser, keeps all actions reachable on a second row rather
                 // than placing them beyond the window.
-                flex_wrap: if roomy {
-                    FlexWrap::NoWrap
-                } else {
+                flex_wrap: if wraps(m.frame, super::Platform::current()) {
                     FlexWrap::Wrap
+                } else {
+                    FlexWrap::NoWrap
                 },
                 min_height: px_fixed(m.header),
                 padding: UiRect::axes(px_fixed(m.body), px_fixed(0.0)),

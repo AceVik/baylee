@@ -983,7 +983,11 @@ gateway sixteen such questions a second. So:
 
 - An address brings ten codes that are no good in ten minutes, an IPv6 `/48`
   forty; then none of theirs is asked after. A good code counts nothing, and
-  neither does one Central could not answer for.
+  neither does one Central could not answer for. One that finds the second full
+  does count, or a crowd would stand at the door for as long as it likes; a
+  player behind an address the crowd uses too may have to wait ten minutes.
+  Behind a proxy that needs `BAYLEE_TRUSTED_PROXIES`; without it nobody has an
+  address, and only the next count holds.
 - All callers together get twelve questions a second, under what Central takes.
 - A question travels on one of four places of its own, is asked once, and holds
   nothing while anybody waits. The sixteen places above are never taken.

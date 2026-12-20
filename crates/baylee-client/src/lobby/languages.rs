@@ -10,11 +10,12 @@ mod marks;
 pub(super) use marks::install;
 
 // Six rows, with space above for the header and below for the home indicator.
-// Only a native phone's canvas is scaled down and needs this; a browser draws
-// a phone at its own size, a landscape one as Phone and a portrait one as
-// Compact, and has no 720 units to spend on it.
+// A native phone's canvas is scaled down and needs this at every text size,
+// which makes it Wide or Narrow. A browser draws a phone at its own size, a
+// landscape one as Phone and a portrait one as Compact, and has no 720 units to
+// spend on it.
 fn reading_size(mut kit: Kit) -> Kit {
-    if kit.m.touch() && matches!(kit.m.frame, Frame::Wide | Frame::Vast) {
+    if kit.m.touch() && !matches!(kit.m.frame, Frame::Phone | Frame::Compact) {
         kit.m.hit = kit.m.hit.max(76.);
         kit.m.control = kit.m.control.max(82.);
         kit.m.small = kit.m.small.max(22.);
@@ -308,10 +309,15 @@ fn narrow(kit: Kit) -> bool {
     kit.m.frame == Frame::Compact
 }
 
-/// How much of the window the menu may take: on a portrait phone it ends
-/// short of the left edge, whatever the text size.
+/// How much of the window the menu may take: on a phone or a tablet held
+/// upright it ends short of the left edge, whatever the text size. A native
+/// canvas has more than it needs.
 fn menu_most(kit: Kit) -> Val {
-    if narrow(kit) { vw(88) } else { Val::Auto }
+    if matches!(kit.m.frame, Frame::Compact | Frame::Narrow) {
+        vw(88)
+    } else {
+        Val::Auto
+    }
 }
 
 /// Builds the language popover card for the Lobby header.
@@ -397,15 +403,45 @@ mod tests {
         }
     }
 
+    /// The Android app draws on 1280 units at least, scaled down to the phone's
+    /// screen: its menu stays enlarged at every text size.
+    #[test]
+    fn a_native_phone_keeps_its_larger_languages() {
+        let (_app, fonts) = crate::face::testing::layout_app();
+        for step in [
+            TextSize::Xs,
+            TextSize::S,
+            TextSize::M,
+            TextSize::L,
+            TextSize::Xl,
+        ] {
+            let view = Viewport {
+                width: 1280.0,
+                height: 720.0,
+                platform: Platform::Mobile,
+                input: InputClass::Touch,
+            };
+            let kit = reading_size(Kit {
+                fonts: &fonts,
+                m: ShellMetrics::of(view, step),
+                language: Lang::En,
+            });
+            assert!(kit.m.small >= 22.0 && kit.m.hit >= 76.0, "{step:?}");
+            assert!(!narrow(kit), "{step:?}");
+        }
+    }
+
     /// 20.12.2026: in a browser on a phone held upright the menu was built
     /// for a canvas twice as wide and hung from the language button, so its
     /// left column, English with it, stood outside the window.
     #[test]
     fn every_language_is_on_the_screen_of_an_upright_phone() {
-        for (width, step) in [
-            (360.0, TextSize::M),
-            (390.0, TextSize::M),
-            (390.0, TextSize::Xl),
+        for (width, height, step) in [
+            (360.0, 780.0, TextSize::M),
+            (390.0, 780.0, TextSize::M),
+            (390.0, 780.0, TextSize::Xl),
+            (768.0, 1024.0, TextSize::M),
+            (820.0, 1180.0, TextSize::M),
         ] {
             let (mut app, fonts) = crate::face::testing::layout_app();
             // The window a share of the screen is measured by.
@@ -413,7 +449,7 @@ mod tests {
                 Camera {
                     computed: ComputedCameraValues {
                         target_info: Some(RenderTargetInfo {
-                            physical_size: Vec2::new(width, 780.0).as_uvec2(),
+                            physical_size: Vec2::new(width, height).as_uvec2(),
                             scale_factor: 1.0,
                         }),
                         ..default()
@@ -427,7 +463,7 @@ mod tests {
                 m: ShellMetrics::of(
                     Viewport {
                         width,
-                        height: 780.0,
+                        height,
                         platform: Platform::Web,
                         input: InputClass::Touch,
                     },
@@ -445,7 +481,7 @@ mod tests {
             commands
                 .spawn(Node {
                     width: px_fixed(width),
-                    height: px_fixed(780.0),
+                    height: px_fixed(height),
                     padding: UiRect::all(px_fixed(20.0)),
                     justify_content: JustifyContent::FlexEnd,
                     align_items: AlignItems::FlexStart,
@@ -467,7 +503,7 @@ mod tests {
                 let (left, right) = (at.translation.x - half.x, at.translation.x + half.x);
                 let bottom = at.translation.y + half.y;
                 assert!(
-                    half.x > 0.0 && left >= 0.0 && right <= width && bottom <= 780.0,
+                    half.x > 0.0 && left >= 0.0 && right <= width && bottom <= height,
                     "{} stands from {left} to {right}, down to {bottom}, of {width}",
                     lang.name(),
                 );

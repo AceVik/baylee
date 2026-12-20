@@ -42,8 +42,10 @@ pub(crate) struct Door {
 
 /// Who brings a code, as the counts name them.
 pub(super) struct Caller {
-    /// `crate::rate_limit_ip`.
-    pub(super) address: String,
+    /// `crate::rate_limit_ip`; none for this machine. Behind a proxy the
+    /// gateway was not told of (`BAYLEE_TRUSTED_PROXIES`) that is everybody, and
+    /// ten bad codes of one would shut out all the others.
+    pub(super) address: Option<String>,
     /// `crate::rate_limit_network`.
     pub(super) network: Option<String>,
 }
@@ -70,21 +72,25 @@ impl Door {
 
     fn opens_at(&self, caller: &Caller, now: Instant) -> bool {
         // First, so that one address cannot use up its neighbours' count.
-        if self.address.spent_at(&caller.address, now) {
-            return false;
-        }
-        if let Some(network) = &caller.network
-            && !self.network.allow_at(network, now)
+        if let Some(address) = &caller.address
+            && self.address.spent_at(address, now)
         {
             return false;
         }
-        self.address.allow_at(&caller.address, now) && self.all.allow_at("", now)
+        let counted = |counts: &RateLimiter, name: &Option<String>| {
+            name.as_ref().is_none_or(|name| counts.allow_at(name, now))
+        };
+        counted(&self.network, &caller.network)
+            && counted(&self.address, &caller.address)
+            && self.all.allow_at("", now)
     }
 
     /// The code was good, or Central could not say: nothing is held against
     /// the caller.
     pub(super) fn forgive(&self, caller: &Caller) {
-        self.address.give_back(&caller.address);
+        if let Some(address) = &caller.address {
+            self.address.give_back(address);
+        }
         if let Some(network) = &caller.network {
             self.network.give_back(network);
         }
@@ -105,7 +111,7 @@ mod tests {
 
     fn caller(network: u16, line: u16) -> Caller {
         Caller {
-            address: format!("2001:db8:{network:x}:{line:x}::/64"),
+            address: Some(format!("2001:db8:{network:x}:{line:x}::/64")),
             network: Some(format!("2001:db8:{network:x}::/48")),
         }
     }
@@ -147,6 +153,16 @@ mod tests {
             assert!(door.opens_at(&who, start + Duration::from_millis(200) * n));
             door.forgive(&who);
         }
+    }
+
+    #[test]
+    fn whom_no_proxy_names_is_counted_with_everyone_alone() {
+        let door = Door::default();
+        let nobody = |_| Caller {
+            address: None,
+            network: None,
+        };
+        assert_eq!(let_in(&door, 100, Instant::now(), nobody), 100);
     }
 
     /// Central says "busy" to the seventeenth of a second; this says it first.
