@@ -567,7 +567,7 @@ pub(super) fn top_right_controls(
 
 /// Top-right utility cluster: Music toggle, Language Dropdown (with flag icon
 /// + animated popover), Settings and the application quit button.
-pub(super) fn header_controls(
+pub(in crate::lobby) fn header_controls(
     commands: &mut Commands,
     state: &LobbyState,
     kit: Kit,
