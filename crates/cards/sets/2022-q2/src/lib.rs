@@ -55,6 +55,8 @@ pub mod anhelo_the_painter;
 pub mod antagonize;
 #[path = "snc/arc_spitter.rs"]
 pub mod arc_spitter;
+#[path = "clb/archivist_of_oghma.rs"]
+pub mod archivist_of_oghma;
 #[path = "clb/armor_of_shadows.rs"]
 pub mod armor_of_shadows;
 #[path = "clb/arms_of_hadar.rs"]

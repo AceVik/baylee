@@ -821,6 +821,8 @@ pub mod porcelain_legionnaire;
 pub mod postmortem_lunge;
 #[path = "mbs/praetor_s_counsel.rs"]
 pub mod praetor_s_counsel;
+#[path = "nph/praetor_s_grasp.rs"]
+pub mod praetor_s_grasp;
 #[path = "isd/prey_upon.rs"]
 pub mod prey_upon;
 #[path = "m12/pride_guardian.rs"]
