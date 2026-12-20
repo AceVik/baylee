@@ -348,6 +348,48 @@ fn the_shader_lays_the_layers_in_the_order_of_the_bits() {
     );
 }
 
+/// Two colours of one protection never meet: a stone's colour has gone by
+/// the edge of its cell, and nothing else of the chain knows which colour
+/// the cell is. The ground behind the stones used to take it over the whole
+/// cell, so every second stone stood on a coloured block with hard edges.
+#[test]
+fn a_stone_s_colour_has_gone_where_the_next_stone_s_begins() {
+    let whole = wgsl_const(COMMON, "GEM_WHOLE");
+    let gone = wgsl_const(COMMON, "GEM_GONE");
+    assert!(
+        0.0 < whole && whole < gone && gone <= 0.5,
+        "whole to {whole} and gone by {gone}, where a cell ends at 0.5"
+    );
+    assert!(COMMON.contains("return 1.0 - smoothstep(GEM_WHOLE, GEM_GONE, along);"));
+
+    let layer = &COMMON[COMMON.find("fn ward_layer(").expect("the layers")..];
+    let open = layer
+        .find("if style == WARD_PROTECTION {")
+        .expect("its arm");
+    let close = layer.find("if style == WARD_TAX {").expect("the next arm");
+    let arm = &layer[open..close];
+    assert!(arm.contains("let along = abs(fract(x) - 0.5);"));
+    assert!(
+        arm.contains("let gem = mix(SILVER, ward_gem(palette, u32(floor(x))), gem_reach(along));"),
+        "the stone's colour does not fade into the silver"
+    );
+    for raw in ["palette", "floor(x)"] {
+        assert_eq!(
+            arm.matches(raw).count(),
+            1,
+            "`{raw}` tells the cells apart outside the colour that fades"
+        );
+    }
+    let alpha = arm
+        .rsplit("return vec4<f32>(colour,")
+        .next()
+        .expect("the result");
+    assert!(
+        !alpha.contains("gem"),
+        "how much of the chain there is depends on the stone's colour"
+    );
+}
+
 #[test]
 fn equipped_creature_and_preview_share_one_multicolour_layer_then_let_it_go() {
     use baylee_client_core::test_support::ViewBuilder;

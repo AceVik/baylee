@@ -3713,7 +3713,9 @@ on objects of its own:
   **hexproof** a thin blue line with three streaks of light flowing round
   it; **shroud** a soft violet mist with no edge, drifting. **Protection**
   uses a single chain of faceted gems in the protected colours, with sea glass
-  for other qualities. **Ward** weaves two turquoise strands with sparks
+  for other qualities, on a silver wire over one dark setting. A stone's
+  colour fades into the silver by the edge of its own cell (`gem_reach`), so
+  two colours never meet in a hard edge. **Ward** weaves two turquoise strands with sparks
   drifting against them. It can coexist with hexproof. `Duel::receive_view`
   refreshes `shellmat::Protections` from the public keyword bit for protection
   from black and unconditional clauses on a visible rules face, registry
