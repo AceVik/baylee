@@ -4,6 +4,9 @@
 // file and not trunk's inline loader so that the page carries no inline
 // script at all, and `scripts/server/play.caddy`'s Content-Security-Policy can
 // say `script-src 'self'` (docs/client.md §"Serving it at /play/").
+import { speakPlainWgsl } from "./wgsl.js";
+
+speakPlainWgsl();
 
 // Sound waits for the player (#296). A browser lets a page make sound only
 // after someone has pressed, tapped or typed on it: an AudioContext made

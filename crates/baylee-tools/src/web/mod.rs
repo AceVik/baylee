@@ -66,6 +66,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 patience,
             };
             walk.it_draws(picture.as_deref())?;
+            walk.a_plainer_browser_is_spoken_to()?;
             walk.a_sign_in_is_finished()?;
             walk.one_tab_plays()?;
             println!("web smoke: ok");
@@ -81,6 +82,35 @@ const SETTLES: Duration = Duration::from_secs(20);
 const STAGE: &str = "document.getElementById('baylee-unsupported')?.dataset.reason \
      ?? (document.querySelector('canvas') && !document.getElementById('baylee-loading') \
          ? 'drawn' : 'loading')";
+
+/// A shader as Bevy's material has it, through `web/wgsl.js`.
+const PLAINER: &str = r#"(async () => {
+  const { withoutHandleLets } = await import("/play/wgsl.js");
+  const code = `
+@group(0) @binding(0) var pic: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+struct S { texture: vec4<f32> }
+fn one(uv: vec2<f32>) -> vec4<f32> {
+  var s: S;
+  if (uv.x > 0.0) {
+    let texture = pic;
+    let sampler_ = smp;
+    let coords = uv;
+    if (uv.y > 0.0) { s.texture = textureSampleLevel(texture, sampler_, coords, 0.0); }
+  }
+  let texture = s.texture;
+  return texture;
+}
+@fragment fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> { return one(uv); }`;
+  const plain = withoutHandleLets(code);
+  if (/let\s+(texture|sampler_)\s*=\s*(pic|smp)/.test(plain)) return "a handle kept its name: " + plain;
+  if (!plain.includes("textureSampleLevel(pic, smp, coords, 0.0)")) return "not in its place: " + plain;
+  if (!plain.includes("s.texture =") || !plain.includes("let texture = s.texture;")) return "took too much: " + plain;
+  const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+  const { messages } = await device.createShaderModule({ code: plain }).getCompilationInfo();
+  device.destroy();
+  return messages.map(m => m.message).join("; ") || "ok";
+})()"#;
 
 struct Walk<'a> {
     server: &'a Server,
@@ -112,6 +142,16 @@ impl Walk<'_> {
             self.server.files(),
             self.server.bytes() / 1000,
         );
+        self.browser.close(&tab)
+    }
+
+    /// `web/wgsl.js` for the browsers without a feature this one has: what it
+    /// makes of a shader that names its bindings is the same shader, and this
+    /// browser compiles it.
+    fn a_plainer_browser_is_spoken_to(&mut self) -> Result<()> {
+        let tab = self.browser.open(&self.server.url("/play/keep"))?;
+        let said = self.browser.evaluate(&tab, PLAINER)?;
+        ensure!(said == "ok", "web/wgsl.js: {said}");
         self.browser.close(&tab)
     }
 

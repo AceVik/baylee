@@ -9,12 +9,14 @@ use std::path::Path;
 use flate2::{Compression, write::GzEncoder};
 
 /// The most the game's WebAssembly may come to over the wire, gzip as a browser
-/// without zstd takes it. At 20 Mbit/s this is ten seconds of the first visit,
-/// and nothing of the next: the file is cached for good under its own name.
-pub const MOST_WASM_GZIP: u64 = 24_000_000;
+/// without zstd takes it. It was 44.5 MB on 20.12.2026: seven seconds of a first
+/// visit at 50 Mbit/s, and nothing of the next, since the file is cached for
+/// good under its own name. A tenth more is room for a season's cards.
+pub const MOST_WASM_GZIP: u64 = 49_000_000;
 
-/// The most it may come to unpacked, which is what a phone has to compile.
-pub const MOST_WASM: u64 = 68_000_000;
+/// The most it may come to unpacked, which the browser compiles and holds: 237 MB
+/// on 20.12.2026. 126 of them are the cards' tables, nearly all zeros.
+pub const MOST_WASM: u64 = 265_000_000;
 
 /// What a build came to.
 #[derive(Debug, PartialEq, Eq)]

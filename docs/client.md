@@ -13543,7 +13543,15 @@ has no route under `/play` and a test keeps it so
   deploys all the same. Trunk is pinned at **0.21.14** and installed once by
   hand, never by the script: `cargo install --locked trunk@0.21.14`. Its
   first build downloads `wasm-bindgen` and `wasm-opt` into `~/.cache/trunk`,
-  so the server needs to reach GitHub then. @@SIZE@@
+  so the server needs to reach GitHub then. A release build is
+  237 MB of wasm (20.12.2026: 76 MB of code, 126 MB of the cards' tables, which
+  are nearly all zeros, 11 MB of instrument samples, the rest fonts, card text
+  and sounds), 44 MB over the wire. `baylee_ops::webclient` holds both numbers
+  to a budget. On an M-series Mac with an empty cache and the file beside it the
+  first picture took 5.3 s in Chrome, 2.1 of them the download, and 1.7 s from
+  the cache; a frame takes 2.5 ms of the main thread and a game holds 1.4 GB.
+  `opt-level = "s"` makes it 39 MB and a frame 2.7 ms, which was not worth a
+  profile of its own.
 - **Caddy.** `play.caddy` goes into the gateway's site block, imported ahead
   of the proxy, with the proxy in a `handle` of its own; its header says how.
   `/play` redirects to `/play/`; trunk's content-hashed files
