@@ -44,6 +44,7 @@ ranked loopback harness. It never queues a match.
 | `ranked_updates` | Publish a new leader on the first open ladder. Check it updates without input, a blank interval or a moving header. |
 | `protection_borders` | Deal Mirran Crusader, Tolarian Terror and Sword of Fire and Ice, equip the Sword, and check the layers and colours of the borders drawn on the table and in the preview (`/state.cards[].border`, `/state.preview_border`). |
 | `combat_stage` | Declare a flank attack, force a block and photograph the strike in slow motion. Verify damage and the two creatures' destinations. |
+| `site_scenes` | The website's moving pictures, filmed only when `BAYLEE_SITE_FILM` names a directory ([media](media.md) §"Film a scene for the website"). |
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
 | `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
 | `room_position` | The host handover, guest controls, seat exchanges, two aligned rows, eight teams and a reversible starting-position preview. |

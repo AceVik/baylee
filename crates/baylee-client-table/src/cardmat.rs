@@ -699,6 +699,14 @@ impl UiCardMaterials {
         self.made.clear();
     }
 
+    /// Drops the previews' materials, and with them the hold on their
+    /// pictures; a preview on screen keeps its own (`/images
+    /// {"start_over":true}`).
+    #[cfg(feature = "dev-control")]
+    pub fn clear_previews(&mut self) {
+        self.previewed.clear();
+    }
+
     /// The clock the cards in this cache were made on.
     const fn motion(&self) -> f32 {
         motion_of(self.still)

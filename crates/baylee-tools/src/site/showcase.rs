@@ -325,19 +325,13 @@ pub(super) fn offline(deck: &Deck) -> Vec<Problem> {
     problems
 }
 
-/// Why a printing may not appear in a published picture of the card whose
-/// oracle id is `oracle`: an empty list when it may.
-pub(super) fn refusals(oracle: &str, c: &Value) -> Vec<String> {
+/// What makes a printing another world's than the game's own: Universes
+/// Beyond, a Secret Lair drop, or a printed name other than the card's.
+/// Empty when nothing does.
+pub(super) fn crossover(c: &Value) -> Vec<String> {
     let mut why = Vec::new();
     let set = bulk::string(c, "set").unwrap_or_default();
     let number = bulk::string(c, "collector_number").unwrap_or_default();
-    match bulk::oracle(c) {
-        Some(o) if o == oracle => {}
-        _ => why.push(format!(
-            "is a printing of {}, another card",
-            bulk::string(c, "name").unwrap_or("nothing")
-        )),
-    }
     if bulk::universes_beyond(c) {
         why.push(format!("({set}) {number} is Universes Beyond"));
     }
@@ -357,6 +351,21 @@ pub(super) fn refusals(oracle: &str, c: &Value) -> Vec<String> {
             "({set}) {number} is printed as {flavor}, another name"
         ));
     }
+    why
+}
+
+/// Why a printing may not appear in a published picture of the card whose
+/// oracle id is `oracle`: an empty list when it may.
+pub(super) fn refusals(oracle: &str, c: &Value) -> Vec<String> {
+    let mut why = Vec::new();
+    match bulk::oracle(c) {
+        Some(o) if o == oracle => {}
+        _ => why.push(format!(
+            "is a printing of {}, another card",
+            bulk::string(c, "name").unwrap_or("nothing")
+        )),
+    }
+    why.extend(crossover(c));
     if !bulk::english(c) {
         why.push("is not English".into());
     }

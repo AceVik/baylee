@@ -54,3 +54,52 @@ pub(super) fn answer(images: &Assets<Image>) -> String {
         largest.join(",")
     )
 }
+
+/// Answers one `/images {"pictures":true}`: the address of every card
+/// picture the client holds, and how many it still waits for.
+///
+/// A superset of the cards on screen, and that is its use: a scene filmed for
+/// publication may show no Universes Beyond printing, not in a search result
+/// or a preview either, and `cargo tools site pictures` reads this answer
+/// against Scryfall's data. A pixel would not say which printing it is.
+pub(super) fn pictures(
+    images: &Assets<Image>,
+    assets: &AssetServer,
+    textures: Option<&crate::textures::CardTextures>,
+    rows: Option<&crate::lobby::thumbnails::Cache>,
+) -> String {
+    let held: std::collections::BTreeSet<String> = images
+        .ids()
+        .filter_map(|id| assets.get_path(id))
+        .map(|path| path.to_string())
+        .filter(|path| path.contains("scryfall"))
+        .collect();
+    serde_json::json!({
+        "ok": true,
+        "waiting": textures.map_or(0, crate::textures::CardTextures::waiting)
+            + rows.map_or(0, |rows| rows.waiting(assets)),
+        "pictures": held,
+    })
+    .to_string()
+}
+
+/// Answers one `/images {"start_over":true}`: the client lets go of every
+/// card picture that is not on screen: the table's, the lobby rows' and the
+/// large previews'. The next `pictures` then names what this screen loads, and
+/// nothing an earlier one had.
+pub(super) fn start_over(
+    textures: Option<&mut crate::textures::CardTextures>,
+    rows: Option<&mut crate::lobby::thumbnails::Cache>,
+    previews: Option<&mut crate::cardmat::UiCardMaterials>,
+) -> String {
+    if let Some(textures) = textures {
+        textures.start_over();
+    }
+    if let Some(rows) = rows {
+        rows.start_over();
+    }
+    if let Some(previews) = previews {
+        previews.clear_previews();
+    }
+    "{\"ok\":true}".to_owned()
+}

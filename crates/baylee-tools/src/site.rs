@@ -4,8 +4,10 @@ mod bulk;
 mod card_status;
 mod catalog;
 mod checks;
+mod film;
 mod html;
 mod impressum;
+mod pictures;
 mod qr;
 pub(crate) mod serve;
 mod showcase;
@@ -68,6 +70,12 @@ enum Command {
     /// Hold the showcase decks (`data/decks/showcase`), what published pictures
     /// are dealt from, to Scryfall's bulk data: no Universes Beyond printing.
     Showcase(showcase::Args),
+    /// Hold every card picture a filmed client had loaded to the same rule.
+    Pictures(pictures::Args),
+    /// Join several takes into one recording for `film`.
+    Join(film::JoinArgs),
+    /// Make a website loop, its poster and its measurements of a recording.
+    Film(film::Args),
 }
 
 /// Run a `site` subcommand; `args` excludes the outer executable and `site`.
@@ -90,6 +98,9 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         Command::Qr { address, out } => qr::run(&address, &out),
         Command::Check => checks::run(root),
         Command::Showcase(args) => showcase::run(root, args),
+        Command::Pictures(args) => pictures::run(root, &args),
+        Command::Join(args) => film::join(root, &args),
+        Command::Film(args) => film::run(root, &args),
         Command::Serve { port, bind } => serve::run(root, port, &bind),
     }
 }

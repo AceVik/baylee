@@ -81,6 +81,7 @@
 //! --features dev-control`, then `curl -s localhost:28770/state`.
 
 mod changed;
+mod filming;
 mod images;
 mod music;
 mod perf;
@@ -138,7 +139,11 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
 /// answer of the gateway can be drawn without a server. "appearance" opens
 /// an offline, read-only deck with eight example designs. A passive desktop
 /// with `BAYLEE_E2E_COSMETICS` can use `local_appearance` instead, then
-/// `local_table` after launching its local puzzle.
+/// `local_table` after launching its local puzzle. `example_gallery` and
+/// `example_table` show the designs of the directory `BAYLEE_DEV_LOOKS`
+/// (`data/looks/examples`) instead: an offline deck's picker
+/// (`"deck"`, `"sleeve"`, `"playmat"`), and the seats of the running offline
+/// table (`"wear":[{"seat":0,"sleeve":"night-watch","playmat":"moonlit-falls"}]`).
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::too_many_arguments)] // The fixture uses optional resources from separate plugins.
 fn stage_advent(
@@ -155,22 +160,6 @@ fn stage_advent(
         ResMut<crate::event_cosmetics::MatchLooks>,
     >,
 ) {
-    #[derive(serde::Deserialize)]
-    struct Ask {
-        action: String,
-        #[serde(default = "default_door")]
-        door: u8,
-        #[serde(default = "default_year")]
-        year: u16,
-        #[serde(default)]
-        submission: Option<String>,
-    }
-    const fn default_door() -> u8 {
-        1
-    }
-    const fn default_year() -> u16 {
-        2026
-    }
     if control.advent_jobs.is_empty() {
         return;
     }
@@ -183,7 +172,7 @@ fn stage_advent(
                 .send(r#"{"error":"advent unavailable"}"#.to_owned());
             continue;
         };
-        let answer = match serde_json::from_str::<Ask>(&job.body) {
+        let answer = match serde_json::from_str::<AdventAsk>(&job.body) {
             Ok(ask) => match ask.action.as_str() {
                 "appearance" | "local_appearance" => stage_gallery(
                     book.as_deref_mut(),
@@ -202,22 +191,30 @@ fn stage_advent(
                     duel.as_deref(),
                     looks.as_mut(),
                 ),
-                "calendar" | "lobby" => {
-                    if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
-                    {
-                        if ask.action == "calendar" {
-                            book.seed_dev_calendar(images);
-                        } else {
-                            book.seed_dev_lobby(images);
-                            if let Some(lobby) = lobby.as_deref_mut() {
-                                lobby.seeded_activities = true;
-                            }
-                        }
-                        serde_json::json!({"ok":true, "screen":ask.action}).to_string()
-                    } else {
-                        r#"{"error":"advent book unavailable"}"#.to_string()
-                    }
-                }
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                "example_gallery" => example_gallery(
+                    book.as_deref_mut(),
+                    images.as_deref_mut(),
+                    appearance.as_deref_mut(),
+                    lobby.as_deref_mut(),
+                    ask.deck.as_deref().unwrap_or("Deck"),
+                    [ask.sleeve.as_deref(), ask.playmat.as_deref()],
+                ),
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                "example_table" => example_table(
+                    book.as_deref_mut(),
+                    images.as_deref_mut(),
+                    lobby.as_deref(),
+                    duel.as_deref(),
+                    looks.as_deref_mut(),
+                    &ask.wear,
+                ),
+                "calendar" | "lobby" => stage_calendar(
+                    book.as_deref_mut(),
+                    images.as_deref_mut(),
+                    lobby.as_deref_mut(),
+                    &ask.action,
+                ),
                 "launch" => {
                     out.write(crate::advent_duel::AdventCommand::Launch {
                         year: ask.year,
@@ -226,22 +223,14 @@ fn stage_advent(
                     });
                     format!("{{\"ok\":true,\"door\":{}}}", ask.door)
                 }
-                "hint" => {
-                    out.write(crate::advent_duel::AdventCommand::ToggleHint);
-                    "{\"ok\":true}".to_string()
-                }
-                "restart" => {
-                    out.write(crate::advent_duel::AdventCommand::Restart);
-                    "{\"ok\":true}".to_string()
-                }
-                "leave" => {
-                    out.write(crate::advent_duel::AdventCommand::Leave(
-                        crate::advent_duel::ReturnTarget::Calendar,
-                    ));
-                    "{\"ok\":true}".to_string()
-                }
-                "resend" => {
-                    out.write(crate::advent_duel::AdventCommand::Resubmit);
+                "hint" | "restart" | "leave" | "resend" => {
+                    use crate::advent_duel::{AdventCommand, ReturnTarget};
+                    out.write(match ask.action.as_str() {
+                        "hint" => AdventCommand::ToggleHint,
+                        "restart" => AdventCommand::Restart,
+                        "leave" => AdventCommand::Leave(ReturnTarget::Calendar),
+                        _ => AdventCommand::Resubmit,
+                    });
                     "{\"ok\":true}".to_string()
                 }
                 "victory" => stage_advent_victory(
@@ -256,6 +245,63 @@ fn stage_advent(
         };
         let _ = job.reply.send(answer);
     }
+}
+
+/// What one `/advent` request says.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(serde::Deserialize)]
+struct AdventAsk {
+    action: String,
+    #[serde(default = "first_door")]
+    door: u8,
+    #[serde(default = "this_year")]
+    year: u16,
+    #[serde(default)]
+    submission: Option<String>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[serde(default)]
+    deck: Option<String>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[serde(default)]
+    sleeve: Option<String>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[serde(default)]
+    playmat: Option<String>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[serde(default)]
+    wear: Vec<crate::lobby::advent::examples::Outfit>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const fn first_door() -> u8 {
+    1
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const fn this_year() -> u16 {
+    2026
+}
+
+/// The calendar, or the lobby with the calendar's entry, without an account.
+#[cfg(not(target_arch = "wasm32"))]
+fn stage_calendar(
+    book: Option<&mut crate::lobby::advent::Book>,
+    images: Option<&mut Assets<Image>>,
+    lobby: Option<&mut crate::lobby::LobbyState>,
+    screen: &str,
+) -> String {
+    let (Some(book), Some(images)) = (book, images) else {
+        return r#"{"error":"advent book unavailable"}"#.to_owned();
+    };
+    if screen == "calendar" {
+        book.seed_dev_calendar(images);
+    } else {
+        book.seed_dev_lobby(images);
+        if let Some(lobby) = lobby {
+            lobby.seeded_activities = true;
+        }
+    }
+    serde_json::json!({"ok": true, "screen": screen}).to_string()
 }
 
 /// A separate preview inventory without an account or persistence.
@@ -290,6 +336,63 @@ fn stage_gallery(
         r#"{"ok":true,"screen":"appearance"}"#.to_string()
     } else {
         r#"{"error":"offline lobby required"}"#.to_string()
+    }
+}
+
+/// An offline deck's picker filled with the directory's example designs.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn example_gallery(
+    book: Option<&mut crate::lobby::advent::Book>,
+    images: Option<&mut Assets<Image>>,
+    page: Option<&mut crate::lobby::deck_appearance::Page>,
+    lobby: Option<&mut crate::lobby::LobbyState>,
+    deck: &str,
+    [sleeve, playmat]: [Option<&str>; 2],
+) -> String {
+    let (Some(book), Some(images), Some(page), Some(lobby)) = (book, images, page, lobby) else {
+        return r#"{"error":"no lobby"}"#.to_owned();
+    };
+    if !passive() || lobby.central_handle().is_some() {
+        return r#"{"error":"passive offline client required"}"#.to_owned();
+    }
+    match book.seed_examples(images, sleeve, playmat) {
+        Ok(look) => {
+            lobby.seeded_activities = true;
+            page.dev_gallery_of(deck, look);
+            r#"{"ok":true,"screen":"appearance"}"#.to_owned()
+        }
+        Err(why) => serde_json::json!({ "error": why }).to_string(),
+    }
+}
+
+/// The seats of the running offline table in the directory's example designs.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn example_table(
+    book: Option<&mut crate::lobby::advent::Book>,
+    images: Option<&mut Assets<Image>>,
+    lobby: Option<&crate::lobby::LobbyState>,
+    duel: Option<&Duel>,
+    looks: Option<&mut crate::event_cosmetics::MatchLooks>,
+    wear: &[crate::lobby::advent::examples::Outfit],
+) -> String {
+    let (Some(book), Some(images), Some(looks)) = (book, images, looks) else {
+        return r#"{"error":"no table"}"#.to_owned();
+    };
+    if !passive()
+        || lobby.is_none_or(|lobby| lobby.central_handle().is_some())
+        || duel.is_none_or(|duel| duel.view.is_none() || duel.watching || duel.replay.is_some())
+    {
+        return r#"{"error":"a passive client at an offline table required"}"#.to_owned();
+    }
+    match book
+        .seed_examples(images, None, None)
+        .and_then(|_| book.example_looks(wear))
+    {
+        Ok(dressed) => {
+            *looks = dressed;
+            r#"{"ok":true}"#.to_owned()
+        }
+        Err(why) => serde_json::json!({ "error": why }).to_string(),
     }
 }
 
@@ -396,6 +499,10 @@ fn seed_the_scenario(
     lobby: Option<ResMut<crate::lobby::LobbyState>>,
     duel: Option<ResMut<Duel>>,
     images: Res<Assets<Image>>,
+    assets: Res<AssetServer>,
+    mut textures: Option<ResMut<crate::textures::CardTextures>>,
+    mut rows: Option<ResMut<crate::lobby::thumbnails::Cache>>,
+    mut previews: Option<ResMut<crate::cardmat::UiCardMaterials>>,
     mut pictures: Option<ResMut<seed::Pictures>>,
     mut theme: Option<ResMut<crate::feltmat::ActiveTableTheme>>,
     mut journey: Option<ResMut<crate::arrival::Journey>>,
@@ -407,7 +514,17 @@ fn seed_the_scenario(
     let (mut host, mut lobby, mut duel) = (host, lobby, duel);
     for job in std::mem::take(&mut control.seed_jobs) {
         let answer = if job.path == "/images" {
-            images::answer(&images)
+            if job.body.contains("start_over") {
+                images::start_over(
+                    textures.as_deref_mut(),
+                    rows.as_deref_mut(),
+                    previews.as_deref_mut(),
+                )
+            } else if job.body.contains("pictures") {
+                images::pictures(&images, &assets, textures.as_deref(), rows.as_deref())
+            } else {
+                images::answer(&images)
+            }
         } else {
             seed::apply_visual_overrides(
                 &job.body,
@@ -447,9 +564,11 @@ fn text_step(name: &str) -> Option<crate::shellkit::TextSize> {
 /// language (a code in `Lang::ALL`), in both settings and lobby; `input` pins the
 /// input class (`touch pointer`, `auto` unpins it); `gallery` opens or
 /// closes the kit's gallery; `update` (an object) feeds the update card a
-/// state (`update::native::dev`). In the isolated ranked lobby, `card_fill`
+/// state (`update::native::dev`); `filming` takes the tools out of the
+/// table's picture (`filming.rs`). In the isolated ranked lobby, `card_fill`
 /// selects a cache reading (`downloading`, `budget` or `off`). Nothing is
 /// written to the settings file.
+#[allow(clippy::too_many_arguments)] // One optional resource per knob, each of its own plugin.
 fn shell_knobs(
     mut commands: Commands,
     mut control: ResMut<DevControl>,
@@ -458,6 +577,7 @@ fn shell_knobs(
     lobby: Option<ResMut<crate::lobby::LobbyState>>,
     auth_progress: Option<ResMut<crate::lobby::front::progress::AuthProgressMemory>>,
     notice: Option<ResMut<crate::update::UpdateNotice>>,
+    mut filming: Option<ResMut<filming::Filming>>,
 ) {
     if control.shell_jobs.is_empty() {
         return;
@@ -494,6 +614,9 @@ fn shell_knobs(
                 _ => commands.remove_resource::<PinnedInput>(),
             }
             said.push(format!("\"input\":{}", quoted(input)));
+        }
+        if let Some(filming) = filming.as_deref_mut() {
+            said.extend(filming.told(field(body, "filming")));
         }
         if let (Some(open), Some(gallery)) = (field(body, "gallery"), gallery.as_mut()) {
             gallery.open = open == "true";
@@ -809,6 +932,7 @@ impl Plugin for DevControlPlugin {
         touch::install(app);
         perf::install(app);
         recording::install(app);
+        filming::install(app);
         app.init_resource::<changed::Tally>()
             .add_systems(Last, changed::watch);
     }

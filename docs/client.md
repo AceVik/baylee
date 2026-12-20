@@ -10035,6 +10035,12 @@ losing life on the same view are two numbers on two bars and **one** sound,
 because two copies of a sound on one frame are not two sounds — they are one
 sound played louder, which is why `Cues::push` deduplicates within the frame.
 
+The number hangs above the life cell and rises towards the top of the window.
+Beside a plate that stands at the side of a ring it stands on the plate's
+inner side instead, towards the middle of the table: above the cell it would
+lie on the player's name and on the edge of a card
+(`lifeflash::a_standing_plates_number_stands_beside_it`).
+
 The same discipline decides how a game ending sounds. `interaction::Outcome`
 is the five *sentences* the end sheet can write, `Cue::of_outcome` collapses
 them into the three *sounds* through `Outcome::won`, and `verdict` is that
@@ -14150,6 +14156,21 @@ held to the decks too, and a card its seat's deck does not hold stops the
 client: a picture we publish is dealt from those decks because their
 printings are known to be no Universes Beyond card
 (`docs/dev/media.md` §"Pictures for publication").
+
+**What a filmed scene stages beyond the deal** lives in this client alone.
+`/seed {"past":{…}}` (`staged::Past`) lays a past over each view and roster as
+it arrives: turns gone by, cards of the deal that lie in their owner's
+graveyard, and the chairs' names, drawn as people's. The engine still has a
+buried card in play, so only one that does nothing while it is shown belongs
+there, and no creature of the own seat, which the attack would ask about.
+`/shell {"filming":"true"}` hides the controls that are only tools
+(`devctl/filming.rs`), gives a name plate the step panel's room on its board's
+edge, and lets nothing of ours lie on a print: a hit is drawn between the
+cards, and a keyword strip without room beside its card is left out
+(`staged::filmed`). `/advent` takes `example_gallery` and `example_table` for
+the designs of `BAYLEE_DEV_LOOKS`, and `/images {"pictures":true}` lists every
+card picture the client holds and how many it still waits for;
+`{"start_over":true}` first drops those no screen shows any more.
 
 **The clock is a lever, because almost nothing worth photographing here waits.**
 A card's exit lives 0.55 s, a sheen sweep less, and one `/screenshot` round trip

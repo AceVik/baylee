@@ -15,6 +15,8 @@ use bevy::{
 };
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub(crate) mod examples;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod local;
 
 const DAY: i64 = 86_400;
