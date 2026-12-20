@@ -22,13 +22,6 @@ runs:
         archive=$(cargo tools package client "target/$PACKAGE_TARGET/$PACKAGE_PROFILE" "$PACKAGE_TARGET" "$PACKAGE_VERSION")
         mkdir -p out
         cp "$archive" out/
-    - if: inputs.target == 'x86_64-apple-darwin'
-      shell: bash
-      run: |
-        if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
-          sudo softwareupdate --install-rosetta --agree-to-license
-        fi
-        /usr/bin/arch -x86_64 /usr/bin/true
     - shell: bash
       env:
         PACKAGE_TARGET: ${{ inputs.target }}

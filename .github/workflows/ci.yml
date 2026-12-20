@@ -628,7 +628,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Every main push builds the six desktop packages and checks the recipe
+  # Every main push builds the five desktop packages and checks the recipe
   # in `package-check`; a version commit builds what a release ships: `dist`,
   # its engine components, the profiled rows from `client-profile`, on the
   # runners a release builds on. The tag promotes those exact artifacts
@@ -811,14 +811,13 @@ jobs:
   # platform; the servers and tools run on Linux x86_64 (owner, 29.10.2026), so
   # that row alone links every binary and checks every target, and the arm64
   # Linux row adds the gateway, agent and engine server. Main's
-  # `packages` build the shipped client for all six targets in the `dist`
+  # `packages` build the shipped client for all five targets in the `dist`
   # profile; this builds it in the debug profile developers run.
   # What breaks per platform is what one Linux runner cannot see — a path
   # separator, a `cfg` that has only met 64-bit x86, a build script that
   # assumes a shell, and above all the link — and none of it changes per push
   # often enough to make every change wait on five Bevy builds (macOS took
-  # 24–32 min of every PR). The x86_64 macOS client is the package row's alone:
-  # the `macos-intel` job that linked every binary for it went on 29.10.2026.
+  # 24–32 min of every PR).
   build:
     needs: changes
     if: needs.changes.outputs.platforms == 'true'
@@ -992,6 +991,31 @@ jobs:
       # compiler earned it. This is the line whose absence hid the bug.
       - run: rustc --version && cargo --version
       - run: cargo check --locked --workspace --all-targets --exclude baylee-train --exclude baylee-train-ops
+
+  # The client still compiles for Android, whose package joins a release after
+  # its tag (`android.yml`, docs/mobile.md). Types and `cfg`s only, with the
+  # runner image's own SDK and NDK: nothing is built, packed or signed. A use
+  # of a desktop-only crate outside its `cfg` compiled on every other target
+  # from 16.12. to 19.12.2026 and would have been found on the day the package
+  # was due. Not a job a tag asks for: it holds no desktop release up.
+  android:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BAYLEE_ANDROID_API: "26"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          targets: aarch64-linux-android
+      - run: |
+          environment=$(cargo dev android env)
+          eval "$environment"
+          cargo check --locked -p baylee-client-android --lib --target aarch64-linux-android
 
   # The feedback service's web UI (web/feedback, #311): the lockfile's tree,
   # the type check, lint, the unit and component tests, and the build the

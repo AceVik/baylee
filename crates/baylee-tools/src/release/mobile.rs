@@ -1,11 +1,18 @@
-//! Join the mobile builds to one release. Only the APK crosses the handoff.
-//! The ad hoc IPA embeds registered device identifiers, so its digest comes
-//! from the operator's build record and only its checksum file is public.
+//! The Android test build's way into a published release.
+//!
+//! A tag ships without it: the APK is signed by the owner's hand, hours after
+//! the desktop packages may be out. The operator's signed build goes to the
+//! private draft `client-profiles` ([`handoff::upload`]); the workflow
+//! `android.yml`, started at the tag, takes it from there, checks it against
+//! its build record and the tag's commit here ([`stage`]), signs it like an
+//! archive and adds it to that release (`docs/mobile.md` §"The Android
+//! package of a release"). iOS has no part in it.
 
 use super::artifacts::{checksum, digest};
 use anyhow::{Context, Result, ensure};
+use baylee_update::{Version, release, version};
 use serde::Deserialize;
-use std::{collections::BTreeSet, fs, io::Write as _, path::Path};
+use std::{collections::BTreeSet, fs, io::Write as _, path::Path, process::Command};
 use tempfile::NamedTempFile;
 
 pub(super) mod handoff;
@@ -13,6 +20,8 @@ pub(super) mod handoff;
 #[cfg(test)]
 mod tests;
 
+/// What the operator's machine says about the package it signed
+/// (`baylee-dev`'s `mobile_release::output::record`).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
@@ -22,6 +31,7 @@ struct Record {
     version: String,
     build: u32,
     sha256: String,
+    certificate_sha256: String,
     profile_sha256: String,
     functions: usize,
     unmatched: usize,
@@ -35,77 +45,105 @@ fn lower_hex(value: &str, len: usize) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-fn record(input: &Path, platform: &str, commit: &str, version: &str) -> Result<Record> {
-    let path = input.join(format!("mobile-{platform}-{commit}.json"));
+fn record(input: &Path, commit: &str, version: &Version) -> Result<Record> {
+    let path = input.join(format!("mobile-android-{commit}.json"));
     ensure!(
         fs::metadata(&path)?.len() <= 16_384,
-        "oversized {platform} build record"
+        "oversized Android build record"
     );
     // Keep untrusted fields out of CI logs, including serde's unknown-field errors.
     let record: Record = serde_json::from_slice(&fs::read(path)?)
-        .map_err(|_| anyhow::anyhow!("invalid {platform} build record"))?;
+        .map_err(|_| anyhow::anyhow!("invalid Android build record"))?;
     ensure!(
-        record.schema == 1
-            && record.platform == platform
+        record.schema == 2
+            && record.platform == "android"
             && record.commit == commit
-            && record.version == version
-            && record.build > 0,
-        "{platform} build record does not identify this release"
+            && record.version == version.to_string(),
+        "the Android build record does not identify this release"
     );
     ensure!(
-        record.bytes > 0 && lower_hex(&record.sha256, 64) && lower_hex(&record.profile_sha256, 64),
-        "invalid {platform} build size or SHA-256"
+        Some(record.build) == version::build_number(version),
+        "the Android versionCode is not this version's"
+    );
+    ensure!(
+        record.bytes > 0
+            && lower_hex(&record.sha256, 64)
+            && lower_hex(&record.certificate_sha256, 64)
+            && lower_hex(&record.profile_sha256, 64),
+        "invalid Android build size or SHA-256"
     );
     // Multiplication would overflow for untrusted counts near usize::MAX.
     ensure!(
         record.functions >= 50_000 && record.unmatched <= record.functions / 20,
-        "{platform} PGO requires at least 50000 functions and at most 5% unmatched"
+        "the Android build needs a profile of at least 50000 functions and at most 5% unmatched"
     );
     Ok(record)
 }
 
-struct Names {
-    apk: String,
-    ipa: String,
+/// The draft's two files for `commit`.
+fn files(commit: &str) -> [String; 2] {
+    ["apk", "json"].map(|ext| format!("mobile-android-{commit}.{ext}"))
 }
 
-impl Names {
-    fn new(version: &str) -> Result<Self> {
-        ensure!(
-            regex::Regex::new(
-                r"\A[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z"
-            )?
-            .is_match(version),
-            "invalid mobile release version"
-        );
-        Ok(Self {
-            apk: format!("Baylee-{version}-arm64.apk"),
-            ipa: format!("Baylee-{version}-arm64.ipa"),
-        })
-    }
+/// The SHA-256 of the one certificate that signed `apk`, as the Android
+/// SDK's own verifier reads it. The tools are `ANDROID_HOME`'s.
+pub(super) fn signer(apk: &Path) -> Result<String> {
+    let sdk = std::env::var_os("ANDROID_HOME").context("ANDROID_HOME names no Android SDK")?;
+    let tools = Path::new(&sdk).join("build-tools");
+    let mut found: Vec<_> = fs::read_dir(&tools)
+        .with_context(|| format!("no Android build tools in {}", tools.display()))?
+        .filter_map(|entry| Some(entry.ok()?.path().join("apksigner")))
+        .filter(|path| path.is_file())
+        .collect();
+    found.sort();
+    let apksigner = found.pop().context("no apksigner in the Android SDK")?;
+    let result = Command::new(apksigner)
+        .args(["verify", "--print-certs"])
+        .arg(apk)
+        .output()
+        .context("running apksigner")?;
+    ensure!(
+        result.status.success(),
+        "apksigner does not verify the APK: {}",
+        String::from_utf8_lossy(&result.stderr).trim()
+    );
+    certificate_of(&String::from_utf8_lossy(&result.stdout))
+}
 
-    fn public(&self) -> [String; 3] {
-        [
-            self.apk.clone(),
-            format!("{}.sha256", self.apk),
-            format!("{}.sha256", self.ipa),
-        ]
+/// The one certificate digest of an apksigner report: a package signed by
+/// more than one key is nobody's.
+fn certificate_of(report: &str) -> Result<String> {
+    let digests: BTreeSet<&str> = report
+        .lines()
+        .filter_map(|line| line.split_once("certificate SHA-256 digest: "))
+        .map(|(_, digest)| digest.trim())
+        .collect();
+    let mut digests = digests.into_iter();
+    match (digests.next(), digests.next()) {
+        (Some(digest), None) if lower_hex(digest, 64) => Ok(digest.to_owned()),
+        _ => anyhow::bail!("expected exactly one signing certificate"),
     }
 }
 
-/// Verify an isolated handoff for exactly one commit before publishing any file.
-pub(super) fn stage(input: &Path, out: &Path, commit: &str, version: &str) -> Result<String> {
+/// Checks an isolated handoff for exactly one commit and one signer, writes
+/// the APK under its public name with its checksum into `out`, and answers
+/// the paragraph the release's notes gain. `certificate` is the SHA-256 the
+/// owner's signing step printed; `signer` reads the APK's own.
+pub(super) fn stage(
+    input: &Path,
+    out: &Path,
+    commit: &str,
+    version: &str,
+    certificate: &str,
+    signer: &dyn Fn(&Path) -> Result<String>,
+) -> Result<String> {
     ensure!(
         lower_hex(commit, 40),
         "expected a full lowercase release commit"
     );
-    let names = Names::new(version)?;
-    let apk = format!("mobile-android-{commit}.apk");
-    let mut expected = BTreeSet::from([
-        apk.clone(),
-        format!("mobile-android-{commit}.json"),
-        format!("mobile-ios-{commit}.json"),
-    ]);
+    let version = Version::parse(version).context("invalid release version")?;
+    let [apk, json] = files(commit);
+    let mut expected = BTreeSet::from([apk.clone(), json]);
     for entry in fs::read_dir(input)? {
         let entry = entry?;
         ensure!(
@@ -114,90 +152,55 @@ pub(super) fn stage(input: &Path, out: &Path, commit: &str, version: &str) -> Re
                     .file_name()
                     .to_str()
                     .is_some_and(|name| expected.remove(name)),
-            "unexpected file in the mobile handoff"
+            "unexpected file in the Android handoff"
         );
     }
-    ensure!(expected.is_empty(), "incomplete mobile handoff");
-    let android = record(input, "android", commit, version)?;
-    let ios = record(input, "ios", commit, version)?;
-    ensure!(android.build == ios.build, "mobile build numbers differ");
+    ensure!(expected.is_empty(), "incomplete Android handoff");
+    let record = record(input, commit, &version)?;
+    ensure!(
+        record.certificate_sha256 == certificate,
+        "the build record names another signing certificate"
+    );
 
     fs::create_dir_all(out)?;
-    let files = names.public();
-    for file in &files {
+    let name = release::apk_name(&version.to_string());
+    let sum = format!("{name}.sha256");
+    for file in [&name, &sum] {
         ensure!(
             !out.join(file).try_exists()?,
-            "mobile output already exists: {file}"
+            "Android output already exists: {file}"
         );
     }
     let mut app = NamedTempFile::new_in(out)?;
     let bytes = std::io::copy(&mut fs::File::open(input.join(apk))?, &mut app)?;
     ensure!(
-        bytes == android.bytes && digest(app.path())? == android.sha256,
-        "Android APK differs from the build record"
+        bytes == record.bytes && digest(app.path())? == record.sha256,
+        "the APK differs from its build record"
     );
-    let mut android_sum = NamedTempFile::new_in(out)?;
-    let mut ios_sum = NamedTempFile::new_in(out)?;
-    android_sum.write_all(checksum(&android.sha256, &names.apk).as_bytes())?;
-    ios_sum.write_all(checksum(&ios.sha256, &names.ipa).as_bytes())?;
-    for (file, name) in [app, android_sum, ios_sum].into_iter().zip(&files) {
-        file.persist_noclobber(out.join(name))?;
-    }
+    ensure!(
+        signer(app.path())? == certificate,
+        "the APK is signed with another certificate"
+    );
+    let mut receipt = NamedTempFile::new_in(out)?;
+    receipt.write_all(checksum(&record.sha256, &name).as_bytes())?;
+    app.persist_noclobber(out.join(&name))?;
+    receipt.persist_noclobber(out.join(&sum))?;
 
     let url = format!("https://github.com/AceVik/baylee/releases/download/v{version}");
-    let [apk, apk_sum, ipa_sum] = files;
     Ok(format!(
-        "## Mobile (ARM64, build {})\n\n\
-         - Download [{apk}]({url}/{apk}) for Android. [SHA-256]({url}/{apk_sum}) `{}`\n\
-         - The project owner provides the iOS ad hoc build to registered testers only. \
-         [SHA-256]({url}/{ipa_sum}) `{}`\n",
-        android.build, android.sha256, ios.sha256
+        "## Android test version\n\n\
+         {NOTICE}\n\n\
+         [{name}]({url}/{name}) for phones and tablets with 64-bit ARM and Android 8 or \
+         later. Allow your browser to install apps when Android asks. A newer version \
+         installs over this one.\n\n\
+         SHA-256 `{}`\\\n\
+         Signing certificate, SHA-256 `{}`\n",
+        record.sha256, record.certificate_sha256
     ))
 }
 
-/// Reserve only the three mobile names. Arbitrary APKs and IPAs, including
-/// private handoff files and their sidecars, must never reach the upload list.
-pub(super) fn candidate(name: &str) -> bool {
-    name.starts_with("Baylee-")
-        && ["-arm64.apk", "-arm64.apk.sha256", "-arm64.ipa.sha256"]
-            .iter()
-            .any(|suffix| name.ends_with(suffix))
-}
-
-/// Dry runs need no mobile input. A partial set or mixed versions cannot ship.
-pub(super) fn verify_assets(out: &Path, files: &BTreeSet<String>) -> Result<()> {
-    if files.is_empty() {
-        return Ok(());
-    }
-    let version = files
-        .iter()
-        .find_map(|file| file.strip_prefix("Baylee-")?.strip_suffix("-arm64.apk"))
-        .context("missing mobile APK")?;
-    let names = Names::new(version)?;
-    let [apk, apk_sum, ipa_sum] = names.public();
-    ensure!(
-        files.len() == 3 && files.contains(&apk_sum) && files.contains(&ipa_sum),
-        "expected the APK and both checksums for one mobile release"
-    );
-    let app = out.join(&apk);
-    // Both sidecars have the same fixed-width digest, separator, name and LF.
-    for sidecar in [&apk_sum, &ipa_sum] {
-        ensure!(
-            fs::metadata(out.join(sidecar))?.len() == (64 + 2 + apk.len() + 1) as u64,
-            "unexpected mobile checksum size"
-        );
-    }
-    ensure!(
-        fs::metadata(&app)?.len() > 0
-            && fs::read_to_string(out.join(apk_sum))? == checksum(&digest(&app)?, &apk),
-        "invalid Android APK or checksum"
-    );
-    let receipt = fs::read_to_string(out.join(ipa_sum))?;
-    ensure!(
-        receipt
-            .get(..64)
-            .is_some_and(|sha| lower_hex(sha, 64) && receipt == checksum(sha, &names.ipa)),
-        "invalid iOS checksum"
-    );
-    Ok(())
-}
+/// What the client's badge and first start say (`TestNotice*` in
+/// `interface/shell-session.ftl`); a test holds the two together.
+pub(super) const NOTICE: &str = "This is a test version for Android. It isn't as far along as the \
+     desktop version, touch controls above all. Some things that work on the desktop may not work \
+     properly here yet. For the full experience, use Baylee on Windows, Linux or Mac.";

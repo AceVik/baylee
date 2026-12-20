@@ -33,8 +33,36 @@ pub fn is_offered(candidate: &Version, current: &Version) -> bool {
     candidate.cmp_precedence(current) == Ordering::Greater
 }
 
+/// The Android `versionCode` of a release: the one number Android compares
+/// when it decides whether a package installs over another, so it only ever
+/// grows with the version and comes from nothing else (no run number, no
+/// hand-picked one). `major·10⁷ + minor·10⁵ + patch·10³ + stage`, where the
+/// stage is a pre-release's last number (`0.4.4-beta.o1` → 404001) and 999
+/// for the release itself. `None` for a version this cannot order: parts too
+/// large, or a pre-release that ends in no number from 1 to 998.
+#[must_use]
+pub fn build_number(version: &Version) -> Option<u32> {
+    let stage = if version.pre.is_empty() {
+        999
+    } else {
+        let digits = version
+            .pre
+            .trim_start_matches(|c: char| !c.is_ascii_digit());
+        digits
+            .parse::<u64>()
+            .ok()
+            .filter(|n| (1..=998).contains(n))?
+    };
+    if version.major > 200 || version.minor > 99 || version.patch > 99 {
+        return None;
+    }
+    let code = version.major * 10_000_000 + version.minor * 100_000 + version.patch * 1_000 + stage;
+    u32::try_from(code).ok()
+}
+
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     fn v(text: &str) -> Version {
@@ -145,5 +173,44 @@ mod tests {
     #[test]
     fn an_older_stable_is_not_offered_to_a_newer_pre_release() {
         assert!(!is_offered(&v("0.1.0"), &v("0.2.0-beta.1")));
+    }
+    /// Android installs a package over another only when its code is at least
+    /// as high, so every release the version rules allow (docs/releasing.md
+    /// §"Version numbers") must raise it, `o10` after `o9` included, which
+    /// semver itself orders the other way.
+    #[test]
+    fn every_later_release_has_a_higher_build_number() {
+        assert_eq!(build_number(&v("0.4.4-beta.o1")), Some(404_001));
+        let chain = [
+            "0.4.4-beta.o1",
+            "0.4.4-beta.o2",
+            "0.4.4-beta.o9",
+            "0.4.4-beta.o10",
+            "0.4.4",
+            "0.4.5-beta.o1",
+            "0.4.99",
+            "0.5.0-beta.o1",
+            "0.99.99",
+            "1.0.0-rc.1",
+            "1.0.0",
+            "200.99.99",
+        ];
+        for pair in chain.windows(2) {
+            let codes = [0, 1].map(|at| build_number(&v(pair[at])).unwrap());
+            assert!(codes[0] < codes[1], "{pair:?}: {codes:?}");
+        }
+        // Android's own ceiling for a versionCode.
+        assert!(build_number(&v("200.99.99")).unwrap() <= 2_100_000_000);
+        for none in [
+            "0.4.100",
+            "0.100.0",
+            "201.0.0",
+            "0.4.4-beta",
+            "0.4.4-beta.o0",
+            "0.4.4-beta.o999",
+            "0.4.4-beta.9b",
+        ] {
+            assert_eq!(build_number(&v(none)), None, "{none}");
+        }
     }
 }

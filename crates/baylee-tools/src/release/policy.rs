@@ -3,13 +3,15 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::{env, process::Command};
 
-pub(super) const TARGETS: [(&str, &str); 6] = [
+/// The desktop packages a release ships, each with its archive's extension.
+/// Intel Macs had a sixth from 0.1.0 to 0.4.3 (owner, 19.12.2026;
+/// `docs/releasing.md` §"No Intel Mac package").
+pub(super) const TARGETS: [(&str, &str); 5] = [
     ("x86_64-unknown-linux-gnu", "tar.gz"),
     ("aarch64-unknown-linux-gnu", "tar.gz"),
     ("x86_64-pc-windows-msvc", "zip"),
     ("aarch64-pc-windows-msvc", "zip"),
     ("aarch64-apple-darwin", "zip"),
-    ("x86_64-apple-darwin", "zip"),
 ];
 /// The jobs a release's CI run must have run and passed, each by its exact
 /// name. The test suites run one job per package group (`cargo dev
@@ -53,11 +55,10 @@ pub(crate) const PROFILED_TARGETS: [&str; 3] = [
 /// Where a release row may be built besides GitHub's own runners: the label
 /// of the owner's runner its `away` names (`client-packages.yml`; a test
 /// holds the two together). A row not listed builds on GitHub's alone.
-pub(super) const OWN_RUNNERS: [(&str, &str); 4] = [
+pub(super) const OWN_RUNNERS: [(&str, &str); 3] = [
     ("x86_64-unknown-linux-gnu", "baylee-acenb-jammy"),
     ("x86_64-pc-windows-msvc", "baylee-bigace"),
     ("aarch64-apple-darwin", "baylee-vm"),
-    ("x86_64-apple-darwin", "baylee-vm"),
 ];
 
 /// Where a target's client profile may be trained in CI: the label each
@@ -83,7 +84,7 @@ pub(super) const SERVER_PARTS: [&str; 5] = [
 pub(super) const SERVER_RUNNER: &str = "baylee-acenb-jammy";
 
 /// What a promotion has to find in its source run beyond what every one
-/// does (a successful main push at this commit, `REQUIRED_JOBS`, the six
+/// does (a successful main push at this commit, `REQUIRED_JOBS`, the five
 /// packages).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Evidence {

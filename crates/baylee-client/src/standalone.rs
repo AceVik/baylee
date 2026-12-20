@@ -95,7 +95,8 @@ fn run_player() {
     };
     // The updater (#326) starts here, before the window, the renderer and
     // the lobby are built: its first check leaves at once, and is answered
-    // while the rest starts. A browser or phone build has none
+    // while the rest starts. A browser build has none, an Android one adds
+    // its own check below
     // (`docs/client.md` §"Updating").
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let updater = crate::update::native::begin();
@@ -142,10 +143,29 @@ fn run_player() {
             app.add_plugins(crate::tablellm::TableLlmPlugin);
         }
     }
+    if crate::testversion::marked(std::env::consts::OS) {
+        app.add_plugins(crate::testversion::TestVersionPlugin);
+    }
+    #[cfg(target_os = "android")]
+    app.add_plugins(crate::update::phone::PhoneUpdatePlugin)
+        .add_systems(PreUpdate, back_is_escape.before(bevy::input::InputSystems));
     // The updater's face, after the lobby, so its card stands over it.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     app.add_plugins(updater);
     app.run();
+}
+
+/// Android's back button arrives as a browser's back key, which no screen
+/// reads. It means here what Escape means: the topmost thing closes.
+#[cfg(target_os = "android")]
+fn back_is_escape(mut keys: MessageMutator<bevy::input::keyboard::KeyboardInput>) {
+    use bevy::input::keyboard::Key;
+    for key in keys.read() {
+        if key.key_code == KeyCode::BrowserBack || key.logical_key == Key::BrowserBack {
+            key.key_code = KeyCode::Escape;
+            key.logical_key = Key::Escape;
+        }
+    }
 }
 
 /// Shared window, renderer and table, before the front door chooses a host.

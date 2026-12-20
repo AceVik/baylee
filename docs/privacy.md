@@ -1205,7 +1205,9 @@ hashes, which stay in the file only.
     are removed at a subsequent launch only when no runtime can use them.
     Interrupted recovery keeps its records and required files until it can
     finish. The original package stays untouched. None of this local state
-    is uploaded; a browser or phone build makes no updater request.
+    is uploaded. An Android build makes the same request for the list of
+    releases at start and every six hours and downloads nothing; a browser or
+    iOS build makes no updater request.
 - **No tracking:** no cookie is set by the gateway, no analytics or
   telemetry library is linked, and the CORS policy allows no credentials.
 

@@ -4,8 +4,9 @@
 //! What it shows is [`UpdateNotice`], and only [`native`] fills it: a
 //! desktop build checks GitHub on a thread of its own
 //! (`baylee_update::service`) and installs a staged update after the window
-//! has closed. A browser or a phone build compiles no updater at all, never
-//! gets the resource, and so draws none of this (`docs/client.md`
+//! has closed. An Android build ([`phone`]) checks the same way and links to
+//! the download page. A browser or an iOS build compiles no updater at all,
+//! never gets the resource, and so draws none of this (`docs/client.md`
 //! §"Updating").
 //!
 //! The notice is quiet on purpose: one small card in the lobby's corner,
@@ -29,12 +30,18 @@
 mod card;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub mod native;
+#[cfg(any(
+    target_os = "android",
+    all(test, not(target_arch = "wasm32"), not(target_os = "ios"))
+))]
+pub mod phone;
 mod settings;
 mod words;
 
 pub(crate) use card::UpdateToast;
 #[cfg(test)]
 pub(crate) use card::menu_line;
+pub(crate) use card::metrics as overlay_metrics;
 pub(crate) use settings::controls;
 
 use baylee_client_core::i18n::{Lang, Phrase};
@@ -102,6 +109,8 @@ pub enum Why {
     NotVerified,
     /// The player cancelled its download.
     Cancelled,
+    /// Android: the player installs it, from the download page.
+    Phone,
     /// Anything else.
     Other,
 }
@@ -115,6 +124,7 @@ impl Why {
             Self::MoveApp => Phrase::UpdateWhyMoveApp,
             Self::NotVerified => Phrase::UpdateWhyNotVerified,
             Self::Cancelled => Phrase::UpdateWhyCancelled,
+            Self::Phone => Phrase::UpdateWhyPhone,
             Self::Other => Phrase::UpdateWhyOther,
         }
     }

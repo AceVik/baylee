@@ -11,7 +11,7 @@ mod bundle;
 mod device;
 mod profile;
 
-use super::Package;
+use super::{Kind, Package};
 use anyhow::{Context, Result, ensure};
 use profile::Signing;
 use serde_json::Value;
@@ -37,7 +37,7 @@ pub(super) fn package(input: &Package<'_>) -> Result<()> {
         "iOS signing requires macOS and Xcode"
     );
     ensure!(!input.output.try_exists()?, "iOS output already exists");
-    let signing = Signing::load(input.training, input.device)?;
+    let signing = Signing::load(input.kind == Kind::Training, input.device)?;
     let app = input.work.join("Payload/Baylee.app");
     bundle::prepare(input, &app, &signing.bundle)?;
     fs::write(app.join("embedded.mobileprovision"), &signing.profile)?;
@@ -57,7 +57,7 @@ pub(super) fn package(input: &Package<'_>) -> Result<()> {
         "sign iOS app with the selected Apple identity",
     )?;
     verify(&app, &signing)?;
-    let artifact = if input.training {
+    let artifact = if input.kind == Kind::Training {
         device::train(input, &app, &signing.bundle)?
     } else {
         let archive = input.work.join("Baylee.ipa");

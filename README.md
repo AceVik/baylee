@@ -33,8 +33,9 @@
 
 > [!NOTE]
 > **Baylee is in open beta.** The current release is **0.4.2-beta.o1**, a
-> pre-release for **Windows, macOS and Linux** computers. **Android, iOS and
-> the browser are coming soon** and are not part of this release. The public
+> pre-release for **Windows, macOS and Linux** computers. From 0.4.4 there
+> is also a **test version for Android**; **iOS and the browser are coming
+> soon** and are not part of this release. The public
 > server, **Baylee Sanctuary** at `https://gateway.baylee.app`, is played with
 > a Baylee account, which anybody can create at
 > [baylee.app](https://baylee.app/register). Without an account you can still
@@ -134,7 +135,7 @@ Taken from the project's documentation and history; the website
   before it shows anything ([docs/dev/media.md](docs/dev/media.md)).
 - **Optimised clients.** The 0.4.2 clients for macOS (Apple silicon), Linux
   x64 and Windows x64 are built profile-guided (PGO), with profiles trained at
-  the release commit; the Intel Mac, Linux ARM and Windows ARM clients are not
+  the release commit; the Linux ARM and Windows ARM clients are not
   profiled ([docs/releasing.md](docs/releasing.md)).
 - **More cards.** See [Card coverage](#where-the-cards-stand).
 
@@ -185,9 +186,9 @@ Baylee then updates itself ([Updating](#updating)).
 | Windows, Intel/AMD 64-bit | `Baylee-Setup-<version>-x64.exe` | `baylee-client-<version>-x86_64-pc-windows-msvc.zip` |
 | Windows on ARM | `Baylee-Setup-<version>-arm64.exe` | `baylee-client-<version>-aarch64-pc-windows-msvc.zip` |
 | macOS, Apple silicon (M1 and later) | `Baylee-<version>-aarch64.dmg` | `baylee-client-<version>-aarch64-apple-darwin.zip` |
-| macOS, Intel | `Baylee-<version>-x86_64.dmg` | `baylee-client-<version>-x86_64-apple-darwin.zip` |
 | Linux, x86-64 | `Baylee-<version>-x86_64.AppImage` or `baylee_<version>_amd64.deb` | `baylee-client-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | Linux, ARM64 | `Baylee-<version>-aarch64.AppImage` or `baylee_<version>_arm64.deb` | `baylee-client-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| Android 8 or later, 64-bit ARM (**test version**) | `Baylee-<version>-android-arm64-test.apk` | |
 
 Every archive contains the game, its `assets` folder, `LICENSE`, `NOTICE` and
 a `README.txt` with these first-start steps.
@@ -219,14 +220,14 @@ From 0.2.6 the x64 installer and archive both require x86-64-v2. For the
 
 ### macOS
 
-Apple silicon Macs (M1 and later) take the `aarch64` build, Intel Macs the
-`x86_64` one (Apple menu → About This Mac names the chip or processor).
-macOS 11 or later is required. Intel Macs have the same CPU requirement as
-the Windows x64 build above.
+Baylee needs a Mac with Apple silicon (M1 or later; Apple menu → About This
+Mac names the chip) and macOS 11 or later. **Intel Macs are no longer
+supported:** 0.4.3 is the last version with a build for them, and it stays on
+the [releases page](https://github.com/AceVik/baylee/releases/tag/v0.4.3-beta.o1).
+It gets no updates, so it stops working online once the servers move on.
 
-1. Open `Baylee-<version>-aarch64.dmg` (Intel: `-x86_64.dmg`) and drag
-   **Baylee** onto **Applications**. Then eject the disk image. With the zip
-   instead, unpack it and drag `Baylee.app` into **Applications** the same
+1. Open `Baylee-<version>-aarch64.dmg` and drag **Baylee** onto
+   **Applications**. Then eject the disk image. With the zip instead, unpack it and drag `Baylee.app` into **Applications** the same
    way.
 2. Open Baylee from Applications. The first time, macOS refuses because the
    app is not notarised.
@@ -246,6 +247,20 @@ my Applications folder**: it copies itself to `~/Applications` (no password
 needed), checks the copy, starts it and closes. On its first start the copy
 asks whether to move the old one to the Trash; nothing is deleted unless you
 say so.
+
+### Android (test version)
+
+This is a test version for Android. It isn't as far along as the desktop
+version, touch controls above all. Some things that work on the desktop may
+not work properly here yet. For the full experience, use Baylee on Windows,
+Linux or Mac.
+
+1. Download `Baylee-<version>-android-arm64-test.apk` on the phone or tablet
+   and open it. When Android asks, allow your browser to install apps.
+2. The app is called **Baylee Test**. A newer version installs over it and
+   keeps your data; Baylee tells you when there is one.
+
+The Android package joins a release a little after the desktop ones.
 
 ### Linux
 
@@ -288,7 +303,7 @@ file and its `.sha256` into the same folder and run:
 ```bash
 # Linux
 sha256sum -c Baylee-<version>-x86_64.AppImage.sha256
-# macOS (an Intel Mac: Baylee-<version>-x86_64.dmg.sha256)
+# macOS
 shasum -a 256 -c Baylee-<version>-aarch64.dmg.sha256
 ```
 
@@ -830,8 +845,8 @@ cargo run --release -p baylee-client          # the game; offline play needs not
   run `cargo run -p xtask -- dev-table --seats 4 --ai sharp --play`.
 - **The browser and phone builds** still compile
   (`trunk serve index.html --release` in `crates/baylee-client/`;
-  `cargo dev android`, `cargo dev ios-sim`), but they are not part of this release
-  ([docs/mobile.md](docs/mobile.md)).
+  `cargo dev android`, `cargo dev ios-sim`); of these only the Android test
+  version is released ([docs/mobile.md](docs/mobile.md)).
 
 For contributors, the checks CI runs:
 

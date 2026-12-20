@@ -10,7 +10,8 @@ fails. `CLAUDE.md` imports this file.
 
 Baylee plays Magic: The Gathering: a deterministic rules engine, the servers
 that host it (gateway, agent, one engine process per game, a feedback
-service) and a Bevy desktop client. Android, iOS and browser/wasm support are
+service) and a Bevy desktop client. Android is a test version that joins a
+release after its tag (`docs/mobile.md`). iOS and browser/wasm support are
 coming soon and are not current release targets. Accounts live
 in Baylee Central, a separate repository (`docs/central-login.md`). It is an
 unofficial, non-commercial fan project.

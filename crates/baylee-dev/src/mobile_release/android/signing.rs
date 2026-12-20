@@ -6,7 +6,7 @@ use std::{
     env,
     ffi::{OsStr, OsString},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
 const STORE_PASS: &str = "BAYLEE_ANDROID_STORE_PASSWORD";
@@ -31,9 +31,17 @@ struct SigningKey {
     key_pass: OsString,
 }
 
+/// The release keystore and the key in it: where `docs/mobile.md` has them
+/// made, unless the environment says otherwise.
 fn release_store() -> Result<(PathBuf, OsString)> {
-    let path = PathBuf::from(required("BAYLEE_ANDROID_KEYSTORE")?);
-    let alias = required("BAYLEE_ANDROID_ALIAS")?;
+    let named = |name| env::var_os(name).filter(|v: &OsString| !v.is_empty());
+    let path = match named("BAYLEE_ANDROID_KEYSTORE") {
+        Some(path) => PathBuf::from(path),
+        None => env::home_dir()
+            .context("no home directory")?
+            .join(".config/baylee/signing/baylee-release.p12"),
+    };
+    let alias = named("BAYLEE_ANDROID_ALIAS").unwrap_or_else(|| "baylee-release".into());
     ensure!(
         !alias.eq_ignore_ascii_case(OsStr::new("androiddebugkey"))
             && !path
@@ -41,7 +49,11 @@ fn release_store() -> Result<(PathBuf, OsString)> {
                 .is_some_and(|name| name.eq_ignore_ascii_case(OsStr::new("debug.keystore"))),
         "a debug keystore cannot sign the release"
     );
-    ensure!(path.is_file(), "missing Android release keystore");
+    ensure!(
+        path.is_file(),
+        "there is no Android release keystore at {}",
+        path.display()
+    );
     Ok((path, alias))
 }
 
@@ -133,57 +145,65 @@ impl SigningKey {
     }
 }
 
-pub(super) fn preflight(sdk: &Sdk, interactive: bool) -> Result<()> {
-    use std::io::{self, IsTerminal};
+/// The SDK's debug key, for what never leaves this machine.
+pub(super) fn preflight_debug(sdk: &Sdk) -> Result<()> {
     checked(apksigner(sdk).arg("version"))?;
-    if interactive {
-        ensure!(
-            io::stdin().is_terminal()
-                && io::stdout().is_terminal()
-                && io::stderr().is_terminal()
-                && env::var_os("CI").is_none(),
-            "interactive signing requires a local terminal"
-        );
-        release_store()?;
-    } else {
-        SigningKey::load(false)?.check(sdk)?;
-    }
     SigningKey::load(true)?.check(sdk)
 }
 
-pub(super) fn sign(
-    sdk: &Sdk,
-    unsigned: &Path,
-    signed: &Path,
-    training: bool,
-    interactive: bool,
-) -> Result<()> {
+/// Whether apksigner asks for the password itself: always, unless the
+/// environment holds it.
+fn asks() -> bool {
+    env::var_os(STORE_PASS).is_none_or(|v| v.is_empty())
+}
+
+/// The keystore and, where the password is asked for and `now`, a terminal
+/// to ask in.
+pub(super) fn preflight_release(sdk: &Sdk, now: bool) -> Result<()> {
+    use std::io::{self, IsTerminal};
+    checked(apksigner(sdk).arg("version"))?;
+    if asks() {
+        ensure!(
+            !now || io::stdin().is_terminal() && io::stdout().is_terminal(),
+            "the password is asked for in a terminal; run this in one"
+        );
+        release_store().map(drop)
+    } else {
+        SigningKey::load(false)?.check(sdk)
+    }
+}
+
+/// Signs `unsigned`, verifies the result and answers the SHA-256 of the
+/// certificate that signed it.
+pub(super) fn sign(sdk: &Sdk, unsigned: &Path, signed: &Path, training: bool) -> Result<String> {
     let mut signer = apksigner(sdk);
     signer.args(["sign", "--v4-signing-enabled", "false"]);
     signer.arg("--out").arg(signed);
-    let status = if interactive && !training {
-        // Java Console owns the hidden password prompt. Neither Cargo nor
-        // baylee-dev receives the password in this mode.
+    let result = if asks() && !training {
+        // Java's console owns the hidden password prompt and speaks to the
+        // terminal itself; nothing here receives the password.
         let (store, alias) = release_store()?;
+        eprintln!("Keystore {}", store.display());
         signer
             .arg("--ks")
             .arg(store)
             .arg("--ks-key-alias")
             .arg(alias)
             .arg(unsigned)
-            .status()?
+            .stdin(Stdio::inherit())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::piped())
+            .output()?
     } else {
         SigningKey::load(training)?.configure(&mut signer);
         signer
             .arg(unsigned)
             .output()
             .context("running Android SDK apksigner")?
-            .status
     };
-    ensure!(
-        status.success(),
-        "APK signing failed ({status}), check the keystore, alias and signing credentials"
-    );
+    if !result.status.success() {
+        anyhow::bail!(refused(&String::from_utf8_lossy(&result.stderr)));
+    }
     let report = checked(
         apksigner(sdk)
             .args(["verify", "--verbose", "--print-certs"])
@@ -192,7 +212,25 @@ pub(super) fn sign(
     verify_identity(&report, training)
 }
 
-fn verify_identity(report: &str, training: bool) -> Result<()> {
+/// What a failed signing means, from what apksigner wrote: a wrong password
+/// is the one thing that goes wrong here, and Java says it in a page of
+/// stack trace.
+fn refused(report: &str) -> String {
+    let lower = report.to_lowercase();
+    if lower.contains("password was incorrect") || lower.contains("password verification failed") {
+        "that password does not open the keystore. Nothing was signed or sent; run the same \
+         command again. Is the password lost? docs/mobile.md, \"A lost password\", says what to do."
+            .into()
+    } else {
+        let first = report.lines().find(|line| !line.trim().is_empty());
+        format!(
+            "apksigner could not sign the package; nothing was sent. It said: {}",
+            first.unwrap_or("nothing").trim()
+        )
+    }
+}
+
+fn verify_identity(report: &str, training: bool) -> Result<String> {
     let has_v2 = report
         .lines()
         .any(|line| line.starts_with("Verified using v2 scheme ") && line.ends_with(": true"));
@@ -204,7 +242,13 @@ fn verify_identity(report: &str, training: bool) -> Result<()> {
         .lines()
         .find_map(|l| l.strip_prefix("Signer #1 certificate DN: "))
         .context("no signing certificate reported by apksigner")?;
-    check_identity(dn, training)
+    check_identity(dn, training)?;
+    report
+        .lines()
+        .find_map(|l| l.strip_prefix("Signer #1 certificate SHA-256 digest: "))
+        .map(|digest| digest.trim().to_owned())
+        .filter(|digest| digest.len() == 64)
+        .context("no certificate digest reported by apksigner")
 }
 
 fn check_identity(dn: &str, training: bool) -> Result<()> {
@@ -246,15 +290,28 @@ mod tests {
     }
 
     #[test]
+    fn a_wrong_password_is_said_in_one_sentence() {
+        let java = "Failed to load signer \"signer #1\"\njava.io.IOException: keystore password was incorrect\n\tat java.base/sun.security.pkcs12";
+        let said = refused(java);
+        assert!(said.starts_with("that password does not open the keystore"));
+        assert!(!said.contains("java"));
+        assert!(refused("\nNo such file\nmore").ends_with("It said: No such file"));
+    }
+
+    #[test]
     fn release_and_training_certificates_are_not_interchangeable() {
-        let debug = "Verified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug";
+        let digest = "ab".repeat(32);
+        let debug = format!(
+            "Verified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: {digest}"
+        );
         let release = debug.replace("Android Debug", "Baylee");
-        assert!(verify_identity(debug, true).is_ok());
-        assert!(verify_identity(debug, false).is_err());
+        assert_eq!(verify_identity(&debug, true).unwrap(), digest);
+        assert!(verify_identity(&debug, false).is_err());
         assert!(verify_identity(&release, true).is_err());
         assert!(verify_identity(&release, false).is_ok());
         assert!(verify_identity(&release.replace("true", "false"), false).is_err());
         assert!(verify_identity(&release.replace("signers: 1", "signers: 2"), false).is_err());
+        assert!(verify_identity(&release.replace("SHA-256", "MD5"), false).is_err());
         assert!(verify_identity("", false).is_err());
     }
 }

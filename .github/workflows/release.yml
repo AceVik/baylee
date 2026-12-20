@@ -1,5 +1,6 @@
-# Publishes desktop packages and, while `MOBILE_RELEASE` below is `on`, Android
-# together with a private iOS handoff.
+# Publishes the desktop packages. The Android test package is no part of it and
+# holds no tag up: `android.yml` adds it to the published release once the
+# owner has signed it (docs/mobile.md §"The Android package of a release").
 #
 # A tag `v<version>` publishes; it must name the workspace version and a
 # commit `ci` passed on, or nothing is published. `workflow_dispatch` is the dry
@@ -8,7 +9,7 @@
 #
 # A tag builds nothing (owner, 16.12.2026: tag to live in under 30
 # minutes). Its version commit's main push run (`ci.yml`) built what it
-# ships: the six packages in `dist`, the profiled rows from that commit's
+# ships: the five packages in `dist`, the profiled rows from that commit's
 # client profiles, the engine components and, while `SERVER_PACKAGES` is
 # `on`, the server package. The tag proves that run (`release verify-run
 # --release`: a successful main push of this repository at this commit,
@@ -30,8 +31,8 @@
 # dispatched from `main`: from any other branch it is refused in `version`,
 # before anything is built.
 #
-# Beside each archive the release carries its installers (a dmg each for
-# Apple silicon and Intel, setup .exe, AppImage, .deb; `docs/releasing.md`
+# Beside each archive the release carries its installers (a dmg for
+# Apple silicon, setup .exe, AppImage, .deb; `docs/releasing.md`
 # §"Installers"), promoted from the same CI run. The updater never fetches
 # them, so they get no `.sig`; their SHA-256 is beside them and in the
 # release notes. So is the client's profile, with its `.sha256` and a section
@@ -78,14 +79,6 @@ env:
   # official gateway (docs/feedback.md §"To Baylee Central instead"); unset =
   # the feedback service above.
   BAYLEE_REPORT_PUBLIC_URL: ${{ vars.BAYLEE_REPORT_PUBLIC_URL }}
-  # `on`: a tag needs the signed Android package and the iOS record of its
-  # commit in the draft `client-profiles` and publishes the APK. `off`: the
-  # release is desktop only, and neither is fetched. `cargo tools release
-  # preflight` reads the same switch (a test holds the two together).
-  # 0.4.0-beta.o1 ships desktop only (owner, 15.12.2026): iOS signing is not
-  # set up yet, and Android follows together with it. Quoted: YAML 1.1 reads
-  # a bare on or off as a boolean.
-  MOBILE_RELEASE: 'off'
   # `on`: a tag ships the profiled rows built from this commit's client
   # profiles, and the profiles, and refuses a version commit's run without
   # them. `off`: it ships the rows as they were built, profiles or not.
@@ -129,9 +122,6 @@ jobs:
       ci-run: ${{ steps.v.outputs.ci-run }}
       client-profile: ${{ steps.v.outputs.client-profile }}
       server-package: ${{ steps.v.outputs.server-package }}
-      # `on`: this tag ships the mobile packages (`MOBILE_RELEASE`), and
-      # `mobile-input` fetches them.
-      mobile: ${{ steps.v.outputs.mobile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -149,7 +139,7 @@ jobs:
           PROMOTE_CI: ${{ inputs.promote-ci || false }}
         run: |
           # `sign` enters the `release` environment, which admits a `v*` tag
-          # and `main` only; a dry run from elsewhere would build all six
+          # and `main` only; a dry run from elsewhere would build all five
           # packages and stop there.
           if [ "$GITHUB_REF_TYPE" != tag ] && [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::error::dispatch a dry run from main, not $GITHUB_REF"
@@ -186,7 +176,6 @@ jobs:
               if [ "$CLIENT_PROFILES" = on ]; then
                 run=$(cargo tools release resolve --release --profiled)
                 echo "client-profile=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-                if [ "$MOBILE_RELEASE" = on ]; then echo "mobile=on" >> "$GITHUB_OUTPUT"; fi
               else
                 run=$(cargo tools release resolve --release)
               fi
@@ -266,36 +255,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # The signed Android package and the iOS record of this commit, from the
-  # draft `client-profiles`, which only write access can read: a job of its
-  # own, which runs only while `MOBILE_RELEASE` is `on` (`version`'s
-  # `mobile`), so no tag holds that token otherwise; nothing here compiles.
-  mobile-input:
-    needs: version
-    if: needs.version.outputs.mobile == 'on'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      # Each exact download fails independently. Never request an IPA, profile
-      # or provisioning data. The staging job verifies both build records.
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          COMMIT: ${{ needs.version.outputs.client-profile }}
-        run: |
-          gh release download client-profiles --pattern "mobile-android-$COMMIT.apk" --dir mobile-input
-          gh release download client-profiles --pattern "mobile-android-$COMMIT.json" --dir mobile-input
-          gh release download client-profiles --pattern "mobile-ios-$COMMIT.json" --dir mobile-input
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mobile-input
-          path: mobile-input/
-          if-no-files-found: error
-          retention-days: 3
-
-  # The six rows, promoted from `ci-run`: for a tag the version commit's
+  # The five rows, promoted from `ci-run`: for a tag the version commit's
   # release packages with their engine components, each verified, and each
   # x86-64 row's compatibility archive made from its verified package
   # (`legacy`), beside the others rather than in a job after all of them; for
@@ -511,9 +471,9 @@ jobs:
   # files listed here (`assets.txt`). A dry run writes them too, and shows the
   # notes and that list in its summary: what a tag at this commit would publish.
   notes:
-    needs: [version, build, sign, client-profile, mobile-input]
-    # `mobile-input` is skipped while `MOBILE_RELEASE` is off; anything that
-    # failed or was cancelled still stops the notes.
+    needs: [version, build, sign, client-profile]
+    # A skipped job above must not skip the notes (see `publish`); one that
+    # failed or was cancelled still stops them.
     if: ${{ !cancelled() && !failure() }}
     runs-on: ${{ vars.LINUX_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && fromJSON('["self-hosted","Linux","X64","baylee-acenb"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -563,7 +523,10 @@ jobs:
           cat > notes.md <<EOF
           Unofficial fan content, not affiliated with Wizards of the Coast.
 
-          **Install:** macOS: open \`Baylee-$VERSION-aarch64.dmg\` (Apple silicon) or \`Baylee-$VERSION-x86_64.dmg\` (Intel) and drag Baylee to Applications. Windows: run \`Baylee-Setup-$VERSION-x64.exe\` (or \`-arm64\`), which installs for your user only and asks for no administrator rights. Linux: \`Baylee-$VERSION-<arch>.AppImage\` (make it executable and start it) or \`baylee_${VERSION}_<arch>.deb\`.
+          **Intel Macs are no longer supported.** 0.4.3 was the last version with a build for them; it stays on the releases page and gets no updates. Baylee needs a Mac with Apple silicon (M1 or later).
+
+          **Install:** macOS: open \`Baylee-$VERSION-aarch64.dmg\` and drag Baylee to Applications. Windows: run \`Baylee-Setup-$VERSION-x64.exe\` (or \`-arm64\`), which installs for your user only and asks for no administrator rights. Linux: \`Baylee-$VERSION-<arch>.AppImage\` (make it executable and start it) or \`baylee_${VERSION}_<arch>.deb\`.
+          Android: a test version for phones and tablets is added to this release once it is signed, under "Android test version" below.
           The archives (\`baylee-client-…\`) are the same game to unpack anywhere; \`README.txt\` in each has the first-start steps. An installed client updates itself from these archives.
           The x86-64 installers and archives use x86-64-v2. Older updaters can also fetch the same programs in the signed \`-v2\` archives.
           The desktop builds are not code-signed, so macOS and Windows warn on first start.
@@ -574,16 +537,6 @@ jobs:
 
           $rebuild
           EOF
-      - if: needs.version.outputs.client-profile != '' && env.MOBILE_RELEASE == 'on'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: mobile-input
-          path: mobile-input
-      - if: needs.version.outputs.client-profile != '' && env.MOBILE_RELEASE == 'on'
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          COMMIT: ${{ needs.version.outputs.client-profile }}
-        run: cargo tools release mobile-assets mobile-input out "$COMMIT" "$VERSION" >> notes.md
       - shell: bash
         run: |
           # Everything `publish` uploads, one path a line: the archives, the
@@ -599,16 +552,13 @@ jobs:
             notes.md
             assets.txt
             out/*.profdata.sha256
-            out/*.apk
-            out/*.apk.sha256
-            out/*.ipa.sha256
           if-no-files-found: error
 
-  # Not the implicit success(): `notes` needs `mobile-input`, which is
-  # skipped while MOBILE_RELEASE is off, and a skipped job anywhere up the
-  # chain skips every job below it that does not say otherwise. v0.4.2's tag
-  # run built, signed and listed everything and then published nothing (run
-  # 50279877441; published by hand from its artifacts).
+  # Not the implicit success(): a skipped job anywhere up the chain skips
+  # every job below it that does not say otherwise. v0.4.2's tag run built,
+  # signed and listed everything and then published nothing, because a job
+  # above `notes` was skipped (run 50279877441; published by hand from its
+  # artifacts).
   publish:
     needs: [version, build, sign, notes]
     if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}

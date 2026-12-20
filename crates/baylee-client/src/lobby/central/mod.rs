@@ -9,6 +9,7 @@ use super::{
     advent_table::cache::Cache as Cosmetics, http,
 };
 use baylee_account::{Account, Endpoint, Error};
+use baylee_client_core::refusal::{UPDATES_ITSELF, update_required};
 use baylee_client_core::{
     Phrase, i18n::Lang, lobby::gateway_list, prefs::Preferences, social::presence,
 };
@@ -1011,7 +1012,7 @@ pub(super) fn receive(
 /// words, and everything else is the one sentence that names no reason.
 fn sign_in_refusal(lang: Lang, error: Error) -> &'static str {
     match error {
-        Error::UpdateRequired => Phrase::RefusalUpdateRequired.text(lang),
+        Error::UpdateRequired => update_required(UPDATES_ITSELF).text(lang),
         _ => message(lang),
     }
 }
@@ -1110,7 +1111,7 @@ fn refusal(lang: Lang, turned: baylee_account::Turned) -> String {
         return baylee_client_core::refusal::say(&said, lang);
     }
     match turned.error {
-        Error::UpdateRequired => Phrase::RefusalUpdateRequired.text(lang),
+        Error::UpdateRequired => update_required(UPDATES_ITSELF).text(lang),
         Error::Unavailable | Error::Busy => Phrase::CentralAdmissionUnavailable.text(lang),
         _ => Phrase::CentralAdmissionRefused.text(lang),
     }

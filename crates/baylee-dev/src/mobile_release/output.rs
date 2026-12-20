@@ -1,5 +1,5 @@
-//! The only data exported from an iOS signing machine is its build record.
-use super::{Options, VERSION};
+//! The private output directory and the build record beside each package.
+use super::{Platform, VERSION};
 use anyhow::{Context, Result, ensure};
 use baylee_pgo::ClientBuild;
 use sha2::{Digest, Sha256};
@@ -9,6 +9,12 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+
+pub(super) fn default_directory() -> Result<PathBuf> {
+    std::env::home_dir()
+        .map(|home| home.join(".local/share/baylee/mobile-release"))
+        .context("no home directory")
+}
 
 pub(super) fn private_directory(path: &Path, root: &Path) -> Result<PathBuf> {
     ensure!(path.is_absolute(), "use an absolute output directory");
@@ -35,7 +41,7 @@ pub(super) fn private_directory(path: &Path, root: &Path) -> Result<PathBuf> {
     Ok(dir)
 }
 
-fn digest(path: &Path) -> Result<String> {
+pub(super) fn digest(path: &Path) -> Result<String> {
     use std::fmt::Write as _;
     let mut hash = Sha256::new();
     let mut reader = fs::File::open(path)?;
@@ -88,21 +94,43 @@ pub(super) fn merge(tool: &Path, raw: &Path, merged: &Path) -> Result<()> {
     check_execution(&String::from_utf8_lossy(&output.stdout))
 }
 
-pub(super) fn record(args: &Options, commit: &str, app: &Path, build: &ClientBuild) -> Result<()> {
-    let name = args.platform.name();
+pub(super) fn record(
+    platform: Platform,
+    commit: &str,
+    app: &Path,
+    build: &ClientBuild,
+) -> Result<()> {
+    let name = platform.name();
     let bytes = app.metadata()?.len();
     ensure!(bytes > 0, "empty mobile package");
     let entry = serde_json::json!({
-        "schema": 1, "platform": name, "version": VERSION,
-        "build": args.build, "commit": commit, "bytes": bytes,
+        "schema": 2, "platform": name, "version": VERSION,
+        "build": super::build_number()?, "commit": commit, "bytes": bytes,
         "sha256": digest(app)?, "profile_sha256": digest(&build.profile)?,
         "functions": build.functions, "unmatched": build.unmatched,
     });
     let parent = app.parent().context("missing package directory")?;
-    fs::write(
-        parent.join(format!("mobile-{name}-{commit}.json")),
-        serde_json::to_vec_pretty(&entry)?,
-    )?;
+    write(&parent.join(record_name(name, commit)), &entry)
+}
+
+pub(super) fn record_name(platform: &str, commit: &str) -> String {
+    format!("mobile-{platform}-{commit}.json")
+}
+
+pub(super) fn write(path: &Path, record: &serde_json::Value) -> Result<()> {
+    fs::write(path, serde_json::to_vec_pretty(record)?)?;
+    Ok(())
+}
+
+/// Moves a finished directory to its place, never over an earlier one.
+pub(super) fn publish(staged: tempfile::TempDir, place: &Path) -> Result<()> {
+    fs::create_dir_all(place.parent().context("missing parent")?)?;
+    ensure!(
+        !place.try_exists()?,
+        "there is a build already in {}",
+        place.display()
+    );
+    fs::rename(staged.keep(), place)?;
     Ok(())
 }
 

@@ -208,8 +208,12 @@ blocking.workspace = true
 sha2.workspace = true
 
 # The updater (#326): a desktop build checks GitHub for a newer release and
-# replaces itself on exit. Not in a browser, whose page is the update, nor on
-# a phone, whose store is (`docs/client.md` §"Updating").
+# replaces itself on exit; an Android one checks and links to the download
+# page. Not in a browser, whose page is the update, nor on iOS
+# (`docs/client.md` §"Updating").
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
+baylee-update.workspace = true
+
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
 baylee-client-world.workspace = true
 baylee-client-world-ui.workspace = true
@@ -219,7 +223,6 @@ baylee-engine-local = { workspace = true, optional = true }
 baylee-local-host.workspace = true
 baylee-client-mcp.workspace = true
 baylee-keyring = { path = "../baylee-keyring" }
-baylee-update.workspace = true
 baylee-worker.workspace = true
 tokio.workspace = true
 # The front door's two loops (`src/vista/loops.rs`): AVIF sequences the
