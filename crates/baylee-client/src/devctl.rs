@@ -160,31 +160,6 @@ fn stage_advent(
         ResMut<crate::event_cosmetics::MatchLooks>,
     >,
 ) {
-    #[derive(serde::Deserialize)]
-    struct Ask {
-        action: String,
-        #[serde(default = "default_door")]
-        door: u8,
-        #[serde(default = "default_year")]
-        year: u16,
-        #[serde(default)]
-        submission: Option<String>,
-        #[serde(default)]
-        deck: Option<String>,
-        #[serde(default)]
-        sleeve: Option<String>,
-        #[serde(default)]
-        playmat: Option<String>,
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        #[serde(default)]
-        wear: Vec<crate::lobby::advent::examples::Outfit>,
-    }
-    const fn default_door() -> u8 {
-        1
-    }
-    const fn default_year() -> u16 {
-        2026
-    }
     if control.advent_jobs.is_empty() {
         return;
     }
@@ -197,7 +172,7 @@ fn stage_advent(
                 .send(r#"{"error":"advent unavailable"}"#.to_owned());
             continue;
         };
-        let answer = match serde_json::from_str::<Ask>(&job.body) {
+        let answer = match serde_json::from_str::<AdventAsk>(&job.body) {
             Ok(ask) => match ask.action.as_str() {
                 "appearance" | "local_appearance" => stage_gallery(
                     book.as_deref_mut(),
@@ -234,22 +209,12 @@ fn stage_advent(
                     looks.as_deref_mut(),
                     &ask.wear,
                 ),
-                "calendar" | "lobby" => {
-                    if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
-                    {
-                        if ask.action == "calendar" {
-                            book.seed_dev_calendar(images);
-                        } else {
-                            book.seed_dev_lobby(images);
-                            if let Some(lobby) = lobby.as_deref_mut() {
-                                lobby.seeded_activities = true;
-                            }
-                        }
-                        serde_json::json!({"ok":true, "screen":ask.action}).to_string()
-                    } else {
-                        r#"{"error":"advent book unavailable"}"#.to_string()
-                    }
-                }
+                "calendar" | "lobby" => stage_calendar(
+                    book.as_deref_mut(),
+                    images.as_deref_mut(),
+                    lobby.as_deref_mut(),
+                    &ask.action,
+                ),
                 "launch" => {
                     out.write(crate::advent_duel::AdventCommand::Launch {
                         year: ask.year,
@@ -258,22 +223,14 @@ fn stage_advent(
                     });
                     format!("{{\"ok\":true,\"door\":{}}}", ask.door)
                 }
-                "hint" => {
-                    out.write(crate::advent_duel::AdventCommand::ToggleHint);
-                    "{\"ok\":true}".to_string()
-                }
-                "restart" => {
-                    out.write(crate::advent_duel::AdventCommand::Restart);
-                    "{\"ok\":true}".to_string()
-                }
-                "leave" => {
-                    out.write(crate::advent_duel::AdventCommand::Leave(
-                        crate::advent_duel::ReturnTarget::Calendar,
-                    ));
-                    "{\"ok\":true}".to_string()
-                }
-                "resend" => {
-                    out.write(crate::advent_duel::AdventCommand::Resubmit);
+                "hint" | "restart" | "leave" | "resend" => {
+                    use crate::advent_duel::{AdventCommand, ReturnTarget};
+                    out.write(match ask.action.as_str() {
+                        "hint" => AdventCommand::ToggleHint,
+                        "restart" => AdventCommand::Restart,
+                        "leave" => AdventCommand::Leave(ReturnTarget::Calendar),
+                        _ => AdventCommand::Resubmit,
+                    });
                     "{\"ok\":true}".to_string()
                 }
                 "victory" => stage_advent_victory(
@@ -288,6 +245,63 @@ fn stage_advent(
         };
         let _ = job.reply.send(answer);
     }
+}
+
+/// What one `/advent` request says.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(serde::Deserialize)]
+struct AdventAsk {
+    action: String,
+    #[serde(default = "first_door")]
+    door: u8,
+    #[serde(default = "this_year")]
+    year: u16,
+    #[serde(default)]
+    submission: Option<String>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[serde(default)]
+    deck: Option<String>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[serde(default)]
+    sleeve: Option<String>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[serde(default)]
+    playmat: Option<String>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[serde(default)]
+    wear: Vec<crate::lobby::advent::examples::Outfit>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const fn first_door() -> u8 {
+    1
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const fn this_year() -> u16 {
+    2026
+}
+
+/// The calendar, or the lobby with the calendar's entry, without an account.
+#[cfg(not(target_arch = "wasm32"))]
+fn stage_calendar(
+    book: Option<&mut crate::lobby::advent::Book>,
+    images: Option<&mut Assets<Image>>,
+    lobby: Option<&mut crate::lobby::LobbyState>,
+    screen: &str,
+) -> String {
+    let (Some(book), Some(images)) = (book, images) else {
+        return r#"{"error":"advent book unavailable"}"#.to_owned();
+    };
+    if screen == "calendar" {
+        book.seed_dev_calendar(images);
+    } else {
+        book.seed_dev_lobby(images);
+        if let Some(lobby) = lobby {
+            lobby.seeded_activities = true;
+        }
+    }
+    serde_json::json!({"ok": true, "screen": screen}).to_string()
 }
 
 /// A separate preview inventory without an account or persistence.
@@ -554,6 +568,7 @@ fn text_step(name: &str) -> Option<crate::shellkit::TextSize> {
 /// table's picture (`filming.rs`). In the isolated ranked lobby, `card_fill`
 /// selects a cache reading (`downloading`, `budget` or `off`). Nothing is
 /// written to the settings file.
+#[allow(clippy::too_many_arguments)] // One optional resource per knob, each of its own plugin.
 fn shell_knobs(
     mut commands: Commands,
     mut control: ResMut<DevControl>,

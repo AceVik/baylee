@@ -470,15 +470,13 @@ impl Film<'_> {
 
 /// The slots as ffmpeg's concat list reads them.
 fn write_list(list: &Path, recording: &Path, slots: &[Slot], fps: u32) -> Result<()> {
+    use std::fmt::Write as _;
     let mut lines = String::from("ffconcat version 1.0\n");
     for slot in slots {
         let path = recording.join(&slot.file);
         let path = text(&path)?;
         ensure!(!path.contains('\''), "{path}: a quote in a path");
-        lines.push_str(&format!(
-            "file '{path}'\nduration {:.6}\n",
-            1.0 / f64::from(fps)
-        ));
+        writeln!(lines, "file '{path}'\nduration {:.6}", 1.0 / f64::from(fps))?;
     }
     Ok(fs::write(list, lines)?)
 }
@@ -522,7 +520,8 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
             "too few frames to look for a cut in"
         );
         let grey = thumbnails(&list, args)?;
-        let frames: Vec<&[u8]> = grey.chunks_exact(THUMB.0 * THUMB.1).collect();
+        let (frames, _) = grey.as_chunks::<{ THUMB.0 * THUMB.1 }>();
+        let frames: Vec<&[u8]> = frames.iter().map(<[u8; _]>::as_slice).collect();
         ensure!(frames.len() == slots.len(), "ffmpeg read other frames");
         let (start, end) = best_cut(&frames, window);
         println!("cut: slots {start} to {}, then {start} again", end - 1);
