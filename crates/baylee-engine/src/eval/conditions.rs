@@ -187,6 +187,7 @@ pub fn condition_holds_with_context(
         | Condition::TargetSpellWouldDestroy(_)
         | Condition::EvolveFromEvent
         | Condition::RememberedMatches(_)
+        | Condition::RelatedCardStillExiled
         | Condition::YouAreRememberedPlayer => false,
         // "Only after combat": a main or ending phase after this turn's
         // combat (the postcombat main phase or the end phase).
@@ -818,9 +819,6 @@ pub fn condition_holds_with_context(
                     id != source && state.is_unpaired_creature_controlled_by(id, None, you)
                 })
         }
-        // A related group exists only on a delayed trigger, checked by
-        // the trigger queue and its stack incarnation.
-        Condition::RelatedCardStillExiled => false,
         Condition::GiftWasPromised => state
             .object_or_departed(source)
             .is_some_and(object_gift_was_promised),
