@@ -11,6 +11,7 @@ use bevy::shader::ShaderRef;
 use bevy::ui::UiGlobalTransform;
 
 mod interior;
+pub(crate) use interior::WORLD;
 
 /// How fast the scene's frame follows its panel when the panel changes size
 /// (the account form's two tabs are not the same height).
