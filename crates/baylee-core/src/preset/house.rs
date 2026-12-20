@@ -245,6 +245,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   the two fixes that let a card found face down in exile be played, which
 ///   no record from before them reaches.
 ///
+/// - 6 (20.12.2026): Final Fortune and Grand Abolisher acquire their
+///   abilities. Searching another player's library now has its own journal
+///   event so that only a search of one's own library triggers Archivist
+///   of Oghma. Earlier games keep the stubs and original event.
+///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
 pub const RULES_REVISION: u16 = 6;

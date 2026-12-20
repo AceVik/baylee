@@ -555,7 +555,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .object
                     .zip(identity.map(|(v, _)| v))
                     .map(|(object, version)| baylee_core::ids::DamageSourceRef { object, version });
-                if !crate::eval::intervening_if_for_event(
+                if spec.condition == Some(&baylee_cards_dsl::Condition::RelatedCardStillExiled) {
+                    if !spec.related_objects.iter().any(|r| {
+                        self.state.object(r.object).is_some_and(|o| {
+                            o.version == r.version && o.zone == crate::zone::Zone::Exile
+                        })
+                    }) {
+                        return false;
+                    }
+                } else if !crate::eval::intervening_if_for_event(
                     &self.state,
                     spec.condition.copied(),
                     controller,

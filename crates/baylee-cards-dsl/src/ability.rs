@@ -941,6 +941,8 @@ pub enum Condition {
     /// under way is the first one this turn has begun (CR 506.1; CR 500.8
     /// adds the others). Appended to preserve replay identities.
     FirstCombatPhaseOfTurn,
+    /// A card bound to this delayed ability is still in exile (CR 603.4).
+    RelatedCardStillExiled,
 }
 
 /// Trigger conditions for triggered abilities.

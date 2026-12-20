@@ -243,7 +243,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if opponents.is_empty() {
             return None;
         }
-        if wizard.gift_promised {
+        // CR 601.2b-c. When only a promise can supply a legal target,
+        // ask for the recipient directly. Never strand a player after
+        // declining a gift or promise one on their behalf.
+        let mut needs_gift = false;
+        if let Some(req) = self.printed_target_req(wizard)
+            && let TargetSpec::Object(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
+                req.spec
+        {
+            if self
+                .wizard_target_options(wizard, &TargetSpec::Object(promised))
+                .is_empty()
+            {
+                return None;
+            }
+            needs_gift = self
+                .wizard_target_options(wizard, &TargetSpec::Object(ordinary))
+                .is_empty();
+        }
+        if wizard.gift_promised || needs_gift {
             return Some(Pending::ChoosePlayer {
                 player: wizard.player,
                 options: opponents,

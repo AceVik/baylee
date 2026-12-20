@@ -2065,6 +2065,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if condition.is_none() {
             return false;
         }
+        if condition == Some(baylee_cards_dsl::Condition::RelatedCardStillExiled) {
+            return !obj.riders.iter().any(|r| {
+                matches!(r, crate::object::Rider::DelayedReturnObject(reference)
+                    if self.state.object(reference.object).is_some_and(|o|
+                        o.version == reference.version && o.zone == crate::zone::Zone::Exile))
+            });
+        }
         let version = obj
             .riders
             .iter()

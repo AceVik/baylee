@@ -640,6 +640,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     fx.modifier,
                     baylee_cards_dsl::Modifier::CantActivateArtifacts
                         | baylee_cards_dsl::Modifier::CantActivate
+                        | baylee_cards_dsl::Modifier::OpponentsCantActivate
                 )
             })
             .collect();
@@ -652,7 +653,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // an exception to one. What it does *not* stop is a cast, which
             // is why this is two guards and not a `continue`: the Prepared
             // rider below offers a spell.
-            let locked = self.activations_are_locked_by(id, activation_locks.iter().copied());
+            let locked =
+                self.state
+                    .activations_locked_by(player, id, activation_locks.iter().copied());
             if !locked
                 && !casting::intrinsic_mana_choices(&self.state, &self.lookup, player, id)
                     .is_empty()

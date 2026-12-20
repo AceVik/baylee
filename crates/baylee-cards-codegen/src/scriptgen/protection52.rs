@@ -1397,9 +1397,8 @@ impl Tx<'_> {
             && affected_zone.as_deref() == Some("Battlefield")
             && matches!(valid_sa.as_deref(), None | Some("Activated"))
         {
-            let base = self.filter_expr(&valid_card)?;
-            let filter = format!("Filter::And(&[{base}, Filter::ControlledByOpponent])");
-            self.push_static_with_cond(&filter, "Modifier::CantActivate", &cond);
+            let filter = self.filter_expr(&valid_card)?;
+            self.push_static_with_cond(&filter, "Modifier::OpponentsCantActivate", &cond);
             return Some(());
         }
         if !matches!(activator.as_deref(), None | Some("Player")) {

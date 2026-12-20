@@ -951,6 +951,14 @@ of 704.5p spares it and the host check asks only Auras and Equipment, so one
 attached to a nonland (CR 301.6) stays attached, where 704.5n would unattach
 it. No pool card is a Fortification.
 
+### A delayed trigger for a particular extra turn (CR 500.7)
+
+`ExtraTurnPending` holds the number of older queued turns beneath its own
+entry. Turns are inserted and consumed at the front. When that entry comes
+off the queue the length identifies its delayed instructions. Starting the
+turn arms them for its end step only. Skipping it removes them. Newer turns,
+including those for the same player, leave the count intact.
+
 ### A delayed trigger that watches an object (CR 603.7)
 Earthbend (CR 701.66a) leaves "when that land dies or is put into exile,
 return it to the battlefield tapped under your control" behind. It is a

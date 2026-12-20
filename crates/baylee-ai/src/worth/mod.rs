@@ -3028,6 +3028,9 @@ impl HeuristicAgent {
                     }
                 })
             }
+            Effect::ExtraTurnWithEndStep { effects } if effects.contains(&Effect::LoseGame) => {
+                -10_000
+            }
             Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } => 10_000,
             Effect::TakeInitiative(who) => self
                 .players(view, *who, aim)?

@@ -580,40 +580,4 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         .len();
         objects + players >= wanted
     }
-
-    /// Whether Karn's lock covers this permanent: "activated abilities of
-    /// artifacts your *opponents* control can't be activated".
-    ///
-    /// Not "everyone but me" — a teammate is neither, and at a two-headed
-    /// table the two readings differ by every artifact on Karn's own side of
-    /// the table but Karn's controller's.
-    ///
-    /// One probe read from both sides, for the reason
-    /// [`Engine::ability_has_targets`] gives. The lock lived only in `apply`,
-    /// which is invisible while the walker is yours — the abilities it stops
-    /// are on the *other* seat's board, and that seat was still being offered
-    /// every one of them.
-    pub(crate) fn artifact_activations_are_locked(&self, id: ObjectId) -> bool {
-        self.state.effects.may_change_or_forbid_abilities()
-            && self.activations_are_locked_by(id, self.state.effects.iter())
-    }
-
-    pub(super) fn activations_are_locked_by<'a>(
-        &self,
-        id: ObjectId,
-        mut effects: impl Iterator<Item = &'a crate::effects::ContinuousEffect>,
-    ) -> bool {
-        self.state.object(id).is_some_and(|obj| {
-            effects.any(|fx| match fx.modifier {
-                baylee_cards_dsl::Modifier::CantActivateArtifacts => {
-                    obj.characteristics().types.contains(TypeSet::ARTIFACT)
-                        && self.state.is_opponent(obj.controller, fx.controller)
-                }
-                baylee_cards_dsl::Modifier::CantActivate => {
-                    crate::effects::applies_to(&self.state, fx, obj)
-                }
-                _ => false,
-            })
-        })
-    }
 }

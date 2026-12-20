@@ -1187,6 +1187,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 let mut wizard = self.cast_wizard.take().expect("wizard active");
                 if wizard.stage == cast_wizard::WizardStage::Gift {
+                    wizard.gift_promised = true;
                     wizard.gift_recipient = Some(chosen);
                     wizard.stage = cast_wizard::WizardStage::Multikicker;
                 } else if matches!(

@@ -9447,3 +9447,15 @@ refused at, and completed Replenish (rules revision 5).
   refused, because the offer read the face its player may look at and the
   play read the blank one. Both are engine fixes with a rule test. A
   generated card without a test would have shipped them.
+
+### 20.12.2026 — Eight cards, review of linked choices
+
+- Test an activation restriction with an ability any player can activate
+  in both directions. The original filter checked the permanent's controller
+  and let the wrong player through.
+- A union for preliminary cast legality is insufficient. Try a target that
+  works only with a gift and a creature land that works only without it.
+  The original wizard let a player choose a branch with no legal target.
+- For an intervening condition, remove the last matching object in response.
+  Check the non-resolution event. The original test checked only where the
+  cards ended up and missed a spuriously resolving trigger.

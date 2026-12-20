@@ -818,6 +818,9 @@ pub fn condition_holds_with_context(
                     id != source && state.is_unpaired_creature_controlled_by(id, None, you)
                 })
         }
+        // A related group exists only on a delayed trigger, checked by
+        // the trigger queue and its stack incarnation.
+        Condition::RelatedCardStillExiled => false,
         Condition::GiftWasPromised => state
             .object_or_departed(source)
             .is_some_and(object_gift_was_promised),

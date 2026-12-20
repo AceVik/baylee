@@ -1,14 +1,16 @@
 //! "Search your library for a card, exile it face down, then shuffle"
 //! (CR 406.3), with the sentences that go on to speak of that card.
 //!
-//! The found card is linked to the source (`Find::EXILE_FACE_DOWN`), so "the
+//! A search of an opponent's library can instead grant the searcher a
+//! lasting permission on the face-down card, independent of the source.
+//! In the linked form the found card is linked to the source (`Find::EXILE_FACE_DOWN`), so "the
 //! exiled card" needs no remembered object: playing it plays the linked card,
 //! and "if it wasn't cast this way" is whatever the link still holds.
 
 use super::{Chain, Params, Tx};
 
 impl Tx<'_> {
-    /// Whether a line searches its controller's library for cards to exile
+    /// Whether a line searches a library for cards to exile
     /// face down.
     pub(super) fn is_face_down_search(api: &str, p: &Params) -> bool {
         api == "ChangeZone"

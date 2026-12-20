@@ -39,9 +39,9 @@ impl Tx<'_> {
     }
 
     /// Two consecutive lines of the same API whose `TargetMin$`/`TargetMax$`
-    /// flip between `Count$Kicked.0.1` and `Count$Kicked.1.0` and whose other
-    /// non-prose parameters are identical: a spell whose kicker replaces its
-    /// target requirement (`FaceDef::kicked_targets`, CR 702.33g).
+    /// exchange zero and one with kicker or gift and whose remaining
+    /// rules agree. Kicker selects a separate requirement (CR 702.33g).
+    /// Gift selects one of two object filters (CR 702.174a).
     ///
     /// Returns `Some(child_sub)` when matched (having consumed `ValidTgts$`,
     /// `TargetMin$`, `TargetMax$`, `TgtZone$`, and `SubAbility$` on both lines,

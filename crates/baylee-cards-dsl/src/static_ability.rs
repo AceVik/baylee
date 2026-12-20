@@ -2528,6 +2528,9 @@ pub enum Modifier {
     /// [`Self::RevealsFirstDrawOnOwnTurns`] on every player's turn. Appended to
     /// preserve replay identities.
     RevealsFirstDrawEachTurn,
+    /// Opponents of the effect's controller cannot activate abilities of
+    /// matching permanents, including abilities any player can activate.
+    OpponentsCantActivate,
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -3091,6 +3094,7 @@ impl Modifier {
             | Self::RevealLibraryTop
             | Self::ExtraLandDrops(_)
             | Self::OpponentsCastAsSorcery
+            | Self::OpponentsCantActivate
             | Self::CantActivate
             | Self::CantActivateNonMana
             | Self::ChosenNameCantActivate
@@ -4408,6 +4412,7 @@ mod tests {
             Modifier::RevealAllHands,
             Modifier::ExtraLandDrops(2),
             Modifier::OpponentsCastAsSorcery,
+            Modifier::OpponentsCantActivate,
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::SpellCastLimitPerTurn {

@@ -27,11 +27,8 @@ card!(
             condition = Some(Condition::YourTurn)
         ),
         static_ability!(
-            Filter::And(&[
-                Filter::ARTIFACT_CREATURE_OR_ENCHANTMENT,
-                Filter::ControlledByOpponent
-            ]),
-            Modifier::CantActivate,
+            Filter::ARTIFACT_CREATURE_OR_ENCHANTMENT,
+            Modifier::OpponentsCantActivate,
             condition = Some(Condition::YourTurn)
         ),
     ],

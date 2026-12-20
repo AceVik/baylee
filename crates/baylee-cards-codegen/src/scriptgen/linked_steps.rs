@@ -87,7 +87,14 @@ impl Tx<'_> {
         // for expiry. The actual cast window still expires at cleanup if the
         // trigger is countered, or the end step is skipped.
         let duration = p.take("Duration")?;
-        if !matches!(duration.as_str(), "Permanent" | "EndOfTurn") {
+        if duration != "EndOfTurn"
+            && !(duration == "Permanent"
+                && self.oracle.split('.').any(|sentence| {
+                    let sentence = sentence.trim();
+                    sentence.starts_with("You may cast ")
+                        && sentence.contains("those cards this turn")
+                }))
+        {
             return None;
         }
         let (mode, mut st) = self.named_step(p.take("StaticAbilities").as_deref())?;

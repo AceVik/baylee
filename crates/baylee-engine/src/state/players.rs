@@ -195,25 +195,38 @@ impl GameState {
         })
     }
 
-    /// Whether `Modifier::CantActivate` or `Modifier::CantActivateArtifacts`
-    /// forbids activating abilities (including intrinsic mana abilities) of `id`.
-    #[must_use]
-    pub(crate) fn activations_locked(&self, id: ObjectId) -> bool {
+    /// All ability locks, including intrinsic mana abilities (CR 605.1).
+    pub(crate) fn activations_locked(&self, actor: PlayerId, id: ObjectId) -> bool {
         self.effects.may_change_or_forbid_abilities()
-            && self.object(id).is_some_and(|obj| {
-                self.effects.iter().any(|fx| match fx.modifier {
-                    baylee_cards_dsl::Modifier::CantActivateArtifacts => {
-                        obj.characteristics()
-                            .types
-                            .contains(baylee_core::types::TypeSet::ARTIFACT)
-                            && self.is_opponent(obj.controller, fx.controller)
-                    }
-                    baylee_cards_dsl::Modifier::CantActivate => {
-                        crate::effects::applies_to(self, fx, obj)
-                    }
-                    _ => false,
-                })
+            && self.activations_locked_by(actor, id, self.effects.iter())
+    }
+
+    /// The offer path preselects the relevant effects once per board.
+    pub(crate) fn activations_locked_by<'a>(
+        &self,
+        actor: PlayerId,
+        id: ObjectId,
+        mut effects: impl Iterator<Item = &'a crate::effects::ContinuousEffect>,
+    ) -> bool {
+        self.object(id).is_some_and(|obj| {
+            effects.any(|fx| match fx.modifier {
+                baylee_cards_dsl::Modifier::CantActivateArtifacts => {
+                    obj.characteristics()
+                        .types
+                        .contains(baylee_core::types::TypeSet::ARTIFACT)
+                        && self.is_opponent(obj.controller, fx.controller)
+                }
+                baylee_cards_dsl::Modifier::CantActivate => {
+                    crate::effects::applies_to(self, fx, obj)
+                }
+                // CR 602.2. The activating player need not control the permanent.
+                baylee_cards_dsl::Modifier::OpponentsCantActivate => {
+                    self.is_opponent(actor, fx.controller)
+                        && crate::effects::applies_to(self, fx, obj)
+                }
+                _ => false,
             })
+        })
     }
 
     /// Whether a stack spell or ability `id` can currently be countered

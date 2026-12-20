@@ -292,7 +292,7 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 
 `HouseRules.rules_revision` names the rules a game plays by
 (`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026,
-3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026).
+3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026, 6 from 20.12.2026).
 A rule or card fix that changes play is written for a revision, and a game
 below it plays as
 before, so a record replays exactly, every engine hash included (owner,
@@ -388,6 +388,12 @@ too are the two fixes by which a card found face down in exile can be played
 (a linked permission reaches it, and a land is judged by the face its player
 may look at): no record from before them reaches either. View 116 and protocol
 70 stay.
+
+Revision 6 enables Final Fortune and Grand Abolisher, both stubs in earlier
+games. The journal distinguishes searching another player's library from
+searching one's own for Archivist of Oghma. A general search trigger still
+matches both. Earlier games keep their original search event. All choices use
+existing questions. The six new pool admissions have no previous definitions.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

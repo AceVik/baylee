@@ -570,6 +570,7 @@ fn encode_static_into(sa: &StaticAbility, ch: &mut EffectChannels) {
         | Modifier::SpellCastLimitPerTurn { .. }
         | Modifier::MatchingSpellCastLimitPerTurn { .. }
         | Modifier::PlayersCantPlay(_)
+        | Modifier::OpponentsCantActivate
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::CantActivateArtifacts

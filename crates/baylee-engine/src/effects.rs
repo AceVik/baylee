@@ -291,6 +291,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::RevealLibraryTop
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
+        | Modifier::OpponentsCantActivate
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery
@@ -949,6 +950,7 @@ impl EffectTable {
                         abilities: true,
                         ..
                     }
+                    | Modifier::OpponentsCantActivate
                     | Modifier::CantActivate
                     | Modifier::CantActivateNonMana
                     | Modifier::PlayerCantActivateNonMana { .. }
@@ -2195,6 +2197,7 @@ mod tests {
             Modifier::RevealAllHands,
             Modifier::ExtraLandDrops(2),
             Modifier::CantActivateArtifacts,
+            Modifier::OpponentsCantActivate,
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::OpponentsCastAsSorcery,

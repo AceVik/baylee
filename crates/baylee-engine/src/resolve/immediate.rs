@@ -4911,14 +4911,14 @@ pub(super) fn exec_immediate(
             if !related_objects.is_empty() {
                 state.delayed.push(crate::state::DelayedTrigger {
                     controller: you,
-                    when: crate::state::DelayedWhen::NextEndStepIfStillExiled,
+                    when: crate::state::DelayedWhen::NextEndStep,
                     action: crate::state::DelayedAction::GeneralTrigger(Box::new(
                         crate::state::DelayedTriggerSpec {
                             source: res.source,
                             source_version: source_version(state, res).unwrap_or(0),
                             effects,
                             text: res.text,
-                            condition: None,
+                            condition: Some(&baylee_cards_dsl::Condition::RelatedCardStillExiled),
                             targets: None,
                             remembered: None,
                             related_objects,

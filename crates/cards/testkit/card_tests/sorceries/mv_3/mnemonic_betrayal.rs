@@ -42,3 +42,31 @@ fn borrow_an_opponents_spell_with_off_color_mana_and_return_only_the_remainder()
     assert_eq!(e.state().object(source).unwrap().zone, Zone::Exile);
     assert_eq!(kit::obj(&e, P0, llanowar_elves()), spell);
 }
+
+#[test]
+fn casting_the_last_card_in_response_makes_the_intervening_if_false() {
+    let card = card_index("aa41e0e6-d04e-48d6-8450-02b972dd0bb1");
+    let mut e = kit::game_now(SEED, &[], &[], &[card], &[silence()]);
+    let spell = in_hand(&e, P1, silence()).unwrap();
+    e.dev_state_mut(P0)
+        .unwrap()
+        .move_object(
+            spell,
+            ZoneLocation::Graveyard(P1),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    kit::float(&mut e, P0, &[(ManaColor::Blue, 2), (ManaColor::Black, 1)]);
+    cast_with_floating(&mut e, P0, card);
+    kit::settle(&mut e);
+    pass_until(&mut e, |e| {
+        !stack_is_empty(e) || e.state().turn.active == P1
+    });
+    let trigger = e.state().zones.list(ZoneLocation::Stack)[0];
+    kit::float(&mut e, P0, &[(ManaColor::Red, 1)]);
+    e.apply(P0, PlayerAction::CastSpell { card: spell })
+        .unwrap();
+    kit::settle(&mut e);
+    assert!(e.journal().entries().iter().any(|entry| matches!(entry.event,baylee_engine::event::GameEvent::StackObjectDidNotResolve {object} if object == trigger)));
+}
