@@ -13655,10 +13655,29 @@ has no route under `/play` and a test keeps it so
   over `POST /ws-ticket` (#294), because a browser cannot put a header on a
   WebSocket.
 - **What a browser leaves out**, and says so where it would stand: Ranked,
-  friends and private chat, the account's own deck collection (encrypted under a
-  key that never reaches the page), the Tower, Daily and Weekly, Advent,
-  Adventure, updates. Decks built in a browser are the gateway's collection,
+  friends, chat, the account's own deck collection (encrypted under a key that
+  never reaches the page), the Tower, Daily and Weekly, Advent, Adventure, the
+  assistant, language-model seats, updates. The table's chat is left out too
+  (`LobbyState::can_use_contacts`): a page keeps its chat keys in memory, so
+  every visit registered another device, and after five the account had none
+  left for its desktop, while everybody at the table had to verify each one. The
+  others at a table are told that this player does not see the chat. A device
+  that stays in the browser would change that and is not built. Offline play
+  works, on the one thread a page has. Decks built in a browser are the gateway's collection,
   which the desktop client can import.
+- **Safari's WGSL** (20.12.2026). Bevy 0.20 writes `let texture = binding;` in
+  its material, the language feature `texture_and_sampler_let`, which Safari 26
+  and Firefox 162 do not list. Safari refuses the shader, every frame after it
+  fails, and the picture stands still where the table should open. Where a
+  browser lacks the feature, `web/wgsl.js` puts the binding in the place of its
+  name before a shader module is made.
+- **The keys.** winit keeps every key the canvas hears from the browser.
+  `boot.js` gives some back: F5, F11, F12, and Ctrl or Cmd with R and L. With
+  Ctrl or Cmd+V the browser goes first, so that pasting needs no permission for
+  the clipboard; the client hears the key once the text is there.
+- **On a phone** the first pointer is a finger (`shellkit::size::touch_first`):
+  the touch layout stands from the first frame, and the notice that this is a
+  test version with it ([mobile.md](mobile.md) §"A test version, and saying so").
 - **The smoke test.** `cargo tools web smoke <dist>` serves a build under the
   snippet's own headers, opens it in headless Chrome and checks that it draws,
   that the browser refused nothing and no file is missing, that a sign-in's way
