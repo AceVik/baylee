@@ -27,51 +27,17 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use baylee_account::{SignedToken, Token};
+use baylee_account::{SignedToken, Token, wire};
 use baylee_db::browser_sessions::{self, Digest, Turned as Cookie};
 use baylee_protocol::refusal::{CONTINUED_ELSEWHERE, Refusal};
 use central_crypto::jwt::Purpose;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 use std::{net::SocketAddr, sync::Arc, sync::atomic::Ordering, time::Duration};
 use zeroize::{Zeroize, Zeroizing};
 
 mod door;
 pub(crate) use door::Door;
-
-/// What this asks Central. The pinned `central_api::wire` does not have these
-/// operations yet; they are spelled here as its `Request` will spell them, and
-/// go when the pin moves.
-#[derive(Serialize)]
-#[serde(tag = "operation")]
-enum Ask<'a> {
-    /// A code and its verifier for a session.
-    #[serde(rename = "web_play_redeem")]
-    Redeem { code: &'a Token, verifier: &'a [u8] },
-    /// A later token of a session this gateway holds.
-    #[serde(rename = "web_play_refresh")]
-    Refresh { sid: &'a str },
-    /// The player signed out here.
-    #[serde(rename = "web_play_end")]
-    End { sid: &'a str },
-}
-
-/// What Central answers, as its `Response` will spell it.
-#[derive(Deserialize)]
-#[serde(tag = "result", deny_unknown_fields)]
-enum Said {
-    #[serde(rename = "web_play_session")]
-    Session {
-        /// An ordinary gateway token for this gateway.
-        token: SignedToken,
-        #[serde(rename = "expires_at")]
-        _expires_at: i64,
-        /// The end no refresh moves, Unix seconds.
-        ends_at: i64,
-    },
-    #[serde(rename = "done")]
-    Done,
-}
 
 /// How often Central is asked whether it serves a browser's sign-in, while it
 /// answers.
@@ -125,14 +91,9 @@ impl Bridge {
             return false;
         };
         let sid = hex(&nobody);
-        let serves = match self
-            .ask::<_, Said>(&Ask::End { sid: &sid }, &self.credential)
-            .await
-        {
-            Ok(Said::Done) => true,
-            Ok(Said::Session { .. }) | Err(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => {
-                false
-            }
+        let serves = match self.exchange(wire::Request::WebPlayEnd { sid }).await {
+            Ok(wire::Response::Done) => true,
+            Ok(_) | Err(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => false,
             Err(_) => return false,
         };
         if self.web_play.swap(serves, Ordering::AcqRel) != serves {
@@ -143,7 +104,8 @@ impl Bridge {
 
     /// A later token of a session this gateway holds.
     async fn refreshed(&self, sid: &str) -> Result<SignedToken, StatusCode> {
-        let said = self.ask(&Ask::Refresh { sid }, &self.credential).await?;
+        let sid = sid.to_owned();
+        let said = self.exchange(wire::Request::WebPlayRefresh { sid }).await?;
         session(said).map(|(token, _)| token)
     }
 
@@ -152,11 +114,12 @@ impl Bridge {
     async fn redeem(
         &self,
         door: &Door,
-        code: &Token,
+        code: Token,
         verifier: &[u8],
     ) -> Result<(SignedToken, i64), StatusCode> {
         let _place = door.place().await.ok_or(StatusCode::TOO_MANY_REQUESTS)?;
-        let asked = Ask::Redeem { code, verifier };
+        let verifier = verifier.to_vec();
+        let asked = wire::Request::WebPlayRedeem { code, verifier };
         let said = self.transport.once(&asked, &self.credential).await;
         session(said.map_err(super::status_of)?)
     }
@@ -166,8 +129,7 @@ impl Bridge {
     fn end_web_play(self: &Arc<Self>, sid: String) {
         let bridge = Arc::clone(self);
         tokio::spawn(async move {
-            let asked = Ask::End { sid: &sid };
-            if let Err(status) = bridge.ask::<_, Said>(&asked, &bridge.credential).await {
+            if let Err(status) = bridge.exchange(wire::Request::WebPlayEnd { sid }).await {
                 tracing::debug!(%status, "Central did not take a browser's sign-out");
             }
         });
@@ -175,10 +137,10 @@ impl Bridge {
 }
 
 /// The session in an answer, and its end.
-fn session(said: Said) -> Result<(SignedToken, i64), StatusCode> {
+fn session(said: wire::Response) -> Result<(SignedToken, i64), StatusCode> {
     match said {
-        Said::Session { token, ends_at, .. } => Ok((token, ends_at)),
-        Said::Done => Err(StatusCode::SERVICE_UNAVAILABLE),
+        wire::Response::WebPlaySession { token, ends_at, .. } => Ok((token, ends_at)),
+        _ => Err(StatusCode::SERVICE_UNAVAILABLE),
     }
 }
 
@@ -462,7 +424,7 @@ async fn redeemed(
     if !state.code_door.opens(&caller) {
         return Err(StatusCode::TOO_MANY_REQUESTS.into());
     }
-    let redeemed = bridge.redeem(&state.code_door, &code, &*verifier).await;
+    let redeemed = bridge.redeem(&state.code_door, code, &*verifier).await;
     if matches!(redeemed, Err(StatusCode::UNAUTHORIZED)) {
         state.code_door.was_bad(&caller);
     }
@@ -776,38 +738,6 @@ mod tests {
         let loopback = loopback.to_str().unwrap();
         assert!(loopback.starts_with("baylee-play="), "{loopback}");
         assert!(!loopback.contains("Secure"), "{loopback}");
-    }
-
-    /// The operations as Central's wire spells them
-    /// (`docs/proposals/browser-sign-in.md` §"The interface between Central and
-    /// Baylee").
-    #[test]
-    fn central_is_asked_and_heard_in_its_own_spelling() {
-        let code = Token::generate().unwrap();
-        let asked = serde_json::to_value(Ask::Redeem {
-            code: &code,
-            verifier: &[7; 32],
-        })
-        .unwrap();
-        assert_eq!(asked["operation"], "web_play_redeem");
-        assert_eq!(asked["verifier"].as_array().unwrap().len(), 32);
-        assert_eq!(asked["code"].as_array().unwrap().len(), 32);
-        let refresh = serde_json::to_value(Ask::Refresh { sid: "s" }).unwrap();
-        assert_eq!(
-            refresh,
-            serde_json::json!({"operation": "web_play_refresh", "sid": "s"})
-        );
-        let end = serde_json::to_value(Ask::End { sid: "s" }).unwrap();
-        assert_eq!(end["operation"], "web_play_end");
-        let said: Said = serde_json::from_str(
-            r#"{"result":"web_play_session","token":"a.b.c","expires_at":1,"ends_at":2}"#,
-        )
-        .unwrap();
-        assert!(matches!(said, Said::Session { ends_at: 2, .. }));
-        assert!(matches!(
-            serde_json::from_str(r#"{"result":"done"}"#).unwrap(),
-            Said::Done
-        ));
     }
 
     #[test]

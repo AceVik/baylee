@@ -1009,11 +1009,19 @@ gateway sixteen such questions a second. So:
   `web/boot.js` brings it again for half a minute.
 - While Central does not offer this, no code is carried to it at all (`503`).
 
-Measured with `a_crowd_at_the_door` (ignored, `e2e_browser_sign_in`): before, 384
-addresses with one code a second each left no player a sign-in and a missed
-revocation unfetched after 45 seconds. What remains is a crowd that can fill the
-eight and a player behind one of its addresses, or one that brings new networks
-faster than they lose their standing: it slows browser sign-ins and nothing else.
+Who gets a place in a full second is drawn by lot. First come, first served gave
+every place to one machine that came ten times a second, and the players behind
+its address none.
+
+Measured with `a_crowd_at_the_door` (ignored, `e2e_browser_sign_in`), twenty
+players each time. Before the reviews 384 addresses with one code a second each
+left no player a sign-in and a missed revocation unfetched after 45 seconds. Now
+all twenty come in beside 24, 192 or 384 such addresses, and beside a neighbour
+behind their own address with ten codes a second; with sixty a second it is
+eighteen. The revocation takes under a tenth of a second in every case. What
+remains is a crowd that fills the eight while one of it sits behind the player's
+own address, or one that brings new networks faster than they lose their standing:
+it stops browser sign-ins there while it lasts, and nothing else.
 
 **Offered only where it works.** The gateway asks Central whether it serves this
 by ending a session nobody has (`web_play_end`), five minutes apart, up to an hour

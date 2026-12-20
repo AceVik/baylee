@@ -459,19 +459,6 @@ impl Bridge {
         } else {
             &self.credential
         };
-        self.ask(&request, credential).await
-    }
-
-    /// One request under `credential`, within the bounds every exchange has.
-    async fn ask<Asked, Said>(
-        &self,
-        request: &Asked,
-        credential: &Token,
-    ) -> Result<Said, StatusCode>
-    where
-        Asked: serde::Serialize + Sync,
-        Said: serde::de::DeserializeOwned,
-    {
         let queued = self
             .pending
             .try_acquire()
@@ -480,7 +467,7 @@ impl Bridge {
             .await
             .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-        let answer = self.transport.exchange(request, Some(credential)).await;
+        let answer = self.transport.exchange(&request, Some(credential)).await;
         drop((turn, queued));
         answer.map_err(status_of)
     }
