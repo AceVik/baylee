@@ -987,9 +987,10 @@ Two who bring the same secret within ten seconds are one browser (a page that
 was left while it asked, and the next one), whose answers may arrive in either
 order: both carry the same next secret, made from the last one and a key the
 gateway draws when it starts (`browser_sessions::turn`). That holds until
-somebody uses the bearer the first answer brought (`sessions::Book::heard`). A
-copy that follows right behind the player gets another secret, and one of the two
-is out at the next turn.
+somebody uses the bearer the first answer brought (`sessions::Book::heard`),
+which the page does as soon as it has it (`websign::use_at_once`). A copy that
+follows right behind the player gets another secret, and one of the two is out
+at the next turn.
 
 **A stranger's codes** (`central/webplay/door.rs`, after the two reviews of
 20.12.2026). Only Central can tell a code from 64 made-up digits, and it answers a

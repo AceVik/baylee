@@ -89,8 +89,8 @@ bytes, as in pairing.
   Secure; HttpOnly; SameSite=Strict`, expiring with the session. The secret is
   replaced at every `resume`. The one before it is taken too, as often as it
   comes, because an answer can be lost twice. Within ten seconds, and only until the
-  bearer of the first answer is used, it brings the same next value again, because
-  two answers can overtake each other. Whoever comes with an older one is told that
+  bearer of the first answer is used, which the page does at once, it brings the
+  same next value again, because two answers can overtake each other. Whoever comes with an older one is told that
   the sign-in went on elsewhere and signs in again, while the session goes on for
   the other holder. So of two who hold one cookie one is out at the latest when
   both have asked once more, which the page does every ten minutes, and a browser

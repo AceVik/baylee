@@ -133,6 +133,7 @@ pub(super) fn resume(state: &LobbyState, mailbox: &Mailbox, why: Why) {
     let came_in = came_in_now(state);
     let epoch = state.gateway_epoch;
     let lang = state.lobby.lang();
+    let me = format!("{}/me", state.gateway.trim_end_matches('/'));
     let box_ = Arc::clone(&mailbox.0);
     crate::transport::fetch(request(state, "resume"), move |answer| {
         asking.store(false, Ordering::Release);
@@ -141,6 +142,9 @@ pub(super) fn resume(state: &LobbyState, mailbox: &Mailbox, why: Why) {
             answer.as_ref().map(|a| (a.status, a.bytes.as_slice())),
             lang,
         );
+        if let Resumed::In { token, .. } = &said {
+            use_at_once(me, token);
+        }
         if let Ok(mut messages) = box_.lock() {
             // The session is over for this browser while its bearer still works:
             // the player plays on and signs in when that one ends. Not so when
@@ -158,6 +162,18 @@ pub(super) fn resume(state: &LobbyState, mailbox: &Mailbox, why: Why) {
             );
         }
     });
+}
+
+/// Comes once with the new bearer. Until somebody does, the gateway gives the
+/// next cookie to whoever else brings the last one, for a page that asked twice
+/// (`browser_sessions::turn`), and a page at a table may have nothing to ask for
+/// minutes.
+fn use_at_once(me: String, token: &str) {
+    let mut request = ehttp::Request::get(me);
+    request
+        .headers
+        .insert("Authorization", format!("Bearer {token}"));
+    crate::transport::fetch(request, |_| {});
 }
 
 /// Whether this is the first question after the way back from baylee.app, whose
