@@ -620,16 +620,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             ) && self.state.delayed[i].controller == active;
             if fire {
                 let trigger = self.state.delayed.remove(i);
-                if when == crate::state::DelayedWhen::NextEndStepIfStillExiled
-                    && let crate::state::DelayedAction::GeneralTrigger(spec) = &trigger.action
-                    && !spec.related_objects.iter().any(|r| {
-                        self.state.object(r.object).is_some_and(|o| {
-                            o.version == r.version && o.zone == crate::zone::Zone::Exile
-                        })
-                    })
-                {
-                    continue;
-                }
                 self.delayed_queue
                     .push_back((trigger.controller, trigger.action));
             } else {
@@ -891,6 +881,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     || self.state.delayed[i].controller == self.state.turn.active)
             {
                 let trigger = self.state.delayed.remove(i);
+                if when == crate::state::DelayedWhen::NextEndStepIfStillExiled
+                    && let crate::state::DelayedAction::GeneralTrigger(spec) = &trigger.action
+                    && !spec.related_objects.iter().any(|r| {
+                        self.state.object(r.object).is_some_and(|o| {
+                            o.version == r.version && o.zone == crate::zone::Zone::Exile
+                        })
+                    })
+                {
+                    continue;
+                }
                 self.delayed_queue
                     .push_back((trigger.controller, trigger.action));
             } else {
