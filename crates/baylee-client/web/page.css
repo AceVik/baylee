@@ -85,7 +85,8 @@ canvas {
   }
 }
 
-/* Shown if WebGPU, the download or the renderer is unavailable. */
+/* Shown if WebGPU, the download or the renderer is unavailable, and on a phone
+   or a tablet before the download. */
 #baylee-unsupported {
   position: fixed;
   inset: 0;

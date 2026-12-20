@@ -70,6 +70,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             walk.a_sign_in_nobody_began_here_is_dropped()?;
             walk.a_sign_in_is_finished()?;
             walk.one_tab_plays()?;
+            walk.a_phone_is_asked_first()?;
             println!("web smoke: ok");
             Ok(())
         }
@@ -260,7 +261,49 @@ impl Walk<'_> {
         self.browser.close(&second)
     }
 
+    /// A phone is told of the memory the game takes, and downloads nothing
+    /// before its player says so; on the next visit it goes straight in, unless
+    /// its page died. What every other walk here opens is a desktop, which is
+    /// asked nothing: "memory" is no stage one of them may reach.
+    fn a_phone_is_asked_first(&mut self) -> Result<()> {
+        let tab = self.browser.open(&self.server.url("/play/keep"))?;
+        self.browser.is_touched(&tab)?;
+        let before = self.server.games();
+        self.browser.go(&tab, &self.server.url("/play/"))?;
+        self.reaches(&tab, "memory")?;
+        std::thread::sleep(Duration::from_secs(3));
+        ensure!(
+            self.server.games() == before,
+            "the game was fetched before its player was asked"
+        );
+        let button = self.browser.evaluate(
+            &tab,
+            "(() => { const b = document.activeElement, r = b.getBoundingClientRect(); \
+              return `${b.tagName} ${r.height >= 44 && r.width >= 44} \
+              ${b.parentElement.getAttribute('role')}`; })()",
+        )?;
+        ensure!(button == "BUTTON true alert", "the way on is {button}");
+        // With the keyboard, as whoever cannot tap does.
+        self.browser.enter(&tab)?;
+        self.reaches_from(&tab, "drawn", "memory")?;
+        self.browser.go(&tab, &self.server.url("/play/keep"))?;
+        self.browser.go(&tab, &self.server.url("/play/"))?;
+        self.reaches(&tab, "drawn")?;
+        // The browser threw the page away: nothing told it that it was left.
+        self.browser.go(&tab, &self.server.url("/play/keep"))?;
+        self.browser
+            .evaluate(&tab, "sessionStorage.setItem('baylee:playing', '1')")?;
+        self.browser.go(&tab, &self.server.url("/play/"))?;
+        self.reaches(&tab, "memory")?;
+        self.browser.close(&tab)
+    }
+
     fn reaches(&mut self, tab: &Tab, wanted: &str) -> Result<()> {
+        self.reaches_from(tab, wanted, "loading")
+    }
+
+    /// Waits for the stage `wanted`, over `on_the_way` and no other.
+    fn reaches_from(&mut self, tab: &Tab, wanted: &str, on_the_way: &str) -> Result<()> {
         let deadline = Instant::now() + self.patience;
         let mut stage = String::new();
         while Instant::now() < deadline {
@@ -269,7 +312,7 @@ impl Walk<'_> {
                 if now.contains(wanted) {
                     return Ok(());
                 }
-                if now != "loading" && now != "drawn" {
+                if now != "loading" && now != "drawn" && now != on_the_way {
                     return Err(self.failed(tab, &format!("the page says {now:?}, not {wanted:?}")));
                 }
                 stage = now;

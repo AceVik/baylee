@@ -149,6 +149,27 @@ impl Browser {
         }
     }
 
+    /// Makes the tab a phone's: its first pointer is a finger.
+    pub(super) fn is_touched(&mut self, tab: &Tab) -> Result<()> {
+        let size = json!({"width": 390, "height": 780, "deviceScaleFactor": 1, "mobile": true});
+        self.call(Some(tab), "Emulation.setDeviceMetricsOverride", &size)?;
+        let touch = json!({"enabled": true, "maxTouchPoints": 5});
+        self.call(Some(tab), "Emulation.setTouchEmulationEnabled", &touch)?;
+        Ok(())
+    }
+
+    /// Presses Enter on whatever has the focus.
+    pub(super) fn enter(&mut self, tab: &Tab) -> Result<()> {
+        for kind in ["keyDown", "keyUp"] {
+            let key = json!({
+                "type": kind, "key": "Enter", "code": "Enter", "text": "\r",
+                "windowsVirtualKeyCode": 13,
+            });
+            self.call(Some(tab), "Input.dispatchKeyEvent", &key)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn close(&mut self, tab: &Tab) -> Result<()> {
         let target = json!({"targetId": tab.target});
         self.call(None, "Target.closeTarget", &target)?;

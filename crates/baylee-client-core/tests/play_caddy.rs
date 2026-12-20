@@ -49,6 +49,9 @@ fn the_bootstrap_can_explain_startup_and_recovery_before_fluent_loads() {
             "elsewhere",
             "onetab",
             "here",
+            "heavy",
+            "memory",
+            "anyway",
         ] {
             assert!(
                 words.lines().any(|line| line

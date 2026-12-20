@@ -20,6 +20,8 @@ const MAX_BODY: u64 = 64 * 1024;
 struct Seen {
     files: usize,
     bytes: u64,
+    /// How often the game itself was asked for.
+    games: usize,
     missing: BTreeSet<String>,
     signed_in: Vec<Value>,
     cookies: usize,
@@ -113,6 +115,11 @@ impl Server {
         self.seen(|seen| seen.bytes)
     }
 
+    /// How often the game's WebAssembly was fetched.
+    pub(super) fn games(&self) -> usize {
+        self.seen(|seen| seen.games)
+    }
+
     /// What the page asked for under `/play/` that the build does not hold.
     pub(super) fn missing(&self) -> BTreeSet<String> {
         self.seen(|seen| seen.missing.clone())
@@ -191,6 +198,7 @@ impl Site {
         let mut seen = self.seen.lock().expect("nothing panics holding it");
         seen.files += 1;
         seen.bytes += body.len() as u64;
+        seen.games += usize::from(found.extension().is_some_and(|end| end == "wasm"));
         drop(seen);
         send(stream, "200 OK", mime(&found), &headers, &body)
     }

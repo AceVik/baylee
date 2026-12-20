@@ -13630,6 +13630,16 @@ has no route under `/play` and a test keeps it so
   stops the first; two would share one session and one table and take both away
   from each other. A page the browser brings back from its back cache starts
   over.
+- **A phone is asked first** (the owner's PM, 20.12.2026). The game takes 1 to
+  1.6 GB in a browser (measured at a phone's size, in Chrome and in WebKit on a
+  Mac), and a phone without that throws the page away and loads it again. So
+  where the first pointer is a finger (`(pointer: coarse)`, as
+  `shellkit::size::touch_first`), `boot.js` says so in the browser's language,
+  with what a first visit downloads, and fetches the WebAssembly only after
+  *Start anyway*. A device that has drawn the game once goes straight in
+  (`baylee:drawn` in its local storage). A page that went without being left
+  (`baylee:playing` is still in the tab's storage) died, and the next one asks
+  again instead of dying in turn. A desktop is asked nothing.
 - **WebGPU or a sentence.** The client renders through WebGPU only. Trunk
   preloads the JavaScript module. The post-build hook moves the wasm
   SHA-384 digest from the fetch preload to the bootstrap tag so Safari
@@ -13691,7 +13701,8 @@ has no route under `/play` and a test keeps it so
   snippet's own headers, opens it in headless Chrome and checks that it draws,
   that the browser refused nothing and no file is missing, that a sign-in's way
   back reaches the gateway with the address clean and a spent code goes
-  nowhere, and that one tab plays. The release runs it before the server
+  nowhere, that one tab plays, and that a phone is asked before it downloads
+  anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
 
 ## On a phone

@@ -233,6 +233,9 @@ const WORDS = {
     elsewhere: "Baylee is open in another tab",
     onetab: "Only one tab can play at a time.",
     here: "Play here",
+    heavy: "Baylee needs a lot of memory",
+    memory: "If this page reloads by itself, this device doesn’t have enough for Baylee in the browser. Then it’s better to play on a computer.",
+    anyway: "Start anyway",
   },
   "de": {
     loading: "Baylee wird geladen …",
@@ -249,6 +252,9 @@ const WORDS = {
     elsewhere: "Baylee ist in einem anderen Tab offen",
     onetab: "Es kann immer nur ein Tab spielen.",
     here: "Hier spielen",
+    heavy: "Baylee braucht viel Arbeitsspeicher",
+    memory: "Wenn diese Seite von selbst neu lädt, reicht der Speicher dieses Geräts nicht für Baylee im Browser. Dann spielst du besser am Computer.",
+    anyway: "Trotzdem starten",
   },
   "fr": {
     loading: "Chargement de Baylee…",
@@ -265,6 +271,9 @@ const WORDS = {
     elsewhere: "Baylee est ouvert dans un autre onglet",
     onetab: "Un seul onglet peut jouer à la fois.",
     here: "Jouer ici",
+    heavy: "Baylee a besoin de beaucoup de mémoire",
+    memory: "Si cette page se recharge toute seule, cet appareil n’en a pas assez pour Baylee dans le navigateur. Mieux vaut alors jouer sur un ordinateur.",
+    anyway: "Démarrer quand même",
   },
   "es": {
     loading: "Cargando Baylee…",
@@ -281,6 +290,9 @@ const WORDS = {
     elsewhere: "Baylee está abierto en otra pestaña",
     onetab: "Solo una pestaña puede jugar a la vez.",
     here: "Jugar aquí",
+    heavy: "Baylee necesita mucha memoria",
+    memory: "Si esta página se recarga sola, este dispositivo no tiene suficiente para Baylee en el navegador. En ese caso, es mejor jugar en Windows, Linux o Mac.",
+    anyway: "Iniciar de todos modos",
   },
   "it": {
     loading: "Caricamento di Baylee…",
@@ -297,6 +309,9 @@ const WORDS = {
     elsewhere: "Baylee è aperto in un'altra scheda",
     onetab: "Può giocare una sola scheda alla volta.",
     here: "Gioca qui",
+    heavy: "Baylee ha bisogno di molta memoria",
+    memory: "Se questa pagina si ricarica da sola, questo dispositivo non ne ha abbastanza per Baylee nel browser. In quel caso è meglio giocare al computer.",
+    anyway: "Avvia comunque",
   },
   "pt-BR": {
     loading: "Carregando Baylee…",
@@ -313,6 +328,9 @@ const WORDS = {
     elsewhere: "O Baylee está aberto em outra aba",
     onetab: "Só uma aba pode jogar por vez.",
     here: "Jogar aqui",
+    heavy: "O Baylee precisa de muita memória",
+    memory: "Se esta página recarregar sozinha, este aparelho não tem o suficiente para o Baylee no navegador. Nesse caso, é melhor jogar no computador.",
+    anyway: "Iniciar mesmo assim",
   },
   "ru": {
     loading: "Загрузка Baylee…",
@@ -329,6 +347,9 @@ const WORDS = {
     elsewhere: "Baylee открыт в другой вкладке",
     onetab: "Играть можно только в одной вкладке.",
     here: "Играть здесь",
+    heavy: "Baylee нужно много памяти",
+    memory: "Если эта страница перезагружается сама, этому устройству не хватает памяти для Baylee в браузере. Тогда лучше играть на компьютере.",
+    anyway: "Всё равно запустить",
   },
   "ja": {
     loading: "Baylee を読み込み中…",
@@ -345,6 +366,9 @@ const WORDS = {
     elsewhere: "Baylee は別のタブで開いています",
     onetab: "同時にプレイできるタブは 1 つだけです。",
     here: "ここでプレイ",
+    heavy: "Baylee は多くのメモリを使います",
+    memory: "このページがひとりでに再読み込みされるときは、ブラウザで Baylee を動かすためのメモリがこの端末では足りていません。その場合はパソコンでのプレイをおすすめします。",
+    anyway: "それでも始める",
   },
   "ko": {
     loading: "Baylee 불러오는 중…",
@@ -361,6 +385,9 @@ const WORDS = {
     elsewhere: "Baylee가 다른 탭에서 열려 있습니다",
     onetab: "한 번에 한 탭에서만 플레이할 수 있습니다.",
     here: "여기서 플레이",
+    heavy: "Baylee는 메모리를 많이 사용합니다",
+    memory: "이 페이지가 저절로 새로고침된다면 브라우저에서 Baylee를 실행하기에는 이 기기의 메모리가 부족한 것입니다. 그럴 때는 컴퓨터에서 플레이하는 편이 좋습니다.",
+    anyway: "그래도 시작",
   },
   "zh-Hans": {
     loading: "正在加载 Baylee…",
@@ -377,6 +404,9 @@ const WORDS = {
     elsewhere: "Baylee 已在另一个标签页中打开",
     onetab: "同一时间只能在一个标签页中游戏。",
     here: "在此游戏",
+    heavy: "Baylee 需要大量内存",
+    memory: "如果此页面自行重新加载，说明这台设备的内存不足以在浏览器中运行 Baylee。这时最好改用电脑。",
+    anyway: "仍要启动",
   },
   "zh-Hant": {
     loading: "正在載入 Baylee…",
@@ -393,6 +423,9 @@ const WORDS = {
     elsewhere: "Baylee 已在另一個分頁中開啟",
     onetab: "同一時間只能在一個分頁中遊戲。",
     here: "在此遊戲",
+    heavy: "Baylee 需要大量記憶體",
+    memory: "如果此頁面自行重新載入，表示這台裝置的記憶體不足以在瀏覽器中執行 Baylee。這時最好改用電腦。",
+    anyway: "仍要啟動",
   },
 };
 function browserLanguage() {
@@ -422,32 +455,78 @@ setTimeout(() => {
   loading.append(size);
 }, 2500);
 
-function explain(reason) {
-  loading.remove();
-  if (document.getElementById("baylee-unsupported")) return;
+// A page of words with one button, in the place of the game.
+function say(reason, heading, lines, label, press) {
   const box = document.createElement("main");
   box.id = "baylee-unsupported";
   box.dataset.reason = reason;
   const title = document.createElement("h1");
-  const supported = reason === "load" || reason === "render" || reason === "onetab";
-  title.textContent = reason === "render" ? "Baylee" : reason === "onetab" ? words.elsewhere
-    : supported ? words.startup : words.title;
+  title.textContent = heading;
   box.append(title);
-  for (const line of supported ? [words[reason]] : [words[reason], words.which]) {
+  for (const line of lines) {
     const p = document.createElement("p");
     p.textContent = line;
     box.append(p);
   }
-  const retry = document.createElement("button");
-  retry.textContent = reason === "onetab" ? words.here : words.retry;
-  retry.addEventListener("click", () => {
-    if (reason === "onetab") sessionStorage.setItem("baylee-play", "here");
-    location.reload();
-  });
-  box.append(retry);
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.addEventListener("click", () => press(box));
+  box.append(button);
   box.setAttribute("role", "alert");
   document.body.append(box);
-  retry.focus();
+  button.focus();
+}
+
+function explain(reason) {
+  loading.remove();
+  if (document.getElementById("baylee-unsupported")) return;
+  const supported = reason === "load" || reason === "render" || reason === "onetab";
+  say(
+    reason,
+    reason === "render" ? "Baylee" : reason === "onetab" ? words.elsewhere
+      : supported ? words.startup : words.title,
+    supported ? [words[reason]] : [words[reason], words.which],
+    reason === "onetab" ? words.here : words.retry,
+    () => {
+      if (reason === "onetab") sessionStorage.setItem("baylee-play", "here");
+      location.reload();
+    },
+  );
+}
+
+// A phone or a tablet may lack the memory the game takes. Its browser then
+// throws the page away and loads it again, as often as it dies. So its player
+// is told first, and nothing is downloaded before the tap. A device that has
+// drawn the game once has the file and goes straight in, unless this tab's page
+// went without being left: then it died, and the player reads why.
+const DRAWN = "baylee:drawn";
+const PLAYING = "baylee:playing";
+// The test the client makes (`shellkit::size::touch_first`).
+const touchFirst = matchMedia("(pointer: coarse)").matches;
+async function enoughMemory() {
+  let drawn = false;
+  let died = false;
+  try {
+    drawn = localStorage.getItem(DRAWN) === "1";
+    died = Boolean(sessionStorage.getItem(PLAYING));
+    sessionStorage.removeItem(PLAYING);
+    addEventListener("baylee-ready", () => {
+      localStorage.setItem(DRAWN, "1");
+      sessionStorage.setItem(PLAYING, "1");
+      addEventListener("pagehide", () => sessionStorage.removeItem(PLAYING));
+    }, { once: true });
+  } catch {
+    // Storage is shut: every visit is the first.
+  }
+  if (drawn && !died) return;
+  loading.remove();
+  const lines = [words.memory];
+  if (megabytes && !drawn) lines.push(words.first.replace("%", megabytes));
+  await new Promise(resolve => say("memory", words.heavy, lines, words.anyway, box => {
+    box.remove();
+    document.body.append(loading);
+    resolve();
+  }));
 }
 
 const tag = document.querySelector("script[data-wasm]");
@@ -469,6 +548,7 @@ if (reason) {
     loading.remove();
   }, { once: true });
   window.addEventListener("baylee-render-failed", () => explain("render"), { once: true });
+  if (touchFirst) await enoughMemory();
   // The session is there before the client asks for it.
   const signedIn = await cameBack;
   if (signedIn) window.bayleeSignIn = signedIn;

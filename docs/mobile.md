@@ -131,7 +131,9 @@ the website the same. No desktop build draws any of it. The browser client
 does on a phone or a tablet, and only there
 (`shellkit::size::touch_first`, the `pointer: coarse` query): the same chip and
 the same first start, with words that name phones and tablets
-(`WebTestVersion`).
+(`WebTestVersion`). Before that, and before it downloads anything, the page says
+how much memory the game takes and waits for *Start anyway*
+([client.md](client.md) §"Serving it at /play/").
 
 > This is a test version for Android. It isn't as far along as the desktop
 > version, touch controls above all. Some things that work on the desktop may

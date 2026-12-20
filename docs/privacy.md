@@ -1155,7 +1155,10 @@ hashes, which stay in the file only.
   One cookie of the gateway's own, `__Host-baylee-play`, carries a signed-in
   account over a reload: no script can read it, it goes to this host alone, and
   it ends with the sign-in. While a player is on baylee.app to sign in, the tab
-  keeps two random values in `sessionStorage`. No cookie is set for anyone who
+  keeps two random values in `sessionStorage`. On a phone or a tablet
+  `baylee:drawn` in `localStorage` says that the game was drawn there once, and
+  `baylee:playing` in `sessionStorage` that the tab shows it now; neither is
+  sent anywhere. No cookie is set for anyone who
   does not sign in, and none tracks anybody.
   The browser's HTTP cache also keeps the client's files and the card images
   it fetched. The hosted page (`https://gateway.baylee.app/play/`, #327) may
