@@ -23,6 +23,8 @@ struct Seen {
     missing: BTreeSet<String>,
     signed_in: Vec<Value>,
     cookies: usize,
+    /// The next code is answered `429`.
+    full: bool,
 }
 
 /// The cookie a sign-in sets, as the gateway spells it on plain http.
@@ -121,6 +123,12 @@ impl Server {
         self.seen(|seen| seen.cookies)
     }
 
+    /// The next code comes at a full moment, and is to come again.
+    pub(super) fn is_full(&self) {
+        let mut seen = self.site.seen.lock().expect("nothing panics holding it");
+        seen.full = true;
+    }
+
     /// Every sign-in the gateway was asked to finish.
     pub(super) fn signed_in(&self) -> Vec<Value> {
         self.seen(|seen| seen.signed_in.clone())
@@ -201,7 +209,11 @@ impl Site {
                 let asked = serde_json::from_slice(body).unwrap_or(Value::Null);
                 let mut seen = self.seen.lock().expect("nothing panics holding it");
                 seen.signed_in.push(asked);
+                let full = std::mem::take(&mut seen.full);
                 drop(seen);
+                if full {
+                    return send(stream, "429 Too Many Requests", json, "", b"");
+                }
                 let cookie = format!("Set-Cookie: {COOKIE}\r\n");
                 send(stream, "204 No Content", json, &cookie, b"")
             }

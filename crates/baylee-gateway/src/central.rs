@@ -27,7 +27,7 @@ mod webplay;
 pub(crate) use link::{console_routes, restore};
 pub(crate) use routes::router;
 pub(crate) use sync::spawn as spawn_sync;
-pub(crate) use webplay::spawn as spawn_web_play_look;
+pub(crate) use webplay::{Door as CodeDoor, NextKey, spawn as spawn_web_play_look};
 
 /// How many exchanges may be on their way to Central at once.
 const IN_FLIGHT: usize = 16;
@@ -37,8 +37,10 @@ const ADVENT_TURN: Duration = Duration::from_secs(2);
 
 /// How many exchanges may be waiting or on their way at once. An exchange
 /// holds a task and no thread, so this bounds a queue and nothing dearer. Only
-/// the gateway's own business comes through here: no session and no sign-in
-/// asks Central anything (§"Sessions").
+/// the gateway's own business comes through here, a browser's session that is
+/// carried on or ended included: no native session and no sign-in asks Central
+/// anything (§"Sessions"), and a browser's, which does, has its own way
+/// ([`webplay`]'s `door`).
 const PENDING: usize = 256;
 
 pub(crate) struct Bridge {
@@ -480,19 +482,24 @@ impl Bridge {
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         let answer = self.transport.exchange(request, Some(credential)).await;
         drop((turn, queued));
-        answer.map_err(|error| match error {
-            baylee_account::Error::Conflict => StatusCode::CONFLICT,
-            baylee_account::Error::Busy => StatusCode::TOO_MANY_REQUESTS,
-            baylee_account::Error::Rejected => StatusCode::UNAUTHORIZED,
-            // Central refusing this gateway's protocol is not a word about
-            // any account: it says nothing, and sessions stand.
-            baylee_account::Error::UpdateRequired | baylee_account::Error::Unavailable => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
-            // A gateway's own credential is no account session; Central
-            // never answers it so, and a 403 is the honest reading.
-            baylee_account::Error::TermsRequired => StatusCode::FORBIDDEN,
-        })
+        answer.map_err(status_of)
+    }
+}
+
+/// What the gateway makes of an answer that was no answer.
+const fn status_of(error: baylee_account::Error) -> StatusCode {
+    match error {
+        baylee_account::Error::Conflict => StatusCode::CONFLICT,
+        baylee_account::Error::Busy => StatusCode::TOO_MANY_REQUESTS,
+        baylee_account::Error::Rejected => StatusCode::UNAUTHORIZED,
+        // Central refusing this gateway's protocol is not a word about
+        // any account: it says nothing, and sessions stand.
+        baylee_account::Error::UpdateRequired | baylee_account::Error::Unavailable => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+        // A gateway's own credential is no account session; Central
+        // never answers it so, and a 403 is the honest reading.
+        baylee_account::Error::TermsRequired => StatusCode::FORBIDDEN,
     }
 }
 

@@ -10,6 +10,8 @@ WebSignInStale = Diese Anmeldung wurde schon benutzt oder hat zu lange gedauert.
 
 WebSignedOut = Du bist hier abgemeldet. Auf baylee.app bist du vielleicht noch angemeldet.
 
+WebSignOutFailed = Das Abmelden hat das Gateway nicht erreicht. Dieser Browser ist noch angemeldet: Lade die Seite neu und melde dich noch einmal ab.
+
 WebDecks = Decks, die du hier speicherst, bleiben bei diesem Gateway. Die Decks deines Kontos sind verschlüsselt, nur die Desktop-App kann sie öffnen. Sie kann auch die Decks von hier übernehmen.
 
 WebNotHere = Ranked, Freunde, den Chat, den Turm, die Herausforderungen und den Adventskalender gibt es nur in der Desktop-App.

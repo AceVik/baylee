@@ -139,14 +139,21 @@ async function redeem(code, state) {
   if (!kept || !hex.test(code) || state !== kept.state || Date.now() - kept.at > 600000) {
     return "stale";
   }
-  const answer = await fetch(new URL("/auth/browser/login", location.origin), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code, verifier: kept.verifier }),
-    cache: "no-store",
-    redirect: "error",
-    referrerPolicy: "no-referrer",
-  });
+  let answer;
+  // The gateway asks baylee.app about a few codes a second. One that came at a
+  // full moment is told so (429), was not used, and is good for its minute.
+  for (const wait of [0, 1000, 2000, 4000]) {
+    if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+    answer = await fetch(new URL("/auth/browser/login", location.origin), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, verifier: kept.verifier }),
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+    });
+    if (answer.status !== 429) break;
+  }
   if (answer.status === 204) {
     sessionStorage.setItem(PENDING + ":in", "1");
     return "in";

@@ -26,7 +26,15 @@ pub struct Web {
     open: HashMap<String, u8>,
     /// Every `sid` a gateway ended.
     ended: HashSet<String>,
+    /// The running second and the codes taken in it, as Central counts them.
+    second: Option<(Instant, u32)>,
+    /// How many codes came to a second that was full.
+    busy: u64,
 }
+
+/// How many codes Central takes from one gateway in a second
+/// (`central-identity`'s `PLAY_REDEEMS`).
+const CODES_A_SECOND: u32 = 16;
 
 impl Stub {
     /// From now on it serves a browser's sign-in, or no longer.
@@ -46,6 +54,13 @@ impl Stub {
             assert!(Instant::now() < deadline, "the gateway never asked");
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    /// How many of these requests came, and how many of them were a code too
+    /// many for their second.
+    pub fn web_play_asked(&self) -> (u64, u64) {
+        let web = self.shared.web.lock().expect("the web");
+        (web.asked, web.busy)
     }
 
     /// The website's approval: a code for session `key`, good with `verifier`.
@@ -136,6 +151,17 @@ pub(super) fn reply(shared: &Shared, body: &[u8]) -> Option<Answer> {
     web.asked += 1;
     if !web.serves {
         return Some(REFUSED);
+    }
+    if operation == "web_play_redeem" {
+        let (began, taken) = web
+            .second
+            .filter(|(began, _)| began.elapsed() < Duration::from_secs(1))
+            .unwrap_or((Instant::now(), 0));
+        if taken == CODES_A_SECOND {
+            web.busy += 1;
+            return Some(("429 Too Many Requests", "text/plain", Vec::new()));
+        }
+        web.second = Some((began, taken + 1));
     }
     let key = match operation {
         "web_play_redeem" => {

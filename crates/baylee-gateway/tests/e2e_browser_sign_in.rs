@@ -8,7 +8,10 @@ use crate::common;
 use crate::stub_central;
 
 use common::{Gateway, http, json_field};
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use stub_central::{Says, Stub, gateway};
 
@@ -37,6 +40,14 @@ struct Browser {
 impl Browser {
     const fn new(port: u16) -> Self {
         Self { port, cookie: None }
+    }
+
+    /// Another holder of the same cookie.
+    fn copy(&self) -> Self {
+        Self {
+            port: self.port,
+            cookie: self.cookie.clone(),
+        }
     }
 
     fn post(&mut self, path: &str, body: &str) -> Answer {
@@ -126,6 +137,7 @@ fn signed_in(label: &str) -> (Stub, Gateway, stub_central::Settings, Browser) {
     stub.serves_web_play(true);
     stub.knows(PLAYER);
     let (gw, settings) = gateway(&stub, label);
+    eventually("the page is offered the way", || offered(&gw));
     let mut browser = Browser::new(gw.port);
     let code = stub.code(PLAYER, &VERIFIER);
     let answer = browser.login(&code, &VERIFIER);
@@ -138,7 +150,6 @@ fn signed_in(label: &str) -> (Stub, Gateway, stub_central::Settings, Browser) {
 #[test]
 fn a_code_becomes_a_session_that_a_reload_finds_again() {
     let (stub, gw, _settings, mut browser) = signed_in("browser_whole");
-    eventually("the page is offered the way", || offered(&gw));
     let first = browser.bearer();
     assert_eq!(me(&gw, &first), 200);
     // A reload: a new bearer for the same session.
@@ -161,6 +172,7 @@ fn only_the_gateways_own_page_is_heard() {
     stub.serves_web_play(true);
     stub.knows(PLAYER);
     let (gw, _settings) = gateway(&stub, "browser_own_page");
+    eventually("the page is offered the way", || offered(&gw));
     let own = format!("http://127.0.0.1:{}", gw.port);
     let mut browser = Browser::new(gw.port);
     let code = stub.code(PLAYER, &VERIFIER);
@@ -210,6 +222,7 @@ fn a_code_is_good_once_and_only_with_its_verifier() {
     stub.serves_web_play(true);
     stub.knows(PLAYER);
     let (gw, _settings) = gateway(&stub, "browser_code");
+    eventually("the page is offered the way", || offered(&gw));
     let mut browser = Browser::new(gw.port);
     let code = stub.code(PLAYER, &VERIFIER);
     assert_eq!(browser.login(&code, &[1; 32]).status, 401);
@@ -235,11 +248,8 @@ fn a_code_is_good_once_and_only_with_its_verifier() {
 #[test]
 fn a_copied_cookie_is_good_for_one_holder() {
     let (stub, gw, _settings, mut browser) = signed_in("browser_copied");
-    let mut copy = Browser {
-        port: gw.port,
-        cookie: browser.cookie.clone(),
-    };
-    copy.bearer();
+    let mut copy = browser.copy();
+    browser.bearer();
     let own = browser.bearer();
     let answer = copy.post("/auth/browser/resume", "{}");
     assert_eq!(answer.status, 401);
@@ -254,6 +264,68 @@ fn a_copied_cookie_is_good_for_one_holder() {
     assert_eq!(me(&gw, &copy.bearer()), 200);
     assert_eq!(browser.post("/auth/browser/resume", "{}").status, 401);
     let _ = own;
+}
+
+/// The player is the one who holds the old secret: a copy of the cookie was
+/// turned twice. Signing out still ends the session, the copy's bearer with it.
+#[test]
+fn signing_out_ends_a_session_somebody_else_carried_on() {
+    let (stub, gw, _settings, mut browser) = signed_in("browser_taken");
+    let mut copy = browser.copy();
+    copy.bearer();
+    let taken = copy.bearer();
+    assert_eq!(me(&gw, &taken), 200);
+    assert_eq!(browser.post("/auth/browser/logout", "{}").status, 204);
+    assert_eq!(me(&gw, &taken), 401);
+    assert_eq!(copy.post("/auth/browser/resume", "{}").status, 401);
+    eventually("Central hears of it", || stub.web_ended(PLAYER));
+}
+
+/// A page that was left while it asked, and the one after it: both came with
+/// one secret, and the answer to the first may arrive last. Whichever cookie
+/// the browser then keeps is the one that counts.
+#[test]
+fn two_answers_in_either_order_sign_nobody_out() {
+    let (_stub, gw, _settings, browser) = signed_in("browser_swapped");
+    let (mut one, mut other) = (browser.copy(), browser.copy());
+    let bearers = std::thread::scope(|both| {
+        let first = both.spawn(|| one.bearer());
+        let second = other.bearer();
+        [first.join().unwrap(), second]
+    });
+    for bearer in bearers {
+        assert_eq!(me(&gw, &bearer), 200);
+    }
+    assert_eq!(one.cookie, other.cookie, "one secret for both");
+    assert_eq!(me(&gw, &one.bearer()), 200);
+}
+
+/// A sign-out while the page still waits for the word of Central, which a
+/// gateway that just started asks for: the session does not come back.
+#[test]
+fn a_sign_out_outruns_a_question_under_way() {
+    let stub = Stub::serve(Duration::from_millis(700));
+    stub.serves_web_play(true);
+    stub.knows(PLAYER);
+    let (mut gw, _settings) = gateway(&stub, "browser_outrun");
+    let mut browser = Browser::new(gw.port);
+    let code = stub.code(PLAYER, &VERIFIER);
+    eventually("the page is offered the way", || offered(&gw));
+    assert_eq!(browser.login(&code, &VERIFIER).status, 204);
+    assert!(gw.stop(), "a stopped gateway exits cleanly");
+    gw.restart();
+    stub.gateway_moved(gw.port);
+    browser.port = gw.port;
+    common::central_ready(gw.port);
+    let mut asks = browser.copy();
+    let answer = std::thread::scope(|both| {
+        let asking = both.spawn(|| asks.post("/auth/browser/resume", "{}"));
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(browser.post("/auth/browser/logout", "{}").status, 204);
+        asking.join().unwrap()
+    });
+    assert_eq!(answer.status, 401, "{}", answer.body);
+    assert!(answer.body.is_empty(), "no bearer");
 }
 
 /// A bad line: the answer with the next secret never arrives, and then not
@@ -367,10 +439,140 @@ fn a_central_without_it_offers_nothing() {
     assert!(config.contains("\"central\":true"), "{config}");
     stub.web_play_asked_after(0);
     assert!(!offered(&gw), "a refusal offers nothing");
+    let (asked, _) = stub.web_play_asked();
     let code = stub.code(PLAYER, &VERIFIER);
     let mut browser = Browser::new(gw.port);
-    assert_eq!(browser.login(&code, &VERIFIER).status, 401);
+    assert_eq!(browser.login(&code, &VERIFIER).status, 503);
     assert!(browser.cookie.is_none());
+    assert_eq!(stub.web_play_asked(), (asked, 0), "Central is not asked");
+}
+
+/// Codes somebody made up cost Central little and everybody else nothing: an
+/// address brings ten, then none is asked after, and the places the gateway's
+/// other business travels on were never taken.
+#[test]
+fn made_up_codes_are_soon_not_asked_after() {
+    let stub = Stub::serve(Duration::from_millis(5));
+    let gw = behind_a_proxy(&stub, "browser_made_up");
+    let (before, _) = stub.web_play_asked();
+    let mut said = BTreeMap::<u16, u32>::new();
+    for _ in 0..30 {
+        *said
+            .entry(made_up(gw.port, "2001:db8:1::1").unwrap())
+            .or_default() += 1;
+        std::thread::sleep(Duration::from_millis(90));
+    }
+    assert_eq!(said, BTreeMap::from([(401, 10), (429, 20)]));
+    assert_eq!(stub.web_play_asked(), (before + 10, 0));
+    // Somebody else's good code is as welcome as ever.
+    let code = stub.code(PLAYER, &VERIFIER);
+    let mut browser = Browser::new(gw.port);
+    assert_eq!(browser.login(&code, &VERIFIER).status, 204);
+}
+
+/// Not a test but a measurement, the one of the review of 20.12.2026: what a
+/// crowd with made-up codes, one a second and address, does to the players who
+/// sign in and to a revocation the gateway missed. It prints a line a crowd.
+///
+/// `cargo test -p baylee-gateway --test e2e -- --ignored --nocapture a_crowd`
+#[test]
+#[ignore = "a measurement of four minutes"]
+fn a_crowd_at_the_door() {
+    for crowd in [0_u32, 24, 192, 384] {
+        let stub = Stub::serve(Duration::from_millis(5));
+        let gw = behind_a_proxy(&stub, &format!("browser_crowd_{crowd}"));
+        let native = stub_central::linked(&gw, &stub, OTHER);
+        assert_eq!(me(&gw, &native), 200);
+        let stop = Arc::new(AtomicBool::new(false));
+        let seen = Arc::new(Mutex::new(BTreeMap::<u16, u32>::new()));
+        let port = gw.port;
+        let threads: Vec<_> = (0..crowd)
+            .map(|n| {
+                let (stop, seen) = (Arc::clone(&stop), Arc::clone(&seen));
+                std::thread::spawn(move || {
+                    let from = format!("2001:db8:{:x}::1", n + 1);
+                    while !stop.load(Ordering::Relaxed) {
+                        let began = Instant::now();
+                        let status = made_up(port, &from).unwrap_or(0);
+                        *seen.lock().unwrap().entry(status).or_default() += 1;
+                        std::thread::sleep(Duration::from_secs(1).saturating_sub(began.elapsed()));
+                    }
+                })
+            })
+            .collect();
+        std::thread::sleep(Duration::from_secs(6));
+        // Ten players with a good code, whose page comes again when told to.
+        let mut first_try = 0;
+        let mut signed_in = 0;
+        let mut longest = Duration::ZERO;
+        for _ in 0..10 {
+            let code = stub.code(PLAYER, &VERIFIER);
+            let began = Instant::now();
+            for (tries, wait) in [0_u64, 1, 2, 4].into_iter().enumerate() {
+                std::thread::sleep(Duration::from_secs(wait));
+                let status = Browser::new(port).login(&code, &VERIFIER).status;
+                if status == 204 {
+                    signed_in += 1;
+                    first_try += u32::from(tries == 0);
+                }
+                if status != 429 {
+                    break;
+                }
+            }
+            longest = longest.max(began.elapsed());
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        stub.revoke(OTHER);
+        let began = Instant::now();
+        stub.nudge(port);
+        while me(&gw, &native) == 200 && began.elapsed() < Duration::from_secs(45) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        println!(
+            "crowd {crowd}: of ten players {signed_in} signed in, {first_try} at once, the \
+             slowest after {longest:?}; a missed revocation took {:?}; strangers were told {:?}; \
+             Central was asked {:?} (and busy)",
+            began.elapsed(),
+            seen.lock().unwrap(),
+            stub.web_play_asked(),
+        );
+        stop.store(true, Ordering::Relaxed);
+        for thread in threads {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// A gateway that serves a browser's sign-in and reads a caller's address from
+/// the server in front of it, as the one in production does.
+fn behind_a_proxy(stub: &Stub, label: &str) -> Gateway {
+    stub.serves_web_play(true);
+    stub.knows(PLAYER);
+    stub.knows(OTHER);
+    let trusted = [("BAYLEE_TRUSTED_PROXIES", "127.0.0.1".into())];
+    let (gw, _settings) = stub_central::gateway_starting_with(stub, label, &trusted);
+    common::central_ready(gw.port);
+    eventually("the page is offered the way", || offered(&gw));
+    gw
+}
+
+/// What a code nobody was given is answered, from this address.
+fn made_up(port: u16, from: &str) -> Option<u16> {
+    let code = baylee_account::Token::generate().unwrap();
+    let body = sign_in(&code.hex(), &[1; 32]);
+    let origin = format!("http://127.0.0.1:{port}");
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+    write!(
+        stream,
+        "POST /auth/browser/login HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Forwarded-For: {from}\r\n\
+         Origin: {origin}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .ok()?;
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).ok()?;
+    raw.split_whitespace().nth(1)?.parse().ok()
 }
 
 /// The cookie opens these three routes and nothing else: every other one still

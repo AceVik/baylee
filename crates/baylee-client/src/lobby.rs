@@ -1131,6 +1131,9 @@ enum Reply {
     /// The gateway refused to renew the bearer: the gateway token may still
     /// carry the session on.
     BearerLost,
+    /// Whether the gateway ended a browser's session (`websign::sign_out`).
+    #[cfg(target_arch = "wasm32")]
+    WebSignedOut(bool),
     /// A socket closed for good, and this is what the player reads: the
     /// session ends here as after a `401`, but with the reason.
     ClosedSaying(String),

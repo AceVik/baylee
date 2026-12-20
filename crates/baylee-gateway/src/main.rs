@@ -626,6 +626,19 @@ fn rate_limit_ip(trusted: &[IpAddr], peer: IpAddr, headers: &HeaderMap) -> Strin
     }
 }
 
+/// The IPv6 network a client is in, by its /48, the most one subscriber is
+/// usually given; `None` for an IPv4 address. For a count beside
+/// [`rate_limit_ip`]'s where many lines of one network should not add up.
+fn rate_limit_network(trusted: &[IpAddr], peer: IpAddr, headers: &HeaderMap) -> Option<String> {
+    match client_address(trusted, peer, headers).to_canonical() {
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            Some(format!("{:x}:{:x}:{:x}::/48", s[0], s[1], s[2]))
+        }
+        IpAddr::V4(_) => None,
+    }
+}
+
 /// Resolves the bearer token to an account id.
 ///
 /// One indexed read per authenticated request, and a write only once the

@@ -67,6 +67,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             };
             walk.it_draws(picture.as_deref())?;
             walk.a_plainer_browser_is_spoken_to()?;
+            walk.a_sign_in_nobody_began_here_is_dropped()?;
             walk.a_sign_in_is_finished()?;
             walk.one_tab_plays()?;
             println!("web smoke: ok");
@@ -155,6 +156,50 @@ impl Walk<'_> {
         self.browser.close(&tab)
     }
 
+    /// A code in the address proves nothing: anyone can write a link. Without
+    /// what this tab put away when its player left, with another state, or long
+    /// after, it goes nowhere, and leaves the address all the same.
+    fn a_sign_in_nobody_began_here_is_dropped(&mut self) -> Result<()> {
+        let (code, state, verifier) = ("c0".repeat(32), "5a".repeat(32), "7e".repeat(32));
+        let kept = |state: &str, age: u32| {
+            format!(
+                "JSON.stringify({{state:'{state}',verifier:'{verifier}',\
+                 at:Date.now()-{age}*60000}})"
+            )
+        };
+        let tab = self.browser.open(&self.server.url("/play/keep"))?;
+        for (what, kept) in [
+            ("nothing kept", None),
+            ("another state", Some(kept(&"a5".repeat(32), 0))),
+            ("eleven minutes", Some(kept(&state, 11))),
+            ("no sign-in of ours", Some("'{'".to_owned())),
+        ] {
+            self.browser.go(&tab, &self.server.url("/play/keep"))?;
+            let keep = kept.map_or_else(
+                || "sessionStorage.clear()".to_owned(),
+                |kept| format!("sessionStorage.setItem('baylee:sign-in', {kept})"),
+            );
+            self.browser.evaluate(&tab, &keep)?;
+            let back = format!("/play/#code={code}&state={state}");
+            self.browser.go(&tab, &self.server.url(&back))?;
+            // What the client reads when it starts, which is seconds away.
+            let said = "window.bayleeSignIn + '|' + location.hash + '|' \
+                        + sessionStorage.getItem('baylee:sign-in')";
+            let deadline = Instant::now() + SETTLES;
+            while self.browser.evaluate(&tab, said).ok() != Some(Value::from("stale||null")) {
+                ensure!(
+                    Instant::now() < deadline,
+                    "a code with {what}: {:?}",
+                    self.browser.evaluate(&tab, said)
+                );
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let asked = self.server.signed_in();
+            ensure!(asked.is_empty(), "a code with {what} reached the gateway");
+        }
+        self.browser.close(&tab)
+    }
+
     /// The way back from baylee.app (`web/boot.js`): the code leaves the
     /// address at once, and reaches the gateway with the verifier its tab kept.
     fn a_sign_in_is_finished(&mut self) -> Result<()> {
@@ -166,12 +211,14 @@ impl Walk<'_> {
         );
         self.browser.evaluate(&tab, &keep)?;
         let back = format!("/play/#code={code}&state={state}");
+        self.server.is_full();
         self.browser.go(&tab, &self.server.url(&back))?;
         self.reaches(&tab, "drawn")?;
         let asked = self.server.signed_in();
+        let wanted = serde_json::json!({"code": code, "verifier": verifier});
         ensure!(
-            asked == [serde_json::json!({"code": code, "verifier": verifier})],
-            "the gateway was asked {asked:?}"
+            asked == [wanted.clone(), wanted],
+            "the gateway, full at first, was asked {asked:?}"
         );
         let address = self.browser.evaluate(&tab, "location.href")?;
         ensure!(
@@ -193,7 +240,7 @@ impl Walk<'_> {
         self.browser.go(&tab, &self.server.url(&back))?;
         self.reaches(&tab, "drawn")?;
         ensure!(
-            self.server.signed_in().len() == 1,
+            self.server.signed_in().len() == 2,
             "a spent code was sent to the gateway again"
         );
         self.kept_to_its_policy(&tab)?;

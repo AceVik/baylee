@@ -212,10 +212,27 @@ fn replies(said: Resumed, held: Option<String>, came_in: bool, lang: Lang) -> Ve
     }
 }
 
-/// Ends the browser's session here and at Central. The sign-in on baylee.app
-/// stands, and the player is told so.
-pub(super) fn sign_out(state: &LobbyState) {
-    crate::transport::fetch(request(state, "logout"), |_| {});
+/// Ends the browser's session here and at Central, and says what came of it:
+/// without the gateway's word the cookie stands, and a reload would find the
+/// player signed in again.
+pub(super) fn sign_out(state: &LobbyState, mailbox: &Mailbox) {
+    let epoch = state.gateway_epoch;
+    let box_ = Arc::clone(&mailbox.0);
+    crate::transport::fetch(request(state, "logout"), move |answer| {
+        let done = answer.is_ok_and(|answer| answer.status == 204);
+        if let Ok(mut messages) = box_.lock() {
+            messages.push(Reply::Remote(epoch, Box::new(Reply::WebSignedOut(done))));
+        }
+    });
+}
+
+/// The sentence for it. The sign-in on baylee.app stands, and that is said too.
+pub(super) fn signed_out(state: &mut LobbyState, done: bool) {
+    if done {
+        state.lobby.tell(Phrase::WebSignedOut, &[]);
+    } else {
+        state.lobby.tell_refusal(Phrase::WebSignOutFailed, &[]);
+    }
 }
 
 fn request(state: &LobbyState, what: &str) -> ehttp::Request {

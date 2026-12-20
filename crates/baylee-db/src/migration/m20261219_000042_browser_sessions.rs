@@ -18,6 +18,8 @@ impl MigrationTrait for Migration {
                 id bytea PRIMARY KEY CHECK (octet_length(id) = 32),
                 secret bytea NOT NULL CHECK (octet_length(secret) = 32),
                 previous bytea CHECK (octet_length(previous) = 32),
+                turns bigint NOT NULL DEFAULT 0,
+                turned_at timestamptz NOT NULL DEFAULT clock_timestamp(),
                 account_id uuid NOT NULL UNIQUE
                     REFERENCES account (id) ON DELETE CASCADE,
                 sid text NOT NULL CHECK (sid <> '' AND octet_length(sid) <= 128),

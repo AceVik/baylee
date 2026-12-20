@@ -10,6 +10,8 @@ WebSignInStale = Ese inicio de sesión ya se usó o tardó demasiado. Empieza de
 
 WebSignedOut = Has cerrado sesión aquí. Puede que sigas con la sesión abierta en baylee.app.
 
+WebSignOutFailed = El cierre de sesión no llegó al gateway. Este navegador sigue conectado: recarga la página y cierra la sesión otra vez.
+
 WebDecks = Los mazos que guardas aquí se quedan en este gateway. Los de tu cuenta están cifrados y solo los abre la aplicación de escritorio, que también puede importar los de aquí.
 
 WebNotHere = Las partidas clasificatorias, los amigos, el chat, la Torre, los desafíos y el calendario de Adviento solo están en la aplicación de escritorio.

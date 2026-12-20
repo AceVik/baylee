@@ -97,10 +97,7 @@ fn end_the_session(
     let ending = state.lobby.sign_out();
     #[cfg(target_arch = "wasm32")]
     if from_the_website {
-        super::websign::sign_out(state);
-        state
-            .lobby
-            .tell(baylee_client_core::i18n::Phrase::WebSignedOut, &[]);
+        super::websign::sign_out(state, mailbox);
     }
     if guest {
         forget_the_guest(state, settings);

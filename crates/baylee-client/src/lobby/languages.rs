@@ -435,8 +435,10 @@ mod tests {
                 ),
                 language: Lang::En,
             };
-            let mut state = LobbyState::default();
-            state.front_menu = true;
+            let state = LobbyState {
+                front_menu: true,
+                ..LobbyState::default()
+            };
             let mut commands = app.world_mut().commands();
             let cluster =
                 super::super::front::door::header_controls(&mut commands, &state, kit, false);

@@ -670,7 +670,8 @@ paths:
         gateway. Answers no bearer: it sets a cookie no script can read, and
         `POST /auth/browser/resume` answers the bearer. Only for the page this
         gateway itself serves: the request must carry its `Origin` and
-        `Sec-Fetch-Site: same-origin`. A code is good once, for a minute.
+        `Sec-Fetch-Site: same-origin`. A code is good once, for a minute, and one
+        answered `429` was not used.
       operationId: browser_login
       tags:
       - Central
@@ -697,11 +698,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/RefusalBody"
         "429":
-          description: Too many sign-ins from this address
+          description: "Too many sign-ins or too many codes that were no good from this address or its network, or too many at this moment: ask again in a second"
         "503":
           description: >-
-            No Baylee Central is configured or it cannot be reached, the database is
-            unavailable, or the account is new here and this gateway's registration is not open
+            No Baylee Central is configured, it cannot be reached or it offers no browser's
+            sign-in to this gateway, the database is unavailable, or the account is new here
+            and this gateway's registration is not open
   /auth/browser/resume:
     post:
       summary: Carry a browser's session on
@@ -710,9 +712,10 @@ paths:
         a sign-in does, and replaces the cookie. The page asks when it starts and
         every ten minutes; the gateway then asks Baylee Central whether the session
         still stands, at most once a minute. The cookie's value is good once; the
-        one before it is taken too, for an answer that was lost. Whoever comes with
-        an older one signs in again, while the session goes on. Only for the page
-        this gateway itself serves.
+        one before it is taken too, for an answer that was lost, and brings the
+        same next value to two who ask at once. Whoever comes with an older one
+        signs in again, while the session goes on. Only for the page this gateway
+        itself serves.
       operationId: browser_resume
       tags:
       - Central
@@ -741,8 +744,9 @@ paths:
       summary: Sign out in the browser client
       description: |-
         Ends the session the cookie stands for, here and at Baylee
-        Central, and takes the cookie away. A cookie that stands for nothing is
-        answered the same. The player's sign-in on baylee.app is not touched. Only
+        Central, and takes the cookie away, one whose value was already replaced
+        included: a player whose cookie was copied ends the copy with it. A cookie
+        that stands for nothing is answered the same. The player's sign-in on baylee.app is not touched. Only
         for the page this gateway itself serves.
       operationId: browser_logout
       tags:

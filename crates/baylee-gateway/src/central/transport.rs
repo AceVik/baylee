@@ -134,23 +134,31 @@ impl Transport {
         Asked: serde::Serialize + Sync,
         Said: serde::de::DeserializeOwned,
     {
-        // Wiped when the last attempt lets go of it: a request can carry a lease.
-        let body = Bytes::from_owner(Zeroizing::new(central_api::encode(request)?));
-        let bearer = bearer
-            .map(|token| {
-                HeaderValue::from_str(token.bearer().as_str()).map(|mut value| {
-                    value.set_sensitive(true);
-                    value
-                })
-            })
-            .transpose()
-            .map_err(|_| Error::Unavailable)?;
+        let (body, bearer) = sealed(request, bearer)?;
         for wait in BUSY_WAITS {
             match self.attempt(body.clone(), bearer.as_ref()).await {
                 Err(Error::Busy) => tokio::time::sleep(wait).await,
                 answer => return answer,
             }
         }
+        self.attempt(body, bearer.as_ref()).await
+    }
+
+    /// As [`Self::exchange`], asked one single time: whoever asks again does so
+    /// without keeping anyone else waiting meanwhile.
+    ///
+    /// # Errors
+    /// As [`Self::exchange`].
+    pub(super) async fn once<Asked, Said>(
+        &self,
+        request: &Asked,
+        bearer: &Token,
+    ) -> Result<Said, Error>
+    where
+        Asked: serde::Serialize + Sync,
+        Said: serde::de::DeserializeOwned,
+    {
+        let (body, bearer) = sealed(request, Some(bearer))?;
         self.attempt(body, bearer.as_ref()).await
     }
 
@@ -293,4 +301,22 @@ impl Transport {
             .to_bytes();
         serde_json::from_slice(&bytes).map_err(|_| Failure::Malformed)
     }
+}
+/// A request's body and its `Authorization`.
+fn sealed<Asked: serde::Serialize + Sync>(
+    request: &Asked,
+    bearer: Option<&Token>,
+) -> Result<(Bytes, Option<HeaderValue>), Error> {
+    // Wiped when the last attempt lets go of it: a request can carry a lease.
+    let body = Bytes::from_owner(Zeroizing::new(central_api::encode(request)?));
+    let bearer = bearer
+        .map(|token| {
+            HeaderValue::from_str(token.bearer().as_str()).map(|mut value| {
+                value.set_sensitive(true);
+                value
+            })
+        })
+        .transpose()
+        .map_err(|_| Error::Unavailable)?;
+    Ok((body, bearer))
 }

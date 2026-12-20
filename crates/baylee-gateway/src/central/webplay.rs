@@ -35,6 +35,9 @@ use sha2::{Digest as _, Sha256};
 use std::{net::SocketAddr, sync::Arc, sync::atomic::Ordering, time::Duration};
 use zeroize::{Zeroize, Zeroizing};
 
+mod door;
+pub(crate) use door::Door;
+
 /// What this asks Central. The pinned `central_api::wire` does not have these
 /// operations yet; they are spelled here as its `Request` will spell them, and
 /// go when the pin moves.
@@ -137,11 +140,24 @@ impl Bridge {
         true
     }
 
-    async fn web_session(&self, ask: &Ask<'_>) -> Result<(SignedToken, i64), StatusCode> {
-        match self.ask(ask, &self.credential).await? {
-            Said::Session { token, ends_at, .. } => Ok((token, ends_at)),
-            Said::Done => Err(StatusCode::SERVICE_UNAVAILABLE),
-        }
+    /// A later token of a session this gateway holds.
+    async fn refreshed(&self, sid: &str) -> Result<SignedToken, StatusCode> {
+        let said = self.ask(&Ask::Refresh { sid }, &self.credential).await?;
+        session(said).map(|(token, _)| token)
+    }
+
+    /// A code's session. On a place of its own and asked once: whoever sends
+    /// codes is a stranger until Central says otherwise ([`door`]).
+    async fn redeem(
+        &self,
+        door: &Door,
+        code: &Token,
+        verifier: &[u8],
+    ) -> Result<(SignedToken, i64), StatusCode> {
+        let _place = door.place().await.ok_or(StatusCode::TOO_MANY_REQUESTS)?;
+        let asked = Ask::Redeem { code, verifier };
+        let said = self.transport.once(&asked, &self.credential).await;
+        session(said.map_err(super::status_of)?)
     }
 
     /// Ends a session at Central, away from any request. One that cannot be
@@ -154,6 +170,14 @@ impl Bridge {
                 tracing::debug!(%status, "Central did not take a browser's sign-out");
             }
         });
+    }
+}
+
+/// The session in an answer, and its end.
+fn session(said: Said) -> Result<(SignedToken, i64), StatusCode> {
+    match said {
+        Said::Session { token, ends_at, .. } => Ok((token, ends_at)),
+        Said::Done => Err(StatusCode::SERVICE_UNAVAILABLE),
     }
 }
 
@@ -242,6 +266,23 @@ struct Held {
     secret: [u8; 32],
 }
 
+/// What the next secret of every cookie is made with: drawn when the gateway
+/// starts and kept nowhere, so the database alone names no cookie.
+pub(crate) struct NextKey([u8; 32]);
+
+impl NextKey {
+    /// A new one; `None` when the system has no randomness to give.
+    pub(crate) fn new() -> Option<Self> {
+        random().ok().map(Self)
+    }
+}
+
+impl Drop for NextKey {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
 impl Drop for Held {
     fn drop(&mut self) {
         self.id.zeroize();
@@ -257,11 +298,18 @@ impl Held {
         })
     }
 
-    fn next(&self) -> Result<Self, StatusCode> {
-        Ok(Self {
+    /// What this becomes at turn `turns`. Made from the secret it replaces and
+    /// not drawn anew, so that two who bring that one at once are given the
+    /// same (`browser_sessions::turn`); nobody without `key` can work it out.
+    fn next(&self, key: &NextKey, turns: i64) -> Self {
+        let mut hash = Sha256::new();
+        hash.update(key.0);
+        hash.update(self.secret);
+        hash.update(turns.to_be_bytes());
+        Self {
             id: self.id,
-            secret: random()?,
-        })
+            secret: hash.finalize().into(),
+        }
     }
 
     /// The cookie of this page's name, when there is exactly one and it is well
@@ -355,7 +403,8 @@ struct SignIn {
 /// gateway. Answers no bearer: it sets a cookie no script can read, and
 /// `POST /auth/browser/resume` answers the bearer. Only for the page this
 /// gateway itself serves: the request must carry its `Origin` and
-/// `Sec-Fetch-Site: same-origin`. A code is good once, for a minute.
+/// `Sec-Fetch-Site: same-origin`. A code is good once, for a minute, and one
+/// answered `429` was not used.
 /// @tag Central
 /// @security none
 /// @body `$BrowserSignIn`
@@ -363,8 +412,8 @@ struct SignIn {
 /// @return 400: "The body is no code and verifier"
 /// @return 401: "The code is spent, has run out or is not this gateway's, or the verifier is not its"
 /// @return 403: `$RefusalBody` "The account is banned here: `banned`. Bare: not this gateway's own page, or this gateway takes no Central account"
-/// @return 429: "Too many sign-ins from this address"
-/// @return 503: "No Baylee Central is configured or it cannot be reached, the database is unavailable, or the account is new here and this gateway's registration is not open"
+/// @return 429: "Too many sign-ins or too many codes that were no good from this address or its network, or too many at this moment: ask again in a second"
+/// @return 503: "No Baylee Central is configured, it cannot be reached or it offers no browser's sign-in to this gateway, the database is unavailable, or the account is new here and this gateway's registration is not open"
 async fn login(
     State(state): State<Shared>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -391,6 +440,9 @@ async fn redeemed(
     if !state.auth_mode.current().central() {
         return Err(StatusCode::FORBIDDEN.into());
     }
+    if !bridge.web_play.load(Ordering::Acquire) {
+        return Err(StatusCode::SERVICE_UNAVAILABLE.into());
+    }
     let sign_in: SignIn = serde_json::from_slice(body).map_err(|_| StatusCode::BAD_REQUEST)?;
     let read = |text: &str| {
         unhex(text)
@@ -399,12 +451,18 @@ async fn redeemed(
     };
     let code = Token::from_secret_bytes(read(&sign_in.code)?);
     let verifier = read(&sign_in.verifier)?;
-    let (token, ends_at) = bridge
-        .web_session(&Ask::Redeem {
-            code: &code,
-            verifier: &*verifier,
-        })
-        .await?;
+    let caller = door::Caller {
+        address: crate::rate_limit_ip(&state.trusted_proxies, addr.ip(), headers),
+        network: crate::rate_limit_network(&state.trusted_proxies, addr.ip(), headers),
+    };
+    if !state.code_door.opens(&caller) {
+        return Err(StatusCode::TOO_MANY_REQUESTS.into());
+    }
+    let redeemed = bridge.redeem(&state.code_door, &code, &*verifier).await;
+    if matches!(redeemed, Ok(_) | Err(StatusCode::SERVICE_UNAVAILABLE)) {
+        state.code_door.forgive(&caller);
+    }
+    let (token, ends_at) = redeemed?;
     let claims = checked(&bridge, token.expose()).await?;
     if claims.purpose != Purpose::Admit {
         return Err(StatusCode::UNAUTHORIZED.into());
@@ -446,9 +504,10 @@ async fn redeemed(
 /// a sign-in does, and replaces the cookie. The page asks when it starts and
 /// every ten minutes; the gateway then asks Baylee Central whether the session
 /// still stands, at most once a minute. The cookie's value is good once; the
-/// one before it is taken too, for an answer that was lost. Whoever comes with
-/// an older one signs in again, while the session goes on. Only for the page
-/// this gateway itself serves.
+/// one before it is taken too, for an answer that was lost, and brings the
+/// same next value to two who ask at once. Whoever comes with an older one
+/// signs in again, while the session goes on. Only for the page this gateway
+/// itself serves.
 /// @tag Central
 /// @security none
 /// @return 200: `$CentralSession` "The session"
@@ -471,22 +530,21 @@ async fn resume(
     let Some(held) = Held::read(page, &headers) else {
         return page.over();
     };
-    let Ok(next) = held.next() else {
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
-    };
+    let after = |turns| held.next(&state.next_cookie, turns);
     let turned = browser_sessions::turn(
         &state.db,
         &held.id_digest(),
         &held.secret_digest(),
-        &next.secret_digest(),
+        |turns| after(turns).secret_digest(),
     )
     .await;
-    let (sid, account, ends_at) = match turned {
+    let (next, sid, account, ends_at) = match turned {
         Ok(Cookie::Good {
+            turns,
             sid,
             account,
             ends_at,
-        }) => (sid, account, ends_at),
+        }) => (after(turns), sid, account, ends_at),
         Ok(Cookie::Unknown) => return page.over(),
         // Only this holder signs in again. A browser that crashed may have
         // kept a cookie from minutes before, and its player is at a table.
@@ -501,6 +559,11 @@ async fn resume(
     };
     let seconds = ends_at - sessions::now();
     match carried(&state, &bridge, &sid, &account).await {
+        // Signed out while Central was asked: what that ended stays ended.
+        Ok(_) if !stands(&state, &held).await => {
+            state.sessions.end(&key_of(&sid), Ended::SignedOut);
+            page.over()
+        }
         Ok(entered) => match session_answer(&state, &entered) {
             Ok(answer) => page.answer(Json(answer), Some(&next), seconds),
             Err(_) => page.over(),
@@ -513,10 +576,18 @@ async fn resume(
                 return page.answer(refused, Some(&next), seconds);
             }
             state.sessions.end(&key_of(&sid), Ended::Revoked);
-            let _ = browser_sessions::forget(&state.db, &held.id_digest()).await;
+            let _ = browser_sessions::end(&state.db, &held.id_digest()).await;
             page.over()
         }
     }
+}
+
+/// Whether the cookie's row is still there; a database that cannot say does not
+/// sign anyone out.
+async fn stands(state: &Shared, held: &Held) -> bool {
+    browser_sessions::stands(&state.db, &held.id_digest())
+        .await
+        .unwrap_or(true)
 }
 
 /// The session `sid` of `account`, asked after at Central when its token is not
@@ -535,8 +606,8 @@ async fn carried(
         .and_then(|live| live.signed())
         .is_some_and(|signed| now - signed.token_at() < REFRESH_AFTER_SECS);
     if !fresh {
-        match bridge.web_session(&Ask::Refresh { sid }).await {
-            Ok((token, _)) => {
+        match bridge.refreshed(sid).await {
+            Ok(token) => {
                 let claims = checked(bridge, token.expose()).await?;
                 if claims.sid != sid || claims.purpose != Purpose::Admit {
                     return Err(StatusCode::UNAUTHORIZED.into());
@@ -574,8 +645,9 @@ fn guarded(state: &Shared, headers: &HeaderMap) -> Result<(Arc<Bridge>, Page), S
 /// @operation-id `browser_logout`
 /// @summary Sign out in the browser client
 /// @description Ends the session the cookie stands for, here and at Baylee
-/// Central, and takes the cookie away. A cookie that stands for nothing is
-/// answered the same. The player's sign-in on baylee.app is not touched. Only
+/// Central, and takes the cookie away, one whose value was already replaced
+/// included: a player whose cookie was copied ends the copy with it. A cookie
+/// that stands for nothing is answered the same. The player's sign-in on baylee.app is not touched. Only
 /// for the page this gateway itself serves.
 /// @tag Central
 /// @security none
@@ -588,7 +660,7 @@ async fn logout(State(state): State<Shared>, headers: HeaderMap) -> Response {
         Err(status) => return status.into_response(),
     };
     if let Some(held) = Held::read(page, &headers) {
-        match browser_sessions::end(&state.db, &held.id_digest(), &held.secret_digest()).await {
+        match browser_sessions::end(&state.db, &held.id_digest()).await {
             Ok(Some(sid)) => {
                 state.sessions.end(&key_of(&sid), Ended::SignedOut);
                 bridge.end_web_play(sid);
@@ -730,6 +802,25 @@ mod tests {
         let waits: Vec<u64> = (0..6).map(|n| next_look(n).as_secs()).collect();
         assert_eq!(waits, [300, 600, 1200, 2400, 3600, 3600]);
         assert_eq!(next_look(u32::MAX), LOOK_AT_MOST);
+    }
+
+    /// Two who bring one secret are told one next one, and no one can tell it
+    /// from the secret alone.
+    #[test]
+    fn the_next_secret_follows_from_the_last_and_the_gateways_key() {
+        let held = Held::new().unwrap();
+        let (key, other) = (NextKey::new().unwrap(), NextKey::new().unwrap());
+        let next = held.next(&key, 1);
+        assert_eq!(next.id, held.id);
+        assert_eq!(next.secret, held.next(&key, 1).secret);
+        for different in [
+            held.secret,
+            held.next(&key, 2).secret,
+            held.next(&other, 1).secret,
+            next.next(&key, 1).secret,
+        ] {
+            assert_ne!(next.secret, different);
+        }
     }
 
     #[test]

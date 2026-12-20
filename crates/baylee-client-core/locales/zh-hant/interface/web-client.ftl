@@ -10,6 +10,8 @@ WebSignInStale = 此次登入已使用過或耗時過長。請重新開始。
 
 WebSignedOut = 你已在這裡登出。你在 baylee.app 可能仍處於登入狀態。
 
+WebSignOutFailed = 登出的請求沒有到達 Gateway。此瀏覽器仍處於登入狀態：請重新整理頁面後再次登出。
+
 WebDecks = 在這裡儲存的牌組留在此 Gateway。你帳戶中的牌組已加密，只有桌面應用程式能開啟；桌面應用程式也可以匯入這裡的牌組。
 
 WebNotHere = 排位賽、好友、聊天、高塔、挑戰和降臨節日曆僅在桌面應用程式中提供。

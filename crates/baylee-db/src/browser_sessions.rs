@@ -6,7 +6,8 @@
 //! copy of a cookie cannot be used beside the original for long: one of the
 //! two soon holds a secret that was already replaced, and has to sign in
 //! again. If that is the player, the new sign-in takes this row's place and
-//! ends the copy's session with it.
+//! ends the copy's session with it, and so does signing out ([`end`]), which
+//! asks for the id alone.
 
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DbBackend, DbErr, QueryResult, Statement, TransactionTrait,
@@ -24,8 +25,10 @@ pub enum Turned {
     /// browser that lost its last minutes. This holder signs in again; the
     /// session goes on for the one that holds the current secret.
     Stale,
-    /// Good; the new secret is stored and belongs in the answer.
+    /// Good; the next secret is stored and belongs in the answer.
     Good {
+        /// How often the secret has changed, which names the next one.
+        turns: i64,
         /// Central's name for the session.
         sid: String,
         /// The account here.
@@ -53,7 +56,8 @@ pub async fn keep(
         "INSERT INTO browser_session (id, secret, account_id, sid, ends_at)
          VALUES ($1, $2, $3::uuid, $4, to_timestamp($5::bigint))
          ON CONFLICT (account_id) DO UPDATE SET id = EXCLUDED.id, secret = EXCLUDED.secret,
-             previous = NULL, sid = EXCLUDED.sid, ends_at = EXCLUDED.ends_at",
+             previous = NULL, turns = 0, turned_at = clock_timestamp(),
+             sid = EXCLUDED.sid, ends_at = EXCLUDED.ends_at",
         [
             id.to_vec().into(),
             secret.to_vec().into(),
@@ -66,11 +70,18 @@ pub async fn keep(
     Ok(())
 }
 
-/// Takes the cookie `id` with `secret` and puts `next` in the secret's place.
+/// How long two who bring one secret count as one browser asking twice.
+const TOGETHER_SECS: i32 = 10;
+
+/// Takes the cookie `id` with `secret` and puts the next secret in its place,
+/// which is the one whose digest `next` gives for the number of turns.
 ///
 /// The secret before the current one is taken as well, as often as it comes:
 /// the answer that brought the current one may have been lost on the way, and
-/// the next one too.
+/// the next one too. Brought again within [`TOGETHER_SECS`] it is a page that
+/// asked twice, or one that was left while it asked, and the answers may
+/// arrive in either order: both then carry the same secret. Later than that a
+/// new one is made, and whoever took the one between holds nothing.
 ///
 /// # Errors
 /// Storage failure; the stored secret is then unchanged.
@@ -78,18 +89,24 @@ pub async fn turn(
     db: &DatabaseConnection,
     id: &Digest,
     secret: &Digest,
-    next: &Digest,
+    next: impl Fn(i64) -> Digest + Send + Sync,
 ) -> Result<Turned, DbErr> {
     let tx = db.begin().await?;
     let row = tx
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT secret = $2 AS current, coalesce(previous = $2, false) AS previous,
+                    secret, turns,
+                    turned_at > clock_timestamp() - make_interval(secs => $3) AS just_now,
                     sid, account_id::text AS account,
                     floor(extract(epoch FROM ends_at))::bigint AS ends_at
              FROM browser_session WHERE id = $1 AND ends_at > clock_timestamp()
              FOR UPDATE",
-            [id.to_vec().into(), secret.to_vec().into()],
+            [
+                id.to_vec().into(),
+                secret.to_vec().into(),
+                f64::from(TOGETHER_SECS).into(),
+            ],
         ))
         .await?;
     let Some(row) = row else {
@@ -98,64 +115,76 @@ pub async fn turn(
     if !known(&row)? {
         return Ok(Turned::Stale);
     }
-    tx.execute_raw(Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        "UPDATE browser_session SET previous = $2, secret = $3 WHERE id = $1",
-        [
-            id.to_vec().into(),
-            secret.to_vec().into(),
-            next.to_vec().into(),
-        ],
-    ))
-    .await?;
+    let mut turns: i64 = row.try_get("", "turns")?;
+    let again = row.try_get("", "previous")?
+        && row.try_get("", "just_now")?
+        && row.try_get::<Vec<u8>>("", "secret")? == next(turns);
+    if !again {
+        turns += 1;
+        tx.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE browser_session
+             SET previous = $2, secret = $3, turns = $4, turned_at = clock_timestamp()
+             WHERE id = $1",
+            [
+                id.to_vec().into(),
+                secret.to_vec().into(),
+                next(turns).to_vec().into(),
+                turns.into(),
+            ],
+        ))
+        .await?;
+    }
     let sid = row.try_get("", "sid")?;
     let account = row.try_get("", "account")?;
     let ends_at = row.try_get("", "ends_at")?;
     tx.commit().await?;
     Ok(Turned::Good {
+        turns,
         sid,
         account,
         ends_at,
     })
 }
 
+/// Whether the cookie `id` still stands for a session: a sign-out may have come
+/// while its holder waited for an answer.
+///
+/// # Errors
+/// Storage failure.
+pub async fn stands(db: &impl ConnectionTrait, id: &Digest) -> Result<bool, DbErr> {
+    Ok(db
+        .query_one_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "SELECT 1 AS one FROM browser_session WHERE id = $1",
+            [id.to_vec().into()],
+        ))
+        .await?
+        .is_some())
+}
+
 fn known(row: &QueryResult) -> Result<bool, DbErr> {
     Ok(row.try_get::<bool>("", "current")? || row.try_get::<bool>("", "previous")?)
 }
 
-/// Takes the cookie `id` with `secret` away for good and answers the session it
-/// stood for; none when it was not one of ours.
+/// Takes the cookie `id` away for good, whatever secret came with it, and
+/// answers the session it stood for; none when it was not one of ours.
+///
+/// The id is as secret as the rest of the cookie and never changes. A player
+/// whose cookie was copied and turned by the copy's holder has an old secret,
+/// and signing out is how they put an end to that.
 ///
 /// # Errors
 /// Storage failure.
-pub async fn end(
-    db: &impl ConnectionTrait,
-    id: &Digest,
-    secret: &Digest,
-) -> Result<Option<String>, DbErr> {
+pub async fn end(db: &impl ConnectionTrait, id: &Digest) -> Result<Option<String>, DbErr> {
     db.query_one_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
-        "DELETE FROM browser_session WHERE id = $1 AND (secret = $2 OR previous = $2)
-         RETURNING sid",
-        [id.to_vec().into(), secret.to_vec().into()],
+        "DELETE FROM browser_session WHERE id = $1 RETURNING sid",
+        [id.to_vec().into()],
     ))
     .await?
     .map(|row| row.try_get("", "sid"))
     .transpose()
-}
-
-/// Forgets the row of the cookie `id`.
-///
-/// # Errors
-/// Storage failure.
-pub async fn forget(db: &impl ConnectionTrait, id: &Digest) -> Result<(), DbErr> {
-    db.execute_raw(Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        "DELETE FROM browser_session WHERE id = $1",
-        [id.to_vec().into()],
-    ))
-    .await?;
-    Ok(())
 }
 
 /// Drops what ran out.

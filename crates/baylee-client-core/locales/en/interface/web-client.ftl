@@ -16,6 +16,9 @@ WebSignInStale = That sign-in was already used or took too long. Please start ag
 # After signing out in a browser.
 WebSignedOut = You are signed out here. You may still be signed in at baylee.app.
 
+# The gateway did not answer a sign-out, so its cookie still stands in this browser.
+WebSignOutFailed = Signing out did not reach the gateway. This browser is still signed in: reload the page and sign out again.
+
 # On the decks page of a browser client signed in with an account.
 WebDecks = Decks you save here stay at this gateway. Your account's own decks are encrypted, so only the desktop app can open them. It can also import the decks from here.
 

@@ -264,6 +264,14 @@ fn part(name: &str, out: &Path, commit: &str) -> Run {
     Ok(())
 }
 
+/// Packs the browser client where the machine that built it had no packer.
+fn packed_here(play: &Path) {
+    if let Ok(size) = crate::webclient::check(play) {
+        let packed = crate::webclient::pack(&size.file).join(", ");
+        say(&format!("browser client: {packed}"));
+    }
+}
+
 /// `pack <parts> <out>`: the package from every part under `parts` (one
 /// directory each, as the workflow downloads them): each program, profile
 /// and tree once, all of them, every part of this commit and built by one
@@ -341,14 +349,8 @@ fn pack(parts: &Path, out: &Path, version: &str, commit: &str) -> Run {
         let dir = trees
             .get(tree)
             .ok_or_else(|| fail(&format!("no {tree} tree")))?;
-        // What the machine that built it had no packer for.
-        if tree == "play"
-            && let Ok(size) = crate::webclient::check(dir)
-        {
-            say(&format!(
-                "browser client: {}",
-                crate::webclient::pack(&size.file).join(", ")
-            ));
+        if tree == "play" {
+            packed_here(dir);
         }
         tree_dirs.push((tree, dir.as_path()));
     }

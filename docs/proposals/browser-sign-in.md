@@ -88,7 +88,9 @@ bytes, as in pairing.
 - **The cookie:** `__Host-baylee-play=<id, 64 hex><secret, 64 hex>; Path=/;
   Secure; HttpOnly; SameSite=Strict`, expiring with the session. The secret is
   replaced at every `resume`. The one before it is taken too, as often as it
-  comes, because an answer can be lost twice. Whoever comes with an older one
+  comes, because an answer can be lost twice; within ten seconds it brings the
+  same next value again, because two answers can overtake each other. Whoever
+  comes with an older one
   signs in again, and the session goes on for the other holder: two cannot use
   one cookie for longer than one interval, and a browser that crashed and came
   back with its last minute missing costs nobody else the table. Exactly two routes read it:
@@ -116,8 +118,10 @@ bytes, as in pairing.
 ## Signing out and revocation
 
 - *Sign out* in the page ends the gateway session, deletes the row and the
-  cookie, and ends the session at Central (`WebPlayEnd`). The page adds that the
-  player may still be signed in at baylee.app and links there.
+  cookie, and ends the session at Central (`WebPlayEnd`). The cookie's id alone
+  is enough for it, so it also ends a session that a copy of the cookie carried
+  on. The page adds that the player may still be signed in at baylee.app, and
+  says so when the gateway did not answer and the session stands.
 - Signing out at baylee.app ends the play sessions started from that website
   session. The website session merely running out does not: nobody renews it
   while the player is at the table.
