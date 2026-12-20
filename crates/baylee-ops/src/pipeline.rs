@@ -341,6 +341,15 @@ fn pack(parts: &Path, out: &Path, version: &str, commit: &str) -> Run {
         let dir = trees
             .get(tree)
             .ok_or_else(|| fail(&format!("no {tree} tree")))?;
+        // What the machine that built it had no packer for.
+        if tree == "play"
+            && let Ok(size) = crate::webclient::check(dir)
+        {
+            say(&format!(
+                "browser client: {}",
+                crate::webclient::pack(&size.file).join(", ")
+            ));
+        }
         tree_dirs.push((tree, dir.as_path()));
     }
     let run = std::env::var("GITHUB_RUN_ID").unwrap_or_default();

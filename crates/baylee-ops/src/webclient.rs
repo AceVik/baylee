@@ -73,7 +73,9 @@ pub fn check(dist: &Path) -> Result<Size, String> {
 /// hands out instead of packing it lightly for every visit (`precompressed` in
 /// `scripts/server/play.caddy`): 32 MB where it made 44. The packers are the
 /// machine's own, and one it lacks costs only the saving: the page is whole
-/// without. With both there, the page names what a first visit then loads: the
+/// without, and a later call on another machine adds what is missing (the
+/// release's parts are built in a container, and put together on GitHub's
+/// image, which has both). With both there, the page names what a first visit then loads: the
 /// larger of the two in place of the gzip figure. Answers what it packed.
 pub fn pack(file: &Path) -> Vec<String> {
     let mut packed = Vec::new();
@@ -88,13 +90,14 @@ pub fn pack(file: &Path) -> Vec<String> {
         let mut beside = file.as_os_str().to_owned();
         beside.push(".");
         beside.push(ending);
-        let done = Command::new(packer)
-            .args(args)
-            .arg(&beside)
-            .arg(file)
-            .stdin(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success());
+        let done = Path::new(&beside).exists()
+            || Command::new(packer)
+                .args(args)
+                .arg(&beside)
+                .arg(file)
+                .stdin(Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success());
         if done && let Ok(made) = fs::metadata(&beside) {
             packed.push(format!("{packer} {} bytes", made.len()));
             sizes.push(made.len());

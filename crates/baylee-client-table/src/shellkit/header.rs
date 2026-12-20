@@ -136,12 +136,13 @@ pub fn frame(commands: &mut Commands, kit: Kit) -> Entity {
             surface::FullWidthBand(m.body),
             Node {
                 width: Val::Percent(100.0),
-                // Large text at a narrow desktop keeps all actions reachable
-                // on a second row rather than placing them beyond the window.
-                flex_wrap: if !roomy && desktop {
-                    FlexWrap::Wrap
-                } else {
+                // Large text at a narrow desktop, or an upright phone in a
+                // browser, keeps all actions reachable on a second row rather
+                // than placing them beyond the window.
+                flex_wrap: if roomy {
                     FlexWrap::NoWrap
+                } else {
+                    FlexWrap::Wrap
                 },
                 min_height: px_fixed(m.header),
                 padding: UiRect::axes(px_fixed(m.body), px_fixed(0.0)),
