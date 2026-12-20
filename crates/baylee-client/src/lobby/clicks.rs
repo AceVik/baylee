@@ -92,7 +92,13 @@ fn end_the_session(
     state.decks.filing = decks::organizer::Filing::default();
     scrolled.set(List::Table, 0.0);
     state.offline = None;
+    #[cfg(target_arch = "wasm32")]
+    let from_the_website = state.lobby.token().is_some() && state.lobby.central_bound();
     let ending = state.lobby.sign_out();
+    #[cfg(target_arch = "wasm32")]
+    if from_the_website {
+        super::websign::sign_out(state, mailbox);
+    }
     if guest {
         forget_the_guest(state, settings);
     }

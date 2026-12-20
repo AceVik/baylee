@@ -1,0 +1,27 @@
+WebSignIn = Accedi su baylee.app
+
+WebSignInWhy = Accedi su baylee.app e torni subito qui. Questa pagina non chiede mai la tua password.
+
+WebNoSignIn = Qui non si può ancora accedere da un browser. Usa l'app desktop di Baylee.
+
+WebGetDesktop = Scarica l'app desktop
+
+WebSignInStale = Questo accesso è già stato usato o ha richiesto troppo tempo. Ricomincia.
+
+WebSignedOut = Qui sei disconnesso. Su baylee.app potresti essere ancora connesso.
+
+WebSignOutFailed = La disconnessione non è arrivata al gateway. Questo browser è ancora connesso: ricarica la pagina e disconnettiti di nuovo.
+
+WebDecks = I mazzi salvati qui restano su questo gateway. Quelli del tuo account sono cifrati e li apre solo l'app desktop, che può anche importare i mazzi da qui.
+
+WebNotHere = Classificate, amici, chat, la Torre, le sfide e il calendario dell'Avvento sono solo nell'app desktop.
+
+WebDesktopOnly = Solo nell'app desktop
+
+WebTermsChanged = Questo gateway ha nuove condizioni d'uso. Accedi di nuovo su baylee.app per leggerle e accettarle.
+
+WebNoCookies = Il tuo browser non conserva i cookie di questa pagina, quindi non puoi restare connesso. Consentili per questo sito e riprova.
+
+WebReload = Baylee è stato aggiornato. Ricarica questa pagina per avere la nuova versione.
+
+WebTestVersion = Questa è una versione di prova per telefoni e tablet. Non è ancora al livello della versione desktop, soprattutto nei comandi touch. Alcune cose che funzionano sul desktop qui potrebbero non funzionare ancora bene. Per l’esperienza completa usa Baylee su Windows, Linux o Mac.

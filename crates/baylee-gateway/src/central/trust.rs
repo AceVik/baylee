@@ -119,6 +119,11 @@ impl Trust {
         due || unknown_key
     }
 
+    /// Whether `origin` is one of this gateway's own.
+    pub(crate) fn is_own(&self, origin: &str) -> bool {
+        self.audiences.lock().iter().any(|own| own == origin)
+    }
+
     /// One more origin a token may name. Only a development gateway adds one:
     /// its own address, known once it is bound (`Link::bound`).
     pub(crate) fn add_audience(&self, origin: String) {

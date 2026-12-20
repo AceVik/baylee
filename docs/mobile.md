@@ -127,7 +127,11 @@ on a tap, and every installed version says it once at its first start, until
 the player has answered. The words are one phrase in every language
 (`TestVersionNotice`, `crates/baylee-client/src/testversion.rs`); the
 release's notes carry the English ones (a test holds the two together) and
-the website the same. No desktop build draws any of it.
+the website the same. No desktop build draws any of it. The browser client
+does on a phone or a tablet, and only there
+(`shellkit::size::touch_first`, the `pointer: coarse` query): the same chip and
+the same first start, with words that name phones and tablets
+(`WebTestVersion`).
 
 > This is a test version for Android. It isn't as far along as the desktop
 > version, touch controls above all. Some things that work on the desktop may

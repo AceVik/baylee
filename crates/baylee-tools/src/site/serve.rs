@@ -37,7 +37,7 @@ fn private(path: &Path) -> bool {
     })
 }
 
-pub(super) fn file(web: &Path, target: &str) -> Option<PathBuf> {
+pub(crate) fn file(web: &Path, target: &str) -> Option<PathBuf> {
     if !target.starts_with('/') || target.starts_with("//") {
         return None;
     }
@@ -73,7 +73,7 @@ pub(super) fn file(web: &Path, target: &str) -> Option<PathBuf> {
     Some(path)
 }
 
-pub(super) fn mime(path: &Path) -> &'static str {
+pub(crate) fn mime(path: &Path) -> &'static str {
     match path.extension().and_then(|s| s.to_str()).unwrap_or("") {
         "html" => "text/html; charset=utf-8",
         "css" => "text/css; charset=utf-8",

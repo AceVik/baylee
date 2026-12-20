@@ -13,3 +13,4 @@ pub mod pipeline;
 pub mod reboot;
 pub mod settings;
 pub mod sh;
+pub mod webclient;

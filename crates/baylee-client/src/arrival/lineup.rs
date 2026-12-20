@@ -84,6 +84,7 @@ enum SlotField {
     PlayerBadgeGlow,
     PlayerBadgeArt,
     PlayerBadgeFallback,
+    #[cfg(not(target_arch = "wasm32"))]
     PortraitFrameArt,
     SeparatorRule,
     SeparatorGem,

@@ -637,7 +637,8 @@ Desktop CI and landing cover Windows, macOS and Linux. The Android test
 package is signed by hand and added to the published release by
 `android.yml` ([its steps](mobile.md#the-android-package-of-a-release)); no
 tag and no landing waits for it. iOS is not released.
-`cargo dev gate wasm` remains an explicit experimental command.
+The browser client ships in the server package (§"The server package"), and
+landing runs `cargo dev gate wasm`.
 
 Development-feature builds and tests run **only locally** through
 `cargo dev gate features` before landing (owner, 24.10.2026). CI and release
@@ -1440,7 +1441,13 @@ cannot drift, split in five parts on five machines at once:
   and target directories of its own, so building them apart changes nothing
   of them;
 - `trees`: the browser client (`trunk build … --public-url /play/`, trunk
-  0.21.14) and the feedback UI (`npm ci`, `npm run build`, node 26).
+  0.21.14) and the feedback UI (`npm ci`, `npm run build`, node 26). Since 0.4.4
+  the browser client is a supported product: a compiler warning fails the part
+  (`CARGO_BUILD_WARNINGS=deny`, since `RUSTFLAGS` would replace the target's
+  own flags and with them wasm SIMD), so does a build over its size budget
+  (`baylee_ops::webclient`), and `server-package` starts it in headless Chrome
+  (`cargo tools web smoke`) before it packs anything. Its first picture is
+  drawn in software there, which says that it runs and not how fast.
 
 No `RUSTFLAGS`, no target CPU, as on the server. Each part refuses a
 checkout that is not the commit with nothing tracked changed, so every
@@ -1901,8 +1908,12 @@ The server builds each release itself, as the deploy user, in its checkout
 - The toolchain component `llvm-tools`, for the profile-guided engine server
   (§"Profile-guided builds"). `baylee-deploy stage` adds it itself with `rustup
   component add llvm-tools`, so the machine needs to reach the network for it once.
-- For the experimental browser client at `/play` (coming soon): `trunk` (0.21.14) and the
-  `wasm32-unknown-unknown` target. Without them the installed client stays.
+- For the browser client at `/play`: `trunk` (0.21.14) and the
+  `wasm32-unknown-unknown` target. Without them, or when it does not build, the
+  installed client stays, and after a protocol step that one is too old for the
+  new gateway: it tells its players to load the page again, which brings the
+  same page. Build it before players are back, or deploy the release's package,
+  which always carries the matching one.
 - For the feedback service's UI: `npm`. Without it the installed UI stays.
 
 A build that fails shows its first error, and for the first two causes

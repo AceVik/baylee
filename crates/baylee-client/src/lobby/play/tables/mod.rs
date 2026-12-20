@@ -126,7 +126,8 @@ pub(super) fn tables(
             orders::field(commands, field, &orders::PLAY, "search");
             commands.entity(hunt).add_child(field);
             commands.entity(head).add_child(hunt);
-            if !lobby.guest() {
+            // Beside the modes' tiles; without them the lane holds it.
+            if state.draws_activities() {
                 let off = starts_off(state, lang);
                 let create = controls::button_with_icon(
                     commands,

@@ -567,6 +567,7 @@ pub(crate) async fn auth_config(State(state): State<Shared>) -> Json<AuthConfig>
         guests_enabled: mode.guests(),
         // A Central sign-in reaches only a connected gateway, so far.
         central: state.connected() && mode.central(),
+        web_sign_in: mode.central() && state.central.web_sign_in(),
         auth_mode: mode,
         art_cache: state.art.enabled(),
         deck_images: state.deck_images.enabled(),
@@ -614,6 +615,10 @@ pub(crate) struct AuthConfig {
     /// Connected when `BAYLEE_CENTRAL_CONFIG_FILE` configured the bridge or
     /// a registration (`central.rs`).
     central: bool,
+    /// @description Whether a page served by this gateway can sign in with a
+    /// Baylee Central account (`POST /auth/browser/login`): `central` is true
+    /// and Central serves a browser's sign-in to this gateway.
+    web_sign_in: bool,
     /// @description Who comes in: `guests`, `central` (the default) or
     /// `mixed`.
     auth_mode: AuthMode,

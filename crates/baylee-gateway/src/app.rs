@@ -110,6 +110,11 @@ pub(super) struct AppState {
     /// refresh verify a signature here, for whoever sends one. Generous, since
     /// a household or a LAN party shares an address.
     pub(super) token_limiter: auth::RateLimiter,
+    /// How many codes of a browser's sign-in are carried to Central, and for
+    /// whom.
+    pub(super) code_door: crate::central::CodeDoor,
+    /// What the next value of a browser's cookie is made with.
+    pub(super) next_cookie: crate::central::NextKey,
     /// The shared secret an agent proves itself with (`BAYLEE_AGENT_TOKEN`).
     ///
     /// Without one no agent may connect, and therefore no game can start: an

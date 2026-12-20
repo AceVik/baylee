@@ -351,6 +351,9 @@ fn spawn_cleanup(state: Shared) {
                 Ok(_) => {}
                 Err(e) => tracing::warn!("{e:#}"),
             }
+            if let Err(e) = baylee_db::browser_sessions::sweep(&state.db).await {
+                tracing::warn!("lapsed browser sessions were not swept: {e:#}");
+            }
             // After the sessions, because a guest goes with its last one
             // (#269), and out of the lobby with it (#292).
             match account::depart(&state, store::purge_guests(&state.db, now, None)).await {
@@ -623,6 +626,19 @@ fn rate_limit_ip(trusted: &[IpAddr], peer: IpAddr, headers: &HeaderMap) -> Strin
     }
 }
 
+/// The IPv6 network a client is in, by its /48, the most one subscriber is
+/// usually given; `None` for an IPv4 address. For a count beside
+/// [`rate_limit_ip`]'s where many lines of one network should not add up.
+fn rate_limit_network(trusted: &[IpAddr], peer: IpAddr, headers: &HeaderMap) -> Option<String> {
+    match client_address(trusted, peer, headers).to_canonical() {
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            Some(format!("{:x}:{:x}:{:x}::/48", s[0], s[1], s[2]))
+        }
+        IpAddr::V4(_) => None,
+    }
+}
+
 /// Resolves the bearer token to an account id.
 ///
 /// One indexed read per authenticated request, and a write only once the
@@ -786,13 +802,20 @@ async fn read_body(
 /// no CORS refuses `OPTIONS /auth/login` outright, which is the whole lobby.
 ///
 /// `*` rather than an allowlist, and that is a decision rather than a
-/// shortcut. This gateway authenticates with a **bearer token in a header**
-/// and sets no cookie anywhere, so a browser sends nothing ambient with a
-/// cross-origin request: a page on another origin can reach these routes as
-/// an anonymous client and no further, which is exactly what any HTTP client
-/// can already do. `Allow-Credentials` is therefore never sent, and the two
-/// together are the pair that must not drift apart — `*` with credentials is
-/// the combination the fetch spec refuses, and for good reason.
+/// shortcut. This gateway authenticates with a **bearer token in a header**,
+/// so a browser sends nothing ambient with a cross-origin request: a page on
+/// another origin can reach these routes as an anonymous client and no
+/// further, which is exactly what any HTTP client can already do.
+/// `Allow-Credentials` is therefore never sent, and the two together are the
+/// pair that must not drift apart — `*` with credentials is the combination
+/// the fetch spec refuses, and for good reason. The one cookie there is, the
+/// browser client's (`central::webplay`), is read by three routes that first
+/// hold a request to this gateway's own page.
+///
+/// The other two headers are for that page's sake, which shares this origin:
+/// nothing this gateway answers is ever a page or a script, whatever a player
+/// uploaded or typed, so a browser is told to guess no type and to run
+/// nothing.
 ///
 /// The preflight is answered here rather than routed, because axum resolves a
 /// path to a `MethodRouter` that knows only the methods a handler registered:
@@ -826,6 +849,14 @@ async fn cors(
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
         HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'; sandbox"),
     );
     if preflight {
         headers.insert(

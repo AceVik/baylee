@@ -9,7 +9,7 @@
 //! them ([`SEEN_FILE`]). The website and the release notes use the same text
 //! (`docs/mobile.md` §"A test version, and saying so").
 //!
-//! Only a system [`marked`] names shows any of it: on a desktop [`badge`]
+//! Only where [`marked`] says so is any of it shown: on a desktop [`badge`]
 //! draws nothing and the plugin is never added.
 
 use crate::DuelPhase;
@@ -26,11 +26,19 @@ use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Whether this client's builds for `os` are test versions.
+/// Whether this client is a test version here: wherever it is worked by touch
+/// first, in an app and in a phone's browser alike.
 #[must_use]
-pub(crate) fn marked(os: &str) -> bool {
-    os == "android"
+pub(crate) fn marked() -> bool {
+    crate::shellkit::size::touch_first()
 }
+
+/// What the mark says. A browser is on any phone, so it names none.
+const NOTICE: Phrase = if cfg!(target_os = "android") {
+    Phrase::TestVersionNotice
+} else {
+    Phrase::WebTestVersion
+};
 
 /// The version whose first-start notice was answered, on this device.
 const SEEN_FILE: &str = "test-version.json";
@@ -82,7 +90,7 @@ enum Open {
 
 /// The chip for a header's row of tools; none where this is no test version.
 pub(crate) fn badge(commands: &mut Commands, kit: Kit, lang: Lang) -> Option<Entity> {
-    marked(std::env::consts::OS).then(|| chip(commands, kit, lang))
+    marked().then(|| chip(commands, kit, lang))
 }
 
 fn chip(commands: &mut Commands, mut kit: Kit, lang: Lang) -> Entity {
@@ -210,7 +218,7 @@ fn show(
 }
 
 fn warning(commands: &mut Commands, kit: Kit, lang: Lang) {
-    let words = surfaces::prose(commands, kit, Phrase::TestVersionNotice.text(lang), false);
+    let words = surfaces::prose(commands, kit, NOTICE.text(lang), false);
     let confirm = controls::button(
         commands,
         kit,
@@ -252,10 +260,7 @@ fn explanation(commands: &mut Commands, kit: Kit, lang: Lang) {
     let popover = surfaces::popover(
         commands,
         kit,
-        &[
-            Phrase::TestVersionTitle.text(lang),
-            Phrase::TestVersionNotice.text(lang),
-        ],
+        &[Phrase::TestVersionTitle.text(lang), NOTICE.text(lang)],
     );
     commands
         .entity(popover)

@@ -12,6 +12,7 @@ mod recording;
 mod release;
 mod shell;
 mod site;
+mod web;
 
 use std::path::{Path, PathBuf};
 
@@ -66,6 +67,12 @@ enum Command {
     /// Generate and check website data, stamps and private Impressum blobs.
     #[command(disable_help_flag = true)]
     Site {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Start the built browser client in a real browser and walk through it.
+    #[command(disable_help_flag = true)]
+    Web {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
@@ -136,6 +143,7 @@ fn main() -> anyhow::Result<()> {
         Command::Package { args } => package::run(root, &args),
         Command::Installers { args } => installers::run(root, &args),
         Command::Site { args } => site::run(root, &args),
+        Command::Web { args } => web::run(root, &args),
         Command::Forge { args } => forge::run(root, &args),
         Command::Prints(args) => prints::run(&args),
         Command::Art { args } => art::run(root, &args),

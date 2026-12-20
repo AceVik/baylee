@@ -50,4 +50,6 @@ proc-macro2.workspace = true
 qrcodegen.workspace = true
 
 tempfile.workspace = true
+# Chrome's own protocol, for the browser client's smoke test (`web smoke`).
+tungstenite = "0.30"
 toml = "1.2"

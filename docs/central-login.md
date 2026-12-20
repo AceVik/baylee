@@ -140,8 +140,10 @@ reaches Central, so nobody's load can cost another account its session.
   no redirect, `https` only on the live endpoint, the same waits. A report's
   upload stays on `CentralHttp`.
 - **The queue is bounded.** 16 exchanges are on their way at once and 256 may
-  wait, two seconds at most. Only the gateway's own rounds and a key it does not
-  hold use it, so nobody fills it from outside.
+  wait, two seconds at most. Only the gateway's own rounds, a key it does not
+  hold and a browser's session that is carried on or ended use it, so nobody
+  fills it from outside. The one question a stranger can cause, whether a
+  browser's code is good, has its own way (§"Signing in from a browser").
 
 ## Bigint advisory scope
 
@@ -936,6 +938,83 @@ the password's session, the restored document, an admission at the bridged
 gateway, a pairing the page cancels, a no that leaves no native session, and
 a redeemed link that claims nothing. The worker's endings and the lobby are
 unit tests (`lobby::central::pairing::tests`, `lobby::links`).
+
+## Signing in from a browser
+
+*The owner, 19.12.2026; the design and its threats are
+`docs/proposals/browser-sign-in.md`, whose interface section is the contract
+with Central.* The browser client is a page on its gateway's own origin. Central's
+native API refuses browsers by design, and a password belongs on baylee.app, so
+the page never speaks to Central:
+
+1. The page goes to `https://baylee.app/authorize` with a challenge and a state
+   (`baylee_client_core::webpage`, `lobby::websign`).
+2. The player signs in and agrees there, and comes back with a code in the
+   fragment.
+3. `web/boot.js` trades code and verifier at `POST /auth/browser/login`. The
+   gateway redeems them at Central under its own credential and gets an
+   ordinary gateway token, which goes through the sign-in every Central account
+   goes through (`central::routes::admitted`).
+4. The page gets a cookie, and from `POST /auth/browser/resume` a bearer as any
+   Central session has (§"Sessions"). `resume` replaces the cookie each time.
+
+**In the gateway** (`central/webplay.rs`). The three routes are the only ones
+that read a cookie, and each first holds the request to the gateway's own page:
+one `Origin`, one of the link's own, `Sec-Fetch-Site: same-origin`, and a JSON
+body. `resume` asks Central for a later token when the last is a minute old or
+the gateway does not hold the session, as after a restart; a session that Central
+says is over ends with its cookie, and while Central cannot answer one held here
+goes on to the end of its token.
+
+**The cookie's secret is good once.** The one before it is taken as well, as
+often as it comes, since answers get lost. A holder of an older one (a copy, or a
+browser that crashed and lost its last minute) signs in again, and the session
+goes on for the other. When that leaves the player outside and a copy inside, the
+player's new sign-in ends the copy's session, because an account has one browser
+session at a gateway, and so does signing out, which asks for the cookie's id
+alone. Two who bring the same secret within ten seconds are one browser (a page
+that was left while it asked, and the next one), whose answers may arrive in
+either order: both carry the same next secret, made from the last one and a key
+the gateway draws when it starts (`browser_sessions::turn`).
+
+**A stranger's codes** (`central/webplay/door.rs`, after the review of
+20.12.2026). Only Central can tell a code from 64 made-up digits, and it answers a
+gateway sixteen such questions a second. So:
+
+- An address brings ten codes that are no good in ten minutes, an IPv6 `/48`
+  forty; then none of theirs is asked after. A good code counts nothing, and
+  neither does one Central could not answer for. One that finds the second full
+  does count, or a crowd would stand at the door for as long as it likes; a
+  player behind an address the crowd uses too may have to wait ten minutes.
+  Behind a proxy that needs `BAYLEE_TRUSTED_PROXIES`; without it nobody has an
+  address, and only the next count holds.
+- All callers together get twelve questions a second, under what Central takes.
+- A question travels on one of four places of its own, is asked once, and holds
+  nothing while anybody waits. The sixteen places above are never taken.
+- Who comes at a full moment is told `429`. The code was not used, and
+  `web/boot.js` brings it again after one, two and four seconds.
+- While Central does not offer this, no code is carried to it at all (`503`).
+
+Measured with `a_crowd_at_the_door` (ignored, `e2e_browser_sign_in`), one code a
+second from each address: before, 384 addresses left no player a sign-in and a
+missed revocation unfetched after 45 seconds. A crowd that brings a new network
+every few codes can still fill the twelve; that costs browser sign-ins and
+nothing else.
+
+**Offered only where it works.** The gateway asks Central whether it serves this
+by ending a session nobody has (`web_play_end`), five minutes apart, up to an hour
+while nothing answers, in a task of its own that no sign-in waits for.
+`web_sign_in` in `GET /auth/config` is the answer. A Central without these
+requests, with its switch off, or that has not approved the gateway refuses, and
+the page then leads to the desktop client.
+
+**Signing out** is said to be done when the gateway says so. Without its answer
+the cookie stands, so the page says that this browser is still signed in and how
+to try again.
+
+Tested in `e2e_browser_sign_in` against a stub Central, and the page's half by
+`cargo tools web smoke`, the codes it must drop included: one no tab asked for,
+one with another state, one that comes after ten minutes.
 
 ## The official gateway's aliases
 

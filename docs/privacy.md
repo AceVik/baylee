@@ -174,6 +174,7 @@ from sync and normal history pruning and remain until removed locally.
 | --- | --- | --- | --- |
 | Account | Postgres `account` | until its player deletes it | `DELETE /account` |
 | Guest account | Postgres `account` (`guest`) | until its last session lapses, 29–30 days after its last request | the sweep, or signing out |
+| Browser sign-in (account, Central's `sid`, SHA-256 digests of the cookie's two halves) | Postgres `browser_session`, one row per account | until signing out or the sign-in's end, 12 h after the password at the latest | signing out, the next sign-in in a browser, the sweep, the account's deletion |
 | Session | Postgres `session_token` (hash only) | 12 h (account) / 30 days (guest), sliding | the sweep, use after expiry, signing out |
 | Baylee Central session | the gateway's memory only: the account, its `sid` and the digest of its bearer | until it ends, an hour at most without a later token | its end, or a restart |
 | A revoked `sid` | the gateway's memory only, with no account beside it | 1 h 30 s from when it was learned | that time, or a restart |
@@ -1024,13 +1025,11 @@ only waits while one runs (`/run/baylee-backup/run.lock`).
   `?token=` on `/lobby/ws`, `/games/{id}/ws` and `/games/{id}/cosmetics` from
   clients that have not updated (`BAYLEE_WS_LEGACY_TOKENS=off` ends that
   earlier), and logs the route, never the token, each time. What still
-  carries a secret in its address: `/auth/confirm?token=` (a mailed link) and
-  the browser client's handover page, `?game=…&token=…` (a page address the
-  gateway never sees, `docs/protocol.md` §"Opening a socket: tickets"). The
-  one proxy configuration the repository ships, `scripts/server/play.caddy`
-  (the browser client at `/play/`, #327), writes no access log, and a test
-  keeps it that way, because the handover page's address can carry a seat
-  token.
+  carries a secret in its address: `/auth/confirm?token=` (a mailed link). The
+  code a browser brings back from baylee.app is in the fragment, which no
+  server sees, and is spent within a minute. The proxy configuration the
+  repository ships for the browser client, `scripts/server/play.caddy`
+  (`/play/`, #327), writes no access log, and a test keeps it that way.
 - **Socket tickets, in memory only:** the gateway keeps each ticket as a
   SHA-256 hash with what bought it (an account id and its session's hash, or a
   game id, seat and the seat token's hash) and when, until it is used or
@@ -1149,14 +1148,18 @@ hashes, which stay in the file only.
   permission check. Guest views and the seasonal calendar illustration
   leave no such files. See [the Advent calendar](client-lobby.md#the-advent-calendar).
 - **Browser:** `localStorage` keys `baylee:client-settings` (a kept guest's
-  token included), `baylee:gateway` and one per stored document
+  token included) and one per stored document
   (`baylee:preferences.json`, `baylee:offline-decks.json`,
   `baylee:card-text-<lang>.json`), for the origin the page came from, until the player clears the
   site's data; a registered account's session stays in memory, as natively.
+  One cookie of the gateway's own, `__Host-baylee-play`, carries a signed-in
+  account over a reload: no script can read it, it goes to this host alone, and
+  it ends with the sign-in. While a player is on baylee.app to sign in, the tab
+  keeps two random values in `sessionStorage`. No cookie is set for anyone who
+  does not sign in, and none tracks anybody.
   The browser's HTTP cache also keeps the client's files and the card images
-  it fetched. A seat token may arrive in the page's URL. The hosted page
-  (`https://gateway.baylee.app/play/`, #327) sets no cookie and its policy
-  lets it talk only to its own gateway and the three Scryfall hosts below.
+  it fetched. The hosted page (`https://gateway.baylee.app/play/`, #327) may
+  talk only to its own gateway and the three Scryfall hosts below.
 - **Printing previews.** For a visible deck or import row with a set and no
   printing ID, the client may ask the active gateway for that registry
   index's printing catalogue. This can reveal individual cards before an

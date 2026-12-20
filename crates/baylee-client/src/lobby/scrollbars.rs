@@ -98,6 +98,7 @@ pub(crate) fn attach_slim_stable(
 /// Like [`attach_slim_stable`], wrapping `list` in a clipping viewport entity
 /// and returning `(viewport, bar)` so callers can overlay non-scrolling top and
 /// bottom scroll-edge fade/chevron indicators directly over `list`.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn attach_slim_stable_viewport(
     commands: &mut Commands,
     parent: Entity,

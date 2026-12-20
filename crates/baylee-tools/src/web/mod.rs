@@ -1,0 +1,317 @@
+//! The browser client as a player meets it: the built page in a real browser,
+//! behind the headers Caddy puts on it (`docs/client.md` §"Serving it at
+//! /play/").
+
+mod chrome;
+mod page;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, ensure};
+use chrome::{Browser, Tab};
+use clap::{Parser, Subcommand};
+use page::Server;
+use serde_json::Value;
+
+#[derive(Parser)]
+#[command(name = "cargo tools web")]
+struct Args {
+    #[command(subcommand)]
+    task: Task,
+}
+
+#[derive(Subcommand)]
+enum Task {
+    /// Start a built client (trunk's dist) in headless Chrome and walk through
+    /// its first minute: it draws, it keeps to its policy, it finishes a
+    /// sign-in, and a second tab stands back.
+    Smoke {
+        /// trunk's dist, built for `/play/`.
+        dist: PathBuf,
+        /// The browser; by default the first of the usual ones that is there.
+        #[arg(long)]
+        chrome: Option<PathBuf>,
+        /// How long the first picture may take. A machine without a GPU draws
+        /// in software.
+        #[arg(long, default_value_t = 240)]
+        seconds: u64,
+        /// Draw in software even where there is a GPU, as CI does.
+        #[arg(long)]
+        software: bool,
+        /// Keep the first picture here, as PNG.
+        #[arg(long)]
+        picture: Option<PathBuf>,
+    },
+}
+
+pub fn run(root: &Path, args: &[String]) -> Result<()> {
+    let args =
+        Args::parse_from(std::iter::once("cargo tools web").chain(args.iter().map(String::as_str)));
+    match args.task {
+        Task::Smoke {
+            dist,
+            chrome,
+            seconds,
+            software,
+            picture,
+        } => {
+            let server = Server::start(root, &dist)?;
+            let program = chrome.map_or_else(chrome::find, Ok)?;
+            let browser = Browser::start(&program, software)?;
+            let patience = Duration::from_secs(seconds);
+            let mut walk = Walk {
+                server: &server,
+                browser,
+                patience,
+            };
+            walk.it_draws(picture.as_deref())?;
+            walk.a_plainer_browser_is_spoken_to()?;
+            walk.a_sign_in_nobody_began_here_is_dropped()?;
+            walk.a_sign_in_is_finished()?;
+            walk.one_tab_plays()?;
+            println!("web smoke: ok");
+            Ok(())
+        }
+    }
+}
+
+/// What the client does of itself once it stands, it has done by then.
+const SETTLES: Duration = Duration::from_secs(20);
+
+/// Where the page stands, read from its own two elements (`web/boot.js`).
+const STAGE: &str = "document.getElementById('baylee-unsupported')?.dataset.reason \
+     ?? (document.querySelector('canvas') && !document.getElementById('baylee-loading') \
+         ? 'drawn' : 'loading')";
+
+/// A shader as Bevy's material has it, through `web/wgsl.js`.
+const PLAINER: &str = r#"(async () => {
+  const { withoutHandleLets } = await import("/play/wgsl.js");
+  const code = `
+@group(0) @binding(0) var pic: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+struct S { texture: vec4<f32> }
+fn one(uv: vec2<f32>) -> vec4<f32> {
+  var s: S;
+  if (uv.x > 0.0) {
+    let texture = pic;
+    let sampler_ = smp;
+    let coords = uv;
+    if (uv.y > 0.0) { s.texture = textureSampleLevel(texture, sampler_, coords, 0.0); }
+  }
+  let texture = s.texture;
+  return texture;
+}
+@fragment fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> { return one(uv); }`;
+  const plain = withoutHandleLets(code);
+  if (/let\s+(texture|sampler_)\s*=\s*(pic|smp)/.test(plain)) return "a handle kept its name: " + plain;
+  if (!plain.includes("textureSampleLevel(pic, smp, coords, 0.0)")) return "not in its place: " + plain;
+  if (!plain.includes("s.texture =") || !plain.includes("let texture = s.texture;")) return "took too much: " + plain;
+  const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+  const { messages } = await device.createShaderModule({ code: plain }).getCompilationInfo();
+  device.destroy();
+  return messages.map(m => m.message).join("; ") || "ok";
+})()"#;
+
+struct Walk<'a> {
+    server: &'a Server,
+    browser: Browser,
+    patience: Duration,
+}
+
+impl Walk<'_> {
+    fn it_draws(&mut self, picture: Option<&Path>) -> Result<()> {
+        let began = Instant::now();
+        let tab = self.browser.open(&self.server.url("/play/"))?;
+        self.reaches(&tab, "drawn")?;
+        let took = began.elapsed();
+        // A few frames on, so the picture is the door and not its first blank.
+        std::thread::sleep(Duration::from_secs(5));
+        let png = self.browser.picture(&tab)?;
+        if let Some(path) = picture {
+            std::fs::write(path, &png).with_context(|| path.display().to_string())?;
+        }
+        let colours = colours(&png)?;
+        ensure!(
+            colours > 64,
+            "the page drew {colours} colours: an empty canvas"
+        );
+        self.kept_to_its_policy(&tab)?;
+        println!(
+            "web smoke: first picture after {:.1} s, {colours} colours, {} files, {} kB",
+            took.as_secs_f64(),
+            self.server.files(),
+            self.server.bytes() / 1000,
+        );
+        self.browser.close(&tab)
+    }
+
+    /// `web/wgsl.js` for the browsers without a feature this one has: what it
+    /// makes of a shader that names its bindings is the same shader, and this
+    /// browser compiles it.
+    fn a_plainer_browser_is_spoken_to(&mut self) -> Result<()> {
+        let tab = self.browser.open(&self.server.url("/play/keep"))?;
+        let said = self.browser.evaluate(&tab, PLAINER)?;
+        ensure!(said == "ok", "web/wgsl.js: {said}");
+        self.browser.close(&tab)
+    }
+
+    /// A code in the address proves nothing: anyone can write a link. Without
+    /// what this tab put away when its player left, with another state, or long
+    /// after, it goes nowhere, and leaves the address all the same.
+    fn a_sign_in_nobody_began_here_is_dropped(&mut self) -> Result<()> {
+        let (code, state, verifier) = ("c0".repeat(32), "5a".repeat(32), "7e".repeat(32));
+        let kept = |state: &str, age: u32| {
+            format!(
+                "JSON.stringify({{state:'{state}',verifier:'{verifier}',\
+                 at:Date.now()-{age}*60000}})"
+            )
+        };
+        let tab = self.browser.open(&self.server.url("/play/keep"))?;
+        for (what, kept) in [
+            ("nothing kept", None),
+            ("another state", Some(kept(&"a5".repeat(32), 0))),
+            ("eleven minutes", Some(kept(&state, 11))),
+            ("no sign-in of ours", Some("'{'".to_owned())),
+        ] {
+            self.browser.go(&tab, &self.server.url("/play/keep"))?;
+            let keep = kept.map_or_else(
+                || "sessionStorage.clear()".to_owned(),
+                |kept| format!("sessionStorage.setItem('baylee:sign-in', {kept})"),
+            );
+            self.browser.evaluate(&tab, &keep)?;
+            let back = format!("/play/#code={code}&state={state}");
+            self.browser.go(&tab, &self.server.url(&back))?;
+            // What the client reads when it starts, which is seconds away.
+            let said = "window.bayleeSignIn + '|' + location.hash + '|' \
+                        + sessionStorage.getItem('baylee:sign-in')";
+            let deadline = Instant::now() + SETTLES;
+            while self.browser.evaluate(&tab, said).ok() != Some(Value::from("stale||null")) {
+                ensure!(
+                    Instant::now() < deadline,
+                    "a code with {what}: {:?}",
+                    self.browser.evaluate(&tab, said)
+                );
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let asked = self.server.signed_in();
+            ensure!(asked.is_empty(), "a code with {what} reached the gateway");
+        }
+        self.browser.close(&tab)
+    }
+
+    /// The way back from baylee.app (`web/boot.js`): the code leaves the
+    /// address at once, and reaches the gateway with the verifier its tab kept.
+    fn a_sign_in_is_finished(&mut self) -> Result<()> {
+        let (code, state, verifier) = ("c0".repeat(32), "5a".repeat(32), "7e".repeat(32));
+        let tab = self.browser.open(&self.server.url("/play/keep"))?;
+        let keep = format!(
+            "sessionStorage.setItem('baylee:sign-in', \
+             JSON.stringify({{state:'{state}',verifier:'{verifier}',at:Date.now()}}))"
+        );
+        self.browser.evaluate(&tab, &keep)?;
+        let back = format!("/play/#code={code}&state={state}");
+        self.server.is_full();
+        self.browser.go(&tab, &self.server.url(&back))?;
+        self.reaches(&tab, "drawn")?;
+        let asked = self.server.signed_in();
+        let wanted = serde_json::json!({"code": code, "verifier": verifier});
+        ensure!(
+            asked == [wanted.clone(), wanted],
+            "the gateway, full at first, was asked {asked:?}"
+        );
+        let address = self.browser.evaluate(&tab, "location.href")?;
+        ensure!(
+            address == Value::String(self.server.url("/play/")),
+            "the address still says {address}"
+        );
+        // Asked for a moment after the door stands.
+        let deadline = Instant::now() + SETTLES;
+        while self.server.cookies() == 0 {
+            ensure!(
+                Instant::now() < deadline,
+                "the client never asked for its session with the sign-in's cookie"
+            );
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        // The same address again, as from the history: the code is spent here
+        // too, and nobody is asked.
+        self.browser.go(&tab, &self.server.url("/play/keep"))?;
+        self.browser.go(&tab, &self.server.url(&back))?;
+        self.reaches(&tab, "drawn")?;
+        ensure!(
+            self.server.signed_in().len() == 2,
+            "a spent code was sent to the gateway again"
+        );
+        self.kept_to_its_policy(&tab)?;
+        self.browser.close(&tab)
+    }
+
+    fn one_tab_plays(&mut self) -> Result<()> {
+        let first = self.browser.open(&self.server.url("/play/"))?;
+        self.reaches(&first, "drawn")?;
+        let second = self.browser.open(&self.server.url("/play/"))?;
+        self.reaches(&second, "onetab")?;
+        self.browser
+            .evaluate(&second, "document.querySelector('button').click()")?;
+        self.reaches(&second, "drawn")?;
+        self.reaches(&first, "onetab")?;
+        self.browser.close(&first)?;
+        self.browser.close(&second)
+    }
+
+    fn reaches(&mut self, tab: &Tab, wanted: &str) -> Result<()> {
+        let deadline = Instant::now() + self.patience;
+        let mut stage = String::new();
+        while Instant::now() < deadline {
+            // Between two pages there is nothing to ask.
+            if let Ok(Value::String(now)) = self.browser.evaluate(tab, STAGE) {
+                if now.contains(wanted) {
+                    return Ok(());
+                }
+                if now != "loading" && now != "drawn" {
+                    return Err(self.failed(tab, &format!("the page says {now:?}, not {wanted:?}")));
+                }
+                stage = now;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let waited = self.patience.as_secs();
+        let what = format!("still {stage:?} after {waited} s, not {wanted:?}");
+        Err(self.failed(tab, &what))
+    }
+
+    /// Still drawing, with nothing the policy refused, no script that fell over
+    /// and no file missing.
+    fn kept_to_its_policy(&mut self, tab: &Tab) -> Result<()> {
+        self.reaches(tab, "drawn")?;
+        if !self.browser.complaints(tab).is_empty() {
+            return Err(self.failed(tab, "the browser complained"));
+        }
+        let missing = self.server.missing();
+        ensure!(missing.is_empty(), "the build lacks {missing:?}");
+        Ok(())
+    }
+
+    /// What went wrong, with what the browser and the client said of it.
+    fn failed(&mut self, tab: &Tab, what: &str) -> anyhow::Error {
+        let said = self.browser.complaints(tab).join("\n");
+        let log = self.browser.log(tab);
+        let short: Vec<String> = format!("{said}\n--- the client's log\n{log}")
+            .lines()
+            .map(|line| line.chars().take(600).collect())
+            .collect();
+        anyhow::anyhow!("{what}\n{}", short.join("\n"))
+    }
+}
+
+/// How many different colours a picture holds, counted coarsely so that dither
+/// and compression do not make many of one.
+fn colours(png: &[u8]) -> Result<usize> {
+    let picture = image::load_from_memory(png)?.to_rgb8();
+    let seen: std::collections::HashSet<[u8; 3]> = picture
+        .pixels()
+        .map(|pixel| pixel.0.map(|channel| channel >> 3))
+        .collect();
+    Ok(seen.len())
+}

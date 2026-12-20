@@ -349,8 +349,8 @@ fn update_slot_in_place(
                 });
             }
         }
+        #[cfg(not(target_arch = "wasm32"))]
         SlotField::PortraitFrameArt => {
-            #[cfg(not(target_arch = "wasm32"))]
             sync_art(
                 commands,
                 entity,

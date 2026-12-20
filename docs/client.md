@@ -123,10 +123,10 @@ and discs that the workers enforce for movement. Wind displacement also
 runs in shadow passes. See [the editor](../web/world-editor/README.md)
 for the separate developer client.
 
-Current support is desktop: Windows, macOS and Linux. Android, iOS and
-browser/wasm are **coming soon** (owner, 24.10.2026). Platform-specific code
-and design notes below are experimental scaffolding, outside current CI and
-release requirements.
+Supported are the desktop (Windows, macOS and Linux) and, since 0.4.4, the
+browser (owner, 19.12.2026; §"In the browser"). Android and iOS are **coming
+soon** (owner, 24.10.2026): what is written about them below is experimental
+scaffolding, outside current release requirements.
 
 | Crate | Contains | Depends on a renderer? |
 |---|---|---|
@@ -3303,7 +3303,7 @@ every printing and a client that assumed wrong would draw a table of
 constructed faces.
 
 The gateway is asked at sign-in, so a client launched straight into a game with
-a `SeatTicket` — `dev-table`, or a browser handed `?game=…&token=…` — never asks
+a `SeatTicket` (`dev-table`) never asks
 and keeps the CDN. That is the correct fallback rather than a gap: the pictures
 still arrive, they are simply not the gateway's copies.
 
@@ -4721,7 +4721,7 @@ The renderer never touches a socket. It talks to a `DuelHost`:
 Both decode with the same function, so solo play is a real test of the wire
 format rather than a shortcut around it. The binary picks between them on
 whether it was handed a `SeatTicket`: `BAYLEE_GAME` + `BAYLEE_SEAT_TOKEN` in
-the environment, or `?game=…&token=…` in the page URL in a browser. A ticket
+the environment; a browser is handed none. A ticket
 that will not connect is a hard stop, not a quiet fall back to solo play —
 somebody is waiting at that table.
 
@@ -13480,13 +13480,10 @@ baked path does not exist either, is a CI-built artifact on another machine.
 ## In the browser
 
 `trunk serve index.html --release` from `crates/baylee-client/` serves the
-client on <http://127.0.0.1:8080> (the lobby, unless the page URL carries a
-seat ticket; card art streams from the Scryfall CDN on first use, so the first
-minute needs a network connection). Build for deployment with `trunk build
-index.html --release` and host the resulting `dist/` statically. Two notes:
-always build `--release` (a dev-profile wasm is ~350 MB vs ~57 MB optimized,
-27.09.2026),
-and the acceptance deck file is embedded with `include_str!` because a browser
+client on <http://127.0.0.1:8080> (card art streams from the Scryfall CDN on
+first use, so the first minute needs a network connection). The build that
+ships is §"Serving it at /play/"'s. Two notes: always build `--release` (a
+dev-profile wasm is ~350 MB), and the acceptance deck file is embedded with `include_str!` because a browser
 has no filesystem.
 
 Fonts are not embedded, and that is what `<link data-trunk rel="copy-dir"
@@ -13497,19 +13494,21 @@ to — and the failure is silent: no error, just every glyph the client draws
 rendering as nothing. The icons and the mana symbols are that; a native run
 never shows it, because a native run reads the directory in place.
 
-**Which gateway.** The page's own origin is only the right answer when the
-gateway served the page, and a `trunk serve` build comes off `:8080` while the
-gateway is on `:28766`. So `?gateway=http://127.0.0.1:28766` on the page URL
-wins — and is remembered in `localStorage` under `baylee:gateway`, because a
-browser drops the query string on the first internal navigation and a client
-that forgot where its table was would be worse than one that never knew.
-`settings::forget_gateway()` clears it. Told nothing, the client is configured
-with its page's origin, and that is the served case (#327): the origin is then
-the page's gateway (`gateway_list::page_gateway`, tested natively over a plain
-string), which joins the gateway list at the front if it is missing and is
-where the keyboard's cursor starts (`with_page`, `starting_row`). On
-`https://gateway.baylee.app/play/` that is the pinned Sanctuary row; natively
-there is no page and the list behaves as before.
+**Which gateway.** The one that served the page, always (#327):
+`gateway_list::page_gateway` is its origin, the gateway list holds it and
+nothing else (`with_page`), the client chooses it at the start
+(`lobby::websign::enter`) and there is no way back to a list. The page's policy
+lets it reach no other gateway, and a list of addresses that can never answer
+would only promise one.
+
+**Nothing in the address is obeyed** (`client-core::webpage`, 19.12.2026). An
+address is something a stranger can hand a player. `?gateway=…` used to point
+the client elsewhere and was remembered, and `?game=…&token=…` put a player in a
+chair of somebody's choosing and left the seat's token in the browser's history.
+A served page now drops both unread, and `boot.js` takes the query out of the
+address. Only a page off this very machine, which is a developer's, may name
+another gateway (`?gateway=http://127.0.0.1:28766` for a `trunk serve` build) or
+another website to sign in at (`?website=`, loopback only).
 
 The same missing filesystem is why settings take a second back end. Natively
 they are JSON files in the client's config directory; in a browser the identical
@@ -13575,8 +13574,19 @@ has no route under `/play` and a test keeps it so
   deploys all the same. Trunk is pinned at **0.21.14** and installed once by
   hand, never by the script: `cargo install --locked trunk@0.21.14`. Its
   first build downloads `wasm-bindgen` and `wasm-opt` into `~/.cache/trunk`,
-  so the server needs to reach GitHub then. A release build is 57 MB of wasm
-  (27.09.2026), 19–21 MB compressed.
+  so the server needs to reach GitHub then. A release build is
+  237 MB of wasm (20.12.2026: 76 MB of code, 126 MB of the cards' tables, which
+  are nearly all zeros, 11 MB of instrument samples, the rest fonts, card text
+  and sounds), 44 MB as gzip. `baylee_ops::webclient` holds both numbers to a
+  budget and then has `zstd -19` and `brotli` pack the file beside itself, where
+  the machine has them: 32 and 34 MB, which Caddy hands out as they are
+  (`precompressed`) instead of packing 44 anew for each visitor. The first
+  picture also waits for a painting and the logo, 10.7 MB of PNG, and the lobby
+  for its own, 7.6. On an M-series Mac with an empty cache and the file beside it the
+  first picture took 5.3 s in Chrome, 2.1 of them the download, and 1.7 s from
+  the cache; a frame takes 2.5 ms of the main thread and a game holds 1.4 GB.
+  `opt-level = "s"` makes it 39 MB and a frame 2.7 ms, which was not worth a
+  profile of its own.
 - **Caddy.** `play.caddy` goes into the gateway's site block, imported ahead
   of the proxy, with the proxy in a `handle` of its own; its header says how.
   `/play` redirects to `/play/`; trunk's content-hashed files
@@ -13584,8 +13594,17 @@ has no route under `/play` and a test keeps it so
   since Trunk skips leading zeroes) are cached for a year as `immutable`,
   everything else (the page, `boot.js`, `assets/`) is `no-cache` and
   revalidated; `.wasm` is served as `application/wasm`; answers are zstd or
-  gzip compressed; and nothing is logged, because the handover page's address
-  can carry a seat token.
+  gzip compressed; and nothing is logged. So a new release reaches a player with
+  the next load of the page: the page is never cached, names its files by their
+  content, and there is no service worker to serve an old one. A page that was
+  open across a deploy speaks the old protocol until then; the gateway refuses
+  it with `update_required`, and the client says to load the page again
+  (`refusal::say`).
+- **The bare address.** `scripts/server/start.caddy` sends exactly
+  `https://gateway.baylee.app/` to `/play/` (302, never permanent: a browser
+  would keep a 308 for good) and touches no other path. It is a file of its own
+  because it goes live on its own: only once a player can sign in there. Until
+  then the bare address leads to baylee.app.
 - **The policy.** `default-src 'self'; script-src 'self' 'wasm-unsafe-eval';
   style-src 'self'; connect-src 'self' wss://{host}` and the three Scryfall
   hosts (`images::SCRYFALL_CDN`, `SCRYFALL_BACKS_CDN`, `SCRYFALL_API`), plus
@@ -13603,10 +13622,14 @@ has no route under `/play` and a test keeps it so
   the page against inline code, and (ignored, it builds the wasm) a real
   trunk build against the snippet's hash pattern.
 - **One gateway per page.** `connect-src` names this gateway only, so a page
-  served by one gateway cannot play on another: a second gateway in the list
-  shows as unreachable, and its probe is a refused request in the console.
+  served by one gateway cannot play on another, and the client lists no other.
   Another gateway serves the same build under its own `/play/`, and a player
   who wants several uses the native client.
+- **One tab plays.** `boot.js` holds a Web Lock named `baylee-play`. A second
+  tab says that Baylee is open in another one and offers *Play here*, which
+  stops the first; two would share one session and one table and take both away
+  from each other. A page the browser brings back from its back cache starts
+  over.
 - **WebGPU or a sentence.** The client renders through WebGPU only. Trunk
   preloads the JavaScript module. The post-build hook moves the wasm
   SHA-384 digest from the fetch preload to the bootstrap tag so Safari
@@ -13628,10 +13651,48 @@ has no route under `/play` and a test keeps it so
   (Apple silicon) or 147 on macOS; Firefox on Linux and Android not yet.
   WebGPU exists only in a secure context, so over plain http the page works
   on `localhost` alone.
-- **Sign-in.** A registered account's session stays in memory, a guest's in
-  `localStorage` (§"Playing as a guest"). Sockets open with tickets bought
+- **Signing in** (`docs/proposals/browser-sign-in.md`,
+  `docs/central-login.md` §"Signing in from a browser"). The player signs in on
+  baylee.app and comes back with a code; the page never asks for a password.
+  `boot.js` takes the code out of the address before anything loads and trades
+  it for the gateway's session: a cookie no script can read, which is good for a
+  new bearer and nothing else. The bearer stays in memory. While the gateway's
+  Central does not serve this (`web_sign_in` in `GET /auth/config` is false),
+  the door says so and leads to the desktop client.
+- **A guest's** token is in `localStorage` (§"Playing as a guest"), where any
+  script of the page's origin can read it. Sockets open with tickets bought
   over `POST /ws-ticket` (#294), because a browser cannot put a header on a
-  WebSocket; the live check saw `/ws-ticket` before every socket.
+  WebSocket.
+- **What a browser leaves out**, and says so where it would stand: Ranked,
+  friends, chat, the account's own deck collection (encrypted under a key that
+  never reaches the page), the Tower, Daily and Weekly, Advent, Adventure, the
+  assistant, language-model seats, updates. The table's chat is left out too
+  (`LobbyState::can_use_contacts`): a page keeps its chat keys in memory, so
+  every visit registered another device, and after five the account had none
+  left for its desktop, while everybody at the table had to verify each one. The
+  others at a table are told that this player does not see the chat. A device
+  that stays in the browser would change that and is not built. Offline play
+  works, on the one thread a page has. Decks built in a browser are the gateway's collection,
+  which the desktop client can import.
+- **Safari's WGSL** (20.12.2026). Bevy 0.20 writes `let texture = binding;` in
+  its material, the language feature `texture_and_sampler_let`, which Safari 26
+  and Firefox 162 do not list. Safari refuses the shader, every frame after it
+  fails, and the picture stands still where the table should open. Where a
+  browser lacks the feature, `web/wgsl.js` puts the binding in the place of its
+  name before a shader module is made.
+- **The keys.** winit keeps every key the canvas hears from the browser.
+  `boot.js` gives some back: F5, F11, F12, and Ctrl or Cmd with R and L. With
+  Ctrl or Cmd+V the browser goes first, so that pasting needs no permission for
+  the clipboard; the client hears the key once the text is there.
+- **On a phone** the first pointer is a finger (`shellkit::size::touch_first`):
+  the touch layout stands from the first frame, and the notice that this is a
+  test version with it ([mobile.md](mobile.md) §"A test version, and saying so").
+- **The smoke test.** `cargo tools web smoke <dist>` serves a build under the
+  snippet's own headers, opens it in headless Chrome and checks that it draws,
+  that the browser refused nothing and no file is missing, that a sign-in's way
+  back reaches the gateway with the address clean and a spent code goes
+  nowhere, and that one tab plays. The release runs it before the server
+  package is packed (`server-package` in `ci.yml`).
 
 ## On a phone
 

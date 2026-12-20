@@ -24,7 +24,7 @@
 //! # Layering
 //!
 //! This crate is deliberately free of the rules kernel: it depends only on
-//! `baylee-core` id types plus `serde` and `serde_json`. A client that renders
+//! `baylee-core` id types plus `serde`. A client that renders
 //! a duel needs the engine's choice taxonomy as well, but an application that
 //! only *displays* game state (a spectator overlay, an MMO world showing a duel
 //! in progress) needs nothing but this crate.

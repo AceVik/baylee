@@ -97,6 +97,9 @@ pub(crate) enum LeftCentral {
 pub struct LobbyState {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) central: Option<central::State>,
+    /// The browser client's way in (`websign`).
+    #[cfg(target_arch = "wasm32")]
+    web: websign::Web,
     /// The session's current bearer, for what outlives one: a replay.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) bearer: crate::replay::Bearer,
@@ -446,6 +449,20 @@ impl LobbyState {
         self.central.as_ref().and_then(|state| state.handle.clone())
     }
 
+    /// Whether there is no other gateway to go to: a page plays at the one that
+    /// served it.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(clippy::unused_self))]
+    pub(crate) fn one_gateway(&self) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.web.page
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            false
+        }
+    }
+
     /// Whether the settings screen is up.
     #[must_use]
     pub(crate) fn settings_open(&self) -> bool {
@@ -642,6 +659,8 @@ impl LobbyState {
         Self {
             #[cfg(not(target_arch = "wasm32"))]
             central: None,
+            #[cfg(target_arch = "wasm32")]
+            web: websign::Web::new(page.is_some()),
             gateways,
             uses: stored.gateway_uses,
             guests: stored.guests,
@@ -973,24 +992,30 @@ impl LobbyState {
     }
 
     /// Whether the play hub draws the modes' rows (and a season's plaque):
-    /// an account at a gateway, never a guest.
+    /// an account at a gateway, never a guest, and never in a browser, where
+    /// not one of them can be played (`play::discovery` says so).
     #[must_use]
     pub(crate) fn draws_activities(&self) -> bool {
         #[cfg(feature = "dev-control")]
         if self.seeded_activities {
             return true;
         }
-        self.can_play_online() && !self.lobby.guest()
+        !cfg!(target_arch = "wasm32") && self.can_play_online() && !self.lobby.guest()
     }
 
     /// Whether Contacts, Friends, and Social chat are available in this session.
+    /// Never in a browser: an account's friends and private messages are
+    /// Central's, sealed under keys no page is given, and the table's chat
+    /// wants a device that stays. A page keeps its keys in memory, so every
+    /// visit would be another device: one more of the five an account may
+    /// have, and one more everybody at the table has to verify.
     #[must_use]
     pub(crate) fn can_use_contacts(&self) -> bool {
         #[cfg(feature = "dev-control")]
         if self.seeded_social {
             return true;
         }
-        self.lobby.can_use_contacts(self.central_ready())
+        !cfg!(target_arch = "wasm32") && self.lobby.can_use_contacts(self.central_ready())
     }
 
     /// Whether Central-account features (Daily/Weekly Challenges, Tower Echoes,
@@ -1106,6 +1131,9 @@ enum Reply {
     /// The gateway refused to renew the bearer: the gateway token may still
     /// carry the session on.
     BearerLost,
+    /// Whether the gateway ended a browser's session (`websign::sign_out`).
+    #[cfg(target_arch = "wasm32")]
+    WebSignedOut(bool),
     /// A socket closed for good, and this is what the player reads: the
     /// session ends here as after a `401`, but with the reason.
     ClosedSaying(String),
@@ -1130,6 +1158,9 @@ enum Reply {
         central: bool,
         /// Whether guests are all it takes (`Lobby::guests_only`).
         guests_only: bool,
+        /// Whether a page it serves may bring an account (`websign`).
+        #[cfg(target_arch = "wasm32")]
+        web_sign_in: bool,
     },
     /// The gateway no longer honours the account token we hold.
     Expired,
@@ -1224,6 +1255,7 @@ pub(crate) mod advent;
 #[cfg(not(target_arch = "wasm32"))]
 mod advent_table;
 pub(crate) mod assistant;
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod auto_login;
 mod build_press;
 pub(crate) mod card_fill;
@@ -1239,6 +1271,8 @@ pub(crate) mod entrance;
 mod feed;
 mod field;
 mod focusing;
+#[cfg(target_arch = "wasm32")]
+mod websign;
 pub(crate) use focusing::Primary;
 mod header;
 pub(crate) use header::Notice;

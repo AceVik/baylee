@@ -117,9 +117,8 @@ impl SeatTicket {
     /// The ticket this launch was handed, if it was handed one.
     ///
     /// Natively that is the environment (`BAYLEE_GAME`, `BAYLEE_SEAT_TOKEN`,
-    /// optionally `BAYLEE_SEAT`); in a browser it is the page's own query
-    /// string, `?game=…&token=…`, which is how a web lobby hands a player over
-    /// to the table. Without one the client plays solo.
+    /// optionally `BAYLEE_SEAT`). A browser is handed none: its player comes
+    /// in through the lobby. Without one the client opens there.
     #[must_use]
     pub fn discover() -> Option<Self> {
         let (game_id, seat_token, seat) = Self::handover()?;
@@ -155,34 +154,12 @@ impl SeatTicket {
         Some((game_id, seat_token, seat))
     }
 
-    /// The platform's way of naming a game and a seat token.
+    /// A page is handed none: a token in an address stays in the browser's
+    /// history, and anyone could hand a player a link that seats them.
     #[cfg(target_arch = "wasm32")]
-    fn handover() -> Option<(String, String, u8)> {
-        let query = web_sys::window()?.location().search().ok()?;
-        let game_id = query_value(&query, "game")?;
-        let seat_token = query_value(&query, "token")?;
-        let seat = query_value(&query, "seat")
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0);
-        Some((game_id, seat_token, seat))
+    const fn handover() -> Option<(String, String, u8)> {
+        None
     }
-}
-
-/// Reads one key out of a `?a=1&b=2` query string.
-///
-/// Deliberately tiny rather than a dependency: the two values that matter are
-/// a UUID and a hex token, neither of which is ever percent-encoded.
-///
-/// Only a browser has a query string to read; the test below is what keeps it
-/// honest on the platform where it cannot be exercised by hand.
-#[cfg(any(target_arch = "wasm32", test))]
-pub fn query_value(query: &str, key: &str) -> Option<String> {
-    query
-        .trim_start_matches('?')
-        .split('&')
-        .filter_map(|pair| pair.split_once('='))
-        .find(|(name, _)| *name == key)
-        .map(|(_, value)| value.to_string())
 }
 
 /// The socket half that sends, in whatever form this platform has one.
@@ -1308,31 +1285,5 @@ mod tests {
         assert!(!url.contains("token="), "{url}");
         assert!(!url.contains(SEAT_TOKEN), "the seat token is in {url}");
         assert!(!url.contains(SESSION), "the session is in {url}");
-    }
-
-    #[test]
-    fn a_query_string_gives_up_its_values() {
-        let query = "?game=0199-abc&token=deadbeef&seat=1";
-        assert_eq!(query_value(query, "game").as_deref(), Some("0199-abc"));
-        assert_eq!(query_value(query, "token").as_deref(), Some("deadbeef"));
-        assert_eq!(query_value(query, "seat").as_deref(), Some("1"));
-        assert_eq!(query_value(query, "deck"), None);
-        assert_eq!(query_value("", "game"), None);
-    }
-
-    /// `?token=` names a key with no value. Treating that as a token would
-    /// send an empty one and get a 401 that reads like a server problem.
-    #[test]
-    fn an_empty_handover_is_no_handover() {
-        assert_eq!(query_value("?game=x&token=", "token").as_deref(), Some(""));
-        let empty = SeatTicket {
-            gateway: "http://x".to_string(),
-            game_id: "x".to_string(),
-            seat: PlayerId::new(0),
-            seat_token: String::new(),
-            watch: false,
-        };
-        // The check `discover` applies, on the values it would have built.
-        assert!(empty.seat_token.is_empty());
     }
 }

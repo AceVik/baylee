@@ -1,0 +1,27 @@
+# Where https://<gateway host>/ leads a person: to the browser client.
+#
+# One directive for the gateway's own site block. The matcher is a path without
+# a `*`, so it is exactly `/`: the gateway's API, its sockets, /health, /info,
+# /source, /terms and every link into it go to the gateway as before. Caddy runs
+# `redir` ahead of every `handle`, so this also stands before site.caddy's start
+# page, which stays reachable at /site/.
+#
+# 302 and not a permanent redirect: a browser keeps a 308 for good, and then no
+# later change here would reach it. Nothing of the old address is carried over.
+#
+# Install (once, as root), only once a player can sign in from a browser there
+# (docs/client.md §"Serving it at /play/"):
+#
+#   install -m644 scripts/server/start.caddy /etc/caddy/baylee-start.caddy
+#
+# and in the gateway's site block, beside the other imports:
+#
+#       import /etc/caddy/baylee-start.caddy
+#
+# then `caddy validate --config /etc/caddy/Caddyfile` and
+# `systemctl reload caddy`. Until then the official gateway's bare address leads
+# to the website instead, with this line in its place:
+#
+#       redir / https://baylee.app/ 302
+
+redir / /play/ 302

@@ -29,6 +29,10 @@ pub const fn update_required(updates_itself: bool) -> Phrase {
 #[must_use]
 pub fn say(refusal: &Refusal, lang: Lang) -> String {
     let own = match refusal.reason() {
+        // A page has no updater: loading it again is the update.
+        Reason::UpdateRequired if cfg!(target_arch = "wasm32") => {
+            Phrase::WebReload.text(lang).to_string()
+        }
         Reason::UpdateRequired => match refusal.min_version.as_deref() {
             Some(version) if UPDATES_ITSELF => {
                 Phrase::RefusalUpdateRequiredTo.fill(lang, &[version])

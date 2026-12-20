@@ -295,6 +295,13 @@ pub(super) fn draw(
     if ui.tab == DecksTab::Mine && state.has_central_account() {
         migration::draw(commands, panel, state, kit);
     }
+    // Where an account looks for the decks it knows from the desktop: these are
+    // the gateway's, and the others stay closed to a page (`websign`).
+    #[cfg(target_arch = "wasm32")]
+    if ui.tab == DecksTab::Mine && lobby.central_bound() {
+        let said = surfaces::prose(commands, kit, Phrase::WebDecks.text(lang), true);
+        commands.entity(panel).add_child(said);
+    }
 
     // What went wrong last, in the panel: a library failure with its retry.
     if let Some(error) = lobby.library().error.as_deref() {

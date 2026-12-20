@@ -136,6 +136,7 @@ pub mod typechange;
 pub mod typechooser;
 pub mod usage;
 pub mod userdirs;
+pub mod webpage;
 pub mod wsticket;
 pub mod zones;
 
