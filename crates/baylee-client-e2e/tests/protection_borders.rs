@@ -71,6 +71,59 @@ fn preview(client: &mut Client, name: &str, layers: &[&str], colours: &str) -> R
     Ok(())
 }
 
+/// Every colour a protection can name, no colour at all, and two and three
+/// of them at once; none of them flies, so the board comes to rest with the
+/// borders moving.
+const COLOURS: [(&str, &str); 10] = [
+    ("Black Knight", "W"),
+    ("Karoo Meerkat", "U"),
+    ("Crusading Knight", "B"),
+    ("Silver Knight", "R"),
+    ("Blightbeetle", "G"),
+    ("Tel-Jilad Chosen", "*"),
+    ("Phyrexian Crusader", "WR"),
+    ("Mirran Crusader", "BG"),
+    ("Great Sable Stag", "UB"),
+    ("Oversoul of Dusk", "UBR"),
+];
+
+/// Deals [`COLOURS`] on both sides of the table, and looks at every chain of
+/// stones there and round its preview.
+fn every_chain(reduce_motion: bool) {
+    let board: Vec<String> = (COLOURS.iter().enumerate())
+        .map(|(i, (name, _))| format!("{}{name}", if i < 5 { "" } else { "1:" }))
+        .collect();
+    let launch = Launch::new()
+        .preference("reduce_motion", reduce_motion.into())
+        .env("BAYLEE_DEV_SEED", "4242")
+        .env("BAYLEE_DEV_SEAT_BOARD", &board.join("; "));
+    e2e::run_with(launch, |client| {
+        client.play_the_house()?;
+        client.press("K")?;
+        client.wait_until("every chain on the table", |s| {
+            (COLOURS.iter()).all(|(name, colours)| wears(border(s, name), &["protection"], colours))
+        })?;
+        client.settled()?;
+        client.screenshot("table")?;
+        for (name, colours) in COLOURS {
+            preview(client, name, &["protection"], colours)?;
+        }
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e protection_borders"]
+fn every_colour_of_protection_has_its_chain_in_motion() {
+    every_chain(false);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e protection_borders"]
+fn every_colour_of_protection_has_its_chain_held_still() {
+    every_chain(true);
+}
+
 #[test]
 #[ignore = "opens a client window: cargo dev e2e protection_borders"]
 fn protection_ward_and_a_swords_colours_are_drawn_on_the_table_and_in_the_preview() {
