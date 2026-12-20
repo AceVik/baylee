@@ -301,19 +301,27 @@ pub(super) fn exile_with_permission(
     None
 }
 
-/// Grants `permission` on every face-up card in exile currently linked to `res.source`.
+/// Grants `permission` on every card in exile currently linked to `res.source`,
+/// a card this ability exiled face down included ("search your library for a
+/// card, exile it face down … for as long as that card remains exiled, you may
+/// play it"), which is linked by the acquisition and not by the source alone.
 pub(super) fn grant_linked_exile_permission(
     state: &mut GameState,
     res: &Resolution,
     permission: baylee_cards_dsl::ExilePermission,
 ) -> Option<Pending> {
-    let cards = crate::eval::linked_exile_cards(
+    let mut cards = crate::eval::linked_exile_cards(
         state,
         res.controller,
         res.rule_context(),
         super::source_version(state, res),
         &baylee_cards_dsl::Filter::Any,
     );
+    for hidden in super::hidden_exile::linked(state, res) {
+        if !cards.contains(&hidden.object) {
+            cards.push(hidden.object);
+        }
+    }
     for card in cards {
         grant_exile_permission(state, res, card, permission);
     }

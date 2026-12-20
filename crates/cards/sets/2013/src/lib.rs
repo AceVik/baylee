@@ -377,6 +377,8 @@ pub mod ember_swallower;
 pub mod emmara_tandris;
 #[path = "m14/encroaching_wastes.rs"]
 pub mod encroaching_wastes;
+#[path = "m14/enlarge.rs"]
+pub mod enlarge;
 #[path = "gtc/enter_the_infinite.rs"]
 pub mod enter_the_infinite;
 #[path = "ths/ephara_s_warden.rs"]
@@ -651,6 +653,8 @@ pub mod lightning_strike;
 pub mod liliana_s_reaver;
 #[path = "m14/liturgy_of_blood.rs"]
 pub mod liturgy_of_blood;
+#[path = "ths/loathsome_catoblepas.rs"]
+pub mod loathsome_catoblepas;
 #[path = "gtc/lord_of_the_void.rs"]
 pub mod lord_of_the_void;
 #[path = "ths/lost_in_a_labyrinth.rs"]
@@ -969,6 +973,8 @@ pub mod sapphire_drake;
 pub mod saruli_gatekeepers;
 #[path = "ddl/satyr_hedonist.rs"]
 pub mod satyr_hedonist;
+#[path = "ths/satyr_piper.rs"]
+pub mod satyr_piper;
 #[path = "ths/satyr_rambler.rs"]
 pub mod satyr_rambler;
 #[path = "dgm/savageborn_hydra.rs"]

@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod athreos_god_of_passage;
 mod courser_of_kruphix;
 mod dryad_of_the_ilysian_grove;
 mod enduring_vitality;

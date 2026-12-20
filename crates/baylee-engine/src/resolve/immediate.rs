@@ -3027,7 +3027,7 @@ pub(super) fn exec_immediate(
                 prompt: match matched.dest {
                     SearchDest::Battlefield => ChoicePrompt::PutOntoBattlefield,
                     SearchDest::Graveyard => ChoicePrompt::PutIntoGraveyard,
-                    SearchDest::Exile => ChoicePrompt::Generic,
+                    SearchDest::Exile | SearchDest::ExileFaceDown => ChoicePrompt::Generic,
                     SearchDest::Hand => ChoicePrompt::PutIntoHand,
                     SearchDest::TopOfLibrary => ChoicePrompt::PutBackOnTop,
                 },

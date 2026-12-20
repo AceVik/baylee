@@ -27,7 +27,10 @@ pub fn mana_spending(state: &GameState, player: PlayerId) -> ManaSpending {
     if !state.effects.may_change_mana_spending() {
         return ManaSpending::EXACT;
     }
-    let mut spending = if mana_is_wild(state) {
+    let own = state.effects.iter().any(|fx| {
+        fx.controller == player && fx.modifier == baylee_cards_dsl::Modifier::SpendManaAsAnyColor
+    });
+    let mut spending = if own || mana_is_wild(state) {
         ManaSpending::ANY_COLOR
     } else {
         ManaSpending::EXACT

@@ -75,6 +75,9 @@ impl Tx<'_> {
         targets_here: bool,
         targets_a_player: bool,
     ) -> Option<Vec<String>> {
+        if p.has("DestZone2Optional") {
+            return self.reveal_top_rest_optional(p, targets_here);
+        }
         if let Some(var) = p.peek("ConditionCheckSVar").map(str::to_string)
             && !p.has("ConditionPresent")
             && !p.has("ConditionDefined")
@@ -2775,6 +2778,13 @@ impl Tx<'_> {
         Some(CleanupTail::Next(name))
     }
 
+    /// The permission an `Effect` gives for the card a search exiled face down
+    /// ("for as long as that card remains exiled, you may play it").
+    pub(super) fn found_card_permission(&self, step: &mut Params) -> Option<String> {
+        self.parse_exile_play_effect(step, ExilePlayRef::FoundFaceDown, false)
+            .map(|(permission, _)| permission)
+    }
+
     /// Parses a `DB$ Effect` step granting exile `MayPlay` permission to the
     /// remembered/imprinted card(s). Returns `(ExilePermission expr, use_linked)`
     /// where `use_linked` preserves legacy `GrantLinkedExilePermission` emission
@@ -2790,7 +2800,9 @@ impl Tx<'_> {
         let rem_obj = ep.take("RememberObjects")?;
         let ok_rem = match ref_kind {
             ExilePlayRef::Imprinted => rem_obj == "Imprinted",
-            ExilePlayRef::Remembered => matches!(rem_obj.as_str(), "Remembered" | "RememberedCard"),
+            ExilePlayRef::Remembered | ExilePlayRef::FoundFaceDown => {
+                matches!(rem_obj.as_str(), "Remembered" | "RememberedCard")
+            }
             ExilePlayRef::ChosenCard => rem_obj == "ChosenCard",
         };
         if !ok_rem {
@@ -2834,8 +2846,15 @@ impl Tx<'_> {
                 .or_else(|| Self::strip_filter_attr(&affected, "IsRemembered")),
             ExilePlayRef::Imprinted => Self::strip_filter_attr(&affected, "IsRemembered")
                 .or_else(|| Self::strip_filter_attr(&affected, "IsImprinted")),
-            ExilePlayRef::Remembered => Self::strip_filter_attr(&affected, "IsRemembered"),
+            ExilePlayRef::Remembered | ExilePlayRef::FoundFaceDown => {
+                Self::strip_filter_attr(&affected, "IsRemembered")
+            }
         }?;
+        if matches!(ref_kind, ExilePlayRef::FoundFaceDown)
+            && !matches!(st.take("MayLookAt").as_deref(), None | Some("You"))
+        {
+            return None;
+        }
         let cast_only = match stripped.as_str() {
             "Card" => false,
             "Card.nonLand" => true,
@@ -5492,6 +5511,10 @@ enum ExilePlayRef {
     Remembered,
     Imprinted,
     ChosenCard,
+    /// The remembered card of a search that exiled it face down: its finder
+    /// already knows it, so "you may look at it" beside the permission asks
+    /// nothing more.
+    FoundFaceDown,
 }
 
 /// Result of consuming a trailing `DB$ Cleanup` step.

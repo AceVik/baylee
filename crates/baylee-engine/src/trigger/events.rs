@@ -267,6 +267,7 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::CommittedCrime { player }
         | GameEvent::ManaExpended { player, .. }
         | GameEvent::Clashed { player, .. }
+        | GameEvent::DrawRevealed { player, .. }
         | GameEvent::DamageDealt {
             target: crate::event::DamageTarget::Player(player),
             ..
@@ -573,6 +574,7 @@ pub(super) fn event_object_of(event: &GameEvent) -> Option<ObjectId> {
         | GameEvent::BecameAttacker { object, .. }
         | GameEvent::BecameBlocker { object, .. }
         | GameEvent::AttackerBlocked { object }
+        | GameEvent::DrawRevealed { object, .. }
         | GameEvent::CreatureMutated { object }
         | GameEvent::PermanentExerted { object, .. }
         | GameEvent::CreatureEnlisted {

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "996bb4c0-dc72-4233-9f44-2e25aef71ad7",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::ISLANDWALK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stormtide Leviathan",
         mana_cost = mana!("{5}{U}{U}{U}"),

@@ -55,6 +55,8 @@ pub mod bellowing_bruiser;
 pub mod beluna_grandsquall;
 #[path = "woe/beluna_s_gatekeeper.rs"]
 pub mod beluna_s_gatekeeper;
+#[path = "pwoe/beseech_the_mirror.rs"]
+pub mod beseech_the_mirror;
 #[path = "woe/besotted_knight.rs"]
 pub mod besotted_knight;
 #[path = "woe/bespoke_battlegarb.rs"]

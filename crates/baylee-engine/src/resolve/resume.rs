@@ -601,7 +601,7 @@ pub(super) fn resume_inner(
             for (card, find) in placed {
                 let (dest, tapped) = (find.dest, find.tapped);
                 match dest {
-                    SearchDest::Graveyard | SearchDest::Exile => {
+                    SearchDest::Graveyard | SearchDest::Exile | SearchDest::ExileFaceDown => {
                         search::put_found_with_link(state, res, receiver, card, find);
                     }
                     SearchDest::Hand => {

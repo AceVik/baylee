@@ -2428,7 +2428,9 @@ impl HeuristicAgent {
                 baylee_cards_dsl::SearchDest::Battlefield => 420,
                 baylee_cards_dsl::SearchDest::Hand => 320,
                 baylee_cards_dsl::SearchDest::TopOfLibrary => 180,
-                baylee_cards_dsl::SearchDest::Graveyard | baylee_cards_dsl::SearchDest::Exile => 80,
+                baylee_cards_dsl::SearchDest::Graveyard
+                | baylee_cards_dsl::SearchDest::Exile
+                | baylee_cards_dsl::SearchDest::ExileFaceDown => 80,
             };
             return Some(n.saturating_mul(per_card));
         }

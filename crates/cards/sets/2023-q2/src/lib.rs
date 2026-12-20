@@ -481,6 +481,8 @@ pub mod hidetsugu_and_kairi;
 pub mod hithlain_knots;
 #[path = "ltc/hithlain_rope.rs"]
 pub mod hithlain_rope;
+#[path = "mom/hoarding_broodlord.rs"]
+pub mod hoarding_broodlord;
 #[path = "ltr/hobbit_s_sting.rs"]
 pub mod hobbit_s_sting;
 #[path = "ltr/horn_of_gondor.rs"]
@@ -1095,6 +1097,8 @@ pub mod unseal_the_necropolis;
 pub mod urn_of_godfire;
 #[path = "ltr/uruk_hai_berserker.rs"]
 pub mod uruk_hai_berserker;
+#[path = "mom/vengeant_earth.rs"]
+pub mod vengeant_earth;
 #[path = "mat/vesuvan_drifter.rs"]
 pub mod vesuvan_drifter;
 #[path = "moc/vivien_s_talent.rs"]

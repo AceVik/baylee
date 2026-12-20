@@ -234,10 +234,16 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   asked about their commander) is still rewound in full and then keeps
 ///   the leaving (CR 104.3a, 800.4a). Before, the rewind to the start of the
 ///   cast took it back.
+/// - 5 (19.12.2026): Replenish returns every enchantment card, Auras among
+///   them, each attached to something its controller chooses before any of
+///   them enters (CR 303.4f); an Aura with nothing legal to enchant stays in
+///   the graveyard (CR 303.4g). Before, it left every Aura there.
+///   Rowen and Primitive Etchings, stubs below it, play their printed rules.
+///   Each keeps its old definition in `crates/cards/src/legacy`.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
-pub const RULES_REVISION: u16 = 4;
+pub const RULES_REVISION: u16 = 5;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
 const fn is_zero(value: &u16) -> bool {

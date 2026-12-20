@@ -37,6 +37,8 @@ pub mod alpha_deathclaw;
 pub mod alquist_proft_master_sleuth;
 #[path = "mkm/analyze_the_pollen.rs"]
 pub mod analyze_the_pollen;
+#[path = "mkm/anzrag_the_quake_mole.rs"]
+pub mod anzrag_the_quake_mole;
 #[path = "clu/apothecary_white.rs"]
 pub mod apothecary_white;
 #[path = "pip/arcade_gannon.rs"]
