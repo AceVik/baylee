@@ -577,7 +577,7 @@ fn shell_knobs(
     lobby: Option<ResMut<crate::lobby::LobbyState>>,
     auth_progress: Option<ResMut<crate::lobby::front::progress::AuthProgressMemory>>,
     notice: Option<ResMut<crate::update::UpdateNotice>>,
-    mut filming: ResMut<filming::Filming>,
+    mut filming: Option<ResMut<filming::Filming>>,
 ) {
     if control.shell_jobs.is_empty() {
         return;
@@ -615,7 +615,9 @@ fn shell_knobs(
             }
             said.push(format!("\"input\":{}", quoted(input)));
         }
-        if let Some(on @ ("true" | "false")) = field(body, "filming") {
+        if let (Some(on @ ("true" | "false")), Some(filming)) =
+            (field(body, "filming"), filming.as_mut())
+        {
             filming.0 = on == "true";
             said.push(format!("\"filming\":{on}"));
         }
