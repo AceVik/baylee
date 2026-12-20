@@ -353,6 +353,7 @@ pub fn sync_scene(
             face_now(
                 index.faces.get(&placement.object).filter(|_| !refit),
                 seq,
+                words_z(placement.rung),
                 &widths,
                 || object.map(|object| face::of_object(object, None, &texts)),
             )
@@ -608,9 +609,10 @@ pub fn sync_scene(
             continue;
         };
         let (built, fit) = *fitted;
+        let z = words_z(placement.rung);
         let mut spawned = face::spawn_world(
             &mut commands,
-            entity,
+            (entity, z),
             &built,
             &fit,
             face_word(object, fit.lines()),
@@ -625,6 +627,7 @@ pub fn sync_scene(
                 placement.art,
                 baylee_client_core::textface::Regions::table(fit.lines()).band,
                 placement.veil,
+                z + (z - CARD_THICKNESS) * PORTRAIT_OVER_WORDS,
             )
         {
             spawned.push(portrait);
@@ -635,6 +638,7 @@ pub fn sync_scene(
                 seq,
                 measured: fit.measured,
                 lines: fit.lines(),
+                z,
                 texts: spawned,
             },
         );

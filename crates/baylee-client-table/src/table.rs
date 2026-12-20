@@ -225,6 +225,23 @@ const _: () = assert!(LANE_RISE < CARD_LIFT);
 const STRIP_STEP_SHARE: f32 = 0.5;
 const _: () = assert!(STRIP_STEP_SHARE > 0.0 && STRIP_STEP_SHARE < 1.0);
 
+/// The height a constructed face's words lie at in their card's own space:
+/// over its printed surface by the strip's share of `rung`, the step to the
+/// card laid over it, for the strip's reason. At a fixed 0.002 the words of
+/// a Sword tucked 0.001 under its creature stood over the creature's face,
+/// and were read through it until the prints arrived. A card of no row (a
+/// pile, a hover fan) has no step of its own and more air over it than a
+/// whole row rises.
+fn words_z(rung: f32) -> f32 {
+    let step = if rung > 0.0 { rung } else { LANE_RISE };
+    CARD_THICKNESS + step * STRIP_STEP_SHARE
+}
+
+/// How far an item's picture lies over its card's words, as a share of
+/// their height over the face, so it stays under the next card with them.
+const PORTRAIT_OVER_WORDS: f32 = 0.5;
+const _: () = assert!(STRIP_STEP_SHARE * (1.0 + PORTRAIT_OVER_WORDS) < 1.0);
+
 /// Where the keyword strip sits in the transparent pass: the height it lies
 /// at, on a card's face. See [`sort_bias`].
 pub const STRIP_RUNG: f32 = CARD_LIFT + CARD_THICKNESS;

@@ -3894,6 +3894,11 @@ band is what gives rules text its priority (`vacant_band`).
   lies on the art box and never on the type line
   (`the_strip_lies_on_the_art_box_and_never_on_the_type_line`); the art box
   takes what the name bar leaves.
+- On the table its words lie over the card's face by the keyword strip's
+  share of the step to the card over it (`table::words_z`), so the next card
+  of a crowded row, or the host a card is tucked under, hides them with the
+  rest of the card
+  (`a_covered_card_s_words_do_not_show_through_the_card_over_it`).
 - No power and toughness on the table's face: a card showing its text face
   always shows its plate (`Corner::shows_plate`), which is the P/T box. The one exception is `face::world_stats`'s — an animated
   planeswalker's body, which the plate (showing loyalty) cannot say — at the
