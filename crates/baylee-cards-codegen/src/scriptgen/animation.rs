@@ -1292,13 +1292,14 @@ impl Tx<'_> {
             )?;
         }
         if let Some(raw) = p.take("HiddenKeywords") {
-            let modifier = self.animate_hidden_keywords(&raw)?;
-            out.push(Self::animate_modifier_expr(
-                filter,
-                controlled_by,
-                &modifier,
-                duration,
-            ));
+            for modifier in self.animate_hidden_keywords(&raw)? {
+                out.push(Self::animate_modifier_expr(
+                    filter,
+                    controlled_by,
+                    &modifier,
+                    duration,
+                ));
+            }
         }
         if let Some(raw) = p.take("RemoveKeywords") {
             let each: Option<Vec<&str>> = raw.split('&').map(|k| keyword_const(k.trim())).collect();
@@ -1447,31 +1448,39 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn animate_hidden_keywords(&self, raw: &str) -> Option<String> {
+    /// `HiddenKeywords$`: the sentences an animation gives besides printed
+    /// keywords. The "can't attack / can't block" ones are one keyword set,
+    /// the others a modifier each.
+    fn animate_hidden_keywords(&self, raw: &str) -> Option<Vec<String>> {
         let mut bits = Vec::new();
+        let mut modifiers = Vec::new();
         for clause in raw.split('&').map(str::trim).filter(|s| !s.is_empty()) {
-            let bit = match clause {
-                "CARDNAME can't block." => "KeywordSet::CANT_BLOCK",
-                "CARDNAME can't attack." => "KeywordSet::CANT_ATTACK",
+            match clause {
+                "CARDNAME can't block." => bits.push("KeywordSet::CANT_BLOCK"),
+                "CARDNAME can't attack." => bits.push("KeywordSet::CANT_ATTACK"),
                 "CARDNAME can't attack or block." => {
-                    "KeywordSet::CANT_ATTACK.union(KeywordSet::CANT_BLOCK)"
+                    bits.push("KeywordSet::CANT_ATTACK.union(KeywordSet::CANT_BLOCK)");
+                }
+                "CARDNAME must be blocked if able." => {
+                    modifiers.push("Modifier::MustBeBlockedByAtLeastIfAble(1)".to_string());
                 }
                 _ => {
                     self.note(format!("`Animate` granting hidden keyword `{clause}`"));
                     return None;
                 }
-            };
-            bits.push(bit);
+            }
         }
-        if bits.is_empty() {
+        if bits.is_empty() && modifiers.is_empty() {
             self.note("`Animate` granting empty hidden keywords".to_string());
             return None;
         }
-        let joined = bits
-            .iter()
-            .skip(1)
-            .fold(bits[0].to_string(), |acc, b| format!("{acc}.union({b})"));
-        Some(format!("Modifier::AddKeyword({joined})"))
+        if let Some((first, rest)) = bits.split_first() {
+            let joined = rest
+                .iter()
+                .fold((*first).to_string(), |acc, b| format!("{acc}.union({b})"));
+            modifiers.insert(0, format!("Modifier::AddKeyword({joined})"));
+        }
+        Some(modifiers)
     }
 
     /// Layer 4 of an [`Self::animate_effect`]: the types it becomes. A word

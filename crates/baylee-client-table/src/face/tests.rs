@@ -238,7 +238,15 @@ fn the_table_face_writes_its_first_sentence_in_its_text_box() {
         toughness: 2,
         damage: 0,
     };
-    let texts = spawn_world(&mut commands, card, &face, &fit, word, plate, &test_fonts());
+    let texts = spawn_world(
+        &mut commands,
+        (card, 0.1),
+        &face,
+        &fit,
+        word,
+        plate,
+        &test_fonts(),
+    );
     queue.apply(&mut world);
     let root = sentence_root(&world, &texts);
     let spans: Vec<String> = world
@@ -311,7 +319,7 @@ fn the_table_face_stands_in_its_bars() {
         );
         let texts = spawn_world(
             &mut commands,
-            card,
+            (card, 0.1),
             &face,
             &fit,
             word,

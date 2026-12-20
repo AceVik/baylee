@@ -483,6 +483,8 @@ pub mod embalmer_s_tools;
 pub mod emberhorn_minotaur;
 #[path = "aer/embraal_gear_smasher.rs"]
 pub mod embraal_gear_smasher;
+#[path = "xln/emergent_growth.rs"]
+pub mod emergent_growth;
 #[path = "xln/emissary_of_sunrise.rs"]
 pub mod emissary_of_sunrise;
 #[path = "pxln/emperor_s_vanguard.rs"]
@@ -1059,6 +1061,8 @@ pub mod peema_aether_seer;
 pub mod pendulum_of_patterns;
 #[path = "xln/perilous_voyage.rs"]
 pub mod perilous_voyage;
+#[path = "aer/pia_s_revolution.rs"]
+pub mod pia_s_revolution;
 #[path = "xln/pillar_of_origins.rs"]
 pub mod pillar_of_origins;
 #[path = "xln/pious_interdiction.rs"]

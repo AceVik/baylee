@@ -344,6 +344,24 @@ pub fn through_combat(e: &mut Engine<RegistryLookup>) {
     pass_until(e, |e| e.state().turn.phase == Phase::SecondMain);
 }
 
+/// Puts a card of `seat`'s hand on top of their library, where the harness'
+/// own deck is all Forests.
+#[track_caller]
+pub fn put_on_top(e: &mut Engine<RegistryLookup>, seat: PlayerId, card: CardIndex) -> ObjectId {
+    let id = in_hand(e, seat, card).expect("the card is in hand");
+    let state = e.dev_state_mut(seat).expect("the harness may set up");
+    state
+        .move_object(
+            id,
+            baylee_engine::zone::ZoneLocation::Library(seat),
+            baylee_engine::zone::ZonePosition::Top,
+            baylee_engine::event::Cause::Setup,
+        )
+        .expect("a hand card may be moved");
+    e.refresh_offer();
+    id
+}
+
 pub fn zone_of(e: &Engine<RegistryLookup>, id: ObjectId) -> Zone {
     e.state().object(id).expect("object exists").zone
 }
@@ -466,4 +484,39 @@ pub fn pass_once(e: &mut Engine<RegistryLookup>) {
         panic!("priority expected, got {:?}", e.pending());
     };
     e.apply(player, PlayerAction::PassPriority).unwrap();
+}
+
+/// Answers a spell's "target player" with `seat`.
+#[track_caller]
+pub fn aim_player(e: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    let Pending::ChoosePlayer { player, .. } = e.pending().clone() else {
+        panic!("a player question was expected, got {:?}", e.pending());
+    };
+    e.apply(player, PlayerAction::ChoosePlayer(seat)).unwrap();
+}
+
+/// Attacks with `attacker`, which must be blocked if able (CR 509.1c), beside
+/// `free`, which need not be: player 1, whose one creature able to block is
+/// `blocker`, may neither decline nor block `free`, and blocks `attacker`.
+#[track_caller]
+pub fn must_be_blocked(
+    e: &mut Engine<RegistryLookup>,
+    attacker: ObjectId,
+    free: ObjectId,
+    blocker: ObjectId,
+) {
+    attack(e, &[attacker, free]);
+    for refused in [vec![], vec![(blocker, free)]] {
+        assert!(
+            e.apply(
+                P1,
+                PlayerAction::DeclareBlockers {
+                    blockers: refused.clone()
+                }
+            )
+            .is_err(),
+            "{refused:?} leaves the wanted attacker unblocked"
+        );
+    }
+    block(e, &[(blocker, attacker)]);
 }

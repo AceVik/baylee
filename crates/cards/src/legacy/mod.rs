@@ -134,6 +134,9 @@ mod r2_the_curse_of_fenric;
 mod r2_vedalken_engineer;
 mod r2_wand_of_vertebrae;
 mod r2_wayta_trainer_prodigy;
+mod r4_primitive_etchings;
+mod r4_replenish;
+mod r4_rowen;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -496,6 +499,11 @@ static ROWS: &[Row] = &[
         old: &r2_perpetual_timepiece::CARD,
     },
     Row {
+        card: baylee_core::generated::index::PRIMITIVE_ETCHINGS,
+        fixed_in: 5,
+        old: &r4_primitive_etchings::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::PRINCESS_IRULAN_CORRINO,
         fixed_in: 1,
         old: &r0_princess_irulan_corrino::CARD,
@@ -536,9 +544,19 @@ static ROWS: &[Row] = &[
         old: &r2_renowned_weaponsmith::CARD,
     },
     Row {
+        card: baylee_core::generated::index::REPLENISH,
+        fixed_in: 5,
+        old: &r4_replenish::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RHOX,
         fixed_in: 1,
         old: &r0_rhox::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ROWEN,
+        fixed_in: 5,
+        old: &r4_rowen::CARD,
     },
     Row {
         card: baylee_core::generated::index::RUTHLESS_INVASION,

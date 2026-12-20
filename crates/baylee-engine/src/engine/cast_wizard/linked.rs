@@ -155,6 +155,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost => {
                 self.immediate_free_options(player, card, cast_only)
             }
+            baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(most) => {
+                let def = self
+                    .state
+                    .object(card)
+                    .and_then(|o| o.card)
+                    .and_then(|c| self.lookup.card(c.index))
+                    .ok_or(EngineError::IllegalAction("card is gone"))?;
+                let mut options = self.immediate_free_options(player, card, cast_only)?;
+                // "If that spell's mana value is N or less" asks the face being
+                // cast. A land face is no spell, so it is not offered.
+                options.retain(|option| {
+                    let face = match option.kind {
+                        CastModeKind::PlayLandFace(_) => return false,
+                        CastModeKind::Face(face) => face,
+                        _ => 0,
+                    };
+                    def.faces[face].mana_cost.cmc() <= u32::from(most)
+                });
+                for (index, option) in options.iter_mut().enumerate() {
+                    option.index = u32::try_from(index).expect("bounded cast options");
+                }
+                Ok(options)
+            }
             baylee_cards_dsl::PlayCostMode::Normal => {
                 self.immediate_paid_options(player, card, None, false, cast_only)
             }
@@ -182,7 +205,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             _ => (None, WizardStage::ChooseMode),
         };
         let (free, override_mana_cost, effect_cast) = match cost_mode {
-            baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost => {
+            baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(_) => {
                 (true, None, EffectCast::Plain)
             }
             baylee_cards_dsl::PlayCostMode::Normal => (false, None, EffectCast::Plain),

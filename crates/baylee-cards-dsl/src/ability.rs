@@ -1701,6 +1701,12 @@ pub enum Trigger {
         /// of a matching spell or ability (Valiant / `FirstTime$ True`).
         first_time_each_turn: bool,
     },
+    /// "Whenever you reveal a [filter] card this way", where the way is this
+    /// permanent's own [`crate::Modifier::RevealsFirstDrawOnOwnTurns`]: the
+    /// revealed card matches the filter (`EventObject` is the card,
+    /// `EventPlayer` the player who drew it). Appended to preserve replay
+    /// identities.
+    DrawRevealed(&'static Filter),
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

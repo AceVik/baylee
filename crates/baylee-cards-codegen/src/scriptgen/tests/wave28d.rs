@@ -775,9 +775,6 @@ fn wave28d_filter_copy_and_pump_refusals() {
         "Name:BracersLike\nManaCost:2\nTypes:Artifact\n\
          T:Mode$ AbilityCast | ValidCard$ Creature.YouCtrl | ValidSA$ SpellAbility.!ManaAbility | TriggerZones$ Battlefield | Execute$ TrigCopy\n\
          SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | CopyAmount$ 2 | MayChooseTarget$ True",
-        // Pump "must be blocked if able" (NOT Lure!) MUST refuse!
-        "Name:CompelledDuel\nManaCost:1 G\nTypes:Sorcery\n\
-         A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +3 | NumDef$ +3 | KW$ HIDDEN CARDNAME must be blocked if able.",
         // Gravitic Punch (DamageEqualToPower only supports battlefield objects, not players) MUST refuse!
         "Name:GraviticPunch\nManaCost:3 R\nTypes:Sorcery\n\
          A:SP$ TargetOnly | ValidTgts$ Creature.YouCtrl | SubAbility$ SoulsDamage\n\
@@ -1539,9 +1536,6 @@ fn wave28d_p3_refusals() {
          SVar:DBDraw:DB$ Draw | NumCards$ X | Defined$ TriggeredPlayer | SubAbility$ DBCleanup\n\
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
          SVar:X:Remembered$Amount",
-        // Must be blocked if able (single blocker, NOT all able blockers) -> MUST refuse!
-        "Name:EnlargeLike\nManaCost:3 G G\nTypes:Sorcery\n\
-         A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +7 | NumDef$ +7 | KW$ Trample & HIDDEN CARDNAME must be blocked if able.",
         // Player Shroud (no Modifier::PlayerShroud in DSL) -> MUST refuse!
         "Name:GildedLightLike\nManaCost:1 W\nTypes:Instant\n\
          A:SP$ Pump | Defined$ You | KW$ Shroud",

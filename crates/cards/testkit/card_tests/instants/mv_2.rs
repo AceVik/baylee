@@ -4,6 +4,8 @@
 use super::*;
 
 mod chain_of_plasma;
+mod disturbed_slumber;
+mod elemental_uprising;
 mod jaded_response;
 mod unexpectedly_absent;
 
@@ -209,6 +211,7 @@ mod tribal_unity;
 mod twincast;
 mod updraft;
 mod vanishing_verse;
+mod vengeant_earth;
 mod vengeful_dreams;
 mod vitalizing_cascade;
 mod volcanic_geyser;

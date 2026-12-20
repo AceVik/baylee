@@ -1657,6 +1657,9 @@ fn apply(
         | Modifier::Goaded
         | Modifier::ManaIsAnyColor
         | Modifier::SpendManaAs { .. }
+        | Modifier::SpendManaAsAnyColor
+        | Modifier::RevealsFirstDrawOnOwnTurns
+        | Modifier::RevealsFirstDrawEachTurn
         | Modifier::SearchTakeover
         // CR 613.11: a rule, so there is no characteristic to write. The
         // untap step reads it (`progress::untap_step`).

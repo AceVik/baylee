@@ -473,6 +473,33 @@ fn hidden_ids_carry_no_identity() {
     );
 }
 
+/// A first draw shown by `Modifier::RevealsFirstDrawOnOwnTurns` is back in a
+/// hidden hand: the fork's journal forgets the card's id and keeps the
+/// revealing permanent's.
+#[test]
+fn a_revealed_first_draws_id_is_forgotten() {
+    let mut source = settled_main(1, their_deck());
+    let revealer = source.state().zones.list(ZoneLocation::Battlefield)[0];
+    let drawn = source.state().zones.list(ZoneLocation::Hand(THEM))[0];
+    source.state.journal.record(GameEvent::DrawRevealed {
+        source: revealer,
+        player: THEM,
+        object: drawn,
+    });
+    source.trigger_scan_seq = source.state.journal.last_seq();
+    let fork = fork(&source, 3);
+    let kept: Vec<_> = fork
+        .journal()
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry.event {
+            GameEvent::DrawRevealed { source, object, .. } => Some((source, object)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kept, [(revealer, ObjectId::NO_SOURCE)]);
+}
+
 /// What the hidden cards are made of is the deck, and the fork deals what
 /// that deck hides: two games apart only in their deck fork apart, each
 /// into its own cards, when I know the decks — and when I do not, they are

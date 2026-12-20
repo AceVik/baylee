@@ -31,6 +31,7 @@ fn portraits_are_unpickable_children_and_leave_with_their_face() {
         key,
         band,
         crate::cardmat::veil::PHASED,
+        0.1,
     )
     .expect("original item");
     ui(&mut scene.commands(), card, key, Some(band), 400.0);
@@ -48,10 +49,7 @@ fn portraits_are_unpickable_children_and_leave_with_their_face() {
         .expect("state");
     assert_eq!(u32::from(state.veil), crate::cardmat::veil::PHASED);
     let pose = scene.get::<Transform>(portrait).expect("pose");
-    assert!(
-        pose.translation.z > crate::table::CARD_THICKNESS,
-        "the picture must stand above the slab's surface"
-    );
+    assert_eq!(pose.translation.z.to_bits(), 0.1_f32.to_bits());
     let rect = square(band);
     assert!(
         (pose.translation.x - (rect.center().x - 0.5) * baylee_client_core::layout::CARD_WIDTH)
@@ -83,7 +81,7 @@ fn hidden_or_unrecognized_identities_and_occupied_bands_get_no_portrait() {
             ArtSize::Normal,
         )),
     ] {
-        assert!(world(&mut scene.commands(), card, key, band, 0).is_none());
+        assert!(world(&mut scene.commands(), card, key, band, 0, 0.1).is_none());
         ui(&mut scene.commands(), card, key, Some(band), 400.0);
     }
     let key = Some(ImageKey::token(
