@@ -7,7 +7,7 @@ the commit that brought these files):
 | Scene | What it shows | Card images |
 | --- | --- | --- |
 | `shot-hero` | loop: a four-player Commander game in its ninth turn, the whole table; an angel flies at each opponent, strikes twice and the life totals move | yes |
-| `shot-table-duel` | loop: angels against dragons, close up; four attack, three are blocked, two waves of damage, and the Shivan Dragon falls | yes |
+| `shot-combat` | loop: angels against dragons, close up; four attack, three are blocked, two waves of damage, and the Shivan Dragon falls | yes |
 | `shot-deck-builder` | loop: a search narrows as it is typed, Serra Angel goes into the deck, the curve and the colours answer, the deck's list, and back | yes |
 | `shot-ranked` | loop: two ranked players line up before their game, with league, division and record of each player and each deck | no |
 | `shot-sleeves-playmats` | loop: a sleeve and a playmat are chosen for a deck, and the table wears them. All are **example designs** | no |
@@ -22,8 +22,7 @@ Two are recordings of **0.4.2-beta.o1**, made on 18.12.2026:
 `<name>.avif` is an animated AVIF at 30 fps and `<name>.webp` a still
 poster from the same loop, for reduced motion and for browsers without
 animated AVIF; the same at 640×375 as `<name>-640.*`.
-`shot-table-duel-still.avif` is that scene's poster as AVIF. How they were
-made is in §"The 0.4.4 scenes" and §"The 0.4.2 scenes" below.
+How they were made is in §"The 0.4.4 scenes" and §"The 0.4.2 scenes" below.
 
 The older screenshots are recordings of Baylee **0.3.4-beta.o1** (tag
 `v0.3.4-beta.o1`), made on 10.12.2026 with the client offline: no gateway,
@@ -33,24 +32,25 @@ sizes, 1200×703 and 640×375 (`-640`), as AVIF and as WebP.
 
 | Scene | What it shows | Card images |
 | --- | --- | --- |
+| `shot-table-duel` | the 3D table, a Commander duel against the house AI, turn 2: four creatures attack, two are blocked | yes |
 | `shot-table-ring` | the 3D table with four seats (three house AI chairs), an attack and its damage | yes |
 | `shot-game-log` | the duel table with the game log on the right: draws, the land, the attacks and the blocks | yes |
 | `shot-lobby` | the lobby: ranked play, the Daily and Weekly challenges and two open tables | no |
 | `shot-room` | a hosted room with a guest and two open AI chairs | no |
 | `shot-challenges` | the Daily challenge "Crossroads" with its global ranking | no |
 
-For `shot-table-ring`, `<name>.avif` is a loop (animated AVIF, 12 fps,
-3.5 s), `<name>.webp` the still and `<name>-still.avif` the same still as
-AVIF. The other scenes are stills in
+For the two table scenes, `<name>.avif` is a loop (animated AVIF, 12 fps;
+4.4 s for the duel, 3.5 s for the ring), `<name>.webp` the still and
+`<name>-still.avif` the same still as AVIF. The other scenes are stills in
 both formats. The lobby, the room and the challenge ranking show the
 client's end-to-end test fixture: its account, tables and player names
 are synthetic, no real players.
 
 ## Card images
 
-The card images in `shot-hero`, `shot-table-duel`, `shot-table-ring`,
-`shot-game-log` and `shot-deck-builder` (every size and format, loops and
-stills) are
+The card images in `shot-hero`, `shot-combat`, `shot-table-duel`,
+`shot-table-ring`, `shot-game-log` and `shot-deck-builder` (every size and
+format, loops and stills) are
 © Wizards of the Coast, provided by [Scryfall](https://scryfall.com). They
 are not covered by this repository's licence (AGPL-3.0); they are shown as
 unofficial Fan Content under Wizards of the Coast's
@@ -60,9 +60,7 @@ dimmed, tinted, covered or clipped, and no Universes Beyond card appears.
 Nothing of ours lies on a name, a picture, a text or an artist's line; what
 the client says about a card stands beside it. The small plate with a changed
 power and toughness, and for a moment a life number, reach over the black
-border.
-Every place that shows these pictures
-credits "Card images: Scryfall · © Wizards of the Coast" next to them,
+border. Every place that shows these pictures credits "Card images: Scryfall · © Wizards of the Coast" next to them,
 stays free, and says that it is unofficial Fan Content: "Portions of the
 materials used are property of Wizards of the Coast." (`docs/legal.md`,
 "Recordings of the game show its card images"). The lobby, room,
@@ -85,7 +83,7 @@ clock slowed to a fifth or a third. No take used here dropped a frame.
 **What is staged.** The fights are played by the engine, from a dealt
 position. Laid over that game, and said here because a visitor cannot see it:
 
-- The past: the turn number (`shot-hero`, `shot-table-duel`), the life totals
+- The past: the turn number (`shot-hero`, `shot-combat`), the life totals
   the game began with, and the cards in the graveyards of `shot-hero`. The
   libraries still count the whole deck.
 - The opponents' names. Joren, Liska and Maelis are chairs of the house AI.
@@ -123,8 +121,8 @@ dissolve into their beginning.
 | --- | --- | --- | --- | --- |
 | `shot-hero.avif` | 130 (4.3 s) | 520 | 296,422 B | 95.6 |
 | `shot-hero-640.avif` | 130 | 280 | 160,496 B | 96.7 |
-| `shot-table-duel.avif` | 130 (4.3 s) | 560 | 335,948 B | 94.7 |
-| `shot-table-duel-640.avif` | 130 | 300 | 177,176 B | 95.6 |
+| `shot-combat.avif` | 130 (4.3 s) | 560 | 335,948 B | 94.7 |
+| `shot-combat-640.avif` | 130 | 300 | 177,176 B | 95.6 |
 | `shot-deck-builder.avif` | 203 (6.8 s) | 310 | 232,426 B | 96.7 |
 | `shot-deck-builder-640.avif` | 203 | 175 | 148,091 B | 97.1 |
 | `shot-ranked.avif` | 192 (6.4 s) | 260 | 161,004 B | 96.6 |
@@ -137,7 +135,7 @@ The commands, with `--small-rate`, `--quality` (76 to 80) and `--poster`
 
 ```sh
 cargo tools site film $T/hero/take --name hero --crop 1792x1050+0+0 --cut 24 --rate 520
-cargo tools site film $T/combat/take --name table-duel --crop 1646x965+73+93 --skip 90 --cut 24 --rate 560
+cargo tools site film $T/combat/take --name combat --crop 1646x965+73+93 --skip 90 --cut 24 --rate 560
 cargo tools site film $T/deck-builder/take --name deck-builder --crop 1920x1125+0+0 \
   --skip 70,121,154,155,156,181 --cut 20 --rate 310
 cargo tools site film $T/ranked/take --name ranked --crop 1920x1125+0+0 --fade 18 --rate 260
