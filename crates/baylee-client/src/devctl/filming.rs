@@ -12,7 +12,17 @@ use bevy::prelude::*;
 
 /// Whether the tools are out of the picture.
 #[derive(Resource, Default)]
-pub(super) struct Filming(pub(super) bool);
+pub(super) struct Filming(bool);
+
+impl Filming {
+    /// Takes the request's word, and answers with it. Anything but `true` and
+    /// `false` changes nothing and is not answered.
+    pub(super) fn told(&mut self, wanted: Option<&str>) -> Option<String> {
+        let on = wanted?.parse::<bool>().ok()?;
+        self.0 = on;
+        Some(format!("\"filming\":{on}"))
+    }
+}
 
 pub(super) fn install(app: &mut App) {
     app.init_resource::<Filming>().add_systems(

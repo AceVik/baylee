@@ -615,11 +615,8 @@ fn shell_knobs(
             }
             said.push(format!("\"input\":{}", quoted(input)));
         }
-        if let (Some(on @ ("true" | "false")), Some(filming)) =
-            (field(body, "filming"), filming.as_mut())
-        {
-            filming.0 = on == "true";
-            said.push(format!("\"filming\":{on}"));
+        if let Some(filming) = filming.as_deref_mut() {
+            said.extend(filming.told(field(body, "filming")));
         }
         if let (Some(open), Some(gallery)) = (field(body, "gallery"), gallery.as_mut()) {
             gallery.open = open == "true";
