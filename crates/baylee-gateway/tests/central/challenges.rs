@@ -258,6 +258,11 @@ async fn play(
                     let action = actions
                         .get(sent)
                         .expect("a verified answer for this question");
+                    // The engine counts whole milliseconds from the sent
+                    // question, and a game of none is no sprint. An answer
+                    // already waiting when a busy host starts to count made
+                    // such a game (20.12.2026); a person takes longer.
+                    tokio::time::sleep(Duration::from_millis(5)).await;
                     common::send(
                         &mut socket,
                         &Envelope {

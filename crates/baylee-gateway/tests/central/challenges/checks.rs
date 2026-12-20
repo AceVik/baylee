@@ -135,7 +135,12 @@ fn completed(
         if candidate.kind == api::Kind::Weekly && board == api::Board::Sprint {
             assert!(standings.is_empty(), "disconnected victory is not a sprint");
         } else {
-            assert_eq!(standings.len(), 1);
+            assert_eq!(
+                standings.len(),
+                1,
+                "{board:?} of the {:?} task, after {completed:?}",
+                candidate.kind
+            );
             assert!(standings[0].own);
             assert_eq!(standings[0].rank, 1);
         }
