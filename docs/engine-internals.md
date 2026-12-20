@@ -884,8 +884,10 @@ with shared turns, life and poison.
 
 Both player states mirror the same life and poison totals. Apply replacement
 effects to the affected player and attribute damage, gain and loss to that
-head. Mirroring the result does not create a second event. Keep commander
-damage per commander and per recipient. Check defeat for the whole team,
+head. Mirroring the result does not create a second event. For each commander,
+sum combat damage dealt to either head. Both states mirror that total
+([Wizards format rules](https://magic.wizards.com/en/formats/two-headed-giant)).
+Check defeat for the whole team,
 including a concession or the fifteenth poison counter. The variant is
 opt-in so historical games with ordinary teams keep their own rules and
 state fingerprints.

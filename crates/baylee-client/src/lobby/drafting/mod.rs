@@ -13,6 +13,13 @@ mod http;
 mod tests;
 pub(super) use draw::{draw, entry};
 
+#[derive(Component)]
+pub(super) struct DraftClock;
+
+fn countdown(seconds: u64) -> String {
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
 type Reply = Arc<Mutex<Option<Result<DraftLobby, String>>>>;
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -281,6 +288,7 @@ pub(super) fn update(
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
     mut pending: Local<Option<(u64, bevy::clipboard::ClipboardRead)>>,
     mailbox: Res<Mailbox>,
+    mut clocks: Query<&mut Text, With<DraftClock>>,
 ) {
     if !state.draft.open {
         *pending = None;
@@ -340,6 +348,22 @@ pub(super) fn update(
         raw.draft.interval = 0.;
         match reply.unwrap_or_else(|| Err(Phrase::DraftError.text(raw.lobby.lang()).into())) {
             Ok(data) => {
+                // A ticking countdown must not tear down the pack under a
+                // pointer or reset a card preview. Structural changes still
+                // invalidate the lobby as usual.
+                if let Some(after) = data.current.as_ref().and_then(|t| t.seconds_left)
+                    && let Some(before) = raw
+                        .draft
+                        .data
+                        .current
+                        .as_mut()
+                        .and_then(|t| t.seconds_left.as_mut())
+                    && *before != after
+                    && let Ok(mut clock) = clocks.single_mut()
+                {
+                    *before = after;
+                    clock.0 = countdown(after);
+                }
                 if raw.draft.data != data {
                     let game = data.current.as_ref().and_then(|t| t.game_id.clone());
                     let new_match = game

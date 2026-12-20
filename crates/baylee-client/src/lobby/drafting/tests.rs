@@ -92,6 +92,21 @@ fn draft_shows_the_actual_pack_then_edits_the_suggested_deck_and_forgets_it_on_l
         .draft
         .apply(table(&draft));
     app.update();
+    let mut clocks = app
+        .world_mut()
+        .query_filtered::<Entity, With<super::DraftClock>>();
+    let clock = clocks.single(app.world()).unwrap();
+    let mut next = table(&draft);
+    next.current.as_mut().unwrap().seconds_left = Some(29);
+    let response = super::Reply::default();
+    *response.lock().unwrap() = Some(Ok(next));
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .bypass_change_detection()
+        .draft
+        .request = Some(response);
+    app.update();
+    assert_eq!(app.world().get::<Text>(clock).unwrap().0, "00:29");
     let first = actions(&mut app);
     for i in 0..8 {
         assert!(first.contains(&Action::Pick(1, 1, i)));

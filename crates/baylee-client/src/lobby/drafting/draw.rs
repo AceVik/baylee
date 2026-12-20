@@ -353,12 +353,14 @@ fn pod_header(c: &mut Commands, parent: Entity, kit: Kit, table: &DraftTable) ->
     let header = row(c, parent, kit);
     title(c, header, kit, &table.room.name);
     if let Some(seconds) = table.seconds_left {
-        let clock = parts::badge(
+        let clock = controls::label(
             c,
             kit,
-            &format!("{:02}:{:02}", seconds / 60, seconds % 60),
+            &super::countdown(seconds),
+            kit.m.body,
             palette::ACCENT,
         );
+        c.entity(clock).insert(super::DraftClock);
         c.entity(header).add_child(clock);
     }
     for (i, name) in table.room.players.iter().enumerate() {
