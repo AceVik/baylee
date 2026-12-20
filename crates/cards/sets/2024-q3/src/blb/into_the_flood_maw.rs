@@ -18,7 +18,7 @@ card!(
     oracle_id = "8cb36a67-9206-4665-a03f-64f52ba559c4",
     scryfall_id = "50b9575a-53d9-4df7-b86c-cda021107d3f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Into the Flood Maw",
         mana_cost = mana!("{U}"),

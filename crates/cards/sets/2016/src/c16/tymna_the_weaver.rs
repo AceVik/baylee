@@ -16,7 +16,7 @@ card!(
     commander = CommanderRule::Legendary,
     partner = PartnerKind::Partner,
     keywords = KeywordSet::LIFELINK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tymna the Weaver",
         mana_cost = mana!("{1}{W}{B}"),

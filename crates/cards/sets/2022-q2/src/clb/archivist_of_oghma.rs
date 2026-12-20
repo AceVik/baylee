@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f6589e02-8c84-4069-88d1-ebcc8520cae1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Archivist of Oghma",
         mana_cost = mana!("{1}{W}"),

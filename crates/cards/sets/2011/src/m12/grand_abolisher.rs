@@ -11,7 +11,7 @@ card!(
     oracle_id = "c749f23c-40c0-4159-b84c-a70cbb062c14",
     scryfall_id = "ee793ed2-7d59-4640-8868-ad486600df2c",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grand Abolisher",
         mana_cost = mana!("{W}{W}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "6d56aeb1-0a50-46b6-abdb-cd6575a98dc3",
     scryfall_id = "9588be49-d9b5-4491-a5a0-10bcadc9f8b3",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Praetor's Grasp",
         mana_cost = mana!("{1}{B}{B}"),

@@ -18,7 +18,7 @@ card!(
     scryfall_id = "ade32396-8841-4ba4-8852-d11146607f21",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mockingbird",
         mana_cost = mana!("{X}{U}"),

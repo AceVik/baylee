@@ -10,7 +10,7 @@ card!(
     oracle_id = "8d0adc5c-3fdd-4e22-b783-5651f8e57b65",
     scryfall_id = "fb80afc3-4887-42a0-afb2-7fa997981fb2",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Final Fortune",
         mana_cost = mana!("{R}{R}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "aa41e0e6-d04e-48d6-8450-02b972dd0bb1",
     scryfall_id = "a5cf45aa-ed34-4add-a2ec-fc11f8c15ffa",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mnemonic Betrayal",
         mana_cost = mana!("{1}{U}{B}"),
