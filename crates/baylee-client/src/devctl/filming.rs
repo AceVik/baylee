@@ -1,11 +1,13 @@
 //! `/shell {"filming":"true"}`: the table without the controls that are only
 //! tools, for a picture of the game. What goes is the arrangement's pill, the
 //! report button, the hand's sorting chip, the slip over the hand, which lies
-//! on the own lands where a picture ends above the hand, and the step tiles
-//! with their caption, which a nearer camera cuts at the edge of the frame. They stay in
+//! on the own lands where a picture ends above the hand, and the step panels,
+//! which a nearer camera cuts at the edge of the frame and whose glass would
+//! lie on an attacker's print. They stay in
 //! the tree and keep their places; only their drawing stops, and `"false"`
 //! brings it back. Cards, seats, lines, life and buttons of the game stay.
 
+use crate::hud::seatbar::attached::Panel;
 use bevy::prelude::*;
 
 /// Whether the tools are out of the picture.
@@ -23,23 +25,29 @@ pub(super) fn install(app: &mut App) {
 fn clear_the_set(
     filming: Res<Filming>,
     mut tools: Query<
-        (&mut Visibility, Option<&crate::hud::MenuButton>),
+        (
+            &mut Visibility,
+            Option<&crate::hud::MenuButton>,
+            Option<&Panel>,
+        ),
         Or<(
             With<crate::arrangement::ArrangementPill>,
             With<crate::report::ReportCorner>,
-            With<crate::hud::seatbar::attached::PhaseHint>,
-            With<crate::hud::seatbar::attached::PhaseCaption>,
+            With<Panel>,
             With<crate::hud::DrawerRoot>,
             With<crate::hud::MenuButton>,
         )>,
     >,
 ) {
     if filming.is_changed() {
-        crate::staged::take_the_steps_out(filming.0);
+        crate::staged::film(filming.0);
     } else if !filming.0 {
         return;
     }
-    for (mut shown, button) in &mut tools {
+    for (mut shown, button, panel) in &mut tools {
+        if panel.is_some_and(|p| !matches!(p, Panel::Phases)) {
+            continue;
+        }
         if button.is_some_and(|b| !matches!(b.action, crate::hud::MenuAction::SortHand(_))) {
             continue;
         }

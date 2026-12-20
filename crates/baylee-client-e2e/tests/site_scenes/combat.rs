@@ -160,7 +160,7 @@ fn combat() {
             .env("BAYLEE_DEV_SEAT_BOARD", BOARD)
             .env("BAYLEE_DEV_SEAT_HAND", HAND)
             .env("BAYLEE_DEV_SEAT_LIFE", "0:14;1:27")
-            .setting("table", boards(2, &[(10_500, -1500, 1300), (-10_500, 1500, 1300)]))
+            .setting("table", boards(2, &[(12_000, -1500, 1240), (-12_000, 1500, 1240)]))
     };
     scene("combat", set, |client, studio| {
         client.play_the_house()?;

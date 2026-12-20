@@ -134,6 +134,7 @@ impl Painter<'_, '_, '_> {
         duration: f32,
         first: bool,
         cue: bool,
+        ring: bool,
     ) {
         let delay = if let Some(from) = source {
             let delay = APPROACH / self.speed;
@@ -159,6 +160,9 @@ impl Painter<'_, '_, '_> {
         } else {
             0.
         };
+        if !ring {
+            return;
+        }
         self.emit(
             Impact {
                 started: started + delay,
@@ -230,6 +234,16 @@ impl Painter<'_, '_, '_> {
     }
 }
 
+/// The part of a stroke that lies between two cards: from the rim of the
+/// print it leaves to the rim of the one it meets, each card given by its
+/// middle and its scale. A scale of nothing is a place and no card.
+pub(super) fn between_the_prints((from, out): (Vec3, f32), (to, into): (Vec3, f32)) -> (Vec3, Vec3) {
+    use baylee_client_core::layout::{CARD_HEIGHT, CARD_WIDTH};
+    let rim = 0.5 * CARD_HEIGHT.hypot(CARD_WIDTH) + 0.08;
+    let way = ((to - from) * Vec3::new(1., 0., 1.)).normalize_or_zero();
+    (from + way * rim * out, to - way * rim * into)
+}
+
 fn raised(p: Vec3) -> Vec3 {
     // Both cards lift by up to 0.075 during reciprocal strikes. Keep the
     // flash clear of their opaque faces, including when both pulses overlap.
@@ -239,6 +253,16 @@ fn raised(p: Vec3) -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_filmed_stroke_crosses_no_print() {
+        let (from, to) = (Vec3::new(0., 0.1, 6.), Vec3::new(1., 0.1, -6.));
+        let (start, end) = between_the_prints((from, 1.3), (to, 1.3));
+        let half = 0.5 * 1.397 * 1.3;
+        assert!(from.z - start.z > half && end.z - to.z > half, "{start} {end}");
+        let (_, plate) = between_the_prints((from, 1.), (to, 0.));
+        assert!((plate - to).length() < 1e-5, "a name plate is met in its middle");
+    }
 
     #[test]
     fn reciprocal_sweeps_part_then_arrive_at_the_exact_contact_points() {

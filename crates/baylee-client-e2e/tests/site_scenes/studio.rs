@@ -21,8 +21,8 @@ const SCALE: &str = "1.5";
 /// A window of another shape than the picture, which `cargo tools site film
 /// --crop` cuts out of it.
 pub struct Frame {
-    viewport: Viewport,
-    scale: &'static str,
+    pub viewport: Viewport,
+    pub scale: &'static str,
 }
 
 impl Frame {
@@ -259,7 +259,7 @@ fn middle_drag(client: &Client, from: (f32, f32), by: (f32, f32)) -> Result<()> 
 /// Control held, then across the table by `pan`. Ends with the pointer
 /// parked and the picture at rest.
 pub fn camera(client: &Client, up: f32, pan: (f32, f32)) -> Result<()> {
-    const HANDLE: (f32, f32) = (640.0, 250.0);
+    const HANDLE: (f32, f32) = (640.0, 300.0);
     if up != 0.0 {
         asked(client, "key", &json!({"name": "ControlLeft", "hold": true}))?;
         let dragged = middle_drag(client, HANDLE, (0.0, -up));

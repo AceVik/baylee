@@ -66,12 +66,17 @@ fn open(client: &Client) -> Result<()> {
     client.type_text(SEARCH)?;
     client.click(press("Build(SetTab(Stats))"))?;
     client.settled()?;
-    // Down to the curve and the colours under it.
-    client.scroll(at(1130.0, 480.0), -19.0)?;
+    to_the_curve(client)?;
     client.click(press("Build(FocusBuild(Search))"))?;
     pointer_away(client, AWAY)?;
     client.settled()?;
     Ok(())
+}
+
+/// Down from the figures to the curve and the colours under it, with the
+/// pointer on the panel's rim, where nothing lights up.
+fn to_the_curve(client: &Client) -> Result<()> {
+    client.scroll(at(868.0, 500.0), 19.0)
 }
 
 /// Between the two panels' feet.
@@ -92,21 +97,21 @@ fn film(client: &Client, studio: &Studio) -> Result<()> {
         let screen = client.screen()?;
         client.click(add_to_deck(&screen, CARD)?)?;
         pointer_away(client, AWAY)?;
-        cue(4.2);
+        cue(4.0);
         client.click(press("Build(SetTab(Main))"))?;
         pointer_away(client, AWAY)?;
-        cue(5.4);
+        cue(5.1);
         let screen = client.screen()?;
         client.click(take_out(&screen, CARD)?)?;
         pointer_away(client, AWAY)?;
-        cue(6.3);
+        cue(6.0);
         client.click(press("Build(SetTab(Stats))"))?;
-        pointer_away(client, AWAY)?;
+        to_the_curve(client)?;
         client.click(press("Build(FocusBuild(Search))"))?;
         pointer_away(client, AWAY)?;
         for step in 0..MORE.len() {
             #[allow(clippy::cast_precision_loss)]
-            cue(0.07_f32.mul_add(step as f32, 6.9));
+            cue(0.07_f32.mul_add(step as f32, 6.7));
             client.press("Backspace")?;
         }
         Ok(())

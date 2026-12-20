@@ -60,18 +60,20 @@ impl Past {
     }
 }
 
-/// Whether the step tiles are out of the picture (`/shell {"filming":…}`).
-static STEPS_OUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Whether the table is being filmed (`/shell {"filming":…}`).
+static FILMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Takes the step tiles out of the picture, or gives them back. Their place
-/// on a board's edge is then the name plate's, which a board drawn large at
-/// the free table otherwise has no room for beside them.
-pub fn take_the_steps_out(out: bool) {
-    STEPS_OUT.store(out, std::sync::atomic::Ordering::Relaxed);
+/// Takes the tools out of the picture, or gives them back. Two things of the
+/// table follow it beside what the harness hides: a name plate takes the step
+/// tiles' place on a board's edge, which a board drawn large at the free table
+/// otherwise has no room for, and a hit is drawn between the cards and never
+/// over their prints (`docs/legal.md` §3: a recording shows no card tinted).
+pub fn film(on: bool) {
+    FILMED.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Whether a plate may use the step tiles' place.
+/// Whether the table is being filmed.
 #[must_use]
-pub fn steps_are_out() -> bool {
-    STEPS_OUT.load(std::sync::atomic::Ordering::Relaxed)
+pub fn filmed() -> bool {
+    FILMED.load(std::sync::atomic::Ordering::Relaxed)
 }

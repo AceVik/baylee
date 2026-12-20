@@ -139,13 +139,21 @@ pub fn animate(
     let now = time.elapsed_secs();
     let step = settings.as_ref().map_or(1.0, |s| s.text_size.factor());
     let still = prefs.all().reduce_motion;
+    #[cfg(feature = "dev-control")]
+    let filmed = crate::staged::filmed();
+    #[cfg(not(feature = "dev-control"))]
+    let filmed = false;
     // Asked before it is taken: a `mem::take` through the `ResMut` marks the
     // whole duel changed, and this runs on every frame.
     if duel.strikes.is_empty() && duel.impacts.pending.is_empty() {
         return;
     }
     let strikes = std::mem::take(&mut duel.strikes);
-    let damage = std::mem::take(&mut duel.impacts.pending);
+    let mut damage = std::mem::take(&mut duel.impacts.pending);
+    if filmed {
+        // Nothing is drawn on a struck card: its plate says the damage.
+        damage.retain(|hit| matches!(hit.target, LineEnd::Seat(_)));
+    }
     let speed = prefs.all().motion_speed.factor();
     let lens = shown
         .rig()
@@ -229,13 +237,24 @@ pub fn animate(
             }
         }
         let index = usize::from(strike.first);
+        // Filmed, a stroke runs from print to print and crosses neither.
+        let (from, to) = if filmed {
+            let into = match strike.target {
+                LineEnd::Object(id) => card(id).map_or(1.0, |(_, pose)| pose.scale.x),
+                LineEnd::Seat(_) => 0.0,
+            };
+            contact::between_the_prints((source, origin.scale.x), (target, into))
+        } else {
+            (source, target)
+        };
         paint.strike(
-            (!still).then_some(source),
-            target,
+            (!still).then_some(from),
+            to,
             start,
             duration,
             strike.first,
             !voiced[index],
+            !(filmed && matches!(strike.target, LineEnd::Object(_))),
         );
         voiced[index] = true;
     }

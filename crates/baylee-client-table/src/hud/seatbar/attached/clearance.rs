@@ -69,7 +69,7 @@ fn plate_at(
     let tilt = upright(along.y.atan2(along.x));
     let window = lens.window();
     #[cfg(feature = "dev-control")]
-    let bare = crate::staged::steps_are_out();
+    let bare = crate::staged::filmed();
     #[cfg(not(feature = "dev-control"))]
     let bare = false;
     let phase_width = if bare {

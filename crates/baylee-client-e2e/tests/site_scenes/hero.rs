@@ -15,12 +15,14 @@ const BOARD: &str = "0:Plains;0:Eiganjo, Seat of the Empire;0:Emeria, the Sky Ru
                      0:Swiftfoot Boots;\
                      1:Mountain;1:Castle Embereth;1:Forgotten Cave;1:Smoldering Crater;\
                      1:Shivan Dragon;1:Volcanic Dragon;1:Two-Headed Dragon;1:Red Dragon;\
+                     1:Furnace Whelp;1:Fire Diamond;\
                      1:Dragonspeaker Shaman;1:Anger;\
                      2:Forest;2:Island;2:Breeding Pool;2:Tranquil Thicket;\
                      2:Courser of Kruphix;2:Eternal Witness;2:Acidic Slime;\
-                     2:Plated Slagwurm;2:Llanowar Elves;2:Wood Elves;\
+                     2:Crucible of Worlds;2:Llanowar Elves;2:Wood Elves;\
                      3:Swamp;3:Takenuma, Abandoned Mire;3:Bojuka Bog;3:Barren Moor;\
                      3:Massacre Wurm;3:Harvester of Souls;3:Dark Confidant;3:Nirkana Revenant;\
+                     3:Ravenous Chupacabra;3:Charcoal Diamond;\
                      3:Zulaport Cutthroat;3:Blood Artist";
 /// Dealt with the rest and shown where the turns before left them. Nothing
 /// of it flies, so nothing of it could have met an angel, and the own card is

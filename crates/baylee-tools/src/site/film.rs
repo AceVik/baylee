@@ -47,6 +47,11 @@ pub(super) struct Args {
     /// image half transparent (`docs/legal.md` §3).
     #[arg(long, default_value_t = 0)]
     fade: u32,
+    /// Cut hard instead, and look for the cut among the first N and the last
+    /// N slots: the pair whose pictures are most alike, so that light, dial
+    /// and arrows stand alike where the loop starts over.
+    #[arg(long, default_value_t = 0, conflicts_with = "fade")]
+    cut: u32,
     /// Kilobits a second of the large and of the small loop.
     #[arg(long, default_value_t = 500)]
     rate: u32,
@@ -73,6 +78,16 @@ struct Crop {
     height: u32,
     left: u32,
     top: u32,
+}
+
+impl Crop {
+    /// As ffmpeg cuts it, with the comma to the next filter.
+    fn filter(self) -> String {
+        format!(
+            "crop={}:{}:{}:{},",
+            self.width, self.height, self.left, self.top
+        )
+    }
 }
 
 impl std::str::FromStr for Crop {
@@ -141,13 +156,18 @@ fn slots(ledger: &str, from: u32, take: Option<u32>) -> Result<Vec<Slot>> {
 
 /// Runs a program to its end and answers what it printed to both streams.
 fn tool(program: &str, args: &[String]) -> Result<String> {
+    let out = output(program, args)?;
+    Ok(String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned())
+}
+
+/// Runs a program to its end; a failure carries the end of what it said.
+fn output(program: &str, args: &[String]) -> Result<std::process::Output> {
     let out = Command::new(program)
         .args(args)
         .output()
         .with_context(|| format!("running {program}: is it installed?"))?;
-    let said = [out.stdout, out.stderr].concat();
-    let said = String::from_utf8_lossy(&said).into_owned();
     if !out.status.success() {
+        let said = String::from_utf8_lossy(&out.stderr);
         let tail: Vec<&str> = said.lines().rev().take(12).collect();
         bail!(
             "{program} failed ({}):\n{}",
@@ -155,7 +175,7 @@ fn tool(program: &str, args: &[String]) -> Result<String> {
             tail.into_iter().rev().collect::<Vec<_>>().join("\n")
         );
     }
-    Ok(said)
+    Ok(out)
 }
 
 fn ffmpeg(args: &[&str]) -> Result<String> {
@@ -169,13 +189,60 @@ fn text(path: &Path) -> Result<&str> {
         .with_context(|| format!("{} is no plain path", path.display()))
 }
 
+/// The size the cut is looked for at: light and lines, no grain.
+const THUMB: (usize, usize) = (300, 176);
+
+/// The loop to cut out of `frames` grey thumbnails: the first slot among the
+/// first `window`, and the slot after the last among the last `window`, whose
+/// two pictures differ least. The loop then goes from one to the other as it
+/// would have gone on by itself.
+fn best_cut(frames: &[&[u8]], window: usize) -> (usize, usize) {
+    let distance = |a: &[u8], b: &[u8]| -> u64 {
+        a.iter()
+            .zip(b)
+            .map(|(a, b)| u64::from(a.abs_diff(*b)).pow(2))
+            .sum()
+    };
+    let last = frames.len() - 1;
+    (0..window)
+        .flat_map(|start| (last + 1 - window..=last).map(move |end| (start, end)))
+        .min_by_key(|&(start, end)| distance(frames[start], frames[end]))
+        .unwrap_or((0, last))
+}
+
+/// Every slot of a list as one grey thumbnail after the other.
+fn thumbnails(list: &Path, args: &Args) -> Result<Vec<u8>> {
+    let part = args.crop.map_or_else(String::new, Crop::filter);
+    let filter = format!("{part}scale={}:{}:flags=area,format=gray", THUMB.0, THUMB.1);
+    let rate = args.fps.to_string();
+    let words = [
+        "-v",
+        "error",
+        "-r",
+        &rate,
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        text(list)?,
+        "-vf",
+        &filter,
+        "-r",
+        &rate,
+        "-f",
+        "rawvideo",
+        "-",
+    ];
+    let words: Vec<String> = words.iter().map(|w| (*w).to_owned()).collect();
+    Ok(output("ffmpeg", &words)?.stdout)
+}
+
 /// The filter that makes the loop: every frame scaled uniformly, its odd
 /// last row or column cut, and the tail faded into the head.
 fn filter(size: (u32, u32), crop: Option<Crop>, frames: u32, fade: u32, fps: u32) -> String {
     let (w, h) = size;
-    let part = crop.map_or_else(String::new, |c| {
-        format!("crop={}:{}:{}:{},", c.width, c.height, c.left, c.top)
-    });
+    let part = crop.map_or_else(String::new, Crop::filter);
     let scale = format!(
         "format=rgb24,{part}scale=w={w}:h={h}:force_original_aspect_ratio=increase:flags=lanczos,\
          crop={w}:{h}:0:0"
@@ -395,6 +462,21 @@ impl Film<'_> {
     }
 }
 
+/// The slots as ffmpeg's concat list reads them.
+fn write_list(list: &Path, recording: &Path, slots: &[Slot], fps: u32) -> Result<()> {
+    let mut lines = String::from("ffconcat version 1.0\n");
+    for slot in slots {
+        let path = recording.join(&slot.file);
+        let path = text(&path)?;
+        ensure!(!path.contains('\''), "{path}: a quote in a path");
+        lines.push_str(&format!(
+            "file '{path}'\nduration {:.6}\n",
+            1.0 / f64::from(fps)
+        ));
+    }
+    Ok(fs::write(list, lines)?)
+}
+
 pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
     ensure!(
         !args.name.is_empty()
@@ -410,7 +492,7 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
         .canonicalize()
         .with_context(|| args.recording.display().to_string())?;
     let ledger = fs::read_to_string(recording.join("frames.jsonl"))?;
-    let slots = slots(&ledger, args.from, args.take)?;
+    let mut slots = slots(&ledger, args.from, args.take)?;
     let recorded = u32::try_from(slots.len())?;
     ensure!(
         recorded >= 2 && recorded > 3 * args.fade,
@@ -421,17 +503,22 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
     fs::create_dir_all(&work)?;
     fs::create_dir_all(root.join(&args.out))?;
     let list = work.join("frames.ffconcat");
-    let mut lines = String::from("ffconcat version 1.0\n");
-    for slot in &slots {
-        let path = recording.join(&slot.file);
-        let path = text(&path)?;
-        ensure!(!path.contains('\''), "{path}: a quote in a path");
-        lines.push_str(&format!(
-            "file '{path}'\nduration {:.6}\n",
-            1.0 / f64::from(args.fps)
-        ));
+    write_list(&list, &recording, &slots, args.fps)?;
+    if args.cut > 0 {
+        let window = usize::try_from(args.cut)?;
+        ensure!(
+            slots.len() > 3 * window,
+            "too few frames to look for a cut in"
+        );
+        let grey = thumbnails(&list, args)?;
+        let frames: Vec<&[u8]> = grey.chunks_exact(THUMB.0 * THUMB.1).collect();
+        ensure!(frames.len() == slots.len(), "ffmpeg read other frames");
+        let (start, end) = best_cut(&frames, window);
+        println!("cut: slots {start} to {}, then {start} again", end - 1);
+        slots = slots.drain(start..end).collect();
+        write_list(&list, &recording, &slots, args.fps)?;
     }
-    fs::write(&list, lines)?;
+    let recorded = u32::try_from(slots.len())?;
     let film = Film {
         args,
         work,
@@ -445,6 +532,124 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
     film.size(&list, SMALL, "-640", args.small_rate)?;
     film.seam(&master)?;
     println!("sheet: {}", film.sheet(&master)?.display());
+    Ok(())
+}
+
+#[derive(clap::Args)]
+pub(super) struct JoinArgs {
+    /// Two or more takes in the order they are shown, each a recording
+    /// directory, with `@WIDTHxHEIGHT+LEFT+TOP` for the part of it to use.
+    #[arg(required = true, num_args = 2..)]
+    takes: Vec<String>,
+    /// Dissolve each take into the next over N frames. Only between pictures
+    /// without a card: a dissolve would show one half transparent.
+    #[arg(long, default_value_t = 0)]
+    dissolve: u32,
+    #[arg(long, default_value_t = 30)]
+    fps: u32,
+    /// The joined recording's directory, for `site film`.
+    #[arg(long)]
+    out: PathBuf,
+}
+
+/// The joined frames' size: the website's large picture, half as large again.
+const JOINED: (u32, u32) = (1800, 1055);
+
+/// The filter that shows takes of these lengths one after the other, each
+/// dissolving into the next over `dissolve` frames.
+fn chain(lengths: &[u32], crops: &[Option<Crop>], dissolve: u32, fps: u32) -> String {
+    let (w, h) = JOINED;
+    let mut parts: Vec<String> = crops
+        .iter()
+        .enumerate()
+        .map(|(n, crop)| {
+            let part = crop.map_or_else(String::new, Crop::filter);
+            format!(
+                "[{n}]format=rgb24,{part}scale=w={w}:h={h}:force_original_aspect_ratio=increase:\
+                 flags=lanczos,crop={w}:{h}:0:0,setsar=1,settb=1/{fps},setpts=N[t{n}]"
+            )
+        })
+        .collect();
+    let mut shown = lengths[0];
+    let mut last = "t0".to_owned();
+    for (n, length) in lengths.iter().enumerate().skip(1) {
+        let next = format!("j{n}");
+        if dissolve == 0 {
+            parts.push(format!("[{last}][t{n}]concat=n=2:v=1[{next}]"));
+        } else {
+            let seconds = |frames: u32| f64::from(frames) / f64::from(fps);
+            parts.push(format!(
+                "[{last}][t{n}]xfade=transition=fade:duration={:.6}:offset={:.6}[{next}]",
+                seconds(dissolve),
+                seconds(shown - dissolve),
+            ));
+        }
+        shown += length - dissolve;
+        last = next;
+    }
+    format!("{};[{last}]null", parts.join(";"))
+}
+
+/// Writes several takes as one recording `site film` reads.
+pub(super) fn join(root: &Path, args: &JoinArgs) -> Result<()> {
+    ensure!((1..=60).contains(&args.fps), "1 to 60 frames a second");
+    let out = root.join(&args.out);
+    if out.exists() {
+        fs::remove_dir_all(&out)?;
+    }
+    fs::create_dir_all(&out)?;
+    let mut inputs = Vec::new();
+    let mut lengths = Vec::new();
+    let mut crops = Vec::new();
+    for (n, take) in args.takes.iter().enumerate() {
+        let (path, crop) = match take.split_once('@') {
+            Some((path, crop)) => (path, Some(crop.parse()?)),
+            None => (take.as_str(), None),
+        };
+        let recording = Path::new(path)
+            .canonicalize()
+            .with_context(|| path.to_owned())?;
+        let slots = slots(
+            &fs::read_to_string(recording.join("frames.jsonl"))?,
+            0,
+            None,
+        )?;
+        let length = u32::try_from(slots.len())?;
+        ensure!(
+            length > 2 * args.dissolve,
+            "{path} is too short to dissolve"
+        );
+        let list = out.join(format!("take-{n}.ffconcat"));
+        write_list(&list, &recording, &slots, args.fps)?;
+        inputs.push(list);
+        lengths.push(length);
+        crops.push(crop);
+    }
+    let rate = args.fps.to_string();
+    let filter = chain(&lengths, &crops, args.dissolve, args.fps);
+    let frames = out.join("frame-%06d.png");
+    let mut words = Vec::new();
+    for list in &inputs {
+        words.extend(["-r", &rate, "-f", "concat", "-safe", "0", "-i", text(list)?]);
+    }
+    words.extend([
+        "-filter_complex",
+        &filter,
+        "-start_number",
+        "0",
+        text(&frames)?,
+    ]);
+    ffmpeg(&words)?;
+    let total = lengths.iter().sum::<u32>() - args.dissolve * (u32::try_from(lengths.len())? - 1);
+    let mut ledger = String::new();
+    for slot in 0..total {
+        let file = format!("frame-{slot:06}.png");
+        ensure!(out.join(&file).is_file(), "ffmpeg wrote no {file}");
+        ledger.push_str(&serde_json::json!({"slot": slot, "file": file}).to_string());
+        ledger.push('\n');
+    }
+    fs::write(out.join("frames.jsonl"), ledger)?;
+    println!("{}: {total} frames", out.display());
     Ok(())
 }
 
@@ -488,6 +693,26 @@ mod tests {
         assert!(filter(SMALL, Some(crop), 90, 0, 30).contains("crop=1792:1050:0:4,scale=w=640"));
         assert!("1792x1050".parse::<Crop>().is_err());
         assert!("0x1050+0+0".parse::<Crop>().is_err());
+    }
+
+    #[test]
+    fn the_cut_joins_the_two_pictures_most_alike() {
+        // A light that comes round every seven frames, and a mark that
+        // stays once it is made.
+        let frames: Vec<Vec<u8>> = (0..60u8)
+            .map(|n| vec![(n % 7) * 30, u8::from(n > 30) * 9])
+            .collect();
+        let frames: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
+        let (start, end) = best_cut(&frames, 10);
+        assert_eq!(start % 7, end % 7);
+        assert!(start < 10 && end >= 50);
+    }
+
+    #[test]
+    fn joined_takes_dissolve_where_the_first_one_ends() {
+        let filter = chain(&[168, 120], &[None, None], 10, 30);
+        assert!(filter.contains("[t0][t1]xfade=transition=fade:duration=0.333333:offset=5.266667"));
+        assert!(chain(&[10, 10], &[None, None], 0, 30).contains("concat=n=2"));
     }
 
     #[test]

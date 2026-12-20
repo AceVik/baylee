@@ -72,6 +72,8 @@ enum Command {
     Showcase(showcase::Args),
     /// Hold every card picture a filmed client had loaded to the same rule.
     Pictures(pictures::Args),
+    /// Join several takes into one recording for `film`.
+    Join(film::JoinArgs),
     /// Make a website loop, its poster and its measurements of a recording.
     Film(film::Args),
 }
@@ -97,6 +99,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         Command::Check => checks::run(root),
         Command::Showcase(args) => showcase::run(root, args),
         Command::Pictures(args) => pictures::run(root, &args),
+        Command::Join(args) => film::join(root, &args),
         Command::Film(args) => film::run(root, &args),
         Command::Serve { port, bind } => serve::run(root, port, &bind),
     }
