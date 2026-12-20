@@ -1214,7 +1214,7 @@ hashes, which stay in the file only.
     is uploaded. An Android build makes the same request for the list of
     releases at start and every six hours and downloads nothing; a browser or
     iOS build makes no updater request.
-- **No tracking:** no cookie is set by the gateway, no analytics or
+- **No tracking:** the gateway sets only the sign-in cookie described above. No analytics or
   telemetry library is linked, and the CORS policy allows no credentials.
 
 ## Game records and reports (#315, #307, #308)

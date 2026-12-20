@@ -2,6 +2,8 @@
 
 [marks.svg](marks.svg) contains eight editable drawings based on the paired
 photographs supplied on 17 December 2026. The lettering is part of the paths.
+On 20 December 2026 the owner confirmed the rights to all eight motifs and
+approved inclusion of the offline preview in the source tree.
 The far side of the animal and parts of the figure are soft in the originals,
 so their outlines are approximations. The same marks fit both dice.
 

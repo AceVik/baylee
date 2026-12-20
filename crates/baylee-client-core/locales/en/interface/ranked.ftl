@@ -100,7 +100,7 @@ RankedPage = Page { $number }
 # Arguments: number
 RankedPlacements = { $number }/10 placements
 # Arguments: format
-RankedPublicHelp = In { $format }, your player and deck standings are public. Other players and spectators cannot inspect the submitted deck list.
+RankedPublicHelp = In { $format }, your player and deck standings are public. Other players and spectators cannot inspect the submitted deck list. Once play starts, your opponent sees your deck’s name and record.
 # Arguments: delta, elo, rank
 RankedDeckResult = Deck · { $delta } Elo ({ $elo }) · { $rank }
 RankedDeckNoGain = Both decks and both players were rated. As the clear favourite, your deck gained less than half a point, rounded to 0.
