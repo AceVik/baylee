@@ -55,6 +55,12 @@ GRANT UPDATE (key, avif, png, sequence, sha256, side, set_at) ON central_identit
 -- Pairings (Baylee's deep links): the runtime starts, claims, approves and
 -- redeems them, and deletes each when it is used or over.
 GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.pairings TO central_runtime;
+-- A browser's sign-in at a gateway (docs/web-accounts.md, migration 000072):
+-- the runtime stores a code's digest and deletes it at the first redeem, and
+-- starts, renews and ends play sessions; it changes no other column of either.
+-- Both tables are new, so the previous release's role check does not see them.
+GRANT SELECT, INSERT, DELETE ON central_identity.play_codes, central_identity.play_sessions TO central_runtime;
+GRANT UPDATE (expires_at, website_session) ON central_identity.play_sessions TO central_runtime;
 -- Reports (docs/reports.md): the runtime files them and their parts once,
 -- triages them by column, and deletes them (the trash's purge and the
 -- sweep); it never changes a report's words, a part or the history.

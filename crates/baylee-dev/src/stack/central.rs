@@ -420,6 +420,21 @@ fn provision(launch: &Launch<'_>) -> Result<Fresh> {
              use a checkout at the pin, or move the pin"
         );
     }
+    // A browser signs in only at a gateway the registry lists and an
+    // administrator approved, the official one too.
+    launch
+        .pg
+        .sql(
+            DATABASE,
+            &format!(
+                "INSERT INTO central_identity.gateways (official, origin, name, version, website) \
+                 VALUES (true, '{0}', 'Local stack', '1', '{0}/'); \
+                 INSERT INTO central_identity.gateway_approvals (gateway_id) \
+                 SELECT id FROM central_identity.gateways WHERE official;",
+                launch.gateway_origin
+            ),
+        )
+        .context("listing the stack's gateway in Central's registry")?;
     Ok(Fresh {
         runtime,
         legacy,
@@ -468,7 +483,7 @@ fn serve(launch: &Launch<'_>, fresh: &Fresh) -> Result<Vec<ManagedChild>> {
         launch.logs_dir,
     )?;
     // Through the front to the site server: the page as a browser gets it.
-    wait_http_ok(WEBSITE_PORT, "/en", &mut front, Duration::from_secs(20))?;
+    wait_http_ok(WEBSITE_PORT, "/en/", &mut front, Duration::from_secs(20))?;
     children.push(front);
     Ok(children)
 }
@@ -529,6 +544,7 @@ fn service_settings(launch: &Launch<'_>, fresh: &Fresh) -> Value {
         // calls no provider and needs no key, until an administrator saves
         // settings on the local website (`docs/client.md` §"The assistant").
         "assistant_fake": true,
+        "web_play": true,
     })
 }
 
