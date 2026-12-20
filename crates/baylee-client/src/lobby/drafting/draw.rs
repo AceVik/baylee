@@ -346,7 +346,7 @@ fn pod(c: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState, table: &D
         }
         return;
     };
-    stages(c, parent, kit, state, table, view)
+    stages(c, parent, kit, state, table, view);
 }
 
 fn pod_header(c: &mut Commands, parent: Entity, kit: Kit, table: &DraftTable) -> Entity {

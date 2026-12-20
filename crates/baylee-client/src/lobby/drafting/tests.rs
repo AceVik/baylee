@@ -104,7 +104,11 @@ fn draft_shows_the_actual_pack_then_edits_the_suggested_deck_and_forgets_it_on_l
         .resource_mut::<LobbyState>()
         .bypass_change_detection()
         .draft
-        .request = Some(response);
+        .request = Some(super::InFlight {
+        reply: response,
+        writing: false,
+        age: 0.,
+    });
     app.update();
     assert_eq!(app.world().get::<Text>(clock).unwrap().0, "00:29");
     let first = actions(&mut app);

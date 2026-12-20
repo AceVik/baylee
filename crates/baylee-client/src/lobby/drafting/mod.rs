@@ -52,15 +52,19 @@ pub(crate) enum Action {
     ConfirmLeave,
 }
 
+struct InFlight {
+    reply: Reply,
+    writing: bool,
+    age: f32,
+}
+
 #[derive(Default)]
 pub(super) struct Desk {
     open: bool,
     epoch: u64,
     session: u64,
-    request: Option<Reply>,
-    network_age: f32,
+    request: Option<InFlight>,
     interval: f32,
-    writing: bool,
     data: DraftLobby,
     version: u64,
     edit: DraftDesk,
@@ -140,9 +144,11 @@ impl Desk {
 
 fn send(state: &mut LobbyState, request: Option<DraftRequest>, cube: Option<String>) {
     let reply = Reply::default();
-    state.draft.network_age = 0.;
-    state.draft.writing = request.is_some();
-    state.draft.request = Some(Arc::clone(&reply));
+    state.draft.request = Some(InFlight {
+        reply: Arc::clone(&reply),
+        writing: request.is_some(),
+        age: 0.,
+    });
     http::send(state, request, cube, reply);
 }
 
@@ -206,11 +212,9 @@ impl Action {
             Self::Reset => desk.edit.reset(),
             Self::Leave | Self::Close | Self::Open => (),
             _ => {
-                if desk.request.is_some() && self != Self::Refresh {
-                    // A read may be replaced by a click. A mutation must finish first.
-                    if desk.writing {
-                        return;
-                    }
+                // A read may be replaced by a click. A mutation must finish first.
+                if desk.request.as_ref().is_some_and(|r| r.writing) {
+                    return;
                 }
                 let mut cube = None;
                 let request = match self {
@@ -336,14 +340,23 @@ pub(super) fn update(
         }
         *pending = None;
     }
+    poll(&mut state, time.delta_secs(), &mailbox, &mut clocks);
+}
+
+fn poll(
+    state: &mut ResMut<LobbyState>,
+    delta: f32,
+    mailbox: &Mailbox,
+    clocks: &mut Query<&mut Text, With<DraftClock>>,
+) {
     let raw = state.bypass_change_detection();
-    if let Some(request) = raw.draft.request.as_ref() {
-        raw.draft.network_age += time.delta_secs();
-        let reply = request.lock().ok().and_then(|mut slot| slot.take());
-        if reply.is_none() && raw.draft.network_age < 30. {
+    if let Some(request) = raw.draft.request.as_mut() {
+        request.age += delta;
+        let reply = request.reply.lock().ok().and_then(|mut slot| slot.take());
+        if reply.is_none() && request.age < 30. {
             return;
         }
-        let writing = std::mem::take(&mut raw.draft.writing);
+        let writing = request.writing;
         raw.draft.request = None;
         raw.draft.interval = 0.;
         match reply.unwrap_or_else(|| Err(Phrase::DraftError.text(raw.lobby.lang()).into())) {
@@ -375,7 +388,7 @@ pub(super) fn update(
                             .and_then(|t| t.game_id.clone());
                     state.draft.apply(data);
                     if new_match && let Some(game) = game {
-                        enter(&mut state, &mailbox, &game);
+                        enter(state, mailbox, &game);
                     }
                 }
                 if writing {
@@ -389,7 +402,7 @@ pub(super) fn update(
             }
         }
     } else {
-        raw.draft.interval += time.delta_secs();
+        raw.draft.interval += delta;
         if raw.draft.interval
             >= if raw.draft.data.current.is_some() {
                 1.
