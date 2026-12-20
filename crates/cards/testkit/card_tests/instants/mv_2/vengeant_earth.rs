@@ -4,6 +4,7 @@
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index;
+use baylee_core::generated::subtypes::creature::{BEAR, ELEMENTAL};
 
 const P0: PlayerId = PlayerId::new(0);
 const P1: PlayerId = PlayerId::new(1);
@@ -49,7 +50,6 @@ fn vengeant_earth_turns_a_creature_or_a_land_into_a_wanted_elemental() {
         let now = e.state().object(target).unwrap().characteristics().clone();
         assert!(now.types.contains(TypeSet::CREATURE));
         assert_eq!(now.types.contains(TypeSet::LAND), at_land);
-        use baylee_core::generated::subtypes::creature::{BEAR, ELEMENTAL};
         assert!(now.subtypes.contains(ELEMENTAL));
         assert_eq!(now.subtypes.contains(BEAR), !at_land);
         assert_eq!(pt(&e, target), (4, 4));

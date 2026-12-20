@@ -1039,6 +1039,7 @@ impl Tx<'_> {
         self.trigger_expr_in_zone(p, mode, false)
     }
 
+    #[allow(clippy::too_many_lines)] // one arm a trigger mode
     pub(super) fn trigger_expr_in_zone(
         &mut self,
         p: &mut Params,

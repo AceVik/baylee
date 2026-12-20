@@ -10803,7 +10803,6 @@ impl Tx<'_> {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
     /// "Return it to your hand unless target opponent pays 3 life": the player
     /// this line targets is the one who pays, and the card that moves is the
     /// event's.
@@ -10816,6 +10815,7 @@ impl Tx<'_> {
             )
     }
 
+    #[allow(clippy::too_many_lines)]
     fn change_zone_event_object(
         &mut self,
         p: &mut Params,
