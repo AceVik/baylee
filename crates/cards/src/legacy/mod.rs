@@ -139,6 +139,7 @@ mod r4_replenish;
 mod r4_rowen;
 mod r5_final_fortune;
 mod r5_grand_abolisher;
+mod r5_wan_shi_tong_librarian;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -724,6 +725,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::VEDALKEN_ENGINEER,
         fixed_in: 3,
         old: &r2_vedalken_engineer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::WAN_SHI_TONG_LIBRARIAN,
+        fixed_in: 6,
+        old: &r5_wan_shi_tong_librarian::CARD,
     },
     Row {
         card: baylee_core::generated::index::WAND_OF_VERTEBRAE,

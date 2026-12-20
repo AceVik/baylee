@@ -391,9 +391,10 @@ may look at): no record from before them reaches either. View 116 and protocol
 
 Revision 6 enables Final Fortune and Grand Abolisher, both stubs in earlier
 games. The journal distinguishes searching another player's library from
-searching one's own for Archivist of Oghma. A general search trigger still
-matches both. Earlier games keep their original search event. All choices use
-existing questions. The six new pool admissions have no previous definitions.
+searching one's own for Archivist of Oghma and Wan Shi Tong, Librarian.
+A general search trigger still matches both. Earlier games keep their original
+search event and Wan Shi Tong trigger. All choices use existing questions.
+The six new pool admissions have no previous definitions.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

@@ -44,7 +44,7 @@ card!(
             ],
         ),
         triggered!(
-            Trigger::SearchesLibrary(PlayerRel::Opponent),
+            Trigger::SearchesOwnLibrary(PlayerRel::Opponent),
             &[
                 Effect::AddCounterSource {
                     kind: CounterKind::P1P1,

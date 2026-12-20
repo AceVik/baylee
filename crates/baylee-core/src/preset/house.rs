@@ -248,7 +248,8 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 /// - 6 (20.12.2026): Final Fortune and Grand Abolisher acquire their
 ///   abilities. Searching another player's library now has its own journal
 ///   event so that only a search of one's own library triggers Archivist
-///   of Oghma. Earlier games keep the stubs and original event.
+///   of Oghma and Wan Shi Tong, Librarian. Earlier games keep the stubs,
+///   original event and broader trigger.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
