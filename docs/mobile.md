@@ -29,8 +29,9 @@ checkout, on the Mac:
    counts and leaves it **unsigned** in `<output>/<commit>/android-unsigned`
    with its build record. The output is
    `~/.local/share/baylee/mobile-release` unless `--output` says otherwise.
-   Each phase prints how long after the start it began, and the last lines
-   are the command for step 2.
+   It took 34 minutes on the M1 Max (20.12.2026: 19:30 for the instrumented
+   build, 1:12 for the training, 13:34 for the profiled build) and prints
+   when each phase began. The last lines are the command for step 2.
 2. **Sign and send it** (the owner, under a minute). One command, from any
    directory, in a terminal:
 
