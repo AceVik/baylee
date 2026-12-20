@@ -3891,6 +3891,7 @@ in one is a link the client follows.
 | `terms` | Terms of use come first. | Its own terms sheet. |
 | `session_ended` | The session ended. | Sign in again. |
 | `busy` | Too busy just now. | Try again in a moment. |
+| `continued_elsewhere` | A browser brought a cookie whose value was already replaced (`POST /auth/browser/resume`, `401`): its sign-in went on with another holder. | The page says so; signing in again ends the other one. |
 
 A client treats any other `code` as unknown and shows a plain sentence of its
 own, so a new code needs no client release. `baylee_protocol::refusal` is the

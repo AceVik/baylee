@@ -698,7 +698,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/RefusalBody"
         "429":
-          description: "Too many sign-ins or too many codes that were no good from this address or its network, or too many at this moment: ask again in a second"
+          description: "Too many codes at this moment: bring it again in a second, it was not used"
         "503":
           description: >-
             No Baylee Central is configured, it cannot be reached or it offers no browser's
@@ -713,9 +713,10 @@ paths:
         every ten minutes; the gateway then asks Baylee Central whether the session
         still stands, at most once a minute. The cookie's value is good once; the
         one before it is taken too, for an answer that was lost, and brings the
-        same next value to two who ask at once. Whoever comes with an older one
-        signs in again, while the session goes on. Only for the page this gateway
-        itself serves.
+        same next value to two who ask at once, until the first bearer is used.
+        Whoever comes with an older one is told so (`continued_elsewhere`) and signs
+        in again, while the session goes on. Only for the page this gateway itself
+        serves.
       operationId: browser_resume
       tags:
       - Central
@@ -728,7 +729,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/CentralSession"
         "401":
-          description: No cookie, or its session is over; the cookie is taken away
+          description: "The cookie was already replaced: `continued_elsewhere`. Bare: no cookie, or its session is over. Either way the cookie is taken away"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefusalBody"
         "403":
           description: "The account is banned here: `banned`. Bare: not this gateway's own page"
           content:

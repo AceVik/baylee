@@ -12,7 +12,7 @@
 
 use crate::i18n::{Lang, Phrase};
 use crate::refusal;
-use baylee_protocol::refusal::Refusal;
+use baylee_protocol::refusal::{CONTINUED_ELSEWHERE, Refusal};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
@@ -146,6 +146,9 @@ pub enum Resumed {
     },
     /// Nobody is signed in, or no longer.
     Out,
+    /// Whoever else holds this browser's cookie came first, and the sign-in
+    /// went on there.
+    Elsewhere,
     /// The gateway turned the account away, and why.
     Refused(String),
     /// Nothing was learned: no answer, or one that says to come back.
@@ -174,6 +177,9 @@ pub fn resumed(answer: Option<(u16, &[u8])>, lang: Lang) -> Resumed {
             username: said.username,
             terms_stale: said.terms_stale,
         }),
+        401 if Refusal::read(body).is_some_and(|said| said.code == CONTINUED_ELSEWHERE) => {
+            Resumed::Elsewhere
+        }
         401 => Resumed::Out,
         403 => Resumed::Refused(Refusal::read(body).map_or_else(
             || Phrase::CentralAdmissionRefused.text(lang).to_string(),
@@ -284,6 +290,10 @@ mod tests {
             }
         );
         assert_eq!(resumed(Some((401, b"")), lang), Resumed::Out);
+        let elsewhere = br#"{"refusal":{"code":"continued_elsewhere"}}"#;
+        assert_eq!(resumed(Some((401, elsewhere)), lang), Resumed::Elsewhere);
+        let ended = br#"{"refusal":{"code":"session_ended"}}"#;
+        assert_eq!(resumed(Some((401, ended)), lang), Resumed::Out);
         for later in [
             None,
             Some((503, &b""[..])),

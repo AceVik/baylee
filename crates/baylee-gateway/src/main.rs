@@ -561,26 +561,29 @@ fn trusted_proxies(raw: &str) -> Vec<IpAddr> {
 /// is not an address at all ends the walk at the peer rather than being
 /// stepped over, because everything left of it was written by whoever sent
 /// it.
+///
+/// A proxy may also append a line of its own (`HAProxy` does) and leave the
+/// client's above it. Several lines are one list in their order (RFC 9110
+/// §5.3), so the walk begins in the last of them and comes to an earlier one
+/// only over hops on the list.
 fn client_address(trusted: &[IpAddr], peer: IpAddr, headers: &HeaderMap) -> IpAddr {
     if !trusted.contains(&peer) {
         return peer;
     }
-    let Some(forwarded) = headers
-        .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-    else {
-        return peer;
-    };
-    for entry in forwarded.rsplit(',') {
-        let entry = entry.trim();
-        if entry.is_empty() {
-            continue;
-        }
-        let Ok(address) = entry.parse::<IpAddr>() else {
+    for line in headers.get_all("x-forwarded-for").iter().rev() {
+        let Ok(line) = line.to_str() else {
             return peer;
         };
-        if !trusted.contains(&address) {
-            return address;
+        for entry in line.rsplit(',').map(str::trim) {
+            if entry.is_empty() {
+                continue;
+            }
+            let Ok(address) = entry.parse::<IpAddr>() else {
+                return peer;
+            };
+            if !trusted.contains(&address) {
+                return address;
+            }
         }
     }
     peer

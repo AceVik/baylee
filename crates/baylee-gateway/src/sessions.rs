@@ -226,6 +226,8 @@ struct Bearer {
     /// A later bearer replaced this one: it still serves what was in flight
     /// until it runs out, and renews nothing.
     replaced: bool,
+    /// Somebody came with it.
+    used: bool,
 }
 
 #[derive(Default)]
@@ -292,6 +294,7 @@ impl Index {
                 key: live.key.clone(),
                 expires_at,
                 replaced: false,
+                used: false,
             },
         );
         let renew_in = (expires_at - now - RENEW_MARGIN_SECS).max(1);
@@ -503,15 +506,27 @@ impl Book {
         now: i64,
         match_id: Option<[u8; 16]>,
     ) -> Option<Arc<Live>> {
+        let mut index = self.index.lock();
+        let Index {
+            by_key, bearers, ..
+        } = &mut *index;
+        let bearer = bearers.get_mut(digest).filter(|b| now < b.expires_at)?;
+        let live = by_key.get(&bearer.key).filter(|live| {
+            live.stands(now) && live.signed().and_then(|s| s.ranked_match) == match_id
+        })?;
+        bearer.used = true;
+        Some(Arc::clone(live))
+    }
+
+    /// Whether anyone came yet with the newest bearer of the session `key`: an
+    /// answer that brought one arrived.
+    pub(crate) fn heard(&self, key: &[u8]) -> bool {
         let index = self.index.lock();
-        let bearer = index.bearers.get(digest).filter(|b| now < b.expires_at)?;
         index
-            .by_key
-            .get(&bearer.key)
-            .filter(|live| {
-                live.stands(now) && live.signed().and_then(|s| s.ranked_match) == match_id
-            })
-            .cloned()
+            .bearers_of
+            .get(key)
+            .and_then(|held| index.bearers.get(held.last()?))
+            .is_some_and(|bearer| bearer.used)
     }
 
     /// Replaces the bearer at `digest` with a new one. Only the current
@@ -737,6 +752,26 @@ mod tests {
                 .is_none()
         );
         assert!(book.by_bearer(&[0; 32], NOW).is_none());
+    }
+
+    /// What tells a page that asked twice from a second holder of its cookie
+    /// (`browser_sessions::turn`).
+    #[test]
+    fn a_session_is_heard_from_once_its_newest_bearer_is_used() {
+        let book = Book::default();
+        let live = book.open(key(1), "a", LATER, NOW, signed()).unwrap();
+        assert!(!book.heard(&key(1)));
+        let first = book.issue(&live, NOW).unwrap();
+        assert!(!book.heard(&key(1)));
+        assert!(book.by_bearer(&digest(&first), NOW).is_some());
+        assert!(book.heard(&key(1)));
+        let second = book.issue(&live, NOW).unwrap();
+        assert!(!book.heard(&key(1)), "nobody came with the new one yet");
+        assert!(book.by_bearer(&digest(&first), NOW).is_some());
+        assert!(!book.heard(&key(1)), "nor is it the old one that counts");
+        assert!(book.by_bearer(&digest(&second), NOW).is_some());
+        assert!(book.heard(&key(1)));
+        assert!(!book.heard(&key(2)));
     }
 
     #[test]

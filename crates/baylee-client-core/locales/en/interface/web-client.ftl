@@ -19,6 +19,9 @@ WebSignedOut = You are signed out here. You may still be signed in at baylee.app
 # The gateway did not answer a sign-out, so its cookie still stands in this browser.
 WebSignOutFailed = Signing out did not reach the gateway. This browser is still signed in: reload the page and sign out again.
 
+# This browser holds an old value of its cookie: a copy of it was used first, or the browser came back from a crash.
+WebElsewhere = This browser was signed out, because its sign-in was continued somewhere else. If that wasn’t you, sign in again: that ends the other one. You can also end it on your account page at baylee.app.
+
 # On the decks page of a browser client signed in with an account.
 WebDecks = Decks you save here stay at this gateway. Your account's own decks are encrypted, so only the desktop app can open them. It can also import the decks from here.
 

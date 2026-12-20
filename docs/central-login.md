@@ -969,37 +969,45 @@ goes on to the end of its token.
 **The cookie's secret is good once.** The one before it is taken as well, as
 often as it comes, since answers get lost. A holder of an older one (a copy, or a
 browser that crashed and lost its last minute) signs in again, and the session
-goes on for the other. When that leaves the player outside and a copy inside, the
-player's new sign-in ends the copy's session, because an account has one browser
-session at a gateway, and so does signing out, which asks for the cookie's id
-alone. Two who bring the same secret within ten seconds are one browser (a page
-that was left while it asked, and the next one), whose answers may arrive in
-either order: both carry the same next secret, made from the last one and a key
-the gateway draws when it starts (`browser_sessions::turn`).
+goes on for the other. That one may be the copy and the player the one outside,
+whose cookie is gone and who can sign nobody out any more. So the answer says
+which case it is (`continued_elsewhere`), and the page tells its player at once,
+at a table too: the sign-in went on somewhere else, and signing in again, or the
+account page on baylee.app, ends it. An account has one browser session at a
+gateway, and Central revokes the one a new sign-in replaces. Signing out with a
+cookie asks for its id alone, so it ends a session that a copy carried on.
 
-**A stranger's codes** (`central/webplay/door.rs`, after the review of
+Two who bring the same secret within ten seconds are one browser (a page that
+was left while it asked, and the next one), whose answers may arrive in either
+order: both carry the same next secret, made from the last one and a key the
+gateway draws when it starts (`browser_sessions::turn`). That holds until
+somebody uses the bearer the first answer brought (`sessions::Book::heard`). A
+copy that follows right behind the player gets another secret, and one of the two
+is out at the next turn.
+
+**A stranger's codes** (`central/webplay/door.rs`, after the two reviews of
 20.12.2026). Only Central can tell a code from 64 made-up digits, and it answers a
 gateway sixteen such questions a second. So:
 
-- An address brings ten codes that are no good in ten minutes, an IPv6 `/48`
-  forty; then none of theirs is asked after. A good code counts nothing, and
-  neither does one Central could not answer for. One that finds the second full
-  does count, or a crowd would stand at the door for as long as it likes; a
-  player behind an address the crowd uses too may have to wait ten minutes.
-  Behind a proxy that needs `BAYLEE_TRUSTED_PROXIES`; without it nobody has an
-  address, and only the next count holds.
-- All callers together get twelve questions a second, under what Central takes.
 - A question travels on one of four places of its own, is asked once, and holds
   nothing while anybody waits. The sixteen places above are never taken.
+- The gateway asks at most twelve in a second. Eight are for whoever comes. Four
+  are kept for callers in good standing: no more than one code that Central did
+  not know in ten minutes, and no more than eight calls in the last minute (for an
+  IPv6 `/48`, fifteen and sixty-four).
+- **Nobody is shut out.** An address is a household, a school or a carrier's whole
+  city. A bad code costs its precedence, and that counts only while a second is
+  full; "full" itself is held against nobody. With `BAYLEE_TRUSTED_PROXIES` unset
+  behind a proxy nobody has an address, and all share the twelve alike.
 - Who comes at a full moment is told `429`. The code was not used, and
-  `web/boot.js` brings it again after one, two and four seconds.
+  `web/boot.js` brings it again for half a minute.
 - While Central does not offer this, no code is carried to it at all (`503`).
 
-Measured with `a_crowd_at_the_door` (ignored, `e2e_browser_sign_in`), one code a
-second from each address: before, 384 addresses left no player a sign-in and a
-missed revocation unfetched after 45 seconds. A crowd that brings a new network
-every few codes can still fill the twelve; that costs browser sign-ins and
-nothing else.
+Measured with `a_crowd_at_the_door` (ignored, `e2e_browser_sign_in`): before, 384
+addresses with one code a second each left no player a sign-in and a missed
+revocation unfetched after 45 seconds. What remains is a crowd that can fill the
+eight and a player behind one of its addresses, or one that brings new networks
+faster than they lose their standing: it slows browser sign-ins and nothing else.
 
 **Offered only where it works.** The gateway asks Central whether it serves this
 by ending a session nobody has (`web_play_end`), five minutes apart, up to an hour

@@ -12,6 +12,8 @@ WebSignedOut = Vous êtes déconnecté ici. Vous êtes peut-être encore connect
 
 WebSignOutFailed = La déconnexion n’est pas parvenue au gateway. Ce navigateur est toujours connecté : rechargez la page et déconnectez-vous de nouveau.
 
+WebElsewhere = Ce navigateur a été déconnecté, car sa connexion s’est poursuivie ailleurs. Si ce n’était pas vous, reconnectez-vous : cela met fin à l’autre. Vous pouvez aussi y mettre fin sur la page de votre compte sur baylee.app.
+
 WebDecks = Les decks enregistrés ici restent sur ce gateway. Ceux de votre compte sont chiffrés : seule l’application de bureau peut les ouvrir. Elle peut aussi importer les decks d’ici.
 
 WebNotHere = Le mode classé, les amis, le chat, la Tour, les défis et le calendrier de l’Avent sont réservés à l’application de bureau.

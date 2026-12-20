@@ -345,7 +345,8 @@ pub fn trusted_proxies(raw: &str) -> anyhow::Result<Vec<IpAddr>> {
 
 /// The address a sign-in is counted under: the peer, unless the peer is a
 /// trusted proxy, and then the rightmost `X-Forwarded-For` entry no trusted
-/// proxy wrote (the gateway's rule, `rate_limit_ip`).
+/// proxy wrote, several lines of it read as one list (the gateway's rule,
+/// `client_address` there).
 fn client_address(trusted: &[IpAddr], peer: Option<IpAddr>, headers: &HeaderMap) -> String {
     let Some(peer) = peer else {
         return "unknown".to_owned();
@@ -353,18 +354,20 @@ fn client_address(trusted: &[IpAddr], peer: Option<IpAddr>, headers: &HeaderMap)
     if !trusted.contains(&peer) {
         return peer.to_string();
     }
-    let Some(forwarded) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) else {
-        return peer.to_string();
-    };
-    for entry in forwarded.rsplit(',').map(str::trim) {
-        if entry.is_empty() {
-            continue;
-        }
-        let Ok(address) = entry.parse::<IpAddr>() else {
+    for line in headers.get_all("x-forwarded-for").iter().rev() {
+        let Ok(line) = line.to_str() else {
             return peer.to_string();
         };
-        if !trusted.contains(&address) {
-            return address.to_string();
+        for entry in line.rsplit(',').map(str::trim) {
+            if entry.is_empty() {
+                continue;
+            }
+            let Ok(address) = entry.parse::<IpAddr>() else {
+                return peer.to_string();
+            };
+            if !trusted.contains(&address) {
+                return address.to_string();
+            }
         }
     }
     peer.to_string()
@@ -1519,6 +1522,20 @@ mod tests {
             "the rightmost entry the proxy wrote, not the one the client chose"
         );
         assert_eq!(client_address(&[], Some(proxy), &headers), "127.0.0.1");
+        // A proxy that appends a line of its own, the client's above it.
+        for (above, own) in [
+            ("6.6.6.6", "1.2.3.4"),
+            ("6.6.6.6, 7.7.7.7", "1.2.3.4"),
+            ("nonsense", "1.2.3.4"),
+            ("6.6.6.6", "2001:db8::7"),
+        ] {
+            let mut lines = HeaderMap::new();
+            lines.append("x-forwarded-for", above.parse().unwrap());
+            lines.append("x-forwarded-for", own.parse().unwrap());
+            assert_eq!(client_address(&[proxy], Some(proxy), &lines), own);
+            lines.append("x-forwarded-for", "127.0.0.1".parse().unwrap());
+            assert_eq!(client_address(&[proxy], Some(proxy), &lines), own);
+        }
         let stranger: IpAddr = "9.9.9.9".parse().unwrap();
         assert_eq!(
             client_address(&[proxy], Some(stranger), &headers),

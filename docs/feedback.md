@@ -447,7 +447,7 @@ default and is meant to sit behind a TLS reverse proxy.
 | `FEEDBACK_BIND` | `127.0.0.1:28780` |
 | `FEEDBACK_POOL` | database connections, 4 |
 | `FEEDBACK_WEB_DIR` | the built web UI (`web/feedback/dist`); unset = no page, `/` is `404` |
-| `FEEDBACK_TRUSTED_PROXIES` | comma-separated addresses whose `X-Forwarded-For` the sign-in limiter, the token routes' limiter (§"Intake") and the direct route's allowance believe; an entry that is not an address refuses startup |
+| `FEEDBACK_TRUSTED_PROXIES` | comma-separated addresses whose `X-Forwarded-For` the sign-in limiter, the token routes' limiter (§"Intake") and the direct route's allowance believe, read as the gateway reads it (from the right, several lines as one list); an entry that is not an address refuses startup |
 | `FEEDBACK_INTAKE_PER_HOUR` | reports one gateway's intake token may file an hour, 2000 (§"Intake"); a whole number of at least 1, anything else refuses startup |
 | `FEEDBACK_INTAKE_MIB_PER_HOUR` | MiB of intake bodies one gateway's intake token may send an hour, 1024 (§"Intake"); a whole number of at least 1, anything else refuses startup |
 | `FEEDBACK_DIRECT_KEY` | turns on `POST /client/reports` and keys its reporter pseudonyms; at least 16 characters and none of the tokens. Unset, the route answers `503`. Never change it if a device's reports should stay linkable |

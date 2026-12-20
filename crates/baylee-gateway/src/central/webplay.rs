@@ -29,6 +29,7 @@ use axum::{
 };
 use baylee_account::{SignedToken, Token};
 use baylee_db::browser_sessions::{self, Digest, Turned as Cookie};
+use baylee_protocol::refusal::{CONTINUED_ELSEWHERE, Refusal};
 use central_crypto::jwt::Purpose;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -412,7 +413,7 @@ struct SignIn {
 /// @return 400: "The body is no code and verifier"
 /// @return 401: "The code is spent, has run out or is not this gateway's, or the verifier is not its"
 /// @return 403: `$RefusalBody` "The account is banned here: `banned`. Bare: not this gateway's own page, or this gateway takes no Central account"
-/// @return 429: "Too many sign-ins or too many codes that were no good from this address or its network, or too many at this moment: ask again in a second"
+/// @return 429: "Too many codes at this moment: bring it again in a second, it was not used"
 /// @return 503: "No Baylee Central is configured, it cannot be reached or it offers no browser's sign-in to this gateway, the database is unavailable, or the account is new here and this gateway's registration is not open"
 async fn login(
     State(state): State<Shared>,
@@ -434,9 +435,6 @@ async fn redeemed(
 ) -> Result<Response, Turned> {
     let bridge = bridge(state)?;
     let page = own_page(&bridge, headers)?;
-    if !super::routes::within_budget(state, addr, headers) {
-        return Err(StatusCode::TOO_MANY_REQUESTS.into());
-    }
     if !state.auth_mode.current().central() {
         return Err(StatusCode::FORBIDDEN.into());
     }
@@ -465,9 +463,8 @@ async fn redeemed(
         return Err(StatusCode::TOO_MANY_REQUESTS.into());
     }
     let redeemed = bridge.redeem(&state.code_door, &code, &*verifier).await;
-    // Everything but Central's "no".
-    if !matches!(redeemed, Err(StatusCode::UNAUTHORIZED)) {
-        state.code_door.forgive(&caller);
+    if matches!(redeemed, Err(StatusCode::UNAUTHORIZED)) {
+        state.code_door.was_bad(&caller);
     }
     let (token, ends_at) = redeemed?;
     let claims = checked(&bridge, token.expose()).await?;
@@ -512,13 +509,14 @@ async fn redeemed(
 /// every ten minutes; the gateway then asks Baylee Central whether the session
 /// still stands, at most once a minute. The cookie's value is good once; the
 /// one before it is taken too, for an answer that was lost, and brings the
-/// same next value to two who ask at once. Whoever comes with an older one
-/// signs in again, while the session goes on. Only for the page this gateway
-/// itself serves.
+/// same next value to two who ask at once, until the first bearer is used.
+/// Whoever comes with an older one is told so (`continued_elsewhere`) and signs
+/// in again, while the session goes on. Only for the page this gateway itself
+/// serves.
 /// @tag Central
 /// @security none
 /// @return 200: `$CentralSession` "The session"
-/// @return 401: "No cookie, or its session is over; the cookie is taken away"
+/// @return 401: `$RefusalBody` "The cookie was already replaced: `continued_elsewhere`. Bare: no cookie, or its session is over. Either way the cookie is taken away"
 /// @return 403: `$RefusalBody` "The account is banned here: `banned`. Bare: not this gateway's own page"
 /// @return 429: "Too many requests from this address"
 /// @return 503: "Baylee Central or the database cannot be reached; ask again"
@@ -543,6 +541,7 @@ async fn resume(
         &held.id_digest(),
         &held.secret_digest(),
         |turns| after(turns).secret_digest(),
+        |sid| !state.sessions.heard(&key_of(sid)),
     )
     .await;
     let (next, sid, account, ends_at) = match turned {
@@ -554,10 +553,17 @@ async fn resume(
         }) => (after(turns), sid, account, ends_at),
         Ok(Cookie::Unknown) => return page.over(),
         // Only this holder signs in again. A browser that crashed may have
-        // kept a cookie from minutes before, and its player is at a table.
+        // kept a cookie from minutes before, and its player is at a table. But
+        // it may as well be the player whose cookie somebody copied, and with
+        // the cookie goes the way to sign that one out: so they are told.
         Ok(Cookie::Stale) => {
             tracing::info!("a browser came back with a cookie that was already replaced");
-            return page.over();
+            let elsewhere = Refusal::new(CONTINUED_ELSEWHERE);
+            let said = (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({ "refusal": elsewhere })),
+            );
+            return page.answer(said, None, 0);
         }
         Err(error) => {
             tracing::warn!("a browser's session could not be read: {error:#}");

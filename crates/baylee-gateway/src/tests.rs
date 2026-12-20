@@ -199,6 +199,56 @@ fn the_client_is_the_rightmost_address_nobody_vouched_for() {
     );
 }
 
+/// The header as one line and as several: a proxy that appends a line of its
+/// own leaves the client's above it, and only what a hop on the list wrote is
+/// believed.
+#[test]
+fn of_several_forwarded_lines_the_last_is_the_proxys() {
+    let proxy: IpAddr = "10.0.0.1".parse().expect("an address");
+    let inner: IpAddr = "10.0.0.9".parse().expect("an address");
+    let key = |lines: &[&str]| {
+        let mut headers = HeaderMap::new();
+        for line in lines {
+            headers.append("x-forwarded-for", line.parse().expect("a value"));
+        }
+        let address = rate_limit_ip(&[proxy, inner], proxy, &headers);
+        let network = rate_limit_network(&[proxy, inner], proxy, &headers);
+        (address, network)
+    };
+    let four = |address: &str| (address.to_owned(), None);
+
+    // Caddy replaces what a client sent with the one address it sees.
+    assert_eq!(key(&["198.51.100.7"]), four("198.51.100.7"));
+    assert_eq!(
+        key(&["2001:db8:1:2::7"]),
+        (
+            "2001:db8:1:2::/64".to_owned(),
+            Some("2001:db8:1::/48".to_owned())
+        )
+    );
+    // HAProxy appends a line, and whatever stands above it is the client's.
+    assert_eq!(key(&["203.0.113.66", "198.51.100.7"]), four("198.51.100.7"));
+    assert_eq!(
+        key(&["203.0.113.66, 203.0.113.67", "198.51.100.7"]),
+        four("198.51.100.7")
+    );
+    assert_eq!(
+        key(&["203.0.113.66", "2001:db8:1:2::7"]).0,
+        "2001:db8:1:2::/64"
+    );
+    assert_eq!(
+        key(&["not an address", "198.51.100.7"]),
+        four("198.51.100.7")
+    );
+    // A hop on the list vouches for the line above its own.
+    assert_eq!(
+        key(&["203.0.113.66", "198.51.100.7", "10.0.0.9"]),
+        four("198.51.100.7")
+    );
+    // Nothing readable where the proxy writes is nobody's address.
+    assert_eq!(key(&["203.0.113.66", "unknown"]), four("10.0.0.1"));
+}
+
 /// What a proxy on the list did not send, or sent unreadably. Every one of
 /// these ends at the peer, which is the strict direction: everybody behind
 /// that proxy then shares one budget rather than none of them being counted.

@@ -51,27 +51,37 @@ async fn a_secret_turns_and_a_replaced_one_is_refused() {
     };
     let first = after(10)(1);
     assert_eq!(
-        turn(db, &ID, &secret(10), after(10)).await.unwrap(),
+        turn(db, &ID, &secret(10), after(10), |_| true)
+            .await
+            .unwrap(),
         good(1)
     );
     // The answer that brought the first was lost: 10 is taken once more, and
     // the first is then nobody's.
     a_while_passes(db).await;
     assert_eq!(
-        turn(db, &ID, &secret(10), after(10)).await.unwrap(),
+        turn(db, &ID, &secret(10), after(10), |_| true)
+            .await
+            .unwrap(),
         good(2)
     );
     assert_eq!(
-        turn(db, &ID, &first, after(first[0])).await.unwrap(),
+        turn(db, &ID, &first, after(first[0]), |_| true)
+            .await
+            .unwrap(),
         Turned::Stale
     );
     let second = after(10)(2);
     assert_eq!(
-        turn(db, &[2; 32], &second, after(second[0])).await.unwrap(),
+        turn(db, &[2; 32], &second, after(second[0]), |_| true)
+            .await
+            .unwrap(),
         Turned::Unknown
     );
     assert_eq!(
-        turn(db, &ID, &second, after(second[0])).await.unwrap(),
+        turn(db, &ID, &second, after(second[0]), |_| true)
+            .await
+            .unwrap(),
         good(3),
         "the holder of the current one goes on"
     );
@@ -91,16 +101,22 @@ async fn a_secret_brought_twice_at_once_turns_once() {
         .unwrap();
     let ten = secret(10);
     let (one, other) = tokio::join!(
-        turn(db, &ID, &ten, after(10)),
-        turn(db, &ID, &ten, after(10))
+        turn(db, &ID, &ten, after(10), |_| true),
+        turn(db, &ID, &ten, after(10), |_| true)
     );
     let (one, other) = (one.unwrap(), other.unwrap());
     assert!(matches!(one, Turned::Good { turns: 1, .. }), "{one:?}");
     assert_eq!(one, other);
+    // Once somebody used what the answer brought, whoever comes with the old
+    // secret is a second holder, however soon.
+    assert!(matches!(
+        turn(db, &ID, &ten, after(10), |_| false).await.unwrap(),
+        Turned::Good { turns: 2, .. }
+    ));
     // A gateway that started since makes another secret of it, and says which.
     assert!(matches!(
-        turn(db, &ID, &ten, after(11)).await.unwrap(),
-        Turned::Good { turns: 2, .. }
+        turn(db, &ID, &ten, after(11), |_| true).await.unwrap(),
+        Turned::Good { turns: 3, .. }
     ));
     sandbox.close().await;
 }
@@ -119,7 +135,9 @@ async fn an_account_has_one_and_it_ends_with_time_sign_out_or_the_account() {
         .await
         .unwrap();
     assert_eq!(
-        turn(db, &ID, &secret(10), after(10)).await.unwrap(),
+        turn(db, &ID, &secret(10), after(10), |_| true)
+            .await
+            .unwrap(),
         Turned::Unknown,
         "a later sign-in took its place"
     );
@@ -131,7 +149,9 @@ async fn an_account_has_one_and_it_ends_with_time_sign_out_or_the_account() {
         .await
         .unwrap();
     assert_eq!(
-        turn(db, &ID, &secret(10), after(10)).await.unwrap(),
+        turn(db, &ID, &secret(10), after(10), |_| true)
+            .await
+            .unwrap(),
         Turned::Unknown,
         "run out"
     );

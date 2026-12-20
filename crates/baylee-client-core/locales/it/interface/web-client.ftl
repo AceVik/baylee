@@ -12,6 +12,8 @@ WebSignedOut = Qui sei disconnesso. Su baylee.app potresti essere ancora conness
 
 WebSignOutFailed = La disconnessione non è arrivata al gateway. Questo browser è ancora connesso: ricarica la pagina e disconnettiti di nuovo.
 
+WebElsewhere = Questo browser è stato disconnesso perché il suo accesso è continuato altrove. Se non eri tu, accedi di nuovo: così l’altro termina. Puoi terminarlo anche nella pagina del tuo account su baylee.app.
+
 WebDecks = I mazzi salvati qui restano su questo gateway. Quelli del tuo account sono cifrati e li apre solo l'app desktop, che può anche importare i mazzi da qui.
 
 WebNotHere = Classificate, amici, chat, la Torre, le sfide e il calendario dell'Avvento sono solo nell'app desktop.

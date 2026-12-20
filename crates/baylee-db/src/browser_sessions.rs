@@ -80,8 +80,10 @@ const TOGETHER_SECS: i32 = 10;
 /// the answer that brought the current one may have been lost on the way, and
 /// the next one too. Brought again within [`TOGETHER_SECS`] it is a page that
 /// asked twice, or one that was left while it asked, and the answers may
-/// arrive in either order: both then carry the same secret. Later than that a
-/// new one is made, and whoever took the one between holds nothing.
+/// arrive in either order: both then carry the same secret. That holds while
+/// `unheard` says of the session that nobody used what the first answer
+/// brought. After that, or later, a new one is made, and whoever took the one
+/// between holds nothing.
 ///
 /// # Errors
 /// Storage failure; the stored secret is then unchanged.
@@ -90,6 +92,7 @@ pub async fn turn(
     id: &Digest,
     secret: &Digest,
     next: impl Fn(i64) -> Digest + Send + Sync,
+    unheard: impl Fn(&str) -> bool + Send + Sync,
 ) -> Result<Turned, DbErr> {
     let tx = db.begin().await?;
     let row = tx
@@ -115,10 +118,12 @@ pub async fn turn(
     if !known(&row)? {
         return Ok(Turned::Stale);
     }
+    let sid: String = row.try_get("", "sid")?;
     let mut turns: i64 = row.try_get("", "turns")?;
     let again = row.try_get("", "previous")?
         && row.try_get("", "just_now")?
-        && row.try_get::<Vec<u8>>("", "secret")? == next(turns);
+        && row.try_get::<Vec<u8>>("", "secret")? == next(turns)
+        && unheard(&sid);
     if !again {
         turns += 1;
         tx.execute_raw(Statement::from_sql_and_values(
@@ -135,7 +140,6 @@ pub async fn turn(
         ))
         .await?;
     }
-    let sid = row.try_get("", "sid")?;
     let account = row.try_get("", "account")?;
     let ends_at = row.try_get("", "ends_at")?;
     tx.commit().await?;

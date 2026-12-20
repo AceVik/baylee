@@ -143,8 +143,8 @@ async function redeem(code, state) {
   let answer;
   // The gateway asks baylee.app about a few codes a second. One that came at a
   // full moment is told so (429), was not used, and is good for its minute.
-  for (const wait of [0, 1000, 2000, 4000]) {
-    if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+  for (const wait of [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4]) {
+    if (wait) await new Promise(resolve => setTimeout(resolve, wait * 1000));
     answer = await fetch(new URL("/auth/browser/login", location.origin), {
       method: "POST",
       headers: { "Content-Type": "application/json" },

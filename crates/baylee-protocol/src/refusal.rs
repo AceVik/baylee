@@ -23,6 +23,10 @@ pub const REFUSAL_CLOSE: u16 = 4000;
 
 /// The code of a session that ended.
 pub const SESSION_ENDED: &str = "session_ended";
+/// The code of a browser's sign-in that went on with another holder of its
+/// cookie (`POST /auth/browser/resume`). A [`Reason::Other`] to a client that
+/// has no browser.
+pub const CONTINUED_ELSEWHERE: &str = "continued_elsewhere";
 /// The code of a banned account.
 pub const BANNED: &str = "banned";
 

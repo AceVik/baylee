@@ -88,12 +88,14 @@ bytes, as in pairing.
 - **The cookie:** `__Host-baylee-play=<id, 64 hex><secret, 64 hex>; Path=/;
   Secure; HttpOnly; SameSite=Strict`, expiring with the session. The secret is
   replaced at every `resume`. The one before it is taken too, as often as it
-  comes, because an answer can be lost twice; within ten seconds it brings the
-  same next value again, because two answers can overtake each other. Whoever
-  comes with an older one
-  signs in again, and the session goes on for the other holder: two cannot use
-  one cookie for longer than one interval, and a browser that crashed and came
-  back with its last minute missing costs nobody else the table. Exactly two routes read it:
+  comes, because an answer can be lost twice. Within ten seconds, and only until the
+  bearer of the first answer is used, it brings the same next value again, because
+  two answers can overtake each other. Whoever comes with an older one is told that
+  the sign-in went on elsewhere and signs in again, while the session goes on for
+  the other holder. So of two who hold one cookie one is out at the latest when
+  both have asked once more, which the page does every ten minutes, and a browser
+  that crashed and came back with its last minute missing costs nobody else the
+  table. Exactly two routes read it:
   `POST /auth/browser/resume` and `POST /auth/browser/logout`. Both demand
   `Origin` equal to the gateway's own origin, `Sec-Fetch-Site: same-origin`, and
   `Content-Type: application/json`. No other route looks at cookies, so the

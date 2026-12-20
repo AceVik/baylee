@@ -139,8 +139,10 @@ pub(super) fn resume(state: &LobbyState, mailbox: &Mailbox, why: Why) {
             lang,
         );
         if let Ok(mut messages) = box_.lock() {
-            // A cookie from minutes before a crash is refused while the bearer
-            // works: the player plays on and signs in when that one ends.
+            // The session is over for this browser while its bearer still works:
+            // the player plays on and signs in when that one ends. Not so when
+            // it went on elsewhere, which its player has to hear at once: the
+            // cookie is gone, and with it the way to sign the other one out.
             let replies = if why == Why::Refresh && said == Resumed::Out {
                 Vec::new()
             } else {
@@ -201,6 +203,7 @@ fn replies(said: Resumed, held: Option<String>, came_in: bool, lang: Lang) -> Ve
         Resumed::Out if came_in => over(Phrase::WebNoCookies.text(lang)),
         Resumed::Out if held.is_none() => Vec::new(),
         Resumed::Out => over(Phrase::RefusalSessionEnded.text(lang)),
+        Resumed::Elsewhere => over(Phrase::WebElsewhere.text(lang)),
         Resumed::Refused(said) => over(&said),
         Resumed::Later => match held {
             Some(token) => vec![Reply::Event(LobbyEvent::BearerRenewed {
