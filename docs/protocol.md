@@ -380,7 +380,14 @@ without being cast already asks (`ChoicePrompt::NewHost`,
 are both legal). Below revision 5 Replenish leaves every Aura in the
 graveyard. Rowen and Primitive Etchings, stubs below it, reveal the first card
 their controller draws each turn from revision 5. All three keep their old
-definitions in `crates/cards/src/legacy`. View 116 and protocol 70 stay.
+definitions in `crates/cards/src/legacy`. The seven Esika cards (Anzrag, the
+Quake-Mole and six more) and sixteen others join the pool in the same release,
+ungated, and shift the training vocabulary of every revision
+(`convert4 --rules-revision`), though every record replays as before. Ungated
+too are the two fixes by which a card found face down in exile can be played
+(a linked permission reaches it, and a land is judged by the face its player
+may look at): no record from before them reaches either. View 116 and protocol
+70 stay.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
