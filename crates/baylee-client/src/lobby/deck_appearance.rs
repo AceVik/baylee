@@ -107,11 +107,17 @@ pub(crate) struct Page {
 impl Page {
     #[cfg(feature = "dev-control")]
     pub(crate) fn dev_gallery(&mut self) {
-        let id = Uuid::now_v7();
         let look = baylee_account::advent::Equipment {
             sleeve: Some([2; 16]),
             playmat: Some([3; 16]),
         };
+        self.dev_gallery_of("Wintersonne", look);
+    }
+
+    /// The same offline page over a deck of this name and look.
+    #[cfg(feature = "dev-control")]
+    pub(crate) fn dev_gallery_of(&mut self, name: &str, look: baylee_account::advent::Equipment) {
+        let id = Uuid::now_v7();
         *self = Self {
             origin: Some(Origin::Editor(id)),
             reading: Some(id),
@@ -119,7 +125,7 @@ impl Page {
             selected: look.sleeve,
             deck: Some(Deck {
                 id,
-                name: "Wintersonne".into(),
+                name: name.into(),
                 look,
             }),
             ..Self::default()

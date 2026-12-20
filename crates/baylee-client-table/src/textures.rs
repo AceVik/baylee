@@ -401,6 +401,17 @@ impl CardTextures {
         self.budget.budget()
     }
 
+    /// How many pictures asked for are not here: still on their way, or
+    /// given up on. A picture for publication is taken at zero.
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.handles
+            .keys()
+            .filter(|key| !self.has_arrived(**key) && !self.has_failed(**key))
+            .count()
+            + self.failed.len()
+    }
+
     /// How many textures are resident.
     #[must_use]
     pub fn resident(&self) -> usize {

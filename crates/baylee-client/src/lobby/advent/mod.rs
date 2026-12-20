@@ -20,6 +20,11 @@ mod calendar;
 pub(crate) mod collection;
 #[cfg(feature = "dev-control")]
 mod dev_seed;
+#[cfg(all(
+    feature = "dev-control",
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+))]
+pub(crate) use dev_seed::examples;
 mod draw;
 mod puzzle;
 mod seasonal;
@@ -151,6 +156,10 @@ pub(crate) struct Book {
     /// held the seeded calendar (`/advent {"action":"lobby"}`).
     #[cfg(feature = "dev-control")]
     dev_owner: bool,
+    /// `dev-control` only: the example designs by their catalog's keys
+    /// (`dev_seed/examples.rs`).
+    #[cfg(feature = "dev-control")]
+    examples: Vec<(String, Id)>,
 }
 struct ResponseJob {
     request: api::Request,
@@ -200,6 +209,8 @@ impl Default for Book {
             hint: None,
             #[cfg(feature = "dev-control")]
             dev_owner: false,
+            #[cfg(feature = "dev-control")]
+            examples: Vec::new(),
         }
     }
 }

@@ -138,7 +138,11 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
 /// answer of the gateway can be drawn without a server. "appearance" opens
 /// an offline, read-only deck with eight example designs. A passive desktop
 /// with `BAYLEE_E2E_COSMETICS` can use `local_appearance` instead, then
-/// `local_table` after launching its local puzzle.
+/// `local_table` after launching its local puzzle. `example_gallery` and
+/// `example_table` show the designs of the directory `BAYLEE_DEV_LOOKS`
+/// (`data/looks/examples`) instead: an offline deck's picker
+/// (`"deck"`, `"sleeve"`, `"playmat"`), and the seats of the running offline
+/// table (`"wear":[{"seat":0,"sleeve":"night-watch","playmat":"moonlit-falls"}]`).
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::too_many_arguments)] // The fixture uses optional resources from separate plugins.
 fn stage_advent(
@@ -164,6 +168,15 @@ fn stage_advent(
         year: u16,
         #[serde(default)]
         submission: Option<String>,
+        #[serde(default)]
+        deck: Option<String>,
+        #[serde(default)]
+        sleeve: Option<String>,
+        #[serde(default)]
+        playmat: Option<String>,
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[serde(default)]
+        wear: Vec<crate::lobby::advent::examples::Outfit>,
     }
     const fn default_door() -> u8 {
         1
@@ -201,6 +214,24 @@ fn stage_advent(
                     advent.as_deref(),
                     duel.as_deref(),
                     looks.as_mut(),
+                ),
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                "example_gallery" => example_gallery(
+                    book.as_deref_mut(),
+                    images.as_deref_mut(),
+                    appearance.as_deref_mut(),
+                    lobby.as_deref_mut(),
+                    ask.deck.as_deref().unwrap_or("Deck"),
+                    [ask.sleeve.as_deref(), ask.playmat.as_deref()],
+                ),
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                "example_table" => example_table(
+                    book.as_deref_mut(),
+                    images.as_deref_mut(),
+                    lobby.as_deref(),
+                    duel.as_deref(),
+                    looks.as_deref_mut(),
+                    &ask.wear,
                 ),
                 "calendar" | "lobby" => {
                     if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
@@ -290,6 +321,63 @@ fn stage_gallery(
         r#"{"ok":true,"screen":"appearance"}"#.to_string()
     } else {
         r#"{"error":"offline lobby required"}"#.to_string()
+    }
+}
+
+/// An offline deck's picker filled with the directory's example designs.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn example_gallery(
+    book: Option<&mut crate::lobby::advent::Book>,
+    images: Option<&mut Assets<Image>>,
+    page: Option<&mut crate::lobby::deck_appearance::Page>,
+    lobby: Option<&mut crate::lobby::LobbyState>,
+    deck: &str,
+    [sleeve, playmat]: [Option<&str>; 2],
+) -> String {
+    let (Some(book), Some(images), Some(page), Some(lobby)) = (book, images, page, lobby) else {
+        return r#"{"error":"no lobby"}"#.to_owned();
+    };
+    if !passive() || lobby.central_handle().is_some() {
+        return r#"{"error":"passive offline client required"}"#.to_owned();
+    }
+    match book.seed_examples(images, sleeve, playmat) {
+        Ok(look) => {
+            lobby.seeded_activities = true;
+            page.dev_gallery_of(deck, look);
+            r#"{"ok":true,"screen":"appearance"}"#.to_owned()
+        }
+        Err(why) => serde_json::json!({ "error": why }).to_string(),
+    }
+}
+
+/// The seats of the running offline table in the directory's example designs.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn example_table(
+    book: Option<&mut crate::lobby::advent::Book>,
+    images: Option<&mut Assets<Image>>,
+    lobby: Option<&crate::lobby::LobbyState>,
+    duel: Option<&Duel>,
+    looks: Option<&mut crate::event_cosmetics::MatchLooks>,
+    wear: &[crate::lobby::advent::examples::Outfit],
+) -> String {
+    let (Some(book), Some(images), Some(looks)) = (book, images, looks) else {
+        return r#"{"error":"no table"}"#.to_owned();
+    };
+    if !passive()
+        || lobby.is_none_or(|lobby| lobby.central_handle().is_some())
+        || duel.is_none_or(|duel| duel.view.is_none() || duel.watching || duel.replay.is_some())
+    {
+        return r#"{"error":"a passive client at an offline table required"}"#.to_owned();
+    }
+    match book
+        .seed_examples(images, None, None)
+        .and_then(|_| book.example_looks(wear))
+    {
+        Ok(dressed) => {
+            *looks = dressed;
+            r#"{"ok":true}"#.to_owned()
+        }
+        Err(why) => serde_json::json!({ "error": why }).to_string(),
     }
 }
 
@@ -396,6 +484,8 @@ fn seed_the_scenario(
     lobby: Option<ResMut<crate::lobby::LobbyState>>,
     duel: Option<ResMut<Duel>>,
     images: Res<Assets<Image>>,
+    assets: Res<AssetServer>,
+    textures: Option<Res<crate::textures::CardTextures>>,
     mut pictures: Option<ResMut<seed::Pictures>>,
     mut theme: Option<ResMut<crate::feltmat::ActiveTableTheme>>,
     mut journey: Option<ResMut<crate::arrival::Journey>>,
@@ -407,7 +497,10 @@ fn seed_the_scenario(
     let (mut host, mut lobby, mut duel) = (host, lobby, duel);
     for job in std::mem::take(&mut control.seed_jobs) {
         let answer = if job.path == "/images" {
-            images::answer(&images)
+            match job.body.contains("pictures") {
+                true => images::pictures(&images, &assets, textures.as_deref()),
+                false => images::answer(&images),
+            }
         } else {
             seed::apply_visual_overrides(
                 &job.body,

@@ -54,3 +54,29 @@ pub(super) fn answer(images: &Assets<Image>) -> String {
         largest.join(",")
     )
 }
+
+/// Answers one `/images {"pictures":true}`: the address of every card
+/// picture the client holds, and how many it still waits for.
+///
+/// A superset of the cards on screen, and that is its use: a scene filmed for
+/// publication may show no Universes Beyond printing, not in a search result
+/// or a preview either, and `cargo tools site pictures` reads this answer
+/// against Scryfall's data. A pixel would not say which printing it is.
+pub(super) fn pictures(
+    images: &Assets<Image>,
+    assets: &AssetServer,
+    textures: Option<&crate::textures::CardTextures>,
+) -> String {
+    let held: std::collections::BTreeSet<String> = images
+        .ids()
+        .filter_map(|id| assets.get_path(id))
+        .map(|path| path.to_string())
+        .filter(|path| path.contains("scryfall"))
+        .collect();
+    serde_json::json!({
+        "ok": true,
+        "waiting": textures.map(crate::textures::CardTextures::waiting),
+        "pictures": held,
+    })
+    .to_string()
+}
