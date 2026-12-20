@@ -262,9 +262,14 @@ fn affordable<'a>(
                 _ => None,
             })
             .collect();
-        let Some(life) =
-            attack_life_needed(state, tax.player, tax.mana, tax.life, &symbols, tax.reach)
-        else {
+        let Some(life) = attack_life_needed(
+            state,
+            tax.player,
+            tax.mana,
+            tax.life_cost,
+            &symbols,
+            tax.reach,
+        ) else {
             return false;
         };
         total = total.saturating_add(life);
@@ -371,14 +376,18 @@ impl AttackSacrificeWork {
         let tax = &self.taxes.primary;
         let pure_generic = ManaCost::ZERO.with_more_generic(tax.mana.generic_total());
         let tail = if tax.mana == pure_generic {
-            crate::state::structural_fingerprint(&(tax.mana.generic_total(), tax.life, tax.reach))
+            crate::state::structural_fingerprint(&(
+                tax.mana.generic_total(),
+                tax.life_cost,
+                tax.reach,
+            ))
         } else {
             crate::state::structural_fingerprint(&(
                 255_u8,
                 554_u16,
                 4_u8,
                 crate::state::mana_cost_fingerprint(&tax.mana),
-                tax.life,
+                tax.life_cost,
                 tax.reach,
             ))
         };
@@ -575,7 +584,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 let player = front.payer(work.player);
                 let mut life = work.taxes.clone();
                 let tax = life.of_mut(player);
-                tax.life = tax.life.saturating_add(2);
+                tax.life_cost = tax.life_cost.saturating_add(2);
                 let mut mana = work.taxes.clone();
                 let tax = mana.of_mut(player);
                 tax.mana = tax.mana.with_symbol(mana_symbol_of(color), 1);
@@ -706,7 +715,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let tax = work.taxes.of_mut(front.payer(work.player));
         if pay_life {
-            tax.life = tax.life.saturating_add(2);
+            tax.life_cost = tax.life_cost.saturating_add(2);
         } else {
             tax.mana = tax.mana.with_symbol(mana_symbol_of(color), 1);
         }

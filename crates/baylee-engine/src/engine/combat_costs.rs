@@ -9,7 +9,7 @@ use baylee_core::mana::ManaCost;
 pub(super) struct CombatTax {
     pub player: PlayerId,
     pub mana: ManaCost,
-    pub life: i32,
+    pub life_cost: i32,
     pub reach: u64,
 }
 
@@ -44,7 +44,7 @@ impl CombatTaxes {
         let tax = |player, reach| CombatTax {
             player,
             mana: ManaCost::ZERO,
-            life: 0,
+            life_cost: 0,
             reach,
         };
         Self {
@@ -73,8 +73,8 @@ impl CombatTaxes {
 
     pub fn life(&self) -> i32 {
         self.primary
-            .life
-            .saturating_add(self.partner.as_ref().map_or(0, |t| t.life))
+            .life_cost
+            .saturating_add(self.partner.as_ref().map_or(0, |t| t.life_cost))
     }
 
     /// Old games have a single payer and retain the original fingerprint.
@@ -83,10 +83,10 @@ impl CombatTaxes {
             crate::state::structural_fingerprint(&(
                 original,
                 self.primary.player,
-                self.primary.life,
+                self.primary.life_cost,
                 p.player,
                 crate::state::mana_cost_fingerprint(&p.mana),
-                p.life,
+                p.life_cost,
                 p.reach,
             ))
         })

@@ -270,7 +270,7 @@ fn a_tax_window_without_sacrifices_keeps_the_fingerprint_a_written_record_holds(
         .wrapping_mul(31)
         .wrapping_add(opened.fingerprint());
     let mut taxes = super::combat_costs::CombatTaxes::new(P0, crate::combat::ManaReach::default());
-    taxes.primary.life = 2;
+    taxes.primary.life_cost = 2;
     taxes.primary.mana = cost;
     let window = PaymentContinuation::AttackTax {
         attackers,

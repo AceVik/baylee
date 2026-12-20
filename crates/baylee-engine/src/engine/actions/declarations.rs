@@ -153,7 +153,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         for &(creature, defending) in attackers {
             let tax = taxes.of_mut(payer(creature));
-            tax.life = tax.life.saturating_add(rules.life_tax(creature, defending));
+            tax.life_cost = tax
+                .life_cost
+                .saturating_add(rules.life_tax(creature, defending));
             if rules.has_mana_tax() {
                 tax.mana = tax
                     .mana
@@ -463,9 +465,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     fn pay_combat_taxes(&mut self, taxes: &CombatTaxes) {
         for tax in taxes.payers() {
-            if tax.life > 0 {
+            if tax.life_cost > 0 {
                 self.state
-                    .change_life(tax.player, -tax.life, Cause::TurnBased);
+                    .change_life(tax.player, -tax.life_cost, Cause::TurnBased);
             }
             if !tax.mana.is_empty() {
                 let paid = self.pay_tax(tax.player, &tax.mana);

@@ -276,7 +276,9 @@ impl PaymentContinuation {
                 .wrapping_mul(31)
                 .wrapping_add(attack_sacrifice::payments_fingerprint(sacrifices))
                 .wrapping_mul(31)
-                .wrapping_add(crate::state::structural_fingerprint(&taxes.primary.life));
+                .wrapping_add(crate::state::structural_fingerprint(
+                    &taxes.primary.life_cost,
+                ));
         }
         taxes.with_partner_hash(
             declared

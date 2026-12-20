@@ -1,7 +1,7 @@
 DraftTitle = 補充包輪抽
 DraftBaylee = Baylee 牌池
 DraftEdition = 原版補充包
-DraftCube = 輪抽盒
+DraftCube = 自選牌池 (Cube)
 DraftStart = 加入機器人並開始
 DraftWaiting = 正在等待其他玩家
 DraftPick = 選牌
@@ -19,7 +19,7 @@ DraftJoin = 加入
 DraftLeave = 退出輪抽
 DraftPlay = 開始對局
 DraftBack = 返回
-DraftCubeHelp = 使用已儲存的套牌作為輪抽盒。每位玩家至少需要45張牌。
+DraftCubeHelp = 使用已儲存的套牌作為 Cube 牌池。每位玩家至少需要45張牌。
 DraftSeats = 座位數
 DraftRefresh = 重新整理
 DraftError = 輪抽無法使用
