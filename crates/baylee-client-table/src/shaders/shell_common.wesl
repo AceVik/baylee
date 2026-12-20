@@ -76,6 +76,10 @@ const SILVER: vec3<f32> = vec3<f32>(0.64, 0.73, 0.88);
 const GEM_SETTING: vec3<f32> = vec3<f32>(0.022, 0.027, 0.04);
 const GEM_WHOLE: f32 = 0.27;
 const GEM_GONE: f32 = 0.5;
+/// The share of the band one pixel takes from which the stones run longer
+/// and the silver steps back, and the one at which they have.
+const GEM_NEAR: f32 = 0.14;
+const GEM_FAR: f32 = 0.34;
 /// How long a block of defender's wall is along the card's edge, in card
 /// widths, and the share of it its joint takes: a whole number of blocks
 /// round the card, so no block is cut where the outline closes.
@@ -256,13 +260,16 @@ fn ward_layer(style: u32, palette: u32, f: f32, s: f32, t: f32, aa: f32, aa_s: f
         let x = fract(s) * GEM_CELLS;
         let along = abs(fract(x) - 0.5);
         let gem = mix(SILVER, ward_gem(palette, u32(floor(x))), gem_reach(along));
-        let facet = along + 0.72 * abs(f - 0.5);
+        // A ring on the felt is three pixels wide. There the stones run
+        // longer and the silver steps back, so the colours are what is left.
+        let far = smoothstep(GEM_NEAR, GEM_FAR, aa);
+        let facet = along * (1.0 - 0.34 * far) + 0.72 * (1.0 - 0.6 * far) * abs(f - 0.5);
         let cut = 1.0 - smoothstep(0.23, 0.36 + min(aa_s * GEM_CELLS, 0.18), facet);
         let glow = 1.0 - smoothstep(0.06, 0.5, length(vec2<f32>(along, 0.46 * (f - 0.5))));
-        let sparks = ward_motes(s, f, t, aa, aa_s, -0.021);
-        let wire = (1.0 - smoothstep(0.015, 0.09 + aa, abs(f - 0.5))) * (1.0 - cut);
-        let bevel = (1.0 - smoothstep(0.025, 0.085 + aa, abs(facet - 0.26))) * (1.0 - f);
-        let colour = GEM_SETTING + gem * (0.34 * glow + cut * (0.87 - 0.50 * f))
+        let sparks = ward_motes(s, f, t, aa, aa_s, -0.021) * (1.0 - 0.5 * far);
+        let wire = (1.0 - smoothstep(0.015, 0.09 + aa, abs(f - 0.5))) * (1.0 - cut) * (1.0 - 0.55 * far);
+        let bevel = (1.0 - smoothstep(0.025, 0.085 + aa, abs(facet - 0.26))) * (1.0 - f) * (1.0 - far);
+        let colour = GEM_SETTING + gem * (0.34 * glow + cut * (0.87 - 0.50 * f * (1.0 - far)))
             + SILVER * (0.42 * wire + 0.24 * bevel)
             + mix(gem, vec3<f32>(1.0), 0.56) * sparks;
         return vec4<f32>(colour, edge * min(0.95, 0.36 + 0.20 * glow + 0.45 * cut + sparks + 0.30 * wire));
