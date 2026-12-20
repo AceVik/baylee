@@ -158,6 +158,9 @@ GRANT INSERT (season_id, format, account_a, account_b, commitment_a, commitment_
   ON central_identity.ranked_matches TO central_runtime;
 GRANT INSERT (account_id, request_id, season_id, format, commitment, queue_elo, replicable), UPDATE (state, match_id)
   ON central_identity.ranked_tickets TO central_runtime;
+-- A seat's deck title for the table (migration 000071): added once. The
+-- update that ends the match removes it, through the migration's trigger.
+GRANT SELECT, INSERT ON central_identity.ranked_table_titles TO central_runtime;
 GRANT SELECT, INSERT, UPDATE (elo, queue_elo, score, placement, allowance, games, wins, losses, draws, league, division, last_at)
   ON central_identity.ranked_ratings TO central_runtime;
 GRANT SELECT, INSERT, UPDATE (elo, anchor) ON central_identity.ranked_deck_versions TO central_runtime;
