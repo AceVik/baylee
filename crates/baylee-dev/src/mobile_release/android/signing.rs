@@ -175,11 +175,35 @@ pub(super) fn preflight_release(sdk: &Sdk, now: bool) -> Result<()> {
 
 /// Signs `unsigned`, verifies the result and answers the SHA-256 of the
 /// certificate that signed it.
-pub(super) fn sign(sdk: &Sdk, unsigned: &Path, signed: &Path, training: bool) -> Result<String> {
+pub(super) fn sign(
+    sdk: &Sdk,
+    unsigned: &Path,
+    signed: &Path,
+    training: bool,
+    keychain: bool,
+) -> Result<String> {
     let mut signer = apksigner(sdk);
     signer.args(["sign", "--v4-signing-enabled", "false"]);
     signer.arg("--out").arg(signed);
-    let result = if asks() && !training {
+    let result = if keychain {
+        #[cfg(all(target_os = "macos", feature = "android-agent"))]
+        {
+            ensure!(!training, "a training build cannot use the Keychain");
+            let (store, alias) = release_store()?;
+            let pass = super::agent::password()?;
+            let key = SigningKey {
+                store,
+                alias: Some(alias),
+                store_pass: pass.clone(),
+                key_pass: pass,
+            };
+            key.check(sdk)?;
+            key.configure(&mut signer);
+            signer.arg(unsigned).output()?
+        }
+        #[cfg(not(all(target_os = "macos", feature = "android-agent")))]
+        anyhow::bail!("Keychain signing unavailable")
+    } else if asks() && !training {
         // Java's console owns the hidden password prompt and speaks to the
         // terminal itself; nothing here receives the password.
         let (store, alias) = release_store()?;

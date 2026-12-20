@@ -38,6 +38,9 @@ struct Cli {
 enum Task {
     /// The Android test release (train and build, then `--sign`), or a private iOS build.
     MobileRelease(mobile_release::Options),
+    /// On the release Mac, process one published Android release.
+    #[cfg(all(target_os = "macos", feature = "android-agent"))]
+    AndroidFollow(mobile_release::Follow),
     /// The gates; without a name, the full gate (needs `DATABASE_URL`): fmt,
     /// clippy and the rest over everything, and the tests of the crates the
     /// diff against `origin/main` reaches.
@@ -315,6 +318,8 @@ fn main() -> ExitCode {
         Err(error) => ("dev", Err(error)),
         Ok(_) => match cli.task {
             Task::MobileRelease(options) => ("mobile-release", mobile_release::run(&options)),
+            #[cfg(all(target_os = "macos", feature = "android-agent"))]
+            Task::AndroidFollow(options) => ("android-follow", options.run()),
             Task::Gate {
                 workspace,
                 all,

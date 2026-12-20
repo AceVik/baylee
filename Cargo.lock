@@ -2214,6 +2214,7 @@ version = "0.4.3-beta.o1"
 dependencies = [
  "anyhow",
  "baylee-client-e2e",
+ "baylee-keyring",
  "baylee-pgo",
  "baylee-update",
  "clap",

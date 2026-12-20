@@ -1,6 +1,8 @@
 //! Build a `NativeActivity` APK from exactly the library compiled with the
 //! chosen PGO flags. The LAN/dev-control manifest belongs to cargo-apk.
 
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+pub mod agent;
 mod native;
 mod signing;
 mod training;
@@ -64,7 +66,7 @@ pub(super) fn package(input: &Package<'_>) -> Result<()> {
         aligned
     } else {
         let signed = input.work.join("signed.apk");
-        signing::sign(&sdk, &aligned, &signed, true)?;
+        signing::sign(&sdk, &aligned, &signed, true, false)?;
         signed
     };
     check_alignment(&sdk, &artifact)?;
@@ -86,6 +88,14 @@ fn check_alignment(sdk: &Sdk, apk: &Path) -> Result<()> {
 /// record to `<output>/<commit>/android` and sends both to the private
 /// draft. A package signed before is sent again, not signed again.
 pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
+    sign_local(args, destination, None)?;
+    if args.check {
+        return Ok(0);
+    }
+    upload(destination)
+}
+
+fn sign_local(args: &Options, destination: &Path, pin: Option<&str>) -> Result<()> {
     let sha = commit()?;
     let place = destination.join(&sha);
     let prepared = place.join(PREPARED);
@@ -93,7 +103,9 @@ pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
     let signed = place.join("android");
     if !signed.try_exists()? {
         let sdk = Sdk::load()?;
-        signing::preflight_release(&sdk, !args.check)?;
+        if pin.is_none() {
+            signing::preflight_release(&sdk, !args.check)?;
+        }
         let unsigned = prepared.join(UNSIGNED);
         ensure!(
             unsigned.is_file(),
@@ -106,7 +118,7 @@ pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
         );
         if args.check {
             eprintln!("{} is ready to be signed", unsigned.display());
-            return Ok(0);
+            return Ok(());
         }
         eprintln!(
             "Signing Baylee {} ({sha})",
@@ -116,7 +128,13 @@ pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
             .prefix(".signed-")
             .tempdir_in(destination)?;
         let app = staged.path().join(format!("mobile-android-{sha}.apk"));
-        let certificate = signing::sign(&sdk, &unsigned, &app, false)?;
+        let certificate = signing::sign(&sdk, &unsigned, &app, false, pin.is_some())?;
+        if let Some(expected) = pin {
+            ensure!(
+                certificate == expected,
+                "unexpected Android signing certificate"
+            );
+        }
         check_alignment(&sdk, &app)?;
         record["bytes"] = app.metadata()?.len().into();
         record["sha256"] = output::digest(&app)?.into();
@@ -126,8 +144,11 @@ pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
         eprintln!("Signed and verified.");
     } else if args.check {
         eprintln!("{} is signed already", signed.display());
-        return Ok(0);
     }
+    Ok(())
+}
+
+fn upload(destination: &Path) -> Result<i32> {
     // The release tool built beside this one, so nothing compiles now.
     let beside =
         env::current_exe()?.with_file_name(format!("baylee-tools{}", env::consts::EXE_SUFFIX));

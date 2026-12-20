@@ -1,5 +1,49 @@
 # The client on a phone
 
+## An optional release agent on macOS
+
+For versions after 0.4.4, the release Mac can do the three steps below.
+The installed agent checks the newest published Baylee version every 15
+minutes while the owner is logged in. It skips drafts, old versions and
+releases with an APK. It checks out the annotated tag in a disposable local
+clone, checks its commit against GitHub and main, and runs release preflight
+before training. It starts its own read-only headless AVD on port 5580.
+The installed agent signs locally and checks the certificate against the
+configured SHA-256. The tagged tools upload to the private draft, then the
+agent dispatches the existing Android workflow at the tag.
+
+One-time setup on the Mac that already builds Android packages:
+
+1. Use a permanent checkout and a dedicated ARM64 AVD. Authenticate gh for
+   AceVik/baylee with release write and workflow dispatch access. Build
+   with `cargo build --locked --profile tools -p baylee-dev --features android-agent`.
+   Copy the reviewed binary to a stable location outside the build tree
+   (`install -m 700 target/tools/baylee-dev ~/.local/bin/baylee-android-agent`).
+2. In Keychain Access add a password item in the login keychain with service
+   `app.baylee.android.release`, account `baylee-release` and the password of
+   the default release PKCS#12. The store and key must use the same password.
+   Allow only the installed executable when prompted. A changed binary can
+   require another approval. Keep the signing key and password off GitHub.
+3. Use the certificate digest printed by the last manual signing (64 lowercase
+   hex characters) for PIN and the dedicated emulator name for AVD. In the
+   permanent checkout, preview with the first command. The second writes
+   configuration only. Inspect it before starting the job.
+
+   ```text
+   ~/.local/bin/baylee-android-agent android-follow --after 0.4.4-beta.o1 --certificate PIN --avd AVD --check
+   ~/.local/bin/baylee-android-agent android-follow --after 0.4.4-beta.o1 --certificate PIN --avd AVD --launch-agent > /tmp/baylee-agent.json
+   plutil -convert xml1 -o ~/Library/LaunchAgents/app.baylee.android-release.plist /tmp/baylee-agent.json
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/app.baylee.android-release.plist
+   ```
+
+The log is `~/Library/Logs/app.baylee.android-release.log`. Failures before
+dispatch retry on the next tick. A successful dispatch leaves a
+`v<version>.requested` file in `~/.local/share/baylee/mobile-release/agent`
+beside the per-commit packages. If the workflow fails, re-run its failed
+jobs on GitHub. To stop the agent use
+`launchctl bootout gui/$(id -u)/app.baylee.android-release` and move its
+plist out of LaunchAgents. The manual steps remain available.
+
 ## The Android package of a release
 
 Since 0.4.4 a release can carry an Android package (owner, 19.12.2026), a

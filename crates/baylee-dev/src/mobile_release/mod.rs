@@ -5,6 +5,8 @@
 //! beside its build record. `--sign` is a step of its own, over in a minute:
 //! it needs the release key and no build, and sends the result on.
 mod android;
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+pub use android::agent::Follow;
 mod ios;
 mod output;
 
