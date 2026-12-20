@@ -107,11 +107,17 @@ pub(crate) struct Page {
 impl Page {
     #[cfg(feature = "dev-control")]
     pub(crate) fn dev_gallery(&mut self) {
-        let id = Uuid::now_v7();
         let look = baylee_account::advent::Equipment {
             sleeve: Some([2; 16]),
             playmat: Some([3; 16]),
         };
+        self.dev_gallery_of("Wintersonne", look);
+    }
+
+    /// The same offline page over a deck of this name and look.
+    #[cfg(feature = "dev-control")]
+    pub(crate) fn dev_gallery_of(&mut self, name: &str, look: baylee_account::advent::Equipment) {
+        let id = Uuid::now_v7();
         *self = Self {
             origin: Some(Origin::Editor(id)),
             reading: Some(id),
@@ -119,7 +125,7 @@ impl Page {
             selected: look.sleeve,
             deck: Some(Deck {
                 id,
-                name: "Wintersonne".into(),
+                name: name.into(),
                 look,
             }),
             ..Self::default()
@@ -224,6 +230,15 @@ impl Page {
                 .map(|r| Box::new((id, r.asset)))
         });
         if selected.is_none() && self.selected.is_some() {
+            return;
+        }
+        #[cfg(feature = "dev-control")]
+        if self.fixture(book) {
+            // The offline page has no account to ask: it keeps the choice.
+            let chosen = self.selected;
+            if let Some(deck) = &mut self.deck {
+                self.saved = worker::replace(&mut deck.look, kind, current, chosen).is_ok();
+            }
             return;
         }
         self.request(Job::Apply {
@@ -453,7 +468,9 @@ fn act(
             continue;
         }
         #[cfg(feature = "dev-control")]
-        if page.fixture(&book) && matches!(action, Action::Apply | Action::Retry) {
+        if page.fixture(&book)
+            && (action == Action::Retry || (action == Action::Apply && page.framing.is_some()))
+        {
             continue;
         }
         match action {

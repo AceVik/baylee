@@ -208,6 +208,15 @@ impl CardTextures {
             })
     }
 
+    /// Lets go of every card picture, so that what is drawn from here on is
+    /// asked for again. The harness does it before a picture for publication
+    /// is taken: from then on the client holds only what that picture needed,
+    /// and nothing an earlier screen had loaded.
+    #[cfg(feature = "dev-control")]
+    pub fn start_over(&mut self) {
+        self.reset_prints();
+    }
+
     fn reset_prints(&mut self) {
         self.budget = TextureBudget::new(self.budget.budget());
         self.handles.retain(|key, _| *key == BACK_KEY);
@@ -399,6 +408,17 @@ impl CardTextures {
     #[must_use]
     pub const fn budget_bytes(&self) -> usize {
         self.budget.budget()
+    }
+
+    /// How many pictures asked for are not here: still on their way, or
+    /// given up on. A picture for publication is taken at zero.
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.handles
+            .keys()
+            .filter(|key| !self.has_arrived(**key) && !self.has_failed(**key))
+            .count()
+            + self.failed.len()
     }
 
     /// How many textures are resident.

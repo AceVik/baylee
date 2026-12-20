@@ -502,7 +502,7 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             p_elo: 2118,
             p_record: (43, 21, 0),
             deck_name: "Temur Cascade",
-            deck_art: None,
+            deck_art: Some("tower/scenes/ranked-arena.png"),
             d_league: League::Diamond,
             d_div: Some(1),
             d_elo: 2034,

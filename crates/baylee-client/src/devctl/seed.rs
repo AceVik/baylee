@@ -46,6 +46,9 @@ struct Seed {
     /// A seat marked away in the roster the table holds, so the house plays
     /// for it and the banner says so (`hud::lostbanner`).
     away: Option<u8>,
+    /// What a filmed scene says happened before its position was dealt:
+    /// `{"turns":7,"buried":["Phyrexian Arena"],"names":["","Liska"]}`.
+    past: crate::staged::Past,
     /// Pictures by tag: `"still"` or `"moving"`.
     portraits: std::collections::BTreeMap<String, String>,
     /// Optional 3D table theme override: `"standard"` or `"ranked:<0..=11>"`.
@@ -163,6 +166,12 @@ pub(super) fn answer(
     } else {
         false
     };
+    if !seed.past.is_empty() {
+        let Some(duel) = duel.as_deref_mut() else {
+            return "{\"error\":\"no duel\"}".to_string();
+        };
+        stage_the_past(duel, seed.past.clone());
+    }
     let stack = if seed.stack > 0 {
         let Some(duel) = duel else {
             return "{\"error\":\"no duel\"}".to_string();
@@ -434,6 +443,18 @@ fn mark_away(duel: &mut Duel, seat: u8) -> bool {
         found = true;
     }
     found
+}
+
+/// Lays a past over the roster and the view the table holds, and keeps it
+/// for every one the host sends from here.
+fn stage_the_past(duel: &mut Duel, past: crate::staged::Past) {
+    if let Some(statics) = duel.statics.as_mut() {
+        past.lay_over_roster(statics);
+    }
+    if let Some(view) = duel.view.as_mut() {
+        past.lay_over_view(view);
+    }
+    duel.past = past;
 }
 
 /// Stands `count` copies of a permanent on the stack, in the view the table

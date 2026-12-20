@@ -46,6 +46,23 @@ pub(crate) struct Cache {
     order: VecDeque<String>,
 }
 
+#[cfg(feature = "dev-control")]
+impl Cache {
+    /// Keeps no picture a row drawn earlier had asked for; a row on screen
+    /// holds its own (`/images {"start_over":true}`).
+    pub(crate) fn start_over(&mut self) {
+        *self = Self::default();
+    }
+
+    /// How many pictures rows asked for are still on their way.
+    pub(crate) fn waiting(&self, assets: &AssetServer) -> usize {
+        self.images
+            .values()
+            .filter(|picture| !assets.is_loaded(picture.id()))
+            .count()
+    }
+}
+
 /// The address a row asks for: the small rendition of a preview's picture.
 /// The card cache's fill has to file exactly this
 /// (`client_core::cachefill::plan`).

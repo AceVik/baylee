@@ -451,7 +451,7 @@ const megabytes = document.querySelector("script[data-wasm]").dataset.megabytes;
 setTimeout(() => {
   if (!megabytes) return;
   const size = document.createElement("small");
-  size.textContent = words.first.replace("%", megabytes);
+  size.textContent = words.first.replaceAll("%", megabytes);
   loading.append(size);
 }, 2500);
 
@@ -521,7 +521,7 @@ async function enoughMemory() {
   if (drawn && !died) return;
   loading.remove();
   const lines = [words.memory];
-  if (megabytes && !drawn) lines.push(words.first.replace("%", megabytes));
+  if (megabytes && !drawn) lines.push(words.first.replaceAll("%", megabytes));
   await new Promise(resolve => say("memory", words.heavy, lines, words.anyway, box => {
     box.remove();
     document.body.append(loading);

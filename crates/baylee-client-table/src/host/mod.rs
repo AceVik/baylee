@@ -150,6 +150,7 @@ pub fn deal_the_dev_board(preset: &mut GamePreset) {
     deal_the_dev_zone(preset, "BAYLEE_DEV_SEAT_BOARD", DevZone::Battlefield);
     deal_the_dev_zone(preset, "BAYLEE_DEV_SEAT_HAND", DevZone::Hand);
     deal_the_dev_zone(preset, "BAYLEE_DEV_SEAT_COMMANDER", DevZone::Command);
+    deal_the_dev_life(preset);
     if let Err(why) = wear_the_decks_printings(preset, &before, showcase) {
         panic!("BAYLEE_DEV_SEAT_*: {why}");
     }
@@ -268,6 +269,24 @@ fn deal_the_dev_zone(preset: &mut GamePreset, variable: &str, zone: DevZone) {
     };
     if let Err(why) = baylee_cards::decks::deal_named(preset, &spec, zone) {
         panic!("{variable}: {why}");
+    }
+}
+
+/// Each seat's life as the game begins, `BAYLEE_DEV_SEAT_LIFE="0:31;1:24"`.
+/// A seat it does not name keeps the format's.
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+fn deal_the_dev_life(preset: &mut GamePreset) {
+    const VARIABLE: &str = "BAYLEE_DEV_SEAT_LIFE";
+    let Ok(spec) = std::env::var(VARIABLE) else {
+        return;
+    };
+    for part in spec.split(';').map(str::trim).filter(|p| !p.is_empty()) {
+        let dealt = part.split_once(':').and_then(|(seat, life)| {
+            let chair = preset.seats.get_mut(seat.trim().parse::<usize>().ok()?)?;
+            chair.starting_life = Some(life.trim().parse().ok().filter(|l| *l > 0)?);
+            Some(())
+        });
+        assert!(dealt.is_some(), "{VARIABLE}: `{part}` is no <seat>:<life>");
     }
 }
 

@@ -1,6 +1,6 @@
 //! A single fan mesh draws all the splinters from one hit. Small beads of
 //! light follow a raised arc back to the controller of a lifelink source.
-use super::{DuelStage, Impact, TABLE_Y, hits::Hit, impact_color};
+use super::{DuelStage, Impact, TABLE_Y, filmed, hits::Hit, impact_color};
 use baylee_client_core::combat::LineEnd;
 use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -84,6 +84,19 @@ impl Shape {
     }
 }
 
+/// When one blow falls, and how it is told.
+#[derive(Clone, Copy)]
+pub(super) struct Blow {
+    pub started: f32,
+    pub duration: f32,
+    /// First strike.
+    pub first: bool,
+    /// Whether this one is heard.
+    pub cue: bool,
+    /// Reduced motion: the ring alone, at once.
+    pub still: bool,
+}
+
 pub(super) struct Painter<'a, 'w, 's> {
     pub commands: &'a mut Commands<'w, 's>,
     pub geometry: &'a [Handle<Mesh>; 4],
@@ -126,16 +139,26 @@ impl Painter<'_, '_, '_> {
         ));
     }
 
-    pub fn strike(
-        &mut self,
-        source: Option<Vec3>,
-        target: Vec3,
-        started: f32,
-        duration: f32,
-        first: bool,
-        cue: bool,
-    ) {
-        let delay = if let Some(from) = source {
+    /// One blow, from the striking card's middle to its target's. Cards come
+    /// with their scale, a name plate without one.
+    pub fn strike(&mut self, source: (Vec3, f32), target: (Vec3, Option<f32>), blow: Blow) {
+        let Blow {
+            started,
+            duration,
+            first,
+            cue,
+            still,
+        } = blow;
+        let on_a_print = filmed() && target.1.is_some();
+        // Filmed, the blow runs from print to print and crosses neither.
+        let (from, target) = if filmed() {
+            between_the_prints(source, (target.0, target.1.unwrap_or(0.)))
+        } else {
+            (source.0, target.0)
+        };
+        let delay = if still {
+            0.
+        } else {
             let delay = APPROACH / self.speed;
             self.emit(
                 Impact {
@@ -156,9 +179,10 @@ impl Painter<'_, '_, '_> {
                 },
             );
             delay
-        } else {
-            0.
         };
+        if on_a_print {
+            return;
+        }
         self.emit(
             Impact {
                 started: started + delay,
@@ -230,6 +254,16 @@ impl Painter<'_, '_, '_> {
     }
 }
 
+/// The part of a stroke that lies between two cards: from the rim of the
+/// print it leaves to the rim of the one it meets, each card given by its
+/// middle and its scale. A scale of nothing is a place and no card.
+fn between_the_prints((from, out): (Vec3, f32), (to, into): (Vec3, f32)) -> (Vec3, Vec3) {
+    use baylee_client_core::layout::{CARD_HEIGHT, CARD_WIDTH};
+    let rim = 0.5 * CARD_HEIGHT.hypot(CARD_WIDTH) + 0.08;
+    let way = ((to - from) * Vec3::new(1., 0., 1.)).normalize_or_zero();
+    (from + way * rim * out, to - way * rim * into)
+}
+
 fn raised(p: Vec3) -> Vec3 {
     // Both cards lift by up to 0.075 during reciprocal strikes. Keep the
     // flash clear of their opaque faces, including when both pulses overlap.
@@ -239,6 +273,22 @@ fn raised(p: Vec3) -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_filmed_stroke_crosses_no_print() {
+        let (from, to) = (Vec3::new(0., 0.1, 6.), Vec3::new(1., 0.1, -6.));
+        let (start, end) = between_the_prints((from, 1.3), (to, 1.3));
+        let half = 0.5 * 1.397 * 1.3;
+        assert!(
+            from.z - start.z > half && end.z - to.z > half,
+            "{start} {end}"
+        );
+        let (_, plate) = between_the_prints((from, 1.), (to, 0.));
+        assert!(
+            (plate - to).length() < 1e-5,
+            "a name plate is met in its middle"
+        );
+    }
 
     #[test]
     fn reciprocal_sweeps_part_then_arrive_at_the_exact_contact_points() {

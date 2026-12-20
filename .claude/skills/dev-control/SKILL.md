@@ -151,9 +151,11 @@ BAYLEE_DEV_DECKS="duel-stompy;duel-skies" BAYLEE_DEV_SEED=1218
 cargo tools shell --port 28771 press 'Front(PlayOffline)' 'Play(PlayHouse)'
 ```
 
-Deal a board only from cards the seat's own deck holds. Keep the deck
-builder's pool and card search out of the picture, since they show the
-registry's printings.
+Deal a board only from cards the seat's own deck holds. The deck
+builder's pool and card search show the registry's printings: check what they
+loaded with `cargo tools site pictures`. The website's loops are filmed by
+`crates/baylee-client-e2e/tests/site_scenes` (`docs/dev/media.md` §"Film a
+scene for the website").
 
 Read what the board became from `/state.cards` (`object`, `name`, `zone`
 `hand`/`table`, `at_x`/`at_y`, `count` for a pile), the engine's offer from

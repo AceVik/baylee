@@ -180,6 +180,18 @@ from hold no Universes Beyond printing (`docs/dev/media.md` §"Pictures for
 publication").
 
 ```bash
+cargo run --profile tools -p baylee-tools -- site pictures --fetch-bulk target/site-film/hero/pictures-*.json
+cargo run --profile tools -p baylee-tools -- site film target/site-film/hero/take --name hero --cut 24
+cargo run --profile tools -p baylee-tools -- site join TAKE_A TAKE_B --dissolve 10 --out target/site-film/joined/take
+```
+
+The website's loops are made with these three. `site pictures` holds every
+card picture a filmed client had loaded to the same rule as `site showcase`.
+`site film` turns a take of the client's recorder into the AVIF loops and the
+WebP posters, and measures them. `site join` puts several takes one after the
+other (`docs/dev/media.md` §"Film a scene for the website").
+
+```bash
 cargo run --profile tools -p baylee-tools -- site qr https://ko-fi.com/acevik /tmp/ko-fi.svg
 ```
 

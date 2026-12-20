@@ -257,6 +257,12 @@ rules) may hold only cards of its seat's deck, in that deck's printings.
 An unknown key stops the client. Published pictures are dealt this way
 (`docs/dev/media.md` §"Pictures for publication").
 
+For a picture it reads two more: `BAYLEE_DEV_SEAT_LIFE` (`0:14;1:27`, each
+seat's life as the game begins; a bad one stops the client) and
+`BAYLEE_DEV_LOOKS` (an absolute directory with a `looks.json`, such as
+`data/looks/examples`: the sleeves and playmats `/advent example_gallery` and
+`example_table` show).
+
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
 CORS is `Access-Control-Allow-Origin: *` without `Allow-Credentials`: keep bearer-header auth, never set cookies.

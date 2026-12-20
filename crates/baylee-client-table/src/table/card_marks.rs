@@ -56,7 +56,14 @@ pub(super) fn sync_strip(
     motion: f32,
 ) {
     let object = placement.object;
-    if strip.is_empty() {
+    let offset = strip_offset(strip, placement);
+    // A strip its lane has no room for lies on the art. The table drawn for
+    // a published recording shows none there (`docs/legal.md` §3).
+    #[cfg(feature = "dev-control")]
+    let left_out = offset <= 0.0 && crate::staged::filmed();
+    #[cfg(not(feature = "dev-control"))]
+    let left_out = false;
+    if strip.is_empty() || left_out {
         if let Some((.., entity)) = index.marks.remove(&object) {
             commands.entity(entity).despawn();
         }
@@ -65,7 +72,6 @@ pub(super) fn sync_strip(
     let Some(quad) = index.marks_quad.clone() else {
         return;
     };
-    let offset = strip_offset(strip, placement);
     let key = [placement.rung.to_bits(), offset.to_bits()];
     let current = index.marks.get(&object).copied();
     if current.is_some_and(|(said, at, _)| said == strip && at == key) {

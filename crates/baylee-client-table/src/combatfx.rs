@@ -145,7 +145,9 @@ pub fn animate(
         return;
     }
     let strikes = std::mem::take(&mut duel.strikes);
-    let damage = std::mem::take(&mut duel.impacts.pending);
+    let mut damage = std::mem::take(&mut duel.impacts.pending);
+    // Filmed, nothing is drawn on a struck card: its plate says the damage.
+    damage.retain(|hit| !filmed() || matches!(hit.target, LineEnd::Seat(_)));
     let speed = prefs.all().motion_speed.factor();
     let lens = shown
         .rig()
@@ -190,27 +192,24 @@ pub fn animate(
         let Some(target) = locate(strike.target) else {
             continue;
         };
-        let start = now
-            + if !strike.first && has_first {
-                0.32 / speed
-            } else {
-                0.0
-            };
-        let duration = if strike.first { 0.40 } else { 0.62 } / speed;
+        let (wait, duration) = timing(strike.first, has_first, speed);
+        let start = now + wait;
         if !still {
             let release = start + (contact::APPROACH + 0.07) / speed;
             let direction = ((target - source) * Vec3::new(1., 0., 1.)).normalize_or_zero();
             let double = !strike.first
                 && has_first
                 && batch.iter().any(|s| s.first && s.source == strike.source);
-            paint.commands.entity(entity).insert(Recoil {
+            let recoil = |origin, direction, earlier| Recoil {
                 started: start,
                 origin,
                 release,
                 direction,
                 duration,
-                earlier: double.then_some(now),
-            });
+                earlier,
+            };
+            let swung = recoil(origin, direction, double.then_some(now));
+            paint.commands.entity(entity).insert(swung);
             // A zero-power blocker or a victim of first strike may have
             // no return stroke of its own. Still keep it under the hit.
             if let LineEnd::Object(id) = strike.target
@@ -218,30 +217,48 @@ pub fn animate(
                 && let Some((victim, pose)) = card(id)
                 && victim != entity
             {
-                paint.commands.entity(victim).insert(Recoil {
-                    started: start,
-                    origin: pose,
-                    release,
-                    direction: Vec3::ZERO,
-                    duration,
-                    earlier: None,
-                });
+                let held = recoil(pose, Vec3::ZERO, None);
+                paint.commands.entity(victim).insert(held);
             }
         }
         let index = usize::from(strike.first);
+        let into = match strike.target {
+            LineEnd::Object(id) => card(id).map(|(_, pose)| pose.scale.x),
+            LineEnd::Seat(_) => None,
+        };
         paint.strike(
-            (!still).then_some(source),
-            target,
-            start,
-            duration,
-            strike.first,
-            !voiced[index],
+            (source, origin.scale.x),
+            (target, into),
+            contact::Blow {
+                started: start,
+                duration,
+                first: strike.first,
+                cue: !voiced[index],
+                still,
+            },
         );
         voiced[index] = true;
     }
     if !still {
         paint.confirmed(damage, now, locate);
     }
+}
+
+#[cfg(feature = "dev-control")]
+use crate::staged::filmed;
+/// Whether the table is drawn for a published recording (`docs/legal.md` §3):
+/// a shipped client never draws one.
+#[cfg(not(feature = "dev-control"))]
+const fn filmed() -> bool {
+    false
+}
+
+/// How long a blow waits and how long it lasts: first strike falls at once, and
+/// where there was one, the others follow it.
+fn timing(first: bool, has_first: bool, speed: f32) -> (f32, f32) {
+    let wait = if !first && has_first { 0.32 } else { 0.0 };
+    let last = if first { 0.40 } else { 0.62 };
+    (wait / speed, last / speed)
 }
 
 fn impact_color(first: bool) -> Color {
