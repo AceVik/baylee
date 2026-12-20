@@ -137,6 +137,7 @@ mod r2_wayta_trainer_prodigy;
 mod r4_primitive_etchings;
 mod r4_replenish;
 mod r4_rowen;
+mod r5_final_fortune;
 mod r5_grand_abolisher;
 
 /// One card's definition below the revision that changed it.
@@ -283,6 +284,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::FARSIGHT_ADEPT,
         fixed_in: 1,
         old: &r0_farsight_adept::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::FINAL_FORTUNE,
+        fixed_in: 6,
+        old: &r5_final_fortune::CARD,
     },
     Row {
         card: baylee_core::generated::index::FIRE_OF_ORTHANC,
