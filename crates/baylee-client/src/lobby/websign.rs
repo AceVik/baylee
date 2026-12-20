@@ -39,6 +39,9 @@ pub(super) struct Web {
     offers: Option<bool>,
     /// The session was asked for since the page started.
     asked: bool,
+    /// The sign-in went on with another holder of the cookie, and a table this
+    /// player sits at has not been told.
+    pub(super) elsewhere: bool,
     /// A question to the gateway is out. One at a time: each answer brings the
     /// cookie's next value, and two under way would race for the last word.
     asking: Arc<AtomicBool>,
@@ -203,7 +206,12 @@ fn replies(said: Resumed, held: Option<String>, came_in: bool, lang: Lang) -> Ve
         Resumed::Out if came_in => over(Phrase::WebNoCookies.text(lang)),
         Resumed::Out if held.is_none() => Vec::new(),
         Resumed::Out => over(Phrase::RefusalSessionEnded.text(lang)),
-        Resumed::Elsewhere => over(Phrase::WebElsewhere.text(lang)),
+        Resumed::Elsewhere => {
+            let mut replies = over(Phrase::WebElsewhere.text(lang));
+            // First: what follows ends this gateway's epoch.
+            replies.insert(0, Reply::WebElsewhere);
+            replies
+        }
         Resumed::Refused(said) => over(&said),
         Resumed::Later => match held {
             Some(token) => vec![Reply::Event(LobbyEvent::BearerRenewed {
@@ -227,6 +235,23 @@ pub(super) fn sign_out(state: &LobbyState, mailbox: &Mailbox) {
             messages.push(Reply::Remote(epoch, Box::new(Reply::WebSignedOut(done))));
         }
     });
+}
+
+/// The seat of a player whose sign-in went on elsewhere. The session stands, so
+/// the gateway does not close it, and the player would sit on and hear of it
+/// when they leave. Now the bar says it, and the way out leads to the door with
+/// the same sentence.
+pub(super) fn leave_the_table(
+    mut state: ResMut<LobbyState>,
+    host: Option<ResMut<baylee_client_table::InstalledHost>>,
+) {
+    if !state.web.elsewhere {
+        return;
+    }
+    state.web.elsewhere = false;
+    if let Some(mut host) = host {
+        host.0.close(Phrase::WebElsewhere);
+    }
 }
 
 /// The sentence for it. The sign-in on baylee.app stands, and that is said too.

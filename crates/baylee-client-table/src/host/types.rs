@@ -116,6 +116,11 @@ pub trait DuelHost: Send + Sync + 'static {
     /// over to the next connection. Local and replay hosts need no action.
     fn suspend(&mut self) {}
 
+    /// Gives the seat up for good, as when the gateway closes it, and says why:
+    /// the account behind it was signed out in this client. A host without a
+    /// gateway has nobody to be signed out of.
+    fn close(&mut self, _said: baylee_client_core::Phrase) {}
+
     /// Opens the connection again, resuming the seat where it left off.
     ///
     /// Only ever called on a [`LinkState::Down`] host, and deliberately not called

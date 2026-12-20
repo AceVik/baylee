@@ -1003,6 +1003,11 @@ impl DuelHost for NetworkHost {
         }
     }
 
+    fn close(&mut self, said: baylee_client_core::Phrase) {
+        self.suspend();
+        self.closed = Some(said);
+    }
+
     fn reconnect(&mut self) -> Result<(), String> {
         if self.refused.is_some() {
             return Err("this table refused this client's protocol".to_string());
@@ -1200,6 +1205,18 @@ mod tests {
         };
         assert!(host.receive(broken, &mut received));
         assert!(matches!(host.link(), LinkState::Closed(_)));
+        assert!(host.reconnect().is_err());
+        assert!(host.outbox.is_empty() && host.pending.is_none());
+    }
+
+    #[test]
+    fn a_seat_given_up_says_why_and_never_dials_again() {
+        let mut host = NetworkHost::new(ticket("https://gateway.example"), None);
+        host.connection.observe(&WsEvent::Opened);
+        assert!(matches!(host.link(), LinkState::Up));
+        let said = baylee_client_core::Phrase::WebElsewhere;
+        host.close(said);
+        assert!(matches!(host.link(), LinkState::Closed(why) if why == said));
         assert!(host.reconnect().is_err());
         assert!(host.outbox.is_empty() && host.pending.is_none());
     }

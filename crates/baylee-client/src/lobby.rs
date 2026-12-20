@@ -1134,6 +1134,10 @@ enum Reply {
     /// Whether the gateway ended a browser's session (`websign::sign_out`).
     #[cfg(target_arch = "wasm32")]
     WebSignedOut(bool),
+    /// This browser's sign-in went on with another holder of its cookie
+    /// (`websign::leave_the_table`).
+    #[cfg(target_arch = "wasm32")]
+    WebElsewhere,
     /// A socket closed for good, and this is what the player reads: the
     /// session ends here as after a `401`, but with the reason.
     ClosedSaying(String),

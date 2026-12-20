@@ -459,6 +459,8 @@ pub(super) fn poll(
                     super::websign::resume(&state, &mailbox, super::websign::Why::Lost);
                 }
                 #[cfg(target_arch = "wasm32")]
+                Reply::WebElsewhere => state.web.elsewhere = true,
+                #[cfg(target_arch = "wasm32")]
                 Reply::WebSignedOut(done) => super::websign::signed_out(&mut state, done),
                 // A bearer lives a minute or two, so a `401` may say no more
                 // than that one lapsed: a later token decides whether the
