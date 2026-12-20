@@ -1,8 +1,8 @@
 # Website pictures
 
 Five scenes were filmed on 20.12.2026 with the client of release **0.4.4**
-(branch `claude/integrate-044` at `72b149e421`, with the harness additions of
-the commit that brought these files):
+(branch `claude/integrate-044` at `72b149e421`, with the harness additions and
+the one client change of `ed6ae1b137`):
 
 | Scene | What it shows | Card images |
 | --- | --- | --- |
@@ -57,10 +57,11 @@ unofficial Fan Content under Wizards of the Coast's
 [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
 The cards appear as the game draws them, only scaled uniformly: none is
 dimmed, tinted, covered or clipped, and no Universes Beyond card appears.
-Nothing of ours lies on a name, a picture, a text or an artist's line; what
-the client says about a card stands beside it. The small plate with a changed
-power and toughness, and for a moment a life number, reach over the black
-border. Every place that shows these pictures credits "Card images: Scryfall · © Wizards of the Coast" next to them,
+In the older scenes nothing of ours lies on a card. In those of 20.12.2026
+nothing of ours lies on a name, a picture, a text or an artist's line: what
+the client says about a card stands beside it, and the small plate with a
+changed power and toughness, and for a moment a life number, reach over the
+card's black border. Every place that shows these pictures credits "Card images: Scryfall · © Wizards of the Coast" next to them,
 stays free, and says that it is unofficial Fan Content: "Portions of the
 materials used are property of Wizards of the Coast." (`docs/legal.md`,
 "Recordings of the game show its card images"). The lobby, room,

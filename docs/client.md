@@ -10035,6 +10035,12 @@ losing life on the same view are two numbers on two bars and **one** sound,
 because two copies of a sound on one frame are not two sounds — they are one
 sound played louder, which is why `Cues::push` deduplicates within the frame.
 
+The number hangs above the life cell and rises towards the top of the window.
+Beside a plate that stands at the side of a ring it stands on the plate's
+inner side instead, towards the middle of the table: above the cell it would
+lie on the player's name and on the edge of a card
+(`lifeflash::a_standing_plates_number_stands_beside_it`).
+
 The same discipline decides how a game ending sounds. `interaction::Outcome`
 is the five *sentences* the end sheet can write, `Cue::of_outcome` collapses
 them into the three *sounds* through `Outcome::won`, and `verdict` is that

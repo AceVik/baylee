@@ -26,6 +26,10 @@
 //! why the anchor is read as a **screen point** off the laid-out node rather
 //! than composed out of the bar's corner and tilt.
 //!
+//! What the tilt does decide is where the number starts: above the heart of a
+//! plate that lies, and beside the heart of one that stands, since a standing
+//! plate has its own name above its heart (`anchor`).
+//!
 //! The anchor is remembered on the flash, for the reason the first section
 //! gives: the cell it is measured from is despawned and respawned by every
 //! view, and a node spawned this frame has no layout until `PostUpdate`. A
