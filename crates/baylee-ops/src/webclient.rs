@@ -73,9 +73,11 @@ pub fn check(dist: &Path) -> Result<Size, String> {
 /// hands out instead of packing it lightly for every visit (`precompressed` in
 /// `scripts/server/play.caddy`): 32 MB where it made 44. The packers are the
 /// machine's own, and one it lacks costs only the saving: the page is whole
-/// without. Answers what it packed.
+/// without. With both there, the page names what a first visit then loads: the
+/// larger of the two in place of the gzip figure. Answers what it packed.
 pub fn pack(file: &Path) -> Vec<String> {
     let mut packed = Vec::new();
+    let mut sizes = Vec::new();
     for (packer, args, ending) in [
         // Not its `--ultra` levels: they save three parts in a hundred more
         // and want a window some browsers refuse.
@@ -95,12 +97,33 @@ pub fn pack(file: &Path) -> Vec<String> {
             .is_ok_and(|status| status.success());
         if done && let Ok(made) = fs::metadata(&beside) {
             packed.push(format!("{packer} {} bytes", made.len()));
+            sizes.push(made.len());
         } else {
             let _ = fs::remove_file(&beside);
             packed.push(format!("no {packer}"));
         }
     }
+    if let [zstd, brotli] = sizes[..]
+        && let Err(error) = say_the_size(&file.with_file_name("index.html"), zstd.max(brotli))
+    {
+        packed.push(format!("the page keeps its gzip figure: {error}"));
+    }
     packed
+}
+
+/// Puts `bytes` in whole megabytes where `baylee_dev::web_staging` wrote the
+/// gzip figure, which the loading screen reads to a first visitor.
+fn say_the_size(page: &Path, bytes: u64) -> io::Result<()> {
+    const NAME: &str = " data-megabytes=\"";
+    let text = fs::read_to_string(page)?;
+    let Some((before, after)) = text
+        .split_once(NAME)
+        .and_then(|(before, rest)| Some((before, rest.split_once('"')?.1)))
+    else {
+        return Ok(());
+    };
+    let megabytes = bytes.div_ceil(1_000_000);
+    fs::write(page, format!("{before}{NAME}{megabytes}\"{after}"))
 }
 
 fn gzipped(bytes: &[u8]) -> io::Result<u64> {
@@ -131,7 +154,7 @@ mod tests {
         dir
     }
 
-    const PAGE: &str = r#"<script src="/play/boot.js" data-integrity="sha384-x" data-wasm="/play/a_bg.wasm"></script>"#;
+    const PAGE: &str = r#"<script src="/play/boot.js" data-integrity="sha384-x" data-megabytes="45" data-wasm="/play/a_bg.wasm"></script>"#;
 
     #[test]
     fn a_build_that_is_whole_and_small_is_taken() {
@@ -153,6 +176,10 @@ mod tests {
             assert_eq!(beside.exists(), !line.starts_with("no "), "{line}");
         }
         assert_eq!(fs::metadata(&size.file).unwrap().len(), 5000);
+        let both = said.iter().all(|line| !line.starts_with("no "));
+        let page = fs::read_to_string(dist.path().join("index.html")).unwrap();
+        let figure = if both { "1" } else { "45" };
+        assert_eq!(page, PAGE.replace("\"45\"", &format!("\"{figure}\"")));
     }
 
     #[test]
