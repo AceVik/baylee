@@ -336,17 +336,14 @@ pub async fn run(
     task: &Task,
     log: &mut (dyn FnMut(&str) + Send),
 ) -> Result<Made, String> {
-    let wanted = if task.base.is_some() {
-        "change"
-    } else {
-        "propose"
+    let (wanted, start) = match task.job {
+        Job::Build => ("propose", "Begin: search the pool, then propose your deck."),
+        Job::Improve(_) => (
+            "change",
+            "Begin: review the games. Keep the deck or suggest an equal swap.",
+        ),
     };
-    let mut message = match task.job {
-        Job::Build => "Begin: search the pool, then propose your deck.".to_string(),
-        Job::Improve(_) => {
-            "Begin: review the games. Keep the deck or suggest an equal swap.".to_string()
-        }
-    };
+    let mut message = start.to_owned();
     let mut last: Option<String> = None;
     let mut last_faults = String::from("no deck was proposed");
     for round in 1..=task.rounds {

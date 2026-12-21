@@ -594,6 +594,17 @@ fn settle(booked: &mut [Booked]) {
     }
 }
 
+fn report_handoffs(chain: &Chain) {
+    let handed = chain
+        .said
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    for line in handed {
+        say!("{line}");
+    }
+}
+
 async fn model_deck(
     args: &ModelArgs,
     improve: Option<&ImproveArgs>,
@@ -631,14 +642,7 @@ async fn model_deck(
     };
     let mut log = |line: &str| say!("{line}");
     let made = work::run(&chain, &checker, &pool, &task, &mut log).await;
-    let handed: Vec<String> = chain
-        .said
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    for line in handed {
-        say!("{line}");
-    }
+    report_handoffs(&chain);
     let made = match made {
         Ok(made) => made,
         Err(why) => {
