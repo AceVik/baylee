@@ -22,6 +22,8 @@ pub mod decks;
 pub mod digest;
 /// Booster draft, private picks and Limited deck registration.
 pub mod draft;
+/// Shared planes and a local, two-seat main phase exercise.
+pub mod planechase;
 /// Printed emblem cards worn by card-created emblems (CR 114).
 pub mod emblems;
 /// Deck shapes: size, copy limits, leaders and colour identity.
