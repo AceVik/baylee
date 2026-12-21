@@ -1,4 +1,11 @@
-use super::*;
+use super::{
+    ChatPhrase, ChatSurface, ChatUi, Choice, DrawerContextMenu, DrawerMenuAnim, DrawerMenuAt,
+    DrawerPress, Feel, Lang, STATUS_MENU, Shown, SocialHost, UiButton, UiFonts, Visit,
+    choice_phrase, glyph, icon_tf, palette, place_words, tf, tf_bold, tokens, z, zpx,
+};
+use crate::social::{rows, window, zoom};
+use bevy::prelude::*;
+use bevy::ui::RelativeCursorPosition;
 
 /// Renders the floating context menu (`DrawerContextMenu`) when a contact or
 /// group in the drawer is right-clicked or its `...` button is pressed.
@@ -6,6 +13,7 @@ use super::*;
 pub(super) fn sync_context_menu(
     mut commands: Commands,
     host: Res<SocialHost>,
+    lobby: Option<Res<crate::lobby::LobbyState>>,
     ui: Res<ChatUi>,
     at: Res<DrawerMenuAt>,
     fonts: Res<UiFonts>,
@@ -14,7 +22,7 @@ pub(super) fn sync_context_menu(
     (windows, scale): (Query<&Window>, Option<Res<UiScale>>),
     roots: Query<Entity, With<DrawerContextMenu>>,
     mut drawn: Local<Option<(String, u64)>>,
-    zoom: Res<super::super::zoom::Zoom>,
+    zoom: Res<zoom::Zoom>,
 ) {
     enum MenuEntry {
         Action {
@@ -25,7 +33,7 @@ pub(super) fn sync_context_menu(
         },
         Divider,
     }
-    let _zoom = super::super::zoom::Scope::new(zoom.0);
+    let _zoom = zoom::Scope::new(zoom.0);
     let Some(target) = ui.drawer_menu.as_ref().filter(|_| ui.drawer) else {
         for root in &roots {
             commands.entity(root).try_despawn();
@@ -43,18 +51,33 @@ pub(super) fn sync_context_menu(
     let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
     let my_table = machine.table().is_some_and(|t| !t.watching);
+    let visit = Visit::offered(machine, target, lobby.as_deref(), at_table);
+    // Unrelated presence updates must not replace the button between
+    // pointer down and release. Only hash the open contact's visible state.
+    let friend_header = machine.contacts().friend(target).map(|friend| {
+        (
+            machine.shown_name(&friend.person),
+            place_words(friend.presence.status, friend.presence.place.as_ref(), lang),
+            friend.presence.status != Shown::Offline,
+        )
+    });
+    let group = target
+        .strip_prefix("grp:")
+        .and_then(|id| machine.contacts().group(id));
     let menu_key = (
         target.clone(),
-        super::super::window::key_of(&(
+        window::key_of(&(
             at.0.x.to_bits(),
             at.0.y.to_bits(),
             at_table,
             my_table,
+            &visit,
             machine.table().map(|table| table.game.as_str()),
             lang as u8,
             machine.choice() as u8,
             machine.quiet(),
-            format!("{:?}", machine.contacts()),
+            &friend_header,
+            group.map(|group| format!("{group:?}")),
         )),
     );
     if drawn.as_ref() == Some(&menu_key) && !roots.is_empty() {
@@ -104,12 +127,9 @@ pub(super) fn sync_context_menu(
             press: DrawerPress::Quiet(!machine.quiet()),
             danger: false,
         });
-    } else if let Some(group_id) = target.strip_prefix("grp:") {
-        let Some(group) = machine.contacts().group(group_id) else {
-            return;
-        };
+    } else if let Some(group) = group {
         header_title = format!("# {}", group.name);
-        header_col = super::super::rows::GROUP_INK;
+        header_col = rows::GROUP_INK;
         let names: Vec<String> = group
             .members
             .iter()
@@ -169,50 +189,28 @@ pub(super) fn sync_context_menu(
             });
         }
     } else {
-        let Some(friend) = machine.contacts().friend(target) else {
+        let Some((title, place, online)) = friend_header else {
             return;
         };
-        let tag = friend.person.tag.clone();
-        header_title = machine.shown_name(&friend.person);
-        header_col = super::super::rows::sender_colour(&tag, false, None, &super::super::rows::LOBBY_INKS);
-        header_sub = place_words(friend.presence.status, friend.presence.place.as_ref(), lang);
+        let tag = target.clone();
+        header_title = title;
+        header_col = rows::sender_colour(&tag, false, None, &rows::LOBBY_INKS);
+        header_sub = place;
         entries.push(MenuEntry::Action {
             icon: glyph::CHAT,
             label: ChatPhrase::WhisperButton.text(lang).to_string(),
             press: DrawerPress::Whisper(tag.clone()),
             danger: false,
         });
-        if let Some(Place::Playing { game: Some(_), .. }) = &friend.presence.place
-            && !at_table
-        {
+        if let Some(visit) = visit {
             entries.push(MenuEntry::Action {
-                icon: glyph::EYE,
-                label: ChatPhrase::WatchButton.text(lang).to_string(),
-                press: DrawerPress::Watch(tag.clone()),
+                icon: visit.icon(),
+                label: visit.label().text(lang).to_string(),
+                press: DrawerPress::Visit(visit),
                 danger: false,
             });
         }
-        // A friend's waiting table at this client's own gateway with a chair
-        // free (only such a place carries its game), not the one this player
-        // already sits at: the lobby's own join.
-        if let Some(Place::Room {
-            game: Some(game),
-            seats,
-            taken,
-            ..
-        }) = &friend.presence.place
-            && taken < seats
-            && !at_table
-            && machine.table().is_none_or(|table| table.game != *game)
-        {
-            entries.push(MenuEntry::Action {
-                icon: glyph::ARROW_RIGHT,
-                label: ChatPhrase::JoinButton.text(lang).to_string(),
-                press: DrawerPress::Join(tag.clone()),
-                danger: false,
-            });
-        }
-        if friend.presence.status != Shown::Offline && my_table {
+        if online && my_table {
             entries.push(MenuEntry::Action {
                 icon: glyph::PLUS,
                 label: ChatPhrase::InviteToTable.text(lang).to_string(),
@@ -283,7 +281,8 @@ pub(super) fn sync_context_menu(
                 padding: UiRect::all(zpx(8.0)),
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_PANEL)),
-                overflow: Overflow::clip(),
+                max_height: Val::Px((win_space.y - top - 8.).max(40.)),
+                overflow: Overflow::scroll_y(),
                 ..default()
             },
             UiTransform {
@@ -296,7 +295,7 @@ pub(super) fn sync_context_menu(
             crate::shellkit::glass::rim(),
             crate::shellkit::surfaces::elevation_popover(),
             crate::shellkit::sheen::Sheen,
-            super::super::window::stacked(60),
+            window::stacked(60),
         ))
         .id();
     let header = commands
@@ -367,6 +366,7 @@ pub(super) fn sync_context_menu(
                             width: Val::Percent(100.0),
                             flex_direction: FlexDirection::Row,
                             align_items: AlignItems::Center,
+                            flex_shrink: 0.0,
                             column_gap: zpx(9.0),
                             padding: UiRect::axes(zpx(8.0), zpx(5.0)),
                             border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),

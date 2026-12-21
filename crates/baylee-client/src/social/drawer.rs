@@ -7,6 +7,7 @@
 //! (`Z_MENU`'s place on the global ladder); `f` is unbound at the table
 //! (`Action::Friends`), `/friends` and the chat's head open it too.
 
+use super::friend_table::Visit;
 use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
@@ -49,9 +50,7 @@ pub(crate) enum DrawerPress {
     Decline(String),
     Cancel(String),
     Whisper(String),
-    Watch(String),
-    /// Sit down at the table a friend waits at (`Intent::Join`).
-    Join(String),
+    Visit(Visit),
     InviteToTable(String),
     More(String),
     Nickname(String),
@@ -554,8 +553,8 @@ fn asks(
             UiAsk::Watch { game } => {
                 if let Some(lobby) = lobby.as_deref_mut()
                     && !at_table
+                    && lobby.lobby.watch_table(&game)
                 {
-                    lobby.lobby.watch_table(&game);
                     ui.drawer = false;
                     ui.typing = false;
                 }
@@ -619,8 +618,8 @@ fn presses(
     taps: Option<MessageReader<bevy::picking::events::PointerClick>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
-    mut more: Local<Option<String>>,
-    mut menu_at: Option<ResMut<DrawerMenuAt>>,
+    lobby: Option<Res<crate::lobby::LobbyState>>,
+    (mut more, mut menu_at): (Local<Option<String>>, Option<ResMut<DrawerMenuAt>>),
     (windows, scale, zoom): (
         Query<&Window>,
         Option<Res<UiScale>>,
@@ -681,13 +680,8 @@ fn presses(
                 *more = None;
                 ui.drawer_menu = None;
             }
-            DrawerPress::Watch(tag) => {
-                host.act(Intent::Watch { tag });
-                *more = None;
-                ui.drawer_menu = None;
-            }
-            DrawerPress::Join(tag) => {
-                host.act(Intent::Join { tag });
+            DrawerPress::Visit(visit) => {
+                visit.press(&mut host, lobby.as_deref(), ui.at_table);
                 *more = None;
                 ui.drawer_menu = None;
             }

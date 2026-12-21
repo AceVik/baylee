@@ -98,3 +98,5 @@ ContactsNoMatch = 没有与“{ $filter }”匹配的结果
 ConfirmUnfriendTitle = 移除 { $name }？
 ConfirmUnfriendBody = { $name } 将从你的联系人中移除。你们随时可以再次发送请求。
 ConfirmBlockTitle = 屏蔽 { $name }？
+JoinFriendTable = 加入牌桌
+WatchFriendGame = 观战

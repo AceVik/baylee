@@ -12718,12 +12718,17 @@ doing (Central's `docs/push-socket.md` §"Status"; types in
   so the table a running game names is the listing's row from before the
   seat was handed over; a game the listing never held (a page or a search
   that did not show it) is reported as playing without a table.
-- **Join** (`DrawerPress::Join`, `Intent::Join`): the friend's menu offers it
-  for a waiting table that carries its game (so at this client's gateway)
-  with a chair free, outside a duel and not at the table the player already
-  sits at; it goes through the lobby's own join (`Effect::JoinTable` with no
-  invite → `ChatJoins` → `Lobby::join`), as the listing's Join does. A
-  running game shared here offers Watch, as a gateway's own presence did.
+- **Join table and Watch game** appear in the friend's drawer menu and on
+  their chat messages (`social/friend_table.rs`). Both require a shared id
+  at this gateway and an online lobby outside a duel. An open menu tracks
+  changes and the press checks the same friend, game and action again.
+  A waiting table needs a free human chair (house chairs count as occupied)
+  and the player must have no seat. A running game offers Watch. A local
+  listing can rule out a locked, finished, full or already held table, a
+  reserved rematch chair or a game closed to spectators. A filtered page
+  may omit a shared table entirely, so the gateway still decides access.
+  Both use the normal lobby paths (`Intent::Join` → `ChatJoins` without
+  an invite, or `Intent::Watch` → `Lobby::watch_table`).
 - **Do not disturb is no status** (owner, 19.11.2026: a mute switch). It is
   the menu's fourth row and `/dnd`, kept on this device (`Social::quiet`):
   the chat's pop-ups and sounds rest, friends see nothing of it. `/busy` is

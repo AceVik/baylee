@@ -363,3 +363,5 @@ DeckContents
 ChatAwaitKeys
 ChatVerifyKeys
 ChatRateRetry
+JoinFriendTable
+WatchFriendGame

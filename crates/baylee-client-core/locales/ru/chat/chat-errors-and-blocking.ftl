@@ -98,3 +98,5 @@ ContactsNoMatch = Никто не найден по запросу «{ $filter }
 ConfirmUnfriendTitle = Удалить { $name }?
 ConfirmUnfriendBody = { $name } исчезнет из ваших контактов. Любой из вас сможет снова отправить запрос в любое время.
 ConfirmBlockTitle = Заблокировать { $name }?
+JoinFriendTable = Сесть за стол
+WatchFriendGame = Смотреть игру

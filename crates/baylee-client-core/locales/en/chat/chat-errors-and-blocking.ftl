@@ -313,3 +313,5 @@ ConfirmUnfriendBody = { $name } leaves your contacts. Either of you can ask agai
 # Asked before someone is blocked.
 # Arguments: name
 ConfirmBlockTitle = Block { $name }?
+JoinFriendTable = Join table
+WatchFriendGame = Watch game

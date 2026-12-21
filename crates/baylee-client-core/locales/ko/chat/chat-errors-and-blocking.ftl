@@ -98,3 +98,5 @@ ContactsNoMatch = “{ $filter }”와 일치하는 사람이 없습니다
 ConfirmUnfriendTitle = { $name } 님을 삭제할까요?
 ConfirmUnfriendBody = { $name } 님이 연락처에서 삭제됩니다. 어느 쪽이든 언제든 다시 요청할 수 있습니다.
 ConfirmBlockTitle = { $name } 님을 차단할까요?
+JoinFriendTable = 테이블 참가
+WatchFriendGame = 게임 관전
