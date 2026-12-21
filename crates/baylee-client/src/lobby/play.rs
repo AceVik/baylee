@@ -168,24 +168,29 @@ pub(super) fn draw(
     kit: Kit,
     scrolled: &Scrolled,
 ) {
-    let frame = kit.m.frame;
-    let phone = frame == ShellFrame::Phone;
-    let side = phone || matches!(frame, ShellFrame::Wide | ShellFrame::Vast);
+    let parent_scrolls = metrics.frame == super::Frame::Compact;
     if let Some(practice) = super::planes::current(state) {
-        super::planes::draw(commands, root, practice, kit, scrolled);
-        return;
+        super::planes::draw(commands, root, practice, kit, scrolled, parent_scrolls);
+    } else if state.draft.visible(state) {
+        super::drafting::draw(commands, root, state, kit, scrolled, parent_scrolls);
+    } else {
+        home(commands, root, state, metrics, kit, scrolled);
     }
-    if state.draft.visible(state) {
-        super::drafting::draw(
-            commands,
-            root,
-            state,
-            kit,
-            scrolled,
-            metrics.frame == super::Frame::Compact,
-        );
-        return;
-    }
+}
+
+fn home(
+    commands: &mut Commands,
+    root: Entity,
+    state: &LobbyState,
+    metrics: Metrics,
+    kit: Kit,
+    scrolled: &Scrolled,
+) {
+    let frame = kit.m.frame;
+    let side = matches!(
+        frame,
+        ShellFrame::Phone | ShellFrame::Wide | ShellFrame::Vast
+    );
     let activities = state.draws_activities();
     let solo = !activities && offline_home(state);
     let body = commands

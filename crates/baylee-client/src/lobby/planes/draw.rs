@@ -81,10 +81,10 @@ pub(in crate::lobby) fn draw(
     practice: &Practice,
     kit: Kit,
     scroll: &Scrolled,
+    parent_scrolls: bool,
 ) {
     let t = &practice.table;
     let lang = kit.lang();
-    let phone = kit.m.frame == Frame::Phone;
     let wide = matches!(kit.m.frame, Frame::Wide | Frame::Vast);
     let desk = c
         .spawn((
@@ -95,7 +95,7 @@ pub(in crate::lobby) fn draw(
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(px_fixed(kit.m.body)),
                 row_gap: px_fixed(kit.m.gap),
-                overflow: if phone {
+                overflow: if parent_scrolls {
                     Overflow::visible()
                 } else {
                     Overflow::scroll_y()
@@ -105,7 +105,7 @@ pub(in crate::lobby) fn draw(
             glass::pane(glass::Density::Reading),
         ))
         .id();
-    if !phone {
+    if !parent_scrolls {
         c.entity(desk).insert((
             Scrollable(List::Planes),
             ScrollPosition(Vec2::new(0., scroll.get(List::Planes))),
@@ -338,24 +338,32 @@ fn seat_row(c: &mut Commands, parent: Entity, kit: Kit, t: &Table, seat: usize) 
     }
 }
 
+fn result_badge(c: &mut Commands, kit: Kit, face: Face) -> Entity {
+    let lang = kit.lang();
+    match face {
+        Face::Walk => parts::badge_with(
+            c,
+            kit,
+            glyph::COMPASS,
+            Phrase::PlaneWalk.text(lang),
+            tokens::GOLD,
+        ),
+        Face::Chaos => parts::badge_with(
+            c,
+            kit,
+            glyph::ENERGY,
+            Phrase::PlaneChaos.text(lang),
+            tokens::ACCENT,
+        ),
+        Face::Blank => parts::badge(c, kit, Phrase::PlaneBlank.text(lang), tokens::MUTED),
+    }
+}
+
 fn controls_area(c: &mut Commands, parent: Entity, kit: Kit, t: &Table) {
     let lang = kit.lang();
     let bar = row(c, parent, kit);
     if let Some(face) = t.last() {
-        let result = match face {
-            Face::Walk => Phrase::PlaneWalk,
-            Face::Chaos => Phrase::PlaneChaos,
-            Face::Blank => Phrase::PlaneBlank,
-        };
-        let tag = match face {
-            Face::Walk => {
-                parts::badge_with(c, kit, glyph::COMPASS, result.text(lang), tokens::GOLD)
-            }
-            Face::Chaos => {
-                parts::badge_with(c, kit, glyph::ENERGY, result.text(lang), tokens::ACCENT)
-            }
-            Face::Blank => parts::badge(c, kit, result.text(lang), tokens::MUTED),
-        };
+        let tag = result_badge(c, kit, face);
         c.entity(bar).add_child(tag);
     }
     if let Some(pending) = t.pending() {
