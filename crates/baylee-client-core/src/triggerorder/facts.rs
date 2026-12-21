@@ -800,10 +800,6 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.deeds.add(Deeds::ASKS);
             facts.makes.add(Stuff::BOARD);
         }
-        Effect::Firebend(amount) => {
-            facts.reads.add(counted(amount));
-            facts.makes.add(Stuff::MANA);
-        }
         Effect::AwakenLand { .. } => {
             facts.makes.add(Stuff::BOARD);
             facts.makes.add(Stuff::COUNTERS);
@@ -864,7 +860,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             | baylee_cards::dsl::GiftKind::Octopus => facts.makes.add(Stuff::BOARD),
             baylee_cards::dsl::GiftKind::ExtraTurn => {}
         },
-        Effect::AddMana { amount, .. }
+        Effect::Firebend(amount)
+        | Effect::AddMana { amount, .. }
         | Effect::AddManaAmountFor { amount, .. }
         | Effect::AddManaChoiceFor { amount, .. } => {
             facts.reads.add(counted(amount));
