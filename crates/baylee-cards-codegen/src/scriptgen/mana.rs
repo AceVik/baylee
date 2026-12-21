@@ -101,7 +101,7 @@ impl Tx<'_> {
                 Some(1) => vec!["Effect::mana_of_any_color()".to_string()],
                 _ => vec![format!(
                     "Effect::mana_choice_dynamic(ALL_MANA_COLORS, {})",
-                    self.counted_amount(raw)?
+                    self.mana_amount(raw)?
                 )],
             });
         }
@@ -114,7 +114,7 @@ impl Tx<'_> {
                 {
                     "Amount::DevotionToManaColor".to_string()
                 } else {
-                    self.counted_amount(raw)?
+                    self.mana_amount(raw)?
                 };
                 vec![format!(
                     "Effect::AddMana {{ source: ManaSource::Chosen, amount: {amount}, distribution: ManaDistribution::OneColor, restriction: None }}"
@@ -150,7 +150,7 @@ impl Tx<'_> {
         let amount = self
             .mono_devotion_mana_amount(only, raw)
             .map(str::to_string)
-            .or_else(|| self.counted_amount(raw))?;
+            .or_else(|| self.mana_amount(raw))?;
         Some(vec![format!("Effect::mana_dynamic({only}, {amount})")])
     }
 
@@ -392,6 +392,17 @@ impl Tx<'_> {
         Some(ManaSpendRider::WhenSpent { filter, rider })
     }
 
+    /// Mana counts the source even when the ability has a separate target.
+    /// Leave other effects' subject and static-count rules to their own readers.
+    fn mana_amount(&mut self, raw: &str) -> Option<String> {
+        let term = raw.trim();
+        let expression = self.svars.get(term).map_or(term, |value| value.trim());
+        if expression == "Count$CardCounters.ALL" && !self.on_a_spell && !self.in_delayed {
+            return Some("Amount::TotalCountersOnSource".to_string());
+        }
+        self.counted_amount(raw)
+    }
+
     fn mono_devotion_mana_amount(&self, color_const: &str, raw: &str) -> Option<&'static str> {
         let def = self.svars.get(raw.trim())?.trim();
         let expected = match color_const {
@@ -431,7 +442,7 @@ impl Tx<'_> {
             {
                 format!("Amount::Fixed({n})")
             } else {
-                self.counted_amount(&raw)?
+                self.mana_amount(&raw)?
             };
             return Some(vec![format!(
                 "Effect::AddManaChoiceFor {{ who: {who}, source: ManaSource::Choice(&[ManaColor::White, ManaColor::Blue, ManaColor::Black, ManaColor::Red, ManaColor::Green]), amount: {amount}, distribution: ManaDistribution::OneColor, restriction: None }}"
@@ -457,7 +468,7 @@ impl Tx<'_> {
             return self.deny(format!("mana for another player of `{only}`"));
         };
         let saved = self.unclaimed.borrow().clone();
-        let Some(amount) = self.counted_amount(&raw) else {
+        let Some(amount) = self.mana_amount(&raw) else {
             *self.unclaimed.borrow_mut() = saved;
             return self.deny(format!("mana for another player of `Amount$ {raw}`"));
         };
@@ -642,7 +653,7 @@ impl Tx<'_> {
             } else {
                 vec![format!(
                     "Effect::AddMana {{ source: ManaSource::CommanderIdentity, amount: {}, distribution: ManaDistribution::AnyCombination, restriction: None }}",
-                    self.counted_amount(raw)?
+                    self.mana_amount(raw)?
                 )]
             });
         }
@@ -700,7 +711,7 @@ impl Tx<'_> {
             // sentence away and a different card.
             _ => vec![format!(
                 "Effect::mana_combination({listed}, {})",
-                self.counted_amount(raw)?
+                self.mana_amount(raw)?
             )],
         })
     }
