@@ -14766,7 +14766,8 @@ The host can set 2–8 chairs, teams, five AI profiles, room name, optional pass
 0–7 free mulligans, 1–999 global/per-seat starting life, and up to 32 named extra
 permanents per seat. Commander, 20-life duel and five-basic-land starting templates
 populate these settings. These are starting-state templates, not deck legality
-formats. Planechase is labelled unavailable until its actual rules exist.
+formats. Planechase remains unavailable for rooms. Play offers a separate
+[Planechase practice board](planechase.md) with two seats on one device.
 
 A fourth template, **Mixed** (owner, 10.10.2026), opens a table for decks of
 different formats (`RoomSetup.format = mixed`, `docs/protocol.md` §"A mixed

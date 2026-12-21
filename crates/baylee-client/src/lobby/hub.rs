@@ -233,6 +233,7 @@ impl HubPress {
                 state.adventure.retry = state.can_retry_local_world() && !state.settings_open();
             }
             HubPress::Tab(hub) => {
+                state.planes = None;
                 let hub =
                     if matches!(hub, Hub::Play | Hub::Tables) && state.central_without_gateway() {
                         Hub::Gateways

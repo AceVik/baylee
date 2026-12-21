@@ -21,7 +21,9 @@ impl Creature {
     /// Creatures belonging to each seat in presentation order.
     pub const ROWS: [[Self; 2]; 2] = [[Self::Wolf, Self::Wurm], [Self::Beast, Self::Giant]];
 
-    fn size(self) -> i16 {
+    /// Unmodified power and toughness are equal for these sample creatures.
+    #[must_use]
+    pub const fn size(self) -> i16 {
         match self {
             Self::Wolf => 3,
             Self::Wurm => 6,

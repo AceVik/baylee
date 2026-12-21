@@ -6969,8 +6969,8 @@ artifact does not fall back to another policy. The older numeric protobuf
 `HouseRules.loop_policy` retains 0 = break and 1 = draw, adds 2 = Off, and refuses
 unknown numbers. Missing numeric fields retain their legacy meaning.
 
-Planechase is explicitly unavailable in the UI: this engine has no planar deck
-or planar die, so the room must not advertise it as a playable mode.
+The game engine has no planar deck or planar die. A room must not advertise
+Planechase. The [local practice board](planechase.md) has no wire actions.
 
 ### A mixed table
 

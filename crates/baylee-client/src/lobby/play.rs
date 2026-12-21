@@ -171,6 +171,10 @@ pub(super) fn draw(
     let frame = kit.m.frame;
     let phone = frame == ShellFrame::Phone;
     let side = phone || matches!(frame, ShellFrame::Wide | ShellFrame::Vast);
+    if let Some(practice) = super::planes::current(state) {
+        super::planes::draw(commands, root, practice, kit, scrolled);
+        return;
+    }
     if state.draft.visible(state) {
         super::drafting::draw(
             commands,
@@ -222,6 +226,9 @@ pub(super) fn draw(
     let lane = activity_lane(commands, body, metrics, kit, scrolled, solo);
     if !state.lobby.offline() && state.lobby.token().is_some() && state.lobby.awaiting().is_none() {
         super::drafting::entry(commands, lane, kit);
+    }
+    if super::planes::available(state) {
+        super::planes::entry(commands, lane, kit);
     }
     // Where the lane carries the Daily and Weekly tasks the Adventure stands
     // below them (owner, 15.12.2026); elsewhere it opens the lane.
