@@ -41,3 +41,14 @@ draw steps and planar controller, including shared team turns. Project only
 public state and valid actions to clients and seats. Keep the hidden order and
 random stream engine-side. Require replay, view and seat tests for those paths.
 The rehearsal commands must stay local.
+
+## Review (21.12.2026)
+
+Independent review checked the three linked Oracle entries, the official shared
+planar deck rules and the practice transitions and their tests. Krosa's bonus
+applies to both seats and its mana grant is optional. The Hippodrome accepts
+any surviving target and checks its power at resolution. Panopticon draws for
+the active seat on arrival, at its draw step and on chaos; opening there is
+not an arrival. The tests exercise these boundaries, the escalating roll
+cost and the pending-action guards. Within the documented practice model,
+no card-rule correction was identified. The author is running the gates.
