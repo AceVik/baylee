@@ -1273,7 +1273,6 @@ mod confirm;
 pub(crate) mod decks;
 pub(crate) mod decksave;
 mod drafting;
-mod planes;
 pub(crate) mod echoes;
 mod editing;
 mod end_screen;
@@ -1281,6 +1280,7 @@ pub(crate) mod entrance;
 mod feed;
 mod field;
 mod focusing;
+mod planes;
 #[cfg(target_arch = "wasm32")]
 mod websign;
 pub(crate) use focusing::Primary;
