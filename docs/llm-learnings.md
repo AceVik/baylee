@@ -32,6 +32,9 @@ cards, readers and review stays valid.
 - The initial batch missed the house AI census update. Transfer Symbiont
   contributes one activated ability whose effect the AI can value. That
   accounts for the observed increase from 6,425 of 8,544 to 6,426 of 8,545.
+- The nonland mana census also counts Jadzia. Her first-main trigger adds
+  one eligible and readable playable card, one creature and one triggered
+  line. The focused population test passed with those four counts updated.
 
 ## 2026-12-04 — Aggregate amount drain
 
