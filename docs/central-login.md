@@ -147,6 +147,13 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+On 21.12.2026 Baylee pins Central `19047f49ab9fbf6ae7bdd5e276c47b74b0075810`.
+The SDK adds the personal gift label and negotiates inherited placement
+progress in ranked table summaries. The central-crypto tree remains
+`09c4427e0baa415cb689a9e5da58f80222d23d7d`. Manifests, locked dependencies
+and the reviewed crypto consumers are unchanged from the pin below.
+The pinned service fixture includes migration 000073.
+
 On 20.12.2026 Baylee pins Central `64ac0ea48bdd39fc8d3a772b0d6e7c62c291e61e`
 for the browser's sign-in at a gateway (Central #183). The central-crypto tree
 remains `09c4427e0baa415cb689a9e5da58f80222d23d7d`; Central's manifests and
