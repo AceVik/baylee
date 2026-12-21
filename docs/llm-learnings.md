@@ -29,6 +29,9 @@ cards, readers and review stays valid.
   Oracle text. The four card tests and the engine, reader and trigger-order
   regressions passed. The trigger-order cleanup preserves firebending's
   existing amount calculation.
+- The initial batch missed the house AI census update. Transfer Symbiont
+  contributes one activated ability whose effect the AI can value. That
+  accounts for the observed increase from 6,425 of 8,544 to 6,426 of 8,545.
 
 ## 2026-12-04 — Aggregate amount drain
 
