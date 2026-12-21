@@ -25,6 +25,10 @@ cards, readers and review stays valid.
 - The mana reader also recognizes the restricted mana of Nardole,
   Resourceful Cyborg. Only Jadzia was selected for admission. The existing
   hand activation and discard cost cover Transfer Symbiont.
+- Independent review (gpt-6.2-astra) found both abilities match the cached
+  Oracle text. The four card tests and the engine, reader and trigger-order
+  regressions passed. The trigger-order cleanup preserves firebending's
+  existing amount calculation.
 
 ## 2026-12-04 — Aggregate amount drain
 
