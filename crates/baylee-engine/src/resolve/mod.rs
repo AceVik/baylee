@@ -846,6 +846,9 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
         Amount::CountersOnSource(kind) => state
             .damage_source(res.source, source_version(state, res))
             .map_or(0, |object| u32::from(object.counters.get(*kind))),
+        Amount::TotalCountersOnSource => state
+            .damage_source(res.source, source_version(state, res))
+            .map_or(0, |object| object.counters.count(None)),
         Amount::DistinctCounterKindsOnSource => state
             .damage_source(res.source, source_version(state, res))
             .map_or(0, |object| {

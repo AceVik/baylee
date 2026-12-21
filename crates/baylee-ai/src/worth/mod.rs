@@ -304,6 +304,7 @@ fn countable(amount: Amount) -> bool {
         | Amount::GreatestToughnessAmong(_)
         | Amount::GreatestManaValueAmong(_)
         | Amount::DistinctPowersAmong(_)
+        | Amount::TotalCountersOnSource
         | Amount::DistinctCounterKindsOnSource
         | Amount::HighestOpponentHandSize => true,
         Amount::TotalCountersAmong { controller, .. } => matches!(
@@ -1046,6 +1047,12 @@ impl HeuristicAgent {
                     Some(total + counters.sum::<i64>())
                 })?
             }
+            Amount::TotalCountersOnSource => origin
+                .object?
+                .counters
+                .iter()
+                .map(|counter| i64::from(counter.count))
+                .sum(),
             Amount::DistinctCounterKindsOnSource => i64::try_from(
                 origin
                     .object?

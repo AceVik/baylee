@@ -2272,6 +2272,10 @@ ZoneRef::Battlefield))`, an `AddCounter` of `counters::AGE`, then
 `PlayerMayPayOr { player: You, mana: Amount::CountersOnSource(counters::AGE),
 effect: &Effect::SacrificeSelf }`. `Amount::CountersOnSource(kind)` reads
 the source's counters as it resolves, after the counter above went on.
+`Amount::TotalCountersOnSource` sums every kind on that same incarnation
+at the instruction that asks (CR 608.2c, 608.2h). If it left, use its last
+known counters. A new object after a blink and other targets are irrelevant.
+This differs from counting distinct kinds and from the subject of a combat tax.
 Fading (CR 702.32a) uses `counters::FADE`: `EnterModifier::WithCounters`
 adds the printed number of fade counters, and a `StepBegin { Upkeep, You }`
 trigger uses `IfCondition { condition: Condition::CountersOnSelf(counters::FADE,

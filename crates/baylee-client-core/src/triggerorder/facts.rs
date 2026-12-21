@@ -314,7 +314,9 @@ fn read_list(effects: &[Effect], certain: bool, reading: &Reading<'_>, facts: &m
 /// What an amount counts as the trigger resolves.
 const fn counted(amount: Amount) -> Stuff {
     match amount {
-        Amount::CountersOnSource(..) | Amount::DistinctCounterKindsOnSource => Stuff::OWN_COUNTERS,
+        Amount::CountersOnSource(..)
+        | Amount::TotalCountersOnSource
+        | Amount::DistinctCounterKindsOnSource => Stuff::OWN_COUNTERS,
         Amount::CountersOnYou(..) => Stuff::COUNTERS,
         Amount::TotalCountersAmong { exclude_source, .. } => Stuff(
             Stuff::BOARD.0
@@ -862,9 +864,13 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             | baylee_cards::dsl::GiftKind::Octopus => facts.makes.add(Stuff::BOARD),
             baylee_cards::dsl::GiftKind::ExtraTurn => {}
         },
-        Effect::AddMana { .. }
-        | Effect::AddManaFor { .. }
-        | Effect::AddManaAmountFor { .. }
+        Effect::AddMana { amount, .. }
+        | Effect::AddManaAmountFor { amount, .. }
+        | Effect::AddManaChoiceFor { amount, .. } => {
+            facts.reads.add(counted(amount));
+            facts.makes.add(Stuff::MANA);
+        }
+        Effect::AddManaFor { .. }
         | Effect::AddManaLikeEvent { .. }
         | Effect::ManaForColorsAmong { .. } => facts.makes.add(Stuff::MANA),
 

@@ -554,6 +554,8 @@ pub(crate) fn amount_with_event_amount(
             .unwrap_or(0),
         Amount::CountersOnSource(kind) => source_object_for_version(state, this, source_version)
             .map_or(0, |o| u32::from(o.counters.get(*kind))),
+        Amount::TotalCountersOnSource => source_object_for_version(state, this, source_version)
+            .map_or(0, |object| object.counters.count(None)),
         Amount::DistinctCounterKindsOnSource => {
             source_object_for_version(state, this, source_version).map_or(0, |o| {
                 u32::try_from(o.counters.iter().filter(|&(_, n)| n > 0).count()).unwrap_or(u32::MAX)
