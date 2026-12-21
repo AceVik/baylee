@@ -13,7 +13,7 @@ card!(
     scryfall_id = "bd342f8b-9072-487d-8a33-b1bb149f1502",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jadzia Dax, Living Legacy",
         mana_cost = mana!("{1}{G}"),

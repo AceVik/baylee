@@ -13,6 +13,19 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-21 — Jadzia Dax, Living Legacy
+
+- For mana counted on the source, read every counter at the point the
+  instruction resolves. Doubling Season changes the number just placed.
+  Other kinds already on the source contribute too.
+- An object target can be unrelated to the source. Keep the original
+  source version through resolution even if the source leaves and returns.
+  The regression saw seven counters on the returned object before the
+  resolution path was taught to use the original five.
+- The mana reader also recognizes the restricted mana of Nardole,
+  Resourceful Cyborg. Only Jadzia was selected for admission. The existing
+  hand activation and discard cost cover Transfer Symbiont.
+
 ## 2026-12-04 — Aggregate amount drain
 
 - Read the whole generated body before admitting a newly readable card.

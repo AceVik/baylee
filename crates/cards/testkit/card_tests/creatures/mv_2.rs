@@ -183,6 +183,7 @@ mod imaginary_pet;
 mod instigator;
 mod ironclaw_orcs;
 mod ironshell_beetle;
+mod jadzia_dax_living_legacy;
 mod kami_of_ancient_law;
 mod kavu_titan;
 mod kazandu_blademaster;
