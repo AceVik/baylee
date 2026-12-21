@@ -527,6 +527,8 @@ pub mod isolinear_processor;
 pub mod istvan_butcher_of_eln;
 #[path = "mbc/jabs_mistress_of_mockery.rs"]
 pub mod jabs_mistress_of_mockery;
+#[path = "trk/jadzia_dax_living_legacy.rs"]
+pub mod jadzia_dax_living_legacy;
 #[path = "trk/jake_sisko_war_correspondent.rs"]
 pub mod jake_sisko_war_correspondent;
 #[path = "mbc/jandor_fortuned_traveler.rs"]
