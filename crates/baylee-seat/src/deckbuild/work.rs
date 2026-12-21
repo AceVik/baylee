@@ -160,15 +160,20 @@ fn counts(rows: &[String]) -> BTreeMap<String, u32> {
 
 /// `base` changed by `change`, or why it cannot be.
 fn changed(base: &Rows, change: &Change, most: u32) -> Result<Rows, String> {
-    let moved: u32 = change
-        .out
-        .iter()
-        .chain(&change.put_in)
-        .map(|r| r.count)
-        .sum();
-    if moved == 0 {
-        return Err("the change moves no card".into());
+    if change.out.is_empty() && change.put_in.is_empty() {
+        return Ok(base.clone());
     }
+    let copies = |rows: &[Row]| {
+        rows.iter().try_fold(0_u32, |sum, row| {
+            sum.checked_add(row.count).filter(|_| row.count > 0)
+        })
+    };
+    let out = copies(&change.out).ok_or("invalid removal count")?;
+    let added = copies(&change.put_in).ok_or("invalid addition count")?;
+    if out != added {
+        return Err("take out and put in the same number of copies".into());
+    }
+    let moved = out.checked_add(added).ok_or("change too large")?;
     if moved > most {
         return Err(format!(
             "the change moves {moved} cards, and at most {most} may be moved (each copy, out and \
@@ -338,7 +343,9 @@ pub async fn run(
     };
     let mut message = match task.job {
         Job::Build => "Begin: search the pool, then propose your deck.".to_string(),
-        Job::Improve(_) => "Begin: read what you need, then answer with your change.".to_string(),
+        Job::Improve(_) => {
+            "Begin: review the games. Keep the deck or suggest an equal swap.".to_string()
+        }
     };
     let mut last: Option<String> = None;
     let mut last_faults = String::from("no deck was proposed");

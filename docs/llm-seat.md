@@ -1676,7 +1676,11 @@ baylee-seat deck improve (the options of build) [--most 6] [--recent 20] [--game
 - **Improving** reads the newest version, its note, the format's last
   `--recent` games and any `--games` files (each held to 6,000 characters,
   24,000 in all). It lets the model move at most `--most` cards, each copy
-  in or out counting once. The result is held to the check, and the change
+  in or out counting once. A swap takes out and adds equal copy counts.
+  Two empty arrays with a reason keep the current deck without writing a
+  version. The spend ledger still settles. The operator can offer one swap
+  after a loss with `--most 2` or up to three on demotion with `--most 6`.
+  The result is held to the check, and the change
   is kept as a new version with `parent`, `removed` and `added`.
 - **Tests** reach no model. A scripted chat answers fixed objects
   (`deckbuild/tests.rs`), and a stand-in Messages API answers

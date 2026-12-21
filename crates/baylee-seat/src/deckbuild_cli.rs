@@ -646,6 +646,11 @@ async fn model_deck(
             bail!(why);
         }
     };
+    if improve.is_some() && made.removed.is_empty() && made.added.is_empty() {
+        settle(&mut booked);
+        say!("kept the current deck");
+        return Ok(());
+    }
     let who = chain.current().map_or_default(Chat::who);
     let mut record = Record {
         made: now.clone(),
