@@ -7365,6 +7365,19 @@ mana alone, Chord of Calling beside five Forests and three green creatures
 was offered X up to 3 where 5 is paid. Improvise an effect grants for the
 next spell is not in the view, and is not counted.
 
+While that question stands, the table lights what the spell could target at
+the number on the dial (`xpreview`), and turning the dial moves the light: X
+is announced (CR 601.2b) before targets are chosen (CR 601.2c), so Repeal
+asks for a number about permanents nothing pointed at. It is the light of a
+card a question takes (`glow::CHOOSABLE`), on the felt, on a stack row, on a
+graveyard holding such a card and in the zone sheet's rows
+(`Reach::AtThisX`). It is a light only: a press on it answers nothing, nothing
+is dimmed, no X is withheld, and what the view cannot say (protection, a
+kicked spell's own targets) stays dark. A spell whose X only counts or
+measures, Fireball's damage, lights nothing. An activated ability's X lights
+nothing yet, since the view names the spell being cast and no ability being
+activated.
+
 A paid mana ability (a filter land's or a Signet's `{1}, {T}`) is a trade and
 not a source, and the matcher above never sees one. `manaplan/convert.rs` is
 asked only when it has said no, so a board that planned before plans the same
@@ -7572,6 +7585,18 @@ engine reads `card.is_none()`: in a view that second test is also true of a
 permanent nobody is entitled to see, which is a different fact wearing the
 same shape.
 
+An X the spell has not announced is no gap. The preflight asks what the
+engine's own offer asks, whether *some* X would do
+(`eval::matches_for_some_x`, mirrored by `AnnouncedX::Open`): a creature of
+any mana value ends the proof for Disembowel, and a table of lands alone
+proves Repeal targetless. `targeting::matches` itself stays strict, because
+its other callers ask about costs, which announce no X. The kind of an
+ability on the stack is read where a card or a token prints it
+(`targeting::stack_ability`): the row names the registry entry, and an entry
+is activated or triggered (CR 602.1, CR 603.1). A granted, synthetic or
+copied-in ability and a Room's keep the kind open, and so does any filter on
+the ability's *source*, whose last incarnation the view does not name.
+
 The population is measured in `targeting`'s own test rather than written down
 here, because three frozen numbers stood in this paragraph until a card batch
 moved the pool under them inside a week. Two sentences differ by exactly one
@@ -7587,8 +7612,8 @@ something the spell already holds, refused by construction rather than by a
 gap), or blind; a blind one is offered and never withheld, and the test puts a
 floor under the population and pins the exact blind membership. A new blind
 ability, a removed member or a duplicate must be reviewed. The known gaps
-require turn history, unannounced X or authoritative stack-source facts absent
-from `PlayerView`; marked damage and the current combat cannot substitute for
+require turn history, team membership or the source of an ability on the stack,
+absent from `PlayerView`; marked damage and the current combat cannot substitute for
 that history. The engine remains authoritative when the preflight is unknown.
 Before a gift is announced, a target for either branch of `Filter::ByGift`
 keeps the spell available. After the choice, use the engine's target offer.

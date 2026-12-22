@@ -4,10 +4,15 @@ use super::{AbilityDef, CardIdentity, Filter, HeuristicAgent, ManaCost, ObjectId
 use baylee_cards_dsl::{TargetSpec, ZoneRef};
 use baylee_core::ids::CardIndex;
 
+/// Whether every object `filter` matches has mana value X. A conjunction
+/// needs one such part; an alternative needs it in every branch ("artifact or
+/// enchantment with mana value X", Molder), since a branch without it is
+/// answered at any X.
 fn exact(filter: &Filter) -> bool {
     match filter {
         Filter::CmcExactlyX => true,
         Filter::And(parts) => parts.iter().any(exact),
+        Filter::Or(parts) => !parts.is_empty() && parts.iter().all(exact),
         _ => false,
     }
 }
@@ -90,6 +95,9 @@ impl HeuristicAgent {
             Filter::And(parts) => parts
                 .iter()
                 .all(|part| self.exact_x_matches(part, view, object, source, zone)),
+            Filter::Or(parts) => parts
+                .iter()
+                .any(|part| self.exact_x_matches(part, view, object, source, zone)),
             _ => self.filter_matches(filter, view, object, zone, Some(source)) != Some(false),
         }
     }

@@ -1385,8 +1385,14 @@ impl Duel {
     /// cast, an ability to activate — because a pile card is not a
     /// permanent, and `activatable` alone would leave the Opt that Snapcaster
     /// Mage made castable dark once its `{U}` was floating.
+    ///
+    /// While an X is being dialled nothing is offered, and a card the spell
+    /// could target at that X says so instead ([`crate::xpreview`]).
     #[must_use]
     pub fn reach_of(&self, object: ObjectId) -> Option<Reach> {
+        if crate::xpreview::would_be_target(self, object) {
+            return Some(Reach::AtThisX);
+        }
         let offered = self.activatable.contains(&object)
             || self
                 .interaction
@@ -2159,10 +2165,17 @@ pub fn mark_ahead(marked: Option<ObjectId>, view: &PlayerView) -> Option<ObjectI
 /// The printed face of `card`, the spell being cast: in the hand it was cast
 /// from, or wherever the view shows it now.
 fn casting_face(view: &PlayerView, card: ObjectId) -> Option<&'static baylee_cards_dsl::FaceDef> {
-    let identity = baylee_client_core::decision::hand(view)
+    reach::printed_face(casting_identity(view, card)?)
+}
+
+/// Which card, and which face of it, `card` is being cast as.
+pub(crate) fn casting_identity(
+    view: &PlayerView,
+    card: ObjectId,
+) -> Option<baylee_view::CardIdentity> {
+    baylee_client_core::decision::hand(view)
         .iter()
         .find(|held| held.id == card)
         .map(|held| held.card)
-        .or_else(|| view.object(card).and_then(|object| object.card))?;
-    reach::printed_face(identity)
+        .or_else(|| view.object(card).and_then(|object| object.card))
 }

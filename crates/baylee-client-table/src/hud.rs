@@ -1796,6 +1796,8 @@ pub use ledge::{
 pub use ledge::{Weight as ButtonWeight, answer_sized};
 pub use lostbanner::{place_lost_banner, spawn_lost_banner, tick_lost_banner};
 pub use overlay::answer_button;
+#[cfg(test)]
+pub(crate) use overlay::lit_by_the_question;
 pub use overlay::{PreviewPop, despawn_overlay, pop_the_preview, sync_overlay};
 pub use rail::same_team;
 pub use rail::{

@@ -388,6 +388,10 @@ pub enum Reach {
     /// This client: a click taps lands first and then casts it
     /// ([`Duel::reachable`]). Indigo in the hand.
     Taps,
+    /// Nobody yet: the spell being cast could target it at the X now on the
+    /// dial ([`xpreview`]). A light and no click; the colour of a card a
+    /// question takes.
+    AtThisX,
 }
 
 /// What an [`Armed`] tap is waiting to do.
@@ -2134,6 +2138,8 @@ pub fn shown_hand(
 ) -> &[baylee_view::HandObject] {
     baylee_client_core::decision::hand_of(view, perspective.shown(view))
 }
+
+pub mod xpreview;
 
 pub mod reach;
 #[allow(clippy::wildcard_imports)] // what `rebuild_board` and the reach tests read
