@@ -155,7 +155,9 @@ use constants::{
     keyword_enter_modifier, keyword_static, on_the_battlefield,
 };
 pub use constants::{keyword_const_of, keyword_enter_modifier_of, keyword_static_of};
-pub use diagnose::{Blocker, Diagnosis, Evidence, Unjudged, diagnose, shared_wording};
+pub use diagnose::{
+    Blocker, Diagnosis, Evidence, Unjudged, diagnose, leaves_the_parameter_open, shared_wording,
+};
 use support::{CLUE_TOKEN_SCRIPT, asks_for_an_object, generic_mana, object_cost, printed_mana};
 pub use support::{SUPPORTED_APIS, apis_used, is_supported_api, is_vanilla, refusal_reason};
 use trace::Reader;
@@ -284,13 +286,12 @@ fn parse_face(lines: &[&str]) -> CardScript {
                     out.unknown_lines.push(line.to_string());
                 }
             }
-            "AlternateMode" => {
-                if out.alternate_mode.is_none() {
-                    out.alternate_mode = Some(rest.trim().to_string());
-                } else {
-                    out.unknown_lines.push(line.to_string());
-                }
-            }
+            "AlternateMode" => match out.alternate_mode.as_deref() {
+                None => out.alternate_mode = Some(rest.trim().to_string()),
+                // A few scripts say it twice, and the same thing both times.
+                Some(mode) if mode == rest.trim() => {}
+                Some(_) => out.unknown_lines.push(line.to_string()),
+            },
             "Variant" if rest.starts_with("UniversesWithin:FlavorName:") => {}
             "Loyalty" if rest.trim().parse::<u32>().is_ok() => {
                 out.loyalty = Some(rest.trim().to_string());

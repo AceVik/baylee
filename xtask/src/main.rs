@@ -38,7 +38,10 @@ mod validate;
 mod verify;
 
 use adopt::{adopt, adopt_stub_card, refresh_oracle, set_header_line};
-use batch::{batch, collect_scripts, coverage_set, reach_list, refusal_cause, stub_names};
+use batch::{
+    batch, collect_scripts, coverage_set, named_refusal_cause, reach_list, refusal_cause,
+    stub_names, with_the_parameter,
+};
 #[cfg(test)]
 use batch::{drift_from_status, script_for};
 use baylee_cards_codegen::{
