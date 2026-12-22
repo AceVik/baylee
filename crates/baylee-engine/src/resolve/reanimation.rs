@@ -43,9 +43,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             } else {
                 moving_objects(state, res, target)
             };
-            for id in objects {
-                return_card(state, id, you, owner_control, counters);
-            }
+            return_all(state, &objects, you, owner_control, counters);
             None
         }
         Effect::GraveyardToBattlefieldModified {
@@ -755,6 +753,39 @@ fn return_modified(
                 object.controller = previous.0;
                 object.base_controller = previous.1;
             }
+        }
+    }
+}
+
+/// Returns the cards of one instruction, several of them as one event: what
+/// they ask is asked before any of them enters, and an Aura among them can't
+/// enchant another arrival (CR 303.4f).
+fn return_all(
+    state: &mut GameState,
+    cards: &[ObjectId],
+    controller: PlayerId,
+    owner_control: bool,
+    counters: Option<(baylee_cards_dsl::CounterKind, u16)>,
+) {
+    let returning: SmallVec<[ObjectId; 4]> = cards
+        .iter()
+        .copied()
+        .filter(|&id| {
+            state
+                .object(id)
+                .is_some_and(|o| o.zone == Zone::Graveyard && o.is_card())
+        })
+        .collect();
+    // COMPAT(rules_revision 6): below it each card moved on its own, and an
+    // Aura could take an earlier arrival as its host.
+    let together = state.rules_revision >= 6 && returning.len() > 1;
+    if together {
+        state.entries.stage_simultaneous(&returning);
+    }
+    for id in returning {
+        return_card(state, id, controller, owner_control, counters);
+        if together && !state.entries.contains(id) {
+            state.entries.unstage(id);
         }
     }
 }

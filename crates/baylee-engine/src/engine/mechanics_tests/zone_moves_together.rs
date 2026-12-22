@@ -1,6 +1,7 @@
 //! `Effect::MoveAndModify` moves its cards as one event, all of a zone and
 //! several targets alike: of one player or of several, onto the battlefield,
-//! and off it and back.
+//! and off it and back. `Effect::GraveyardToBattlefield` does it with several
+//! targets.
 
 use super::*;
 use crate::choice::{ChoicePrompt, TargetPrompt};
@@ -51,6 +52,12 @@ const fn moved(subject: MoveSubject, from: ZoneRef, blink: bool) -> Effect {
     }
 }
 
+const REVIVE: Effect = Effect::GraveyardToBattlefield {
+    target: BURIED,
+    owner_control: false,
+    counters: None,
+};
+
 /// The driver's abilities, by index.
 const FROM_HANDS: u32 = 0;
 const BLINK: u32 = 1;
@@ -58,6 +65,8 @@ const COUNTED: u32 = 2;
 const REPLENISH: u32 = 3;
 const RETURN_TWO: u32 = 4;
 const BLINK_TWO: u32 = 5;
+const REVIVE_TWO: u32 = 6;
+const COUNT_TWO: u32 = 7;
 const BURIED: TargetSpec = TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::You);
 const STANDING: TargetSpec = TargetSpec::Object(&Filter::Any);
 static DRIVE: &[AbilityDef] = &[
@@ -139,6 +148,20 @@ static DRIVE: &[AbilityDef] = &[
             true,
         )],
         Some(TargetReq::up_to(STANDING, 2)),
+    ),
+    // "Return up to two target cards from your graveyard to the battlefield",
+    // as the plain return says it.
+    free(&[REVIVE], Some(TargetReq::up_to(BURIED, 2))),
+    // The same, and "you gain 1 life for each card put onto the battlefield
+    // this way."
+    free(
+        &[Effect::CaptureAffected {
+            first: &[REVIVE],
+            then: &[Effect::GainLife {
+                amount: Amount::RememberedCount,
+            }],
+        }],
+        Some(TargetReq::up_to(BURIED, 2)),
     ),
 ];
 static UNTAPPED_LANDS: &[AbilityDef] = &[AbilityDef::Replacement(ReplacementRule::EnterUntapped(
@@ -639,13 +662,18 @@ fn an_aura_sees_its_creature_leave_with_it() {
 /// Two creatures returned by one spell each see the other enter (CR 603.6a).
 #[test]
 fn two_returned_targets_see_each_other_enter() {
-    for revision in [5, RULES_REVISION] {
+    for (revision, ability) in [
+        (5, RETURN_TWO),
+        (RULES_REVISION, RETURN_TWO),
+        (5, REVIVE_TWO),
+        (RULES_REVISION, REVIVE_TWO),
+    ] {
         let mut engine = with_graveyard(revision, &[], &[WARDEN, BEAR]);
         let warden = the(&engine, ZoneLocation::Graveyard(me()), WARDEN);
         let bear = the(&engine, ZoneLocation::Graveyard(me()), BEAR);
         for targets in [vec![warden, bear], vec![bear, warden]] {
             let before = life(&engine, me());
-            drive_at(&mut engine, me(), RETURN_TWO, targets);
+            drive_at(&mut engine, me(), ability, targets);
             settle(&mut engine, me());
             assert_eq!(life(&engine, me()) - before, 1, "revision {revision}");
             for id in [warden, bear] {
@@ -670,17 +698,47 @@ fn two_returned_targets_see_each_other_enter() {
 /// was the first target.
 #[test]
 fn a_returned_aura_cannot_enchant_the_other_target() {
-    for (revision, reaches) in [(5, true), (RULES_REVISION, false)] {
+    for (revision, ability, reaches) in [
+        (5, RETURN_TWO, true),
+        (RULES_REVISION, RETURN_TWO, false),
+        (5, REVIVE_TWO, true),
+        (RULES_REVISION, REVIVE_TWO, false),
+    ] {
         let mut engine = with_graveyard(revision, &[OLD], &[VEST, BEAR]);
         let old = the(&engine, ZoneLocation::Battlefield, OLD);
         let vest = the(&engine, ZoneLocation::Graveyard(me()), VEST);
         let bear = the(&engine, ZoneLocation::Graveyard(me()), BEAR);
-        drive_at(&mut engine, me(), RETURN_TWO, vec![bear, vest]);
+        drive_at(&mut engine, me(), ability, vec![bear, vest]);
         let Pending::ChooseCards { options, .. } = engine.pending() else {
             panic!("the Aura's host, not {:?}", engine.pending());
         };
         assert!(options.contains(&old));
         assert_eq!(options.contains(&bear), reaches, "revision {revision}");
+    }
+}
+
+/// "Put onto the battlefield this way" counts both cards of the plain return,
+/// one that had to choose first among them, and no Aura that stayed behind.
+#[test]
+fn both_returned_targets_are_counted() {
+    for revision in [5, RULES_REVISION] {
+        for (cards, entered) in [([BEAR, MIMIC], 2), ([VEST, GRIEF], 0)] {
+            let mut engine = with_graveyard(revision, &[], &cards);
+            let targets = cards.map(|card| the(&engine, ZoneLocation::Graveyard(me()), card));
+            let before = life(&engine, me());
+            drive_at(&mut engine, me(), COUNT_TWO, targets.to_vec());
+            in_any_order(&mut engine);
+            if matches!(engine.pending(), Pending::ChooseTargets { .. }) {
+                copy_nothing(&mut engine, me());
+            }
+            settle(&mut engine, me());
+            assert_eq!(
+                life(&engine, me()) - before,
+                entered,
+                "revision {revision}: {cards:?}"
+            );
+            assert_eq!(engine.state.entries.staged(), 0);
+        }
     }
 }
 

@@ -2075,7 +2075,9 @@ as its bound; not a cast and no land drop), `OptionalBasicLandSearchFor`,
 `GraveyardToHand`, `GraveyardToBattlefield`, `YourGraveyardToBattlefield {
 filter, tapped }` (every matching card in your graveyard, untargeted, read
 before any moves and tapped as it arrives: World Shaper's and Lumra's
-"return all land cards from your graveyard to the battlefield tapped"),
+"return all land cards from your graveyard to the battlefield tapped"; from
+rules revision 6 `GraveyardToBattlefield` with several targets moves them as one
+event too),
 `Earthbend(n)` (CR 701.66a, on the ability's first
 target, `TargetReq::one(TargetSpec::Object(&Filter::YOUR_LAND))`: the land
 becomes a 0/0 land creature with haste, gets `n` +1/+1 counters, and a

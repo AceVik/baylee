@@ -421,10 +421,11 @@ text, and Pack Hunt, a stub below it, plays. Their old definitions are in
 `crates/cards/src/legacy`, and all of them ask with questions that exist.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`: Synod Sanctum, Pyrrhic Revival, Storm of Souls and
-sixteen more of the pool) or several targets (Ever After, Relive the
-Past, Gandalf, Shadow's Foe) moves them as one event. What they ask as they enter
-is asked in APNAP order while all of them still wait (CR 101.4), and an Aura
-can't be put on a permanent that enters with it (CR 303.4f). Below it each card
+sixteen more of the pool) or several targets (Ever After, Relive the Past and
+Gandalf, Shadow's Foe; with `Effect::GraveyardToBattlefield` Return to the Ranks
+and seventeen more) moves them as one event. What they ask as they enter is
+asked in APNAP order while all of them still wait (CR 101.4), and an Aura can't
+be put on a permanent that enters with it (CR 303.4f). Below it each card
 entered on its own, and the Aura could. The questions are the existing ones.
 Also from revision 6, `ChoicePrompt::EntryOrder` is left out where the order of
 a player's arrivals can't matter: at most one of them has a choice, a
