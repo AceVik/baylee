@@ -754,6 +754,9 @@ fn render_face(
         if let Some(miracle) = body.miracle.as_deref() {
             fields.push(format!("miracle = {miracle}"));
         }
+        if let Some(beam) = body.beam_me_up.as_deref() {
+            fields.push(format!("beam_me_up = {beam}"));
+        }
         if let Some(dash) = body.dash.as_deref() {
             fields.push(format!("dash = {dash}"));
         }

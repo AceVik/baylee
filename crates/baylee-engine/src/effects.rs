@@ -494,7 +494,9 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::CommanderTaxReplacedWithLife { .. }
         | Modifier::RaiseCostIfTargetsYouOrPermanent { .. }
         | Modifier::AdjustSpellCostBeyondFirstTarget { .. }
-        | Modifier::ReduceCostIfTargetsCheck { .. } => false,
+        | Modifier::ReduceCostIfTargetsCheck { .. }
+        // Lane "statics": a rule reads whatever matches when it is asked.
+        | Modifier::Rule(_) => false,
     }
 }
 
@@ -577,6 +579,10 @@ pub struct EffectTable {
     next_id: u32,
     /// Derived monotone hints; absent bits prove the corresponding scan unnecessary.
     hints: RuleHints,
+    /// Which kinds of [`Modifier::Rule`] this game has had
+    /// (`StaticRule::bit`). A derived cache like the hints beside it: it only
+    /// ever grows, and no hash reads it.
+    rules: u64,
     /// Derived cache: uncapped counter kinds skip the limit scan entirely.
     counter_limit_kinds: Vec<baylee_cards_dsl::CounterKind>,
     /// Bumped on every add/remove — the projection cache key.
@@ -626,6 +632,11 @@ impl RuleHints {
 }
 
 impl EffectTable {
+    /// Whether any static ability in this game has changed a rule of the kinds
+    /// in `bits` (`StaticRule::bit`).
+    pub(crate) const fn may_have_rules(&self, bits: u64) -> bool {
+        self.rules & bits != 0
+    }
     pub(crate) const fn may_continue_song(&self) -> bool {
         self.hints.contains(RuleHints::SONG)
     }
@@ -1080,6 +1091,9 @@ impl EffectTable {
                 Modifier::DamageFromColoredSourcesIsColorless(_)
             ),
         );
+        if let Modifier::Rule(rule) = fx.modifier {
+            self.rules |= rule.bit();
+        }
         self.effects.push(fx);
         self.generation += 1;
         id
@@ -1318,6 +1332,7 @@ impl EffectTable {
             hints: _,
             generation,
             grants: _,
+            rules: _,
         } = self;
         (effects, parked, *next_id, *generation)
     }
@@ -2814,6 +2829,7 @@ mod tests {
             },
             Modifier::CantAttackUnlessGreaterPowerAttacks,
             Modifier::CantBlockUnlessGreaterPowerBlocks,
+            Modifier::Rule(baylee_cards_dsl::StaticRule::NoLegendRule),
         ]
     }
 

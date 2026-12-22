@@ -98,6 +98,8 @@ pub struct CardBody {
     pub offspring: Option<String>,
     /// Whether `CardDef::fuse` should be emitted (`true`) on this split card.
     pub fuse: bool,
+    /// `beam_me_up` expression for the front face, when present.
+    pub beam_me_up: Option<String>,
     /// `CardDef::copies` expression, for a card that prints how many copies
     /// a deck can have of it.
     pub copies: Option<String>,
@@ -197,6 +199,7 @@ impl CardBody {
             && self.squad.is_none()
             && self.offspring.is_none()
             && !self.fuse
+            && self.beam_me_up.is_none()
             && self.copies.is_none()
             && self.behold_or_pay.is_none()
             && self.mutate.is_none()
@@ -375,6 +378,7 @@ impl CardBody {
             &self.escape,
             &self.squad,
             &self.offspring,
+            &self.beam_me_up,
             &self.behold_or_pay,
             &self.mutate,
             &self.plot,

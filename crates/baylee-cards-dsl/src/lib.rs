@@ -16,6 +16,7 @@ pub mod mana_rule;
 pub mod manaread;
 pub mod special;
 pub mod static_ability;
+pub mod static_rule;
 pub mod text;
 pub use special::{SpecialActionCost, SpecialActionEffect, SpecialActionTiming};
 pub use text::TextWordKind;
@@ -171,6 +172,7 @@ pub use static_ability::{
     StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
     ZonePlayManaSpending,
 };
+pub use static_rule::StaticRule;
 
 /// A compiled card definition: zero-cost, `'static`, registry-resident.
 #[derive(Debug)]

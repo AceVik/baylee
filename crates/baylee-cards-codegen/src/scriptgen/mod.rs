@@ -68,6 +68,7 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_static;
+mod lane_static_rules;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -1349,6 +1350,10 @@ pub(super) fn finalize_two_face_bodies(
     }
     if back.copies.is_some() {
         return Some("a number of copies printed on a card's second face".to_string());
+    }
+    // The engine reads the cost of the card in the graveyard, its front face.
+    if back.beam_me_up.is_some() {
+        return Some("`Beam me up` on a card's second face".to_string());
     }
     if front.fuse {
         if mode != "Split" || front.aftermath || back.aftermath || back.fuse {

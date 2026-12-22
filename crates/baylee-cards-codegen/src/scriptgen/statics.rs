@@ -6056,6 +6056,9 @@ impl Tx<'_> {
                 };
                 return Ok(Some(clause));
             }
+            if let Some(clause) = self.lane_exact_count_clause(p, &valid) {
+                return Ok(Some(clause));
+            }
         }
         let zone_matches = p.peek("PresentZone") == Some("Hand")
             || (allow_graveyard && p.peek("PresentZone") == Some("Graveyard"));

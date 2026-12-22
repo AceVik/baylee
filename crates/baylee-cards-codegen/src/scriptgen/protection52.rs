@@ -285,6 +285,14 @@ impl Tx<'_> {
                 && n > 0
             {
                 mods.push(("Filter::Any", format!("Modifier::ExtraLandDrops({n})")));
+            } else if let Ok(count @ 1..) = lands.trim().parse::<u8>()
+                && let Some(rule) = super::lane_static_rules::rule_for_players(
+                    "ExtraLandPlays",
+                    &affected,
+                    &format!(", count: {count}"),
+                )
+            {
+                mods.push(("Filter::Any", rule));
             } else {
                 return self.deny(format!("`Continuous.AdjustLandPlays` `{lands}`"));
             }
@@ -339,6 +347,13 @@ impl Tx<'_> {
         }
         if kw == "CantSearchLibrary" && matches!(affected, "Opponent" | "Player.Opponent") {
             mods.push(("Filter::Any", "Modifier::OpponentsCantSearch".to_string()));
+            return Some(());
+        }
+        if kw == "CantSearchLibrary"
+            && let Some(rule) =
+                super::lane_static_rules::rule_for_players("CantSearchLibraries", affected, "")
+        {
+            mods.push(("Filter::Any", rule));
             return Some(());
         }
         if kw == "LimitSearchLibrary" && matches!(affected, "Opponent" | "Player.Opponent") {

@@ -632,6 +632,19 @@ express at all yet.
   `CopyLimit::Format` leaves it to the format. It is a fact for deck
   construction (`baylee_cards::formats::copy_limit`), not an ability: a game
   never reads it.
+- `Modifier::Rule(StaticRule)` is a static ability that changes one rule of the
+  game for what it names and no characteristic (CR 604.1, 613.11): the legend
+  rule off, blocking despite shadow or as though with reach against some
+  attackers, what an Equipment can't be attached to, more lands or no search
+  for the players named, abilities as though with haste, "can't be beamed up".
+  The static ability's filter says which permanents, `Filter::Any` stands
+  where the rule names players itself. `StaticRule` holds the list and
+  `baylee-engine/src/static_rules.rs` one question per rule, asked by the code
+  that applies the ordinary rule. A new one is a variant at the end with a bit
+  of its own, its question, and its arm in `scriptgen/lane_static_rules.rs`.
+- `FaceDef.beam_me_up: Option<ManaCost>` is a printed "Beam me up {cost}": the
+  card may be cast from its owner's graveyard for that mana and a creature
+  returned to hand, and the spell is exiled when it leaves the stack.
 - `AbilityDef::Unearth { cost }` (`unearth!`), `AbilityDef::Encore { cost }`
   (`encore!`), `embalm!`, and `eternalize!` — sorcery-speed graveyard activated
   abilities (CR 702.84a, CR 702.141a, CR 702.128a, CR 702.129a).

@@ -220,6 +220,9 @@ impl Tx<'_> {
                 .push("its own number of copies in a deck".to_string());
             return true;
         }
+        if let Some(mana) = line.strip_prefix("Beam me up:") {
+            return self.printed_beam_cost(mana);
+        }
         if line == "Demonstrate" {
             self.push_keyword_once("KeywordSet::DEMONSTRATE");
             return true;
@@ -243,6 +246,25 @@ impl Tx<'_> {
             return true;
         }
         false
+    }
+
+    /// `Beam me up:<mana>`: "you may cast this card from your graveyard for
+    /// [this cost] if you also return a creature you control to its owner's
+    /// hand. Then exile this spell." The return and the exile are the engine's.
+    fn printed_beam_cost(&mut self, mana: &str) -> bool {
+        let Some(mana) = super::printed_mana(mana).filter(|m| !m.contains('X')) else {
+            return false;
+        };
+        if self.body.beam_me_up.is_some()
+            || self.type_line.is_empty()
+            || self.is_land_card_type()
+            || baylee_core::mana::ManaCost::try_parse(&mana).is_err()
+        {
+            return false;
+        }
+        self.body.beam_me_up = Some(format!("Some(mana!(\"{mana}\"))"));
+        self.body.notes.push("beam me up".to_string());
+        true
     }
 
     /// A flashback cost, `{X}` included when the card says X is what was
@@ -639,6 +661,25 @@ impl Tx<'_> {
             "Condition::AmountCompare {{ left: &Amount::CountOf {{ filter: &{filter}, \
              zone: ZoneSel::Battlefield }}, op: AmountCmp::Equal, right: &Amount::Fixed({exactly}) }}"
         ))
+    }
+
+    /// [`Self::lane_exactly_present`] for a static ability's condition, two or
+    /// more of them: the bounds "none" and "one" have readers of their own.
+    pub(super) fn lane_exact_count_clause(
+        &mut self,
+        p: &mut Params,
+        valid: &str,
+    ) -> Option<String> {
+        let compare = p.peek("PresentCompare")?.trim().to_string();
+        let exactly: u32 = compare.strip_prefix("EQ")?.parse().ok()?;
+        if exactly < 2 || ["Self", "Other"].iter().any(|word| valid.contains(word)) {
+            return None;
+        }
+        let clause = self.lane_exactly_present(valid, &compare)?;
+        for key in ["IsPresent", "PresentZone", "PresentCompare"] {
+            p.take(key);
+        }
+        Some(clause)
     }
 
     /// Whether a price is "twice {X}" for the X announced with this spell.

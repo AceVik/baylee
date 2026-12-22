@@ -2531,6 +2531,12 @@ pub enum Modifier {
     /// Opponents of the effect's controller cannot activate abilities of
     /// matching permanents, including abilities any player can activate.
     OpponentsCantActivate,
+    // --- lane "statics" ---
+    /// One rule of the game that the ability changes for what its filter names,
+    /// or for the players the rule names itself (CR 604.1, 613.11). Appended to
+    /// preserve replay identities.
+    Rule(crate::static_rule::StaticRule),
+    // --- end of lane "statics" ---
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -3298,7 +3304,9 @@ impl Modifier {
             | Self::CommanderTaxReplacedWithLife { .. }
             | Self::RaiseCostIfTargetsYouOrPermanent { .. }
             | Self::AdjustSpellCostBeyondFirstTarget { .. }
-            | Self::ReduceCostIfTargetsCheck { .. } => Layer::Text,
+            | Self::ReduceCostIfTargetsCheck { .. }
+            // Lane "statics": a rule of the game is in no layer.
+            | Self::Rule(_) => Layer::Text,
         }
     }
 }
@@ -4883,6 +4891,7 @@ mod tests {
                 reduction: baylee_core::mana::ManaCost::parse("{3}"),
                 check: TargetCostCheck::TargetControllerGraveyardAtLeast(8),
             },
+            Modifier::Rule(crate::StaticRule::NoLegendRule),
         ] {
             assert_eq!(
                 modifier.layer(),
