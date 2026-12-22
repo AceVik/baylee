@@ -182,7 +182,11 @@ pub(crate) fn complete(state: &mut GameState, player: PlayerId) {
     // Keep an immutable source for abilities already on the stack.
     state.remember_damage_source(object);
     let _ = state.arena.remove(object);
-    state.note_performed(baylee_cards_dsl::KeywordAction::CompleteDungeon, player, None);
+    state.note_performed(
+        baylee_cards_dsl::KeywordAction::CompleteDungeon,
+        player,
+        None,
+    );
 }
 
 pub(crate) use play::continue_play;

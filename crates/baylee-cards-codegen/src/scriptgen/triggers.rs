@@ -6691,7 +6691,7 @@ impl Tx<'_> {
                     "Condition::AmountCompare {{ left: &{lhs}, op: {op}, right: &{rhs} }}"
                 ));
             }
-            return None;
+            return self.active_player_controls_most(&base_valid, &filter, cmp);
         }
         let lhs = match raw {
             "TriggeredPlayer$CardsInHand" => "Amount::HandSize(PlayerRel::ActivePlayer)",

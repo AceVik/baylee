@@ -1,0 +1,196 @@
+//! Step triggers that ask what was done this turn, who controls the most or
+//! none of something, or for a prime number
+//! ([`super::super::lane_triggers`]).
+
+use super::read;
+
+fn said(script: &str) -> String {
+    let body = read(script);
+    format!("{}{}", body.statics, body.abilities.join("\n"))
+}
+
+#[track_caller]
+fn says(script: &str, needles: &[&str]) {
+    let said = said(script);
+    for needle in needles {
+        assert!(said.contains(needle), "no `{needle}` in\n{said}");
+    }
+}
+
+#[track_caller]
+fn refused(script: &str) {
+    assert!(super::refused(script), "read as\n{}", said(script));
+}
+
+/// A creature that pays out at a step where `N` compares as `compare` says.
+fn asks(whose: &str, compare: &str, svars: &[&str]) -> String {
+    format!(
+        "Name:Ledger Keeper\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n\
+         T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ {whose} | CheckSVar$ N{compare} | \
+         TriggerZones$ Battlefield | Execute$ Do\n\
+         SVar:Do:DB$ GainLife | Defined$ You | LifeAmount$ 5\nSVar:{}",
+        svars.join("\nSVar:")
+    )
+}
+
+#[test]
+fn damage_dealt_this_turn_names_its_sources_and_what_was_dealt_it() {
+    let damage = |compare: &str, what: &str| {
+        asks(
+            "You",
+            compare,
+            &[&format!("N:Count$NumDamageThisTurn {what}")],
+        )
+    };
+    says(
+        &damage(
+            " | SVarCompare$ GE2",
+            "Card.YouCtrl,Emblem.YouCtrl Player,Permanent",
+        ),
+        &[
+            "Condition::DamageDealtThisTurn { by: &",
+            "to: DealtTo::Anything, combat: None, sources: 2 }",
+        ],
+    );
+    says(
+        &damage("", "Card.Self Creature.Other"),
+        &[
+            "Condition::DamageDealtThisTurn { by: &Filter::This, to: DealtTo::Permanent(&",
+            "sources: 1 }",
+        ],
+    );
+    // None at all is another question, and who controls what was dealt the
+    // damage is not known any more.
+    refused(&damage(" | SVarCompare$ EQ0", "Card.Self Creature.Other"));
+    refused(&damage("", "Card.Self Creature.OppCtrl"));
+}
+
+#[test]
+fn a_player_dealt_combat_damage_by_a_kind_of_creature() {
+    let by = |what: &str| {
+        asks(
+            "You",
+            "",
+            &[&format!(
+                "N:PlayerCountDefinedRegistered$HasPropertywasDealtCombatDamageThisTurnBy {what}"
+            )],
+        )
+    };
+    says(
+        &by("Goblin GE1"),
+        &["to: DealtTo::Player(PlayerRel::EachPlayer), combat: Some(true), sources: 1 }"],
+    );
+    refused(&by("Goblin GE2"));
+}
+
+#[test]
+fn the_active_player_who_controls_the_most() {
+    let most = |compare: &str, counted: &str, others: &str| {
+        asks(
+            "Player",
+            &format!(" | SVarCompare$ {compare}"),
+            &[
+                &format!("N:Count$Valid {counted}.ControlledBy TriggeredPlayer"),
+                &format!("Most:PlayerCountDefinedNonTriggeredPlayer$HighestValid {others}"),
+            ],
+        )
+    };
+    says(
+        &most("GTMost", "Land", "Land.YouCtrl"),
+        &["Condition::ControlsMoreThanEachOther { who: PlayerRel::ActivePlayer, filter: &"],
+    );
+    refused(&most("GEMost", "Land", "Land.YouCtrl"));
+    refused(&most("GTMost", "Land", "Creature.YouCtrl"));
+}
+
+#[test]
+fn a_player_who_controls_none() {
+    let none = |compare: &str| {
+        asks(
+            "You",
+            &format!(" | SVarCompare$ {compare}"),
+            &["N:PlayerCountPlayers$LowestValid Creature.YouCtrl"],
+        )
+    };
+    says(
+        &none("EQ0"),
+        &["Condition::APlayerControlsAtMost(&", ", 0)"],
+    );
+    says(
+        &none("LT3"),
+        &["Condition::APlayerControlsAtMost(&", ", 2)"],
+    );
+    refused(&none("GE1"));
+}
+
+#[test]
+fn a_prime_number_and_something_else() {
+    let prime = |parts: &str| {
+        asks(
+            "You",
+            "",
+            &[
+                &format!("N:Count$IsPrime {parts}"),
+                "Lands:Count$Valid Land.YouCtrl+!IsRemembered",
+                "Gained:Count$LifeYouGainedThisTurn",
+            ],
+        )
+    };
+    says(
+        &prime("Lands.Gained.0"),
+        &[
+            "Condition::All(&[Condition::AmountIsPrime(Amount::",
+            "LifeGainedThisTurn",
+        ],
+    );
+    refused(&prime("Lands.Gained.1"));
+}
+
+#[test]
+fn a_card_played_from_somewhere_else_is_a_land_or_a_spell() {
+    let played = |compare: &str, spells: &str, lands: &str| {
+        asks(
+            "You",
+            compare,
+            &[
+                &format!("N:Count$ThisTurnCast_Card.YouCtrl+{spells}/Plus.Fields"),
+                &format!("Fields:PlayerCountPropertyYou$LandsPlayed Card.{lands}"),
+            ],
+        )
+    };
+    says(
+        &played(
+            "",
+            "!wasCastFromYourHand",
+            "!inRealZoneHand,Card.YouDontOwn",
+        ),
+        &["Some(Condition::PlayedThisTurnFrom(PlayedFrom::AnywhereButYourHand))"],
+    );
+    says(
+        &played(" | SVarCompare$ EQ0", "wasCastFromExile", "inRealZoneExile"),
+        &["Some(Condition::Not(&Condition::PlayedThisTurnFrom(PlayedFrom::Exile)))"],
+    );
+    refused(&played(
+        "",
+        "wasCastFromExile",
+        "!inRealZoneHand,Card.YouDontOwn",
+    ));
+    refused(&played(
+        " | SVarCompare$ GE2",
+        "wasCastFromExile",
+        "inRealZoneExile",
+    ));
+}
+
+#[test]
+fn as_many_as_the_dilemmas_faced_this_turn() {
+    let script = "Name:Ledger Keeper\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n\
+                  T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | \
+                  TriggerZones$ Battlefield | Execute$ Do\n\
+                  SVar:Do:DB$ GainLife | Defined$ You | LifeAmount$ N\n\
+                  SVar:N:Count$YouFaceDilemmaThisTurn";
+    says(
+        script,
+        &["amount: Amount::DilemmasFacedThisTurn(PlayerRel::You)"],
+    );
+}

@@ -950,6 +950,43 @@ pub enum Condition {
     /// Such a player was dealt noncombat damage on the turn before this one.
     /// With no turn before this one it is false.
     NoncombatDamageLastTurn(crate::PlayerRel),
+    /// "If a player was dealt combat damage by a Zombie this turn", "if
+    /// three or more sources you controlled dealt damage this turn": as many
+    /// different sources as `sources` says did. Each is what it was as it
+    /// dealt the damage.
+    DamageDealtThisTurn {
+        /// What the source must match.
+        by: &'static Filter,
+        /// To whom or what.
+        to: DealtTo,
+        /// Only combat damage, only other damage, or either.
+        combat: Option<bool>,
+        /// How many different sources, one at least.
+        sources: u8,
+    },
+    /// "If that player controls more lands than each other player".
+    ControlsMoreThanEachOther {
+        /// The player.
+        who: crate::PlayerRel,
+        /// What is counted.
+        filter: &'static Filter,
+    },
+    /// "If a player controls no creatures": some player controls at most
+    /// this many.
+    APlayerControlsAtMost(&'static Filter, u8),
+    /// The amount is a prime number.
+    AmountIsPrime(crate::Amount),
+    /// "If you've played a land or cast a spell this turn from …".
+    PlayedThisTurnFrom(PlayedFrom),
+}
+
+/// Where a card was played from ([`Condition::PlayedThisTurnFrom`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PlayedFrom {
+    /// From exile.
+    Exile,
+    /// From anywhere other than the player's own hand.
+    AnywhereButYourHand,
 }
 
 /// Trigger conditions for triggered abilities.

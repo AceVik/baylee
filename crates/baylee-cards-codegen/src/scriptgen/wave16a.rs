@@ -279,6 +279,7 @@ impl Tx<'_> {
             "Count$LifeYouLostThisTurn" | "PlayerCountPropertyYou$LifeLostThisTurn" => {
                 "Amount::LifeLostThisTurn(PlayerRel::You)"
             }
+            "Count$YouFaceDilemmaThisTurn" => "Amount::DilemmasFacedThisTurn(PlayerRel::You)",
             "PlayerCountRegisteredOpponents$HighestLifeLostThisTurn"
             | "PlayerCountOpponents$HighestLifeLostThisTurn" => {
                 "Amount::HighestLifeLostThisTurn(PlayerRel::EachOpponent)"

@@ -116,9 +116,13 @@ impl Tx<'_> {
     /// "If you faced a dilemma this turn", "if an opponent was dealt
     /// noncombat damage last turn". The script counts them, so only "at
     /// least one" and "none" are the clause.
-    pub(super) fn lane_triggers_condition(&self, var: &str, compare: &str) -> Option<String> {
+    pub(super) fn lane_triggers_condition(&mut self, var: &str, compare: &str) -> Option<String> {
         let count = self.svars.get(var.trim()).map_or(var, String::as_str);
-        let holds = match count.trim() {
+        let count = count.trim().to_string();
+        if let Some(condition) = self.turn_so_far_condition(&count, compare.trim()) {
+            return Some(condition);
+        }
+        let holds = match count.as_str() {
             "Count$YouFaceDilemmaThisTurn" => "Condition::FacedDilemmaThisTurn(PlayerRel::You)",
             "PlayerCountOpponents$HasPropertywasDealtNonCombatDamageLastTurn" => {
                 "Condition::NoncombatDamageLastTurn(PlayerRel::EachOpponent)"
@@ -130,6 +134,157 @@ impl Tx<'_> {
             "EQ0" | "LT1" => Some(format!("Condition::Not(&{holds})")),
             _ => None,
         }
+    }
+
+    /// "If that player controls more lands than each other player", asked in
+    /// a step of that player's. `valid` is what is counted, `filter` the
+    /// same as a filter.
+    pub(super) fn active_player_controls_most(
+        &self,
+        valid: &str,
+        filter: &str,
+        compare: &str,
+    ) -> Option<String> {
+        let others = self.svars.get(compare.strip_prefix("GT")?.trim())?.trim();
+        let counted = others
+            .strip_prefix("PlayerCountDefinedNonTriggeredPlayer$HighestValid ")?
+            .trim();
+        let base = counted
+            .strip_suffix(".YouCtrl")
+            .or_else(|| counted.strip_suffix("+YouCtrl"))?;
+        (base == valid).then(|| {
+            format!(
+                "Condition::ControlsMoreThanEachOther {{ who: PlayerRel::ActivePlayer, \
+                 filter: &{filter} }}"
+            )
+        })
+    }
+
+    /// The sources of damage a clause counts. An emblem you control is a
+    /// source you control, like a card.
+    fn damage_source_filter(&mut self, valid: &str) -> Option<String> {
+        match valid {
+            "Card" => Some("&Filter::Any".to_string()),
+            "Card.YouCtrl,Emblem.YouCtrl" => self.lane_triggers_filter("Card.YouCtrl"),
+            _ => self.lane_triggers_filter(valid),
+        }
+    }
+
+    /// To whom or what damage was dealt. A permanent is looked at as it is
+    /// now or as it left, so who controls it is not asked.
+    fn dealt_to(&mut self, valid: &str) -> Option<String> {
+        if matches!(valid, "Player,Permanent" | "Permanent,Player") {
+            return Some("DealtTo::Anything".to_string());
+        }
+        if let Some(player) = player_of(valid) {
+            return Some(format!("DealtTo::Player({player})"));
+        }
+        let words = || valid.split([',', '.', '+']).map(str::trim);
+        if words().any(|word| {
+            matches!(word, "Player" | "You" | "Opponent")
+                || word.contains("Ctrl")
+                || word.contains("Control")
+        }) {
+            return None;
+        }
+        Some(format!(
+            "DealtTo::Permanent({})",
+            self.lane_triggers_filter(valid)?
+        ))
+    }
+
+    /// What was done this turn, and who controls none of something ("if a
+    /// player was dealt combat damage by a Zombie this turn").
+    fn turn_so_far_condition(&mut self, count: &str, compare: &str) -> Option<String> {
+        if let Some(rest) = count.strip_prefix("Count$NumDamageThisTurn ") {
+            let (by, to) = rest.trim().split_once(' ')?;
+            let sources = number_range(compare).filter(|(_, max)| max.is_none())?.0;
+            let by = self.damage_source_filter(by.trim())?;
+            let to = self.dealt_to(to.trim())?;
+            return Some(format!(
+                "Condition::DamageDealtThisTurn {{ by: {by}, to: {to}, combat: None, \
+                 sources: {sources} }}"
+            ));
+        }
+        if let Some(rest) = count
+            .strip_prefix("PlayerCountDefinedRegistered$HasPropertywasDealtCombatDamageThisTurnBy ")
+        {
+            // "By a Zombie" is followed by the number of players it asks for.
+            let by = rest.strip_suffix(" GE1").unwrap_or(rest).trim();
+            if by.contains(' ') || !matches!(compare, "GE1" | "GT0") {
+                return None;
+            }
+            let by = self.damage_source_filter(by)?;
+            return Some(format!(
+                "Condition::DamageDealtThisTurn {{ by: {by}, \
+                 to: DealtTo::Player(PlayerRel::EachPlayer), combat: Some(true), sources: 1 }}"
+            ));
+        }
+        if let Some(valid) = count.strip_prefix("PlayerCountPlayers$LowestValid ") {
+            let base = valid
+                .trim()
+                .strip_suffix(".YouCtrl")
+                .or_else(|| valid.trim().strip_suffix("+YouCtrl"))?;
+            let most = match compare.split_at_checked(2)? {
+                ("EQ", "0") => 0,
+                ("LE", n) => n.parse::<u8>().ok()?,
+                ("LT", n) => n.parse::<u8>().ok()?.checked_sub(1)?,
+                _ => return None,
+            };
+            let filter = self.lane_triggers_filter(base)?;
+            return Some(format!(
+                "Condition::APlayerControlsAtMost({filter}, {most})"
+            ));
+        }
+        if let Some(rest) = count.strip_prefix("Count$IsPrime ") {
+            // The number that has to be prime, and what the count is if it
+            // is one: "and a land entered under your control this turn".
+            let parts: Vec<String> = rest.trim().split('.').map(str::to_string).collect();
+            let [number, then, otherwise] = parts.as_slice() else {
+                return None;
+            };
+            if otherwise != "0" || !matches!(compare, "GE1" | "GT0") {
+                return None;
+            }
+            let number = self.svars.get(number.as_str())?.trim().to_string();
+            // Nothing is remembered before the ability has done anything.
+            let number = number.replace("+!IsRemembered", "");
+            let amount = self.amount_num(&number)?;
+            let also = self.svar_condition_clause(then, "GE1")?;
+            return Some(format!(
+                "Condition::All(&[Condition::AmountIsPrime({amount}), {also}])"
+            ));
+        }
+        let spells_and_lands = [
+            (
+                "Count$ThisTurnCast_Card.YouCtrl+!wasCastFromYourHand",
+                "PlayerCountPropertyYou$LandsPlayed Card.!inRealZoneHand,Card.YouDontOwn",
+                "PlayedFrom::AnywhereButYourHand",
+            ),
+            (
+                "Count$ThisTurnCast_Card.YouCtrl+wasCastFromExile",
+                "PlayerCountPropertyYou$LandsPlayed Card.inRealZoneExile",
+                "PlayedFrom::Exile",
+            ),
+        ];
+        for (spells, lands, from) in spells_and_lands {
+            let Some(plus) = count
+                .strip_prefix(spells)
+                .and_then(|rest| rest.strip_prefix("/Plus."))
+            else {
+                continue;
+            };
+            if self.svars.get(plus.trim()).map(|s| s.trim()) != Some(lands) {
+                return None;
+            }
+            let played = format!("Condition::PlayedThisTurnFrom({from})");
+            return match compare {
+                "GE1" | "GT0" => Some(played),
+                "EQ0" | "LT1" => Some(format!("Condition::Not(&{played})")),
+                _ => None,
+            };
+        }
+        None
     }
 
     /// "Whenever an opponent attacks you with two or more creatures".
@@ -444,9 +599,6 @@ impl Tx<'_> {
         once: &str,
     ) -> Option<String> {
         let source_filter = match source {
-            None | Some("Card") => "&Filter::Any".to_string(),
-            // An emblem you control is a source you control, like a card.
-            Some("Card.YouCtrl,Emblem.YouCtrl") => self.lane_triggers_filter("Card.YouCtrl")?,
             // "An instant or sorcery spell you control": the card's ability
             // that triggers when it is cycled deals damage too and is none.
             Some(valid) if valid.split(',').all(names_a_spell) => {
@@ -454,7 +606,7 @@ impl Tx<'_> {
                 let spell = format!("Filter::And(&[Filter::InZone(ZoneRef::Stack), {expr}])");
                 format!("&{}", self.body.filter_static("TRIGGER", &spell))
             }
-            Some(valid) => self.lane_triggers_filter(valid)?,
+            _ => self.damage_source_filter(source.unwrap_or("Card"))?,
         };
         let to = match target {
             None => "DealtTo::Anything".to_string(),

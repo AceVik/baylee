@@ -765,6 +765,9 @@ pub(super) fn play_land_with_timing(
         land_rider = super::consume_alt_cast_land_allowance(state, player, card);
     }
     state.players[player.get() as usize].lands_played_this_turn += 1;
+    if let Some((zone, owner)) = state.object(card).map(|o| (o.zone, o.zone_owner)) {
+        state.note_played(player, zone, owner);
+    }
     {
         let obj = state.object_mut(card).expect("validated");
         obj.kind = ObjectKind::Permanent;

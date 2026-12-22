@@ -343,6 +343,24 @@ pub fn condition_holds_with_context(
         Condition::AmountIsEven(amount) => {
             amount_with_context(&amount, state, you, context, None).is_multiple_of(2)
         }
+        Condition::AmountIsPrime(amount) => {
+            super::turn_facts::is_prime(amount_with_context(&amount, state, you, context, None))
+        }
+        Condition::DamageDealtThisTurn {
+            by,
+            to,
+            combat,
+            sources,
+        } => super::turn_facts::damage_was_dealt(state, you, context, by, to, combat, sources),
+        Condition::ControlsMoreThanEachOther { who, filter } => {
+            super::turn_facts::controls_more_than_each_other(state, you, context, who, filter)
+        }
+        Condition::APlayerControlsAtMost(filter, most) => {
+            super::turn_facts::controlled_by_each(state, you, context, filter)
+                .iter()
+                .any(|&(_, count)| count <= usize::from(most))
+        }
+        Condition::PlayedThisTurnFrom(from) => super::turn_facts::played_from(state, you, from),
         Condition::AmountAtLeast(amount, minimum) => {
             amount_with_context(&amount, state, you, context, None) >= minimum
         }
@@ -1524,6 +1542,17 @@ pub(crate) fn condition_with_event_amount(
             event_amount,
         )
         .is_multiple_of(2),
+        Condition::AmountIsPrime(amount) => {
+            super::turn_facts::is_prime(super::amounts::amount_with_event_amount(
+                &amount,
+                state,
+                you,
+                context,
+                None,
+                source_version,
+                event_amount,
+            ))
+        }
         _ => condition_holds_with_context(state, you, context, condition),
     }
 }

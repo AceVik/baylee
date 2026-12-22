@@ -1316,6 +1316,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.state.switch_face(card, def, i);
         }
         let cast_origin_zone = self.state.object(card).map(|o| o.zone);
+        let cast_from_owner = self.state.object(card).and_then(|o| o.zone_owner);
         self.state
             .move_object(card, ZoneLocation::Stack, ZonePosition::Top, Cause::Spell)?;
         // The cards delve exiled to pay this spell's cost are exiled with it:
@@ -1391,6 +1392,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .expect("cast spell")
             .cast_history
             .set_caster(Some(player));
+        if let Some(origin) = cast_origin_zone {
+            self.state.note_played(player, origin, cast_from_owner);
+        }
         if self.state.per_turn.track_cast_origin_zone.0
             && let Some(origin) = cast_origin_zone
             && matches!(
@@ -1678,7 +1682,9 @@ fn collect_cast_subtypes(
             collect_amount_cast_subtypes(left, out);
             collect_amount_cast_subtypes(right, out);
         }
-        Condition::AmountAtLeast(amt, _) | Condition::AmountIsEven(amt) => {
+        Condition::AmountAtLeast(amt, _)
+        | Condition::AmountIsEven(amt)
+        | Condition::AmountIsPrime(amt) => {
             collect_amount_cast_subtypes(amt, out);
         }
         _ => {}

@@ -376,9 +376,9 @@ fn condition_reads_crime_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> bo
     }
     match cond {
         Condition::CommittedCrimeThisTurn(_) => true,
-        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => {
-            amount_reads_crime_at(amount, depth + 1)
-        }
+        Condition::AmountAtLeast(amount, _)
+        | Condition::AmountIsEven(amount)
+        | Condition::AmountIsPrime(amount) => amount_reads_crime_at(amount, depth + 1),
         Condition::AmountCompare { left, right, .. } => {
             amount_reads_crime_at(left, depth + 1) || amount_reads_crime_at(right, depth + 1)
         }
@@ -393,6 +393,9 @@ fn condition_reads_crime_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> bo
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlsMoreThanEachOther { filter: f, .. }
+        | Condition::APlayerControlsAtMost(f, _)
+        | Condition::DamageDealtThisTurn { by: f, .. }
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
@@ -668,9 +671,9 @@ fn condition_reads_expend_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> b
     }
     match cond {
         Condition::ExpendedThisTurn(_) => true,
-        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => {
-            amount_reads_expend_at(amount, depth + 1)
-        }
+        Condition::AmountAtLeast(amount, _)
+        | Condition::AmountIsEven(amount)
+        | Condition::AmountIsPrime(amount) => amount_reads_expend_at(amount, depth + 1),
         Condition::AmountCompare { left, right, .. } => {
             amount_reads_expend_at(left, depth + 1) || amount_reads_expend_at(right, depth + 1)
         }
@@ -685,6 +688,9 @@ fn condition_reads_expend_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> b
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlsMoreThanEachOther { filter: f, .. }
+        | Condition::APlayerControlsAtMost(f, _)
+        | Condition::DamageDealtThisTurn { by: f, .. }
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
@@ -1014,6 +1020,14 @@ pub(crate) fn card_reads_dilemmas(def: &CardDef) -> bool {
     card_reads_pred(
         def,
         &|cond| matches!(cond, baylee_cards_dsl::Condition::FacedDilemmaThisTurn(_)),
+        &|amount| matches!(amount, baylee_cards_dsl::Amount::DilemmasFacedThisTurn(_)),
+    )
+}
+
+pub(crate) fn card_reads_cards_played(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| matches!(cond, baylee_cards_dsl::Condition::PlayedThisTurnFrom(_)),
         &|_| false,
     )
 }
@@ -1501,9 +1515,9 @@ fn cond_matches(
         return true;
     }
     match cond {
-        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => {
-            amt_matches(amount, cond_pred, amt_pred, depth + 1)
-        }
+        Condition::AmountAtLeast(amount, _)
+        | Condition::AmountIsEven(amount)
+        | Condition::AmountIsPrime(amount) => amt_matches(amount, cond_pred, amt_pred, depth + 1),
         Condition::AmountCompare { left, right, .. } => {
             amt_matches(left, cond_pred, amt_pred, depth + 1)
                 || amt_matches(right, cond_pred, amt_pred, depth + 1)
@@ -1519,6 +1533,9 @@ fn cond_matches(
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlsMoreThanEachOther { filter: f, .. }
+        | Condition::APlayerControlsAtMost(f, _)
+        | Condition::DamageDealtThisTurn { by: f, .. }
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
@@ -2105,9 +2122,9 @@ fn cond_reads_cast_origin_zone(cond: &baylee_cards_dsl::Condition, depth: u8) ->
     }
     match cond {
         Condition::SourceCastFromZone(ZoneRef::Exile | ZoneRef::Library | ZoneRef::Command) => true,
-        Condition::AmountAtLeast(a, _) | Condition::AmountIsEven(a) => {
-            amt_reads_cast_origin_zone(a, depth + 1)
-        }
+        Condition::AmountAtLeast(a, _)
+        | Condition::AmountIsEven(a)
+        | Condition::AmountIsPrime(a) => amt_reads_cast_origin_zone(a, depth + 1),
         Condition::AmountCompare { left, right, .. } => {
             amt_reads_cast_origin_zone(left, depth + 1)
                 || amt_reads_cast_origin_zone(right, depth + 1)
@@ -2123,6 +2140,9 @@ fn cond_reads_cast_origin_zone(cond: &baylee_cards_dsl::Condition, depth: u8) ->
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlsMoreThanEachOther { filter: f, .. }
+        | Condition::APlayerControlsAtMost(f, _)
+        | Condition::DamageDealtThisTurn { by: f, .. }
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
@@ -2618,9 +2638,9 @@ fn cond_reads_fm(
         return false;
     }
     match cond {
-        Condition::AmountAtLeast(a, _) | Condition::AmountIsEven(a) => {
-            amt_reads_fm(a, filter_pred, depth + 1)
-        }
+        Condition::AmountAtLeast(a, _)
+        | Condition::AmountIsEven(a)
+        | Condition::AmountIsPrime(a) => amt_reads_fm(a, filter_pred, depth + 1),
         Condition::AmountCompare { left, right, .. } => {
             amt_reads_fm(left, filter_pred, depth + 1)
                 || amt_reads_fm(right, filter_pred, depth + 1)
@@ -2636,6 +2656,9 @@ fn cond_reads_fm(
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlsMoreThanEachOther { filter: f, .. }
+        | Condition::APlayerControlsAtMost(f, _)
+        | Condition::DamageDealtThisTurn { by: f, .. }
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)

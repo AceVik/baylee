@@ -772,6 +772,10 @@ pub enum Amount {
     /// Every counter on the ability's source, regardless of type or target.
     /// Uses the original incarnation's last known information (CR 608.2h).
     TotalCountersOnSource,
+    // Lane "triggers", appended to preserve replay identities.
+    /// How often the players of `who` have faced a dilemma this turn
+    /// (CR 700.17): "for each dilemma you've faced this turn".
+    DilemmasFacedThisTurn(super::PlayerRel),
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

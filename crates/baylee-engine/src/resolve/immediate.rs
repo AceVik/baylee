@@ -5526,6 +5526,9 @@ pub(super) fn resolution_condition(
         Condition::AmountIsEven(amount) => {
             amount2(&amount, state, res.controller, res).is_multiple_of(2)
         }
+        Condition::AmountIsPrime(amount) => {
+            eval::turn_facts::is_prime(amount2(&amount, state, res.controller, res))
+        }
         Condition::CreatureDamagedBySourceDiedThisTurn => source_version(state, res)
             .or_else(|| state.object(res.source).map(|object| object.version))
             .is_some_and(|version| {

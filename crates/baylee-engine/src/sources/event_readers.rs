@@ -84,6 +84,7 @@ fn reads_amount(value: Amount) -> bool {
         | Amount::LifeGainedThisTurn(who)
         | Amount::LifeLostThisTurn(who)
         | Amount::HighestLifeLostThisTurn(who)
+        | Amount::DilemmasFacedThisTurn(who)
         | Amount::CardsDiscardedThisTurn(who)
         | Amount::DistinctCardTypesCastThisTurn(who)
         | Amount::DistinctSacrificedCardTypesThisTurn(who)
@@ -702,7 +703,9 @@ fn reads_condition(condition: &baylee_cards_dsl::Condition) -> bool {
     use baylee_cards_dsl::Condition as C;
     match condition {
         C::ObjectMatches { what, .. } => reads_target(**what),
-        C::AmountAtLeast(amount, _) | C::AmountIsEven(amount) => reads_amount(*amount),
+        C::AmountAtLeast(amount, _) | C::AmountIsEven(amount) | C::AmountIsPrime(amount) => {
+            reads_amount(*amount)
+        }
         C::AmountCompare { left, right, .. } => reads_amount(**left) || reads_amount(**right),
         C::SoulbondEventCanPair => true,
         C::All(parts) | C::Any(parts) => parts.iter().any(reads_condition),

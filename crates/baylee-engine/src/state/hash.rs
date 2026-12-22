@@ -1116,6 +1116,16 @@ impl GameState {
             }
         }
         self.hash_noncombat_damage_last_turn(h);
+        let played = &self.per_turn.cards_played.0;
+        if played.tracked && !played.items.is_empty() {
+            h.u16(1022);
+            h.usize(played.items.len());
+            for (player, zone, own) in &played.items {
+                h.u8(player.get());
+                h.u8(*zone as u8);
+                h.boolean(*own);
+            }
+        }
     }
 
     /// Whom the last turn's noncombat damage was dealt to, and this turn's,
@@ -4205,7 +4215,9 @@ fn condition_filter_depth_exceeds(cond: &baylee_cards_dsl::Condition, depth: u8)
         return true;
     }
     match cond {
-        C::AmountAtLeast(a, _) | C::AmountIsEven(a) => amount_filter_depth_exceeds(a, depth),
+        C::AmountAtLeast(a, _) | C::AmountIsEven(a) | C::AmountIsPrime(a) => {
+            amount_filter_depth_exceeds(a, depth)
+        }
         C::AmountCompare { left, right, .. } => {
             amount_filter_depth_exceeds(left, depth) || amount_filter_depth_exceeds(right, depth)
         }
@@ -4220,6 +4232,8 @@ fn condition_filter_depth_exceeds(cond: &baylee_cards_dsl::Condition, depth: u8)
         | C::OpponentControlsMore(f)
         | C::OpponentControlsMoreBy(f, _)
         | C::ControlMoreThanEachOtherPlayer(f)
+        | C::ControlsMoreThanEachOther { filter: f, .. }
+        | C::APlayerControlsAtMost(f, _)
         | C::SomeDefendingPlayerControlsNone(f)
         | C::ChosenOpponentControls(f)
         | C::ChosenColorIsUniqueMostCommon(f)

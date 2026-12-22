@@ -42,7 +42,10 @@ fn a_number_of_attackers_names_whose_they_are_and_whom_they_attack() {
             "AttackersDeclared | ValidAttackers$ Creature.attackingYou | ValidAttackersAmount$ GE2 | \
              AttackingPlayer$ Opponent | AttackedTarget$ You",
         ),
-        &["Trigger::AttackersNumber { attackers: &", "min: 2, max: None }"],
+        &[
+            "Trigger::AttackersNumber { attackers: &",
+            "min: 2, max: None }",
+        ],
     );
     says(
         &when(
@@ -98,9 +101,7 @@ fn a_loyalty_ability_is_heard_by_whose_it_is_and_by_what_was_paid() {
 #[test]
 fn a_spell_cast_at_an_opponent_or_their_creature_names_both() {
     says(
-        &when(
-            "SpellCast | ValidActivatingPlayer$ You | TargetsValid$ Opponent,Creature.OppCtrl",
-        ),
+        &when("SpellCast | ValidActivatingPlayer$ You | TargetsValid$ Opponent,Creature.OppCtrl"),
         &[
             "Trigger::SpellCastAt { who: PlayerRel::You, spell: &Filter::Any, \
              player: Some(PlayerRel::EachOpponent), permanent: Some(&",

@@ -514,6 +514,9 @@ pub struct PerTurn {
     /// Who was dealt noncombat damage on the turn before this one, once for
     /// each (`Condition::NoncombatDamageLastTurn`).
     pub noncombat_damage_last_turn: PerTurnTagged<PlayerId, 1021>,
+    /// The lands played and spells cast this turn: by whom, from which zone,
+    /// and whether it was their own (`Condition::PlayedThisTurnFrom`).
+    pub cards_played: PerTurnTagged<(PlayerId, crate::zone::Zone, bool), 1022>,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -1080,6 +1083,7 @@ impl PerTurn {
             combat_phases: PerTurnCombatPhases::default(),
             dilemmas_faced: PerTurnTagged::default(),
             noncombat_damage_last_turn: PerTurnTagged::default(),
+            cards_played: PerTurnTagged::default(),
         }
     }
 
@@ -1263,6 +1267,13 @@ impl PerTurn {
         self.targeted_this_turn.items.clear();
         self.combat_phases.begun = 0;
         self.dilemmas_faced.0.items.clear();
+        self.cards_played.0.items.clear();
+    }
+
+    /// How often `seats` have faced a dilemma this turn.
+    pub(crate) fn dilemmas_faced_by(&self, seats: &[PlayerId]) -> u32 {
+        let faced = self.dilemmas_faced.0.items.iter();
+        u32::try_from(faced.filter(|player| seats.contains(player)).count()).unwrap_or(u32::MAX)
     }
 
     /// The players dealt noncombat damage this turn, once for each and in
@@ -1374,6 +1385,7 @@ impl PerTurn {
             combat_phases: _,
             dilemmas_faced: _,
             noncombat_damage_last_turn: _,
+            cards_played: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

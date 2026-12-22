@@ -1546,6 +1546,10 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 eval::life_lost_for_seats(state, &seats)
             }
         }
+        Amount::DilemmasFacedThisTurn(who) => state.per_turn.dilemmas_faced_by(
+            &eval::turn_history_seats(*who, state, you, Some(res.source))
+                .unwrap_or_else(|| players_of(*who, state, you, res).into_iter().collect()),
+        ),
         Amount::HighestLifeLostThisTurn(who) => {
             if let Some(seats) = eval::turn_history_seats(*who, state, you, Some(res.source)) {
                 eval::highest_life_lost_for_seats(state, &seats)
@@ -2164,6 +2168,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::LifeGainedThisTurn(r)
         | A::LifeLostThisTurn(r)
         | A::HighestLifeLostThisTurn(r)
+        | A::DilemmasFacedThisTurn(r)
         | A::CardsDiscardedThisTurn(r)
         | A::Players(r)
         | A::SpellsWarpedThisTurn(r)

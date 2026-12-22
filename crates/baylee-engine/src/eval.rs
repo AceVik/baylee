@@ -15,6 +15,7 @@ mod stack_filters;
 pub(crate) mod target_domain;
 pub(crate) mod target_pair;
 mod targets;
+pub(crate) mod turn_facts;
 mod upkeep_history;
 
 use crate::object::{GameObject, ObjectKind, Status};
