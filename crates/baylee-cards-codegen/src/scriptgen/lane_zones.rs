@@ -658,13 +658,14 @@ impl Tx<'_> {
             return self.chain_sub_ability(sub, chain);
         }
         let effects = match api.as_str() {
-            "ChangeZone" => self.zones_change_zone(&mut p, &mut sub, line)?,
+            "ChangeZone" => self.zones_change_zone(&mut p, &mut sub, line, chain)?,
             "ChoosePlayer" => self.zones_choose_opponent(&mut p, sub.as_deref())?,
             "PeekAndReveal" => self.zones_look_and_put(&mut p, &mut sub, line)?,
             "Mill" if p.has("Imprint") => self.zones_mill_and_take(&mut p, &mut sub, chain)?,
             "Mill" => self.zones_owner_mills(&mut p, line)?,
             "ChangeZoneAll" => self.zones_hand_to_bottom_and_draw(&mut p, &mut sub)?,
             "Counter" => self.zones_countered_then(&mut p, &mut sub, line)?,
+            "Dig" if p.has("Imprint") => self.zones_dig_for_life(&mut p, &mut sub, line)?,
             "Dig" => self.zones_dig(&mut p, line)?,
             "Discard" if p.peek("Mode") == Some("Hand") => {
                 self.zones_each_may_discard_and_draw(&mut p, &mut sub)?
@@ -692,6 +693,7 @@ impl Tx<'_> {
         p: &mut Params,
         sub: &mut Option<String>,
         line: Line<'_>,
+        chain: &Chain,
     ) -> Option<Vec<String>> {
         // Who the script expects to be hurt, the noun beside the filter and
         // the prompt say nothing the rules below do not ask the sentence.
@@ -748,6 +750,9 @@ impl Tx<'_> {
             }
             ("Battlefield", "Hand") => self.zones_bounce_chosen(p, line),
             ("Exile", _) => self.zones_linked_exile_choice(p, &destination, line),
+            ("Battlefield", "Exile") if self.zones_asks_before_return(sub.as_deref()) => {
+                self.zones_blink_if(p, sub, line, chain)
+            }
             ("Battlefield", "Exile")
                 if p.has("RememberLKI")
                     || (p.has("RememberTargets") && !p.has("ForgetOtherTargets")) =>
@@ -2027,6 +2032,29 @@ impl Tx<'_> {
         };
         let valid = put.take("ConditionPresent")?;
         *sub = put.take("SubAbility");
+        // "If you don't put the card onto the battlefield, put it into your
+        // hand.": what is still remembered did not move.
+        let mut rest = "PeekRestDest::StayInOrder";
+        if put.take("ForgetChanged").as_deref() == Some("True") {
+            let (api, mut hand) = self.named_step(sub.take().as_deref())?;
+            if api != "ChangeZone"
+                || hand.take("Defined")? != "Remembered"
+                || hand.take("Origin")? != "Library"
+                || hand.take("Destination")? != "Hand"
+                || !self.zones_prints(&[
+                    "if you don't put the card onto the battlefield, put it into your hand",
+                    "if you don't put it onto the battlefield, put it into your hand",
+                ])
+            {
+                return None;
+            }
+            *sub = hand.take("SubAbility");
+            self.zones_ends(sub);
+            if !hand.exhausted() {
+                return None;
+            }
+            rest = "PeekRestDest::Hand";
+        }
         if !put.exhausted() || !Self::is_permanent_card_filter(&valid) {
             return None;
         }
@@ -2036,7 +2064,7 @@ impl Tx<'_> {
             "Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed(1), \
              reveal_all: false, reveal_chosen: false, filter: &{name}, min_pick: 0, max_pick: 1, \
              picked: PeekPickDest::Battlefield {{ tapped: {tapped} }}, \
-             rest: PeekRestDest::StayInOrder, if_picked: &[] }}"
+             rest: {rest}, if_picked: &[] }}"
         )])
     }
 
@@ -2093,6 +2121,7 @@ impl Tx<'_> {
         let (api, _) = self.named_step(p.peek("RepeatSubAbility"))?;
         match api.as_str() {
             "Discard" => self.zones_each_discards_hand_then(p),
+            "Dig" => self.zones_each_reveals_and_loses(p),
             _ => self.zones_each_player_puts_any_number(p),
         }
     }
@@ -3063,6 +3092,207 @@ impl Tx<'_> {
             && !chain.has_times_kicked_target()
             && chain.target_constraint.is_none()
             && chain.target_up_to.is_none_or(|n| n <= 1)
+    }
+
+    /// The step after an exile returns the card only if the target was of a
+    /// kind.
+    fn zones_asks_before_return(&self, sub: Option<&str>) -> bool {
+        self.named_step(sub).is_some_and(|(api, back)| {
+            api == "ChangeZone"
+                && back.peek("ConditionDefined") == Some("Targeted")
+                && back.peek("Defined") == Some("Remembered")
+        })
+    }
+
+    /// "Exile target creature. If its mana value was 3 or less, return it to
+    /// the battlefield tapped under your control. Exile it at the beginning
+    /// of the next end step.", and "If you controlled it, return it to the
+    /// battlefield tapped. Otherwise, …".
+    fn zones_blink_if(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        line: Line<'_>,
+        chain: &Chain,
+    ) -> Option<Vec<String>> {
+        let target = line.target.filter(|t| {
+            line.targets_here && line.one_target && t.starts_with("TargetSpec::Object(")
+        })?;
+        let remember = if p.has("RememberTargets") {
+            "RememberTargets"
+        } else {
+            "RememberChanged"
+        };
+        if p.take(remember).as_deref() != Some("True") {
+            return None;
+        }
+        let (_, mut back) = self.named_step(sub.take().as_deref())?;
+        back.take("Defined");
+        back.take("ConditionDefined");
+        let valid = back.take("ConditionPresent")?;
+        let tapped = self.zones_prints(&["return it to the battlefield tapped"]);
+        if !matches!(back.take("Origin")?.as_str(), "Exile" | "All")
+            || back.take("Destination")? != "Battlefield"
+            || back.take("GainControl")? != "True"
+            || back
+                .take("Tapped")
+                .is_some_and(|word| word != "True" || !tapped)
+            || !(self.zones_prints(&["return it to the battlefield"])
+                && self.zones_prints(&["under your control", "if you controlled it, return it"]))
+        {
+            return None;
+        }
+        let mut returned = Self::format_move_and_modify(
+            &format!("MoveSubject::Target({target})"),
+            Some("ZoneRef::Battlefield"),
+            true,
+            false,
+            tapped,
+            None,
+            None,
+            &[],
+            "Duration::Indefinitely",
+        );
+        if let Some(later) = back.take("AtEOT") {
+            if later != "Exile"
+                || !self.zones_prints(&["exile it at the beginning of the next end step"])
+            {
+                return None;
+            }
+            returned = format!(
+                "Effect::CaptureAffected {{ first: &[{returned}], then: &[Effect::ForEachRemembered \
+                 {{ filter: &Filter::Any, effects: &[Effect::RegisterDelayedTrigger {{ \
+                 when: DelayedTriggerWhen::AtStep {{ step: DelayedStep::EndStep, whose: None, \
+                 this_turn_only: false, recurring: false }}, condition: None, targets: None, \
+                 remember: TriggerRemember::EventObject, \
+                 effects: &[Effect::exile(TargetSpec::EventObject)] }}] }}] }}"
+            );
+        }
+        *sub = back.take("SubAbility");
+        if !back.exhausted() {
+            return None;
+        }
+        let mut otherwise = vec![format!("Effect::exile({target})")];
+        if let Some((api, mut other)) = self.named_step(sub.as_deref())
+            && other.has("ConditionPresent")
+        {
+            if other.take("ConditionDefined")? != "Targeted"
+                || other.take("ConditionPresent")? != valid
+                || other.take("ConditionCompare")? != "EQ0"
+                || !self.zones_prints(&["otherwise, "])
+            {
+                return None;
+            }
+            *sub = other.take("SubAbility");
+            otherwise.extend(self.zones_apart(&spec_of(&api, &other), chain)?);
+        }
+        self.zones_ends(sub);
+        let filter = self.filter_expr(&valid)?;
+        let name = self.body.filter_static("WAS", &filter);
+        Some(vec![format!(
+            "Effect::IfTargetMatchesElse {{ filter: &{name}, then: &[{returned}], \
+             otherwise: &[{}] }}",
+            otherwise.join(", ")
+        )])
+    }
+
+    /// "Reveal the top three cards of your library and put one of them into
+    /// your hand. You gain life equal to that card's mana value. Put all
+    /// other cards revealed this way into your graveyard."
+    fn zones_dig_for_life(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        line: Line<'_>,
+    ) -> Option<Vec<String>> {
+        let count = u8::try_from(self.plain_num(&p.take("DigNum")?)?)
+            .ok()
+            .filter(|n| *n > 1)?;
+        p.take("SkipReorder");
+        if line.target.is_some()
+            || p.take("Imprint")? != "True"
+            || p.take("Reveal")? != "True"
+            || p.take("RememberRevealed")? != "True"
+            || p.take("ChangeNum")? != "1"
+            || p.take("ChangeValid")? != "Card"
+            || p.take("LibraryPosition2")? != "0"
+            || !self.zones_prints(&[
+                "and put one of them into your hand. you gain life equal to that card's mana \
+                 value. put all other cards revealed this way into your graveyard",
+            ])
+        {
+            return None;
+        }
+        let (api, mut life) = self.named_step(sub.take().as_deref())?;
+        let (next, mut rest) = self.named_step(life.take("SubAbility").as_deref())?;
+        if api != "GainLife"
+            || !self.zones_is_imprinted_cost(life.take("LifeAmount").as_deref())
+            || !life.exhausted()
+            || next != "ChangeZoneAll"
+            || !matches!(rest.take("Defined").as_deref(), None | Some("You"))
+            || rest.take("ChangeType")? != "Card.IsRemembered"
+            || rest.take("Origin")? != "Library"
+            || rest.take("Destination")? != "Graveyard"
+        {
+            return None;
+        }
+        *sub = rest.take("SubAbility");
+        self.zones_ends(sub);
+        rest.exhausted().then(|| {
+            vec![format!(
+                "Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed({count}), \
+                 reveal_all: true, reveal_chosen: false, filter: &Filter::Any, min_pick: 1, \
+                 max_pick: 1, picked: PeekPickDest::Hand, rest: PeekRestDest::Graveyard, \
+                 if_picked: &[Effect::GainLife {{ amount: Amount::EventManaValue }}] }}"
+            )]
+        })
+    }
+
+    fn zones_is_imprinted_cost(&self, name: Option<&str>) -> bool {
+        name.and_then(|name| self.svars.get(name.trim()))
+            .is_some_and(|value| value.trim() == "Imprinted$CardManaCost")
+    }
+
+    /// "Each player reveals the top card of their library, loses life equal
+    /// to that card's mana value, then puts it into their hand."
+    fn zones_each_reveals_and_loses(&self, p: &mut Params) -> Option<Vec<String>> {
+        let (_, mut dig) = self.named_step(p.take("RepeatSubAbility").as_deref())?;
+        if p.take("RepeatPlayers")? != "Player"
+            || dig.take("Defined")? != "Remembered"
+            || dig.take("DigNum")? != "1"
+            || dig.take("Reveal")? != "True"
+            || dig.take("ChangeNum")? != "All"
+            || !matches!(dig.take("ChangeValid").as_deref(), None | Some("Card"))
+            || dig.take("DestinationZone")? != "Hand"
+            || dig.take("Imprint")? != "True"
+            || !self.zones_prints(&[
+                "each player reveals the top card of their library, loses life equal to that \
+                 card's mana value, then puts it into their hand",
+            ])
+        {
+            return None;
+        }
+        let (api, mut loss) = self.named_step(dig.take("SubAbility").as_deref())?;
+        let mut last = loss.take("SubAbility");
+        self.zones_ends(&mut last);
+        if !dig.exhausted()
+            || api != "LoseLife"
+            || loss.take("Defined")? != "Remembered"
+            || !self.zones_is_imprinted_cost(loss.take("LifeAmount").as_deref())
+            || !loss.exhausted()
+            || last.is_some()
+        {
+            return None;
+        }
+        Some(vec![
+            "Effect::ForEachPlayer { players: PlayerRel::EachPlayer, effects: \
+             &[Effect::PeekAndReveal { library: PlayerRel::EventPlayer, count: Amount::Fixed(1), \
+             reveal_all: true, reveal_chosen: false, filter: &Filter::Any, min_pick: 1, \
+             max_pick: 1, picked: PeekPickDest::Hand, rest: PeekRestDest::StayInOrder, \
+             if_picked: &[Effect::LoseLife { amount: Amount::EventManaValue, \
+             target: PlayerRel::EventPlayer }] }] }"
+                .to_string(),
+        ])
     }
 }
 

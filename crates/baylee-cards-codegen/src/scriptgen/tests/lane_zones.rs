@@ -1494,3 +1494,122 @@ fn the_owner_of_a_countered_spell_gets_a_creature() {
         ],
     );
 }
+
+#[test]
+fn a_card_you_do_not_put_goes_to_hand() {
+    let source = with(
+        &enters(
+            "DB$ PeekAndReveal | PeekAmount$ 1 | NoReveal$ True | RememberPeeked$ True | SubAbility$ Put",
+            "When this creature enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield. If you don't put the card onto the battlefield, put it into your hand.",
+        ),
+        &[
+            (
+                "Put",
+                "DB$ ChangeZone | Defined$ Remembered | Origin$ Library | Destination$ Battlefield | Optional$ True | ForgetChanged$ True | ConditionDefined$ Remembered | ConditionPresent$ Land | ConditionCompare$ GE1 | SubAbility$ Take",
+            ),
+            (
+                "Take",
+                "DB$ ChangeZone | Defined$ Remembered | Origin$ Library | Destination$ Hand | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(&source, &["rest: PeekRestDest::Hand"]);
+    assert_refused_without(
+        &source,
+        &[(
+            "Origin$ Library | Destination$ Hand",
+            "Origin$ Library | Destination$ Exile",
+        )],
+    );
+}
+
+#[test]
+fn an_exiled_card_returns_if_it_was_of_a_kind() {
+    let source = with(
+        &spell(
+            "ChangeZone | ValidTgts$ Creature | Origin$ Battlefield | Destination$ Exile | RememberTargets$ True | SubAbility$ Back",
+            "Exile target creature. If that creature's mana value was 2 or less, return it to the battlefield tapped under your control. Exile it at the beginning of the next end step.",
+        ),
+        &[
+            (
+                "Back",
+                "DB$ ChangeZone | Defined$ Remembered | ConditionDefined$ Targeted | ConditionPresent$ Permanent.cmcLE2 | Origin$ All | Destination$ Battlefield | GainControl$ True | Tapped$ True | AtEOT$ Exile | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::IfTargetMatchesElse",
+            "blink: true",
+            "tapped: true",
+            "Effect::exile(",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            ("AtEOT$ Exile", "AtEOT$ Sacrifice"),
+            ("GainControl$ True | ", ""),
+        ],
+    );
+}
+
+#[test]
+fn a_card_taken_from_a_reveal_gains_life() {
+    let source = with(
+        &spell(
+            "Dig | DigNum$ 4 | Reveal$ True | SkipReorder$ True | ChangeNum$ 1 | ChangeValid$ Card | LibraryPosition2$ 0 | RememberRevealed$ True | Imprint$ True | SubAbility$ Life",
+            "Reveal the top four cards of your library and put one of them into your hand. You gain life equal to that card's mana value. Put all other cards revealed this way into your graveyard.",
+        ),
+        &[
+            ("Life", "DB$ GainLife | LifeAmount$ X | SubAbility$ Rest"),
+            (
+                "Rest",
+                "DB$ ChangeZoneAll | ChangeType$ Card.IsRemembered | Origin$ Library | Destination$ Graveyard | SubAbility$ Done",
+            ),
+            (
+                "Done",
+                "DB$ Cleanup | ClearRemembered$ True | ClearImprinted$ True",
+            ),
+            ("X", "Imprinted$CardManaCost"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &["Amount::EventManaValue", "PeekRestDest::Graveyard"],
+    );
+    assert_refused_without(&source, &[("Destination$ Graveyard", "Destination$ Exile")]);
+}
+
+#[test]
+fn each_player_pays_life_for_the_top_card() {
+    let source = with(
+        &enters(
+            "DB$ RepeatEach | RepeatPlayers$ Player | RepeatSubAbility$ Top",
+            "When this creature enters, each player reveals the top card of their library, loses life equal to that card's mana value, then puts it into their hand.",
+        ),
+        &[
+            (
+                "Top",
+                "DB$ Dig | Defined$ Remembered | DigNum$ 1 | Reveal$ True | ChangeNum$ All | ChangeValid$ Card | DestinationZone$ Hand | Imprint$ True | SubAbility$ Lose",
+            ),
+            (
+                "Lose",
+                "DB$ LoseLife | Defined$ Remembered | LifeAmount$ X | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearImprinted$ True"),
+            ("X", "Imprinted$CardManaCost"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &["Effect::ForEachPlayer", "amount: Amount::EventManaValue"],
+    );
+    assert_refused_without(
+        &source,
+        &[("RepeatPlayers$ Player", "RepeatPlayers$ Player.Opponent")],
+    );
+}
