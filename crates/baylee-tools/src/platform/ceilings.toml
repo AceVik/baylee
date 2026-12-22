@@ -20,8 +20,8 @@ places = 3
 unmarked = 0
 
 [baylee-client-mcp]
-places = 2
-unmarked = 2
+places = 0
+unmarked = 0
 
 [baylee-client-table]
 places = 160
@@ -45,12 +45,12 @@ unmarked = 0
 
 [baylee-mana-net]
 places = 5
-unmarked = 5
+unmarked = 0
 
 [baylee-seat]
-places = 2
-unmarked = 2
+places = 0
+unmarked = 0
 
 [baylee-update]
-places = 1
-unmarked = 1
+places = 0
+unmarked = 0
