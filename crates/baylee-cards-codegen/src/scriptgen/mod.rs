@@ -233,7 +233,16 @@ pub fn parse(text: &str) -> CardScript {
     if let Some(back) = back_lines {
         out.alternate = Some(Box::new(parse_face(&back)));
     }
+    crate::tokengen::named::name_card_tokens(&mut out);
+    if let Some(back) = &mut out.alternate {
+        crate::tokengen::named::name_card_tokens(back);
+    }
     out
+}
+
+/// `3 W W` as `{3}{W}{W}`, if it is a mana cost.
+pub(crate) fn braced_mana_cost(raw: &str) -> Option<String> {
+    Tx::format_mana_cost_braced(raw)
 }
 
 fn parse_face(lines: &[&str]) -> CardScript {

@@ -101,6 +101,14 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
             .unwrap();
             continue;
         }
+        if label == "TokenDef" && field.as_str() == "mana_cost" {
+            writeln!(
+                present_only,
+                "if !self.{field}.is_empty() {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
+            )
+            .unwrap();
+            continue;
+        }
         // The same for a target requirement: `count_is_times_kicked`, written
         // always, moved every targeted ability and every card holding one
         // (23,636 of the 96,964 roots of the d67bfbbf export first differ

@@ -759,3 +759,64 @@ fn overload_replaces_target_in_every_instruction() {
     // continuous effect would also reach the ones that come later.
     refuses(&slip("Mode$ MustAttack | ValidCreature$ Card.IsRemembered"));
 }
+
+#[test]
+fn a_token_named_after_a_card_is_that_card() {
+    let badger = "Name:Moss Badger\nManaCost:1 G G\nTypes:Creature Wizard\nPT:2/2\nK:Trample\nAI:RemoveDeck:Random\nOracle:Trample";
+    let ban = "Name:Hob's Ban\nManaCost:no cost\nTypes:Land\nK:Defender\nOracle:x";
+    let ogre = "Name:Moss Ogre\nManaCost:1 G\nTypes:Creature Wizard\nPT:*/1+*\n\
+                S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ Y\n\
+                SVar:X:Count$ValidGraveyard Card$CardTypes\nSVar:Y:SVar$X/Plus.1\nOracle:x";
+    let tokens = TokenLookup::held(&[
+        ("card__moss_badger", badger),
+        ("card__hobs_ban", ban),
+        ("card__moss_ogre", ogre),
+    ]);
+    let caller = |rest: &str| {
+        parse(&format!(
+            "Name:Caller\nManaCost:2\nTypes:Artifact\nA:AB$ CopyPermanent | Cost$ T | {rest}"
+        ))
+    };
+    let read = |rest: &str| {
+        let script = caller(rest);
+        transcode(&script, &cats(), Some(&tokens)).map(|body| body.abilities.join("\n"))
+    };
+    let one = read("DefinedName$ Moss Badger").expect("a named card's token");
+    let constant = "generated_tokens::MOSS_BADGER_2_2_GREEN_TRAMPLE_CARD";
+    assert!(one.contains(constant), "{one}");
+    let ten = read("DefinedName$ Moss Badger | NumCopies$ 10").expect("ten of them");
+    assert!(ten.contains("Amount::Fixed(10)"), "{ten}");
+    let tapped = read("DefinedName$ Hob's Ban | TokenTapped$ True").expect("tapped");
+    assert!(tapped.contains("tapped: true"), "{tapped}");
+    // Nobody wrote this card, and nothing is known about it.
+    assert!(read("DefinedName$ Moss Weasel").is_none());
+    // The ledger is asked for the card's token as for any other.
+    assert_eq!(
+        crate::scriptgen::token_stems(&caller("DefinedName$ Moss Badger")),
+        ["card__moss_badger"]
+    );
+    // A copy of a target stays one.
+    let copied = read("ValidTgts$ Creature | Defined$ Targeted").expect("a copy");
+    assert!(copied.contains("Effect::CreateTokenCopy"), "{copied}");
+
+    let body = tokens
+        .body("card__moss_badger", &cats())
+        .expect("the token");
+    for part in [
+        "ColorSet::",
+        "mana_cost: mana!(\"{1}{G}{G}\"),",
+        "KeywordSet::TRAMPLE",
+    ] {
+        assert!(body.literal.contains(part), "{}", body.literal);
+    }
+    let ogre = tokens
+        .body("card__moss_ogre", &cats())
+        .expect("a size of its own");
+    assert!(
+        ogre.literal.contains("toughness_plus: 1"),
+        "{}",
+        ogre.literal
+    );
+    let land = tokens.body("card__hobs_ban", &cats()).expect("the land");
+    assert!(!land.literal.contains("mana_cost"), "{}", land.literal);
+}
