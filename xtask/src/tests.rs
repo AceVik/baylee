@@ -618,6 +618,11 @@ fn a_script_is_found_by_the_whole_name_and_by_the_front_face() {
     );
     // A card nobody scripted is a miss and never the nearest thing.
     assert_eq!(script_for(&index, "Black Lotus"), None);
+    let typed = BTreeMap::from([("Ends in . . .".to_string(), "e.txt".to_string())]);
+    assert!(
+        script_for(&typed, "Ends in...").is_some(),
+        "the reference types this name with other signs"
+    );
 }
 
 /// The id in a `//! Set:` line is what decides which printing a card is,

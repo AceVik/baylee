@@ -612,7 +612,8 @@ pub(crate) fn reach_list(
 /// The ledger writes a card's whole name (`Fire // Ice`) because Scryfall
 /// does; the reference names some of them that way and some by their front
 /// face alone, so one lookup answers for part of the corpus and says nothing
-/// about the rest.
+/// about the rest. A name it types with other signs is asked for last
+/// ([`crate::scripts::typed_spelling`]).
 pub(crate) fn script_for<'a>(
     index: &'a BTreeMap<String, String>,
     name: &str,
@@ -620,6 +621,7 @@ pub(crate) fn script_for<'a>(
     index
         .get(name)
         .or_else(|| index.get(name.split(" // ").next().unwrap_or(name)))
+        .or_else(|| index.get(&crate::scripts::typed_spelling(name)))
 }
 
 /// Chooses the cards that would teach the engine the most, and says what

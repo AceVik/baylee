@@ -37,6 +37,7 @@ mod kicker;
 mod lane_filter;
 mod linked_steps;
 mod mana_from_spent;
+mod name_spelling;
 mod names;
 mod noncombat_damage;
 mod numeric_conditions;
