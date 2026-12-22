@@ -113,21 +113,3 @@ fn a_search_offered_after_another_step_may_be_declined() {
     assert!(search("you may ").contains("optional: true"));
     assert!(search("").contains("optional: false"));
 }
-
-#[test]
-fn a_question_after_the_colon_is_asked_as_the_ability_resolves() {
-    let body = read(
-        "Name:Tracker Fixture\nManaCost:4 G\nTypes:Creature Giant\nPT:4/3\n\
-         A:AB$ DealDamage | Cost$ 1 G T | IsPresent$ Card.Self | PresentZone$ Battlefield | ValidTgts$ Creature.attacking | NumDmg$ 2 | SpellDescription$ If CARDNAME is on the battlefield, it deals 2 damage to target attacking creature.",
-    );
-    let ability = &body.abilities[0];
-    assert!(
-        ability.contains(
-            "&[Effect::IfCondition { condition: Condition::ObjectMatches { what: \
-             &TargetSpec::ThisObject, filter: &Filter::InZone(ZoneRef::Battlefield) }, then: \
-             &[Effect::DealDamage {"
-        ),
-        "{ability}"
-    );
-    assert!(!ability.contains("condition = "), "{ability}");
-}

@@ -76,35 +76,6 @@ impl Tx<'_> {
                 .any(|word| sentence.contains(word))
     }
 
-    /// Whether an activated ability's own sentence begins by asking for its
-    /// source: "{T}: If CARDNAME is on the battlefield, it …". The colon
-    /// stands before the question, so it is asked as the ability resolves
-    /// (CR 608.2c) and does not restrict who may activate it, or when.
-    pub(super) fn asks_for_itself_as_it_resolves(prose: &str) -> bool {
-        prose.starts_with("If CARDNAME is on the battlefield, ")
-    }
-
-    /// Turns the activation clause such a sentence was scripted as into a
-    /// question about the source at resolution, which a source that left and
-    /// came back answers with no (CR 400.7).
-    pub(super) fn move_presence_to_resolution(
-        &self,
-        activation: &str,
-        chain: &mut Chain,
-    ) -> Option<String> {
-        let about_source = activation.starts_with(", condition = Some(Condition::SourceMatches(&");
-        if !about_source && !activation.is_empty() {
-            return self.deny("a resolution-time presence beside an activation clause".to_string());
-        }
-        let effects = chain.effects.join(", ");
-        chain.effects = vec![format!(
-            "Effect::IfCondition {{ condition: Condition::ObjectMatches {{ what: \
-             &TargetSpec::ThisObject, filter: &Filter::InZone(ZoneRef::Battlefield) }}, \
-             then: &[{effects}], otherwise: &[] }}"
-        )];
-        Some(String::new())
-    }
-
     /// Whether the card's one search is a step of its own that the player may
     /// decline: "… draw a card, then you may search your library for …".
     pub(super) fn offers_its_one_search_later(&self) -> bool {
