@@ -719,6 +719,10 @@ impl Tx<'_> {
             return Some(());
         }
         if api == "RepeatEach" {
+            if let Some(effect) = self.for_each_captured(&p, chain) {
+                chain.effects.push(effect);
+                return self.chain_sub_ability(sub, chain);
+            }
             if let Some(effects) = self.choices_join_forces(&p, sub.as_deref(), chain) {
                 chain.effects.extend(effects);
                 return Some(());

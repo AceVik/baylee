@@ -43,6 +43,7 @@ mod animation;
 mod archon_kismet;
 mod atoms;
 mod attachments;
+mod captured_loop;
 mod chains;
 mod choices_players;
 mod constants;

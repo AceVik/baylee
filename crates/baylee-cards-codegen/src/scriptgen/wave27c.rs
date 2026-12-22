@@ -38,6 +38,9 @@ pub(super) struct CaptureScope {
     pub(super) captured_zone: Option<&'static str>,
     /// True when `first` moved remembered card(s) into `You`'s hand (`Destination$ Hand`).
     pub(super) dest_hand_you: bool,
+    /// Whether `first` runs inside a delayed or reflexive trigger. A body read
+    /// at another depth resolves on its own, where nothing is captured.
+    pub(super) in_delayed: bool,
 }
 
 /// Which target slot a `chain_step` line just declared or operates on.
@@ -621,6 +624,7 @@ impl Tx<'_> {
             multi_player,
             captured_zone,
             dest_hand_you,
+            in_delayed,
         }
     }
 
@@ -1272,7 +1276,9 @@ impl Tx<'_> {
             let (api, mut sp) = Params::parse(&body)?;
             sp.drop_prose();
             // Stop cleanly at `DB$ Cleanup | ClearRemembered$ True`!
-            if api == "Cleanup" && sp.peek("ClearRemembered") == Some("True") {
+            // Two scripts write the value in lower case, and only here is it
+            // known what it closes.
+            if api == "Cleanup" && matches!(sp.peek("ClearRemembered"), Some("True" | "true")) {
                 sp.take("ClearRemembered");
                 let after = sp.take("SubAbility");
                 if !sp.exhausted() {
