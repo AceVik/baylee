@@ -2858,6 +2858,26 @@ impl Tx<'_> {
                 )
             {
                 effects
+            } else if !second_target_here
+                && !third_target_here
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && let Some(effects) = self.when_you_do_chain(
+                    &api,
+                    &mut p,
+                    &mut sub,
+                    target.as_deref(),
+                    LineFlags {
+                        targets_here,
+                        targets_a_player,
+                        single_target,
+                        prior_target_used,
+                    },
+                    chain,
+                )
+            {
+                effects
             } else {
                 self.claim_followed_remember_flag(&api, &mut p, sub.as_deref());
                 if matches!(api.as_str(), "CopyPermanent" | "Token") {
