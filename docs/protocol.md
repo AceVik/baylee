@@ -409,6 +409,10 @@ trigger while its source's controller has taken the action this turn (CR
 countered, leaves it triggering, and the source's next controller has a go of
 their own. Below it the ability triggers every time, asks for its targets and
 does nothing once the action was taken.
+From revision 6 a filter that compares with the greatest power or toughness
+among creatures reads a negative one as it is (CR 107.1b,
+`eval::signed_greatest`): Topple can target a lone Char-Rumbler. Below it the
+greatest was never less than 0, so no creature of negative power had it.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

@@ -59,12 +59,15 @@ fn the_strongest_creature_borrows_an_opponents_untapped_with_haste_for_the_turn(
     assert!(!triggers(&mut e), "combat on your turn only");
 }
 
+/// The last pair is no creature of mine against a -1/3, which has the greatest
+/// power all the same.
 #[test]
 fn a_creature_as_strong_across_the_table_keeps_it_from_triggering() {
     for (mine, theirs, expected) in [
         (index::HILL_GIANT, index::GRIZZLY_BEARS, true),
         (index::HILL_GIANT, index::HILL_GIANT, false),
         (index::HILL_GIANT, index::CRAW_WURM, false),
+        (might(), index::CHAR_RUMBLER, false),
     ] {
         let mut e = kit::game_now(SEED, &[might(), mine], &[theirs], &[], &[]);
         assert_eq!(triggers(&mut e), expected, "{mine:?} against {theirs:?}");

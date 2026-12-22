@@ -69,12 +69,19 @@ pub(super) fn matches(
             let Some(_guard) = crate::eval::DynamicFilterDepthGuard::enter() else {
                 return false;
             };
-            let mag = crate::resolve::amount2(amt, state, res.controller, res);
+            let you = res.controller;
+            let (mag, negative) = crate::eval::signed_greatest(state, amt, |among, object| {
+                crate::resolve::matches_in_resolution(among, state, object, you, res, None)
+            })
+            .unwrap_or_else(|| {
+                let mag = crate::resolve::amount2(amt, state, you, res);
+                (mag, amt.is_negative())
+            });
             crate::eval::match_dynamic_amount_filter(
                 filter,
                 object.characteristics(),
                 mag,
-                amt.is_negative(),
+                negative,
             )
         }
         Filter::OwnedBy(rel) => {

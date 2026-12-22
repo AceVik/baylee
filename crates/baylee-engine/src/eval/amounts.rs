@@ -999,20 +999,56 @@ pub(crate) enum GreatestMetric {
     ManaValue,
 }
 
+/// The greatest value as an effect's result, never below 0 (CR 107.1b), and
+/// 0 when nothing matches.
 pub(crate) fn greatest_among(
     state: &GameState,
     filter: &Filter,
     metric: GreatestMetric,
     matches: impl Fn(&crate::object::GameObject) -> bool,
 ) -> u32 {
-    let value = |obj: &crate::object::GameObject| -> Option<u32> {
+    greatest_value(state, filter, metric, matches)
+        .map_or(0, |greatest| u32::try_from(greatest.max(0)).unwrap_or(0))
+}
+
+/// The greatest power or toughness `amount` asks for as a comparison reads
+/// it, magnitude and sign: a comparison uses a negative number as it is (CR
+/// 107.1b), so a lone -1/3 has the greatest power (Topple, Might Makes
+/// Right). `None` for every other amount, whose sign is its own.
+pub(crate) fn signed_greatest(
+    state: &GameState,
+    amount: &Amount,
+    matches: impl Fn(&Filter, &crate::object::GameObject) -> bool,
+) -> Option<(u32, bool)> {
+    let (filter, metric) = match amount {
+        Amount::GreatestPowerAmong(filter) => (filter, GreatestMetric::Power),
+        Amount::GreatestToughnessAmong(filter) => (filter, GreatestMetric::Toughness),
+        _ => return None,
+    };
+    // COMPAT(rules_revision 6): below it the greatest was never less than 0
+    // in a comparison either, so no creature of negative power had it.
+    if state.rules_revision < 6 {
+        return None;
+    }
+    let greatest =
+        greatest_value(state, filter, metric, |object| matches(filter, object)).unwrap_or(0);
+    let magnitude = u32::try_from(greatest.unsigned_abs()).unwrap_or(u32::MAX);
+    Some((magnitude, greatest < 0))
+}
+
+fn greatest_value(
+    state: &GameState,
+    filter: &Filter,
+    metric: GreatestMetric,
+    matches: impl Fn(&crate::object::GameObject) -> bool,
+) -> Option<i64> {
+    let value = |obj: &crate::object::GameObject| -> Option<i64> {
         let chars = obj.characteristics();
-        let stat = match metric {
-            GreatestMetric::Power => chars.power,
-            GreatestMetric::Toughness => chars.toughness,
-            GreatestMetric::ManaValue => return Some(chars.mana_value()),
-        };
-        stat.map(|value| u32::try_from(value.max(0)).unwrap_or(0))
+        match metric {
+            GreatestMetric::Power => chars.power.map(i64::from),
+            GreatestMetric::Toughness => chars.toughness.map(i64::from),
+            GreatestMetric::ManaValue => Some(i64::from(chars.mana_value())),
+        }
     };
     if crate::state::filter_reaches_other_zones(filter) {
         state
@@ -1026,7 +1062,6 @@ pub(crate) fn greatest_among(
             })
             .filter_map(|(_, o)| value(o))
             .max()
-            .unwrap_or(0)
     } else {
         state
             .battlefield_seen()
@@ -1034,7 +1069,6 @@ pub(crate) fn greatest_among(
             .filter(|o| matches(o))
             .filter_map(value)
             .max()
-            .unwrap_or(0)
     }
 }
 

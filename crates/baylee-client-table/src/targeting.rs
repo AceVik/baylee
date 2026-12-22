@@ -439,11 +439,17 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, depth: u8) 
                     let Some(value) = stat else {
                         continue;
                     };
-                    let clamped = i32::from(value.max(0));
-                    greatest = Some(greatest.map_or(clamped, |cur| cur.max(clamped)));
+                    let value = i32::from(value);
+                    greatest = Some(greatest.map_or(value, |cur| cur.max(value)));
                 }
             }
-            Some(greatest.unwrap_or(0))
+            // Below zero a comparison uses the number as it is and a result
+            // is 0 (CR 107.1b), and which one the engine compares with turns
+            // on the game's rules revision (6), which no view names.
+            match greatest.unwrap_or(0) {
+                below if below < 0 => None,
+                greatest => Some(greatest),
+            }
         }
         _ => None,
     }

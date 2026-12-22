@@ -258,6 +258,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   action that turn (CR 603.2h), and a new controller of the source has
 ///   the action to take. Before, it triggered again, asked for its targets
 ///   and did nothing, for whoever controlled it.
+///   A filter that compares a creature with the greatest power or toughness
+///   among creatures (Topple) uses a negative one as it is (CR 107.1b), so a
+///   lone -1/3 has the greatest power. Before, the greatest was never below 0
+///   and no such creature had it.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
