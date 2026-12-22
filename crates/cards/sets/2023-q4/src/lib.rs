@@ -19,6 +19,8 @@ pub mod abuelo_ancestral_echo;
 pub mod abuelo_s_awakening;
 #[path = "lci/abyssal_gorestalker.rs"]
 pub mod abyssal_gorestalker;
+#[path = "who/ace_fearless_rebel.rs"]
+pub mod ace_fearless_rebel;
 #[path = "lci/aclazotz_deepest_betrayal.rs"]
 pub mod aclazotz_deepest_betrayal;
 #[path = "lci/acolyte_of_aclazotz.rs"]
@@ -55,6 +57,8 @@ pub mod astrid_peth;
 pub mod atraxi_warden;
 #[path = "lci/attentive_sunscribe.rs"]
 pub mod attentive_sunscribe;
+#[path = "who/auton_soldier.rs"]
+pub mod auton_soldier;
 #[path = "who/banish_to_another_universe.rs"]
 pub mod banish_to_another_universe;
 #[path = "who/barbara_wright.rs"]
@@ -461,6 +465,8 @@ pub mod oteclan_landmark;
 pub mod out_of_air;
 #[path = "lci/over_the_edge.rs"]
 pub mod over_the_edge;
+#[path = "rex/owen_grady_raptor_trainer.rs"]
+pub mod owen_grady_raptor_trainer;
 #[path = "lci/palani_s_hatcher.rs"]
 pub mod palani_s_hatcher;
 #[path = "lci/panicked_altisaur.rs"]
@@ -621,6 +627,8 @@ pub mod staunch_crewmate;
 pub mod stinging_cave_crawler;
 #[path = "lcc/storm_fleet_negotiator.rs"]
 pub mod storm_fleet_negotiator;
+#[path = "lci/subterranean_schooner.rs"]
+pub mod subterranean_schooner;
 #[path = "lci/sunfire_torch.rs"]
 pub mod sunfire_torch;
 #[path = "lcc/sunfrill_imitator.rs"]
@@ -711,6 +719,8 @@ pub mod tributary_instructor;
 pub mod triumphant_chomp;
 #[path = "lci/trumpeting_carnosaur.rs"]
 pub mod trumpeting_carnosaur;
+#[path = "who/twice_upon_a_time.rs"]
+pub mod twice_upon_a_time;
 #[path = "lci/twists_and_turns.rs"]
 pub mod twists_and_turns;
 #[path = "lci/uchbenbak_the_great_mistake.rs"]

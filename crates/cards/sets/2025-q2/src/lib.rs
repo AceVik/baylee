@@ -465,6 +465,8 @@ pub mod ignis_scientia;
 pub mod il_mheg_pixie;
 #[path = "ptdm/inevitable_defeat.rs"]
 pub mod inevitable_defeat;
+#[path = "tdc/infantry_shield.rs"]
+pub mod infantry_shield;
 #[path = "fin/insomnia_crown_city.rs"]
 pub mod insomnia_crown_city;
 #[path = "tdm/inspirited_vanguard.rs"]
@@ -555,6 +557,8 @@ pub mod locke_cole;
 pub mod loporrit_scout;
 #[path = "fic/lord_jyscal_guado.rs"]
 pub mod lord_jyscal_guado;
+#[path = "ptdm/lotuslight_dancers.rs"]
+pub mod lotuslight_dancers;
 #[path = "tdm/loxodon_battle_priest.rs"]
 pub mod loxodon_battle_priest;
 #[path = "fic/lulu_stern_guardian.rs"]
@@ -603,6 +607,8 @@ pub mod minwu_white_mage;
 pub mod mistrise_village;
 #[path = "fic/mog_moogle_warrior.rs"]
 pub mod mog_moogle_warrior;
+#[path = "tdm/molten_exhale.rs"]
+pub mod molten_exhale;
 #[path = "tdm/monastery_messenger.rs"]
 pub mod monastery_messenger;
 #[path = "fin/monk_s_fist.rs"]
@@ -625,6 +631,8 @@ pub mod narset_s_rebuke;
 pub mod neriv_heart_of_the_storm;
 #[path = "ptdm/new_way_forward.rs"]
 pub mod new_way_forward;
+#[path = "fin/nibelheim_aflame.rs"]
+pub mod nibelheim_aflame;
 #[path = "tdm/nightblade_brigade.rs"]
 pub mod nightblade_brigade;
 #[path = "fin/ninja_s_blades.rs"]
@@ -859,6 +867,8 @@ pub mod starry_eyed_skyrider;
 pub mod starting_town;
 #[path = "tdm/static_snare.rs"]
 pub mod static_snare;
+#[path = "tdc/steward_of_the_harvest.rs"]
+pub mod steward_of_the_harvest;
 #[path = "tdm/stormbeacon_blade.rs"]
 pub mod stormbeacon_blade;
 #[path = "tdm/stormplain_detainment.rs"]
@@ -997,6 +1007,8 @@ pub mod traveling_botanist;
 pub mod traveling_chocobo;
 #[path = "fin/treno_dark_city.rs"]
 pub mod treno_dark_city;
+#[path = "fic/tromell_seymour_s_butler.rs"]
+pub mod tromell_seymour_s_butler;
 #[path = "tdm/twinmaw_stormbrood.rs"]
 pub mod twinmaw_stormbrood;
 #[path = "ptdm/ugin_eye_of_the_storms.rs"]
@@ -1113,3 +1125,5 @@ pub mod zodiark_umbral_god;
 pub mod zurgo_s_vanguard;
 #[path = "tdc/zurgo_stormrender.rs"]
 pub mod zurgo_stormrender;
+#[path = "ptdm/zurgo_thunder_s_decree.rs"]
+pub mod zurgo_thunder_s_decree;

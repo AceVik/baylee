@@ -3208,9 +3208,8 @@ mod tests {
             gained.contains(&"Ancient Tomb"),
             "the card the change was written for is not among {gained:?}"
         );
-        // A budget on a known population rather than a target: a card added
-        // with a rider and no clean tap costs nobody a red gate, and a drift
-        // past this says the population moved and wants reading.
+        // A pin on a known population: a card added with a rider and no clean
+        // tap moves it, and wants reading before the number follows.
         //
         // Read on 23.09.2026 at 21, up from the 8..=16 it was written for,
         // and every one of the 21 is the same shape: a threshold land's
@@ -3229,8 +3228,13 @@ mod tests {
         // mana ability with a counter rider and no clean tap), and at 41 after
         // the batch drain added Sacellum Godspeaker, Solar Array, and Temple of
         // Cyclical Time.
-        assert!(
-            (26..=45).contains(&gained.len()),
+        //
+        // Read on 22.12.2026 at 47, and a pin from here on: Black Tom Cassidy's
+        // life and Twitching Doll's nest counter came with that day's cards,
+        // each printed beside the mana. The other 45 were in the pool before.
+        assert_eq!(
+            gained.len(),
+            47,
             "{} cards gained a source: {gained:?}",
             gained.len()
         );

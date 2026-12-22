@@ -81,6 +81,8 @@ pub mod burnout_bashtronaut;
 pub mod caelorna_coral_tyrant;
 #[path = "dft/camera_launcher.rs"]
 pub mod camera_launcher;
+#[path = "dft/captain_howler_sea_scourge.rs"]
+pub mod captain_howler_sea_scourge;
 #[path = "dft/caradora_heart_of_alacria.rs"]
 pub mod caradora_heart_of_alacria;
 #[path = "dft/carrion_cruiser.rs"]

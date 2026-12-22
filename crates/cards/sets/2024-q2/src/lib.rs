@@ -133,12 +133,16 @@ pub mod cactarantula;
 pub mod cactus_preserve;
 #[path = "otj/cactusfolk_sureshot.rs"]
 pub mod cactusfolk_sureshot;
+#[path = "otj/calamity_galloping_inferno.rs"]
+pub mod calamity_galloping_inferno;
 #[path = "otj/canyon_crab.rs"]
 pub mod canyon_crab;
 #[path = "otj/caught_in_the_crossfire.rs"]
 pub mod caught_in_the_crossfire;
 #[path = "otj/caustic_bronco.rs"]
 pub mod caustic_bronco;
+#[path = "m3c/cayth_famed_mechanist.rs"]
+pub mod cayth_famed_mechanist;
 #[path = "mh3/charitable_levy.rs"]
 pub mod charitable_levy;
 #[path = "otc/charred_graverobber.rs"]
@@ -171,6 +175,8 @@ pub mod contaminated_landscape;
 pub mod conversion_apparatus;
 #[path = "m3c/copy_land.rs"]
 pub mod copy_land;
+#[path = "mh3/copycrook.rs"]
+pub mod copycrook;
 #[path = "mh3/corrupted_shapeshifter.rs"]
 pub mod corrupted_shapeshifter;
 #[path = "mh3/crabomination.rs"]
@@ -233,6 +239,8 @@ pub mod drowner_of_truth;
 pub mod drownyard_lurker;
 #[path = "otc/dune_chanter.rs"]
 pub mod dune_chanter;
+#[path = "otj/dust_animus.rs"]
+pub mod dust_animus;
 #[path = "m3c/eldrazi_confluence.rs"]
 pub mod eldrazi_confluence;
 #[path = "mh3/eldrazi_linebreaker.rs"]
@@ -293,6 +301,8 @@ pub mod fell_the_profane;
 pub mod ferocification;
 #[path = "otj/festering_gulch.rs"]
 pub mod festering_gulch;
+#[path = "mh3/fetid_gargantua.rs"]
+pub mod fetid_gargantua;
 #[path = "m3c/filigree_racer.rs"]
 pub mod filigree_racer;
 #[path = "m3c/final_act.rs"]
@@ -343,10 +353,14 @@ pub mod geyser_drake;
 pub mod ghired_mirror_of_the_wilds;
 #[path = "mh3/ghostfire_slice.rs"]
 pub mod ghostfire_slice;
+#[path = "otj/giant_beaver.rs"]
+pub mod giant_beaver;
 #[path = "mh3/gift_of_the_viper.rs"]
 pub mod gift_of_the_viper;
 #[path = "otj/gila_courser.rs"]
 pub mod gila_courser;
+#[path = "otj/gisa_the_hellraiser.rs"]
+pub mod gisa_the_hellraiser;
 #[path = "mh3/glaring_fleshraker.rs"]
 pub mod glaring_fleshraker;
 #[path = "mh3/glasswing_grace.rs"]
@@ -797,6 +811,8 @@ pub mod sink_into_stupor;
 pub mod six;
 #[path = "mh3/skittering_precursor.rs"]
 pub mod skittering_precursor;
+#[path = "mh3/skoa_embermage.rs"]
+pub mod skoa_embermage;
 #[path = "otj/slick_sequence.rs"]
 pub mod slick_sequence;
 #[path = "otj/slickshot_lockpicker.rs"]
@@ -819,6 +835,8 @@ pub mod snow_covered_wastes;
 pub mod solar_transformer;
 #[path = "mh3/solstice_zealot.rs"]
 pub mod solstice_zealot;
+#[path = "mh3/sorin_of_house_markov.rs"]
+pub mod sorin_of_house_markov;
 #[path = "otj/soured_springs.rs"]
 pub mod soured_springs;
 #[path = "mh3/sowing_mycospawn.rs"]
@@ -891,6 +909,8 @@ pub mod temperamental_oozewagg;
 pub mod tempest_harvester;
 #[path = "mh3/territory_culler.rs"]
 pub mod territory_culler;
+#[path = "big/territory_forge.rs"]
+pub mod territory_forge;
 #[path = "mh3/the_hunger_tide_rises.rs"]
 pub mod the_hunger_tide_rises;
 #[path = "otj/the_key_to_the_vault.rs"]
@@ -953,6 +973,8 @@ pub mod ugin_s_binding;
 pub mod ugin_s_labyrinth;
 #[path = "m3c/ulamog_s_dreadsire.rs"]
 pub mod ulamog_s_dreadsire;
+#[path = "mh3/ulamog_the_defiler.rs"]
+pub mod ulamog_the_defiler;
 #[path = "mh3/unfathomable_truths.rs"]
 pub mod unfathomable_truths;
 #[path = "otj/unfortunate_accident.rs"]

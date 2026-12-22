@@ -415,18 +415,20 @@ Dream Cache, Enraging Licid, Ensnare, Ferocity, Fugitive Druid, Gliding Licid,
 Haunting Misery, Ivy Seer, Jasmine Seer, Leeching Licid, Mind Maggots,
 Nightshade Seer, Nurturing Licid, Prophecy, Rapid Decay, Repopulate,
 Reprocess, Rootwater Thief, Sacred Guide, Scalding Salamander, Shadow
-Guildmage, Soldevi Sage, Stinging Licid, Tempting Licid, Thwart, Tidal Bore
-and Transmogrifying Licid, played in part below it, play all of their printed
-text, and Pack Hunt, a stub below it, plays. Their old definitions are in
-`crates/cards/src/legacy`, and all of them ask with questions that exist.
+Guildmage, Soldevi Sage, Stinging Licid, Tempting Licid, Thwart, Tidal Bore,
+Transmogrifying Licid, Hakim, Loreweaver and Mwonvuli Ooze, played in part below
+it, play all of their printed text, and Pack Hunt, Corpse Harvester, Hunter
+Sliver, Mischievous Quanar and Temporary Insanity, stubs below it, play. Their
+old definitions are in `crates/cards/src/legacy`, and all of them ask with
+questions that exist.
 From revision 6 an instruction that moves every matching card of a zone
-(`MoveSubject::AllInZone`: Synod Sanctum, Pyrrhic Revival, Storm of Souls and
-sixteen more of the pool) or several targets (Ever After, Relive the Past and
-Gandalf, Shadow's Foe; with `Effect::GraveyardToBattlefield` Return to the Ranks
-and seventeen more) moves them as one event. What they ask as they enter is
-asked in APNAP order while all of them still wait (CR 101.4), and an Aura can't
-be put on a permanent that enters with it (CR 303.4f). Below it each card
-entered on its own, and the Aura could. The questions are the existing ones.
+(`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
+Souls) or several targets (such as Ever After and Relive the Past, or with
+`Effect::GraveyardToBattlefield` Return to the Ranks) moves them as one event.
+What they ask as they enter is asked in APNAP order while all of them still
+wait (CR 101.4), and an Aura can't be put on a permanent that enters with it
+(CR 303.4f). Below it each card entered on its own, and the Aura could. The
+questions are the existing ones.
 Also from revision 6, `ChoicePrompt::EntryOrder` is left out where the order of
 a player's arrivals can't matter: at most one of them has a choice, a
 replacement or any other reason to wait, and at most one brings a static

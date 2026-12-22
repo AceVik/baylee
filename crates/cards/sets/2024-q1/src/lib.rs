@@ -115,6 +115,8 @@ pub mod case_of_the_crimson_pulse;
 pub mod case_of_the_filched_falcon;
 #[path = "mkm/case_of_the_gorgon_s_kiss.rs"]
 pub mod case_of_the_gorgon_s_kiss;
+#[path = "mkm/case_of_the_locked_hothouse.rs"]
+pub mod case_of_the_locked_hothouse;
 #[path = "mkm/case_of_the_pilfered_proof.rs"]
 pub mod case_of_the_pilfered_proof;
 #[path = "mkm/case_of_the_ransacked_lab.rs"]
@@ -217,6 +219,8 @@ pub mod diamond_city;
 pub mod dimir_strandcatcher;
 #[path = "clu/dining_room.rs"]
 pub mod dining_room;
+#[path = "mkm/dog_walker.rs"]
+pub mod dog_walker;
 #[path = "pip/dogmeat_ever_loyal.rs"]
 pub mod dogmeat_ever_loyal;
 #[path = "mkm/doppelgang.rs"]
@@ -259,6 +263,8 @@ pub mod eye_of_duskmantle;
 pub mod ezrim_agency_chief;
 #[path = "mkm/fae_flight.rs"]
 pub mod fae_flight;
+#[path = "mkm/faerie_snoop.rs"]
+pub mod faerie_snoop;
 #[path = "mkm/fanatical_strength.rs"]
 pub mod fanatical_strength;
 #[path = "mkm/felonious_rage.rs"]
@@ -287,6 +293,8 @@ pub mod furious_spinesplitter;
 pub mod furtive_courier;
 #[path = "mkm/fuss.rs"]
 pub mod fuss;
+#[path = "mkm/gadget_technician.rs"]
+pub mod gadget_technician;
 #[path = "mkm/galvanize.rs"]
 pub mod galvanize;
 #[path = "pip/gary_clone.rs"]
@@ -301,6 +309,8 @@ pub mod gleaming_geardrake;
 pub mod glint_weaver;
 #[path = "mkm/goblin_maskmaker.rs"]
 pub mod goblin_maskmaker;
+#[path = "mkm/granite_witness.rs"]
+pub mod granite_witness;
 #[path = "mkm/gravestone_strider.rs"]
 pub mod gravestone_strider;
 #[path = "mkm/greenbelt_radical.rs"]
@@ -315,6 +325,8 @@ pub mod gunner_conscript;
 pub mod haazda_vigilante;
 #[path = "clu/hall.rs"]
 pub mod hall;
+#[path = "pip/hancock_ghoulish_mayor.rs"]
+pub mod hancock_ghoulish_mayor;
 #[path = "mkm/hard_hitting_question.rs"]
 pub mod hard_hitting_question;
 #[path = "mkm/harried_dronesmith.rs"]
@@ -433,6 +445,8 @@ pub mod melek_reforged_researcher;
 pub mod merchant_of_truth;
 #[path = "mkm/meticulous_archive.rs"]
 pub mod meticulous_archive;
+#[path = "mkc/mirko_obsessive_theorist.rs"]
+pub mod mirko_obsessive_theorist;
 #[path = "pip/mister_gutsy.rs"]
 pub mod mister_gutsy;
 #[path = "mkm/mistway_spy.rs"]
@@ -451,6 +465,8 @@ pub mod neighborhood_guardian;
 pub mod nerd_rage;
 #[path = "mkm/nervous_gardener.rs"]
 pub mod nervous_gardener;
+#[path = "pip/nick_valentine_private_eye.rs"]
+pub mod nick_valentine_private_eye;
 #[path = "mkm/nightdrinker_moroii.rs"]
 pub mod nightdrinker_moroii;
 #[path = "mkm/no_more_lies.rs"]
@@ -519,6 +535,10 @@ pub mod public_thoroughfare;
 pub mod pyrotechnic_performer;
 #[path = "pip/radstorm.rs"]
 pub mod radstorm;
+#[path = "mkm/rakdos_patron_of_chaos.rs"]
+pub mod rakdos_patron_of_chaos;
+#[path = "mkm/rakish_scoundrel.rs"]
+pub mod rakish_scoundrel;
 #[path = "mkm/raucous_theater.rs"]
 pub mod raucous_theater;
 #[path = "mkm/reasonable_doubt.rs"]
@@ -545,6 +565,8 @@ pub mod repulsive_mutation;
 pub mod resonance_technician;
 #[path = "pip/rex_cyber_hound.rs"]
 pub mod rex_cyber_hound;
+#[path = "mkm/riftburst_hellion.rs"]
+pub mod riftburst_hellion;
 #[path = "pip/robobrain_war_mind.rs"]
 pub mod robobrain_war_mind;
 #[path = "mkm/rope.rs"]
@@ -561,6 +583,8 @@ pub mod rubblebelt_maverick;
 pub mod rune_brand_juggler;
 #[path = "pip/ruthless_radrat.rs"]
 pub mod ruthless_radrat;
+#[path = "mkm/sanguine_savior.rs"]
+pub mod sanguine_savior;
 #[path = "mkm/sanitation_automaton.rs"]
 pub mod sanitation_automaton;
 #[path = "mkm/scene_of_the_crime.rs"]
@@ -581,8 +605,12 @@ pub mod sentinel_sarah_lyons;
 pub mod sentry_bot;
 #[path = "mkm/shadowy_backstreet.rs"]
 pub mod shadowy_backstreet;
+#[path = "mkm/shady_informant.rs"]
+pub mod shady_informant;
 #[path = "pip/shaun_father_of_synths.rs"]
 pub mod shaun_father_of_synths;
+#[path = "mkc/showstopping_surprise.rs"]
+pub mod showstopping_surprise;
 #[path = "pip/sierra_nuka_s_biggest_fan.rs"]
 pub mod sierra_nuka_s_biggest_fan;
 #[path = "pip/silver_shroud_costume.rs"]
@@ -665,6 +693,8 @@ pub mod unauthorized_exit;
 pub mod undercity_eliminator;
 #[path = "mkm/undercity_sewers.rs"]
 pub mod undercity_sewers;
+#[path = "mkm/undercover_crocodelf.rs"]
+pub mod undercover_crocodelf;
 #[path = "mkm/underground_mortuary.rs"]
 pub mod underground_mortuary;
 #[path = "mkm/undergrowth_recon.rs"]
@@ -705,6 +735,8 @@ pub mod voja_jaws_of_the_conclave;
 pub mod warleader_s_call;
 #[path = "pip/wasteland_raider.rs"]
 pub mod wasteland_raider;
+#[path = "pip/well_rested.rs"]
+pub mod well_rested;
 #[path = "pip/white_glove_gourmand.rs"]
 pub mod white_glove_gourmand;
 #[path = "pip/wild_wasteland.rs"]

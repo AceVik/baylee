@@ -409,6 +409,8 @@ pub mod jennika_bad_apple_big_sister;
 pub mod jennika_s_technique;
 #[path = "ecc/jubilation.rs"]
 pub mod jubilation;
+#[path = "tmt/karai_future_of_the_foot.rs"]
+pub mod karai_future_of_the_foot;
 #[path = "tmt/karai_s_technique.rs"]
 pub mod karai_s_technique;
 #[path = "ecl/keep_out.rs"]
@@ -451,6 +453,8 @@ pub mod leo_s_guidance;
 pub mod leonardo_big_brother;
 #[path = "tmt/leonardo_cutting_edge.rs"]
 pub mod leonardo_cutting_edge;
+#[path = "tmt/leonardo_leader_in_blue.rs"]
+pub mod leonardo_leader_in_blue;
 #[path = "tmt/leonardo_s_technique.rs"]
 pub mod leonardo_s_technique;
 #[path = "tmt/leonardo_sewer_samurai.rs"]
@@ -839,12 +843,16 @@ pub mod trystan_callous_cultivator;
 pub mod trystan_s_command;
 #[path = "tmt/tunnel_rats.rs"]
 pub mod tunnel_rats;
+#[path = "tmt/turncoat_kunoichi.rs"]
+pub mod turncoat_kunoichi;
 #[path = "tmt/turtle_blimp.rs"]
 pub mod turtle_blimp;
 #[path = "tmt/turtle_lair.rs"]
 pub mod turtle_lair;
 #[path = "tmt/turtle_power.rs"]
 pub mod turtle_power;
+#[path = "tmt/turtle_van.rs"]
+pub mod turtle_van;
 #[path = "tmt/turtles_in_time.rs"]
 pub mod turtles_in_time;
 #[path = "ecl/tweeze.rs"]

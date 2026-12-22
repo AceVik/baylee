@@ -281,6 +281,8 @@ pub mod demonmail_hauberk;
 pub mod desperate_ravings;
 #[path = "nph/despise.rs"]
 pub mod despise;
+#[path = "pisd/devil_s_play.rs"]
+pub mod devil_s_play;
 #[path = "m12/devouring_swarm.rs"]
 pub mod devouring_swarm;
 #[path = "pisd/diregraf_ghoul.rs"]
@@ -803,6 +805,8 @@ pub mod phyrexian_juggernaut;
 pub mod phyrexian_metamorph;
 #[path = "mbs/phyrexian_rebirth.rs"]
 pub mod phyrexian_rebirth;
+#[path = "nph/phyrexian_swarmlord.rs"]
+pub mod phyrexian_swarmlord;
 #[path = "mbs/phyrexian_vatmother.rs"]
 pub mod phyrexian_vatmother;
 #[path = "mbs/pierce_strider.rs"]
@@ -999,6 +1003,8 @@ pub mod somberwald_spider;
 pub mod sorin_s_thirst;
 #[path = "m12/sorin_s_vengeance.rs"]
 pub mod sorin_s_vengeance;
+#[path = "cmd/soul_snare.rs"]
+pub mod soul_snare;
 #[path = "isd/spare_from_evil.rs"]
 pub mod spare_from_evil;
 #[path = "isd/spectral_flight.rs"]

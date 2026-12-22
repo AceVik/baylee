@@ -976,6 +976,8 @@ Fake By Name\tfixture-gap
                 "Sarkhan's Dragonfire",
             ),
             ("905889fb-a123-4f7a-afc6-b4c6ccac9105", "Feast of Worms"),
+            ("6fa90258-3c9f-4723-880f-31871c0772e0", "Disembowel"),
+            ("86b98c3e-f568-4bfc-977f-d1be270936e5", "Molder"),
             ("5f5d6f2d-2793-4355-b3f6-6eba42603756", "A-The One Ring"),
         ] {
             assert!(
@@ -986,8 +988,6 @@ Fake By Name\tfixture-gap
 
         for already_implemented in [
             ("79591c18-0065-49bb-a77a-734d4af87a3c", "Bloodhall Ooze"),
-            ("6fa90258-3c9f-4723-880f-31871c0772e0", "Disembowel"),
-            ("86b98c3e-f568-4bfc-977f-d1be270936e5", "Molder"),
             ("8dac693b-c5c5-4d80-9739-a3b95949a213", "Graceful Antelope"),
             ("1af26f29-627c-48e5-a19d-deb43a11a846", "Hazy Homunculus"),
             ("4fcfe370-ba33-438f-bd96-2ae560f59df9", "Wall of Vipers"),

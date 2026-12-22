@@ -341,6 +341,8 @@ pub mod infernal_idol;
 pub mod ingenious_leonin;
 #[path = "40k/inquisitor_greyfax.rs"]
 pub mod inquisitor_greyfax;
+#[path = "40k/inquisitorial_rosette.rs"]
+pub mod inquisitorial_rosette;
 #[path = "j22/instruments_of_war.rs"]
 pub mod instruments_of_war;
 #[path = "bro/involuntary_cooldown.rs"]
@@ -569,6 +571,8 @@ pub mod sardian_cliffstomper;
 pub mod sarinth_greatwurm;
 #[path = "bro/sarinth_steelseeker.rs"]
 pub mod sarinth_steelseeker;
+#[path = "40k/sautekh_immortal.rs"]
+pub mod sautekh_immortal;
 #[path = "bro/scatter_ray.rs"]
 pub mod scatter_ray;
 #[path = "brc/scavenged_brawler.rs"]
@@ -771,6 +775,8 @@ pub mod ultramarines_honour_guard;
 pub mod union_of_the_third_path;
 #[path = "bro/unleash_shell.rs"]
 pub mod unleash_shell;
+#[path = "brc/urza_chief_artificer.rs"]
+pub mod urza_chief_artificer;
 #[path = "bro/urza_powerstone_prodigy.rs"]
 pub mod urza_powerstone_prodigy;
 #[path = "bro/urza_s_command.rs"]

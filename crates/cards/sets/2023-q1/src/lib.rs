@@ -217,6 +217,8 @@ pub mod lattice_blade_mantis;
 pub mod leonin_lightbringer;
 #[path = "onc/lux_artillery.rs"]
 pub mod lux_artillery;
+#[path = "one/magmatic_sprinter.rs"]
+pub mod magmatic_sprinter;
 #[path = "one/malcator_purity_overseer.rs"]
 pub mod malcator_purity_overseer;
 #[path = "one/malcator_s_watcher.rs"]
@@ -277,6 +279,8 @@ pub mod oil_gorger_troll;
 pub mod orthodoxy_enforcer;
 #[path = "one/ossification.rs"]
 pub mod ossification;
+#[path = "one/ovika_enigma_goliath.rs"]
+pub mod ovika_enigma_goliath;
 #[path = "one/oxidda_finisher.rs"]
 pub mod oxidda_finisher;
 #[path = "one/paladin_of_predation.rs"]
@@ -419,6 +423,8 @@ pub mod venerated_rotpriest;
 pub mod venomous_brutalizer;
 #[path = "one/vindictive_flamestoker.rs"]
 pub mod vindictive_flamestoker;
+#[path = "one/viral_spawning.rs"]
+pub mod viral_spawning;
 #[path = "onc/vishgraz_the_doomhive.rs"]
 pub mod vishgraz_the_doomhive;
 #[path = "one/vivisection_evangelist.rs"]

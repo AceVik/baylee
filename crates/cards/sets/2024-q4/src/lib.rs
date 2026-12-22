@@ -127,6 +127,8 @@ pub mod erudite_wizard;
 pub mod evereth_viceroy_of_plunder;
 #[path = "fdn/exemplar_of_light.rs"]
 pub mod exemplar_of_light;
+#[path = "fdn/faebloom_trick.rs"]
+pub mod faebloom_trick;
 #[path = "j25/faithful_pikemaster.rs"]
 pub mod faithful_pikemaster;
 #[path = "fdn/felidar_savior.rs"]

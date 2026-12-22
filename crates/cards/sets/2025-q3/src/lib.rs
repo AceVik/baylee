@@ -83,6 +83,8 @@ pub mod bygone_colossus;
 pub mod carnage_crimson_chaos;
 #[path = "eoe/cerebral_download.rs"]
 pub mod cerebral_download;
+#[path = "om1/chameleon_master_of_disguise.rs"]
+pub mod chameleon_master_of_disguise;
 #[path = "eoe/chorale_of_the_void.rs"]
 pub mod chorale_of_the_void;
 #[path = "eoe/chrome_companion.rs"]
@@ -189,6 +191,8 @@ pub mod eumidian_hatchery;
 pub mod eumidian_terrabotanist;
 #[path = "eoe/eusocial_engineering.rs"]
 pub mod eusocial_engineering;
+#[path = "eoc/evendo_brushrazer.rs"]
+pub mod evendo_brushrazer;
 #[path = "eoe/evendo_waking_haven.rs"]
 pub mod evendo_waking_haven;
 #[path = "eoe/exalted_sunborn.rs"]
@@ -637,6 +641,8 @@ pub mod spider_islanders;
 pub mod spider_man_2099_miguel_o_hara;
 #[path = "spe/spider_man_miles_morales.rs"]
 pub mod spider_man_miles_morales;
+#[path = "om1/spider_man_no_more.rs"]
+pub mod spider_man_no_more;
 #[path = "spe/spider_man_peter_parker.rs"]
 pub mod spider_man_peter_parker;
 #[path = "om1/spider_manifestation.rs"]
@@ -839,6 +845,8 @@ pub mod weftstalker_ardent;
 pub mod whoosh;
 #[path = "om1/wild_pack_squad.rs"]
 pub mod wild_pack_squad;
+#[path = "om1/wisecrack.rs"]
+pub mod wisecrack;
 #[path = "om1/with_great_power.rs"]
 pub mod with_great_power;
 #[path = "om1/wraith_vicious_vigilante.rs"]

@@ -12,6 +12,29 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## Held-back cards and three reader lanes — 2026-12-22
+
+- **89 cards held back until now are in**: every card of
+  `data/held-back.tsv` whose cause was fixed. Disembowel, Molder, Repeal and
+  Reroute read in full too and stay out, because the client's target preview
+  shows nothing for them. Chittering Host, Titania, Gaea Incarnate and
+  Ragnarok, Divine Deliverance are shared tokens now, as every other melded
+  face is.
+- **240 cards enter as `Generated`**, read by three new lanes of the reader
+  (`scriptgen/lane_static.rs`, `lane_filter.rs`, `lane_values.rs`) and by
+  package 3: 94, 74, 65 and 7. A review compared each definition with its
+  Oracle text clause by clause.
+- **35 cards that read in full are held back** by that review, 31 for an
+  engine gap and 4 because the script says less than the card prints
+  (`docs/generated-held-back.md`).
+- **4 stubs and 2 cards played in part are complete** from rules revision 6:
+  Corpse Harvester, Hunter Sliver, Mischievous Quanar, Temporary Insanity,
+  Hakim, Loreweaver and Mwonvuli Ooze. Each is played in its own test.
+- The reader takes 28,027 of 34,484 scripts in full, 27,735 before.
+- `xtask validate`: 27,924 of 28,365 cards finished, 2,761 of them hand-owned
+  and 25,163 machine-owned; 441 stubs.
+- 21 more precons are offered.
+
 ## Cards played in part, finished by the reader — 2026-12-22
 
 The reader now reads cards that were written by hand with a clause missing.

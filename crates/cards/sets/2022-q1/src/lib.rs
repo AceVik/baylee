@@ -105,6 +105,8 @@ pub mod disruption_protocol;
 pub mod dockside_chef;
 #[path = "neo/dokuchi_shadow_walker.rs"]
 pub mod dokuchi_shadow_walker;
+#[path = "neo/dokuchi_silencer.rs"]
+pub mod dokuchi_silencer;
 #[path = "neo/dragonfly_suit.rs"]
 pub mod dragonfly_suit;
 #[path = "neo/dragonspark_reactor.rs"]
@@ -137,6 +139,8 @@ pub mod farewell;
 pub mod favor_of_jukai;
 #[path = "yneo/forceful_cultivator.rs"]
 pub mod forceful_cultivator;
+#[path = "neo/futurist_operative.rs"]
+pub mod futurist_operative;
 #[path = "neo/futurist_sentinel.rs"]
 pub mod futurist_sentinel;
 #[path = "neo/generous_visitor.rs"]
@@ -229,6 +233,8 @@ pub mod kami_of_transience;
 pub mod kami_s_flare;
 #[path = "nec/kappa_cannoneer.rs"]
 pub mod kappa_cannoneer;
+#[path = "neo/kappa_tech_wrecker.rs"]
+pub mod kappa_tech_wrecker;
 #[path = "nec/katsumasa_the_animator.rs"]
 pub mod katsumasa_the_animator;
 #[path = "neo/kitsune_ace.rs"]

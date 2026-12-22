@@ -77,6 +77,8 @@ pub mod bramble_familiar;
 pub mod break_the_spell;
 #[path = "cmm/cacophony_unleashed.rs"]
 pub mod cacophony_unleashed;
+#[path = "cmm/calamity_of_the_titans.rs"]
+pub mod calamity_of_the_titans;
 #[path = "woe/candy_grapple.rs"]
 pub mod candy_grapple;
 #[path = "woe/candy_trail.rs"]
@@ -211,6 +213,8 @@ pub mod grabby_giant;
 pub mod grand_ball_guest;
 #[path = "woe/greta_sweettooth_scourge.rs"]
 pub mod greta_sweettooth_scourge;
+#[path = "pwoe/gruff_triplets.rs"]
+pub mod gruff_triplets;
 #[path = "pwoe/gumdrop_poisoner.rs"]
 pub mod gumdrop_poisoner;
 #[path = "woc/gylwain_casting_director.rs"]
@@ -317,6 +321,8 @@ pub mod obyra_s_attendants;
 pub mod ogre_chitterlord;
 #[path = "woe/old_flitterfang.rs"]
 pub mod old_flitterfang;
+#[path = "cmm/omarthis_ghostfire_initiate.rs"]
+pub mod omarthis_ghostfire_initiate;
 #[path = "cmm/onakke_oathkeeper.rs"]
 pub mod onakke_oathkeeper;
 #[path = "woc/ox_drover.rs"]
@@ -467,6 +473,8 @@ pub mod tattered_ratter;
 pub mod taunting_sliver;
 #[path = "woc/tegwyll_duke_of_splendor.rs"]
 pub mod tegwyll_duke_of_splendor;
+#[path = "woc/tegwyll_s_scouring.rs"]
+pub mod tegwyll_s_scouring;
 #[path = "woe/tempest_hart.rs"]
 pub mod tempest_hart;
 #[path = "woe/tenacious_tomeseeker.rs"]
