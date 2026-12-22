@@ -124,9 +124,10 @@ runs in shadow passes. See [the editor](../web/world-editor/README.md)
 for the separate developer client.
 
 Supported are the desktop (Windows, macOS and Linux) and, since 0.4.4, the
-browser (owner, 19.12.2026; §"In the browser"). Android and iOS are **coming
-soon** (owner, 24.10.2026): what is written about them below is experimental
-scaffolding, outside current release requirements.
+browser (owner, 19.12.2026; §"In the browser"). Android is released since 0.4.4
+as a test version (`docs/mobile.md`). iOS is **coming soon** (owner,
+24.10.2026): what is written about it below is experimental scaffolding,
+outside current release requirements.
 
 | Crate | Contains | Depends on a renderer? |
 |---|---|---|
@@ -4769,8 +4770,9 @@ the existing record reader accepts. This is process containment, not a sandbox
 or a hard OS memory reservation. Local replay jobs use the same owned subprocess
 and budgets, streaming bounded tape lines without opening the settings store.
 Cancelling or replacing a projection terminates its worker even inside a stuck
-rules call; partial results are discarded. Experimental mobile and browser
-hosts retain their existing thread/synchronous paths.
+rules call; partial results are discarded. A phone runs
+the local game on a thread and a browser on the one thread a page has: neither
+can start a second process.
 
 `HostMessage::Interrupted` is a technical closure, with localized words and no
 winner, loss, recent-game verdict or deck statistic. Before the first snapshot
@@ -13501,6 +13503,52 @@ debug binary: with `assets` beside it the log names that directory, and
 without it the log names the crate's directory. The true negative, where the
 baked path does not exist either, is a CI-built artifact on another machine.
 
+## One client on every platform
+
+The aim is one client: desktop, browser and Android run the same code and show
+the same features (owner, 22.12.2026). Every `cfg` that separates them is a
+place where they can come apart, because a change made on one side compiles
+without the other. So:
+
+- **A new feature takes the same path everywhere.** What a platform cannot do is
+  asked at run time, as an account that is not signed in is, and not compiled
+  away: the types, the match arms and the buttons then exist once.
+- **What stays out for safety stays out of the build.** Asking at run time is for
+  types, states and interfaces. Code that signs in at Central or opens the
+  system's keyring is native only, and a page gets a back end that answers "not
+  available here" (§"In the browser", "What a browser leaves out"):
+  `the_page_links_no_sign_in_and_no_keyring` in `baylee-tools` holds the page's
+  dependencies to that. The chat's encryption and its password vault
+  (`client-core::social`) are linked into the page today and switched off there
+  (`LobbyState::can_use_contacts`).
+- **Where a platform must differ,** the difference stands behind one interface
+  with one implementation per platform (`softkeys`, `transport`, `settings`'s
+  `store`), so that its callers have no condition.
+- **A place that stays says why,** in one line directly above it or on it:
+
+  ```rust
+  // PLATFORM(browser): a page has no second process.
+  // PLATFORM-TODO(browser): replays are left out; one record store unites them.
+  ```
+
+  `PLATFORM` marks a difference the platform needs, `PLATFORM-TODO` one that is
+  missing or doubled for now, for whoever works there next. In the parentheses
+  stand one or more of `browser`, `android`, `ios` and `mobile`. One marker
+  serves a pair (`#[cfg(a)]` … `#[cfg(not(a))]`) and a row of neighbours with the
+  same condition.
+
+`cargo tools platform` counts the places per crate and `cargo tools platform
+list` shows each with where it stands. An import, a silenced lint, the second
+half of a pair and a test follow another place and are not counted.
+`baylee-tools`' test `the_platforms_only_grow_together` holds
+`platform/ceilings.toml` against the count from both sides: more places, or more
+without a marker, are refused, and fewer have to be written down with
+`cargo tools platform lower`. A place that swaps an old unmarked one for a new
+unmarked one passes; a review has to see that. After a merge of two branches
+that both lowered a number, take either side and run `lower`.
+
+What the browser still leaves out is in §"In the browser".
+
 ## In the browser
 
 `trunk serve index.html --release` from `crates/baylee-client/` serves the
@@ -14636,15 +14684,11 @@ button (28.11.2026;
 
 - `cargo test -p baylee-client --test integration duel_flow::` plays real games headlessly
   through the client's own path (host → view → board model → interaction).
-- The wasm CI job type-checks all five crates that must keep compiling for
-  `wasm32-unknown-unknown` — `baylee-core`, `-protocol`, `-view`,
-  `-client-core`, `-client`. The browser-only paths (settings storage,
-  entropy) compile nowhere else, so without that job they rot silently. It
-  ran as a second workflow of its own until 15.09.2026, which meant
-  `baylee-client` was checked twice on every push and the copy outside
-  `ci.yml` was outside its `concurrency` group as well — so a superseded
-  push cancelled the whole gate *except* the wasm half, which ran to
-  completion on a commit nobody was waiting for.
+- `cargo dev gate wasm`, part of `cargo dev land`, type-checks the crates that
+  must keep compiling for `wasm32-unknown-unknown` (`gate::wasm` in `baylee-dev`
+  names them). The browser-only paths (settings storage, entropy) compile
+  nowhere else, so without that check they rot silently until the release's
+  server package builds the page.
 - Browser entropy is the `wasm_js` feature on `getrandom`, and nothing else.
   It used to need a `getrandom_backend` cfg in `.cargo/config.toml` beside it —
   `getrandom` 0.4 dropped that value from the ones it declares, so the flag
