@@ -364,6 +364,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::CountersPreventDamage(_)
         | Modifier::OpponentsSearchTop(_)
         | Modifier::OpponentsCantSearch
+        | Modifier::CantSearchLibraries { .. }
         | Modifier::NoMaxHandSize
             | Modifier::ChosenPlayerMaxHandSize(_)
         | Modifier::SkipUntapStep { .. }
@@ -2310,6 +2311,9 @@ mod tests {
             Modifier::RedirectDamageToYou(&Filter::CREATURE),
             Modifier::CountersPreventDamage(baylee_cards_dsl::CounterKind::P1P1),
             Modifier::OpponentsCantSearch,
+            Modifier::CantSearchLibraries {
+                who: PlayerRel::EachPlayer,
+            },
             Modifier::OpponentsSearchTop(4),
             Modifier::NoMaxHandSize,
             Modifier::ChosenPlayerMaxHandSize(4),

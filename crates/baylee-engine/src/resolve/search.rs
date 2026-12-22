@@ -67,7 +67,30 @@ pub(super) fn most_found(
     most.min(matching)
 }
 
-/// Ashiok reaches only a search by an opposing spell/ability's own controller.
+/// Whether a continuous effect stops `searcher` from searching `library` as an
+/// effect of `cause` tells them to.
+///
+/// Ashiok reaches only a search by an opposing spell/ability's own controller;
+/// "can't search libraries" reaches the player who searches, whoever asks.
+pub(crate) fn forbidden(
+    state: &GameState,
+    cause: PlayerId,
+    library: PlayerId,
+    searcher: PlayerId,
+) -> bool {
+    state.effects.iter().any(|fx| match fx.modifier {
+        baylee_cards_dsl::Modifier::OpponentsCantSearch => {
+            searcher == cause && library == cause && state.is_opponent(fx.controller, cause)
+        }
+        baylee_cards_dsl::Modifier::CantSearchLibraries { who } => {
+            crate::eval::players_for_source(who, state, fx.controller, fx.source)
+                .is_some_and(|players| players.contains(&searcher))
+        }
+        _ => false,
+    })
+}
+
+/// Whether the search `res` asks of `searcher` can happen at all.
 pub(super) fn allowed(
     state: &GameState,
     res: &Resolution,
@@ -77,12 +100,7 @@ pub(super) fn allowed(
     if state.has_left(searcher) || state.has_left(library) {
         return false;
     }
-    !(searcher == res.controller
-        && library == res.controller
-        && state.effects.iter().any(|fx| {
-            matches!(fx.modifier, baylee_cards_dsl::Modifier::OpponentsCantSearch)
-                && state.is_opponent(fx.controller, res.controller)
-        }))
+    !forbidden(state, res.controller, library, searcher)
 }
 
 pub(super) fn basic_land(

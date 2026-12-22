@@ -238,7 +238,7 @@ impl Tx<'_> {
     /// Player-targeted (and mixed `You,<permanent>`) `S: Mode$ Continuous` rules:
     /// `NoMaxHandSize`, `ChosenPlayerMaxHandSize`, `ExtraLandDrops`,
     /// `PlayerHexproof`, `PlayerProtectionFrom`, `PlayerProtectionFromOpponents`,
-    /// `OpponentsCantSearch`, and `SearchTakeover`.
+    /// `CantSearchLibraries`, and `SearchTakeover`.
     pub(super) fn continuous_player_rule(&mut self, mut p: Params) -> Option<()> {
         p.drop_prose();
         if p.has("AffectedZone") || !matches!(p.take("Secondary").as_deref(), None | Some("True")) {
@@ -337,8 +337,13 @@ impl Tx<'_> {
             ));
             return Some(());
         }
-        if kw == "CantSearchLibrary" && matches!(affected, "Opponent" | "Player.Opponent") {
-            mods.push(("Filter::Any", "Modifier::OpponentsCantSearch".to_string()));
+        if kw == "CantSearchLibrary"
+            && let Some(who) = who
+        {
+            mods.push((
+                "Filter::Any",
+                format!("Modifier::CantSearchLibraries {{ who: {who} }}"),
+            ));
             return Some(());
         }
         if kw == "LimitSearchLibrary" && matches!(affected, "Opponent" | "Player.Opponent") {

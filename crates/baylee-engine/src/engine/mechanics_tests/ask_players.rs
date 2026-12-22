@@ -6,14 +6,16 @@ use super::*;
 use crate::choice::{ArrangePlace, YesNoPrompt};
 use crate::event::Cause;
 use baylee_cards_dsl::{
-    ActivationZone, Amount, Duration, Filter, Find, MoveSubject, PlayerRel, TargetReq, TargetSpec,
-    Trigger, ZoneRef, triggered,
+    ActivationZone, Amount, Duration, Filter, Find, Modifier, MoveSubject, PlayerRel, TargetReq,
+    TargetSpec, Trigger, ZoneRef, static_ability, triggered,
 };
 
 const DRIVER: u32 = 99_770;
 const BEAR: u32 = 99_771;
 const RETURNER: u32 = 99_772;
 const COUNTING: u32 = 99_773;
+const SEALED: u32 = 99_774;
+const OWN_SEALED: u32 = 99_775;
 
 const WHEEL: u32 = 0;
 const TOLL: u32 = 1;
@@ -132,6 +134,17 @@ static COUNTS: &[AbilityDef] = &[triggered!(
     &[Effect::gain_life(10)]
 )];
 
+/// "Your opponents can't search libraries."
+static SEALS: &[AbilityDef] = &[static_ability!(
+    Filter::Any,
+    Modifier::CantSearchLibraries {
+        who: PlayerRel::EachOpponent,
+    }
+)];
+/// "Spells and abilities your opponents control can't cause their controller
+/// to search their library."
+static OWN_SEALS: &[AbilityDef] = &[static_ability!(Filter::Any, Modifier::OpponentsCantSearch)];
+
 fn third() -> PlayerId {
     PlayerId::new(2)
 }
@@ -146,6 +159,12 @@ fn cards() -> Vec<&'static CardDef> {
             COUNTING,
             face("Counting", "{1}", TypeSet::ENCHANTMENT),
             COUNTS,
+        ),
+        plain(SEALED, face("Sealed", "{1}", TypeSet::ARTIFACT), SEALS),
+        plain(
+            OWN_SEALED,
+            face("Own Sealed", "{1}", TypeSet::ARTIFACT),
+            OWN_SEALS,
         ),
     ]
 }
@@ -164,6 +183,37 @@ fn table(seed: u64, held: [usize; 3]) -> Bench {
     );
     to_main(&mut engine, me());
     engine
+}
+
+/// The same table in the first main phase of `active`, where the first player
+/// holds priority.
+fn table_in_the_turn_of(active: PlayerId, seed: u64) -> Bench {
+    let mut engine = table(seed, [1, 1, 1]);
+    walk_until(&mut engine, |e| {
+        e.state().turn.active == active
+            && e.state().turn.step == crate::turn::Step::Main
+            && matches!(e.pending(), Pending::Priority { player, .. } if *player == me())
+    });
+    engine
+}
+
+fn library(engine: &Bench, seat: PlayerId) -> Vec<ObjectId> {
+    engine
+        .state()
+        .zones
+        .list(ZoneLocation::Library(seat))
+        .clone()
+}
+
+/// Who searches now, and finds nothing.
+fn search_in_vain(engine: &mut Bench) -> PlayerId {
+    let Pending::ChooseCards { player, min: 0, .. } = engine.pending().clone() else {
+        panic!("a search, not {:?}", engine.pending())
+    };
+    engine
+        .apply(player, PlayerAction::ChooseObjects { objects: vec![] })
+        .expect("nothing found");
+    player
 }
 
 fn use_driver(engine: &mut Bench, ability: u32) {
@@ -212,6 +262,97 @@ fn each_player_decides_before_anybody_discards_and_draws() {
         seats().map(|seat| life(&engine, seat)),
         [lives[0] + 2, lives[1], lives[2] - 5]
     );
+}
+
+/// CR 101.4: the order starts with the active player, not with the player
+/// whose ability it is and not with the first seat; the searches keep it.
+#[test]
+fn the_active_player_is_asked_and_searches_first() {
+    for (seed, active, order) in [
+        (776, them(), [them(), third(), me()]),
+        (777, third(), [third(), me(), them()]),
+    ] {
+        let mut engine = table_in_the_turn_of(active, seed);
+        use_driver(&mut engine, WHEEL);
+        for seat in order {
+            assert_eq!(answer(&mut engine, false), seat);
+        }
+        let mut engine = table_in_the_turn_of(active, seed);
+        use_driver(&mut engine, QUEST);
+        for seat in order {
+            assert_eq!(answer(&mut engine, true), seat);
+        }
+        for seat in order {
+            assert_eq!(search_in_vain(&mut engine), seat);
+        }
+    }
+}
+
+/// CR 800.4f: a player who leaves before or while being asked has not said
+/// yes, and the next one is asked; one who said yes and left before the last
+/// answer does nothing any more and is not counted.
+#[test]
+fn a_player_who_concedes_is_passed_over() {
+    for answers_before in 0..3 {
+        let mut engine = table(778, [1, 2, 2]);
+        let lives = seats().map(|seat| life(&engine, seat));
+        let before = seats().map(|seat| hand(&engine, seat));
+        use_driver(&mut engine, WHEEL);
+        let mut order = [(me(), false), (them(), true), (third(), true)].into_iter();
+        for (seat, yes) in order.by_ref().take(answers_before) {
+            assert_eq!(answer(&mut engine, yes), seat);
+        }
+        engine
+            .apply(them(), PlayerAction::Concede)
+            .expect("a player may concede");
+        for (seat, yes) in order.filter(|(seat, _)| *seat != them()) {
+            assert_eq!(answer(&mut engine, yes), seat);
+        }
+        settle(&mut engine, me());
+        assert_eq!(
+            [me(), third()].map(|seat| hand(&engine, seat)),
+            [before[0], 3]
+        );
+        assert_eq!(
+            [me(), third()].map(|seat| life(&engine, seat)),
+            [lives[0] + 1, lives[2] - 5],
+            "one player said yes and is still here"
+        );
+    }
+}
+
+/// "Your opponents can't search libraries" stops every opponent, also one whom
+/// another player's ability tells to search. "Can't cause their controller to
+/// search" stops the controller of that ability alone.
+#[test]
+fn a_player_who_cannot_search_does_not_search_for_anybody() {
+    for (index, searchers) in [
+        (SEALED, &[third()][..]),
+        (OWN_SEALED, &[them(), third()][..]),
+    ] {
+        let mut engine = bench(
+            779,
+            cards(),
+            [Seat::with(&[DRIVER]), Seat::default(), Seat::with(&[index])],
+        );
+        to_main(&mut engine, me());
+        let before = seats().map(|seat| library(&engine, seat));
+        use_driver(&mut engine, QUEST);
+        for seat in seats() {
+            assert_eq!(answer(&mut engine, true), seat);
+        }
+        for &seat in searchers {
+            assert_eq!(search_in_vain(&mut engine), seat);
+        }
+        settle(&mut engine, me());
+        for (seat, before) in seats().into_iter().zip(before) {
+            assert_eq!(
+                library(&engine, seat) != before,
+                searchers.contains(&seat),
+                "{seat:?} shuffles only after a search"
+            );
+        }
+    }
 }
 
 /// Nobody says yes: nothing happens to anybody, and the resolution ends.

@@ -5347,7 +5347,7 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
     for expected in [
         "Modifier::LifeTotalCantChange { who: PlayerRel::EachPlayer }",
         "Modifier::CantLoseLife { who: PlayerRel::EachOpponent }",
-        "Modifier::OpponentsCantSearch",
+        "Modifier::CantSearchLibraries { who: PlayerRel::EachOpponent }",
         "Modifier::PlayersCantPlay(&Filter::LAND)",
     ] {
         assert!(
@@ -5355,6 +5355,21 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
             "missing {expected}: {lock_out}"
         );
     }
+
+    // "Players can't search libraries this turn. Draw a card."
+    let doubt = read(
+        "Name:NoSearchTurn\nManaCost:2 U\nTypes:Instant\n\
+         A:SP$ Effect | StaticAbilities$ S | SubAbility$ D\n\
+         SVar:S:Mode$ Continuous | Affected$ Player | AddKeyword$ CantSearchLibrary\n\
+         SVar:D:DB$ Draw",
+    );
+    assert!(
+        doubt.abilities.join("").contains(
+            "Modifier::CantSearchLibraries { who: PlayerRel::EachPlayer }, Duration::UntilEndOfTurn"
+        ),
+        "{:?}",
+        doubt.abilities
+    );
 
     // One-shot ForgetOnCast$ specials: Improvise and mana-any-type.
     let improvise = read(
@@ -5379,12 +5394,11 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
     );
 
     // Refusals: per-player CantPlayLand, resolution-pinned CantChangeLife/CantLoseLife,
-    // all-player CantSearchLibrary, non-combat CantPreventDamage, Mode$ MustBlock.
+    // non-combat CantPreventDamage, Mode$ MustBlock.
     for bad in [
         "Name:BadLandLock\nManaCost:1 R\nTypes:Sorcery\nA:SP$ Effect | StaticAbilities$ S\nSVar:S:Mode$ CantPlayLand | Player$ You",
         "Name:BadRemChange\nManaCost:2 W\nTypes:Instant\nA:SP$ Effect | ValidTgts$ Player | RememberObjects$ Targeted | StaticAbilities$ S\nSVar:S:Mode$ CantChangeLife | ValidPlayer$ Player.IsRemembered",
         "Name:BadRemLose\nManaCost:2 W\nTypes:Instant\nA:SP$ Effect | ValidTgts$ Player | RememberObjects$ Targeted | StaticAbilities$ S\nSVar:S:Mode$ CantLoseLife | ValidPlayer$ Player.IsRemembered",
-        "Name:BadAllSearch\nManaCost:2 U\nTypes:Instant\nA:SP$ Effect | StaticAbilities$ S\nSVar:S:Mode$ CantSearchLibrary | ValidPlayer$ Player",
         "Name:BadNoPrev\nManaCost:1 R\nTypes:Instant\nA:SP$ Effect | StaticAbilities$ S\nSVar:S:Mode$ CantPreventDamage | ValidTarget$ Creature",
         "Name:BadMustBlock\nManaCost:1 G\nTypes:Instant\nA:SP$ Effect | ValidTgts$ Creature | RememberObjects$ Targeted | StaticAbilities$ S\nSVar:S:Mode$ MustBlock | ValidCreature$ Creature.IsRemembered",
     ] {

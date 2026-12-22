@@ -166,6 +166,7 @@ pub(crate) mod hidden_exile;
 pub(crate) mod play_cards;
 mod resume;
 mod search;
+pub(crate) use search::forbidden as search_forbidden;
 mod search_group;
 mod settle;
 mod several_players;

@@ -755,8 +755,11 @@ pub enum Modifier {
     /// (`prevention::absorb`). Damage that can't be prevented still takes
     /// the counters and is dealt in full (CR 615.12).
     CountersPreventDamage(crate::CounterKind),
-    /// The effect's opponents can't search libraries (Ashiok, Dream
-    /// Render).
+    /// "Spells and abilities your opponents control can't cause their
+    /// controller to search their library" (Ashiok, Dream Render): each
+    /// opponent's own search of their own library, by an effect of theirs.
+    /// A player whom somebody else's effect has search is not stopped; "can't
+    /// search libraries" is [`Self::CantSearchLibraries`].
     OpponentsCantSearch,
     /// Opponents search only the top N cards of any library they search.
     OpponentsSearchTop(u8),
@@ -2531,6 +2534,14 @@ pub enum Modifier {
     /// Opponents of the effect's controller cannot activate abilities of
     /// matching permanents, including abilities any player can activate.
     OpponentsCantActivate,
+    // Lane "zones", 22.12.2026.
+    /// "Players can't search libraries", "your opponents can't search
+    /// libraries" (Mindlock Orb, Stranglehold): whose library it is and whose
+    /// effect asks for the search do not matter.
+    CantSearchLibraries {
+        /// Who can't, relative to the effect's controller.
+        who: crate::effect::PlayerRel,
+    },
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -3183,6 +3194,7 @@ impl Modifier {
             | Self::CountersPreventDamage(_)
             | Self::OpponentsSearchTop(_)
             | Self::OpponentsCantSearch
+            | Self::CantSearchLibraries { .. }
             | Self::NoMaxHandSize
             | Self::ChosenPlayerMaxHandSize(_)
             | Self::SkipUntapStep { .. }
@@ -4532,6 +4544,9 @@ mod tests {
             Modifier::MayRedirectDamageToYou,
             Modifier::CountersPreventDamage(crate::CounterKind::P1P1),
             Modifier::OpponentsCantSearch,
+            Modifier::CantSearchLibraries {
+                who: crate::PlayerRel::EachPlayer,
+            },
             Modifier::OpponentsSearchTop(4),
             Modifier::NoMaxHandSize,
             Modifier::ChosenPlayerMaxHandSize(4),

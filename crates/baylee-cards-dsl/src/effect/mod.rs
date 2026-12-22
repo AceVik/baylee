@@ -6870,12 +6870,15 @@ pub enum Effect {
         /// Where the cards nobody picked go; [`ChooseMove::None`] leaves them.
         rest: ChooseMove,
     },
-    /// "Each player may …": every player named is asked in turn order, with
-    /// the earlier answers known, and nothing happens before the last one
-    /// has answered (CR 101.4). Written as the `first` of an
-    /// [`Self::CaptureAffected`], whose `then` acts for those who said yes
-    /// ([`PlayerRel::RememberedPlayer`]) and for those who did not
-    /// ([`PlayerRel::UnrememberedPlayer`]) at once.
+    /// "Each player may …": every player named is asked in turn order, and
+    /// nothing happens before the last one has answered (CR 101.4). Written
+    /// as the `first` of an [`Self::CaptureAffected`], whose `then` acts for
+    /// those who said yes ([`PlayerRel::RememberedPlayer`]) and for those who
+    /// did not ([`PlayerRel::UnrememberedPlayer`]) at once; anywhere else the
+    /// answers would be lost, which a lint of the pool refuses.
+    ///
+    /// A later player may know the earlier answers, and is not shown them
+    /// yet: no public event says "chose to" without calling it a vote.
     AskPlayers {
         /// Who is asked.
         players: PlayerRel,

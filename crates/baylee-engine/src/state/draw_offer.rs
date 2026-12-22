@@ -1816,10 +1816,8 @@ impl GameState {
                     crate::ability_log::replaced_by(source, rule);
                     self.draws_replaced = self.draws_replaced.wrapping_add(1);
                     self.draw_front.replaced = true;
-                    let cant_search = self.effects.iter().any(|fx| {
-                        matches!(fx.modifier, Modifier::OpponentsCantSearch)
-                            && self.is_opponent(fx.controller, player)
-                    });
+                    let cant_search =
+                        crate::resolve::search_forbidden(self, player, player, player);
                     if cant_search {
                         self.take_front_draw();
                     } else {

@@ -1,6 +1,7 @@
 //! "Each player may …": the players named decide one after another in turn
 //! order and only then does anything happen ([`Effect::AskPlayers`],
-//! CR 101.4).
+//! CR 101.4). The answers stay inside the resolution until then: the players
+//! asked later may know them, and nothing the views carry can say it yet.
 //!
 //! [`Effect::AskPlayers`]: baylee_cards_dsl::Effect::AskPlayers
 

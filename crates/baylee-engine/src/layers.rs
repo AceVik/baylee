@@ -1579,6 +1579,7 @@ fn apply(
         | Modifier::CountersPreventDamage(_)
         | Modifier::OpponentsSearchTop(_)
         | Modifier::OpponentsCantSearch
+        | Modifier::CantSearchLibraries { .. }
         | Modifier::NoMaxHandSize
             | Modifier::ChosenPlayerMaxHandSize(_)
         | Modifier::ProtectionFrom(_)

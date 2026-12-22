@@ -2381,7 +2381,9 @@ Modal/sequence: `Sequence(&[..])`.
 `PlayersCantLose`,
 `CantLoseLife`, `PreventDamageToIt`, `PreventDamageFromIt`, `RedirectDamageToYou(&from)`,
 `CountersPreventDamage(kind)`,
-`OpponentsCantSearch`, `NoMaxHandSize`, `GainControl`, `DoesNotUntap`,
+`OpponentsCantSearch` (Ashiok: only an opponent's own search of their own
+library), `CantSearchLibraries { who }` ("players can't search libraries"),
+`NoMaxHandSize`, `GainControl`, `DoesNotUntap`,
 `MayChooseNotToUntap`, `SkipUntapStep { who }`, `UntapAtMost { who, of, count }`,
 `AttacksDespiteDefender`, `AttacksAsThoughHaste`,
 `PlayLandsFromGraveyard`, `ExtraLandDrops`,
