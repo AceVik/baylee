@@ -2641,7 +2641,7 @@ impl Tx<'_> {
 
     /// "Whenever a creature dies, exile it": the card that went to the
     /// graveyard, and no other object it became since (CR 400.7).
-    fn zones_exile_the_dead(&self, p: &mut Params) -> Option<Vec<String>> {
+    fn zones_exile_the_dead(&mut self, p: &mut Params) -> Option<Vec<String>> {
         if !self.trigger_changes_zone_to_graveyard
             || !matches!(
                 p.take("Defined")?.as_str(),
@@ -2652,6 +2652,7 @@ impl Tx<'_> {
         {
             return None;
         }
+        self.exiled_the_event_card = Some(false);
         Some(vec![
             "Effect::exile_linked(TargetSpec::EventObject)".to_string(),
         ])
