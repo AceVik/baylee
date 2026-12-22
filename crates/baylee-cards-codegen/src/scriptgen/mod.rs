@@ -67,6 +67,7 @@ mod horse_johan;
 mod imprison;
 mod keywords;
 mod kicker;
+mod lane_filter;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -681,6 +682,9 @@ struct Tx<'a> {
     dual_kicker_remap: Option<[u8; 2]>,
     /// Whether the triggered ability being read triggers on `Card.Self`.
     trigger_is_self: bool,
+    /// Whether the `T:` line being read is "whenever this attacks", whose
+    /// source is the attacker a defending player is asked of.
+    trigger_about_self_attacking: bool,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -979,6 +983,7 @@ impl<'a> Tx<'a> {
             has_delve: f.has_delve,
             dual_kicker_remap: None,
             trigger_is_self: false,
+            trigger_about_self_attacking: false,
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,

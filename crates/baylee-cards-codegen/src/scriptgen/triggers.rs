@@ -2963,8 +2963,10 @@ impl Tx<'_> {
                 Some("Card.Self+CastSa Spell.Warp" | "Card.Self+Warped") => {
                     Some("Condition::WarpCostPaid")
                 }
-                _ => None,
+                _ => self.lane_filter_self_enters_paid(&mut p),
             }
+        } else if mode == "ChangesZone" {
+            self.lane_filter_self_enters_paid(&mut p)
         } else {
             None
         };
@@ -2985,6 +2987,7 @@ impl Tx<'_> {
         let raw_valid_is_self = p.peek("ValidCard").is_some_and(|v| {
             !v.contains(',') && v.split(['.', '+']).any(|atom| atom.trim() == "Self")
         });
+        self.trigger_about_self_attacking = mode == "Attacks" && raw_valid_is_self;
         let trigger = if mode == "Always" {
             self.state_trigger(&mut p)?
         } else {

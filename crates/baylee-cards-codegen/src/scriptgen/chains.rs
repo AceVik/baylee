@@ -4057,6 +4057,8 @@ impl Tx<'_> {
             } else {
                 cast_cond
             }
+        } else if let Some(paid) = self.lane_filter_paid_condition(p) {
+            paid
         } else if let super::wave17a::SelfCastCond::Matched(cast_cond) =
             self.wave17a_self_cast_condition(p)
         {
@@ -4222,6 +4224,13 @@ impl Tx<'_> {
                         self.wave29d_counter_target_valid_targeting(valid, p)
                     } else if api == "Counter" {
                         self.counter_or_stack_target(valid, p.peek("TargetType"), true)
+                    } else if api == "CopySpellAbility"
+                        && !p.has("TargetType")
+                        && !p.has("Defined")
+                        && let Some(spell) = self.lane_filter_copied_spell(valid)
+                    {
+                        p.entries.push(("TargetType".to_string(), "Spell".to_string()));
+                        Some(spell)
                     } else if api == "CopySpellAbility" {
                         self.counter_or_stack_target(valid, p.peek("TargetType"), false)
                     } else if api == "ChangeTargets" {

@@ -3501,6 +3501,11 @@ impl Tx<'_> {
         if p.take("IsPresent2").is_some() {
             return self.deny("a second `IsPresent2$` clause".to_string());
         }
+        let respelled = self.lane_filter_respell_present(p, valid);
+        let valid = respelled.as_deref().unwrap_or(valid);
+        if let Some(read) = self.lane_filter_present(p, valid) {
+            return read;
+        }
         if p.peek("PresentZone") == Some("Graveyard")
             && (p.peek("PresentPlayer") == Some("You")
                 || (p.peek("PresentPlayer").is_none()
