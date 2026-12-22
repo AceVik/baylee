@@ -17,6 +17,7 @@ never a reason to edit a card by hand.
 - Eladamri, Lord of Leaves Avatar: a Vanguard card. It prints `{G}{G}` in its mana trigger while Scryfall carries an empty `color_identity`, tripping `lints::tests::faces::no_card_hides_a_color_it_prints`, and no deck holds a Vanguard.
 - Bolshack Dragon: its creature type `Armored` is in no Scryfall catalog, so it has no constant. A type of our own would join every "choose a creature type" list and move old replays.
 - Omenpath to Naya: its land type `Omenpath` is in no Scryfall catalog, so it has no constant.
+- Found by the reviews of 22.12.2026: the script says less than the card prints. Blink's token has no colour (printed black), Qala, Ajani's Pridemate leaves out "you control", Vault 12: The Necropolis "creature" in its third chapter, and Soul of Emancipation "other".
 
 ## Engine gaps
 
@@ -32,6 +33,15 @@ never a reason to edit a card by hand.
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
 - Disembowel, Molder, Repeal: the client's target preview does not know X, so it would show no target for them; the owner declined an exception list.
 - Reroute: the client's target preview cannot tell an activated ability from another ability on the stack.
+- Found by the reviews of 22.12.2026. These cards read in full and do not play as printed yet:
+  - "Each creature deals damage" is one damage event per dealer inside `ForEachMatching` instead of one for all: Moonlight Hunt, Sarkhan the Mad, Solar Blaze, The Akroan War, Case of the Gateway Express, Bartz and Boko, The Bears of Littjara.
+  - Damage to a player or creature and to others at once is dealt as two events: Chandra's Flame Wave, Chandra, Bold Pyromancer, Chandra, Flame's Fury.
+  - `AltCostPaid` is true after any alternative cost, not only after the one the card names: Latchkey Faerie, Morsel Theft, Earwig Squad (prowl), Reckless Bushwhacker, Tyrant of Valakut (surge), Rafter Demon, Rix Maadi Reveler (spectacle).
+  - Last known information is missing: Denry Klin, Editor in Chief (its counters), Breathkeeper Seraph (its pair), Earthbender Ascension and Wishing Well (the counters of a departed source in a "when you do" ability).
+  - Several mana replacements on one tap apply in list order, where the controller chooses (CR 616.1): Reality Twist, Naked Singularity.
+  - `ObjectOfFirstTargetsPlayer` is never bound for a second target, so nothing can be chosen: Searing Blaze, Soul of Shandalar.
+  - "Destroyed this way" also counts what came back or replaced the destruction: Descent of the Dragons, Rampage of the Clans.
+  - Verdant Command counters every activated ability of a planeswalker, not only loyalty abilities. Michelangelo, Improviser puts its two cards onto the battlefield one after the other. Sundering Archaic's converge counts 0, because the walk that records the colours spent does not read a trigger's target filter. Ember Gale misses a creature that arrives later in the turn (CR 611.2c).
 
 ## Identity clashes
 
