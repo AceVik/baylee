@@ -943,6 +943,26 @@ fn matches(
         ) => state.object_or_departed(*object).is_some_and(|card| {
             card.is_card() && eval::matches_with_context(filter, state, card, you, context)
         }),
+        // "Is put into a graveyard from anywhere" is no
+        // leaves-the-battlefield ability (CR 603.6c): the card is read as it
+        // is right after this move, whatever moved it on since.
+        (
+            Trigger::PutIntoGraveyard { origin, filter },
+            GameEvent::ZoneChanged {
+                object,
+                from,
+                to: Zone::Graveyard,
+                ..
+            },
+        ) => {
+            origin.is_none_or(|want| event_groups::zone_ref_matches(want, *from))
+                && event_groups::object_after_move(state, batch, event, *object).is_some_and(
+                    |card| {
+                        (card.is_card() || matches!(filter, baylee_cards_dsl::Filter::This))
+                            && eval::matches_with_context(filter, state, card, you, context)
+                    },
+                )
+        }
         // The three leaves-the-battlefield triggers look back (CR 603.10a).
         (
             Trigger::LeavesBattlefield(filter),

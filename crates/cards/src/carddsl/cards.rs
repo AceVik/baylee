@@ -316,7 +316,8 @@ fn populate_synergy_tags(
                     | Trigger::DiesNotSacrificed(_)
                     | Trigger::DiesAfterDamageByThis(_)
                     | Trigger::DiesOrExiled(_)
-                    | Trigger::LeavesBattlefield(_),
+                    | Trigger::LeavesBattlefield(_)
+                    | Trigger::PutIntoGraveyard { origin: None, .. },
                 ..
             }
         )

@@ -295,11 +295,6 @@ fn wave28_oath_triggers_and_refusals() {
          T:Mode$ Phase | Phase$ Upkeep | OptionalDecider$ TriggeredPlayer | Execute$ D\n\
          SVar:D:DB$ DealDamage | TargetingPlayer$ TriggeredPlayer | \
          ValidTgts$ Player.OpponentToActive+hasMoreLifeThanActive | NumDmg$ 1",
-        // Per-card Any -> Graveyard trigger without a DSL Trigger variant stays refused.
-        "Name:BadAnyToGy\nManaCost:1 G\nTypes:Enchantment\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.Black+!token+OppOwn | \
-         TriggerZones$ Battlefield | OptionalDecider$ You | Execute$ D\n\
-         SVar:D:DB$ Draw | Defined$ You | NumCards$ 1",
         // Filter atoms without DSL variants (`sharesNameWith TriggeredCard`, `Affected$ You` Shroud).
         "Name:BadSharesName\nManaCost:1 W W\nTypes:Enchantment\n\
          T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Player | Execute$ G\n\
