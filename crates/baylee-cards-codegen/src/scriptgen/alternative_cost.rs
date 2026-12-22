@@ -246,7 +246,7 @@ impl Tx<'_> {
         })
     }
 
-    fn alt_present_clause(&self, p: &mut Params, valid: &str) -> Option<String> {
+    fn alt_present_clause(&mut self, p: &mut Params, valid: &str) -> Option<String> {
         if p.take("NoResolvingCheck").is_some() {
             return self.deny("`NoResolvingCheck$`, a clause checked once".to_string());
         }
@@ -315,6 +315,9 @@ impl Tx<'_> {
             ));
         }
         let Some(bound) = count_bound(&compare) else {
+            if let Some(exact) = self.lane_filter_exact_count(valid, &compare) {
+                return exact;
+            }
             return self.deny(format!("`PresentCompare$ {compare}`"));
         };
         self.battlefield_count_condition(valid, bound)

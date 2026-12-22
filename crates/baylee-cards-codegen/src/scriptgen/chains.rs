@@ -3794,6 +3794,7 @@ impl Tx<'_> {
             }
             return None;
         }
+        self.lane_filter_respell_condition(p, target);
         p.claim_label("ConditionDescription", "ConditionPresent");
         if let Some(cmp) = p.take("ConditionCompare") {
             if p.has("PresentCompare") {
@@ -4229,7 +4230,8 @@ impl Tx<'_> {
                         && !p.has("Defined")
                         && let Some(spell) = self.lane_filter_copied_spell(valid)
                     {
-                        p.entries.push(("TargetType".to_string(), "Spell".to_string()));
+                        p.entries
+                            .push(("TargetType".to_string(), "Spell".to_string()));
                         Some(spell)
                     } else if api == "CopySpellAbility" {
                         self.counter_or_stack_target(valid, p.peek("TargetType"), false)
@@ -4242,6 +4244,10 @@ impl Tx<'_> {
                         && p.peek("TargetUnique") == Some("True")
                     {
                         self.exchange_shared_type_target(valid, p)
+                    } else if chain.target.is_some()
+                        && let Some(spec) = self.lane_filter_second_target(api, valid, p, chain)
+                    {
+                        Some(spec)
                     } else if chain.target.is_some()
                         && (chain.target_unique
                             || matches!(api, "Fight" | "DealDamage" | "Clone" | "Tap" | "Untap"))
@@ -4551,7 +4557,8 @@ impl Tx<'_> {
             );
             chain.second_target_up_to = bounds.up_to;
             chain.second_target_range = bounds.range.or_else(|| bounds.exact.map(|n| (n, n)));
-            if matches!(api, "MoveCounter" | "EachDamage") && p.peek("TargetUnique") == Some("True")
+            if (matches!(api, "MoveCounter" | "EachDamage") || spec == "TargetSpec::AnyTarget")
+                && p.peek("TargetUnique") == Some("True")
             {
                 p.take("TargetUnique");
                 chain.second_target_constraint =
@@ -6976,6 +6983,9 @@ impl Tx<'_> {
                 } else {
                     &valid
                 };
+                if !targets_here && let Some(effect) = self.lane_filter_destroy_counted(p, valid) {
+                    return Some(vec![effect]);
+                }
                 let no_regen = p.take("NoRegen");
                 if target == Some("TargetSpec::Player(PlayerRel::Chosen)")
                     && let Some(stripped) = valid.strip_suffix("+TargetedPlayerCtrl")
@@ -7148,6 +7158,8 @@ impl Tx<'_> {
                         && valid.contains("ControlledBy TargetedController")
                     {
                         self.wave28d_damage_all_target_controller_filter(&valid)?
+                    } else if let Some(filter) = self.lane_filter_chosen_players(&valid) {
+                        filter
                     } else {
                         self.filter_expr(&valid)?
                     };
@@ -7386,7 +7398,9 @@ impl Tx<'_> {
                 vec![format!("Effect::ShuffleLibrary {{ who: {who} }}")]
             }
             "ChangeZone" => {
-                if let Some(effs) = self
+                if let Some(effs) = self.lane_filter_search_each(p, targets_here) {
+                    effs
+                } else if let Some(effs) = self
                     .wave18c_put_self_on_bottom(p)
                     .or_else(|| self.wave29_zones_shuffle_self_from_stack(p))
                 {
@@ -10169,7 +10183,8 @@ impl Tx<'_> {
     ) -> Option<String> {
         let var = var.trim();
         let cmp = cmp.trim();
-        if !self.svars.contains_key(var) || cmp.len() < 3 {
+        if self.svars.get(var)?.trim() == super::lane_filter::TOKENS_YOU_CREATED || cmp.len() < 3 {
+            // The first has a test of its own further on.
             return None;
         }
         let (op_code, rhs_raw) = cmp.split_at(2);

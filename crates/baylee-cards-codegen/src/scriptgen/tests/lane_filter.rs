@@ -5,7 +5,12 @@ use super::read;
 /// The statics and the abilities of a script this reader takes, as one text.
 fn said(script: &str) -> String {
     let body = read(script);
-    format!("{}{}", body.statics, body.abilities.join("\n"))
+    format!(
+        "{}{}\n{}",
+        body.statics,
+        body.abilities.join("\n"),
+        body.alternative_costs.join("\n")
+    )
 }
 
 #[track_caller]
@@ -216,9 +221,7 @@ fn the_alternative_cost_a_card_was_cast_for() {
     };
     says(
         &enters("When Ledger Keeper enters, if its prowl cost was paid, you gain 5 life."),
-        &[
-            "Trigger::ETB, &[Effect::gain_life(5)], condition = Some(Condition::AltCostPaid)",
-        ],
+        &["Trigger::ETB, &[Effect::gain_life(5)], condition = Some(Condition::AltCostPaid)"],
     );
     refused(&enters("When Ledger Keeper enters, you gain 5 life."));
 
@@ -252,4 +255,346 @@ fn a_copied_instant_or_sorcery_is_a_spell() {
         &["TargetSpec::Spell(&"],
     );
     refused(&line("Instant,Creature"));
+}
+
+/// A sorcery with one spell line and what it names.
+fn sorcery(lines: &str) -> String {
+    format!("Name:Even Reckoning\nManaCost:2 R\nTypes:Sorcery\n{lines}")
+}
+
+#[test]
+fn one_search_finds_a_card_of_each_kind() {
+    let line = |more: &str| {
+        sorcery(&format!(
+            "A:SP$ ChangeZone | Origin$ Library | ChangeType$ EACH Card.White & Card.Blue & Creature{more}"
+        ))
+    };
+    says(
+        &line(" | Destination$ Hand"),
+        &[
+            "Effect::SearchLibraryEach { filters: &[&",
+            "find: &Find::HAND, optional: false",
+        ],
+    );
+    says(
+        &line(" | ChangeNum$ 1 | Destination$ Graveyard"),
+        &["find: &Find::GRAVEYARD"],
+    );
+    // Two of each kind is another sentence.
+    refused(&line(" | ChangeNum$ 2 | Destination$ Hand"));
+}
+
+#[test]
+fn any_other_target_is_not_the_first_one() {
+    let line = |second: &str| {
+        sorcery(&format!(
+            "A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ 2 | SubAbility$ More\n\
+             SVar:More:DB$ DealDamage | ValidTgts$ {second} | TargetUnique$ True | NumDmg$ 1"
+        ))
+    };
+    says(
+        &line("Any"),
+        &[
+            "TargetSpec::AnyTarget",
+            "TargetConstraint::DistinctFromPriorTargetGroups",
+        ],
+    );
+    // A player may well be the one the first damage was dealt to.
+    refused(&line("Player"));
+}
+
+#[test]
+fn a_creature_the_first_targets_player_controls() {
+    let line = |first: &str, second: &str| {
+        sorcery(&format!(
+            "A:SP$ DealDamage | ValidTgts$ {first} | NumDmg$ 1 | SubAbility$ More\n\
+             SVar:More:DB$ DealDamage | ValidTgts$ {second} | NumDmg$ 1"
+        ))
+    };
+    let either =
+        "Creature.ControlledBy ParentTargetedController,Creature.ControlledBy ParentTarget";
+    for second in ["Creature.ControlledBy TargetedOrController", either] {
+        says(
+            &line("Player,Planeswalker", second),
+            &["TargetSpec::ObjectOfFirstTargetsPlayer(&"],
+        );
+    }
+    // The controller of a planeswalker is not "that player".
+    refused(&line(
+        "Player,Planeswalker",
+        "Creature.ControlledBy ParentTarget",
+    ));
+}
+
+#[test]
+fn what_crewed_this_vehicle_this_turn() {
+    let line = |who: &str, says: &str| {
+        format!(
+            "Name:Ledger Wagon\nManaCost:2\nTypes:Artifact Vehicle\nPT:2/2\nK:Crew:1\n\
+             T:Mode$ Attacks | ValidCard$ {who} | Execute$ Grow\n\
+             SVar:Grow:DB$ PutCounter | ValidTgts$ Creature.CrewedThisTurn | CounterType$ P1P1\n\
+             Oracle:Whenever {says} attacks, put a +1/+1 counter on target creature that crewed it this turn.\\nCrew 1"
+        )
+    };
+    says(
+        &line("Card.Self", "Ledger Wagon"),
+        &["Filter::TappedToPayForSourceThisTurn"],
+    );
+    // What crewed some other vehicle was not tapped for this one.
+    refused(&line("Vehicle.YouCtrl", "a Vehicle you control"));
+}
+
+#[test]
+fn another_creature_card_than_the_one_that_died() {
+    let line = |mode: &str| {
+        creature(&format!(
+            "T:Mode$ {mode} | Execute$ Back\n\
+             SVar:Back:DB$ ChangeZone | ValidTgts$ Creature.YouOwn+NotDefinedTriggeredCard | Origin$ Graveyard | Destination$ Hand"
+        ))
+    };
+    says(
+        &line(
+            "ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl",
+        ),
+        &["Filter::Not(&Filter::Reference)"],
+    );
+    refused(&line("Phase | Phase$ Upkeep | ValidPlayer$ You"));
+}
+
+#[test]
+fn a_mana_value_against_the_colours_spent() {
+    let line = |x: &str| {
+        creature(&format!(
+            "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Out\n\
+             SVar:Out:DB$ ChangeZone | ValidTgts$ Permanent.OppCtrl+cmcLEX | Origin$ Battlefield | Destination$ Exile\n\
+             SVar:X:{x}"
+        ))
+    };
+    says(
+        &line("Count$Converge"),
+        &["Filter::CmcAtMostAmount(&Amount::ColorsOfManaSpentToCast)"],
+    );
+    refused(&line("Count$TriggeredManaSpent"));
+}
+
+#[test]
+fn a_grandeur_name_with_a_comma_is_one_name() {
+    let line = |name: &str| {
+        format!(
+            "Name:Orrin, Ledger Keeper\nManaCost:2 G\nTypes:Legendary Creature Goblin\nPT:2/2\n\
+             A:AB$ GainLife | Cost$ Discard<1/Card.named{name}> | Defined$ You | LifeAmount$ 5"
+        )
+    };
+    says(
+        &line("Orrin, Ledger Keeper"),
+        &["Filter::Named(\"Orrin, Ledger Keeper\")"],
+    );
+    refused(&line("Orrin, Ledger Reader"));
+}
+
+#[test]
+fn a_spell_cast_only_if_you_control_enough() {
+    let line = |oracle: &str| {
+        sorcery(&format!(
+            "A:SP$ GainLife | Defined$ You | LifeAmount$ 4 | IsPresent$ Goblin.YouCtrl | PresentCompare$ GE2\n\
+             Oracle:{oracle}"
+        ))
+    };
+    says(
+        &line("Cast this spell only if you control two or more Goblins.\\nYou gain 4 life."),
+        &["condition = Some(Condition::"],
+    );
+    refused(&line(
+        "If you control two or more Goblins, you gain 4 life.",
+    ));
+}
+
+#[test]
+fn an_alternative_cost_for_exactly_one_attacker() {
+    let line = |compare: &str| {
+        format!(
+            "Name:Even Pit\nManaCost:2 W\nTypes:Instant Trap\n\
+             S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | Cost$ W | IsPresent$ Creature.attacking | PresentCompare$ {compare}\n\
+             A:SP$ Destroy | ValidTgts$ Creature.attacking\n\
+             Oracle:If exactly one creature is attacking, you may pay {{W}} rather than pay this spell's mana cost.\\nDestroy target attacking creature."
+        )
+    };
+    says(
+        &line("EQ1"),
+        &[
+            "Condition::BattlefieldCount(&",
+            "Condition::BattlefieldCountAtMost(&",
+        ],
+    );
+    refused(&line("NE1"));
+}
+
+#[test]
+fn each_creature_the_chosen_player_controls() {
+    let line = |target: &str| {
+        sorcery(&format!(
+            "A:SP$ DealDamage | ValidTgts$ {target} | NumDmg$ 3 | SubAbility$ All\n\
+             SVar:All:DB$ DamageAll | NumDmg$ 1 | ValidCards$ Creature.TargetedPlayerCtrl"
+        ))
+    };
+    says(
+        &line("Player"),
+        &[
+            "Effect::DealDamageEach",
+            "Filter::ControlledBy(PlayerRel::Chosen)",
+        ],
+    );
+    refused(&line("Creature"));
+}
+
+#[test]
+fn a_reflexive_trigger_keeps_the_damaged_player() {
+    let line = |api: &str| {
+        creature(&format!(
+            "T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | Execute$ When\n\
+             SVar:When:{api} | Execute$ Kill\n\
+             SVar:Kill:DB$ Destroy | ValidTgts$ Creature.ControlledBy Spawner>TriggeredTarget"
+        ))
+    };
+    says(
+        &line("AB$ ImmediateTrigger | Cost$ Discard<1/Creature>"),
+        &[
+            "TargetSpec::ObjectOfEventPlayer(&",
+            "remember: TriggerRemember::EventObject",
+        ],
+    );
+    refused(&line(
+        "DB$ DelayedTrigger | Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You",
+    ));
+}
+
+#[test]
+fn an_arrival_under_your_control_this_turn() {
+    let line = |oracle: &str| {
+        creature(&format!(
+            "S:Mode$ Continuous | Affected$ Card.Self | IsPresent$ Goblin.StrictlyOther+ThisTurnEntered+EnteredUnder You | AddKeyword$ First Strike\n\
+             Oracle:{oracle}"
+        ))
+    };
+    says(
+        &line(
+            "Ledger Keeper has first strike as long as another Goblin entered the battlefield under your control this turn.",
+        ),
+        &["Amount::EnteredThisTurn {", "exclude_source: true"],
+    );
+    refused(&line("Ledger Keeper has first strike."));
+}
+
+#[test]
+fn a_condition_that_names_the_target_inside_its_filter() {
+    let line = |atom: &str| {
+        sorcery(&format!(
+            "A:SP$ Tap | ValidTgts$ Creature | SubAbility$ More\n\
+             SVar:More:DB$ GainLife | Defined$ You | LifeAmount$ 2 | ConditionPresent$ Creature.{atom}+attacking"
+        ))
+    };
+    says(
+        &line("targetedBy"),
+        &["Condition::ObjectMatches", "Filter::ATTACKING_CREATURE"],
+    );
+    refused(&line("NotDefinedChosen"));
+}
+
+#[test]
+fn a_card_of_each_kind_from_the_hand() {
+    let line = |rest: &str| {
+        sorcery(&format!(
+            "A:SP$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ EACH Artifact & Land{rest}"
+        ))
+    };
+    says(
+        &line(" | Optional$ True"),
+        &[
+            "filter: &Filter::ARTIFACT, min: 0, max: Amount::Fixed(1)",
+            "filter: &Filter::LAND, min: 0, max: Amount::Fixed(1)",
+        ],
+    );
+    refused(&line(""));
+}
+
+#[test]
+fn a_sweep_of_the_mana_value_the_counters_say() {
+    let line = |valid: &str| {
+        format!(
+            "Name:Tally Mill\nManaCost:2\nTypes:Artifact\n\
+             A:AB$ DestroyAll | Cost$ 2 Sac<1/CARDNAME> | ValidCards$ {valid}\n\
+             SVar:Y:Count$CardCounters.CHARGE"
+        )
+    };
+    says(
+        &line("Artifact.cmcEQY"),
+        &["Effect::DestroyAllWithManaValue { filter: &Filter::ARTIFACT, value: "],
+    );
+    refused(&line("Land,Artifact.cmcEQY"));
+}
+
+#[test]
+fn the_creatures_not_chosen_cannot_block() {
+    let line = |keyword: &str| {
+        sorcery(&format!(
+            "A:SP$ ChooseCard | ValidTgts$ Opponent | Mandatory$ True | Choices$ Creature.TargetedPlayerCtrl | SubAbility$ Rest\n\
+             SVar:Rest:DB$ PumpAll | ValidCards$ Creature.nonChosenCard+TargetedPlayerCtrl | KW$ {keyword}"
+        ))
+    };
+    says(
+        &line("HIDDEN CARDNAME can't block."),
+        &[
+            "for_unchosen: &[Effect::RepeatEachObject",
+            "KeywordSet::CANT_BLOCK",
+        ],
+    );
+    refused(&line("Trample"));
+}
+
+#[test]
+fn an_amount_of_this_turns_events() {
+    let line = |amount: &str| sorcery(&format!("A:SP$ Draw | NumCards$ X\nSVar:X:{amount}"));
+    says(
+        &line("PlayerCountOpponents$HasPropertywasDealtCombatDamageThisTurn"),
+        &["Amount::OpponentsDealtCombatDamageThisTurn"],
+    );
+    says(
+        &line("Count$ThisTurnEntered_Battlefield_Card.tokenCreated+YouOwn"),
+        &["Amount::TokensCreatedThisTurn {"],
+    );
+    refused(&line("PlayerCountOpponents$HasPropertyattackedThisTurn"));
+    refused(&line("Count$ThisTurnEntered_Battlefield_Card.tokenCreated"));
+}
+
+#[test]
+fn exactly_so_much_life() {
+    let line = |compare: &str| {
+        creature(&format!(
+            "T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | LifeTotal$ You | LifeAmount$ {compare} | Execute$ Win\n\
+             SVar:Win:DB$ WinsGame | Defined$ You"
+        ))
+    };
+    says(
+        &line("EQ3"),
+        &[
+            "Condition::AmountAtLeast(Amount::LifeTotal(PlayerRel::You), 3)",
+            "Condition::LifeAtMost(3)",
+        ],
+    );
+    refused(&line("NE3"));
+}
+
+#[test]
+fn a_check_on_resolution_no_longer_knows_the_event_card() {
+    let line = |target: &str| {
+        creature(&format!(
+            "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Goblin.YouCtrl | Execute$ Hit\n\
+             SVar:Hit:DB$ DealDamage | {target} | NumDmg$ 3 | ConditionPresent$ Goblin.YouCtrl+!TriggeredCard | ConditionCompare$ GE5"
+        ))
+    };
+    refused(&line("ValidTgts$ Any"));
+    says(
+        &line("ValidTgts$ Any").replace("+!TriggeredCard", ""),
+        &["Effect::DealDamage"],
+    );
 }
