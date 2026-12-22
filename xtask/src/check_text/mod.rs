@@ -986,6 +986,24 @@ fn counter_amount_controller_is_you(fields: TokenStream) -> bool {
         })
 }
 
+/// Whether an effect or a rule names its controller in a field of its own,
+/// beside the filter that says what it reaches.
+fn names_you_in_a_field(built: &str) -> bool {
+    [
+        "controller_lki: Some(You)",
+        "SpellsCantBeCountered { who: You",
+        "SacrificeAnyNumber { who: You",
+        // Devotion / Chroma counts mana symbols on permanents controlled by `who`.
+        "Devotion { who: You",
+        "source_controller: Some(You)",
+        // "A creature dealt damage this turn by a source you controlled"
+        // (`replacement.rs` compares the damaging source's controller).
+        "damaged_by: SourceControllerThisTurn",
+    ]
+    .iter()
+    .any(|field| built.contains(field))
+}
+
 /// What the card says about *whose* permanents it reaches, against what it
 /// does.
 ///
@@ -1081,19 +1099,11 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("Domain(You)")
         || built.contains("Revolt")
         || built.contains("ControlPlayerNextTurn")
-        || built.contains("controller_lki: Some(You)")
-        || built.contains("SpellsCantBeCountered { who: You")
-        || built.contains("SacrificeAnyNumber { who: You")
-        // Devotion / Chroma counts mana symbols on permanents controlled by `who`.
-        || built.contains("Devotion { who: You")
+        || names_you_in_a_field(&built)
         // Combat tax modifiers always require tapping/returning permanents you control.
         || built.contains("CantAttackUnlessYouTap")
         || built.contains("CantBlockUnlessYouTap")
         || built.contains("CantAttackUnlessYouReturn")
-        || built.contains("source_controller: Some(You)")
-        // "A creature dealt damage this turn by a source you controlled"
-        // (`replacement.rs` compares the damaging source's controller).
-        || built.contains("damaged_by: SourceControllerThisTurn")
         // `eval::conditions` counts only what the ability's controller controls.
         || built.contains("YouControlSharingCreatureType(")
         || built.contains("PlaneswalkersYouControl");
