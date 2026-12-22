@@ -586,6 +586,7 @@ impl HeuristicAgent {
         | Filter::HasRampage
         | Filter::HasToxic
         | Filter::Emerged
+        | Filter::HasDealtDamage
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::SpellTargetingAffected

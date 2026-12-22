@@ -4657,6 +4657,14 @@ Filters:
   became, false once that left and came back. The fact (`Rider::Emerged`) is
   written only in a game that holds a card asking for it. The client and the
   house AI answer unknown.
+- `Filter::HasDealtDamage` — has dealt damage since it became the permanent it
+  is, in combat or not, to a player or a permanent; its negation is "as long
+  as it hasn't dealt damage yet" (Palladia-Mors, the Ruiner). It outlasts the
+  turn, unlike `DealtDamageToPlayerThisTurn`, and is false again for a
+  permanent that left and came back (CR 400.7). Kept as
+  `Rider::HasDealtDamage`, only in a game that holds a card asking for it. The
+  reader writes it for `dealtDamagetoAny`; the client and the house AI answer
+  unknown.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →

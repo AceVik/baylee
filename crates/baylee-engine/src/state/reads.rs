@@ -1223,6 +1223,16 @@ pub(crate) fn card_reads_emerged(def: &CardDef) -> bool {
     )
 }
 
+/// Whether `def` asks if a permanent has dealt damage
+/// (`Filter::HasDealtDamage`).
+pub(crate) fn card_reads_has_dealt_damage(def: &CardDef) -> bool {
+    card_reads_filter_or_modifier(
+        def,
+        &|f| matches!(f, baylee_cards_dsl::Filter::HasDealtDamage),
+        &|_| false,
+    )
+}
+
 /// Whether `def` reads who exiled an exile-zone card (`Filter::ExiledByYou` or
 /// `AltCastZones::ExiledByYou`).
 pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {

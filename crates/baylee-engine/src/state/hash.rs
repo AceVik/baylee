@@ -2494,6 +2494,10 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(255);
             h.u16(1101);
         }
+        crate::object::Rider::HasDealtDamage => {
+            h.u8(255);
+            h.u16(1103);
+        }
         crate::object::Rider::UnearthAbility => {
             h.u8(255);
             h.u16(490);
@@ -3542,6 +3546,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(255);
                 h.u16(1101);
             }
+            Rider::HasDealtDamage => {
+                h.u8(255);
+                h.u16(1103);
+            }
             Rider::UnearthAbility => {
                 h.u8(255);
                 h.u16(490);
@@ -4076,6 +4084,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::Emerged => {
             h.u8(255);
             h.u16(1100);
+        }
+        F::HasDealtDamage => {
+            h.u8(255);
+            h.u16(1102);
         }
     }
 }

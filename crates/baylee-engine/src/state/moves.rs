@@ -1099,6 +1099,7 @@ impl GameState {
                             | crate::object::Rider::CastOriginZone(_)
                             | crate::object::Rider::MayhemPaid
                             | crate::object::Rider::Emerged
+                            | crate::object::Rider::HasDealtDamage
                             | crate::object::Rider::UnearthAbility
                             | crate::object::Rider::EvokedGrant
                             | crate::object::Rider::GrantDeathExileAndGainLife(_)

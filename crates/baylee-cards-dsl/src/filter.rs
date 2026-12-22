@@ -709,6 +709,14 @@ pub enum Filter {
     /// reads the same on resolution (CR 603.4). Recorded only while a card in
     /// the game asks. Appended to preserve replay identities.
     Emerged,
+    /// Has dealt damage since it became the permanent it is: "as long as it
+    /// hasn't dealt damage yet" (*Palladia-Mors, the Ruiner*) is its
+    /// negation. Combat damage and any other counts, to a player or a
+    /// permanent, whatever the permanent was a copy of then; damage that was
+    /// prevented was not dealt (CR 615.1). One that left and came back is a
+    /// new object (CR 400.7). Recorded only while a card in the game asks.
+    /// Appended to preserve replay identities.
+    HasDealtDamage,
 }
 
 /// What kind of source produced mana a spell was cast with

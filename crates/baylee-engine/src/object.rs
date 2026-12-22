@@ -1438,6 +1438,10 @@ pub enum Rider {
     /// Written only while `PerTurn::track_emerged` says a card in the game
     /// asks, so every other game hashes as before.
     Emerged,
+    /// The permanent has dealt damage
+    /// ([`baylee_cards_dsl::Filter::HasDealtDamage`]). Written only while
+    /// `PerTurn::track_has_dealt_damage` says a card in the game asks.
+    HasDealtDamage,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1618,6 +1622,7 @@ impl Rider {
             | Self::CastOriginZone(_)
             | Self::MayhemPaid
             | Self::Emerged
+            | Self::HasDealtDamage
             | Self::UnearthAbility
             | Self::EvokedGrant
             | Self::GrantDeathExileAndGainLife(_)

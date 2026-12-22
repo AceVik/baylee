@@ -31,6 +31,7 @@ mod greatest_power;
 mod greatest_toughness;
 mod hand_and_draw;
 mod hand_written_sentences;
+mod has_dealt_damage;
 mod imprison;
 mod kicker;
 mod lane_filter;

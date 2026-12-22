@@ -1030,6 +1030,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::NotRemembered
         | Filter::CastForBlitz
         | Filter::Emerged
+        | Filter::HasDealtDamage
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::BlockingReference
         | Filter::BlockedByReferenceThisTurn
