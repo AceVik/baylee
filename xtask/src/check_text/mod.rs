@@ -441,6 +441,7 @@ const OFFERS_A_CHOICE: &[&str] = &[
     "MillMayTakeOne",
     "RevealTopOnePerType",
     "RevealTopPutOntoBattlefield",
+    "PickEach",
     "ExileTopMayCast",
     "ExileTopToPlay",
     "ExileTopWithPermission",

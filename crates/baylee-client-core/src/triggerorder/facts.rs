@@ -943,6 +943,21 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
                 }
             }
         }
+        Effect::PickEach { picks, rest, .. } => {
+            facts.deeds.add(Deeds::ASKS);
+            for mv in picks.iter().map(|pick| pick.to).chain([rest]) {
+                match mv {
+                    baylee_cards::dsl::ChooseMove::Hand => facts.makes.add(Stuff::HAND),
+                    baylee_cards::dsl::ChooseMove::Battlefield { .. } => {
+                        facts.makes.add(Stuff::BOARD);
+                    }
+                    baylee_cards::dsl::ChooseMove::Graveyard => {
+                        facts.makes.add(Stuff::GRAVEYARD);
+                    }
+                    _ => {}
+                }
+            }
+        }
         Effect::SeparateIntoTwoPiles { zone, .. } => {
             facts.deeds.add(Deeds::ASKS);
             match zone {

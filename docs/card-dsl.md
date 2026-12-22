@@ -4602,6 +4602,18 @@ The verbs that go with it:
   cards … you may put a creature card and/or a land card from among them onto
   the battlefield. Put the rest on the bottom in a random order" (Ojer
   Kaslem: `count: Amount::EventAmount`, `picks: &[&Filter::CREATURE, &Filter::LAND]`).
+- `Effect::PickEach { from, picks, rest }` — the same for any cards and any
+  destination: "look at the top four cards of your library. You may reveal a
+  creature card and/or a land card from among them and put them into your
+  hand. Put the rest on the bottom in any order" is
+  `from: PickFrom::LookedTop { count, reveal_picked: true }`, one
+  `CardPick { filter, to }` for each kind in printed order, and
+  `rest: ChooseMove::BottomOfLibraryChosenOrder`. `PickFrom::RevealedTop`
+  shows the cards to everybody, `PickFrom::Zone(ChooseZone)` takes the cards
+  of a zone ("you may put a creature card and/or a land card from your hand
+  onto the battlefield", `rest: ChooseMove::None`). A card is taken for one
+  pick only, and everything moves as one event: never write two choices one
+  after another for a sentence that names both cards.
 - `ReflexiveEvent::Sacrificed(&Filter)` — "you may sacrifice a creature.
   When you do, …": `Effect::MayDo { effects: &[Effect::SacrificeFilter { who: PlayerRel::You, filter: &Filter::CREATURE }] }`
   directly followed by `Effect::Reflexive { when: ReflexiveEvent::Sacrificed(&Filter::CREATURE), effects, target }`

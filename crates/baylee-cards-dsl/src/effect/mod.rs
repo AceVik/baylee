@@ -6850,6 +6850,21 @@ pub enum Effect {
     /// the card gone nobody is asked and the rest does not happen. Appended
     /// to preserve replay identities.
     ExileEventCardFromGraveyard,
+    // Lane "zones", 22.12.2026.
+    /// "Look at the top four cards of your library. You may reveal a creature
+    /// card and/or a land card from among them and put them into your hand.
+    /// Put the rest on the bottom": up to one card for each pick, each card
+    /// for one pick only, asked in the order the card names them. All picked
+    /// cards and the rest then change zones as one event, and the permanents
+    /// among them enter together.
+    PickEach {
+        /// The cards on offer.
+        from: PickFrom,
+        /// The optional picks, in printed order.
+        picks: &'static [CardPick],
+        /// Where the cards nobody picked go; [`ChooseMove::None`] leaves them.
+        rest: ChooseMove,
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

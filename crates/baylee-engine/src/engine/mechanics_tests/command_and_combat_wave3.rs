@@ -42,7 +42,7 @@ fn legendary_creature_face(
     }
 }
 
-fn commander_card(
+pub(super) fn commander_card(
     index: u32,
     face: FaceDef,
     keywords: KeywordSet,
@@ -65,14 +65,14 @@ fn commander_card(
 }
 
 #[derive(Default, Clone)]
-struct CommanderSeat {
-    commanders: Vec<u32>,
-    battlefield: Vec<u32>,
-    hand: Vec<u32>,
-    life: Option<i32>,
+pub(super) struct CommanderSeat {
+    pub commanders: Vec<u32>,
+    pub battlefield: Vec<u32>,
+    pub hand: Vec<u32>,
+    pub life: Option<i32>,
 }
 
-fn commander_bench<const N: usize>(
+pub(super) fn commander_bench<const N: usize>(
     seed: u64,
     cards: Vec<&'static CardDef>,
     seats: [CommanderSeat; N],

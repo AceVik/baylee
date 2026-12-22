@@ -1480,6 +1480,9 @@ pub(super) fn exec_immediate(
             let n = amount2(&count, state, you, res);
             super::reveal_put::start(state, res, n, picks)
         }
+        Effect::PickEach { from, picks, rest } => {
+            super::pick_each::start(state, res, from, picks, rest, op)
+        }
         // Sword of the Ages: "then exile this artifact and those creature
         // cards", each from where its cost put it and only while it is still
         // that card there (CR 400.7).
