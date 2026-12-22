@@ -20,7 +20,7 @@ pub(super) struct LineFlags {
 
 impl Tx<'_> {
     /// One effect and everything its `SubAbility$` chain adds.
-    pub(super) fn chain(&mut self, spec: &str, chain: &mut Chain) -> Option<()> {
+    pub(super) fn chain_once(&mut self, spec: &str, chain: &mut Chain) -> Option<()> {
         let chosen = self.has_resolution_chosen_number
             || chain
                 .effects
@@ -3558,7 +3558,7 @@ impl Tx<'_> {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn wrap_line_condition(
+    pub(super) fn wrap_line_condition(
         &mut self,
         api: &str,
         p: &mut Params,
