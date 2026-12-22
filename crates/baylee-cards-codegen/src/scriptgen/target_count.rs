@@ -1,5 +1,6 @@
 //! `TargetMin$` and `TargetMax$` that name a count: "up to X target
-//! creatures, where X is …" (`TargetReq::counted`).
+//! creatures, where X is …", "if the gift was promised, instead two target
+//! cards" (`TargetReq::counted`).
 //!
 //! The engine reads such a number while the targets are being chosen, before
 //! any cost is paid (CR 601.2c). An amount that has no answer until the
@@ -177,6 +178,35 @@ impl Tx<'_> {
             return (n < u8::MAX).then(|| Bound {
                 amount: format!("Amount::Fixed({n})"),
                 most: n,
+            });
+        }
+        let def = self.svars.get(raw)?.trim().to_string();
+        for (head, condition) in [
+            ("Count$PromisedGift.", "Condition::GiftWasPromised"),
+            ("Count$Bargained.", "Condition::Bargained"),
+            // "If you cast this spell during your main phase": it is being
+            // cast by whoever chooses its targets, so only the turn is asked.
+            (
+                "Count$IfCastInOwnMainPhase.",
+                "Condition::All(&[Condition::YourTurn, Condition::Any(&[\
+                 Condition::DuringStep(StepKind::FirstMain), \
+                 Condition::DuringStep(StepKind::PostcombatMain)])])",
+            ),
+        ] {
+            let Some(arms) = def.strip_prefix(head) else {
+                continue;
+            };
+            if !self.on_a_spell {
+                return None;
+            }
+            let (then, otherwise) = arms.split_once('.')?;
+            let (then, otherwise) = (then.parse::<u8>().ok()?, otherwise.parse::<u8>().ok()?);
+            return Some(Bound {
+                amount: format!(
+                    "Amount::IfCondition {{ condition: &{condition}, \
+                     then: &Amount::Fixed({then}), otherwise: &Amount::Fixed({otherwise}) }}"
+                ),
+                most: then.max(otherwise),
             });
         }
         let amount = self.amount_or_count_ext(raw)?;
