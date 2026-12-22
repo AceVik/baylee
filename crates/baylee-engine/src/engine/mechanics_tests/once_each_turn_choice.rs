@@ -4,7 +4,7 @@
 
 use super::*;
 use baylee_cards_dsl::{
-    Amount, CounterKind, Filter, PlayerRel, TargetSpec, Trigger, spell, triggered,
+    Amount, CopyMod, CounterKind, Filter, PlayerRel, TargetSpec, Trigger, spell, triggered,
 };
 
 /// "Whenever you gain life, you may put that many +1/+1 counters on each
@@ -13,6 +13,8 @@ const PARAGON: u32 = 9710;
 /// "Whenever you cast an instant spell, you may copy that spell. Do this
 /// only once each turn."
 const MIRROR: u32 = 9711;
+/// The mirror whose copy is altered: "…, except the copy isn't legendary."
+const BENT_MIRROR: u32 = 9717;
 /// A vanilla 1/1.
 const CUB: u32 = 9712;
 /// "{0} instant: You gain 3 life."
@@ -39,6 +41,20 @@ static MIRROR_ABILITIES: &[AbilityDef] = &[triggered!(
     Trigger::SpellCast(&Filter::And(&[Filter::INSTANT, Filter::ControlledByYou])),
     &[Effect::MayDoOnceEachTurn {
         effects: &[Effect::CopyEventSpellOrAbility],
+    }]
+)];
+static BENT_MIRROR_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::SpellCast(&Filter::And(&[Filter::INSTANT, Filter::ControlledByYou])),
+    &[Effect::MayDoOnceEachTurn {
+        effects: &[Effect::CopySpellOrAbility {
+            target: TargetSpec::EventObject,
+            controller: PlayerRel::You,
+            amount: Amount::Fixed(1),
+            mods: &[CopyMod::RemoveSupertype(
+                baylee_core::types::SupertypeSet::LEGENDARY
+            )],
+            may_choose_new_targets: false,
+        }],
     }]
 )];
 static MENTOR_ABILITIES: &[AbilityDef] = &[triggered!(
@@ -72,6 +88,11 @@ fn board(mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
         vec![
             of(PARAGON, enchantment("Paragon"), PARAGON_ABILITIES),
             of(MIRROR, enchantment("Mirror"), MIRROR_ABILITIES),
+            of(
+                BENT_MIRROR,
+                enchantment("Bent Mirror"),
+                BENT_MIRROR_ABILITIES,
+            ),
             of(MENTOR, enchantment("Mentor"), MENTOR_ABILITIES),
             of(CUB, creature_face("Cub", "{1}", 1, 1), &[]),
             of(TONIC, instant("Tonic"), TONIC_ABILITIES),
@@ -170,8 +191,13 @@ fn a_permanent_that_left_and_returned_has_a_go_of_its_own() {
 /// in response saves nothing (CR 707.10, 608.2h).
 #[test]
 fn a_spell_countered_in_response_is_still_copied() {
-    for countered in [false, true] {
-        let mut engine = board(&[MIRROR], &[TONIC], &[DENY]);
+    for (mirror, countered) in [
+        (MIRROR, false),
+        (MIRROR, true),
+        (BENT_MIRROR, false),
+        (BENT_MIRROR, true),
+    ] {
+        let mut engine = board(&[mirror], &[TONIC], &[DENY]);
         let tonic = cast_tonic(&mut engine);
         if countered {
             walk_until(
@@ -194,7 +220,11 @@ fn a_spell_countered_in_response_is_still_copied() {
         }
         assert_eq!(resolve(&mut engine, true), 1);
         let copied_only = if countered { 3 } else { 6 };
-        assert_eq!(life(&engine, me()), 20 + copied_only, "{countered}");
+        assert_eq!(
+            life(&engine, me()),
+            20 + copied_only,
+            "{mirror} {countered}"
+        );
     }
 }
 
