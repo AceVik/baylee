@@ -132,3 +132,15 @@ fn a_card_refused_as_a_whole_still_shows_its_lines() {
     );
     assert!(causes(FACE).is_empty(), "a vanilla creature has no gap");
 }
+
+#[test]
+fn a_chapter_does_not_see_the_abilities_of_the_ones_before_it() {
+    let saga = found(
+        "Name:Test\nManaCost:2 R\nTypes:Enchantment Saga\nK:Chapter:2:One,Two\n\
+         SVar:One:DB$ ChangeZoneAll | Origin$ Battlefield | Destination$ Exile | \
+         ChangeType$ Creature\n\
+         SVar:Two:DB$ ChangeZone | Origin$ Exile | Destination$ Hand | Hidden$ True | \
+         ChangeType$ Creature.ExiledWithSource | Mandatory$ True\n",
+    );
+    assert!(saga.blockers.is_empty(), "{saga:#?}");
+}

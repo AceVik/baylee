@@ -997,24 +997,27 @@ impl Tx<'_> {
         Some(groups)
     }
 
-    /// Reads one ability of a Saga, for the chapters that share it.
-    pub(super) fn chapter_group(&mut self, name: &str, chapters: &[u8]) -> Option<()> {
+    /// Swaps what a rules line says about `X`, about being a spell and about
+    /// triggering on its own card, and returns what it said before. The
+    /// abilities of a Saga are read with `(false, false, true)`.
+    pub(super) fn swap_line_context(&mut self, to: (bool, bool, bool)) -> (bool, bool, bool) {
+        let from = (self.has_x, self.on_a_spell, self.trigger_is_self);
+        (self.has_x, self.on_a_spell, self.trigger_is_self) = to;
+        from
+    }
+
+    /// Reads one ability of a Saga, for the chapters that share it. It is
+    /// returned and not added to the body, where the next one would see it.
+    pub(super) fn chapter_group(&mut self, name: &str, chapters: &[u8]) -> Option<String> {
         let Some(body) = self.svars.get(name).cloned() else {
             return self.deny(format!("chapter SVar `{name}` missing"));
         };
-        let prev_has_x = std::mem::replace(&mut self.has_x, false);
-        let prev_spell = std::mem::replace(&mut self.on_a_spell, false);
-        let prev_self = std::mem::replace(&mut self.trigger_is_self, true);
-        let read = self.wave28b_read_chapter_chain(&body, name);
-        self.has_x = prev_has_x;
-        self.on_a_spell = prev_spell;
-        self.trigger_is_self = prev_self;
-        let (chain, effects) = read?;
+        let (chain, effects) = self.wave28b_read_chapter_chain(&body, name)?;
         let targets =
             Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
         let second_targets = Self::second_target_req_expr(&chain)
             .map_or_default(|req| format!(", second_targets = Some({req})"));
-        let ability = match chapters {
+        Some(match chapters {
             [chapter] => {
                 if !second_targets.is_empty() && *chapter >= 16 {
                     return self.deny(format!("unsupported chapter `{name}`"));
@@ -1029,9 +1032,7 @@ impl Tx<'_> {
                     .join(", ");
                 format!("chapters!(&[{nums}], &[{effects}]{targets}{second_targets})")
             }
-        };
-        self.body.abilities.push(ability);
-        Some(())
+        })
     }
 
     /// `K:Equip:<cost>[:<valid>:<desc>][:<mod>...]` (CR 702.6a).

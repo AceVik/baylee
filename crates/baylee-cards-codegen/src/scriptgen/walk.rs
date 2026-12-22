@@ -237,11 +237,16 @@ pub(super) fn walk_face<W: Walk>(
             groups = tx.chapter_groups(rest)?;
             Some(())
         })?;
+        let mut abilities = Vec::with_capacity(groups.len());
+        let line = tx.swap_line_context((false, false, true));
         for (name, chapters) in &groups {
             walk.step(tx, Unit::Chapter(name, chapters), |tx| {
-                tx.chapter_group(name, chapters)
+                abilities.push(tx.chapter_group(name, chapters)?);
+                Some(())
             })?;
         }
+        tx.swap_line_context(line);
+        tx.body.abilities.extend(abilities);
     }
     if !tx.wave29_effects_try_idle_last_turn_rules(&script.rules) {
         for (idx, rule) in script.rules.iter().enumerate() {
