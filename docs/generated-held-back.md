@@ -28,6 +28,7 @@ never a reason to edit a card by hand.
 - Invasion of Vryn // Overloaded Mage-Ring: reference `CopySpellAbility` script omits `MayChooseTarget$ True`, so codegen writes `may_choose_new_targets: false` for `"You may choose new targets for the copy."` (`#326`).
 - Bolshack Dragon: `Armored` subtype missing from `subtypes.rs` in `xtask validate`.
 - Omenpath to Naya: `Omenpath` subtype missing from `subtypes.rs` in `xtask validate`.
+- Temple of Khonshu (Darkhold Destiny, read 22.12.2026): enters tapped "unless you control a Dimension", and `Dimension` is in none of Scryfall's subtype catalogs yet. Once codegen writes the subtype, `EnterModifier::TappedUnless` says the rest; the card is written by hand.
 - Psychic Whorl: lowers `"Target opponent"` to `TargetSpec::AnyPlayer` instead of an opponent target, flagged by `xtask validate`.
 - Wildfire Awakener, Neutralize the Guards: `check_text` rejects the generated token's player target and `PumpFilter.controlled_by` lowering respectively.
 - Osgood, Operation Double: cast trigger (`"When you cast this spell, create a token that's a copy of it, except it isn't legendary."`) lowers to stack `Effect::CopySpellOrAbility` instead of creating a token copy on the battlefield when resolved (CR 111.10 / CR 111.13).
