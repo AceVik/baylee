@@ -823,6 +823,10 @@ impl HeuristicAgent {
             min,
             max,
         };
+        // Who exchanges life totals is one choice of two players.
+        if let Some(action) = self.life_exchange_targets(view, offer, context) {
+            return Some(action);
+        }
         // A redirect's and a copy's questions are answered by the spell they
         // turn or copy, and never by their own effect — see `redirect`.
         if let Some(action) = self.stack_targets(view, offer, context) {

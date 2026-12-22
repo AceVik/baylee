@@ -395,7 +395,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // "Up to one" with nothing to point at: nothing to decide.
             return self.ask_trigger_third_target();
         }
-        let max = max.min(u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX));
+        let mut max =
+            max.min(u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX));
+        // What is divided among them gives each at least 1 (CR 601.2d).
+        if let Some(division) = self.stack_divided_spec(top)
+            && division.second
+        {
+            max = max.min(division.total);
+        }
         self.pending_plan = Some(PlanKind::TriggerSecondTarget {
             on_stack: top,
             per_opponent: None,

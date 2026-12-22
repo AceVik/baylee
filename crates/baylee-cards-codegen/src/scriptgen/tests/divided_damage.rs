@@ -273,3 +273,37 @@ fn a_counted_total_is_read_where_it_is_known_in_time() {
         assert!(refused(&trigger(attacks, unknown, 0)), "{unknown}");
     }
 }
+
+/// "When you do, it deals 7 damage divided as you choose among one or two
+/// targets": the reflexive trigger has the targets, the first one has none.
+#[test]
+fn a_reflexive_trigger_divides_damage() {
+    let script = "Name:Test plan\nManaCost:2 R\nTypes:Enchantment\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self \
+         | Execute$ TrigSac | TriggerDescription$ When this enters, sacrifice it. When you do, \
+         it deals 7 damage divided as you choose among one or two targets.\n\
+         SVar:TrigSac:DB$ Sacrifice | Defined$ Self | RememberSacrificed$ True \
+         | SubAbility$ DBTrigger\n\
+         SVar:DBTrigger:DB$ ImmediateTrigger | ConditionDefined$ Remembered \
+         | ConditionPresent$ Card | Execute$ TrigDmg | SubAbility$ DBCleanup \
+         | TriggerDescription$ When you do, it deals 7 damage divided as you choose among one \
+         or two targets.\n\
+         SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Any | NumDmg$ 7 | TargetMin$ 1 \
+         | TargetMax$ 2 | DividedAsYouChoose$ 7\n\
+         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True";
+    let ability = read(script).abilities.join("\n");
+    let (outer, later) = ability
+        .split_once("Effect::ReflexiveTrigger {")
+        .expect("a reflexive trigger");
+    assert!(!outer.contains("targets"), "{ability}");
+    assert!(
+        later.contains("Effect::DealDamageDivided { amount: DivisionAmount::Fixed(7) }"),
+        "{ability}"
+    );
+    assert!(
+        later.contains("min: 1") && later.contains("TargetReq::up_to(TargetSpec::AnyTarget, 2)"),
+        "{ability}"
+    );
+    // More targets than there is damage for.
+    assert!(refused(&script.replace("TargetMax$ 2", "TargetMax$ 8")));
+}

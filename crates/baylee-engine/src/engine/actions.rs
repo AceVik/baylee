@@ -1910,9 +1910,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             &trigger,
                             targets,
                             players.iter().copied().collect(),
-                        ) && !target_groups.is_empty()
-                        {
-                            self.state.bind_one_per_player_groups(id, 0, &target_groups);
+                        ) {
+                            if !target_groups.is_empty() {
+                                self.state.bind_one_per_player_groups(id, 0, &target_groups);
+                            }
+                            self.ask_trigger_division();
                         }
                     }
                     PlanKind::ChooseOpponent { .. } | PlanKind::EntryLookAtOpponentHand => {

@@ -448,7 +448,8 @@ express at all yet.
   CR 702.33b), offered one at a time via `YesNoPrompt::KickerOption` in
   printed Oracle order. Kicking both increments `times_kicked` to 2
   (CR 702.33d). A face with a kicked-only target or a target the kicker
-  replaces carries it in `kicked_targets`; the kicked half is `Effect::IfKicked`
+  replaces ("if this spell was kicked, each creature target player controls
+  phases out instead") carries it in `kicked_targets`; the kicked half is `Effect::IfKicked`
   (any kick) or `Condition::KickedWith(index)` (a specific cost
   `additional_costs[index]`, CR 702.33f), both read on the spell itself and on
   the permanent that spell became as it resolved (CR 400.7d), including its
@@ -1983,8 +1984,10 @@ Removal: `Destroy`, `DestroyAll`, `DestroyOthersNamedLike { target }`
 (Maelstrom Pulse's "and all other permanents with the same name as that
 permanent": it reads the target's name as it resolves, so it is written
 *before* the `Destroy` that moves the target; a nameless target sweeps
-nothing, CR 201.2a), `Regenerate`, `Exile`, `CounterTargetSpell`,
-`CounterTargetAbility`, `CounterTargetSpellOrAbility`,
+nothing, CR 201.2a), `Regenerate`, `Exile`, `CounterTargetSpell` and
+`CounterTargetSpellOrAbility` (each target of an "up to two target spells"
+requirement; one that can't be countered keeps no other from it),
+`CounterTargetAbility`,
 `TargetSourceLosesAbilities` (Tishana's Tidebinder: it reaches the permanent
 whose ability an *earlier* `CounterTargetAbility` in the same effect list
 countered, so it has to follow one; `source_filter` is the printed
@@ -2282,7 +2285,9 @@ trigger uses `IfCondition { condition: Condition::CountersOnSelf(counters::FADE,
 1), then: &[RemoveCounterSelf { kind: counters::FADE, n: 1 }], otherwise:
 &[SacrificeSelf] }`. Removing the last counter does not sacrifice the permanent;
 the upkeep trigger sacrifices it only when no fade counter can be removed.
-Also `AddCounter`, `AddCounterFilter`,
+Also `AddCounter`, `AddCounterFilter` (with `Filter::And` of the kind and
+`Filter::ControlledBy(PlayerRel::Chosen)`: "each creature target player
+controls", read as the counters are put, CR 608.2h),
 `DrainAllCountersIntoSelf` (Thief of Blood), `AddMana`,
 `DelayedManaAtNextMain` (Mana Drain), `SacrificeSelf`,
 `AtNextUpkeepPrinted { ability }` (the delayed triggered ability its card lists
@@ -2950,7 +2955,9 @@ Effects:
   you control"), read off the source as it last was if it is gone, and never
   again after that. Only an amount known then may stand there
   (`Amount::known_when_damage_is_divided`), and its requirement is "any number
-  of targets", since the count may be none. Each chosen target gets at least one; target-count offers
+  of targets", since the count may be none. "8 damage divided as you choose
+  among X target creatures" is `Fixed(8)` with `TargetReq::x_targets`: the
+  engine offers no X above the damage. Each chosen target gets at least one; target-count offers
   respect the available total, including X = 0. Zero targets ask no question.
   `NumberPrompt::DivideDamage` identifies an exact object or a player. The
   last target takes the remainder. Illegal targets lose their shares without
@@ -2959,6 +2966,12 @@ Effects:
   A trigger divides among permanents first and then players, in seat order,
   as a spell and an activation do. The shape lint admits one top-level
   distribution; a trigger's total is printed or counted, never an announced X.
+  A delayed or reflexive trigger ("when you do, it deals 5 damage divided …")
+  is asked the same way as it goes on the stack. A triggered ability may
+  instead divide among its *second* group of targets, inside
+  `Effect::WithSecondTarget` ("and distribute two +1/+1 counters among up to
+  two other target creatures"); its first requirement then has at most one
+  target, and only one of the two groups divides.
 - **`Effect::Discover { mana_value }`** is discover N (Trumpeting
   Carnosaur, CR 701.57a). The cast is offered after the resolution, before
   anyone gets priority. A modal spell cast this way picks its mode, and a
@@ -3902,7 +3915,9 @@ once, when the targets are chosen and before any cost is paid (CR 601.2c,
 target back, and a copy keeps the number it copied. Only an amount with an
 answer at that moment may be a bound
 (`Amount::known_when_targets_are_chosen`); any other is a compile error of the
-card and never a bound of 0. The literal `min` and `max` beside it hold the
+card and never a bound of 0. "When you discard one or more cards this way,
+up to that many target creatures …" is `Amount::EventAmount` on the reflexive
+trigger's requirement: what the trigger remembers is its count. The literal `min` and `max` beside it hold the
 widest range possible. A count cannot be combined with another
 `TargetConstraint`. A kicked spell with another requirement keeps
 `FaceDef::kicked_targets`, and one target per kick `times_kicked_plus`.
@@ -4734,6 +4749,10 @@ Effects:
   opponent (`targets = Some(TargetReq::one(TargetSpec::AnyOpponent))`,
   `with: PlayerRel::Chosen`, which is how a resolution reads its target
   player, as Hurkyl's Recall does); all or nothing (CR 701.12a).
+- `Effect::TargetPlayersExchangeLifeTotals` — "two target players exchange
+  life totals" (Soul Conduit), with
+  `targets = Some(TargetReq::exactly(TargetSpec::AnyPlayer, 2))`: the two
+  named players with each other, and nothing where one of them is gone.
 - `Effect::GainControlAll { filter, to }` — every permanent `filter` matches
   comes under `to`'s control for the rest of the game (Rohgahh of Kher Keep:
   `Effect::ChoosePlayerFrom { among: PlayerRel::EachOpponent }` then

@@ -6839,6 +6839,14 @@ pub enum Effect {
     },
     /// Move the delayed ability's surviving exiled cards to their owners' graveyards.
     ReturnDelayedExileToGraveyard,
+
+    // Lane "targets", December 2026.
+    /// "Two target players exchange life totals" (Soul Conduit, CR 701.12c):
+    /// the two players one requirement names, each gaining or losing the life
+    /// that makes the other's previous total. All of it or nothing (CR
+    /// 701.12a), so with one of them gone nothing happens. Its requirement
+    /// is `TargetReq::exactly(TargetSpec::AnyPlayer, 2)`.
+    TargetPlayersExchangeLifeTotals,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

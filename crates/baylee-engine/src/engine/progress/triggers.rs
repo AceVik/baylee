@@ -1902,13 +1902,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     );
                     continue;
                 }
+                let (min, max) = req.bounds(0);
+                let mut max = max.min(u32::try_from(offered).unwrap_or(u32::MAX));
+                if let Some(total) = self.synthetic_division(&t) {
+                    // Each target gets at least 1 (CR 601.2d).
+                    max = max.min(total);
+                    if max < min {
+                        continue;
+                    }
+                    if max == 0 {
+                        self.push_synthetic_trigger_with_targets(
+                            &t,
+                            SmallVec::new(),
+                            baylee_core::ids::SeatSet::new(),
+                        );
+                        continue;
+                    }
+                }
                 let plan_t = t.clone();
                 self.pending_plan = Some(PlanKind::SyntheticTriggerTarget {
                     trigger: plan_t,
                     per_opponent: None,
                 });
-                let (min, max) = req.bounds(0);
-                let max = max.min(u32::try_from(offered).unwrap_or(u32::MAX));
                 self.pending = Pending::ChooseTargets {
                     player: t.controller,
                     options,

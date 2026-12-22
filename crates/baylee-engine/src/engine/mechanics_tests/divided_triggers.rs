@@ -411,3 +411,75 @@ fn a_spell_and_its_copy_keep_the_division_they_were_cast_with() {
         "3 and 2, twice"
     );
 }
+
+/// "When you do, it deals 7 damage divided as you choose among one or two
+/// targets": a reflexive trigger is asked as it goes on the stack
+/// (CR 603.12, 603.3d), and its counted total caps its targets too.
+#[test]
+fn a_reflexive_trigger_divides_as_it_goes_on_the_stack() {
+    const fn when_you_do(targets: Option<TargetReq>, effects: &'static [Effect]) -> [Effect; 1] {
+        [Effect::ReflexiveTrigger {
+            when: baylee_cards_dsl::ReflexiveWhen::Always,
+            once: true,
+            condition: None,
+            targets,
+            remember: baylee_cards_dsl::TriggerRemember::None,
+            effects,
+        }]
+    }
+    static SEVEN: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        &when_you_do(
+            Some(TargetReq {
+                min: 1,
+                ..TargetReq::up_to(TargetSpec::AnyTarget, 2)
+            }),
+            &[Effect::DealDamageDivided {
+                amount: DivisionAmount::Fixed(7),
+            }],
+        )
+    )];
+    static PER_ARTIFACT: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        &when_you_do(
+            Some(TargetReq::up_to(TargetSpec::AnyTarget, 2)),
+            &[Effect::DealDamageDivided {
+                amount: DivisionAmount::Counted(&Amount::CountOf {
+                    filter: &Filter::And(&[Filter::ARTIFACT, Filter::ControlledByYou]),
+                    zone: ZoneSel::Battlefield,
+                }),
+            }],
+        )
+    )];
+    let seats = |artifacts: usize| {
+        [
+            Seat::with(&vec![RIG; artifacts]).holding(&[SOURCE]).at(20),
+            Seat::with(&[BODY]).at(20),
+        ]
+    };
+    let mut engine = board(7312, source(SEVEN), seats(0));
+    let creature = the(&engine, ZoneLocation::Battlefield, BODY);
+    cast(&mut engine);
+    assert_eq!(bounds(&mut engine), (1, 2));
+    name(&mut engine, &[creature], &[seat(1)]);
+    assert_eq!(divide(&mut engine, &[3]), vec![(Ok(creature), 1, 6)]);
+    settle(&mut engine, me());
+    assert_eq!(marked(&engine, creature), 3);
+    assert_eq!(lives(&engine), [20, 16]);
+
+    for artifacts in [0_usize, 1] {
+        let mut engine = board(
+            7313 + artifacts as u64,
+            source(PER_ARTIFACT),
+            seats(artifacts),
+        );
+        cast(&mut engine);
+        if artifacts == 1 {
+            assert_eq!(bounds(&mut engine), (0, 1), "1 damage has one target");
+            name(&mut engine, &[], &[seat(1)]);
+            assert_eq!(divide(&mut engine, &[]), vec![]);
+        }
+        settle(&mut engine, me());
+        assert_eq!(lives(&engine), [20, 20 - artifacts as i32]);
+    }
+}

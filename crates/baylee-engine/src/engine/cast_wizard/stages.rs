@@ -452,6 +452,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             });
                         }
                     }
+                    if let Some(shares) = self.shares_for_x_targets(&wizard) {
+                        max = max.min(shares);
+                    }
                     // With nothing left to tap, the pool is all that pays,
                     // so the question offers only the X that mana pays:
                     // `{X}{W}` with one {W} floating and no land untapped is

@@ -2574,6 +2574,15 @@ impl HeuristicAgent {
                 Some(all)
             })
         };
+        // "Each creature target player controls": of the player this aims at.
+        let on_their_board = |filter: &Filter| match (filter, aim) {
+            (Filter::And([base, Filter::ControlledBy(PlayerRel::Chosen)]), Aim::Player(player)) => {
+                let mut all = on_board(base)?;
+                all.retain(|o| o.controller == player);
+                Some(all)
+            }
+            _ => on_board(filter),
+        };
         let hostile_subject = subject.is_some_and(|o| self.hostile(o.controller, me));
         Some(match effect {
             Effect::DrawCards { amount } => self.draw_worth(view, me, count(*amount)?),
@@ -2594,6 +2603,15 @@ impl HeuristicAgent {
             // cannot say: half a draw, the even odds.
             Effect::DrawRevealDiscardUnless { .. } => self.draw_worth(view, me, 1) / 2,
             Effect::PutFromHandOnTop { count } => -i64::from(*count) * 250,
+            Effect::TargetPlayersExchangeLifeTotals => {
+                let playing: Vec<_> = view
+                    .seats
+                    .iter()
+                    .filter(|seat| !seat.has_lost())
+                    .map(|seat| seat.player)
+                    .collect();
+                self.best_life_exchange(view, &playing)?.0
+            }
             Effect::GainLife { amount } => count(*amount)? * life_price(view, me),
             Effect::GainLifeFor { amount, who } => {
                 let n = count(*amount)?;
@@ -3112,7 +3130,7 @@ impl HeuristicAgent {
                 self.phase_out_worth(view, target_obj)
             }
             Effect::PhaseOutFilter(filter) => {
-                let matched = on_board(filter)?;
+                let matched = on_their_board(filter)?;
                 if matched.is_empty() && origin.object.is_none() {
                     return None;
                 }
@@ -3518,7 +3536,7 @@ impl HeuristicAgent {
                 amount,
             } => {
                 let n = count(*amount)?;
-                on_board(filter)?
+                on_their_board(filter)?
                     .into_iter()
                     .map(|o| self.counters(view, o, *kind, n))
                     .sum::<Option<i64>>()?

@@ -2471,7 +2471,7 @@ impl Tx<'_> {
             "Phases" => !p.has("WontPhaseInNormal"),
             "DealDamage" => !p.has("DividedAsYouChoose") && !p.has("ExcessSVar"),
             "TapAll" | "UntapAll" | "PumpAll" | "DestroyAll" | "SacrificeAll" | "DamageAll"
-            | "AnimateAll" => {
+            | "AnimateAll" | "PutCounterAll" => {
                 matches!(spec, "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent")
             }
             "Effect" => Self::slot_remembered_effect_ok(spec, p),

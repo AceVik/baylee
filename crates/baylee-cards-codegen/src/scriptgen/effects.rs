@@ -12328,6 +12328,9 @@ impl Tx<'_> {
             return None;
         }
         if let Some(valid) = p.take("AllValid") {
+            if let Some(effects) = self.lane_targets_phase_theirs_out(&valid, target, p) {
+                return Some(effects);
+            }
             if target.is_some() || p.has("Defined") {
                 return None;
             }

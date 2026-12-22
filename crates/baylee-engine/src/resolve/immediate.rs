@@ -1800,21 +1800,12 @@ pub(super) fn exec_immediate(
         // one its player's life can make.
         Effect::ExchangeLifeTotals { with } => {
             let other = players_of(with, state, you, res).first().copied()?;
-            // CR 810.9e: teammates cannot exchange a shared life total.
-            if other == you || state.other_head(you) == Some(other) {
-                return None;
-            }
-            let mine = state.players[usize::from(you.get())].life;
-            let theirs = state.players[usize::from(other.get())].life;
-            let can = |player: PlayerId, delta: i32| {
-                delta == 0
-                    || (!state.life_total_cant_change(player)
-                        && (delta >= 0 || !state.cant_lose_life(player))
-                        && (delta <= 0 || !state.cant_gain_life(player)))
-            };
-            if can(you, theirs - mine) && can(other, mine - theirs) {
-                state.change_life(you, theirs - mine, Cause::Effect);
-                state.change_life(other, mine - theirs, Cause::Effect);
+            super::several_players::exchange_life_totals(state, you, other);
+            None
+        }
+        Effect::TargetPlayersExchangeLifeTotals => {
+            if let [one, other] = super::several_players::targeted(state, res)[..] {
+                super::several_players::exchange_life_totals(state, one, other);
             }
             None
         }

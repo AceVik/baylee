@@ -200,6 +200,26 @@ impl Tx<'_> {
             });
         }
         let def = self.svars.get(raw)?.trim().to_string();
+        if let Some(done) = def.strip_prefix("TriggerRemembered$Valid ") {
+            // "When you discard one or more nonland cards this way, … up to
+            // that many": the trigger carries the number.
+            return (self.reflexive_counts_this_way.as_deref() == Some(done.trim())).then(|| {
+                Bound {
+                    amount: "Amount::EventAmount".to_string(),
+                    most: u8::MAX,
+                }
+            });
+        }
+        if def == "TriggerRemembered$Amount"
+            && self.reflexive_counts_this_way.as_deref() == Some("Card")
+        {
+            // "You may discard any number of cards. When you do, up to that
+            // many": every card counts.
+            return Some(Bound {
+                amount: "Amount::EventAmount".to_string(),
+                most: u8::MAX,
+            });
+        }
         for (head, condition) in [
             ("Count$PromisedGift.", "Condition::GiftWasPromised"),
             ("Count$Bargained.", "Condition::Bargained"),
