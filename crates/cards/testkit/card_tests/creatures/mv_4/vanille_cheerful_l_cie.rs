@@ -9,7 +9,7 @@ use kit::{P0, P1};
 /// Two milled, one permanent card back; with Fang and {3}{B}{G} the meld.
 #[test]
 fn it_returns_a_permanent_card_and_melds_when_paid() {
-    let card = index::VANILLE_CHEERFUL_L_CIE;
+    let card = card_index("577725ae-290f-4081-8352-3317521a096f");
     let mut e = kit::game_now(
         SEED,
         &[index::FANG_FEARLESS_L_CIE],

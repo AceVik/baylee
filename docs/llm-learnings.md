@@ -9543,3 +9543,19 @@ refused at, and completed Replenish (rules revision 5).
   permanent" where the card says "other": the reader read it faithfully and
   the card would be wrong. Compare each new read with the Oracle text, clause
   by clause.
+
+## 2026-12-22 — Three reader lanes merged into one
+
+- **Two lanes read one sentence, and the first asked wins.** "If exactly one
+  creature is attacking" and "for each counter on this" had a reader in two
+  lanes each. No conflict marker shows it: the dump before and after each
+  merge does. Compare the corpus after every merge, and the reviewed
+  definitions one by one.
+- **A second reader can open an older one.** The filter lane let pumps ask an
+  older rule that counts the subject's counters; the values lane's own test
+  then found the wrong amount. Ask the narrower reader first.
+- **Write the name of an effect in full.** `PlayerMaySacrificeN{outcome}` hid
+  both names from the test that checks the reader's words against the DSL.
+- **A review holds what the reader takes.** 35 of the cards read in full play
+  wrong in the engine or in the script. A row in `data/held-back.tsv` keeps
+  the next batch from offering them.

@@ -13,7 +13,7 @@ fn with_argoth_and_four_dead_lands_it_melds_at_upkeep() {
     let mut e = kit::game_now(
         SEED,
         &[
-            index::TITANIA_VOICE_OF_GAEA,
+            card_index("42bccda5-1754-4619-b94f-7a72f934a718"),
             index::ARGOTH_SANCTUM_OF_NATURE,
             index::FOREST,
         ],
