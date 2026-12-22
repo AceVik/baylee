@@ -261,6 +261,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   36 cards played in part and Pack Hunt take the reader's full version
 ///   (`docs/set-progress.md`, 22.12.2026); earlier games keep their old
 ///   definitions.
+///   Every card of a zone that one instruction moves (Synod Sanctum, Pyrrhic
+///   Revival) enters together, so an Aura among them can't enchant another
+///   (CR 303.4f), and "this way" counts a card that had to choose first.
+///   Before, each entered on its own.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

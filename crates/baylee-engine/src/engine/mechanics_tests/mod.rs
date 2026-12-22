@@ -149,6 +149,7 @@ mod wave8b_retrace_scry_monstrosity_suspect_riot_unleash;
 mod wave9a_umbra_mobilize_toughness_detain_locks;
 mod wave9b_crime_expend_clash_addphase_transmute_scavenge;
 mod wave9c_either_openinghand_ring_strive_firebending;
+mod zone_moves_together;
 mod zones;
 mod zones_and_filters;
 

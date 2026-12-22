@@ -1,0 +1,522 @@
+//! `MoveSubject::AllInZone` moves its cards as one event: of one player or of
+//! several, onto the battlefield, and off it and back.
+
+use super::*;
+use crate::choice::{ChoicePrompt, TargetPrompt};
+use crate::event::Cause;
+use crate::object::Status;
+use crate::zone::{Zone, ZonePosition};
+use baylee_cards_dsl::{
+    Amount, ChooseMove, ChooseZone, Duration, EnterModifier, Filter, Modifier, MoveSubject,
+    PlayerRel, ReplacementRule, TargetSpec, Trigger, ZoneRef, ZoneSel, spell, static_ability,
+    triggered,
+};
+use baylee_core::generated::subtypes::enchantment::AURA;
+use baylee_core::preset::RULES_REVISION;
+
+const DRIVER: u32 = 99_870;
+const BEAR: u32 = 99_871;
+const OLD: u32 = 99_872;
+const MINSTREL: u32 = 99_873;
+const TAPLAND: u32 = 99_874;
+const WARDEN: u32 = 99_875;
+const MIMIC: u32 = 99_876;
+const VEST: u32 = 99_877;
+const CAPTAIN: u32 = 99_878;
+const PARTING: u32 = 99_879;
+const GRIEF: u32 = 99_880;
+
+const fn all_of(zone: ZoneSel, filter: &'static Filter, from: ZoneRef, blink: bool) -> Effect {
+    Effect::MoveAndModify {
+        subject: MoveSubject::AllInZone { zone, filter },
+        expected_origin: Some(from),
+        blink,
+        owner_control: true,
+        tapped: false,
+        face: None,
+        counters: None,
+        modifiers: &[],
+        duration: Duration::Indefinitely,
+        attach_source: false,
+        when_source_leaves: None,
+    }
+}
+
+/// The driver's abilities, by index.
+const FROM_HANDS: u32 = 0;
+const BLINK: u32 = 1;
+const COUNTED: u32 = 2;
+static DRIVE: &[AbilityDef] = &[
+    // "Each player may put any number of cards from their hand onto the
+    // battlefield."
+    free(
+        &[Effect::CaptureAffected {
+            first: &[Effect::ForEachPlayer {
+                players: PlayerRel::EachPlayer,
+                effects: &[Effect::ChooseCard {
+                    chooser: PlayerRel::EventPlayer,
+                    zone: ChooseZone::Hand(PlayerRel::EventPlayer),
+                    filter: &Filter::Any,
+                    min: 0,
+                    max: Amount::Fixed(255),
+                    movement: ChooseMove::None,
+                    then: &[],
+                }],
+            }],
+            then: &[all_of(
+                ZoneSel::HandOf(PlayerRel::EachPlayer),
+                &Filter::IsRemembered,
+                ZoneRef::Hand,
+                false,
+            )],
+        }],
+        None,
+    ),
+    // "Exile all creatures and enchantments, then return them."
+    free(
+        &[all_of(
+            ZoneSel::Battlefield,
+            &Filter::Or(&[Filter::CREATURE, Filter::ENCHANTMENT]),
+            ZoneRef::Battlefield,
+            true,
+        )],
+        None,
+    ),
+    // "Return all creature and enchantment cards from your graveyard to the
+    // battlefield. You gain 1 life for each card put onto the battlefield this
+    // way."
+    free(
+        &[Effect::CaptureAffected {
+            first: &[all_of(
+                ZoneSel::GraveyardYou,
+                &Filter::Or(&[Filter::CREATURE, Filter::ENCHANTMENT]),
+                ZoneRef::Graveyard,
+                false,
+            )],
+            then: &[Effect::GainLife {
+                amount: Amount::RememberedCount,
+            }],
+        }],
+        None,
+    ),
+];
+static UNTAPPED_LANDS: &[AbilityDef] = &[AbilityDef::Replacement(ReplacementRule::EnterUntapped(
+    &Filter::YOUR_LAND,
+))];
+static WELCOMES: &[AbilityDef] = &[triggered!(
+    Trigger::EntersBattlefield(&Filter::ANOTHER_CREATURE),
+    &[Effect::gain_life(1)]
+)];
+static COPIES: &[AbilityDef] = &[AbilityDef::CopyOnEnter {
+    target: TargetSpec::Object(&Filter::CREATURE),
+    mods: &[],
+}];
+static ENCHANTS: &[AbilityDef] = &[spell!(
+    &[Effect::AttachSelf {
+        target: TargetSpec::Object(&Filter::CREATURE),
+    }],
+    targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
+)];
+static GRIEVES: &[AbilityDef] = &[
+    ENCHANTS[0],
+    triggered!(
+        Trigger::ExiledFromBattlefield(&Filter::AttachedToBySource),
+        &[Effect::gain_life(1)]
+    ),
+];
+static LEADS: &[AbilityDef] = &[static_ability!(
+    Filter::ANOTHER_CREATURE,
+    Modifier::ModifyPT(1, 1)
+)];
+static PARTS: &[AbilityDef] = &[triggered!(
+    Trigger::LeavesBattlefield(&Filter::This),
+    &[Effect::GainLife {
+        amount: Amount::SourcePower,
+    }]
+)];
+
+/// A table of two at this revision in `active`'s main phase, the driver on
+/// its side.
+fn board(revision: u16, active: PlayerId, fields: [&[u32]; 2], hands: [&[u32]; 2]) -> Bench {
+    let creature = |index, name, abilities| {
+        card(
+            index,
+            creature_face(name, "{2}", 2, 2),
+            KeywordSet::EMPTY,
+            abilities,
+        )
+    };
+    let aura = |index, name, abilities| {
+        let face = FaceDef {
+            subtypes: &[AURA],
+            ..face(name, "{W}", TypeSet::ENCHANTMENT)
+        };
+        card(index, face, KeywordSet::EMPTY, abilities)
+    };
+    let mut tapland = land_face("Slow Meadow");
+    tapland.enter_modifiers = &[EnterModifier::Tapped];
+    let cards = vec![
+        card(
+            DRIVER,
+            face("Driver", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            DRIVE,
+        ),
+        creature(BEAR, "Bear", &[]),
+        creature(OLD, "Old Bear", &[]),
+        creature(MINSTREL, "Minstrel", UNTAPPED_LANDS),
+        card(TAPLAND, tapland, KeywordSet::EMPTY, &[]),
+        creature(WARDEN, "Warden", WELCOMES),
+        creature(MIMIC, "Mimic", COPIES),
+        aura(VEST, "Vest", ENCHANTS),
+        aura(GRIEF, "Grief", GRIEVES),
+        creature(CAPTAIN, "Captain", LEADS),
+        creature(PARTING, "Parting Guest", PARTS),
+    ];
+    let seat = |at: usize| {
+        let mut field = fields[at].to_vec();
+        if at == active.get() as usize {
+            field.push(DRIVER);
+        }
+        Seat::with(&field).holding(hands[at])
+    };
+    let mut engine = bench_at(revision, 99_870, cards, [seat(0), seat(1)]);
+    to_main(&mut engine, active);
+    engine
+}
+
+/// Uses the driver, up to the first question that is no priority or to an
+/// empty stack.
+fn drive(engine: &mut Bench, seat: PlayerId, ability: u32) {
+    let driver = the(engine, ZoneLocation::Battlefield, DRIVER);
+    activate(engine, seat, driver, ability);
+    walk_until(engine, |e| {
+        !matches!(e.pending(), Pending::Priority { .. }) || e.state().zones.stack_is_empty()
+    });
+}
+
+/// Puts every card of both hands except the Forests in, up to the first
+/// question about an entry.
+fn put_hands_in(engine: &mut Bench, seat: PlayerId) {
+    drive(engine, seat, FROM_HANDS);
+    while let Pending::ChooseCards {
+        player,
+        options,
+        prompt: ChoicePrompt::PutOntoBattlefield,
+        ..
+    } = engine.pending().clone()
+    {
+        let objects = options
+            .into_iter()
+            .filter(|&id| {
+                engine
+                    .state()
+                    .object(id)
+                    .and_then(|o| o.card)
+                    .is_some_and(|c| c.index.get() != forest())
+            })
+            .collect();
+        engine
+            .apply(player, PlayerAction::ChooseObjects { objects })
+            .expect("cards of the hand");
+    }
+}
+
+/// Takes the first order wherever a player may choose one for their cards.
+fn in_any_order(engine: &mut Bench) {
+    while let Pending::ChooseCards {
+        player,
+        options,
+        prompt: ChoicePrompt::EntryOrder,
+        ..
+    } = engine.pending().clone()
+    {
+        engine
+            .apply(
+                player,
+                PlayerAction::ChooseObjects {
+                    objects: vec![options[0]],
+                },
+            )
+            .expect("an order");
+    }
+}
+
+fn zone(engine: &Bench, id: ObjectId) -> Zone {
+    engine.state().object(id).expect("a card").zone
+}
+
+fn hand(engine: &Bench, seat: PlayerId, index: u32) -> ObjectId {
+    the(engine, ZoneLocation::Hand(seat), index)
+}
+
+/// Which creatures the copier may copy, and who is asked.
+#[track_caller]
+fn copy_question(engine: &Bench) -> (PlayerId, Vec<ObjectId>) {
+    match engine.pending() {
+        Pending::ChooseTargets {
+            player,
+            options,
+            reason: TargetPrompt::CopyOf,
+            ..
+        } => (*player, options.clone()),
+        other => panic!("what to copy, not {other:?}"),
+    }
+}
+
+fn copy_nothing(engine: &mut Bench, seat: PlayerId) {
+    engine
+        .apply(
+            seat,
+            PlayerAction::ChooseTargets {
+                objects: vec![],
+                players: vec![],
+            },
+        )
+        .expect("no copy");
+}
+
+/// Two cards of one player: what the Minstrel says about lands does not reach
+/// a land that enters with it, in either order (CR 614.12). For a land that
+/// enters after it, its controller chooses which of the two effects applies
+/// first (CR 616.1).
+#[test]
+fn a_rule_of_one_arrival_does_not_reach_the_other() {
+    for revision in [5, RULES_REVISION] {
+        for cards in [[MINSTREL, TAPLAND], [TAPLAND, MINSTREL]] {
+            let mut engine = board(revision, me(), [&[], &[]], [&cards, &[]]);
+            let land = hand(&engine, me(), TAPLAND);
+            put_hands_in(&mut engine, me());
+            in_any_order(&mut engine);
+            settle(&mut engine, me());
+            let land = engine.state().object(land).expect("the land");
+            assert_eq!(land.zone, Zone::Battlefield);
+            assert!(
+                land.status.contains(Status::TAPPED),
+                "revision {revision}, {cards:?}"
+            );
+        }
+    }
+    let mut engine = board(RULES_REVISION, me(), [&[MINSTREL], &[]], [&[TAPLAND], &[]]);
+    put_hands_in(&mut engine, me());
+    assert!(
+        matches!(
+            engine.pending(),
+            Pending::ChooseCards {
+                prompt: ChoicePrompt::EntryReplacement,
+                ..
+            }
+        ),
+        "both effects apply: {:?}",
+        engine.pending()
+    );
+}
+
+/// Cards of two players: each permanent sees the other enter (CR 603.6a).
+#[test]
+fn permanents_of_two_players_see_each_other_enter() {
+    for revision in [5, RULES_REVISION] {
+        let mut engine = board(revision, me(), [&[], &[]], [&[WARDEN], &[WARDEN, BEAR]]);
+        let before = [me(), them()].map(|seat| life(&engine, seat));
+        put_hands_in(&mut engine, me());
+        settle(&mut engine, me());
+        let gained = [(me(), 0), (them(), 1)].map(|(seat, at)| life(&engine, seat) - before[at]);
+        assert_eq!(gained, [2, 2], "revision {revision}");
+    }
+}
+
+/// A copier chooses among what is on the battlefield, not what enters with it
+/// (CR 614.12), whoever puts it in.
+#[test]
+fn a_copier_cannot_copy_what_enters_with_it() {
+    for revision in [5, RULES_REVISION] {
+        for hands in [[[MIMIC], [BEAR]], [[BEAR], [MIMIC]]] {
+            let mut engine = board(revision, me(), [&[], &[OLD]], [&hands[0], &hands[1]]);
+            let old = the(&engine, ZoneLocation::Battlefield, OLD);
+            let seat = if hands[0] == [MIMIC] { me() } else { them() };
+            put_hands_in(&mut engine, me());
+            assert_eq!(
+                copy_question(&engine),
+                (seat, vec![old]),
+                "revision {revision}"
+            );
+        }
+    }
+}
+
+/// An Aura that enters with a creature can't enchant it (CR 303.4f).
+#[test]
+fn an_aura_cannot_enchant_what_enters_with_it() {
+    for hands in [[[VEST], [BEAR]], [[BEAR], [VEST]]] {
+        let mut engine = board(RULES_REVISION, me(), [&[], &[OLD]], [&hands[0], &hands[1]]);
+        let old = the(&engine, ZoneLocation::Battlefield, OLD);
+        let seat = if hands[0] == [VEST] { me() } else { them() };
+        let other = if seat == me() { them() } else { me() };
+        let (vest, bear) = (hand(&engine, seat, VEST), hand(&engine, other, BEAR));
+        put_hands_in(&mut engine, me());
+        let Pending::ChooseCards {
+            player,
+            options,
+            prompt: ChoicePrompt::NewHost { aura },
+            ..
+        } = engine.pending().clone()
+        else {
+            panic!("the Aura's host, not {:?}", engine.pending());
+        };
+        assert_eq!((player, options, aura), (seat, vec![old], vest));
+        assert_eq!(zone(&engine, bear), Zone::Hand, "it waits for the Aura");
+        engine
+            .apply(seat, PlayerAction::ChooseObjects { objects: vec![old] })
+            .expect("the old creature");
+        settle(&mut engine, me());
+        assert_eq!(zone(&engine, bear), Zone::Battlefield);
+        assert_eq!(
+            engine
+                .state()
+                .object(vest)
+                .and_then(|aura| aura.attached_to),
+            Some(old)
+        );
+    }
+}
+
+/// `COMPAT(rules_revision 6)`: below it the creature was on the battlefield
+/// by the time the Aura's host was asked for.
+#[test]
+fn below_revision_6_an_aura_may_enchant_what_enters_with_it() {
+    let mut engine = board(5, me(), [&[], &[OLD]], [&[VEST], &[BEAR]]);
+    let bear = hand(&engine, them(), BEAR);
+    put_hands_in(&mut engine, me());
+    let Pending::ChooseCards { options, .. } = engine.pending() else {
+        panic!("the Aura's host, not {:?}", engine.pending());
+    };
+    assert!(options.contains(&bear));
+    assert_eq!(zone(&engine, bear), Zone::Battlefield);
+}
+
+/// The choices made while they enter come in turn order from the active
+/// player, whichever seat that is (CR 101.4), and all of them before anything
+/// enters.
+#[test]
+fn entry_choices_are_made_in_turn_order_before_anything_enters() {
+    for active in [me(), them()] {
+        let other = if active == me() { them() } else { me() };
+        let mut engine = board(RULES_REVISION, active, [&[OLD], &[]], [&[MIMIC], &[MIMIC]]);
+        let old = the(&engine, ZoneLocation::Battlefield, OLD);
+        let copiers = [active, other].map(|seat| hand(&engine, seat, MIMIC));
+        put_hands_in(&mut engine, active);
+        for seat in [active, other] {
+            assert_eq!(copy_question(&engine), (seat, vec![old]));
+            assert!(copiers.iter().all(|&id| zone(&engine, id) == Zone::Hand));
+            copy_nothing(&mut engine, seat);
+        }
+        settle(&mut engine, active);
+        assert!(
+            copiers
+                .iter()
+                .all(|&id| zone(&engine, id) == Zone::Battlefield)
+        );
+    }
+}
+
+/// The life gained for each card put onto the battlefield this way, out of a
+/// graveyard with these cards.
+fn counted(revision: u16, field: &[u32], cards: [u32; 2]) -> i32 {
+    let mut engine = board(revision, me(), [field, &[]], [&cards, &[]]);
+    for index in cards {
+        let id = hand(&engine, me(), index);
+        engine
+            .state
+            .move_object(
+                id,
+                ZoneLocation::Graveyard(me()),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .expect("a card of the hand");
+    }
+    let before = life(&engine, me());
+    drive(&mut engine, me(), COUNTED);
+    in_any_order(&mut engine);
+    if cards.contains(&MIMIC) {
+        copy_nothing(&mut engine, me());
+    }
+    settle(&mut engine, me());
+    life(&engine, me()) - before
+}
+
+/// "Put onto the battlefield this way" counts every card that entered, also
+/// one that had to choose first.
+/// `COMPAT(rules_revision 6)`: below it that one was left out where another
+/// had entered before it.
+#[test]
+fn every_card_that_entered_is_counted() {
+    assert_eq!(counted(RULES_REVISION, &[OLD], [BEAR, MIMIC]), 2);
+    assert_eq!(counted(5, &[OLD], [BEAR, MIMIC]), 1);
+}
+
+/// An Aura that finds nothing to enchant stays where it is (CR 303.4g) and
+/// was not put onto the battlefield this way, though a creature enters with
+/// it.
+#[test]
+fn an_aura_that_stays_behind_is_not_counted() {
+    for cards in [[VEST, BEAR], [BEAR, VEST]] {
+        assert_eq!(counted(RULES_REVISION, &[], cards), 1, "{cards:?}");
+    }
+    assert_eq!(counted(RULES_REVISION, &[], [VEST, GRIEF]), 0);
+}
+
+/// Exiled together and returned together: the guest's last power is what it
+/// was with the Captain beside it, though the Captain stands before it, and
+/// the Warden sees the other two return.
+#[test]
+fn creatures_leave_together_and_return_together() {
+    for revision in [5, RULES_REVISION] {
+        let mut engine = board(
+            revision,
+            me(),
+            [&[CAPTAIN, PARTING, WARDEN], &[]],
+            [&[], &[]],
+        );
+        let creatures =
+            [CAPTAIN, PARTING, WARDEN].map(|index| the(&engine, ZoneLocation::Battlefield, index));
+        let versions = creatures.map(|id| engine.state().object(id).expect("it").version);
+        let before = life(&engine, me());
+        drive(&mut engine, me(), BLINK);
+        settle(&mut engine, me());
+        for (id, version) in creatures.into_iter().zip(versions) {
+            let object = engine.state().object(id).expect("it");
+            assert_eq!(object.zone, Zone::Battlefield);
+            assert!(object.version > version, "a new object (CR 400.7)");
+        }
+        assert_eq!(life(&engine, me()) - before, 3 + 2, "revision {revision}");
+    }
+}
+
+/// An Aura that leaves with its creature sees it leave (CR 603.10a), though
+/// it stands before it. With nothing else to enchant it stays in exile.
+#[test]
+fn an_aura_sees_its_creature_leave_with_it() {
+    let mut engine = board(RULES_REVISION, me(), [&[OLD], &[]], [&[GRIEF, BEAR], &[]]);
+    let old = the(&engine, ZoneLocation::Battlefield, OLD);
+    let (grief, bear) = (hand(&engine, me(), GRIEF), hand(&engine, me(), BEAR));
+    put_hands_in(&mut engine, me());
+    engine
+        .apply(me(), PlayerAction::ChooseObjects { objects: vec![old] })
+        .expect("the old creature");
+    settle(&mut engine, me());
+    let field = engine.state().zones.list(ZoneLocation::Battlefield);
+    let place = |id| field.iter().position(|&other| other == id);
+    assert!(place(grief) < place(bear), "the Aura stands first");
+    engine
+        .state
+        .object_mut(grief)
+        .expect("the Aura")
+        .attached_to = Some(bear);
+    let before = life(&engine, me());
+    drive(&mut engine, me(), BLINK);
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()) - before, 1);
+    assert_eq!(zone(&engine, bear), Zone::Battlefield);
+    assert_eq!(zone(&engine, grief), Zone::Exile);
+}

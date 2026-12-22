@@ -338,9 +338,23 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
             zone_sel_candidates(state, res, zone, filter)
         }
     };
+    // "All cards" of a zone move as one event: each departure is read before
+    // any of them leaves, and they enter together, so an Aura among them can't
+    // enchant another arrival (CR 303.4f, 614.12).
+    // COMPAT(rules_revision 6): below it each card moved on its own, and an
+    // Aura could take an earlier arrival as its host.
+    let together = state.rules_revision >= 6
+        && matches!(
+            spec.subject,
+            baylee_cards_dsl::MoveSubject::AllInZone { .. }
+        );
     let arriving: SmallVec<[ObjectId; 4]> = if spec.blink {
         let mut exiled: SmallVec<[ObjectId; 4]> = SmallVec::new();
-        for target_id in raw_candidates {
+        let departures: SmallVec<[_; 4]> = raw_candidates
+            .iter()
+            .map(|&id| together.then(|| state.departure_snapshot(id)).flatten())
+            .collect();
+        for (target_id, departure) in raw_candidates.into_iter().zip(departures) {
             if state.object(target_id).is_none_or(|o| {
                 o.zone != Zone::Battlefield
                     || o.status.contains(crate::object::Status::PHASED_OUT)
@@ -355,11 +369,12 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
             if let Some(obj) = state.object_mut(target_id) {
                 obj.kind = ObjectKind::Card;
             }
-            let _ = state.move_object(
+            let _ = state.move_object_with_departure(
                 target_id,
                 ZoneLocation::Exile(owner),
                 ZonePosition::Top,
                 Cause::Effect,
+                departure,
             );
         }
         exiled
@@ -384,24 +399,28 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
             })
             .collect()
     };
+    let staged = together && arriving.len() > 1;
+    if staged {
+        state.entries.stage_simultaneous(&arriving);
+    }
     for id in arriving {
         enter_with_modifiers(state, res, id, spec, counter_pair, live_source);
-        if state
+        // A staged card is still in its old zone, waiting for the others.
+        let entered = state
             .object(id)
             .is_some_and(|o| o.zone == Zone::Battlefield)
-        {
-            res.subject.note_captured_ids(&[id]);
+            || (staged && state.entries.contains(id));
+        if entered && let Some(reference) = crate::entry::battlefield_reference(state, id) {
+            if staged {
+                res.subject.note_captured_entry(id);
+            } else {
+                res.subject.note_captured_ids(&[id]);
+            }
             if res.event_object == Some(id)
                 && let Some(obj) = state.object(id)
             {
                 let power = obj.characteristics().power.unwrap_or(0);
-                res.subject.set_event_identity(Some((
-                    baylee_core::ids::DamageSourceRef {
-                        object: id,
-                        version: obj.version,
-                    },
-                    power,
-                )));
+                res.subject.set_event_identity(Some((reference, power)));
             }
         }
     }

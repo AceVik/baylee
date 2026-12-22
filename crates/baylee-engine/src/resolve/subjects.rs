@@ -155,6 +155,9 @@ pub struct SubjectContext {
     /// runs (`CR 400.7`, `CR 608.2h`).
     pub(crate) remembered_objects: Option<std::sync::Arc<[super::remembered::RememberedObject]>>,
     pub(in crate::resolve) capture_frames: Vec<super::remembered::CaptureFrame>,
+    /// Captured cards that waited to enter together. One that never entered
+    /// is not counted when the capture is read.
+    pub(in crate::resolve) awaited_entries: Vec<ObjectId>,
     /// Damage prevented or replaced by an enclosing prevention/replacement-with-rider
     /// shield or static modifier (`ThisWay::DamagePrevented`, CR 615.5).
     pub(crate) damage_prevented: u32,
@@ -283,6 +286,22 @@ impl SubjectContext {
         }
     }
 
+    /// [`Self::note_captured_ids`] for a card that may still be waiting to
+    /// enter with others: it counts only if it does enter (an Aura with
+    /// nothing to enchant stays where it is, CR 303.4g).
+    pub(crate) fn note_captured_entry(&mut self, id: ObjectId) {
+        self.note_captured_ids(&[id]);
+        if matches!(
+            self.capture_frames.last(),
+            Some(super::remembered::CaptureFrame {
+                phase: super::remembered::CapturePhase::RunningFirst { .. },
+                ..
+            })
+        ) {
+            self.awaited_entries.push(id);
+        }
+    }
+
     /// Record explicit affected/chosen players into an enclosing
     /// `CaptureAffected`'s `first` phase (`ChoosePlayer*`, `Discard`, `DealDamage`).
     pub(crate) fn note_captured_players(&mut self, players: &[baylee_core::ids::PlayerId]) {
@@ -366,6 +385,7 @@ impl SubjectContext {
             target_restore_frames: Vec::new(),
             remembered_objects: None,
             capture_frames: Vec::new(),
+            awaited_entries: Vec::new(),
             damage_prevented: 0,
             damaged_object: None,
             event_source_version: None,
@@ -711,6 +731,16 @@ impl SubjectContext {
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&(
                     255_u8, 553_u16, 4_u8, saved,
+                )));
+        }
+        if !self.awaited_entries.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8,
+                    553_u16,
+                    5_u8,
+                    &self.awaited_entries,
                 )));
         }
         h
