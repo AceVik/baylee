@@ -42,6 +42,9 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::Flipped
         | Filter::Monstrous
         | Filter::Suspected
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Transformed
         | Filter::Solved
         | Filter::Saddled
         | Filter::RingBearer
@@ -208,6 +211,10 @@ fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
         PtCount::Plus { base, .. }
         | PtCount::Complement { count: base, .. }
         | PtCount::Twice(base) => pt_count_reads_combat(*base),
+        PtCount::Sum(left, right) => pt_count_reads_combat(*left) || pt_count_reads_combat(*right),
+        // An amount may read anything the board says: as with
+        // `ModifyPTByAmount`, every announced change counts it again.
+        PtCount::Of(_) => true,
         PtCount::DefendingPlayerControls(_) | PtCount::ControllerOrDefenderControls(_) => true,
         PtCount::DistinctColorsAmong(f)
         | PtCount::DistinctNamesAmong(f)
@@ -500,6 +507,9 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
 
 fn modifier_reads_crime(modifier: &baylee_cards_dsl::Modifier) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amount_reads_crime_at(a, 0)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered {
             trigger, effects, ..
@@ -797,6 +807,9 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
 
 fn modifier_reads_expend(modifier: &baylee_cards_dsl::Modifier) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amount_reads_expend(a)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered {
             trigger, effects, ..
@@ -1628,6 +1641,9 @@ fn modifier_matches(
     amt_pred: &impl Fn(&baylee_cards_dsl::Amount) -> bool,
 ) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amt_matches(a, cond_pred, amt_pred, 0)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered { effects, .. } | Modifier::GrantActivated { effects, .. } => {
             effects_match(effects, cond_pred, amt_pred)
@@ -2239,6 +2255,9 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
 
 fn modifier_reads_cast_origin_zone(modifier: &baylee_cards_dsl::Modifier) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amt_reads_cast_origin_zone(a, 0)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered {
             trigger, effects, ..
@@ -2731,7 +2750,7 @@ fn modifier_reads_fm(
     mod_pred: &impl Fn(&baylee_cards_dsl::Modifier) -> bool,
 ) -> bool {
     use baylee_cards_dsl::Modifier;
-    if mod_pred(modifier) {
+    if mod_pred(modifier) || modifier.any_counted_amount(&|a| amt_reads_fm(a, filter_pred, 0)) {
         return true;
     }
     match modifier {

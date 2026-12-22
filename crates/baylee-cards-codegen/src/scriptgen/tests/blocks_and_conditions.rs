@@ -2091,6 +2091,19 @@ fn wave21d_computed_pt_counts_graveyard_self_grant_and_honest_refusals() {
         ]
     );
 
+    let devotion = read(
+        "Name:DevotionPt\nTypes:Creature\nPT:*/*\n\
+         S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
+         SVar:X:Count$Devotion.White",
+    );
+    assert!(
+        devotion.abilities[0].contains("PtCount::Of(")
+            && devotion.statics.contains("Amount::Devotion"),
+        "{} {:?}",
+        devotion.statics,
+        devotion.abilities
+    );
+
     for bad in [
         "Name:BadGyGreatestMv\nTypes:Creature\nPT:*/*\n\
          S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
@@ -2106,9 +2119,6 @@ fn wave21d_computed_pt_counts_graveyard_self_grant_and_honest_refusals() {
          SVar:X:Count$CardCounters.P1P1",
         "Name:BadOptionalCostMode\nTypes:Enchantment\n\
          S:Mode$ OptionalCost | Cost$ 1",
-        "Name:BadDevotionPt\nTypes:Creature\nPT:*/*\n\
-         S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
-         SVar:X:Count$Devotion.White",
         "Name:BadGyInnerKey\nTypes:Creature\nPT:2/1\n\
          S:Mode$ Continuous | EffectZone$ Graveyard | AffectedZone$ Graveyard | Affected$ Card.Self | AddStaticAbility$ SpeedCast\n\
          SVar:SpeedCast:Mode$ Continuous | Affected$ Card.Self | AffectedZone$ Graveyard | EffectZone$ Graveyard | MayPlay$ True | MayPlayWithoutManaCost$ True",

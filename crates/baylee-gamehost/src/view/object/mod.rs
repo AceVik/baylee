@@ -460,10 +460,7 @@ pub(super) fn public_object(
             .doors
             .is_room()
             .then(|| [obj.doors.is_unlocked(0), obj.doors.is_unlocked(1)]),
-        suspended: known
-            && obj.zone == Zone::Exile
-            && obj.riders.contains(&baylee_engine::object::Rider::Suspend)
-            && obj.counters.get(baylee_cards_dsl::CounterKind::Time) > 0,
+        suspended: known && state.is_suspended(obj),
         plotted: known
             && obj.zone == Zone::Exile
             && obj.riders.contains(&baylee_engine::object::Rider::Plotted),

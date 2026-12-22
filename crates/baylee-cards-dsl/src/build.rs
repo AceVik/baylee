@@ -1250,9 +1250,9 @@ pub mod prelude {
         AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
         CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope,
         DamagedByScope, Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric,
-        GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp,
-        MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
-        ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
+        GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, HandSizeChange, LAYERS,
+        Layer, LifeGainOp, MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement,
+        PtCount, ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
         ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
     };
     pub use crate::{

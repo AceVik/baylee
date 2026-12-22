@@ -701,3 +701,29 @@ fn greatest_power_among_reads_battlefield_and_refuses_hidden_or_off_battlefield(
         .build();
     assert_eq!(matches(&empty_view, &small, &GY_FILTER), None);
 }
+
+/// What the view says is answered, what only the engine keeps is unknown:
+/// a goaded, renowned or transformed permanent carries no mark there.
+#[test]
+fn parity_and_suspension_are_read_and_unmarked_states_stay_unknown() {
+    let mut even = printed(1, 0, "Even", 1);
+    even.mana_value = 2;
+    let mut odd = printed(2, 0, "Odd", 2);
+    odd.mana_value = 3;
+    odd.suspended = true;
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![even.clone(), odd.clone()])
+        .build();
+    assert_eq!(matches(&view, &even, &Filter::EvenManaValue), Some(true));
+    assert_eq!(matches(&view, &odd, &Filter::EvenManaValue), Some(false));
+    assert_eq!(matches(&view, &even, &Filter::Suspended), Some(false));
+    assert_eq!(matches(&view, &odd, &Filter::Suspended), Some(true));
+    for filter in [
+        &Filter::Goaded,
+        &Filter::Renowned,
+        &Filter::Transformed,
+        &Filter::Not(&Filter::Goaded),
+    ] {
+        assert_eq!(matches(&view, &even, filter), None, "{filter:?}");
+    }
+}

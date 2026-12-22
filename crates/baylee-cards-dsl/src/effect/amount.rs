@@ -772,6 +772,10 @@ pub enum Amount {
     /// Every counter on the ability's source, regardless of type or target.
     /// Uses the original incarnation's last known information (CR 608.2h).
     TotalCountersOnSource,
+    // Lane filters.
+    /// "Your speed" (CR 702.179f), zero while you have none. Appended to
+    /// preserve replay identities.
+    YourSpeed,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

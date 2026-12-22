@@ -577,6 +577,10 @@ impl GameState {
             event: crate::event::Departure {
                 sacrificed: false,
                 was_attacking: self.combat.is_attacking(id),
+                // COMPAT(rules_revision 6): below it a blocker that died was
+                // no longer asked whether it had been blocking.
+                was_blocking: self.rules_revision >= 6
+                    && self.combat.blockers.iter().any(|b| b.blocker == id),
                 return_keywords: crate::trigger::return_keyword_counts(self, object),
                 modular_instances: crate::layers::keyword_instances(
                     self,

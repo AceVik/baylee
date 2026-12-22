@@ -3747,6 +3747,9 @@ impl Tx<'_> {
                 self.triggered(spec)
             }
             'S' if self.is_ai_only_static(spec) => Some(()),
+            'S' if super::lane_filters::bans_casting_by_parity(spec) => self.deny(
+                "a casting ban by parity: a spell with {X} is asked before X is chosen".to_string(),
+            ),
             'S' if Self::should_bypass_extra_static(spec) => self.static_ability(spec),
             'S' => match self.try_extra_static(spec) {
                 super::saga_ward_convoke::ExtraOutcome::Handled(res) => res,

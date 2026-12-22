@@ -12,6 +12,7 @@ pub mod cost;
 pub mod counters;
 pub mod effect;
 pub mod filter;
+mod lane_filters;
 pub mod mana_rule;
 pub mod manaread;
 pub mod special;
@@ -166,10 +167,10 @@ pub use static_ability::{
     AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
     CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope, DamagedByScope,
     Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric, GraveyardAltKind,
-    GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier,
-    MultiDrawReplacementKind, NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric,
-    StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
-    ZonePlayManaSpending,
+    GraveyardExileRider, GraveyardRedirectDest, HandSizeChange, LAYERS, Layer, LifeGainOp,
+    MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
+    ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
+    ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
 };
 
 /// A compiled card definition: zero-cost, `'static`, registry-resident.

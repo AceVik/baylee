@@ -44,6 +44,12 @@ fn life_total_operand(state: &GameState, you: PlayerId, operand: LifeTotalOperan
             .filter(|player| !state.has_left(player.id) && state.is_opponent(player.id, you))
             .map(|player| player.life)
             .min(),
+        LifeTotalOperand::HighestOpponent => state
+            .players
+            .iter()
+            .filter(|player| !state.has_left(player.id) && state.is_opponent(player.id, you))
+            .map(|player| player.life)
+            .max(),
     }
 }
 

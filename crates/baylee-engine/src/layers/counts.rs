@@ -164,6 +164,17 @@ pub(super) fn pt_count(
         baylee_cards_dsl::PtCount::PartySize(who) => {
             max_party_size(state, obj, c, you, who, context)
         }
+        // The board as it stands, the object itself with what earlier layers
+        // and the last refresh made of it: enough for what the DSL allows
+        // here, which is nothing about power or toughness.
+        baylee_cards_dsl::PtCount::Of(amount) => {
+            let n = eval::amount_with_context(amount, state, you, context, None);
+            return i16::try_from(n).unwrap_or(i16::MAX);
+        }
+        baylee_cards_dsl::PtCount::Sum(left, right) => {
+            return pt_count(state, obj, c, you, *left, context, read_board)
+                .saturating_add(pt_count(state, obj, c, you, *right, context, read_board));
+        }
         baylee_cards_dsl::PtCount::TotalCountersAmong { filter, kind } => {
             return total_projected_counters(state, obj.id, c, you, filter, kind, context);
         }

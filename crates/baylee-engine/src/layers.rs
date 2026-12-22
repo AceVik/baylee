@@ -1063,6 +1063,11 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Suspended
+        | Filter::Transformed
+        | Filter::EvenManaValue
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX
@@ -1627,6 +1632,8 @@ fn apply(
         | Modifier::SpellCastLimitPerTurn { .. }
         | Modifier::MatchingSpellCastLimitPerTurn { .. }
         | Modifier::PlayerHexproof { .. }
+        | Modifier::PlayerShroud { .. }
+        | Modifier::MaxHandSize { .. }
         | Modifier::GrantActivated { .. }
         | Modifier::GrantActivatedDefinition(_)
         | Modifier::GrantActivatedFromLinkedExile(_)

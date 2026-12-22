@@ -22,6 +22,7 @@ struct PlayerProtection<'a> {
     specific: Vec<&'a crate::effects::ContinuousEffect>,
     hexproof_from: Vec<&'a crate::effects::ContinuousEffect>,
     hexproof: baylee_core::ids::SeatSet,
+    shroud: baylee_core::ids::SeatSet,
     everything: baylee_core::ids::SeatSet,
     ignores_hexproof: bool,
 }
@@ -32,6 +33,7 @@ impl<'a> PlayerProtection<'a> {
             specific: Vec::new(),
             hexproof_from: Vec::new(),
             hexproof: baylee_core::ids::SeatSet::new(),
+            shroud: baylee_core::ids::SeatSet::new(),
             everything: baylee_core::ids::SeatSet::new(),
             ignores_hexproof: false,
         };
@@ -61,6 +63,11 @@ impl<'a> PlayerProtection<'a> {
                 baylee_cards_dsl::Modifier::PlayerHexproof { who } => {
                     for player in effect_players(effect, who, state) {
                         protection.hexproof.insert(player);
+                    }
+                }
+                baylee_cards_dsl::Modifier::PlayerShroud { who } => {
+                    for player in effect_players(effect, who, state) {
+                        protection.shroud.insert(player);
                     }
                 }
                 baylee_cards_dsl::Modifier::IgnoreOpponentsHexproof
@@ -145,6 +152,10 @@ pub fn target_player_options_from(
         .iter()
         .filter(|p| {
             if p.has_lost() || protection.everything.contains(p.id) || (self_only && p.id != you) {
+                return false;
+            }
+            // Shroud stops every chooser, that player included (CR 702.18a).
+            if protection.shroud.contains(p.id) {
                 return false;
             }
             // "Target opponent" is a choice over a smaller set, not a

@@ -699,6 +699,28 @@ pub enum Filter {
     /// has now, so one that lost them has none. Appended to preserve replay
     /// identities.
     HasToxic,
+    // Lane filters.
+    /// Goaded (CR 701.15b): "a goaded creature". The designation a spell or
+    /// ability gave this incarnation, or a static ability that says it is
+    /// goaded; a permanent that left the battlefield answers as it last was
+    /// there. Appended to preserve replay identities.
+    Goaded,
+    /// Renowned (CR 702.112b): "a renowned creature you control". Appended to
+    /// preserve replay identities.
+    Renowned,
+    /// A suspended card (CR 702.62b): in exile, with suspend and with a time
+    /// counter on it. Appended to preserve replay identities.
+    Suspended,
+    /// A "transformed permanent" (CR 701.27g): a double-faced permanent with
+    /// its back face up, however it got there and whichever kind of
+    /// double-faced card it is. Never a permanent that is several cards
+    /// (melded, merged), nor a copy that is represented by a single-faced
+    /// card. Appended to preserve replay identities.
+    Transformed,
+    /// An even mana value, zero included (CR 202.3): "spells with even mana
+    /// values". An odd one is its negation. Appended to preserve replay
+    /// identities.
+    EvenManaValue,
 }
 
 /// What kind of source produced mana a spell was cast with

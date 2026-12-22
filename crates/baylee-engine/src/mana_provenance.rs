@@ -448,6 +448,11 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::Solved
         | Filter::Saddled
         | Filter::RingBearer
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Suspended
+        | Filter::Transformed
+        | Filter::EvenManaValue
         | Filter::Modified
         | Filter::InZone(_) => false,
         _ => true,

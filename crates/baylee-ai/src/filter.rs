@@ -474,6 +474,8 @@ impl HeuristicAgent {
             Filter::HasKeyword(k) => Some(object.keywords & k.bits() != 0),
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
+            Filter::EvenManaValue => Some(object.mana_value % 2 == 0),
+            Filter::Suspended => Some(object.suspended),
             // The printed cost of the face up: no effect here changes a mana
             // cost the view would have to show.
             Filter::ManaCostIs(cost) => object.card.and_then(|card| {
@@ -605,6 +607,9 @@ impl HeuristicAgent {
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX

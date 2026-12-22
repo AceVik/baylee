@@ -685,6 +685,9 @@ fn matches_at(
         }
         Filter::CmcAtMost(n) => object.mana_value <= *n,
         Filter::CmcAtLeast(n) => object.mana_value >= *n,
+        Filter::EvenManaValue => object.mana_value % 2 == 0,
+        // The view marks a suspended card in exile (CR 702.62b).
+        Filter::Suspended => object.suspended,
         Filter::ManaCostIs(cost) => object.card.is_none_or(|card| {
             baylee_cards::by_index(card.index)
                 .and_then(|def| def.faces.get(usize::from(card.face)))
@@ -794,6 +797,9 @@ fn matches_at(
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX

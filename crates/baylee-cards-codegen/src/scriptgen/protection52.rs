@@ -268,8 +268,27 @@ impl Tx<'_> {
                     "Filter::Any",
                     format!("Modifier::ChosenPlayerMaxHandSize({n})"),
                 ));
+            } else if let Some(who) = super::lane_filters::line_players(&affected)
+                && let Some(change) = self.lane_filters_hand_size(Some(&max_hand), None)
+            {
+                mods.push((
+                    "Filter::Any",
+                    format!("Modifier::MaxHandSize {{ who: {who}, change: {change} }}"),
+                ));
             } else {
                 return self.deny(format!("`Continuous.SetMaxHandSize` `{max_hand}`"));
+            }
+        }
+        if let Some(raise) = p.take("RaiseMaxHandSize") {
+            if let Some(who) = super::lane_filters::line_players(&affected)
+                && let Some(change) = self.lane_filters_hand_size(None, Some(&raise))
+            {
+                mods.push((
+                    "Filter::Any",
+                    format!("Modifier::MaxHandSize {{ who: {who}, change: {change} }}"),
+                ));
+            } else {
+                return self.deny(format!("`Continuous.RaiseMaxHandSize` `{raise}`"));
             }
         }
         if let Some(no_hand) = p.take("NoHandSize") {
@@ -334,6 +353,15 @@ impl Tx<'_> {
             mods.push((
                 "Filter::Any",
                 format!("Modifier::PlayerHexproof {{ who: {who} }}"),
+            ));
+            return Some(());
+        }
+        if kw == "Shroud"
+            && let Some(who) = who
+        {
+            mods.push((
+                "Filter::Any",
+                format!("Modifier::PlayerShroud {{ who: {who} }}"),
             ));
             return Some(());
         }

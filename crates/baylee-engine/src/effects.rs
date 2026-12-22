@@ -383,6 +383,8 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::SpellCastLimitPerTurn { .. }
         | Modifier::MatchingSpellCastLimitPerTurn { .. }
         | Modifier::PlayerHexproof { .. }
+        | Modifier::PlayerShroud { .. }
+        | Modifier::MaxHandSize { .. }
         | Modifier::SpellsHaveFlash(_)
         | Modifier::SorceriesHaveFlash
         | Modifier::ManaIsAnyColor
@@ -1006,6 +1008,7 @@ impl EffectTable {
                     | Modifier::RevealOpponentsHands
                     | Modifier::NoMaxHandSize
                     | Modifier::ChosenPlayerMaxHandSize(_)
+                    | Modifier::MaxHandSize { .. }
             ),
         );
         self.hints.insert_if(
@@ -2347,6 +2350,13 @@ mod tests {
             },
             Modifier::PlayerHexproof {
                 who: PlayerRel::You,
+            },
+            Modifier::PlayerShroud {
+                who: PlayerRel::You,
+            },
+            Modifier::MaxHandSize {
+                who: PlayerRel::EachOpponent,
+                change: baylee_cards_dsl::HandSizeChange::Minus(1),
             },
             Modifier::BoastTwice,
             Modifier::SpellsHaveFlash(None),

@@ -54,6 +54,7 @@ pub fn goad_creature(state: &mut GameState, creature: ObjectId, goader: PlayerId
         creature: reference,
         goader,
     });
+    state.board_state_changed();
 }
 
 /// Resolves `Effect::Goad { target }` against live battlefield incarnations.
@@ -167,6 +168,35 @@ pub fn goaders_of(state: &GameState, creature: ObjectId) -> SmallVec<[PlayerId; 
     out
 }
 
+/// Whether `obj` is goaded (CR 701.15b). A permanent that has left answers as
+/// it was: a designation names its exact incarnation and is pruned at a turn
+/// change only, and a static ability is asked about the snapshot.
+pub(crate) fn is_goaded(state: &GameState, obj: &crate::object::GameObject) -> bool {
+    if obj.zone != Zone::Battlefield || obj.status.contains(Status::PHASED_OUT) {
+        return false;
+    }
+    let reference = DamageSourceRef {
+        object: obj.id,
+        version: obj.version,
+    };
+    let live = state
+        .object(obj.id)
+        .is_some_and(|now| now.zone == Zone::Battlefield && now.version == obj.version);
+    state
+        .goaded
+        .0
+        .iter()
+        .any(|entry| entry.creature == reference)
+        || state.effects.iter().any(|fx| {
+            fx.modifier == Modifier::Goaded
+                && if live {
+                    crate::effects::applies_to(state, fx, obj)
+                } else {
+                    crate::effects::applies_to_snapshot(state, fx, obj)
+                }
+        })
+}
+
 /// Expires goad designations created by `player` (CR 701.15a) and prunes any
 /// entries whose target incarnation has left the battlefield (CR 400.7).
 pub(crate) fn expire_for_turn(state: &mut GameState, player: PlayerId) {
@@ -181,6 +211,7 @@ pub(crate) fn expire_for_turn(state: &mut GameState, player: PlayerId) {
                 .is_some_and(|o| o.zone == Zone::Battlefield && o.version == entry.creature.version)
     });
     state.goaded.0 = kept;
+    state.board_state_changed();
 }
 
 /// Expires goad designations across a normal turn transition from `after` to

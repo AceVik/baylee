@@ -938,6 +938,10 @@ pub(crate) fn amount_with_event_amount(
                 .map_or(0, |seats| distinct_sacrificed_card_types_for_seats(state, &seats))
         }
         Amount::OpponentsAttackedThisTurn => opponents_attacked_this_turn(state, you),
+        Amount::YourSpeed => state
+            .players
+            .get(usize::from(you.get()))
+            .map_or(0, |player| u32::from(player.speed)),
         Amount::OpponentsDealtCombatDamageThisTurn => u32::try_from(
             state.players.iter().filter(|p| state.is_opponent(p.id, you)
                 && state.per_turn.damage_log.iter().any(|entry| entry.combat && entry.amount > 0 && entry.to == crate::event::DamageTarget::Player(p.id))).count()

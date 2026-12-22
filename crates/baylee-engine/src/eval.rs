@@ -499,7 +499,13 @@ pub(crate) fn matches_projected_with_choices(
                     .band_of(this)
                     .is_some_and(|band| state.combat.band_of(obj.id) == Some(band))
         }
-        Filter::Blocking => state.combat.blockers.iter().any(|b| b.blocker == obj.id),
+        Filter::Blocking => {
+            state.combat.blockers.iter().any(|b| b.blocker == obj.id)
+                || (state
+                    .object(obj.id)
+                    .is_none_or(|live| live.version != obj.version)
+                    && state.journal.was_blocking_on_departure(obj.id, obj.version))
+        }
         Filter::Blocked => {
             state.object(obj.id).is_some_and(|current| {
                 current.version == obj.version && current.zone == Zone::Battlefield
@@ -873,6 +879,15 @@ pub(crate) fn matches_projected_with_choices(
                     .iter()
                     .any(|ability| matches!(ability, baylee_cards_dsl::AbilityDef::Toxic { .. }))
         }
+        Filter::Goaded => crate::combat::goad::is_goaded(state, obj),
+        Filter::Renowned => {
+            obj.zone == Zone::Battlefield
+                && !obj.status.contains(crate::object::Status::PHASED_OUT)
+                && obj.riders.contains(&crate::object::Rider::Renowned)
+        }
+        Filter::Suspended => state.is_suspended(obj),
+        Filter::Transformed => state.is_transformed_permanent(obj),
+        Filter::EvenManaValue => chars.mana_value() % 2 == 0,
         Filter::BlockedThisTurn => state
             .per_turn
             .blocks

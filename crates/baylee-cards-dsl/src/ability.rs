@@ -230,6 +230,9 @@ pub enum LifeTotalOperand {
     You,
     /// The lowest life total among that controller's opponents still in the game.
     LowestOpponent,
+    /// The highest life total among those opponents: "if an opponent has more
+    /// life than you". Appended to preserve replay identities.
+    HighestOpponent,
 }
 
 /// A recipient of a historical counter placement (CR 122.6).

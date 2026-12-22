@@ -4059,6 +4059,27 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(617);
         }
+        // Lane filters: 620 and up.
+        F::Goaded => {
+            h.u8(255);
+            h.u16(620);
+        }
+        F::Renowned => {
+            h.u8(255);
+            h.u16(621);
+        }
+        F::Suspended => {
+            h.u8(255);
+            h.u16(622);
+        }
+        F::Transformed => {
+            h.u8(255);
+            h.u16(623);
+        }
+        F::EvenManaValue => {
+            h.u8(255);
+            h.u16(624);
+        }
     }
 }
 

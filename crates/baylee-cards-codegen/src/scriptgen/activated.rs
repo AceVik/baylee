@@ -3513,6 +3513,9 @@ impl Tx<'_> {
         if let Some(read) = self.lane_filter_present(p, valid) {
             return read;
         }
+        if let Some(read) = self.lane_filters_present(p, valid) {
+            return read;
+        }
         if p.peek("PresentZone") == Some("Graveyard")
             && (p.peek("PresentPlayer") == Some("You")
                 || (p.peek("PresentPlayer").is_none()

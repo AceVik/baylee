@@ -888,6 +888,9 @@ pub struct Departure {
     /// Whether this incarnation was attacking immediately before departure.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub was_attacking: bool,
+    /// Whether this incarnation was blocking immediately before departure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub was_blocking: bool,
 }
 
 impl std::hash::Hash for Departure {
@@ -908,12 +911,16 @@ impl std::hash::Hash for Departure {
         if self.was_attacking {
             Departure::ATTACKING_TAG.hash(state);
         }
+        if self.was_blocking {
+            Departure::BLOCKING_TAG.hash(state);
+        }
     }
 }
 
 impl Departure {
     // Above the entire encoded Ring-bearer seat range.
     const ATTACKING_TAG: u16 = 257;
+    const BLOCKING_TAG: u16 = 258;
 
     /// Stable continuation fingerprint while a departure awaits trigger collection.
     pub(crate) fn fingerprint(&self) -> u64 {
@@ -947,6 +954,11 @@ impl Departure {
             hash = hash
                 .wrapping_mul(31)
                 .wrapping_add(u64::from(Self::ATTACKING_TAG));
+        }
+        if self.was_blocking {
+            hash = hash
+                .wrapping_mul(31)
+                .wrapping_add(u64::from(Self::BLOCKING_TAG));
         }
         hash
     }
@@ -1009,6 +1021,20 @@ impl Journal {
                 (departure.version == version
                     && matches!(entry.event, GameEvent::ZoneChanged { object, .. } if object == id))
                 .then_some(departure.was_attacking)
+            })
+            .unwrap_or(false)
+    }
+
+    /// Whether this exact permanent was blocking immediately before it left.
+    pub(crate) fn was_blocking_on_departure(&self, id: ObjectId, version: u32) -> bool {
+        self.entries()
+            .iter()
+            .rev()
+            .find_map(|entry| {
+                let departure = entry.departure.as_ref()?;
+                (departure.version == version
+                    && matches!(entry.event, GameEvent::ZoneChanged { object, .. } if object == id))
+                .then_some(departure.was_blocking)
             })
             .unwrap_or(false)
     }

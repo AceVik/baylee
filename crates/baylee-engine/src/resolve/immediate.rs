@@ -2646,6 +2646,7 @@ pub(super) fn exec_immediate(
                 && (1..4).contains(&player.speed)
             {
                 player.speed += 1;
+                state.board_state_changed();
             }
             None
         }
@@ -5852,6 +5853,8 @@ pub(super) fn resolution_bound_seats(
     | Modifier::SpellCastLimitPerTurn { who, .. }
     | Modifier::MatchingSpellCastLimitPerTurn { who, .. }
     | Modifier::PlayerHexproof { who }
+    | Modifier::PlayerShroud { who }
+    | Modifier::MaxHandSize { who, .. }
     | Modifier::PlayerProtectionFrom { who, .. }
     | Modifier::PlayerProtectionFromEverything { who }
     | Modifier::PlayerProtectionFromOpponents { who }

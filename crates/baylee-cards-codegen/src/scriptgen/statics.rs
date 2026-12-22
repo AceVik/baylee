@@ -1898,7 +1898,7 @@ impl Tx<'_> {
         }
     }
 
-    fn pt_count_or_fixed(&mut self, raw: &str) -> Option<String> {
+    pub(super) fn pt_count_or_fixed(&mut self, raw: &str) -> Option<String> {
         let trimmed = raw.trim();
         if let Ok(n) = trimmed.parse::<u16>() {
             return Some(format!("PtCount::Fixed({n})"));
@@ -1906,7 +1906,7 @@ impl Tx<'_> {
         self.pt_count_for_svar(trimmed)
     }
 
-    fn pt_count_for_svar(&mut self, var: &str) -> Option<String> {
+    pub(super) fn pt_count_for_svar(&mut self, var: &str) -> Option<String> {
         let trimmed = var.trim();
         if trimmed.starts_with("Count$") {
             return self.pt_count_expr(trimmed, 0);
@@ -1940,6 +1940,13 @@ impl Tx<'_> {
             return Some(format!(
                 "PtCount::Plus {{ base: &{base}, offset: {offset} }}"
             ));
+        }
+        if let Some((lhs, rhs)) = raw.rsplit_once("/Plus.")
+            && self.svars.contains_key(rhs.trim())
+        {
+            let left = self.pt_count_atom(lhs.trim(), depth + 1)?;
+            let right = self.pt_count_atom(&format!("SVar${}", rhs.trim()), depth + 1)?;
+            return Some(format!("PtCount::Sum(&{left}, &{right})"));
         }
         if let Some(lhs) = raw
             .strip_suffix("/Twice")
@@ -1998,6 +2005,9 @@ impl Tx<'_> {
         }
         if let Some(total) = self.counter_total_pt(count) {
             return Some(total);
+        }
+        if let Some(read) = self.lane_filters_pt_count(count) {
+            return Some(read);
         }
         let Some(valid) = count.strip_prefix("Count$Valid ") else {
             return self.deny(format!("count `{count}`"));

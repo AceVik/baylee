@@ -2360,11 +2360,19 @@ fn wave6_player_statics_and_conditions() {
         ["static_ability!(Filter::Any, Modifier::ChosenPlayerMaxHandSize(4))"]
     );
 
-    // Refusals: global NoMaxHandSize/ExtraLandDrops, player Shroud, unchosen rack.
-    assert!(refused(
+    // Everybody without a maximum hand size.
+    let nobody = read(
         "Name:GlobalHand\nTypes:Artifact\n\
-         S:Mode$ Continuous | Affected$ Player | SetMaxHandSize$ Unlimited"
-    ));
+         S:Mode$ Continuous | Affected$ Player | SetMaxHandSize$ Unlimited",
+    );
+    assert_eq!(
+        nobody.abilities,
+        [
+            "static_ability!(Filter::Any, Modifier::MaxHandSize { who: PlayerRel::EachPlayer, change: HandSizeChange::Unlimited })"
+        ]
+    );
+
+    // Refusals: global ExtraLandDrops, unchosen rack.
     assert!(refused(
         "Name:GlobalLands\nTypes:Enchantment\n\
          S:Mode$ Continuous | Affected$ Player | AdjustLandPlays$ 1"

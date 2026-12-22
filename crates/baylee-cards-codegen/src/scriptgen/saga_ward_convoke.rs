@@ -1637,11 +1637,13 @@ impl Tx<'_> {
         if p.peek("Affected")
             .is_some_and(is_player_continuous_affected)
             && (p.has("SetMaxHandSize")
+                || p.has("RaiseMaxHandSize")
                 || p.has("NoHandSize")
                 || p.has("AdjustLandPlays")
                 || p.has("ControlOpponentsSearchingLibrary")
                 || p.peek("AddKeyword").is_some_and(|k| {
                     k == "Hexproof"
+                        || k == "Shroud"
                         || k == "CantSearchLibrary"
                         || k == "LimitSearchLibrary"
                         || k.starts_with("Protection:")
