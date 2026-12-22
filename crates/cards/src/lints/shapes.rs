@@ -50,14 +50,23 @@ fn division_list_fault(
     }
     match top_level[0] {
         Effect::DealDamageDivided { amount } => {
-            if trigger && !objects_only(req.spec) {
-                return Some("triggered division currently requires object targets");
-            }
-            if trigger && !matches!(amount, baylee_cards_dsl::DivisionAmount::Fixed(_)) {
-                return Some("a triggered distribution needs a fixed announced total");
-            }
-            if trigger && u32::from(req.max) > amount.total(0) {
-                return Some("asks for more targets than there is damage to give each one");
+            if let baylee_cards_dsl::DivisionAmount::Counted(counted) = amount {
+                if !counted.known_when_damage_is_divided() {
+                    return Some("divides a total that is unknown when it is announced");
+                }
+                if req.min > 0 {
+                    return Some("asks for a target where the counted damage may be none");
+                }
+            } else if trigger {
+                if !matches!(amount, baylee_cards_dsl::DivisionAmount::Fixed(_)) {
+                    return Some("a triggered distribution needs a total without an announced X");
+                }
+                if amount
+                    .total(0)
+                    .is_some_and(|total| u32::from(req.max) > total)
+                {
+                    return Some("asks for more targets than there is damage to give each one");
+                }
             }
         }
         Effect::PutCountersDivided { amount, .. } => {

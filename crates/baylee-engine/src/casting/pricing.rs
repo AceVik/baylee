@@ -2087,8 +2087,24 @@ fn clause_preview_targets(
             };
             (min_c, max_c)
         }
-        None | Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups) => {
+        // A count relates no targets (`TargetReq::constraint` never reports one).
+        None
+        | Some(
+            baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups
+            | baylee_cards_dsl::TargetConstraint::CountBetween { .. }
+            | baylee_cards_dsl::TargetConstraint::CountSettled { .. },
+        ) => {
             let avail = u32::try_from(objs.len() + pls.len()).unwrap_or(u32::MAX);
+            if req.counted_bounds().is_some() {
+                let context = crate::eval::live_context(state, card);
+                let (least, most) = crate::eval::target_count::span(req, state, player, context);
+                return ClauseTargets {
+                    min: least,
+                    max: most.min(avail),
+                    objects: objs,
+                    players: pls,
+                };
+            }
             let min_c = if req.count_is_x {
                 0
             } else {
@@ -2539,22 +2555,14 @@ fn modal_matches_target_filter(
     let mut all_guaranteed = true;
     for mode in modes {
         let wall_only = crate::eval::target_domain::walls(mode.targets, mode.second_targets);
-        let reachable = super::requirement_is_reachable_for(
-            mode.targets,
+        if !super::mode_targets_are_reachable(
+            mode,
             state,
             player,
             card,
             Some((def, face_idx)),
             wall_only,
-        ) && super::requirement_is_reachable_for(
-            mode.second_targets,
-            state,
-            player,
-            card,
-            Some((def, face_idx)),
-            wall_only,
-        );
-        if !reachable {
+        ) {
             continue;
         }
         any_mode = true;
@@ -2759,15 +2767,8 @@ fn face_matches_preview_predicate(
                     for mode in modes {
                         let w =
                             crate::eval::target_domain::walls(mode.targets, mode.second_targets);
-                        if !super::requirement_is_reachable_for(
-                            mode.targets,
-                            state,
-                            player,
-                            card,
-                            Some((def, f)),
-                            w,
-                        ) || !super::requirement_is_reachable_for(
-                            mode.second_targets,
+                        if !super::mode_targets_are_reachable(
+                            mode,
                             state,
                             player,
                             card,

@@ -307,6 +307,7 @@ impl Tx<'_> {
         // (verified in `baylee-engine/src/resolve/{zones,counters}.rs`).
         let multi_target_safe = matches!(api, "Pump" | "Destroy")
             || (api == "DealDamage" && !p.has("DamageSource") && !p.has("ExcessSVar"))
+            || (api == "Effect" && p.peek("RememberObjects") == Some("Targeted"))
             || (api == "ChangeZone"
                 && matches!(
                     (p.peek("Origin"), p.peek("Destination")),

@@ -83,16 +83,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let wall_only = crate::eval::target_domain::modes_wall_only(modes, set);
             casting::chosen_modes(modes, set).all(|(_, mode)| {
                 mode.cost_override.is_none()
-                    && [mode.targets, mode.second_targets].into_iter().all(|req| {
-                        casting::requirement_is_reachable_for(
-                            req,
-                            &self.state,
-                            player,
-                            object,
-                            Some((def, 1)),
-                            wall_only,
-                        )
-                    })
+                    && casting::mode_targets_are_reachable(
+                        mode,
+                        &self.state,
+                        player,
+                        object,
+                        Some((def, 1)),
+                        wall_only,
+                    )
             })
         };
         for ability in def.abilities_for_face(1) {

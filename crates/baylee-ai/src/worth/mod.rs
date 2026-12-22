@@ -922,7 +922,7 @@ impl HeuristicAgent {
     }
 
     /// The seat's reading of an amount; `None` where the view cannot say.
-    fn count(
+    pub(crate) fn count(
         &self,
         view: &PlayerView,
         origin: Origin<'_>,

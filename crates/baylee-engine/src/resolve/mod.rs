@@ -106,7 +106,7 @@ mod this_way;
 mod token_choices;
 mod top_card;
 mod would_destroy;
-pub use subjects::{ModalTargetStep, SubjectContext};
+pub use subjects::{Asked, ModalTargetStep, SubjectContext};
 mod amass;
 mod card_copies;
 mod empower;
@@ -168,6 +168,7 @@ mod resume;
 mod search;
 mod search_group;
 mod settle;
+mod several_players;
 mod shared_land;
 mod upgrade;
 pub(crate) mod vote;
@@ -2435,8 +2436,7 @@ pub(super) fn players_of(
                     .then(|| res.target_players.iter().next())
                     .flatten()
             })
-            .into_iter()
-            .collect(),
+            .map_or_else(|| several_players::targeted(state, res), |p| vec![p]),
         // Only an instruction applying to each player names one, and it
         // reads its amounts through `amount_for_player`.
         PlayerRel::Recipient => Vec::new(),
@@ -2842,6 +2842,10 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             res.targets = std::mem::take(&mut res.second_targets)
                 .into_iter()
                 .collect();
+            let asked = state
+                .object(res.on_stack)
+                .and_then(crate::object::GameObject::second_target_req);
+            res.subject.set_asked(Asked([asked, None, None]));
         }
         while let Some(step) = res.subject.take_modal_step(res.effects.len() - res.pc) {
             res.targets = step.targets;
@@ -2853,6 +2857,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             res.subject.set_second_players(step.second_players);
             res.subject.set_third_targets(step.third_targets);
             res.subject.set_third_players(step.third_players);
+            res.subject.set_asked(step.asked);
         }
         let op = res.effects[res.pc];
         // Continuous effects apply at all times (CR 613), so an effect of

@@ -201,6 +201,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
                 DivisionAmount::Fixed(n) => (*n as f32).clamp(1.0, 10.0),
                 DivisionAmount::XPlus(offset) => (3.0 + *offset as f32).clamp(1.0, 10.0),
                 DivisionAmount::XDoubleFrom(_) => 3.0,
+                DivisionAmount::Counted(amount) => amount_scalar(amount).clamp(1.0, 10.0),
             };
             ch.damage_any += v;
         }

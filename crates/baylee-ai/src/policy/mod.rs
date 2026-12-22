@@ -5121,6 +5121,27 @@ fn gift_effects_upside(fx: &[Effect]) -> i64 {
     total
 }
 
+/// What a promised gift adds to the number of targets ("if the gift was
+/// promised, instead return two target cards"), each at the worth of a clause
+/// the gift adds.
+fn gift_targets_upside(reqs: [Option<baylee_cards_dsl::TargetReq>; 3]) -> i64 {
+    use baylee_cards_dsl::{Amount, Condition};
+    let more: i64 = reqs
+        .into_iter()
+        .flatten()
+        .filter_map(baylee_cards_dsl::TargetReq::counted_bounds)
+        .map(|(_, most)| match most {
+            Amount::IfCondition {
+                condition: Condition::GiftWasPromised,
+                then: Amount::Fixed(with),
+                otherwise: Amount::Fixed(without),
+            } => i64::from(*with) - i64::from(*without),
+            _ => 0,
+        })
+        .sum();
+    more.max(0) * 220
+}
+
 fn gift_card_upside(card: CardIdentity, include_spell_fx: bool) -> i64 {
     use baylee_cards_dsl::{Condition, EnterModifier};
     let Some(def) = baylee_cards::by_index(card.index) else {
@@ -5141,6 +5162,15 @@ fn gift_card_upside(card: CardIdentity, include_spell_fx: bool) -> i64 {
         }
     }
     for ab in def.abilities_for_face(usize::from(card.face)) {
+        if let AbilityDef::Spell {
+            targets,
+            second_targets,
+            third_targets,
+            ..
+        } = ab
+        {
+            upside += gift_targets_upside([*targets, *second_targets, *third_targets]);
+        }
         match ab {
             AbilityDef::Spell { effects, .. } if include_spell_fx => {
                 upside += gift_effects_upside(effects);

@@ -2962,14 +2962,20 @@ Effects:
   the stack (603.3d). `DivisionAmount::Fixed(n)` supplies a printed total;
   `DivisionAmount::XPlus(offset)` supplies X plus the fixed offset, saturating
   on overflow; `XDoubleFrom(threshold)` supplies X, doubled when the announced X reaches
-  the threshold. Each chosen target gets at least one; target-count offers
+  the threshold; `Counted(&amount)` is a total the game counts as the targets
+  are chosen ("damage equal to its power", "X, where X is the number of lands
+  you control"), read off the source as it last was if it is gone, and never
+  again after that. Only an amount known then may stand there
+  (`Amount::known_when_damage_is_divided`), and its requirement is "any number
+  of targets", since the count may be none. Each chosen target gets at least one; target-count offers
   respect the available total, including X = 0. Zero targets ask no question.
   `NumberPrompt::DivideDamage` identifies an exact object or a player. The
   last target takes the remainder. Illegal targets lose their shares without
   redistribution (608.2b); copies preserve all shares, including when a new
   player target replaces an object or vice versa (707.10, 115.7f).
-  The shape lint admits one top-level distribution on a spell or a fixed
-  object-only triggered distribution; unsupported nesting remains rejected.
+  A trigger divides among permanents first and then players, in seat order,
+  as a spell and an activation do. The shape lint admits one top-level
+  distribution; a trigger's total is printed or counted, never an announced X.
 - **`Effect::Discover { mana_value }`** is discover N (Trumpeting
   Carnosaur, CR 701.57a). The cast is offered after the resolution, before
   anyone gets priority. A modal spell cast this way picks its mode, and a
@@ -3903,6 +3909,34 @@ The compact DSL value 255 explicitly means unbounded, not exactly 255:
 `TargetReq::bounds` expands it to `u32::MAX`, and each pending target question
 caps that maximum to its actual legal options. Both pending bounds are `u32`;
 exactly-X targeting also preserves the full X instead of truncating at 255.
+
+`TargetReq::up_to_amount(spec, &Amount)`, `exactly_amount(spec, &Amount)` and
+`counted(spec, &min, &max)` print a number of targets that is itself a count:
+"up to X target creatures, where X is the number of verse counters on this",
+"up to that many", "if the gift was promised, instead two target cards"
+(`Amount::IfCondition` with `Condition::GiftWasPromised`, `Bargained`, or
+`YourTurn` and the main phases of `DuringStep`). The engine reads the count
+once, when the targets are chosen and before any cost is paid (CR 601.2c,
+602.2b, 603.3d): a sacrificed source still counts, a later change takes no
+target back, and a copy keeps the number it copied. Only an amount with an
+answer at that moment may be a bound
+(`Amount::known_when_targets_are_chosen`); any other is a compile error of the
+card and never a bound of 0. The literal `min` and `max` beside it hold the
+widest range possible. A count cannot be combined with another
+`TargetConstraint`. A kicked spell with another requirement keeps
+`FaceDef::kicked_targets`, and one target per kick `times_kicked_plus`.
+
+"Any number of target players" is `TargetReq::up_to(TargetSpec::AnyPlayer,
+255)`, "two target opponents" `exactly(TargetSpec::AnyOpponent, 2)`; the
+effects then name them all as `PlayerRel::Chosen`. `DrawCardsFor`,
+`DiscardHand`, `DiscardForPlayers`, `DiscardAmountForPlayers`, `Mill`,
+`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers` and
+`ExileGraveyard` act on each of them in turn order. What acts on one player
+(`SearchLibraryOf`, `ScryFor`, a coin, `YouAndTargetOpponent`) goes inside
+`ForEachPlayer { players: PlayerRel::Chosen, .. }` with
+`PlayerRel::EventPlayer`, and so does an amount that differs from one player
+to the next. An "any target" requirement never makes `Chosen` more than one
+player: its players and its permanents are reached by `DealDamage` together.
 
 `Effect::PayManaToPreventDamage { player, amount }` captures its affected player,
 opens a mana-only resolution window, then asks `NumberPrompt::ManaPayment`.

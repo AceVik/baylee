@@ -369,12 +369,14 @@ pub(super) fn exec_for_each_player(
             return None;
         }
         let cap = super::immediate::REPEAT_CAP as usize;
-        // Who the resolution remembers only the resolution can say.
+        // Who the resolution remembers, and which players "two target players"
+        // are, only the resolution can say.
         let mut seats = if matches!(
             players,
-            baylee_cards_dsl::PlayerRel::RememberedPlayer
-                | baylee_cards_dsl::PlayerRel::RememberedOpponent
-                | baylee_cards_dsl::PlayerRel::UnrememberedPlayer
+            PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
+                | PlayerRel::Chosen
         ) {
             super::players_of(players, state, res.controller, res)
         } else {
