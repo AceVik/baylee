@@ -3,6 +3,7 @@
 
 use std::fmt::{Debug, Write as _};
 
+use crate::blockers::{Tally, Tree};
 use crate::{
     BTreeMap, BTreeSet, Path, collect_scripts, fs, refusal_cause, scriptgen, scripts_root,
     scryfall, stub_names, tokengen,
@@ -25,6 +26,8 @@ pub(crate) struct Narrow<'a> {
 pub(crate) struct Listing<'a> {
     pub(crate) list_read: bool,
     pub(crate) dump: Option<&'a Path>,
+    /// Rank every blocker of the refused scripts, not only the first.
+    pub(crate) blockers: bool,
 }
 
 /// What a run keeps of the scripts it reads in full, for [`Listing`].
@@ -147,6 +150,7 @@ pub(crate) fn transcode_report(
     let (mut read, mut refused) = (0usize, 0usize);
     let mut causes: BTreeMap<String, usize> = BTreeMap::new();
     let mut shown = 0usize;
+    let mut tally = listing.blockers.then(Tally::default);
     // Which stubs a script was actually found for. Reported rather than
     // assumed: the set above holds two spellings for a double-faced card and
     // exactly one of them can match, so a hit is a card — and a worklist
@@ -168,22 +172,31 @@ pub(crate) fn transcode_report(
         }
         let script = lookup.parse(&text);
         let body = scriptgen::transcode(&script, &cats, tokens.as_ref());
-        if body.is_some() || scriptgen::is_vanilla(&script) {
+        let whole = body.is_some() || scriptgen::is_vanilla(&script);
+        let cause = (!whole).then(|| refusal_cause(&script, &cats, tokens.as_ref()));
+        let diagnosis = tally
+            .as_mut()
+            .map(|tally| tally.judge(&script, &cats, tokens.as_ref(), cause.as_deref()))
+            .transpose()
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        if let Some(cause) = cause {
+            refused += 1;
+            let wanted_cause = reason.is_none_or(|want| cause.contains(want));
+            *causes.entry(cause.clone()).or_insert(0usize) += 1;
+            if shown < samples && wanted_cause {
+                shown += 1;
+                println!("--- refused ({cause}): {}\n{text}", path.display());
+                if let Some(diagnosis) = &diagnosis {
+                    print!("{}", Tree(diagnosis));
+                }
+            }
+        } else {
             read += 1;
             kept.read(
                 script_name,
                 path.strip_prefix(&dir).unwrap_or(path),
                 body.as_ref(),
             )?;
-        } else {
-            refused += 1;
-            let cause = refusal_cause(&script, &cats, tokens.as_ref());
-            let wanted_cause = reason.is_none_or(|want| cause.contains(want));
-            *causes.entry(cause.clone()).or_insert(0usize) += 1;
-            if shown < samples && wanted_cause {
-                shown += 1;
-                println!("--- refused ({cause}): {}\n{text}", path.display());
-            }
         }
     }
     let total = read + refused;
@@ -221,6 +234,14 @@ pub(crate) fn transcode_report(
             hit.len()
         );
     }
+    print_causes(&causes, top);
+    if let Some(tally) = tally {
+        tally.print(top);
+    }
+    kept.finish(read)
+}
+
+fn print_causes(causes: &BTreeMap<String, usize>, top: usize) {
     let mut ranked: Vec<(&String, &usize)> = causes.iter().collect();
     ranked.sort_by(|a, b| b.1.cmp(a.1));
     println!("what the refused scripts need next:");
@@ -239,7 +260,6 @@ pub(crate) fn transcode_report(
             rest.len()
         );
     }
-    kept.finish(read)
 }
 
 /// Names the cards one reader would write in full and this pool has not got.

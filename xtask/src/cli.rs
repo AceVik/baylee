@@ -303,6 +303,12 @@ pub(crate) enum Cmd {
         /// in the pool or not yet.
         #[arg(long)]
         dump: Option<PathBuf>,
+        /// Also rank every blocker of the refused scripts, not only the first
+        /// one each: the cards that have it anywhere, and those with no other
+        /// known blocker (an estimate). With `--samples`, each card shows its
+        /// own.
+        #[arg(long)]
+        blockers: bool,
     },
     /// Admit fully readable cards and verify their generated sources and tables.
     Batch {
@@ -489,6 +495,9 @@ pub(crate) enum Cmd {
         /// Directory for cached Scryfall responses.
         #[arg(long, default_value = "data/scryfall-cache")]
         cache: PathBuf,
+        /// Also name every blocker of a refused script and where it sits.
+        #[arg(long)]
+        blockers: bool,
     },
     /// Prepare per-card task packages for LLM implementation batches.
     CardBatch {
