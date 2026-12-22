@@ -4,8 +4,10 @@
 
 use super::*;
 use baylee_cards_dsl::{
-    Amount, CopyMod, CounterKind, Filter, PlayerRel, TargetSpec, Trigger, spell, triggered,
+    Amount, CopyMod, Cost, CounterKind, Filter, PlayerRel, TargetSpec, Trigger, mana_ability,
+    spell, triggered,
 };
+use baylee_core::mana::ManaColor;
 
 /// "Whenever you gain life, you may put that many +1/+1 counters on each
 /// creature you control. Do this only once each turn."
@@ -15,6 +17,19 @@ const PARAGON: u32 = 9710;
 const MIRROR: u32 = 9711;
 /// The mirror whose copy is altered: "…, except the copy isn't legendary."
 const BENT_MIRROR: u32 = 9717;
+/// "Whenever you cast a noncreature spell, you may return target creature
+/// card with mana value equal to that spell's mana value from your
+/// graveyard to your hand. Do this only once each turn."
+const ARCHIVE: u32 = 9718;
+/// "Whenever you cast an artifact spell, you may copy that spell, except
+/// the copy isn't legendary. Do this only once each turn."
+const FORGE: u32 = 9719;
+/// "{T}: Add {C}."
+const ROCK: u32 = 9722;
+/// A legendary artifact for {1}.
+const RELIC: u32 = 9720;
+/// A creature for {2}.
+const BEAR: u32 = 9721;
 /// A vanilla 1/1.
 const CUB: u32 = 9712;
 /// "{0} instant: You gain 3 life."
@@ -57,6 +72,43 @@ static BENT_MIRROR_ABILITIES: &[AbilityDef] = &[triggered!(
         }],
     }]
 )];
+static SAME_VALUE: Filter = Filter::And(&[
+    Filter::CREATURE,
+    Filter::CmcEqualsAmount(&Amount::EventManaValue),
+]);
+static ARCHIVE_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::SpellCast(&Filter::And(&[
+        Filter::NONCREATURE,
+        Filter::ControlledByYou
+    ])),
+    &[Effect::MayDoOnceEachTurn {
+        effects: &[Effect::GraveyardToHand {
+            target: TargetSpec::CardInGraveyard(&SAME_VALUE, PlayerRel::You),
+        }],
+    }],
+    targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(
+        &SAME_VALUE,
+        PlayerRel::You
+    )))
+)];
+static FORGE_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::SpellCast(&Filter::YOUR_ARTIFACT),
+    &[Effect::MayDoOnceEachTurn {
+        effects: &[Effect::CopySpellOrAbility {
+            target: TargetSpec::EventObject,
+            controller: PlayerRel::You,
+            amount: Amount::Fixed(1),
+            mods: &[CopyMod::RemoveSupertype(
+                baylee_core::types::SupertypeSet::LEGENDARY,
+            )],
+            may_choose_new_targets: false,
+        }],
+    }]
+)];
+static ROCK_ABILITIES: &[AbilityDef] = &[mana_ability!(
+    Cost::TAP,
+    &[Effect::mana(ManaColor::Colorless, 1)]
+)];
 static MENTOR_ABILITIES: &[AbilityDef] = &[triggered!(
     Trigger::GainsLife(PlayerRel::You),
     &[Effect::MayDoOnceEachTurn {
@@ -93,6 +145,18 @@ fn board(mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
                 enchantment("Bent Mirror"),
                 BENT_MIRROR_ABILITIES,
             ),
+            of(ARCHIVE, enchantment("Archive"), ARCHIVE_ABILITIES),
+            of(FORGE, enchantment("Forge"), FORGE_ABILITIES),
+            of(
+                RELIC,
+                FaceDef {
+                    supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+                    ..face("Relic", "{1}", TypeSet::ARTIFACT)
+                },
+                &[],
+            ),
+            of(BEAR, creature_face("Bear", "{2}", 2, 2), &[]),
+            of(ROCK, face("Rock", "{2}", TypeSet::ARTIFACT), ROCK_ABILITIES),
             of(MENTOR, enchantment("Mentor"), MENTOR_ABILITIES),
             of(CUB, creature_face("Cub", "{1}", 1, 1), &[]),
             of(TONIC, instant("Tonic"), TONIC_ABILITIES),
@@ -200,23 +264,7 @@ fn a_spell_countered_in_response_is_still_copied() {
         let mut engine = board(&[mirror], &[TONIC], &[DENY]);
         let tonic = cast_tonic(&mut engine);
         if countered {
-            walk_until(
-                &mut engine,
-                |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == them()),
-            );
-            let deny = the(&engine, ZoneLocation::Hand(them()), DENY);
-            engine
-                .apply(them(), PlayerAction::CastSpell { card: deny })
-                .unwrap();
-            engine
-                .apply(
-                    them(),
-                    PlayerAction::ChooseTargets {
-                        objects: vec![tonic],
-                        players: vec![],
-                    },
-                )
-                .unwrap();
+            deny(&mut engine, tonic);
         }
         assert_eq!(resolve(&mut engine, true), 1);
         let copied_only = if countered { 3 } else { 6 };
@@ -225,6 +273,112 @@ fn a_spell_countered_in_response_is_still_copied() {
             20 + copied_only,
             "{mirror} {countered}"
         );
+    }
+}
+
+/// Casts my Relic with the mana of my Rock.
+fn cast_relic(engine: &mut Bench) -> ObjectId {
+    let rock = the(engine, ZoneLocation::Battlefield, ROCK);
+    activate(engine, me(), rock, 0);
+    let relic = the(engine, ZoneLocation::Hand(me()), RELIC);
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: relic })
+        .unwrap();
+    relic
+}
+
+/// The opponent answers the spell on the stack with their Deny.
+fn deny(engine: &mut Bench, spell: ObjectId) {
+    walk_until(
+        engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == them()),
+    );
+    let deny = the(engine, ZoneLocation::Hand(them()), DENY);
+    engine
+        .apply(them(), PlayerAction::CastSpell { card: deny })
+        .unwrap();
+    engine
+        .apply(
+            them(),
+            PlayerAction::ChooseTargets {
+                objects: vec![spell],
+                players: vec![],
+            },
+        )
+        .unwrap();
+}
+
+/// A permanent spell's copy becomes a token (CR 707.10f), here one the
+/// legend rule leaves beside the original, and alone if that was countered.
+#[test]
+fn a_permanent_spell_countered_in_response_still_leaves_its_token() {
+    for countered in [false, true] {
+        let mut engine = board(&[FORGE, ROCK], &[RELIC], &[DENY]);
+        let relic = cast_relic(&mut engine);
+        if countered {
+            deny(&mut engine, relic);
+        }
+        assert_eq!(resolve(&mut engine, true), 1);
+        let state = engine.state();
+        let relics: Vec<_> = state
+            .zones
+            .list(ZoneLocation::Battlefield)
+            .iter()
+            .filter_map(|id| state.object(*id))
+            .filter(|object| state.names.get(object.characteristics().name) == "Relic")
+            .map(|object| {
+                let legendary = baylee_core::types::SupertypeSet::LEGENDARY;
+                (
+                    object.id == relic,
+                    object.characteristics().supertypes.contains(legendary),
+                )
+            })
+            .collect();
+        let token = (false, false);
+        let expected: &[_] = if countered {
+            &[token]
+        } else {
+            &[token, (true, true)]
+        };
+        assert_eq!(relics, expected, "{countered}");
+    }
+}
+
+/// The spell's mana value is the one it was cast with, so countering it in
+/// response neither makes the target illegal nor changes what can be chosen.
+#[test]
+fn a_target_measured_by_the_spell_outlives_the_spell() {
+    for countered in [false, true] {
+        let mut engine = board(&[ARCHIVE, ROCK], &[RELIC, CUB, BEAR], &[DENY]);
+        let [cub, bear] = [CUB, BEAR].map(|index| {
+            let id = the(&engine, ZoneLocation::Hand(me()), index);
+            engine
+                .state
+                .move_object(
+                    id,
+                    ZoneLocation::Graveyard(me()),
+                    crate::zone::ZonePosition::Top,
+                    crate::event::Cause::Effect,
+                )
+                .unwrap();
+            id
+        });
+        let relic = cast_relic(&mut engine);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseTargets { .. })
+        });
+        let choose = |objects| PlayerAction::ChooseTargets {
+            objects,
+            players: vec![],
+        };
+        assert!(engine.apply(me(), choose(vec![bear])).is_err());
+        engine.apply(me(), choose(vec![cub])).unwrap();
+        if countered {
+            deny(&mut engine, relic);
+        }
+        assert_eq!(resolve(&mut engine, true), 1);
+        let hand = objects(&engine, ZoneLocation::Hand(me()), CUB);
+        assert_eq!(hand, vec![cub], "{countered}");
     }
 }
 
