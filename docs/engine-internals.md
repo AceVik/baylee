@@ -3598,7 +3598,7 @@ gone). Each mode begins a step that also says which mode it is
 another mode's target, and the question a mode asks names the mode to the
 seats. `AbilityDef::several_trigger_modes` is the one place that says which
 abilities these are. An ability granted by an effect chooses one mode.
-||||||| parent of 6f723830e6 (wip D2)
+
 ## Events that are journaled only for a listener
 
 `GameEvent::Performed`, `Milled`, `AttachmentChanged` and `Crewed` are
