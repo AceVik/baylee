@@ -1079,6 +1079,20 @@ fn rewrite_nested_token_refs(abilities: &mut [String]) -> bool {
     true
 }
 
+/// `text` without the lines that begin with one of the heads that are to go.
+fn without_lines<'a>(text: &'a str, heads: &[(&str, bool)]) -> std::borrow::Cow<'a, str> {
+    let goes = |line: &str| {
+        heads
+            .iter()
+            .any(|(head, strip)| *strip && line.trim_start().starts_with(head))
+    };
+    if !text.lines().any(goes) {
+        return text.into();
+    }
+    let kept: Vec<&str> = text.lines().filter(|line| !goes(line)).collect();
+    kept.join("\n").into()
+}
+
 fn abilities(
     text: &str,
     ability_keywords: &[String],
@@ -1088,22 +1102,14 @@ fn abilities(
     tokens: Option<&TokenLookup>,
     modules: &mut Vec<String>,
 ) -> Option<(Vec<String>, Vec<&'static str>)> {
-    let cleaned;
-    let source = if strip_all_colors_text || strip_double_faced {
-        cleaned = text
-            .lines()
-            .filter(|l| {
-                let trimmed = l.trim_start();
-                !(strip_all_colors_text && trimmed.starts_with("Text:")
-                    || strip_double_faced && trimmed.starts_with("AlternateMode:"))
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        cleaned.as_str()
-    } else {
-        text
-    };
-    let mut script = crate::scriptgen::parse(source);
+    let source = without_lines(
+        text,
+        &[
+            ("Text:", strip_all_colors_text),
+            ("AlternateMode:", strip_double_faced),
+        ],
+    );
+    let mut script = crate::scriptgen::parse(&source);
     if script.rules.is_empty() && script.svars.is_empty() && ability_keywords.is_empty() {
         return Some((Vec::new(), Vec::new()));
     }
