@@ -21,6 +21,7 @@ mod exile_trig_and_dig_hand;
 mod filter_bindings;
 mod flip_omen_set_state_meld;
 mod goal_mem_slice_a;
+mod greatest_power;
 mod greatest_toughness;
 mod hand_and_draw;
 mod hand_written_sentences;
