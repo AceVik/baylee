@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -35,6 +35,8 @@ const COOKIE: &str = "baylee-play=5e55; Path=/; HttpOnly; SameSite=Strict";
 struct Site {
     dist: PathBuf,
     headers: String,
+    /// A real gateway behind the page, in the place of the few answers here.
+    gateway: Option<SocketAddr>,
     seen: Mutex<Seen>,
 }
 
@@ -73,6 +75,12 @@ fn headers(caddy: &str, host: &str) -> Result<String> {
 
 impl Server {
     pub(super) fn start(root: &Path, dist: &Path) -> Result<Self> {
+        Self::before(root, dist, None)
+    }
+
+    /// As [`Self::start`], with everything outside `/play` answered by the
+    /// gateway at `gateway`, as Caddy hands it on.
+    pub(super) fn before(root: &Path, dist: &Path, gateway: Option<SocketAddr>) -> Result<Self> {
         ensure!(
             dist.join("index.html").is_file(),
             "{} is no trunk build",
@@ -84,6 +92,7 @@ impl Server {
         let site = Arc::new(Site {
             dist: dist.canonicalize()?,
             headers: headers(&caddy, &format!("127.0.0.1:{port}"))?,
+            gateway,
             seen: Mutex::default(),
         });
         let serving = Arc::clone(&site);
@@ -147,12 +156,17 @@ impl Site {
         let mut reader = BufReader::new(stream);
         let mut line = String::new();
         reader.read_line(&mut line)?;
+        let mut head = line.clone();
         let target = line.split(' ').nth(1).unwrap_or("/").to_owned();
         let (mut length, mut known, mut packings) = (0, false, String::new());
         loop {
             let mut header = String::new();
             if reader.read_line(&mut header)? == 0 || header == "\r\n" {
                 break;
+            }
+            if !header.to_ascii_lowercase().starts_with("connection:") || header.contains("pgrade")
+            {
+                head.push_str(&header);
             }
             known |= header.to_ascii_lowercase().starts_with("cookie:")
                 && header.contains("baylee-play=5e55");
@@ -166,6 +180,11 @@ impl Site {
         let mut body = Vec::new();
         reader.take(length).read_to_end(&mut body)?;
         let path = target.split('?').next().unwrap_or("/");
+        if let Some(gateway) = self.gateway
+            && !path.starts_with("/play")
+        {
+            return hand_on(stream, gateway, head, &body);
+        }
         match path.strip_prefix("/play") {
             // A page of the same origin that loads nothing.
             Some("/keep") => send(stream, "200 OK", "text/html", &self.headers, b"<p>keep"),
@@ -236,6 +255,27 @@ impl Site {
             _ => send(stream, "404 Not Found", json, "", b"{}"),
         }
     }
+}
+
+/// One request to the real gateway and its answer back, sockets included. The
+/// connection carries nothing after it, so the next one is looked at again.
+fn hand_on(stream: &TcpStream, gateway: SocketAddr, mut head: String, body: &[u8]) -> Result<()> {
+    if !head.to_ascii_lowercase().contains("\nupgrade:") {
+        head.push_str("Connection: close\r\n");
+    }
+    head.push_str("\r\n");
+    let mut there = TcpStream::connect(gateway)?;
+    there.write_all(head.as_bytes())?;
+    there.write_all(body)?;
+    let (mut from, mut to) = (stream.try_clone()?, there.try_clone()?);
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut from, &mut to);
+        let _ = to.shutdown(std::net::Shutdown::Write);
+    });
+    let mut back = stream;
+    let _ = std::io::copy(&mut there, &mut back);
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+    Ok(())
 }
 
 fn send(mut stream: &TcpStream, status: &str, kind: &str, more: &str, body: &[u8]) -> Result<()> {

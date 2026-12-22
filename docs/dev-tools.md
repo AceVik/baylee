@@ -103,6 +103,16 @@ publication. The hook fails if Trunk's generated markup no longer matches.
 Chrome, under the headers of `scripts/server/play.caddy`, and walks through its
 first minute (`docs/client.md` §"Serving it at /play/").
 
+`cargo tools web drive <dist> --gateway 127.0.0.1:PORT` opens the same build in
+the same browser and obeys one order per line on standard input, for looking at
+it and for measuring it: `go`, `drawn`, `click x y`, `drag`, `wheel`, `key`,
+`type`, `shot NAME`, `size W H`, `eval JS`, `log`, `complaints`, `files`, `quit`.
+`watch SECONDS` says what the pictures drawn meanwhile cost: how many a second
+beside the display's own refreshes, the time between them, the main thread's and
+the GPU's time for each (median, 95th, 99th percentile, most) and the long tasks.
+Requests outside `/play/` go to the gateway, which has to be on this machine.
+`--scale 2` is a display of two pixels to each logical one.
+
 Current landing runs the full gate, the desktop/server feature gate and
 `cargo dev gate wasm`. Android is a test version that joins a release after its
 tag (`docs/mobile.md`); iOS support is coming soon. The mobile commands stay
