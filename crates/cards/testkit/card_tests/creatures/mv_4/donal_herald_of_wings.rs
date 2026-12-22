@@ -50,8 +50,9 @@ fn a_flying_creature_spell_may_leave_a_one_one_spirit_beside_it_once_each_turn()
     for subtype in [ANGEL, SPIRIT] {
         assert!(copy.subtypes.contains(subtype), "in addition");
     }
-    let printed = KeywordSet::FLYING.union(KeywordSet::VIGILANCE);
-    assert!(copy.keywords.contains(printed));
+    for printed in [KeywordSet::FLYING, KeywordSet::VIGILANCE] {
+        assert!(copy.keywords.contains(printed));
+    }
     assert_eq!(pt(&e, kit::obj(&e, P0, angel)), (4, 4), "the original");
 
     assert!(!cast(&mut e, index::WIND_DRAKE, true), "done this turn");

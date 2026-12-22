@@ -34,8 +34,8 @@ cards, readers and review stays valid.
   `baylee-ai` (activations), `baylee-engine` (mana of the other permanents) and
   `baylee-cards` (back faces) before the admission is committed, and give each
   admission commit its own delta file.
-- `KeywordSet::contains(EMPTY)` is false. A table of expected keywords in a
-  test cannot use `EMPTY` for "nothing in particular".
+- `KeywordSet::contains` asks whether any of the keywords is there, not all of
+  them, and is false for `EMPTY`. A test of several keywords asks for each.
 
 ## 2026-12-21 — Jadzia Dax, Living Legacy
 
