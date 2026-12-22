@@ -48,6 +48,7 @@ mod target_damage;
 mod tokens_and_zones;
 mod total_counters;
 mod trigger_limits;
+mod vocabulary;
 mod wave16a;
 mod wave16b;
 mod wave16c;

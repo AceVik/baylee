@@ -30,6 +30,9 @@ use super::*;
 /// Pass E7 adds Dreams of Laguna (`Surveil(1)`, `Draw(1)` with flashback).
 /// Pass E15 adds Reason (`Scry(3)`, front face of Reason // Believe).
 /// Wave 16 (+942 generated cards) adds Council's Deliberation (`Draw(1)`).
+/// Rules revision 6 finishes Abeyance and Dream Cache, and both leave the list:
+/// Abeyance also locks its target out, and Dream Cache puts its two cards back
+/// through a choice of top or bottom, which the gate does not read.
 #[test]
 fn the_counter_gate_lets_only_a_cantrip_resolve() {
     let mut held: Vec<&str> = baylee_cards::all()
@@ -67,14 +70,12 @@ fn the_counter_gate_lets_only_a_cantrip_resolve() {
     assert_eq!(
         held,
         [
-            "Abeyance",
             "Brainstorm",
             "Consider",
             "Contingency Plan",
             "Council's Deliberation",
             "Curate",
             "Deliberate",
-            "Dream Cache",
             "Dreams of Laguna",
             "Everdream",
             "Evermind",

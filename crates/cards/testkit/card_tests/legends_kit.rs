@@ -520,3 +520,32 @@ pub fn must_be_blocked(
     }
     block(e, &[(blocker, attacker)]);
 }
+
+/// Whether `card`, on player 0's battlefield at rules revision `revision` with
+/// ten mana of every colour floating, offers no ability at all: how a card
+/// that gained its activation in a later revision is played below it.
+#[track_caller]
+pub fn offers_no_ability_at(revision: u16, card: CardIndex) -> bool {
+    let mut e = game_at(revision, SEED, &[card], &[gray_ogre()], &[], &[]);
+    let body = obj(&e, P0, card);
+    float(&mut e, P0, &ManaColor::ALL.map(|color| (color, 10)));
+    let Pending::Priority { legal, .. } = e.pending() else {
+        panic!("priority expected, got {:?}", e.pending())
+    };
+    legal.abilities.iter().all(|(source, _)| *source != body)
+}
+
+/// Passes until a yes/no question is asked and returns the player it asks.
+#[track_caller]
+pub fn until_asked(e: &mut Engine<RegistryLookup>) -> PlayerId {
+    pass_until(e, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    let Pending::YesNo { player, .. } = e.pending() else {
+        unreachable!()
+    };
+    *player
+}
+
+/// The number of cards in `seat`'s hand.
+pub fn cards_in_hand(e: &Engine<RegistryLookup>, seat: PlayerId) -> usize {
+    e.state().zones.list(ZoneLocation::Hand(seat)).len()
+}

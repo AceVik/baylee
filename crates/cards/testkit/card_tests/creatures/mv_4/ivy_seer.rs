@@ -3,25 +3,33 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_card_testkit::card_tests::seer_kit::{self, Target};
+use baylee_core::generated::index;
 
 fn ivy_seer() -> CardIndex {
     card_index("f61591d5-0f2a-48cd-a091-863d2e93e019")
 }
 
-/// Ivy Seer (f61591d5-0f2a-48cd-a091-863d2e93e019) — Partial: casts as a 1/1
-/// green Elf Wizard for {3}{G}; the variable hand-reveal activated ability is
-/// omitted and not offered.
+/// "{2}{G}, {T}: Reveal any number of green cards in your hand. Target
+/// creature gets +X/+X until end of turn, where X is the number of cards
+/// revealed this way." Below revision 6 there was no ability.
 #[test]
-fn ivy_seer_casts_as_one_one_and_does_not_offer_unimplemented_reveal_ability() {
-    let mut e = lk::game(SEED, &[], &[], &[ivy_seer(), forest()], &[]);
-    lk::float(&mut e, lk::P0, &[(ManaColor::Green, 4)]);
-    cast_with_floating(&mut e, lk::P0, ivy_seer());
-    lk::settle(&mut e);
-
-    let seer = lk::obj(&e, lk::P0, ivy_seer());
-    assert_eq!(pt(&e, seer), (1, 1));
-    reach_their_main_phase(&mut e, lk::P1);
-    reach_their_main_phase(&mut e, lk::P0);
-    lk::float(&mut e, lk::P0, &[(ManaColor::Green, 3)]);
-    assert!(!lk::offered(&e, ivy_seer(), lk::P0, 0));
+fn ivy_seer_grows_a_creature_for_each_green_card_revealed() {
+    for shown in [2, 0] {
+        let (mut e, green) = seer_kit::press(
+            ivy_seer(),
+            ManaColor::Green,
+            index::LLANOWAR_ELVES,
+            lightning_bolt(),
+            Some(Target::Giant),
+        );
+        let giant = lk::obj(&e, lk::P1, index::HILL_GIANT);
+        seer_kit::reveal(&mut e, lk::P0, &green, &green[..shown]);
+        lk::settle(&mut e);
+        let grown = 3 + i16::try_from(shown).unwrap();
+        assert_eq!(pt(&e, giant), (grown, grown));
+        reach_their_main_phase(&mut e, lk::P1);
+        assert_eq!(pt(&e, giant), (3, 3), "until end of turn");
+    }
+    assert!(lk::offers_no_ability_at(5, ivy_seer()));
 }

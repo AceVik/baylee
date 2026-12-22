@@ -6033,7 +6033,6 @@ impl Tx<'_> {
                 "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
                 "Filter::LAND" => "&Filter::LAND".to_string(),
                 "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
-                "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
                 _ => format!("&{}", self.body.filter_static("CHECK", &expr)),
             };
             return Some(if op == "GT" {
@@ -6333,7 +6332,6 @@ impl Tx<'_> {
         let filter_ref = match filter_expr.as_str() {
             "Filter::Any" => "&Filter::Any".to_string(),
             "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
-            "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
             "Filter::LAND" => "&Filter::LAND".to_string(),
             "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
             "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
@@ -7942,7 +7940,6 @@ impl Tx<'_> {
                 "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
                 "Filter::LAND" => "&Filter::LAND".to_string(),
                 "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
-                "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
                 _ => format!("&{}", self.body.filter_static("TARGET", &tgt_expr)),
             };
             let target_spec = format!("TargetSpec::ObjectOfEventPlayer({tgt_ref})");

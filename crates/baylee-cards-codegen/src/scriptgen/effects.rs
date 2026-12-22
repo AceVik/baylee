@@ -13928,7 +13928,7 @@ impl Tx<'_> {
             *p = probe;
             *sub = trailing;
             return Some(vec![format!(
-                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::create_token(&generated_tokens::{}, 1)],                  otherwise: &[] }}] }}",
+                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::CreateToken {{ token: &generated_tokens::{} }}],                  otherwise: &[] }}] }}",
                 tok_body.constant
             )]);
         }

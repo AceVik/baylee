@@ -13,6 +13,20 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-22 — The reader's version of 37 cards
+
+- A script read in full is not a card that plays. Two of 39 read cleanly
+  and played wrong at the very clause that had been missing (Metalworker,
+  Foreshadow). Only a test that presses that clause showed it.
+- "It has the shape of a finished card" proves nothing if that card's test
+  does not press the ability. Metalworker matches Sacellum Godspeaker, whose
+  reveal makes no mana either.
+- A test at the default house rules plays rules revision 0, so it plays the
+  legacy copy. Pass the current revision, or the new definition is never
+  played.
+- A finished card moves lists elsewhere: the house AI's counter gate and
+  activation census both changed.
+
 ## 2026-12-21 — Jadzia Dax, Living Legacy
 
 - For mana counted on the source, read every counter at the point the

@@ -12,6 +12,32 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## Cards played in part, finished by the reader — 2026-12-22
+
+The reader now reads cards that were written by hand with a clause missing.
+Its version replaced them from rules revision 6 (Card-Forge d5ae75d13e3).
+
+- **36 cards played in part are complete**: Abeyance, Avenging Druid,
+  Bestial Fury, Bone Harvest, Brine Seer, Broken Visage, Cinder Seer, Coral
+  Fighters, Corrupting Licid, Dream Cache, Enraging Licid, Ensnare,
+  Ferocity, Fugitive Druid, Gliding Licid, Haunting Misery, Ivy Seer,
+  Jasmine Seer, Leeching Licid, Mind Maggots, Nightshade Seer, Nurturing
+  Licid, Prophecy, Rapid Decay, Repopulate, Reprocess, Rootwater Thief,
+  Sacred Guide, Scalding Salamander, Shadow Guildmage, Soldevi Sage,
+  Stinging Licid, Tempting Licid, Thwart, Tidal Bore and Transmogrifying
+  Licid.
+- **1 stub is complete**: Pack Hunt.
+- Each plays the clause that was missing in its own test, and all 37 are
+  `Implemented`.
+- **Two were taken back** after their tests failed: Foreshadow and
+  Metalworker (`docs/generated-held-back.md`).
+- `xtask validate`, before and after: 27,590 and 27,591 of 28,036 finished,
+  2,796 and 2,760 of them hand-owned, 24,794 and 24,831 machine-owned; 446
+  and 445 stubs.
+- Eight more precons are offered: Aerodoom, Breakdown Enhanced, Replicator
+  Enhanced, The Spikes, Radiant's Revenge Enhanced, and the decks of Janosch
+  Kühn (1997), Brian Hacker (1998) and Jakub Šlemr (1999).
+
 ## The seven Esika cards' sentences — 2026-12-19
 
 The reader learned the sentences seven hand-written cards were refused at and

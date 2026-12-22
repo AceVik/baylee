@@ -409,6 +409,16 @@ trigger while its source's controller has taken the action this turn (CR
 countered, leaves it triggering, and the source's next controller has a go of
 their own. Below it the ability triggers every time, asks for its targets and
 does nothing once the action was taken.
+Also from revision 6, Abeyance, Avenging Druid, Bestial Fury, Bone Harvest,
+Brine Seer, Broken Visage, Cinder Seer, Coral Fighters, Corrupting Licid,
+Dream Cache, Enraging Licid, Ensnare, Ferocity, Fugitive Druid, Gliding Licid,
+Haunting Misery, Ivy Seer, Jasmine Seer, Leeching Licid, Mind Maggots,
+Nightshade Seer, Nurturing Licid, Prophecy, Rapid Decay, Repopulate,
+Reprocess, Rootwater Thief, Sacred Guide, Scalding Salamander, Shadow
+Guildmage, Soldevi Sage, Stinging Licid, Tempting Licid, Thwart, Tidal Bore
+and Transmogrifying Licid, played in part below it, play all of their printed
+text, and Pack Hunt, a stub below it, plays. Their old definitions are in
+`crates/cards/src/legacy`, and all of them ask with questions that exist.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

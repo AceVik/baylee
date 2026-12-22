@@ -2994,7 +2994,7 @@ fn wave8_prevention_redirect_and_moved_enter_modifiers() {
     );
     assert!(
         self_shield.abilities[0].contains(
-            "PreventAllDamageFromMatchingThisTurn { target: Some(TargetSpec::Source), sources: &Filter::ARTIFACT, combat_only: false }"
+            "PreventAllDamageFromMatchingThisTurn { target: Some(TargetSpec::ThisObject), sources: &Filter::ARTIFACT, combat_only: false }"
         )
     );
 
@@ -3190,7 +3190,7 @@ fn wave9_svar_flags_prevention_and_replacements() {
          SVar:ExSelf:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile",
     );
     assert!(prev.abilities[0].contains("target: Some(TargetSpec::AnyTarget)"));
-    assert!(prev.abilities[1].contains("target: Some(TargetSpec::Source)"));
+    assert!(prev.abilities[1].contains("target: Some(TargetSpec::ThisObject)"));
     assert!(prev.abilities[2].contains("Modifier::NextDestructionClearsDamage"));
 
     let repl = read(

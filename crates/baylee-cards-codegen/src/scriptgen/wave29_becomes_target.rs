@@ -5,6 +5,10 @@
 
 use super::{Params, Tx};
 
+/// "An Aura spell" as the source that targets.
+const AURA_SPELL: &str =
+    "TargetSourceKind::SpellMatching(&Filter::HasSubtype(subtypes::enchantment::AURA))";
+
 impl Tx<'_> {
     /// Lowers `T:Mode$ BecomesTarget`, preserving legacy `Trigger::BecomesTarget`,
     /// `Trigger::EnchantedBecomesTarget`, and `Trigger::TargetedByOpponent` forms
@@ -131,18 +135,9 @@ impl Tx<'_> {
                 "TargetSourceKind::Ability".into(),
                 "Some(PlayerRel::Opponent)",
             )),
-            Some("Spell.Aura") => Some((
-                "TargetSourceKind::SpellMatching(&Filter::AURA)".into(),
-                "None",
-            )),
-            Some("Spell.Aura+YouCtrl") => Some((
-                "TargetSourceKind::SpellMatching(&Filter::AURA)".into(),
-                "Some(PlayerRel::You)",
-            )),
-            Some("Spell.Aura+OppCtrl") => Some((
-                "TargetSourceKind::SpellMatching(&Filter::AURA)".into(),
-                "Some(PlayerRel::Opponent)",
-            )),
+            Some("Spell.Aura") => Some((AURA_SPELL.into(), "None")),
+            Some("Spell.Aura+YouCtrl") => Some((AURA_SPELL.into(), "Some(PlayerRel::You)")),
+            Some("Spell.Aura+OppCtrl") => Some((AURA_SPELL.into(), "Some(PlayerRel::Opponent)")),
             Some("Instant,Sorcery" | "Sorcery,Instant") => Some((
                 "TargetSourceKind::SpellMatching(&Filter::INSTANT_OR_SORCERY)".into(),
                 "None",
