@@ -3352,6 +3352,7 @@ impl Tx<'_> {
                 None | Some("1") => {}
                 Some(n) => return self.deny(format!("a modal trigger choosing `{n}`")),
             }
+            let up_to_one = self.values_modal_trigger_up_to_one(&mut cp, restriction)?;
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Charm.{key}`"));
             }
@@ -3374,7 +3375,10 @@ impl Tx<'_> {
                 return self
                     .deny("a modal trigger with an unsupported number of modes".to_string());
             }
-            let modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+            let mut modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+            if up_to_one {
+                modes.push("mode!(&[])".to_string());
+            }
             self.body.abilities.push(format!(
                 "modal_triggered!({trigger}, &[{}]{zone}{once_per_turn}{condition}{restriction})",
                 modes.join(", ")

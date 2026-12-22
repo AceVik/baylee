@@ -3525,8 +3525,8 @@ fn wave10b_pump_kwchoice_prevent_valid_and_self_lki_counters() {
         self_lki_counters.abilities[0]
     );
 
-    // Non-self TriggeredCard$CardCounters.P1P1 must stay refused; every
-    // counter of this card as it last was is `TotalCountersOnSource`.
+    // Another card's counters must stay refused; every counter of this card as
+    // it last was is `TotalCountersOnSource`.
     assert!(refused(
         "Name:OtherTracker\nManaCost:3 B\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl | TriggerZones$ Battlefield | Execute$ DrawN\n\
@@ -5328,10 +5328,16 @@ fn wave16c_incubate_exploited_warped_snow_and_supported_apis() {
         "{}",
         inc_cast.abilities[0]
     );
-    assert!(refused(
-        "Name:BadIncTimes\nManaCost:X W\nTypes:Sorcery\n\
-         A:SP$ Incubate | Amount$ 2 | Times$ X\nSVar:X:Count$xPaid"
-    ));
+    let inc_x = read(
+        "Name:CountedHatch\nManaCost:X W\nTypes:Sorcery\n\
+         A:SP$ Incubate | Amount$ 2 | Times$ X\nSVar:X:Count$xPaid",
+    );
+    assert!(
+        inc_x.abilities[0]
+            .contains("Effect::Repeat { times: Amount::X, effects: &[Effect::incubate(2)] }"),
+        "{}",
+        inc_x.abilities[0]
+    );
 
     // Exploited self trigger + filtered exploiter/exploited + TriggeredExploited$CardPower.
     let exp_self = read(

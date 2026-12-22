@@ -109,6 +109,7 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "Counter",
     "PutCounter",
     "PutCounterAll",
+    "AddOrRemoveCounter",
     "RemoveCounter",
     "RemoveCounterAll",
     "Proliferate",

@@ -5041,7 +5041,7 @@ impl Tx<'_> {
         } else if p.has("UnlessColor") {
             self.wave29_modal_mana_unless_color_price(raw_cost, p)?
         } else {
-            self.unless_price(raw_cost)?
+            self.values_price_of_unless(raw_cost)?
         };
         if payer == "ANY_PLAYER" {
             let valid_any_player = match &price {
@@ -5267,6 +5267,11 @@ impl Tx<'_> {
             [one] => one.clone(),
             many => format!("Effect::Sequence(&[{}])", many.join(", ")),
         };
+        if let Price::Part(part) = &price
+            && part.starts_with(super::lane_values::UNLESS_MARK)
+        {
+            return self.values_unless_wrap(part, payer, switched, &one);
+        }
         let list = effects.join(", ");
         if payer == "ANY_PLAYER" {
             let Price::Part(raw_cost) = price else {
@@ -5437,7 +5442,7 @@ impl Tx<'_> {
     }
 
     #[allow(clippy::too_many_lines)]
-    pub(super) fn effect_of_inner(
+    pub(super) fn effect_of_rules(
         &mut self,
         api: &str,
         p: &mut Params,
@@ -9884,7 +9889,7 @@ impl Tx<'_> {
     }
 
     /// Reads `Draw<N/You>` used as a loot cost or switched `UnlessCost$`.
-    fn draw_cost_effect(&mut self, raw: &str) -> Option<String> {
+    pub(super) fn draw_cost_effect(&mut self, raw: &str) -> Option<String> {
         let inner = raw.trim().strip_prefix("Draw<")?.strip_suffix('>')?;
         let (count_raw, who) = inner.split_once('/')?;
         if who.trim() != "You" {

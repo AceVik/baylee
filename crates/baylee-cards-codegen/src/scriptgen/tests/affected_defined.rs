@@ -216,20 +216,23 @@ fn wave28_optional_decider_triggers() {
         "{:?}",
         curse.abilities
     );
-    // Modified token under another player's control stays refused.
-    assert!(
-        transcode(
-            &parse(
-                "Name:BadTappedCurse\nManaCost:2 B\nTypes:Enchantment Aura Curse\nK:Enchant:Player\n\
+    // Tapped, that player's token says so; attacking under a player who is
+    // not you is a sentence with no effect of its own.
+    let tapped = "Name:TappedCurse\nManaCost:2 B\nTypes:Enchantment Aura Curse\nK:Enchant:Player\n\
                  T:Mode$ AttackersDeclared | Execute$ TrigToken | TriggerZones$ Battlefield | \
                  AttackedTarget$ Player.EnchantedBy | OptionalDecider$ TriggeredAttackingPlayer\n\
-                 SVar:TrigToken:DB$ Token | TokenOwner$ TriggeredAttackingPlayer | TokenTapped$ True | TokenScript$ b_2_2_zombie",
-            ),
-            &rich_cats,
-            Some(&tok_lookup),
-        )
-        .is_none()
+                 SVar:TrigToken:DB$ Token | TokenOwner$ TriggeredAttackingPlayer | TokenTapped$ True | TokenScript$ b_2_2_zombie";
+    let curse = transcode(&parse(tapped), &rich_cats, Some(&tok_lookup)).expect("tapped token");
+    assert!(
+        curse
+            .abilities
+            .iter()
+            .any(|a| a.contains("who: PlayerRel::EventPlayer, tapped: true, attacking: false")),
+        "{:?}",
+        curse.abilities
     );
+    let attacking = tapped.replace("TokenTapped$ True", "TokenAttacking$ True");
+    assert!(transcode(&parse(&attacking), &rich_cats, Some(&tok_lookup)).is_none());
 }
 
 #[test]

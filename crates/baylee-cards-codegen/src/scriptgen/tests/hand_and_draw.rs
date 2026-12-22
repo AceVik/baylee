@@ -664,10 +664,6 @@ fn wave28_damage_and_draw_dynamic_amounts() {
     );
 
     for bad in [
-        "Name:BadTargetedTotalCounters\nManaCost:2 R\nTypes:Creature\n\
-         T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield | Execute$ TDmg\n\
-         SVar:TDmg:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ X\n\
-         SVar:X:Count$CardCounters.ALL",
         "Name:BadUnboundExileOwn\nManaCost:B\nTypes:Sorcery\n\
          A:SP$ LoseLife | ValidTgts$ Player | LifeAmount$ X\n\
          SVar:X:Count$ValidExile Card.RememberedPlayerOwn",
