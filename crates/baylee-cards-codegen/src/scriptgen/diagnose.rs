@@ -10,7 +10,9 @@
 use super::support::is_vanilla;
 use super::trace::{self, Event, Reader};
 use super::walk::{FaceContext, Unit, Walk, faces, walk_card, walk_face};
-use super::{CardScript, PROSE_KEYS, Params, SubtypeCatalogs, TokenLookup, Tx};
+use super::{
+    CardScript, PROSE_KEYS, Params, SubtypeCatalogs, TokenLookup, Tx, is_optional_cost_static,
+};
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -68,7 +70,8 @@ pub struct Diagnosis {
 /// Finds every blocker of a script.
 ///
 /// A line stops at its first gap, so what is linked below that gap is
-/// [`Unjudged`]. So is a line that fails after one it depends on.
+/// [`Unjudged`]. So is a line that fails after one it depends on, and what
+/// the lines or the faces do not agree on while some of them are unread.
 #[must_use]
 pub fn diagnose(
     script: &CardScript,
@@ -114,8 +117,8 @@ struct Skipping {
     found: Diagnosis,
 }
 
-/// The place of what is not a unit: the checks that close a face or a card.
-const CLOSING: usize = usize::MAX;
+/// The place of what is not a unit: the checks on the whole card.
+const CARD: usize = usize::MAX;
 
 impl Walk for Skipping {
     fn step(
@@ -124,12 +127,8 @@ impl Walk for Skipping {
         unit: Unit<'_>,
         read: impl FnOnce(&mut Tx<'_>) -> Option<()>,
     ) -> Option<()> {
-        let at = if matches!(unit, Unit::Closing) {
-            CLOSING
-        } else {
-            self.at += 1;
-            self.at
-        };
+        self.at += 1;
+        let at = self.at;
         if self.failed.contains_key(&at) {
             return Some(());
         }
@@ -141,7 +140,7 @@ impl Walk for Skipping {
         // A note an earlier line left behind says nothing about this one.
         let kept = tx.unclaimed.borrow().clone().filter(|_| before.is_none());
         let line = unit.line();
-        let below = linked(&line, tx.svars)
+        let below = reachable(&line, tx.svars, |_| true)
             .into_iter()
             .map(|name| tx.svars[name].as_str());
         let text = std::iter::once(line.as_str())
@@ -149,7 +148,23 @@ impl Walk for Skipping {
             .collect::<Vec<_>>()
             .join("\n");
         let label = shorten(&line);
-        if let Some(earlier) = self.failed.values().find(|e| depends_on(&text, e)) {
+        if let Some(first) = self.found.blockers.first()
+            && matches!(unit, Unit::Closing)
+        {
+            // What was read does not go together. What was not may be why.
+            let why = log.iter().rev().find_map(|event| match event {
+                Event::Note(why) => Some(why.as_str()),
+                _ => None,
+            });
+            self.found.unjudged.push(Unjudged {
+                unit: format!(
+                    "{label}: {}",
+                    why.unwrap_or("lines that do not go together")
+                ),
+                svar: None,
+                behind: first.cause.clone(),
+            });
+        } else if let Some(earlier) = self.failed.values().find(|e| depends_on(&text, e)) {
             self.found.unjudged.push(Unjudged {
                 unit: label,
                 svar: None,
@@ -169,16 +184,28 @@ impl Walk for Skipping {
         None
     }
 
-    fn refuse(&mut self, why: String) {
-        self.found.blockers.push(Blocker {
-            unit: "card".to_string(),
-            svar: None,
-            class: "card",
-            cause: why,
-            value: None,
-            evidence: Evidence::Named,
-        });
-        self.failed.insert(CLOSING, String::new());
+    fn refuse(&mut self, why: String) -> Option<()> {
+        if self.failed.contains_key(&CARD) {
+            return Some(());
+        }
+        if let Some(first) = self.found.blockers.first() {
+            self.found.unjudged.push(Unjudged {
+                unit: format!("card: {why}"),
+                svar: None,
+                behind: first.cause.clone(),
+            });
+        } else {
+            self.found.blockers.push(Blocker {
+                unit: "card".to_string(),
+                svar: None,
+                class: "card",
+                cause: why,
+                value: None,
+                evidence: Evidence::Named,
+            });
+        }
+        self.failed.insert(CARD, String::new());
+        None
     }
 
     fn whole(&self) -> bool {
@@ -210,11 +237,26 @@ fn shorten(line: &str) -> String {
 
 /// Whether a line reads something an earlier line, itself unread, provides:
 /// a kicker, another optional cost, the level below, or a choice made as the
-/// permanent enters.
+/// permanent enters. Both texts carry what the line links to.
 fn depends_on(line: &str, earlier: &str) -> bool {
     let provides = |head: &str| earlier.starts_with(head);
+    let optional_cost = || {
+        let own = earlier.lines().next().unwrap_or_default();
+        provides("K:MayFlashCost") || own.strip_prefix("S:").is_some_and(is_optional_cost_static)
+    };
+    // How the readers of an optional cost spell that it was paid, or what
+    // was revealed for it.
+    let asks_for_it = [
+        "OptionalCost",
+        "OptionalGenericCostPaid",
+        "Collected",
+        "Beheld",
+        "Count$Presence_",
+        "RevealedCards$",
+        "Revealed$",
+    ];
     (provides("K:Kicker") || provides("K:Multikicker")) && line.contains("icked")
-        || provides("S:Mode$ OptionalCost") && line.contains("OptionalCost")
+        || optional_cost() && asks_for_it.iter().any(|word| line.contains(word))
         || provides("K:Class:") && line.starts_with("K:Class:")
         || (provides("K:ETBReplacement") || provides("R:Event$ Moved"))
             && (line.contains("Chosen") || line.contains("NamedCard"))
@@ -222,6 +264,12 @@ fn depends_on(line: &str, earlier: &str) -> bool {
 
 /// The abilities a line links to, nearest first.
 fn linked<'s>(line: &str, svars: &'s SVars) -> Vec<&'s str> {
+    reachable(line, svars, is_ability)
+}
+
+/// The `SVar`s of one kind a line links to through others of that kind,
+/// nearest first.
+fn reachable<'s>(line: &str, svars: &'s SVars, kind: impl Fn(&str) -> bool) -> Vec<&'s str> {
     let mut found: Vec<&str> = Vec::new();
     let mut lines = vec![line];
     let mut next = 0;
@@ -235,7 +283,7 @@ fn linked<'s>(line: &str, svars: &'s SVars) -> Vec<&'s str> {
             })
             .flat_map(|part| part.split(|c: char| !c.is_alphanumeric() && c != '_'));
         for (name, body) in words.filter_map(|word| svars.get_key_value(word)) {
-            if is_ability(body) && !found.contains(&name.as_str()) {
+            if kind(body) && !found.contains(&name.as_str()) {
                 found.push(name);
             }
         }
@@ -250,6 +298,20 @@ fn is_ability(body: &str) -> bool {
         body.split_once('$').map(|(head, _)| head.trim()),
         Some("AB" | "DB" | "SP" | "ST" | "Mode" | "Event")
     )
+}
+
+/// A reason in the wording that equal gaps share. The script writes "blocks
+/// or becomes blocked by" as two lines that mirror each other, and one
+/// missing relation keeps both from being read.
+#[must_use]
+pub fn shared_wording(why: String) -> String {
+    let sides = why
+        .strip_prefix("a block between `")
+        .and_then(|rest| rest.strip_suffix('`')?.split_once("` and `"));
+    match sides {
+        Some((one, other)) if other < one => format!("a block between `{other}` and `{one}`"),
+        _ => why,
+    }
 }
 
 /// Whether a reason says that something was not read and leaves out what.
@@ -310,6 +372,7 @@ impl Failure<'_> {
             (Some(why), None) | (None, Some(why)) => why,
             (None, None) => "no reason recorded".to_string(),
         };
+        let cause = shared_wording(cause);
         Blocker {
             class: self.class(stop.at, &cause),
             svar: self.svar_at(stop.at),

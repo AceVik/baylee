@@ -26,7 +26,7 @@ pub(super) enum Unit<'a> {
     Rule(char, &'a str),
     /// A check on the whole face.
     Face(&'static str),
-    /// What holds only for a face whose every line was read.
+    /// What the lines of a face have to agree on.
     Closing,
 }
 
@@ -41,10 +41,11 @@ pub(super) trait Walk {
     ) -> Option<()>;
 
     /// The card is refused as a whole, before or after its faces are read.
-    fn refuse(&mut self, why: String);
+    /// `None` ends the walk.
+    fn refuse(&mut self, why: String) -> Option<()>;
 
-    /// Whether every unit so far was read, which the checks that close a
-    /// face and a card take for granted.
+    /// Whether every unit so far was read. Without that a card that says
+    /// nothing is no reason to refuse it.
     fn whole(&self) -> bool {
         true
     }
@@ -63,7 +64,9 @@ impl Walk for Straight {
         read(tx)
     }
 
-    fn refuse(&mut self, _: String) {}
+    fn refuse(&mut self, _: String) -> Option<()> {
+        None
+    }
 }
 
 /// The reader's walk, keeping the reason it stopped for.
@@ -84,8 +87,9 @@ impl Walk for FirstReason {
         read
     }
 
-    fn refuse(&mut self, why: String) {
+    fn refuse(&mut self, why: String) -> Option<()> {
         self.0 = Some(why);
+        None
     }
 }
 
@@ -258,16 +262,21 @@ pub(super) fn walk_face<W: Walk>(
             }
         }
     }
-    if walk.whole() {
-        walk.step(tx, Unit::Closing, |tx| {
-            close_face(tx, script, context.allow_vanilla)
-        })?;
-    }
+    let whole = walk.whole();
+    walk.step(tx, Unit::Closing, |tx| {
+        close_face(tx)?;
+        let says_something =
+            tx.body.has_own_rules() || context.allow_vanilla && is_vanilla_face(script);
+        if whole && !says_something {
+            return tx.deny(EMPTY_CARD.to_string());
+        }
+        Some(())
+    })?;
     Some(std::mem::take(&mut tx.body))
 }
 
-/// What holds only for a face whose every line was read.
-fn close_face(tx: &mut Tx<'_>, script: &CardScript, allow_vanilla: bool) -> Option<()> {
+/// What the lines of a face have to agree on.
+fn close_face(tx: &mut Tx<'_>) -> Option<()> {
     tx.paired_may_play_all_consumed()?;
     tx.paired_gy_etb_all_consumed()?;
     tx.wave30_apply_extra_spell_conditions()?;
@@ -286,11 +295,7 @@ fn close_face(tx: &mut Tx<'_>, script: &CardScript, allow_vanilla: bool) -> Opti
     tx.block_halves_paired()?;
     tx.commander_tax_pair_complete()?;
     tx.align_dual_kicker_order();
-    tx.apply_overload()?;
-    if !(tx.body.has_own_rules() || allow_vanilla && is_vanilla_face(script)) {
-        return tx.deny(EMPTY_CARD.to_string());
-    }
-    Some(())
+    tx.apply_overload()
 }
 
 /// Reads a whole card: its faces, and what joins them.
@@ -321,12 +326,9 @@ pub(super) fn walk_card<W: Walk>(
                     back.script_name.trim().to_string(),
                     meld::MELDED_STATIC.to_string(),
                 ));
-                if walk.whole() {
-                    let Some(statics) = meld::build_melded_token_static(back, cats, body) else {
-                        walk.refuse("a melded face this reader cannot write".to_string());
-                        return None;
-                    };
-                    context.statics = statics;
+                match meld::build_melded_token_static(back, cats, body) {
+                    Some(statics) => context.statics = statics,
+                    None => walk.refuse("a melded face this reader cannot write".to_string())?,
                 }
             }
             let mut front = walk_face(script, cats, tokens, context, walk)?;
@@ -344,16 +346,13 @@ pub(super) fn walk_card<W: Walk>(
             let statics = std::mem::take(&mut front.statics);
             let mut back_body = walk_face(back, cats, tokens, context(statics, 1), walk)?;
             front.statics = std::mem::take(&mut back_body.statics);
-            if walk.whole() {
-                let refusal = finalize_two_face_bodies(mode, script, back, &front, &mut back_body)
-                    .or_else(|| {
-                        (!front.has_own_rules() && !back_body.has_own_rules())
-                            .then(|| EMPTY_CARD.to_string())
-                    });
-                if let Some(why) = refusal {
-                    walk.refuse(why);
-                    return None;
-                }
+            let refusal = finalize_two_face_bodies(mode, script, back, &front, &mut back_body)
+                .or_else(|| {
+                    let empty = !front.has_own_rules() && !back_body.has_own_rules();
+                    (walk.whole() && empty).then(|| EMPTY_CARD.to_string())
+                });
+            if let Some(why) = refusal {
+                walk.refuse(why)?;
             }
             front.back_is_adventure = mode == "Adventure";
             front.back_is_flip = mode == "Flip";

@@ -33,11 +33,39 @@ impl Display for Tree<'_> {
     }
 }
 
+/// What one refused script lacks.
+#[derive(Default)]
+struct Card {
+    /// The different gaps that are known.
+    gaps: BTreeSet<String>,
+    /// Where else it was refused without a word that says what the gap is.
+    /// Two cards with the same place may lack different things.
+    places: BTreeSet<String>,
+    /// Whether a part was not judged.
+    unjudged: bool,
+}
+
+impl Card {
+    fn of(diagnosis: &Diagnosis) -> Self {
+        let mut card = Self {
+            unjudged: !diagnosis.unjudged.is_empty(),
+            ..Self::default()
+        };
+        for b in &diagnosis.blockers {
+            let known = match b.evidence {
+                Evidence::StoppedAfter => &mut card.places,
+                Evidence::Named | Evidence::StoppedAt => &mut card.gaps,
+            };
+            known.insert(b.cause.clone());
+        }
+        card
+    }
+}
+
 /// What the refused scripts of one run lack.
 #[derive(Default)]
 pub(crate) struct Tally {
-    /// Per card its different causes, and whether a part was not judged.
-    cards: Vec<(BTreeSet<String>, bool)>,
+    cards: Vec<Card>,
     classes: BTreeMap<String, &'static str>,
     /// How the first blocker is known, by what the reader alone reported.
     first: BTreeMap<&'static str, BTreeMap<Evidence, usize>>,
@@ -93,23 +121,23 @@ impl Tally {
                 .or_default()
                 .entry(first.evidence)
                 .or_default() += 1;
-            self.another += usize::from(reported == NAMED && !first.cause.starts_with(refusal));
-            let causes = diagnosis.blockers.iter().map(|b| b.cause.clone());
-            self.cards
-                .push((causes.collect(), !diagnosis.unjudged.is_empty()));
+            let refusal = scriptgen::shared_wording(refusal.to_string());
+            self.another +=
+                usize::from(reported == NAMED && !first.cause.starts_with(refusal.as_str()));
+            self.cards.push(Card::of(&diagnosis));
         }
         Ok(diagnosis)
     }
 
-    fn counts(&self) -> BTreeMap<&str, Count> {
+    fn counts(&self, listed: fn(&Card) -> &BTreeSet<String>) -> BTreeMap<&str, Count> {
         let mut counts: BTreeMap<&str, Count> = BTreeMap::new();
-        for (causes, unjudged) in &self.cards {
-            for cause in causes {
+        for card in &self.cards {
+            for cause in listed(card) {
                 let count = counts.entry(cause).or_default();
                 count.anywhere += 1;
-                if causes.len() == 1 {
+                if card.gaps.len() + card.places.len() == 1 {
                     count.only += 1;
-                    count.only_unjudged += usize::from(*unjudged);
+                    count.only_unjudged += usize::from(card.unjudged);
                 }
             }
         }
@@ -119,14 +147,16 @@ impl Tally {
     /// Prints the rankings, `top` entries each (0 for all).
     pub(crate) fn print(&self, top: usize) {
         let top = if top == 0 { usize::MAX } else { top };
-        let counts = self.counts();
-        let single = self.cards.iter().filter(|(c, _)| c.len() == 1).count();
-        let unjudged = self.cards.iter().filter(|(_, u)| *u).count();
+        let count = |is: fn(&Card) -> bool| self.cards.iter().filter(|card| is(card)).count();
         println!(
-            "blockers of {} refused scripts: {single} have one known cause, {} have several; \
-             {unjudged} have a part that could not be judged behind an unread one",
+            "blockers of {} refused scripts: {} have one known gap, {} have several, {} have one \
+             or more that only the place is known of; {} have a part that could not be judged \
+             behind an unread one",
             self.cards.len(),
-            self.cards.len() - single,
+            count(|card| card.places.is_empty() && card.gaps.len() == 1),
+            count(|card| card.places.is_empty() && card.gaps.len() > 1),
+            count(|card| !card.places.is_empty()),
+            count(|card| card.unjudged),
         );
         println!(
             "  only = cards with no other known blocker, an estimate and no promise that the card \
@@ -149,7 +179,9 @@ impl Tally {
              {} cards start with another gap than the reason of their own",
             self.another
         );
-        let table = |title: &str, key: &dyn Fn(&Count) -> usize| {
+        let gaps = self.counts(|card| &card.gaps);
+        let places = self.counts(|card| &card.places);
+        let table = |title: &str, counts: &BTreeMap<&str, Count>, key: fn(&Count) -> usize| {
             println!("{title}\n    only    (n)  anywhere  class             cause");
             let mut ranked: Vec<_> = counts.iter().filter(|(_, c)| key(c) > 0).collect();
             ranked.sort_by_key(|(_, c)| std::cmp::Reverse((key(c), c.anywhere)));
@@ -166,17 +198,31 @@ impl Tally {
                 println!("  {rest} more causes not shown (--causes 0 for all)");
             }
         };
-        table("by cards whose only known blocker it is:", &|c| c.only);
-        table("by cards that have it anywhere:", &|c| c.anywhere);
+        table("by cards whose only known blocker it is:", &gaps, |c| {
+            c.only
+        });
+        table("by cards that have it anywhere:", &gaps, |c| c.anywhere);
+        table(
+            "places where a line was refused without saying why, in none of the other tables (one \
+             place may stand for different gaps, and the parameter may not be the one at fault):",
+            &places,
+            |c| c.anywhere,
+        );
         self.print_pairs(top);
         self.print_order(top);
     }
 
+    /// The gaps of each card that is refused nowhere else.
+    fn all_known(&self) -> impl Iterator<Item = &BTreeSet<String>> {
+        let known = self.cards.iter().filter(|card| card.places.is_empty());
+        known.map(|card| &card.gaps)
+    }
+
     fn print_pairs(&self, top: usize) {
         let mut pairs: BTreeMap<Vec<&str>, usize> = BTreeMap::new();
-        for (causes, _) in self.cards.iter().filter(|(c, _)| c.len() == 2) {
+        for gaps in self.all_known().filter(|gaps| gaps.len() == 2) {
             *pairs
-                .entry(causes.iter().map(String::as_str).collect())
+                .entry(gaps.iter().map(String::as_str).collect())
                 .or_default() += 1;
         }
         let mut ranked: Vec<_> = pairs.into_iter().collect();
@@ -191,9 +237,8 @@ impl Tally {
     /// step takes the cause that is the last one left on the most cards.
     fn print_order(&self, top: usize) {
         let mut left: Vec<BTreeSet<&str>> = self
-            .cards
-            .iter()
-            .map(|(causes, _)| causes.iter().map(String::as_str).collect())
+            .all_known()
+            .map(|gaps| gaps.iter().map(String::as_str).collect())
             .collect();
         let mut done = 0;
         println!("greedy order (cards left without a known blocker, an estimate):");
@@ -211,5 +256,51 @@ impl Tally {
             done += n;
             println!("  {step:>4}. +{n:<4} {done:>6}  {cause}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(blockers: &[(&str, Evidence)]) -> Card {
+        let blocker = |(cause, evidence): &(&str, Evidence)| scriptgen::Blocker {
+            unit: String::new(),
+            svar: None,
+            class: "effect",
+            cause: (*cause).to_string(),
+            value: None,
+            evidence: *evidence,
+        };
+        Card::of(&Diagnosis {
+            blockers: blockers.iter().map(blocker).collect(),
+            unjudged: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn a_place_is_ranked_apart_and_keeps_a_gap_from_being_the_only_one() {
+        let (gap, place) = (
+            ("gap", Evidence::StoppedAt),
+            ("place", Evidence::StoppedAfter),
+        );
+        let tally = Tally {
+            cards: vec![card(&[gap]), card(&[gap, place]), card(&[place])],
+            ..Tally::default()
+        };
+        let shown = |counts: BTreeMap<&str, Count>| {
+            let row = |(cause, c): (&str, Count)| (cause.to_string(), c.only, c.anywhere);
+            counts.into_iter().map(row).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            shown(tally.counts(|card| &card.gaps)),
+            [("gap".to_string(), 1, 2)]
+        );
+        assert_eq!(
+            shown(tally.counts(|card| &card.places)),
+            [("place".to_string(), 1, 2)]
+        );
+        // Only the first card is done once the gap is closed.
+        assert_eq!(tally.all_known().count(), 1);
     }
 }

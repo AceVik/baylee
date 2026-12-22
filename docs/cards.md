@@ -41,8 +41,10 @@ and `docs/card-identity.md` (indices and who may write what).
   that have such a part. "refused at `Key$ value`" is where the reader stopped
   without a word, a good guess and no proof; "refused after `Key`" means it
   looked for more before it gave up, so any parameter of the line may be at
-  fault. The cross-checks that close a face are judged only when every line
-  reads.
+  fault: these are places and not gaps, and have a table of their own. The
+  checks that join lines or faces (`Overload`, paired lines, linked exile)
+  see only what was read: a refusal there behind an unread line is not
+  judged, and a pass says nothing about the unread line.
 - Refusal causes come from `scriptgen::refusal_reason` (xtask `refusal_cause`). Name a refused value by its `SVar` definition, not letter. Only a rule reading a key claims it; never pad `PROSE_KEYS` or keep a per-rule key table.
 - DSL facts: `Effect::AddMana` takes `Amount`/`combination` (`mana_dynamic`, `mana_choice_dynamic`, `mana_combination`). `.restricted(filter, rider)` is "Spend this mana only…"; a rider without "only" is `.when_spent(filter, rider)`: ordinary mana (CR 106.6) whose rider fires once per unit spent on a matching spell (106.6a). `DB$ Sacrifice` is `SacrificeSelf`; with `UnlessCost$`, `Effect::PlayerMayPayCostOr` (one `CostPart`; naming none declines). `cost_expr` (scriptgen) turns cost spellings (`Sac`, `tapXType`, …) into `CostPart`s; check it before blaming `cost_wizard`. `ChangeTypeDesc$` is claimed via `Params::claim_label` beside `ChangeType$`. Library search: `Optional$` = up to, `Mandatory$ True` = must, neither = refused.
 - In a trigger `Amount::X` is `x.unwrap_or(0)`; `Tx::has_x` is per rules line. `S: Mode$ Continuous` becomes one `static_ability!` per layer.
