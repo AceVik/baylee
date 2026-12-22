@@ -1239,15 +1239,19 @@ fn wave1_target_min_sound_unlocks_and_refusals() {
         "{:?}",
         equip_multi.abilities
     );
+    // A count that is not of all of them is a maximum of its own.
+    let opposing = read_w28a(
+        "Name:SubsetPoolAttach\nManaCost:1 W\nTypes:Enchantment Aura\n\
+         K:Enchant:Creature\n\
+         T:Mode$ Attacks | ValidCard$ Card.AttachedBy | TriggerZones$ Battlefield | Execute$ TrigAttach\n\
+         SVar:TrigAttach:DB$ Attach | ValidTgts$ Equipment.YouCtrl | TargetMin$ 0 | TargetMax$ MaxTgt | Object$ Targeted | Defined$ TriggeredAttackerLKICopy\n\
+         SVar:MaxTgt:Count$Valid Equipment.OppCtrl",
+    );
     assert!(
-        refused_w28a(
-            "Name:BadSubsetPoolAttach\nManaCost:1 W\nTypes:Enchantment Aura\n\
-             K:Enchant:Creature\n\
-             T:Mode$ Attacks | ValidCard$ Card.AttachedBy | TriggerZones$ Battlefield | Execute$ TrigAttach\n\
-             SVar:TrigAttach:DB$ Attach | ValidTgts$ Equipment.YouCtrl | TargetMin$ 0 | TargetMax$ MaxTgt | Object$ Targeted | Defined$ TriggeredAttackerLKICopy\n\
-             SVar:MaxTgt:Count$Valid Equipment.OppCtrl"
-        ),
-        "non-superset Count$Valid must be refused"
+        opposing.abilities[1].contains("TargetReq::up_to_amount(TargetSpec::Object(")
+            && opposing.abilities[1].contains("&Amount::CountOf {"),
+        "{:?}",
+        opposing.abilities
     );
 }
 
@@ -1265,12 +1269,16 @@ fn wave1_target_min_up_to_one_and_for_each_remembered_filter() {
         "{:?}",
         endurance.abilities
     );
+    // Two of them each lose their own graveyard.
+    let graveyards = read_w28a(
+        "Name:MultiPlayerChangeZoneAll\nManaCost:2 B\nTypes:Sorcery\n\
+         A:SP$ ChangeZoneAll | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Player | TargetMin$ 0 | TargetMax$ 2 | ChangeType$ Card",
+    );
     assert!(
-        refused_w28a(
-            "Name:BadMultiPlayerChangeZoneAll\nManaCost:2 B\nTypes:Sorcery\n\
-             A:SP$ ChangeZoneAll | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Player | TargetMin$ 0 | TargetMax$ 2 | ChangeType$ Card"
-        ),
-        "multi-player ChangeZoneAll (>1) must stay refused while TargetPlayerOrController reads one seat"
+        graveyards.abilities[0].contains("Effect::ExileGraveyard { player: PlayerRel::Chosen }")
+            && graveyards.abilities[0].contains("TargetReq::up_to(TargetSpec::AnyPlayer, 2)"),
+        "{:?}",
+        graveyards.abilities
     );
 
     let delayed_opt = read_w28a(

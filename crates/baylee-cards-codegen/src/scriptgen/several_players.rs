@@ -33,6 +33,9 @@ const YOURS: &[&str] = &[
     "Effect::GainLife {",
     "Effect::AddMana {",
     "Effect::mana(",
+    // A line that only names its targets.
+    "Effect::PumpTarget { power: Amount::Fixed(0), toughness: Amount::Fixed(0), \
+     keywords: KeywordSet::EMPTY,",
 ];
 
 /// "They each search their library": the search acts on one library, so it is
@@ -162,7 +165,7 @@ mod tests {
         for yes in [
             "Effect::Mill { amount: Amount::Fixed(1), target: PlayerRel::Chosen }",
             "Effect::draw(1)",
-            "Effect::IfCondition { condition: Condition::YouAreMonarch, then: \
+            "Effect::IfCondition { condition: Condition::IsMonarch(PlayerRel::You), then: \
              &[Effect::Mill { amount: Amount::Fixed(10), target: PlayerRel::Chosen }], \
              otherwise: &[Effect::draw(1)] }",
         ] {
@@ -176,7 +179,7 @@ mod tests {
              target: PlayerRel::Chosen }",
             "Effect::Mill { amount: Amount::HandSize(PlayerRel::Chosen), \
              target: PlayerRel::You }",
-            "Effect::IfCondition { condition: Condition::YouAreMonarch, then: \
+            "Effect::IfCondition { condition: Condition::IsMonarch(PlayerRel::You), then: \
              &[Effect::draw(1)], otherwise: &[Effect::LookAtChosenHand] }",
             "Effect::IfCondition { condition: \
              Condition::AmountAtLeast(Amount::HandSize(PlayerRel::Chosen), 3), then: \
