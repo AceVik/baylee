@@ -8,7 +8,21 @@
 //!   ([`Tx::lane_lost_beside_keywords`]).
 //! - "Enters with your choice of a … counter" and entry counters under a
 //!   counted condition ([`Tx::lane_entry_put_counter`]).
+//! - Undaunted, protection from everything and printed combat-damage
+//!   prevention as keyword lines ([`Tx::lane_keyword_line`]), an affinity
+//!   that names its objects twice ([`affinity_without_label`]), `{X}` in a
+//!   flashback cost ([`Tx::lane_flashback_pieces`]) and a flash cost that is
+//!   not mana ([`Tx::lane_flash_cost_with_parts`]).
+//! - Permissions from two zones at once and a keyword a card has only in
+//!   its graveyard ([`Tx::lane_continuous`]).
+//! - "You may play cards exiled with this", with the exile that has to be
+//!   linked for it ([`Tx::lane_link_exile_producer`]).
+//! - Several creature types in place of all others
+//!   ([`push_further_types`]), "for each counter on this"
+//!   ([`COUNTERS_ON_THIS`]) and "if tapped for mana, … produce … instead of
+//!   any other type" ([`Tx::lane_tapped_mana_type`]).
 
+use super::statics::StaticEffectZone;
 use super::{Params, Tx, counter_kind, hybrid_pair, keyword_const};
 
 /// A cost of mana symbols only, hybrid pairs included (`2 BR BR` as
@@ -29,7 +43,283 @@ pub(super) fn mana_with_hybrids(cost: &str) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
+/// "For each counter on this", of every kind.
+pub(super) const COUNTERS_ON_THIS: &str =
+    "PtCount::TotalCountersAmong { filter: &Filter::This, kind: None }";
+
+/// An affinity's objects without the words the reminder text calls them by:
+/// `Permanent.token:token` is `Permanent.token`.
+///
+/// Only a second field in plain lower-case words is such a label. Anything
+/// else after the colon stays, and the caller refuses it.
+pub(super) fn affinity_without_label(rest: &str) -> &str {
+    match rest.split_once(':') {
+        Some((objects, label))
+            if !label.trim().is_empty()
+                && label
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c == ' ' || c == '-') =>
+        {
+            objects
+        }
+        _ => rest,
+    }
+}
+
+/// Whether every subtype named is a creature type, and at least one is.
+pub(super) fn creature_types_only(subtypes: &[String]) -> bool {
+    !subtypes.is_empty()
+        && subtypes
+            .iter()
+            .all(|path| path.starts_with("subtypes::creature::"))
+}
+
+/// The types after the first in "is a Human Citizen" (CR 205.1a): the first
+/// one replaced the creature types there were, the others are added to it.
+/// Both are layer 4 with the same timestamp and apply as printed.
+pub(super) fn push_further_types(filter: &str, subtypes: &[String], out: &mut Vec<String>) {
+    out.extend(
+        subtypes
+            .iter()
+            .skip(1)
+            .map(|path| Tx::static_expr(filter, &format!("Modifier::AddSubtype({path})"))),
+    );
+}
+
+/// The six types of mana (CR 106.1b), as a script writes them.
+const MANA_TYPES: [(&str, &str); 6] = [
+    ("W", "ManaColor::White"),
+    ("U", "ManaColor::Blue"),
+    ("B", "ManaColor::Black"),
+    ("R", "ManaColor::Red"),
+    ("G", "ManaColor::Green"),
+    ("C", "ManaColor::Colorless"),
+];
+
 impl Tx<'_> {
+    /// Keyword lines that are one static ability or one printed reduction.
+    ///
+    /// - `Undaunted` (CR 702.125a): "costs {1} less to cast for each
+    ///   opponent you have".
+    /// - `Protection from everything` (CR 702.16j).
+    /// - "Prevent all combat damage that would be dealt to / by this".
+    pub(super) fn lane_keyword_line(&mut self, line: &str) -> bool {
+        let line = line.trim();
+        if line == "Undaunted" && self.body.cost_reduction.is_none() {
+            self.body.cost_reduction = Some(
+                "Some(CostReduction::PerCount { amount: \
+                 Amount::Players(PlayerRel::EachOpponent), each: 1 })"
+                    .to_string(),
+            );
+            self.body.notes.push("undaunted".to_string());
+            return true;
+        }
+        if line == "Protection from everything" {
+            self.body.abilities.push(Self::static_expr(
+                "Filter::This",
+                "Modifier::ProtectionFrom(&Filter::Any)",
+            ));
+            return true;
+        }
+        if let Some(modifiers) = super::statics::granted_damage_prevention_modifiers(line) {
+            for modifier in modifiers {
+                self.body
+                    .abilities
+                    .push(Self::static_expr("Filter::This", modifier));
+            }
+            return true;
+        }
+        false
+    }
+
+    /// A flashback cost, `{X}` included when the card says X is what was
+    /// paid. Keywords are read before the spell line that announces X, and
+    /// the cast announces it for the flashback cost all the same
+    /// (CR 601.2b); `cost_pieces` still asks the script what X is.
+    pub(super) fn lane_flashback_pieces(&mut self, rest: &str) -> Option<(String, Vec<String>)> {
+        let mana_x = super::cost_parts(rest).iter().any(|part| part == "X");
+        let before = self.has_x;
+        self.has_x = before || mana_x;
+        let pieces = self.cost_pieces(rest);
+        self.has_x = before;
+        pieces
+    }
+
+    /// "… as though it had flash if you behold a Dragon as an additional
+    /// cost to cast it": the parts of the optional cost that are not mana.
+    /// `None` leaves a cost of mana alone to its own reader.
+    pub(super) fn lane_flash_cost_with_parts(&mut self, rest: &str) -> Option<Option<String>> {
+        if !rest.contains('<') {
+            return None;
+        }
+        Some(match self.parse_kicker_cost_expr(rest) {
+            Some((cost, false)) => Some(cost),
+            Some((_, true)) => self.deny("a variable `MayFlashCost`".to_string()),
+            None => None,
+        })
+    }
+
+    /// Continuous statics that reach from or into zones no other reader
+    /// takes together. `None` passes the line on untouched.
+    pub(super) fn lane_continuous(&mut self, p: &Params) -> Option<Option<()>> {
+        const BOTH: [&str; 2] = ["Exile,Graveyard", "Graveyard,Exile"];
+        let from = p.peek("EffectZone");
+        let into = p.peek("AffectedZone");
+        let own = p.peek("Affected") == Some("Card.Self");
+        // "You may cast this card from your graveyard or from exile."
+        if own
+            && from.is_some_and(|z| BOTH.contains(&z))
+            && into.is_some_and(|z| BOTH.contains(&z))
+            && p.peek("MayPlay") == Some("True")
+        {
+            return Some(self.lane_own_play_from_both(p));
+        }
+        // "… as long as this is in your graveyard, it has flashback {2}{G}."
+        if own
+            && from == Some("Graveyard")
+            && into == Some("Graveyard")
+            && p.peek("AddKeyword")
+                .is_some_and(|k| k.starts_with("Flashback:"))
+        {
+            return Some(self.lane_own_graveyard_flashback(p.clone()));
+        }
+        // "Each … card in your graveyard … has jump-start." The stack stands
+        // beside it only so that the spell keeps the keyword while cast.
+        if matches!(from, None | Some("Battlefield"))
+            && matches!(into, Some("Graveyard,Stack" | "Stack,Graveyard"))
+            && p.peek("AddKeyword") == Some("Jump-start")
+        {
+            let mut p = p.clone();
+            set(&mut p, "AffectedZone", "Graveyard");
+            return Some(self.continuous_graveyard_keyword(p));
+        }
+        // "This is all colors" everywhere: CR 604.3a makes it a
+        // characteristic-defining ability whatever the script calls it.
+        if own
+            && from == Some("All")
+            && into.is_none()
+            && p.peek("CharacteristicDefining") == Some("False")
+            && p.peek("SetColor") == Some("All")
+        {
+            let mut p = p.clone();
+            p.take("EffectZone");
+            return Some(self.non_pt_cda_static(p));
+        }
+        None
+    }
+
+    fn lane_own_play_from_both(&mut self, p: &Params) -> Option<()> {
+        for zone in ["Exile", "Graveyard"] {
+            let mut half = p.clone();
+            set(&mut half, "EffectZone", zone);
+            set(&mut half, "AffectedZone", zone);
+            if zone == "Exile" {
+                self.exile_self_may_play(half)?;
+            } else {
+                self.continuous_graveyard_self_play(half)?;
+            }
+        }
+        Some(())
+    }
+
+    fn lane_own_graveyard_flashback(&mut self, mut p: Params) -> Option<()> {
+        for key in ["EffectZone", "AffectedZone", "Affected"] {
+            p.take(key);
+        }
+        let keyword = p.take("AddKeyword")?;
+        let Some((modifier, false)) = Self::wave16b_graveyard_grant_modifier(&keyword, false)
+        else {
+            return self.deny(format!("a graveyard static giving `{keyword}`"));
+        };
+        let condition =
+            self.static_conditions(&mut p, "unclaimed parameter `Continuous.CheckSVar`")?;
+        if let Some(key) = p.first_key() {
+            return self.deny(format!("unclaimed parameter `Continuous.{key}`"));
+        }
+        self.body.abilities.push(Self::format_static_expr(
+            "Filter::And(&[Filter::This, Filter::InZone(ZoneRef::Graveyard)])",
+            &modifier,
+            StaticEffectZone::Explicit("ZoneRef::Graveyard"),
+            &condition,
+        ));
+        Some(())
+    }
+
+    /// Links the card's own exile to it when a static lets "cards exiled
+    /// with this" be played (CR 607.2a).
+    ///
+    /// The exile was read first, as one that remembers nothing. It is
+    /// rewritten only where the two forms move the same cards: a fixed
+    /// number from the top of one player's library, with nothing after it
+    /// in its list that could read what it moved, or the one card chosen
+    /// from a hand. Anything else stays unlinked and the play is refused.
+    pub(super) fn lane_link_exile_producer(&mut self, affected: &str) {
+        let linked = affected.split(',').all(|alternative| {
+            alternative
+                .split(['.', '+'])
+                .any(|atom| atom.trim() == "ExiledWithSource")
+        });
+        if !linked {
+            return;
+        }
+        let mut found = self
+            .body
+            .abilities
+            .iter()
+            .enumerate()
+            .filter_map(|(at, ability)| linked_exile(ability).map(|new| (at, new)));
+        if let (Some((at, new)), None) = (found.next(), found.next()) {
+            self.body.abilities[at] = new;
+        }
+    }
+
+    /// Whether an earlier line lets the same player look at the top card
+    /// under the same condition. The line that then lets some of those cards
+    /// be played may repeat the look: it says nothing new.
+    pub(super) fn lane_look_already_given(&mut self, who: &str, condition: &str) -> bool {
+        let modifier = match who.trim() {
+            "You" => "Modifier::LookAtLibraryTop",
+            "Player" => "Modifier::RevealLibraryTop",
+            _ => return false,
+        };
+        let at = self.body.abilities.len();
+        self.push_static_with_cond("Filter::Any", modifier, condition);
+        let look = self.body.abilities.split_off(at);
+        look.iter().all(|a| self.body.abilities.contains(a))
+    }
+
+    /// `R:Event$ ProduceMana` with a `ReplaceType$` of one colour: "if
+    /// tapped for mana, Plains produce {R} instead of any other type"
+    /// (CR 106.12b), one static per type replaced. The amount stands, so a
+    /// script that names the mana itself (`ReplaceMana$`, "any other type
+    /// and amount") passes on to its refusal.
+    pub(super) fn lane_tapped_mana_type(&mut self, p: &Params) -> Option<Option<()>> {
+        let mut p = p.clone();
+        p.drop_prose();
+        let (api, mut body) = Params::parse(self.svars.get(p.take("ReplaceWith")?.trim())?)?;
+        let kind = body.take("ReplaceType")?;
+        let (_, to) = MANA_TYPES.iter().find(|(letter, _)| *letter == kind)?;
+        let valid = p.take("ValidCard")?;
+        if api != "ReplaceMana"
+            || !body.exhausted()
+            || p.take("ActiveZones").as_deref() != Some("Battlefield")
+            || !matches!(p.take("Secondary").as_deref(), None | Some("True"))
+            || !p.exhausted()
+        {
+            return None;
+        }
+        let Some(filter) = self.filter_expr(&valid) else {
+            return Some(None);
+        };
+        for (_, from) in MANA_TYPES.iter().filter(|(letter, _)| *letter != kind) {
+            self.body.abilities.push(Self::static_expr(
+                &filter,
+                &format!("Modifier::ReplaceTappedMana {{ from: {from}, to: {to} }}"),
+            ));
+        }
+        Some(Some(()))
+    }
+
     /// Where an "enters as a copy" choice looks, and what the copy then
     /// changes: the target spec and the copiable exceptions (CR 707.9).
     ///
@@ -191,6 +481,51 @@ impl Tx<'_> {
         self.body.enter_modifiers.extend(modifiers);
         Some(())
     }
+}
+
+/// Gives a parameter the line has another value.
+fn set(p: &mut Params, key: &str, value: &str) {
+    for (_, old) in p.entries.iter_mut().filter(|(k, _)| k == key) {
+        *old = value.to_string();
+    }
+}
+
+/// `ability` with its one exile recorded as this source's, when it is one
+/// of the two kinds [`Tx::lane_link_exile_producer`] names.
+fn linked_exile(ability: &str) -> Option<String> {
+    const TOP: &str = "Effect::ExileTop { who: ";
+    const CHOSEN: &str = "ChooseMove::Exile,";
+    if ability.matches("ChooseMove::Exile").count() == 1 && !ability.contains(TOP) {
+        return ability
+            .contains(CHOSEN)
+            .then(|| ability.replace(CHOSEN, "ChooseMove::ExileLinked,"));
+    }
+    let (head, rest) = ability.split_once(TOP)?;
+    let (who, rest) = rest.split_once(", count: Amount::Fixed(")?;
+    let (count, tail) = rest.split_once(") }")?;
+    let one_player = matches!(
+        who,
+        "PlayerRel::You"
+            | "PlayerRel::Recipient"
+            | "PlayerRel::DamagedPlayer"
+            | "PlayerRel::DefendingPlayer"
+            | "PlayerRel::EventPlayer"
+    );
+    if !one_player
+        || count.is_empty()
+        || !count.chars().all(|c| c.is_ascii_digit())
+        || !tail.starts_with(']')
+        || tail.contains(TOP)
+        || ability.contains("ChooseMove::Exile")
+    {
+        return None;
+    }
+    Some(format!(
+        "{head}Effect::RevealUntilThen {{ library: {who}, filter: &Filter::Any, \
+         count: Amount::Fixed({count}), max_revealed: Some(Amount::Fixed({count})), \
+         exile_while_revealing: true, found: RevealUntilFound::ExileLinked, \
+         rest: RevealUntilRest::StayInLibrary, then: &[] }}{tail}"
+    ))
 }
 
 /// Every set of `picks` different kinds, in printed order, as entry shapes.

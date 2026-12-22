@@ -183,3 +183,303 @@ fn an_entering_permanent_takes_the_counter_its_controller_chooses() {
         );
     }
 }
+
+#[test]
+fn keyword_lines_that_are_one_static_or_one_reduction() {
+    let verdict = read(
+        "Name:Shared Verdict\nManaCost:6 W\nTypes:Sorcery\nK:Undaunted\n\
+         A:SP$ DestroyAll | ValidCards$ Creature",
+    );
+    assert_eq!(
+        verdict.cost_reduction.as_deref(),
+        Some(
+            "Some(CostReduction::PerCount { amount: Amount::Players(PlayerRel::EachOpponent), each: 1 })"
+        )
+    );
+    let hydra = read(
+        "Name:Sealed Hydra\nManaCost:5 G\nTypes:Creature Hydra\nPT:5/5\nK:Protection from everything",
+    );
+    assert_eq!(
+        hydra.abilities,
+        ["static_ability!(Filter::This, Modifier::ProtectionFrom(&Filter::Any))"]
+    );
+    let guard = read(
+        "Name:Dawn Guard\nManaCost:1 W\nTypes:Creature Human\nPT:1/1\n\
+         K:Prevent all combat damage that would be dealt to CARDNAME.",
+    );
+    assert_eq!(
+        guard.abilities,
+        ["static_ability!(Filter::This, Modifier::PreventDamageToIt)"]
+    );
+    // Noncombat damage, and a protection nothing names.
+    for line in [
+        "K:Prevent all damage that would be dealt to CARDNAME by things.",
+        "K:Protection from everything else",
+    ] {
+        assert!(
+            refused(&format!(
+                "Name:Odd Guard\nManaCost:1 W\nTypes:Creature Human\nPT:1/1\n{line}"
+            )),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn an_affinity_may_say_its_objects_twice() {
+    let winder = read(
+        "Name:Scrap Winder\nManaCost:5 U\nTypes:Creature Serpent\nPT:5/6\n\
+         K:Affinity:Permanent.token:token",
+    );
+    assert!(
+        winder
+            .cost_reduction
+            .as_deref()
+            .is_some_and(|cost| cost.contains("Amount::CountOf") && cost.contains("each: 1")),
+        "{winder:?}"
+    );
+    assert!(refused(
+        "Name:Odd Winder\nManaCost:5 U\nTypes:Creature Serpent\nPT:5/6\n\
+         K:Affinity:Permanent.token:MaxReduce$ 2"
+    ));
+}
+
+#[test]
+fn x_and_other_parts_stand_in_flashback_and_flash_costs() {
+    let play = read(
+        "Name:Twice Burned\nManaCost:X R\nTypes:Sorcery\nK:Flashback:X R R\n\
+         A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ X\nSVar:X:Count$xPaid",
+    );
+    assert_eq!(
+        play.flashback.as_deref(),
+        Some("Some(mana!(\"{X}{R}{R}\"))")
+    );
+    // X of the flashback cost is not what the card counts.
+    assert!(refused(
+        "Name:Odd Burn\nManaCost:1 R\nTypes:Sorcery\nK:Flashback:X R R\n\
+         A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ X\nSVar:X:Count$Valid Creature.YouCtrl"
+    ));
+
+    let exhale = read(
+        "Name:Wyrm Breath\nManaCost:1 R\nTypes:Sorcery\nK:MayFlashCost:Behold<1/Goblin>\n\
+         A:SP$ DealDamage | ValidTgts$ Creature | NumDmg$ 4",
+    );
+    assert!(
+        exhale.optional_cost_grants_flash
+            && exhale
+                .optional_cost
+                .as_deref()
+                .is_some_and(|cost| cost.contains("Behold(&")),
+        "{exhale:?}"
+    );
+    assert!(refused(
+        "Name:Odd Breath\nManaCost:1 R\nTypes:Sorcery\nK:MayFlashCost:Mill<3>\n\
+         A:SP$ DealDamage | ValidTgts$ Creature | NumDmg$ 4"
+    ));
+}
+
+#[test]
+fn a_card_is_cast_from_two_zones_and_has_a_keyword_in_one() {
+    let goblin = read(
+        "Name:Undying Goblin\nManaCost:1 R\nTypes:Creature Goblin\nPT:2/1\n\
+         S:Mode$ Continuous | Affected$ Card.Self | MayPlay$ True | \
+         AffectedZone$ Exile,Graveyard | EffectZone$ Exile,Graveyard",
+    );
+    assert_eq!(goblin.abilities.len(), 2, "{goblin:?}");
+    assert!(
+        goblin.abilities[0].contains("AltCastZones::Zones(&[ZoneRef::Exile])")
+            && goblin.abilities[0].ends_with("zone = ZoneRef::Exile)"),
+        "{}",
+        goblin.abilities[0]
+    );
+    assert_eq!(
+        goblin.abilities[1],
+        "static_ability!(Filter::This, Modifier::CastSpellsFromGraveyard, zone = ZoneRef::Graveyard)"
+    );
+
+    let spawning = read(
+        "Name:Sick Spawning\nManaCost:2 G\nTypes:Sorcery\nA:SP$ Draw | NumCards$ 1\n\
+         S:Mode$ Continuous | Affected$ Card.Self | CheckSVar$ X | SVarCompare$ GE3 | \
+         EffectZone$ Graveyard | AffectedZone$ Graveyard | AddKeyword$ Flashback:2 G\n\
+         SVar:X:PlayerCountOpponents$HighestCounters.Poison",
+    );
+    assert_eq!(
+        spawning.abilities.last().map(String::as_str),
+        Some(
+            "static_ability!(Filter::And(&[Filter::This, Filter::InZone(ZoneRef::Graveyard)]), \
+             Modifier::GrantsFlashbackCost(mana!(\"{2}{G}\")), zone = ZoneRef::Graveyard, \
+             condition = Some(Condition::OpponentPoisonAtLeast(3)))"
+        )
+    );
+
+    let mage = read(
+        "Name:Two Tone Mage\nManaCost:U R\nTypes:Creature Wizard\nPT:2/2\n\
+         S:Mode$ Continuous | Affected$ Instant.YouCtrl,Sorcery.YouCtrl | \
+         AffectedZone$ Graveyard,Stack | AddKeyword$ Jump-start",
+    );
+    assert!(
+        mage.abilities[0].contains("Modifier::GrantsJumpStart"),
+        "{}",
+        mage.abilities[0]
+    );
+
+    let scout = read(
+        "Name:Many Hued Scout\nManaCost:2 G\nTypes:Creature Scout\nPT:2/4\n\
+         S:Mode$ Continuous | EffectZone$ All | Affected$ Card.Self | \
+         CharacteristicDefining$ False | SetColor$ All",
+    );
+    assert!(
+        scout
+            .abilities
+            .iter()
+            .any(|a| a.contains("Modifier::SetColor(") && a.contains("zone = ")),
+        "{scout:?}"
+    );
+
+    for line in [
+        // One zone more than the two, and a limit neither half carries.
+        "Affected$ Card.Self | MayPlay$ True | AffectedZone$ Exile,Graveyard,Hand | EffectZone$ Exile,Graveyard,Hand",
+        "Affected$ Card.Self | MayPlay$ True | AffectedZone$ Exile,Graveyard | EffectZone$ Exile,Graveyard | MayPlayLimit$ 2",
+        // A flashback cost that is not mana, and jump-start on the stack only.
+        "Affected$ Card.Self | EffectZone$ Graveyard | AffectedZone$ Graveyard | AddKeyword$ Flashback:Sac<1/Creature>",
+        "Affected$ Instant.YouCtrl | AffectedZone$ Graveyard,Hand | AddKeyword$ Jump-start",
+        // All colours only while something holds.
+        "EffectZone$ All | Affected$ Card.Self | CharacteristicDefining$ False | SetColor$ All | AddPower$ 1",
+    ] {
+        assert!(
+            refused(&format!(
+                "Name:Odd Goblin\nManaCost:1 R\nTypes:Creature Goblin\nPT:2/1\nS:Mode$ Continuous | {line}"
+            )),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn cards_exiled_with_a_permanent_are_linked_to_be_played() {
+    let theater = |body: &str| {
+        format!(
+            "Name:Night Theater\nManaCost:1 B R\nTypes:Enchantment\n\
+             T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigExile\n\
+             SVar:TrigExile:{body}\n\
+             S:Mode$ Continuous | Affected$ Card.ExiledWithSource | AffectedZone$ Exile | MayPlay$ True"
+        )
+    };
+    let read_one = read(&theater(
+        "DB$ Dig | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile",
+    ));
+    assert!(
+        read_one.abilities[0].contains(
+            "Effect::RevealUntilThen { library: PlayerRel::You, filter: &Filter::Any, \
+             count: Amount::Fixed(1), max_revealed: Some(Amount::Fixed(1)), \
+             exile_while_revealing: true, found: RevealUntilFound::ExileLinked, \
+             rest: RevealUntilRest::StayInLibrary, then: &[] }]"
+        ) && read_one.abilities[1].contains("AltCastZones::LinkedExile"),
+        "{read_one:?}"
+    );
+    // Each player's top card: the linked form empties one library only.
+    // And an exile with something after it that could read what it moved.
+    for body in [
+        "DB$ Dig | Defined$ Player | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile",
+        "DB$ Dig | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | SubAbility$ DBGain\n\
+         SVar:DBGain:DB$ GainLife | LifeAmount$ 1",
+    ] {
+        assert!(refused(&theater(body)), "{body}");
+    }
+
+    // Without a static that asks for it, the exile stays as it was.
+    let plain = read(
+        "Name:Plain Theater\nManaCost:1 B R\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigExile\n\
+         SVar:TrigExile:DB$ Dig | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile",
+    );
+    assert!(
+        plain.abilities[0].contains("Effect::ExileTop {"),
+        "{}",
+        plain.abilities[0]
+    );
+}
+
+#[test]
+fn several_creature_types_replace_the_others_and_every_counter_counts() {
+    let aura = |types: &str| {
+        format!(
+            "Name:Oni Mask\nManaCost:2 B\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
+             S:Mode$ Continuous | Affected$ Creature.EnchantedBy | AddType$ {types} | RemoveCreatureTypes$ True"
+        )
+    };
+    let both = read(&aura("Goblin & Wizard"));
+    let modifiers: Vec<&str> = both
+        .abilities
+        .iter()
+        .filter(|a| a.contains("static_ability!"))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        modifiers,
+        [
+            "static_ability!(Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]), Modifier::ReplaceCreatureTypes(subtypes::creature::GOBLIN))",
+            "static_ability!(Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]), Modifier::AddSubtype(subtypes::creature::WIZARD))",
+        ]
+    );
+    // A land type among them is not a creature type to become.
+    assert!(refused(&aura("Goblin & Island")));
+
+    let mayor = |kind: &str| {
+        format!(
+            "Name:Counter Mayor\nManaCost:2 B\nTypes:Creature Zombie\nPT:2/1\n\
+             S:Mode$ Continuous | Affected$ Creature.Goblin+Other+YouCtrl | AddPower$ X | AddToughness$ X\n\
+             SVar:X:Count$CardCounters.{kind}"
+        )
+    };
+    assert!(
+        read(&mayor("ALL")).abilities[0].contains(
+            "Modifier::ModifyPTByCount(PtCount::TotalCountersAmong { filter: &Filter::This, kind: None })"
+        )
+    );
+    assert!(refused(&mayor("NOSUCHKIND")));
+}
+
+#[test]
+fn a_land_type_produces_another_colour_and_the_top_card_is_looked_at_once() {
+    let twist = |body: &str| {
+        format!(
+            "Name:Bent Reality\nManaCost:U U U\nTypes:Enchantment\n\
+             R:Event$ ProduceMana | ActiveZones$ Battlefield | ValidCard$ Forest | ReplaceWith$ ProduceR | Secondary$ True\n\
+             SVar:ProduceR:DB$ ReplaceMana | {body}"
+        )
+    };
+    let bent = read(&twist("ReplaceType$ R"));
+    assert_eq!(bent.abilities.len(), 5, "{bent:?}");
+    assert!(
+        bent.abilities
+            .iter()
+            .all(|a| a.contains("to: ManaColor::Red")
+                && a.contains("subtypes::land::FOREST")
+                && !a.contains("from: ManaColor::Red")),
+        "{bent:?}"
+    );
+    // The amount as well, any colour, and twice as much.
+    for body in ["ReplaceMana$ B", "ReplaceType$ Any", "ReplaceAmount$ 2"] {
+        assert!(refused(&twist(body)), "{body}");
+    }
+
+    let hothouse = |first: &str| {
+        format!(
+            "Name:Glass House\nManaCost:3 G\nTypes:Enchantment\n{first}\
+             S:Mode$ Continuous | Affected$ Land.TopLibrary+YouCtrl,Creature.TopLibrary+YouCtrl | \
+             AffectedZone$ Library | MayLookAt$ You | MayPlay$ True"
+        )
+    };
+    let house = read(&hothouse(
+        "S:Mode$ Continuous | Affected$ Card.TopLibrary+YouCtrl | AffectedZone$ Library | MayLookAt$ You\n",
+    ));
+    assert_eq!(house.abilities.len(), 2, "{house:?}");
+    assert!(
+        house.abilities[0].contains("Modifier::LookAtLibraryTop")
+            && house.abilities[1].contains("AltCastZones::TopOfLibrary"),
+        "{house:?}"
+    );
+    // Alone, it is a look at some top cards only.
+    assert!(refused(&hothouse("")));
+}

@@ -533,6 +533,9 @@ impl Tx<'_> {
             ));
             return Some(());
         }
+        if self.lane_keyword_line(line) {
+            return Some(());
+        }
         let head = line.split(':').next().unwrap_or(line);
         let head = head.split(' ').next().unwrap_or(head);
         self.deny(format!("keyword `{head}`"))
@@ -1448,7 +1451,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("a `Flashback` with extra fields `{rest}`"));
         }
-        let (mana, raw_parts) = self.cost_pieces(rest)?;
+        let (mana, raw_parts) = self.lane_flashback_pieces(rest)?;
         // `cast_wizard` pays `TapN { .. }` (not `TapOther`) for alternative
         // / flashback spell casts (`paid_as_an_alternative_cost`), so promote
         // single-permanent `tapXType<1/...>` from `TapOther` to `TapN { .. }`.
@@ -2484,8 +2487,13 @@ impl Tx<'_> {
         if self.body.optional_cost.is_some() || self.body.optional_cost_grants_flash {
             return self.deny("a second optional additional cost on one face".to_string());
         }
-        let (mana, _) = self.parse_alt_cost_pieces("MayFlashCost", rest, false, true)?;
-        let cost = crate::body::cost_literal(&mana, &[]);
+        let cost = match self.lane_flash_cost_with_parts(rest) {
+            Some(cost) => cost?,
+            None => {
+                let (mana, _) = self.parse_alt_cost_pieces("MayFlashCost", rest, false, true)?;
+                crate::body::cost_literal(&mana, &[])
+            }
+        };
         self.body.optional_cost = Some(format!("Some({cost})"));
         self.body.optional_cost_grants_flash = true;
         self.body.notes.push("optional flash cost".to_string());
@@ -3501,6 +3509,7 @@ impl Tx<'_> {
     /// `K:Affinity:<valid>` (CR 702.41a): "This spell costs {1} less to cast
     /// for each [text] you control."
     pub(super) fn affinity(&mut self, rest: &str) -> Option<()> {
+        let rest = super::lane_static::affinity_without_label(rest);
         if rest.contains(':') {
             return self.deny(format!("an `Affinity` with extra fields `{rest}`"));
         }
@@ -3847,6 +3856,11 @@ impl Tx<'_> {
             }
             self.body.abilities.push(expr);
             return Some(());
+        }
+        if event == "ProduceMana"
+            && let Some(read) = self.lane_tapped_mana_type(&p)
+        {
+            return read;
         }
         if event == "DamageDone" && p.peek("ValidCause") == Some("Spell.IsTargeting Self") {
             return self.bronze_horse_prevention(p);

@@ -292,6 +292,9 @@ impl Tx<'_> {
         // `EffectZone$ Battlefield` is the default written out; any other
         // zone means the source works from somewhere else, which is a
         // different rule than the one below.
+        if let Some(read) = self.lane_continuous(&p) {
+            return read;
+        }
         let exile_self_play = p.peek("EffectZone") == Some("Exile")
             && p.peek("AffectedZone") == Some("Exile")
             && p.peek("Affected") == Some("Card.Self")
@@ -1296,7 +1299,7 @@ impl Tx<'_> {
 
     /// `S: Mode$ Continuous | EffectZone$ Exile | AffectedZone$ Exile | Affected$ Card.Self | MayPlay$ True`
     /// (*Eternal Scourge*, *Misthollow Griffin*, *Squee, the Immortal* — normal cost or `RaiseCost$`).
-    fn exile_self_may_play(&mut self, mut p: Params) -> Option<()> {
+    pub(super) fn exile_self_may_play(&mut self, mut p: Params) -> Option<()> {
         p.take("EffectZone");
         p.take("AffectedZone");
         p.take("Affected");
@@ -6216,6 +6219,7 @@ impl Tx<'_> {
         let Some(raw_zones) = p.take("AffectedZone") else {
             return self.deny("`MayPlay` static with no `AffectedZone$`".into());
         };
+        self.lane_link_exile_producer(&affected);
         let has_linked_exile_producer = self.body.abilities.iter().any(|a| {
             a.contains("ReplacementRule::ExileInsteadOfGraveyard")
                 || a.contains("ExileTargetsWithSource")
@@ -6624,7 +6628,7 @@ impl Tx<'_> {
     /// Non-P/T characteristic-defining abilities on `Card.Self` (or omitted
     /// `Affected$`): unconditional Layer 4/5 color/type CDAs, conditional
     /// self-Flash CDAs, and kicked stack Split Second.
-    fn non_pt_cda_static(&mut self, mut p: Params) -> Option<()> {
+    pub(super) fn non_pt_cda_static(&mut self, mut p: Params) -> Option<()> {
         p.take("CharacteristicDefining");
         p.take("Affected");
         if p.peek("AddKeyword").map(str::trim) == Some("Split second") {
@@ -7282,7 +7286,7 @@ impl Tx<'_> {
     }
 }
 
-fn granted_damage_prevention_modifiers(trimmed: &str) -> Option<&'static [&'static str]> {
+pub(super) fn granted_damage_prevention_modifiers(trimmed: &str) -> Option<&'static [&'static str]> {
     Some(match trimmed {
         "Prevent all combat damage that would be dealt to CARDNAME." => {
             &["Modifier::PreventDamageToIt"]

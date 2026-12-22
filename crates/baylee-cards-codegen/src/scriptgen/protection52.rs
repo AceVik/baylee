@@ -971,7 +971,7 @@ impl Tx<'_> {
         }
         if !remove_card && remove_creature && !remove_artifact {
             p.take("RemoveCreatureTypes");
-            if subtypes.len() != 1 || !subtypes[0].starts_with("subtypes::creature::") {
+            if !super::lane_static::creature_types_only(&subtypes) {
                 return self.deny("`RemoveCreatureTypes` with unsupported `AddType$`".into());
             }
             if !types.is_empty() {
@@ -985,6 +985,7 @@ impl Tx<'_> {
                 filter,
                 &format!("Modifier::ReplaceCreatureTypes({})", subtypes[0]),
             ));
+            super::lane_static::push_further_types(filter, &subtypes, out);
             return Some(());
         }
         self.deny("`RemoveCardTypes` without matching subtype removal".into())

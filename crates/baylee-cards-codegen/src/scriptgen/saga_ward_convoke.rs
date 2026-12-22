@@ -2087,7 +2087,9 @@ impl Tx<'_> {
             return deny(self);
         };
         let is_unfiltered_card = shape.cleaned == "Card";
-        if let Some(look_who) = may_look {
+        if let Some(look_who) =
+            may_look.filter(|who| is_unfiltered_card || !self.lane_look_already_given(who, &cond))
+        {
             // Only emit unconditional look/reveal when `Affected$` covers any top card.
             if !is_unfiltered_card {
                 return deny(self);
