@@ -120,6 +120,48 @@ fn a_keyboard_answers_the_lead_way_out_and_escape_still_leaves() {
     }
 }
 
+/// The chat stays open over the result: people say thank you there. A space
+/// between two words must not deal them the next game, nor `Enter`, which
+/// sends the line, nor the `Esc` that lets go of the box.
+#[test]
+fn a_line_typed_into_the_chat_is_no_answer_to_the_result() {
+    for key in [KeyCode::Space, KeyCode::Enter, KeyCode::Escape] {
+        let mut app = headless();
+        app.init_resource::<crate::social::ChatUi>();
+        stocked(&mut app);
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            state.lobby.host(GameMode::Ai);
+            state.lobby.apply(LobbyEvent::Seated(SeatHandover {
+                game_id: "g1".to_string(),
+                seat: 0,
+                seat_token: "st".to_string(),
+                local: false,
+            }));
+            state.connected = true;
+        }
+        phase(&mut app, DuelPhase::Finished);
+        let closes = |app: &mut App, typing: bool| {
+            app.world_mut()
+                .resource_mut::<crate::social::ChatUi>()
+                .typing = typing;
+            app.world_mut()
+                .resource_mut::<Messages<DuelCommand>>()
+                .clear();
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(key);
+            app.update();
+            app.world_mut()
+                .resource_mut::<Messages<DuelCommand>>()
+                .drain()
+                .any(|c| matches!(c, DuelCommand::Close))
+        };
+        assert!(!closes(&mut app, true), "{key:?} was the chat's");
+        assert!(closes(&mut app, false), "{key:?} is the sheet's again");
+    }
+}
+
 /// And coming back from it leaves the lobby as it found it.
 ///
 /// The finished offline table used to stay in the list as `yours` and

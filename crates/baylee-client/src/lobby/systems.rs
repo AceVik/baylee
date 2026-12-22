@@ -1047,7 +1047,7 @@ pub(super) fn leave_keys(
     exits: Query<&Press, With<super::DuelExit>>,
     mut state: ResMut<LobbyState>,
     mut closes: crate::arrival::return_trip::Exit,
-    desk: Option<Res<crate::report::ReportDesk>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
     host: Option<Res<InstalledHost>>,
     mailbox: Res<Mailbox>,
 ) {
@@ -1056,9 +1056,10 @@ pub(super) fn leave_keys(
         return;
     }
     // The report form opens over the end screen too (F8, the corner
-    // button): while it is up, `Esc` shuts the form and `Enter` is a line
-    // break in its text, and neither is an answer to this sheet.
-    if desk.is_some_and(|desk| desk.holds_keyboard()) {
+    // button), and the chat stays open over it: while one of them has the
+    // keys, `Esc` is its own, `Enter` breaks or sends a line and Space is a
+    // space, and none of them is an answer to this sheet.
+    if outside.is_some_and(|o| o.hold_the_table() || o.account) {
         return;
     }
     let fired = crate::keys::Fired::of(&keys, prefs.keymap());

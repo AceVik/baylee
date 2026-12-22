@@ -312,7 +312,9 @@ impl Plugin for LobbyPlugin {
                 Update,
                 (
                     leave_clicks,
-                    leave_keys.after(crate::hud::log_search::finished_keys),
+                    leave_keys
+                        .after(crate::hud::log_search::finished_keys)
+                        .after(crate::outside::TellTheTable),
                 )
                     .run_if(in_state(DuelPhase::Finished)),
             )
