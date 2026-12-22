@@ -146,13 +146,15 @@ use constants::{
     keyword_enter_modifier, keyword_static, on_the_battlefield,
 };
 pub use constants::{keyword_const_of, keyword_enter_modifier_of, keyword_static_of};
-pub use diagnose::{Blocker, Diagnosis, Evidence, Unjudged, diagnose, shared_wording};
+pub use diagnose::{
+    Blocker, Diagnosis, Evidence, Unjudged, diagnose, leaves_the_parameter_open, shared_wording,
+};
 use support::{CLUE_TOKEN_SCRIPT, asks_for_an_object, generic_mana, object_cost, printed_mana};
 pub use support::{SUPPORTED_APIS, apis_used, is_supported_api, is_vanilla, refusal_reason};
 use trace::Reader;
 
 /// One parsed card script.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent script-header rule markers
 pub struct CardScript {
     /// Whether the type line explicitly names Land, for land-only permissions.

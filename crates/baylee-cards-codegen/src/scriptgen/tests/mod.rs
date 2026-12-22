@@ -40,6 +40,7 @@ mod noncombat_damage;
 mod numeric_conditions;
 mod player_count;
 mod prevention_rules;
+mod probe;
 mod promo_defects_w1w2;
 mod put_into_graveyard;
 mod reader_unlocks;

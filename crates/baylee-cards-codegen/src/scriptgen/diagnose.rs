@@ -16,6 +16,9 @@ use super::{
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+mod probe;
+pub use probe::leaves_the_parameter_open;
+
 type SVars = BTreeMap<String, String>;
 
 /// One thing that keeps a script from being read.
@@ -82,28 +85,56 @@ pub fn diagnose(
     if is_vanilla(script) {
         return walk.found;
     }
-    let plan = faces(script).err();
     loop {
         walk.at = 0;
         let failed = walk.failed.len();
-        if let Some(why) = &plan {
-            if failed == 0 {
-                walk.refuse(why.clone());
-            }
-            // The faces do not belong together, but each still has its lines.
-            for face in [Some(script), script.alternate.as_deref()]
-                .into_iter()
-                .flatten()
-            {
-                if walk_face(face, cats, tokens, FaceContext::default(), &mut walk).is_none() {
-                    break;
+        read_all(script, cats, tokens, &mut walk);
+        if walk.failed.len() == failed {
+            break;
+        }
+    }
+    let failed = walk.failed.keys().copied().collect();
+    let again = probe::Again {
+        script,
+        cats,
+        tokens,
+        failed: &failed,
+    };
+    for (blocker, suspect) in walk.found.blockers.iter_mut().zip(&walk.suspects) {
+        if let Some(suspect) = suspect
+            && probe::leaves_open(blocker)
+        {
+            let before = blocker.cause.clone();
+            again.name(blocker, suspect);
+            for waits in &mut walk.found.unjudged {
+                if waits.behind == before {
+                    waits.behind.clone_from(&blocker.cause);
                 }
             }
-        } else {
-            walk_card(script, cats, tokens, &mut walk);
         }
-        if walk.failed.len() == failed {
-            return walk.found;
+    }
+    walk.found
+}
+
+/// Walks a whole script. Where the faces do not belong together, each still
+/// has its lines.
+fn read_all<W: Walk>(
+    script: &CardScript,
+    cats: &SubtypeCatalogs,
+    tokens: Option<&TokenLookup>,
+    walk: &mut W,
+) {
+    let Err(why) = faces(script) else {
+        walk_card(script, cats, tokens, walk);
+        return;
+    };
+    walk.refuse(why);
+    for face in [Some(script), script.alternate.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        if walk_face(face, cats, tokens, FaceContext::default(), walk).is_none() {
+            break;
         }
     }
 }
@@ -115,6 +146,8 @@ struct Skipping {
     failed: BTreeMap<usize, String>,
     at: usize,
     found: Diagnosis,
+    /// Per blocker, what it takes to read its line again.
+    suspects: Vec<Option<probe::Suspect>>,
 }
 
 /// The place of what is not a unit: the checks on the whole card.
@@ -178,6 +211,7 @@ impl Walk for Skipping {
             };
             let blocker = failure.blocker(kept, label);
             self.found.unjudged.extend(failure.unjudged(&blocker));
+            self.suspects.push(failure.suspect(at, &blocker));
             self.found.blockers.push(blocker);
         }
         self.failed.insert(at, text);
@@ -203,6 +237,7 @@ impl Walk for Skipping {
                 value: None,
                 evidence: Evidence::Named,
             });
+            self.suspects.push(None);
         }
         self.failed.insert(CARD, String::new());
         None
@@ -381,6 +416,27 @@ impl Failure<'_> {
             unit,
             cause,
         }
+    }
+
+    /// What it takes to read the line of a blocker again.
+    fn suspect(&self, at: usize, blocker: &Blocker) -> Option<probe::Suspect> {
+        let spec = match (&blocker.svar, self.unit) {
+            (Some(svar), _) => self.svars.get(svar)?.clone(),
+            (None, Unit::Rule(_, spec)) => spec.to_string(),
+            _ => return None,
+        };
+        // The value is left out where the cause has it.
+        let place = ["refused at `", "refused after `"];
+        let named = place
+            .iter()
+            .find_map(|place| blocker.cause.split_once(place));
+        let looked_at = blocker.value.as_deref().or(named.map(|(_, rest)| rest));
+        let key = looked_at.and_then(|v| v.split(['$', '`']).next());
+        Some(probe::Suspect {
+            at,
+            spec,
+            looked_at: key.map(str::to_string),
+        })
     }
 
     /// The readers still at work at a place in the log, outermost first.
