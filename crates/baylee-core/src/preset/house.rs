@@ -264,8 +264,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
 ///   several targets (Ever After), enter together, so an Aura among them can't
 ///   enchant another (CR 303.4f), and "this way" counts a card that had to choose first.
-///   Before, each entered on its own. The order of entry is asked only where
-///   two cards of one player have something to settle as they enter.
+///   Before, each entered on its own. The order of entry is left out
+///   where it can't matter: at most one arrival of the player has anything to
+///   settle, and at most one brings a static ability.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

@@ -640,6 +640,35 @@ fn prepare_order(state: &mut GameState) {
     state.entries.order_prepared = true;
 }
 
+/// Whether anything about this arrival is chosen, replaced or held back
+/// before it enters: every reason [`super::defer`] has to make a card wait on
+/// its own account, and any entry text besides.
+fn settles(state: &GameState, entry: &Attempt) -> bool {
+    let id = entry.object;
+    !entry.modifiers.is_empty()
+        || copy_clause(state, id).is_some()
+        || exists_for(state, id)
+        || super::auras::needs_choice(state, id)
+        || super::counters::needs_entry(state, id)
+        || super::battles::needs_entry(state, id)
+        || super::sagas::needs_entry(state, id)
+        || super::may_have_keyword_entry(state, id)
+}
+
+/// Whether the arrival has a static ability, whose timestamp is the order it
+/// enters in (CR 613.7), or may copy one.
+fn brings_static(state: &GameState, id: ObjectId) -> bool {
+    copy_clause(state, id).is_some()
+        || state.object(id).is_some_and(|object| {
+            object
+                .printed_abilities(state.bases.as_ref())
+                .iter()
+                .any(|ability| {
+                    matches!(ability, AbilityDef::Static(_) | AbilityDef::Replacement(_))
+                })
+        })
+}
+
 /// Several arrivals may compete for the same payment objects. The affected
 /// players choose in APNAP order; within a player's group, no arena order is imposed.
 pub(super) fn entry_order(state: &mut GameState) -> Option<Pending> {
@@ -683,8 +712,9 @@ pub(super) fn entry_order(state: &mut GameState) -> Option<Pending> {
     // (a tapland and a creature of one instruction) leave no order to choose.
     // COMPAT(rules_revision 6): below it the player was asked all the same.
     let contested = state.rules_revision < 6
+        || group().filter(|entry| settles(state, entry)).count() > 1
         || group()
-            .filter(|entry| interacts(entry) || exists_for(state, entry.object))
+            .filter(|entry| brings_static(state, entry.object))
             .count()
             > 1;
     if options.len() < 2 || !contested || !group().any(interacts) {

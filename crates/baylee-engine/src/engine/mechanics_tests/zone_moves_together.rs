@@ -27,6 +27,9 @@ const CAPTAIN: u32 = 99_878;
 const PARTING: u32 = 99_879;
 const GRIEF: u32 = 99_880;
 const OMEN: u32 = 99_881;
+const DEVOURER: u32 = 99_882;
+const SHRINK: u32 = 99_883;
+const SWELL: u32 = 99_884;
 
 const fn all_of(zone: ZoneSel, filter: &'static Filter, from: ZoneRef, blink: bool) -> Effect {
     moved(MoveSubject::AllInZone { zone, filter }, from, blink)
@@ -166,6 +169,8 @@ static LEADS: &[AbilityDef] = &[static_ability!(
     Filter::ANOTHER_CREATURE,
     Modifier::ModifyPT(1, 1)
 )];
+static SHRINKS: &[AbilityDef] = &[static_ability!(Filter::CREATURE, Modifier::SetPT(1, 1))];
+static SWELLS: &[AbilityDef] = &[static_ability!(Filter::CREATURE, Modifier::SetPT(7, 7))];
 static PARTS: &[AbilityDef] = &[triggered!(
     Trigger::LeavesBattlefield(&Filter::This),
     &[Effect::GainLife {
@@ -193,7 +198,23 @@ fn board(revision: u16, active: PlayerId, fields: [&[u32]; 2], hands: [&[u32]; 2
     };
     let mut tapland = land_face("Slow Meadow");
     tapland.enter_modifiers = &[EnterModifier::Tapped];
+    let mut devourer = creature_face("Devourer", "{3}", 4, 4);
+    devourer.enter_modifiers = &[EnterModifier::SacrificeOrGraveyard {
+        filter: &Filter::CREATURE,
+        count: 1,
+    }];
+    let lasting = |index, name, abilities| {
+        card(
+            index,
+            face(name, "{1}", TypeSet::ENCHANTMENT),
+            KeywordSet::EMPTY,
+            abilities,
+        )
+    };
     let cards = vec![
+        card(DEVOURER, devourer, KeywordSet::EMPTY, &[]),
+        lasting(SHRINK, "Shrink", SHRINKS),
+        lasting(SWELL, "Swell", SWELLS),
         card(
             DRIVER,
             face("Driver", "{0}", TypeSet::ARTIFACT),
@@ -686,31 +707,65 @@ fn a_card_that_cannot_enter_leaves_the_event() {
     }
 }
 
-/// The order of entry is asked where two arrivals of one player have
-/// something to settle, and not for one beside a card that has nothing.
-/// `COMPAT(rules_revision 6)`: below it the one was enough.
+fn asks_for_the_order(engine: &Bench) -> bool {
+    matches!(
+        engine.pending(),
+        Pending::ChooseCards {
+            prompt: ChoicePrompt::EntryOrder,
+            ..
+        }
+    )
+}
+
+/// The order of entry is left out only where it can't matter: one arrival has
+/// something to settle, and at most one brings a static ability. An Aura that
+/// chooses its host counts beside a card that wants a sacrifice, and so do
+/// two static abilities beside a tapland.
+/// `COMPAT(rules_revision 6)`: below it one arrival with a choice was enough.
 #[test]
-fn the_order_of_entry_is_asked_only_where_it_matters() {
-    for (revision, cards, asked) in [
-        (RULES_REVISION, [MIMIC, BEAR], false),
-        (RULES_REVISION, [MIMIC, TAPLAND], true),
-        (5, [MIMIC, BEAR], true),
-        (5, [MIMIC, TAPLAND], true),
-    ] {
-        let mut engine = with_graveyard(revision, &[OLD], &cards);
-        drive(&mut engine, me(), REPLENISH);
-        let order = matches!(
-            engine.pending(),
-            Pending::ChooseCards {
-                prompt: ChoicePrompt::EntryOrder,
-                ..
+fn the_order_of_entry_is_asked_wherever_it_can_matter() {
+    let cases: [(&[u32], bool); 6] = [
+        (&[MIMIC, BEAR], false),
+        (&[TAPLAND, CAPTAIN], false),
+        (&[MIMIC, TAPLAND], true),
+        (&[MIMIC, CAPTAIN], true),
+        (&[VEST, DEVOURER], true),
+        (&[SHRINK, SWELL, TAPLAND], true),
+    ];
+    let mut wrong = Vec::new();
+    for (cards, asked) in cases {
+        for (revision, asked) in [(RULES_REVISION, asked), (5, true)] {
+            let mut engine = with_graveyard(revision, &[OLD], cards);
+            drive(&mut engine, me(), REPLENISH);
+            if asks_for_the_order(&engine) != asked {
+                wrong.push((revision, cards, engine.pending().clone()));
             }
-        );
-        assert_eq!(
-            order,
-            asked,
-            "revision {revision}, {cards:?}: {:?}",
-            engine.pending()
-        );
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The answer is the order of the timestamps (CR 613.7): the static ability
+/// that enters last decides.
+#[test]
+fn the_chosen_order_decides_between_two_static_abilities() {
+    for (first, power) in [(SHRINK, 7), (SWELL, 1)] {
+        let mut engine = with_graveyard(RULES_REVISION, &[OLD], &[SHRINK, SWELL, TAPLAND]);
+        let old = the(&engine, ZoneLocation::Battlefield, OLD);
+        let first = the(&engine, ZoneLocation::Graveyard(me()), first);
+        drive(&mut engine, me(), REPLENISH);
+        assert!(asks_for_the_order(&engine));
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseObjects {
+                    objects: vec![first],
+                },
+            )
+            .expect("an order");
+        in_any_order(&mut engine);
+        settle(&mut engine, me());
+        let old = engine.state().object(old).expect("it");
+        assert_eq!(old.characteristics().power, Some(power));
     }
 }
