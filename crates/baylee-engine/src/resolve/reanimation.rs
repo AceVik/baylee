@@ -414,6 +414,9 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
     }
     for id in arriving {
         enter_with_modifiers(state, res, id, spec, counter_pair, live_source);
+        if staged && !state.entries.contains(id) {
+            state.entries.unstage(id);
+        }
         // A staged card is still in its old zone, waiting for the others.
         let entered = state
             .object(id)

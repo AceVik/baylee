@@ -507,6 +507,18 @@ impl Entries {
         self.event_objects.extend(cards.iter().copied());
     }
 
+    /// A card of the cohort that turned out not to enter: it waits for
+    /// nobody, and a later move of it is its own.
+    pub(crate) fn unstage(&mut self, id: ObjectId) {
+        self.simultaneous_members.remove(&id);
+        self.event_objects.remove(&id);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn staged(&self) -> usize {
+        self.simultaneous_members.len()
+    }
+
     pub(crate) fn committing_simultaneous(&self, id: ObjectId) -> bool {
         self.committing == Some(id) && self.simultaneous_members.contains(&id)
     }

@@ -26,6 +26,7 @@ const VEST: u32 = 99_877;
 const CAPTAIN: u32 = 99_878;
 const PARTING: u32 = 99_879;
 const GRIEF: u32 = 99_880;
+const OMEN: u32 = 99_881;
 
 const fn all_of(zone: ZoneSel, filter: &'static Filter, from: ZoneRef, blink: bool) -> Effect {
     moved(MoveSubject::AllInZone { zone, filter }, from, blink)
@@ -209,6 +210,12 @@ fn board(revision: u16, active: PlayerId, fields: [&[u32]; 2], hands: [&[u32]; 2
         aura(GRIEF, "Grief", GRIEVES),
         creature(CAPTAIN, "Captain", LEADS),
         creature(PARTING, "Parting Guest", PARTS),
+        card(
+            OMEN,
+            face("Omen", "{U}", TypeSet::INSTANT),
+            KeywordSet::EMPTY,
+            &[],
+        ),
     ];
     let seat = |at: usize| {
         let mut field = fields[at].to_vec();
@@ -457,26 +464,33 @@ fn entry_choices_are_made_in_turn_order_before_anything_enters() {
 }
 
 /// A game with these cards in the first seat's graveyard.
-fn with_graveyard(revision: u16, field: &[u32], cards: [u32; 2]) -> Bench {
-    let mut engine = board(revision, me(), [field, &[]], [&cards, &[]]);
-    for index in cards {
-        let id = hand(&engine, me(), index);
-        engine
-            .state
-            .move_object(
-                id,
-                ZoneLocation::Graveyard(me()),
-                ZonePosition::Top,
-                Cause::Effect,
-            )
-            .expect("a card of the hand");
+fn with_graveyard(revision: u16, field: &[u32], cards: &[u32]) -> Bench {
+    let mut engine = board(revision, me(), [field, &[]], [cards, &[]]);
+    let held = engine.state().zones.list(ZoneLocation::Hand(me())).clone();
+    for id in held {
+        if engine
+            .state()
+            .object(id)
+            .and_then(|o| o.card)
+            .is_some_and(|c| cards.contains(&c.index.get()))
+        {
+            engine
+                .state
+                .move_object(
+                    id,
+                    ZoneLocation::Graveyard(me()),
+                    ZonePosition::Top,
+                    Cause::Effect,
+                )
+                .expect("a card of the hand");
+        }
     }
     engine
 }
 
 /// The life gained for each card put onto the battlefield this way.
 fn counted(revision: u16, field: &[u32], cards: [u32; 2]) -> i32 {
-    let mut engine = with_graveyard(revision, field, cards);
+    let mut engine = with_graveyard(revision, field, &cards);
     let before = life(&engine, me());
     drive(&mut engine, me(), COUNTED);
     in_any_order(&mut engine);
@@ -605,7 +619,7 @@ fn an_aura_sees_its_creature_leave_with_it() {
 #[test]
 fn two_returned_targets_see_each_other_enter() {
     for revision in [5, RULES_REVISION] {
-        let mut engine = with_graveyard(revision, &[], [WARDEN, BEAR]);
+        let mut engine = with_graveyard(revision, &[], &[WARDEN, BEAR]);
         let warden = the(&engine, ZoneLocation::Graveyard(me()), WARDEN);
         let bear = the(&engine, ZoneLocation::Graveyard(me()), BEAR);
         for targets in [vec![warden, bear], vec![bear, warden]] {
@@ -636,7 +650,7 @@ fn two_returned_targets_see_each_other_enter() {
 #[test]
 fn a_returned_aura_cannot_enchant_the_other_target() {
     for (revision, reaches) in [(5, true), (RULES_REVISION, false)] {
-        let mut engine = with_graveyard(revision, &[OLD], [VEST, BEAR]);
+        let mut engine = with_graveyard(revision, &[OLD], &[VEST, BEAR]);
         let old = the(&engine, ZoneLocation::Battlefield, OLD);
         let vest = the(&engine, ZoneLocation::Graveyard(me()), VEST);
         let bear = the(&engine, ZoneLocation::Graveyard(me()), BEAR);
@@ -646,6 +660,29 @@ fn a_returned_aura_cannot_enchant_the_other_target() {
         };
         assert!(options.contains(&old));
         assert_eq!(options.contains(&bear), reaches, "revision {revision}");
+    }
+}
+
+/// A card that can't enter waits for nobody: it stays, and nothing of the
+/// event is left for a later move.
+#[test]
+fn a_card_that_cannot_enter_leaves_the_event() {
+    for (cards, enter) in [([OMEN, BEAR], 1), ([OMEN, OMEN], 0)] {
+        let mut engine = with_graveyard(RULES_REVISION, &[], &cards);
+        let targets = engine
+            .state()
+            .zones
+            .list(ZoneLocation::Graveyard(me()))
+            .clone();
+        let field = engine.state().zones.list(ZoneLocation::Battlefield).len();
+        drive_at(&mut engine, me(), RETURN_TWO, targets);
+        assert_eq!(engine.state.entries.staged(), 0, "{cards:?}");
+        settle(&mut engine, me());
+        assert_eq!(
+            engine.state().zones.list(ZoneLocation::Battlefield).len() - field,
+            enter,
+            "{cards:?}"
+        );
     }
 }
 
@@ -660,7 +697,7 @@ fn the_order_of_entry_is_asked_only_where_it_matters() {
         (5, [MIMIC, BEAR], true),
         (5, [MIMIC, TAPLAND], true),
     ] {
-        let mut engine = with_graveyard(revision, &[OLD], cards);
+        let mut engine = with_graveyard(revision, &[OLD], &cards);
         drive(&mut engine, me(), REPLENISH);
         let order = matches!(
             engine.pending(),
