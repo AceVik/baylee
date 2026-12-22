@@ -3054,6 +3054,12 @@ Triggers, reflexive events and amounts:
   [a creature] deals combat damage to a player or battle" (Deeproot
   Wayfinder). Damage to a planeswalker is not heard; that is
   `DealsCombatDamageToPlayerOrPlaneswalker`.
+- **`Trigger::SpellCast`** with **`Filter::FirstMatchingSpellThisTurn(&spell)`**
+  beside the same `spell` filter is "whenever you cast your first enchantment
+  spell each turn" (Tuvasa the Sunlit). Both filters name the caster
+  (`ControlledByYou`); a spell cast before the permanent arrived counts, and
+  one that does not match uses nothing up. "Your first spell" and "your first
+  noncreature spell" keep `NthSpellCast` and `FirstNoncreatureSpellCast`.
 - **`ReflexiveEvent::ExiledThis`** is "You may exile it. When you do, …"
   (The Balrog of Moria). The action is `Effect::ExileSource`.
 

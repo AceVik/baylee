@@ -214,6 +214,7 @@ impl Tx<'_> {
                     ("Card", ".OppCtrl") | ("Card.OppCtrl", "" | ".OppCtrl") => {
                         "&Filter::ControlledByOpponent"
                     }
+                    _ if n == 1 => return self.first_matching_spell_trigger(&valid, whose),
                     _ => return self.deny(format!("cast history `{valid}` compared `{count}`")),
                 };
                 return Some(format!(
@@ -233,15 +234,7 @@ impl Tx<'_> {
             }
             _ => None,
         };
-        let valid = if whose.is_empty() {
-            valid
-        } else {
-            valid
-                .split(',')
-                .map(|alt| format!("{alt}{whose}"))
-                .collect::<Vec<_>>()
-                .join(",")
-        };
+        let valid = Self::cast_by(&valid, whose);
         // CR 110.4b: spells on the stack are not permanents, so `"Permanent"`
         // must keep its permanent-card type union (`card_zone = true`) rather
         // than collapsing away as on the battlefield.
@@ -252,6 +245,30 @@ impl Tx<'_> {
             None => expr,
         };
         let filter = self.body.filter_static("TRIGGER", &expr);
+        Some(format!("Trigger::SpellCast(&{filter})"))
+    }
+
+    /// `valid` with the caster's controller atom appended to every
+    /// alternative.
+    fn cast_by(valid: &str, whose: &str) -> String {
+        valid
+            .split(',')
+            .map(|alt| format!("{alt}{whose}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    /// `ActivatorThisTurnCast$ EQ1` over a narrower spell than "a spell":
+    /// "whenever you cast your first enchantment spell each turn" (Tuvasa the
+    /// Sunlit). The spell matches, and no spell its caster cast earlier this
+    /// turn did; the same filter is asked both times.
+    fn first_matching_spell_trigger(&mut self, valid: &str, whose: &str) -> Option<String> {
+        let expr = self.filter_expr_in_zone(&Self::cast_by(valid, whose), true)?;
+        let earlier = self.body.filter_static("FIRST_SPELL", &expr);
+        let filter = self.body.filter_static(
+            "TRIGGER",
+            &format!("Filter::And(&[{expr}, Filter::FirstMatchingSpellThisTurn(&{earlier})])"),
+        );
         Some(format!("Trigger::SpellCast(&{filter})"))
     }
 

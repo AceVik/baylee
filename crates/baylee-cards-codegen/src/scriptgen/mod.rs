@@ -541,7 +541,7 @@ struct ScriptFlags {
     has_x_kicker: bool,
     has_flash: bool,
     has_delve: bool,
-    has_named_card_static: bool,
+    has_linked_named_card: bool,
     is_split_front: bool,
     is_double_faced_front: bool,
 }
@@ -601,8 +601,10 @@ struct Tx<'a> {
     has_resolution_chosen_color: bool,
     /// An earlier effect in this resolution chain chose a card name.
     has_resolution_chosen_name: bool,
-    /// Whether the script declares a static ability reading `NamedCard`.
-    has_named_card_static: bool,
+    /// Whether another ability than the one that names the card reads
+    /// `NamedCard`: a static, a printed trigger, or a trigger another ability
+    /// registers (Medomai's Prophecy). The source then keeps the name.
+    has_linked_named_card: bool,
     /// Whether the activated ability being read sacrifices `CARDNAME` in its cost.
     cost_sacrifices_self: bool,
     /// Whether the activated ability being read sacrifices another object in its cost.
@@ -889,10 +891,11 @@ impl<'a> Tx<'a> {
             has_x_kicker: Self::wave29b_script_has_x_kicker(script),
             has_flash: script.keywords.iter().any(|k| k.trim() == "Flash"),
             has_delve: script.keywords.iter().any(|kw| kw == "Delve"),
-            has_named_card_static: script
+            has_linked_named_card: script
                 .rules
                 .iter()
-                .any(|(k, s)| *k == 'S' && s.contains("NamedCard")),
+                .any(|(k, s)| matches!(k, 'S' | 'T') && s.contains("NamedCard"))
+                || names::a_later_trigger_reads_the_name(script),
             is_split_front: script.alternate_mode.as_deref() == Some("Split"),
             is_double_faced_front: script.alternate_mode.as_deref() == Some("DoubleFaced"),
         }
@@ -926,7 +929,7 @@ impl<'a> Tx<'a> {
             has_resolution_chosen_number: false,
             has_resolution_chosen_color: false,
             has_resolution_chosen_name: false,
-            has_named_card_static: f.has_named_card_static,
+            has_linked_named_card: f.has_linked_named_card,
             cost_sacrifices_self: false,
             cost_sacrifices_other: false,
             cost_discards_single_for_cost: false,

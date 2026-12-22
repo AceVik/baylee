@@ -1,6 +1,45 @@
 //! Semantic domain lowerings for `NameCard` effects and name-based hand/library/graveyard chains.
 
-use super::{Chain, Params, Tx};
+use std::collections::BTreeSet;
+
+use super::{CardScript, Chain, Params, Tx};
+
+/// Whether a trigger that reads `NamedCard` is registered by another ability
+/// than the one that names the card, so that the name has to outlive the
+/// resolution it was chosen in. A trigger the naming effect itself leads to
+/// is no such trigger.
+pub(super) fn a_later_trigger_reads_the_name(script: &CardScript) -> bool {
+    let names_a_card = |body: &str| {
+        body.split('|')
+            .next()
+            .is_some_and(|head| head.trim().ends_with("$ NameCard"))
+    };
+    let mut open: Vec<&str> = script
+        .svars
+        .values()
+        .chain(script.rules.iter().map(|(_, line)| line))
+        .map(String::as_str)
+        .filter(|body| names_a_card(body))
+        .collect();
+    if open.is_empty() {
+        return false;
+    }
+    let mut led_to = BTreeSet::new();
+    while let Some(body) = open.pop() {
+        for word in body.split(|c: char| !c.is_alphanumeric() && c != '_') {
+            if let Some((name, next)) = script.svars.get_key_value(word)
+                && led_to.insert(name.as_str())
+            {
+                open.push(next);
+            }
+        }
+    }
+    script.svars.iter().any(|(name, body)| {
+        body.trim_start().starts_with("Mode$")
+            && body.contains("NamedCard")
+            && !led_to.contains(name.as_str())
+    })
+}
 
 impl Tx<'_> {
     /// Parses `ValidCards$` restrictions on `DB$ NameCard` into
@@ -52,7 +91,7 @@ impl Tx<'_> {
         p.claim_label("ValidDescription", "ValidCards");
         let (types, excluded_types, excluded_supertypes) =
             self.parse_name_card_filter(p.take("ValidCards").as_deref())?;
-        let remember = !self.on_a_spell && player == "PlayerRel::You" && self.has_named_card_static;
+        let remember = !self.on_a_spell && player == "PlayerRel::You" && self.has_linked_named_card;
         Some(vec![format!(
             "Effect::ChooseCardName {{ player: {player}, types: {types}, \
              excluded_types: {excluded_types}, excluded_supertypes: {excluded_supertypes}, \

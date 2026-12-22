@@ -19,6 +19,7 @@ mod dredge;
 mod effects;
 mod exile_trig_and_dig_hand;
 mod filter_bindings;
+mod first_matching_spell;
 mod flip_omen_set_state_meld;
 mod goal_mem_slice_a;
 mod greatest_power;
