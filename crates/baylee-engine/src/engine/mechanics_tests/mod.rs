@@ -41,6 +41,7 @@ mod counter_payment;
 mod counter_removal;
 mod crew_saddle;
 mod cycling;
+mod damage_to_players_and_toxic;
 mod damaged_object;
 mod delayed_departure;
 mod delayed_target_controller;

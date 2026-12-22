@@ -4633,6 +4633,18 @@ Filters:
   recipient are the exact incarnations recorded by the damage event; a
   returned permanent is a new object. Damage history is engine state, so
   public-view readers answer unknown rather than infer it from marked damage.
+- `Filter::DealtDamageToPlayerThisTurn(who)` — dealt damage this turn to a
+  player `who` names, combat damage or not, as the object it is now
+  (CR 400.7): "target creature that dealt damage to you this turn"
+  (*Reciprocate*, `PlayerRel::You`), "if this creature dealt damage to an
+  opponent this turn" (`Condition::SourceMatches` of
+  `PlayerRel::EachOpponent`), an opponent who has left since included
+  (CR 800.4a). The reader writes it for `dealtDamageToYouThisTurn` and
+  `dealtDamageToOppThisTurn`; the history is in no view, so the client and the
+  house AI answer unknown.
+- `Filter::HasToxic` — has toxic, whatever the number (CR 702.164a), read off
+  the abilities it has now: a creature that lost its abilities has none. The
+  reader writes it for `withToxic`.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →
