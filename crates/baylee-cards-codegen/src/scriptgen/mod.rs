@@ -85,6 +85,7 @@ mod support;
 mod targets;
 mod transform48;
 mod triggers;
+mod walk;
 mod wall52;
 mod wave16a;
 mod wave16b;
@@ -1265,117 +1266,6 @@ pub(super) fn is_optional_cost_static(spec: &str) -> bool {
     Params::parse(spec).is_some_and(|(mode, _)| mode == "OptionalCost")
 }
 
-fn transcode_face(
-    script: &CardScript,
-    cats: &SubtypeCatalogs,
-    tokens: Option<&TokenLookup>,
-    statics: String,
-    allow_vanilla: bool,
-    room_door: Option<u8>,
-) -> Option<CardBody> {
-    transcode_face_with_meld(
-        script,
-        cats,
-        tokens,
-        statics,
-        allow_vanilla,
-        room_door,
-        None,
-    )
-}
-
-fn transcode_face_with_meld(
-    script: &CardScript,
-    cats: &SubtypeCatalogs,
-    tokens: Option<&TokenLookup>,
-    statics: String,
-    allow_vanilla: bool,
-    room_door: Option<u8>,
-    melded_face: Option<(String, String)>,
-) -> Option<CardBody> {
-    if !script.unknown_lines.is_empty() {
-        return None;
-    }
-    // Costless Mayhem is supported only as a land-play permission.
-    if script.keywords.iter().any(|word| word == "Mayhem") && !script.is_land {
-        return None;
-    }
-    if script.has_commander_text
-        && !script.oracle.trim().is_empty()
-        && !script
-            .oracle
-            .to_ascii_lowercase()
-            .contains("can be your commander")
-    {
-        return None;
-    }
-    let mut tx = Tx::new(script, cats, tokens);
-    tx.room_door = room_door;
-    tx.melded_face = melded_face;
-    tx.body.statics = statics;
-    if song52::song_candidate(script) {
-        tx.song_whole_card(script)?;
-        return Some(tx.body);
-    }
-    // Read `K:Kicker:` lines before other keywords so `dual_kicker_remap` is
-    // already established when `K:ETBReplacement:` references `kicked 1`/`2`.
-    for line in script
-        .keywords
-        .iter()
-        .filter(|line| line.starts_with("Kicker:"))
-    {
-        tx.keyword(line)?;
-    }
-    // Read `S: Mode$ OptionalCost` before non-Kicker keywords and rules so
-    // `self.body.optional_cost` (and any cost filter static) is established
-    // before `K:etbCounter` / `A:` / `T:` lines check `Condition::OptionalCostPaid`
-    // or Tarkir `Count$Presence_<Subtype>.1.0`.
-    for (kind, spec) in &script.rules {
-        if *kind == 'S' && is_optional_cost_static(spec) {
-            tx.lower_optional_cost_static(spec, script.is_land)?;
-        }
-    }
-    for line in script
-        .keywords
-        .iter()
-        .filter(|line| !line.starts_with("Kicker:"))
-    {
-        tx.keyword(line)?;
-    }
-    if !tx.wave29_effects_try_idle_last_turn_rules(&script.rules) {
-        for (idx, (kind, spec)) in script.rules.iter().enumerate() {
-            if *kind == 'S' && is_optional_cost_static(spec) {
-                continue;
-            }
-            tx.rule_with_index(idx, *kind, spec)?;
-        }
-    }
-    tx.paired_may_play_all_consumed()?;
-    tx.paired_gy_etb_all_consumed()?;
-    tx.wave30_apply_extra_spell_conditions()?;
-    if tx
-        .body
-        .abilities
-        .iter()
-        .any(|a| a.contains("AltCastZones::LinkedExile"))
-        && tx.body.abilities.iter().any(|a| {
-            a.contains("Effect::ExileTop {")
-                || a.contains("Effect::ExileGraveyard {")
-                || a.contains("Effect::exile(")
-        })
-    {
-        return tx.deny("linked-exile `MayPlay` beside an unlinked exile producer".to_string());
-    }
-    tx.block_halves_paired()?;
-    tx.commander_tax_pair_complete()?;
-    tx.align_dual_kicker_order();
-    tx.apply_overload()?;
-    if !(tx.body.has_own_rules() || allow_vanilla && is_vanilla_face(script)) {
-        return None;
-    }
-    Some(tx.body)
-}
-
 /// Whether a face's `Types:` line names only instant/sorcery card types (plus
 /// optional supertypes), matching `CardDef::is_split_spell_card`.
 pub(super) fn is_pure_spell_face(type_line: &str) -> bool {
@@ -1462,98 +1352,7 @@ pub fn transcode(
     cats: &SubtypeCatalogs,
     tokens: Option<&TokenLookup>,
 ) -> Option<CardBody> {
-    if script.alternate_mode.is_none() && script.alternate.is_none() {
-        if script.is_room {
-            return None;
-        }
-        let mut body = transcode_face(script, cats, tokens, String::new(), false, None)?;
-        body.prune_unused_statics();
-        body.notes.push("transcoded from the card's rules".into());
-        return Some(body);
-    }
-    let mode = script.alternate_mode.as_deref()?;
-    if mode == "Meld" {
-        let partner = script.meld_pair.as_ref()?.trim();
-        if partner.is_empty() {
-            return None;
-        }
-        if let Some(melded_script) = script.alternate.as_deref() {
-            if melded_script.alternate_mode.is_some()
-                || melded_script.alternate.is_some()
-                || !melded_script.unknown_lines.is_empty()
-            {
-                return None;
-            }
-            let melded_statics = meld::build_melded_token_static(melded_script, cats, tokens)?;
-            let mut front = transcode_face_with_meld(
-                script,
-                cats,
-                tokens,
-                melded_statics,
-                false,
-                None,
-                Some((
-                    melded_script.script_name.trim().to_string(),
-                    meld::MELDED_STATIC.to_string(),
-                )),
-            )?;
-            front.meld_partner = Some(partner.to_string());
-            front.prune_unused_statics();
-            front.notes.push("transcoded from the card's rules".into());
-            return Some(front);
-        }
-        let mut front = transcode_face(script, cats, tokens, String::new(), false, None)?;
-        front.meld_partner = Some(partner.to_string());
-        front.prune_unused_statics();
-        front.notes.push("transcoded from the card's rules".into());
-        return Some(front);
-    }
-    if !matches!(
-        mode,
-        "Split" | "Adventure" | "Omen" | "Flip" | "Modal" | "DoubleFaced" | "Prepare"
-    ) {
-        return None;
-    }
-    let back_script = script.alternate.as_deref()?;
-    if mode == "Omen"
-        && !back_script
-            .type_line
-            .split_whitespace()
-            .any(|w| w == "Omen")
-    {
-        return None;
-    }
-    let is_room = script.is_room || back_script.is_room;
-    if (is_room && (mode != "Split" || !script.is_room || !back_script.is_room))
-        || back_script.copy_face_from.is_some()
-        || back_script.alternate_mode.is_some()
-        || back_script.alternate.is_some()
-    {
-        return None;
-    }
-    let (front_door, back_door) = if is_room {
-        (Some(0), Some(1))
-    } else {
-        (None, None)
-    };
-    let mut front = transcode_face(script, cats, tokens, String::new(), true, front_door)?;
-    let statics = std::mem::take(&mut front.statics);
-    let mut back = transcode_face(back_script, cats, tokens, statics, true, back_door)?;
-    front.statics = std::mem::take(&mut back.statics);
-    if finalize_two_face_bodies(mode, script, back_script, &front, &mut back).is_some() {
-        return None;
-    }
-    if !front.has_own_rules() && !back.has_own_rules() {
-        return None;
-    }
-    front.back_is_adventure = mode == "Adventure";
-    front.back_is_flip = mode == "Flip";
-    front.back_is_omen = mode == "Omen";
-    front.back_is_prepare = mode == "Prepare";
-    front.back = Some(Box::new(back));
-    front.prune_unused_statics();
-    front.notes.push("transcoded from the card's rules".into());
-    Some(front)
+    walk::walk_card(script, cats, tokens, &mut walk::Straight)
 }
 
 #[cfg(test)]
