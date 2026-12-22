@@ -95,9 +95,8 @@ impl HeuristicAgent {
             Filter::And(parts) => parts
                 .iter()
                 .all(|part| self.exact_x_matches(part, view, object, source, zone)),
-            Filter::Or(parts) => parts
-                .iter()
-                .any(|part| self.exact_x_matches(part, view, object, source, zone)),
+            // An alternative too: with X unread this says no only where no X
+            // would make it a yes.
             _ => self.filter_matches(filter, view, object, zone, Some(source)) != Some(false),
         }
     }

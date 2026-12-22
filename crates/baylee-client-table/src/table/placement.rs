@@ -631,11 +631,7 @@ fn resting(
         count,
         badge: 0,
         art,
-        offer: pile_offer(duel, object).choosing(holds_a_target_at_this_x(
-            duel,
-            slot.player,
-            kind,
-        )),
+        offer: pile_offer(duel, object).choosing(holds_a_target_at_this_x(duel, slot.player, kind)),
         corner: baylee_client_core::cardplate::Corner::default(),
         selected: duel
             .interaction

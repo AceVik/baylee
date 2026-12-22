@@ -431,7 +431,6 @@ impl Walk {
 /// One unreadable candidate abandons the whole count, because the claim being
 /// built is a *negative*: "none of these matches" is only true if every one of
 /// them was actually looked at.
-
 fn count<'a>(
     view: &PlayerView,
     objects: impl Iterator<Item = &'a PublicObject>,
