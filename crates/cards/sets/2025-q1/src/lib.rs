@@ -81,6 +81,8 @@ pub mod burnout_bashtronaut;
 pub mod caelorna_coral_tyrant;
 #[path = "dft/camera_launcher.rs"]
 pub mod camera_launcher;
+#[path = "dft/captain_howler_sea_scourge.rs"]
+pub mod captain_howler_sea_scourge;
 #[path = "dft/caradora_heart_of_alacria.rs"]
 pub mod caradora_heart_of_alacria;
 #[path = "dft/carrion_cruiser.rs"]
@@ -143,6 +145,8 @@ pub mod dynamite_diver;
 pub mod earthrumbler;
 #[path = "dft/embalmed_ascendant.rs"]
 pub mod embalmed_ascendant;
+#[path = "dft/endrider_catalyzer.rs"]
+pub mod endrider_catalyzer;
 #[path = "dft/endrider_spikespitter.rs"]
 pub mod endrider_spikespitter;
 #[path = "dft/engine_rat.rs"]
@@ -161,6 +165,8 @@ pub mod fuel_the_flames;
 pub mod full_throttle;
 #[path = "dft/gallant_strike.rs"]
 pub mod gallant_strike;
+#[path = "dft/gas_guzzler.rs"]
+pub mod gas_guzzler;
 #[path = "dft/gastal_blockbuster.rs"]
 pub mod gastal_blockbuster;
 #[path = "dft/gastal_raider.rs"]
@@ -211,6 +217,8 @@ pub mod hellish_sideswipe;
 pub mod hour_of_victory;
 #[path = "dft/howler_s_heavy.rs"]
 pub mod howler_s_heavy;
+#[path = "dft/howlsquad_heavy.rs"]
+pub mod howlsquad_heavy;
 #[path = "dft/hulldrifter.rs"]
 pub mod hulldrifter;
 #[path = "dft/intimidation_tactics.rs"]
@@ -223,6 +231,8 @@ pub mod jibbirik_omnivore;
 pub mod kalakscion_hunger_tyrant;
 #[path = "dft/keen_buccaneer.rs"]
 pub mod keen_buccaneer;
+#[path = "dft/kickoff_celebrations.rs"]
+pub mod kickoff_celebrations;
 #[path = "dft/lagorin_soul_of_alacria.rs"]
 pub mod lagorin_soul_of_alacria;
 #[path = "dft/leonin_surveyor.rs"]
@@ -399,6 +409,8 @@ pub mod spotcycle_scouter;
 pub mod stall_out;
 #[path = "dft/stampeding_scurryfoot.rs"]
 pub mod stampeding_scurryfoot;
+#[path = "dft/starting_column.rs"]
+pub mod starting_column;
 #[path = "dft/stock_up.rs"]
 pub mod stock_up;
 #[path = "dft/streaking_oilgorger.rs"]

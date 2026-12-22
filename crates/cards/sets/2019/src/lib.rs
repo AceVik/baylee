@@ -235,6 +235,8 @@ pub mod bond_of_discipline;
 pub mod bond_of_flourishing;
 #[path = "war/bond_of_insight.rs"]
 pub mod bond_of_insight;
+#[path = "war/bond_of_passion.rs"]
+pub mod bond_of_passion;
 #[path = "war/bond_of_revival.rs"]
 pub mod bond_of_revival;
 #[path = "c19/bone_miser.rs"]
@@ -275,6 +277,8 @@ pub mod cabal_therapist;
 pub mod callous_dismissal;
 #[path = "m20/captivating_gyre.rs"]
 pub mod captivating_gyre;
+#[path = "rna/captive_audience.rs"]
+pub mod captive_audience;
 #[path = "rna/carnival.rs"]
 pub mod carnival;
 #[path = "rna/carrion_imp.rs"]
@@ -1337,6 +1341,8 @@ pub mod order_of_midnight;
 pub mod ore_scale_guardian;
 #[path = "rna/orzhov_enforcer.rs"]
 pub mod orzhov_enforcer;
+#[path = "rna/orzhov_locket.rs"]
+pub mod orzhov_locket;
 #[path = "rna/orzhov_racketeers.rs"]
 pub mod orzhov_racketeers;
 #[path = "sld/othelm_sigardian_outcast.rs"]
@@ -1349,8 +1355,12 @@ pub mod overgrowth_elemental;
 pub mod overwhelmed_apprentice;
 #[path = "m20/pack_mastiff.rs"]
 pub mod pack_mastiff;
+#[path = "sld/padishah_emperor_shaddam_iv.rs"]
+pub mod padishah_emperor_shaddam_iv;
 #[path = "pwar/paradise_druid.rs"]
 pub mod paradise_druid;
+#[path = "pwar/parhelion_ii.rs"]
+pub mod parhelion_ii;
 #[path = "mh1/pashalik_mons.rs"]
 pub mod pashalik_mons;
 #[path = "sld/paul_atreides_ducal_heir.rs"]
@@ -1459,6 +1469,8 @@ pub mod ransack_the_lab;
 pub mod rapacious_dragon;
 #[path = "sld/rashel_fist_of_torm.rs"]
 pub mod rashel_fist_of_torm;
+#[path = "prna/ravager_wurm.rs"]
+pub mod ravager_wurm;
 #[path = "mh1/ravenous_giant.rs"]
 pub mod ravenous_giant;
 #[path = "pwar/ravnica_at_war.rs"]
@@ -1899,6 +1911,8 @@ pub mod the_magic_mirror;
 pub mod the_meep;
 #[path = "pwar/the_wanderer.rs"]
 pub mod the_wanderer;
+#[path = "prna/theater_of_horrors.rs"]
+pub mod theater_of_horrors;
 #[path = "sld/themberchaud.rs"]
 pub mod themberchaud;
 #[path = "m20/thicket_crasher.rs"]
@@ -2101,6 +2115,8 @@ pub mod weapon_rack;
 pub mod weaselback_redcap;
 #[path = "mh1/weather_the_storm.rs"]
 pub mod weather_the_storm;
+#[path = "mh1/webweaver_changeling.rs"]
+pub mod webweaver_changeling;
 #[path = "eld/wicked_guardian.rs"]
 pub mod wicked_guardian;
 #[path = "eld/wicked_wolf.rs"]

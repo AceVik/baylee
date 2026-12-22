@@ -1711,6 +1711,32 @@ pub enum Trigger {
     DrawRevealed(&'static Filter),
     /// A player searches their own library (CR 701.23).
     SearchesOwnLibrary(crate::effect::PlayerRel),
+    /// A matching source deals positive **noncombat** damage to a player the
+    /// relation names, once per damage event (CR 603.2c): "whenever a source
+    /// you control deals noncombat damage to an opponent" (*Chandra's
+    /// Incinerator*), and with `Filter::Any` "whenever an opponent is dealt
+    /// noncombat damage" (*Chandra's Spitfire*). Only attackers and blockers in
+    /// the combat damage step deal combat damage (CR 120.2a); what a spell or
+    /// ability deals is noncombat damage, during combat too (CR 120.2b). The
+    /// source, the player and the amount ride on the trigger as on
+    /// [`Self::DealsDamageToPlayer`], whose noncombat half this is. Appended
+    /// to preserve replay identities.
+    DealsNoncombatDamageToPlayer {
+        /// Source filter, evaluated with the triggering ability's controller.
+        source: &'static Filter,
+        /// Recipient relative to the triggering ability's controller.
+        player: crate::PlayerRel,
+    },
+    /// A player the relation names is dealt noncombat damage, whatever dealt
+    /// it (*Wildfire Elemental*): the noncombat half of
+    /// [`Self::PlayerDealtDamage`], once for every such damage event and for
+    /// its own amount. Appended to preserve replay identities.
+    PlayerDealtNoncombatDamage(crate::effect::PlayerRel),
+    /// A source matching the filter deals combat damage to a player or
+    /// battle (*Deeproot Wayfinder*): the battle's sibling of
+    /// [`Self::DealsCombatDamageToPlayerOrPlaneswalker`]. Appended to
+    /// preserve replay identities.
+    DealsCombatDamageToPlayerOrBattle(&'static Filter),
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

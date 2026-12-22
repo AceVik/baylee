@@ -279,6 +279,8 @@ pub mod cyclonic_rift;
 pub mod daggerdrome_imp;
 #[path = "avr/dangerous_wager.rs"]
 pub mod dangerous_wager;
+#[path = "avr/dark_impostor.rs"]
+pub mod dark_impostor;
 #[path = "rtr/dark_revenant.rs"]
 pub mod dark_revenant;
 #[path = "dka/dawntreader_elk.rs"]
@@ -373,6 +375,8 @@ pub mod druid_s_familiar;
 pub mod druids_repository;
 #[path = "prtr/dryad_militant.rs"]
 pub mod dryad_militant;
+#[path = "avr/dual_casting.rs"]
+pub mod dual_casting;
 #[path = "dka/dungeon_geists.rs"]
 pub mod dungeon_geists;
 #[path = "m13/duskmantle_prowler.rs"]
@@ -479,12 +483,16 @@ pub mod gallows_at_willow_hill;
 pub mod galvanic_alchemist;
 #[path = "rtr/gatecreeper_vine.rs"]
 pub mod gatecreeper_vine;
+#[path = "pw12/gather_the_townsfolk.rs"]
+pub mod gather_the_townsfolk;
 #[path = "dka/gavony_ironwright.rs"]
 pub mod gavony_ironwright;
 #[path = "avr/geist_snatch.rs"]
 pub mod geist_snatch;
 #[path = "avr/geist_trappers.rs"]
 pub mod geist_trappers;
+#[path = "m13/gem_of_becoming.rs"]
+pub mod gem_of_becoming;
 #[path = "dka/geralf_s_messenger.rs"]
 pub mod geralf_s_messenger;
 #[path = "dka/geralf_s_mindcrusher.rs"]
@@ -721,8 +729,12 @@ pub mod lingering_souls;
 pub mod lobber_crew;
 #[path = "avr/lone_revenant.rs"]
 pub mod lone_revenant;
+#[path = "dka/lost_in_the_woods.rs"]
+pub mod lost_in_the_woods;
 #[path = "rtr/lotleth_troll.rs"]
 pub mod lotleth_troll;
+#[path = "rtr/loxodon_smiter.rs"]
+pub mod loxodon_smiter;
 #[path = "dka/loyal_cathar.rs"]
 pub mod loyal_cathar;
 #[path = "avr/lunar_mystic.rs"]

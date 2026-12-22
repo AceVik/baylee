@@ -669,4 +669,11 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
         &token::REPLICATED_RING_SNOW_ARTIFACT_A20C146E5,
         &["{T}: Add one mana of any color."],
     ),
+    // Wildfire Awakener.
+    (
+        &token::ELEMENTAL_1_1_RED_AE9C16E05,
+        &["Whenever this token becomes tapped, it deals 1 damage to target player."],
+    ),
+    // Viral Spawning.
+    (&token::PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1, &["Toxic 1"]),
 ];

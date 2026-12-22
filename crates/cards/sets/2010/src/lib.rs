@@ -335,6 +335,8 @@ pub mod dryad_s_favor;
 pub mod earth_servant;
 #[path = "som/echo_circlet.rs"]
 pub mod echo_circlet;
+#[path = "roe/echo_mage.rs"]
+pub mod echo_mage;
 #[path = "roe/eel_umbra.rs"]
 pub mod eel_umbra;
 #[path = "roe/eland_umbra.rs"]
@@ -491,6 +493,8 @@ pub mod groundswell;
 pub mod growth_spasm;
 #[path = "roe/guard_duty.rs"]
 pub mod guard_duty;
+#[path = "roe/guard_gomazoa.rs"]
+pub mod guard_gomazoa;
 #[path = "wwk/guardian_zendikon.rs"]
 pub mod guardian_zendikon;
 #[path = "proe/guul_draz_assassin.rs"]
@@ -759,6 +763,8 @@ pub mod mysteries_of_the_deep;
 pub mod mystifying_maze;
 #[path = "wwk/nature_s_claim.rs"]
 pub mod nature_s_claim;
+#[path = "roe/near_death_experience.rs"]
+pub mod near_death_experience;
 #[path = "som/necrogen_censer.rs"]
 pub mod necrogen_censer;
 #[path = "som/necrogen_scudder.rs"]
@@ -799,6 +805,8 @@ pub mod not_of_this_world;
 pub mod novablast_wurm;
 #[path = "roe/null_champion.rs"]
 pub mod null_champion;
+#[path = "m11/obstinate_baloth.rs"]
+pub mod obstinate_baloth;
 #[path = "roe/ogre_s_cleaver.rs"]
 pub mod ogre_s_cleaver;
 #[path = "roe/ogre_sentry.rs"]
@@ -891,6 +899,8 @@ pub mod quest_for_the_goblin_lord;
 pub mod quest_for_the_nihil_stone;
 #[path = "wwk/quest_for_ula_s_temple.rs"]
 pub mod quest_for_ula_s_temple;
+#[path = "som/quicksilver_gargantuan.rs"]
+pub mod quicksilver_gargantuan;
 #[path = "roe/rage_nimbus.rs"]
 pub mod rage_nimbus;
 #[path = "wwk/raging_ravine.rs"]
@@ -921,6 +931,8 @@ pub mod reinforced_bulwark;
 pub mod relic_putrescence;
 #[path = "roe/renegade_doppelganger.rs"]
 pub mod renegade_doppelganger;
+#[path = "roe/repay_in_kind.rs"]
+pub mod repay_in_kind;
 #[path = "roe/repel_the_darkness.rs"]
 pub mod repel_the_darkness;
 #[path = "wwk/rest_for_the_weary.rs"]
@@ -1111,6 +1123,8 @@ pub mod sylvok_replica;
 pub mod tainted_strike;
 #[path = "roe/tajuru_preserver.rs"]
 pub mod tajuru_preserver;
+#[path = "wwk/talus_paladin.rs"]
+pub mod talus_paladin;
 #[path = "som/tangle_angler.rs"]
 pub mod tangle_angler;
 #[path = "wwk/tectonic_edge.rs"]

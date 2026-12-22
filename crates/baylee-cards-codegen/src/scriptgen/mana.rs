@@ -3176,7 +3176,9 @@ impl Tx<'_> {
             return Some(vec!["DiscardRandom".to_string(); part_count]);
         }
         let spec = normalize_object_cost_spec(spec, variant, controlled);
-        let expr = if variant == "ExileFromHand" || discard_x || exile_grave_x {
+        let expr = if let Some(own) = self.lane_filter_own_name(&spec) {
+            own
+        } else if variant == "ExileFromHand" || discard_x || exile_grave_x {
             self.filter_expr_in_zone(&spec, true)?
         } else {
             self.filter_expr(&spec)?

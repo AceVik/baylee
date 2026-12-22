@@ -306,12 +306,13 @@ pub fn ability_shape(ability: &baylee_cards_dsl::AbilityDef) -> LineShape {
     }
 }
 
-/// What a sentence prints inside its first pair of quotation marks.
+/// What a sentence prints inside each pair of quotation marks: one sentence
+/// may grant several abilities ("has "…" and "{4}: Draw a card."").
 ///
 /// The ASCII `"` for [`ability_colon`]'s reason: it is what the pool prints.
-fn quoted(line: &str) -> Option<&str> {
-    let (_, rest) = line.split_once('"')?;
-    rest.split_once('"').map(|(inside, _)| inside)
+fn quoted(line: &str) -> impl Iterator<Item = &str> {
+    let closed = line.matches('"').count() / 2;
+    line.split('"').skip(1).step_by(2).take(closed)
 }
 
 /// The loyalty cost a line prints, if it prints one.
@@ -675,11 +676,13 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::DealsCombatDamageToCreature(_)
         | T::DealsCombatDamageToPlayer(_)
         | T::DealsCombatDamageToPlayerOrPlaneswalker(_)
+        | T::DealsCombatDamageToPlayerOrBattle(_)
         | T::DealsCombatDamage(_)
         | T::DealsCombatDamageToYou(_)
         | T::OneOrMoreDealCombatDamageToPlayer(_)
         | T::DealsCombatDamageToOpponent(_)
         | T::DealsDamageToPlayer { .. }
+        | T::DealsNoncombatDamageToPlayer { .. }
         | T::DealsDamageToObject { .. }
         | T::DealsDamageToOpponent(_)
         | T::DealsDamage(_)
@@ -687,6 +690,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DealtCombatDamage(_) => &["damage"],
         // Living Artifact and Lich, "Whenever you're dealt damage".
         T::PlayerDealtDamage(_) => &["dealt damage"],
+        // Wildfire Elemental, "Whenever an opponent is dealt noncombat damage".
+        T::PlayerDealtNoncombatDamage(_) => &["dealt noncombat damage"],
         T::BecomesTapped(_) => &["tap"],
         T::BecomesUntapped(_) => &["untap"],
         T::AbilityActivated { .. } => &["activates"],
@@ -791,6 +796,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
 /// break every legendary creature, which prints its own name instead
 /// ("Whenever Sheoldred enters"); refusing it the sentence that says
 /// "another" costs nothing and separates the pair just as well.
+#[allow(clippy::too_many_lines)] // One flat list of variants per kind of subject.
 fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
     use baylee_cards_dsl::effect::PlayerRel;
     // Only the **subject clause** — everything before the first comma — is
@@ -839,6 +845,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::InstantCastAfterFirst { who: rel }
         | Trigger::FirstNoncreatureSpellCast(rel)
         | Trigger::PlayerDealtDamage(rel)
+        | Trigger::PlayerDealtNoncombatDamage(rel)
         | Trigger::Cycled { by: rel, .. }
         | Trigger::OneOrMoreCardsDiscarded { who: rel, .. }
         | Trigger::SpellCastTargeting { who: rel, .. }
@@ -881,10 +888,12 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsCombatDamageToCreature(filter)
         | Trigger::DealsCombatDamageToPlayer(filter)
         | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter)
+        | Trigger::DealsCombatDamageToPlayerOrBattle(filter)
         | Trigger::DealsCombatDamage(filter)
         | Trigger::OneOrMoreDealCombatDamageToPlayer(filter)
         | Trigger::DealsCombatDamageToOpponent(filter)
         | Trigger::DealsDamageToPlayer { source: filter, .. }
+        | Trigger::DealsNoncombatDamageToPlayer { source: filter, .. }
         | Trigger::DealsDamageToObject { source: filter, .. }
         | Trigger::DealsDamageToOpponent(filter)
         | Trigger::DealsDamage(filter)
@@ -1002,7 +1011,7 @@ pub fn content_fits(ability: &baylee_cards_dsl::AbilityDef, line: &str) -> bool 
         A::Static(_) | A::CopyOnEnter { .. } | A::CopyOnEnterUntilEot { .. } | A::Spell { .. } => {
             match granted_cost(ability) {
                 Some(cost) => {
-                    quoted(line).is_some_and(|inside| cost_fits(&cost, inside))
+                    quoted(line).any(|inside| cost_fits(&cost, inside))
                         || granted_crew_number(line).is_some_and(|n| {
                             cost.mana == baylee_core::mana::ManaCost::ZERO
                                 && cost.parts == [CostPart::Crew(n)]
@@ -1164,7 +1173,10 @@ pub fn map(abilities: &[AbilityDef], oracle: &str) -> Mapping {
             found.push(None);
             continue;
         }
-        let fits = |line: &str| line_shape(line) == want && content_fits(ability, line);
+        let fits = |line: &str| {
+            line_shape(line) == want && content_fits(ability, line)
+                || grants::max_speed_fits(ability, line)
+        };
         // Where several sentences fit, the one that says what the ability
         // does is the one. Only ever a tie-break: a line [`content_fits`]
         // takes is kept when none of them says so, so no ability loses its

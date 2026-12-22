@@ -195,6 +195,8 @@ pub mod cold_blooded_crew;
 pub mod collation_trimatrix;
 #[path = "trk/collective_drone.rs"]
 pub mod collective_drone;
+#[path = "trc/colossal_clone_master.rs"]
+pub mod colossal_clone_master;
 #[path = "trc/command_chair.rs"]
 pub mod command_chair;
 #[path = "trk/command_decision.rs"]
@@ -315,6 +317,8 @@ pub mod edgar_ancient_bloodlord;
 pub mod edgar_moonlit_sovereign;
 #[path = "trk/eject_the_warp_core.rs"]
 pub mod eject_the_warp_core;
+#[path = "mbc/ekthi_contaminator_priest.rs"]
+pub mod ekthi_contaminator_priest;
 #[path = "mbc/elda_conjurer_of_spectacle.rs"]
 pub mod elda_conjurer_of_spectacle;
 #[path = "trk/emergency_holographic_crew.rs"]
@@ -345,6 +349,8 @@ pub mod extended_absence;
 pub mod extraction_integrant;
 #[path = "fra/eye_of_jace.rs"]
 pub mod eye_of_jace;
+#[path = "trc/ezri_dax_newly_joined.rs"]
+pub mod ezri_dax_newly_joined;
 #[path = "fra/face_yourself.rs"]
 pub mod face_yourself;
 #[path = "fra/fatehold_annex.rs"]
@@ -735,6 +741,8 @@ pub mod optimization_annex;
 pub mod organic_avulsion_unit;
 #[path = "trk/orion.rs"]
 pub mod orion;
+#[path = "trk/overflow_submatrix.rs"]
+pub mod overflow_submatrix;
 #[path = "fra/overwrite_the_multiverse.rs"]
 pub mod overwrite_the_multiverse;
 #[path = "trc/own_the_day.rs"]
@@ -843,6 +851,8 @@ pub mod return_to_the_light_realms;
 pub mod rewrite_regrets;
 #[path = "trc/right_of_vengeance.rs"]
 pub mod right_of_vengeance;
+#[path = "mbc/rikala_homarid_king.rs"]
+pub mod rikala_homarid_king;
 #[path = "trk/risa.rs"]
 pub mod risa;
 #[path = "trc/rite_of_ascension.rs"]
@@ -1177,6 +1187,8 @@ pub mod vigorbloom_vanguard;
 pub mod vinelasher_adept;
 #[path = "fra/violent_echoes.rs"]
 pub mod violent_echoes;
+#[path = "trc/voq_torchbearer.rs"]
+pub mod voq_torchbearer;
 #[path = "fra/vraska_s_final_mercy.rs"]
 pub mod vraska_s_final_mercy;
 #[path = "fra/vraska_soul_of_stone.rs"]

@@ -123,11 +123,32 @@ pub(crate) fn check_target_counts_match_the_printing(
     ]
     .iter()
     .any(|way| content.contains(way))
+        || a_repeated_keyword_offers_each(&printed, &phrase, content)
     {
         return;
     }
     println!("{slug}: the printing says \"{phrase}\" and the code says exactly one");
     *problems += 1;
+}
+
+/// Whether `phrase` only sums up a keyword printed more than once.
+///
+/// "Soulshift 4, soulshift 4 (… return up to two target Spirit cards …)": each
+/// instance triggers separately (CR 702.46b), so the card is two triggers with
+/// one declinable target each, and never one trigger with two. The sentence
+/// has to stand in the reminder alone, and the code has to make as many offers
+/// of one target as the reminder counts.
+fn a_repeated_keyword_offers_each(printed: &str, phrase: &str, content: &str) -> bool {
+    let told = phrase
+        .split_whitespace()
+        .nth(2)
+        .and_then(|word| ["two", "three", "four"].iter().position(|w| *w == word))
+        .map(|at| at + 2);
+    let offers = content
+        .matches("Effect::MayDo")
+        .count()
+        .min(content.matches("TargetReq::one(").count());
+    up_to_target_phrase(&strip_reminders(printed)).is_none() && told.is_some_and(|n| offers == n)
 }
 
 /// A card whose printing names a **player** as a target has to be able to
@@ -159,9 +180,14 @@ pub(crate) fn check_target_counts_match_the_printing(
 ///   check above skips them.
 /// - It reads the **printing**, not the `//! Oracle:` header, so a card whose
 ///   header drifted cannot hide the gap by agreeing with its own code.
+/// - A **token's own ability** targets too ("… tokens with 'Whenever this
+///   token becomes tapped, it deals 1 damage to target player'"). Its
+///   definition stands in the token table and not in the card's file, so a
+///   card that makes one is also asked through its compiled `def`.
 pub(crate) fn check_player_targets_match_the_printing(
     slug: &str,
     content: &str,
+    def: Option<&baylee_cards::dsl::CardDef>,
     payload: &serde_json::Value,
     tally: &mut PrintingTally,
     problems: &mut usize,
@@ -178,14 +204,21 @@ pub(crate) fn check_player_targets_match_the_printing(
         return;
     };
     tally.player_targets += 1;
+    let made = def
+        .filter(|_| content.contains("generated_tokens::"))
+        .map_or_default(|def| format!("{def:?}"));
+    let names = |specs: &[&str]| {
+        specs.iter().any(|spec| {
+            content.contains(&format!("TargetSpec::{spec}"))
+                || made.contains(&format!("spec: {spec}"))
+                || made.contains(&format!("target: Some({spec}"))
+        })
+    };
     if bare.contains("target opponent")
         && !bare.contains("target player")
         && !bare.contains("any target")
     {
-        if ["TargetSpec::AnyOpponent", "TargetSpec::OpponentOrObject"]
-            .iter()
-            .any(|spec| content.contains(spec))
-        {
+        if names(&["AnyOpponent", "OpponentOrObject"]) {
             return;
         }
         println!(
@@ -196,19 +229,16 @@ pub(crate) fn check_player_targets_match_the_printing(
     }
     // `OpponentOrObject` is "target opponent or [filter]" (Huntmaster of
     // the Fells' back face): one instance of the word that may name a player.
-    if [
-        "TargetSpec::AnyPlayer",
-        "TargetSpec::AnyOpponent",
-        "TargetSpec::AnyTarget",
-        "TargetSpec::OpponentOrObject",
-        "TargetSpec::PlayerOrObject",
-        "TargetSpec::PlayerWhoAttackedThisTurn",
-        "TargetSpec::OpponentWithMoreThanActivePlayer",
-        "TargetSpec::OpponentWithMoreThanPlayer",
-    ]
-    .iter()
-    .any(|spec| content.contains(spec))
-    {
+    if names(&[
+        "AnyPlayer",
+        "AnyOpponent",
+        "AnyTarget",
+        "OpponentOrObject",
+        "PlayerOrObject",
+        "PlayerWhoAttackedThisTurn",
+        "OpponentWithMoreThanActivePlayer",
+        "OpponentWithMoreThanPlayer",
+    ]) {
         return;
     }
     println!("{slug}: the printing says \"{phrase}\" and the code names no player to target");
@@ -472,6 +502,9 @@ const OFFERS_A_CHOICE: &[&str] = &[
     "grant_zone_permission: true",
 ];
 
+/// See above [`OFFERS_A_CHOICE`] for what it closes. A draft instruction is
+/// followed while the cards are drafted (CR 905.2), so its "you may" is
+/// nothing the game could ask.
 pub(crate) fn check_optional_clauses_are_offered(
     slug: &str,
     def: &baylee_cards::dsl::CardDef,
@@ -482,7 +515,7 @@ pub(crate) fn check_optional_clauses_are_offered(
     if !def.is_fully_read() {
         return;
     }
-    let printed = printed_text(payload).to_lowercase();
+    let printed = without_draft_instructions(&printed_text(payload).to_lowercase());
     if !strip_reminders(&printed).contains("you may") {
         return;
     }
@@ -519,6 +552,23 @@ pub(crate) fn check_optional_clauses_are_offered(
     }
     println!("{slug}: the printing says \"you may\" and the code never asks");
     *problems += 1;
+}
+
+/// The printed paragraphs without those that act during the draft alone. What
+/// a card noted there and reads in the game stands in a paragraph of its own.
+fn without_draft_instructions(printed: &str) -> String {
+    const OPENINGS: [&str; 5] = [
+        "as you draft a card,",
+        "draft this card face up",
+        "during the draft,",
+        "immediately after the draft,",
+        "reveal this card as you draft it",
+    ];
+    printed
+        .lines()
+        .filter(|line| !OPENINGS.iter().any(|opening| line.starts_with(opening)))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The printed phrase that states a target count of "up to", if there is one.
@@ -936,6 +986,24 @@ fn counter_amount_controller_is_you(fields: TokenStream) -> bool {
         })
 }
 
+/// Whether an effect or a rule names its controller in a field of its own,
+/// beside the filter that says what it reaches.
+fn names_you_in_a_field(built: &str) -> bool {
+    [
+        "controller_lki: Some(You)",
+        "SpellsCantBeCountered { who: You",
+        "SacrificeAnyNumber { who: You",
+        // Devotion / Chroma counts mana symbols on permanents controlled by `who`.
+        "Devotion { who: You",
+        "source_controller: Some(You)",
+        // "A creature dealt damage this turn by a source you controlled"
+        // (`replacement.rs` compares the damaging source's controller).
+        "damaged_by: SourceControllerThisTurn",
+    ]
+    .iter()
+    .any(|field| built.contains(field))
+}
+
 /// What the card says about *whose* permanents it reaches, against what it
 /// does.
 ///
@@ -1031,17 +1099,13 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("Domain(You)")
         || built.contains("Revolt")
         || built.contains("ControlPlayerNextTurn")
-        || built.contains("controller_lki: Some(You)")
-        || built.contains("SpellsCantBeCountered { who: You")
-        || built.contains("SacrificeAnyNumber { who: You")
-        // Devotion / Chroma counts mana symbols on permanents controlled by `who`.
-        || built.contains("Devotion { who: You")
+        || names_you_in_a_field(&built)
         // Combat tax modifiers always require tapping/returning permanents you control.
         || built.contains("CantAttackUnlessYouTap")
         || built.contains("CantBlockUnlessYouTap")
         || built.contains("CantAttackUnlessYouReturn")
-        || built.contains("source_controller: Some(You)")
-        || built.contains("DamagedByScope::SourceControllerThisTurn")
+        // `eval::conditions` counts only what the ability's controller controls.
+        || built.contains("YouControlSharingCreatureType(")
         || built.contains("PlaneswalkersYouControl");
     let filters_theirs = compares_controllers
         || built.contains("ControlledByOpponent")
@@ -1065,6 +1129,8 @@ pub(crate) fn check_scope_matches_the_text(
         // rather than the controller of a permanent selected by a filter.
         || built.contains("TargetedByOpponent")
         || built.contains("DiscardedThisByOpponent")
+        // `state::discard` asks for an opponent as the cause of the discard.
+        || built.contains("PutOntoBattlefieldOnOpponentDiscard")
         || built.contains("MayRevealOpponentDiscardToLibraryTop")
         || built.contains("opponents_only: true")
         || built.contains("controller_lki: Some(Opponent)")
@@ -1100,6 +1166,9 @@ pub(crate) fn check_scope_matches_the_text(
 pub(crate) fn strip_reminders(text: &str) -> String {
     lines::without_reminder(text)
 }
+
+#[cfg(test)]
+mod printing_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1173,6 +1242,82 @@ mod tests {
                 !total_counters_among_yours(built.parse().unwrap()),
                 "{built}"
             );
+        }
+    }
+
+    /// Three rules that scope to a player without a filter: the engine reads
+    /// the player off the condition, the damaging source or the discard.
+    #[test]
+    fn a_rule_that_names_its_player_itself_needs_no_controller_filter() {
+        use baylee_cards::dsl::{
+            AbilityDef, CardDef, Condition, Coverage, DamagedByScope, Effect, Filter,
+            ReplacementRule, Trigger, triggered,
+        };
+
+        const fn dies(damaged_by: DamagedByScope) -> AbilityDef {
+            AbilityDef::Replacement(ReplacementRule::ExileInsteadOfGraveyard {
+                filter: &Filter::CREATURE,
+                origin: None,
+                owner: None,
+                controller_lki: None,
+                damaged_by,
+                link_to_source: false,
+                counter: None,
+            })
+        }
+        const fn card(abilities: &'static [AbilityDef]) -> CardDef {
+            CardDef {
+                abilities,
+                coverage: Coverage::Generated,
+                ..CardDef::DEFAULT
+            }
+        }
+        static KIN: [AbilityDef; 1] = [triggered!(
+            Trigger::ETB,
+            &[Effect::draw(1)],
+            condition = Some(Condition::YouControlSharingCreatureType(3))
+        )];
+        static YOUR_SOURCE: [AbilityDef; 1] = [dies(DamagedByScope::SourceControllerThisTurn)];
+        static ANY_SOURCE: [AbilityDef; 1] = [dies(DamagedByScope::Any)];
+        static DISCARDED: [AbilityDef; 1] = [AbilityDef::Replacement(
+            ReplacementRule::PutOntoBattlefieldOnOpponentDiscard {
+                counter_kind: None,
+                counter_count: 0,
+            },
+        )];
+
+        for (abilities, printed, expected) in [
+            (&KIN, "If you control creatures that share a type, draw.", 0),
+            (
+                &YOUR_SOURCE,
+                "Damage by a source you controlled exiles it.",
+                0,
+            ),
+            (
+                &ANY_SOURCE,
+                "Damage by a source you controlled exiles it.",
+                1,
+            ),
+            (
+                &DISCARDED,
+                "When an opponent controls the cause, keep it.",
+                0,
+            ),
+            (
+                &ANY_SOURCE,
+                "When an opponent controls the cause, keep it.",
+                1,
+            ),
+        ] {
+            let mut problems = 0;
+            check_scope_matches_the_text(
+                "scope_proxy",
+                "Scope Proxy",
+                &card(abilities),
+                &serde_json::json!({ "oracle_text": printed }),
+                &mut problems,
+            );
+            assert_eq!(problems, expected, "{abilities:?}: {printed}");
         }
     }
 

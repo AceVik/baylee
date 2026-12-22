@@ -112,6 +112,7 @@ mod hearthcage_giant;
 mod hellkite_overlord;
 mod hoarding_broodlord;
 mod living_hive;
+mod maelstrom_djinn;
 mod maelstrom_wanderer;
 mod magmatic_force;
 mod pestilence_demon;

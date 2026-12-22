@@ -48,12 +48,14 @@ impl Tx<'_> {
     /// `PlayerRel::ControllerOfEvent`.
     pub(super) fn single_source_damage_trigger_binds_source(trigger: &str) -> bool {
         trigger.starts_with("Trigger::DealsDamageToPlayer {")
+            || trigger.starts_with("Trigger::DealsNoncombatDamageToPlayer {")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayer(")
             || trigger.starts_with("Trigger::DealsCombatDamageToOpponent(")
             || trigger.starts_with("Trigger::DealsDamageToOpponent(")
             || trigger.starts_with("Trigger::DealsCombatDamageToYou(")
             || trigger.starts_with("Trigger::DealsCombatDamage(")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrPlaneswalker(")
+            || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrBattle(")
     }
 
     /// Maps an `OptionalDecider$` other than `You` onto the matching
@@ -191,7 +193,6 @@ impl Tx<'_> {
             "Filter::LAND" => "&Filter::LAND".to_string(),
             "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
             "Filter::PLANESWALKER" => "&Filter::PLANESWALKER".to_string(),
-            "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
             _ => format!("&{}", self.body.filter_static(static_prefix, &filter_expr)),
         };
 

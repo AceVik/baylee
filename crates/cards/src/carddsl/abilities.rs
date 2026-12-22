@@ -421,10 +421,13 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::OneOrMoreDealCombatDamageToPlayer(_)
         | Trigger::DealsCombatDamageToOpponent(_)
         | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_)
+        | Trigger::DealsCombatDamageToPlayerOrBattle(_)
         | Trigger::DealsCombatDamageToCreature(_) => dst[5] = 1.0,
         Trigger::DealsDamage(_)
         | Trigger::DealsDamageToOpponent(_)
         | Trigger::DealsDamageToPlayer { .. }
+        | Trigger::DealsNoncombatDamageToPlayer { .. }
+        | Trigger::PlayerDealtNoncombatDamage(_)
         | Trigger::DealtDamage(_)
         | Trigger::DealtCombatDamage(_)
         | Trigger::PlayerDealtDamage(_) => dst[5] = 0.7,

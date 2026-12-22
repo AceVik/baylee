@@ -31,6 +31,8 @@ pub mod akroma_s_memorial;
 pub mod ana_battlemage;
 #[path = "lrw/ancient_amphitheater.rs"]
 pub mod ancient_amphitheater;
+#[path = "lrw/arbiter_of_knollridge.rs"]
+pub mod arbiter_of_knollridge;
 #[path = "fut/arc_blade.rs"]
 pub mod arc_blade;
 #[path = "lrw/ashling_the_pilgrim.rs"]
@@ -57,6 +59,8 @@ pub mod avian_changeling;
 pub mod axegrinder_giant;
 #[path = "fut/barren_glory.rs"]
 pub mod barren_glory;
+#[path = "fut/baru_fist_of_krosa.rs"]
+pub mod baru_fist_of_krosa;
 #[path = "plc/battering_sliver.rs"]
 pub mod battering_sliver;
 #[path = "lrw/battle_mastery.rs"]
@@ -83,6 +87,8 @@ pub mod blind_spot_giant;
 pub mod blood_knight;
 #[path = "fut/bloodshot_trainee.rs"]
 pub mod bloodshot_trainee;
+#[path = "plc/body_double.rs"]
+pub mod body_double;
 #[path = "lrw/bog_hoodlums.rs"]
 pub mod bog_hoodlums;
 #[path = "plc/bog_serpent.rs"]
@@ -475,6 +481,8 @@ pub mod knight_of_meadowgrain;
 pub mod knight_of_sursi;
 #[path = "lrw/knucklebone_witch.rs"]
 pub mod knucklebone_witch;
+#[path = "pfut/korlash_heir_to_blackblade.rs"]
+pub mod korlash_heir_to_blackblade;
 #[path = "lrw/lace_with_moonglove.rs"]
 pub mod lace_with_moonglove;
 #[path = "lrw/lairwatch_giant.rs"]
@@ -519,6 +527,8 @@ pub mod lys_alana_huntmaster;
 pub mod lys_alana_scarblade;
 #[path = "lrw/mad_auntie.rs"]
 pub mod mad_auntie;
+#[path = "fut/maelstrom_djinn.rs"]
+pub mod maelstrom_djinn;
 #[path = "plc/magus_of_the_bazaar.rs"]
 pub mod magus_of_the_bazaar;
 #[path = "plc/magus_of_the_coffers.rs"]
@@ -633,6 +643,8 @@ pub mod oblivion_crown;
 pub mod oblivion_ring;
 #[path = "lrw/oona_s_prowler.rs"]
 pub mod oona_s_prowler;
+#[path = "fut/oriss_samite_guardian.rs"]
+pub mod oriss_samite_guardian;
 #[path = "pplc/oros_the_avenger.rs"]
 pub mod oros_the_avenger;
 #[path = "plc/ovinize.rs"]

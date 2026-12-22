@@ -123,6 +123,8 @@ pub mod attendant_of_vraska;
 pub mod atzocan_seer;
 #[path = "grn/aurelia_exemplar_of_justice.rs"]
 pub mod aurelia_exemplar_of_justice;
+#[path = "bbd/aurora_champion.rs"]
+pub mod aurora_champion;
 #[path = "gnt/avatar_of_growth.rs"]
 pub mod avatar_of_growth;
 #[path = "dom/aven_sentry.rs"]
@@ -225,8 +227,12 @@ pub mod bring_down;
 pub mod bristling_boar;
 #[path = "dom/broken_bond.rs"]
 pub mod broken_bond;
+#[path = "c18/brudiclad_telchor_engineer.rs"]
+pub mod brudiclad_telchor_engineer;
 #[path = "rix/buccaneer_s_bravado.rs"]
 pub mod buccaneer_s_bravado;
+#[path = "bbd/bull_rush_bruiser.rs"]
+pub mod bull_rush_bruiser;
 #[path = "grn/burglar_rat.rs"]
 pub mod burglar_rat;
 #[path = "dom/cabal_evangel.rs"]
@@ -379,6 +385,8 @@ pub mod deathbloom_thallid;
 pub mod declare_dominance;
 #[path = "bbd/decorated_champion.rs"]
 pub mod decorated_champion;
+#[path = "dom/deep_freeze.rs"]
+pub mod deep_freeze;
 #[path = "prix/deeproot_elite.rs"]
 pub mod deeproot_elite;
 #[path = "m19/demanding_dragon.rs"]
@@ -497,6 +505,8 @@ pub mod estrid_the_masked;
 pub mod etali_primal_storm;
 #[path = "c18/ever_watching_threshold.rs"]
 pub mod ever_watching_threshold;
+#[path = "rix/everdawn_champion.rs"]
+pub mod everdawn_champion;
 #[path = "dom/eviscerate.rs"]
 pub mod eviscerate;
 #[path = "dom/excavation_elephant.rs"]
@@ -673,6 +683,8 @@ pub mod grasping_scoundrel;
 pub mod gravewaker;
 #[path = "m19/graveyard_marshal.rs"]
 pub mod graveyard_marshal;
+#[path = "grn/gravitic_punch.rs"]
+pub mod gravitic_punch;
 #[path = "m19/greenwood_sentinel.rs"]
 pub mod greenwood_sentinel;
 #[path = "rix/gruesome_fate.rs"]
@@ -771,6 +783,8 @@ pub mod inspiring_unicorn;
 pub mod integrity;
 #[path = "grn/intrusive_packbeast.rs"]
 pub mod intrusive_packbeast;
+#[path = "grn/invert.rs"]
+pub mod invert;
 #[path = "dom/invoke_the_divine.rs"]
 pub mod invoke_the_divine;
 #[path = "grn/ionize.rs"]
@@ -1055,6 +1069,8 @@ pub mod nexus_of_fate;
 pub mod nezahal_primal_tide;
 #[path = "dom/niambi_faithful_healer.rs"]
 pub mod niambi_faithful_healer;
+#[path = "m19/nicol_bolas_the_ravager.rs"]
+pub mod nicol_bolas_the_ravager;
 #[path = "c18/night_incarnate.rs"]
 pub mod night_incarnate;
 #[path = "m19/nightmare_s_thirst.rs"]
@@ -1073,6 +1089,8 @@ pub mod niv_mizzet_parun;
 pub mod notion_rain;
 #[path = "m19/novice_knight.rs"]
 pub mod novice_knight;
+#[path = "grn/nullhide_ferox.rs"]
+pub mod nullhide_ferox;
 #[path = "c18/nylea_s_colossus.rs"]
 pub mod nylea_s_colossus;
 #[path = "rix/oathsworn_vampire.rs"]
@@ -1359,10 +1377,14 @@ pub mod shorecomber_crab;
 pub mod short_sword;
 #[path = "oana/shrine_keeper.rs"]
 pub mod shrine_keeper;
+#[path = "bbd/sickle_dancer.rs"]
+pub mod sickle_dancer;
 #[path = "m19/siegebreaker_giant.rs"]
 pub mod siegebreaker_giant;
 #[path = "prix/siegehorn_ceratops.rs"]
 pub mod siegehorn_ceratops;
+#[path = "m19/sigiled_sword_of_valeron.rs"]
+pub mod sigiled_sword_of_valeron;
 #[path = "grn/silent_dart.rs"]
 pub mod silent_dart;
 #[path = "prix/silent_gravestone.rs"]
@@ -1443,6 +1465,8 @@ pub mod spore_swarm;
 pub mod sporecrown_thallid;
 #[path = "grn/sprouting_renewal.rs"]
 pub mod sprouting_renewal;
+#[path = "dom/squee_the_immortal.rs"]
+pub mod squee_the_immortal;
 #[path = "rix/squire_s_devotion.rs"]
 pub mod squire_s_devotion;
 #[path = "bbd/stadium_vendors.rs"]
@@ -1609,6 +1633,8 @@ pub mod tomb_robber;
 pub mod toothy_imaginary_friend;
 #[path = "grn/torch_courier.rs"]
 pub mod torch_courier;
+#[path = "dom/torgaar_famine_incarnate.rs"]
+pub mod torgaar_famine_incarnate;
 #[path = "m19/transmogrifying_wand.rs"]
 pub mod transmogrifying_wand;
 #[path = "prix/trapjaw_tyrant.rs"]

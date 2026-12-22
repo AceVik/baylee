@@ -253,6 +253,14 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   event so that only a search of one's own library triggers Archivist
 ///   of Oghma and Wan Shi Tong, Librarian. Earlier games keep the stubs,
 ///   original event and broader trigger.
+///   An ability that ends in "Do this only once each turn" (The Reaper, King
+///   No More) no longer triggers once its source's controller has taken the
+///   action that turn (CR 603.2h), and a new controller of the source has
+///   the action to take. Before, it triggered again, asked for its targets
+///   and did nothing, for whoever controlled it.
+///   36 cards played in part and Pack Hunt take the reader's full version
+///   (`docs/set-progress.md`, 22.12.2026); earlier games keep their old
+///   definitions.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

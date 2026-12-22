@@ -39,6 +39,9 @@ pub(super) enum OptionalTriggerPrice {
         mana: String,
         life: u32,
     },
+    /// An instruction the player may follow, and the rest with it:
+    /// `Cost$ Draw<2/You>`.
+    Instruction(String),
     ChooseNumberPay {
         pay_kind: &'static str,
         prompt: &'static str,
@@ -784,7 +787,7 @@ impl Tx<'_> {
         let is_planeswalker = kind == ActivationKind::Loyalty;
         let mut cost = probe.take("Cost");
         if is_activated && allow_oracle_tap && !is_planeswalker {
-            cost = self.infer_single_ability_tap(cost);
+            cost = self.with_printed_tap(self.infer_single_ability_tap(cost));
         }
         let alternate_cost = probe.take("AlternateCost");
         if !is_activated && alternate_cost.is_some() {
@@ -848,7 +851,7 @@ impl Tx<'_> {
         let had_defined_player = probe.has("CheckDefinedPlayer");
         let mut condition = self.condition_with_prose(&mut probe, &line_prose)?;
         let present_read = !condition.is_empty();
-        if !is_activated && present_read {
+        if !is_activated && present_read && !self.lane_filter_cast_only_if() {
             return self.deny("`IsPresent$` on a spell line".to_string());
         }
         let life_total_read = had_life_total && !probe.has("LifeTotal");
@@ -1006,6 +1009,10 @@ impl Tx<'_> {
                 None,
             )
         };
+        let mut chain = chain;
+        if is_activated && Self::prose_only_offers(&line_prose) {
+            Self::offer(&mut chain);
+        }
         Some(ExtractedAbilitySpec {
             cost,
             alternate_cost,
@@ -3464,7 +3471,9 @@ impl Tx<'_> {
                 Some(Bound::AtMost(n)) => {
                     Some(format!(", condition = Some(Condition::LifeAtMost({n}))"))
                 }
-                _ => self.deny(format!("`LifeAmount$ {life_amount}`")),
+                _ => Self::lane_filter_exact_life(&life_amount)
+                    .map(|cond| format!(", condition = Some({cond})"))
+                    .or_else(|| self.deny(format!("`LifeAmount$ {life_amount}`"))),
             };
         }
         if let Some(player_raw) = p.peek("CheckDefinedPlayer")
@@ -3489,6 +3498,7 @@ impl Tx<'_> {
         self.present_clause_with_prose(p, valid, "")
     }
 
+    #[allow(clippy::too_many_lines)]
     fn present_clause_with_prose(
         &mut self,
         p: &mut Params,
@@ -3500,6 +3510,11 @@ impl Tx<'_> {
         }
         if p.take("IsPresent2").is_some() {
             return self.deny("a second `IsPresent2$` clause".to_string());
+        }
+        let respelled = self.lane_filter_respell_present(p, valid);
+        let valid = respelled.as_deref().unwrap_or(valid);
+        if let Some(read) = self.lane_filter_present(p, valid) {
+            return read;
         }
         if p.peek("PresentZone") == Some("Graveyard")
             && (p.peek("PresentPlayer") == Some("You")
@@ -4125,6 +4140,9 @@ impl Tx<'_> {
                 rest,
                 OptionalTriggerPrice::CostPart("Sacrifice(&Filter::This)".to_string()),
             ));
+        }
+        if let Some(done) = self.values_trigger_price(cost, &rest) {
+            return Some((rest, OptionalTriggerPrice::Instruction(done)));
         }
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let parsed = if cost == "Forage" {

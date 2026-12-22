@@ -38,6 +38,12 @@ pub(super) struct CaptureScope {
     pub(super) captured_zone: Option<&'static str>,
     /// True when `first` moved remembered card(s) into `You`'s hand (`Destination$ Hand`).
     pub(super) dest_hand_you: bool,
+    /// Whether `first` runs inside a delayed or reflexive trigger. A body read
+    /// at another depth resolves on its own, where nothing is captured.
+    pub(super) in_delayed: bool,
+    /// True when `first` moves the line's one target out of a graveyard and
+    /// remembers it as it was there (`RememberLKI$`), moved or not.
+    pub(super) target_before_it_moves: bool,
 }
 
 /// Which target slot a `chain_step` line just declared or operates on.
@@ -110,6 +116,11 @@ impl Tx<'_> {
         match trimmed {
             "Remembered$Amount" | "Count$RememberedSize" => {
                 Some("Amount::RememberedCount".to_string())
+            }
+            // The target's own mana value, which a card that could not move
+            // has as well; what the move captured would be nothing then.
+            "RememberedLKI$CardManaCost" if scope.target_before_it_moves => {
+                Some("Amount::TargetCmc".to_string())
             }
             "Remembered$CardManaCost"
             | "RememberedLKI$CardManaCost"
@@ -614,6 +625,7 @@ impl Tx<'_> {
             && matches!(p.peek("DefinedPlayer"), None | Some("You"));
 
         CaptureScope {
+            target_before_it_moves: false,
             single_object,
             guaranteed_valid,
             from_battlefield,
@@ -621,6 +633,7 @@ impl Tx<'_> {
             multi_player,
             captured_zone,
             dest_hand_you,
+            in_delayed,
         }
     }
 
@@ -822,8 +835,13 @@ impl Tx<'_> {
         } else {
             None
         };
-        let scope =
+        let mut scope =
             Self::compute_capture_scope(api, &probe_p, target, flags, chain, self.in_delayed);
+        scope.target_before_it_moves = api == "ChangeZone"
+            && flag_key == "RememberLKI"
+            && flags.targets_here
+            && scope.single_object
+            && probe_p.peek("Origin") == Some("Graveyard");
 
         // `TargetOnly | RememberTargets$ True` wraps `then` directly in `Effect::RememberTargetsThen`.
         let is_remember_targets_only = api == "TargetOnly" && flag_key == "RememberTargets";
@@ -1272,7 +1290,9 @@ impl Tx<'_> {
             let (api, mut sp) = Params::parse(&body)?;
             sp.drop_prose();
             // Stop cleanly at `DB$ Cleanup | ClearRemembered$ True`!
-            if api == "Cleanup" && sp.peek("ClearRemembered") == Some("True") {
+            // Two scripts write the value in lower case, and only here is it
+            // known what it closes.
+            if api == "Cleanup" && matches!(sp.peek("ClearRemembered"), Some("True" | "true")) {
                 sp.take("ClearRemembered");
                 let after = sp.take("SubAbility");
                 if !sp.exhausted() {

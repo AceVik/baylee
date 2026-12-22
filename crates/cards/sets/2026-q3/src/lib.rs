@@ -77,6 +77,8 @@ pub mod chief_warg_s_company;
 pub mod confusticate_and_bebother;
 #[path = "hob/crude_bent_blade.rs"]
 pub mod crude_bent_blade;
+#[path = "hob/dain_ironfoot.rs"]
+pub mod dain_ironfoot;
 #[path = "hob/dain_lord_of_the_iron_hills.rs"]
 pub mod dain_lord_of_the_iron_hills;
 #[path = "hoc/dain_of_the_ancient_halls.rs"]

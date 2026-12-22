@@ -7,64 +7,19 @@
 #
 # Format: <oracle_id>\t<name>\t<reason>   (or <name>\t<reason>)
 
-# Prepare spell engine gaps
-6cb8b8c4-0674-4f14-9d89-010969fbb80e	Grave Researcher // Reanimate	engine-gap: when entry is prevented, CaptureAffected remembers no target and Reanimate loses no life instead of the graveyard card's mana value
-
-# Search and zone changes
-79b978b8-44c8-4ca8-bdd5-10490145398d	Mimeofacture	engine-gap: SearchLibraryOf shuffles the searched library before the found card enters the battlefield. Mimeofacture requires the move first. This can change a publicly visible top card before Aura host selection and miss shuffle triggers from the entering permanent.
-9d52641e-b9ad-4781-a374-1d2868eb32a8	Night Dealings	engine-gap: SearchLibrary shuffles after revealing the find but before moving it to hand. Night Dealings requires the move before the shuffle.
-58b0c737-0a84-4f9a-b3b7-300c5de43874	Studious First-Year // Rampant Growth	engine-gap: SearchLibrary shuffles before the found basic land enters tapped. Rampant Growth requires the move before the shuffle.
-
-# Preparing a source that changed zones
-655ee0db-1913-464f-bd06-072c6bf446bd	Dirgur Focusmage // Braingeyser	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-e5152e8d-9f55-493d-a0fc-753cc72ee299	Emeritus of Abundance // Regrowth	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-5963eef1-1022-42b1-8a0c-fc9850bfc2a3	Emeritus of Conflict // Lightning Bolt	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-e6c41473-2398-4888-9f0c-467dce7c39a4	Emeritus of Truce // Swords to Plowshares	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-d6accaed-ff35-4324-b31b-35e6837bc079	Encouraging Aviator // Jump	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-f6036065-7196-44d4-8a27-2199f0e1a03c	Harmonized Trio // Brainstorm	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-ec744a2d-4a33-4807-bce0-d95cd5277b1f	Joined Researchers // Secret Rendezvous	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-c78783e5-868d-4a8b-a4f8-95a92853cf0a	Naktamun Lorespinner // Wheel of Fortune	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-44443716-8356-40cd-a879-35264b29108c	Scheming Silvertongue // Sign in Blood	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-d9068051-b51c-4700-b492-30b148e3a72c	Yavimaya Bloomsage // Channel	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
-
 # Reader gaps
-79591c18-0065-49bb-a77a-734d4af87a3c	Bloodhall Ooze	reader-gap: optional "may" semantics dropped
+2a08d878-7816-4d0a-9532-4f2d3c8eee90	Sarkhan's Dragonfire	reader-gap: the script leaves out "in a random order". Reading it from the printed line also corrects the pool's Sigarda, Champion of Light, which needs a rules revision
+dcd8b9d4-c76a-4cad-8d43-13e42fb65bd6	Eladamri, Lord of Leaves Avatar	lint-gap: Vanguard card prints {G}{G} with empty Scryfall color_identity (CR 903.4), and no deck holds one
+c8714939-aaf9-4ede-a04f-61f0df5ea4d4	Bolshack Dragon	identity-gap: the creature type Armored is in no Scryfall catalog, and a new type changes every "choose a creature type" list
+271264fb-965c-4fe3-baec-2217de20f8b5	Omenpath to Naya	identity-gap: the land type Omenpath is in no Scryfall catalog
 6fa90258-3c9f-4723-880f-31871c0772e0	Disembowel	reader-gap: target preview for X (ceiling 6)
 86b98c3e-f568-4bfc-977f-d1be270936e5	Molder	reader-gap: target preview for X (ceiling 6)
 b1f2b26c-91b2-4f3c-9f48-6429ec3fde48	Repeal	reader-gap: target preview for X (ceiling 6)
-adfd33cb-086c-48f4-b443-ba971ff43684	Cogwork Spy	reader-gap: validate fails on omitted "you may"
-1269f7dc-a5d6-48e9-8887-b581ce38c204	Deal Broker	reader-gap: validate fails on omitted "you may"
-5e8c6894-c9ad-4a50-af13-c2d95395c71e	Illusionary Informant	reader-gap: validate fails on omitted "you may"
-97bb382b-16b2-44db-a2bd-de09ca90bfcc	Myr Kinsmith	reader-gap: validate fails on omitted "you may"
-658d54d4-e967-490c-b958-3743b3b1ef45	Rage-Scarred Berserker	reader-gap: validate: "you control" without Filter::ControlledByYou
-ca4d3d27-ea3a-44ac-96e9-b52b563129f8	Lotus Ring	reader-gap: granted mana ability missing printed line and board test
-dac85722-d741-4584-8b98-8ac220958a38	Demonmail Hauberk	reader-gap: mana sheet row lacks printed sentence and cost
-f0ea953a-10c3-4ec7-8f03-f7aed75dbb94	Murderer's Axe	reader-gap: mana sheet row lacks printed sentence and cost
-8aaf248e-66cf-447b-b062-9aa2ab1ec864	Orzhov Locket	reader-gap: mana sheet row cannot name printed sentence
-e0cb503e-9814-4280-9c29-4eff3379bc24	Letter of Acceptance	reader-gap: mana sheet row cannot name printed sentence
-2a08d878-7816-4d0a-9532-4f2d3c8eee90	Sarkhan's Dragonfire	reader-gap: reference dig script lacks random bottom order
-c08ce0ec-e3fc-4fc3-a7b0-ce8e8fd079c0	Diviner's Wand	reader-gap: dual-grant sentence leaves GrantActivated/GrantTriggeredDefinition without printed lines
-dcd8b9d4-c76a-4cad-8d43-13e42fb65bd6	Eladamri, Lord of Leaves Avatar	lint-gap: Vanguard card prints {G}{G} with empty Scryfall color_identity (CR 903.4)
-38d2176c-1a1e-4030-9c63-e28ba4a69b6d	Dune Mover	reader-gap: validate fails on omitted "you may" (optional: false)
-73c7fdb3-4742-4d08-8658-daa4435c49b1	Invasion of Vryn // Overloaded Mage-Ring	reader-gap: reference CopySpellAbility script omits MayChooseTarget$ True for "You may choose new targets for the copy"
-d22196b5-b111-45ce-ae51-a06ca02533b6	Wildfire Awakener	reader-gap: check_text rejects lowered player target on generated token (Pass E6)
-b793141d-581c-4cc7-b09f-1fe8bd5536c5	Neutralize the Guards	reader-gap: check_text rejects PumpFilter.controlled_by lowering (Pass E6)
-3df4eb80-e8dd-4a9e-bd8a-b4b23fb9de6c	Psychic Whorl	reader-gap: Target opponent mis-lowered to TargetSpec::AnyPlayer (Pass E6)
-c8714939-aaf9-4ede-a04f-61f0df5ea4d4	Bolshack Dragon	reader-gap: Armored creature subtype missing from subtypes.rs (Pass E6)
-271264fb-965c-4fe3-baec-2217de20f8b5	Omenpath to Naya	reader-gap: Omenpath subtype missing from subtypes.rs (Pass E6)
-292aafef-8945-4827-90b2-1dd9764e517b	Osgood, Operation Double	reader-gap: cast trigger lowers "create a token that's a copy of it" to CopySpellOrAbility instead of creating a battlefield token copy (CR 111.13, Pass E6)
-4a0cc2a2-3711-473a-b2c5-b1e52b34e4fb	Dion, Bahamut's Dominant // Bahamut, Warden of Light	reader-gap: Chapter III "return it to the battlefield (front face up)" emits owner_control: true without "under its owner's control" (Pass E7)
-c6655e05-9e31-4a74-a97d-1eeb473fe900	Jill, Shiva's Dominant // Shiva, Warden of Ice	reader-gap: Chapter III "return it to the battlefield (front face up)" emits owner_control: true without "under its owner's control" (Pass E7)
-9e5df175-5f91-47f7-957c-63bac31f0858	Hog-Monkey Rampage	reader-gap: "creature an opponent controls" mis-lowered to Filter::Not(&Filter::ControlledByYou) instead of Filter::ControlledByOpponent (Pass E8)
-905889fb-a123-4f7a-afc6-b4c6ccac9105	Feast of Worms	reader-gap: Sacrifice excluding the targeted permanent (Pass E8)
-c918baa5-0e7c-4df2-8567-64a7fbef4df8	Forked-Branch Garami	reader-gap: dual Soulshift 4 emits two single-target triggers instead of one "up to two target" trigger (Pass E10)
-5cdb69e5-9395-4ef6-be18-71e3dd70df66	Swashbuckler's Whip	reader-gap: dual granted ability sentence leaves GrantActivated without a printed line in generated_lines.rs (Pass E10)
-997f5a5a-9ee1-4b66-9ffc-d1a2e996e615	Reroute	reader-gap: scriptgen emits nonexistent TargetSpec::ActivatedAbility instead of TargetSpec::AbilityOnStack with an activated-ability filter (Pass E11)
-45284633-8aab-4078-ae5c-7b0d75efe2f5	Rikala, Homarid King	reader-gap: corpus script marks mandatory upkeep tide-counter trigger optional (Effect::MayDo) despite no "you may" in Oracle (Pass E12)
-d0868a52-5b19-4429-acf1-399f3ae8308c	Furnace Scamp	reader-gap: DealsCombatDamageToPlayer lowered sacrifice-then-damage recipient as TargetSpec::EventObject instead of DamagedPlayer (this_object_tests Beat 17 audit)
-a0f25ffa-0e53-4e38-8001-d595fd2c2045	Temporal Firestorm	reader-gap: DealDamageEach emitted inside ChooseCard.then instead of after ChooseCard so unkicked deals 0 and double-kicked deals 10 (this_object_tests Beat 17 audit)
-955abada-aba2-41c2-96ff-58e3679ad7e5	Taborax, Hope's Demise	reader-gap: MayDo wraps unconditional draw(1) outside IfCondition(Cleric) so non-Cleric death still draws (this_object_tests Beat 17 audit)
-9216c2e5-4cfe-4945-b45f-20a1e0d308a0	Durkwood Tracker	reader-gap: TargetPower fight-back lowered with Durkwood Tracker as damage source instead of target creature (this_object_tests Beat 17 audit)
+997f5a5a-9ee1-4b66-9ffc-d1a2e996e615	Reroute	reader-gap: target preview for an activated ability with a single target
+f5fba11b-7669-40a0-97c7-6cb7c13acedd	Blink	reader-gap: the token script names no colour, so the Alien Angel comes out colorless where the card prints black
+1fc1b0d7-7f15-4d00-bc8f-e06489afd425	Qala, Ajani's Pridemate	reader-gap: the script leaves out "you control", so a teammate's attackers grow too
+bc9d75e7-1f64-4376-8e19-f6622ffbeb28	Vault 12: The Necropolis	reader-gap: the script leaves out "creature", so chapter III also counts a noncreature Zombie or Mutant (Kindred)
+e9666fd2-3ebf-4f57-a51d-a80e625f39fa	Soul of Emancipation	reader-gap: the script leaves out the printed "other"
 
 # Identity clashes (Alchemy A-* path collisions)
 40b04ae2-b0b0-48ea-9005-394c59afa8fa	A-Sepulcher Ghoul	identity-clash: Alchemy A-* card collides on paper card path
@@ -93,62 +48,45 @@ ecaf5d0c-17b6-43e5-a791-a36183e36616	A-Stimulus Package	identity-clash: Alchemy 
 a26288bc-3bb2-483d-80a1-fb99961be971	A-Mightstone's Animation	identity-clash: Alchemy A-* card collides on paper card path
 8f7b6421-e399-425c-b403-90d7c28a59db	A-Harald, King of Skemfar	identity-clash: Alchemy A-* card collides on paper card path
 6ca4328e-1326-435f-819e-554133f0d63e	A-Warm Welcome	identity-clash: Alchemy A-* card collides on paper card path
-9726cf0e-5fd2-4699-8192-2fafa2b36963	Padishah Emperor Shaddam IV	reference-script defect: adds trample absent from Oracle text
-7abbd5af-a04b-476d-aee5-2b2f5114b019	Thief of Existence	The cast trigger must grant a leaves-the-battlefield ability to the source spell and its permanent successor (CR 400.7a). The generated effect targeted the exiled card.
-18ca77d9-4740-4be4-913a-e21c9ed9e43f	Hollow Warrior	Pending::ChooseAttackers does not yet expose CantAttackUnlessYouTap cross-creature non-attacking tap constraints for the house AI.
 
-# Batch drain holds
-3dce6c6c-599f-4e35-ae15-728c5e78dee1	Arni Brokenbrow	reader-gap: Boast SetDynamicPT omits "you may" optionality wrapper
-2fa681b2-ca94-4f0c-83a4-98f00b8e1af8	Knight Rampager	reader-gap: "target opponent chosen at random" emits ChoosePlayerAtRandom without targeting
-36596e3b-786c-40b7-94e7-333513e393ac	Flanking Licid	reader-gap: MB2 pre-revision "Summon Licid" type line parses as TypeSet::EMPTY
-5a848c1f-d11a-42fb-b9ce-663901fc9555	Revival of the Ancestors	lint-gap: division_fault flags AbilityDef::Chapter PutCountersDivided
-351988f0-59c6-492d-8a39-efa0329e1447	Maelstrom Djinn	engine-gap: time counter placement requires real AI/game regression before extending ai_coverage_guards (#166)
-b1c38b70-575d-4d87-bc50-0b77b48ee823	Clash of the Eikons	engine-gap: lore counter placement requires real AI/game regression before extending ai_coverage_guards (#166)
-852edc00-9d98-427c-9869-7d0c8c121118	Graf Rats	reader-gap: meld card defines inline TokenDef { which fails tokens::tests::no_card_file_defines_its_own_token
-14221c18-7801-49c9-a2c8-53b8c5181d63	Cytoshape	engine-gap: BecomeCopy { subject: First, original: EventObject } unread by engine in this_object_tests
-64720167-b88b-47f7-bfc1-d5e005c9fd68	Geier Reach Bandit // Vildin-Pack Alpha	engine-gap: SetState { subject: StateSubject::EventObject } unread by engine in this_object_tests
-06607cba-76ba-4145-a5b5-24d3428142ac	Rhuk, Hexgold Nabber	engine-gap: AttachLtbAttachments { of: EventObject } unread by engine in this_object_tests
-f4497af5-8b81-46b3-bb52-eaed1999809b	Unexpected Request	engine-gap: Unattach { target: EventObject } unread by engine in this_object_tests
-fc25ca51-f351-4877-a092-525fb48524a1	Captive Audience	lint-gap: departed_control_tests flags "enters under the control of an opponent" as player control
-8845ba0d-c2f4-49e4-b06e-54a06a8297e0	Brine Comber // Brinebound Gift	reader-gap: emits nonexistent Filter::AURA
-3c2de008-5747-49c0-89c1-83331cb55896	Silence the Believers	reader-gap: emits nonexistent Filter::AURA
-07995092-af6c-43b8-b30b-17e020ead37c	Thunderous Debut	reader-gap: emits nonexistent Condition::WasBargained instead of Bargained
-473da1b6-232b-4428-a66d-30262246b47a	Emeria Shepherd	reader-gap: emits nonexistent Effect::IfObjectMatches instead of IfTargetMatches
-b6e87f78-d4dd-44b2-bf70-92436ce583c9	Fearsome Awakening	reader-gap: Effect::AddCounter emits nonexistent target field
-a354b7f3-bfd0-47c6-bb16-1a5f8e26467d	Lost in the Woods	reader-gap: emits nonexistent Effect::RemoveFromCombat
-09d7a2d5-9e6e-4d84-8f97-c36b11ccc6fb	The Sea Devils	reader-gap: emits nonexistent TargetSpec::Target
-b4d970ed-f332-440c-8c2f-8a8a0191410b	Endrider Catalyzer	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
-7c98626b-ba97-4d1e-9be7-291480ae8d22	Gas Guzzler	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
-cd45a29f-73bc-435c-9d50-09a4ecaa77be	Howlsquad Heavy	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
-94868faf-9e88-4221-8db6-3ad10aa02da5	Kickoff Celebrations	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
-67ff2880-1998-48e9-88c7-2aa012697401	Littjara Kinseekers	lint-gap: validate check_text requires Filter::ControlledByYou
-18ac2282-83af-4acc-b20b-6a95771da688	Loxodon Smiter	lint-gap: validate check_text requires Filter::ControlledByOpponent beside PutOntoBattlefieldOnOpponentDiscard
-5b04a337-3152-481e-973f-a11dbd615f93	Nullhide Ferox	lint-gap: validate check_text requires Filter::ControlledByOpponent beside PutOntoBattlefieldOnOpponentDiscard
-ee2ab1ab-be1e-4e56-99f2-7784f7350b41	Obstinate Baloth	lint-gap: validate check_text requires Filter::ControlledByOpponent beside PutOntoBattlefieldOnOpponentDiscard
-523c244b-7292-40c7-8b12-27106fffe63f	Overflow Submatrix	reader-gap: validate check_optional flags "you may" omitted in codegen
-8ace9425-fcdd-45b0-abf0-1a7d601de25e	Slimefoot's Survey	reader-gap: spells basic land search as five subtypes instead of SupertypeSet::BASIC
-d608a3fa-faee-44a4-9ab6-be701d3b7a49	Starting Column	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
-ad64b05a-4702-47ef-a81e-1b481e57ab55	Synchronized Eviction	lint-gap: validate check_text requires Filter::ControlledByYou
-2441696b-a9ba-4813-ba2e-e71f85281d05	Wilt-Leaf Liege	lint-gap: validate check_text requires Filter::ControlledByOpponent beside PutOntoBattlefieldOnOpponentDiscard
-1863ba60-f786-4e52-90fc-f3135ca0257f	Heaven Sent	engine-gap: Effect::ExileWithPermission { target: TargetSpec::ThisObject } unread by resolver in this_object_tests
-a7ac5d98-805e-4212-be94-333a0c0c44a7	Brudiclad, Telchor Engineer	engine-gap: BecomeCopy { subject: This, original: EventObject } unread by engine in this_object_tests
-cbd483b5-5554-43ed-a729-535d01b0d5d3	Jace Reawakened	engine-gap: Effect::Plot { target: TargetSpec::EventObject } unread by engine in this_object_tests
-9b3ddd31-c058-4846-8784-25c7a9bbcb31	Kellan Joins Up	engine-gap: Effect::Plot { target: TargetSpec::EventObject } unread by engine in this_object_tests
-41246140-4b44-40c4-b92b-501e49c50bf7	Make Your Own Luck	engine-gap: Effect::Plot { target: TargetSpec::EventObject } unread by engine in this_object_tests
-8a5259cc-224d-4748-b764-63ad0e4e02f1	The Moment	engine-gap: upkeep time counter trigger requires #166 AI regression guard
-8a628875-96c8-4a28-aaff-99fd99ae778e	Charitable Levy	reader-gap: validate check_optional flags omitted "you may" on SearchLibrary
-1b92501c-80fe-4ae7-834e-72f57ba41a6a	Sekki, Seasons' Guide	engine-gap: DamageRider::is_valid_op rejects Effect::RemoveCounters
-369aa9a6-af8a-432c-adff-ced2bb203dc7	Construct a Cosmic Cube	lint-gap: departed_control_tests flags player control sentence without known departure rule
-535916f8-b51a-4414-8ab0-fdccdefd9433	Kumano Faces Kakkazan // Etching of Kumano	lint-gap: validate check_text requires Filter::ControlledByYou beside DamagedByScope::SourceControllerThisTurn
-42bccda5-1754-4619-b94f-7a72f934a718	Titania, Voice of Gaea	reader-gap: meld card defines inline TokenDef { which fails tokens::tests::no_card_file_defines_its_own_token
-577725ae-290f-4081-8352-3317521a096f	Vanille, Cheerful l'Cie	reader-gap: meld card defines inline TokenDef { which fails tokens::tests::no_card_file_defines_its_own_token
-2a573cc3-0a2f-4f06-bbac-c762adb9bae4	Talara's Bane	engine-gap: DiscardDefined { cards: Spec(EventObject) } unread by engine in this_object_tests
-
-# Aggregate amount drain
-aab463bb-e790-403b-a88d-06ef81c7302b	Abzan Beastmaster	engine-gap: the conditional upkeep draw needs the owner replacement when the drawn card is a commander (CR 903.9b).
-4a6887e3-7a65-4f24-be71-183b00a0ad56	Deepwood Denizen	engine-gap: the activated draw needs the owner replacement when the drawn card is a commander (CR 903.9b).
-8b9918c3-1135-4c63-991f-f0a38340a33b	Ascendant Acolyte	engine-gap: DoubleCountersFilter(This) uses the source object ID without its version. The old upkeep trigger can double counters on a new incarnation after a blink (CR 400.7).
-3999cd64-ff5c-4e2c-8aa6-d14f9f8a2b4c	Last March of the Ents	engine-gap: ChooseCardEx caps a printed any-number hand choice at 255, but the game supports 256 or more eligible creature cards (CR 107.1c). Also affected by Commander draw until that correction lands.
-c1b9475e-a272-4820-b5f0-25f7a94ff834	Kate Stewart	reader-gap: CountersPlaced.by accepts any player's time counters on the controller's permanent. An opponent adding a time counter must not create this Soldier (CR 603.2).
-c428cbe2-17fd-4bd2-9810-de2561519f14	Hydra Trainer	engine-gap: the reader puts optional exert on a resolving attack trigger. Exert is chosen as an attack cost before the linked targeted trigger is stacked (CR 508.1g, 607.2h, 701.43d).
-93563b7b-5685-4832-b164-0701dbf3cf18	Abzan Monument	engine-gap: SearchLibrary shuffles after revealing the basic land and before putting it into hand. The printed order puts the land into hand before the shuffle (CR 608.2c).
+# Engine and DSL gaps
+7abbd5af-a04b-476d-aee5-2b2f5114b019	Thief of Existence	engine-gap: The cast trigger must grant a leaves-the-battlefield ability to the source spell and its permanent successor (CR 400.7a). The generated effect targeted the exiled card.
+18ca77d9-4740-4be4-913a-e21c9ed9e43f	Hollow Warrior	engine-gap: Pending::ChooseAttackers does not yet expose CantAttackUnlessYouTap cross-creature non-attacking tap constraints for the house AI.
+905889fb-a123-4f7a-afc6-b4c6ccac9105	Feast of Worms	engine-gap: "sacrifices another land" needs a sacrifice choice that reads Filter::IsRemembered; SacrificeFilter's options do not
+2fa681b2-ca94-4f0c-83a4-98f00b8e1af8	Knight Rampager	dsl-gap: "target opponent chosen at random" has no random TargetChooser
+1b92501c-80fe-4ae7-834e-72f57ba41a6a	Sekki, Seasons' Guide	dsl-gap: DamageRider::is_valid_op rejects Effect::RemoveCounters
+3999cd64-ff5c-4e2c-8aa6-d14f9f8a2b4c	Last March of the Ents	engine-gap: ChooseCardEx caps a printed any-number hand choice at 255, but the game supports 256 or more eligible creature cards (CR 107.1c)
+c428cbe2-17fd-4bd2-9810-de2561519f14	Hydra Trainer	engine-gap: the reader puts optional exert on a resolving attack trigger. Exert is chosen as an attack cost before the linked targeted trigger is stacked (CR 508.1g, 607.2h, 701.43d)
+9216c2e5-4cfe-4945-b45f-20a1e0d308a0	Durkwood Tracker	engine-gap: no resolution condition asks whether the source is still the same permanent on the battlefield; SourceInZone ignores its version and ObjectMatches reads its last known information (CR 400.7, 608.2h)
+06607cba-76ba-4145-a5b5-24d3428142ac	Rhuk, Hexgold Nabber	engine-gap: Filter::Equipped reads live attachments only, so an equipped creature that died no longer matches Trigger::Dies (CR 603.10a)
+5a5d426b-e5eb-44f0-b5fe-c258bec6d59e	Verdant Command	engine-gap: ActivatedAbilityFrom(PLANESWALKER) takes every activated ability of a planeswalker, not only loyalty abilities
+9f84fc91-8647-4cc8-9b57-d23a83f85ab1	Chandra's Flame Wave	engine-gap: "that player and each creature they control" is dealt as two damage events instead of one
+1cdba3c1-19e1-43c3-a0d8-5fb2b88060d8	Chandra, Bold Pyromancer	engine-gap: "that player and each creature and planeswalker they control" is dealt as two damage events instead of one
+408966d2-08c0-4531-a3b4-e666840ee95c	Chandra, Flame's Fury	engine-gap: damage to a creature and its controller, and to a player and each creature they control, is dealt as two damage events instead of one
+f38a6cb4-79dd-4c12-9896-8c6655e275f8	Moonlight Hunt	engine-gap: "each creature deals damage" inside ForEachMatching is one damage event per dealer instead of one for all
+e70a93e4-2fe7-46d3-8958-153ab2fcfd99	Sarkhan the Mad	engine-gap: "each Dragon creature deals damage" inside ForEachMatching is one damage event per dealer instead of one for all
+424f3d53-47e7-4212-8267-53279ea8900a	Solar Blaze	engine-gap: "each creature deals damage to itself" inside ForEachMatching is one damage event per dealer instead of one for all
+8c0b9596-c44f-44fb-89c9-056da0db33d3	The Akroan War	engine-gap: "each tapped creature deals damage to itself" inside ForEachMatching is one damage event per dealer instead of one for all
+42a9aeac-5b9c-4675-8c96-7c8ce7e9098c	Case of the Gateway Express	engine-gap: "each creature you control deals 1 damage" inside ForEachMatching is one damage event per dealer instead of one for all
+2d995c47-e548-4fc4-9182-fef46af20ca5	Bartz and Boko	engine-gap: "each other Bird deals damage" inside ForEachMatching is one damage event per dealer instead of one for all
+697f3fd9-1577-4f69-bdf8-db1f673d3505	The Bears of Littjara	engine-gap: "each deals damage" inside ForEachMatching is one damage event per dealer instead of one for all
+2c6f9fdb-ee27-4cd8-9d4d-1ea8b2830f73	Reality Twist	engine-gap: several mana replacements on one tap apply in list order, and the land's controller has to choose the order (CR 616.1)
+fb5ec55d-4a35-432a-be6e-c295f1b2e603	Naked Singularity	engine-gap: several mana replacements on one tap apply in list order, and the land's controller has to choose the order (CR 616.1)
+a41e632f-9d36-44d2-b1dd-e17df0d2486e	Breathkeeper Seraph	engine-gap: PairedWithSource asks the live pairing, which is gone once either creature left, so the partner's dies trigger is missing (CR 603.10a)
+ba477a45-84cc-4a85-98e4-50dca3e58788	Denry Klin, Editor in Chief	engine-gap: "if it has counters on it" is read from the live object after the source left, not from its last known information (CR 608.2h)
+7bc4a0a0-f06e-4074-95a8-67a5d8fdfef9	Latchkey Faerie	engine-gap: AltCostPaid is true after any alternative cost, not only after prowl (CR 702.76a)
+b58878ce-dd5a-4c43-882c-639de4f4a111	Morsel Theft	engine-gap: AltCostPaid is true after any alternative cost, not only after prowl (CR 702.76a)
+f8526509-2e14-4ac0-b1de-cf4ee7d4f875	Earwig Squad	engine-gap: AltCostPaid is true after any alternative cost, not only after prowl (CR 702.76a)
+4fb83127-00cf-4ce7-aedf-cb0b2740c66f	Reckless Bushwhacker	engine-gap: AltCostPaid is true after any alternative cost, not only after surge (CR 702.117a)
+a4ddd9e2-ea59-4bba-bb2f-a655cabbb65c	Tyrant of Valakut	engine-gap: AltCostPaid is true after any alternative cost, not only after surge (CR 702.117a)
+2e7a03ac-44bb-45f1-b209-85fc3b6e90d3	Rafter Demon	engine-gap: AltCostPaid is true after any alternative cost, not only after spectacle (CR 702.137a)
+bad5b8d4-9089-4ebd-8eaa-07552737c527	Rix Maadi Reveler	engine-gap: AltCostPaid is true after any alternative cost, not only after spectacle (CR 702.137a), and is lost once the creature left
+1939679b-ea2e-4a75-b3ce-d7af68437484	Michelangelo, Improviser	engine-gap: "a creature card and/or a land card" enter one after the other instead of at once
+74b08a70-b0bb-4340-98a0-b1d5b7c9d2cc	Searing Blaze	engine-gap: a spell's second target never binds ObjectOfFirstTargetsPlayer, so the spell cannot be cast
+ac96d27c-dbae-4094-9209-3ef143f64713	Soul of Shandalar	engine-gap: an activated ability's second target never binds ObjectOfFirstTargetsPlayer, so no creature is ever offered
+b095526e-94a4-416b-83de-d6271804ccf3	Sundering Archaic	engine-gap: the walk that records the colors of mana spent does not read a trigger's target filter, so converge counts 0
+d93633d6-8433-43c8-9224-a25b411bfd96	Ember Gale	engine-gap: "creatures can't block this turn" misses a creature that arrives later (CR 611.2c)
+d32c6f64-c4b0-4451-8986-a0abc1fc2bb3	Descent of the Dragons	engine-gap: "destroyed this way" also counts what came back or replaced the destruction (resolve/remembered.rs)
+5dc34e93-97e3-434b-9f12-f45c6d556f13	Rampage of the Clans	engine-gap: "destroyed this way" also counts what came back or replaced the destruction (resolve/remembered.rs)
+f8966fd5-2926-4ba0-b7d6-cfea40cd4e05	Earthbender Ascension	engine-gap: a "when you do" ability counts the counters of its departed source as 0 instead of its last known ones (CR 608.2h)
+78dbbc15-9304-4178-b9b2-1db6c64ca11a	Wishing Well	engine-gap: a "when you do" ability counts the counters of its departed source as 0 instead of its last known ones (CR 608.2h)

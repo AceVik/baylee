@@ -25,6 +25,8 @@ pub mod arachnoform;
 pub mod arctic_treeline;
 #[path = "khm/armed_and_armored.rs"]
 pub mod armed_and_armored;
+#[path = "khm/arni_brokenbrow.rs"]
+pub mod arni_brokenbrow;
 #[path = "khm/arni_slays_the_troll.rs"]
 pub mod arni_slays_the_troll;
 #[path = "khm/ascendant_spirit.rs"]
@@ -291,6 +293,8 @@ pub mod koma_s_faithful;
 pub mod lathril_blade_of_the_elves;
 #[path = "khm/littjara_glade_warden.rs"]
 pub mod littjara_glade_warden;
+#[path = "khm/littjara_kinseekers.rs"]
+pub mod littjara_kinseekers;
 #[path = "khm/littjara_mirrorlake.rs"]
 pub mod littjara_mirrorlake;
 #[path = "khm/magda_brazen_outlaw.rs"]
@@ -323,6 +327,8 @@ pub mod pilfering_hawk;
 pub mod port_of_karfell;
 #[path = "khm/priest_of_the_haunted_edge.rs"]
 pub mod priest_of_the_haunted_edge;
+#[path = "khm/provoke_the_trolls.rs"]
+pub mod provoke_the_trolls;
 #[path = "khm/quakebringer.rs"]
 pub mod quakebringer;
 #[path = "khm/raiders_karve.rs"]

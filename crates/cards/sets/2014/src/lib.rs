@@ -231,6 +231,8 @@ pub mod cloaked_siren;
 pub mod coercive_portal;
 #[path = "cns/cogwork_librarian.rs"]
 pub mod cogwork_librarian;
+#[path = "cns/cogwork_spy.rs"]
+pub mod cogwork_spy;
 #[path = "jou/colossal_heroics.rs"]
 pub mod colossal_heroics;
 #[path = "c14/commander_s_sphere.rs"]
@@ -291,6 +293,8 @@ pub mod dawnbringer_charioteers;
 pub mod dazzling_ramparts;
 #[path = "ktk/dead_drop.rs"]
 pub mod dead_drop;
+#[path = "cns/deal_broker.rs"]
+pub mod deal_broker;
 #[path = "ktk/death_frenzy.rs"]
 pub mod death_frenzy;
 #[path = "cns/deathreap_ritual.rs"]
@@ -787,6 +791,8 @@ pub mod meditation_puzzle;
 pub mod meletis_astronomer;
 #[path = "ktk/mer_ek_nightblade.rs"]
 pub mod mer_ek_nightblade;
+#[path = "pm15/mercurial_pretender.rs"]
+pub mod mercurial_pretender;
 #[path = "m15/meteorite.rs"]
 pub mod meteorite;
 #[path = "m15/military_intelligence.rs"]
@@ -1147,6 +1153,8 @@ pub mod sidisi_brood_tyrant;
 pub mod sidisi_s_pet;
 #[path = "c14/siege_behemoth.rs"]
 pub mod siege_behemoth;
+#[path = "pm15/siege_dragon.rs"]
+pub mod siege_dragon;
 #[path = "ktk/siege_rhino.rs"]
 pub mod siege_rhino;
 #[path = "ktk/siegecraft.rs"]
@@ -1157,6 +1165,8 @@ pub mod sightless_brawler;
 pub mod sigiled_skink;
 #[path = "jou/sigiled_starfish.rs"]
 pub mod sigiled_starfish;
+#[path = "jou/silence_the_believers.rs"]
+pub mod silence_the_believers;
 #[path = "pbng/silent_sentinel.rs"]
 pub mod silent_sentinel;
 #[path = "ktk/singing_bell_strike.rs"]
@@ -1401,6 +1411,8 @@ pub mod war_name_aspirant;
 pub mod war_wing_siren;
 #[path = "bng/warchanter_of_mogis.rs"]
 pub mod warchanter_of_mogis;
+#[path = "m15/warden_of_the_beyond.rs"]
+pub mod warden_of_the_beyond;
 #[path = "ktk/warden_of_the_eye.rs"]
 pub mod warden_of_the_eye;
 #[path = "c14/warmonger_hellkite.rs"]

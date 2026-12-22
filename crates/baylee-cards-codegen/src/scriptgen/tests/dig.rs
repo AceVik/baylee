@@ -1720,7 +1720,9 @@ SVar:IsForest:Remembered$Valid Forest",
     );
     assert!(
         woods_proxy.abilities[0].contains("Condition::RememberedMatches(")
-            && woods_proxy.abilities[0].contains("Effect::RemoveFromCombat")
+            && !woods_proxy.abilities[0].contains("Effect::RevealTop {")
+            && woods_proxy.abilities[0]
+                .contains("Effect::RemoveEventObjectFromCombat { unblock: false }")
             && woods_proxy.abilities[0].contains("ChooseMove::BottomOfLibrary"),
         "{:?}",
         woods_proxy.abilities

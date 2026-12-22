@@ -1,6 +1,8 @@
 //! `explain` and `pool-dump`.
 
-use crate::{BTreeMap, Path, fs, refusal_cause, scriptgen, scripts_root, scryfall, tokengen};
+use crate::{
+    BTreeMap, Path, fs, refusal_cause, scriptgen, scripts_root, scryfall, stubgen, tokengen,
+};
 
 pub(crate) fn pool_dump(out: &Path) -> anyhow::Result<()> {
     use std::fmt::Write as _;
@@ -50,7 +52,8 @@ pub(crate) fn explain(
             // answerable only by a corpus-wide `transcode-report` run,
             // whose ranking is about the corpus and not about this card.
             let cats = scryfall::fetch_subtype_catalogs(&agent, &cache)?;
-            let parsed = lookup.parse(&text);
+            let scripted = lookup.parse(&text);
+            let parsed = stubgen::as_printed(&card, &scripted);
             println!("== transcoder ==");
             let tokens = tokengen::TokenLookup::beside(&dir)?;
             if let Some(body) = scriptgen::transcode(&parsed, &cats, tokens.as_ref()) {

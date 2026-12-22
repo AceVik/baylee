@@ -329,6 +329,8 @@ pub mod echo_inspector;
 pub mod eldritch_pact;
 #[path = "snc/elegant_entourage.rs"]
 pub mod elegant_entourage;
+#[path = "clb/ellyn_harbreeze_busybody.rs"]
+pub mod ellyn_harbreeze_busybody;
 #[path = "clb/elminster_s_simulacrum.rs"]
 pub mod elminster_s_simulacrum;
 #[path = "clb/elturel_survivors.rs"]
@@ -403,8 +405,12 @@ pub mod gale_waterdeep_prodigy;
 pub mod ganax_astral_hunter;
 #[path = "snc/gathering_throng.rs"]
 pub mod gathering_throng;
+#[path = "ncc/gavel_of_the_righteous.rs"]
+pub mod gavel_of_the_righteous;
 #[path = "clb/genasi_enforcers.rs"]
 pub mod genasi_enforcers;
+#[path = "psnc/getaway_car.rs"]
+pub mod getaway_car;
 #[path = "clb/ghastly_death_tyrant.rs"]
 pub mod ghastly_death_tyrant;
 #[path = "clb/ghost_lantern.rs"]
@@ -621,6 +627,8 @@ pub mod misfortune_teller;
 pub mod mold_folk;
 #[path = "clb/monster_manual.rs"]
 pub mod monster_manual;
+#[path = "clb/moonshae_pixie.rs"]
+pub mod moonshae_pixie;
 #[path = "snc/most_wanted.rs"]
 pub mod most_wanted;
 #[path = "snc/mr_orfeo_the_boulder.rs"]

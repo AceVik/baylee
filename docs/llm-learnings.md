@@ -13,6 +13,46 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-22 — The reader's version of 37 cards
+
+- A script read in full is not a card that plays. Two of 39 read cleanly
+  and played wrong at the very clause that had been missing (Metalworker,
+  Foreshadow). Only a test that presses that clause showed it.
+- "It has the shape of a finished card" proves nothing if that card's test
+  does not press the ability. Metalworker matches Sacellum Godspeaker, whose
+  reveal makes no mana either.
+- A test at the default house rules plays rules revision 0, so it plays the
+  legacy copy. Pass the current revision, or the new definition is never
+  played.
+- A finished card moves lists elsewhere: the house AI's counter gate and
+  activation census both changed.
+
+## 2026-12-22 — The cards that were held back
+
+- **A clause-by-clause comparison is not a game.** All 95 definitions had been
+  read against their Oracle text and passed every lint. Playing 29 of them
+  found three that did nothing: Lost in the Woods, Durkwood Tracker and Rhuk,
+  Hexgold Nabber. Each said the right words. What was wrong is what the engine
+  binds them to. Play a card before its hold is lifted.
+- **`Effect::RevealTop` takes the event over.** It makes the revealed card the
+  event's object, so "that creature" after it is a card in a library. Where
+  the sentence still speaks of the event, reveal with `PeekAndReveal`.
+- **A question about the source is asked of its last known information.**
+  `Condition::ObjectMatches` on `ThisObject` finds the incarnation that
+  activated the ability, on the battlefield for ever.
+  `Condition::SourceInZone` asks the live object, whichever incarnation it is.
+- **Read what a test board does before its first main phase.** An upkeep
+  trigger, a Saga's first chapter and a melded 0/0 without lands each looked
+  like a broken card and were the rules. Cast the card, or settle the stack,
+  before the assertion.
+- **The reference scripts say less than the cards.** "In a random order", "you
+  may" and "whenever you put" were missing or added. Where the script and the
+  printed line disagree, the reader takes the line, and the dump shows which
+  other cards that moves.
+- **A hold's reason goes stale.** Of the 106 entries that are not Alchemy cards, 93
+  were held for a lint, an identity check or a reader rule that had
+  since changed, or that a small general fix could teach.
+
 ## 2026-12-21 — Jadzia Dax, Living Legacy
 
 - For mana counted on the source, read every counter at the point the
@@ -9482,3 +9522,40 @@ refused at, and completed Replenish (rules revision 5).
 - For an intervening condition, remove the last matching object in response.
   Check the non-resolution event. The original test checked only where the
   cards ended up and missed a spuriously resolving trigger.
+
+## 2026-12-22 — "When you do" and loops over captured objects
+
+- **A count can stand for one.** The reference creates a reflexive trigger
+  `TriggerAmount$` times and divides by what the line makes, so that "create
+  two …. When you do" comes out at one. The number alone does not say "when"
+  or "whenever": the reader asks the number and the printed words, and refuses
+  where they disagree or the amount is open.
+- **"When you do" needs the deed.** `ReflexiveWhen::Always` fires even where
+  the instruction did nothing. After tokens, remember them
+  (`TriggerRemember::EachCreatedToken` arms nothing when there are none);
+  after a counter, capture the instruction and ask `RememberedCount`. Play it
+  with the source gone.
+- **A loop's current object has two names.** With `UseImprinted$ True` it is
+  `Imprinted` and `Remembered` is still the whole set; without it the two are
+  one word. `EventPlayer` is the controller from before it left, never the
+  owner.
+- **A script can lack a printed word.** Soul of Emancipation's says "nonland
+  permanent" where the card says "other": the reader read it faithfully and
+  the card would be wrong. Compare each new read with the Oracle text, clause
+  by clause.
+
+## 2026-12-22 — Three reader lanes merged into one
+
+- **Two lanes read one sentence, and the first asked wins.** "If exactly one
+  creature is attacking" and "for each counter on this" had a reader in two
+  lanes each. No conflict marker shows it: the dump before and after each
+  merge does. Compare the corpus after every merge, and the reviewed
+  definitions one by one.
+- **A second reader can open an older one.** The filter lane let pumps ask an
+  older rule that counts the subject's counters; the values lane's own test
+  then found the wrong amount. Ask the narrower reader first.
+- **Write the name of an effect in full.** `PlayerMaySacrificeN{outcome}` hid
+  both names from the test that checks the reader's words against the DSL.
+- **A review holds what the reader takes.** 35 of the cards read in full play
+  wrong in the engine or in the script. A row in `data/held-back.tsv` keeps
+  the next batch from offering them.

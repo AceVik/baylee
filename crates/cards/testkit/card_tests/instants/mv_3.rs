@@ -31,6 +31,7 @@ mod consume_strength;
 mod corpse_dance;
 mod crash;
 mod crash_landing;
+mod cytoshape;
 mod daring_leap;
 mod dark_banishing;
 mod debt_of_loyalty;

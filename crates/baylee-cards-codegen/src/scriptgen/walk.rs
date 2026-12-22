@@ -264,6 +264,7 @@ pub(super) fn walk_face<W: Walk>(
     }
     let whole = walk.whole();
     walk.step(tx, Unit::Closing, |tx| {
+        tx.lane_link_donors(&script.rules)?;
         close_face(tx)?;
         let says_something =
             tx.body.has_own_rules() || context.allow_vanilla && is_vanilla_face(script);

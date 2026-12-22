@@ -101,8 +101,12 @@ pub mod betrayer_s_bargain;
 pub mod blacksmith_s_talent;
 #[path = "dsk/blazemire_verge.rs"]
 pub mod blazemire_verge;
+#[path = "acr/bleeding_effect.rs"]
+pub mod bleeding_effect;
 #[path = "dsk/bleeding_woods.rs"]
 pub mod bleeding_woods;
+#[path = "blc/bloodroot_apothecary.rs"]
+pub mod bloodroot_apothecary;
 #[path = "blb/blooming_blast.rs"]
 pub mod blooming_blast;
 #[path = "dsk/boilerbilges_ripper.rs"]
@@ -245,6 +249,8 @@ pub mod dazzling_theater;
 pub mod defiant_survivor;
 #[path = "dsk/defiled_crypt.rs"]
 pub mod defiled_crypt;
+#[path = "dsc/deluge_of_doom.rs"]
+pub mod deluge_of_doom;
 #[path = "dsc/demolisher_spawn.rs"]
 pub mod demolisher_spawn;
 #[path = "dsk/demonic_counsel.rs"]
@@ -353,6 +359,8 @@ pub mod fear_of_lost_teeth;
 pub mod fear_of_missing_out;
 #[path = "dsk/fear_of_surveillance.rs"]
 pub mod fear_of_surveillance;
+#[path = "dsk/fear_of_the_dark.rs"]
+pub mod fear_of_the_dark;
 #[path = "blb/feather_of_flight.rs"]
 pub mod feather_of_flight;
 #[path = "blb/feed_the_cycle.rs"]
@@ -371,6 +379,8 @@ pub mod finneas_ace_archer;
 pub mod fireglass_mentor;
 #[path = "blb/flamecache_gecko.rs"]
 pub mod flamecache_gecko;
+#[path = "mb2/flanking_licid.rs"]
+pub mod flanking_licid;
 #[path = "dsk/flesh_burrower.rs"]
 pub mod flesh_burrower;
 #[path = "dsk/floodfarm_verge.rs"]
@@ -463,6 +473,8 @@ pub mod haytham_kenway;
 pub mod hazardroot_herbalist;
 #[path = "blc/hazel_of_the_rootbloom.rs"]
 pub mod hazel_of_the_rootbloom;
+#[path = "blc/hazel_s_brewmaster.rs"]
+pub mod hazel_s_brewmaster;
 #[path = "blb/hazel_s_nocturne.rs"]
 pub mod hazel_s_nocturne;
 #[path = "blb/head_of_the_homestead.rs"]
@@ -539,6 +551,8 @@ pub mod intruding_soulrager;
 pub mod iridescent_vinelasher;
 #[path = "acr/jackdaw.rs"]
 pub mod jackdaw;
+#[path = "blb/jackdaw_savior.rs"]
+pub mod jackdaw_savior;
 #[path = "blc/jacked_rabbit.rs"]
 pub mod jacked_rabbit;
 #[path = "blb/jolly_gerbils.rs"]
@@ -727,6 +741,8 @@ pub mod patchwork_banner;
 pub mod patchwork_beastie;
 #[path = "blb/pawpatch_formation.rs"]
 pub mod pawpatch_formation;
+#[path = "blb/pawpatch_recruit.rs"]
+pub mod pawpatch_recruit;
 #[path = "blb/pearl_of_wisdom.rs"]
 pub mod pearl_of_wisdom;
 #[path = "dsk/peculiar_lighthouse.rs"]
@@ -767,6 +783,8 @@ pub mod popular_egotist;
 pub mod possessed_goat;
 #[path = "blc/prosperous_bandit.rs"]
 pub mod prosperous_bandit;
+#[path = "blb/psychic_whorl.rs"]
+pub mod psychic_whorl;
 #[path = "blc/pyreswipe_hawk.rs"]
 pub mod pyreswipe_hawk;
 #[path = "blb/quaketusk_boar.rs"]
@@ -797,6 +815,8 @@ pub mod razorkin_needlehead;
 pub mod razortrap_gorge;
 #[path = "dsc/redress_fate.rs"]
 pub mod redress_fate;
+#[path = "dsk/reluctant_role_model.rs"]
+pub mod reluctant_role_model;
 #[path = "blb/repel_calamity.rs"]
 pub mod repel_calamity;
 #[path = "acr/restart_sequence.rs"]
@@ -911,6 +931,8 @@ pub mod spineseeker_centipede;
 pub mod splash_lasher;
 #[path = "dsk/split_up.rs"]
 pub mod split_up;
+#[path = "dsk/splitskin_doll.rs"]
+pub mod splitskin_doll;
 #[path = "dsk/sporogenic_infection.rs"]
 pub mod sporogenic_infection;
 #[path = "acr/staff_of_eden_vault_s_key.rs"]
@@ -1041,6 +1063,8 @@ pub mod tunnel_surveyor;
 pub mod turn_inside_out;
 #[path = "dsk/twist_reality.rs"]
 pub mod twist_reality;
+#[path = "dsk/twitching_doll.rs"]
+pub mod twitching_doll;
 #[path = "dsk/tyvar_the_pummeler.rs"]
 pub mod tyvar_the_pummeler;
 #[path = "mb2/under_construction_skyscraper.rs"]
@@ -1059,6 +1083,10 @@ pub mod unsettling_twins;
 pub mod unstoppable_slasher;
 #[path = "dsk/untimely_malfunction.rs"]
 pub mod untimely_malfunction;
+#[path = "dsk/unwilling_vessel.rs"]
+pub mod unwilling_vessel;
+#[path = "dsc/ursine_monstrosity.rs"]
+pub mod ursine_monstrosity;
 #[path = "dsk/valgavoth_s_faithful.rs"]
 pub mod valgavoth_s_faithful;
 #[path = "dsk/valgavoth_s_lair.rs"]
@@ -1099,6 +1127,8 @@ pub mod violent_urge;
 pub mod vren_the_relentless;
 #[path = "dsk/walk_in_closet.rs"]
 pub mod walk_in_closet;
+#[path = "dsk/waltz_of_rage.rs"]
+pub mod waltz_of_rage;
 #[path = "blb/wandertale_mentor.rs"]
 pub mod wandertale_mentor;
 #[path = "blb/war_squeak.rs"]

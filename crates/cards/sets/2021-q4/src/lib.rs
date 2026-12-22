@@ -69,6 +69,8 @@ pub mod boarded_window;
 pub mod bramble_wurm;
 #[path = "voc/breath_of_the_sleepless.rs"]
 pub mod breath_of_the_sleepless;
+#[path = "vow/brine_comber.rs"]
+pub mod brine_comber;
 #[path = "pvow/by_invitation_only.rs"]
 pub mod by_invitation_only;
 #[path = "pvow/cemetery_prowler.rs"]
@@ -135,6 +137,8 @@ pub mod dreadfeast_demon;
 pub mod dreadlight_monstrosity;
 #[path = "pvow/dreamroot_cascade.rs"]
 pub mod dreamroot_cascade;
+#[path = "pvow/dreamshackle_geist.rs"]
+pub mod dreamshackle_geist;
 #[path = "vow/drogskol_infantry.rs"]
 pub mod drogskol_infantry;
 #[path = "voc/drogskol_reinforcements.rs"]
@@ -225,6 +229,8 @@ pub mod hopeful_initiate;
 pub mod howling_moon;
 #[path = "pvow/howlpack_piper.rs"]
 pub mod howlpack_piper;
+#[path = "pvow/hullbreaker_horror.rs"]
+pub mod hullbreaker_horror;
 #[path = "vow/hungry_ridgewolf.rs"]
 pub mod hungry_ridgewolf;
 #[path = "pvow/ill_tempered_loner.rs"]
@@ -313,6 +319,8 @@ pub mod packsong_pup;
 pub mod panicked_bystander;
 #[path = "vow/parish_blade_trainee.rs"]
 pub mod parish_blade_trainee;
+#[path = "pvow/patchwork_crawler.rs"]
+pub mod patchwork_crawler;
 #[path = "vow/persistent_specimen.rs"]
 pub mod persistent_specimen;
 #[path = "vow/piercing_light.rs"]
@@ -347,6 +355,8 @@ pub mod rural_recruit;
 pub mod sanctify;
 #[path = "vow/sanguine_statuette.rs"]
 pub mod sanguine_statuette;
+#[path = "vow/sawblade_slinger.rs"]
+pub mod sawblade_slinger;
 #[path = "vow/scattered_thoughts.rs"]
 pub mod scattered_thoughts;
 #[path = "voc/scion_of_opulence.rs"]
@@ -381,6 +391,8 @@ pub mod spore_crawler;
 pub mod sporeback_wolf;
 #[path = "vow/steelclad_spirit.rs"]
 pub mod steelclad_spirit;
+#[path = "pvow/stensia_uprising.rs"]
+pub mod stensia_uprising;
 #[path = "vow/stitched_assistant.rs"]
 pub mod stitched_assistant;
 #[path = "voc/storm_of_souls.rs"]
@@ -461,6 +473,8 @@ pub mod whispering_wizard;
 pub mod witch_s_web;
 #[path = "vow/witness_the_future.rs"]
 pub mod witness_the_future;
+#[path = "vow/wolf_strike.rs"]
+pub mod wolf_strike;
 #[path = "vow/wolfkin_outcast.rs"]
 pub mod wolfkin_outcast;
 #[path = "vow/wretched_throng.rs"]

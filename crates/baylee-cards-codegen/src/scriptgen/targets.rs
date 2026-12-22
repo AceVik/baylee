@@ -1024,6 +1024,17 @@ impl Tx<'_> {
                 "Filter::Not(&Filter::AttachedToBySource)".to_string()
             }
             "Attached" => "Filter::AttachedToSource".to_string(),
+            // "A creature with the greatest power among creatures on the
+            // battlefield", ties included. The comparison is among creatures,
+            // so what it is asked of has to be one too: a permanent that only
+            // prints a power (an uncrewed Vehicle) never qualifies. The
+            // clause is added where the base did not say it already.
+            "greatestPower" if !card_zone => {
+                if !clauses.iter().any(|clause| clause == "Filter::CREATURE") {
+                    clauses.push("Filter::CREATURE".to_string());
+                }
+                super::atoms::GREATEST_POWER_ON_BATTLEFIELD.to_string()
+            }
             "PairedWith" if !card_zone => "Filter::PairedWithSource".to_string(),
             "equipped" => "Filter::Equipped".to_string(),
             "!equipped" => "Filter::Not(&Filter::Equipped)".to_string(),
@@ -1776,6 +1787,8 @@ impl Tx<'_> {
                     expr
                 } else if let Some(expr) = self.wave29a_filter_atom(other, card_zone) {
                     expr
+                } else if let Some(expr) = self.lane_filter_atom(other, card_zone) {
+                    expr
                 } else {
                     let (negated, name) = other
                         .strip_prefix("non")
@@ -2089,6 +2102,9 @@ impl Tx<'_> {
         {
             return None;
         }
+        if let Some(spec) = self.lane_filter_damaged_players_target(valid, api) {
+            return Some(spec);
+        }
         if api != "Counter"
             && let Some(event_ctrl_atom) = match self.trigger_mode.as_deref() {
                 Some("DamageDone" | "DamageDoneOnce") => Some("ControlledBy TriggeredTarget"),
@@ -2254,6 +2270,14 @@ impl Tx<'_> {
     /// "Target activated ability [from a <valid> source]":
     /// `TargetSpec::AbilityOnStack` over `Filter::ActivatedAbilityFrom`.
     pub(super) fn activated_ability_target(&mut self, valid: &str) -> Option<String> {
+        // Beside a planeswalker the printed word is "loyalty ability", and the
+        // filter knows the source of an ability, not which kind it is.
+        if valid
+            .split(',')
+            .any(|alt| alt.trim().starts_with("Planeswalker"))
+        {
+            return self.deny("a target loyalty ability".to_string());
+        }
         let source = self.filter_expr(valid)?;
         let expr = format!("Filter::ActivatedAbilityFrom(&{source})");
         let name = self.body.filter_static("TARGET", &expr);
@@ -2939,7 +2963,7 @@ enum AtomParse {
 
 /// Removes `needle` from a dot/plus-delimited filter alternative, returning
 /// `Some(cleaned)` only when `needle` appeared as a non-base atom.
-fn strip_atom_from_alt(alt: &str, needle: &str) -> Option<String> {
+pub(super) fn strip_atom_from_alt(alt: &str, needle: &str) -> Option<String> {
     let mut parts = alt
         .split('.')
         .flat_map(|s| s.split('+'))

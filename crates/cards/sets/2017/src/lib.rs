@@ -63,6 +63,8 @@ pub mod airdrop_aeronauts;
 pub mod ajani_s_aid;
 #[path = "aer/ajani_s_comrade.rs"]
 pub mod ajani_s_comrade;
+#[path = "aer/ajani_unyielding.rs"]
+pub mod ajani_unyielding;
 #[path = "aer/ajani_valiant_protector.rs"]
 pub mod ajani_valiant_protector;
 #[path = "aer/alley_evasion.rs"]
@@ -911,6 +913,8 @@ pub mod luxa_river_shrine;
 pub mod magmaroth;
 #[path = "c17/magus_of_the_mind.rs"]
 pub mod magus_of_the_mind;
+#[path = "hou/majestic_myriarch.rs"]
+pub mod majestic_myriarch;
 #[path = "xln/makeshift_munitions.rs"]
 pub mod makeshift_munitions;
 #[path = "akh/manglehorn.rs"]
@@ -1139,6 +1143,8 @@ pub mod rampaging_ferocidon;
 pub mod rampaging_hippo;
 #[path = "hou/ramunap_excavator.rs"]
 pub mod ramunap_excavator;
+#[path = "hou/ramunap_hydra.rs"]
+pub mod ramunap_hydra;
 #[path = "hou/ramunap_ruins.rs"]
 pub mod ramunap_ruins;
 #[path = "xln/ranging_raptors.rs"]
@@ -1485,6 +1491,8 @@ pub mod tenacious_hunter;
 pub mod territorial_hammerskull;
 #[path = "c17/territorial_hellkite.rs"]
 pub mod territorial_hellkite;
+#[path = "aer/tezzeret_master_of_metal.rs"]
+pub mod tezzeret_master_of_metal;
 #[path = "aer/tezzeret_s_betrayal.rs"]
 pub mod tezzeret_s_betrayal;
 #[path = "aer/tezzeret_s_simulacrum.rs"]
