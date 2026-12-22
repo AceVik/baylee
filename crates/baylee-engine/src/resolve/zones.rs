@@ -681,10 +681,14 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ShuffleTargetsIntoOwnersLibraries => {
-            shuffle_targets_into_libraries(state, res, None)
+            shuffle_targets_into_libraries(state, res, None, None)
+        }
+        Effect::ShuffleSourceAndTargetsIntoOwnersLibraries => {
+            let source = super::subjects::moving_source(state, res).map(|r| r.object);
+            shuffle_targets_into_libraries(state, res, source, None)
         }
         Effect::ShuffleTargetsIntoYourLibrary => {
-            shuffle_targets_into_libraries(state, res, Some(you))
+            shuffle_targets_into_libraries(state, res, None, Some(you))
         }
         Effect::ShuffleGraveyardIntoLibrary => {
             let graveyard: Vec<ObjectId> = state.zones.list(ZoneLocation::Graveyard(you)).clone();
@@ -2322,11 +2326,12 @@ pub(super) fn put_targets_in_library_advance(
 fn shuffle_targets_into_libraries(
     state: &mut GameState,
     res: &mut Resolution,
+    source: Option<ObjectId>,
     always_shuffle: Option<PlayerId>,
 ) -> Option<Pending> {
-    let moves: Vec<_> = res
-        .targets
+    let moves: Vec<_> = source
         .iter()
+        .chain(res.targets.iter().filter(|&card| Some(*card) != source))
         .filter_map(|&card| {
             state
                 .object(card)

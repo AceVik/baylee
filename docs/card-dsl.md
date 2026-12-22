@@ -626,6 +626,25 @@ express at all yet.
   stack (CR 702.102b, CR 709.4d), choosing targets for the left half then the
   right half, and resolving the left half's instructions followed by the right
   half's instructions (CR 702.102d).
+- `CardDef.copies: CopyLimit`: how many copies one deck can have, where the
+  card prints it. `CopyLimit::Any` is "A deck can have any number of cards
+  named …", `CopyLimit::UpTo(7)` is "up to seven", and the default
+  `CopyLimit::Format` leaves it to the format. It is a fact for deck
+  construction (`baylee_cards::formats::copy_limit`), not an ability: a game
+  never reads it.
+- `Modifier::Rule(StaticRule)` is a static ability that changes one rule of the
+  game for what it names and no characteristic (CR 604.1, 613.11): the legend
+  rule off, blocking despite shadow or as though with reach against some
+  attackers, what an Equipment can't be attached to, more lands or no search
+  for the players named, abilities as though with haste, "can't be beamed up".
+  The static ability's filter says which permanents, `Filter::Any` stands
+  where the rule names players itself. `StaticRule` holds the list and
+  `baylee-engine/src/static_rules.rs` one question per rule, asked by the code
+  that applies the ordinary rule. A new one is a variant at the end with a bit
+  of its own, its question, and its arm in `scriptgen/lane_static_rules.rs`.
+- `FaceDef.beam_me_up: Option<ManaCost>` is a printed "Beam me up {cost}": the
+  card may be cast from its owner's graveyard for that mana and a creature
+  returned to hand, and the spell is exiled when it leaves the stack.
 - `AbilityDef::Unearth { cost }` (`unearth!`), `AbilityDef::Encore { cost }`
   (`encore!`), `embalm!`, and `eternalize!` — sorcery-speed graveyard activated
   abilities (CR 702.84a, CR 702.141a, CR 702.128a, CR 702.129a).
@@ -2387,7 +2406,10 @@ Modal/sequence: `Sequence(&[..])`.
 `PlayersCantLose`,
 `CantLoseLife`, `PreventDamageToIt`, `PreventDamageFromIt`, `RedirectDamageToYou(&from)`,
 `CountersPreventDamage(kind)`,
-`OpponentsCantSearch`, `NoMaxHandSize`, `GainControl`, `DoesNotUntap`,
+`OpponentsCantSearch` (Ashiok: only an opponent's own search of their own
+library; "players can't search libraries" is
+`Rule(StaticRule::CantSearchLibraries { who })`),
+`NoMaxHandSize`, `GainControl`, `DoesNotUntap`,
 `MayChooseNotToUntap`, `SkipUntapStep { who }`, `UntapAtMost { who, of, count }`,
 `AttacksDespiteDefender`, `AttacksAsThoughHaste`,
 `PlayLandsFromGraveyard`, `ExtraLandDrops`,
@@ -2968,14 +2990,20 @@ Effects:
   the stack (603.3d). `DivisionAmount::Fixed(n)` supplies a printed total;
   `DivisionAmount::XPlus(offset)` supplies X plus the fixed offset, saturating
   on overflow; `XDoubleFrom(threshold)` supplies X, doubled when the announced X reaches
-  the threshold. Each chosen target gets at least one; target-count offers
+  the threshold; `Counted(&amount)` is a total the game counts as the targets
+  are chosen ("damage equal to its power", "X, where X is the number of lands
+  you control"), read off the source as it last was if it is gone, and never
+  again after that. Only an amount known then may stand there
+  (`Amount::known_when_damage_is_divided`), and its requirement is "any number
+  of targets", since the count may be none. Each chosen target gets at least one; target-count offers
   respect the available total, including X = 0. Zero targets ask no question.
   `NumberPrompt::DivideDamage` identifies an exact object or a player. The
   last target takes the remainder. Illegal targets lose their shares without
   redistribution (608.2b); copies preserve all shares, including when a new
   player target replaces an object or vice versa (707.10, 115.7f).
-  The shape lint admits one top-level distribution on a spell or a fixed
-  object-only triggered distribution; unsupported nesting remains rejected.
+  A trigger divides among permanents first and then players, in seat order,
+  as a spell and an activation do. The shape lint admits one top-level
+  distribution; a trigger's total is printed or counted, never an announced X.
 - **`Effect::Discover { mana_value }`** is discover N (Trumpeting
   Carnosaur, CR 701.57a). The cast is offered after the resolution, before
   anyone gets priority. A modal spell cast this way picks its mode, and a
@@ -3914,6 +3942,34 @@ The compact DSL value 255 explicitly means unbounded, not exactly 255:
 caps that maximum to its actual legal options. Both pending bounds are `u32`;
 exactly-X targeting also preserves the full X instead of truncating at 255.
 
+`TargetReq::up_to_amount(spec, &Amount)`, `exactly_amount(spec, &Amount)` and
+`counted(spec, &min, &max)` print a number of targets that is itself a count:
+"up to X target creatures, where X is the number of verse counters on this",
+"up to that many", "if the gift was promised, instead two target cards"
+(`Amount::IfCondition` with `Condition::GiftWasPromised`, `Bargained`, or
+`YourTurn` and the main phases of `DuringStep`). The engine reads the count
+once, when the targets are chosen and before any cost is paid (CR 601.2c,
+602.2b, 603.3d): a sacrificed source still counts, a later change takes no
+target back, and a copy keeps the number it copied. Only an amount with an
+answer at that moment may be a bound
+(`Amount::known_when_targets_are_chosen`); any other is a compile error of the
+card and never a bound of 0. The literal `min` and `max` beside it hold the
+widest range possible. A count cannot be combined with another
+`TargetConstraint`. A kicked spell with another requirement keeps
+`FaceDef::kicked_targets`, and one target per kick `times_kicked_plus`.
+
+"Any number of target players" is `TargetReq::up_to(TargetSpec::AnyPlayer,
+255)`, "two target opponents" `exactly(TargetSpec::AnyOpponent, 2)`; the
+effects then name them all as `PlayerRel::Chosen`. `DrawCardsFor`,
+`DiscardHand`, `DiscardForPlayers`, `DiscardAmountForPlayers`, `Mill`,
+`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers` and
+`ExileGraveyard` act on each of them in turn order. What acts on one player
+(`SearchLibraryOf`, `ScryFor`, a coin, `YouAndTargetOpponent`) goes inside
+`ForEachPlayer { players: PlayerRel::Chosen, .. }` with
+`PlayerRel::EventPlayer`, and so does an amount that differs from one player
+to the next. An "any target" requirement never makes `Chosen` more than one
+player: its players and its permanents are reached by `DealDamage` together.
+
 `Effect::PayManaToPreventDamage { player, amount }` captures its affected player,
 opens a mana-only resolution window, then asks `NumberPrompt::ManaPayment`.
 `ManaPayment::AnyAmount { preventable_damage }` describes the benefit, not a
@@ -4587,6 +4643,35 @@ The verbs that go with it:
   cards … you may put a creature card and/or a land card from among them onto
   the battlefield. Put the rest on the bottom in a random order" (Ojer
   Kaslem: `count: Amount::EventAmount`, `picks: &[&Filter::CREATURE, &Filter::LAND]`).
+- `Effect::PickEach { from, picks, rest }` — the same for any cards and any
+  destination: "look at the top four cards of your library. You may reveal a
+  creature card and/or a land card from among them and put them into your
+  hand. Put the rest on the bottom in any order" is
+  `from: PickFrom::LookedTop { count, reveal_picked: true }`, one
+  `CardPick { filter, to }` for each kind in printed order, and
+  `rest: ChooseMove::BottomOfLibraryChosenOrder`. `PickFrom::RevealedTop`
+  shows the cards to everybody, `PickFrom::Zone(ChooseZone)` takes the cards
+  of a zone ("you may put a creature card and/or a land card from your hand
+  onto the battlefield", `rest: ChooseMove::None`). A card is taken for one
+  pick only, and everything moves as one event: never write two choices one
+  after another for a sentence that names both cards.
+- `Effect::AskPlayers { players, hand }` — "each player may …": the players
+  are asked one after another in turn order, and only then does anything
+  happen (CR 101.4). It stands as the `first` of a `CaptureAffected`; what
+  follows acts on `PlayerRel::RememberedPlayer` (who said yes),
+  `RememberedOpponent` (those of them who are your opponents) or
+  `UnrememberedPlayer` (everybody else, also those who were not asked). A
+  player with fewer than `hand` cards in hand cannot do it and is not asked.
+- `Effect::PlayerScries { player, amount }` — each player named scries in
+  their own library.
+- `Effect::PlayersSearch { players, filter, count, find }` — each player named
+  searches their own library for up to `count` cards; everything found moves
+  as one event, then each of them shuffles. "May search" is an `AskPlayers`
+  in front of it.
+- `MoveSubject::SourceAndTargets(targets)` and
+  `Effect::ShuffleSourceAndTargetsIntoOwnersLibraries` — "this card and target
+  card": both move in one event, and the one that is still there moves alone
+  when the other is gone.
 - `ReflexiveEvent::Sacrificed(&Filter)` — "you may sacrifice a creature.
   When you do, …": `Effect::MayDo { effects: &[Effect::SacrificeFilter { who: PlayerRel::You, filter: &Filter::CREATURE }] }`
   directly followed by `Effect::Reflexive { when: ReflexiveEvent::Sacrificed(&Filter::CREATURE), effects, target }`

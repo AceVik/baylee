@@ -3644,15 +3644,10 @@ impl Tx<'_> {
                 )])
             }
             "CantSearchLibrary" if subject == EffectSubject::Unbound => {
-                if !matches!(
-                    st.take("ValidPlayer").as_deref(),
-                    Some("Opponent" | "Player.Opponent")
-                ) || !st.exhausted()
-                {
-                    return None;
-                }
+                let who = self.effect_static_player(Some(&st.take("ValidPlayer")?), subject)?;
+                st.exhausted().then_some(())?;
                 Some(vec![format!(
-                    "Effect::continuous(&Filter::Any, Modifier::OpponentsCantSearch, {duration})"
+                    "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
                 )])
             }
             "IgnoreLegendRule" if subject == EffectSubject::Unbound => {
@@ -4374,6 +4369,14 @@ impl Tx<'_> {
             return None;
         }
         let affected = st.take("Affected")?;
+        if st.peek("AddKeyword") == Some("CantSearchLibrary") {
+            st.take("AddKeyword");
+            let who = self.effect_static_player(Some(&affected), subject)?;
+            st.exhausted().then_some(())?;
+            return Some(vec![format!(
+                "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
+            )]);
+        }
         if let Some(player_who) = match (subject, affected.as_str()) {
             (EffectSubject::Unbound, "You") => Some("PlayerRel::You"),
             (EffectSubject::Player(who), "Player.IsRemembered") => Some(who),
@@ -12864,6 +12867,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -12876,6 +12880,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13645,6 +13650,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13657,6 +13663,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13707,6 +13714,7 @@ impl Tx<'_> {
             let step_saved_up_to = chain.target_up_to;
             let step_saved_exact = chain.target_exact;
             let step_saved_range = chain.target_range;
+            let step_saved_constraint = chain.target_constraint;
             let step_saved_is_x = chain.target_is_x;
             let step_saved_up_to_x = chain.target_up_to_x;
             let step_saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13763,6 +13771,7 @@ impl Tx<'_> {
                 chain.target_up_to = step_saved_up_to;
                 chain.target_exact = step_saved_exact;
                 chain.target_range = step_saved_range;
+                chain.target_constraint = step_saved_constraint;
                 chain.target_is_x = step_saved_is_x;
                 chain.target_up_to_x = step_saved_up_to_x;
                 chain.target_distinct_mana_values = step_saved_distinct_cmc;
@@ -20825,6 +20834,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         sp.claim_label("ValidTgtsDesc", "ValidTgts");
         let targets_here = if let Some(valid) = sp.take("ValidTgts") {
@@ -20833,6 +20843,7 @@ impl Tx<'_> {
                 chain.target_up_to = saved_up_to;
                 chain.target_exact = saved_exact;
                 chain.target_range = saved_range;
+                chain.target_constraint = saved_constraint;
                 chain.target_is_x = saved_is_x;
                 return None;
             }
@@ -20845,6 +20856,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
         };
         let target = Self::effect_target(chain);

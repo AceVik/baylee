@@ -4151,7 +4151,6 @@ fn wave14a_modular_soulbond_renown_and_refusals() {
     );
 
     for bad in [
-        "Name:ModSun\nManaCost:3\nTypes:Artifact Creature\nPT:0/0\nK:Modular:Sunburst",
         "Name:ModBare\nManaCost:1\nTypes:Artifact Creature\nPT:0/0\nK:Modular",
         "Name:ModSpell\nManaCost:1\nTypes:Instant\nK:Modular:1\nA:SP$ Draw | NumCards$ 1",
         "Name:RenZero\nManaCost:W\nTypes:Creature\nPT:1/1\nK:Renown:0",

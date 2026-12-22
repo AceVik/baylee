@@ -307,6 +307,7 @@ impl Tx<'_> {
         // (verified in `baylee-engine/src/resolve/{zones,counters}.rs`).
         let multi_target_safe = matches!(api, "Pump" | "Destroy")
             || (api == "DealDamage" && !p.has("DamageSource") && !p.has("ExcessSVar"))
+            || (api == "Effect" && p.peek("RememberObjects") == Some("Targeted"))
             || (api == "ChangeZone"
                 && matches!(
                     (p.peek("Origin"), p.peek("Destination")),
@@ -1052,6 +1053,8 @@ impl Tx<'_> {
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `PutCounter.{key}`"));
         }
+        let mut sub = sub;
+        self.lane_kicked_counters(&mut sub, index.unwrap_or(0))?;
         let modifiers = match sub {
             Some(sub_name) => self.volver_animate_modifiers(&sub_name)?,
             None => Vec::new(),

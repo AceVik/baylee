@@ -162,6 +162,7 @@ fn split_card(index: u32, left: FaceDef, right: FaceDef, fuse: bool) -> &'static
         fuse,
         coverage: Coverage::Implemented,
         abilities: &[],
+        ..CardDef::DEFAULT
     }))
 }
 

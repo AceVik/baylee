@@ -258,6 +258,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   action that turn (CR 603.2h), and a new controller of the source has
 ///   the action to take. Before, it triggered again, asked for its targets
 ///   and did nothing, for whoever controlled it.
+///   "Whenever you scry" hears how many cards were looked at (Celeborn the
+///   Wise), which a small library makes fewer than the scry asked for;
+///   before, it heard the number asked for.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

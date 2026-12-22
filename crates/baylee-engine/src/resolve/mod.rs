@@ -21,6 +21,7 @@ use baylee_core::mana::ManaColor;
 use smallvec::SmallVec;
 
 mod after_entry;
+mod ask_players;
 mod attachments;
 mod battle_defeat;
 mod behold;
@@ -94,8 +95,9 @@ mod reflexive;
 pub(crate) mod remembered;
 pub(crate) use remembered::{
     RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
-    remembered_owners, remembered_players_live,
+    remembered_opponents, remembered_owners, remembered_players_live, unremembered_players,
 };
+mod pick_each;
 mod regeneration;
 mod retarget;
 mod reveal_put;
@@ -105,7 +107,7 @@ mod this_way;
 mod token_choices;
 mod top_card;
 mod would_destroy;
-pub use subjects::{ModalTargetStep, SubjectContext};
+pub use subjects::{Asked, ModalTargetStep, SubjectContext};
 mod amass;
 mod card_copies;
 mod empower;
@@ -165,9 +167,11 @@ pub(crate) mod hidden_exile;
 pub(crate) mod play_cards;
 mod resume;
 mod search;
+pub(crate) use search::forbidden as search_forbidden;
 mod search_group;
 mod search_revealed;
 mod settle;
+mod several_players;
 mod shared_land;
 mod upgrade;
 pub(crate) mod vote;
@@ -2151,6 +2155,8 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
                 | P::RememberedController
                 | P::RememberedOwner
                 | P::RememberedPlayer
+                | P::RememberedOpponent
+                | P::UnrememberedPlayer
                 | P::Recipient
                 | P::OtherOpponents
         )
@@ -2438,8 +2444,7 @@ pub(super) fn players_of(
                     .then(|| res.target_players.iter().next())
                     .flatten()
             })
-            .into_iter()
-            .collect(),
+            .map_or_else(|| several_players::targeted(state, res), |p| vec![p]),
         // Only an instruction applying to each player names one, and it
         // reads its amounts through `amount_for_player`.
         PlayerRel::Recipient => Vec::new(),
@@ -2460,6 +2465,12 @@ pub(super) fn players_of(
         }
         PlayerRel::RememberedPlayer => {
             remembered::remembered_players_live(state, res.subject.remembered_players())
+        }
+        PlayerRel::RememberedOpponent => {
+            remembered::remembered_opponents(state, res.subject.remembered_players(), you)
+        }
+        PlayerRel::UnrememberedPlayer => {
+            remembered::unremembered_players(state, res.subject.remembered_players())
         }
         // A card has its owner wherever it is (CR 108.3).
         PlayerRel::OwnerOfEvent => res
@@ -2485,7 +2496,26 @@ pub(super) fn players_of(
             .collect(),
         // Of the triggering attacker, or the source for a nontriggered instruction (CR 508.5).
         PlayerRel::DefendingPlayer => {
-            eval::defending_player_of(state, res.event_object.unwrap_or(res.source), you)
+            let named = res.event_object.unwrap_or(res.source);
+            // The event of "becomes blocked" is about the blocker, which
+            // attacked nobody: the attacker is the source or what it is
+            // attached to.
+            // COMPAT(rules_revision 6): below it the blocker was asked, and
+            // with several opponents the instruction found nobody.
+            let attacker = if state.rules_revision < 6 {
+                named
+            } else {
+                [
+                    Some(named),
+                    Some(res.source),
+                    attached_host(state, res).map(|(host, _)| host),
+                ]
+                .into_iter()
+                .flatten()
+                .find(|&object| eval::last_defender(state, object).is_some())
+                .unwrap_or(named)
+            };
+            eval::defending_player_of(state, attacker, you)
                 .into_iter()
                 .collect()
         }
@@ -2820,6 +2850,10 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             res.targets = std::mem::take(&mut res.second_targets)
                 .into_iter()
                 .collect();
+            let asked = state
+                .object(res.on_stack)
+                .and_then(crate::object::GameObject::second_target_req);
+            res.subject.set_asked(Asked([asked, None, None]));
         }
         while let Some(step) = res.subject.take_modal_step(res.effects.len() - res.pc) {
             res.targets = step.targets;
@@ -2831,6 +2865,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             res.subject.set_second_players(step.second_players);
             res.subject.set_third_targets(step.third_targets);
             res.subject.set_third_players(step.third_players);
+            res.subject.set_asked(step.asked);
         }
         let op = res.effects[res.pc];
         // Continuous effects apply at all times (CR 613), so an effect of

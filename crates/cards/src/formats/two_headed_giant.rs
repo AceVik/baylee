@@ -43,6 +43,10 @@ pub fn two_headed_giant(
     {
         problems.push(Problem::Banned { card: card.get() });
     }
+    // Only the basic supertype lets both decks hold a card. One that prints
+    // its own number of copies overrides deck construction for one deck of
+    // the team and no more (Magic Tournament Rules 8.4), so it overlaps like
+    // any other.
     if let Some(other) = teammate {
         let their_cards: BTreeSet<_> = other.main.iter().map(|copy| copy.index).collect();
         if deck.main.iter().any(|copy| {

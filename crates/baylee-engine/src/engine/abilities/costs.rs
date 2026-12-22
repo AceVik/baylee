@@ -527,6 +527,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         target_filter: &'static baylee_cards_dsl::Filter,
     ) -> bool {
         let wall_only = eval::target_domain::walls3(first, second, third);
+        let [first, second, third] = [first, second, third].map(|req| {
+            req.map(|req| self.settle_activation_count(player, source, ability_index, req))
+        });
         let ab_ctx = self.ability_rule_context(source, ability_index);
         let matches_any = |options: &[ObjectId]| {
             options.iter().any(|&tid| {
@@ -1340,6 +1343,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         else {
             return false;
         };
+        let req = self.settle_activation_count(player, source, ability_index, req);
         if req.min == 0 {
             return false;
         }
@@ -1483,7 +1487,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     && object.has_unrevealed_secret_chosen_player()
             }
             CostPart::TapSelf | CostPart::UntapSelf => {
-                !crate::combat::summoning_sick(&self.state, object)
+                !crate::static_rules::too_new_to_tap(&self.state, object)
                     && object.status.contains(Status::TAPPED) == matches!(part, CostPart::UntapSelf)
             }
             _ => unreachable!("source action cost"),

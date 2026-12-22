@@ -59,7 +59,8 @@ impl Tx<'_> {
             self.wave28_remembered_target_player = false;
         }
         let saved_in_chain = std::mem::replace(&mut self.in_chain_resolution, true);
-        let result = trace::reading(Reader::Chain, spec, || self.chain_inner(spec, chain));
+        let result = trace::reading(Reader::Chain, spec, || self.chain_inner(spec, chain))
+            .and_then(|()| self.hold_to_several_players(chain));
         self.in_chain_resolution = saved_in_chain;
         self.wave28_remembered_target_player = saved_wave28_rem_player;
         self.wave28_chain_has_object_target = saved_wave28_obj_tgt;
@@ -4562,8 +4563,20 @@ impl Tx<'_> {
             );
             chain.second_target_up_to = bounds.up_to;
             chain.second_target_range = bounds.range.or_else(|| bounds.exact.map(|n| (n, n)));
+            if let Some((most, counted)) = self.counted_target_bounds(
+                p,
+                &spec,
+                super::target_count::CountPolicy {
+                    many: allow_multi,
+                    up_to_one: true,
+                },
+            ) {
+                chain.second_target_up_to = Some(most);
+                chain.second_target_constraint = Some(counted);
+            }
             if (matches!(api, "MoveCounter" | "EachDamage") || spec == "TargetSpec::AnyTarget")
                 && p.peek("TargetUnique") == Some("True")
+                && chain.second_target_constraint.is_none()
             {
                 p.take("TargetUnique");
                 chain.second_target_constraint =
@@ -4814,6 +4827,7 @@ impl Tx<'_> {
                     return None;
                 } else if api == "Fight" && Self::two_distinct_object_targets(p, &spec, chain) {
                     return Some(());
+                } else if self.several_target_players(p, &spec, chain) {
                 } else {
                     let allow_x = (self.has_x
                         || (self.is_etb_self_trigger && self.has_x_mana_cost && !self.in_delayed))
@@ -4846,6 +4860,17 @@ impl Tx<'_> {
                     chain.target_up_to = bounds.up_to;
                     chain.target_exact = bounds.exact;
                     chain.target_range = bounds.range;
+                    if let Some((most, counted)) = self.counted_target_bounds(
+                        p,
+                        &spec,
+                        super::target_count::CountPolicy {
+                            many: multi_target_ok,
+                            up_to_one: up_to_one_ok,
+                        },
+                    ) {
+                        chain.target_up_to = Some(most);
+                        chain.target_constraint = Some(counted);
+                    }
                 }
                 if single_slot_target_unique
                     && target_only_multi_safe
@@ -5141,6 +5166,9 @@ impl Tx<'_> {
                 )));
             }
             return self.deny(format!("an unless-cost of `{raw}`"));
+        }
+        if self.lane_is_twice_x(raw) {
+            return Some(Price::Generic("Amount::DoubleX".to_string()));
         }
         if raw.starts_with("Waterbend<")
             && let Some(price) = self.wave18b_try_waterbend_unless_price(raw)

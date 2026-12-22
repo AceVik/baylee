@@ -68,6 +68,8 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_filter;
+mod lane_static;
+mod lane_static_rules;
 mod lane_zones;
 mod lane_zones2;
 mod lane_zones2_among;
@@ -87,9 +89,11 @@ mod reveal_top_rest_optional;
 mod riftstone_portal;
 mod saga_ward_convoke;
 mod set_state;
+mod several_players;
 mod song52;
 mod statics;
 mod support;
+mod target_count;
 mod targets;
 mod trace;
 mod transform48;
@@ -1360,6 +1364,13 @@ pub(super) fn finalize_two_face_bodies(
         {
             return Some("Room split card with incompatible split/DFC mechanic".to_string());
         }
+    }
+    if back.copies.is_some() {
+        return Some("a number of copies printed on a card's second face".to_string());
+    }
+    // The engine reads the cost of the card in the graveyard, its front face.
+    if back.beam_me_up.is_some() {
+        return Some("`Beam me up` on a card's second face".to_string());
     }
     if front.fuse {
         if mode != "Split" || front.aftermath || back.aftermath || back.fuse {

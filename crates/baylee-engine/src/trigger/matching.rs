@@ -2116,10 +2116,10 @@ fn matches(
             (exploiter_filter, *exploiter),
             (exploited_filter, *exploited),
         ),
-        (Trigger::Scried { who }, GameEvent::PlayerScried { player, count }) => {
-            *count > 0
-                && eval::players_for_source(*who, state, you, Some(source))
-                    .is_some_and(|seats| seats.contains(player))
+        // A scry that looked at nothing is one all the same (CR 701.22d).
+        (Trigger::Scried { who }, GameEvent::PlayerScried { player, .. }) => {
+            eval::players_for_source(*who, state, you, Some(source))
+                .is_some_and(|seats| seats.contains(player))
         }
         (
             Trigger::Surveilled {

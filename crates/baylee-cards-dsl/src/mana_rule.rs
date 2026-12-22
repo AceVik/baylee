@@ -229,6 +229,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::OwnerPutsSecondFromTopOrBottom { .. }
             | Effect::GraveyardToLibraryBottom { .. }
             | Effect::ShuffleTargetsIntoOwnersLibraries
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
             | Effect::ShuffleTargetsIntoYourLibrary
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
@@ -255,6 +256,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
     )
 }
 
+#[allow(clippy::too_many_lines)]
 fn moves_library(effect: &Effect) -> bool {
     if always_moves_library(effect) {
         return true;
@@ -285,6 +287,7 @@ fn moves_library(effect: &Effect) -> bool {
             matched, otherwise, ..
         } => outside_library(matched.dest) || outside_library(*otherwise),
         Effect::SearchLibraryUpTo { find, .. }
+        | Effect::PlayersSearch { find, .. }
         | Effect::SearchLibraryEach { find, .. }
         | Effect::SearchLibraryDistinctNames { find, .. } => outside_library(find.dest),
         Effect::SearchLibrary { finds, .. }
@@ -329,6 +332,16 @@ fn moves_library(effect: &Effect) -> bool {
                 || choose_move_touches_library(*zone, *not_chosen_movement)
                 || then.iter().any(moves_library)
                 || for_unchosen.iter().any(moves_library)
+        }
+        Effect::PickEach { from, picks, rest } => {
+            let zone = match from {
+                crate::PickFrom::Zone(zone) => *zone,
+                _ => crate::ChooseZone::Found,
+            };
+            choose_move_touches_library(zone, *rest)
+                || picks
+                    .iter()
+                    .any(|pick| choose_move_touches_library(zone, pick.to))
         }
         Effect::SeparateIntoTwoPiles {
             zone,

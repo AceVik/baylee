@@ -200,6 +200,12 @@ fn reads_event(effect: &Effect) -> bool {
         }
         Effect::PayManaToPreventDamage { player, amount, .. }
         | Effect::ScryFor { player, amount, .. }
+        | Effect::PlayerScries { player, amount }
+        | Effect::PlayersSearch {
+            players: player,
+            count: amount,
+            ..
+        }
         | Effect::CreateTokensFor { player, amount, .. }
         | Effect::AddManaChoiceFor {
             who: player,
@@ -406,6 +412,13 @@ fn reads_event(effect: &Effect) -> bool {
             sub_modifier,
             ..
         } => reads_amount(*count) || reads_amount(*add_modifier) || reads_amount(*sub_modifier),
+        Effect::PickEach { from, picks, .. } => {
+            (match from {
+                baylee_cards_dsl::PickFrom::RevealedTop(count)
+                | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => reads_amount(*count),
+                baylee_cards_dsl::PickFrom::Zone(zone) => reads_choose_zone(*zone),
+            }) || picks.iter().any(|pick| reads_filter(pick.filter))
+        }
         Effect::ChooseCard {
             chooser,
             zone,

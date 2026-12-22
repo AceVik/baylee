@@ -1101,6 +1101,11 @@ pub(super) fn resume_inner(
                 super::reanimation::return_card(state, card, res.controller, true, None);
             }
         }
+        AwaitingOp::PickEach(picking) => {
+            if let Some(pending) = super::pick_each::resume(state, res, *picking, chosen) {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::RevealPut(reveal) => {
             if let Some(pending) = super::reveal_put::resume(state, res, *reveal, chosen) {
                 return next_choice(state, res, since, pending);
@@ -2285,6 +2290,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::ConfirmLibrarySearch { .. }
         | AwaitingOp::ConfirmOptionalSearch { .. }
         | AwaitingOp::MayDo { .. }
+        | AwaitingOp::AskPlayers { .. }
         | AwaitingOp::RepeatCoinLifeStake(_)
         | AwaitingOp::ChooseCoinRepeatPlayer(_)
         | AwaitingOp::CascadeCast { .. }

@@ -34,6 +34,7 @@ use crate::activate::printed_list;
 use crate::combat::{self, Fighter};
 use crate::tactics::material;
 
+pub(crate) mod ask_players;
 mod landwalk;
 mod linked_exile;
 mod permissions;
@@ -921,7 +922,7 @@ impl HeuristicAgent {
     }
 
     /// The seat's reading of an amount; `None` where the view cannot say.
-    fn count(
+    pub(crate) fn count(
         &self,
         view: &PlayerView,
         origin: Origin<'_>,
@@ -2388,6 +2389,18 @@ impl HeuristicAgent {
             };
             return Some(base.saturating_add(rest_hand_bonus).saturating_add(bonus));
         }
+        if let Effect::PickEach { from, picks, .. } = effect {
+            let shown = match from {
+                baylee_cards_dsl::PickFrom::RevealedTop(count)
+                | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => {
+                    self.count(view, origin, *count, aim, x)?.max(0)
+                }
+                baylee_cards_dsl::PickFrom::Zone(_) => i64::try_from(picks.len()).unwrap_or(0),
+            };
+            // A card for some picks, as often as the kinds are common.
+            let kept = i64::try_from(picks.len()).unwrap_or(0).min(shown);
+            return Some(kept * 260);
+        }
         if let Effect::ChooseNumberEx {
             chooser,
             min,
@@ -3178,6 +3191,12 @@ impl HeuristicAgent {
                     }
                 }),
                 (baylee_cards_dsl::MoveSubject::AllInZone { .. }, false) => 450,
+                (baylee_cards_dsl::MoveSubject::SourceAndTargets(_), _) => {
+                    let one = |o: Option<&PublicObject>| {
+                        o.map_or(200, |o| Self::permanent_worth(view, o))
+                    };
+                    one(origin.object) + one(subject)
+                }
             },
             Effect::GraveyardToHand { .. } => {
                 subject.map_or(0, |o| if self.hostile(o.owner, me) { -350 } else { 350 })

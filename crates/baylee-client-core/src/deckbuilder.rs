@@ -32,8 +32,6 @@ pub use sample::SampleSimulation;
 pub const MAX_DECK_CARDS: u32 = 250;
 /// Hard cap on how many distinct lines a deck may have, matching the gateway.
 pub const MAX_DECK_LINES: usize = 250;
-/// Copies of one card a deck may hold, unless it is a basic land.
-pub const MAX_COPIES: u16 = 4;
 /// The smallest constructed deck the rules allow. Advice, not a refusal — the
 /// gateway saves a shorter one happily, and a half-built deck is a normal
 /// thing to keep.

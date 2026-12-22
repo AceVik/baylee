@@ -270,13 +270,30 @@ pub(crate) fn filter_reaches_other_zones(filter: &baylee_cards_dsl::Filter) -> b
     }
 }
 
+/// Whether a face counts the targets of its kicked cast by an amount that
+/// passes `test`: the one requirement that stands on the face and not on an
+/// ability.
+fn kicked_targets_count_by(
+    def: &CardDef,
+    test: impl Fn(&baylee_cards_dsl::Amount) -> bool,
+) -> bool {
+    def.faces
+        .iter()
+        .filter_map(|face| face.kicked_targets)
+        .any(|req| req.counts_by(&test))
+}
+
 pub(crate) fn card_reads_crime(def: &CardDef) -> bool {
     (0..def.faces.len().max(1))
         .any(|face| def.abilities_for_face(face).iter().any(ability_reads_crime))
+        || kicked_targets_count_by(def, |a| amount_reads_crime_at(a, 0))
 }
 
 pub(crate) fn ability_reads_crime(ability: &baylee_cards_dsl::AbilityDef) -> bool {
     use baylee_cards_dsl::{AbilityDef, Trigger};
+    if ability.counts_targets_by(|a| amount_reads_crime_at(a, 0)) {
+        return true;
+    }
     match ability {
         AbilityDef::Triggered {
             trigger,
@@ -530,6 +547,7 @@ fn modifier_reads_crime(modifier: &baylee_cards_dsl::Modifier) -> bool {
         Modifier::PreventDamageRemovingCounters {
             then: Some(rider), ..
         } => effects_read_crime(rider.instruction()),
+        Modifier::Rule(rule) => rule.filter().is_some_and(|f| filter_reads_crime(f, 0)),
         _ => false,
     }
 }
@@ -539,6 +557,7 @@ fn effects_read_crime(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
     let mut found = false;
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
         use baylee_cards_dsl::{DelayedTriggerWhen, Effect, Trigger};
+        found |= effect.counts_targets_by(|a| amount_reads_crime_at(a, 0));
         found |= match effect {
             Effect::IfCondition { condition, .. } | Effect::RepeatWhile { condition, .. } => {
                 condition_reads_crime(condition)
@@ -586,11 +605,14 @@ pub(crate) fn card_reads_expend(def: &CardDef) -> bool {
         def.abilities_for_face(face)
             .iter()
             .any(ability_reads_expend)
-    })
+    }) || kicked_targets_count_by(def, amount_reads_expend)
 }
 
 pub(crate) fn ability_reads_expend(ability: &baylee_cards_dsl::AbilityDef) -> bool {
     use baylee_cards_dsl::{AbilityDef, Trigger};
+    if ability.counts_targets_by(amount_reads_expend) {
+        return true;
+    }
     match ability {
         AbilityDef::Triggered {
             trigger,
@@ -830,6 +852,7 @@ fn modifier_reads_expend(modifier: &baylee_cards_dsl::Modifier) -> bool {
         Modifier::PreventDamageRemovingCounters {
             then: Some(rider), ..
         } => effects_read_expend(rider.instruction()),
+        Modifier::Rule(rule) => rule.filter().is_some_and(|f| filter_reads_expend(f, 0)),
         _ => false,
     }
 }
@@ -839,6 +862,7 @@ fn effects_read_expend(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
     let mut seen = 0;
     let mut found = false;
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
+        found |= effect.counts_targets_by(amount_reads_expend);
         found |= effect_reads_expend(effect);
     });
     found
@@ -1340,6 +1364,7 @@ fn card_reads_pred(
         cr || alt || em
     });
     face_reads
+        || kicked_targets_count_by(def, |a| amt_matches(a, cond_pred, amt_pred, 0))
         || (0..def.faces.len().max(1)).any(|face| {
             def.abilities_for_face(face)
                 .iter()
@@ -1354,6 +1379,9 @@ fn ability_matches(
     amt_pred: &impl Fn(&baylee_cards_dsl::Amount) -> bool,
 ) -> bool {
     use baylee_cards_dsl::{AbilityDef, ActivationLimit, ActivationX, CostReduction};
+    if ability.counts_targets_by(|a| amt_matches(a, cond_pred, amt_pred, 0)) {
+        return true;
+    }
     let cr_hit = |cr: Option<&CostReduction>| {
         cr.is_some_and(|c| match c {
             CostReduction::If { condition, .. } | CostReduction::IfMana { condition, .. } => {
@@ -1692,6 +1720,9 @@ fn modifier_matches(
         Modifier::PreventDamageRemovingCounters {
             then: Some(rider), ..
         } => effects_match(rider.instruction(), cond_pred, amt_pred),
+        Modifier::Rule(rule) => rule
+            .filter()
+            .is_some_and(|f| filter_matches(f, cond_pred, amt_pred, 0)),
         _ => false,
     }
 }
@@ -1706,6 +1737,7 @@ fn effects_match(
     let mut found = false;
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
         use baylee_cards_dsl::Effect;
+        found |= effect.counts_targets_by(|a| amt_matches(a, cond_pred, amt_pred, 0));
         found |= match effect {
             Effect::IfCondition { condition, .. } | Effect::RepeatWhile { condition, .. } => {
                 cond_matches(condition, cond_pred, amt_pred, 0)
@@ -2044,7 +2076,7 @@ pub(crate) fn card_reads_cast_origin_zone(def: &CardDef) -> bool {
         def.abilities_for_face(face)
             .iter()
             .any(ability_reads_cast_origin_zone)
-    })
+    }) || kicked_targets_count_by(def, |a| amt_reads_cast_origin_zone(a, 0))
 }
 
 fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
@@ -2280,6 +2312,9 @@ fn modifier_reads_cast_origin_zone(modifier: &baylee_cards_dsl::Modifier) -> boo
             spell_filter: filter,
             ..
         } => filter_reads_cast_origin_zone(filter, 0),
+        Modifier::Rule(rule) => rule
+            .filter()
+            .is_some_and(|f| filter_reads_cast_origin_zone(f, 0)),
         _ => false,
     }
 }
@@ -2333,6 +2368,9 @@ fn replacement_reads_cast_origin_zone(rule: &baylee_cards_dsl::ReplacementRule) 
 #[allow(clippy::too_many_lines)]
 fn ability_reads_cast_origin_zone(ability: &baylee_cards_dsl::AbilityDef) -> bool {
     use baylee_cards_dsl::AbilityDef;
+    if ability.counts_targets_by(|a| amt_reads_cast_origin_zone(a, 0)) {
+        return true;
+    }
     let req_hit = |req: Option<baylee_cards_dsl::TargetReq>| {
         req.is_some_and(|r| target_spec_reads_cast_origin_zone(&r.spec))
     };
@@ -2461,6 +2499,7 @@ fn effects_read_cast_origin_zone(effects: &'static [baylee_cards_dsl::Effect]) -
     let mut found = false;
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
         use baylee_cards_dsl::Effect;
+        found |= effect.counts_targets_by(|a| amt_reads_cast_origin_zone(a, 0));
         found |= match effect {
             Effect::AddMana { restriction, .. } => {
                 mana_restriction_reads_cast_origin_zone(*restriction)
@@ -2517,7 +2556,7 @@ fn card_reads_filter_or_modifier(
             .abilities_for_face(face)
             .iter()
             .any(|a| ability_reads_fm(a, filter_pred, mod_pred))
-    })
+    }) || kicked_targets_count_by(def, |a| amt_reads_fm(a, filter_pred, 0))
 }
 
 fn filter_reads_fm(
@@ -2873,6 +2912,9 @@ fn modifier_reads_fm(
         | Modifier::CastCostIncreaseUnlessTargets { filter, .. } => {
             filter_reads_fm(filter, filter_pred, 0)
         }
+        Modifier::Rule(rule) => rule
+            .filter()
+            .is_some_and(|f| filter_reads_fm(f, filter_pred, 0)),
         _ => false,
     }
 }
@@ -2945,6 +2987,9 @@ fn ability_reads_fm(
     mod_pred: &impl Fn(&baylee_cards_dsl::Modifier) -> bool,
 ) -> bool {
     use baylee_cards_dsl::AbilityDef;
+    if ability.counts_targets_by(|a| amt_reads_fm(a, filter_pred, 0)) {
+        return true;
+    }
     let req_hit = |req: Option<baylee_cards_dsl::TargetReq>| {
         req.is_some_and(|r| target_spec_reads_fm(&r.spec, filter_pred))
     };
@@ -3100,6 +3145,7 @@ fn effects_read_fm(
     };
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
         use baylee_cards_dsl::Effect;
+        found |= effect.counts_targets_by(|a| amt_reads_fm(a, filter_pred, 0));
         found |= match effect {
             Effect::CreateContinuousEffect {
                 filter, modifier, ..
@@ -3358,6 +3404,17 @@ fn effects_read_fm(
                 filters.iter().any(|f| filter_reads_fm(f, filter_pred, 0))
                     || filter_reads_fm(rest, filter_pred, 0)
             }
+            Effect::PickEach { from, picks, .. } => {
+                (match from {
+                    baylee_cards_dsl::PickFrom::RevealedTop(count)
+                    | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => {
+                        amt_reads_fm(count, filter_pred, 0)
+                    }
+                    baylee_cards_dsl::PickFrom::Zone(_) => false,
+                }) || picks
+                    .iter()
+                    .any(|pick| filter_reads_fm(pick.filter, filter_pred, 0))
+            }
             Effect::RevealTopPutOntoBattlefield { count, picks } => {
                 amt_reads_fm(count, filter_pred, 0)
                     || picks.iter().any(|f| filter_reads_fm(f, filter_pred, 0))
@@ -3450,6 +3507,11 @@ fn effects_read_fm(
                 value: amount,
             }
             | Effect::SearchLibraryUpTo {
+                filter,
+                count: amount,
+                ..
+            }
+            | Effect::PlayersSearch {
                 filter,
                 count: amount,
                 ..
@@ -3670,6 +3732,7 @@ fn effects_read_fm(
             }
             | Effect::PlayersWhoCastRevealedNameThisTurnLoseLife { amount, .. }
             | Effect::Scry { amount }
+            | Effect::PlayerScries { amount, .. }
             | Effect::Surveil { amount }
             | Effect::ScryFor { amount, .. }
             | Effect::Mill { amount, .. }

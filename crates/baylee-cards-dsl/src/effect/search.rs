@@ -406,6 +406,34 @@ pub enum RevealUntilRest {
     Exile,
 }
 
+// Lane "zones", 22.12.2026.
+
+/// The cards [`super::Effect::PickEach`] offers.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PickFrom {
+    /// The top cards of your library, revealed to every player.
+    RevealedTop(super::Amount),
+    /// The top cards of your library, which you alone look at.
+    LookedTop {
+        /// How many cards.
+        count: super::Amount,
+        /// "You may reveal ...": the picked cards are shown as they move.
+        reveal_picked: bool,
+    },
+    /// The cards of a zone.
+    Zone(ChooseZone),
+}
+
+/// One optional pick of [`super::Effect::PickEach`]: up to one card the
+/// filter matches, and where it goes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct CardPick {
+    /// What may be picked.
+    pub filter: &'static Filter,
+    /// Where the card goes.
+    pub to: ChooseMove,
+}
+
 /// How many cards [`super::Effect::SearchAndReveal`] finds.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum SearchCount {

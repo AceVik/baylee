@@ -588,6 +588,7 @@ pub(super) fn exec_immediate(
         | Effect::PutSelfOntoBattlefield
         | Effect::PutSourceFromHandOntoBattlefield
         | Effect::ShuffleTargetsIntoOwnersLibraries
+        | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
         | Effect::ShuffleTargetsIntoYourLibrary
         | Effect::ShuffleGraveyardIntoLibrary
         | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
@@ -1488,6 +1489,27 @@ pub(super) fn exec_immediate(
         Effect::RevealTopPutOntoBattlefield { count, picks } => {
             let n = amount2(&count, state, you, res);
             super::reveal_put::start(state, res, n, picks)
+        }
+        Effect::PickEach { from, picks, rest } => {
+            super::pick_each::start(state, res, from, picks, rest, op)
+        }
+        Effect::AskPlayers { players, hand } => {
+            super::ask_players::start(state, res, players, hand)
+        }
+        Effect::PlayersSearch {
+            players,
+            filter,
+            count,
+            find,
+        } => {
+            let count = u8::try_from(amount2(&count, state, you, res)).unwrap_or(u8::MAX);
+            let players = players_of(players, state, you, res);
+            super::search_group::begin_for(state, res, players, filter, count, find)
+        }
+        Effect::PlayerScries { player, amount } => {
+            let player = players_of(player, state, you, res).first().copied()?;
+            let n = amount2(&amount, state, you, res);
+            super::ask_players::scry(state, res, player, n)
         }
         // Sword of the Ages: "then exile this artifact and those creature
         // cards", each from where its cost put it and only while it is still

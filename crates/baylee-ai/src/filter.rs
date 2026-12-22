@@ -1528,6 +1528,8 @@ impl HeuristicAgent {
             | PlayerRel::RememberedController
             | PlayerRel::RememberedOwner
             | PlayerRel::RememberedPlayer
+            | PlayerRel::RememberedOpponent
+            | PlayerRel::UnrememberedPlayer
             | PlayerRel::ControllerOfEvent
             | PlayerRel::DamagedPlayer
             | PlayerRel::EventPlayer

@@ -19,11 +19,13 @@ mod alone_attack;
 mod alternate_casting_wave3;
 mod amplify;
 mod animate_and_attach;
+mod ask_players;
 mod assignment_restrictions;
 mod attacking_tokens;
 mod aura_graveyard_cohort;
 mod aura_library_search;
 mod battle_sba;
+mod blocked_defender;
 mod blocks;
 mod branches;
 mod choices_players_untap_tax;
@@ -37,6 +39,7 @@ mod control;
 mod cost_reductions_and_kicker;
 mod costs;
 mod costs_hexproof_counters;
+mod counted_targets;
 mod counter_payment;
 mod counter_removal;
 mod crew_saddle;
@@ -48,6 +51,7 @@ mod delayed_target_controller;
 mod departed;
 mod destruction_order;
 mod destruction_receipts;
+mod divided_triggers;
 mod draw_memory;
 mod draw_replacements;
 mod effects;
@@ -64,6 +68,7 @@ mod grantor;
 mod graveyard_and_facedown_casting;
 mod greatest_power;
 mod greatest_toughness;
+mod hand_to_library;
 mod land_transformations;
 mod lane_zones2;
 mod lane_zones2_finds;
@@ -72,12 +77,14 @@ mod lane_zones2_search;
 mod lane_zones2_tuck;
 mod library_top;
 mod life_gain;
+mod looks_and_prompts;
 mod mana;
 mod mana_from_creatures;
 mod modal_activated;
 mod names;
 mod noncombat_damage;
 mod once_each_turn_choice;
+mod pick_each;
 mod powerstone;
 mod preparation;
 mod prevention_shields;
@@ -88,7 +95,9 @@ mod regeneration_prohibitions;
 mod replacements_and_prevention;
 mod runtime_fixes_w1w2;
 mod sagas_and_reflexive_triggers;
+mod several_player_targets;
 mod spells_cast_by_one_player;
+mod static_rules;
 mod storm;
 mod tokens;
 mod transforms;
@@ -229,9 +238,9 @@ pub(super) fn card(
         keywords,
         commander: CommanderRule::NotEligible,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }))
 }
 
