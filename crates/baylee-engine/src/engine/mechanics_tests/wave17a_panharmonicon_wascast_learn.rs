@@ -1356,9 +1356,9 @@ fn wave17a_learn_lesson_wish_rummage_and_commander() {
         keywords: KeywordSet::EMPTY,
         commander: CommanderRule::Legendary,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities: &[],
+        ..CardDef::DEFAULT
     }));
 
     // --- Part A: Non-Commander game with [Lesson, Non-Lesson] in sideboard ---

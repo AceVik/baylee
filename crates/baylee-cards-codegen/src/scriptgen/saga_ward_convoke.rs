@@ -816,6 +816,9 @@ impl Tx<'_> {
         let Some((mode, p)) = Params::parse(spec) else {
             return ExtraOutcome::Pass;
         };
+        if let super::lane_static::LaneRead::Mine(read) = self.lane_rule_static(&mode, &p) {
+            return ExtraOutcome::Handled(read);
+        }
         match mode.as_str() {
             "CantAttack,CantBlock" => ExtraOutcome::Handled(self.cant_attack_or_block(p)),
             "CastWithFlash" => ExtraOutcome::Handled(self.cast_with_flash(p)),

@@ -2601,6 +2601,9 @@ impl Tx<'_> {
         if api == "PutCounter" {
             return self.lane_entry_put_counter(p);
         }
+        if api == "Tap" {
+            return self.lane_entry_tapped(p);
+        }
         if api != "ChooseColor" {
             return self.deny(format!("as-enters effect `{api}`"));
         }

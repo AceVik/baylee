@@ -35,6 +35,7 @@ mod imprison;
 mod kicker;
 mod lane_filter;
 mod lane_static;
+mod lane_static_rules;
 mod lane_values;
 mod lane_zones;
 mod linked_steps;

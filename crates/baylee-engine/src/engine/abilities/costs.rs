@@ -1487,7 +1487,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     && object.has_unrevealed_secret_chosen_player()
             }
             CostPart::TapSelf | CostPart::UntapSelf => {
-                !crate::combat::summoning_sick(&self.state, object)
+                !crate::static_rules::too_new_to_tap(&self.state, object)
                     && object.status.contains(Status::TAPPED) == matches!(part, CostPart::UntapSelf)
             }
             _ => unreachable!("source action cost"),
