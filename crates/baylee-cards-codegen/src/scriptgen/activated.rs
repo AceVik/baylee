@@ -1009,6 +1009,9 @@ impl Tx<'_> {
         if is_activated && Self::prose_only_offers(&line_prose) {
             Self::offer(&mut chain);
         }
+        if is_activated && Self::asks_for_itself_as_it_resolves(&line_prose) {
+            condition = self.move_presence_to_resolution(&condition, &mut chain)?;
+        }
         Some(ExtractedAbilitySpec {
             cost,
             alternate_cost,
