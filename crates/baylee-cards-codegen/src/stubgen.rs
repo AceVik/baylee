@@ -7,7 +7,7 @@ use crate::body::CardBody;
 use crate::catalog::SubtypeCatalogs;
 use crate::error::CodegenError;
 use crate::ledger::{IndexLedger, LedgerEntry};
-use crate::scryfall::{ScryfallCard, ScryfallFace};
+use crate::scryfall::{ScryfallCard, ScryfallFace, current_type_line};
 use baylee_core::color::Color;
 use baylee_core::mana::ManaCost;
 use baylee_core::types::{SupertypeSet, TypeSet};
@@ -276,7 +276,7 @@ impl FaceData {
         Self {
             name: card.name.clone(),
             mana_cost: card.mana_cost.clone().unwrap_or_default(),
-            type_line: card.type_line.clone().unwrap_or_default(),
+            type_line: current_type_line(card.type_line.as_deref().unwrap_or("")).into_owned(),
             oracle_text: card.oracle_text.clone().unwrap_or_default(),
             power: card.power.clone(),
             toughness: card.toughness.clone(),
@@ -290,7 +290,7 @@ impl FaceData {
         Self {
             name: face.name.clone(),
             mana_cost: face.mana_cost.clone().unwrap_or_default(),
-            type_line: face.type_line.clone().unwrap_or_default(),
+            type_line: current_type_line(face.type_line.as_deref().unwrap_or("")).into_owned(),
             oracle_text: face.oracle_text.clone().unwrap_or_default(),
             power: face.power.clone(),
             toughness: face.toughness.clone(),
@@ -3065,6 +3065,25 @@ mod tests {
                 && out.contains("Effect::Backup { count: 1, keywords: KeywordSet::FLYING, grant_abilities: &BACKUP_GRANTED1 }"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn an_old_summon_line_is_a_creature_of_that_type() {
+        let mut cats = SubtypeCatalogs {
+            creature: vec!["Licid".into()],
+            ..SubtypeCatalogs::default()
+        };
+        cats.normalize();
+        let card: ScryfallCard =
+            serde_json::from_str(r#"{"id":"1","name":"Old Creature","type_line":"Summon Licid"}"#)
+                .expect("a payload the reader understands");
+        let (types, supers, subtype_paths, unknown) =
+            type_expr(&FaceData::from_top(&card).type_line, &cats);
+        assert_eq!(types, "TypeSet::CREATURE");
+        assert_eq!(supers, "SupertypeSet::EMPTY");
+        assert_eq!(subtype_paths, ["subtypes::creature::LICID"]);
+        assert!(unknown.is_empty(), "{unknown:?}");
+        assert_eq!(current_type_line("Summon Legend"), "Summon Legend");
     }
 
     #[test]
