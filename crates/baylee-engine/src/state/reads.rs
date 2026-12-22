@@ -3465,6 +3465,11 @@ fn effects_read_fm(
                 count: amount,
                 ..
             }
+            | Effect::PlayersSearch {
+                filter,
+                count: amount,
+                ..
+            }
             | Effect::DiscardRandomMatching {
                 filter,
                 count: amount,
@@ -3681,6 +3686,7 @@ fn effects_read_fm(
             }
             | Effect::PlayersWhoCastRevealedNameThisTurnLoseLife { amount, .. }
             | Effect::Scry { amount }
+            | Effect::PlayerScries { amount, .. }
             | Effect::Surveil { amount }
             | Effect::ScryFor { amount, .. }
             | Effect::Mill { amount, .. }

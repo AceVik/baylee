@@ -1292,6 +1292,10 @@ impl Effect {
             | Effect::DestroyRandom { .. }
             | Effect::RevealTopPutOntoBattlefield { .. }
             | Effect::PickEach { .. }
+            | Effect::AskPlayers { .. }
+            | Effect::PlayerScries { .. }
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
+            | Effect::PlayersSearch { .. }
             | Effect::ChoosePlayerFrom { .. }
             | Effect::ChoosePlayerAtRandom { .. }
             | Effect::CantBeBlockedByPlayerThisTurn { .. }

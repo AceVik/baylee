@@ -369,7 +369,17 @@ pub(super) fn exec_for_each_player(
             return None;
         }
         let cap = super::immediate::REPEAT_CAP as usize;
-        let mut seats = eval::players(players, state, res.controller).unwrap_or_default();
+        // Who the resolution remembers only the resolution can say.
+        let mut seats = if matches!(
+            players,
+            baylee_cards_dsl::PlayerRel::RememberedPlayer
+                | baylee_cards_dsl::PlayerRel::RememberedOpponent
+                | baylee_cards_dsl::PlayerRel::UnrememberedPlayer
+        ) {
+            super::players_of(players, state, res.controller, res)
+        } else {
+            eval::players(players, state, res.controller).unwrap_or_default()
+        };
         seats.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
         seats.truncate(cap);
         seats.reverse();

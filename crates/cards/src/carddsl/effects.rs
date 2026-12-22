@@ -113,7 +113,10 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::Play { .. } => {
             ch.draw += 1.0;
         }
-        Effect::Scry { amount } | Effect::Surveil { amount } | Effect::ScryFor { amount, .. } => {
+        Effect::Scry { amount }
+        | Effect::Surveil { amount }
+        | Effect::PlayerScries { amount, .. }
+        | Effect::ScryFor { amount, .. } => {
             ch.scry_surveil += amount_scalar(amount).max(1.0);
         }
         Effect::Explore { .. }
@@ -131,6 +134,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::SearchLibraryAndGraveyard { .. }
         | Effect::SearchLibraryOf { .. }
         | Effect::SearchLibraryUpTo { .. }
+        | Effect::PlayersSearch { .. }
         | Effect::SearchLibraryDistinctNames { .. }
         | Effect::OptionalBasicLandSearchFor { .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { .. }

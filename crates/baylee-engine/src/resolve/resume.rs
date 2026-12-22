@@ -2275,6 +2275,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::ConfirmLibrarySearch { .. }
         | AwaitingOp::ConfirmOptionalSearch { .. }
         | AwaitingOp::MayDo { .. }
+        | AwaitingOp::AskPlayers { .. }
         | AwaitingOp::RepeatCoinLifeStake(_)
         | AwaitingOp::ChooseCoinRepeatPlayer(_)
         | AwaitingOp::CascadeCast { .. }

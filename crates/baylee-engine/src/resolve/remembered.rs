@@ -773,6 +773,27 @@ pub(crate) fn remembered_owners(
     out
 }
 
+/// The remembered players who are opponents of `you`.
+pub(crate) fn remembered_opponents(
+    state: &GameState,
+    players: &[PlayerId],
+    you: PlayerId,
+) -> Vec<PlayerId> {
+    let mut out = remembered_players_live(state, players);
+    out.retain(|&p| state.is_opponent(p, you));
+    out
+}
+
+/// The players still in the game whom the memory does not name.
+pub(crate) fn unremembered_players(state: &GameState, players: &[PlayerId]) -> Vec<PlayerId> {
+    state
+        .players
+        .iter()
+        .map(|p| p.id)
+        .filter(|&p| !state.has_left(p) && !players.contains(&p))
+        .collect()
+}
+
 /// Deduplicated living seats of [`baylee_cards_dsl::PlayerRel::RememberedPlayer`]
 /// (`CR 800.4a`).
 #[must_use]

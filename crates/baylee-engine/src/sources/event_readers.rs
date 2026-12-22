@@ -200,6 +200,12 @@ fn reads_event(effect: &Effect) -> bool {
         }
         Effect::PayManaToPreventDamage { player, amount, .. }
         | Effect::ScryFor { player, amount, .. }
+        | Effect::PlayerScries { player, amount }
+        | Effect::PlayersSearch {
+            players: player,
+            count: amount,
+            ..
+        }
         | Effect::CreateTokensFor { player, amount, .. }
         | Effect::AddManaChoiceFor {
             who: player,

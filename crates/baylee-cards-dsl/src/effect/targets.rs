@@ -218,6 +218,13 @@ pub enum PlayerRel {
     /// Living owner(s) of the object(s) remembered by `Effect::CaptureAffected`
     /// (`CR 108.3`, `CR 608.2h`). Appended to preserve replay identities.
     RememberedOwner,
+    // Lane "zones", 22.12.2026.
+    /// The players of [`Self::RememberedPlayer`] who are opponents of "you":
+    /// "each opponent who discarded their hand this way".
+    RememberedOpponent,
+    /// Every player still in the game whom [`Self::RememberedPlayer`] does
+    /// not name: "each player who doesn't".
+    UnrememberedPlayer,
 }
 
 impl PlayerRel {

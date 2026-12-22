@@ -305,6 +305,25 @@ fn prepare_source_aura(
     }
 }
 
+/// The source and the targets that are still there, each once.
+fn source_and_targets(
+    state: &GameState,
+    res: &Resolution,
+    target: TargetSpec,
+) -> SmallVec<[ObjectId; 4]> {
+    let mut moving: SmallVec<[ObjectId; 4]> = subjects::moving_source(state, res)
+        .map(|r| r.object)
+        .into_iter()
+        .collect();
+    for id in moving_objects(state, res, target) {
+        if !moving.contains(&id) {
+            moving.push(id);
+        }
+    }
+    moving
+}
+
+#[allow(clippy::too_many_lines)] // One event, from its subjects to its riders.
 fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndModifySpec) {
     let live_source = subjects::source(state, res).filter(|r| subjects::on_battlefield(state, *r));
     if spec.attach_source {
@@ -336,6 +355,9 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
         }
         baylee_cards_dsl::MoveSubject::AllInZone { zone, filter } => {
             zone_sel_candidates(state, res, zone, filter)
+        }
+        baylee_cards_dsl::MoveSubject::SourceAndTargets(target) => {
+            source_and_targets(state, res, target)
         }
     };
     let arriving: SmallVec<[ObjectId; 4]> = if spec.blink {

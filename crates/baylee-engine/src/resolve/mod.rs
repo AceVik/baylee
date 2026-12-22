@@ -21,6 +21,7 @@ use baylee_core::mana::ManaColor;
 use smallvec::SmallVec;
 
 mod after_entry;
+mod ask_players;
 mod attachments;
 mod battle_defeat;
 mod behold;
@@ -93,7 +94,7 @@ mod reflexive;
 pub(crate) mod remembered;
 pub(crate) use remembered::{
     RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
-    remembered_owners, remembered_players_live,
+    remembered_opponents, remembered_owners, remembered_players_live, unremembered_players,
 };
 mod pick_each;
 mod regeneration;
@@ -2145,6 +2146,8 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
                 | P::RememberedController
                 | P::RememberedOwner
                 | P::RememberedPlayer
+                | P::RememberedOpponent
+                | P::UnrememberedPlayer
                 | P::Recipient
                 | P::OtherOpponents
         )
@@ -2454,6 +2457,12 @@ pub(super) fn players_of(
         }
         PlayerRel::RememberedPlayer => {
             remembered::remembered_players_live(state, res.subject.remembered_players())
+        }
+        PlayerRel::RememberedOpponent => {
+            remembered::remembered_opponents(state, res.subject.remembered_players(), you)
+        }
+        PlayerRel::UnrememberedPlayer => {
+            remembered::unremembered_players(state, res.subject.remembered_players())
         }
         // A card has its owner wherever it is (CR 108.3).
         PlayerRel::OwnerOfEvent => res
