@@ -2,7 +2,9 @@
 //! *after* removal so they cannot profit from a partner they would displace.
 
 use super::{BTreeSet, CardIndex, CardProfile, Designer, Edit, Format, List, name, strategy};
-use anyhow::Result;
+use crate::series::Series;
+use anyhow::{Result, ensure};
+use baylee_cards::deckgen::Rng;
 
 fn compatible(old: &CardProfile, new: &CardProfile) -> bool {
     old.card != new.card
@@ -17,20 +19,85 @@ fn compatible(old: &CardProfile, new: &CardProfile) -> bool {
 }
 
 impl Designer<'_> {
+    /// Replace the very same copy with another legal card at the proposed
+    /// mana value. Draw without replacement, independently of affinity scores.
+    pub(in super::super) fn control(
+        &self,
+        parent: &List,
+        child: &List,
+        seed: u64,
+    ) -> Result<(List, String)> {
+        let changed: Vec<_> = parent
+            .main
+            .iter()
+            .zip(&child.main)
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .collect();
+        ensure!(
+            parent.leaders == child.leaders
+                && parent.main.len() == child.main.len()
+                && changed.len() == 1,
+            "a matched control needs exactly one swap"
+        );
+        let (slot, (&cut, &proposed)) = changed[0];
+        let roles = self.roles(&self.spells(parent));
+        let counts = strategy::compute_multiset(&parent.main, &parent.leaders);
+        let mut choices = Vec::new();
+        for (&id, &card) in &self.cards {
+            if id == proposed
+                || card.land
+                || card.mana_value != self.cards[&proposed].mana_value
+                || !compatible(self.cards[&cut], card)
+                || card.named_partners.contains(&cut)
+                || (card.has_external_named_dependency
+                    && !card.named_partners.iter().any(|a| counts.contains_key(a)))
+                || counts.get(&id).copied().unwrap_or(0) >= self.max_copies()
+            {
+                continue;
+            }
+            let mut after = roles;
+            after.add(self.cards[&cut], -1);
+            after.add(card, 1);
+            if after.preserves(roles) {
+                choices.push(id);
+            }
+        }
+        let mut rng = Rng::new(seed ^ 0x5bad_f039_a94e_02fc);
+        let mut control = parent.clone();
+        while !choices.is_empty() {
+            let id = choices.swap_remove(rng.below(choices.len()));
+            control.main[slot] = id;
+            if self
+                .checker
+                .check(self.format, &control.rows(), self.now)
+                .passed()
+            {
+                return Ok((control, name(id)));
+            }
+        }
+        anyhow::bail!("no distinct legal matched control for {}", name(cut))
+    }
+
+    fn max_copies(&self) -> u32 {
+        if self.format == Format::Standard {
+            4
+        } else {
+            1
+        }
+    }
+
     fn best_edit(
         &self,
         list: &List,
         touched: &BTreeSet<CardIndex>,
         early: bool,
+        series: &Series,
     ) -> Option<(CardIndex, CardIndex, Edit)> {
         let spells = self.spells(list);
         let counts = strategy::compute_multiset(&list.main, &list.leaders);
         let roles = self.roles(&spells);
-        let allowed = if self.format == Format::Standard {
-            4
-        } else {
-            1
-        };
+        let allowed = self.max_copies();
         let cuts: Vec<_> = counts
             .keys()
             .copied()
@@ -82,7 +149,7 @@ impl Designer<'_> {
                     + mechanical_delta
                     + package_delta
                     + early_answer_delta;
-                if gain <= threshold {
+                if gain <= threshold || series.tried(&name(cut.card), &name(id)) {
                     continue;
                 }
                 threshold = gain;
@@ -123,12 +190,13 @@ impl Designer<'_> {
         base: &List,
         limit: u32,
         early: bool,
+        series: &Series,
     ) -> Result<(List, Vec<Edit>)> {
         let mut touched = BTreeSet::new();
         let mut list = base.clone();
         let mut edits = Vec::new();
         while edits.len() < limit as usize {
-            let Some((cut, add, edit)) = self.best_edit(&list, &touched, early) else {
+            let Some((cut, add, edit)) = self.best_edit(&list, &touched, early, series) else {
                 break;
             };
             let mut candidate = list.clone();

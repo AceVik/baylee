@@ -12,7 +12,7 @@ use serde::Serialize;
 
 const WINDOW: usize = 20;
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, serde::Deserialize)]
 pub(super) struct Feedback {
     version: Option<u32>,
     games: usize,
@@ -27,7 +27,7 @@ impl Feedback {
     /// A reason to try a cheap answer in simulation. The result alone cannot
     /// establish whether the deck, the pilot or the matchup caused a loss.
     pub(super) fn early_pressure(&self) -> bool {
-        self.known_turns >= 5 && self.losses_by_turn_six * 2 > self.games
+        self.known_turns >= 5 && self.losses_by_turn_six > self.games / 2
     }
 }
 
