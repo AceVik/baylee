@@ -247,6 +247,15 @@ pub(super) fn move_the_cursor(fired: Fired, duel: &mut Duel) -> bool {
         activate_card(duel, object);
         return true;
     }
+    // Over no card, the key acts on what `C` aimed at: a player has no card
+    // for the cursor to stand on, and was out of the keyboard's reach.
+    if fired.has(Action::ActivateCard)
+        && let Some(i) = duel.interaction.as_mut()
+        && i.offers_seats()
+        && i.toggle_focused() != SelectionOutcome::Rejected
+    {
+        return true;
+    }
     if fired.has(Action::ActivateGroup)
         && let Some(object) = duel.hovered
     {
@@ -313,6 +322,16 @@ pub(super) fn aim_and_declare(fired: Fired, duel: &mut Duel) -> bool {
         - i32::from(fired.has(Action::CombatFocusPrev));
     if step != 0 {
         cycle_combat_focus(duel, step);
+        // The aim has the keyboard now, and what it stands on may be a
+        // player: `E` takes that, not the card the cursor was left on.
+        if duel
+            .interaction
+            .as_ref()
+            .is_some_and(Interaction::offers_seats)
+        {
+            duel.hovered = None;
+            duel.hovered_at = None;
+        }
     }
     if fired.has(Action::CombatNone) {
         declare_nothing(duel);
