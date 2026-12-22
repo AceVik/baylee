@@ -13,8 +13,8 @@ const STORE_PASS: &str = "BAYLEE_ANDROID_STORE_PASSWORD";
 const KEY_PASS: &str = "BAYLEE_ANDROID_KEY_PASSWORD";
 
 fn apksigner(sdk: &Sdk) -> Command {
-    let mut java = sdk.command("java");
-    java.arg("-jar").arg(sdk.tools.join("lib/apksigner.jar"));
+    let mut java = sdk.command(&sdk.java);
+    java.arg("-jar").arg(&sdk.apksigner);
     java
 }
 
@@ -92,8 +92,10 @@ impl SigningKey {
         Ok(key)
     }
 
-    fn check(&self, sdk: &Sdk) -> Result<()> {
-        let mut cmd = sdk.command("keytool");
+    /// Checks that the store opens and holds one key of this kind, and answers
+    /// the SHA-256 of its certificate.
+    fn check(&self, sdk: &Sdk) -> Result<String> {
+        let mut cmd = sdk.command(&sdk.keytool);
         cmd.args([
             "-J-Duser.language=en",
             "-J-Duser.country=US",
@@ -126,7 +128,8 @@ impl SigningKey {
             .lines()
             .find_map(|line| line.strip_prefix("Owner: "))
             .context("missing Android key certificate")?;
-        check_identity(dn, training)
+        check_identity(dn, training)?;
+        fingerprint(&report).context("missing Android key fingerprint")
     }
 
     fn configure(&self, command: &mut Command) {
@@ -148,7 +151,7 @@ impl SigningKey {
 /// The SDK's debug key, for what never leaves this machine.
 pub(super) fn preflight_debug(sdk: &Sdk) -> Result<()> {
     checked(apksigner(sdk).arg("version"))?;
-    SigningKey::load(true)?.check(sdk)
+    SigningKey::load(true)?.check(sdk).map(drop)
 }
 
 /// Whether apksigner asks for the password itself: always, unless the
@@ -169,17 +172,61 @@ pub(super) fn preflight_release(sdk: &Sdk, now: bool) -> Result<()> {
         );
         release_store().map(drop)
     } else {
-        SigningKey::load(false)?.check(sdk)
+        SigningKey::load(false)?.check(sdk).map(drop)
     }
+}
+
+/// The release key with the password from the login Keychain, once its
+/// certificate is known to be the pinned one.
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+fn keychain_key(sdk: &Sdk, pin: &str) -> Result<SigningKey> {
+    let (store, alias) = release_store()?;
+    let pass = super::agent::password()?;
+    let key = SigningKey {
+        store,
+        alias: Some(alias),
+        store_pass: pass.clone(),
+        key_pass: pass,
+    };
+    let certificate = key.check(sdk)?;
+    if certificate != pin {
+        return super::agent::stop(format!("the release key has certificate {certificate}"));
+    }
+    Ok(key)
+}
+
+#[cfg(not(all(target_os = "macos", feature = "android-agent")))]
+fn keychain_key(_: &Sdk, _: &str) -> Result<SigningKey> {
+    anyhow::bail!("this build cannot read the Keychain")
+}
+
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+pub(super) fn release_store_path() -> Result<String> {
+    Ok(release_store()?.0.display().to_string())
+}
+
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+pub(super) fn preflight_keychain(sdk: &Sdk, pin: &str) -> Result<()> {
+    keychain_key(sdk, pin).map(drop)
 }
 
 /// Signs `unsigned`, verifies the result and answers the SHA-256 of the
 /// certificate that signed it.
-pub(super) fn sign(sdk: &Sdk, unsigned: &Path, signed: &Path, training: bool) -> Result<String> {
+pub(super) fn sign(
+    sdk: &Sdk,
+    unsigned: &Path,
+    signed: &Path,
+    training: bool,
+    pin: Option<&str>,
+) -> Result<String> {
     let mut signer = apksigner(sdk);
     signer.args(["sign", "--v4-signing-enabled", "false"]);
     signer.arg("--out").arg(signed);
-    let result = if asks() && !training {
+    let result = if let Some(pin) = pin {
+        ensure!(!training, "a training build cannot use the Keychain");
+        keychain_key(sdk, pin)?.configure(&mut signer);
+        signer.arg(unsigned).output()?
+    } else if asks() && !training {
         // Java's console owns the hidden password prompt and speaks to the
         // terminal itself; nothing here receives the password.
         let (store, alias) = release_store()?;
@@ -204,10 +251,15 @@ pub(super) fn sign(sdk: &Sdk, unsigned: &Path, signed: &Path, training: bool) ->
     if !result.status.success() {
         anyhow::bail!(refused(&String::from_utf8_lossy(&result.stderr)));
     }
+    verify(sdk, signed, training)
+}
+
+/// Verifies a signed package and answers the SHA-256 of its certificate.
+pub(super) fn verify(sdk: &Sdk, apk: &Path, training: bool) -> Result<String> {
     let report = checked(
         apksigner(sdk)
             .args(["verify", "--verbose", "--print-certs"])
-            .arg(signed),
+            .arg(apk),
     )?;
     verify_identity(&report, training)
 }
@@ -251,6 +303,16 @@ fn verify_identity(report: &str, training: bool) -> Result<String> {
         .context("no certificate digest reported by apksigner")
 }
 
+/// The certificate's SHA-256 in a `keytool -list -v`, written as apksigner
+/// writes it.
+fn fingerprint(report: &str) -> Option<String> {
+    let hex = report
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("SHA256: "))?;
+    let digest = hex.replace(':', "").to_ascii_lowercase();
+    (digest.len() == 64).then_some(digest)
+}
+
 fn check_identity(dn: &str, training: bool) -> Result<()> {
     let debug = dn.to_ascii_lowercase().contains("cn=android debug");
     ensure!(
@@ -287,6 +349,14 @@ mod tests {
             );
             assert!(!signer.get_args().any(|arg| arg == value));
         }
+    }
+
+    #[test]
+    fn keytools_fingerprint_reads_as_apksigners_digest() {
+        let hex = ["AB"; 32].join(":");
+        let report = format!("Certificate fingerprints:\n\t SHA1: AB:CD\n\t SHA256: {hex}\n");
+        assert_eq!(fingerprint(&report).unwrap(), "ab".repeat(32));
+        assert_eq!(fingerprint("\t SHA256: AB:CD\n"), None);
     }
 
     #[test]
