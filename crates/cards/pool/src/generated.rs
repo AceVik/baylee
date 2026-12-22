@@ -48692,10 +48692,6 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2017::renegade_rallier::CARD,
     ),
     (
-        "6fa90258-3c9f-4723-880f-31871c0772e0",
-        &baylee_cards_2005::disembowel::CARD,
-    ),
-    (
         "6fa9debf-c60e-432d-86c8-aed16556c532",
         &baylee_cards_2001::animal_boneyard::CARD,
     ),
@@ -58864,10 +58860,6 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2003::earthblighter::CARD,
     ),
     (
-        "86b98c3e-f568-4bfc-977f-d1be270936e5",
-        &baylee_cards_2006::molder::CARD,
-    ),
-    (
         "86be501c-6f05-4ce0-adb0-7adb135bfb93",
         &baylee_cards_2016::ever_after::CARD,
     ),
@@ -67146,10 +67138,6 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "997f5847-04c2-498a-a294-d3355fbb7424",
         &baylee_cards_2007::nova_chaser::CARD,
-    ),
-    (
-        "997f5a5a-9ee1-4b66-9ffc-d1a2e996e615",
-        &baylee_cards_2005::reroute::CARD,
     ),
     (
         "998484cc-fefc-4da5-9987-5d6e89599c34",
@@ -77694,10 +77682,6 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "b1eee67f-30cf-4afb-8080-84ac282effc4",
         &baylee_cards_2026_q2::stature_young_avenger::CARD,
-    ),
-    (
-        "b1f2b26c-91b2-4f3c-9f48-6429ec3fde48",
-        &baylee_cards_2006::repeal::CARD,
     ),
     (
         "b1f857c5-cd22-4a4e-8039-1e7eeb3754d8",
@@ -120251,7 +120235,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2005::dimir_house_guard::CARD),
     Some(&baylee_cards_2005::dimir_machinations::CARD),
     Some(&baylee_cards_2005::dimir_signet::CARD),
-    Some(&baylee_cards_2005::disembowel::CARD),
+    None,
     Some(&baylee_cards_2005::divebomber_griffin::CARD),
     Some(&baylee_cards_2005::dizzy_spell::CARD),
     Some(&baylee_cards_2005::dogpile::CARD),
@@ -120367,7 +120351,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2005::razia_boros_archangel::CARD),
     Some(&baylee_cards_2005::recollect::CARD),
     Some(&baylee_cards_2005::remand::CARD),
-    Some(&baylee_cards_2005::reroute::CARD),
+    None,
     Some(&baylee_cards_2005::ribbons_of_night::CARD),
     Some(&baylee_cards_2005::rolling_spoil::CARD),
     Some(&baylee_cards_2005::roofstalker_wight::CARD),
@@ -120545,7 +120529,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2006::pyromatics::CARD),
     None,
     Some(&baylee_cards_2006::rabble_rouser::CARD),
-    Some(&baylee_cards_2006::repeal::CARD),
+    None,
     Some(&baylee_cards_2006::restless_bones::CARD),
     Some(&baylee_cards_2006::revenant_patriarch::CARD),
     Some(&baylee_cards_2006::rumbling_slum::CARD),
@@ -121046,7 +121030,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2006::mindstab::CARD),
     None,
     Some(&baylee_cards_2006::mogg_war_marshal::CARD),
-    Some(&baylee_cards_2006::molder::CARD),
+    None,
     Some(&baylee_cards_2006::molten_slagheap::CARD),
     Some(&baylee_cards_2006::momentary_blink::CARD),
     Some(&baylee_cards_2006::moonlace::CARD),
@@ -146771,7 +146755,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x756b442392be7a1a;
+pub const POOL_HASH: u64 = 0x6c72338f6373e4ff;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

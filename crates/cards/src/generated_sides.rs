@@ -773,7 +773,7 @@ pub static DOUBLE_FACED: [CardIndex; 376] = [
 ];
 
 /// Cards whose reference printing is uncommon.
-pub static UNCOMMON: [CardIndex; 8802] = [
+pub static UNCOMMON: [CardIndex; 8801] = [
     CardIndex::new(0),
     CardIndex::new(2),
     CardIndex::new(3),
@@ -3258,7 +3258,6 @@ pub static UNCOMMON: [CardIndex; 8802] = [
     CardIndex::new(7831),
     CardIndex::new(7837),
     CardIndex::new(7838),
-    CardIndex::new(7839),
     CardIndex::new(7840),
     CardIndex::new(7841),
     CardIndex::new(7843),
@@ -70526,13 +70525,6 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
-        CardIndex::new(7723),
-        baylee_core::card_metadata::ReferencePrintRules {
-            watermarks: &[None],
-            is_un: false,
-        },
-    ),
-    (
         CardIndex::new(7724),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -71227,13 +71219,6 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(7838),
-        baylee_core::card_metadata::ReferencePrintRules {
-            watermarks: &[None],
-            is_un: false,
-        },
-    ),
-    (
-        CardIndex::new(7839),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,
@@ -72265,13 +72250,6 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         CardIndex::new(8016),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[Some("gruul")],
-            is_un: false,
-        },
-    ),
-    (
-        CardIndex::new(8017),
-        baylee_core::card_metadata::ReferencePrintRules {
-            watermarks: &[None],
             is_un: false,
         },
     ),
@@ -75112,13 +75090,6 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(8517),
-        baylee_core::card_metadata::ReferencePrintRules {
-            watermarks: &[None],
-            is_un: false,
-        },
-    ),
-    (
-        CardIndex::new(8518),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,

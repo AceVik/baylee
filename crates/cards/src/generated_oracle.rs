@@ -23872,8 +23872,7 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Dimir Signet
     &["{1}, {T}: Add {U}{B}."],
-    // Disembowel
-    &["Destroy target creature with mana value X."],
+    &[],
     // Divebomber Griffin
     &[
         "Flying\n{T}, Sacrifice this creature: It deals 3 damage to target attacking or blocking creature.",
@@ -24205,10 +24204,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Counter target spell. If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard.\nDraw a card.",
     ],
-    // Reroute
-    &[
-        "Change the target of target activated ability with a single target. (Mana abilities can't be targeted.)\nDraw a card.",
-    ],
+    &[],
     // Ribbons of Night
     &[
         "Ribbons of Night deals 4 damage to target creature and you gain 4 life. If {U} was spent to cast this spell, draw a card.",
@@ -24725,8 +24721,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Bloodthirst 1 (If an opponent was dealt damage this turn, this creature enters with a +1/+1 counter on it.)\n{R}, {T}: Attacking creatures get +X/+0 until end of turn, where X is this creature's power.",
     ],
-    // Repeal
-    &["Return target nonland permanent with mana value X to its owner's hand.\nDraw a card."],
+    &[],
     // Restless Bones
     &[
         "{3}{B}, {T}: Target creature gains swampwalk until end of turn. (It can't be blocked as long as defending player controls a Swamp.)\n{1}{B}: Regenerate this creature.",
@@ -26226,10 +26221,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Echo {1}{R} (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)\nWhen this creature enters or dies, create a 1/1 red Goblin creature token.",
     ],
-    // Molder
-    &[
-        "Destroy target artifact or enchantment with mana value X. It can't be regenerated. You gain X life.",
-    ],
+    &[],
     // Molten Slagheap
     &[
         "{T}: Add {C}.\n{1}, {T}: Put a storage counter on this land.\n{1}, Remove X storage counters from this land: Add X mana in any combination of {B} and/or {R}.",

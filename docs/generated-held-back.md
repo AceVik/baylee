@@ -30,6 +30,8 @@ never a reason to edit a card by hand.
 - **Metalworker** stays played in part, and **Sacellum Godspeaker**, though `Implemented`, has the same fault: the reveal makes no mana. `Amount::ThisWay` counts the journal after the `StackObjectResolved` of the resolving object, and a mana ability never has one (`resolve/this_way.rs`, `entries`), so the count is 0 (CR 605.3b). The fix gives a mana ability a start of its own to count from, behind a rules revision.
 - **Foreshadow** stays played in part: naming the right half of a split card ("Ice" for Fire // Ice) does not match, because the object keeps its left half's name off the stack (CR 709.4a gives it both). `Filter::NamedBySource` has the gap for every card that uses it (Predict, Cabal Therapy and others already in the pool); `resolve/names.rs` (`matches_name`) already compares Rooms by both names.
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
+- Disembowel, Molder, Repeal: the client's target preview does not know X, so it would show no target for them; the owner declined an exception list.
+- Reroute: the client's target preview cannot tell an activated ability from another ability on the stack.
 
 ## Identity clashes
 

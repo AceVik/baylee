@@ -129,7 +129,6 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "FRF/unflinching-assault", text: include_str!("../../../../data/decks/precon/FRF/unflinching-assault.txt") },
     Precon { key: "GN2/massive-might", text: include_str!("../../../../data/decks/precon/GN2/massive-might.txt") },
     Precon { key: "GN3/dark-sacrifice", text: include_str!("../../../../data/decks/precon/GN3/dark-sacrifice.txt") },
-    Precon { key: "GPT/izzet-gizmometry", text: include_str!("../../../../data/decks/precon/GPT/izzet-gizmometry.txt") },
     Precon { key: "GRN/ral-caller-of-storms", text: include_str!("../../../../data/decks/precon/GRN/ral-caller-of-storms.txt") },
     Precon { key: "GRN/vraska-regal-gorgon", text: include_str!("../../../../data/decks/precon/GRN/vraska-regal-gorgon.txt") },
     Precon { key: "GS1/mu-yanling", text: include_str!("../../../../data/decks/precon/GS1/mu-yanling.txt") },

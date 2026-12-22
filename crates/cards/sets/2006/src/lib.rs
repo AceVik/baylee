@@ -613,8 +613,6 @@ pub mod mistral_charger;
 pub mod mizzium_transreliquat;
 #[path = "tsp/mogg_war_marshal.rs"]
 pub mod mogg_war_marshal;
-#[path = "tsp/molder.rs"]
-pub mod molder;
 #[path = "tsp/molten_slagheap.rs"]
 pub mod molten_slagheap;
 #[path = "tsp/momentary_blink.rs"]
@@ -801,8 +799,6 @@ pub mod rakdos_the_defiler;
 pub mod ratcatcher;
 #[path = "tsp/reiterate.rs"]
 pub mod reiterate;
-#[path = "gpt/repeal.rs"]
-pub mod repeal;
 #[path = "gpt/restless_bones.rs"]
 pub mod restless_bones;
 #[path = "tsp/restore_balance.rs"]

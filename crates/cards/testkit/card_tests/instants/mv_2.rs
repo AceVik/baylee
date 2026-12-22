@@ -159,7 +159,6 @@ mod redeem;
 mod remedy;
 mod remove_soul;
 mod repopulate;
-mod reroute;
 mod resuscitate;
 mod reverse_polarity;
 mod revitalize;
