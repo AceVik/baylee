@@ -19,6 +19,10 @@
 //!   linked for it ([`Tx::lane_link_exile_producer`]).
 //! - "Has all activated abilities of all creature cards exiled with it",
 //!   with the targeted exile linked for it ([`Tx::lane_link_donors`]).
+//! - A granted keyword that is a triggered ability
+//!   ([`Tx::lane_granted_trigger`]), "+3/+3 for each … counter on this"
+//!   ([`Tx::lane_tripled_counters`]) and "1 plus twice …"
+//!   ([`Tx::lane_constant_plus`]).
 //! - A ward priced in mana and life ([`ward_mana_and_life`]), modular—
 //!   sunburst ([`modular_entry`]), several basic land types in place of all
 //!   others ([`Tx::lane_several_land_types`]), "if exactly one"
@@ -415,6 +419,122 @@ impl Tx<'_> {
             *ability = ability.replace(PLAIN, LINKED);
         }
         Some(())
+    }
+
+    /// A granted keyword that is a triggered ability (CR 702: provoke,
+    /// fabricate, firebending, mobilize, living weapon, bushido,
+    /// annihilator): the printed form of the line, given to what `filter`
+    /// names instead of kept.
+    ///
+    /// An `X` counts something about the ability's own object. The card's
+    /// count says that only where the card has the keyword itself, or where
+    /// the count is the power of whatever has it.
+    pub(super) fn lane_granted_trigger(
+        &mut self,
+        word: &str,
+        filter: &str,
+    ) -> LaneRead<(Vec<String>, Vec<String>)> {
+        if word == "Provoke" {
+            let bit = "KeywordSet::PROVOKE".to_string();
+            return LaneRead::Mine(Some((vec![bit], Vec::new())));
+        }
+        let (name, number) = word.split_once(':').unwrap_or((word, ""));
+        let counted = number == "X";
+        let printed = match name {
+            "Living Weapon" | "Living weapon" => number.is_empty(),
+            "Fabricate" => !counted,
+            "Firebending" | "Mobilize" => true,
+            "Bushido" | "Annihilator" => counted,
+            _ => false,
+        };
+        if !printed {
+            return LaneRead::NotMine;
+        }
+        let of_its_power = self.svars.get("X").map(|x| x.trim()) == Some("Count$CardPower");
+        if counted && filter != "Filter::This" && !of_its_power {
+            return LaneRead::Mine(None);
+        }
+        LaneRead::Mine(self.granted_printed_trigger(name, number, word))
+    }
+
+    fn granted_printed_trigger(
+        &mut self,
+        name: &str,
+        number: &str,
+        word: &str,
+    ) -> Option<(Vec<String>, Vec<String>)> {
+        let (abilities, keywords) = (self.body.abilities.len(), self.body.keywords.clone());
+        self.body.keywords.clear();
+        let read = match (name, number) {
+            ("Bushido", "X") => self.lane_counted_x().map(|x| {
+                self.body.abilities.push(format!(
+                    "triggered!(Trigger::BlocksOrBecomesBlockedByOneOrMore(&Filter::CREATURE), \
+                     &[Effect::PumpFilter {{ filter: &Filter::This, controlled_by: None, \
+                     power: {x}, toughness: {x}, \
+                     keywords: KeywordSet::EMPTY, duration: Duration::UntilEndOfTurn }}])"
+                ));
+            }),
+            ("Annihilator", "X") => self.lane_counted_x().map(|x| {
+                self.body.abilities.push(format!(
+                    "triggered!(Trigger::Attacks(&Filter::This), \
+                     &[Effect::SacrificeAmountForPlayers {{ who: PlayerRel::DefendingPlayer, \
+                     filter: &Filter::Any, amount: {x} }}])"
+                ));
+            }),
+            _ => {
+                // What has the keyword is the creature named by the filter,
+                // not this card, so this card's own types say nothing.
+                let own = std::mem::replace(&mut self.type_line, "Creature".into());
+                let read = self.keyword(word);
+                self.type_line = own;
+                read
+            }
+        };
+        let bits = std::mem::replace(&mut self.body.keywords, keywords);
+        let granted = self.body.abilities.split_off(abilities);
+        read?;
+        if granted.is_empty() || !granted.iter().all(|a| a.starts_with("triggered!(")) {
+            return self.deny(format!("static ability granting keyword `{word}`"));
+        }
+        let modifiers = granted
+            .iter()
+            .map(|ability| {
+                let name = self.body.ability_static("GRANTED_TRIGGER_", ability);
+                format!("Modifier::GrantTriggeredDefinition(&{name})")
+            })
+            .collect();
+        Some((bits, modifiers))
+    }
+
+    /// The card's `X` as a count of the object the ability is on.
+    fn lane_counted_x(&mut self) -> Option<String> {
+        let x = self.svars.get("X")?.trim().to_string();
+        self.static_count_expr(&x)
+    }
+
+    /// "+3/+3 for each age counter on this": three times a count that the
+    /// doubled form beside it only says once or twice.
+    pub(super) fn lane_tripled_counters(count: &str) -> Option<String> {
+        let kind = count
+            .strip_prefix("Count$CardCounters.")?
+            .strip_suffix("/Thrice")?;
+        let kind = counter_kind(kind)?;
+        let each =
+            format!("Amount::Times {{ base: &Amount::CountersOnSource({kind}), factor: 3 }}");
+        Some(format!(
+            "Modifier::ModifyPTByAmount {{ power: {each}, toughness: {each} }}"
+        ))
+    }
+
+    /// "1 plus twice the number of …": a constant written before the count
+    /// it is added to, as the offset and the count's own variable.
+    pub(super) fn lane_constant_plus(raw: &str) -> Option<(u16, &str)> {
+        let (constant, count) = raw.strip_prefix("Number$")?.split_once("/Plus.")?;
+        let count = count.trim();
+        (!count.is_empty() && count.chars().all(char::is_alphabetic))
+            .then(|| constant.trim().parse().ok())
+            .flatten()
+            .map(|constant| (constant, count))
     }
 
     /// Whether an earlier line lets the same player look at the top card

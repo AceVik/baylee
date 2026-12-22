@@ -1938,6 +1938,14 @@ impl Tx<'_> {
                 "PtCount::Complement {{ from: {from}, count: &{count} }}"
             ));
         }
+        if let Some((offset, var)) = Self::lane_constant_plus(raw)
+            && let Some(count) = self.svars.get(var).cloned()
+        {
+            let base = self.pt_count_expr(&count, depth + 1)?;
+            return Some(format!(
+                "PtCount::Plus {{ base: &{base}, offset: {offset} }}"
+            ));
+        }
         if let Some((lhs, rhs)) = raw.rsplit_once("/Plus.")
             && let Ok(offset) = rhs.trim().parse::<u16>()
         {
@@ -2649,6 +2657,9 @@ impl Tx<'_> {
                         filter,
                         "Modifier::ModifyPTByCount(PtCount::GreatestManaValueAmong(&Filter::AttachedToBySource))",
                     ));
+                    emitted_pt = true;
+                } else if let Some(modifier) = Self::lane_tripled_counters(trimmed) {
+                    out.push(Self::static_expr(filter, &modifier));
                     emitted_pt = true;
                 } else if let Some(total) = self.counter_total_pt(trimmed) {
                     out.push(Self::static_expr(
@@ -6792,6 +6803,15 @@ impl Tx<'_> {
         out: &mut Vec<String>,
     ) -> Option<bool> {
         let mut mods = Vec::new();
+        if let LaneRead::Mine(read) = self.lane_granted_trigger(trimmed, filter) {
+            let Some((granted_bits, granted)) = read else {
+                self.note(format!("static ability granting keyword `{word}`"));
+                return None;
+            };
+            bits.extend(granted_bits);
+            out.extend(granted.iter().map(|m| Self::static_expr(filter, m)));
+            return Some(true);
+        }
         let Some(handled) = self.push_granted_triggered_keyword_modifiers(trimmed, bits, &mut mods)
         else {
             self.note(format!("static ability granting keyword `{word}`"));

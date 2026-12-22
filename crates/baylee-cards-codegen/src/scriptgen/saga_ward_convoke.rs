@@ -1242,6 +1242,10 @@ impl Tx<'_> {
     fn cant_sacrifice(&mut self, mut p: Params) -> Option<()> {
         p.drop_prose();
         let zone = self.take_static_effect_zone(&mut p, "CantSacrifice")?;
+        // The default zone written out, as a granted static does.
+        if p.peek("ActiveZones") == Some("Battlefield") {
+            p.take("ActiveZones");
+        }
         if let Some(sec) = p.take("Secondary")
             && sec != "True"
         {

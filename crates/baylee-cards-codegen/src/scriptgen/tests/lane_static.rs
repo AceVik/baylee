@@ -722,3 +722,140 @@ fn abilities_of_cards_exiled_with_this_link_the_exile() {
         creature
     )));
 }
+
+#[test]
+fn a_granted_keyword_that_triggers_is_granted_as_its_trigger() {
+    let lord = |words: &str, rest: &str| {
+        format!(
+            "Name:Drill Master\nManaCost:2 R\nTypes:Creature Goblin\nPT:2/2\n\
+             S:Mode$ Continuous | Affected$ Creature.Goblin+YouCtrl | AddKeyword$ {words}{rest}"
+        )
+    };
+    let provoking = read(&lord("Provoke", ""));
+    assert!(
+        provoking.abilities[0].contains("Modifier::AddKeyword(KeywordSet::PROVOKE)"),
+        "{}",
+        provoking.abilities[0]
+    );
+    assert!(provoking.keywords.is_empty(), "{provoking:?}");
+
+    let fire = read(&lord("Firebending:2", ""));
+    assert!(
+        fire.statics.contains(
+            "triggered!(Trigger::Attacks(&Filter::This), &[Effect::Firebend(Amount::Fixed(2))])"
+        ),
+        "{fire:?}"
+    );
+    assert!(
+        fire.abilities
+            .iter()
+            .any(|a| a.contains("Modifier::GrantTriggeredDefinition(&GRANTED_TRIGGER_")),
+        "{fire:?}"
+    );
+    // The lord itself is not given what it gives.
+    assert!(fire.keywords.is_empty(), "{fire:?}");
+    assert!(
+        fire.abilities.iter().all(|a| !a.starts_with("triggered!(")),
+        "{fire:?}"
+    );
+
+    // `X` as the power of whatever has the keyword is the bearer's own.
+    let power = read(&lord("Mobilize:X", "\nSVar:X:Count$CardPower"));
+    assert!(
+        power
+            .statics
+            .contains("Effect::Mobilize(Amount::SourcePower)"),
+        "{power:?}"
+    );
+    // Counters on the lord are not counters on the creature it names.
+    assert!(refused(&lord(
+        "Annihilator:X",
+        "\nSVar:X:Count$CardCounters.P1P1"
+    )));
+    let own = read(
+        "Name:Lone Drill\nManaCost:2 R\nTypes:Creature Goblin\nPT:2/2\n\
+         S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Annihilator:X\n\
+         SVar:X:Count$CardCounters.P1P1",
+    );
+    assert!(
+        own.statics.contains(
+            "filter: &Filter::Any, amount: Amount::CountersOnSource(CounterKind::P1P1) }"
+        ),
+        "{own:?}"
+    );
+    let horde = read(
+        "Name:Lone Duelist\nManaCost:2 R\nTypes:Creature Goblin\nPT:2/2\n\
+         S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Bushido:X\n\
+         SVar:X:Count$Valid Creature.attacking",
+    );
+    assert!(
+        horde
+            .statics
+            .contains("Trigger::BlocksOrBecomesBlockedByOneOrMore(&Filter::CREATURE)"),
+        "{horde:?}"
+    );
+    for words in ["Firebending:0", "Fabricate:X", "Bushido:X", "Mobilize:Y"] {
+        assert!(refused(&lord(words, "")), "{words}");
+    }
+}
+
+#[test]
+fn a_count_of_counters_may_be_tripled_or_follow_a_constant() {
+    let plating = |count: &str| {
+        format!(
+            "Name:Frost Plating\nManaCost:2 W\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
+             S:Mode$ Continuous | AffectedDefined$ Enchanted | Affected$ Creature | \
+             AddPower$ X | AddToughness$ X\nSVar:X:Count$CardCounters.{count}"
+        )
+    };
+    let tripled = read(&plating("AGE/Thrice"));
+    assert!(
+        tripled.abilities.iter().any(|a| a.contains(
+            "Modifier::ModifyPTByAmount { power: Amount::Times { base: \
+             &Amount::CountersOnSource(counters::AGE), factor: 3 }, toughness: Amount::Times {"
+        )),
+        "{tripled:?}"
+    );
+    assert!(refused(&plating("AGE/HalfUp")));
+
+    let ooze = |number: &str| {
+        format!(
+            "Name:Slow Ooze\nManaCost:G\nTypes:Creature Goblin\nPT:1+*/1+*\n\
+             S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ Y | SetToughness$ Y\n\
+             SVar:Y:{number}\nSVar:X:Count$CardCounters.AGE/Times.2"
+        )
+    };
+    let grown = read(&ooze("Number$1/Plus.X"));
+    assert!(
+        grown.abilities[0].contains(
+            "PtCount::Plus { base: &PtCount::Twice(&PtCount::CountersOnThis(counters::AGE)), \
+             offset: 1 }"
+        ),
+        "{}",
+        grown.abilities[0]
+    );
+    for number in ["Number$1/Plus.Z", "Number$1/Times.X", "Number$X/Plus.X"] {
+        assert!(refused(&ooze(number)), "{number}");
+    }
+}
+
+#[test]
+fn a_ban_on_sacrifice_may_name_the_battlefield_and_a_step() {
+    let hoarder = |zone: &str| {
+        format!(
+            "Name:Token Hoarder\nManaCost:2 B\nTypes:Creature Goblin\nPT:2/2\n\
+             S:Mode$ Continuous | Affected$ Creature.token+YouCtrl | AddStaticAbility$ Keep | \
+             Condition$ PlayerTurn | Phases$ End of Turn\n\
+             SVar:Keep:Mode$ CantSacrifice | ValidCard$ Card.Self | ActiveZones$ {zone}"
+        )
+    };
+    let kept = read(&hoarder("Battlefield"));
+    assert!(
+        kept.abilities[0].contains("&Modifier::CantBeSacrificed { opponents_only: false }")
+            && kept.abilities[0].contains("Condition::YourTurn")
+            && kept.abilities[0].contains("Condition::DuringStep(StepKind::End)"),
+        "{}",
+        kept.abilities[0]
+    );
+    assert!(refused(&hoarder("Graveyard")));
+}
