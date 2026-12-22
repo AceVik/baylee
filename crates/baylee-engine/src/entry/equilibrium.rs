@@ -665,19 +665,29 @@ pub(super) fn entry_order(state: &mut GameState) -> Option<Pending> {
         .take_while(|entry| entry.controller == controller)
         .map(|entry| entry.object)
         .collect();
-    let interacting = state
-        .entries
-        .pending
-        .iter()
-        .take_while(|entry| entry.controller == controller)
-        .any(|entry| {
-            entry
-                .modifiers
-                .iter()
-                .any(|modifier| needs_before_entry(state, modifier))
-                || copy_clause(state, entry.object).is_some()
-        });
-    if options.len() < 2 || !interacting {
+    let interacts = |entry: &Attempt| {
+        entry
+            .modifiers
+            .iter()
+            .any(|modifier| needs_before_entry(state, modifier))
+            || copy_clause(state, entry.object).is_some()
+    };
+    let group = || {
+        state
+            .entries
+            .pending
+            .iter()
+            .take_while(|entry| entry.controller == controller)
+    };
+    // One arrival with something to settle and others that only wait for it
+    // (a tapland and a creature of one instruction) leave no order to choose.
+    // COMPAT(rules_revision 6): below it the player was asked all the same.
+    let contested = state.rules_revision < 6
+        || group()
+            .filter(|entry| interacts(entry) || exists_for(state, entry.object))
+            .count()
+            > 1;
+    if options.len() < 2 || !contested || !group().any(interacts) {
         state.entries.chosen_entry = Some(first.object);
         return None;
     }

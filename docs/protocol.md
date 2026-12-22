@@ -425,6 +425,10 @@ sixteen more of the pool) moves them as one event. What they ask as they enter
 is asked in APNAP order while all of them still wait (CR 101.4), and an Aura
 can't be put on a permanent that enters with it (CR 303.4f). Below it each card
 entered on its own, and the Aura could. The questions are the existing ones.
+Also from revision 6, `ChoicePrompt::EntryOrder` is asked of a player only
+where two of their cards entering together have something to settle. Below it
+one was enough, and a tapland beside a card with nothing to settle asked for an
+order that changed nothing.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

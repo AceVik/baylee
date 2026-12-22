@@ -46,6 +46,7 @@ const fn all_of(zone: ZoneSel, filter: &'static Filter, from: ZoneRef, blink: bo
 const FROM_HANDS: u32 = 0;
 const BLINK: u32 = 1;
 const COUNTED: u32 = 2;
+const REPLENISH: u32 = 3;
 static DRIVE: &[AbilityDef] = &[
     // "Each player may put any number of cards from their hand onto the
     // battlefield."
@@ -96,6 +97,15 @@ static DRIVE: &[AbilityDef] = &[
             then: &[Effect::GainLife {
                 amount: Amount::RememberedCount,
             }],
+        }],
+        None,
+    ),
+    // "Return all cards from your graveyard to the battlefield", which moves
+    // them together below revision 6 as well.
+    free(
+        &[Effect::YourGraveyardToBattlefield {
+            filter: &Filter::Any,
+            tapped: false,
         }],
         None,
     ),
@@ -419,9 +429,8 @@ fn entry_choices_are_made_in_turn_order_before_anything_enters() {
     }
 }
 
-/// The life gained for each card put onto the battlefield this way, out of a
-/// graveyard with these cards.
-fn counted(revision: u16, field: &[u32], cards: [u32; 2]) -> i32 {
+/// A game with these cards in the first seat's graveyard.
+fn with_graveyard(revision: u16, field: &[u32], cards: [u32; 2]) -> Bench {
     let mut engine = board(revision, me(), [field, &[]], [&cards, &[]]);
     for index in cards {
         let id = hand(&engine, me(), index);
@@ -435,6 +444,12 @@ fn counted(revision: u16, field: &[u32], cards: [u32; 2]) -> i32 {
             )
             .expect("a card of the hand");
     }
+    engine
+}
+
+/// The life gained for each card put onto the battlefield this way.
+fn counted(revision: u16, field: &[u32], cards: [u32; 2]) -> i32 {
+    let mut engine = with_graveyard(revision, field, cards);
     let before = life(&engine, me());
     drive(&mut engine, me(), COUNTED);
     in_any_order(&mut engine);
@@ -519,4 +534,33 @@ fn an_aura_sees_its_creature_leave_with_it() {
     assert_eq!(life(&engine, me()) - before, 1);
     assert_eq!(zone(&engine, bear), Zone::Battlefield);
     assert_eq!(zone(&engine, grief), Zone::Exile);
+}
+
+/// The order of entry is asked where two arrivals of one player have
+/// something to settle, and not for one beside a card that has nothing.
+/// `COMPAT(rules_revision 6)`: below it the one was enough.
+#[test]
+fn the_order_of_entry_is_asked_only_where_it_matters() {
+    for (revision, cards, asked) in [
+        (RULES_REVISION, [MIMIC, BEAR], false),
+        (RULES_REVISION, [MIMIC, TAPLAND], true),
+        (5, [MIMIC, BEAR], true),
+        (5, [MIMIC, TAPLAND], true),
+    ] {
+        let mut engine = with_graveyard(revision, &[OLD], cards);
+        drive(&mut engine, me(), REPLENISH);
+        let order = matches!(
+            engine.pending(),
+            Pending::ChooseCards {
+                prompt: ChoicePrompt::EntryOrder,
+                ..
+            }
+        );
+        assert_eq!(
+            order,
+            asked,
+            "revision {revision}, {cards:?}: {:?}",
+            engine.pending()
+        );
+    }
 }
