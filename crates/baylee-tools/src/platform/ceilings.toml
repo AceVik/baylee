@@ -8,12 +8,12 @@ places = 21
 unmarked = 21
 
 [baylee-client]
-places = 824
-unmarked = 823
+places = 799
+unmarked = 797
 
 [baylee-client-core]
-places = 33
-unmarked = 33
+places = 27
+unmarked = 26
 
 [baylee-client-kit]
 places = 3

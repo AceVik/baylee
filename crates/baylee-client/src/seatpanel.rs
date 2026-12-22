@@ -26,9 +26,7 @@ use crate::lobby::{
 };
 use crate::shellkit::focus::Stop;
 use baylee_client_core::i18n::{Lang, Phrase};
-#[cfg(not(target_arch = "wasm32"))]
-use baylee_client_core::llmseat::keys::KeyEntry;
-use baylee_client_core::llmseat::keys::{KeyDesk, KeyState};
+use baylee_client_core::llmseat::keys::{KeyDesk, KeyEntry, KeyState};
 use baylee_client_core::llmseat::panel::{Act, Disk, PanelFault, Saved, SeatPanel, Slot, Spot};
 use baylee_client_core::llmseat::seating::{Preset, protocol_label};
 use baylee_client_core::llmseat::{AnswerMode, CapField, Provider};
@@ -36,6 +34,8 @@ use bevy::prelude::*;
 use bevy::ui::{percent, px};
 
 /// Whether this build sets up the seat: a desktop, where the bridge runs.
+// PLATFORM(browser, mobile): the bridge is a second program, and neither starts one. Everything
+// below is built there too and never opened.
 pub(crate) const DESKTOP: bool = !cfg!(any(
     target_arch = "wasm32",
     target_os = "android",
@@ -50,25 +50,18 @@ const POLL_SECS: f32 = 1.0;
 /// The panel, once the settings screen has opened it.
 #[derive(Default)]
 pub(crate) struct SeatDesk {
-    #[cfg(not(target_arch = "wasm32"))]
     opened: Opened,
     /// The key boxes, and what the store was last heard to keep.
     keys: KeyDesk,
     /// The `baylee-seat key` jobs out.
-    #[cfg(not(target_arch = "wasm32"))]
     runner: crate::seatbin::KeyRunner,
     /// A paste into the key box the clipboard has not answered.
-    #[cfg(not(target_arch = "wasm32"))]
     key_paste: Option<bevy::clipboard::ClipboardRead>,
     /// Local `/v1/models` endpoints already queried.
-    #[cfg(not(target_arch = "wasm32"))]
     asked_listings: std::collections::BTreeSet<String>,
     /// Completed model listings waiting to be applied to [`SeatPanel`].
-    #[cfg(not(target_arch = "wasm32"))]
     listing_answers: ListingAnswers,
 }
-
-#[cfg(not(target_arch = "wasm32"))]
 type ListingAnswers = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<String>)>>>;
 
 /// A press on a profile's key box.
@@ -85,19 +78,10 @@ pub(crate) enum KeyPress {
 /// The provider's address variable, read from this program's environment
 /// for a key's entry (the bridge it starts inherits it).
 fn env_var(name: &str) -> Option<String> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        std::env::var(name).ok()
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = name;
-        None
-    }
+    std::env::var(name).ok()
 }
 
 /// Whether the desk is open, and on what.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 enum Opened {
     /// Not yet, or never: a test, whose process may not touch the
@@ -109,48 +93,39 @@ enum Opened {
     /// The panel over the file, and a paste the clipboard has not answered.
     Desk(Box<Desk>),
 }
-
-#[cfg(not(target_arch = "wasm32"))]
 struct Desk {
     desk: baylee_client_core::llmseat::desk::Desk,
     paste: Option<(Spot, bevy::clipboard::ClipboardRead)>,
 }
 
-// Desktop-only file and bridge state; method form keeps callers uniform on wasm.
-#[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
 impl SeatDesk {
     /// Opens the desk on the player's settings file, the first time the
     /// settings screen is up, and afterwards reads again whatever changed
     /// on disk. Whether anything drawn changed.
     pub(crate) fn poll(&mut self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            match &mut self.opened {
-                Opened::Not if DESKTOP && crate::settings::store_is_open() => {
-                    use baylee_client_core::llmseat::store::configured_path;
-                    use baylee_client_core::userdirs::{Os, real_env};
-                    // The file the bridges this client seats read: the one
-                    // `BAYLEE_SEAT_CONFIG` names, else the config directory's.
-                    self.opened = match configured_path(Os::current(), &real_env) {
-                        Some(path) => Opened::Desk(Box::new(Desk {
-                            desk: baylee_client_core::llmseat::desk::Desk::open(path, now()),
-                            paste: None,
-                        })),
-                        None => Opened::Nowhere,
-                    };
-                    true
-                }
-                Opened::Desk(open) => open.desk.poll(now()),
-                Opened::Not | Opened::Nowhere => false,
+        match &mut self.opened {
+            Opened::Not if DESKTOP && crate::settings::store_is_open() => {
+                use baylee_client_core::llmseat::store::configured_path;
+                use baylee_client_core::userdirs::{Os, real_env};
+                // The file the bridges this client seats read: the one
+                // `BAYLEE_SEAT_CONFIG` names, else the config directory's.
+                self.opened = match configured_path(Os::current(), &real_env) {
+                    Some(path) => Opened::Desk(Box::new(Desk {
+                        desk: baylee_client_core::llmseat::desk::Desk::open(path, now()),
+                        paste: None,
+                    })),
+                    None => Opened::Nowhere,
+                };
+                true
             }
+            Opened::Desk(open) => open.desk.poll(now()),
+            Opened::Not | Opened::Nowhere => false,
         }
-        #[cfg(target_arch = "wasm32")]
-        false
     }
 
     /// Opens the desk on the settings file at `path`, as a test's scratch
     /// directory has it: a test never opens the player's own.
-    #[cfg(all(test, not(target_arch = "wasm32")))]
+    #[cfg(test)]
     pub(crate) fn open_at(&mut self, path: std::path::PathBuf) {
         self.opened = Opened::Desk(Box::new(Desk {
             desk: baylee_client_core::llmseat::desk::Desk::open(path, now()),
@@ -161,18 +136,12 @@ impl SeatDesk {
     /// Whether the desk is open, so a poll is a look at the files rather
     /// than the opening of them.
     fn is_open(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            !matches!(self.opened, Opened::Not)
-        }
-        #[cfg(target_arch = "wasm32")]
-        true
+        !matches!(self.opened, Opened::Not)
     }
 
     /// The panel, when there is one.
     #[must_use]
     pub(crate) fn panel(&self) -> Option<&SeatPanel> {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Opened::Desk(open) = &self.opened {
             return Some(open.desk.panel());
         }
@@ -186,7 +155,6 @@ impl SeatDesk {
     }
 
     /// The entry the shown profile keeps its key under, as its boxes say.
-    #[cfg(not(target_arch = "wasm32"))]
     fn shown_entry(&self) -> Option<(usize, KeyEntry)> {
         let panel = self.panel()?;
         let at = panel.selected()?;
@@ -203,96 +171,87 @@ impl SeatDesk {
         &mut self,
         also: Option<&baylee_client_core::llmseat::keys::KeyEntry>,
     ) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let mut changed = false;
-            for (entry, came) in self.runner.take() {
-                self.keys.answered(&entry, came);
+        let mut changed = false;
+        for (entry, came) in self.runner.take() {
+            self.keys.answered(&entry, came);
+            changed = true;
+        }
+        if let Some((_, entry)) = self.shown_entry() {
+            self.keys.look(&entry);
+        }
+        // The chair's sheet in a room draws the key box of its adapter.
+        if let Some(entry) = also {
+            self.keys.look(entry);
+        }
+        while let Some(job) = self.keys.next_job() {
+            if crate::settings::store_is_open() {
+                self.runner.run(job);
+            } else {
+                let entry = job.entry().clone();
+                self.keys
+                    .answered(&entry, Ok(KeyState::Unavailable("not in a test".into())));
                 changed = true;
             }
-            if let Some((_, entry)) = self.shown_entry() {
-                self.keys.look(&entry);
-            }
-            // The chair's sheet in a room draws the key box of its adapter.
-            if let Some(entry) = also {
-                self.keys.look(entry);
-            }
-            while let Some(job) = self.keys.next_job() {
-                if crate::settings::store_is_open() {
-                    self.runner.run(job);
-                } else {
-                    let entry = job.entry().clone();
-                    self.keys
-                        .answered(&entry, Ok(KeyState::Unavailable("not in a test".into())));
+        }
+        let landed = std::mem::take(
+            &mut *self
+                .listing_answers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        if !landed.is_empty()
+            && let Some(panel) = self.panel_mut()
+        {
+            for (key, ids) in landed {
+                if panel.set_listed(key, ids) {
                     changed = true;
                 }
             }
-            let landed = std::mem::take(
-                &mut *self
-                    .listing_answers
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner),
-            );
-            if !landed.is_empty()
-                && let Some(panel) = self.panel_mut()
-            {
-                for (key, ids) in landed {
-                    if panel.set_listed(key, ids) {
-                        changed = true;
-                    }
-                }
-            }
-            if crate::settings::store_is_open() {
-                let url_reqs = if let Some(panel) = self.panel() {
-                    let mut url_reqs = Vec::new();
-                    for at in 0..panel.len() {
-                        if panel.provider(at) == Some(Provider::OpenAi) {
-                            let base = panel
-                                .buffer(Spot::Profile(at, Slot::BaseUrl))
-                                .map(|b| b.text().trim())
-                                .filter(|s| !s.is_empty());
-                            let ep = baylee_client_core::llmseat::models::Endpoint::new(
-                                Provider::OpenAi,
-                                base,
-                            );
-                            if let Some(url) = baylee_client_core::llmseat::models::listing_url(ep)
-                            {
-                                url_reqs.push(url);
-                            }
+        }
+        if crate::settings::store_is_open() {
+            let url_reqs = if let Some(panel) = self.panel() {
+                let mut url_reqs = Vec::new();
+                for at in 0..panel.len() {
+                    if panel.provider(at) == Some(Provider::OpenAi) {
+                        let base = panel
+                            .buffer(Spot::Profile(at, Slot::BaseUrl))
+                            .map(|b| b.text().trim())
+                            .filter(|s| !s.is_empty());
+                        let ep = baylee_client_core::llmseat::models::Endpoint::new(
+                            Provider::OpenAi,
+                            base,
+                        );
+                        if let Some(url) = baylee_client_core::llmseat::models::listing_url(ep) {
+                            url_reqs.push(url);
                         }
                     }
-                    url_reqs
-                } else {
-                    Vec::new()
-                };
-                for url in url_reqs {
-                    if self.asked_listings.insert(url.clone()) {
-                        let answers = std::sync::Arc::clone(&self.listing_answers);
-                        let request = ehttp::Request::get(&url);
-                        crate::transport::fetch(request, move |result| {
-                            let ids = result
-                                .ok()
-                                .filter(|r| r.ok)
-                                .and_then(|r| r.text().map(str::to_string))
-                                .and_then(|body| {
-                                    baylee_client_core::llmseat::models::parse_listing(&body).ok()
-                                })
-                                .unwrap_or_default();
-                            answers
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .push((url, ids));
-                        });
-                    }
+                }
+                url_reqs
+            } else {
+                Vec::new()
+            };
+            for url in url_reqs {
+                if self.asked_listings.insert(url.clone()) {
+                    let answers = std::sync::Arc::clone(&self.listing_answers);
+                    let request = ehttp::Request::get(&url);
+                    crate::transport::fetch(request, move |result| {
+                        let ids = result
+                            .ok()
+                            .filter(|r| r.ok)
+                            .and_then(|r| r.text().map(str::to_string))
+                            .and_then(|body| {
+                                baylee_client_core::llmseat::models::parse_listing(&body).ok()
+                            })
+                            .unwrap_or_default();
+                        answers
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .push((url, ids));
+                    });
                 }
             }
-            changed
         }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = also;
-            false
-        }
+        changed
     }
 
     /// The key boxes, to read: the chair's sheet in a room draws the one of
@@ -347,7 +306,6 @@ impl SeatDesk {
 
     /// The panel, to change.
     fn panel_mut(&mut self) -> Option<&mut SeatPanel> {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Opened::Desk(open) = &mut self.opened {
             return Some(open.desk.panel_mut());
         }
@@ -357,30 +315,23 @@ impl SeatDesk {
     /// Does what a press on the panel asks. [`Act::Save`] writes the file.
     pub(crate) fn act(&mut self, act: Act) {
         self.keys.blur();
-        #[cfg(not(target_arch = "wasm32"))]
         if let Opened::Desk(open) = &mut self.opened {
             open.desk.act(act);
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = act;
     }
 
     /// Takes the caret out of the panel, when anything else is pressed.
     pub(crate) fn blur(&mut self) {
         self.keys.blur();
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.key_paste = None;
-            if let Opened::Desk(open) = &mut self.opened {
-                open.desk.panel_mut().blur();
-                open.paste = None;
-            }
+        self.key_paste = None;
+        if let Opened::Desk(open) = &mut self.opened {
+            open.desk.panel_mut().blur();
+            open.paste = None;
         }
     }
 
     /// What the file is, to name it on the panel.
     fn path(&self) -> Option<String> {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Opened::Desk(open) = &self.opened {
             return Some(open.desk.path().display().to_string());
         }
@@ -389,19 +340,13 @@ impl SeatDesk {
 
     /// Whether the system names no configuration directory.
     fn nowhere(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            matches!(self.opened, Opened::Nowhere)
-        }
-        #[cfg(target_arch = "wasm32")]
-        false
+        matches!(self.opened, Opened::Nowhere)
     }
 }
 
 /// The moment the spend is read at: this machine's clock, and its offset
 /// from UTC then, where the platform says (else the days are UTC's, and the
 /// panel says so).
-#[cfg(not(target_arch = "wasm32"))]
 fn now() -> baylee_client_core::llmseat::ledger::Moment {
     let unix = web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
@@ -471,37 +416,28 @@ pub(crate) fn keys(
     state: &mut ResMut<crate::lobby::LobbyState>,
     clipboard: Option<&mut bevy::clipboard::Clipboard>,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        land_paste(state);
-        if keys.is_empty() {
-            return;
-        }
-        if !state.seat.typing() {
-            keys.clear();
-            return;
-        }
-        if state.seat.keys.typing().is_some() {
-            type_key(keys, codes, &mut state.seat, clipboard);
-            return;
-        }
-        let Opened::Desk(open) = &mut state.seat.opened else {
-            keys.clear();
-            return;
-        };
-        type_keys(keys, codes, open, clipboard);
+    land_paste(state);
+    if keys.is_empty() {
+        return;
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (codes, state, clipboard);
+    if !state.seat.typing() {
         keys.clear();
+        return;
     }
+    if state.seat.keys.typing().is_some() {
+        type_key(keys, codes, &mut state.seat, clipboard);
+        return;
+    }
+    let Opened::Desk(open) = &mut state.seat.opened else {
+        keys.clear();
+        return;
+    };
+    type_keys(keys, codes, open, clipboard);
 }
 
 /// Types into the key box: what the other boxes answer, but `Enter` hands
 /// the key over and `Tab` and `Escape` drop it. Nothing typed here is
 /// logged, and the box draws it masked.
-#[cfg(not(target_arch = "wasm32"))]
 fn type_key(
     keys: &mut MessageReader<bevy::input::keyboard::KeyboardInput>,
     codes: &ButtonInput<KeyCode>,
@@ -557,7 +493,6 @@ fn type_key(
 
 /// Lands a paste the clipboard has now answered, in the box it was asked
 /// for while that box still has the caret.
-#[cfg(not(target_arch = "wasm32"))]
 fn land_paste(state: &mut ResMut<crate::lobby::LobbyState>) {
     if state.seat.key_paste.is_some() {
         let seat = &mut state.bypass_change_detection().seat;
@@ -597,8 +532,6 @@ fn land_paste(state: &mut ResMut<crate::lobby::LobbyState>) {
         state.set_changed();
     }
 }
-
-#[cfg(not(target_arch = "wasm32"))]
 fn type_keys(
     keys: &mut MessageReader<bevy::input::keyboard::KeyboardInput>,
     codes: &ButtonInput<KeyCode>,

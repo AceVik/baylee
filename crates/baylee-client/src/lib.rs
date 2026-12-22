@@ -73,7 +73,8 @@ pub mod report;
 pub(crate) mod reward;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod seat_api;
-#[cfg(not(target_arch = "wasm32"))]
+// PLATFORM-TODO(browser): the bridge program `tableseats` starts, which is still left out there.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) mod seatbin;
 pub mod seatpanel;
 pub mod settingsui;
