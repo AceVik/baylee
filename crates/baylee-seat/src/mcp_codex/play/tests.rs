@@ -52,6 +52,7 @@ fn game(
         "http://127.0.0.1:4123/mcp/seat",
         4123,
         SystemTime::now(),
+        None,
     )
     .unwrap();
     let listener = UnixListener::bind(session.socket()).unwrap();
@@ -180,8 +181,14 @@ fn sessions_are_private_and_the_oldest_directories_are_pruned() {
     left.sort();
     assert_eq!(left, ["20261203T000000Z-3"]);
     assert!(sessions.join("notes").is_dir(), "only our names go");
-    let session =
-        session::create(&config, "http://127.0.0.1:9/mcp/seat", 9, SystemTime::now()).unwrap();
+    let session = session::create(
+        &config,
+        "http://127.0.0.1:9/mcp/seat",
+        9,
+        SystemTime::now(),
+        None,
+    )
+    .unwrap();
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&session.dir), 0o700);
     assert_eq!(mode(&session.dir.join("work")), 0o700);

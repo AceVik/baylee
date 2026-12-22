@@ -16,12 +16,16 @@
 
 use super::{Frozen, RankedLink};
 use crate::bridge::{self, PlayOptions, Played};
+use crate::deckbuild::facts::Facts;
+use crate::deckbuild::work::{Base, Made};
 use crate::link::Table;
 use crate::mind::Mind;
 use crate::seat::{BridgeConfig, Labelled, SeatCore};
 use crate::transcript::Transcript;
 use anyhow::anyhow;
 use baylee_account::ranked::ai::AiKind;
+use baylee_account::ranked::ai::setup::DeckChanges;
+use baylee_account::ranked::{Format, League};
 use baylee_ai::AIProfile;
 use baylee_protocol::v1::SeatMind;
 use std::pin::Pin;
@@ -38,6 +42,11 @@ pub struct Seat<'a> {
     pub transcript: &'a mut Transcript,
     /// The bridge's pacing (the least think time a person can follow).
     pub play: &'a PlayOptions,
+    /// What the account's administrator asks of its language model
+    /// (`docs/llm-seat.md` §"The setup at Central"): said after the seat's
+    /// own rules, never in their place. A pilot without a language model
+    /// has no use for it.
+    pub guidance: Option<Arc<str>>,
 }
 
 /// How a pilot's flight ended.
@@ -51,6 +60,31 @@ pub enum Piloted {
 
 /// A pilot's flight: one match's seat played out.
 pub type Flight<'a> = Pin<Box<dyn Future<Output = anyhow::Result<Piloted>> + Send + 'a>>;
+
+/// A look of an account's language model at one of its decks at Central,
+/// between two matches.
+#[derive(Clone, Debug)]
+pub struct DeckJob {
+    /// The deck's format.
+    pub format: Format,
+    /// The account's league in it, which says how strong a deck it may
+    /// build ([`crate::deckbuild::league`]).
+    pub league: League,
+    /// The deck as it is, and what its games said.
+    pub base: Base,
+    /// The cards it may still swap today.
+    pub most: u8,
+    /// What the account's administrator lets it change.
+    pub rules: DeckChanges,
+    /// What the administrator asks of the model otherwise.
+    pub guidance: Option<Arc<str>>,
+    /// The host's legality facts.
+    pub facts: Facts,
+}
+
+/// A model's work on a deck: the changed deck, or the same one where it
+/// keeps it.
+pub type DeckWork = Pin<Box<dyn Future<Output = anyhow::Result<Made>> + Send>>;
 
 /// What plays an AI account's seats.
 pub trait Pilot: Send + Sync {
@@ -75,6 +109,19 @@ pub trait Pilot: Send + Sync {
     /// Why it cannot.
     fn ready(&self) -> Result<(), String> {
         Ok(())
+    }
+
+    /// The minds this program could fly on this machine, by profile: what
+    /// the administration offers for a new AI.
+    fn minds(&self) -> Vec<String> {
+        vec![self.profile()]
+    }
+
+    /// Has the mind look at one of its decks and change it, where this
+    /// pilot's mind does such work: `None` for every other.
+    fn change_deck(&self, job: DeckJob) -> Option<DeckWork> {
+        let _ = job;
+        None
     }
 
     /// Plays `seat` to the game's end, or hands it over.
@@ -176,6 +223,17 @@ impl Pilot for HousePilot {
 
     fn profile(&self) -> String {
         format!("house:{}", self.level)
+    }
+
+    fn minds(&self) -> Vec<String> {
+        baylee_account::ranked::ai::setup::HOUSE_MINDS
+            .iter()
+            .filter(|mind| {
+                mind.split_once(':')
+                    .is_some_and(|(_, level)| Self::new(level).is_ok())
+            })
+            .map(ToString::to_string)
+            .collect()
     }
 
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {

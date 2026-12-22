@@ -147,7 +147,7 @@ impl McpPilot {
         }
     }
 
-    async fn play(&self, link: &mut RankedLink) -> anyhow::Result<Played> {
+    async fn play(&self, link: &mut RankedLink, guidance: Option<&str>) -> anyhow::Result<Played> {
         // Spawn the trusted worker before asking Central for the 15-second ticket.
         let mut worker = Worker::spawn(&self.worker)?;
         let first = link
@@ -174,7 +174,14 @@ impl McpPilot {
         let Event::Ready { port } = tokio::time::timeout(START, worker.event()).await?? else {
             bail!("The Ranked MCP worker did not announce its listener.");
         };
-        let mut controller = invite(&self.controller, &self.controller_args, port, &code).await?;
+        let mut controller = invite(
+            &self.controller,
+            &self.controller_args,
+            port,
+            &code,
+            guidance,
+        )
+        .await?;
         drop(code);
         let played = supervise(link, &mut worker, &mut controller, seat).await;
         if played.is_ok() {
@@ -218,7 +225,7 @@ impl Pilot for McpPilot {
 
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
-            Ok(match self.play(seat.link).await {
+            Ok(match self.play(seat.link, seat.guidance.as_deref()).await {
                 Ok(played) => {
                     seat.transcript.write_value(&serde_json::json!({
                         "event": "over",
@@ -356,6 +363,11 @@ struct Invitation<'a> {
     mcp_url: String,
     enrollment_url: String,
     enrollment_token: &'a str,
+    /// What the account's administrator asks of its model, where they do:
+    /// text to add after the controller's own instructions, never in their
+    /// place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    guidance: Option<String>,
 }
 
 async fn invite(
@@ -363,6 +375,7 @@ async fn invite(
     args: &[String],
     port: u16,
     code: &str,
+    guidance: Option<&str>,
 ) -> anyhow::Result<Child> {
     let mut child = process(program)
         .args(args)
@@ -381,6 +394,7 @@ async fn invite(
             mcp_url,
             enrollment_url,
             enrollment_token: code,
+            guidance: guidance.map(crate::llm::prompt::guided),
         },
     )
     .await?;

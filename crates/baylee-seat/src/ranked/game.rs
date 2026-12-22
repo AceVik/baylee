@@ -24,6 +24,9 @@ pub struct Match {
     pub assignment: Assignment,
     /// The deck it was made with.
     pub deck: Arc<Frozen>,
+    /// What the account's administrator asked of its language model when
+    /// the match began.
+    pub guidance: Option<Arc<str>>,
 }
 
 /// How a match is played.
@@ -192,6 +195,7 @@ pub async fn play_match(
             deck: &game.deck,
             transcript: &mut transcript,
             play: &options.play,
+            guidance: game.guidance.clone(),
         })
         .await?;
     let played = match flown {
@@ -208,6 +212,7 @@ pub async fn play_match(
                     deck: &game.deck,
                     transcript: &mut transcript,
                     play: &options.play,
+                    guidance: None,
                 })
                 .await?;
             match flown {
@@ -242,7 +247,7 @@ pub async fn play_match(
 
 /// The account's standing on the player ladder of `format`, as its public
 /// profile says; `None` where it has none yet or Central cannot say.
-async fn standing(player: &Player, format: Format) -> Option<Standing> {
+pub(super) async fn standing(player: &Player, format: Format) -> Option<Standing> {
     let account = player.account();
     player
         .call(move |a| {

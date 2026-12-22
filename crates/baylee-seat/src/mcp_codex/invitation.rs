@@ -4,8 +4,9 @@ use serde::Deserialize;
 use std::io::BufRead;
 use zeroize::Zeroizing;
 
-/// The longest invitation, newline included.
-const MAX: u64 = 4096;
+/// The longest invitation, newline included: Central bounds what an
+/// administrator asks of the model to 4,000 characters.
+const MAX: u64 = 32 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -13,6 +14,8 @@ struct Raw {
     mcp_url: String,
     enrollment_url: String,
     enrollment_token: String,
+    #[serde(default)]
+    guidance: Option<String>,
 }
 
 /// A loopback MCP endpoint and the one-time code that enrolls at it.
@@ -21,9 +24,12 @@ pub(crate) struct Invitation {
     pub(crate) enrollment_url: String,
     pub(crate) port: u16,
     pub(crate) enrollment_token: Zeroizing<String>,
+    /// What the account's administrator asks of the model, to stand after
+    /// the instructions.
+    pub(crate) guidance: Option<String>,
 }
 
-/// Reads one line of at most 4096 bytes and checks it.
+/// Reads one line of at most [`MAX`] bytes and checks it.
 pub(crate) fn read(input: &mut impl BufRead) -> anyhow::Result<Invitation> {
     let mut line = Zeroizing::new(Vec::new());
     std::io::Read::take(&mut *input, MAX + 1).read_until(b'\n', &mut line)?;
@@ -64,6 +70,7 @@ fn parse(line: &[u8]) -> anyhow::Result<Invitation> {
         enrollment_url: raw.enrollment_url,
         port,
         enrollment_token: Zeroizing::new(raw.enrollment_token),
+        guidance: raw.guidance,
     })
 }
 
@@ -123,9 +130,24 @@ mod tests {
         }
     }
 
+    /// The longest guidelines Central keeps fit, whatever they are written
+    /// in.
+    #[test]
+    fn an_administrators_guidelines_come_with_it() {
+        let text = "\n".repeat(1000) + &"🜁".repeat(3000);
+        let line = serde_json::json!({
+            "mcp_url": "http://127.0.0.1:1/mcp/seat",
+            "enrollment_url": "http://127.0.0.1:1/mcp/seat/enroll",
+            "enrollment_token": "t",
+            "guidance": crate::llm::prompt::guided(&text),
+        });
+        let read = read_str(&line.to_string()).unwrap();
+        assert!(read.guidance.unwrap().contains(&text));
+    }
+
     #[test]
     fn an_oversize_line_or_an_unknown_field_is_refused() {
-        let big = format!("{}\n", "a".repeat(5000));
+        let big = format!("{}\n", "a".repeat(33_000));
         assert!(read_str(&big).is_err());
         assert!(read_str("").is_err());
         let extra = r#"{"mcp_url":"http://127.0.0.1:1/mcp/seat","enrollment_url":"http://127.0.0.1:1/mcp/seat/enroll","enrollment_token":"t","more":1}"#;

@@ -80,6 +80,7 @@ fn play(
         &invitation.mcp_url,
         invitation.port,
         SystemTime::now(),
+        invitation.guidance.as_deref(),
     )?;
     log.line(&format!(
         "game start: port {}, session {}",

@@ -28,6 +28,7 @@ pub mod history;
 pub mod league;
 pub mod lend;
 pub mod pool;
+pub mod shared;
 pub mod talk;
 #[cfg(test)]
 mod tests;

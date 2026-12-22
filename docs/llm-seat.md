@@ -1132,7 +1132,10 @@ Configure the Central AI account as Model with profile `model:<name>` and pass
 and give its installed absolute path to `--mcp-worker`. Use `--mcp-controller`
 for the trusted executable that will drive the game through MCP. The runner
 starts both executables locally with an empty environment. The controller reads
-one JSON line from stdin with `mcp_url`, `enrollment_url` and `enrollment_token`.
+one JSON line from stdin with `mcp_url`, `enrollment_url` and `enrollment_token`,
+and with `guidance` where the account's administrator asks something of its model
+([below](#the-setup-at-central)): text to put after the controller's own
+instructions, never in their place.
 It enrolls through the loopback HTTP endpoint and then uses `seat_next`,
 `seat_submit` and `card_lookup`. Central and the runner handle assignment,
 the frozen deck and relay ticket renewal. The usual configured fallback takes
@@ -1181,7 +1184,7 @@ absolute): `codex`, `codex_home` (Codex's `CODEX_HOME`, which holds the
 sign-in), `model`, `effort`, `state_dir`, `path` (the `PATH` Codex and tmux
 get), `tmux` (`null`: the pane runs as a direct child, for tests and machines
 without tmux), `keep_sessions`, `max_runs`, `max_minutes` and `instructions`
-(`null`: the built-in text). It reads the invitation (at most 4096 bytes, the
+(`null`: the built-in text). It reads the invitation (at most 32 KiB, the
 loopback seat URL only), enrolls as the fixture does, and keeps the bearer in
 memory. Each game gets `<state_dir>/sessions/<UTC stamp>-<port>/` (0700) with
 an empty `work/`, `instructions.md` and `launch.json` (Codex's argument list,
@@ -1251,8 +1254,9 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   Central allows, and at once when Central will not renew it. An older
   session keeps the matches it took and is signed out once none holds it;
   a match whose session Central ended goes on with the newest.
-- **The decks** are files on this machine, since a runner session cannot
-  read the account's library: per format the newest version in
+- **The decks** are Central's where an administrator set some up there
+  ([below](#the-setup-at-central)). Else they are files on this machine: per
+  format the newest version in
   `<decks>/<format>/vNNNN-<UTC stamp>.txt` (Baylee text with `# name:` and
   `# format:`, beside its `.json` record; `deckbuild::history`) that
   freezes and that the host would seat: checked against the host's
@@ -1527,6 +1531,44 @@ BAYLEE_E2E_AI_ARGS="--profile haiku-high --config /path/llm-seat.json" \
 BAYLEE_E2E_AI_DECKS=/var/lib/baylee-ai/<account>/decks \
   cargo dev central integration --ai-players-only
 ```
+
+### The setup at Central
+
+An administrator sets an AI player up on Central's website (22 December 2026;
+baylee-central `docs/ai-players.md` §11): its decks, for a language model a
+prompt, and what the model may change in its decks. The runner asks for it
+every 15 seconds (`ai::Request::Setup`, `ranked/desk.rs`). A Central from
+before it refuses the question; the account then plays the files on this
+machine as before, and Central is asked again in an hour. Until the first
+answer it offers nothing.
+
+- **Decks** (`ranked/rack.rs`). As soon as Central holds one deck for the
+  account, Central's decks are all it plays. The runner fetches each version in
+  the draw, runs `deckbuild::check` on it under the host's facts and reports the
+  commitment or the reasons (`Checked`), again when the facts or the blocked
+  cards change, or when a host refused the deck at a match. It offers every deck
+  that passed (`OfferDecks`); Central draws one evenly for each match. A match
+  made with a version it no longer holds is asked for (`Recall`). A deck's games
+  go to `<decks>/central/<deck>/<format>/games.jsonl`.
+- **The prompt** goes to a language model alone, after everything the seat says
+  itself (`llm::prompt::system_with`), as guidelines that hold only where the
+  seat's rules leave room. A match keeps the prompt it began with. An MCP
+  controller gets it with its invitation.
+- **Its own changes** (`ranked/change.rs`). Where they are allowed, the model
+  looks at a deck between two matches once it played five games with that
+  version, at most once a UTC day a deck: the job of `deck improve`, over a pool
+  of only the cards the administrator lets in (colours by colour identity, sets
+  by the host's printings, nothing forbidden). The change goes to Central
+  (`ChangeDeck`), which counts the cards, keeps the version before and shows
+  both; the new version is checked like any other before it is played.
+- **What goes back.** Why the account makes no offers, out of a closed list
+  (`Report`); the minds this program can fly (`Announce`: the house's levels,
+  the settings file's profiles, never a key or an address), every six hours; and,
+  from a runner of the house, the host's shared decks that pass the check
+  (`Templates`, `deckbuild/shared.rs`), for the administration's choice.
+
+The setup of older AIs is unchanged: without a deck at Central nothing differs
+but the questions asked.
 
 ## A dev table
 

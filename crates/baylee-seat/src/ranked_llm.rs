@@ -42,7 +42,7 @@ use baylee_seat::llm;
 use baylee_seat::ranked::chain::{
     Claimed, FAILED_HOLD, Held, claimed, hold_back, holding, house_at_the_end, same_model,
 };
-use baylee_seat::ranked::{Flight, Pilot, Piloted, Seat};
+use baylee_seat::ranked::{DeckJob, DeckWork, Flight, Pilot, Piloted, Seat};
 use baylee_seat::seat::{BridgeConfig, Labelled};
 use baylee_seat::spend;
 use baylee_seat::{Mind, SeatCore, declare};
@@ -126,6 +126,11 @@ fn free_check(join: Join, keys: Arc<dyn KeyStore>) -> CheckRun {
 /// A language model flying an AI account's seats.
 pub struct LlmPilot {
     paths: Vec<Path>,
+    /// Every profile of the settings file Central can name.
+    minds: Vec<String>,
+    /// The settings file and the spend book its deck work uses too.
+    config: Option<PathBuf>,
+    ledger: Option<PathBuf>,
     house_level: String,
     house: AIProfile,
     keys: Arc<dyn KeyStore>,
@@ -265,6 +270,9 @@ impl LlmPilot {
         say!("the model's access paths, in order: {}", names.join(" → "));
         let pilot = Self {
             paths,
+            minds: minds_of(&file),
+            config: setup.config.clone(),
+            ledger: setup.ledger.clone(),
             house_level: setup.house_level.clone(),
             house,
             keys,
@@ -303,7 +311,11 @@ impl LlmPilot {
     /// never checked. A path that cannot be reached or reserved is held back
     /// and the next tried ([`Self::failed`]). With the rest of the live
     /// paths behind it.
-    fn first<'a>(&self, live: &'a [&'a Path]) -> Option<(Started, &'a [&'a Path])> {
+    fn first<'a>(
+        &self,
+        live: &'a [&'a Path],
+        guidance: Option<&Arc<str>>,
+    ) -> Option<(Started, &'a [&'a Path])> {
         let now = Instant::now();
         let passed: Vec<Option<Instant>> = live.iter().map(|p| self.passed(&p.profile)).collect();
         let fresh =
@@ -312,7 +324,7 @@ impl LlmPilot {
             .filter(|&at| fresh(at))
             .chain((0..live.len()).filter(|&at| passed[at].is_some() && !fresh(at)));
         for at in order {
-            match start(live[at], &*self.keys) {
+            match start(live[at], &*self.keys, guidance) {
                 Ok(started) => return Some((started, &live[at + 1..])),
                 Err(why) => self.failed(&live[at].profile, &why),
             }
@@ -468,6 +480,17 @@ fn unlimited(join: Join, own: &baylee_client_core::llmseat::Profile) -> Join {
     }
 }
 
+/// Every profile of the settings file by the name Central can give a model's
+/// account, for the administrator's choice.
+fn minds_of(file: &baylee_client_core::llmseat::SeatSettings) -> Vec<String> {
+    file.profiles
+        .keys()
+        .map(|name| format!("model:{name}"))
+        .filter(|mind| baylee_account::ranked::ai::ranked_profile(mind))
+        .take(baylee_account::ranked::ai::setup::MAX_MINDS)
+        .collect()
+}
+
 /// Whether the profile `own` names no per-game budget: its game is then
 /// counted in the spend book and never reserved against a budget it does
 /// not have (a reservation counts in full until it settles, so a lifted
@@ -485,8 +508,9 @@ struct Started {
     think: Duration,
 }
 
-/// Reaches `path` and reserves its game in its book.
-fn start(path: &Path, keys: &dyn KeyStore) -> Result<Started, String> {
+/// Reaches `path` and reserves its game in its book, its model told what
+/// the account's administrator asks of it.
+fn start(path: &Path, keys: &dyn KeyStore, guidance: Option<&Arc<str>>) -> Result<Started, String> {
     let Reachable {
         mut plan,
         credentials,
@@ -495,6 +519,7 @@ fn start(path: &Path, keys: &dyn KeyStore) -> Result<Started, String> {
     } = reach(&path.join, None, &[], &env, keys)
         .map_err(|e| format!("{e:#}"))?
         .ok_or_else(|| format!("the settings file names no profile «{}»", path.profile))?;
+    plan.settings.guidance = guidance.cloned();
     let mut booked = book
         .map(|book| {
             spend::reserve_or_count(
@@ -535,6 +560,20 @@ impl Pilot for LlmPilot {
 
     fn profile(&self) -> String {
         format!("model:{}", self.paths[0].profile)
+    }
+
+    fn minds(&self) -> Vec<String> {
+        self.minds.clone()
+    }
+
+    fn change_deck(&self, job: DeckJob) -> Option<DeckWork> {
+        Some(Box::pin(crate::deckbuild_cli::look(
+            self.paths.first()?.profile.clone(),
+            self.config.clone(),
+            self.ledger.clone(),
+            job,
+            Arc::clone(&self.keys),
+        )))
     }
 
     /// Ready while a live path's free check passed within [`CHECK_STANDS`];
@@ -578,7 +617,7 @@ impl Pilot for LlmPilot {
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
             let live = self.live(Instant::now());
-            let Some((started, rest)) = self.first(&live) else {
+            let Some((started, rest)) = self.first(&live, seat.guidance.as_ref()) else {
                 return Ok(Piloted::HandOver(
                     "no access path of the model could take the game".into(),
                 ));
@@ -594,11 +633,14 @@ impl Pilot for LlmPilot {
             let mut chain = Vec::with_capacity(rest.len() + 1);
             for path in rest {
                 match reach(&path.join, None, &[], &env, &*self.keys) {
-                    Ok(Some(reached)) => chain.push(holding(
-                        standing_by(&path.profile, reached, &fallen, path.unbudgeted),
-                        first.clone(),
-                        Arc::clone(&self.held),
-                    )),
+                    Ok(Some(mut reached)) => {
+                        reached.plan.settings.guidance.clone_from(&seat.guidance);
+                        chain.push(holding(
+                            standing_by(&path.profile, reached, &fallen, path.unbudgeted),
+                            first.clone(),
+                            Arc::clone(&self.held),
+                        ));
+                    }
                     Ok(None) => {}
                     Err(e) => self.hold(&path.profile, FAILED_HOLD, &format!("{e:#}")),
                 }

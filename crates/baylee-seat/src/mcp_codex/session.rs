@@ -51,13 +51,15 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.write_all(bytes)
 }
 
-/// Creates the session directory with its `work/`, `instructions.md` and
+/// Creates the session directory with its `work/`, `instructions.md` (with
+/// the `guidance` of the account's administrator after them) and
 /// `launch.json`.
 pub(crate) fn create(
     config: &Config,
     mcp_url: &str,
     port: u16,
     now: SystemTime,
+    guidance: Option<&str>,
 ) -> anyhow::Result<Session> {
     let sessions = config.state_dir.join("sessions");
     private_dir(&sessions)?;
@@ -67,13 +69,10 @@ pub(crate) fn create(
     let work = dir.join("work");
     std::fs::DirBuilder::new().mode(0o700).create(&work)?;
     let instructions = dir.join("instructions.md");
+    let own = config.instructions.as_deref().unwrap_or(argv::INSTRUCTIONS);
     write_private(
         &instructions,
-        config
-            .instructions
-            .as_deref()
-            .unwrap_or(argv::INSTRUCTIONS)
-            .as_bytes(),
+        format!("{own}{}", guidance.unwrap_or_default()).as_bytes(),
     )?;
     let name = format!("mcp-{id}");
     let home = config.codex_home.to_string_lossy().into_owned();

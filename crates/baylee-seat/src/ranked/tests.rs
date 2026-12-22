@@ -67,10 +67,10 @@ fn a_deck_freezes_to_the_rows_the_commitment_binds() {
 }
 
 /// A scratch directory, removed when dropped.
-struct Scratch(std::path::PathBuf);
+pub(super) struct Scratch(pub(super) std::path::PathBuf);
 
 impl Scratch {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = std::env::temp_dir().join(format!("baylee-ranked-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
@@ -255,7 +255,7 @@ fn the_runner_token_comes_from_a_file_or_the_store_and_is_never_quoted() {
 }
 
 /// The host's facts: Forest at `verdict` in Standard, and the blocks given.
-fn facts(
+pub(super) fn facts(
     verdict: &str,
     blocked: Vec<baylee_client_core::lobby::BlockedCard>,
 ) -> crate::deckbuild::facts::Facts {
