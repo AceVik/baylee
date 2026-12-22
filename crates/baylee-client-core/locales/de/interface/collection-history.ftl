@@ -1,6 +1,8 @@
 ### One thing the interface says.
 # Arguments: rank
 CosmeticRankReward = Rangbelohnung · { $rank }
+# Where a sleeve or playmat came from: given to this one player.
+CosmeticPersonalGift = Ein persönliches Geschenk
 PreviewTurn = Umdrehen
 PreviewRotate = Andere Hälfte
 ApplyPrinting = Auf diese Zeile anwenden

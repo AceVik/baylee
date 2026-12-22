@@ -209,7 +209,7 @@ fn stage_advent(
                     looks.as_deref_mut(),
                     &ask.wear,
                 ),
-                "calendar" | "lobby" => stage_calendar(
+                "calendar" | "lobby" | "gifts" => stage_calendar(
                     book.as_deref_mut(),
                     images.as_deref_mut(),
                     lobby.as_deref_mut(),
@@ -282,7 +282,8 @@ const fn this_year() -> u16 {
     2026
 }
 
-/// The calendar, or the lobby with the calendar's entry, without an account.
+/// The calendar, the lobby with the calendar's entry, or two unseen personal
+/// gifts, without an account.
 #[cfg(not(target_arch = "wasm32"))]
 fn stage_calendar(
     book: Option<&mut crate::lobby::advent::Book>,
@@ -295,6 +296,8 @@ fn stage_calendar(
     };
     if screen == "calendar" {
         book.seed_dev_calendar(images);
+    } else if screen == "gifts" {
+        book.seed_gifts(images);
     } else {
         book.seed_dev_lobby(images);
         if let Some(lobby) = lobby {

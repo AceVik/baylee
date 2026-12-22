@@ -1,4 +1,5 @@
 CosmeticRankReward = Награда за ранг · { $rank }
+CosmeticPersonalGift = Личный подарок
 PreviewTurn = Перевернуть
 PreviewRotate = Другая сторона
 ApplyPrinting = Применить к этой строке

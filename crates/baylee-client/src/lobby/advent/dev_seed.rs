@@ -97,6 +97,17 @@ impl Book {
         self.touch();
     }
 
+    /// Two of those designs as personal gifts nobody has seen yet, in a closed
+    /// book: the presenter (`personal`) opens them as after a sign-in.
+    pub(crate) fn seed_gifts(&mut self, images: &mut Assets<Image>) {
+        self.seed_gallery(images);
+        self.inventory
+            .retain(|item| [SLEEVE.0, PLAYMAT.0].contains(&item.id[0]));
+        for item in &mut self.inventory {
+            item.source = Source::Personal;
+        }
+    }
+
     /// Render a seeded inventory item in the victory sheet. No collection
     /// mutation and no completion request are involved.
     pub(crate) fn dev_prize(&self, door: u8) -> Option<baylee_account::advent::Reward> {

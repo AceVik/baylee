@@ -438,6 +438,31 @@ draws and interrupted games skip this cue. Both the crest and the result
 follow the player's animation speed. Reduced motion or low effects show
 the finished ornament immediately and omit the moving light.
 
+### Personal gifts
+
+A sleeve or playmat Central grants one account (`Source::Personal`) opens by
+itself in the reward viewer after sign-in, one gift at a time
+(`lobby/advent/personal.rs`), and is labelled as a personal gift wherever its
+origin is shown. Like the whole collection it exists in the native client
+only. Access comes from the session's inventory alone, and the picture is
+fetched through that account like any owned item.
+
+The picture is fetched first, and the viewer opens on it once the lobby is
+idle: a hub screen (Play, Decks, Replays) with no sheet, menu, caret in a
+field, chat, report form, sign-in flight or cover. This reads the shell's own
+stack (`shortcuts::write_stack`), so whatever holds the shell's keys also holds
+a gift back. The next gift waits until the viewer is closed. A picture that
+cannot be fetched never opens an empty viewer; it is asked for again when a
+newer media catalog arrives and at the next sign-in.
+
+A gift counts as shown once it stood in the viewer with its picture, also when
+the player opened it from the collection. This device then keeps one line for
+the pair of account and gift in `seen-gifts.json` beside the settings
+(`settings::store`): a SHA-256 digest that names neither of them and grants
+nothing. Another account on the same device sees its own gifts, even one with
+the same artwork. A record that cannot be read or written shows a gift again
+rather than hiding it.
+
 ## Tower Echoes run client
 
 `baylee-client-core::echoes` is the new renderer-free state machine for the
