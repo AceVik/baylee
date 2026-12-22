@@ -16695,7 +16695,7 @@ impl Tx<'_> {
         if expected_origin == "Battlefield"
             && matches!(
                 api.as_str(),
-                "SacrificeAll" | "DestroyAll" | "ChangeZoneAll" | "PumpAll"
+                "SacrificeAll" | "DestroyAll" | "ChangeZoneAll"
             )
         {
             let valid_key = if api == "ChangeZoneAll" {
@@ -16742,11 +16742,6 @@ impl Tx<'_> {
                     ("PlayerRel::You", ChooseCtrlScope::You) if ctrl_param.is_none() => {
                         Some(Some("YouCtrl"))
                     }
-                    ("PlayerRel::Chosen", ChooseCtrlScope::Targeted)
-                        if ctrl_param.is_none() && api == "PumpAll" =>
-                    {
-                        Some(None)
-                    }
                     (single, ChooseCtrlScope::None)
                         if Self::is_single_seat_rel(single) && ctrl_param.is_none() =>
                     {
@@ -16788,8 +16783,6 @@ impl Tx<'_> {
                                 )
                             })
                         }
-                        "PumpAll" => Self::lane_filter_others_cannot_block(&mut sp_try)
-                            .map(|effect| ("ChooseMove::None".to_string(), vec![effect])),
                         "ChangeZoneAll"
                             if sp_try.take("Origin").as_deref() == Some("Battlefield") =>
                         {

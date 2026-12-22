@@ -3331,6 +3331,11 @@ impl Tx<'_> {
         if api != "RemoveCounter" {
             self.chain_prev_removed_counters = false;
         }
+        let effects = if second_target_here && api == "DealDamage" {
+            self.lane_filter_one_damage_event(chain, sub.as_deref(), effects)?
+        } else {
+            effects
+        };
         let choice_index = chain.effects.len();
         let saved_imp = self.wave30a_allow_clear_imprinted;
         Self::push_effects_merging_kicked(&mut chain.effects, effects);

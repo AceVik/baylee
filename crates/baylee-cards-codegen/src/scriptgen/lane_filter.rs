@@ -617,7 +617,12 @@ impl Tx<'_> {
         chain: &Chain,
     ) -> Option<String> {
         let first = chain.target.as_deref()?;
-        if api == "DealDamage" && p.peek("TargetUnique") == Some("True") {
+        // Three groups of targets have no effect that deals them their
+        // damage as one event (CR 120.4b).
+        if api == "DealDamage"
+            && chain.second_target.is_none()
+            && p.peek("TargetUnique") == Some("True")
+        {
             if valid == "Any" {
                 // Another object or another player than the first
                 // (CR 601.2c): the caller turns `TargetUnique$` into the
@@ -669,10 +674,59 @@ impl Tx<'_> {
         Some(format!("TargetSpec::ObjectOfFirstTargetsPlayer(&{name})"))
     }
 
+    /// "3 damage to target player and 3 damage to target creature that
+    /// player controls": one sentence is one damage event (CR 120.4b), which
+    /// the script says by gathering the damage first. The effect that deals
+    /// to both groups at once has one amount, so two amounts stay refused.
+    pub(super) fn lane_filter_one_damage_event(
+        &mut self,
+        chain: &mut Chain,
+        next: Option<&str>,
+        effects: Vec<String>,
+    ) -> Option<Vec<String>> {
+        let gathered = next
+            .and_then(|name| self.svars.get(name.trim()))
+            .is_some_and(|line| line.trim().starts_with("DB$ DamageResolve"));
+        let read_here = chain.second_target.as_deref().is_some_and(|spec| {
+            spec == "TargetSpec::AnyTarget"
+                || spec.starts_with("TargetSpec::ObjectOfFirstTargetsPlayer(")
+        });
+        if !gathered || !read_here {
+            return Some(effects);
+        }
+        let amount = |effect: &str| -> Option<String> {
+            let (amount, _) = effect
+                .strip_prefix("Effect::DealDamage { amount: ")?
+                .rsplit_once(", target: ")?;
+            Some(amount.to_string())
+        };
+        let first = chain.effects.last().and_then(|effect| amount(effect));
+        let second = match &effects[..] {
+            [only] => only
+                .strip_prefix("Effect::WithSecondTarget(&[")
+                .and_then(amount),
+            _ => None,
+        };
+        if first.is_none() || first != second {
+            return self.deny("one damage event of two amounts".to_string());
+        }
+        chain.effects.pop();
+        Some(vec![format!(
+            "Effect::DealDamageToBothTargetInstances {{ amount: {} }}",
+            first?
+        )])
+    }
+
     /// "Each creature that player controls" of a sweep, where the ability
-    /// has one player for its target.
+    /// has one player for its target. A sweep in the same sentence as damage
+    /// to that player is one event with it (CR 120.4b), which two effects
+    /// are not.
     pub(super) fn lane_filter_chosen_players(&mut self, valid: &str) -> Option<String> {
-        if self.current_single_player_rel != Some("PlayerRel::Chosen") {
+        let gathered = self
+            .svars
+            .values()
+            .any(|line| line.trim().starts_with("DB$ DamageResolve"));
+        if gathered || self.current_single_player_rel != Some("PlayerRel::Chosen") {
             return None;
         }
         let valid = valid.replace("ControlledBy TargetedPlayer", "TargetedPlayerCtrl");
@@ -772,20 +826,6 @@ impl Tx<'_> {
         ))
     }
 
-    /// "Other creatures they control can't block this turn", of a sweep over
-    /// what was not chosen.
-    pub(super) fn lane_filter_others_cannot_block(p: &mut Params) -> Option<String> {
-        (p.take("KW").as_deref() == Some("HIDDEN CARDNAME can't block.") && p.exhausted()).then(
-            || {
-                "Effect::RepeatEachObject { zone: ZoneSel::Battlefield, filter: &Filter::Any, \
-                 only_found: true, then: &[Effect::ModifyEvent { \
-                 modifier: Modifier::AddKeyword(KeywordSet::CANT_BLOCK), \
-                 duration: Duration::UntilEndOfTurn }] }"
-                    .to_string()
-            },
-        )
-    }
-
     /// Amounts the older readers have no words for.
     pub(super) fn lane_filter_amount(&self, def: &str) -> Option<String> {
         let (base, suffix) = def
@@ -794,6 +834,12 @@ impl Tx<'_> {
         let amount = match base.trim() {
             "PlayerCountOpponents$HasPropertywasDealtCombatDamageThisTurn" => {
                 "Amount::OpponentsDealtCombatDamageThisTurn"
+            }
+            // "For each counter on it" of this card as it last was.
+            "TriggeredCard$CardCounters.ALL" | "TriggeredCardLKICopy$CardCounters.ALL"
+                if self.trigger_is_self && !self.in_delayed =>
+            {
+                "Amount::TotalCountersOnSource"
             }
             // The creator of a token is its owner (CR 111.2).
             TOKENS_YOU_CREATED => {

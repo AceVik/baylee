@@ -327,6 +327,30 @@ fn a_creature_the_first_targets_player_controls() {
 }
 
 #[test]
+fn damage_to_two_targets_in_one_sentence_is_one_event() {
+    let line = |second: &str, amount: u8| {
+        sorcery(&format!(
+            "A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ 2 | DamageMap$ True | SubAbility$ More\n\
+             SVar:More:DB$ DealDamage | ValidTgts$ {second} | NumDmg$ {amount} | SubAbility$ All\n\
+             SVar:All:DB$ DamageResolve"
+        ))
+    };
+    for second in [
+        "Any | TargetUnique$ True",
+        "Creature.ControlledBy TargetedOrController",
+    ] {
+        let said = said(&line(second, 2));
+        assert!(
+            said.contains("DealDamageToBothTargetInstances { amount: Amount::Fixed(2) }")
+                && !said.contains("Effect::DealDamage {"),
+            "{said}"
+        );
+        // One effect has one amount.
+        refused(&line(second, 1));
+    }
+}
+
+#[test]
 fn what_crewed_this_vehicle_this_turn() {
     let line = |who: &str, says: &str| {
         format!(
@@ -445,6 +469,11 @@ fn each_creature_the_chosen_player_controls() {
         ],
     );
     refused(&line("Creature"));
+    // One sentence is one damage event, which two effects are not.
+    refused(&format!(
+        "{} | SubAbility$ Both\nSVar:Both:DB$ DamageResolve",
+        line("Player").trim_end()
+    ));
 }
 
 #[test]
@@ -534,24 +563,6 @@ fn a_sweep_of_the_mana_value_the_counters_say() {
 }
 
 #[test]
-fn the_creatures_not_chosen_cannot_block() {
-    let line = |keyword: &str| {
-        sorcery(&format!(
-            "A:SP$ ChooseCard | ValidTgts$ Opponent | Mandatory$ True | Choices$ Creature.TargetedPlayerCtrl | SubAbility$ Rest\n\
-             SVar:Rest:DB$ PumpAll | ValidCards$ Creature.nonChosenCard+TargetedPlayerCtrl | KW$ {keyword}"
-        ))
-    };
-    says(
-        &line("HIDDEN CARDNAME can't block."),
-        &[
-            "for_unchosen: &[Effect::RepeatEachObject",
-            "KeywordSet::CANT_BLOCK",
-        ],
-    );
-    refused(&line("Trample"));
-}
-
-#[test]
 fn an_amount_of_this_turns_events() {
     let line = |amount: &str| sorcery(&format!("A:SP$ Draw | NumCards$ X\nSVar:X:{amount}"));
     says(
@@ -611,4 +622,17 @@ fn the_counters_among_all_players() {
         &["Amount::PlayerCounters { player: PlayerRel::EachPlayer, kind: CounterKind::Rad }"],
     );
     refused(&line("PlayerCountOthers"));
+}
+
+#[test]
+fn every_counter_the_dying_card_had() {
+    let line = |valid: &str| {
+        creature(&format!(
+            "T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ {valid} | Execute$ Cards\n\
+             SVar:Cards:DB$ Draw | NumCards$ X\n\
+             SVar:X:TriggeredCard$CardCounters.ALL"
+        ))
+    };
+    says(&line("Card.Self"), &["Amount::TotalCountersOnSource"]);
+    refused(&line("Creature.YouCtrl"));
 }

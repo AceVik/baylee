@@ -775,14 +775,24 @@ fn wave28d_filter_copy_and_pump_refusals() {
         "Name:BracersLike\nManaCost:2\nTypes:Artifact\n\
          T:Mode$ AbilityCast | ValidCard$ Creature.YouCtrl | ValidSA$ SpellAbility.!ManaAbility | TriggerZones$ Battlefield | Execute$ TrigCopy\n\
          SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | CopyAmount$ 2 | MayChooseTarget$ True",
-        // Gravitic Punch (DamageEqualToPower only supports battlefield objects, not players) MUST refuse!
+    ] {
+        assert!(refused_w28d(bad), "must refuse:\n{bad}");
+    }
+    // Gravitic Punch: `DamageEqualToPower` names battlefield objects only, so
+    // the creature deals its damage to a player as the object of a loop.
+    let punch = read_w28d(
         "Name:GraviticPunch\nManaCost:3 R\nTypes:Sorcery\n\
          A:SP$ TargetOnly | ValidTgts$ Creature.YouCtrl | SubAbility$ SoulsDamage\n\
          SVar:SoulsDamage:DB$ DealDamage | ValidTgts$ Player | TargetUnique$ True | NumDmg$ X | DamageSource$ ParentTarget\n\
          SVar:X:ParentTargeted$CardPower",
-    ] {
-        assert!(refused_w28d(bad), "must refuse:\n{bad}");
-    }
+    );
+    assert!(
+        punch.abilities[0].contains(
+            "Effect::EventObjectDealsDamageEqualToPower { target: TargetSpec::Player(PlayerRel::Chosen) }"
+        ) && !punch.abilities[0].contains("Effect::DamageEqualToPower"),
+        "{}",
+        punch.abilities[0]
+    );
 }
 
 #[test]
@@ -1258,10 +1268,11 @@ fn wave28d_p2_refusals() {
         // GainControl with unsupported LoseControl$ Never -> MUST refuse!
         "Name:TreasureNabberLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ GainControl | ValidTgts$ Artifact | LoseControl$ Never",
-        // Radiating Lightning (DamageAll Creature.TargetedPlayerCtrl) -> MUST refuse!
+        // Radiating Lightning (DamageAll Creature.TargetedPlayerCtrl in one damage event) -> MUST refuse!
         "Name:RadiatingLike\nManaCost:3 R\nTypes:Instant\n\
-         A:SP$ DealDamage | ValidTgts$ Player | NumDmg$ 3 | SubAbility$ DBAll\n\
-         SVar:DBAll:DB$ DamageAll | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 1",
+         A:SP$ DealDamage | ValidTgts$ Player | NumDmg$ 3 | DamageMap$ True | SubAbility$ DBAll\n\
+         SVar:DBAll:DB$ DamageAll | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 1 | SubAbility$ DBRes\n\
+         SVar:DBRes:DB$ DamageResolve",
         // Vaan, Street Thief: ForgetPlayed$ True + ConditionDefined$ Remembered ("If you don't") -> MUST refuse!
         "Name:VaanLike\nManaCost:2 R\nTypes:Legendary Creature Human Scout\nPT:2/2\n\
          T:Mode$ DamageDoneOnce | ValidSource$ Scout.YouCtrl | TriggerZones$ Battlefield | ValidTarget$ Player | CombatDamage$ True | Execute$ TrigDig\n\

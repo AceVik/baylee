@@ -800,7 +800,7 @@ fn a_static_ability_refuses_what_it_cannot_say() {
     assert!(refused(
         "Name:X\nTypes:Creature\n\
          S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddPower$ 1 | \
-         IsPresent$ Island.YouCtrl | PresentCompare$ EQ2\n"
+         IsPresent$ Island.YouCtrl | PresentCompare$ NE2\n"
     ));
     // A mode that is not Continuous is not this rule.
     assert!(refused(
