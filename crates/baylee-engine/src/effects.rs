@@ -2868,7 +2868,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            340,
+            341,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3011,7 +3011,7 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (94, 251));
+        assert_eq!((locking, all.len() - locking), (94, 252));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole
