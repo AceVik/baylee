@@ -1024,6 +1024,17 @@ impl Tx<'_> {
                 "Filter::Not(&Filter::AttachedToBySource)".to_string()
             }
             "Attached" => "Filter::AttachedToSource".to_string(),
+            // "A creature with the greatest power among creatures on the
+            // battlefield", ties included. The comparison is among creatures,
+            // so what it is asked of has to be one too: a permanent that only
+            // prints a power (an uncrewed Vehicle) never qualifies. The
+            // clause is added where the base did not say it already.
+            "greatestPower" if !card_zone => {
+                if !clauses.iter().any(|clause| clause == "Filter::CREATURE") {
+                    clauses.push("Filter::CREATURE".to_string());
+                }
+                super::atoms::GREATEST_POWER_ON_BATTLEFIELD.to_string()
+            }
             "PairedWith" if !card_zone => "Filter::PairedWithSource".to_string(),
             "equipped" => "Filter::Equipped".to_string(),
             "!equipped" => "Filter::Not(&Filter::Equipped)".to_string(),

@@ -1085,16 +1085,21 @@ fn matches(
             Trigger::DealsDamageToPlayer {
                 source: filter,
                 player: who,
+            }
+            | Trigger::DealsNoncombatDamageToPlayer {
+                source: filter,
+                player: who,
             },
             GameEvent::DamageDealt {
                 source: Some(damage_source),
                 target: crate::event::DamageTarget::Player(player),
                 amount,
-                ..
+                is_combat,
             },
         ) => {
             let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
+                && !(*is_combat && matches!(trigger, Trigger::DealsNoncombatDamageToPlayer { .. }))
                 && eval::players_for_source(*who, state, you, Some(source))
                     .is_some_and(|players| players.contains(player))
                 && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(
@@ -1176,9 +1181,10 @@ fn matches(
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
         }
         // The player's side of the arm above: once for a step's combat
-        // damage to that player, once for every other damage event.
+        // damage to that player, once for every other damage event. The
+        // noncombat form hears only the second kind.
         (
-            Trigger::PlayerDealtDamage(rel),
+            Trigger::PlayerDealtDamage(rel) | Trigger::PlayerDealtNoncombatDamage(rel),
             GameEvent::DamageDealt {
                 target: target @ crate::event::DamageTarget::Player(player),
                 amount,
@@ -1189,7 +1195,9 @@ fn matches(
             *amount > 0
                 && eval::players_for_source(*rel, state, you, Some(source))
                     .is_some_and(|seats| seats.contains(player))
-                && (!*is_combat || first_combat_damage_to(event, batch, *target))
+                && (!*is_combat
+                    || (matches!(trigger, Trigger::PlayerDealtDamage(_))
+                        && first_combat_damage_to(event, batch, *target)))
         }
         (
             Trigger::CountersPlaced {
@@ -1818,7 +1826,8 @@ fn matches(
                 })
         }
         (
-            Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter),
+            Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter)
+            | Trigger::DealsCombatDamageToPlayerOrBattle(filter),
             GameEvent::DamageDealt {
                 source: Some(damage_source),
                 target,
@@ -1827,15 +1836,17 @@ fn matches(
             },
         ) => {
             let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            let other_recipient =
+                if matches!(trigger, Trigger::DealsCombatDamageToPlayerOrBattle(_)) {
+                    baylee_core::types::TypeSet::BATTLE
+                } else {
+                    baylee_core::types::TypeSet::PLANESWALKER
+                };
             let valid_target = match target {
                 crate::event::DamageTarget::Player(_) => true,
-                crate::event::DamageTarget::Object(id) => {
-                    state.object_or_departed(*id).is_some_and(|o| {
-                        o.characteristics()
-                            .types
-                            .contains(baylee_core::types::TypeSet::PLANESWALKER)
-                    })
-                }
+                crate::event::DamageTarget::Object(id) => state
+                    .object_or_departed(*id)
+                    .is_some_and(|o| o.characteristics().types.contains(other_recipient)),
             };
             valid_target
                 && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {

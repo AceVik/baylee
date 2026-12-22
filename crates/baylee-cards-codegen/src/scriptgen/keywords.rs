@@ -3742,7 +3742,10 @@ impl Tx<'_> {
                     }
                 }
             }
-            'T' => self.triggered(spec),
+            'T' => {
+                self.on_printed_trigger = true;
+                self.triggered(spec)
+            }
             'S' if self.is_ai_only_static(spec) => Some(()),
             'S' if Self::should_bypass_extra_static(spec) => self.static_ability(spec),
             'S' => match self.try_extra_static(spec) {

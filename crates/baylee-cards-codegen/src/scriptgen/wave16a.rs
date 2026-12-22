@@ -178,11 +178,13 @@ fn is_player_damage_trigger(trigger: &str) -> bool {
     trigger.starts_with("Trigger::DealsCombatDamageToPlayer(")
         || trigger.starts_with("Trigger::DealsCombatDamageToOpponent(")
         || trigger.starts_with("Trigger::DealsDamageToPlayer ")
+        || trigger.starts_with("Trigger::DealsNoncombatDamageToPlayer ")
         || trigger.starts_with("Trigger::DealsDamageToOpponent(")
         || trigger.starts_with("Trigger::OneOrMoreDealCombatDamageToPlayer(")
         || trigger.starts_with("Trigger::DealsCombatDamageToYou(")
         || trigger.starts_with("Trigger::DealsCombatDamage(")
         || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrPlaneswalker(")
+        || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrBattle(")
 }
 
 impl Tx<'_> {

@@ -2961,7 +2961,9 @@ Effects:
   one question per card type among the revealed cards (CR 205.2a).
 - **`Effect::MayDoOnceEachTurn { effects }`** is "You may …. Do this only
   once each turn." (The Reaper, King No More). Only a yes uses the turn's
-  go.
+  go, and once it is used the ability doesn't trigger again that turn under
+  the same controller (CR 603.2h, from rules revision 6). Write it as an
+  instruction of the ability itself, never inside another one.
 - **`Effect::NthResolutionThisTurn { effects }`** runs the nth effect on
   the ability's nth resolution this turn (Omnath, Locus of Creation).
 - **`Effect::IfTargetMatches { filter, then }`** is "… target … if it's
@@ -3039,6 +3041,27 @@ Triggers, reflexive events and amounts:
   step's combat damage to that player and once for every other damage
   event. "That many" is `Amount::EventAmount`, which for combat is the
   step's whole total to that player, not the first attacker's share.
+- **`Trigger::DealsNoncombatDamageToPlayer { source, player }`** is
+  "whenever a source you control deals noncombat damage to an opponent"
+  (Chandra's Incinerator), and with `Filter::Any` "whenever an opponent is
+  dealt noncombat damage" (Chandra's Spitfire). Only the combat damage step
+  deals combat damage (CR 120.2a), so an attacker's own ability is heard.
+  `TargetSpec::EventObject` is the source, a spell included,
+  `PlayerRel::DamagedPlayer` the player and `Amount::EventAmount` the amount.
+  It triggers once for each source and each player it damages.
+- **`Trigger::PlayerDealtNoncombatDamage(rel)`** is the same half of
+  `PlayerDealtDamage` (Wildfire Elemental), for a sentence that names no
+  source.
+- **`Trigger::DealsCombatDamageToPlayerOrBattle(filter)`** is "whenever
+  [a creature] deals combat damage to a player or battle" (Deeproot
+  Wayfinder). Damage to a planeswalker is not heard; that is
+  `DealsCombatDamageToPlayerOrPlaneswalker`.
+- **`Trigger::SpellCast`** with **`Filter::FirstMatchingSpellThisTurn(&spell)`**
+  beside the same `spell` filter is "whenever you cast your first enchantment
+  spell each turn" (Tuvasa the Sunlit). Both filters name the caster
+  (`ControlledByYou`); a spell cast before the permanent arrived counts, and
+  one that does not match uses nothing up. "Your first spell" and "your first
+  noncreature spell" keep `NthSpellCast` and `FirstNoncreatureSpellCast`.
 - **`ReflexiveEvent::ExiledThis`** is "You may exile it. When you do, …"
   (The Balrog of Moria). The action is `Effect::ExileSource`.
 
@@ -3614,7 +3637,8 @@ grant, Venser his emblem's trigger, Opposition Agent the real search
 takeover rather than the lock the entry described, and Path of Ancestry,
 Padeem, Reflections of Littjara, Wizard Class, City of Brass, Everybody
 Lives! and the daybound villagers the rest of it. Only battles survived, on
-the strength of Invasion of Ikoria still being a stub.
+the strength of Invasion of Ikoria then being a stub; they have since been
+built too, that card among them.
 
 That is not a bookkeeping slip, it is the expensive kind of stale. This file
 is handed verbatim to every card lane as its contract, so a sentence here
@@ -3625,8 +3649,6 @@ and an entry is cheap to check: it names a card, and the card says.
 
 What is genuinely absent today:
 
-- Battles (Invasion of Ikoria is a stub; `TypeSet::BATTLE` exists and
-  nothing plays one).
 - Stickers and attractions.
 - Subgames, and ante.
 
