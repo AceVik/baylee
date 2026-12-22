@@ -704,6 +704,10 @@ struct Tx<'a> {
     /// True while lowering a granted trigger inside `S:Mode$ Continuous | AddTrigger$`,
     /// whose battlefield zone is inherited from the granting static.
     in_granted_trigger: bool,
+    /// Set for the trigger about to be read when it is one of the card's own
+    /// `T:` lines; [`Tx::triggered`] takes it, so a granted, a delayed or an
+    /// emblem's trigger read on the way never sees it.
+    on_printed_trigger: bool,
     /// While splitting a line whose numeric parameter references a
     /// `Count$Kicked.<A>.<B>` `SVar` into `Effect::IfKicked { then, otherwise }`,
     /// holds `Some(true)` for the kicked arm and `Some(false)` for the
@@ -974,6 +978,7 @@ impl<'a> Tx<'a> {
             trigger_self_etb_kicked_with: None,
             trigger_self_spell_cond: None,
             in_granted_trigger: false,
+            on_printed_trigger: false,
             kicked_branch: None,
             kicked_branch_used: std::cell::Cell::new(false),
             counter_on_source: false,

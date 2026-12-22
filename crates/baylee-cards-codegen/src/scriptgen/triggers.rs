@@ -2793,6 +2793,7 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     pub(super) fn triggered(&mut self, spec: &str) -> Option<()> {
+        let is_printed = std::mem::take(&mut self.on_printed_trigger);
         let Some((mode, mut p)) = Params::parse(spec) else {
             return self.deny("a `T:` line with no `$` in it".to_string());
         };
@@ -3260,6 +3261,23 @@ impl Tx<'_> {
                     (true, Some(rel))
                 }
             };
+        // "Do this only once each turn." beside "you may": the go is spent by
+        // doing it and not by triggering, which is
+        // `Effect::MayDoOnceEachTurn`. The engine keeps the go under the
+        // ability's own place on its permanent, so it is read on a printed
+        // trigger whose controller decides, and on one such trigger a card.
+        // `ActivationLimit$ 1` beside it keeps its record in the same place.
+        let once_each_turn = is_printed
+            && may
+            && decider.as_deref() == Some("You")
+            && once_per_turn.is_empty()
+            && !self
+                .body
+                .abilities
+                .iter()
+                .any(|ability| ability.contains("Effect::MayDoOnceEachTurn"))
+            && p.peek("ResolvedLimit") == Some("1")
+            && p.take("ResolvedLimit").is_some();
         if !p.exhausted() {
             if let Some(key) = p.first_key() {
                 return self.deny(format!("unclaimed parameter `{mode}.{key}`"));
@@ -3737,6 +3755,25 @@ impl Tx<'_> {
         };
         let effects = chain.effects.join(", ");
         let has_targets = chain.target.is_some() || chain.second_target.is_some();
+        if once_each_turn {
+            // The one "you may" of the sentence is the go. A price, or an
+            // effect that asks again, would spend it on a second question
+            // answered no.
+            let asks_again = [
+                "MayDo",
+                "PlayerMayPay",
+                "optional: true",
+                "min: 0,",
+                "min_pick: 0,",
+            ]
+            .iter()
+            .any(|needle| effects.contains(needle));
+            if !may || price.is_some() || mandatory_sac_self || asks_already || asks_again {
+                return self.deny(
+                    "`ResolvedLimit$ 1` on a choice that is not one plain \"you may\"".to_string(),
+                );
+            }
+        }
         let effects = match price {
             Some(price) => {
                 if matches!(
@@ -3758,6 +3795,9 @@ impl Tx<'_> {
             }
             None if mandatory_sac_self => {
                 format!("Effect::SacrificeSelfThen {{ then: &[{effects}] }}")
+            }
+            None if once_each_turn => {
+                format!("Effect::MayDoOnceEachTurn {{ effects: &[{effects}] }}")
             }
             None if may && !asks_already => match may_decider {
                 Some(decider_rel) => {
