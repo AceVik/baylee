@@ -49,6 +49,9 @@ use std::time::Duration;
 
 use crate::settings::ClientSettings;
 
+#[cfg(target_arch = "wasm32")]
+mod page;
+
 /// The graphics settings in force this frame: the device's choice, or the
 /// preset its GPU picked when it never chose.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -369,10 +372,35 @@ pub fn ambient_detail(in_use: Option<&InUse>) -> f32 {
     )
 }
 
-/// Whether the primary window has the focus; `true` without one (a test, an
-/// embedding host), which keeps everything audible and paced as in front.
+/// Whether the player is at this window: it has the keyboard, rather than
+/// standing beside or behind another one.
+///
+/// Everything that rests in the background asks here (the frame rate, the
+/// sound, what counts as read), never `Window::focused` itself.
+#[must_use]
+pub fn in_front(window: &Window) -> bool {
+    // PLATFORM(browser): winit knows only whether the canvas has the
+    // keyboard, and while the player types it is the page's own text field
+    // (`softkeys`) that has it. The page knows whether it is the one in
+    // front. `Window::focused` stays as winit left it: writing it would take
+    // the keyboard back from the field.
+    #[cfg(target_arch = "wasm32")]
+    let page = page::has_focus();
+    #[cfg(not(target_arch = "wasm32"))]
+    let page = None;
+    in_front_of(window.focused, page)
+}
+
+/// The window's focus, unless the page it stands in says otherwise.
+fn in_front_of(window: bool, page: Option<bool>) -> bool {
+    page.unwrap_or(window)
+}
+
+/// Whether the player is at the primary window ([`in_front`]); `true` without
+/// one (a test, an embedding host), which keeps everything audible and paced
+/// as in front.
 pub fn focused(windows: &Query<&Window, With<PrimaryWindow>>) -> bool {
-    windows.single().map_or(true, |w| w.focused)
+    windows.single().map_or(true, in_front)
 }
 
 #[allow(clippy::too_many_arguments)] // Bevy system: every input stream that wakes an idle window
@@ -509,7 +537,15 @@ fn resolve(
 ) {
     let chosen = settings.as_deref().and_then(|s| s.graphics);
     let mut want = chosen.unwrap_or_else(|| {
+        #[cfg(not(target_arch = "wasm32"))]
         let name = adapter.as_deref().map_or("", |info| info.name.as_str());
+        // PLATFORM(browser): WebGPU keeps the name to itself.
+        #[cfg(target_arch = "wasm32")]
+        let name = &if adapter.is_some() {
+            page::gpu_name()
+        } else {
+            String::new()
+        };
         Graphics::of(Graphics::auto_preset(name, MOBILE))
     });
     let auto = chosen.is_none() && (MOBILE || cfg!(target_arch = "wasm32"));
@@ -641,7 +677,7 @@ pub fn update_mode_for_display(
                 UpdateMode::Continuous
             } else {
                 UpdateMode::Reactive {
-                    wait: frame_wait(fps, monitor_mhz),
+                    wait: until_asked(frame_wait(fps, monitor_mhz), monitor_mhz),
                     react_to_device_events: false,
                     react_to_user_events: true,
                     react_to_window_events: waking,
@@ -678,6 +714,43 @@ fn monitor_refresh_mhz(monitor: &Monitor) -> Option<u32> {
                         .max()
                 })
         })
+}
+
+/// How long to wait before asking for the picture that is due after `wait`.
+///
+/// A window's own timer ends when the picture is drawn. A page can only ask
+/// for its display's next refresh: a timer that ended with the refresh it
+/// meant would miss it, and a film at 60 on a 120 Hz display would run at 40.
+/// It ends half a refresh before.
+fn until_asked(wait: Duration, monitor_mhz: Option<u32>) -> Duration {
+    if cfg!(target_arch = "wasm32") {
+        half_a_refresh_less(wait, monitor_mhz)
+    } else {
+        wait
+    }
+}
+
+fn half_a_refresh_less(wait: Duration, monitor_mhz: Option<u32>) -> Duration {
+    let half = monitor_mhz.map_or(Duration::ZERO, |mhz| {
+        Duration::from_nanos(500_000_000_000 / u64::from(mhz.max(1)))
+    });
+    wait.saturating_sub(half)
+}
+
+/// A display's refresh rate in millihertz from when its refreshes were seen,
+/// in milliseconds. The quicker half counts: a slow picture hides refreshes,
+/// and none comes early. Slower than any display is no answer.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn refresh_of(seen: &[f64]) -> Option<u32> {
+    let mut apart: Vec<f64> = seen.windows(2).map(|two| two[1] - two[0]).collect();
+    apart.sort_by(f64::total_cmp);
+    apart.truncate(apart.len().div_ceil(2));
+    #[allow(clippy::cast_precision_loss)] // A few dozen.
+    let mean = apart.iter().sum::<f64>() / apart.len().max(1) as f64;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // Within the range.
+    (1.0..=21.0)
+        .contains(&mean)
+        .then(|| (1_000_000.0 / mean).round() as u32)
 }
 
 fn current_monitor_mhz(
@@ -720,13 +793,16 @@ fn pace(
     let still = ambient_still(prefs.is_some_and(|p| p.all().reduce_motion), Some(&in_use));
     let (is_focused, shown, is_min, monitor_mhz) = match windows.single() {
         Ok((entity, w, on_mon)) => (
-            w.focused,
+            in_front(w),
             w.visible,
             window_minimised(entity, w),
             current_monitor_mhz(on_mon, &monitors),
         ),
         Err(_) => (true, true, false, current_monitor_mhz(None, &monitors)),
     };
+    // PLATFORM(browser): no page is told its monitor's refresh rate.
+    #[cfg(target_arch = "wasm32")]
+    let monitor_mhz = monitor_mhz.or_else(|| page::refresh_mhz(time.elapsed_secs_f64()));
     // A window not shown yet is drawing the frames it will be shown with
     // (`standalone::opening`), whatever the system said about it
     // meanwhile. Windows sends a hidden window no event at all, not even the
@@ -796,6 +872,46 @@ fn mobile_film_pace(showing: Showing, pace: Pace, waking: bool) -> (Pace, bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A page whose text field has the keyboard is still in front: its canvas
+    /// alone would say otherwise, and the front door ran at the background's
+    /// thirty pictures a second.
+    #[test]
+    fn a_page_answers_for_the_canvas_inside_it() {
+        assert!(in_front_of(false, Some(true)));
+        assert!(!in_front_of(true, Some(false)));
+        assert!(in_front_of(true, None));
+        assert!(!in_front_of(false, None));
+    }
+
+    /// Sixty pictures a second on a page: each is asked for in the middle of
+    /// the refresh before its own, whatever the display.
+    #[test]
+    fn a_page_asks_for_a_picture_before_the_refresh_it_is_for() {
+        let asked = |fps, mhz| half_a_refresh_less(frame_wait(fps, mhz), mhz).as_micros();
+        assert_eq!(asked(60, Some(120_000)), 12_500);
+        assert_eq!(asked(30, Some(120_000)), 29_166);
+        assert_eq!(asked(30, Some(60_000)), 25_000);
+        assert_eq!(asked(60, None), frame_wait(60, None).as_micros());
+    }
+
+    #[test]
+    fn a_display_s_refresh_rate_is_read_from_its_beats() {
+        let beats = |apart: f64, slow: usize| -> Vec<f64> {
+            let mut at = 0.0;
+            (0..25)
+                .map(|n| {
+                    at += if n % 5 < slow { apart * 2.0 } else { apart };
+                    at
+                })
+                .collect()
+        };
+        assert_eq!(refresh_of(&beats(8.0, 0)), Some(125_000));
+        assert_eq!(refresh_of(&beats(16.0, 2)), Some(62_500));
+        // A page too busy to see its display's refreshes says nothing.
+        assert_eq!(refresh_of(&beats(33.0, 0)), None);
+        assert_eq!(refresh_of(&[]), None);
+    }
 
     #[test]
     fn only_a_settled_mobile_movie_limits_the_window_to_the_track_rate() {

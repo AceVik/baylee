@@ -13714,6 +13714,16 @@ has no route under `/play` and a test keeps it so
   fails, and the picture stands still where the table should open. Where a
   browser lacks the feature, `web/wgsl.js` puts the binding in the place of its
   name before a shader module is made.
+- **Its pace and its quality** (22.12.2026, `quality/page.rs`). A page has to find
+  out three things a window is told. Whether the player is there: while they
+  type, the page's text field has the keyboard and not the canvas, so the page
+  is asked and never `Window::focused`, or every form ran at the background's
+  30 pictures a second. The display's refresh rate: it is read from two dozen
+  refreshes every half minute; a rate the display has is then drawn at the
+  display's own beat, and a slower one asks for its picture half a refresh
+  early, because a page's timer can only ask for the next one. The graphics
+  card: WebGPU keeps its name back and WebGL tells it, so a new player's
+  machine starts at the same level as in the desktop client.
 - **The keys.** winit keeps every key the canvas hears from the browser.
   `boot.js` gives some back: F5, F11, F12, and Ctrl or Cmd with R and L. With
   Ctrl or Cmd+V the browser goes first, so that pasting needs no permission for

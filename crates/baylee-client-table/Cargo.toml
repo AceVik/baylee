@@ -241,6 +241,9 @@ web-sys = { workspace = true, features = [
     # A deck export is saved as a download: an anchor with a `download`
     # name and a `data:` URL, clicked once.
     "HtmlAnchorElement",
+    # The graphics card's name, which WebGPU keeps back.
+    "HtmlCanvasElement",
+    "WebGlRenderingContext",
     "HtmlElement",
     "HtmlInputElement",
     "KeyboardEvent",
