@@ -1500,7 +1500,8 @@ actually entering its owner's graveyard. Both histories reset at turn start;
 neither inspects the current graveyard to reconstruct past events.
 
 
-`EntersBattlefield(filter)`, `LeavesBattlefield(filter)`, `LeavesGraveyard(filter)`, `Dies(filter)`,
+`EntersBattlefield(filter)`, `LeavesBattlefield(filter)`, `LeavesGraveyard(filter)`,
+`PutIntoGraveyard { origin, filter }`, `Dies(filter)`,
 `SpellCast(filter)`, `Draws(rel)`, `DrawsExceptFirst(rel)`,
 `FirstNoncreatureSpellCast(rel)`, `Attacks(filter)`, `BecomesTarget`,
 `EntersBattlefieldEvoked`, `StepBegin { step, whose }`,
@@ -1513,6 +1514,22 @@ neither inspects the current graveyard to reconstruct past events.
 so a spell whose delve exiles the cards does not see them. The codegen reader
 lowers `T:Mode$ ChangesZone | Origin$ Graveyard | Destination$ Any` on a card
 valid-string (`Card.Self` leaving the graveyard is refused).
+
+`PutIntoGraveyard { origin, filter }` is "whenever a [filter] card is put into
+a graveyard from anywhere" (`origin: None`) or from one zone
+(`Some(ZoneRef::Library)`), once per card; whose graveyard is ownership, said
+in the filter (CR 400.3). It is never a leaves-the-battlefield ability, even
+for a card that comes from there (CR 603.6c): the card is read as it is in the
+graveyard, and the sources asked are those that exist right after the event
+(CR 603.10), so a permanent destroyed together with the card does not see it,
+and a card with `zone = TriggerZone::Graveyard` sees the cards put there
+together with it. "When this is put into a graveyard from anywhere" is
+`filter: &Filter::This` with that zone (CR 113.6k). A token is no card and is
+seen by its own `Filter::This` alone (CR 111.7). The reader lowers `Mode$
+ChangesZone | Origin$ Any` or `Library` `| Destination$ Graveyard` and refuses
+a valid-string from anywhere without `!token`, which would mean permanents,
+and `TriggeredCardController`, which names somebody else than the owner for a
+permanent another player controlled.
 
 Delve and "exiled with it" (CR 607.2q): the cards delve exiles to pay a spell's
 cost are marked `Rider::ExiledWith` the spell on the stack and carried by

@@ -318,6 +318,9 @@ pub(super) fn event_identity_for(
     id: ObjectId,
     state: &GameState,
 ) -> Option<(u32, i16)> {
+    if matches!(trigger, Trigger::PutIntoGraveyard { .. }) {
+        return graveyard_identity(state, entry.seq, id);
+    }
     let base = state.event_object_identity(id, entry.seq);
     if (matches!(
         trigger,
@@ -335,6 +338,29 @@ pub(super) fn event_identity_for(
         return Some((version, departure.power));
     }
     base
+}
+
+/// The card as the move at `seq` left it in the graveyard, whatever moved it
+/// on before the scan (CR 400.7): each later move made it a new object.
+fn graveyard_identity(state: &GameState, seq: u64, id: ObjectId) -> Option<(u32, i16)> {
+    let current = state.object_or_departed(id)?;
+    let later = state
+        .journal
+        .entries()
+        .iter()
+        .skip(usize::try_from(seq).ok()?)
+        .filter(
+            |entry| matches!(entry.event, GameEvent::ZoneChanged { object, .. } if object == id),
+        )
+        .count();
+    let version = current.version.wrapping_sub(u32::try_from(later).ok()?);
+    let there = state
+        .source_object(baylee_core::ids::DamageSourceRef {
+            object: id,
+            version,
+        })
+        .unwrap_or(current);
+    Some((version, there.characteristics().power.unwrap_or(0)))
 }
 
 pub(super) const fn tap_event_object(event: &GameEvent) -> Option<ObjectId> {

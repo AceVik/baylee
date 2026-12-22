@@ -3496,6 +3496,18 @@ multipliers do not apply. The source's zone-change version travels through
 the pending trigger and stack rider; both the intervening condition and a
 `ThisObject` return reject a different incarnation, even at the same object id.
 
+A graveyard source is asked as it was at the event's journal row, except for
+`Trigger::PutIntoGraveyard`: cards milled, discarded or destroyed by one
+instruction are one event with a row each, and what exists right after the
+event is asked (CR 603.10), so the source is read at the last row of that move
+(`event_groups::last_seq_of_move`: the rows out of the same zone for the same
+cause with nothing in between). A card with "whenever a land card is put into a
+graveyard from anywhere" that is milled with a land sees it, whichever row
+comes first. Every older graveyard trigger keeps its own row, because reading
+them this way would change recorded games. A token in a graveyard, or one that
+ceased to exist since, is asked for its own `PutIntoGraveyard` of
+`Filter::This` alone (CR 111.7).
+
 Graveyard vectors store bottom first. `GraveyardCardsAbove` counts matching
 cards after the source; tokens and spell copies are not cards. When a
 participating card definition can read this order, `graveyard_order::capture`

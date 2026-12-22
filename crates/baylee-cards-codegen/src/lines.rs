@@ -637,6 +637,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         }
         T::LeavesBattlefield(_) | T::LinkedCreatureLeaves => &["leave"],
         T::LeavesGraveyard(_) => &["leaves your graveyard", "leave your graveyard"],
+        // "From anywhere" or "from your library": what tells it from a dies
+        // trigger on the same card (Worldspine Wurm).
+        T::PutIntoGraveyard { .. } => &["graveyard from"],
         T::PhasesIn(_) => &["phases in", "phase in"],
         T::PhasesOut(_) | T::PhasesOutOrLeavesBattlefield(_) => &["phases out", "phase out"],
         T::Dies(_) | T::DiesNotSacrificed(_) | T::DiesAfterDamageByThis(_) => &[
@@ -868,6 +871,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         Trigger::EntersBattlefield(filter)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(filter)
         | Trigger::LeavesBattlefield(filter)
+        | Trigger::PutIntoGraveyard { filter, .. }
         | Trigger::Dies(filter)
         | Trigger::DiesNotSacrificed(filter)
         | Trigger::Attacks(filter)
