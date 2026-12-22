@@ -6,9 +6,10 @@
 
 use super::*;
 use baylee_cards_dsl::{
-    DelayedDuration, DelayedTriggerWhen, Filter, Modifier, Trigger, TriggerRemember,
-    modal_triggered, mode, spell, static_ability, triggered,
+    DelayedDuration, DelayedTriggerWhen, Filter, Modifier, PlayerRel, Trigger, TriggerRemember,
+    ZoneRef, modal_triggered, mode, spell, static_ability, triggered,
 };
+use baylee_core::types::SupertypeSet;
 
 /// The sentence printed on an enchantment.
 const PRINTED: u32 = 9690;
@@ -70,6 +71,11 @@ fn board(asker: u32, mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
         ),
         MODAL => plain(face("Modal", "{2}", TypeSet::ENCHANTMENT), MODAL_ABILITIES),
         GRANTER => plain(creature_face("Granter", "{2}", 1, 1), GRANTER_ABILITIES),
+        PROPHET => plain(face("Prophet", "{2}", TypeSet::ARTIFACT), PROPHET_ABILITIES),
+        RECALLER => plain(
+            face("Recaller", "{2}", TypeSet::ARTIFACT),
+            RECALLER_ABILITIES,
+        ),
         _ => plain(face("Delayed", "{0}", TypeSet::SORCERY), DELAYED_ABILITIES),
     };
     let mut engine = bench_now(
@@ -81,6 +87,15 @@ fn board(asker: u32, mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
                 face("Veil", "{0}", TypeSet::ENCHANTMENT),
                 KeywordSet::EMPTY,
                 &[],
+            ),
+            card(
+                ECHO,
+                FaceDef {
+                    flashback: Some(ManaCost::ZERO),
+                    ..face("Echo", "{0}", TypeSet::INSTANT)
+                },
+                KeywordSet::EMPTY,
+                ECHO_ABILITIES,
             ),
             card(
                 CUB,
@@ -96,6 +111,110 @@ fn board(asker: u32, mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
     );
     to_main(&mut engine, me());
     engine
+}
+
+/// Names a card, and "When you cast a spell with the chosen name for the
+/// first time this turn, you gain 1 life" (Medomai's Prophecy), each its own
+/// ability of one artifact.
+const PROPHET: u32 = 9696;
+static NAMED_SPELL: Filter = Filter::And(&[Filter::NamedBySource, Filter::ControlledByYou]);
+static PROPHET_ABILITIES: &[AbilityDef] = &[
+    free(
+        &[Effect::ChooseCardName {
+            player: PlayerRel::You,
+            types: TypeSet::EMPTY,
+            excluded_types: TypeSet::EMPTY,
+            excluded_supertypes: SupertypeSet::EMPTY,
+            remember: true,
+        }],
+        None,
+    ),
+    free(
+        &[Effect::RegisterDelayedTrigger {
+            when: DelayedTriggerWhen::OnTrigger {
+                trigger: &Trigger::SpellCast(&Filter::And(&[
+                    Filter::NamedBySource,
+                    Filter::ControlledByYou,
+                    Filter::FirstMatchingSpellThisTurn(&NAMED_SPELL),
+                ])),
+                watch: TriggerRemember::None,
+                duration: DelayedDuration::OneShotThisTurn,
+            },
+            condition: None,
+            targets: None,
+            remember: TriggerRemember::None,
+            effects: &[Effect::gain_life(1)],
+        }],
+        None,
+    ),
+];
+
+#[test]
+fn a_delayed_trigger_hears_the_chosen_name_for_the_first_time_this_turn() {
+    // Whether a spell of that name was already cast before the trigger was
+    // made; the named spell cast after it is then the second.
+    for (already_cast, expected) in [(false, [0, 1, 0]), (true, [0, 0, 0])] {
+        let mut engine = board(PROPHET, &[PROPHET], &[CUB, VEIL, VEIL, VEIL], &[]);
+        let prophet = the(&engine, ZoneLocation::Battlefield, PROPHET);
+        activate(&mut engine, me(), prophet, 0);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseCardName { .. })
+        });
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseCardName {
+                    card: CardIndex::new(VEIL),
+                    face: 0,
+                },
+            )
+            .unwrap();
+        settle(&mut engine, me());
+        if already_cast {
+            assert_eq!(cast(&mut engine, me(), VEIL), 0, "nothing listens yet");
+        }
+        activate(&mut engine, me(), prophet, 1);
+        settle(&mut engine, me());
+        let gained = [CUB, VEIL, VEIL].map(|index| cast(&mut engine, me(), index));
+        assert_eq!(gained, expected, "already cast: {already_cast}");
+    }
+}
+
+/// "Whenever you cast your first instant spell from your graveyard each
+/// turn" (Sevinne, the Chronoclasm): one cast from the hand is no such spell.
+const RECALLER: u32 = 9697;
+/// "{0} instant. Flashback {0}."
+const ECHO: u32 = 9698;
+static FROM_MY_GRAVEYARD: Filter = Filter::And(&[
+    Filter::INSTANT,
+    Filter::ControlledByYou,
+    Filter::CastFromZone(ZoneRef::Graveyard),
+]);
+static ECHO_ABILITIES: &[AbilityDef] = &[spell!(&[])];
+static RECALLER_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::SpellCast(&Filter::And(&[
+        Filter::INSTANT,
+        Filter::ControlledByYou,
+        Filter::CastFromZone(ZoneRef::Graveyard),
+        Filter::FirstMatchingSpellThisTurn(&FROM_MY_GRAVEYARD),
+    ])),
+    &[Effect::gain_life(1)]
+)];
+
+#[test]
+fn a_spell_from_the_hand_does_not_use_up_the_first_from_the_graveyard() {
+    let mut engine = board(RECALLER, &[RECALLER], &[ECHO, ECHO], &[]);
+    let gained = [(); 2].map(|()| cast(&mut engine, me(), ECHO));
+    assert_eq!(gained, [0, 0], "from the hand");
+    for expected in [1, 0] {
+        let echo = objects(&engine, ZoneLocation::Graveyard(me()), ECHO)[0];
+        let before = life(&engine, me());
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: echo })
+            .unwrap();
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()) - before, expected);
+    }
 }
 
 /// Casts one `index` from `seat`'s hand and lets everything resolve; a modal
