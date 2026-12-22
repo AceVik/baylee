@@ -166,9 +166,7 @@ impl UiMaterial for Material {
 #[derive(Resource, Default)]
 struct Cache(BTreeMap<(usize, usize, usize), Handle<Material>>);
 
-/// Native installs have the paintings on disk and keep them ready for the
-/// first Tower frame. Browsers request a painting when a material needs it.
-#[cfg(not(target_arch = "wasm32"))]
+/// The paintings, kept ready for the first Tower frame.
 #[derive(Resource)]
 struct Preloaded(#[expect(dead_code)] Vec<Handle<Image>>);
 
@@ -309,8 +307,8 @@ pub fn install(app: &mut App) {
     {
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
+    // PLATFORM(browser): a page fetches each painting over the network, when a material needs it.
+    if !cfg!(target_arch = "wasm32") {
         let server = app.world().resource::<AssetServer>();
         let preloaded = PICTURES
             .into_iter()
