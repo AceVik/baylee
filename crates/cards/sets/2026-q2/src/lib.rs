@@ -105,6 +105,8 @@ pub mod artistic_process;
 pub mod ascendant_dustspeaker;
 #[path = "msh/asgardian_citadel.rs"]
 pub mod asgardian_citadel;
+#[path = "msc/asgardian_inspiration.rs"]
+pub mod asgardian_inspiration;
 #[path = "msc/astonishing_spider_man.rs"]
 pub mod astonishing_spider_man;
 #[path = "msh/atlantean_cavalry.rs"]
@@ -277,6 +279,8 @@ pub mod concentrated_fire;
 pub mod conciliator_s_duelist;
 #[path = "msc/contract_hero.rs"]
 pub mod contract_hero;
+#[path = "msc/cosmic_crucible.rs"]
+pub mod cosmic_crucible;
 #[path = "sos/cost_of_brilliance.rs"]
 pub mod cost_of_brilliance;
 #[path = "msc/count_nefaria.rs"]
@@ -667,6 +671,8 @@ pub mod iron_lad_young_avenger;
 pub mod iron_man_armor;
 #[path = "msc/iron_man_armored_avenger.rs"]
 pub mod iron_man_armored_avenger;
+#[path = "msc/iron_man_bleeding_edge.rs"]
+pub mod iron_man_bleeding_edge;
 #[path = "msc/iron_man_futurist_paragon.rs"]
 pub mod iron_man_futurist_paragon;
 #[path = "msh/iron_man_master_of_machines.rs"]
@@ -687,6 +693,8 @@ pub mod jack_of_hearts_volatile_hero;
 pub mod jadzi_steward_of_fate;
 #[path = "msc/jarvis_earth_s_mightiest_butler.rs"]
 pub mod jarvis_earth_s_mightiest_butler;
+#[path = "msh/jennifer_walters.rs"]
+pub mod jennifer_walters;
 #[path = "msh/jessica_jones_private_eye.rs"]
 pub mod jessica_jones_private_eye;
 #[path = "msc/jocasta_automaton_avenger.rs"]
@@ -1311,6 +1319,8 @@ pub mod thing_swing;
 pub mod thor_asgard_s_avenger;
 #[path = "msh/thor_god_of_thunder.rs"]
 pub mod thor_god_of_thunder;
+#[path = "msc/thor_guardian_of_midgard.rs"]
+pub mod thor_guardian_of_midgard;
 #[path = "msh/thor_odinson.rs"]
 pub mod thor_odinson;
 #[path = "sos/thornfist_striker.rs"]

@@ -459,6 +459,8 @@ pub mod over_the_edge;
 pub mod palani_s_hatcher;
 #[path = "lci/panicked_altisaur.rs"]
 pub mod panicked_altisaur;
+#[path = "lcc/pantlaza_sun_favored.rs"]
+pub mod pantlaza_sun_favored;
 #[path = "lci/pathfinding_axejaw.rs"]
 pub mod pathfinding_axejaw;
 #[path = "who/peri_brown.rs"]

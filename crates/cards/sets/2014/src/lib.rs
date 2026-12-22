@@ -789,6 +789,8 @@ pub mod meletis_astronomer;
 pub mod mer_ek_nightblade;
 #[path = "m15/meteorite.rs"]
 pub mod meteorite;
+#[path = "m15/might_makes_right.rs"]
+pub mod might_makes_right;
 #[path = "m15/military_intelligence.rs"]
 pub mod military_intelligence;
 #[path = "ktk/mindswipe.rs"]

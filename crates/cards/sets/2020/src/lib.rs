@@ -271,8 +271,12 @@ pub mod chainweb_aracnir;
 pub mod chandra_flame_s_catalyst;
 #[path = "m21/chandra_s_firemaw.rs"]
 pub mod chandra_s_firemaw;
+#[path = "m21/chandra_s_incinerator.rs"]
+pub mod chandra_s_incinerator;
 #[path = "m21/chandra_s_magmutt.rs"]
 pub mod chandra_s_magmutt;
+#[path = "m21/chandra_s_pyreling.rs"]
+pub mod chandra_s_pyreling;
 #[path = "iko/channeled_force.rs"]
 pub mod channeled_force;
 #[path = "iko/charge_of_the_forever_beast.rs"]
@@ -409,6 +413,8 @@ pub mod dirge_bat;
 pub mod discordant_piper;
 #[path = "c20/dismantling_wave.rs"]
 pub mod dismantling_wave;
+#[path = "m21/double_vision.rs"]
+pub mod double_vision;
 #[path = "thb/drag_to_the_underworld.rs"]
 pub mod drag_to_the_underworld;
 #[path = "znr/drana_s_silencer.rs"]
@@ -979,6 +985,8 @@ pub mod master_of_winds;
 pub mod maul_of_the_skyclaves;
 #[path = "m21/mazemind_tome.rs"]
 pub mod mazemind_tome;
+#[path = "thb/medomai_s_prophecy.rs"]
+pub mod medomai_s_prophecy;
 #[path = "thb/memory_drain.rs"]
 pub mod memory_drain;
 #[path = "cmr/merchant_raiders.rs"]
@@ -1235,6 +1243,8 @@ pub mod prickly_marmoset;
 pub mod pride_of_the_perfect;
 #[path = "m21/pridemalkin.rs"]
 pub mod pridemalkin;
+#[path = "iko/primal_empathy.rs"]
+pub mod primal_empathy;
 #[path = "m21/primal_might.rs"]
 pub mod primal_might;
 #[path = "cmr/promise_of_tomorrow.rs"]

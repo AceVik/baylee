@@ -593,6 +593,8 @@ pub mod nettlecyst;
 pub mod nils_discipline_enforcer;
 #[path = "stx/novice_dissector.rs"]
 pub mod novice_dissector;
+#[path = "pmh2/nykthos_paragon.rs"]
+pub mod nykthos_paragon;
 #[path = "c21/octavia_living_thesis.rs"]
 pub mod octavia_living_thesis;
 #[path = "stx/oggyar_battle_seer.rs"]

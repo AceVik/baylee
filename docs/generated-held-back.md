@@ -86,6 +86,9 @@ never a reason to edit a card by hand.
   - `Kumano Faces Kakkazan // Etching of Kumano`: `xtask validate` `check_text` requires `Filter::ControlledByYou` beside `DamagedByScope::SourceControllerThisTurn` (`lint-gap`).
   - `Titania, Voice of Gaea`, `Vanille, Cheerful l'Cie`: meld card defines inline `TokenDef {` which fails `tokens::tests::no_card_file_defines_its_own_token` (`reader-gap`).
   - `Talara's Bane`: `DiscardDefined { cards: Spec(EventObject) }` unread by engine in `this_object_tests` (`engine-gap`).
+- Card package 1 (22.12.2026):
+  - *Selvala, Heart of the Wilds*: "if its power is greater than each other creature's power" is read as an equality of two counts over the battlefield (the entering creature is among the strongest: 1 or 0; how many are). Once that creature has left, its last known power (CR 608.2h) is in neither count. Played: a 6/4 killed in response draws nothing beside a 2/3, and one that only ties draws.
+  - *Bilbo, Unexpected Adventurer*: a card from another player's graveyard "under its owner's control" is read as entering under yours. The fix (a missing `GainControl$` means the owner) also changes the text read for *Kenrith, the Returned King*, to what its hand-written file already says.
 
 ## Engine gaps
 

@@ -227,6 +227,8 @@ pub mod mossborn_hydra;
 pub mod nazar_the_velvet_fang;
 #[path = "fdn/needletooth_pack.rs"]
 pub mod needletooth_pack;
+#[path = "fdn/niv_mizzet_visionary.rs"]
+pub mod niv_mizzet_visionary;
 #[path = "j25/ozox_the_clattering_king.rs"]
 pub mod ozox_the_clattering_king;
 #[path = "fdn/perforating_artist.rs"]
@@ -239,6 +241,8 @@ pub mod pol_jamaar_illusionist;
 pub mod preposterous_proportions;
 #[path = "fdn/prideful_parent.rs"]
 pub mod prideful_parent;
+#[path = "j25/psemilla_meletian_poet.rs"]
+pub mod psemilla_meletian_poet;
 #[path = "fdn/quakestrider_ceratops.rs"]
 pub mod quakestrider_ceratops;
 #[path = "fdn/quick_draw_katana.rs"]

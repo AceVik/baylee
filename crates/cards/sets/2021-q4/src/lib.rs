@@ -123,6 +123,8 @@ pub mod distracting_geist;
 pub mod diver_skaab;
 #[path = "pvow/dominating_vampire.rs"]
 pub mod dominating_vampire;
+#[path = "voc/donal_herald_of_wings.rs"]
+pub mod donal_herald_of_wings;
 #[path = "voc/doom_weaver.rs"]
 pub mod doom_weaver;
 #[path = "vow/dormant_grove.rs"]

@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "mom/aerial_boost.rs"]
 pub mod aerial_boost;
+#[path = "mom/aetherblade_agent.rs"]
+pub mod aetherblade_agent;
 #[path = "mom/akki_scrapchomper.rs"]
 pub mod akki_scrapchomper;
 #[path = "mom/alabaster_host_intercessor.rs"]
@@ -45,6 +47,8 @@ pub mod arboreal_alliance;
 pub mod archangel_elspeth;
 #[path = "ltc/archivist_of_gondor.rs"]
 pub mod archivist_of_gondor;
+#[path = "mom/archpriest_of_shadows.rs"]
+pub mod archpriest_of_shadows;
 #[path = "mom/artistic_refusal.rs"]
 pub mod artistic_refusal;
 #[path = "ltr/arwen_s_gift.rs"]
@@ -61,6 +65,8 @@ pub mod assimilate_essence;
 pub mod astral_wingspan;
 #[path = "mom/atraxa_s_fall.rs"]
 pub mod atraxa_s_fall;
+#[path = "mom/attentive_skywarden.rs"]
+pub mod attentive_skywarden;
 #[path = "mom/axgard_artisan.rs"]
 pub mod axgard_artisan;
 #[path = "mat/ayara_s_oathsworn.rs"]
@@ -77,6 +83,8 @@ pub mod banquet_guests;
 pub mod barad_dur;
 #[path = "ltr/battle_scarred_goblin.rs"]
 pub mod battle_scarred_goblin;
+#[path = "mom/beamtown_beatstick.rs"]
+pub mod beamtown_beatstick;
 #[path = "moc/begin_the_invasion.rs"]
 pub mod begin_the_invasion;
 #[path = "ltc/beregond_of_the_guard.rs"]
@@ -133,6 +141,8 @@ pub mod brimaz_blight_of_oreskos;
 pub mod burning_sun_s_fury;
 #[path = "ltr/butterbur_bree_innkeeper.rs"]
 pub mod butterbur_bree_innkeeper;
+#[path = "mat/calix_guided_by_fate.rs"]
+pub mod calix_guided_by_fate;
 #[path = "mat/campus_renovation.rs"]
 pub mod campus_renovation;
 #[path = "ltr/captain_of_umbar.rs"]
@@ -211,6 +221,8 @@ pub mod death_greeter_s_champion;
 pub mod death_rattle_oni;
 #[path = "ltr/deceive_the_messenger.rs"]
 pub mod deceive_the_messenger;
+#[path = "mom/deeproot_wayfinder.rs"]
+pub mod deeproot_wayfinder;
 #[path = "ltr/delighted_halfling.rs"]
 pub mod delighted_halfling;
 #[path = "moc/deluxe_dragster.rs"]
@@ -223,6 +235,8 @@ pub mod denethor_stone_seer;
 pub mod disturbing_conversion;
 #[path = "mom/djeru_and_hazoret.rs"]
 pub mod djeru_and_hazoret;
+#[path = "mom/doomskar_warrior.rs"]
+pub mod doomskar_warrior;
 #[path = "mat/drannith_ruins.rs"]
 pub mod drannith_ruins;
 #[path = "ltr/dreadful_as_the_storm.rs"]
@@ -275,6 +289,8 @@ pub mod entish_restoration;
 pub mod eomer_king_of_rohan;
 #[path = "ltr/eomer_marshal_of_rohan.rs"]
 pub mod eomer_marshal_of_rohan;
+#[path = "ltr/eomer_of_the_riddermark.rs"]
+pub mod eomer_of_the_riddermark;
 #[path = "ltr/eowyn_lady_of_rohan.rs"]
 pub mod eowyn_lady_of_rohan;
 #[path = "ltc/eowyn_shieldmaiden.rs"]
@@ -359,6 +375,8 @@ pub mod frodo_determined_hero;
 pub mod furnace_gremlin;
 #[path = "mom/furnace_host_charger.rs"]
 pub mod furnace_host_charger;
+#[path = "mom/furnace_reins.rs"]
+pub mod furnace_reins;
 #[path = "mom/furtive_analyst.rs"]
 pub mod furtive_analyst;
 #[path = "ltc/galadhrim_ambush.rs"]
@@ -529,6 +547,8 @@ pub mod invasion_of_ixalan;
 pub mod invasion_of_kaladesh;
 #[path = "mom/invasion_of_kaldheim.rs"]
 pub mod invasion_of_kaldheim;
+#[path = "mom/invasion_of_kamigawa.rs"]
+pub mod invasion_of_kamigawa;
 #[path = "mom/invasion_of_karsus.rs"]
 pub mod invasion_of_karsus;
 #[path = "mom/invasion_of_kylem.rs"]
@@ -597,6 +617,8 @@ pub mod kor_halberd;
 pub mod kroxa_and_kunoros;
 #[path = "ltr/lash_of_the_balrog.rs"]
 pub mod lash_of_the_balrog;
+#[path = "ltr/legolas_counter_of_kills.rs"]
+pub mod legolas_counter_of_kills;
 #[path = "ltc/legolas_greenleaf.rs"]
 pub mod legolas_greenleaf;
 #[path = "ltr/legolas_master_archer.rs"]

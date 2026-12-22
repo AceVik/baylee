@@ -34148,7 +34148,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Other Vampire creatures you control get +1/+1.\nTap five untapped Vampires you control: Gain control of target creature. It becomes a Vampire in addition to its other types.",
     ],
-    &[],
+    // Chandra's Spitfire
+    &[
+        "Flying\nWhenever an opponent is dealt noncombat damage, this creature gets +3/+0 until end of turn.",
+    ],
     // Cloud Crusader
     &[
         "Flying\nFirst strike (This creature deals combat damage before creatures without first strike.)",
@@ -43248,7 +43251,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When this artifact enters, it deals 2 damage to any target.\n{T}: Add one mana of any color.",
     ],
-    &[],
+    // Might Makes Right
+    &[
+        "At the beginning of combat on your turn, if you control each creature on the battlefield with the greatest power, gain control of target creature an opponent controls until end of turn. Untap that creature. It gains haste until end of turn. (It can attack and {T} this turn.)",
+    ],
     // Military Intelligence
     &["Whenever you attack with two or more creatures, draw a card."],
     // Miner's Bane
@@ -55709,7 +55715,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever one or more land cards are put into your graveyard from anywhere, create a 0/1 green Plant creature token.\n{G}, Sacrifice three creatures: Return target land card from your graveyard to your hand.",
     ],
-    &[],
+    // Tuvasa the Sunlit
+    &[
+        "Tuvasa gets +1/+1 for each enchantment you control.\nWhenever you cast your first enchantment spell each turn, draw a card.",
+    ],
     // Varchild, Betrayer of Kjeldor
     &[
         "Whenever Varchild deals combat damage to a player, that player creates that many 1/1 red Survivor creature tokens.\nSurvivors your opponents control can't block, and they can't attack you or planeswalkers you control.\nWhen Varchild leaves the battlefield, gain control of all Survivors.",
@@ -59249,7 +59258,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever a creature you control with flying enters, this creature gets +1/+1 until end of turn.",
     ],
-    &[],
+    // Wildfire Elemental
+    &[
+        "Whenever an opponent is dealt noncombat damage, creatures you control get +1/+0 until end of turn.",
+    ],
     // Winged Words
     &["This spell costs {1} less to cast if you control a creature with flying.\nDraw two cards."],
     // Wolfrider's Saddle
@@ -59422,7 +59434,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Return target permanent card with mana value 3 or less from your graveyard to the battlefield. If this spell was cast from a graveyard, you may copy this spell and may choose a new target for the copy.\nFlashback {4}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
     ],
-    &[],
+    // Sevinne, the Chronoclasm
+    &[
+        "Prevent all damage that would be dealt to Sevinne.\nWhenever you cast your first instant or sorcery spell from your graveyard each turn, copy that spell. You may choose new targets for the copy.",
+    ],
     // Skyfire Phoenix
     &[
         "Flying, haste\nWhen you cast your commander, return this card from your graveyard to the battlefield.",
@@ -60759,7 +60774,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Enchant creature\nEnchanted creature gets +4/+4.\nWhen this Aura is put into a graveyard from the battlefield, create two 2/2 green Wolf creature tokens.",
     ],
-    &[],
+    // Medomai's Prophecy
+    &[
+        "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Scry 2.\nII — Choose a card name.\nIII — When you cast a spell with the chosen name for the first time this turn, draw two cards.\nIV — Look at the top card of each player's library.",
+    ],
     // Memory Drain
     &["Counter target spell. Scry 2."],
     // Mindwrack Harpy
@@ -61782,7 +61800,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Prickly Marmoset
     &["First strike\nWhenever you cycle a card, this creature gets +2/+0 until end of turn."],
-    &[],
+    // Primal Empathy
+    &[
+        "At the beginning of your upkeep, draw a card if you control a creature with the greatest power among creatures on the battlefield. Otherwise, put a +1/+1 counter on a creature you control.",
+    ],
     // Proud Wildbonder
     &[
         "Trample\nCreatures you control with trample have \"You may have this creature assign its combat damage as though it weren't blocked.\"",
@@ -62100,10 +62121,16 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Haste\nWhen this creature enters, you may search your library and/or graveyard for a card named Chandra, Flame's Catalyst, reveal it, and put it into your hand. If you search your library this way, shuffle.",
     ],
-    &[],
+    // Chandra's Incinerator
+    &[
+        "This spell costs {X} less to cast, where X is the total amount of noncombat damage dealt to your opponents this turn.\nTrample\nWhenever a source you control deals noncombat damage to an opponent, this creature deals that much damage to target creature or planeswalker that player controls.",
+    ],
     // Chandra's Magmutt
     &["{T}: This creature deals 1 damage to target player or planeswalker."],
-    &[],
+    // Chandra's Pyreling
+    &[
+        "Whenever a source you control deals noncombat damage to an opponent, this creature gets +1/+0 and gains double strike until end of turn. (It deals both first-strike and regular combat damage.)",
+    ],
     // Chandra, Flame's Catalyst
     &[
         "+1: Chandra deals 3 damage to each opponent.\n−2: You may cast target red instant or sorcery card from your graveyard. If that spell would be put into your graveyard, exile it instead.\n−8: Discard your hand, then draw seven cards. Until end of turn, you may cast spells from your hand without paying their mana costs.",
@@ -62137,7 +62164,10 @@ pub static ORACLE: &[&[&str]] = &[
         "At the beginning of combat on your turn, you may sacrifice another creature. If you do, this creature gets +2/+2 and gains trample until end of turn. (It can deal excess combat damage to the player or planeswalker it's attacking.)",
     ],
     &[],
-    &[],
+    // Double Vision
+    &[
+        "Whenever you cast your first instant or sorcery spell each turn, copy that spell. You may choose new targets for the copy.",
+    ],
     // Drowsing Tyrannodon
     &[
         "Defender (This creature can't attack.)\nAs long as you control a creature with power 4 or greater, this creature can attack as though it didn't have defender.",
@@ -66302,7 +66332,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Living weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.)\nEquipped creature gets +1/+1 for each artifact and/or enchantment you control.\nEquip {2}",
     ],
-    &[],
+    // Nykthos Paragon
+    &[
+        "Whenever you gain life, you may put that many +1/+1 counters on each creature you control. Do this only once each turn.",
+    ],
     &[],
     &[],
     // Persist
@@ -69265,7 +69298,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When this creature enters, gain control of target creature with mana value less than or equal to the number of Vampires you control until end of turn. Untap that creature. It gains haste until end of turn.",
     ],
-    &[],
+    // Donal, Herald of Wings
+    &[
+        "Whenever you cast a nonlegendary creature spell with flying, you may copy it, except the copy is a 1/1 Spirit in addition to its other types. Do this only once each turn. (The copy becomes a token.)",
+    ],
     // Doom Weaver
     &[
         "Reach\nSoulbond (You may pair this creature with another unpaired creature when either enters. They remain paired for as long as you control both of them.)\nAs long as Doom Weaver is paired with another creature, each of those creatures has \"When this creature dies, draw cards equal to its power.\"",
@@ -70385,7 +70421,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying, trample\nSpells you cast cost {1} less to cast for each target.\nSpells your opponents cast cost {1} more to cast for each target.",
     ],
-    &[],
+    // Historian's Wisdom
+    &[
+        "Enchant artifact or creature\nWhen this Aura enters, if enchanted permanent is a creature with the greatest power among creatures on the battlefield, draw a card.\nAs long as enchanted permanent is a creature, it gets +2/+1.",
+    ],
     &[],
     &[],
     // Imperial Oath
@@ -71909,7 +71948,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Rigo enters with a shield counter on it. (If it would be dealt damage or destroyed, remove a shield counter from it instead.)\nWhenever you attack a player or planeswalker with one or more creatures with power 1 or less, draw a card.",
     ],
-    &[],
+    // Riveteers Ascendancy
+    &[
+        "Whenever you sacrifice a creature, you may return target creature card with lesser mana value from your graveyard to the battlefield tapped. Do this only once each turn.",
+    ],
     &[],
     &[],
     // Riveteers Decoy
@@ -77257,7 +77299,11 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nTarget creature gets +2/+2 and gains flying until end of turn.",
     ],
-    &[],
+    // Aetherblade Agent
+    &[
+        "Deathtouch\n{4}{U/P}: Transform this creature. Activate only as a sorcery. ({U/P} can be paid with either {U} or 2 life.)",
+        "Deathtouch\nWhenever this creature deals combat damage to a player or battle, draw a card.",
+    ],
     // Akki Scrapchomper
     &["{1}{R}, {T}, Sacrifice an artifact or land: Draw a card."],
     // Alabaster Host Intercessor
@@ -77280,7 +77326,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "+1: Create a 1/1 white Soldier creature token with lifelink.\n−2: Put two +1/+1 counters on target creature. It becomes an Angel in addition to its other types and gains flying.\n−6: Return all nonland permanent cards with mana value 3 or less from your graveyard to the battlefield.",
     ],
-    &[],
+    // Archpriest of Shadows
+    &[
+        "Backup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following abilities until end of turn.)\nDeathtouch\nWhenever this creature deals combat damage to a player or battle, return target creature card from your graveyard to the battlefield.",
+    ],
     // Artistic Refusal
     &[
         "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nChoose one or both —\n• Counter target spell.\n• Draw two cards, then discard a card.",
@@ -77295,7 +77344,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Atraxa's Fall
     &["Destroy target artifact, battle, enchantment, or creature with flying."],
-    &[],
+    // Attentive Skywarden
+    &[
+        "Flying\nWhenever this creature deals combat damage to a player or battle, transform up to one target Incubator token you control.",
+    ],
     // Axgard Artisan
     &[
         "Whenever one or more +1/+1 counters are put on this creature for the first time each turn, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
@@ -77306,7 +77358,10 @@ pub static ORACLE: &[&[&str]] = &[
         "At the beginning of combat on your turn, return up to one target artifact or creature card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step.",
     ],
     &[],
-    &[],
+    // Beamtown Beatstick
+    &[
+        "Equipped creature gets +1/+0 and has menace. (It can't be blocked except by two or more creatures.)\nWhenever equipped creature deals combat damage to a player or battle, create a Treasure token.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    ],
     // Begin the Invasion
     &[
         "Search your library for up to X battle cards with different names, put them onto the battlefield, then shuffle.",
@@ -77457,7 +77512,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Dash {3}{R} (You may cast this spell for its dash cost. If you do, it gains haste, and it's returned from the battlefield to its owner's hand at the beginning of the next end step.)\nBackup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following ability until end of turn.)\nDouble strike",
     ],
-    &[],
+    // Deeproot Wayfinder
+    &[
+        "Whenever this creature deals combat damage to a player or battle, surveil 1, then you may return a land card from your graveyard to the battlefield tapped. (To surveil 1, look at the top card of your library. You may put that card into your graveyard.)",
+    ],
     // Deluxe Dragster
     &[
         "This Vehicle can't be blocked except by Vehicles.\nWhenever this Vehicle deals combat damage to a player, you may cast target instant or sorcery card from that player's graveyard without paying its mana cost. If that spell would be put into a graveyard, exile it instead.\nCrew 2",
@@ -77470,7 +77528,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "As long as you have one or fewer cards in hand, Djeru and Hazoret has vigilance and haste.\nWhenever Djeru and Hazoret attacks, look at the top six cards of your library. You may exile a legendary creature card from among them. Put the rest on the bottom of your library in a random order. Until end of turn, you may cast the exiled card without paying its mana cost.",
     ],
-    &[],
+    // Doomskar Warrior
+    &[
+        "Backup 1\nTrample\nWhenever this creature deals combat damage to a player or battle, look at that many cards from the top of your library. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    ],
     &[],
     // Dreg Recycler
     &["{T}, Sacrifice an artifact or creature: Each opponent loses 1 life and you gain 1 life."],
@@ -77577,7 +77638,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Haste\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)",
     ],
-    &[],
+    // Furnace Reins
+    &[
+        "Gain control of target creature until end of turn. Untap that creature. Until end of turn, it gains haste and \"Whenever this creature deals combat damage to a player or battle, create a Treasure token.\" (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    ],
     // Furtive Analyst
     &["Vigilance\n{2}, {T}: Draw a card, then discard a card."],
     // Ghalta and Mavren
@@ -77759,7 +77823,11 @@ pub static ORACLE: &[&[&str]] = &[
         "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, exile all cards from your hand, then draw that many cards. Until the end of your next turn, you may play cards exiled this way.",
         "Discard a land card: This enchantment deals 2 damage to any target.\nWhenever you discard a land card, exile the top card of your library. You may play that card this turn.",
     ],
-    &[],
+    // Invasion of Kamigawa
+    &[
+        "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, tap target artifact or creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+        "Flying\nWhenever this creature deals combat damage to a player or battle, draw a card.",
+    ],
     // Invasion of Karsus
     &[
         "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, it deals 3 damage to each creature and each planeswalker.",
@@ -78334,7 +78402,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Target opponent exiles a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control.",
     ],
-    &[],
+    // Calix, Guided by Fate
+    &[
+        "Constellation — Whenever Calix or another enchantment you control enters, put a +1/+1 counter on target creature.\nWhenever Calix or an enchanted creature you control deals combat damage to a player, you may create a token that's a copy of a nonlegendary enchantment you control. Do this only once each turn.",
+    ],
     // Campus Renovation
     &[
         "Return up to one target artifact or enchantment card from your graveyard to the battlefield. Exile the top two cards of your library. Until the end of your next turn, you may play those cards.",
@@ -78954,7 +79025,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Reach\nLegolas can't be blocked by creatures with power 2 or less.\nWhenever another legendary creature you control enters, put a +1/+1 counter on Legolas.\nWhenever Legolas deals combat damage to a player, draw a card.",
     ],
-    &[],
+    // Legolas, Counter of Kills
+    &[
+        "Reach\nWhenever you scry, if Legolas is tapped, you may untap it. Do this only once each turn.\nWhenever a creature an opponent controls dies, put a +1/+1 counter on Legolas.",
+    ],
     // Legolas, Master Archer
     &[
         "Reach\nWhenever you cast a spell that targets Legolas, put a +1/+1 counter on Legolas.\nWhenever you cast a spell that targets a creature you don't control, Legolas deals damage equal to its power to up to one target creature.",
@@ -79539,7 +79613,10 @@ pub static ORACLE: &[&[&str]] = &[
         "{T}: Add one mana of any color.\n{6}{G}, {T}: Another target creature gets +3/+3 and gains trample until end of turn.",
     ],
     &[],
-    &[],
+    // Éomer of the Riddermark
+    &[
+        "Haste\nWhenever Éomer attacks, if you control a creature with the greatest power among creatures on the battlefield, create a 1/1 white Human Soldier creature token.",
+    ],
     // Éomer, King of Rohan
     &[
         "Double strike\nÉomer enters with a +1/+1 counter on it for each other Human you control.\nWhen Éomer enters, target player becomes the monarch. Éomer deals damage equal to its power to any target.",
@@ -79632,7 +79709,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Creatures can't attack planeswalkers you control unless their controller pays {1} for each creature they control that's attacking a planeswalker you control.\n{4}{W}{W}, Exile this card from your graveyard: Return target planeswalker card from your graveyard to the battlefield.",
     ],
-    &[],
+    // Ondu Spiritdancer
+    &[
+        "Whenever an enchantment you control enters, you may create a token that's a copy of it. Do this only once each turn.",
+    ],
     // Regal Sliver
     &[
         "Sliver creatures you control have \"When this creature enters, Slivers you control get +1/+1 until end of turn if you're the monarch. Otherwise, you become the monarch.\"",
@@ -79687,7 +79767,11 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nWhenever you cast your first spell during each opponent's turn, create a 1/1 black Faerie Rogue creature token with flying.\nWhenever one or more Faeries you control deal combat damage to a player, goad target creature that player controls.",
     ],
-    &[],
+    // Aquatic Alchemist
+    &[
+        "Whenever you cast your first instant or sorcery spell each turn, this creature gets +2/+0 until end of turn.",
+        "Put target instant or sorcery card from your graveyard on top of your library. (Then exile this card. You may cast the creature later from exile.)",
+    ],
     // Archive Dragon
     &[
         "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhen this creature enters, scry 2.",
@@ -80642,7 +80726,11 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Verdant Outrider
     &["{1}{G}: This creature can't be blocked by creatures with power 2 or less this turn."],
-    &[],
+    // Virtue of Courage
+    &[
+        "Whenever a source you control deals noncombat damage to an opponent, you may exile that many cards from the top of your library. You may play those cards this turn.",
+        "Embereth Blaze deals 2 damage to any target. (Then exile this card. You may cast the enchantment later from exile.)",
+    ],
     // Virtue of Knowledge
     &[
         "If a permanent entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
@@ -82026,7 +82114,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Panicked Altisaur
     &["Reach\n{T}: This creature deals 2 damage to each opponent."],
-    &[],
+    // Pantlaza, Sun-Favored
+    &[
+        "Whenever Pantlaza or another Dinosaur you control enters, you may discover X, where X is that creature's toughness. Do this only once each turn. (Exile cards from the top of your library until you exile a nonland card with that mana value or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)",
+    ],
     // Pathfinding Axejaw
     &[
         "When this creature enters, it explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)",
@@ -84345,7 +84436,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Discerning Peddler
     &["When this creature enters, you may discard a card. If you do, draw a card."],
-    &[],
+    // Discreet Retreat
+    &[
+        "Enchant land\nEnchanted land has \"{T}: Add two mana of any one color. Spend this mana only to cast outlaw spells or activate abilities of outlaw sources.\" (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)\nWhenever you cast your first outlaw spell each turn, you draw a card and you lose 1 life.",
+    ],
     // Djinn of Fool's Fall
     &[
         "Flying\nPlot {3}{U} (You may pay {3}{U} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)",
@@ -84462,7 +84556,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Getaway Glamer
+    &[
+        "Spree (Choose one or more additional costs.)\n+ {1} — Exile target nontoken creature. Return it to the battlefield under its owner's control at the beginning of the next end step.\n+ {2} — Destroy target creature if no other creature has greater power.",
+    ],
     // Geyser Drake
     &["Flying\nDuring turns other than yours, spells you cast cost {1} less to cast."],
     // Ghired, Mirror of the Wilds
@@ -87994,7 +88091,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Fear of Being Hunted
     &["Haste\nThis creature must be blocked if able."],
-    &[],
+    // Fear of Burning Alive
+    &[
+        "When this creature enters, it deals 4 damage to each opponent.\nDelirium — Whenever a source you control deals noncombat damage to an opponent, if there are four or more card types among cards in your graveyard, this creature deals that amount of damage to target creature that player controls.",
+    ],
     // Fear of Exposure
     &[
         "As an additional cost to cast this spell, tap two untapped creatures and/or lands you control.\nTrample",
@@ -89138,7 +89238,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Niv-Mizzet, Visionary
+    &[
+        "Flying\nYou have no maximum hand size.\nWhenever a source you control deals noncombat damage to an opponent, you draw that many cards.",
+    ],
     // Ozox, the Clattering King
     &[
         "Ozox can't block.\nWhen Ozox dies, create Jumblebones, a legendary 2/1 black Skeleton creature token with \"Jumblebones can't block\" and \"When Jumblebones leaves the battlefield, return target card named Ozox, the Clattering King from your graveyard to your hand.\"",
@@ -89162,7 +89265,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Vigilance (Attacking doesn't cause this creature to tap.)\nWhen this creature enters, create a 1/1 white Cat creature token.",
     ],
-    &[],
+    // Psemilla, Meletian Poet
+    &[
+        "Whenever you cast your first enchantment spell each turn, create a 2/2 white Nymph enchantment creature token.\nAt the beginning of each combat, if you control five or more enchantments, Psemilla gets +4/+4 and gains lifelink until end of turn. (Damage dealt by this creature also causes you to gain that much life.)",
+    ],
     &[],
     // Quakestrider Ceratops
     &[""],
@@ -91875,7 +91981,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Vigilance\nRonso Rage — At the beginning of combat on your turn, put a +1/+1 counter on Kimahri and tap target creature an opponent controls. Then you may have Kimahri become a copy of that creature, except its name is Kimahri, Valiant Guardian and it has vigilance and this ability.",
     ],
-    &[],
+    // Krile Baldesion
+    &[
+        "Lifelink\nTrace Aether — Whenever you cast a noncreature spell, you may return target creature card with mana value equal to that spell's mana value from your graveyard to your hand. Do this only once each turn.",
+    ],
     // Kuja, Genome Sorcerer
     &[
         "At the beginning of your end step, create a tapped 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\" Then if you control four or more Wizards, transform Kuja.",
@@ -92412,7 +92521,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever an artifact you control enters, put a +1/+1 counter on Tidus.\nWhenever Tidus attacks, tap target creature an opponent controls.",
     ],
-    &[],
+    // Tidus, Yuna's Guardian
+    &[
+        "At the beginning of combat on your turn, you may move a counter from target creature you control onto a second target creature you control.\nCheer — Whenever one or more creatures you control with counters on them deal combat damage to a player, you may draw a card and proliferate. Do this only once each turn.",
+    ],
     &[],
     &[],
     // Tonberry
@@ -96935,7 +97047,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "This land enters tapped.\n{T}: Add one mana of any color in your commander's color identity.\n{2}, {T}: Target creature you control with a counter on it gains lifelink until end of turn.",
     ],
-    &[],
+    // High Score
+    &[
+        "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.\nAt the beginning of your end step, draw a card if you control a creature with the greatest power among creatures on the battlefield.",
+    ],
     // High-Flying Ace
     &[
         "Flying\n{3}{W}: Target creature without flying gains flying until end of turn. Activate only as a sorcery.",
@@ -98677,7 +98792,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Asgardian Citadel
     &["This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {W}."],
-    &[],
+    // Asgardian Inspiration
+    &[
+        "Exile the top card of your library. You may play it this turn.\nWhenever a source you control deals noncombat damage to an opponent, you may pay {2}. If you do, return this card from your graveyard to your hand.",
+    ],
     // Astonishing Spider-Man
     &[
         "Reach\nWhenever Astonishing Spider-Man attacks, you may discard your hand. If you do, draw a card for each card you've discarded this turn.",
@@ -98928,7 +99046,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever this creature attacks, you may sacrifice an artifact or discard a card. If you do, this creature gets +2/+0 until end of turn.",
     ],
-    &[],
+    // Cosmic Crucible
+    &[
+        "At the beginning of your first main phase, add four mana in any combination of colors.\nWhenever you cast a noncreature spell, you may copy it. You may choose new targets for the copy. Do this only once each turn. (A copy of a permanent spell becomes a token.)",
+    ],
     &[],
     &[],
     // Count Nefaria
@@ -99435,7 +99556,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nWhenever you draw a card, put a +1/+1 counter on target creature.\nWhenever Iron Man attacks, other attacking modified creatures gain flying until end of turn. (Equipment, Auras you control, and counters are modifications.)",
     ],
-    &[],
+    // Iron Man, Bleeding Edge
+    &[
+        "Flying\nWhenever you cast an artifact spell, you may copy it, except the copy isn't legendary. Do this only once each turn. (The copy becomes a token.)",
+    ],
     // Iron Man, Futurist Paragon
     &[
         "Flying\nAt the beginning of combat on your turn, target artifact or creature becomes an artifact creature with base power and toughness 5/5 and gains flying.",
@@ -99471,7 +99595,11 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Jarvis, Earth's Mightiest Butler
     &["Whenever you cast a Hero spell, draw a card."],
-    &[],
+    // Jennifer Walters
+    &[
+        "Your opponents can't cast spells during your turn.\n{3}{G}{W}{W}: Transform Jennifer Walters. Activate only as a sorcery.",
+        "Reach, trample\nYour opponents can't cast spells during your turn.\nWhenever a creature you control is dealt damage, you may have The Sensational She-Hulk deal that much damage to any target. Do this only once each turn.",
+    ],
     // Jessica Jones, Private Eye
     &[
         "{T}, Put a stun counter on Jessica Jones: Exile the top X cards of your library, where X is Jessica Jones's power. You may play those cards this turn. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
@@ -100308,7 +100436,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nWhen Thor enters, exile target Equipment, instant, or sorcery card from your graveyard. Until the end of your next turn, you may play that card.\nWhenever you cast a noncreature spell, Thor deals damage equal to that spell's mana value to any target.",
     ],
-    &[],
+    // Thor, Guardian of Midgard
+    &[
+        "Flying\nWhenever a source you control deals noncombat damage to an opponent, you may exile that many cards from the top of your library. You may play those cards this turn.",
+    ],
     // Thunderbolts Conspiracy
     &[
         "Flash\nWhenever a Villain you control dies, return it to the battlefield under its owner's control with a finality counter on it. That creature is a Hero in addition to its other types. (If a creature with a finality counter on it would die, exile it instead.)",
@@ -101248,7 +101379,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Choose one —\n• Creatures you control get +2/+1 until end of turn.\n• Destroy target artifact or enchantment. You gain 2 life.",
     ],
-    &[],
+    // Thorin, Company's Leader
+    &[
+        "Whenever a Dwarf you control deals combat damage to a player or battle, create two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")\n{10}: Creatures you control gain double strike until end of turn.",
+    ],
     // Thorin, King of Durin's Folk
     &[
         "Whenever Thorin or another Dwarf you control enters, create a Treasure token.\nOther Dwarves you control get +1/+0 for each artifact token you control.",
@@ -102528,7 +102662,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Lands you control have hexproof. (They can't be the targets of spells or abilities your opponents control.)\n{2}: Return target land card from your graveyard to your hand.",
     ],
-    &[],
+    // Massacre Girl, Most Wanted
+    &[
+        "Whenever another creature or planeswalker you control dies, Massacre Girl deals 1 damage to target opponent and you gain 1 life.\nWhenever an opponent is dealt noncombat damage, put a +1/+1 counter on Massacre Girl.",
+    ],
     // Medic's Kitesail
     &[
         "Equipped creature gets +1/+0 and has flying and \"Whenever this creature attacks, you gain 1 life.\"\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",

@@ -152,3 +152,7 @@ aab463bb-e790-403b-a88d-06ef81c7302b	Abzan Beastmaster	engine-gap: the condition
 c1b9475e-a272-4820-b5f0-25f7a94ff834	Kate Stewart	reader-gap: CountersPlaced.by accepts any player's time counters on the controller's permanent. An opponent adding a time counter must not create this Soldier (CR 603.2).
 c428cbe2-17fd-4bd2-9810-de2561519f14	Hydra Trainer	engine-gap: the reader puts optional exert on a resolving attack trigger. Exert is chosen as an attack cost before the linked targeted trigger is stacked (CR 508.1g, 607.2h, 701.43d).
 93563b7b-5685-4832-b164-0701dbf3cf18	Abzan Monument	engine-gap: SearchLibrary shuffles after revealing the basic land and before putting it into hand. The printed order puts the land into hand before the shuffle (CR 608.2c).
+
+# Card package 1 (22.12.2026)
+1d725121-e50c-42f0-9128-56802f07c89e	Selvala, Heart of the Wilds	reader-gap: "greater than each other creature's power" is read as an equality of two counts over the battlefield. When the entering creature has left before the trigger resolves, its last known power (CR 608.2h) is not among them: a 6/4 that died draws nothing, and one that only tied draws.
+1f4e4750-93e9-4aa2-b105-9482f7b287ec	Bilbo, Unexpected Adventurer	reader-gap: a ChangeZone from any graveyard to the battlefield without GainControl$ is read as entering under your control. The card says under its owner's control. The rule fix also changes Kenrith, the Returned King's generated text to what its hand-written file already says.

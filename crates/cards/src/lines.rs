@@ -1094,6 +1094,8 @@ mod tests {
     /// through Kuon, Ogre Ascendant), Plargg, Poppet
     /// Stitcher, Concealing Curtains, Azusa's Many Journeys, Polukranos
     /// Reborn, and Tetzin, Gnome Champion.
+    /// Card package 1 adds Aetherblade Agent, Invasion of Kamigawa and
+    /// Jennifer Walters.
     #[test]
     fn the_back_of_a_card_is_a_rarity() {
         let named: Vec<&str> = crate::generated::BY_INDEX
@@ -1258,6 +1260,7 @@ mod tests {
         "The Restoration of Eiganjo",
         "Tribute to Horobi",
         "Casal, Lurkwood Pathfinder",
+        "Aetherblade Agent",
         "Ayara, Widow of the Realm",
         "Blightreaper Thallid",
         "Captive Weird",
@@ -1271,6 +1274,7 @@ mod tests {
         "Invasion of Ixalan",
         "Invasion of Kaladesh",
         "Invasion of Kaldheim",
+        "Invasion of Kamigawa",
         "Invasion of Karsus",
         "Invasion of Mercadia",
         "Invasion of Moag",
@@ -1351,6 +1355,7 @@ mod tests {
         "Sygg, Wanderwine Wisdom",
         "Trystan, Callous Cultivator",
         "Bruce Banner",
+        "Jennifer Walters",
         "King T'Challa",
         "Monica Rambeau",
         "Tony Stark",

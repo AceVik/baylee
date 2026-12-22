@@ -663,6 +663,8 @@ pub mod malfunctioning_holodeck;
 pub mod marwyn_the_clearcutter;
 #[path = "fra/marwyn_the_preserver.rs"]
 pub mod marwyn_the_preserver;
+#[path = "fra/massacre_girl_most_wanted.rs"]
+pub mod massacre_girl_most_wanted;
 #[path = "trc/maturation_chamber.rs"]
 pub mod maturation_chamber;
 #[path = "trc/mc_coy_not_a_bricklayer.rs"]

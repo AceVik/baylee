@@ -383,6 +383,8 @@ pub mod hidden_hideout;
 pub mod high_flying_ace;
 #[path = "ecl/high_perfect_morcant.rs"]
 pub mod high_perfect_morcant;
+#[path = "tmc/high_score.rs"]
+pub mod high_score;
 #[path = "ecl/hovel_hurler.rs"]
 pub mod hovel_hurler;
 #[path = "tmt/ice_cream_kitty.rs"]

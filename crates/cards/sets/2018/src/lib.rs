@@ -1625,6 +1625,8 @@ pub mod truefire_captain;
 pub mod trusty_packbeast;
 #[path = "c18/turntimber_sower.rs"]
 pub mod turntimber_sower;
+#[path = "c18/tuvasa_the_sunlit.rs"]
+pub mod tuvasa_the_sunlit;
 #[path = "prix/twilight_prophet.rs"]
 pub mod twilight_prophet;
 #[path = "m19/two_headed_zombie.rs"]

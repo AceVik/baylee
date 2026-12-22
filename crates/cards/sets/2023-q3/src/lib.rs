@@ -25,6 +25,8 @@ pub mod agatha_s_soul_cauldron;
 pub mod alela_cunning_conqueror;
 #[path = "cmm/anikthea_hand_of_erebos.rs"]
 pub mod anikthea_hand_of_erebos;
+#[path = "woe/aquatic_alchemist.rs"]
+pub mod aquatic_alchemist;
 #[path = "woe/archive_dragon.rs"]
 pub mod archive_dragon;
 #[path = "woc/archmage_of_echoes.rs"]
@@ -319,6 +321,8 @@ pub mod ogre_chitterlord;
 pub mod old_flitterfang;
 #[path = "cmm/onakke_oathkeeper.rs"]
 pub mod onakke_oathkeeper;
+#[path = "cmm/ondu_spiritdancer.rs"]
+pub mod ondu_spiritdancer;
 #[path = "woc/ox_drover.rs"]
 pub mod ox_drover;
 #[path = "woe/pests_of_honor.rs"]
@@ -521,6 +525,8 @@ pub mod up_the_beanstalk;
 pub mod vantress_transmuter;
 #[path = "woe/verdant_outrider.rs"]
 pub mod verdant_outrider;
+#[path = "pwoe/virtue_of_courage.rs"]
+pub mod virtue_of_courage;
 #[path = "pwoe/virtue_of_knowledge.rs"]
 pub mod virtue_of_knowledge;
 #[path = "pwoe/virtue_of_loyalty.rs"]

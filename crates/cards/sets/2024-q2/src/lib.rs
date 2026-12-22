@@ -205,6 +205,8 @@ pub mod desperate_bloodseeker;
 pub mod discerning_peddler;
 #[path = "mh3/disciple_of_freyalise.rs"]
 pub mod disciple_of_freyalise;
+#[path = "otc/discreet_retreat.rs"]
+pub mod discreet_retreat;
 #[path = "mh3/disruptor_flute.rs"]
 pub mod disruptor_flute;
 #[path = "otj/djinn_of_fool_s_fall.rs"]
@@ -335,6 +337,8 @@ pub mod furnace_hellkite;
 pub mod galvanic_discharge;
 #[path = "mh3/genku_future_shaper.rs"]
 pub mod genku_future_shaper;
+#[path = "otj/getaway_glamer.rs"]
+pub mod getaway_glamer;
 #[path = "otj/geyser_drake.rs"]
 pub mod geyser_drake;
 #[path = "otj/ghired_mirror_of_the_wilds.rs"]
