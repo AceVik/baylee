@@ -35,7 +35,7 @@ fn enter(revision: u16) -> (Engine<RegistryLookup>, Vec<ObjectId>) {
 /// "When this creature enters, discard any number of creature cards. For each
 /// card discarded this way, put two +1/+1 counters on this creature." None,
 /// two or all three creature cards may go, never the land. Below revision 6
-/// one was the most.
+/// it was all of them or none.
 #[test]
 fn mind_maggots_grows_by_two_for_each_creature_card_discarded() {
     for n in [0_usize, 2, 3] {

@@ -4297,3 +4297,11 @@ order", and her definition has `LookAtTopFind { …, random: false }`: the
 player orders them. The reference script leaves the words out, so the reader
 has to take them from the printed line, for games of a new rules revision
 only. *Sarkhan's Dragonfire* waits for the same rule.
+
+### 90. A legacy copy shows the sentences of the current definition — KNOWN
+
+In a game below the revision that changed the order of a card's abilities, an
+ability can be shown with another one's sentence (Shadow Guildmage's {R} ping
+reads as its {U} ability below revision 6), because `ability_line` looks a
+sentence up by card and index and knows no revision; only the display is
+wrong.

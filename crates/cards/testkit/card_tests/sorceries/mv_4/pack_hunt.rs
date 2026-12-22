@@ -5,6 +5,7 @@ use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index;
 use baylee_core::preset::RULES_REVISION;
+use baylee_engine::event::GameEvent;
 
 fn pack_hunt() -> CardIndex {
     card_index("3ee41993-9d14-43a8-bf92-433c4f3aab01")
@@ -57,6 +58,7 @@ fn pack_hunt_finds_up_to_three_cards_of_the_creatures_name() {
         assert_eq!((player, min, max), (lk::P0, 0, 3), "up to three");
         assert!(options.len() == 4 && cards[..4].iter().all(|c| options.contains(c)));
         let size = library_size(&e, lk::P0);
+        let before = e.state().journal.entries().len();
         e.apply(
             lk::P0,
             PlayerAction::ChooseObjects {
@@ -78,6 +80,32 @@ fn pack_hunt_finds_up_to_three_cards_of_the_creatures_name() {
             Some(&cards[4]),
             "shuffled: the Giant was on top"
         );
+
+        // In the printed order: revealed, put into the hand, then shuffled.
+        let events = &e.state().journal.entries()[before..];
+        let shuffles: Vec<usize> = (0..events.len())
+            .filter(|&i| {
+                matches!(
+                    events[i].event,
+                    GameEvent::Shuffled {
+                        player: lk::P0,
+                        zone: Zone::Library
+                    }
+                )
+            })
+            .collect();
+        assert_eq!(shuffles.len(), 1, "one shuffle");
+        for card in &cards[..n] {
+            let revealed = events.iter().position(|x| {
+                matches!(&x.event, GameEvent::Revealed { player: lk::P0, cards } if cards.contains(card))
+            });
+            let moved = events.iter().position(|x| {
+                matches!(&x.event, GameEvent::ZoneChanged { object, to: Zone::Hand, .. } if object == card)
+            });
+            let (revealed, moved) = (revealed.expect("revealed"), moved.expect("into the hand"));
+            assert!(revealed < moved, "revealed on the way to the hand");
+            assert!(moved < shuffles[0], "in the hand before the shuffle");
+        }
     }
 }
 
