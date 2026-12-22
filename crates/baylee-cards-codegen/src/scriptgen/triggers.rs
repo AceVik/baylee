@@ -1141,6 +1141,8 @@ impl Tx<'_> {
         match mode {
             "AttackerBlockedByCreature" => self.block_trigger(p),
             "AttackerBlocked" => self.attacker_blocked_trigger(p),
+            "ChangesZone" if !zone_taken && Self::names_its_own_burial(p) => self
+                .deny("a card's own way to the graveyard, seen from the battlefield".to_string()),
             "ChangesZone" => self.changes_zone_trigger(p),
             "Phase" => self.phase_step_trigger(p),
             "Attacks" => self.attacks_trigger(p),
@@ -1903,6 +1905,9 @@ impl Tx<'_> {
             let expr = self.filter_expr_in_zone(&valid, true)?;
             let filter = self.body.filter_static("TRIGGER", &expr);
             return Some(format!("Trigger::LeavesGraveyard(&{filter})"));
+        }
+        if dest == "Graveyard" && matches!(origin.as_str(), "Any" | "Library") {
+            return self.put_into_graveyard_trigger(&origin, &valid, p.peek("Execute"));
         }
         let filter = if valid == "Card.Self" {
             "&Filter::This".to_string()
@@ -2948,7 +2953,11 @@ impl Tx<'_> {
                 Some(other) => return self.deny(format!("`NoResolvingCheck$ {other}`")),
             }
         };
-        let zone = Self::take_trigger_zone(&mode, &mut p);
+        let zone = if Self::triggers_on_its_own_burial(&mode, &p) {
+            ", zone = TriggerZone::Graveyard"
+        } else {
+            Self::take_trigger_zone(&mode, &mut p)
+        };
         self.trigger_self_etb_kicked = false;
         self.trigger_self_etb_kicked_with = None;
         self.trigger_self_spell_cond = None;
@@ -3728,7 +3737,12 @@ impl Tx<'_> {
         // and an optional inner effect are one decision: a chain that already
         // asks (`Effect::MayDo` / `PlayerMayPay*`) is not asked twice. Likewise
         // a bare `TapOrUntap` already wraps its toggle in `MayDo`.
-        let asks_already = ((may_from_prose || optional_flag == Some(true))
+        // An `OptionalDecider$` beside a line that asks by itself is one
+        // decision as well, and is read so where no card was read before it;
+        // everywhere else those cards keep the second question they have.
+        let asks_already = ((may_from_prose
+            || optional_flag == Some(true)
+            || trigger.starts_with("Trigger::PutIntoGraveyard "))
             && chain.effects.iter().all(|e| {
                 e.starts_with("Effect::MayDo {") || e.starts_with("Effect::PlayerMayPay")
             }))

@@ -74,6 +74,7 @@ mod numeric_conditions;
 mod player_count;
 mod prevention;
 mod protection52;
+mod put_into_graveyard;
 mod regeneration;
 mod reveal_top_rest_optional;
 mod riftstone_portal;
