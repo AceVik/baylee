@@ -58,7 +58,11 @@ Two hypotheses died on the way and are recorded so they are not chased again:
 Still needed: the conditions under which the owner saw it. A gateway game, the
 deck builder, and the table are three different paths.
 
-### 2. The art base is set on one path only — CONFIRMED, unreported
+### 2. The art base is set on one path only — FIXED (c159c60a67)
+
+One system follows the lobby's session now (`art_follows_the_session`): the
+mirror while signed in to a gateway that has one, Scryfall everywhere else,
+offline play included. The mirror serves a session only, so that is meant.
 
 `images::use_art_base` is called in exactly one place,
 `baylee-client/src/lobby/http.rs`, from the `/auth/config` callback and only
@@ -72,7 +76,11 @@ exists: `art.rs` opens by explaining that four seats at a table otherwise pull
 the same pictures four times, and `docs/legal.md` §3 puts the rate limit on the
 gateway for the same reason.
 
-### 3. A fetchland puts mana in the pool instead of searching — NOT REPRODUCED
+### 3. A fetchland puts mana in the pool instead of searching — FIXED (46247005e1)
+
+A granted mana ability outranked the fetchland's own; the client-core test
+in `interaction/tests/priority.rs` holds "the fetchland tapped for mana
+instead of searching".
 
 Reported: "Fetchland Effekt fügt irgend was in den Manapool statt mich ein
 passendes Land aus der Bibliothek auswählen zu lassen."
@@ -193,18 +201,23 @@ not by the order they were told, and nothing here is fixed yet.
     draw, damage and cleanup should not be default stops. Cleanup may not
     belong in the rail at all — a player gets priority there only when a
     trigger or a discard puts them there (CR 514.3a).
+    *Fixed:* `STANDARD_STOPS` keeps the main phases, the two declarations and
+    the end step (23373b694f).
 
 11. **Too much confirmation.** "Tap to draw" should be one gesture: the card,
     the effect, done. The two-stage arming line is drawn in the wrong place
     for abilities whose whole cost is a tap.
 
 12. **Hand order.** The hand must keep the order the cards were drawn in.
+    *Fixed:* the model no longer sorts it by playability
+    (`board/tests/openings.rs`).
 
 ### Client — zones and the board
 
 13. **Graveyard and exile are not readable.** Both should be visible at all
     times, and clicking a pile should open that zone in the search dialog —
-    sortable, searchable, scrollable.
+    sortable, searchable, scrollable. *Fixed* (1ec8fda880, b571f024a7, and
+    entry 52 below).
 
 14. **Creatures lay out badly, and tokens make it worse.** Overlaps that
     should not happen once tokens are on the table.
@@ -365,7 +378,7 @@ not by the order they were told, and nothing here is fixed yet.
 20. **Target selection needs a real design.** Attacking and every other
     "choose a target" step.
 
-    *Designed, not yet built.* `docs/proposals/redesign-proposal.md` §10 is the design
+    *Built* (e75533d614 and after; a seat is a pick since). `docs/proposals/redesign-proposal.md` §10 is the design
     and §10.7 the six commits it lands in. One model carries all of it: a
     pick is a pair — a thing, and what it is pointed at — so an attacker
     against a defender, a blocker against an attacker and a target against
@@ -764,7 +777,9 @@ about the table itself rather than the rules, and both are fixed.
     copies, basic lands included, and `the_starter_deck_is_one_the_gateway_
     will_accept` enforces the same. Deck-construction rules exempt basics, so
     a deck that wants twelve Islands cannot be saved today. Not fixed here —
-    the basics added stop at four.
+    the basics added stop at four. *Fixed since:* a deck may hold any number
+    of a basic land (`basic_land` in the pool's rows, and the builder's
+    steppers read it).
 
 41. **The question you must answer was the smallest thing on screen.** *Fixed.*
     The prompt bar sat in the bottom-right corner in 88%-black at 13 px — the
@@ -3208,7 +3223,12 @@ counts `mana_abilities` and `abilities` separately.
 
 ## Fifteenth pass, 2026-09-18 — from the owner's ability-sheet report
 
-### 58. The ability sheet cannot open for a Class or a Leveler, and no counter but ±1/±1 is drawn anywhere — CONFIRMED
+### 58. The ability sheet cannot open for a Class or a Leveler, and no counter but ±1/±1 is drawn anywhere — FIXED (c0a2eb4101, 132b17e2b7)
+
+The Class level and every counter kind are named on the table and in the
+card's label (`hud/chosen_type.rs`, with its tests); a Class levels up from
+its own designation. The single option still activates on the click that
+found it, which is meant.
 
 Reported: *"Denk daran den Dialog auch für Classes und Levels zu erweitern."*
 
@@ -3758,7 +3778,7 @@ Seen by the agent that recorded the README and website loops, on a local test
 stack (passive, silent client at 1600×900); not yet reproduced on purpose.
 
 - **The "Lock chat" pill sits over the hand** at a table on a gateway with chat. Fixed 30.10.2026: unlocked, nothing floats (the composer carries the lock); locked, **Unlock chat** stands under the arrangement pill (`docs/client.md` §"Friends and chat").
-- **The "Ring" pill stays over the lobby's logo** after leaving a table.
+- **The "Ring" pill stays over the lobby's logo** after leaving a table. Fixed b430943d5b: the arrangement switcher is taken down with the table (`arrangement::teardown`).
 - **A lobby notice covers the room's title** while a table is being arranged.
 
 
