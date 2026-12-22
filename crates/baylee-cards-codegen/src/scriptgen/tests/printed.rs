@@ -45,3 +45,20 @@ fn a_cost_stays_as_written_where_no_one_printed_line_must_be_its_own() {
         );
     }
 }
+
+#[test]
+fn counters_you_put_are_not_counters_anybody_puts() {
+    let by = |sentence: &str| {
+        let body = read(&format!(
+            "Name:Counter Fixture\nManaCost:1 U\nTypes:Creature Human\nPT:2/2\n\
+             T:Mode$ CounterAddedOnce | ValidCard$ Permanent.YouCtrl+inZoneBattlefield | TriggerZones$ Battlefield | CounterType$ TIME | Execute$ TrigDraw\n\
+             SVar:TrigDraw:DB$ Draw | NumCards$ 1\n\
+             Oracle:Whenever {sentence}, draw a card."
+        ));
+        body.abilities[0].clone()
+    };
+    let yours = by("you put one or more time counters on a permanent you control");
+    assert!(yours.contains("by: PlayerRel::You,"), "{yours}");
+    let anyones = by("one or more time counters are put on a permanent you control");
+    assert!(anyones.contains("by: PlayerRel::EachPlayer,"), "{anyones}");
+}

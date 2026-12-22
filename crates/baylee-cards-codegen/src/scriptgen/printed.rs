@@ -57,6 +57,16 @@ impl Tx<'_> {
         self.oracle.split("\\n").map(str::trim)
     }
 
+    /// Whether the card's one trigger on placed counters is about counters
+    /// *you* put, a word the script's `CounterAddedOnce` may leave out.
+    pub(super) fn says_you_put_counters(&self) -> bool {
+        let oracle = self.oracle.to_ascii_lowercase();
+        let yours = oracle.matches("whenever you put ").count();
+        yours == 1
+            && oracle.contains("whenever you put one or more ")
+            && !oracle.contains("counters are put on")
+    }
+
     /// Adds the `{T}` that the printed cost of this ability has and its
     /// `Cost$` does not. The two are the same cost when they ask the same
     /// mana and as many other parts, and nothing is added when a printed

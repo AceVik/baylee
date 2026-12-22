@@ -1691,6 +1691,7 @@ impl Tx<'_> {
             return self.deny(format!("a `CounterAddedOnce` trigger for `{kind_code}`"));
         };
         let by = match p.take("ValidSource").as_deref() {
+            None if self.says_you_put_counters() => "PlayerRel::You",
             None | Some("Player") => "PlayerRel::EachPlayer",
             Some("You") => "PlayerRel::You",
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
