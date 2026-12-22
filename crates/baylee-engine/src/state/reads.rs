@@ -1930,29 +1930,24 @@ fn effects_match(
     found
 }
 
+/// Whether `def` asks for the first matching spell of a turn: by the filter
+/// wherever a filter stands (a static, a trigger, a granted or a delayed
+/// trigger), or by one of the cost adjustments and the condition of that name.
 pub(crate) fn card_reads_first_spell_each_turn(def: &CardDef) -> bool {
     (0..def.faces.len().max(1)).any(|face| {
         def.abilities_for_face(face)
             .iter()
             .any(ability_reads_first_spell_each_turn)
-    })
-}
-
-fn filter_reads_first_spell_each_turn(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
-    use baylee_cards_dsl::Filter;
-    if depth >= 8 {
-        return false;
-    }
-    match filter {
-        Filter::FirstMatchingSpellThisTurn(_) => true,
-        Filter::And(parts) | Filter::Or(parts) => parts
-            .iter()
-            .any(|p| filter_reads_first_spell_each_turn(p, depth + 1)),
-        Filter::Not(f) | Filter::ControllerControls(f) | Filter::TargetsYouControl(f) => {
-            filter_reads_first_spell_each_turn(f, depth + 1)
-        }
-        _ => false,
-    }
+    }) || card_reads_filter_or_modifier(
+        def,
+        &|filter| {
+            matches!(
+                filter,
+                baylee_cards_dsl::Filter::FirstMatchingSpellThisTurn(_)
+            )
+        },
+        &|_| false,
+    )
 }
 
 fn ability_reads_first_spell_each_turn(ability: &baylee_cards_dsl::AbilityDef) -> bool {
@@ -1963,13 +1958,12 @@ fn ability_reads_first_spell_each_turn(ability: &baylee_cards_dsl::AbilityDef) -
                 sa.modifier,
                 Modifier::FirstSpellEachTurnCostAdjust { .. }
                     | Modifier::FirstSpellEachTurnCostAdjustByAmount { .. }
-            ) || filter_reads_first_spell_each_turn(&sa.filter, 0)
-                || sa.condition.as_ref().is_some_and(|c| {
-                    matches!(
-                        c,
-                        baylee_cards_dsl::Condition::FirstMatchingSpellThisTurn(_)
-                    )
-                })
+            ) || sa.condition.as_ref().is_some_and(|c| {
+                matches!(
+                    c,
+                    baylee_cards_dsl::Condition::FirstMatchingSpellThisTurn(_)
+                )
+            })
         }
         AbilityDef::Spell { effects, .. }
         | AbilityDef::Triggered { effects, .. }
