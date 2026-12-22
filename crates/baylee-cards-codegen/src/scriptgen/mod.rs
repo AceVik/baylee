@@ -68,8 +68,9 @@ mod imprison;
 mod instead;
 mod keywords;
 mod kicker;
-mod lane_filter;
 mod lane_events;
+mod lane_filter;
+mod lane_reflexive;
 mod lane_triggers;
 mod linked_steps;
 mod mana;
@@ -693,6 +694,11 @@ struct Tx<'a> {
     trigger_about_self_attacking: bool,
     /// "That player" while the body of an `ImmediateTrigger` is read.
     lane_filter_reflexive_player: std::cell::Cell<Option<lane_filter::ReflexivePlayer>>,
+    /// What the body of an `ImmediateTrigger` may ask while it is read.
+    reflexive_kept: std::cell::Cell<lane_reflexive::Kept>,
+    /// The name a damage instruction gives its excess damage, while what
+    /// follows it is read.
+    excess_damage_var: Option<String>,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -1004,6 +1010,8 @@ impl<'a> Tx<'a> {
             trigger_is_self: false,
             trigger_about_self_attacking: false,
             lane_filter_reflexive_player: std::cell::Cell::new(None),
+            reflexive_kept: std::cell::Cell::default(),
+            excess_damage_var: None,
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,
@@ -1162,6 +1170,7 @@ impl<'a> Tx<'a> {
         amount(raw, self.svars, self.has_x)
             .or_else(|| self.choices_amount_num(raw))
             .or_else(|| self.wave16a_amount_num(raw))
+            .or_else(|| self.reflexive_amount(raw))
     }
 
     /// [`plain_number`], resolving a non-zero `Count$Kicked.<A>.<B>` `SVar` when

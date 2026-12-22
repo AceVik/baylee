@@ -4531,14 +4531,15 @@ impl Tx<'_> {
         chain: &Chain,
         starts_whenever: bool,
     ) -> Option<String> {
-        if p.has("Announce")
+        let number = if p.has("Announce")
             || p.has("AnnounceMax")
             || p.has("RememberSVarAmount")
             || p.has("TriggerAmount")
         {
-            return self
-                .deny("an `ImmediateTrigger` with announced or remembered amount".to_string());
-        }
+            Some(self.reflexive_number(p)?)
+        } else {
+            None
+        };
         let optional = match p.take("OptionalDecider").as_deref() {
             None => false,
             Some("You") => true,
@@ -4546,7 +4547,9 @@ impl Tx<'_> {
                 return self.deny(format!("an `ImmediateTrigger` `OptionalDecider$ {other}`"));
             }
         };
-        let (when, once, extra_cond) = if matches!(
+        let (when, once, extra_cond) = if let Some(number) = &number {
+            (number.when(), true, None)
+        } else if matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
         ) {
@@ -4598,7 +4601,13 @@ impl Tx<'_> {
         let saved_player = self
             .lane_filter_reflexive_player
             .replace(self.lane_filter_reflexive_player());
+        let saved_kept = self.reflexive_kept.replace(super::lane_reflexive::Kept {
+            number: when.starts_with("ReflexiveWhen::Number(")
+                || (once && when.starts_with("ReflexiveWhen::ThisWay(")),
+            one_card: once && self.reflexive_moves_one_card(&when, chain),
+        });
         let body = self.parse_delayed_body(p, None, optional);
+        self.reflexive_kept.set(saved_kept);
         let keeps_player = self.lane_filter_reflexive_player.replace(saved_player)
             == Some(super::lane_filter::ReflexivePlayer::DamagedAsked);
         self.reflexive_remembers_active_player = saved_active;
@@ -4637,10 +4646,14 @@ impl Tx<'_> {
             return self.deny(format!("unclaimed parameter `ImmediateTrigger.{key}`"));
         }
         let targets_expr = targets.map_or_else(|| "None".to_string(), |req| format!("Some({req})"));
-        Some(format!(
+        let trigger = format!(
             "Effect::ReflexiveTrigger {{ when: {when}, once: {once}, condition: {cond}, \
              targets: {targets_expr}, remember: {remember}, effects: &[{effects}] }}"
-        ))
+        );
+        Some(match number {
+            Some(number) => number.behind_its_price(trigger),
+            None => trigger,
+        })
     }
 
     /// Whether every `DelayTriggerRemembered` in the `Execute$` chain `exec`
@@ -4669,12 +4682,23 @@ impl Tx<'_> {
 
     fn immediate_remembered_when(&mut self, p: &mut Params, chain: &Chain) -> Option<String> {
         p.take("ConditionDefined");
-        if !matches!(p.take("ConditionCompare").as_deref(), None | Some("GE1")) {
+        let last = Self::what_was_done(chain)?;
+        let compare = p.take("ConditionCompare");
+        // "Exactly one" of an instruction that moves one is "one or more".
+        let one_is_all = compare.as_deref() == Some("EQ1") && Self::moves_one_card(last);
+        let all_of_them = compare
+            .as_deref()
+            .and_then(|compare| compare.strip_prefix("EQ")?.parse::<u8>().ok())
+            .filter(|n| {
+                last.starts_with("Effect::Mill {")
+                    && last.contains(&format!("amount: Amount::Fixed({n})"))
+            });
+        if !matches!(compare.as_deref(), None | Some("GE1")) && !one_is_all && all_of_them.is_none()
+        {
             return self
                 .deny("an `ImmediateTrigger` with unsupported `ConditionCompare$`".to_string());
         }
         let cond_valid = p.take("ConditionPresent")?;
-        let last = chain.effects.last()?;
         let zone_filter = |this: &mut Self, in_zone: bool| -> Option<String> {
             if cond_valid == "Card" {
                 return Some("&Filter::Any".to_string());
@@ -4688,6 +4712,14 @@ impl Tx<'_> {
         };
         if last.starts_with("Effect::Mill {") {
             let f = zone_filter(self, true)?;
+            if let Some(n) = all_of_them {
+                // "Mill four cards. When you do": all four of them.
+                return Some(format!(
+                    "ReflexiveWhen::Number(Amount::IfCondition {{ \
+                     condition: &Condition::AmountAtLeast(Amount::ThisWay(ThisWay::Milled({f})), \
+                     {n}), then: &Amount::Fixed({n}), otherwise: &Amount::Fixed(0) }})"
+                ));
+            }
             return Some(format!("ReflexiveWhen::ThisWay(ThisWay::Milled({f}))"));
         }
         if last.starts_with("Effect::Discard") || last.starts_with("Effect::RevealHandDiscard") {
@@ -4707,6 +4739,11 @@ impl Tx<'_> {
             || last.starts_with("Effect::SacrificeAll")
             || last == "Effect::SacrificeSelf"
         {
+            if self.reflexive_counts_them(p) {
+                return Some(
+                    "ReflexiveWhen::Number(Amount::ThisWay(ThisWay::SacrificedCount))".to_string(),
+                );
+            }
             let f = zone_filter(self, false)?;
             return Some(format!(
                 "ReflexiveWhen::Event(ReflexiveEvent::Sacrificed({f}))"
@@ -4724,7 +4761,10 @@ impl Tx<'_> {
                 "ReflexiveWhen::ThisWay(ThisWay::ExiledFromBattlefield({f}))"
             ));
         }
-        if last.starts_with("Effect::ExileTop {") {
+        if last.starts_with("Effect::ExileTop {")
+            || last.starts_with("Effect::ExileTopWithPermission {")
+            || last.starts_with("Effect::ExileTopToPlay {")
+        {
             let f = zone_filter(self, true)?;
             return Some(format!(
                 "ReflexiveWhen::ThisWay(ThisWay::ExiledFromLibrary({f}))"

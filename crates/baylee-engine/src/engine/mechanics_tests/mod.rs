@@ -76,6 +76,7 @@ mod mana_from_creatures;
 mod modal_activated;
 mod names;
 mod noncombat_damage;
+mod numbered_reflexives;
 mod once_each_turn_choice;
 mod powerstone;
 mod preparation;

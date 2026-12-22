@@ -23638,6 +23638,22 @@ impl Tx<'_> {
         };
         sp.drop_prose();
         sp.take("IfDesc");
+        if sub_api == "ImmediateTrigger" && !require_creature_target {
+            // "When it deals excess damage this way, …"
+            let next = sp.take("SubAbility");
+            if next
+                .as_deref()
+                .is_some_and(|next| !self.is_wave8_cleanup_svar(next, false))
+            {
+                return self.deny("an excess-damage `ImmediateTrigger` and more".to_string());
+            }
+            let outer = self.excess_damage_var.replace(excess_var.to_string());
+            let target = chain.target.clone();
+            let trigger = self.immediate_trigger(&mut sp, target.as_deref(), chain, false);
+            self.excess_damage_var = outer;
+            chain.effects.push(trigger?);
+            return Some(());
+        }
         if sp.has("ValidTgts") {
             return self.deny(format!("targeted excess-damage follow-up `{sub_api}`"));
         }
