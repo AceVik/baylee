@@ -1,4 +1,4 @@
-# engine link revision 1
+# engine link revision 2
 #
 # Every field, enum value and reservation of transport.proto, as protoc
 # compiled it (tests/engine_link.rs). Lines are added, never taken out.
@@ -72,6 +72,15 @@ baylee.v1.EngineStatus.Kind.KIND_UNSPECIFIED = 0
 baylee.v1.EngineStatus.detail = 3: type_string
 baylee.v1.EngineStatus.game_id = 1: type_string
 baylee.v1.EngineStatus.kind = 2: baylee.v1.EngineStatus.Kind
+baylee.v1.EngineUsage.Engine.cpu_millicores = 3: type_uint32 optional
+baylee.v1.EngineUsage.Engine.game_id = 1: type_string
+baylee.v1.EngineUsage.Engine.pid = 2: type_uint32
+baylee.v1.EngineUsage.Engine.rss = 4: type_uint64
+baylee.v1.EngineUsage.cores = 2: type_uint32
+baylee.v1.EngineUsage.cpu_permille = 3: type_uint32 optional
+baylee.v1.EngineUsage.engines = 1: baylee.v1.EngineUsage.Engine repeated
+baylee.v1.EngineUsage.mem_total = 4: type_uint64
+baylee.v1.EngineUsage.mem_used = 5: type_uint64
 baylee.v1.Envelope reserves "hello"
 baylee.v1.Envelope reserves 1..2
 baylee.v1.Envelope.action_receipt = 52: baylee.v1.ActionReceipt in msg
@@ -85,6 +94,7 @@ baylee.v1.Envelope.create_game = 8: baylee.v1.CreateGame in msg
 baylee.v1.Envelope.curtain = 26: baylee.v1.Curtain in msg
 baylee.v1.Envelope.engine_hello = 19: baylee.v1.EngineHello in msg
 baylee.v1.Envelope.engine_status = 18: baylee.v1.EngineStatus in msg
+baylee.v1.Envelope.engine_usage = 54: baylee.v1.EngineUsage in msg
 baylee.v1.Envelope.error = 7: baylee.v1.Error in msg
 baylee.v1.Envelope.flush_record = 31: baylee.v1.FlushRecord in msg
 baylee.v1.Envelope.game_closed = 39: baylee.v1.GameClosed in msg
@@ -302,9 +312,12 @@ baylee.v1.SeatSpec.starting_hand = 4: baylee.v1.DeckEntry repeated
 baylee.v1.SeatSpec.starting_life = 3: type_int32 optional
 baylee.v1.SeatSpec.team = 7: type_uint32 optional
 baylee.v1.SpectatorFrame.envelope = 1: type_bytes
+baylee.v1.SpectatorFrame.unseen = 2: type_bool
 baylee.v1.Spectators.count = 1: type_uint32
 baylee.v1.SpectatorsChanged.count = 1: type_uint32
 baylee.v1.SpectatorsChanged.joined = 2: type_bool
+baylee.v1.SpectatorsChanged.unseen = 3: type_uint32
+baylee.v1.SpectatorsChanged.unseen_joined = 4: type_bool
 baylee.v1.StartEngine.engine_token = 2: type_string
 baylee.v1.StartEngine.execution = 4: type_bytes
 baylee.v1.StartEngine.game_id = 1: type_string

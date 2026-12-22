@@ -74,6 +74,9 @@ fn closing_a_game_tells_each_seat_why_and_ends_it_after_the_record() {
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].game_id, "g1");
     assert!(ended[0].winners.is_empty(), "nobody won: {:?}", ended[0]);
+    // The turn is what makes an ending a result: a ranked match ended so has
+    // none, and Central voids it (`baylee_db::ranked::pending`).
+    assert_eq!(ended[0].turn, 0, "an ending that counts for nobody");
 }
 
 #[test]
@@ -103,6 +106,7 @@ fn a_seat_that_has_left_is_not_told_and_a_spectator_is() {
                 v1::SpectatorsChanged {
                     count: 1,
                     joined: true,
+                    ..v1::SpectatorsChanged::default()
                 },
             )),
         },

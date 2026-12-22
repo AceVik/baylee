@@ -197,4 +197,28 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         out.extend(rest);
         out
     }
+
+    /// Everything one more watcher needs to go on with the spectators' stream
+    /// as it stands, moving nothing of it: the view it last told, whole, and
+    /// the log lines it has told, so the next patch fits this watcher as it
+    /// fits every other. `None` before the stream told anything.
+    ///
+    /// Right only while somebody has been told every change since
+    /// ([`Session::spectators`] above zero all along); after a time without an
+    /// audience the stream starts anew ([`Session::spectator_snapshot`]).
+    #[must_use]
+    pub fn spectator_catch_up(&self) -> Option<Vec<Envelope>> {
+        let view = self.gallery.sent.last()?;
+        let log = LogTail {
+            from: 0,
+            entries: self.log.told(SPECTATOR, 0, self.gallery.told),
+        };
+        let mut out = vec![self.spectator_game_static()];
+        out.extend(frames_of(self.seq, ViewFrame::snapshot_of(view), log));
+        let pending = self.engine.pending();
+        if matches!(pending, Pending::GameOver(_)) {
+            out.push(choice_envelope(self.seq, pending));
+        }
+        Some(out)
+    }
 }

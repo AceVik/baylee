@@ -398,6 +398,30 @@ message EngineStatus {
   string detail = 3;
 }
 
+// Agent → gateway: what the agent's machine and its engine processes use,
+// every few seconds (docs/protocol.md §"The admin console"). Counts and
+// sizes only. A gateway from before it passes over it, and a gateway that
+// gets none from an agent says "not measured".
+message EngineUsage {
+  message Engine {
+    string game_id = 1;
+    uint32 pid = 2;
+    // Thousandths of one core over the interval; absent on the first sample
+    // of a process.
+    optional uint32 cpu_millicores = 3;
+    // Resident memory in bytes.
+    uint64 rss = 4;
+  }
+  repeated Engine engines = 1;
+  uint32 cores = 2;
+  // Thousandths of all cores together over the interval; absent on the first
+  // sample.
+  optional uint32 cpu_permille = 3;
+  // Bytes.
+  uint64 mem_total = 4;
+  uint64 mem_used = 5;
+}
+
 // Engine → gateway, first frame on the engine socket.
 message EngineHello {
   string game_id = 1;
@@ -478,12 +502,20 @@ message SeatAttached {
   bool resync = 3;
 }
 
-// Gateway → engine: a seat's socket closed.
 // Gateway → engine: how many spectator sockets are open now. `joined` when
 // one has just opened: the engine answers with a whole spectator snapshot.
 message SpectatorsChanged {
+  // The number the seats and the spectators are told.
   uint32 count = 1;
   bool joined = 2;
+  // Sockets of the gateway's administrators (docs/protocol.md §"Watching as
+  // an administrator"): the public stream is sent for them as for any
+  // spectator, and nobody at the table is told of them. Asked only of an
+  // engine whose link is 2 or later: an older one would send no stream.
+  uint32 unseen = 3;
+  // One of those arrived, or fell behind: send the public table once, whole, in
+  // frames marked `SpectatorFrame.unseen`. Nothing else changes for it.
+  bool unseen_joined = 4;
 }
 
 // Engine → gateway: one encoded player-facing Envelope for every spectator
@@ -491,6 +523,9 @@ message SpectatorsChanged {
 // gateway; nothing comes back the other way.
 message SpectatorFrame {
   bytes envelope = 1;
+  // For the watchers nobody is told of alone (`SpectatorsChanged.unseen`): what
+  // brings one of them up to the stream, which the spectators already hold.
+  bool unseen = 2;
 }
 
 // Engine → seat (inside a SeatFrame): how many people are watching.
@@ -498,6 +533,7 @@ message Spectators {
   uint32 count = 1;
 }
 
+// Gateway → engine: a seat's socket closed.
 message SeatDetached {
   uint32 seat = 1;
   // The player left on purpose (`POST /lobby/depart`), rather than losing
@@ -810,6 +846,9 @@ message Envelope {
     // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
     // became (#574). A client from before it passes over it.
     SeatInputs seat_inputs = 53;
+    // Agent → gateway only: what its engines use. A gateway from before it
+    // passes over it.
+    EngineUsage engine_usage = 54;
   }
 
 }

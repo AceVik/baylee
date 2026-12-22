@@ -155,6 +155,7 @@ fn recount(state: &Shared, game_id: &str, joined: bool) -> Option<lobby::EngineL
         let changed = v1::envelope::Msg::SpectatorsChanged(v1::SpectatorsChanged {
             count: game.watching,
             joined,
+            ..v1::SpectatorsChanged::default()
         });
         let link = game.engine.clone();
         if let Some(link) = &link {
@@ -238,7 +239,11 @@ pub(crate) async fn run_watch_socket(
                     {
                         let _ = link.send(v1::Envelope {
                             msg: Some(v1::envelope::Msg::SpectatorsChanged(
-                                v1::SpectatorsChanged { count: game.watching, joined: true },
+                                v1::SpectatorsChanged {
+                                    count: game.watching,
+                                    joined: true,
+                                    ..v1::SpectatorsChanged::default()
+                                },
                             )),
                         });
                     }

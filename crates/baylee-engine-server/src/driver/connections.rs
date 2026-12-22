@@ -104,21 +104,37 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         out
     }
 
+    /// Everybody the public stream is sent for, told of or not.
+    pub(crate) const fn audience(&self) -> u32 {
+        self.spectators.saturating_add(self.unseen)
+    }
+
     /// The gateway's count of spectator sockets moved. Every seat is told
     /// the number; a spectator who has just arrived is sent the whole
     /// public table, with the curtain up at once: a spectator is never
     /// waited for. Moves nothing in the game, so no pump and no clock.
+    ///
+    /// [`v1::SpectatorsChanged::unseen`] watchers are sent the same stream and
+    /// are said to nobody.
     pub(crate) fn spectators_changed(&mut self, changed: v1::SpectatorsChanged) -> Vec<Envelope> {
+        // Said only when it moved: a socket that fell behind, or one nobody
+        // is told of (`unseen`), is no news to a seat.
+        let moved = self.spectators != changed.count;
+        let watched = self.audience() > 0;
         self.spectators = changed.count;
+        self.unseen = changed.unseen;
+        let audience = self.audience();
         let Some(session) = self.session.as_mut() else {
             return Vec::new();
         };
-        session.set_spectators(changed.count);
-        let mut out: Vec<Envelope> = seat_frames(
-            self.attached.iter().copied(),
-            &frames::spectators(changed.count),
-        )
-        .collect();
+        session.set_spectators(audience);
+        let mut out: Vec<Envelope> = Vec::new();
+        if moved {
+            out.extend(seat_frames(
+                self.attached.iter().copied(),
+                &frames::spectators(changed.count),
+            ));
+        }
         if changed.joined {
             out.extend(
                 session
@@ -128,8 +144,17 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             );
             out.push(frames::spectator_frame(&frames::spectators(changed.count)));
             out.push(frames::spectator_frame(&curtain()));
-        } else if changed.count > 0 {
+        } else if moved && audience > 0 {
             out.push(frames::spectator_frame(&frames::spectators(changed.count)));
+        }
+        if changed.unseen_joined {
+            // The spectators hold the stream already and are sent nothing.
+            // With nobody told so far it begins with this watcher.
+            let held = watched.then(|| session.spectator_catch_up()).flatten();
+            let table = held.unwrap_or_else(|| session.spectator_snapshot());
+            out.extend(table.iter().map(frames::unseen_frame));
+            out.push(frames::unseen_frame(&frames::spectators(changed.count)));
+            out.push(frames::unseen_frame(&curtain()));
         }
         out
     }
@@ -310,7 +335,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             .iter()
             .filter_map(|(p, env)| {
                 if *p == baylee_gamehost::view::SPECTATOR {
-                    (self.spectators > 0).then(|| frames::spectator_frame(env))
+                    (self.audience() > 0).then(|| frames::spectator_frame(env))
                 } else {
                     self.attached
                         .contains(&p.get())

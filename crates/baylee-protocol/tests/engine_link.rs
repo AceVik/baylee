@@ -22,7 +22,7 @@ const SCHEMA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/transport.fds"))
 const HELD: &str = include_str!("engine_link.txt");
 
 /// The revision the file's first line names.
-const HELD_REVISION: &str = "# engine link revision 1";
+const HELD_REVISION: &str = "# engine link revision 2";
 
 /// The schema as lines, sorted.
 fn said() -> BTreeSet<String> {

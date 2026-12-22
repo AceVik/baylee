@@ -67,7 +67,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             })),
         };
         let mut out: Vec<Envelope> = seat_frames(self.attached.iter().copied(), &closed).collect();
-        if self.spectators > 0 {
+        if self.audience() > 0 {
             out.push(frames::spectator_frame(&closed));
         }
         if let Some(data) = self.session.as_mut().map(Session::take_record) {

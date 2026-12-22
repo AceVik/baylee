@@ -3,14 +3,20 @@ use super::*;
 // ---- spectators (`docs/protocol.md` §"Spectators")
 
 fn spectators(runner: &mut EngineRunner, count: u32, joined: bool) -> Vec<Envelope> {
-    runner.handle(
-        Envelope {
-            msg: Some(v1::envelope::Msg::SpectatorsChanged(
-                v1::SpectatorsChanged { count, joined },
-            )),
-        },
-        &[],
-    )
+    audience(runner, count, 0, joined)
+}
+
+/// The gateway's word on who watches: `count` everybody is told of and
+/// `unseen` nobody is.
+fn audience(runner: &mut EngineRunner, count: u32, unseen: u32, joined: bool) -> Vec<Envelope> {
+    let changed = v1::SpectatorsChanged {
+        count,
+        joined,
+        unseen,
+        unseen_joined: false,
+    };
+    let msg = Some(v1::envelope::Msg::SpectatorsChanged(changed));
+    runner.handle(Envelope { msg }, &[])
 }
 
 /// The inner messages of every spectator frame.
@@ -106,4 +112,228 @@ fn an_action_from_no_seat_is_refused() {
     );
     assert!(frames(&out).is_empty(), "{:?}", said(&out));
     assert!(watched(&out).is_empty());
+}
+
+/// One of `unseen` arrived beside `count` spectators, or fell behind.
+fn unseen_joins(runner: &mut EngineRunner, count: u32, unseen: u32) -> Vec<Envelope> {
+    let changed = v1::SpectatorsChanged {
+        count,
+        joined: false,
+        unseen,
+        unseen_joined: true,
+    };
+    let msg = Some(v1::envelope::Msg::SpectatorsChanged(changed));
+    runner.handle(Envelope { msg }, &[])
+}
+
+/// An administrator ends the game.
+fn close(runner: &mut EngineRunner) -> Vec<Envelope> {
+    let order = v1::CloseGame {
+        game_id: "g1".into(),
+        reason: "over".into(),
+    };
+    let msg = Some(v1::envelope::Msg::CloseGame(order));
+    runner.handle(Envelope { msg }, &[])
+}
+
+/// The spectators' frames, or with `unseen` those for the unseen alone.
+fn stream(out: &[Envelope], unseen: bool) -> Vec<bytes::Bytes> {
+    out.iter()
+        .filter_map(|env| match &env.msg {
+            Some(v1::envelope::Msg::SpectatorFrame(frame)) if frame.unseen == unseen => {
+                Some(frame.envelope.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// What leaves the engine for anybody but the unseen, byte for byte: the
+/// seats' frames, the record, the end, and the spectators' stream while
+/// anybody the table is told of watches it.
+fn for_everybody_else(out: &[Envelope], spectators: bool) -> Vec<Vec<u8>> {
+    out.iter()
+        .filter(|env| match &env.msg {
+            Some(v1::envelope::Msg::SpectatorFrame(frame)) => spectators && !frame.unseen,
+            _ => true,
+        })
+        .map(prost::Message::encode_to_vec)
+        .collect()
+}
+
+/// The views a watcher's frames leave it with, one after another.
+#[derive(Default)]
+struct Watcher {
+    reader: baylee_view::ViewReader,
+    views: Vec<baylee_view::PlayerView>,
+}
+
+impl Watcher {
+    fn read(&mut self, frames: &[bytes::Bytes]) {
+        for frame in frames {
+            let msg = <Envelope as prost::Message>::decode(&frame[..])
+                .unwrap()
+                .msg;
+            match msg {
+                Some(v1::envelope::Msg::StateDelta(delta)) => {
+                    let view = self.reader.read(&delta.view_frame).expect("the frame fits");
+                    self.views.push(view.expect("a view").clone());
+                }
+                Some(v1::envelope::Msg::Spectators(told)) => {
+                    assert!(told.count < 2, "a watcher nobody may count is counted");
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// A watcher nobody is told of (`SpectatorsChanged.unseen`): the same game
+/// played beside one without a watcher sends the seats, the record and the
+/// spectators the same bytes, answer by answer, and a seat that sits down
+/// later as well. The watcher is sent the public table all the while and
+/// reads the same views the spectators do.
+#[test]
+fn an_unseen_watcher_changes_no_byte_for_anybody_else() {
+    for spectators in [0, 1] {
+        let public = spectators > 0;
+        let mut alone = EngineRunner::new();
+        let mut beside = EngineRunner::new();
+        for runner in [&mut alone, &mut beside] {
+            setup(runner, &two_humans(600));
+            sit(runner, 0);
+            audience(runner, spectators, 0, public);
+        }
+        let mut watcher = Watcher::default();
+        let joined = unseen_joins(&mut beside, spectators, 1);
+        assert!(
+            for_everybody_else(&joined, true).is_empty(),
+            "arriving is said to somebody: {:?}",
+            said(&joined)
+        );
+        let first = stream(&joined, true);
+        assert!(matches!(
+            <Envelope as prost::Message>::decode(&first[0][..])
+                .unwrap()
+                .msg,
+            Some(v1::envelope::Msg::GameStatic(_))
+        ));
+        watcher.read(&first);
+        assert_eq!(watcher.views.len(), 1, "the table as it stands");
+
+        let (a, b) = (sit(&mut alone, 1), sit(&mut beside, 1));
+        assert_eq!(
+            for_everybody_else(&a, public),
+            for_everybody_else(&b, public)
+        );
+        watcher.read(&stream(&b, false));
+        let mut answers = 0;
+        for turn in 0..60 {
+            let seat = u8::try_from(turn % 2).unwrap();
+            let Some(answer) = alone
+                .session()
+                .and_then(|s| s.timeout_action(PlayerId::new(seat)))
+            else {
+                continue;
+            };
+            answers += 1;
+            let a = act(&mut alone, u32::from(seat), &answer);
+            let b = act(&mut beside, u32::from(seat), &answer);
+            assert_eq!(
+                for_everybody_else(&a, public),
+                for_everybody_else(&b, public),
+                "answer {turn} is told differently with a watcher"
+            );
+            watcher.read(&stream(&b, false));
+            // One that fell behind is brought up again, which nobody notices.
+            if turn % 9 == 5 {
+                let again = unseen_joins(&mut beside, spectators, 1);
+                assert!(for_everybody_else(&again, true).is_empty());
+                let held = watcher.views.last().cloned();
+                watcher.read(&stream(&again, true));
+                assert_eq!(watcher.views.last(), held.as_ref(), "the same table");
+            }
+            assert_eq!(
+                watcher.views.last(),
+                Some(
+                    &beside
+                        .session()
+                        .unwrap()
+                        .spectator_view()
+                        .into_player_view(PlayerId::new(0))
+                ),
+                "answer {turn} left the watcher behind"
+            );
+        }
+        assert!(answers > 20, "{answers} answers");
+        assert_eq!(
+            alone.session().unwrap().snapshot_hash(),
+            beside.session().unwrap().snapshot_hash()
+        );
+        let gone = audience(&mut beside, spectators, 0, false);
+        assert!(gone.is_empty(), "leaving is said to nobody");
+        // The game goes on as the other does after the watcher left, too.
+        let (a, b) = (close(&mut alone), close(&mut beside));
+        assert_eq!(
+            for_everybody_else(&a, public),
+            for_everybody_else(&b, public)
+        );
+    }
+}
+
+/// Nobody's hand, library or face-down card is in what an unseen watcher is
+/// sent: its frames hold the public view and nothing beside it.
+#[test]
+fn an_unseen_watcher_is_sent_the_public_view_and_no_question() {
+    let mut runner = EngineRunner::new();
+    setup(&mut runner, &two_humans(600));
+    sit(&mut runner, 0);
+    sit(&mut runner, 1);
+    let joined = unseen_joins(&mut runner, 0, 1);
+    let mut watcher = Watcher::default();
+    watcher.read(&stream(&joined, true));
+    let view = watcher.views.last().expect("a table");
+    assert!(view.hand.is_empty(), "a hand reached a watcher");
+    assert!(
+        view.seats.iter().all(|seat| seat.hand_count > 0),
+        "both players hold one"
+    );
+    assert!(
+        !watched(&joined)
+            .iter()
+            .any(|m| matches!(m, v1::envelope::Msg::ChoiceRequest(_))),
+        "a watcher is asked nothing"
+    );
+}
+
+/// Beside a spectator everybody is told of, the seats hear of that one
+/// alone, and only when that number moves.
+#[test]
+fn seats_are_told_the_public_number_and_only_when_it_moves() {
+    let mut runner = EngineRunner::new();
+    setup(&mut runner, &two_humans(600));
+    sit(&mut runner, 0);
+    let told = |out: &[Envelope]| -> Vec<u32> {
+        frames(out)
+            .into_iter()
+            .filter_map(|(_, m)| match m {
+                v1::envelope::Msg::Spectators(s) => Some(s.count),
+                _ => None,
+            })
+            .collect()
+    };
+    let none = [0_u32; 0];
+    assert_eq!(told(&audience(&mut runner, 1, 0, true)), [1]);
+    assert_eq!(told(&unseen_joins(&mut runner, 1, 2)), none);
+    assert_eq!(told(&audience(&mut runner, 1, 1, false)), none);
+    // A spectator who fell behind is brought up without a word to the seats.
+    let again = audience(&mut runner, 1, 1, true);
+    assert_eq!(told(&again), none);
+    assert!(!stream(&again, false).is_empty());
+    let later = attach(&mut runner, 1);
+    assert_eq!(told(&later), [1], "a seat that arrives is told the same");
+    assert_eq!(told(&audience(&mut runner, 0, 1, false)), [0, 0]);
+    // The unseen one is still sent the game after the last spectator left.
+    let up = sit(&mut runner, 1);
+    assert!(!stream(&up, false).is_empty());
 }

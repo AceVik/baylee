@@ -133,7 +133,9 @@ pub const PROTOCOL_VERSION: u32 = 70;
 /// - 0: an engine from before the revision was said.
 /// - 1: picks a game up from its stored record (`GameSetup.resume_record`)
 ///   and holds a game a stop asked for (`FlushRecord.hold`).
-pub const ENGINE_LINK: u32 = 1;
+/// - 2: sends the public stream for watchers it tells nobody of
+///   (`SpectatorsChanged.unseen`).
+pub const ENGINE_LINK: u32 = 2;
 
 /// The engine link revision from which an engine resumes a game from its
 /// stored record: one from before would start the game anew instead.
