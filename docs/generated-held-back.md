@@ -41,7 +41,15 @@ never a reason to edit a card by hand.
   - Several mana replacements on one tap apply in list order, where the controller chooses (CR 616.1): Reality Twist, Naked Singularity.
   - `ObjectOfFirstTargetsPlayer` is never bound for a second target, so nothing can be chosen: Searing Blaze, Soul of Shandalar.
   - "Destroyed this way" also counts what came back or replaced the destruction: Descent of the Dragons, Rampage of the Clans.
-  - Verdant Command counters every activated ability of a planeswalker, not only loyalty abilities. Michelangelo, Improviser puts its two cards onto the battlefield one after the other. Sundering Archaic's converge counts 0, because the walk that records the colours spent does not read a trigger's target filter. Ember Gale misses a creature that arrives later in the turn (CR 611.2c).
+  - Verdant Command counters every activated ability of a planeswalker, not only loyalty abilities. Sundering Archaic's converge counts 0, because the walk that records the colours spent does not read a trigger's target filter. Ember Gale misses a creature that arrives later in the turn (CR 611.2c).
+- Found by the reviews of the second bundle of 22.12.2026. The script says less than the card prints: Compleat Devotion leaves out "you control", Admiral Brass, Unsinkable "creature". The reader says something else than the card: Covetous Urge and Psychic Intrusion let a player play the exiled card where only casting is printed, Hired Giant makes every other player search where each of them may, Splash Portal asks for the creature type only after the blink, Blood for Bones does not leave the first card out of "another creature card", and Sandman, Shifting Scoundrel and Slimefoot and Squee return two cards in two events instead of one.
+- Found by the same reviews. These cards read in full and do not play as printed yet:
+  - Players decide and act one after the other, so a later one sees what an earlier one did (CR 101.4): The Death of Gwen Stacy, Raphael's Technique, Ruin Grinder, Variable Chaser // Arc of Fortune.
+  - "Opponents attacked this turn" is recorded only when a card asks, and the target requirements are not among those asked: Galvanizing Tenor, Martok, Hero of the Empire.
+  - The scry event carries the number asked for, not the number of cards looked at: Elrond, Master of Healing, Elvish Mariner.
+  - "Each other" in a static power count is asked about the source: Heroes' Podium. `SharesAColorWith` and `SharesCreatureTypeWith` skip the candidate itself: Konda's Banner.
+  - Myrkul, Lord of Bones keeps the subtypes of types its copy no longer has. Decaying Soil's granted trigger sees the creature that switched it on. Wildfire Howl's gift deals its damage as two events. Inferno Hellion's intervening "if" also asks that it is still on the battlefield. A "when you do" inside Shaun & Rebecca, Agents' mana ability never triggers. Worlds Within Worlds also counts what came back while it exiled. Cadric, Soul Kindler's token loses haste at end of turn.
+  - The client can't show the choice: no target preview for Reciprocate and Stolen by the Fae, no words for the two modes of Liliana of the Dark Realms.
 
 ## Identity clashes
 
