@@ -1,4 +1,5 @@
 CosmeticRankReward = Récompense de rang · { $rank }
+CosmeticPersonalGift = Un cadeau personnel
 PreviewTurn = Retourner
 PreviewRotate = Autre face
 ApplyPrinting = Appliquer à cette ligne
