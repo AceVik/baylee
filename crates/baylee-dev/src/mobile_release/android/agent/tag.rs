@@ -87,7 +87,9 @@ pub(super) fn verify(
         _ => anyhow::bail!("cannot tell whether {tag} is on main"),
     }
     let subject = read(&["show", "-s", "--format=%s", &commit])?;
-    if subject.split(", ").next() != Some(&*format!("chore(release): {version}")) {
+    // What may follow the version, the commits of 0.4.1 and 0.4.3 show.
+    let rest = subject.strip_prefix(&format!("chore(release): {version}"));
+    if !rest.is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', ','])) {
         return stop(format!(
             "{tag} is on a commit that is no release: {subject}"
         ));
@@ -231,6 +233,20 @@ mod tests {
             "refs/tags/v0.4.4-beta.o1",
         ]);
         repo.stops("another release");
+        // Nor does it pass on what it signs to a tag inside it.
+        repo.sign("inner", "owner");
+        let key = repo.dir.path().join("owner");
+        repo.git(&[
+            "tag",
+            "-f",
+            "-m",
+            "x",
+            "-u",
+            key.to_str().unwrap(),
+            TAG,
+            "inner",
+        ]);
+        repo.stops("another release");
     }
 
     #[test]
@@ -239,10 +255,22 @@ mod tests {
         repo.commit("chore(release): 0.4.5-beta.o1");
         repo.sign(TAG, "owner");
         repo.stops("not on main");
-        repo.commit("fix: something");
-        repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
-        repo.sign(TAG, "owner");
-        repo.stops("no release");
+        for (subject, release) in [
+            ("fix: something", false),
+            ("chore(release): 0.4.5-beta.o10", false),
+            ("chore(release): 0.4.5-beta.o1.1 with more", false),
+            ("chore(release): 0.4.5-beta.o1 ships without profiles", true),
+            ("chore(release): 0.4.5-beta.o1, the season", true),
+        ] {
+            repo.commit(subject);
+            repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+            repo.sign(TAG, "owner");
+            if release {
+                repo.verify().unwrap();
+            } else {
+                repo.stops("no release");
+            }
+        }
     }
 
     #[test]

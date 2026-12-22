@@ -20,16 +20,13 @@ pub(super) const TOOLCHAINS: [&str; 7] = [
     "JAVA_HOME",
     "RUSTUP_HOME",
 ];
+/// What the agent itself needs to find the key, and no program it starts.
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+pub(super) const KEYSTORE: [&str; 2] = ["BAYLEE_ANDROID_KEYSTORE", "BAYLEE_ANDROID_ALIAS"];
+/// Where `gh` keeps its sign-in, when not in its usual place.
+pub(super) const SIGN_IN: &str = "GH_CONFIG_DIR";
 const SESSION: [&str; 9] = [
-    "GH_CONFIG_DIR",
-    "HOME",
-    "LANG",
-    "LC_ALL",
-    "LC_CTYPE",
-    "LOGNAME",
-    "PATH",
-    "TMPDIR",
-    "USER",
+    SIGN_IN, "HOME", "LANG", "LC_ALL", "LC_CTYPE", "LOGNAME", "PATH", "TMPDIR", "USER",
 ];
 
 /// A program that sees nothing else of this process's environment: no token,

@@ -178,12 +178,19 @@ impl Clock {
 }
 
 fn commit() -> Result<String> {
+    commit_by(|| {
+        let mut git = Command::new("git");
+        git.env_remove("BAYLEE_ANDROID_STORE_PASSWORD")
+            .env_remove("BAYLEE_ANDROID_KEY_PASSWORD");
+        git
+    })
+}
+
+/// The commit of the current directory, whose release inputs are clean, asked
+/// of the git that `git` prepares.
+fn commit_by(git: impl Fn() -> Command) -> Result<String> {
     let git = |args: &[&str]| -> Result<String> {
-        let result = Command::new("git")
-            .env_remove("BAYLEE_ANDROID_STORE_PASSWORD")
-            .env_remove("BAYLEE_ANDROID_KEY_PASSWORD")
-            .args(args)
-            .output()?;
+        let result = git().args(args).output()?;
         ensure!(
             result.status.success(),
             "cannot verify the release checkout"

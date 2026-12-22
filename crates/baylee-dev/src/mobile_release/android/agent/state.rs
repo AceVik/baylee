@@ -4,6 +4,7 @@ use super::Stop;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
+    borrow::Cow,
     fs,
     io::Write as _,
     path::{Path, PathBuf},
@@ -98,6 +99,11 @@ impl Progress {
             Err(error) => return Err(error).context(path.display().to_string()),
         };
         Ok(Self { path, state })
+    }
+
+    /// The release's tag, after which the file is named.
+    pub(super) fn tag(&self) -> Cow<'_, str> {
+        self.path.file_stem().unwrap_or_default().to_string_lossy()
     }
 
     pub(super) fn save(&self) -> Result<()> {
@@ -216,6 +222,7 @@ mod tests {
         let version = baylee_update::Version::parse("0.4.5-beta.o1").unwrap();
         let path = Progress::file(dir.path(), &version);
         let mut progress = Progress::load(path.clone()).unwrap();
+        assert_eq!(progress.tag(), "v0.4.5-beta.o1");
         progress.begin().unwrap();
         progress.enter(Stage::Upload).unwrap();
         progress.fail(&anyhow!("no network")).unwrap();

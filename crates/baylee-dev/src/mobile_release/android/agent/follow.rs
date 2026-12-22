@@ -1,15 +1,15 @@
 //! The command: one tick of the agent.
 use super::{
     check,
-    children::{ADDRESSES, TOOLCHAINS, capture, child, kill_descendants, run},
+    children::{ADDRESSES, KEYSTORE, SIGN_IN, TOOLCHAINS, capture, child, kill_descendants, run},
     disk, emulator, github, launchd, releases,
     state::{Due, Progress, Stage, now, say, utc},
     stop, tag,
-    watchdog::{Shared, lock, watch},
+    watchdog::{Chosen, lock, watch},
 };
 use crate::mobile_release::{
     android::{PREPARED, Sdk, sign_local, signing},
-    commit, output,
+    commit_by, output,
 };
 use anyhow::{Context, Result, ensure};
 use baylee_update::Version;
@@ -18,7 +18,7 @@ use std::{
     env, fs,
     path::{Path, PathBuf},
     process::exit,
-    sync::{Arc, Mutex},
+    sync::Mutex,
     time::Duration,
 };
 
@@ -74,6 +74,11 @@ fn locked() -> Result<(PathBuf, fs::File)> {
 }
 
 impl Follow {
+    /// This git too sees none of the environment.
+    pub fn enter_root() -> Result<PathBuf> {
+        crate::run::enter_root_by(&mut tag::git(Path::new(".")))
+    }
+
     pub fn run(self) -> Result<i32> {
         if let Some(version) = self.retry {
             let (dir, _lock) = locked()?;
@@ -124,6 +129,8 @@ impl Job {
         let settings = ADDRESSES
             .into_iter()
             .chain(TOOLCHAINS)
+            .chain(KEYSTORE)
+            .chain([SIGN_IN])
             .filter_map(|key| Some((key, env::var(key).ok()?)));
         let checkout = env::current_dir()?;
         Ok(launchd::plist(&home, &checkout, &command, settings))
@@ -131,6 +138,11 @@ impl Job {
 
     fn tick(&self, signers: &Path) -> Result<i32> {
         let (dir, _lock) = locked()?;
+        let chosen = Chosen::default();
+        watch(&chosen, LIMIT, |progress| {
+            overdue(progress, std::process::id());
+            exit(1)
+        });
         let home = env::home_dir().context("no home directory")?;
         disk::cap(&launchd::log(&home), LOG_LIMIT)?;
         disk::sweep(&dir)?;
@@ -144,23 +156,15 @@ impl Job {
             Due::Now => {}
             due => {
                 say(&format!("{tag}: {}", standing(&progress, &due)));
-                tell_if_stopped(&mut progress, &tag);
+                tell_if_stopped(&mut progress);
                 return Ok(0);
             }
         }
         progress.begin()?;
         say(&format!("{tag}: attempt {}", progress.state.attempts));
-        let progress = Arc::new(Mutex::new(progress));
-        let name = tag.clone();
-        watch(&progress, LIMIT, move |progress| {
-            if let Err(error) = kill_descendants(std::process::id()) {
-                say(&format!("could not end the build: {error:#}"));
-            }
-            failed(progress, &name);
-            exit(1)
-        });
-        let result = self.attempt(&version, &tag, signers, &dir, &progress);
-        let mut progress = lock(&progress);
+        let progress = chosen.get_or_init(|| Mutex::new(progress));
+        let result = self.attempt(&version, &tag, signers, &dir, progress);
+        let mut progress = lock(progress);
         match result {
             Ok(sha) => {
                 progress.done()?;
@@ -172,7 +176,7 @@ impl Job {
             }
             Err(error) => {
                 progress.fail(&error)?;
-                failed(&mut progress, &tag);
+                failed(&mut progress);
                 Ok(1)
             }
         }
@@ -186,7 +190,7 @@ impl Job {
         tag: &str,
         signers: &Path,
         dir: &Path,
-        progress: &Shared,
+        progress: &Mutex<Progress>,
     ) -> Result<String> {
         let root = env::current_dir()?;
         let clone = tempfile::Builder::new()
@@ -194,9 +198,10 @@ impl Job {
             .tempdir_in(dir)?;
         let tree = clone.path();
         // The checkout's objects save a full download. The tag and main come
-        // from GitHub, never from whatever the checkout calls so.
+        // from GitHub, never from whatever the checkout calls so. Asked for
+        // by name, `--local` would refuse a checkout on another volume.
         run(tag::git(&root)
-            .args(["clone", "--quiet", "--no-checkout", "--no-tags", "--local"])
+            .args(["clone", "--quiet", "--no-checkout", "--no-tags"])
             .arg(&root)
             .arg(tree))?;
         run(tag::git(tree)
@@ -225,7 +230,7 @@ impl Job {
             });
             let [apk, record] = local;
             releases::room(held, &[apk?, record?])?;
-            // Signing asks git for the commit of the current directory.
+            // Both cargo and the tag's own tools work in the current directory.
             env::set_current_dir(tree)?;
             let sent = self.package(version, &sha, dir, progress);
             env::set_current_dir(&root)?;
@@ -241,9 +246,16 @@ impl Job {
     }
 
     /// Builds, signs and uploads the package of `sha`, in the clone.
-    fn package(&self, version: &Version, sha: &str, dir: &Path, progress: &Shared) -> Result<()> {
-        run(tag::git(Path::new(".")).args(["checkout", "--quiet", "--detach", sha]))?;
-        ensure!(commit()? == sha, "the clone is not at the release");
+    fn package(
+        &self,
+        version: &Version,
+        sha: &str,
+        dir: &Path,
+        progress: &Mutex<Progress>,
+    ) -> Result<()> {
+        let git = || tag::git(Path::new("."));
+        run(git().args(["checkout", "--quiet", "--detach", sha]))?;
+        ensure!(commit_by(git)? == sha, "the clone is not at the release");
         lock(progress).enter(Stage::Build)?;
         run(child("cargo")
             .args(["build", "--locked", "--quiet", "--profile", "tools"])
@@ -260,10 +272,10 @@ impl Job {
                 .arg("--output")
                 .arg(dir))?;
         }
-        ensure!(commit()? == sha, "the clone moved during the build");
+        ensure!(commit_by(git)? == sha, "the clone moved during the build");
 
         lock(progress).enter(Stage::Sign)?;
-        sign_local(false, dir, Some(&self.certificate))?;
+        sign_local(false, sha, dir, Some(&self.certificate))?;
         let [apk, record] = releases::files(sha).map(|name| signed.join(name));
         let record: Value = serde_json::from_slice(&fs::read(record)?)?;
         let digest = format!("sha256:{}", output::digest(&apk)?);
@@ -311,14 +323,24 @@ pub(super) fn standing(progress: &Progress, due: &Due) -> String {
     }
 }
 
-fn failed(progress: &mut Progress, tag: &str) {
+fn failed(progress: &mut Progress) {
     let due = progress.state.due(now());
-    say(&format!("{tag}: {}", standing(progress, &due)));
-    tell_if_stopped(progress, tag);
+    say(&format!("{}: {}", progress.tag(), standing(progress, &due)));
+    tell_if_stopped(progress);
+}
+
+/// Ends what `root`, a run past its limit, has started, and says so.
+fn overdue(progress: Option<&mut Progress>, root: u32) {
+    if let Err(error) = kill_descendants(root) {
+        say(&format!("could not end the build: {error:#}"));
+    }
+    if let Some(progress) = progress {
+        failed(progress);
+    }
 }
 
 /// One notification for a release that needs the owner.
-fn tell_if_stopped(progress: &mut Progress, tag: &str) {
+fn tell_if_stopped(progress: &mut Progress) {
     if progress.state.told || progress.state.due(now()) != Due::Stopped {
         return;
     }
@@ -330,11 +352,36 @@ fn tell_if_stopped(progress: &mut Progress, tag: &str) {
         "display notification (item 2 of argv) with title (item 1 of argv)",
         "-e",
         "end run",
-        &format!("Android package of Baylee {tag}: stopped"),
+        &format!("Android package of Baylee {}: stopped", progress.tag()),
         error,
     ]));
     progress.state.told = told.is_ok();
     if let Err(error) = told.and_then(|_| progress.save()) {
         say(&format!("could not notify: {error:#}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        process::{Command, Stdio},
+        time::Instant,
+    };
+
+    /// The shell stands for the run, its `sleep` for a build that hangs.
+    #[test]
+    fn a_run_past_its_limit_leaves_no_build_behind() {
+        let mut root = Command::new("sh")
+            .args(["-c", "sleep 60; :"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        // The first calls may come before the `sleep`.
+        while root.try_wait().unwrap().is_none() {
+            assert!(start.elapsed().as_secs() < 30, "the build still runs");
+            overdue(None, root.id());
+        }
     }
 }

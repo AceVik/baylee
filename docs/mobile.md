@@ -163,7 +163,8 @@ steps by hand stay as they are.
 anything of the tag is checked out, the agent checks in a clone of its own
 that the tag is GitHub's, is annotated, carries its own name and a signature
 by a key in the signers file (`git verify-tag` with none of the user's git
-settings), and sits on main at the version's `chore(release)` commit. Every
+settings), and sits on main at the version's own commit: its subject is
+`chore(release): <version>`, alone or followed by a space or a comma. Every
 other tag stops it. So once it is on, release tags have to be signed
 ([releasing.md](releasing.md#cutting-one)). It dispatches nothing while a
 branch on GitHub has the tag's name.
@@ -197,11 +198,17 @@ where the job will run, and SIGNERS is an absolute path:
    `app.baylee.android.release`, account `baylee-release`, the password of
    the keystore of step 2 above (store and key share it).
 4. Set the two addresses every release client is built with, as GitHub has
-   them (`gh variable list --repo AceVik/baylee`). The job of 5 keeps them.
+   them (`gh variable list --repo AceVik/baylee`).
 
    ```text
    export BAYLEE_FEEDBACK_PUBLIC_URL=https://feedback.baylee.app BAYLEE_REPORT_PUBLIC_URL=https://gateway.baylee.app
    ```
+
+   The job of 5 keeps them. From the same shell it also keeps
+   `BAYLEE_ANDROID_KEYSTORE`, `BAYLEE_ANDROID_ALIAS`, `GH_CONFIG_DIR`,
+   `JAVA_HOME` and where Android's and Rust's tools are, if they are set; so
+   use one shell for 4 and 5. It finds programs only in `~/.cargo/bin`,
+   Homebrew's directories and the system's.
 
    Check everything. PIN is the certificate's SHA-256 the last signing
    printed. `--keychain` reads the password, so macOS asks now, while
@@ -214,8 +221,8 @@ where the job will run, and SIGNERS is an absolute path:
 5. Write the job, read it and start it:
 
    ```text
-   ~/.local/bin/baylee-android-agent android-follow --after 0.4.4-beta.o1 --certificate PIN --avd AVD --signers SIGNERS --launch-agent > /tmp/baylee-agent.json
-   plutil -convert xml1 -o ~/Library/LaunchAgents/app.baylee.android-release.plist /tmp/baylee-agent.json
+   ~/.local/bin/baylee-android-agent android-follow --after 0.4.4-beta.o1 --certificate PIN --avd AVD --signers SIGNERS --launch-agent | plutil -convert xml1 -o ~/Library/LaunchAgents/app.baylee.android-release.plist -
+   cat ~/Library/LaunchAgents/app.baylee.android-release.plist
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/app.baylee.android-release.plist
    ```
 
@@ -233,9 +240,12 @@ A failure is tried again after 15 minutes, one hour and four hours. After
 that, or at once where trying again cannot help (no allowed signature, a tag
 that is not on main, another certificate, another package in the draft), the
 agent stops and posts one notification. A run that takes three hours is
-ended and counts as failed. Every attempt goes on where the last one stopped:
-what is built is not built again, and a package in the draft is only
-dispatched. Try a stopped version again with
+ended and counts as failed. What fails before an attempt is counted (`gh`
+signed out, no network, a signers file moved or open to others, an unreadable
+`v<version>.json`) is only in the log and is tried again every 15 minutes
+without end: after a release, look whether its APK came. Every attempt goes
+on where the last one stopped: what is built is not built again, and a
+package in the draft is only dispatched. Try a stopped version again with
 
 ```text
 ~/.local/bin/baylee-android-agent android-follow --retry <version>

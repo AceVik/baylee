@@ -314,7 +314,12 @@ fn main() -> ExitCode {
         std::process::exit(code);
     }
     let cli = Cli::parse();
-    let (name, result) = match run::enter_root() {
+    let root = match &cli.task {
+        #[cfg(all(target_os = "macos", feature = "android-agent"))]
+        Task::AndroidFollow(_) => mobile_release::Follow::enter_root(),
+        _ => run::enter_root(),
+    };
+    let (name, result) = match root {
         Err(error) => ("dev", Err(error)),
         Ok(_) => match cli.task {
             Task::MobileRelease(options) => ("mobile-release", mobile_release::run(&options)),

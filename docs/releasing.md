@@ -169,7 +169,9 @@ the client release.
    minutes (§"Build reuse and caches"). Once the release Mac's Android agent
    is on ([mobile.md](mobile.md#optional-let-the-release-mac-do-it)), the tag
    must be signed with an SSH key its signers file lists (`git tag -s`, with
-   `gpg.format=ssh`); until then nothing changes.
+   `gpg.format=ssh`), and its commit's subject must be
+   `chore(release): <version>`, alone or followed by a space or a comma;
+   until then nothing changes.
 
 The packages a tag promotes are kept for 14 days: a tag more than 14 days
 after its version commit needs that run re-run first.

@@ -140,6 +140,20 @@ mod tests {
     }
 
     #[test]
+    fn a_device_that_ignores_the_request_is_killed() {
+        let dir = tempfile::tempdir().unwrap();
+        let [emulator, adb] = sdk(dir.path(), false);
+        let (tell, stopped) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(boot(&emulator, &adb, "Release").unwrap());
+            tell.send(()).unwrap();
+        });
+        let stopped = stopped.recv_timeout(Duration::from_secs(60));
+        assert!(stopped.is_ok(), "still waiting for the device");
+        assert!(dir.path().join("running").exists(), "it never obeyed");
+    }
+
+    #[test]
     fn a_busy_port_is_refused_after_one_request() {
         let dir = tempfile::tempdir().unwrap();
         let [emulator, adb] = sdk(dir.path(), false);

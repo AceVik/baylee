@@ -17,8 +17,22 @@ struct Mac {
     dir: tempfile::TempDir,
     sha: String,
     pin: String,
-    /// Whether the shell has the addresses of a release client.
-    addresses: bool,
+    /// What the shell exports beside its toolchains and a token: the
+    /// addresses of a release client, unless a test changes it.
+    exports: Vec<(&'static str, String)>,
+}
+
+fn addresses() -> Vec<(&'static str, String)> {
+    vec![
+        (
+            "BAYLEE_FEEDBACK_PUBLIC_URL",
+            "https://feedback.example.org".into(),
+        ),
+        (
+            "BAYLEE_REPORT_PUBLIC_URL",
+            "https://gateway.example.org".into(),
+        ),
+    ]
 }
 
 impl Mac {
@@ -29,7 +43,7 @@ impl Mac {
             dir: tempfile::tempdir().unwrap(),
             sha: String::new(),
             pin: "ab".repeat(32),
-            addresses: true,
+            exports: addresses(),
         };
         let repo = mac.at("repo");
         fs::create_dir(&repo).unwrap();
@@ -84,7 +98,8 @@ impl Mac {
             (
                 "bin/git",
                 format!(
-                    "for a do shift; [ \"$a\" = https://github.com/AceVik/baylee.git ] && a='{root}/repo'; \
+                    "[ -z \"$GH_TOKEN\" ] && [ \"$GIT_CONFIG_GLOBAL\" = /dev/null ] || exit 7\n\
+                     for a do shift; [ \"$a\" = https://github.com/AceVik/baylee.git ] && a='{root}/repo'; \
                      set -- \"$@\" \"$a\"; done; exec {git} \"$@\""
                 ),
             ),
@@ -117,7 +132,8 @@ impl Mac {
             (
                 "jdk/bin/java",
                 format!(
-                    "echo 'Verified using v2 scheme (APK Signature Scheme v2): true'\n\
+                    "[ -z \"$GH_TOKEN\" ] || exit 7\n\
+                     echo 'Verified using v2 scheme (APK Signature Scheme v2): true'\n\
                      echo 'Number of signers: 1'\n\
                      echo 'Signer #1 certificate DN: CN=Baylee'\n\
                      echo \"Signer #1 certificate SHA-256 digest: $(cat '{root}/certificate')\""
@@ -154,14 +170,9 @@ impl Mac {
     /// The exit code and the log of `android-follow` with `args`.
     fn follow(&self, args: &[&str]) -> (Option<i32>, String) {
         let path = format!("{}:/usr/bin:/bin", self.at("bin").display());
-        let mut agent = Command::new(env!("CARGO_BIN_EXE_baylee-dev"));
-        agent.env_clear();
-        if self.addresses {
-            agent
-                .env("BAYLEE_FEEDBACK_PUBLIC_URL", "https://feedback.example.org")
-                .env("BAYLEE_REPORT_PUBLIC_URL", "https://gateway.example.org");
-        }
-        let out = agent
+        let out = Command::new(env!("CARGO_BIN_EXE_baylee-dev"))
+            .env_clear()
+            .envs(self.exports.iter().map(|(key, value)| (key, value)))
             .env("PATH", path)
             .env("HOME", self.at("home"))
             .env("ANDROID_HOME", self.at("sdk"))
@@ -232,8 +243,17 @@ fn mobile_release_agent_stops_at_an_unsigned_tag_and_says_so_once() {
 fn mobile_release_agent_does_not_build_again_after_a_failed_dispatch() {
     let mac = Mac::new(true);
     fs::write(mac.at("offline"), "").unwrap();
+    // What a killed run and a finished build leave, and a log grown too long.
+    fs::create_dir(mac.agent().join(".tag-killed")).unwrap();
+    let unsigned = mac.agent().join(&mac.sha).join("android-unsigned");
+    fs::create_dir(&unsigned).unwrap();
+    let grown = mac.at("home/Library/Logs/app.baylee.android-release.log");
+    fs::create_dir_all(grown.parent().unwrap()).unwrap();
+    fs::write(&grown, "a line\n".repeat(1_300_000)).unwrap();
     let (code, log) = mac.tick();
     assert_eq!(code, Some(1), "{log}");
+    assert!(grown.metadata().unwrap().len() < 3_000_000);
+    assert!(unsigned.exists(), "not handed over yet");
     let dispatch = format!(
         "workflow run android.yml --repo AceVik/baylee --ref {TAG} -f certificate={}\n",
         mac.pin
@@ -257,6 +277,7 @@ fn mobile_release_agent_does_not_build_again_after_a_failed_dispatch() {
     assert_eq!(code, Some(0), "{log}");
     assert_eq!(mac.calls(), dispatch, "nothing but the dispatch");
     assert!(contains(&file, "\"done\""));
+    assert!(!unsigned.exists());
     assert!(mac.tick().1.contains("handed over"));
     assert_eq!(mac.calls(), dispatch, "and that once");
 }
@@ -294,7 +315,7 @@ fn mobile_release_agent_needs_its_setup_unless_it_only_checks() {
         assert!(log.contains("--signers"), "{log}");
     }
     assert_eq!(mac.follow(&[]).0, Some(2));
-    mac.addresses = false;
+    mac.exports.clear();
     let (code, log) = mac.follow(&[&args[..], &["--check"]].concat());
     assert_eq!(code, Some(1), "{log}");
     for line in [
@@ -312,14 +333,23 @@ fn mobile_release_agent_needs_its_setup_unless_it_only_checks() {
     let (code, log) = mac.follow(&[&args[..], &more].concat());
     assert_eq!(code, Some(1), "{log}");
     assert!(log.contains("set BAYLEE_FEEDBACK_PUBLIC_URL"), "{log}");
-    mac.addresses = true;
+    mac.exports = addresses();
+    // What a run needs to find the key and the sign-in it was checked with.
+    let elsewhere = [
+        "BAYLEE_ANDROID_KEYSTORE",
+        "BAYLEE_ANDROID_ALIAS",
+        "GH_CONFIG_DIR",
+    ]
+    .map(|key| (key, mac.at(key).display().to_string()));
+    mac.exports.extend(elsewhere.clone());
     let (code, job) = mac.follow(&[&args[..], &more].concat());
     assert_eq!(code, Some(0), "{job}");
     let job: Value = serde_json::from_str(&job).unwrap();
     assert_eq!(job["ProgramArguments"][9], signers.as_str());
     let settings = &job["EnvironmentVariables"];
-    let address = &settings["BAYLEE_REPORT_PUBLIC_URL"];
-    assert_eq!(address, "https://gateway.example.org");
+    for (key, value) in addresses().into_iter().chain(elsewhere) {
+        assert_eq!(settings[key], value, "{key}");
+    }
     assert!(settings.get("GH_TOKEN").is_none());
 }
 
@@ -333,4 +363,84 @@ fn mobile_release_agent_builds_nothing_the_draft_would_refuse() {
     assert_eq!(code, Some(1), "{log}");
     assert!(log.contains("another or a broken package"), "{log}");
     assert_eq!(mac.calls(), "notified\n");
+}
+
+#[test]
+fn mobile_release_agent_uploads_no_apk_that_differs_from_its_record() {
+    let mac = Mac::new(true);
+    let package = mac.agent().join(&mac.sha).join("android");
+    let apk = package.join(format!("mobile-android-{}.apk", mac.sha));
+    fs::write(apk, "abd").unwrap();
+    let (code, log) = mac.tick();
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("not what its record says"), "{log}");
+    assert_eq!(mac.calls(), "cargo build\nnotified\n");
+}
+
+#[test]
+fn mobile_release_agent_sends_nothing_to_a_public_release() {
+    let mac = Mac::new(true);
+    let public = json!({"isDraft": false, "assets": []});
+    fs::write(mac.at("draft"), public.to_string()).unwrap();
+    let (code, log) = mac.tick();
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("client-profiles is not a draft"), "{log}");
+    assert_eq!(mac.calls(), "");
+}
+
+#[test]
+fn mobile_release_agent_runs_with_no_signers_file_others_can_write() {
+    let mac = Mac::new(true);
+    fs::set_permissions(mac.at("signers"), fs::Permissions::from_mode(0o666)).unwrap();
+    let (code, log) = mac.tick();
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("others can write"), "{log}");
+    assert_eq!(mac.calls(), "");
+}
+
+#[test]
+fn mobile_release_agent_runs_only_once_at_a_time() {
+    let mac = Mac::new(true);
+    let other = fs::File::create(mac.agent().join("worker.lock")).unwrap();
+    other.lock().unwrap();
+    let (code, log) = mac.tick();
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("already running"), "{log}");
+    assert_eq!(mac.calls(), "");
+    drop(other);
+    assert_eq!(mac.tick().0, Some(0));
+}
+
+/// The `gpg` here knows the tag's key unless it is given another home than
+/// the user's.
+#[test]
+fn mobile_release_agent_takes_no_signature_of_the_users_gpg_keys() {
+    let mac = Mac::new(false);
+    let text = mac.git(&["cat-file", "tag", TAG]);
+    let signature = "-----BEGIN PGP SIGNATURE-----\n\nabc\n-----END PGP SIGNATURE-----\n";
+    let file = mac.at("tag");
+    fs::write(&file, format!("{text}\n{signature}")).unwrap();
+    let object = mac.git(&["hash-object", "-t", "tag", "-w", file.to_str().unwrap()]);
+    mac.git(&["update-ref", &format!("refs/tags/{TAG}"), &object]);
+    mac.scripts();
+    let root = mac.dir.path().display();
+    let gpg = format!(
+        "#!/bin/sh\necho asked >> '{root}/gpg'\n\
+         case \"$GNUPGHOME\" in ''|'{root}'/*) ;; *) exit 2;; esac\n\
+         printf '[GNUPG:] NEWSIG\\n[GNUPG:] GOODSIG 0123456789ABCDEF Owner\\n'\n"
+    );
+    fs::write(mac.at("bin/gpg"), gpg).unwrap();
+    fs::set_permissions(mac.at("bin/gpg"), fs::Permissions::from_mode(0o700)).unwrap();
+    // With the user's keys, git takes the tag.
+    let program = format!("gpg.program={}", mac.at("bin/gpg").display());
+    ran(Command::new("git")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env_remove("GNUPGHOME")
+        .current_dir(mac.at("repo"))
+        .args(["-c", &program, "verify-tag", TAG]));
+    fs::remove_file(mac.at("gpg")).unwrap();
+    let (code, log) = mac.tick();
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("no signature by a key in"), "{log}");
+    assert!(contains(&mac.at("gpg"), "asked"));
 }

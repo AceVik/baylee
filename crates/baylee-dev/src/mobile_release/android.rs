@@ -88,20 +88,20 @@ fn check_alignment(sdk: &Sdk, apk: &Path) -> Result<()> {
 /// record to `<output>/<commit>/android` and sends both to the private
 /// draft. A package signed before is sent again, not signed again.
 pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
-    sign_local(args.check, destination, None)?;
+    sign_local(args.check, &commit()?, destination, None)?;
     if args.check {
         return Ok(0);
     }
     upload(destination)
 }
 
-/// With a `pin` the password comes from the Keychain, and only the key with
-/// that certificate signs.
-fn sign_local(check: bool, destination: &Path, pin: Option<&str>) -> Result<()> {
-    let sha = commit()?;
-    let place = destination.join(&sha);
+/// Signs the package of `sha`, the commit of the current directory. With a
+/// `pin` the password comes from the Keychain, and only the key with that
+/// certificate signs.
+fn sign_local(check: bool, sha: &str, destination: &Path, pin: Option<&str>) -> Result<()> {
+    let place = destination.join(sha);
     let prepared = place.join(PREPARED);
-    let name = output::record_name("android", &sha);
+    let name = output::record_name("android", sha);
     let signed = place.join("android");
     if !signed.try_exists()? {
         let sdk = Sdk::load()?;
@@ -115,7 +115,7 @@ fn sign_local(check: bool, destination: &Path, pin: Option<&str>) -> Result<()> 
         );
         let mut record: Value = serde_json::from_slice(&fs::read(prepared.join(&name))?)?;
         ensure!(
-            record["commit"] == sha.as_str() && record["sha256"] == output::digest(&unsigned)?,
+            record["commit"] == sha && record["sha256"] == output::digest(&unsigned)?,
             "the unsigned package differs from its build record"
         );
         if check {
