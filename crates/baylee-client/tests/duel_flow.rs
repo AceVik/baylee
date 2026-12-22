@@ -353,7 +353,7 @@ struct Client {
     /// The answer itself, as the engine saw it.
     sent: Option<String>,
     /// What the music was asked for on every view, by the client's own
-    /// drivers (`music::direct`), and their memory between views.
+    /// director (`music::direct`), and its memory between views.
     music: Vec<music::ScoreRequest>,
     heard: music::Memory,
 }
@@ -370,14 +370,10 @@ impl Client {
                         self.statics.as_ref().map_or(&[][..], |s| &s.seats),
                         baylee_client::cardart::registry(),
                     ));
-                    let request = music::direct(
-                        music::Place::Table,
-                        Some(&v),
-                        None,
-                        music::MusicTheme::Thorn,
-                        &mut self.heard,
-                        0.25,
-                    );
+                    // Twenty seconds a view: the stingers' grace is over with the
+                    // first one, however short the game is.
+                    let request =
+                        music::direct(music::Place::Table, Some(&v), None, &mut self.heard, 20.0);
                     self.music.push(request);
                     self.view = Some(*v);
                 }
@@ -1313,10 +1309,10 @@ fn a_whole_game_can_be_won_through_the_clients_combat_path() {
 
 /// The music follows a house game played offline (`LocalHost`: no gateway,
 /// no socket, no network) exactly as it would a hosted one, because its
-/// drivers read only the `PlayerView`: the attack calls the hunt and raises
-/// the tension above the quiet board, the opponent's falling life raises it
-/// further, and the result is the victory. The score that plays it is in the
-/// binary (`bank_is_complete_and_embedded`), so nothing is fetched.
+/// director reads only the `PlayerView`: the table's bed throughout, a
+/// stinger once the game is about to be decided and none before, and the
+/// result is the victory. The recordings are in the binary, so nothing is
+/// fetched.
 #[test]
 fn the_music_follows_a_house_game_offline() {
     let (client, _) = run(&combat_preset(9), 4_000, Fight::Always);
@@ -1325,36 +1321,17 @@ fn the_music_follows_a_house_game_offline() {
     };
     let heard = &client.music;
     assert!(heard.len() > 3, "{} views", heard.len());
-    let quiet = heard[0].tension;
     assert!(heard.iter().all(|r| r.scene == music::Scene::Table));
-    let attack = heard
-        .iter()
-        .find(|r| r.combat)
-        .expect("an attack was declared and heard");
-    assert!(
-        attack.hunts >= 1 && attack.hunt_mine,
-        "this seat's attack calls the horn"
-    );
-    assert!(attack.tension > quiet + 0.2, "{quiet} → {}", attack.tension);
-    assert!(
-        heard.iter().any(|r| r.low_life || r.lethal),
-        "the end of the game reads as dangerous"
-    );
-    let hunts = heard.last().map_or(0, |r| r.hunts);
-    let turns = client.view.as_ref().map_or(0, |v| v.turn);
-    assert!(
-        u32::from(hunts) <= turns,
-        "one horn call a turn at most: {hunts} in {turns} turns"
-    );
+    assert_eq!(heard[0].stingers, 0, "a game opens without a stinger");
+    let last = heard.last().expect("a last view");
+    assert!(last.stingers > 0, "the decisive moment is heard: {heard:?}");
     let view = client.view.as_ref().expect("a final view");
-    let mut memory = music::Memory::default();
     let ending = music::Ending::of(outcome(result, view.seat, None).won());
     let request = music::direct(
         music::Place::Finished,
         Some(view),
         Some(ending),
-        music::MusicTheme::Thorn,
-        &mut memory,
+        &mut music::Memory::default(),
         0.25,
     );
     assert_eq!(request.scene, music::Scene::Victory);

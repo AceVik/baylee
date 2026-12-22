@@ -1,233 +1,50 @@
-//! Unified D-minor / D-Dorian / F-major / D-major public-domain-oriented score:
-//! - Login (`Place::FrontDoor`): noble Title suite (Handel *Sarabande HWV 437*, Dvořák *Largo*, Mussorgsky *Promenade*).
-//! - Lobby & Deckbuilder (`Place::Lobby | Place::Build`): cozy Acoustic-Tavern-Guitar suite (Sanz, Tárrega, Sor, Bach).
-//! - Arrival / Loading (`Place::Opening`): warm harmonic hush; Table music begins only after the loading cover clears.
-//! - Table (`Place::Table`) & Endings: fifteen suites scaling continuously from Calm to Epic with live stack depth,
-//!   resolved by D-major Victory, D-minor Defeat, and D-Dorian Draw cues.
+//! The Baylee soundtrack: recorded music for sign-in, the lobby, the table,
+//! the results, the Tower and each Adventure region, with two leitmotif
+//! stingers at a game's epic moments.
 //!
-//! Native 48-kHz physical-modelled Acoustic Tavern Guitar, Renaissance lyre, and hybrid orchestral synthesizer layers
-//! share one stereo room with CC0 acoustic recordings (`Studio48` or `Original441`), gliding seamlessly across beats.
+//! [`direct`] decides from the screen and the `PlayerView` what should play,
+//! and [`track`] says which file that is and how it follows the last. A native
+//! build mixes the files itself into one endless stereo stream, [`Tune`]; the
+//! browser build has the browser play them by the same numbers.
+//! [`MusicLevel`] is what the settings keep: how loud, and whether at all.
 //!
-//! The default theme, [`MusicTheme::Saga`], plays the recorded soundtrack instead (`recorded`, native builds):
-//! embedded Ogg-Opus files mixed into the same [`Tune`], with leitmotif stingers chosen by [`direct`].
+//! Until 22.12.2026 fifteen synthesised suites and two instrument banks could
+//! be chosen instead of the recording. They are gone; a settings file that
+//! still names one opens as it is and plays the soundtrack.
 
-#[allow(dead_code)] // Historical generated bank retains unused documented families.
-mod bank;
 mod direct;
-mod orchestra;
 #[cfg(not(target_arch = "wasm32"))]
 mod recorded;
-mod score;
+pub mod track;
+mod tune;
 pub use direct::{
     Ending, Memory, Place, STINGER_COOLDOWN, STINGER_GRACE, Scene, ScoreRequest, Stinger, direct,
 };
-pub use score::{Movement, Position, ScoreControl, Theme, Tune};
+pub use track::Track;
+pub use tune::{ScoreControl, Tune};
 
-/// The complete suite chosen in Settings → Audio, remembered per device.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum MusicTheme {
-    /// The recorded Baylee soundtrack: a title theme that returns as
-    /// stingers at a game's epic moments (`music::recorded`). Where it cannot
-    /// play (the browser build), it falls back to the rotating suites.
-    #[default]
-    Saga,
-    /// Glutpfad, in four.
-    #[serde(alias = "ballad")]
-    Ember,
-    /// Mondglas, in three.
-    #[serde(alias = "dance")]
-    Glass,
-    /// Dornenkrone, in four.
-    #[serde(alias = "epic")]
-    Thorn,
-    /// Nebelhafen, in compound duple metre.
-    #[serde(alias = "jig")]
-    Tide,
-    /// Sternfall, in five.
-    Star,
-    /// Velvet Night · Piano.
-    Velvet,
-    /// Copperwork · Baroque.
-    Copper,
-    /// Juniper · Folk.
-    Juniper,
-    /// Lagoon Light · Bossa.
-    Lagoon,
-    /// Lanterns · Jazz waltz.
-    Lantern,
-    /// Neon Path · Synthwave.
-    Neon,
-    /// Pixelstorm · Chiptune.
-    Circuit,
-    /// Mosaic · Marimba.
-    Mosaic,
-    /// Orbit · Ambient.
-    Orbit,
-    /// Iron Pulse · Breakbeat.
-    Iron,
-    /// A different suite each game.
-    Rotating,
-}
-impl MusicTheme {
-    /// Every choice, in settings order.
-    pub const ALL: [Self; 17] = [
-        Self::Saga,
-        Self::Ember,
-        Self::Glass,
-        Self::Thorn,
-        Self::Tide,
-        Self::Star,
-        Self::Velvet,
-        Self::Copper,
-        Self::Juniper,
-        Self::Lagoon,
-        Self::Lantern,
-        Self::Neon,
-        Self::Circuit,
-        Self::Mosaic,
-        Self::Orbit,
-        Self::Iron,
-        Self::Rotating,
-    ];
-    /// The suite at this rotation.
-    #[must_use]
-    pub const fn pick(self, turn: u8) -> Theme {
-        match self {
-            Self::Ember => Theme::Ember,
-            Self::Glass => Theme::Glass,
-            Self::Thorn => Theme::Thorn,
-            Self::Tide => Theme::Tide,
-            Self::Star => Theme::Star,
-            Self::Velvet => Theme::Velvet,
-            Self::Copper => Theme::Copper,
-            Self::Juniper => Theme::Juniper,
-            Self::Lagoon => Theme::Lagoon,
-            Self::Lantern => Theme::Lantern,
-            Self::Neon => Theme::Neon,
-            Self::Circuit => Theme::Circuit,
-            Self::Mosaic => Theme::Mosaic,
-            Self::Orbit => Theme::Orbit,
-            Self::Iron => Theme::Iron,
-            // The recorded theme's synthesised fallback rotates as
-            // "Rotating" does; rotating never reaches the recording.
-            Self::Saga | Self::Rotating => Theme::ALL[(turn % 15) as usize],
-        }
-    }
-
-    /// Whether this theme plays the recordings instead of the synthesised
-    /// score: the recorded theme, on a build that can decode them.
-    #[must_use]
-    pub const fn recorded(self) -> bool {
-        matches!(self, Self::Saga) && RECORDED
-    }
-}
-
-/// Recorded sound bank, independent of the musical suite. Output remains 48 kHz.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-#[repr(u8)]
-pub enum SampleSet {
-    /// Windowed-sinc preparation at every used pitch, cached at 48 kHz.
-    #[default]
-    Studio48 = 0,
-    /// Original 44.1-kHz PCM, cubic playback at the continuous output rate.
-    Original441 = 1,
-}
-impl SampleSet {
-    /// Settings order.
-    pub const ALL: [Self; 2] = [Self::Studio48, Self::Original441];
-    /// Stable development-control and file name.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Studio48 => "studio48",
-            Self::Original441 => "original441",
-        }
-    }
-}
-
-/// Whether this build carries the recorded soundtrack: native builds. The
-/// browser build has no thread to decode it on and plays the synthesised
-/// score instead.
-pub const RECORDED: bool = cfg!(not(target_arch = "wasm32"));
-
-/// Continuous stereo output rate, independent of the selected sample bank.
+/// The stream's rate, which is the recordings' own.
 pub const RATE: u32 = 48_000;
 /// Interleaved left and right channels.
 pub const CHANNELS: u16 = 2;
+/// Frames rendered at a time.
+const BLOCK: usize = 256;
 
-/// Prepare band-limited instrument tables before starting the audio device.
-pub fn prepare() {
-    orchestra::prepare();
-}
-
-/// How loud the front door's music is, as this device remembers it.
+/// How loud the music is, as this device remembers it.
 ///
 /// Kept with the device's own settings and not the account's, because it
 /// plays before anybody has signed in. Its fields are private so the volume
 /// is always a number from 0 to 1: a NaN would be written to the settings
 /// file as `null`, and a `null` there refuses the whole file, gateways and
 /// guest sessions with it.
+///
+/// A file from before 22.12.2026 also holds `theme`, `samples` and
+/// `soundtrack`; they are read past and not written again.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(from = "Stored", into = "Stored")]
+#[serde(default)]
 pub struct MusicLevel {
     volume: f32,
     muted: bool,
-    /// The theme (absent from a file older than the themes: the default).
-    theme: MusicTheme,
-    samples: SampleSet,
-}
-
-/// A [`MusicLevel`] as the settings file holds it.
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-struct Stored {
-    volume: f32,
-    muted: bool,
-    theme: MusicTheme,
-    samples: SampleSet,
-    /// Written as `true` by every client that has the recorded soundtrack.
-    /// A file from before it stored the old default, `rotating`, whether
-    /// anybody chose it or not, and a device that kept it would never hear
-    /// the soundtrack: without this mark `rotating` reads as today's
-    /// default. Any other stored theme was a choice and is kept.
-    #[serde(default)]
-    soundtrack: bool,
-}
-
-impl Default for Stored {
-    fn default() -> Self {
-        MusicLevel::default().into()
-    }
-}
-
-impl From<MusicLevel> for Stored {
-    fn from(level: MusicLevel) -> Self {
-        Self {
-            volume: level.volume,
-            muted: level.muted,
-            theme: level.theme,
-            samples: level.samples,
-            soundtrack: true,
-        }
-    }
-}
-
-impl From<Stored> for MusicLevel {
-    fn from(stored: Stored) -> Self {
-        let theme = if !stored.soundtrack && stored.theme == MusicTheme::Rotating {
-            MusicTheme::default()
-        } else {
-            stored.theme
-        };
-        Self {
-            volume: stored.volume,
-            muted: stored.muted,
-            theme,
-            samples: stored.samples,
-        }
-    }
 }
 
 impl Default for MusicLevel {
@@ -237,8 +54,6 @@ impl Default for MusicLevel {
         Self {
             volume: 0.5,
             muted: false,
-            theme: MusicTheme::default(),
-            samples: SampleSet::default(),
         }
     }
 }
@@ -260,27 +75,6 @@ impl MusicLevel {
         if volume.is_finite() {
             self.volume = volume.clamp(0.0, 1.0);
         }
-    }
-
-    /// The theme the player chose.
-    #[must_use]
-    pub const fn theme(self) -> MusicTheme {
-        self.theme
-    }
-
-    /// Chooses a theme: heard from the next musical pulse, no restart.
-    pub const fn set_theme(&mut self, theme: MusicTheme) {
-        self.theme = theme;
-    }
-
-    /// The sample bank, available for every suite.
-    #[must_use]
-    pub const fn samples(self) -> SampleSet {
-        self.samples
-    }
-    /// Change timbre at the next pulse without restarting the score.
-    pub const fn set_samples(&mut self, samples: SampleSet) {
-        self.samples = samples;
     }
 
     /// Whether the player silenced it.
@@ -329,6 +123,7 @@ impl MusicLevel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     /// The level: half way and playing by default, silent when muted
     /// whatever the volume, and a volume that is no number never taken.
     #[test]
@@ -347,73 +142,29 @@ mod tests {
         // A settings file from before the music opens with it playing.
         let old: MusicLevel = serde_json::from_str("{}").expect("reads");
         assert_eq!(old, MusicLevel::default());
-        level.set_theme(MusicTheme::Rotating);
-        let kept: MusicLevel =
-            serde_json::from_str(&serde_json::to_string(&level).expect("writes")).expect("reads");
-        assert_eq!(kept, level, "the theme is kept with the level");
-        let older: MusicLevel =
-            serde_json::from_str(r#"{"volume":0.3,"muted":false}"#).expect("reads");
-        assert_eq!(
-            older.theme(),
-            MusicTheme::Saga,
-            "a file from before the themes plays the recorded soundtrack"
-        );
-        let rotating: MusicLevel =
-            serde_json::from_str(r#"{"volume":0.3,"theme":"rotating"}"#).expect("reads");
-        assert_eq!(
-            rotating.theme(),
-            MusicTheme::Saga,
-            "the old default was stored unasked: such a device gets the recording"
-        );
-        let mut chosen = rotating;
-        chosen.set_theme(MusicTheme::Rotating);
-        let saved = serde_json::to_string(&chosen).expect("writes");
-        let read: MusicLevel = serde_json::from_str(&saved).expect("reads");
-        assert_eq!(
-            read.theme(),
-            MusicTheme::Rotating,
-            "rotating chosen in a client that has the recording is kept"
-        );
-        let mut louder = rotating;
-        louder.set_volume(0.8);
-        let saved = serde_json::to_string(&louder).expect("writes");
-        let read: MusicLevel = serde_json::from_str(&saved).expect("reads");
-        assert_eq!(
-            read.theme(),
-            MusicTheme::Saga,
-            "saving another setting does not turn the old default into a choice"
-        );
-        assert!(
-            saved.contains(r#""soundtrack":true"#),
-            "what this client writes is marked as its own"
-        );
-        let suite: MusicLevel =
-            serde_json::from_str(r#"{"volume":0.3,"theme":"thorn"}"#).expect("reads");
-        assert_eq!(
-            suite.theme(),
-            MusicTheme::Thorn,
-            "a suite stored by an older client was chosen and is kept"
-        );
-        let fresh = serde_json::to_string(&MusicLevel::default()).expect("writes");
-        let read: MusicLevel = serde_json::from_str(&fresh).expect("reads");
-        assert_eq!(
-            read,
-            MusicLevel::default(),
-            "a fresh level reads back as it was"
-        );
-        assert_eq!(MusicTheme::ALL[0], MusicTheme::Saga, "first in the list");
-        assert!(
-            (0..60).all(|turn| Theme::ALL.contains(&MusicTheme::Rotating.pick(turn))),
-            "rotating walks the fifteen suites only"
-        );
-        assert_eq!(
-            MusicTheme::ALL
-                .iter()
-                .filter(|theme| theme.recorded())
-                .count(),
-            usize::from(RECORDED),
-            "only the recorded theme plays the recordings"
-        );
+    }
+
+    /// A file written while the synthesised suites could be chosen opens
+    /// with its volume and its mute, whichever suite and bank it names, and
+    /// is written back without them.
+    #[test]
+    fn a_file_that_names_a_suite_keeps_its_volume_and_mute() {
+        for theme in ["saga", "ember", "ballad", "iron", "rotating", "gone"] {
+            for samples in ["studio48", "original441"] {
+                let stored = format!(
+                    r#"{{"volume":0.3,"muted":true,"theme":"{theme}","samples":"{samples}","soundtrack":true}}"#
+                );
+                let level: MusicLevel = serde_json::from_str(&stored).expect("an old file reads");
+                assert!((level.volume() - 0.3).abs() < f32::EPSILON, "{theme}");
+                assert!(level.muted(), "{theme}");
+                let written = serde_json::to_value(level).expect("writes");
+                for gone in ["theme", "samples", "soundtrack"] {
+                    assert!(written.get(gone).is_none(), "{theme}: {gone}");
+                }
+                let again: MusicLevel = serde_json::from_value(written).expect("reads");
+                assert_eq!(again, level);
+            }
+        }
     }
 
     /// The switch flips what is heard: a playing tune goes silent and keeps

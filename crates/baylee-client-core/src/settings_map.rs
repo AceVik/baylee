@@ -255,12 +255,6 @@ pub enum Row {
     Master,
     /// The music.
     Music,
-    /// The recorded soundtrack, one of fifteen suites, or a different suite each game.
-    MusicTheme,
-    /// Sample bank shared by every suite.
-    MusicSamples,
-    /// Combined level under the account's sounds preference.
-    Effects,
     /// Menu and notification sounds.
     InterfaceLevel,
     /// Conversation and friend events.
@@ -520,7 +514,14 @@ pub const ROWS: &[RowDef] = &[
         P::MuteInBackground,
         P::HelpMuteUnfocused,
     ),
-    def(Row::Effects, S::Audio, D, P::EffectsVolume, P::HelpEffects),
+    def(
+        Row::LowerMusic,
+        S::Audio,
+        D,
+        P::RowLowerMusic,
+        P::HelpLowerMusic,
+    ),
+    def(Row::Music, S::Audio, D, P::RowMusic, P::HelpMusic),
     def(
         Row::InterfaceLevel,
         S::Audio,
@@ -555,28 +556,6 @@ pub const ROWS: &[RowDef] = &[
         D,
         P::RowPriorityCue,
         P::HelpPriorityCue,
-    ),
-    def(Row::Music, S::Audio, D, P::RowMusic, P::HelpMusic),
-    def(
-        Row::LowerMusic,
-        S::Audio,
-        D,
-        P::RowLowerMusic,
-        P::HelpLowerMusic,
-    ),
-    def(
-        Row::MusicTheme,
-        S::Audio,
-        D,
-        P::RowMusicTheme,
-        P::HelpMusicTheme,
-    ),
-    def(
-        Row::MusicSamples,
-        S::Audio,
-        D,
-        P::RowMusicSamples,
-        P::HelpMusicSamples,
     ),
     def(
         Row::TableSounds,
@@ -897,7 +876,6 @@ mod tests {
             Row::Automation,
             Row::Stops,
             Row::AbilityAnswers,
-            Row::Effects,
             Row::TextSize,
             Row::ReportProblem,
         ];
@@ -921,7 +899,6 @@ mod tests {
             Row::AntiAliasing,
             Row::Ambient,
             Row::Master,
-            Row::Effects,
             Row::ManaPayment,
             Row::TableLean,
             Row::VisitCamera,
@@ -953,6 +930,13 @@ mod tests {
             assert!(!offered(row, Builds::WEB), "{row:?} on the web");
             assert!(offered(row, Builds::DESKTOP), "{row:?} on a desktop");
         }
+        // The browser plays the same soundtrack and has the same levels.
+        for builds in [Builds::WEB, Builds::PHONE] {
+            assert!(
+                rows_of(Section::Audio, builds).eq(rows_of(Section::Audio, Builds::DESKTOP)),
+                "{builds:?}"
+            );
+        }
         assert_eq!(rows_of(Section::Updates, Builds::WEB).count(), 0);
         let audio: Vec<Row> = rows_of(Section::Audio, Builds::DESKTOP)
             .map(|d| d.row)
@@ -963,16 +947,13 @@ mod tests {
                 Row::MuteAudio,
                 Row::Master,
                 Row::MuteUnfocused,
-                Row::Effects,
+                Row::LowerMusic,
+                Row::Music,
                 Row::InterfaceLevel,
                 Row::ChatLevel,
                 Row::BattlefieldLevel,
                 Row::AtmosphereLevel,
                 Row::PriorityCue,
-                Row::Music,
-                Row::LowerMusic,
-                Row::MusicTheme,
-                Row::MusicSamples,
                 Row::TableSounds
             ]
         );

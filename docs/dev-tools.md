@@ -56,8 +56,6 @@ access to the council site occurs in a game or a unit test.
 | `scripts/site/card_status.py`, `stamp.py`, `impressum_blob.py` | `cargo tools site card-status`, `stamp`, `impressum-blob`, `check` |
 | `scripts/forge/*.py` | `cargo tools forge read-adventure-save`, `parse-friend-list`, `resolve-printings`, `to-deck-rows` |
 | `.claude/hooks/*.py` | `cargo tools hooks card-test-debt`, `require-card-tests` |
-| `art/music/memorial/prepare.py`, `prepare_bank.py` | `cargo tools art memorial score`, `bank` (see `art/music/memorial/README.md`) |
-| `art/music/prepare.py`, `originality.py` | `cargo tools art prepare`, `originality` |
 | `art/baylee/lantern.py` | `cargo tools art lantern` (native glTF generation) |
 | `scripts/perf/gpu-intervals.rs` (built by hand with `rustc`) | `cargo tools perf gpu-intervals TABLE [PROCESS]` (sums an exported Metal GPU trace; `docs/perf-client.md`) |
 | `scripts/server/baylee-deploy`, `baylee-invite`, `baylee-reboot` and their JSON reader | `baylee-deploy`, `baylee-reboot`, and `baylee-invite`, which since the open beta (10.11.2026) only says the closed beta's keys are gone (crate baylee-ops) |
@@ -389,8 +387,5 @@ frames without drops through the native helper.
 Asset migration leaves shipped artwork and audio untouched. The native
 lantern generator emits a candidate GLB; rebuilding Blender authoring files
 and a matching Cycles render remains a separate Blender step, as described in
-[the asset guide](../art/baylee/README.md#editable-blender-source). Orchestra
-selection, DSP fixtures and generated runtime definitions passed, but the
-complete sample bank was not regenerated because its raw source cache was
-empty. Live model APIs and production deployments were not exercised by this
-migration.
+[the asset guide](../art/baylee/README.md#editable-blender-source). Live model
+APIs and production deployments were not exercised by this migration.

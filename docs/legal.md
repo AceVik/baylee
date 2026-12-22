@@ -745,122 +745,24 @@ not a broader legal approval.
    documentation were inaccessible during this check. The audio change
    introduces no card image or API use.
 
-   The revised five-suite score
-   (10.10.2026) is newly composed for Baylee (AGPL-3.0-only), with five
-   original two-bar themes. No melody or recording from the user's two Risen
-   references is reproduced or distributed. Those private files were used
-   only as reference context and for non-expressive signal statistics;
-   no listening claim or legal-originality guarantee is made.
+   **The synthesised score left on 22 December 2026** at the owner's request:
+   the fifteen suites, the memorial's piano performance, and the CC0 1.0
+   recordings they were played with (VCSL, VSCO 2 Community Edition, FreePats
+   Bagpipe and Osiris Piano), with their settings, their preparation tools
+   and `art/music/`. Nothing of them is in this source tree or in a build made
+   from it, so their credits left `NOTICE` and the About sheet as well; CC0
+   asks for none. Earlier releases still carry them: this section, `NOTICE`
+   and the licence files at a release's tag (`v0.4.3-beta.o1`, for example)
+   name every source, pinned revision, hash and recordist. The dated entries below that describe the
+   score (2 and 26 October, 10 and 15 November 2026) are the record of those
+   releases. No new asset, recording or licence came with the removal.
 
-   Ten additional suites were added on 10.10.2026 under the owner’s explicit
-   artistic freedom. Their authored motifs and native 48-kHz additive patches
-   (including synthesized percussion) use no downloaded presets, soundfonts,
-   loops, recordings or melodies. The original five remain unchanged. The
-   additional acoustic layers use the same pinned, hash-verified CC0 bank.
-   Selecting either bank affects recorded voices only; modelled instruments
-   remain native 48 kHz. Purely synthesized arrangements sound identical in
-   both bank settings. Policy and publisher pages below were re-read for this
-   extension; no new third-party assets or licensing exceptions were added.
-
-   The player uses the pinned **CC0 acoustic recordings** below for
-   harp, plucked psaltery, violin, viola, cello, bowed bass and trombone.
-   The lyre is our own plucked-string model. Every suite supports both banks:
-   **Studio 48 kHz** (32-tap windowed-sinc preparation and pitch correction)
-   and **Original 44.1 kHz** (original PCM with cubic playback). Both have
-   **44.1-kHz recorded sources**; the 48-kHz bank is resampled, not native
-   48-kHz recording. Output remains continuous at 48 kHz. This distinction
-   is stated in Settings and the audition page. The user's revision explicitly
-   requested the 44.1-kHz alternative; the implementation's main-bank
-   assumption was explained in the chat pending their source preference.
-
-   The [Wizards Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy),
-   re-read 10.10.2026, says: “Don’t use Wizards’ Video or Music in your Fan Content.”
-   No Wizards audio is used. This change adds no images, symbols, fonts or
-   Scryfall API use. Both Scryfall terms URLs failed to load during this audit;
-   existing image/API obligations continue, without claiming fresh verification.
-   The publisher's [VSCO original-WAV page](https://versilian-studios.com/vsco-community/),
-   checked 10.10.2026, states: “Licensed under CC0 (Creative Commons Zero) you can do whatever
-   you want with these samples.” The [VCSL publisher page](https://versilian-studios.com/vcsl/)
-   also identifies its collection as CC0. Source licences and recordist notices
-   remain shipped beside the bank. Tests verify every active recording against
-   its existing SHA-256, source revision and 44.1-kHz manifest entry.
-
-   **Pinned recording sources:** the full historical bank remains intact;
-   only the named acoustic families are used in the revised score. Unused
-   instruments listed below are retained for provenance, not arranged into it.
-   - **VCSL** (Versilian Community Sample Library, Versilian Studios LLC),
-     [github.com/sgossner/VCSL](https://github.com/sgossner/VCSL) at
-     `c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e`. Its README at that commit:
-     “This collection is under a Creative Commons 0 license. Essentially
-     it's Public Domain- you can do whatever you want with these sounds
-     (even make commercial software), no royalties, no credit, no special
-     terms.” Its `LICENSE` is the CC0 1.0 Universal legal code. Recorders,
-     bowed and plucked psaltery, folk harp, strumstick, Renaissance organ,
-     frame drums, bass drum (the davul), timpani (the nakers), rope-tension
-     snare, tambourine, hand bells, finger cymbals, tubular bells, toms, a
-     gong.
-   - **VSCO 2 Community Edition** (Versilian Studios), not the paid
-     editions, [github.com/sgossner/VSCO-2-CE](https://github.com/sgossner/VSCO-2-CE)
-     at `440300901dfe9275fd84e0b7763af1f8443ae62e`. The
-     [publisher's original-WAV page](https://versilian-studios.com/vsco-community/)
-     states: “Licensed under CC0 (Creative Commons Zero) you can do whatever
-     you want with these samples.” Checked 26.09.2026, together with the
-     [source repository licence](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE).
-     Recordings: Sam Gossner and Simon Dalzell; sample editing: Elan
-     Hickler / Soundemote. Solo violin, solo contrabass (arco and
-     pizzicato), the violin, viola and cello sections (sustained and
-     spiccato), French horn, tenor trombone, tuba, a timpani roll, and from
-     the bundled "VSCO 1 Percussion" folder (same repository, same licence) a
-     large ethnic drum, a bass drum and its roll, and a suspended cymbal's
-     roll (music v2's orchestral body, 09.10.2026).
-   - **FreePats Bagpipe**, [github.com/freepats/bagpipe](https://github.com/freepats/bagpipe)
-     ([freepats.zenvoid.org](http://freepats.zenvoid.org/Ethnic/bagpipe.html))
-     at `496f2f6e82f226d650e270c0f0ad5febbebec249` (release 2026-08-06). Its
-     README at that commit: “Published under the terms of Creative Commons
-     CC0 public domain dedication:
-     https://creativecommons.org/publicdomain/zero/1.0/”, and “Samples
-     recorded on August 2020 by Gilles Sadowski, on a bagpipe in G designed
-     by Rémy Dubois and built by Olle Geris.” Its `LICENSE.txt` is the CC0
-     1.0 legal code. Chanter and both drones.
-
-   `art/music/samples.json` records for every recording its source, path,
-   pinned revision, SHA-256 of the original, the prepared PCM's SHA-256 and
-   its pitch and loop facts; `baylee-tools art prepare` rebuilds the bank
-   reproducibly (mono 44,100 Hz PCM16, sustains looped). Shipped beside the
-   bank in `crates/baylee-client-core/assets/orchestra/`: `LICENSE-CC0.txt`
-   (VSCO 2 CE's), `LICENSE-CC0-VCSL.txt`, `LICENSE-CC0-FreePats.txt` (each
-   source's own file, byte for byte) and `NOTICE` naming the three sources
-   and their recordists, which CC0 does not require and we keep anyway. A
-   former bank test checked every row against these pinned sources; the active
-   model renderer instead tests tuning, spectral tables and bounded playback. The piano, oboe, orchestral
-   strings, timpani, snare and suspended cymbal of the earlier VSCO 2 CE bank
-   left with music v2 (owner, 08.10.2026).
-   Considered and **not used**: the Polyphone soundfont “Early European
-   Instruments” (stated “public domain” by an uploader whose samples came
-   from “various records”: no provenance to stand on); single Freesound
-   uploads marked CC0 (one uploader's word and no second source); and every
-   non-CC0 library (MF Tin Whistle CC BY-NC-SA, Karoryfer's commercial sets,
-   Garritan, Philharmonia, Iowa MIS, Pianobook, Sonatina).
-   Every melody is written for Baylee; the styles named in the brief
-   (British and Slavic folk, medieval European music, fantasy scores, a
-   cinematic hybrid orchestral sound) are references in words only: a
-   style may be emulated, a work may not. No theme, ostinato or chord
-   progression of any film or game score is quoted or paraphrased; the
-   best-known ones are on the avoid list as interval shapes, checked against
-   the independently notated melodic phrases (a limited resemblance check,
-   not proof that no existing music is similar). `art/music/avoid.json` holds the openings of
-   tunes we must not echo, as directed intervals, and a test fails any score
-   melody that shares six of them in a row. No game soundtrack, melody or
-   recording from Wizards or Blizzard is used.
-
-   **The recorded soundtrack (18 November 2026).** Since this change the
-   client's default music theme ("Baylee soundtrack (recorded)",
-   `MusicTheme::Saga`) plays nine recordings instead of the synthesised
-   score: `title`, `lobby`, `combat`, `tower`, `victory`, `defeat`, `draw`,
-   `stinger_call` and `stinger_epic`, shipped as Ogg-Opus in
+   **The recorded soundtrack (18 November 2026).** The client's
+   music outside the Adventure is nine recordings: `title`, `lobby`,
+   `combat`, `tower`, `victory`, `defeat`, `draw`, `stinger_call` and
+   `stinger_epic`, shipped as Ogg-Opus in
    `art/baylee/score/out/` and embedded by `client-core::music::recorded`.
-   The synthesised score and its themes stay as they were, selectable in
-   Settings. The facts, and no stronger claim:
+   The facts, and no stronger claim:
    - The nine files are **AI-generated instrumental music**, made on 17–18
      November 2026 with the owner's own paid account on Artlist's AI toolkit
      (the model shown there as "Lyria 3 Pro"), from text prompts written for
@@ -873,16 +775,14 @@ not a broader legal approval.
      AI-generated music may not be protectable by copyright. The underlying
      model provider's own terms were not read. The outputs must not be used
      to train AI models.
-   - The `originality` interval test (`art/music/avoid.json`) covers composed
-     note data only and **cannot** cover recordings; these files were not
-     checked against it.
+   - These files were **not** checked against a list of melodies to avoid; the
+     test that once did so covered composed note data only.
    - The untouched downloads are kept in `art/baylee/score/source/` (MP3).
      What ships is cut and levelled from them with `ffmpeg`, by the commands
      in `art/baylee/README.md`.
-   - The rule in `crates/baylee-client/CLAUDE.md` that the score plays never
-     a non-CC0 sample now has this one owner-requested exception (owner,
-     17.11.2026: new music for login, lobby, combat, result screens and the
-     Tower run, generated with the Artlist AI toolkit).
+   - They were made at the owner's request (17.11.2026: new music
+     for login, lobby, combat, result screens and the Tower run, generated
+     with the Artlist AI toolkit).
    - The decoder is `opus-decoder` 0.1.1 (MIT OR Apache-2.0, pure Rust, no
      FFI), the Ogg pages are read by our own code; neither ships audio of
      its own.

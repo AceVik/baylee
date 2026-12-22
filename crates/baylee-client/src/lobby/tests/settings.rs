@@ -862,6 +862,28 @@ pub(super) fn settings_at(section: baylee_client_core::settings_map::Section) ->
     app
 }
 
+/// While the browser still fetches a recording, the music's row says so, and
+/// it says what the row is for once the music is there.
+#[test]
+fn the_music_row_says_that_a_recording_is_still_to_come() {
+    use baylee_client_core::settings_map::Section;
+    let lang = Lang::En;
+    let says = |app: &mut App, phrase: Phrase| {
+        let mut texts = app.world_mut().query::<&Text>();
+        texts.iter(app.world()).any(|t| t.0 == phrase.text(lang))
+    };
+    crate::music::set_loading(true);
+    let mut app = settings_at(Section::Audio);
+    app.add_systems(PreUpdate, crate::settingsui::keys::follow_music);
+    app.update();
+    assert!(says(&mut app, Phrase::MusicLoading));
+    assert!(!says(&mut app, Phrase::HelpMusic));
+    crate::music::set_loading(false);
+    app.update();
+    app.update();
+    assert!(says(&mut app, Phrase::HelpMusic));
+    assert!(!says(&mut app, Phrase::MusicLoading));
+}
 /// §17 WP5: a graphics preset writes the device's rows only — never an
 /// account field (atmosphere, hold the table still, sky, sound).
 #[test]
@@ -1226,7 +1248,7 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
             .collect()
     };
     let wide = sliders(&mut app);
-    assert_eq!(wide.len(), 7, "master, music, effects and four groups");
+    assert_eq!(wide.len(), 6, "overall, music and four groups");
     assert!(wide.iter().all(|n| n.width == Val::Percent(100.0)));
     {
         let mut windows = app.world_mut().query::<&mut Window>();
@@ -1236,7 +1258,7 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
     app.update();
     app.update();
     let phone = sliders(&mut app);
-    assert_eq!(phone.len(), 7);
+    assert_eq!(phone.len(), 6);
     for node in &phone {
         assert_ne!(node.width, Val::Percent(100.0), "a line of its own");
         assert!(
@@ -1259,7 +1281,6 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
         slider.value = match volume {
             Volume::Master => 85,
             Volume::Music => 25,
-            Volume::Effects => 66,
             Volume::Channel(Channel::Interface) => 11,
             Volume::Channel(Channel::Chat) => 32,
             Volume::Channel(Channel::Battlefield) => 53,
@@ -1267,7 +1288,7 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
         };
         changed += 1;
     }
-    assert_eq!(changed, 7);
+    assert_eq!(changed, 6);
     app.update();
     press(&mut app, Press::Settings(SettingsPress::LowerMusic));
     let mix = app.world().resource::<ClientSettings>().audio;
@@ -1277,7 +1298,6 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
     assert!((mix.channel(Channel::Battlefield) - 0.53).abs() < 1e-6);
     assert!((mix.channel(Channel::Atmosphere) - 0.74).abs() < 1e-6);
     assert!((mix.master() - 0.85).abs() < 1e-6);
-    assert!((mix.effects() - 0.66).abs() < 1e-6);
     assert!((app.world().resource::<ClientSettings>().music.volume() - 0.25).abs() < 1e-6);
     press(
         &mut app,
@@ -1296,7 +1316,7 @@ fn mixer_sliders_are_independent_device_controls_and_reset_together() {
     }
     let mut sliders = app.world_mut().query::<(&Volume, &Slider)>();
     let values = sliders.iter(app.world()).collect::<Vec<_>>();
-    assert_eq!(values.len(), 7);
+    assert_eq!(values.len(), 6);
     for (volume, slider) in values {
         assert_eq!(
             slider.value,

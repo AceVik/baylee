@@ -239,7 +239,6 @@ fn background_mute_and_both_account_and_device_levels_apply_to_dialogue() {
         let mut settings = app.world_mut().resource_mut::<ClientSettings>();
         settings.audio.mute_in_background = true;
         settings.audio.set_channel(Channel::Interface, 0.);
-        settings.audio.set_effects(0.);
         settings.adventure.dialogue = 50;
     }
     approve(&mut app);
