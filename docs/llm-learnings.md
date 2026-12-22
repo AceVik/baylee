@@ -13,6 +13,30 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-22 — The first reader package (57 cards)
+
+- A comparison with "each other" read as an equality of two counts holds only
+  while the creature is on the battlefield. Selvala, Heart of the Wilds, was
+  read in full and denied a draw it owed once the 6/4 had left. Play "if it
+  left in response" for every sentence that compares the event's object with
+  the board (CR 608.2h).
+- A Card-Forge zone change to the battlefield without `GainControl$` puts the
+  card there under its owner's control. The reader takes it as yours, which
+  only shows for a card from another player's graveyard (Bilbo, Unexpected
+  Adventurer).
+- A delayed trigger that names a choice of its source needs that choice after
+  the source has left. Medomai's Prophecy draws nothing if the Saga is
+  destroyed after chapter III. Test a Saga's last chapter with the Saga gone.
+- A linked worktree has its own `data/scryfall-cache`. `xtask batch` stopped at
+  a card that has nothing to do with the batch ("no cached printing") until the
+  payloads missing there were copied from the main checkout.
+- `xtask batch` and `validate` do not run the censuses that walk the pool. Run
+  `baylee-ai` (activations), `baylee-engine` (mana of the other permanents) and
+  `baylee-cards` (back faces) before the admission is committed, and give each
+  admission commit its own delta file.
+- `KeywordSet::contains(EMPTY)` is false. A table of expected keywords in a
+  test cannot use `EMPTY` for "nothing in particular".
+
 ## 2026-12-21 — Jadzia Dax, Living Legacy
 
 - For mana counted on the source, read every counter at the point the

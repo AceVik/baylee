@@ -12,6 +12,49 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## The first reader package — 2026-12-22
+
+Five sentence blocks (the greatest power among creatures, noncombat damage,
+combat damage to a player or battle, the first such spell each turn, "do this
+only once each turn") were taught to the reader. It then read 46 more cards of
+Card-Forge d5ae75d13e3 that the pool lacked, and 13 it could already read were
+still missing. `validate` counted 28,036 cards before (27,590 finished and 446
+stubs) and 28,093 after (27,647 finished and 446 stubs).
+
+- **44 cards admitted** for the new sentences: Chandra's Spitfire, Might Makes
+  Right, Tuvasa the Sunlit, Wildfire Elemental, Sevinne, the Chronoclasm,
+  Medomai's Prophecy, Primal Empathy, Chandra's Incinerator, Chandra's Pyreling,
+  Double Vision, Nykthos Paragon, Donal, Herald of Wings, Historian's Wisdom,
+  Riveteers Ascendancy, Aetherblade Agent, Archpriest of Shadows, Attentive
+  Skywarden, Beamtown Beatstick, Deeproot Wayfinder, Doomskar Warrior, Furnace
+  Reins, Invasion of Kamigawa, Calix, Guided by Fate, Legolas, Counter of Kills,
+  Éomer of the Riddermark, Ondu Spiritdancer, Aquatic Alchemist, Virtue of
+  Courage, Pantlaza, Sun-Favored, Discreet Retreat, Getaway Glamer, Fear of
+  Burning Alive, Niv-Mizzet, Visionary, Psemilla, Meletian Poet, Krile
+  Baldesion, Tidus, Yuna's Guardian, High Score, Asgardian Inspiration, Cosmic
+  Crucible, Iron Man, Bleeding Edge, Jennifer Walters, Thor, Guardian of
+  Midgard, Thorin, Company's Leader and Massacre Girl, Most Wanted.
+- **13 cards admitted** that were readable before: Last Chance, Warrior's Oath,
+  Sakashima's Student, Dack's Duplicate, Ob Nixilis, Unshackled, Chance for
+  Glory, Myrel, Shield of Argive, Malleable Impostor, Nardole, Resourceful
+  Cyborg, Synth Infiltrator, Visage Bandit, Deceptive Frostkite and
+  Omni-Changeling.
+- **10 are `Implemented`**, each with a card test of its own: Might Makes Right,
+  Chandra's Spitfire, Deeproot Wayfinder, Tuvasa the Sunlit, Nykthos Paragon,
+  Historian's Wisdom, Wildfire Elemental, Furnace Reins, Donal, Herald of Wings,
+  and Medomai's Prophecy. The other 47 are `Generated`.
+- **2 held back** because they read and would play wrong: Selvala, Heart of the
+  Wilds, and Bilbo, Unexpected Adventurer (`docs/generated-held-back.md`).
+- Three more precons are offered: M11 Breath of Fire and Red Deck A, M21
+  Chandra, Flame's Catalyst.
+- **Still short of the rules**, in the engine and not in one card:
+  - Medomai's Prophecy forgets the chosen name when the Saga leaves the
+    battlefield between chapter III and the named spell, and then draws nothing.
+  - An ability that says "do this only once each turn" does not trigger again
+    after it was done (CR 603.2h). The engine still puts it on the stack, where
+    it does nothing. Krile Baldesion, Riveteers Ascendancy and The Sensational
+    She-Hulk therefore ask for a target they will not use.
+
 ## The seven Esika cards' sentences — 2026-12-19
 
 The reader learned the sentences seven hand-written cards were refused at and
