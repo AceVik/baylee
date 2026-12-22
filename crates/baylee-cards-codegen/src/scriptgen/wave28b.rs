@@ -2381,6 +2381,16 @@ impl Tx<'_> {
                 },
             ));
         }
+        if self.is_own_burial_trigger
+            && !is_immediate
+            && matches!(
+                cost,
+                "ExileAnyGrave<1/Card.TriggeredCard>" | "ExileAnyGrave<1/Card.TriggeredNewCard>"
+            )
+            && !rest_without_cost().contains("Triggered")
+        {
+            return Some((rest_without_cost(), OptionalTriggerPrice::ExileEventCard));
+        }
         if self.in_granted_trigger
             && is_immediate
             && (cost == "Sac<1/OriginalHost>"
@@ -2755,6 +2765,9 @@ impl Tx<'_> {
             OptionalTriggerPrice::ExileSelfFromGraveyard { reflexive: false } => {
                 format!("Effect::MayDo {{ effects: &[Effect::ExileSource, {effects}] }}")
             }
+            OptionalTriggerPrice::ExileEventCard => format!(
+                "Effect::MayDo {{ effects: &[Effect::ExileEventCardFromGraveyard, {effects}] }}"
+            ),
             OptionalTriggerPrice::ExileSelfFromGraveyard { reflexive: true } => {
                 Self::wrap_reflexive_optional_trigger(
                     effects,
