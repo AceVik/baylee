@@ -31,8 +31,6 @@ never a reason to edit a card by hand.
 - **Metalworker** stays played in part, and **Sacellum Godspeaker**, though `Implemented`, has the same fault: the reveal makes no mana. `Amount::ThisWay` counts the journal after the `StackObjectResolved` of the resolving object, and a mana ability never has one (`resolve/this_way.rs`, `entries`), so the count is 0 (CR 605.3b). The fix gives a mana ability a start of its own to count from, behind a rules revision.
 - **Foreshadow** stays played in part: naming the right half of a split card ("Ice" for Fire // Ice) does not match, because the object keeps its left half's name off the stack (CR 709.4a gives it both). `Filter::NamedBySource` has the gap for every card that uses it (Predict, Cabal Therapy and others already in the pool); `resolve/names.rs` (`matches_name`) already compares Rooms by both names.
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
-- Disembowel, Molder, Repeal: the client's target preview does not know X, so it would show no target for them; the owner declined an exception list.
-- Reroute: the client's target preview cannot tell an activated ability from another ability on the stack.
 - Found by the reviews of 22.12.2026. These cards read in full and do not play as printed yet:
   - "Each creature deals damage" is one damage event per dealer inside `ForEachMatching` instead of one for all: Moonlight Hunt, Sarkhan the Mad, Solar Blaze, The Akroan War, Case of the Gateway Express, Bartz and Boko, The Bears of Littjara.
   - Damage to a player or creature and to others at once is dealt as two events: Chandra's Flame Wave, Chandra, Bold Pyromancer, Chandra, Flame's Fury.
@@ -49,7 +47,6 @@ never a reason to edit a card by hand.
   - The scry event carries the number asked for, not the number of cards looked at: Elrond, Master of Healing, Elvish Mariner.
   - "Each other" in a static power count is asked about the source: Heroes' Podium. `SharesAColorWith` and `SharesCreatureTypeWith` skip the candidate itself: Konda's Banner.
   - Myrkul, Lord of Bones keeps the subtypes of types its copy no longer has. Decaying Soil's granted trigger sees the creature that switched it on. Wildfire Howl's gift deals its damage as two events. Inferno Hellion's intervening "if" also asks that it is still on the battlefield. A "when you do" inside Shaun & Rebecca, Agents' mana ability never triggers. Worlds Within Worlds also counts what came back while it exiled. Cadric, Soul Kindler's token loses haste at end of turn.
-  - The client can't show the choice: no target preview for Reciprocate and Stolen by the Fae, no words for the two modes of Liliana of the Dark Realms.
 
 ## Identity clashes
 
