@@ -12337,8 +12337,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   chat lines in arrival order (`Arrivals`), never by time, and drops phase
   captions. The tray carries a bubble left of the scroll with the unread
   count outside its corner (rose for a whisper or a mention). The scroll and
-  `L` open the panel on Log; the bubble on the last chat tab; `Esc` never
-  closes it. Shut, new chat lines peek above the strip for 10 s and fade.
+  `L` open the panel on Log; `Esc` never closes it.
   In the lobby the same window docks bottom-left (default 560 × 38 % of the
   height, 320–520), beside the friends drawer, minimises to its tab row or
   hides to the chat pill. Its top-right corner resizes it upward and right;
@@ -12354,6 +12353,28 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   numbers. Whispers read `To Bob:` / `From Bob:`. A list scrolled more than
   half its height up shows the log's pill as "Back to the latest".
   `reduce_motion` ends every movement on its first frame.
+- **At the foot of the table** (owner, 22.12.2026; `window/dock.rs`). Sitting
+  down opens the chat small (320 wide) at the free right end of the hand's
+  band, on the table's own tab (and Team, where there is one). It stands under
+  everything the game puts in front of the hand, and the hand moves aside for
+  it (`Duel::chat_dock`); where the hand would have to fold or scroll sooner
+  for it (`hand_leaves_room`: a narrow window, a large hand) it does not
+  stand, and its button opens the large window as before. It takes no key by
+  itself: a press into its field, `/`, `R` or `Ctrl`/`Cmd`+`Enter` does, `Esc`
+  gives them back. Its fold button and the tray's bubble put it away and take
+  it out again, which is kept on this device (`ClientSettings::table_chat`);
+  nothing else folds it for good. With a whisper or a group line unread the
+  bubble leads there first. What stands in it counts as read. Who watches, a
+  replay and a local game have no table chat, so nothing opens there.
+- **The older tables** (`window/older.rs`, `machine/tables.rs`). The Table tab
+  is the current table's alone and starts empty at each new one. Its "Older
+  tables" button lists the tables before it, newest first, with day, opponents
+  and format; one opens to read, and each, or all, can be deleted (the first
+  press asks). At no table the tab is that list. The lines stay where they
+  were, in this device's encrypted chat store and in the account's archive;
+  the note of who sat there and in which format (`tables.bin`, sealed) stays
+  on this device. Kept are at most 50 tables besides the current one
+  (`TABLES_KEPT`), none longer than the history length the player set.
 - **Per-tab filters** (`⚙`) ride in `Preferences.chat` (`ChatPrefs.tabs`), so
   they follow the account; the Group tab shows one group at a time
   (its dropdown), All shows every group with its name as the prefix.
