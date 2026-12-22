@@ -63,11 +63,22 @@ fn bin_the_forest(e: &mut Engine<RegistryLookup>) -> (ObjectId, Vec<ObjectId>) {
 #[test]
 fn a_hit_on_a_player_surveils_and_may_return_the_land_tapped() {
     for returned in [true, false] {
-        let mut e = kit::game_now(SEED, &[wayfinder()], &[], &[], &[]);
+        let mut e = kit::game_now(SEED, &[wayfinder()], &[], &[index::GRIZZLY_BEARS], &[]);
+        let bears = in_hand(&e, P0, index::GRIZZLY_BEARS).unwrap();
+        e.dev_state_mut(P0)
+            .unwrap()
+            .move_object(
+                bears,
+                ZoneLocation::Graveyard(P0),
+                baylee_engine::zone::ZonePosition::Top,
+                baylee_engine::event::Cause::Effect,
+            )
+            .unwrap();
         assert!(surveils(&mut e, Defender::Player(P1), None));
         assert_eq!(kit::life(&e, P1), 18);
+        assert_eq!(kit::zone_of(&e, bears), Zone::Graveyard);
         let (forest, options) = bin_the_forest(&mut e);
-        assert_eq!(options, [forest], "the card just surveilled is in reach");
+        assert_eq!(options, [forest], "the land, and no creature card");
         let objects = if returned { vec![forest] } else { vec![] };
         e.apply(P0, PlayerAction::ChooseObjects { objects })
             .unwrap();
