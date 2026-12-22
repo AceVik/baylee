@@ -1,38 +1,47 @@
-//! Opt-in release Mac task. launchd runs the installed binary periodically.
-//! Only a published, annotated release on main can reach the signer.
+//! An opt-in task of the release Mac: launchd starts the installed binary
+//! every 15 minutes, and it builds, signs and hands over the APK of a
+//! published release whose tag an allowed key signed (`docs/mobile.md`
+//! §"Optional: let the release Mac do it").
+//!
+//! The files behind the feature need the Mac. What decides does not, and is
+//! compiled for the tests of every Unix host.
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+mod check;
+mod children;
+mod disk;
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
 mod emulator;
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
 mod follow;
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+mod github;
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+mod keychain;
+mod launchd;
 mod releases;
+mod state;
 mod tag;
+mod watchdog;
 
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
 pub use follow::Follow;
-pub(super) use follow::password;
+#[cfg(all(target_os = "macos", feature = "android-agent"))]
+pub(super) use keychain::password;
 
-use anyhow::{Result, ensure};
-use std::process::{Command, Stdio};
+use std::fmt;
 
-const REPO: &str = "AceVik/baylee";
-const SERIAL: &str = "emulator-5580";
+/// A failure every further attempt would repeat.
+#[derive(Debug)]
+struct Stop(String);
 
-fn capture(command: &mut Command) -> Result<String> {
-    let out = command.stderr(Stdio::inherit()).output()?;
-    ensure!(
-        out.status.success(),
-        "failed: {}",
-        command.get_program().to_string_lossy()
-    );
-    Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+impl fmt::Display for Stop {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
-fn run(command: &mut Command) -> Result<()> {
-    ensure!(
-        command.status()?.success(),
-        "failed: {}",
-        command.get_program().to_string_lossy()
-    );
-    Ok(())
-}
+impl std::error::Error for Stop {}
 
-fn git(args: &[&str]) -> Result<String> {
-    capture(Command::new("git").args(args))
+pub(super) fn stop<T>(why: impl Into<String>) -> anyhow::Result<T> {
+    Err(Stop(why.into()).into())
 }

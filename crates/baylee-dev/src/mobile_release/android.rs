@@ -1,7 +1,7 @@
 //! Build a `NativeActivity` APK from exactly the library compiled with the
 //! chosen PGO flags. The LAN/dev-control manifest belongs to cargo-apk.
 
-#[cfg(all(target_os = "macos", feature = "android-agent"))]
+#[cfg(any(all(test, unix), all(target_os = "macos", feature = "android-agent")))]
 pub mod agent;
 mod native;
 mod signing;
@@ -66,7 +66,7 @@ pub(super) fn package(input: &Package<'_>) -> Result<()> {
         aligned
     } else {
         let signed = input.work.join("signed.apk");
-        signing::sign(&sdk, &aligned, &signed, true, false)?;
+        signing::sign(&sdk, &aligned, &signed, true, None)?;
         signed
     };
     check_alignment(&sdk, &artifact)?;
@@ -88,14 +88,16 @@ fn check_alignment(sdk: &Sdk, apk: &Path) -> Result<()> {
 /// record to `<output>/<commit>/android` and sends both to the private
 /// draft. A package signed before is sent again, not signed again.
 pub(super) fn finish(args: &Options, destination: &Path) -> Result<i32> {
-    sign_local(args, destination, None)?;
+    sign_local(args.check, destination, None)?;
     if args.check {
         return Ok(0);
     }
     upload(destination)
 }
 
-fn sign_local(args: &Options, destination: &Path, pin: Option<&str>) -> Result<()> {
+/// With a `pin` the password comes from the Keychain, and only the key with
+/// that certificate signs.
+fn sign_local(check: bool, destination: &Path, pin: Option<&str>) -> Result<()> {
     let sha = commit()?;
     let place = destination.join(&sha);
     let prepared = place.join(PREPARED);
@@ -104,7 +106,7 @@ fn sign_local(args: &Options, destination: &Path, pin: Option<&str>) -> Result<(
     if !signed.try_exists()? {
         let sdk = Sdk::load()?;
         if pin.is_none() {
-            signing::preflight_release(&sdk, !args.check)?;
+            signing::preflight_release(&sdk, !check)?;
         }
         let unsigned = prepared.join(UNSIGNED);
         ensure!(
@@ -116,7 +118,7 @@ fn sign_local(args: &Options, destination: &Path, pin: Option<&str>) -> Result<(
             record["commit"] == sha.as_str() && record["sha256"] == output::digest(&unsigned)?,
             "the unsigned package differs from its build record"
         );
-        if args.check {
+        if check {
             eprintln!("{} is ready to be signed", unsigned.display());
             return Ok(());
         }
@@ -128,13 +130,7 @@ fn sign_local(args: &Options, destination: &Path, pin: Option<&str>) -> Result<(
             .prefix(".signed-")
             .tempdir_in(destination)?;
         let app = staged.path().join(format!("mobile-android-{sha}.apk"));
-        let certificate = signing::sign(&sdk, &unsigned, &app, false, pin.is_some())?;
-        if let Some(expected) = pin {
-            ensure!(
-                certificate == expected,
-                "unexpected Android signing certificate"
-            );
-        }
+        let certificate = signing::sign(&sdk, &unsigned, &app, false, pin)?;
         check_alignment(&sdk, &app)?;
         record["bytes"] = app.metadata()?.len().into();
         record["sha256"] = output::digest(&app)?.into();
@@ -142,7 +138,7 @@ fn sign_local(args: &Options, destination: &Path, pin: Option<&str>) -> Result<(
         output::write(&staged.path().join(&name), &record)?;
         output::publish(staged, &signed)?;
         eprintln!("Signed and verified.");
-    } else if args.check {
+    } else if check {
         eprintln!("{} is signed already", signed.display());
     }
     Ok(())
@@ -220,6 +216,9 @@ struct Sdk {
     tools: PathBuf,
     platform: PathBuf,
     llvm: PathBuf,
+    java: PathBuf,
+    keytool: PathBuf,
+    apksigner: PathBuf,
 }
 
 impl Sdk {
@@ -244,7 +243,12 @@ impl Sdk {
             tools.is_dir() && platform.is_file(),
             "install Android SDK Build Tools 35.0.0 and Platform {TARGET_API}"
         );
+        let apksigner = std::path::absolute(tools.join("lib/apksigner.jar"))?;
+        ensure!(apksigner.is_file(), "missing {}", apksigner.display());
         Ok(Self {
+            java: java_tool("java", &environment)?,
+            keytool: java_tool("keytool", &environment)?,
+            apksigner,
             environment,
             tools,
             platform,
@@ -280,6 +284,20 @@ impl Sdk {
     fn tool(&self, name: &str) -> Command {
         self.command(self.tools.join(name))
     }
+}
+
+/// The absolute path of a program that is given the key's password: `JAVA_HOME`'s
+/// own, or without one the first on `PATH`.
+fn java_tool(name: &str, environment: &[(String, String)]) -> Result<PathBuf> {
+    let value = |key| environment.iter().find(|(k, _)| k == key).map(|(_, v)| v);
+    let dirs = match value("JAVA_HOME") {
+        Some(home) => vec![Path::new(home).join("bin")],
+        None => value("PATH").map_or_default(|path| env::split_paths(path).collect()),
+    };
+    let file = format!("{name}{}", env::consts::EXE_SUFFIX);
+    let found = dirs.iter().map(|dir| dir.join(&file)).find(|p| p.is_file());
+    let found = found.with_context(|| format!("no {name}: install JDK 17 and set JAVA_HOME"))?;
+    Ok(std::path::absolute(found)?)
 }
 
 fn checked(command: &mut Command) -> Result<String> {

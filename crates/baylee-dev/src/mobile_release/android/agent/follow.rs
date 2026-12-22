@@ -1,216 +1,340 @@
 //! The command: one tick of the agent.
-use super::{REPO, SERIAL, emulator::boot, git, releases::latest, run, tag::verify_tag};
-use crate::mobile_release::{Options, Platform, android, output};
-use android::sign_local;
+use super::{
+    check,
+    children::{ADDRESSES, TOOLCHAINS, capture, child, kill_descendants, run},
+    disk, emulator, github, launchd, releases,
+    state::{Due, Progress, Stage, now, say, utc},
+    stop, tag,
+    watchdog::{Shared, lock, watch},
+};
+use crate::mobile_release::{
+    android::{PREPARED, Sdk, sign_local, signing},
+    commit, output,
+};
 use anyhow::{Context, Result, ensure};
 use baylee_update::Version;
 use serde_json::Value;
-use std::{env, ffi::OsString, fs, path::Path, process::Command};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::exit,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+/// A build with its training takes 34 minutes on the M1 Max.
+const LIMIT: Duration = Duration::from_hours(3);
+const LOG_LIMIT: u64 = 8 * 1024 * 1024;
 
 #[derive(clap::Args)]
 pub struct Follow {
+    /// Forget what happened to this version, so that the next run tries it again.
+    #[arg(long, value_name = "VERSION", exclusive = true)]
+    retry: Option<Version>,
+    #[command(flatten)]
+    job: Option<Job>,
+}
+
+#[derive(clap::Args)]
+pub(super) struct Job {
     /// The release already handled by hand. Only newer versions qualify.
     #[arg(long)]
-    after: Version,
+    pub after: Version,
     /// Expected APK signer SHA-256, 64 lowercase hex characters.
     #[arg(long)]
-    certificate: String,
+    pub certificate: String,
     /// Dedicated ARM64 AVD name, run headless and read-only.
     #[arg(long)]
-    avd: String,
-    /// Only list the candidate. Never build, open the Keychain or publish.
+    pub avd: String,
+    /// SSH allowed-signers file with the keys that may sign a release tag.
+    #[arg(long, required_unless_present = "check")]
+    pub signers: Option<PathBuf>,
+    /// Name the candidate and check the setup. Never build, sign or publish.
     #[arg(long)]
     check: bool,
+    /// With --check: also read the password, and compare the key's certificate with the pin.
+    #[arg(long, requires = "check")]
+    pub keychain: bool,
     /// Print a per-user launchd property list as JSON. No job is installed.
     #[arg(long, conflicts_with = "check")]
     launch_agent: bool,
 }
 
-pub(in crate::mobile_release::android) fn password() -> Result<OsString> {
-    let entry = baylee_keyring::Entry::new("app.baylee.android.release", "baylee-release")
-        .map_err(|_| anyhow::anyhow!("could not open login Keychain"))?;
-    let pass = entry.get_password().map_err(|_| {
-        anyhow::anyhow!(
-            "allow the installed release agent to read the Android password in Keychain"
-        )
-    })?;
-    ensure!(!pass.is_empty(), "empty Android password");
-    Ok(pass.into())
+/// Where the agent keeps everything of its own.
+pub(super) fn directory() -> Result<PathBuf> {
+    Ok(output::default_directory()?.join("agent"))
+}
+
+/// The directory, private and locked until the file is dropped.
+fn locked() -> Result<(PathBuf, fs::File)> {
+    let dir = output::private_directory(&directory()?, &env::current_dir()?)?;
+    let lock = fs::File::create(dir.join("worker.lock"))?;
+    lock.try_lock().context("the agent is already running")?;
+    Ok((dir, lock))
 }
 
 impl Follow {
     pub fn run(self) -> Result<i32> {
-        ensure!(
-            self.certificate.len() == 64
-                && self
-                    .certificate
-                    .bytes()
-                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
-            "invalid SHA-256 pin"
-        );
-        ensure!(
-            baylee_update::version::build_number(&self.after).is_some(),
-            "invalid baseline release"
-        );
-        if self.launch_agent {
-            let home = env::home_dir().context("missing home")?;
-            let label = "app.baylee.android-release";
-            let plist = serde_json::json!({
-                "Label": label,
-                "WorkingDirectory": env::current_dir()?,
-                "ProgramArguments": [env::current_exe()?, "android-follow", "--after",
-                    self.after.to_string(), "--certificate", self.certificate, "--avd", self.avd],
-                "EnvironmentVariables": {
-                    "PATH": format!("{}/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", home.display())
-                },
-                "StartInterval": 900,
-                "RunAtLoad": true,
-                "StandardErrorPath": home.join("Library/Logs/app.baylee.android-release.log"),
-                "StandardOutPath": home.join("Library/Logs/app.baylee.android-release.log")
-            });
-            println!("{}", serde_json::to_string_pretty(&plist)?);
+        if let Some(version) = self.retry {
+            let (dir, _lock) = locked()?;
+            let file = Progress::file(&dir, &version);
+            fs::remove_file(&file).with_context(|| format!("no state in {}", file.display()))?;
+            say(&format!("v{version} will be tried again"));
             return Ok(0);
         }
-        let Some(version) = latest(&self.after)? else {
-            eprintln!("No newer release needs an APK.");
+        let job = self.job.context("name the release handled last")?;
+        ensure!(
+            releases::is_digest(&job.certificate),
+            "--certificate is no lowercase SHA-256"
+        );
+        ensure!(
+            baylee_update::version::build_number(&job.after).is_some(),
+            "--after is no release version"
+        );
+        if job.check {
+            return Ok(check::report(&job));
+        }
+        let signers = tag::signers(job.signers.as_deref().context("--signers is missing")?)?;
+        check::addresses()?;
+        if job.launch_agent {
+            println!("{:#}", job.launch_agent(&signers)?);
+            return Ok(0);
+        }
+        job.tick(&signers)
+    }
+}
+
+impl Job {
+    fn launch_agent(&self, signers: &Path) -> Result<Value> {
+        let home = env::home_dir().context("no home directory")?;
+        let program = env::current_exe()?;
+        let after = self.after.to_string();
+        let command = [
+            program.as_os_str(),
+            "android-follow".as_ref(),
+            "--after".as_ref(),
+            after.as_ref(),
+            "--certificate".as_ref(),
+            self.certificate.as_ref(),
+            "--avd".as_ref(),
+            self.avd.as_ref(),
+            "--signers".as_ref(),
+            signers.as_os_str(),
+        ];
+        let settings = ADDRESSES
+            .into_iter()
+            .chain(TOOLCHAINS)
+            .filter_map(|key| Some((key, env::var(key).ok()?)));
+        let checkout = env::current_dir()?;
+        Ok(launchd::plist(&home, &checkout, &command, settings))
+    }
+
+    fn tick(&self, signers: &Path) -> Result<i32> {
+        let (dir, _lock) = locked()?;
+        let home = env::home_dir().context("no home directory")?;
+        disk::cap(&launchd::log(&home), LOG_LIMIT)?;
+        disk::sweep(&dir)?;
+        let Some(version) = github::latest(&self.after)? else {
+            say("no newer release needs an APK");
             return Ok(0);
         };
         let tag = format!("v{version}");
-        eprintln!("Release candidate {tag}");
-        if self.check {
-            return Ok(0);
+        let mut progress = Progress::load(Progress::file(&dir, &version))?;
+        match progress.state.due(now()) {
+            Due::Now => {}
+            due => {
+                say(&format!("{tag}: {}", standing(&progress, &due)));
+                tell_if_stopped(&mut progress, &tag);
+                return Ok(0);
+            }
         }
-        for var in [
-            "BAYLEE_ANDROID_STORE_PASSWORD",
-            "BAYLEE_ANDROID_KEY_PASSWORD",
-            "CARGO_TARGET_DIR",
-            "BAYLEE_ANDROID_KEYSTORE",
-            "BAYLEE_ANDROID_ALIAS",
-        ] {
-            ensure!(
-                env::var_os(var).is_none(),
-                "unset {var} for the release agent"
-            );
+        progress.begin()?;
+        say(&format!("{tag}: attempt {}", progress.state.attempts));
+        let progress = Arc::new(Mutex::new(progress));
+        let name = tag.clone();
+        watch(&progress, LIMIT, move |progress| {
+            if let Err(error) = kill_descendants(std::process::id()) {
+                say(&format!("could not end the build: {error:#}"));
+            }
+            failed(progress, &name);
+            exit(1)
+        });
+        let result = self.attempt(&version, &tag, signers, &dir, &progress);
+        let mut progress = lock(&progress);
+        match result {
+            Ok(sha) => {
+                progress.done()?;
+                say(&format!("{tag}: {}", standing(&progress, &Due::Done)));
+                if let Err(error) = disk::prune(&dir, &sha) {
+                    say(&format!("could not delete old packages: {error:#}"));
+                }
+                Ok(0)
+            }
+            Err(error) => {
+                progress.fail(&error)?;
+                failed(&mut progress, &tag);
+                Ok(1)
+            }
         }
-        let root = env::current_dir()?;
-        let dir = output::private_directory(&output::default_directory()?.join("agent"), &root)?;
-        let lock = fs::File::create(dir.join("worker.lock"))?;
-        lock.try_lock().context("Android worker already running")?;
-        let done = dir.join(format!("{tag}.requested"));
-        if done.try_exists()? {
-            return Ok(0);
-        }
-        let tree = tempfile::tempdir_in(&dir)?;
-        // Local objects save a full download. Fetch the exact tag and main
-        // from the canonical repository; never rely on the current branch.
-        run(Command::new("git")
-            .args([
-                "clone",
-                "--quiet",
-                "--no-checkout",
-                "--no-tags",
-                "--local",
-                ".",
-            ])
-            .arg(tree.path()))?;
-        env::set_current_dir(tree.path())?;
-        let result = self.process(&version, &tag, &dir, &done);
-        env::set_current_dir(root)?;
-        result
     }
 
-    fn process(&self, version: &Version, tag: &str, dir: &Path, done: &Path) -> Result<i32> {
-        git(&[
-            "remote",
-            "set-url",
-            "origin",
-            "https://github.com/AceVik/baylee.git",
-        ])?;
-        git(&[
-            "fetch",
-            "--no-tags",
-            "origin",
-            "+refs/heads/main:refs/remotes/origin/main",
-            &format!("+refs/tags/{tag}:refs/tags/{tag}"),
-        ])?;
-        git(&[
-            "checkout",
-            "--quiet",
-            "--detach",
-            &format!("refs/tags/{tag}"),
-        ])?;
-        let sha = verify_tag(tag, version)?;
-        run(Command::new("cargo").args([
-            "build",
-            "--locked",
-            "--profile",
-            "tools",
-            "-p",
-            "baylee-dev",
-            "-p",
-            "baylee-tools",
-            "--bin",
-            "baylee-dev",
-            "--bin",
-            "baylee-tools",
-        ]))?;
-        let tools = "target/tools/baylee-tools";
-        run(Command::new(tools).args(["release", "preflight"]))?;
-        let place = dir.join(&sha);
-        let prepared = place.join(android::PREPARED);
-        if !prepared.exists() {
-            let _device = boot(&self.avd)?;
-            run(Command::new("target/tools/baylee-dev")
-                .args(["mobile-release", "android", "--device", SERIAL, "--output"])
+    /// From the tag to the started workflow, over whatever an earlier attempt
+    /// has finished. Answers the release's commit.
+    fn attempt(
+        &self,
+        version: &Version,
+        tag: &str,
+        signers: &Path,
+        dir: &Path,
+        progress: &Shared,
+    ) -> Result<String> {
+        let root = env::current_dir()?;
+        let clone = tempfile::Builder::new()
+            .prefix(disk::CLONE)
+            .tempdir_in(dir)?;
+        let tree = clone.path();
+        // The checkout's objects save a full download. The tag and main come
+        // from GitHub, never from whatever the checkout calls so.
+        run(tag::git(&root)
+            .args(["clone", "--quiet", "--no-checkout", "--no-tags", "--local"])
+            .arg(&root)
+            .arg(tree))?;
+        run(tag::git(tree)
+            .args(["fetch", "--quiet", "--no-tags", github::URL])
+            .arg("+refs/heads/main:refs/remotes/origin/main")
+            .arg(format!("+refs/tags/{tag}:refs/tags/{tag}")))?;
+        let sha = tag::verify(tree, signers, version, &github::tag_object(tag)?)?;
+
+        let files = releases::files(&sha);
+        let assets = github::draft()?;
+        let held = releases::held(&assets, &files);
+        let handed_over = match held {
+            [Some(apk), Some(_)] => {
+                let record = github::record(&files[1])?;
+                releases::handed_over(apk, &record, &sha, version, &self.certificate)
+            }
+            _ => false,
+        };
+        if handed_over {
+            say(&format!("{tag}: the signed package is in the draft"));
+        } else {
+            let signed = dir.join(&sha).join("android");
+            let local = files.each_ref().map(|name| {
+                let file = signed.join(name);
+                file.is_file().then(|| output::digest(&file)).transpose()
+            });
+            let [apk, record] = local;
+            releases::room(held, &[apk?, record?])?;
+            // Signing asks git for the commit of the current directory.
+            env::set_current_dir(tree)?;
+            let sent = self.package(version, &sha, dir, progress);
+            env::set_current_dir(&root)?;
+            sent?;
+        }
+
+        lock(progress).enter(Stage::Dispatch)?;
+        if github::has_branch(tag)? {
+            return stop(format!("there is a branch named {tag} on GitHub"));
+        }
+        github::dispatch(tag, &self.certificate)?;
+        Ok(sha)
+    }
+
+    /// Builds, signs and uploads the package of `sha`, in the clone.
+    fn package(&self, version: &Version, sha: &str, dir: &Path, progress: &Shared) -> Result<()> {
+        run(tag::git(Path::new(".")).args(["checkout", "--quiet", "--detach", sha]))?;
+        ensure!(commit()? == sha, "the clone is not at the release");
+        lock(progress).enter(Stage::Build)?;
+        run(child("cargo")
+            .args(["build", "--locked", "--quiet", "--profile", "tools"])
+            .args(["-p", "baylee-dev", "-p", "baylee-tools"])
+            .args(["--bin", "baylee-dev", "--bin", "baylee-tools"]))?;
+        let sdk = Sdk::load()?;
+        let place = dir.join(sha);
+        let signed = place.join("android");
+        if !signed.try_exists()? && !place.join(PREPARED).try_exists()? {
+            let [emulator, adb] = device_tools(&sdk)?;
+            let _device = emulator::boot(&emulator, &adb, &self.avd)?;
+            run(child("target/tools/baylee-dev")
+                .args(["mobile-release", "android", "--device", emulator::SERIAL])
+                .arg("--output")
                 .arg(dir))?;
         }
-        let name = output::record_name("android", &sha);
-        let record: Value = serde_json::from_slice(&fs::read(prepared.join(&name))?)?;
-        ensure!(
-            record["version"] == version.to_string() && record["commit"] == sha,
-            "unexpected build record"
-        );
-        ensure!(
-            latest(&self.after)?.as_ref() == Some(version) && verify_tag(tag, version)? == sha,
-            "release changed during build"
-        );
-        let options = Options {
-            platform: Platform::Android,
-            device: None,
-            output: Some(dir.to_owned()),
-            check: false,
-            sign: true,
-            trial: false,
-        };
-        sign_local(&options, dir, Some(&self.certificate))?;
-        let signed = place.join("android");
-        let record: Value = serde_json::from_slice(&fs::read(signed.join(name))?)?;
-        let apk = signed.join(format!("mobile-android-{sha}.apk"));
-        ensure!(
-            record["certificate_sha256"] == self.certificate
-                && record["commit"] == sha
-                && record["sha256"] == output::digest(&apk)?,
-            "incorrect signed package"
-        );
-        run(Command::new(tools)
+        ensure!(commit()? == sha, "the clone moved during the build");
+
+        lock(progress).enter(Stage::Sign)?;
+        sign_local(false, dir, Some(&self.certificate))?;
+        let [apk, record] = releases::files(sha).map(|name| signed.join(name));
+        let record: Value = serde_json::from_slice(&fs::read(record)?)?;
+        let digest = format!("sha256:{}", output::digest(&apk)?);
+        if !releases::handed_over(&digest, &record, sha, version, &self.certificate) {
+            return stop("the signed package is not what its record says");
+        }
+        // The record is only a file. This asks the APK itself.
+        let certificate = signing::verify(&sdk, &apk, false)
+            .or_else(|error| stop(format!("the APK does not verify: {error:#}")))?;
+        if certificate != self.certificate {
+            return stop(format!("the APK is signed with {certificate}"));
+        }
+
+        lock(progress).enter(Stage::Upload)?;
+        run(child("target/tools/baylee-tools")
             .args(["release", "android-upload"])
-            .arg(dir))?;
-        ensure!(
-            verify_tag(tag, version)? == sha,
-            "tag moved before dispatch"
-        );
-        run(Command::new("gh").args([
-            "workflow",
-            "run",
-            "android.yml",
-            "--repo",
-            REPO,
-            "--ref",
-            tag,
-            "-f",
-            &format!("certificate={}", self.certificate),
-        ]))?;
-        fs::write(done, sha)?;
-        Ok(0)
+            .arg(dir))
+    }
+}
+
+/// The SDK's `emulator` and `adb`.
+pub(super) fn device_tools(sdk: &Sdk) -> Result<[PathBuf; 2]> {
+    let home = sdk
+        .environment
+        .iter()
+        .find(|(key, _)| key == "ANDROID_HOME");
+    let home = Path::new(&home.context("no Android SDK")?.1);
+    Ok(["emulator/emulator", "platform-tools/adb"].map(|tool| home.join(tool)))
+}
+
+/// Where a release stands, in words.
+pub(super) fn standing(progress: &Progress, due: &Due) -> String {
+    let state = &progress.state;
+    let error = state.last_error.as_deref().unwrap_or_default();
+    let last = format!(
+        "attempt {} failed at {:?}: {error}",
+        state.attempts, state.stage
+    );
+    match due {
+        Due::Now if state.attempts == 0 => "not tried yet".into(),
+        Due::Now => format!("{last}; due again"),
+        Due::Later(next) => format!("{last}; next try {}", utc(*next)),
+        Due::Stopped => format!("{last}; stopped until --retry"),
+        Due::Done => "handed over; android.yml adds the APK to the release".into(),
+    }
+}
+
+fn failed(progress: &mut Progress, tag: &str) {
+    let due = progress.state.due(now());
+    say(&format!("{tag}: {}", standing(progress, &due)));
+    tell_if_stopped(progress, tag);
+}
+
+/// One notification for a release that needs the owner.
+fn tell_if_stopped(progress: &mut Progress, tag: &str) {
+    if progress.state.told || progress.state.due(now()) != Due::Stopped {
+        return;
+    }
+    let error = progress.state.last_error.as_deref().unwrap_or_default();
+    let told = capture(child("osascript").args([
+        "-e",
+        "on run argv",
+        "-e",
+        "display notification (item 2 of argv) with title (item 1 of argv)",
+        "-e",
+        "end run",
+        &format!("Android package of Baylee {tag}: stopped"),
+        error,
+    ]));
+    progress.state.told = told.is_ok();
+    if let Err(error) = told.and_then(|_| progress.save()) {
+        say(&format!("could not notify: {error:#}"));
     }
 }

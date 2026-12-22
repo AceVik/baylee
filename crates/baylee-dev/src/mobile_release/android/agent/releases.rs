@@ -1,11 +1,10 @@
-//! Which published release still needs an APK.
-use super::capture;
+//! Which published release needs an APK, and how far its package has come.
+use super::stop;
 use anyhow::Result;
 use baylee_update::Version;
 use serde_json::Value;
-use std::process::Command;
 
-fn candidate(releases: &[Value], after: &Version) -> Option<Version> {
+pub(super) fn candidate(releases: &[Value], after: &Version) -> Option<Version> {
     let (version, row) = releases
         .iter()
         .filter(|r| r["draft"] == false)
@@ -23,13 +22,57 @@ fn candidate(releases: &[Value], after: &Version) -> Option<Version> {
     (!assets.iter().any(|a| a["name"] == apk)).then_some(version)
 }
 
-pub(super) fn latest(after: &Version) -> Result<Option<Version>> {
-    let json =
-        capture(Command::new("gh").args(["api", "repos/AceVik/baylee/releases?per_page=30"]))?;
-    Ok(candidate(
-        &serde_json::from_str::<Vec<Value>>(&json)?,
-        after,
-    ))
+/// The two files of a commit's package, on this Mac and in the draft.
+pub(super) fn files(sha: &str) -> [String; 2] {
+    ["apk", "json"].map(|kind| format!("mobile-android-{sha}.{kind}"))
+}
+
+/// The digests the draft names for `files`. An upload that broke off has
+/// none, so it equals nothing.
+pub(super) fn held<'a>(assets: &'a [Value], files: &[String; 2]) -> [Option<&'a str>; 2] {
+    files.each_ref().map(|name| {
+        let asset = assets.iter().find(|asset| asset["name"] == name.as_str())?;
+        Some(asset["digest"].as_str().unwrap_or("incomplete"))
+    })
+}
+
+/// Whether the draft's `record` is this release's, signed with the pinned
+/// key, and describes the APK beside it.
+pub(super) fn handed_over(
+    apk: &str,
+    record: &Value,
+    sha: &str,
+    version: &Version,
+    pin: &str,
+) -> bool {
+    record["commit"] == sha
+        && record["version"] == version.to_string()
+        && record["certificate_sha256"] == pin
+        && apk
+            .strip_prefix("sha256:")
+            .is_some_and(|digest| record["sha256"] == digest)
+}
+
+/// The draft takes no second package for a commit. One this Mac did not sign
+/// stops the run before a build of half an hour, not after it.
+pub(super) fn room(held: [Option<&str>; 2], local: &[Option<String>; 2]) -> Result<()> {
+    for (held, local) in held.iter().zip(local) {
+        let digest = held.map(|held| held.strip_prefix("sha256:"));
+        if digest.is_some_and(|digest| digest.is_none() || digest != local.as_deref()) {
+            return stop("the draft holds another or a broken package of this commit");
+        }
+    }
+    Ok(())
+}
+
+/// GitHub answers every branch that begins with the tag's name.
+pub(super) fn is_branch(refs: &[Value], tag: &str) -> bool {
+    let name = format!("refs/heads/{tag}");
+    refs.iter().any(|row| row["ref"] == name.as_str())
+}
+
+pub(super) fn is_digest(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]
@@ -53,5 +96,73 @@ mod tests {
         );
         rows.push(json!({"tag_name":"v0.4.6-beta.o1","draft":false,"assets":[{"name":"Baylee-0.4.6-beta.o1-android-arm64-test.apk"}]}));
         assert_eq!(candidate(&rows, &after), None);
+    }
+
+    const PIN: &str = "ab";
+
+    fn package() -> (Vec<Value>, Value, Version) {
+        let assets = vec![
+            json!({"name":"mobile-android-c1.apk","digest":"sha256:11"}),
+            json!({"name":"mobile-android-c1.json","digest":"sha256:22"}),
+            json!({"name":"mobile-android-c2.apk","digest":null}),
+        ];
+        let record =
+            json!({"commit":"c1","version":"0.4.5-beta.o1","sha256":"11","certificate_sha256":PIN});
+        (assets, record, Version::parse("0.4.5-beta.o1").unwrap())
+    }
+
+    #[test]
+    fn a_package_in_the_draft_is_only_dispatched() {
+        let (assets, record, version) = package();
+        assert_eq!(
+            held(&assets, &files("c1")),
+            [Some("sha256:11"), Some("sha256:22")]
+        );
+        assert!(handed_over("sha256:11", &record, "c1", &version, PIN));
+        assert!(!handed_over("sha256:12", &record, "c1", &version, PIN));
+        assert!(!handed_over("sha256:11", &record, "c2", &version, PIN));
+        assert!(!handed_over("sha256:11", &record, "c1", &version, "cd"));
+        let next = Version::parse("0.4.6-beta.o1").unwrap();
+        assert!(!handed_over("sha256:11", &record, "c1", &next, PIN));
+        let mut unknown = record.clone();
+        unknown.as_object_mut().unwrap().remove("sha256");
+        assert!(!handed_over("incomplete", &unknown, "c1", &version, PIN));
+        assert!(!handed_over("", &json!({}), "c1", &version, PIN));
+    }
+
+    #[test]
+    fn a_draft_with_another_package_stops_before_the_build() {
+        let (assets, ..) = package();
+        let none = [None, None];
+        let mine = ["11", "22"].map(|digest| Some(digest.to_owned()));
+        assert!(room(held(&assets, &files("c3")), &none).is_ok());
+        assert!(room(held(&assets, &files("c1")), &mine).is_ok());
+        assert!(room([Some("sha256:11"), None], &mine).is_ok(), "half sent");
+        let not_mine = room(held(&assets, &files("c1")), &none);
+        assert!(
+            not_mine
+                .unwrap_err()
+                .is::<crate::mobile_release::android::agent::Stop>()
+        );
+        assert!(
+            room(held(&assets, &files("c2")), &none).is_err(),
+            "broken off"
+        );
+        assert!(room([Some("sha256:12"), None], &mine).is_err());
+    }
+
+    #[test]
+    fn only_a_branch_with_exactly_the_tags_name_is_in_the_way() {
+        let refs = [json!({"ref":"refs/heads/v0.4.5-beta.o10"})];
+        assert!(!is_branch(&refs, "v0.4.5-beta.o1"));
+        assert!(is_branch(&refs, "v0.4.5-beta.o10"));
+        assert!(!is_branch(&[], "v0.4.5-beta.o1"));
+    }
+
+    #[test]
+    fn a_pin_is_a_lowercase_sha256() {
+        assert!(is_digest(&"0f".repeat(32)));
+        assert!(!is_digest(&"0F".repeat(32)));
+        assert!(!is_digest(&"0f".repeat(31)));
     }
 }
