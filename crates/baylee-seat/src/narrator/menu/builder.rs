@@ -2177,6 +2177,15 @@ impl Builder<'_, '_> {
                 .find(|c| c.id == object)
                 .map(|c| c.card)
         });
+        // A choice made while something resolves or enters is asked as modes
+        // are, and no sentence is printed per option.
+        let words = baylee_client_core::choicewords::option_words(
+            baylee_client_core::Lang::En,
+            table.view,
+            object,
+            options,
+            self.request.note.as_ref(),
+        );
         if options
             .iter()
             .any(|option| matches!(option.kind, CastModeKind::SpellEnding(_)))
@@ -2194,7 +2203,7 @@ impl Builder<'_, '_> {
                 "QUESTION: Cast your vote for {}:",
                 table.named(object)
             ));
-        } else if chooses_on_the_table(table.view, object, options) {
+        } else if words.is_some() || chooses_on_the_table(table.view, object, options) {
             self.line(format!("QUESTION: Choose one for {}:", table.named(object)));
         } else {
             self.line(format!(
@@ -2217,12 +2226,18 @@ impl Builder<'_, '_> {
             .unwrap_or(0);
         let mut others = after_modes;
         for (at, option) in options.iter().enumerate() {
-            let label = cast_mode_label(card, option);
-            let number = if let CastModeKind::Mode(i) = option.kind {
-                i + 1
-            } else {
-                others += 1;
-                others
+            let label = words
+                .as_ref()
+                .and_then(|words| words.get(at).cloned())
+                .unwrap_or_else(|| cast_mode_label(card, option));
+            let number = match option.kind {
+                // A secret number is its own option: `m3` beside "3".
+                CastModeKind::Mode(i) if label == i.to_string() => i,
+                CastModeKind::Mode(i) => i + 1,
+                _ => {
+                    others += 1;
+                    others
+                }
             };
             self.option(
                 format!("m{number}"),

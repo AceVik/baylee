@@ -3,6 +3,7 @@
 
 #[allow(clippy::wildcard_imports)] // the crate root's own vocabulary
 use super::*;
+use baylee_engine::engine::DecisionNote;
 
 impl Duel {
     /// The result, once the game has one.
@@ -1385,8 +1386,14 @@ impl Duel {
     /// cast, an ability to activate — because a pile card is not a
     /// permanent, and `activatable` alone would leave the Opt that Snapcaster
     /// Mage made castable dark once its `{U}` was floating.
+    ///
+    /// While an X is being dialled nothing is offered, and a card the spell
+    /// could target at that X says so instead ([`crate::xpreview`]).
     #[must_use]
     pub fn reach_of(&self, object: ObjectId) -> Option<Reach> {
+        if crate::xpreview::would_be_target(self, object) {
+            return Some(Reach::AtThisX);
+        }
         let offered = self.activatable.contains(&object)
             || self
                 .interaction
@@ -1451,7 +1458,12 @@ impl Duel {
 
     /// Makes `pending` the question, keeping what the last one carries over,
     /// and returns the attacker the last one was a river label for.
-    fn install_question(&mut self, pending: Pending, seat: PlayerId) -> Option<ObjectId> {
+    fn install_question(
+        &mut self,
+        pending: Pending,
+        note: Option<Box<DecisionNote>>,
+        seat: PlayerId,
+    ) -> Option<ObjectId> {
         let label_before = self.interaction.as_ref().and_then(river_label);
         self.mulligans.observe(
             &pending,
@@ -1471,13 +1483,16 @@ impl Duel {
         {
             self.priority_legal = Some((player, legal.clone()));
         }
-        self.interaction = Some(Interaction::new_keeping(
-            pending,
-            self.view
-                .as_ref()
-                .map_or(seat, baylee_client_core::decision::resource_player),
-            self.interaction.as_ref(),
-        ));
+        self.interaction = Some(
+            Interaction::new_keeping(
+                pending,
+                self.view
+                    .as_ref()
+                    .map_or(seat, baylee_client_core::decision::resource_player),
+                self.interaction.as_ref(),
+            )
+            .about(note),
+        );
         label_before
     }
 
@@ -1505,6 +1520,7 @@ impl Duel {
             pool: self.naming.pool.as_ref().map(|pool| pool.as_slice()),
             facts: self.pool_facts.as_deref(),
             lists: self.list_shelf.as_deref(),
+            asks: self.interaction.as_ref().and_then(Interaction::note),
         }
     }
 
@@ -1521,6 +1537,13 @@ impl Duel {
 
     /// Takes a new question from the engine: resets the target paging and filters, installs it as the interaction and follows the decision with the camera, the browser and the cues.
     pub fn receive_choice(&mut self, pending: Pending) {
+        self.receive_question(pending, None);
+    }
+
+    /// [`Self::receive_choice`], with what the host says the question is
+    /// about: which printed ability asks, where the view alone leaves it
+    /// open.
+    pub fn receive_question(&mut self, pending: Pending, note: Option<Box<DecisionNote>>) {
         self.clear_hover_for_source_choice(&pending);
         self.target_page = 0;
         self.target_filter = None;
@@ -1535,7 +1558,7 @@ impl Duel {
         }
         let combat_before = self.interaction.as_ref().is_some_and(my_combat_question);
         let asked_before = self.interaction.as_ref().map(Interaction::subject);
-        let label_before = self.install_question(pending, seat);
+        let label_before = self.install_question(pending, note, seat);
         self.follow_the_decision(asked_before);
         self.cap_x();
         self.refresh_owed_plan();
@@ -2159,10 +2182,17 @@ pub fn mark_ahead(marked: Option<ObjectId>, view: &PlayerView) -> Option<ObjectI
 /// The printed face of `card`, the spell being cast: in the hand it was cast
 /// from, or wherever the view shows it now.
 fn casting_face(view: &PlayerView, card: ObjectId) -> Option<&'static baylee_cards_dsl::FaceDef> {
-    let identity = baylee_client_core::decision::hand(view)
+    reach::printed_face(casting_identity(view, card)?)
+}
+
+/// Which card, and which face of it, `card` is being cast as.
+pub(crate) fn casting_identity(
+    view: &PlayerView,
+    card: ObjectId,
+) -> Option<baylee_view::CardIdentity> {
+    baylee_client_core::decision::hand(view)
         .iter()
         .find(|held| held.id == card)
         .map(|held| held.card)
-        .or_else(|| view.object(card).and_then(|object| object.card))?;
-    reach::printed_face(identity)
+        .or_else(|| view.object(card).and_then(|object| object.card))
 }

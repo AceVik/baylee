@@ -5325,8 +5325,9 @@ land type"; both are convention tests that fire on a first try.
 - Pool-wide tests must distinguish genuine rule failures from stale census bounds.
   Count independently where possible; retain negative controls and existing guarantees.
 - Exclude Bloodhall Ooze and Graceful Antelope until optional effects are preserved.
-  Disembowel, Molder and Repeal are deferred by owner decision: do not increase the
-  client target-preview blind-spot ceiling to admit them.
+  Disembowel, Molder and Repeal were deferred by owner decision: do not increase the
+  client target-preview blind-spot ceiling to admit them. (Since 2026-12-22 the client
+  reads an unannounced X, and none of the three is blind.)
 - Aura-granted mana fixtures must attach their aura before state-based actions.
   Split triggers must test targeted and untargeted clauses independently; Changeling
   fixtures must include all creature types when comparing printed characteristics.
