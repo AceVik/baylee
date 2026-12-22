@@ -11069,6 +11069,9 @@ impl Tx<'_> {
         if let Some(expr) = self.wave30_top_amount_ext(trimmed, &resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.lane_filter_amount(&resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
@@ -11100,6 +11103,7 @@ impl Tx<'_> {
             .wave6_count_expr_depth(&resolved, 0)
             .or_else(|| self.wave28b_amount_ext(body, &resolved))
             .or_else(|| self.wave29b_amount_ext(body, &resolved))
+            .or_else(|| self.wave28_damage_draw_amount_ext(body, &resolved))
         {
             return Some(if neg {
                 format!("Amount::Negated(&{expr})")
@@ -16289,7 +16293,9 @@ impl Tx<'_> {
                 .filter(|a| !a.is_empty())
             {
                 let rel = match atom {
-                    "TargetedPlayerCtrl" if targets_a_player => Some("PlayerRel::Chosen"),
+                    "TargetedPlayerCtrl" | "ControlledBy Targeted" if targets_a_player => {
+                        Some("PlayerRel::Chosen")
+                    }
                     "TriggeredPlayerCtrl" if self.trigger_mode.is_some() => {
                         Some("PlayerRel::EventPlayer")
                     }

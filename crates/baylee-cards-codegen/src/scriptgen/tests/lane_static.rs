@@ -511,7 +511,8 @@ fn exact_counts_and_twice_x_are_read_as_printed() {
             "Name:Lone Trap\nManaCost:2 W\nTypes:Instant Trap\n\
              S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | Cost$ W | \
              IsPresent$ Creature.attacking | PresentCompare$ {compare}\n\
-             A:SP$ Destroy | ValidTgts$ Creature.attacking"
+             A:SP$ Destroy | ValidTgts$ Creature.attacking\n\
+             Oracle:If exactly one creature is attacking, you may pay {{W}} rather than pay this spell's mana cost."
         )
     };
     let one = format!("{:?}", read(&trap("EQ1")));
@@ -521,6 +522,8 @@ fn exact_counts_and_twice_x_are_read_as_printed() {
         "{one}"
     );
     assert!(refused(&trap("NE1")));
+    // "A creature is attacking" is written with the same count.
+    assert!(refused(&trap("EQ1").replace("exactly one", "a")));
     let each = trap("EQ1").replace(
         "IsPresent$ Creature.attacking",
         "IsPresent$ Creature.OppCtrl",

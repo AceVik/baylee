@@ -3525,19 +3525,25 @@ fn wave10b_pump_kwchoice_prevent_valid_and_self_lki_counters() {
         self_lki_counters.abilities[0]
     );
 
-    // Non-self TriggeredCard$CardCounters.P1P1 or CardCounters.ALL must stay refused.
+    // Non-self TriggeredCard$CardCounters.P1P1 must stay refused; every
+    // counter of this card as it last was is `TotalCountersOnSource`.
     assert!(refused(
         "Name:OtherTracker\nManaCost:3 B\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl | TriggerZones$ Battlefield | Execute$ DrawN\n\
          SVar:DrawN:DB$ Draw | Defined$ You | NumCards$ X\n\
          SVar:X:TriggeredCard$CardCounters.P1P1"
     ));
-    assert!(refused(
+    let every_kind = read(
         "Name:AllCounterTracker\nManaCost:3 B\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ DrawN\n\
          SVar:DrawN:DB$ Draw | Defined$ You | NumCards$ X\n\
-         SVar:X:TriggeredCard$CardCounters.ALL"
-    ));
+         SVar:X:TriggeredCard$CardCounters.ALL",
+    );
+    assert!(
+        every_kind.abilities[0].contains("Amount::TotalCountersOnSource"),
+        "{}",
+        every_kind.abilities[0]
+    );
 }
 
 #[test]
@@ -8644,11 +8650,16 @@ fn present_zone_exile_graveyard_daytime_and_linked_exile_may_play_unlocks() {
 
 #[test]
 fn exile_present_and_linked_exile_soundness_refusal_guards() {
-    // 2HG soundness: OppOwn in PresentZone$ Exile stays refused.
-    assert!(refused(
-        "Name:Warden of the Beyond\nManaCost:2 W\nTypes:Creature Human Wizard\nPT:2/2\n\
-         S:Mode$ Continuous | AffectedDefined$ Self | AddPower$ 2 | AddToughness$ 2 | IsPresent$ Card.OppOwn | PresentZone$ Exile"
-    ));
+    // 2HG soundness: OppOwn in PresentZone$ Exile is a card an opponent owns,
+    // never one a teammate does; two such cards may be two opponents' ones.
+    let warden = "Name:Warden of the Beyond\nManaCost:2 W\nTypes:Creature Human Wizard\nPT:2/2\n\
+         S:Mode$ Continuous | AffectedDefined$ Self | AddPower$ 2 | AddToughness$ 2 | IsPresent$ Card.OppOwn | PresentZone$ Exile";
+    assert!(
+        read(warden)
+            .statics
+            .contains("Filter::OwnedBy(PlayerRel::EachOpponent)")
+    );
+    assert!(refused(&format!("{warden} | PresentCompare$ GE2")));
 
     // Linked-exile MayPlay beside an unlinked Dig -> ExileTop producer stays refused (Rona).
     assert!(refused(

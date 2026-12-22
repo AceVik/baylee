@@ -2959,8 +2959,10 @@ impl Tx<'_> {
                 Some("Card.Self+CastSa Spell.Warp" | "Card.Self+Warped") => {
                     Some("Condition::WarpCostPaid")
                 }
-                _ => None,
+                _ => self.lane_filter_self_enters_paid(&mut p),
             }
+        } else if mode == "ChangesZone" {
+            self.lane_filter_self_enters_paid(&mut p)
         } else {
             None
         };
@@ -2981,6 +2983,7 @@ impl Tx<'_> {
         let raw_valid_is_self = p.peek("ValidCard").is_some_and(|v| {
             !v.contains(',') && v.split(['.', '+']).any(|atom| atom.trim() == "Self")
         });
+        self.trigger_about_self_attacking = mode == "Attacks" && raw_valid_is_self;
         let trigger = if mode == "Always" {
             self.state_trigger(&mut p)?
         } else {
@@ -4417,6 +4420,7 @@ impl Tx<'_> {
         ))
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn immediate_trigger(
         &mut self,
         p: &mut Params,
@@ -4488,7 +4492,12 @@ impl Tx<'_> {
             remembers_active,
         );
         let saved_read = self.reflexive_active_player_read.replace(false);
+        let saved_player = self
+            .lane_filter_reflexive_player
+            .replace(self.lane_filter_reflexive_player());
         let body = self.parse_delayed_body(p, None, optional);
+        let keeps_player = self.lane_filter_reflexive_player.replace(saved_player)
+            == Some(super::lane_filter::ReflexivePlayer::DamagedAsked);
         self.reflexive_remembers_active_player = saved_active;
         let read_active = self.reflexive_active_player_read.replace(saved_read);
         let (effects, targets) = body?;
@@ -4515,8 +4524,12 @@ impl Tx<'_> {
             {
                 "TriggerRemember::None"
             }
+            None if keeps_player => "TriggerRemember::EventObject",
             other => self.delayed_remember(other, target, chain, reads_event)?,
         };
+        if keeps_player && remember != "TriggerRemember::EventObject" {
+            return self.deny("an `ImmediateTrigger` that forgets the damaged player".to_string());
+        }
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `ImmediateTrigger.{key}`"));
         }

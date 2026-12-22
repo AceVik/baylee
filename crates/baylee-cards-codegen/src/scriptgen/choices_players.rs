@@ -776,6 +776,7 @@ impl Tx<'_> {
                 "TargetedPlayer" => "PlayerRel::TargetPlayerOrController",
                 "TriggeredTarget" | "TriggeredPlayer" => "PlayerRel::EventPlayer",
                 "PlayerCountRemembered" if self.in_repeat_player => "PlayerRel::EventPlayer",
+                "PlayerCountPlayers" => "PlayerRel::EachPlayer",
                 _ => return None,
             };
             return Some(format!(

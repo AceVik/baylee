@@ -1787,6 +1787,8 @@ impl Tx<'_> {
                     expr
                 } else if let Some(expr) = self.wave29a_filter_atom(other, card_zone) {
                     expr
+                } else if let Some(expr) = self.lane_filter_atom(other, card_zone) {
+                    expr
                 } else {
                     let (negated, name) = other
                         .strip_prefix("non")
@@ -2099,6 +2101,9 @@ impl Tx<'_> {
             || valid.contains("!TriggeredAttacker")
         {
             return None;
+        }
+        if let Some(spec) = self.lane_filter_damaged_players_target(valid, api) {
+            return Some(spec);
         }
         if api != "Counter"
             && let Some(event_ctrl_atom) = match self.trigger_mode.as_deref() {
@@ -2950,7 +2955,7 @@ enum AtomParse {
 
 /// Removes `needle` from a dot/plus-delimited filter alternative, returning
 /// `Some(cleaned)` only when `needle` appeared as a non-base atom.
-fn strip_atom_from_alt(alt: &str, needle: &str) -> Option<String> {
+pub(super) fn strip_atom_from_alt(alt: &str, needle: &str) -> Option<String> {
     let mut parts = alt
         .split('.')
         .flat_map(|s| s.split('+'))

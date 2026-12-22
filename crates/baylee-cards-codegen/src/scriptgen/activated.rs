@@ -848,7 +848,7 @@ impl Tx<'_> {
         let had_defined_player = probe.has("CheckDefinedPlayer");
         let mut condition = self.condition_with_prose(&mut probe, &line_prose)?;
         let present_read = !condition.is_empty();
-        if !is_activated && present_read {
+        if !is_activated && present_read && !self.lane_filter_cast_only_if() {
             return self.deny("`IsPresent$` on a spell line".to_string());
         }
         let life_total_read = had_life_total && !probe.has("LifeTotal");
@@ -3468,7 +3468,9 @@ impl Tx<'_> {
                 Some(Bound::AtMost(n)) => {
                     Some(format!(", condition = Some(Condition::LifeAtMost({n}))"))
                 }
-                _ => self.deny(format!("`LifeAmount$ {life_amount}`")),
+                _ => Self::lane_filter_exact_life(&life_amount)
+                    .map(|cond| format!(", condition = Some({cond})"))
+                    .or_else(|| self.deny(format!("`LifeAmount$ {life_amount}`"))),
             };
         }
         if let Some(player_raw) = p.peek("CheckDefinedPlayer")
@@ -3493,6 +3495,7 @@ impl Tx<'_> {
         self.present_clause_with_prose(p, valid, "")
     }
 
+    #[allow(clippy::too_many_lines)]
     fn present_clause_with_prose(
         &mut self,
         p: &mut Params,
@@ -3504,6 +3507,11 @@ impl Tx<'_> {
         }
         if p.take("IsPresent2").is_some() {
             return self.deny("a second `IsPresent2$` clause".to_string());
+        }
+        let respelled = self.lane_filter_respell_present(p, valid);
+        let valid = respelled.as_deref().unwrap_or(valid);
+        if let Some(read) = self.lane_filter_present(p, valid) {
+            return read;
         }
         if p.peek("PresentZone") == Some("Graveyard")
             && (p.peek("PresentPlayer") == Some("You")

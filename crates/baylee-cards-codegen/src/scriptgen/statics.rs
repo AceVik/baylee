@@ -5995,6 +5995,9 @@ impl Tx<'_> {
             && p.peek("PresentPlayer").is_none()
             && p.peek("PresentDefined").is_none()
         {
+            if let Some(arrivals) = self.lane_filter_take_arrivals(p, &valid) {
+                return arrivals.map(Some).ok_or(());
+            }
             if Self::is_relative_you_ctrl_present(&valid) {
                 p.take("IsPresent");
                 p.take("PresentZone");
