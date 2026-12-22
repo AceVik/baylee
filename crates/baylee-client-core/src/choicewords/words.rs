@@ -1,0 +1,438 @@
+//! What one option does, in few words of the player's language.
+//!
+//! Said is what sets the option apart: every option of one choice shares its
+//! subject and its duration, and the card that states them lies beside the
+//! question. Where an option pays for something, the price is the option.
+//!
+//! An instruction this file does not know is `None` and never a guess:
+//! nothing of an option is left out in silence. The pool test in
+//! `super::tests` names the option, and what it needs is one arm here and one
+//! message in `locales/*/interface/choice-words.ftl`.
+
+use baylee_cards_dsl::ability::Trigger;
+use baylee_cards_dsl::{
+    Amount, ChooseMove, ChooseZone, CopyMod, CostPart, CounterKind, Effect, Filter, KeywordSet,
+    Modifier, PlayerRel, SearchDest, TargetSpec, TextWordKind,
+};
+use baylee_core::color::{Color, ColorSet};
+use baylee_core::generated::subtypes;
+use baylee_core::ids::SubtypeId;
+
+use crate::i18n::{Lang, Phrase};
+use crate::interaction::{cost_words, counter_label_counted, sacrifice_words};
+
+/// The words of an option that carries out `effect`.
+pub(super) fn of_effect(lang: Lang, effect: &'static Effect) -> Option<String> {
+    let mut said = Vec::new();
+    effect_words(lang, effect, &mut said)?;
+    together(lang, said)
+}
+
+/// The words of an option to enter as `shape`: "2/2, flying".
+pub(super) fn of_shape(lang: Lang, shape: &'static [CopyMod]) -> Option<String> {
+    let mut said = Vec::new();
+    for fact in shape {
+        match fact {
+            CopyMod::SetPT(power, toughness) => said.push(format!("{power}/{toughness}")),
+            CopyMod::AddSubtype(subtype) => said.push(subtype_name(lang, *subtype)?),
+            CopyMod::AddKeyword(gained) => keywords(lang, *gained, &mut said)?,
+            CopyMod::AddCounter(kind, n) => said.push(counters(
+                lang,
+                Phrase::OptionWithCounters,
+                *kind,
+                u32::from(*n),
+            )?),
+            _ => return None,
+        }
+    }
+    together(lang, said)
+}
+
+/// The words of accepting `otherwise` by paying nothing, for the player who
+/// was asked to pay.
+pub(super) fn of_declining(lang: Lang, otherwise: &'static [Effect]) -> String {
+    let consequence = match otherwise {
+        [
+            Effect::LoseLife {
+                amount: Amount::Fixed(n),
+                target,
+            },
+        ] if *target != PlayerRel::You => {
+            Some(Phrase::OptionLoseLife.fill(lang, &[&n.to_string()]))
+        }
+        [
+            Effect::DealDamage {
+                amount: Amount::Fixed(n),
+                target: TargetSpec::Player(hit),
+            },
+        ] if *hit != PlayerRel::You => Some(Phrase::OptionTakeDamage.fill(lang, &[&n.to_string()])),
+        _ => None,
+    };
+    consequence.unwrap_or_else(|| Phrase::OptionPayNothing.text(lang).to_owned())
+}
+
+/// The words of an option to pay `cost`.
+pub(super) fn of_cost(lang: Lang, cost: &'static CostPart) -> Option<String> {
+    cost_words(cost, lang).map(|words| sentence(&words))
+}
+
+/// `words` as a row begins: the first letter large, in the scripts that have
+/// one.
+fn sentence(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
+}
+
+fn together(lang: Lang, mut said: Vec<String>) -> Option<String> {
+    // "Up to one target creature and this creature each gain first strike"
+    // is two instructions and one thing to read.
+    let mut seen: Vec<String> = Vec::new();
+    said.retain(|words| {
+        let new = !seen.contains(words);
+        if new {
+            seen.push(words.clone());
+        }
+        new
+    });
+    said.into_iter()
+        .reduce(|first, second| Phrase::OptionTogether.fill(lang, &[&first, &second]))
+        .map(|words| sentence(&words))
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per instruction an option carries out"
+)]
+fn effect_words(lang: Lang, effect: &'static Effect, said: &mut Vec<String>) -> Option<()> {
+    let one = |phrase: Phrase| phrase.text(lang).to_owned();
+    let words = match effect {
+        Effect::Sequence(steps) => {
+            if let Some(words) = eruption(lang, steps) {
+                said.push(words);
+                return Some(());
+            }
+            for step in *steps {
+                effect_words(lang, step, said)?;
+            }
+            return Some(());
+        }
+        Effect::PumpTarget {
+            power,
+            toughness,
+            keywords: gained,
+            ..
+        } => return pump(lang, *power, *toughness, *gained, said),
+        Effect::PumpFilter {
+            filter,
+            controlled_by: None,
+            power,
+            toughness,
+            keywords: gained,
+            ..
+        } if own_subject(filter) => return pump(lang, *power, *toughness, *gained, said),
+        Effect::ModifySource { modifier, .. } | Effect::ModifyTargets { modifier, .. } => {
+            return modifier_words(lang, modifier, said);
+        }
+        Effect::CreateContinuousEffect {
+            filter, modifier, ..
+        } if own_subject(filter) => return modifier_words(lang, modifier, said),
+        Effect::ProtectionFromChosenColor { .. } => one(Phrase::AbilityProtectionChosen),
+        Effect::TapTarget => one(Phrase::OptionTap),
+        Effect::UntapTarget | Effect::UntapSelf => one(Phrase::OptionUntap),
+        Effect::AddCounter {
+            kind,
+            amount: Amount::Fixed(n),
+        }
+        | Effect::AddCounterSource {
+            kind,
+            amount: Amount::Fixed(n),
+        } => counters(lang, Phrase::OptionPutCounters, *kind, *n)?,
+        Effect::RemoveCounterSelf { kind, n } => {
+            counters(lang, Phrase::OptionRemoveCounters, *kind, u32::from(*n))?
+        }
+        Effect::DestroyAll { filter, .. } => one(destroyed(filter)?),
+        Effect::DealDamageEach {
+            amount: Amount::Fixed(n),
+            filter,
+        } => {
+            let phrase = if **filter == Filter::ATTACKING_CREATURE {
+                Phrase::OptionDamageAttackers
+            } else if **filter == Filter::And(&[Filter::CREATURE, Filter::Blocking]) {
+                Phrase::OptionDamageBlockers
+            } else {
+                return None;
+            };
+            phrase.fill(lang, &[&n.to_string()])
+        }
+        Effect::ChangeTextWord { kind } | Effect::ChangeTextWordThisTurn { kind } => {
+            one(match kind {
+                TextWordKind::Color => Phrase::OptionColorWord,
+                TextWordKind::BasicLandType => Phrase::OptionLandTypeWord,
+            })
+        }
+        Effect::GraveyardToBattlefield { counters: None, .. } => one(Phrase::OptionToBattlefield),
+        Effect::GraveyardToHand { .. }
+        | Effect::ReturnToHand {
+            target: TargetSpec::ThisObject,
+        } => one(Phrase::OptionToHand),
+        Effect::GraveyardToTop { .. } => one(Phrase::OptionToLibraryTop),
+        Effect::PutOnBottomOfLibraryFromGraveyard { .. } => one(Phrase::OptionToLibraryBottom),
+        Effect::CreateToken { token } => {
+            Phrase::OptionCreateToken.fill(lang, &[crate::type_names::name(token.name, lang)])
+        }
+        Effect::Scry {
+            amount: Amount::Fixed(n),
+        } => Phrase::RunicRewardScry.fill(lang, &[&n.to_string()]),
+        Effect::Energy {
+            who: PlayerRel::You,
+            amount: Amount::Fixed(n),
+        } => Phrase::OptionEnergy.fill(lang, &[&n.to_string()]),
+        Effect::GrantRememberedExilePermission { permission, .. }
+            if *permission
+                == baylee_cards_dsl::ExilePermission::play(
+                    baylee_cards_dsl::PlayWindow::ThisTurn,
+                ) =>
+        {
+            one(Phrase::OptionPlayExiled)
+        }
+        Effect::RevealUntil {
+            filter,
+            found: SearchDest::Hand,
+        } if **filter == Filter::LAND => one(Phrase::OptionRevealLand),
+        Effect::RevealUntil {
+            filter,
+            found: SearchDest::Hand,
+        } if **filter == Filter::NONLAND => one(Phrase::OptionRevealNonland),
+        Effect::PlayerMayPayCostThen {
+            player: PlayerRel::You,
+            cost,
+            ..
+        } => cost_words(cost, lang)?,
+        Effect::PlayerMayPayManaThen {
+            player: PlayerRel::You,
+            cost,
+            ..
+        } => Phrase::CostChoiceMana.fill(lang, &[&cost.to_string()]),
+        Effect::PlayerMayPayThen {
+            player: PlayerRel::You,
+            mana: Amount::Fixed(n),
+            ..
+        } => Phrase::CostChoiceMana.fill(lang, &[&format!("{{{n}}}")]),
+        Effect::SacrificeSelf
+        | Effect::SacrificeFilter {
+            who: PlayerRel::You,
+            filter: Filter::This,
+        } => one(Phrase::OptionSacrificeSelf),
+        Effect::DiscardForPlayers {
+            who: PlayerRel::You,
+            count,
+        } => Phrase::BuybackPriceDiscard.text_count(lang, usize::from(*count)),
+        Effect::DiscardRandom {
+            who: PlayerRel::You,
+            count: Amount::Fixed(n),
+        } => Phrase::BuybackPriceDiscardRandom.text_count(lang, usize::try_from(*n).ok()?),
+        Effect::PutFromHandOnTop { count } => {
+            Phrase::OptionHandToTop.text_count(lang, usize::from(*count))
+        }
+        Effect::ChooseCardEx {
+            chooser: PlayerRel::You,
+            zone: ChooseZone::Hand(PlayerRel::You),
+            filter: Filter::Any,
+            min,
+            max: Amount::Fixed(max),
+            movement: ChooseMove::BottomOfLibraryChosenOrder,
+            not_chosen_movement: ChooseMove::None,
+            then: [],
+            for_unchosen: [],
+            ..
+        } if u32::from(*min) == *max => {
+            Phrase::OptionHandToBottom.text_count(lang, usize::from(*min))
+        }
+        Effect::SacrificeAndIf {
+            filter,
+            check: Filter::Any,
+            ..
+        } => sacrifice_words(filter, lang)?,
+        _ => return None,
+    };
+    said.push(words);
+    Some(())
+}
+
+/// Whether a continuous change to `filter` is a change to what the ability is
+/// about: its source, what the source is attached to, or your creatures.
+/// Another player's would have to be named.
+fn own_subject(filter: &Filter) -> bool {
+    matches!(filter, Filter::This | Filter::AttachedToBySource) || *filter == Filter::YOUR_CREATURE
+}
+
+fn pump(
+    lang: Lang,
+    power: Amount,
+    toughness: Amount,
+    gained: KeywordSet,
+    said: &mut Vec<String>,
+) -> Option<()> {
+    let signed = |amount| match amount {
+        Amount::Fixed(n) => Some(format!("+{n}")),
+        Amount::NegXFixed(n) => Some(format!("-{n}")),
+        _ => None,
+    };
+    let (power, toughness) = (signed(power)?, signed(toughness)?);
+    if (power.as_str(), toughness.as_str()) != ("+0", "+0") {
+        said.push(format!("{power}/{toughness}"));
+    }
+    keywords(lang, gained, said)
+}
+
+fn modifier_words(lang: Lang, modifier: &'static Modifier, said: &mut Vec<String>) -> Option<()> {
+    let words = match modifier {
+        Modifier::AddKeyword(gained) => return keywords(lang, *gained, said),
+        Modifier::RemoveKeyword(lost) => {
+            let mut names = Vec::new();
+            keywords(lang, *lost, &mut names)?;
+            said.extend(
+                names
+                    .iter()
+                    .map(|name| Phrase::OptionLoses.fill(lang, &[name])),
+            );
+            return Some(());
+        }
+        Modifier::ProtectionFrom(from) => protection(from)?.text(lang).to_owned(),
+        Modifier::SetPT(power, toughness) => {
+            Phrase::OptionBaseSize.fill(lang, &[&power.to_string(), &toughness.to_string()])
+        }
+        Modifier::SetPower(power) => Phrase::OptionBasePower.fill(lang, &[&power.to_string()]),
+        Modifier::SetToughness(toughness) => {
+            Phrase::OptionBaseToughness.fill(lang, &[&toughness.to_string()])
+        }
+        Modifier::SetLandType(subtype) => subtype_name(lang, *subtype)?,
+        Modifier::GrantTriggered {
+            trigger: Trigger::Rampage,
+            effects:
+                [
+                    Effect::PumpFilter {
+                        power: Amount::Times { factor, .. },
+                        ..
+                    },
+                ],
+            ..
+        } => Phrase::AbilityRampage.fill(lang, &[&factor.to_string()]),
+        _ => return None,
+    };
+    said.push(words);
+    Some(())
+}
+
+/// Every keyword in `gained` by name, or `None` when one has none.
+fn keywords(lang: Lang, gained: KeywordSet, said: &mut Vec<String>) -> Option<()> {
+    const NAMES: [(KeywordSet, Phrase); 16] = [
+        (KeywordSet::FLYING, Phrase::AbilityFlying),
+        (KeywordSet::FIRST_STRIKE, Phrase::AbilityFirstStrike),
+        (KeywordSet::DOUBLE_STRIKE, Phrase::AbilityDoubleStrike),
+        (KeywordSet::DEATHTOUCH, Phrase::AbilityDeathtouch),
+        (KeywordSet::HASTE, Phrase::AbilityHaste),
+        (KeywordSet::HEXPROOF, Phrase::AbilityHexproof),
+        (KeywordSet::INDESTRUCTIBLE, Phrase::AbilityIndestructible),
+        (KeywordSet::LIFELINK, Phrase::AbilityLifelink),
+        (KeywordSet::MENACE, Phrase::AbilityMenace),
+        (KeywordSet::REACH, Phrase::AbilityReach),
+        (KeywordSet::TRAMPLE, Phrase::AbilityTrample),
+        (KeywordSet::VIGILANCE, Phrase::AbilityVigilance),
+        (KeywordSet::DEFENDER, Phrase::AbilityDefender),
+        (KeywordSet::SHADOW, Phrase::AbilityShadow),
+        (KeywordSet::SWAMPWALK, Phrase::AbilitySwampwalk),
+        (KeywordSet::BANDING, Phrase::AbilityBanding),
+    ];
+    let mut named = 0;
+    for (keyword, name) in NAMES {
+        if gained.bits() & keyword.bits() != 0 {
+            named |= keyword.bits();
+            said.push(name.text(lang).to_owned());
+        }
+    }
+    (named == gained.bits()).then_some(())
+}
+
+fn protection(from: &Filter) -> Option<Phrase> {
+    if *from == Filter::ARTIFACT {
+        return Some(Phrase::AbilityProtectionArtifacts);
+    }
+    if *from == Filter::IsColorless {
+        return Some(Phrase::AbilityProtectionColorless);
+    }
+    let Filter::HasColor(colors) = from else {
+        return None;
+    };
+    [
+        (Color::White, Phrase::AbilityProtectionWhite),
+        (Color::Blue, Phrase::AbilityProtectionBlue),
+        (Color::Black, Phrase::AbilityProtectionBlack),
+        (Color::Red, Phrase::AbilityProtectionRed),
+        (Color::Green, Phrase::AbilityProtectionGreen),
+    ]
+    .into_iter()
+    .find_map(|(color, name)| (*colors == ColorSet::from_slice(&[color])).then_some(name))
+}
+
+fn destroyed(filter: &Filter) -> Option<Phrase> {
+    const WHITE: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::White]));
+    const GREEN: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::Green]));
+    [
+        (Filter::LAND, Phrase::OptionDestroyLands),
+        (Filter::CREATURE, Phrase::OptionDestroyCreatures),
+        (Filter::ENCHANTMENT, Phrase::OptionDestroyEnchantments),
+        (
+            Filter::And(&[Filter::ENCHANTMENT, Filter::Not(&WHITE)]),
+            Phrase::OptionDestroyNonwhiteEnchantments,
+        ),
+        (
+            Filter::And(&[Filter::CREATURE, GREEN]),
+            Phrase::OptionDestroyGreenCreatures,
+        ),
+        (
+            Filter::And(&[Filter::CREATURE, WHITE]),
+            Phrase::OptionDestroyWhiteCreatures,
+        ),
+    ]
+    .into_iter()
+    .find_map(|(all, phrase)| (all == *filter).then_some(phrase))
+}
+
+fn counters(lang: Lang, phrase: Phrase, kind: CounterKind, n: u32) -> Option<String> {
+    let label = counter_label_counted(kind, lang, usize::try_from(n).ok()?);
+    Some(phrase.fill(lang, &[&n.to_string(), &label]))
+}
+
+fn subtype_name(lang: Lang, subtype: SubtypeId) -> Option<String> {
+    Some(crate::type_names::name(subtypes::name(subtype)?, lang).to_owned())
+}
+
+/// Magmasaur's other half: the source is sacrificed, and its counters are the
+/// damage. Three instructions that only make sense read together.
+fn eruption(lang: Lang, steps: &'static [Effect]) -> Option<String> {
+    const GROUNDED: Filter = Filter::And(&[
+        Filter::CREATURE,
+        Filter::Not(&Filter::HasKeyword(KeywordSet::FLYING)),
+    ]);
+    let [
+        Effect::SacrificeSelf,
+        Effect::DealDamageEach {
+            amount: Amount::CountersOnSource(kind),
+            filter,
+        },
+        Effect::DealDamage {
+            amount: Amount::CountersOnSource(same),
+            target: TargetSpec::Player(PlayerRel::EachPlayer),
+        },
+    ] = steps
+    else {
+        return None;
+    };
+    (kind == same && **filter == GROUNDED).then(|| {
+        let label = crate::interaction::counter_label(*kind, lang);
+        Phrase::OptionErupt.fill(lang, &[&label])
+    })
+}

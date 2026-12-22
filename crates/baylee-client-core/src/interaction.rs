@@ -46,7 +46,9 @@ pub use attack::AttackOption;
 mod block;
 pub use block::BlockRow;
 mod cost_choice;
-pub use cost_choice::{cost_choice_labels, either_cost_branch, nonmana_price};
+pub use cost_choice::{
+    cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
+};
 mod opening_hand;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 mod ending;

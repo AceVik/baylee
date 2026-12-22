@@ -902,32 +902,45 @@ pub fn options<'a>(
                 })
                 .collect(),
         ),
-        Prompt::CastMode { object, options } => Some(
-            options
-                .iter()
-                .enumerate()
-                .map(|(i, desc)| ChoiceOption {
-                    // The cost is the part that actually distinguishes two
-                    // alternative costs from each other; the words above it
-                    // only say which kind of thing it is. It is *also* what
-                    // fails for a pathway, whose two options cost nothing and
-                    // differ only in the name they print — which is why the
-                    // label names the face rather than the kind.
-                    //
-                    // The normal way has no words at all, so its cost is the
-                    // whole row, and a spell cast for nothing says `{0}`
-                    // rather than drawing an empty row.
-                    cost: if desc.cost.is_empty() {
-                        matches!(desc.kind, baylee_engine::choice::CastModeKind::Normal)
-                            .then(|| ManaCost::try_parse("{0}").ok())
-                            .flatten()
-                    } else {
-                        Some(desc.cost)
-                    },
-                    ..ChoiceOption::text(i, cast_label(desc.kind, lang, *object, names))
-                })
-                .collect(),
-        ),
+        Prompt::CastMode { object, options } => {
+            // A choice made while something resolves or enters is asked as
+            // modes are, and no sentence is printed per option.
+            let words = names.view.and_then(|view| {
+                baylee_client_core::choicewords::option_words(lang, view, *object, options, false)
+            });
+            Some(
+                options
+                    .iter()
+                    .enumerate()
+                    .map(|(i, desc)| ChoiceOption {
+                        // The cost is the part that actually distinguishes two
+                        // alternative costs from each other; the words above it
+                        // only say which kind of thing it is. It is *also* what
+                        // fails for a pathway, whose two options cost nothing and
+                        // differ only in the name they print — which is why the
+                        // label names the face rather than the kind.
+                        //
+                        // The normal way has no words at all, so its cost is the
+                        // whole row, and a spell cast for nothing says `{0}`
+                        // rather than drawing an empty row.
+                        cost: if desc.cost.is_empty() {
+                            matches!(desc.kind, baylee_engine::choice::CastModeKind::Normal)
+                                .then(|| ManaCost::try_parse("{0}").ok())
+                                .flatten()
+                        } else {
+                            Some(desc.cost)
+                        },
+                        ..ChoiceOption::text(
+                            i,
+                            words
+                                .as_ref()
+                                .and_then(|words| words.get(i).cloned())
+                                .unwrap_or_else(|| cast_label(desc.kind, lang, *object, names)),
+                        )
+                    })
+                    .collect(),
+            )
+        }
         Prompt::ChooseSubtype { options } => Some(subtype_rows(options, filter, lang)),
         Prompt::ChooseCardType { options } => Some(card_type_rows(options, lang)),
         Prompt::ChooseCounterKind { choices } => Some(
@@ -1358,15 +1371,20 @@ fn walk_the_names(
 /// the row then draws its cost and nothing invented beside it: it said
 /// "Alternative cost" before.
 ///
-/// A mode that has no sentence of its own is one of three modal triggers
-/// that state their choice **inside** one sentence (Derevi, Inspirit,
-/// Tireless Provisioner): "put your choice of a +1/+1 counter or two charge
+/// A mode that has no sentence of its own is one of two modal triggers
+/// that state their choice **inside** one sentence (Inspirit, Tireless
+/// Provisioner): "put your choice of a +1/+1 counter or two charge
 /// counters". Its row says the card's own words for it, "a +1/+1 counter",
 /// which [`baylee_cards::lines::inline_mode_words`] holds as a verbatim
 /// slice of the English Oracle sentence. English, because nothing can say
 /// where inside a translated sentence the choice sits; the player's language
 /// falls back to English everywhere the card's text cannot be paired. These
 /// rows read "Mode 1" and "Mode 2" until #319.
+///
+/// A choice made while something resolves or enters ("your choice of flying
+/// or haste") never comes here with words to find: its rows are written by
+/// [`baylee_client_core::choicewords::option_words`], from what each option
+/// does.
 ///
 /// Only a mode that is neither keeps its number: one whose card cannot be
 /// found, and the effect-less mode a player declines "choose up to one"

@@ -2170,6 +2170,8 @@ mod attached_choice_tests;
 #[cfg(test)]
 mod auto_pay_tests;
 #[cfg(test)]
+mod choice_words_tests;
+#[cfg(test)]
 mod controlled_turn_tests;
 #[cfg(test)]
 mod granted_flash_tests;

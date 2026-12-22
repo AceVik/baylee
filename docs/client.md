@@ -2536,7 +2536,7 @@ What no printing of these three covers is a choice stated **inside** one
 sentence: "you may tap or untap target permanent", "put your choice of a
 +1/+1 counter or two charge counters". There neither mode *is* a sentence, and
 the reader refuses. Derevi, Inspirit, Flagship Vessel and Tireless Provisioner
-are the three, and they are named in a hand-written table
+were the first three, and they are named in a hand-written table
 (`lines::MODES_PRINTED_INLINE`) rather than tolerated as a count, so that the
 next card reading as unknown stops a build instead of joining them in silence.
 The table also carries each mode's own words, "a +1/+1 counter" and "two
@@ -7875,8 +7875,8 @@ anything; the row now draws the face's mana cost as pips beside an empty
 label, and a spell cast for nothing draws `{0}` rather than an empty row.
 A sheet that also offers Suspend labels the normal row Cast. An
 alternative cost whose card the view cannot name has no words either (it
-said "Alternative cost"). A **mode printed inside a sentence** (Derevi,
-Inspirit, Tireless Provisioner) draws the card's own English words for it,
+said "Alternative cost"). A **mode printed inside a sentence** (Inspirit,
+Tireless Provisioner) draws the card's own English words for it,
 "a +1/+1 counter" (`lines::inline_mode_words`): English, because nothing can
 say where inside a translated sentence the choice sits, and English is the
 fallback everywhere card text cannot be paired. It drew "Modus 1" and
@@ -7885,6 +7885,31 @@ keeps its number, "Mode 2": one whose card the view cannot name, and the
 effect-less mode that declines "choose up to one", which no card prints.
 `choices::tests::every_mode_in_the_pool_is_a_row_in_the_card_s_words` walks
 every modal ability in the pool and holds each row to words its card prints.
+
+**A choice made while something resolves or enters says what it does.**
+"Target creature gains your choice of flying or haste" (`Effect::ChooseOne`,
+CR 608.2d) and "it becomes your choice of a 3/3 or a 2/2 with flying"
+(`EnterModifier::ChooseShape`, CR 614.12) are asked with the same
+`Pending::ChooseCastMode` as a mode, and no card prints a sentence per
+option, so Emeria Shepherd's two ways back were "Mode 1" and "Mode 2".
+`baylee_client_core::choicewords::option_words` writes each option from its
+effects, through the locale files (`interface/choice-words.ftl`), for the
+chooser and for the language-model seat's menu alike. English shows the
+card's own words where `lines::inline_mode_words` has them; the other
+languages keep the effect's words, since a row holds English only.
+
+What the words are read from is the view: the ability on top of the stack
+where the asking object is its source (CR 608.1), a grant's rules face where
+another card gave the ability, and else the object's own face. The engine
+drops an option that is impossible and numbers the rest anew, so the words
+are matched against the numbers offered. Where a card also prints modes of
+its own and the view cannot say which question is asked, the row keeps its
+number: a wrong word is worse. The seat is told by the question's note
+(`DecisionNote::done`) and needs no such caution.
+`choicewords::tests::every_option_of_the_pool_says_what_it_does` walks every
+such choice in the pool, granted ones and those of earlier rules revisions
+included, in every language, and fails for an option without words of its
+own. A new effect inside a choice is an arm in `choicewords/words.rs`.
 
 **A prepared cast is the spell it casts** (#212). Emeritus of Woe offers a
 copy of Demonic Tutor under the reserved `PREPARED_CAST`, which is no

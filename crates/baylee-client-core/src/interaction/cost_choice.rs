@@ -65,7 +65,7 @@ impl Label {
         Some(match cost.parts {
             [PayLife(n)] => Self::Life(*n),
             [Sacrifice(filter)] => Self::Plain(sacrifice(filter)?),
-            [Discard(Filter::Any)] => Self::Plain(Phrase::BuybackPriceDiscard),
+            [Discard(filter)] => Self::Plain(discard(filter)?),
             [
                 ExileFromGraveyard(Filter::Any),
                 ExileFromGraveyard(Filter::Any),
@@ -102,7 +102,20 @@ impl Label {
     }
 }
 
+fn discard(filter: &Filter) -> Option<Phrase> {
+    if *filter == Filter::Any {
+        Some(Phrase::BuybackPriceDiscard)
+    } else if *filter == Filter::CREATURE {
+        Some(Phrase::OptionDiscardCreature)
+    } else if *filter == Filter::NONLAND {
+        Some(Phrase::OptionDiscardNonland)
+    } else {
+        None
+    }
+}
+
 fn sacrifice(filter: &Filter) -> Option<Phrase> {
+    const FOOD: Filter = Filter::HasSubtype(baylee_core::generated::subtypes::artifact::FOOD);
     if *filter == Filter::YOUR_CREATURE {
         return Some(Phrase::CostChoiceCreature);
     }
@@ -111,6 +124,24 @@ fn sacrifice(filter: &Filter) -> Option<Phrase> {
     }
     if *filter == Filter::ControlledByYou {
         return Some(Phrase::BuybackPriceSacrifice);
+    }
+    if *filter == Filter::YOUR_LAND {
+        return Some(Phrase::OptionSacrificeLand);
+    }
+    if *filter == Filter::And(&[FOOD, Filter::ControlledByYou]) {
+        return Some(Phrase::OptionSacrificeFood);
+    }
+    if *filter == Filter::And(&[Filter::NONLAND, Filter::ControlledByYou]) {
+        return Some(Phrase::OptionSacrificeNonland);
+    }
+    if *filter
+        == Filter::And(&[
+            Filter::NotRemembered,
+            Filter::NONLAND,
+            Filter::ControlledByYou,
+        ])
+    {
+        return Some(Phrase::OptionSacrificeOtherNonland);
     }
     let Filter::Or([a, b]) = filter else {
         return None;
@@ -154,6 +185,22 @@ pub(super) fn recognised(pending: &Pending) -> bool {
 #[must_use]
 pub fn cost_choice_labels(pending: &Pending, lang: Lang) -> Option<[String; 2]> {
     Some(labels(pending)?.map(|label| label.text(lang)))
+}
+
+/// One price in words, `None` where nothing here names it exactly.
+#[must_use]
+pub fn cost_words(part: &'static CostPart, lang: Lang) -> Option<String> {
+    let label = Label::of(&Cost {
+        mana: ManaCost::ZERO,
+        parts: std::slice::from_ref(part),
+    })?;
+    Some(label.text(lang))
+}
+
+/// [`cost_words`] of sacrificing a permanent `filter` matches.
+#[must_use]
+pub fn sacrifice_words(filter: &Filter, lang: Lang) -> Option<String> {
+    Some(Label::Plain(sacrifice(filter)?).text(lang))
 }
 
 /// A reminder of a printed price, using the same filter names as the
