@@ -83,6 +83,7 @@ mod set_state;
 mod song52;
 mod statics;
 mod support;
+mod target_count;
 mod targets;
 mod trace;
 mod transform48;

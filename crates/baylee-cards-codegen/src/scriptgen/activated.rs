@@ -1652,6 +1652,9 @@ impl Tx<'_> {
             format!("TargetReq::one({t})")
         };
         let req = match chain.target_constraint {
+            constraint if let Some(counted) = super::target_count::counted_req(t, constraint) => {
+                counted
+            }
             Some(constraint) => format!("{base}.with_constraint({constraint})"),
             None => base,
         };

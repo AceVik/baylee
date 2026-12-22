@@ -12844,6 +12844,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -12856,6 +12857,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13625,6 +13627,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13637,6 +13640,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13687,6 +13691,7 @@ impl Tx<'_> {
             let step_saved_up_to = chain.target_up_to;
             let step_saved_exact = chain.target_exact;
             let step_saved_range = chain.target_range;
+            let step_saved_constraint = chain.target_constraint;
             let step_saved_is_x = chain.target_is_x;
             let step_saved_up_to_x = chain.target_up_to_x;
             let step_saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13743,6 +13748,7 @@ impl Tx<'_> {
                 chain.target_up_to = step_saved_up_to;
                 chain.target_exact = step_saved_exact;
                 chain.target_range = step_saved_range;
+                chain.target_constraint = step_saved_constraint;
                 chain.target_is_x = step_saved_is_x;
                 chain.target_up_to_x = step_saved_up_to_x;
                 chain.target_distinct_mana_values = step_saved_distinct_cmc;
@@ -20803,6 +20809,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         sp.claim_label("ValidTgtsDesc", "ValidTgts");
         let targets_here = if let Some(valid) = sp.take("ValidTgts") {
@@ -20811,6 +20818,7 @@ impl Tx<'_> {
                 chain.target_up_to = saved_up_to;
                 chain.target_exact = saved_exact;
                 chain.target_range = saved_range;
+                chain.target_constraint = saved_constraint;
                 chain.target_is_x = saved_is_x;
                 return None;
             }
@@ -20823,6 +20831,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
         };
         let target = Self::effect_target(chain);

@@ -43,6 +43,7 @@ mod remembered_controller;
 mod respellings;
 mod saga_ward_convoke;
 mod static_supertypes;
+mod target_count;
 mod target_damage;
 mod tokens_and_zones;
 mod total_counters;

@@ -4542,7 +4542,20 @@ impl Tx<'_> {
             );
             chain.second_target_up_to = bounds.up_to;
             chain.second_target_range = bounds.range.or_else(|| bounds.exact.map(|n| (n, n)));
-            if matches!(api, "MoveCounter" | "EachDamage") && p.peek("TargetUnique") == Some("True")
+            if let Some((most, counted)) = self.counted_target_bounds(
+                p,
+                &spec,
+                super::target_count::CountPolicy {
+                    many: allow_multi,
+                    up_to_one: true,
+                },
+            ) {
+                chain.second_target_up_to = Some(most);
+                chain.second_target_constraint = Some(counted);
+            }
+            if matches!(api, "MoveCounter" | "EachDamage")
+                && p.peek("TargetUnique") == Some("True")
+                && chain.second_target_constraint.is_none()
             {
                 p.take("TargetUnique");
                 chain.second_target_constraint =
@@ -4825,6 +4838,17 @@ impl Tx<'_> {
                     chain.target_up_to = bounds.up_to;
                     chain.target_exact = bounds.exact;
                     chain.target_range = bounds.range;
+                    if let Some((most, counted)) = self.counted_target_bounds(
+                        p,
+                        &spec,
+                        super::target_count::CountPolicy {
+                            many: multi_target_ok,
+                            up_to_one: up_to_one_ok,
+                        },
+                    ) {
+                        chain.target_up_to = Some(most);
+                        chain.target_constraint = Some(counted);
+                    }
                 }
                 if single_slot_target_unique
                     && target_only_multi_safe
