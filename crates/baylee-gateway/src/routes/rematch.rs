@@ -43,7 +43,7 @@ use crate::{
 /// @return 400: `$ErrorBody` "The room would start, but a deck at it does not load or a starting card does not resolve"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller did not sit at that table (`you were not at that table`)"
 /// @return 404: `$ErrorBody` "No such game"
-/// @return 409: `$ErrorBody` "The game is not over yet, the rematch has already started, the caller is still playing another running game, or (the room starting) every chair is on one team or a deck holds a card blocked here"
+/// @return 409: `$ErrorBody` "The game is not over yet, it was a draft match, the rematch has already started, the caller is still playing another running game, or (the room starting) every chair is on one team or a deck holds a card blocked here"
 /// @return 500: `$ErrorBody` "The room would start, but the house deck is missing from this build"
 /// @return 503: `$ErrorBody` "The account store, Baylee Central or the gateway's database is unavailable, or no engine could be ordered for a room that would start"
 pub(crate) async fn rematch(
@@ -176,7 +176,10 @@ pub(crate) async fn rematch(
     Ok(Json(SeatGrant::ordinary(room_id, seat, seat_token)))
 }
 
-fn may_rematch(game: &LobbyGame, account: &str) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+pub(super) fn may_rematch(
+    game: &LobbyGame,
+    account: &str,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
     if !game
         .seats
         .iter()
@@ -200,6 +203,15 @@ fn may_rematch(game: &LobbyGame, account: &str) -> Result<(), (StatusCode, Json<
         return Err(err(
             StatusCode::CONFLICT,
             "start challenge retries through Central",
+        ));
+    }
+    // A draft match plays the decks its pod holds, which no saved deck stands
+    // for: its rematch would seat both players with nothing to play. The
+    // pod's next round is the way on.
+    if game.state == LobbyState::Over && game.seats.iter().any(crate::lobby::LobbySeat::drafted) {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "return to the draft for its next round",
         ));
     }
     if game

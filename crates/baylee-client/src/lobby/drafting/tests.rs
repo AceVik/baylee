@@ -1,9 +1,10 @@
 use super::{Action, Desk, DraftLobby, DraftSource, LobbyState, Source};
 use crate::lobby::{
-    Hub, LobbyEvent, Press,
-    tests::{headless, press},
+    EndPress, Hub, LobbyEvent, Press,
+    tests::{headless, phase, press, presses},
 };
 use baylee_cards::draft::{Draft, DraftPhase, DraftRoom, DraftTable};
+use baylee_client_core::lobby::SeatHandover;
 use bevy::prelude::*;
 
 fn desk() -> App {
@@ -142,4 +143,36 @@ fn draft_shows_the_actual_pack_then_edits_the_suggested_deck_and_forgets_it_on_l
             .current
             .is_none()
     );
+}
+
+/// The match a draft started ends in the draft, whose next round is there.
+/// *Play again* would open a room with no deck in either chair.
+#[test]
+fn a_draft_match_ends_with_the_way_back_and_no_rematch() {
+    for (game, rematch) in [("the-match", false), ("another-table", true)] {
+        let mut app = desk();
+        let draft = Draft::new(&DraftSource::Baylee { set: None }, vec![false, true], 7).unwrap();
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            let mut data = table(&draft);
+            data.current.as_mut().unwrap().game_id = Some("the-match".into());
+            state.draft.data = data;
+            state.lobby.apply(LobbyEvent::Seated(SeatHandover {
+                game_id: game.into(),
+                seat: 0,
+                seat_token: "st".into(),
+                local: false,
+            }));
+            state.connected = true;
+        }
+        app.world_mut().spawn(crate::hud::FinishExits);
+        phase(&mut app, crate::DuelPhase::Finished);
+        let ways = presses(&mut app);
+        assert!(ways.contains(&Press::End(EndPress::Leave)), "{ways:?}");
+        assert_eq!(
+            ways.contains(&Press::End(EndPress::PlayAgain)),
+            rematch,
+            "{game}: {ways:?}"
+        );
+    }
 }

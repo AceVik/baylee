@@ -6636,7 +6636,10 @@ on.
 from it. The two people pressing the button are looking at different things —
 whoever just finished has the game's id on the screen in front of them, and
 whoever went back to the lobby has the room's, the finished game being in
-nobody's listing. `409` for anything else.
+nobody's listing. `409` for anything else, and for a finished **draft match**:
+its decks are the pod's and no saved deck stands for them, so a room copied from
+it would seat both players with nothing to play. The pod's next round is the way
+on.
 
 The route is **idempotent**, and that is the whole of it. The first press opens
 a room with the arrangement copied — how many chairs, the sides they play for,

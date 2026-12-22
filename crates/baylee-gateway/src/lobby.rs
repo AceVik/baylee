@@ -272,6 +272,14 @@ impl LobbySeat {
         }
     }
 
+    /// A player who sat down at a playing table without a deck of their own:
+    /// a draft match, whose decks belong to its pod. Every other table asks
+    /// a player for one before it starts.
+    #[must_use]
+    pub fn drafted(&self) -> bool {
+        self.kind == SeatKind::Human && self.account_id.is_some() && self.deck.is_none()
+    }
+
     /// Empties the chair, keeping only which chair it is.
     ///
     /// A seat is reset in three places — a player leaving, the host turning a

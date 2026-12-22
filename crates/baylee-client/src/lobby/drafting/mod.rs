@@ -89,6 +89,15 @@ impl Desk {
             && matches!(state.hub, Hub::Play | Hub::Tables)
     }
 
+    /// Whether `game` is this draft's own match: what follows it is the next
+    /// round here, never another game at the same table.
+    pub(super) fn plays(&self, game: &str) -> bool {
+        self.data
+            .current
+            .as_ref()
+            .is_some_and(|table| table.game_id.as_deref() == Some(game))
+    }
+
     fn apply(&mut self, data: DraftLobby) {
         if self.data.rooms != data.rooms {
             self.version = self.version.wrapping_add(1);
