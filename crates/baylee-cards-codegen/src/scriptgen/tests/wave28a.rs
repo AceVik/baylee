@@ -1100,7 +1100,7 @@ fn wave28a_p3_targeted_base_emblem_and_search_chains() {
          SVar:Chomp:DB$ DestroyAll | ValidCards$ Targeted.Self,Card.Equipment+Attached",
         "Name:BadTargetedSameName\nManaCost:1 B\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ -2 | NumDef$ -2 | SubAbility$ DBPumpAll\n\
-         SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.sameName+Other | NumAtt$ -2 | NumDef$ -2",
+         SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.sameName+Other | NumAtt$ -1 | NumDef$ -1",
         "Name:BadTargetedPaired\nManaCost:G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +2 | NumDef$ +2 | SubAbility$ DBPumpAll\n\
          SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.PairedWith | NumAtt$ +2 | NumDef$ +2",

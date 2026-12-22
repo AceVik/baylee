@@ -79,7 +79,7 @@ pub fn diagnose(
     tokens: Option<&TokenLookup>,
 ) -> Diagnosis {
     let mut walk = Skipping::default();
-    if is_vanilla(script) {
+    if is_vanilla(script) || super::lane_values::form_that_reads(script, cats, tokens).is_some() {
         return walk.found;
     }
     let plan = faces(script).err();

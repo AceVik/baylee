@@ -151,7 +151,7 @@ pub use support::{SUPPORTED_APIS, apis_used, is_supported_api, is_vanilla, refus
 use trace::Reader;
 
 /// One parsed card script.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent script-header rule markers
 pub struct CardScript {
     /// Whether the type line explicitly names Land, for land-only permissions.
@@ -1376,7 +1376,10 @@ pub fn transcode(
     cats: &SubtypeCatalogs,
     tokens: Option<&TokenLookup>,
 ) -> Option<CardBody> {
-    walk::walk_card(script, cats, tokens, &mut walk::Straight)
+    walk::walk_card(script, cats, tokens, &mut walk::Straight).or_else(|| {
+        let named = lane_values::said_once(script)?;
+        walk::walk_card(&named, cats, tokens, &mut walk::Straight)
+    })
 }
 
 #[cfg(test)]

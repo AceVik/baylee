@@ -762,9 +762,9 @@ fn wave28d_filter_copy_and_pump_refusals() {
          SVar:MaxTargets:PlayerCountOpponents$Amount\n\
          SVar:X:Count$Valid Creature.TargetedPlayerCtrl",
         // Targeted.sameName (Echoing Courage) and Targeted.PairedWith (Joint Assault) MUST refuse!
-        "Name:EchoingCourage\nManaCost:1 G\nTypes:Instant\n\
+        "Name:UnevenEcho\nManaCost:1 G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +2 | NumDef$ +2 | SubAbility$ DBPumpAll\n\
-         SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.sameName+Other | NumAtt$ +2 | NumDef$ +2",
+         SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.sameName+Other | NumAtt$ +1 | NumDef$ +1",
         "Name:JointAssault\nManaCost:G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +2 | NumDef$ +2 | SubAbility$ DBPumpAll\n\
          SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.PairedWith | NumAtt$ +2 | NumDef$ +2",

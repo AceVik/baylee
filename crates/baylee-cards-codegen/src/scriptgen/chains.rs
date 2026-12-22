@@ -595,7 +595,11 @@ impl Tx<'_> {
             chain.second_target = saved_second;
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics_len);
-            let effects = self.choose_one_effect(saved_p, chain.target.as_deref())?;
+            let about = saved_p.clone();
+            let effects = match self.choose_one_effect(saved_p, chain.target.as_deref()) {
+                Some(effects) => effects,
+                None => self.values_choose_about_target(about, chain.target.as_deref())?,
+            };
             chain.effects.extend(effects);
             return self.chain_sub_ability(sub, chain);
         }
@@ -1107,6 +1111,7 @@ impl Tx<'_> {
         };
         let at_end = if api == "CopyPermanent"
             || api == "EndOfTurn"
+            || Self::values_reads_end_step_itself(&api, &p, target.as_deref())
             || (api == "Token"
                 && p.peek("TokenAttacking") == Some("True")
                 && p.peek("AtEOT") == Some("Sacrifice"))
@@ -1618,7 +1623,7 @@ impl Tx<'_> {
             && (self.sub_is_api(sub.as_deref(), "Attach")
                 || self.sub_is_api(sub.as_deref(), "PutCounter"))
         {
-            self.remembered_token_follow_up(&mut p, &mut sub, target.as_deref(), targets_a_player)?
+            self.values_remembered_tokens(&mut p, &mut sub, target.as_deref(), targets_a_player)?
         } else if !second_target_here
             && api == "Token"
             && p.peek("RememberTokens") == Some("True")
@@ -5058,6 +5063,11 @@ impl Tx<'_> {
             }
             Some("TriggeredTargetController") if trigger == Some("DamageDone") => {
                 self.player_rel(Some("TriggeredTargetController"))
+            }
+            Some("TriggeredSourceController")
+                if trigger == Some("DamageDone") && self.damage_trigger_binds_single_source =>
+            {
+                Some("PlayerRel::ControllerOfEvent")
             }
             Some("TriggeredTarget")
                 if trigger == Some("DamageDone")
