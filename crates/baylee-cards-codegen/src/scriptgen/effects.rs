@@ -69,7 +69,7 @@ impl Tx<'_> {
                 Some("DelayTriggerRemembered" | "DelayTriggerRememberedLKI")
                     if self.in_delayed && target.is_none() =>
                 {
-                    "Effect::SacrificeEvent"
+                    self.values_delayed_sacrifice()
                 }
                 Some(_) => return self.deny("a sacrifice naming `Defined`".to_string()),
             };
@@ -20145,7 +20145,8 @@ impl Tx<'_> {
             if let Some(eot) = at_eot.as_deref() {
                 let delayed_fx = match eot {
                     "Hand" => "Effect::ReturnToHand { target: TargetSpec::EventObject }",
-                    "Sacrifice" | "SacrificeCtrl" => "Effect::SacrificeEvent",
+                    "Sacrifice" => super::lane_values::SACRIFICE_IT,
+                    "SacrificeCtrl" => "Effect::SacrificeEvent",
                     "Exile" => "Effect::exile(TargetSpec::EventObject)",
                     _ => return None,
                 };

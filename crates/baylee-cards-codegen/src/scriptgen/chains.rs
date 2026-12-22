@@ -1628,7 +1628,19 @@ impl Tx<'_> {
             && (self.sub_is_api(sub.as_deref(), "Attach")
                 || self.sub_is_api(sub.as_deref(), "PutCounter"))
         {
-            self.values_remembered_tokens(&mut p, &mut sub, target.as_deref(), targets_a_player)?
+            {
+                let earlier = chain
+                    .effects
+                    .iter()
+                    .any(|e| super::lane_values::makes_tokens(e));
+                self.values_remembered_tokens(
+                    &mut p,
+                    &mut sub,
+                    target.as_deref(),
+                    targets_a_player,
+                    earlier,
+                )?
+            }
         } else if !second_target_here
             && api == "Token"
             && p.peek("RememberTokens") == Some("True")
@@ -7015,7 +7027,7 @@ impl Tx<'_> {
                         Some("DelayTriggerRemembered" | "DelayTriggerRememberedLKI")
                             if self.in_delayed && target.is_none() =>
                         {
-                            vec!["Effect::SacrificeEvent".to_string()]
+                            vec![self.values_delayed_sacrifice().to_string()]
                         }
                         other => self.wave30_top_sacrifice_all_defined(
                             other,

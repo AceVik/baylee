@@ -448,7 +448,7 @@ fn regeneration_at_eot_and_animate_source_grants() {
     );
     assert!(
         attack_box.abilities[0]
-            .contains("Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }"),
+            .contains("Effect::AtNextEndStep { effects: &[Effect::SacrificeObject { target: TargetSpec::EventObject }] }"),
         "{}",
         attack_box.abilities[0]
     );
@@ -460,7 +460,7 @@ fn regeneration_at_eot_and_animate_source_grants() {
     );
     assert!(
         fatal_frenzy.abilities[0]
-            .contains("Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }"),
+            .contains("Effect::AtNextEndStep { effects: &[Effect::SacrificeObject { target: TargetSpec::EventObject }] }"),
         "{}",
         fatal_frenzy.abilities[0]
     );
@@ -472,7 +472,7 @@ fn regeneration_at_eot_and_animate_source_grants() {
     );
     assert!(
         chimeric_coils.abilities[0]
-            .contains("Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }"),
+            .contains("Effect::AtNextEndStep { effects: &[Effect::SacrificeObject { target: TargetSpec::EventObject }] }"),
         "{}",
         chimeric_coils.abilities[0]
     );
