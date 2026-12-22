@@ -18,6 +18,7 @@ mod dig;
 mod divided_damage;
 mod dredge;
 mod effects;
+mod exile_event_card;
 mod exile_trig_and_dig_hand;
 mod filter_bindings;
 mod first_matching_spell;

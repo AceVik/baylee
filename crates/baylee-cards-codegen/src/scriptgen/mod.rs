@@ -806,6 +806,16 @@ struct Tx<'a> {
     wave30a_allow_clear_imprinted: bool,
     /// True while inspecting optional trigger prices for `Trigger::Dies(&Filter::This)`.
     is_dies_self_trigger: bool,
+    /// The same for a card's own way to the graveyard from anywhere or from a
+    /// library (`Trigger::PutIntoGraveyard` of `Filter::This`).
+    is_own_burial_trigger: bool,
+    /// True while reading the body of a trigger whose controller may decline
+    /// all of it.
+    trigger_is_may: bool,
+    /// Set in a trigger's body once `Effect::ExileEventCardFromGraveyard` was
+    /// read: the event's object is the card in exile from there on, not the
+    /// creature that died. With `true` the script calls it `Remembered`.
+    exiled_the_event_card: Option<bool>,
     /// True while parsing an activated ability's `Cost$` whose `{X}` is
     /// defined by `SVar:X:Imprinted$CardManaCost` on `ChooseZone::LinkedExile`.
     pub(super) allow_defined_cost_x: bool,
@@ -1010,6 +1020,9 @@ impl<'a> Tx<'a> {
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,
             is_dies_self_trigger: false,
+            is_own_burial_trigger: false,
+            trigger_is_may: false,
+            exiled_the_event_card: None,
             allow_defined_cost_x: false,
             in_chosen_player: false,
             in_secret_remembered_player: false,

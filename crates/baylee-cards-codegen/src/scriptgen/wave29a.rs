@@ -1257,7 +1257,40 @@ impl Tx<'_> {
                 ]);
             }
         }
-        None
+        self.exile_the_event_card(p, defined)
+    }
+
+    /// "Exile that card", put into a graveyard by the trigger's event: read
+    /// where nothing else on the card asks for it afterwards. "You may exile
+    /// it. If you do, …" remembers it: nobody is asked about a card that is
+    /// gone, so whoever said yes did.
+    fn exile_the_event_card(&mut self, p: &mut Params, defined: &str) -> Option<Vec<String>> {
+        if self.in_delayed
+            || self.has_linked_exile_reader()
+            || self.trigger_mode.as_deref() != Some("ChangesZone")
+            || !matches!(
+                defined,
+                "TriggeredNewCardLKICopy"
+                    | "TriggeredNewCard"
+                    | "TriggeredCardLKICopy"
+                    | "TriggeredCard"
+            )
+        {
+            return None;
+        }
+        let mut probe = p.clone();
+        probe.take("IsCurse");
+        let remembers = match probe.take("RememberChanged").as_deref() {
+            None => false,
+            Some("True") if self.trigger_is_may => true,
+            Some(_) => return None,
+        };
+        if !probe.exhausted() {
+            return None;
+        }
+        *p = probe;
+        self.exiled_the_event_card = Some(remembers);
+        Some(vec!["Effect::ExileEventCardFromGraveyard".to_string()])
     }
 
     pub(super) fn wave29a_first_target_graveyard_shuffle_into_library(

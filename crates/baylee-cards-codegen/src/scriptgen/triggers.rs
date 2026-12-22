@@ -3327,8 +3327,11 @@ impl Tx<'_> {
                     &mut self.is_dies_self_trigger,
                     trigger == "Trigger::Dies(&Filter::This)",
                 );
+                self.is_own_burial_trigger = trigger.starts_with("Trigger::PutIntoGraveyard ")
+                    && trigger.contains("&Filter::This");
                 let parsed = self.optional_trigger_price(&body);
                 self.is_dies_self_trigger = prev_dies_self;
+                self.is_own_burial_trigger = false;
                 match parsed {
                     Some((stripped, price)) => (stripped, Some(price)),
                     None => (body, None),
@@ -3399,8 +3402,10 @@ impl Tx<'_> {
         self.in_graveyard_trigger = zone == ", zone = TriggerZone::Graveyard";
         self.is_etb_self_trigger = trigger == "Trigger::ETB";
         self.trigger_self_etb_kicked = trigger_self_etb_kicked;
-        self.trigger_changes_zone_to_graveyard =
-            trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
+        self.trigger_changes_zone_to_graveyard = trigger.starts_with("Trigger::Dies(")
+            || trigger == "Trigger::DiesThis"
+            || trigger.starts_with("Trigger::PutIntoGraveyard ");
+        self.trigger_is_may = may && may_decider.is_none();
         self.trigger_changes_zone_to_graveyard_or_exile =
             trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
@@ -3564,6 +3569,8 @@ impl Tx<'_> {
             {
                 self.trigger_is_self = false;
                 self.in_graveyard_trigger = false;
+                self.trigger_is_may = false;
+                self.exiled_the_event_card = None;
                 self.is_etb_self_trigger = false;
                 self.trigger_self_etb_kicked = false;
                 self.trigger_changes_zone_to_graveyard = false;
@@ -3590,6 +3597,8 @@ impl Tx<'_> {
         }
         self.trigger_is_self = false;
         self.in_graveyard_trigger = false;
+        self.trigger_is_may = false;
+        self.exiled_the_event_card = None;
         self.is_etb_self_trigger = false;
         self.trigger_self_etb_kicked = false;
         self.trigger_changes_zone_to_graveyard = false;
