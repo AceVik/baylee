@@ -13,6 +13,8 @@ mod platform;
 #[cfg(any(windows, target_os = "macos"))]
 #[path = "native.rs"]
 mod platform;
+// PLATFORM(browser, mobile): a page has no keyring, and a phone's is not connected; both answer
+// that there is none, so no caller asks which system it is.
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 #[path = "unsupported.rs"]
 mod platform;
