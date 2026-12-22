@@ -3636,7 +3636,10 @@ impl HeuristicAgent {
                     .map(|o| self.prevent(view, o, false))
                     .sum()
             }
+            // The card that just died is spent either way; what the exile
+            // buys ("if you do, …") carries the worth.
             Effect::AddMana { .. }
+            | Effect::ExileEventCardFromGraveyard
             | Effect::ChooseColor
             | Effect::NoteActivationMana
             | Effect::ExileChosenFromHandWithSourceAndCast(_) => 0,

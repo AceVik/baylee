@@ -5597,6 +5597,12 @@ non-targeting choice among cards in exile with the required owner relation and
 at least `n` such counters, then removes exactly `n`. Candidates follow seat
 and stable zone order, and the choice is validated again before removal.
 `counters::HIT` is the shared hit-counter id [Mari, the Killing Quill].
+`Effect::ExileEventCardFromGraveyard` is the first of them without counters:
+"exile that card" about the card the trigger's event put into a graveyard, from
+the battlefield or from anywhere [Planar Void, Wight]. At the head of a
+`MayDo` it is what "if you do" asks: with the card gone nobody is asked. After
+it `TargetSpec::EventObject` is the card in exile, so a copy is "a copy of that
+card" [Myrkul, Lord of Bones] and not "of that creature" as it died.
 
 These are rules modifiers, not layer effects with a locked object set. Spell
 costs are evaluated against the projected stack object and activation costs

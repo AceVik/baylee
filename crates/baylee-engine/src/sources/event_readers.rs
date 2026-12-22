@@ -171,7 +171,8 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::IfEventObjectMatches { .. }
         | Effect::IfEventPowerAtLeast { .. }
         | Effect::MoveCounterToEvent { .. }
-        | Effect::ExileEventFromGraveyardWithCounters { .. } => true,
+        | Effect::ExileEventFromGraveyardWithCounters { .. }
+        | Effect::ExileEventCardFromGraveyard => true,
         Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
             reads_target(*source)
                 || matches!(to, baylee_cards_dsl::DamageRedirectTo::Target(target) if reads_target(*target))

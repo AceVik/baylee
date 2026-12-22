@@ -6841,6 +6841,14 @@ pub enum Effect {
     },
     /// Move the delayed ability's surviving exiled cards to their owners' graveyards.
     ReturnDelayedExileToGraveyard,
+    /// Exile the card the trigger's event put into a graveyard: "whenever
+    /// another card is put into a graveyard from anywhere, exile that card"
+    /// (Planar Void). Only the card that event put there: one that has left
+    /// the graveyard since, or never was a card, stays where it is (CR
+    /// 400.7). At the head of a "you may" it is what "if you do" asks: with
+    /// the card gone nobody is asked and the rest does not happen. Appended
+    /// to preserve replay identities.
+    ExileEventCardFromGraveyard,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

@@ -881,7 +881,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::RandomGraveyardToHand { .. }
         | Effect::GraveyardToHand { .. }
         | Effect::GraveyardToTop { .. }
-        | Effect::GraveyardAllToHand { .. } => facts.reads.add(Stuff::GRAVEYARD),
+        | Effect::GraveyardAllToHand { .. }
+        | Effect::ExileEventCardFromGraveyard => facts.reads.add(Stuff::GRAVEYARD),
 
         // What fights reads the power it fights with.
         Effect::Fight { .. }
