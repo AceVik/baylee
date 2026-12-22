@@ -63,6 +63,7 @@ fn run_player() {
     // And what the last crash left of a local game's record is cut back to
     // its whole lines. Off the main thread: it reads every kept record once
     // (twenty, at most 64 MB together), and nothing waits on it.
+    // PLATFORM-TODO(browser): a page keeps no records yet.
     #[cfg(not(target_arch = "wasm32"))]
     std::thread::spawn(crate::records::recover);
     // A passive dev-control window is never the active app, so macOS would
@@ -105,6 +106,7 @@ fn run_player() {
     // and ends before it opens a window; otherwise it is this client's, and
     // so is the door later links come through. After the updater, which is
     // what learns whether a launcher started this client.
+    // PLATFORM(browser, mobile): only a desktop can have a second client started beside this one.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if seated.is_none() && !crate::links::start() {
         return;
@@ -146,6 +148,7 @@ fn run_player() {
     if crate::testversion::marked() {
         app.add_plugins(crate::testversion::TestVersionPlugin);
     }
+    // PLATFORM(android): the update is the download page, and the system has a back button.
     #[cfg(target_os = "android")]
     app.add_plugins(crate::update::phone::PhoneUpdatePlugin)
         .add_systems(PreUpdate, back_is_escape.before(bevy::input::InputSystems));
@@ -157,6 +160,7 @@ fn run_player() {
 
 /// Android's back button arrives as a browser's back key, which no screen
 /// reads. It means here what Escape means: the topmost thing closes.
+// PLATFORM(android): as said.
 #[cfg(target_os = "android")]
 fn back_is_escape(mut keys: MessageMutator<bevy::input::keyboard::KeyboardInput>) {
     use bevy::input::keyboard::Key;
@@ -288,6 +292,7 @@ fn client_app(training: bool) -> App {
         crate::window_icon::install.run_if(not(resource_exists::<crate::window_icon::IconSet>)),
     );
     crate::arrival::start_login(&mut app);
+    // PLATFORM(browser): the page's own waiting picture goes when the client says so.
     #[cfg(target_arch = "wasm32")]
     app.add_systems(PostStartup, || errors::notify_page("baylee-ready"));
     // After the plugins, because `LogPlugin` is what installs the logger.
@@ -302,6 +307,7 @@ fn client_app(training: bool) -> App {
     // asks for a frame on a 1/60 s timer instead, which is a `WaitUntil` the
     // run loop honours by itself, and which bevy's own `winit_config.rs`
     // names "default settings for mobile".
+    // PLATFORM(mobile): as said.
     #[cfg(any(target_os = "android", target_os = "ios"))]
     app.insert_resource(bevy::winit::WinitSettings::mobile());
     app
@@ -324,6 +330,7 @@ fn primary_window() -> Window {
     };
     // Starts maximized (decorations kept). A phone has no
     // window manager to ask, and ignores it.
+    // PLATFORM(ios): the window takes the display it is given, below.
     #[cfg(not(target_os = "ios"))]
     window.set_maximized(true);
     // On iOS a windowed request creates a 1280 × 720 point Metal layer
@@ -446,14 +453,17 @@ const HIDDEN_UNTIL_DRAWN: bool = crate::quality::DESKTOP_WINDOW;
 /// two mobile arms are the same silent failure the browser one is: a root
 /// that is one level off loads no font, draws no glyph, and reports nothing.
 fn asset_root() -> String {
+    // PLATFORM(browser, android, ios): each packs the assets its own way.
     if cfg!(target_arch = "wasm32") {
         "assets".to_string()
+        // PLATFORM(android): as said below.
     } else if cfg!(target_os = "android") {
         // Android hands out no path at all. Bevy reads through the APK's
         // `AssetManager`, whose root *is* the `assets/` directory cargo-apk
         // packed, so the base has to be empty rather than "assets" — which
         // would look inside `assets/assets`.
         String::new()
+        // PLATFORM(ios): as said below.
     } else if cfg!(target_os = "ios") {
         // Beside the executable, inside the `.app` bundle: that is bevy's
         // own fallback when neither `BEVY_ASSET_ROOT` nor

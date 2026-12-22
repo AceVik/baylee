@@ -8,8 +8,8 @@ places = 21
 unmarked = 21
 
 [baylee-client]
-places = 799
-unmarked = 797
+places = 797
+unmarked = 778
 
 [baylee-client-core]
 places = 27
@@ -17,15 +17,15 @@ unmarked = 26
 
 [baylee-client-kit]
 places = 3
-unmarked = 3
+unmarked = 0
 
 [baylee-client-mcp]
 places = 2
 unmarked = 2
 
 [baylee-client-table]
-places = 161
-unmarked = 153
+places = 160
+unmarked = 132
 
 [baylee-client-world]
 places = 0

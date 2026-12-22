@@ -48,6 +48,7 @@ pub(super) fn hint_height(turn: Option<Phrase>, touch: bool) -> f32 {
 }
 
 fn apple_keyboard() -> bool {
+    // PLATFORM(browser): one page runs on every system, so it asks the browser which.
     #[cfg(target_arch = "wasm32")]
     {
         web_sys::window()
@@ -58,6 +59,7 @@ fn apple_keyboard() -> bool {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        // PLATFORM(ios): an iPad's keyboard is Apple's too.
         cfg!(any(target_os = "macos", target_os = "ios"))
     }
 }
