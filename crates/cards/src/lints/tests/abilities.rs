@@ -98,6 +98,8 @@ fn a_continuous_player_relation_is_one_the_state_can_answer() {
                     | PlayerRel::RememberedController
                     | PlayerRel::RememberedOwner
                     | PlayerRel::RememberedPlayer
+                    | PlayerRel::RememberedOpponent
+                    | PlayerRel::UnrememberedPlayer
                     | PlayerRel::ControllerOfEvent
                     | PlayerRel::DamagedPlayer
                     | PlayerRel::EventPlayer

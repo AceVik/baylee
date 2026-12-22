@@ -517,6 +517,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.makes.add(Stuff::HAND);
         }
         Effect::Scry { .. }
+        | Effect::PlayerScries { .. }
         | Effect::ScryFor { .. }
         | Effect::LookAtTopFind { .. }
         | Effect::LookAtTopExileFaceDown { .. }
@@ -542,6 +543,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SearchLibraryFor { .. }
         | Effect::SearchLibraryOf { .. }
         | Effect::SearchLibraryUpTo { .. }
+        | Effect::PlayersSearch { .. }
         | Effect::SearchLibraryDistinctNames { .. }
         | Effect::SearchLibraryOrGraveyard { .. }
         | Effect::SearchLibraryAndGraveyard { .. }
@@ -558,6 +560,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ShuffleGraveyardIntoLibrary
         | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
         | Effect::ShuffleTargetsIntoOwnersLibraries
+        | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
         | Effect::ShuffleTargetsIntoYourLibrary => facts.deeds.add(Deeds::SHUFFLES),
         Effect::Mill { amount, target } => {
             facts.reads.add(counted(amount));
@@ -569,6 +572,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         // What the player is asked as it resolves.
         Effect::MayDo { .. }
         | Effect::MayDoFor { .. }
+        | Effect::AskPlayers { .. }
         | Effect::MayDoOnceEachTurn { .. }
         | Effect::RepeatProcess { optional: true, .. }
         | Effect::RepeatProcessFor { .. } => {
@@ -931,6 +935,21 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         } => {
             facts.deeds.add(Deeds::ASKS);
             for mv in [movement, not_chosen_movement] {
+                match mv {
+                    baylee_cards::dsl::ChooseMove::Hand => facts.makes.add(Stuff::HAND),
+                    baylee_cards::dsl::ChooseMove::Battlefield { .. } => {
+                        facts.makes.add(Stuff::BOARD);
+                    }
+                    baylee_cards::dsl::ChooseMove::Graveyard => {
+                        facts.makes.add(Stuff::GRAVEYARD);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Effect::PickEach { picks, rest, .. } => {
+            facts.deeds.add(Deeds::ASKS);
+            for mv in picks.iter().map(|pick| pick.to).chain([rest]) {
                 match mv {
                     baylee_cards::dsl::ChooseMove::Hand => facts.makes.add(Stuff::HAND),
                     baylee_cards::dsl::ChooseMove::Battlefield { .. } => {

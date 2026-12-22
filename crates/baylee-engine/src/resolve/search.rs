@@ -634,6 +634,8 @@ pub(super) fn finish_shuffle(state: &mut GameState, res: &Resolution, library: P
         Some(
             Effect::SearchLibraryBeforeShuffle { .. }
                 | Effect::EachPlayerSearchBeforeShuffle { .. }
+                // Everybody shuffles once all cards have moved.
+                | Effect::PlayersSearch { .. }
                 | Effect::SearchWithManaDifference { .. }
         )
     ) {

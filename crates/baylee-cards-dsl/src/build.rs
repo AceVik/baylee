@@ -1243,6 +1243,8 @@ pub mod prelude {
         TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
+    // Lane "zones", 22.12.2026.
+    pub use crate::effect::{CardPick, PickFrom};
     pub use crate::filter::{
         Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };

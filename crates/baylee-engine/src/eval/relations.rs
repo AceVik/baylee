@@ -29,6 +29,7 @@ pub fn enchanted_player(state: &GameState, source: ObjectId) -> Option<PlayerId>
 /// answering `EnchantedPlayer`, `ControllerOfAttached`, and `OwnerOfSource`
 /// alongside all state-only relations.
 #[must_use]
+#[allow(clippy::too_many_lines)] // One arm per relation.
 pub fn players_for_source(
     rel: PlayerRel,
     state: &GameState,
@@ -81,6 +82,30 @@ pub fn players_for_source(
                 .filter(|(s, _)| source == Some(*s))
                 .map_or_else(Vec::new, |(_, seats)| {
                     crate::resolve::remembered_players_live(state, seats)
+                }),
+        ),
+        PlayerRel::RememberedOpponent => Some(
+            state
+                .resolution_remembered_players
+                .as_ref()
+                .filter(|(s, _)| source == Some(*s))
+                .map_or_else(Vec::new, |(_, seats)| {
+                    crate::resolve::remembered_opponents(state, seats, you)
+                }),
+        ),
+        // An open memory that names nobody still leaves everybody out of it;
+        // outside of one the question has no answer.
+        PlayerRel::UnrememberedPlayer => Some(
+            state
+                .resolution_remembered
+                .as_ref()
+                .filter(|(s, _)| source == Some(*s))
+                .map_or_else(Vec::new, |_| {
+                    let seats = state
+                        .resolution_remembered_players
+                        .as_ref()
+                        .map_or(&[][..], |(_, seats)| seats);
+                    crate::resolve::unremembered_players(state, seats)
                 }),
         ),
         PlayerRel::GiftRecipient => Some(
@@ -149,6 +174,7 @@ pub fn players_for_source(
 /// asks for its tax, Path to Exile without its ramp and Bojuka Bog as a swamp.
 /// A caller that has a `Resolution` must not be able to swallow that silently.
 #[must_use]
+#[allow(clippy::too_many_lines)] // One arm per relation.
 pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<PlayerId>> {
     Some(match rel {
         PlayerRel::You => vec![you],
@@ -230,6 +256,8 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
         | PlayerRel::RememberedController
         | PlayerRel::RememberedOwner
         | PlayerRel::RememberedPlayer
+        | PlayerRel::RememberedOpponent
+        | PlayerRel::UnrememberedPlayer
         | PlayerRel::FirstTargetPlayerOrController
         | PlayerRel::ThirdTargetPlayerOrController
         | PlayerRel::OtherOpponents
