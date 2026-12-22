@@ -59,7 +59,8 @@ impl Tx<'_> {
             self.wave28_remembered_target_player = false;
         }
         let saved_in_chain = std::mem::replace(&mut self.in_chain_resolution, true);
-        let result = trace::reading(Reader::Chain, spec, || self.chain_inner(spec, chain));
+        let result = trace::reading(Reader::Chain, spec, || self.chain_inner(spec, chain))
+            .and_then(|()| self.hold_to_several_players(chain));
         self.in_chain_resolution = saved_in_chain;
         self.wave28_remembered_target_player = saved_wave28_rem_player;
         self.wave28_chain_has_object_target = saved_wave28_obj_tgt;
@@ -4806,6 +4807,7 @@ impl Tx<'_> {
                     return None;
                 } else if api == "Fight" && Self::two_distinct_object_targets(p, &spec, chain) {
                     return Some(());
+                } else if self.several_target_players(p, &spec, chain) {
                 } else {
                     let allow_x = (self.has_x
                         || (self.is_etb_self_trigger && self.has_x_mana_cost && !self.in_delayed))
