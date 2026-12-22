@@ -2304,7 +2304,9 @@ answers and `Pending::ChooseTargets` need nothing new. The object on the stack
 keeps the *printed* requirement and nothing evaluates it again: what it counted
 may have been its own cost. An offer has no announcement yet, so
 `casting::announced_counts` asks whether any one of them, with the gift or
-without, finds its targets, all instances under the same announcement.
+without, finds its targets, all instances under the same announcement; and the
+gift and bargain questions are left out where their answer would lead to a cast
+without its targets (`Engine::counted_targets_missing`).
 
 Because one question is one instance, **an answer that names one thing twice
 is refused at the door**, before anything moves — and not only for targets.

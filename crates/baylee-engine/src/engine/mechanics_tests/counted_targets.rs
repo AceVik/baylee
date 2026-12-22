@@ -5,7 +5,9 @@
 use super::*;
 use crate::zone::{Zone, ZoneLocation};
 use baylee_cards_dsl::prelude::{loyalty, modal_triggered, mode, spell, triggered};
-use baylee_cards_dsl::{Amount, CounterKind, Filter, PlayerRel, TargetSpec, Trigger};
+use baylee_cards_dsl::{
+    Amount, Condition, CounterKind, Filter, PlayerRel, StepKind, TargetSpec, Trigger,
+};
 use baylee_core::ids::Defender;
 
 const SOURCE: u32 = 99_600;
@@ -596,5 +598,248 @@ fn an_exact_count_that_cannot_be_met_is_not_announced() {
             offer(&engine).1.abilities.contains(&(source, 0)),
             bodies == 2
         );
+    }
+}
+
+/// How a spell was cast, as the number of its targets.
+const fn told(
+    condition: &'static Condition,
+    then: &'static Amount,
+    otherwise: &'static Amount,
+) -> Amount {
+    Amount::IfCondition {
+        condition,
+        then,
+        otherwise,
+    }
+}
+const NONE: &Amount = &Amount::Fixed(0);
+const ONE: &Amount = &Amount::Fixed(1);
+const TWO: &Amount = &Amount::Fixed(2);
+const RELICS: TargetSpec = TargetSpec::Object(&Filter::ARTIFACT);
+
+/// "Tap target creature. If the gift was promised, instead tap target
+/// artifact": one instance of "target" or the other, never neither.
+///
+/// The promise comes before the targets (CR 601.2b, 601.2c), so it is only
+/// asked where both answers lead to a cast: with nothing for the plain
+/// spell to point at, the recipient is asked for straight away, and with
+/// nothing for the promised one the gift is not offered at all.
+#[test]
+fn a_gift_says_which_target_is_chosen() {
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        &[
+            Effect::bounce(CREATURES),
+            Effect::WithSecondTarget(&[Effect::bounce(RELICS)]),
+        ],
+        targets = Some(TargetReq::exactly_amount(
+            CREATURES,
+            &told(&Condition::GiftWasPromised, NONE, ONE)
+        )),
+        second_targets = Some(TargetReq::exactly_amount(
+            RELICS,
+            &told(&Condition::GiftWasPromised, ONE, NONE)
+        ))
+    )];
+    #[derive(Debug, PartialEq)]
+    enum First {
+        NotOffered,
+        YesOrNo,
+        Recipient,
+        Target,
+    }
+    for (theirs, promise, first) in [
+        (&[][..], false, First::NotOffered),
+        (&[BODY], false, First::Target),
+        (&[RIG], true, First::Recipient),
+        (&[BODY, RIG], false, First::YesOrNo),
+        (&[BODY, RIG], true, First::YesOrNo),
+    ] {
+        let mut gift = face("Counted Gift", "{0}", TypeSet::SORCERY);
+        gift.gift = Some(baylee_cards_dsl::GiftKind::Card);
+        let source = card(SOURCE, gift, KeywordSet::EMPTY, ABILITIES);
+        let mut engine = board(
+            7112,
+            source,
+            [Seat::with(&[]).holding(&[SOURCE]), Seat::with(theirs)],
+        );
+        let held = the(&engine, ZoneLocation::Hand(me()), SOURCE);
+        let seen = if offer(&engine).1.castable.contains(&held) {
+            cast(&mut engine);
+            match engine.pending() {
+                Pending::YesNo { .. } => First::YesOrNo,
+                Pending::ChoosePlayer { .. } => First::Recipient,
+                Pending::ChooseTargets { .. } => First::Target,
+                other => panic!("{theirs:?}: {other:?}"),
+            }
+        } else {
+            First::NotOffered
+        };
+        assert_eq!(seen, first, "{theirs:?}");
+        if seen == First::NotOffered {
+            continue;
+        }
+        if seen == First::YesOrNo {
+            engine
+                .apply(me(), PlayerAction::YesNo(promise))
+                .expect("the gift is answered");
+        }
+        if matches!(engine.pending(), Pending::ChoosePlayer { .. }) {
+            engine
+                .apply(me(), PlayerAction::ChoosePlayer(them()))
+                .expect("the recipient");
+        }
+        assert_eq!(asked(&engine), (1, 0, 1, 1), "{theirs:?} {promise}");
+        let index = if promise { RIG } else { BODY };
+        let target = the(&engine, ZoneLocation::Battlefield, index);
+        choose(&mut engine, &[target], &[]);
+        settle(&mut engine, me());
+        assert_eq!(
+            objects(&engine, ZoneLocation::Hand(them()), index).len(),
+            1,
+            "{theirs:?} {promise}: the one target is acted on"
+        );
+    }
+}
+
+/// "Return target creature. If the gift was promised, instead return two":
+/// with a single creature the promise has no legal cast and is not offered.
+#[test]
+fn a_gift_that_needs_a_second_target_is_offered_with_one() {
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        BOUNCE_CREATURES,
+        targets = Some(TargetReq::exactly_amount(
+            CREATURES,
+            &told(&Condition::GiftWasPromised, TWO, ONE)
+        ))
+    )];
+    for (bodies, promise) in [(1, false), (2, false), (2, true)] {
+        let mut gift = face("Counted Gift", "{0}", TypeSet::SORCERY);
+        gift.gift = Some(baylee_cards_dsl::GiftKind::Card);
+        let source = card(SOURCE, gift, KeywordSet::EMPTY, ABILITIES);
+        let mut engine = board(
+            7113,
+            source,
+            [
+                Seat::with(&[]).holding(&[SOURCE]),
+                Seat::with(&vec![BODY; bodies]),
+            ],
+        );
+        cast(&mut engine);
+        assert_eq!(
+            matches!(engine.pending(), Pending::YesNo { .. }),
+            bodies == 2,
+            "{:?}",
+            engine.pending()
+        );
+        if bodies == 2 {
+            engine
+                .apply(me(), PlayerAction::YesNo(promise))
+                .expect("the gift is answered");
+        }
+        let n = 1 + u32::from(promise);
+        assert_eq!(asked(&engine), (bodies, 0, n, n));
+        let all = objects(&engine, ZoneLocation::Battlefield, BODY);
+        choose(&mut engine, &all[..n as usize], &[]);
+        settle(&mut engine, me());
+        assert_eq!(bodies_in_hand(&engine), n as usize);
+    }
+}
+
+/// "If this spell was bargained, target creature …": unbargained it has no
+/// target and asks for none, and it cannot be bargained with nothing to
+/// point at.
+#[test]
+fn a_bargain_adds_the_target_it_pays_for() {
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        BOUNCE_CREATURES,
+        targets = Some(TargetReq::exactly_amount(
+            CREATURES,
+            &told(&Condition::Bargained, ONE, NONE)
+        ))
+    )];
+    for (bodies, bargain) in [(0, None), (1, Some(false)), (1, Some(true))] {
+        let mut face = face("Counted Bargain", "{0}", TypeSet::SORCERY);
+        face.bargain = true;
+        let source = card(SOURCE, face, KeywordSet::EMPTY, ABILITIES);
+        let mut engine = board(
+            7114,
+            source,
+            [
+                Seat::with(&[RIG]).holding(&[SOURCE]),
+                Seat::with(&vec![BODY; bodies]),
+            ],
+        );
+        cast(&mut engine);
+        assert_eq!(
+            matches!(engine.pending(), Pending::YesNo { .. }),
+            bargain.is_some(),
+            "{:?}",
+            engine.pending()
+        );
+        if let Some(yes) = bargain {
+            engine
+                .apply(me(), PlayerAction::YesNo(yes))
+                .expect("the bargain is answered");
+        }
+        if bargain == Some(true) {
+            assert_eq!(asked(&engine), (1, 0, 1, 1));
+            let target = the(&engine, ZoneLocation::Battlefield, BODY);
+            choose(&mut engine, &[target], &[]);
+            let rig = the(&engine, ZoneLocation::Battlefield, RIG);
+            engine
+                .apply(me(), PlayerAction::ChooseObjects { objects: vec![rig] })
+                .expect("the artifact is the bargain");
+        }
+        settle(&mut engine, me());
+        assert_eq!(bodies_in_hand(&engine), usize::from(bargain == Some(true)));
+    }
+}
+
+/// "If you cast this spell during your main phase, up to one other target":
+/// read off the turn while the spell is announced (CR 601.2c).
+#[test]
+fn a_main_phase_adds_a_target_only_while_it_is_yours() {
+    static MINE: &[Condition] = &[
+        Condition::YourTurn,
+        Condition::Any(&[
+            Condition::DuringStep(StepKind::FirstMain),
+            Condition::DuringStep(StepKind::PostcombatMain),
+        ]),
+    ];
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        BOUNCE_CREATURES,
+        targets = Some(TargetReq::counted(
+            CREATURES,
+            ONE,
+            &told(&Condition::All(MINE), TWO, ONE)
+        ))
+    )];
+    for (seat, step, max) in [
+        (me(), crate::turn::Step::Upkeep, 1),
+        (me(), crate::turn::Step::Main, 2),
+        (them(), crate::turn::Step::Main, 1),
+    ] {
+        let source = card(
+            SOURCE,
+            face("Counted Instant", "{0}", TypeSet::INSTANT),
+            KeywordSet::EMPTY,
+            ABILITIES,
+        );
+        let mut engine = bench(
+            7115,
+            vec![source, body()],
+            [
+                Seat::with(&[]).holding(&[SOURCE]),
+                Seat::with(&[BODY, BODY, BODY]),
+            ],
+        );
+        walk_until(&mut engine, |e| {
+            e.state().turn.active == seat
+                && e.state().turn.step == step
+                && matches!(e.pending(), Pending::Priority { player, .. } if *player == me())
+        });
+        cast(&mut engine);
+        assert_eq!(asked(&engine), (3, 0, 1, max), "{seat:?} {step:?}");
     }
 }

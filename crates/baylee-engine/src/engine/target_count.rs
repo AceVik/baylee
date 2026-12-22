@@ -44,6 +44,46 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         )
     }
 
+    /// Whether a target of this cast is counted, and the targets it would
+    /// have to choose as announced are not there (CR 601.2c). Asked before a
+    /// gift or a bargain is, so that no answer leads to a cast that is then
+    /// refused.
+    pub(super) fn counted_targets_missing(&self, wizard: &CastWizard) -> bool {
+        let printed = [
+            self.announced_target_req(wizard),
+            self.announced_second_target_req(wizard),
+            self.announced_extra_clause(wizard, 2)
+                .map(|(_, _, req)| req),
+        ];
+        if !printed
+            .iter()
+            .flatten()
+            .any(|req| req.counted_bounds().is_some())
+        {
+            return false;
+        }
+        let Some(def) = self
+            .state
+            .object(wizard.card)
+            .and_then(|o| o.card)
+            .and_then(|c| self.lookup.card(c.index))
+        else {
+            return false;
+        };
+        let [first, second, third] =
+            printed.map(|req| req.map(|req| self.settle_wizard_count(wizard, req)));
+        !crate::casting::requirements3_are_reachable_for(
+            first,
+            second,
+            third,
+            &self.state,
+            wizard.player,
+            wizard.card,
+            Some((def, wizard.face_index())),
+            None,
+        )
+    }
+
     /// A requirement of an activated or loyalty ability, before its cost.
     pub(super) fn settle_activation_count(
         &self,
