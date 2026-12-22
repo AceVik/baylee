@@ -653,6 +653,8 @@ pub mod survivor_of_korlis;
 pub mod suspicious_shambler;
 #[path = "bro/swiftgear_drake.rs"]
 pub mod swiftgear_drake;
+#[path = "j22/synchronized_eviction.rs"]
+pub mod synchronized_eviction;
 #[path = "40k/szarekh_the_silent_king.rs"]
 pub mod szarekh_the_silent_king;
 #[path = "bro/take_flight.rs"]
@@ -719,6 +721,8 @@ pub mod thunderwolf_cavalry;
 pub mod titania_nature_s_force;
 #[path = "bro/titania_s_command.rs"]
 pub mod titania_s_command;
+#[path = "bro/titania_voice_of_gaea.rs"]
+pub mod titania_voice_of_gaea;
 #[path = "bro/tocasia_s_dig_site.rs"]
 pub mod tocasia_s_dig_site;
 #[path = "bro/tocasia_s_onulet.rs"]

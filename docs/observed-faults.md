@@ -4275,3 +4275,25 @@ number (0–2)" without being told it counts cards to draw
 (`ChoicePrompt::Choice`). Both answer correctly; a prompt that names the
 draw is the engine's to add, as a new `ChoicePrompt` at the end, and the
 seats read it like `Choice`.
+
+## Found while playing the cards that were held back, 2026-12-22
+
+### 88. "Whenever an equipped (enchanted) creature dies" never triggers — KNOWN
+
+`Filter::Equipped` and `Filter::Enchanted` (`crates/baylee-engine/src/eval.rs`)
+read what is attached now. State-based actions unattach the Equipment and bury
+the Aura before the triggers of the death are collected, so a dead creature is
+never "equipped" (CR 603.10a). Played with *Stone Haven Outfitter*: a creature
+wearing Bonesplitter dies and no card is drawn. *Koll, the Forgemaster* and
+*Gunner Conscript* print the same question on their dies trigger, and *Rhuk,
+Hexgold Nabber* is held back for it. `Filter::AttachedToBySource` in the same
+file looks back into `ltb_attachments`; these two need the same fallback. It
+changes how recorded games play, so it belongs to a rules revision.
+
+### 89. Sigarda, Champion of Light orders cards that go down at random — KNOWN
+
+Her coven trigger puts the rest "on the bottom of your library in a random
+order", and her definition has `LookAtTopFind { …, random: false }`: the
+player orders them. The reference script leaves the words out, so the reader
+has to take them from the printed line, for games of a new rules revision
+only. *Sarkhan's Dragonfire* waits for the same rule.

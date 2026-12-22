@@ -7,3 +7,4 @@ mod coalition_victory;
 mod death_mutation;
 mod obliterate;
 mod ondu_inversion;
+mod thunderous_debut;

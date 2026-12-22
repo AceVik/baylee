@@ -275,6 +275,8 @@ pub mod decimator_web;
 pub mod defensive_stance;
 #[path = "nph/dementia_bat.rs"]
 pub mod dementia_bat;
+#[path = "isd/demonmail_hauberk.rs"]
+pub mod demonmail_hauberk;
 #[path = "isd/desperate_ravings.rs"]
 pub mod desperate_ravings;
 #[path = "nph/despise.rs"]
@@ -373,6 +375,8 @@ pub mod frost_breath;
 pub mod fuel_for_the_cause;
 #[path = "isd/full_moon_s_rise.rs"]
 pub mod full_moon_s_rise;
+#[path = "nph/furnace_scamp.rs"]
+pub mod furnace_scamp;
 #[path = "isd/furor_of_the_bitten.rs"]
 pub mod furor_of_the_bitten;
 #[path = "m12/furyborn_hellkite.rs"]

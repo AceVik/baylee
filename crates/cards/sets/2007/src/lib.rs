@@ -519,6 +519,8 @@ pub mod lys_alana_huntmaster;
 pub mod lys_alana_scarblade;
 #[path = "lrw/mad_auntie.rs"]
 pub mod mad_auntie;
+#[path = "fut/maelstrom_djinn.rs"]
+pub mod maelstrom_djinn;
 #[path = "plc/magus_of_the_bazaar.rs"]
 pub mod magus_of_the_bazaar;
 #[path = "plc/magus_of_the_coffers.rs"]

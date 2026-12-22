@@ -17,6 +17,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 pub mod abbot_of_keral_keep;
 #[path = "frf/abzan_advantage.rs"]
 pub mod abzan_advantage;
+#[path = "f15/abzan_beastmaster.rs"]
+pub mod abzan_beastmaster;
 #[path = "frf/abzan_kin_guard.rs"]
 pub mod abzan_kin_guard;
 #[path = "frf/abzan_runemark.rs"]
@@ -453,6 +455,8 @@ pub mod elite_scaleguard;
 pub mod elusive_spellfist;
 #[path = "ori/embermaw_hellion.rs"]
 pub mod embermaw_hellion;
+#[path = "bfz/emeria_shepherd.rs"]
+pub mod emeria_shepherd;
 #[path = "dtk/encase_in_ice.rs"]
 pub mod encase_in_ice;
 #[path = "bfz/encircling_fissure.rs"]
@@ -495,6 +499,8 @@ pub mod fascination;
 pub mod fate_forgotten;
 #[path = "bfz/fathom_feeder.rs"]
 pub mod fathom_feeder;
+#[path = "frf/fearsome_awakening.rs"]
+pub mod fearsome_awakening;
 #[path = "bfz/felidar_cub.rs"]
 pub mod felidar_cub;
 #[path = "frf/feral_krushok.rs"]

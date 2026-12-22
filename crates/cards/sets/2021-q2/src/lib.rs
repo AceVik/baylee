@@ -231,6 +231,8 @@ pub mod deadly_brew;
 pub mod decisive_denial;
 #[path = "c21/deekah_fractal_theorist.rs"]
 pub mod deekah_fractal_theorist;
+#[path = "mh2/deepwood_denizen.rs"]
+pub mod deepwood_denizen;
 #[path = "stx/defend_the_campus.rs"]
 pub mod defend_the_campus;
 #[path = "stx/detention_vortex.rs"]
@@ -501,6 +503,8 @@ pub mod leech_fanatic;
 pub mod legion_vanguard;
 #[path = "mh2/lens_flare.rs"]
 pub mod lens_flare;
+#[path = "stx/letter_of_acceptance.rs"]
+pub mod letter_of_acceptance;
 #[path = "stx/leyline_invocation.rs"]
 pub mod leyline_invocation;
 #[path = "mh2/lightning_spear.rs"]

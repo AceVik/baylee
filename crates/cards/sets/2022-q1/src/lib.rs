@@ -37,6 +37,8 @@ pub mod anchor_to_reality;
 pub mod armguard_familiar;
 #[path = "neo/asari_captain.rs"]
 pub mod asari_captain;
+#[path = "nec/ascendant_acolyte.rs"]
+pub mod ascendant_acolyte;
 #[path = "neo/assassin_s_ink.rs"]
 pub mod assassin_s_ink;
 #[path = "neo/atsushi_the_blazing_sky.rs"]
@@ -239,6 +241,8 @@ pub mod komainu_battle_armor;
 pub mod kosei_penitent_warlord;
 #[path = "nec/kotori_pilot_prodigy.rs"]
 pub mod kotori_pilot_prodigy;
+#[path = "neo/kumano_faces_kakkazan.rs"]
+pub mod kumano_faces_kakkazan;
 #[path = "neo/kura_the_boundless_sky.rs"]
 pub mod kura_the_boundless_sky;
 #[path = "neo/kyodai_soul_of_kamigawa.rs"]

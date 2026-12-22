@@ -69,6 +69,10 @@ use super::*;
 ///
 /// - `Cursed Recording`: self-only instant/sorcery-cast time counter; no target.
 /// - `Wilfred Mott`: self-only upkeep time counter + untargeted library peek; no target.
+/// - `The Moment`: self-only upkeep time counter; its targeted ability phases
+///   a creature out and its sweep reads the counters. No `Suspend`.
+/// - `Maelstrom Djinn`: two time counters on itself as it is turned face up,
+///   with vanishing granted beside them; no target and no `Suspend`.
 ///
 /// Covered in `ai_decisions/time_counters.rs`:
 /// `infinite_hourglass_counts_upkeep_pumps_all_creatures_and_allows_upkeep_removal`
@@ -76,6 +80,9 @@ use super::*;
 /// `Chong and Lily, Nomads` offers an optional set of own Saga targets on
 /// attack; `chong_and_lily_choose_multiple_nonfinal_sagas` plays that mode
 /// through the AI and checks the neutral final chapter and illegal targets.
+/// `Clash of the Eikons` puts a lore counter on one target Saga of its
+/// controller's; `clash_of_the_eikons_advances_a_saga_short_of_its_last_chapter`
+/// has the AI answer that target.
 ///
 /// The two assertions above the list are what make it mean something.
 /// `signed` proves the walk reaches real `AddCounter` effects at all — the
@@ -88,16 +95,19 @@ fn only_the_named_cards_put_a_lore_or_time_counter_on_anything() {
     const REACHABLE_CLOCKS: &[&str] = &[
         "As Foretold",
         "Chong and Lily, Nomads",
+        "Clash of the Eikons",
         "Cursed Recording",
         "Hourglass of the Lost",
         "Infinite Hourglass",
         "Keldon Warcaller",
         "Kes, Evolving Telepath",
         "Lavacore Elemental",
+        "Maelstrom Djinn",
         "Mind Unbound",
         "Myth Realized",
         "Scroll of the Masters",
         "Soultether Golem",
+        "The Moment",
         "Time Bomb",
         "Trenzalore Clocktower",
         "Wilfred Mott",

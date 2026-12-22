@@ -799,6 +799,8 @@ pub mod not_of_this_world;
 pub mod novablast_wurm;
 #[path = "roe/null_champion.rs"]
 pub mod null_champion;
+#[path = "m11/obstinate_baloth.rs"]
+pub mod obstinate_baloth;
 #[path = "roe/ogre_s_cleaver.rs"]
 pub mod ogre_s_cleaver;
 #[path = "roe/ogre_sentry.rs"]

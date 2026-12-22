@@ -88,7 +88,7 @@ fn the_census_tells_a_filter_it_can_read_from_one_it_cannot() {
 /// `PlayerWhoAttackedThisTurn`, `CastFromZone`), unannounced X (`CmcAtMostX`,
 /// `CmcExactlyX`, `PowerAtMostAmount(X)`), stack ability source/kind
 /// (`ActivatedAbilityFrom`), team membership (`ControlledByYourTeam`), or wire-untranslated counters (`CountersAtLeast`).
-const EXPECTED_BLIND: [&str; 32] = [
+const EXPECTED_BLIND: [&str; 36] = [
     "Avenging Arrow",
     "Backslide",
     "Bind",
@@ -97,6 +97,7 @@ const EXPECTED_BLIND: [&str; 32] = [
     "Cradle to Grave",
     "Crushing Pain",
     "Detonate",
+    "Disembowel",
     "Dominate",
     "Entrancing Melody",
     "Executioner's Swing",
@@ -111,9 +112,12 @@ const EXPECTED_BLIND: [&str; 32] = [
     "Laquatus's Disdain",
     "Lullmage's Domination",
     "Mirrodin Avenged",
+    "Molder",
     "Mutant's Prey",
     "Postmortem Lunge",
     "Reenact the Crime",
+    "Repeal",
+    "Reroute",
     "Rust",
     "Sizzling Barrage",
     "Spell Blast",

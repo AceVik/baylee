@@ -281,6 +281,8 @@ pub mod hermitic_herbalist;
 pub mod hippo_cows;
 #[path = "tla/hog_monkey.rs"]
 pub mod hog_monkey;
+#[path = "tle/hog_monkey_rampage.rs"]
+pub mod hog_monkey_rampage;
 #[path = "tle/hook_swords.rs"]
 pub mod hook_swords;
 #[path = "tla/how_to_start_a_riot.rs"]

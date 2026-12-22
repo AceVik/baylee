@@ -55,6 +55,7 @@ mod juxtapose;
 mod lay_waste;
 mod legerdemain;
 mod massacre;
+mod mimeofacture;
 mod mind_warp;
 mod mizzix_s_mastery;
 mod multani_s_decree;

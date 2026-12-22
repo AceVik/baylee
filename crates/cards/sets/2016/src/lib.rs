@@ -621,6 +621,8 @@ pub mod gatstaf_arsonists;
 pub mod gavony_unhallowed;
 #[path = "kld/gearseeker_serpent.rs"]
 pub mod gearseeker_serpent;
+#[path = "psoi/geier_reach_bandit.rs"]
+pub mod geier_reach_bandit;
 #[path = "emn/geier_reach_sanitarium.rs"]
 pub mod geier_reach_sanitarium;
 #[path = "emn/geist_fueled_scarecrow.rs"]
@@ -683,6 +685,8 @@ pub mod gone_missing;
 pub mod graf_harvest;
 #[path = "soi/graf_mole.rs"]
 pub mod graf_mole;
+#[path = "emn/graf_rats.rs"]
+pub mod graf_rats;
 #[path = "emn/grapple_with_the_past.rs"]
 pub mod grapple_with_the_past;
 #[path = "c16/grave_upheaval.rs"]
@@ -769,6 +773,8 @@ pub mod hulking_devil;
 pub mod humble_the_brute;
 #[path = "c16/ikra_shidiqi_the_usurper.rs"]
 pub mod ikra_shidiqi_the_usurper;
+#[path = "cn2/illusionary_informant.rs"]
+pub mod illusionary_informant;
 #[path = "ogw/immolating_glare.rs"]
 pub mod immolating_glare;
 #[path = "kld/impeccable_timing.rs"]
@@ -1025,6 +1031,8 @@ pub mod mournwillow;
 pub mod multiform_wonder;
 #[path = "ogw/munda_s_vanguard.rs"]
 pub mod munda_s_vanguard;
+#[path = "soi/murderer_s_axe.rs"]
+pub mod murderer_s_axe;
 #[path = "soi/murderous_compulsion.rs"]
 pub mod murderous_compulsion;
 #[path = "soi/nagging_thoughts.rs"]

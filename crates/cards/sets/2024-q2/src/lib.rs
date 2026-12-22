@@ -139,6 +139,8 @@ pub mod canyon_crab;
 pub mod caught_in_the_crossfire;
 #[path = "otj/caustic_bronco.rs"]
 pub mod caustic_bronco;
+#[path = "mh3/charitable_levy.rs"]
+pub mod charitable_levy;
 #[path = "otc/charred_graverobber.rs"]
 pub mod charred_graverobber;
 #[path = "m3c/chittering_dispatcher.rs"]
@@ -443,6 +445,8 @@ pub mod irascible_wolverine;
 pub mod iron_fist_pulverizer;
 #[path = "mh3/it_that_heralds_the_end.rs"]
 pub mod it_that_heralds_the_end;
+#[path = "otj/jace_reawakened.rs"]
+pub mod jace_reawakened;
 #[path = "otj/jagged_barrens.rs"]
 pub mod jagged_barrens;
 #[path = "otj/jailbreak_scheme.rs"]
@@ -457,6 +461,8 @@ pub mod jolted_awake;
 pub mod jyoti_moag_ancient;
 #[path = "mh3/kami_of_jealous_thirst.rs"]
 pub mod kami_of_jealous_thirst;
+#[path = "otj/kellan_joins_up.rs"]
+pub mod kellan_joins_up;
 #[path = "otc/kirri_talented_sprout.rs"]
 pub mod kirri_talented_sprout;
 #[path = "mh3/kozilek_s_unsealing.rs"]
@@ -497,12 +503,16 @@ pub mod lonely_arroyo;
 pub mod longhorn_sharpshooter;
 #[path = "big/lost_jitte.rs"]
 pub mod lost_jitte;
+#[path = "big/lotus_ring.rs"]
+pub mod lotus_ring;
 #[path = "otj/lush_oasis.rs"]
 pub mod lush_oasis;
 #[path = "otj/magda_the_hoardmaster.rs"]
 pub mod magda_the_hoardmaster;
 #[path = "otj/magebane_lizard.rs"]
 pub mod magebane_lizard;
+#[path = "otj/make_your_own_luck.rs"]
+pub mod make_your_own_luck;
 #[path = "otj/malcolm_the_eyes.rs"]
 pub mod malcolm_the_eyes;
 #[path = "mh3/malevolent_rumble.rs"]
@@ -549,6 +559,8 @@ pub mod muster_the_departed;
 pub mod mutated_cultist;
 #[path = "otj/mystical_tether.rs"]
 pub mod mystical_tether;
+#[path = "otj/neutralize_the_guards.rs"]
+pub mod neutralize_the_guards;
 #[path = "big/nexus_of_becoming.rs"]
 pub mod nexus_of_becoming;
 #[path = "otj/nezumi_linkbreaker.rs"]

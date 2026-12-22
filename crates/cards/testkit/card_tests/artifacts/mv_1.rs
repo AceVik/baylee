@@ -54,6 +54,7 @@ mod soul_net;
 mod springjaw_trap;
 mod sunbeam_spellbomb;
 mod sungrass_egg;
+mod swashbuckler_s_whip;
 mod tablet_of_epityr;
 mod tanglebloom;
 mod tel_jilad_stylus;

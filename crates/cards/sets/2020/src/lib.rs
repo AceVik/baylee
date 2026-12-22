@@ -1261,6 +1261,8 @@ pub mod quartzwood_crasher;
 pub mod radha_heart_of_keld;
 #[path = "cmr/radiant_serra_archangel.rs"]
 pub mod radiant_serra_archangel;
+#[path = "thb/rage_scarred_berserker.rs"]
+pub mod rage_scarred_berserker;
 #[path = "iko/raking_claws.rs"]
 pub mod raking_claws;
 #[path = "cmr/rakshasa_debaser.rs"]
@@ -1649,6 +1651,8 @@ pub mod swift_response;
 pub mod swimmer_in_nightmares;
 #[path = "znr/synchronized_spellcraft.rs"]
 pub mod synchronized_spellcraft;
+#[path = "pznr/taborax_hope_s_demise.rs"]
+pub mod taborax_hope_s_demise;
 #[path = "znr/tajuru_blightblade.rs"]
 pub mod tajuru_blightblade;
 #[path = "pznr/tajuru_paragon.rs"]

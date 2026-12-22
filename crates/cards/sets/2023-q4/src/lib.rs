@@ -307,6 +307,8 @@ pub mod greedy_freebooter;
 pub mod grim_giganotosaurus;
 #[path = "lci/guardian_of_the_great_door.rs"]
 pub mod guardian_of_the_great_door;
+#[path = "who/heaven_sent.rs"]
+pub mod heaven_sent;
 #[path = "lci/helping_hand.rs"]
 pub mod helping_hand;
 #[path = "rex/henry_wu_in_gen_geneticist.rs"]
@@ -373,6 +375,8 @@ pub mod k_9_mark_i;
 pub mod karvanista_loyal_lupari;
 #[path = "lci/kaslem_s_stonetree.rs"]
 pub mod kaslem_s_stonetree;
+#[path = "who/kate_stewart.rs"]
+pub mod kate_stewart;
 #[path = "lci/kinjalli_s_dawnrunner.rs"]
 pub mod kinjalli_s_dawnrunner;
 #[path = "lci/kitesail_larcenist.rs"]
@@ -449,6 +453,8 @@ pub mod ominous_cemetery;
 pub mod orazca_puzzle_door;
 #[path = "lcc/order_of_sacred_dusk.rs"]
 pub mod order_of_sacred_dusk;
+#[path = "who/osgood_operation_double.rs"]
+pub mod osgood_operation_double;
 #[path = "lci/oteclan_landmark.rs"]
 pub mod oteclan_landmark;
 #[path = "lci/out_of_air.rs"]
@@ -625,6 +631,8 @@ pub mod sunken_citadel;
 pub mod sunshot_militia;
 #[path = "who/surge_of_brilliance.rs"]
 pub mod surge_of_brilliance;
+#[path = "lci/swashbuckler_s_whip.rs"]
+pub mod swashbuckler_s_whip;
 #[path = "lci/synapse_necromage.rs"]
 pub mod synapse_necromage;
 #[path = "lci/tarrian_s_journal.rs"]
@@ -663,6 +671,10 @@ pub mod the_fugitive_doctor;
 pub mod the_indomitable;
 #[path = "who/the_master_mesmerist.rs"]
 pub mod the_master_mesmerist;
+#[path = "who/the_moment.rs"]
+pub mod the_moment;
+#[path = "who/the_sea_devils.rs"]
+pub mod the_sea_devils;
 #[path = "who/the_sixth_doctor.rs"]
 pub mod the_sixth_doctor;
 #[path = "who/the_sound_of_drums.rs"]

@@ -19,6 +19,8 @@ pub mod a_realm_reborn;
 pub mod absolute_virtue;
 #[path = "tdm/abzan_devotee.rs"]
 pub mod abzan_devotee;
+#[path = "tdm/abzan_monument.rs"]
+pub mod abzan_monument;
 #[path = "tdc/adaptive_training_post.rs"]
 pub mod adaptive_training_post;
 #[path = "fin/adelbert_steiner.rs"]
@@ -177,6 +179,8 @@ pub mod cid_freeflier_pilot;
 pub mod circle_of_power;
 #[path = "ptdm/clarion_conqueror.rs"]
 pub mod clarion_conqueror;
+#[path = "fin/clash_of_the_eikons.rs"]
+pub mod clash_of_the_eikons;
 #[path = "fin/clive_ifrit_s_dominant.rs"]
 pub mod clive_ifrit_s_dominant;
 #[path = "fin/clive_s_hideaway.rs"]
@@ -249,6 +253,8 @@ pub mod descendant_of_storms;
 pub mod devoted_duelist;
 #[path = "fin/diamond_weapon.rs"]
 pub mod diamond_weapon;
+#[path = "fin/dion_bahamut_s_dominant.rs"]
+pub mod dion_bahamut_s_dominant;
 #[path = "tdm/dirgur_island_dragon.rs"]
 pub mod dirgur_island_dragon;
 #[path = "tdm/dispelling_exhale.rs"]
@@ -495,6 +501,8 @@ pub mod jeskai_revelation;
 pub mod jeskai_shrinekeeper;
 #[path = "fin/jidoor_aristocratic_capital.rs"]
 pub mod jidoor_aristocratic_capital;
+#[path = "fin/jill_shiva_s_dominant.rs"]
+pub mod jill_shiva_s_dominant;
 #[path = "fin/judge_magister_gabranth.rs"]
 pub mod judge_magister_gabranth;
 #[path = "fin/judgment_bolt.rs"]
@@ -707,6 +715,8 @@ pub mod rescue_leopard;
 pub mod resentful_revelation;
 #[path = "tdm/reverberating_summons.rs"]
 pub mod reverberating_summons;
+#[path = "ptdm/revival_of_the_ancestors.rs"]
+pub mod revival_of_the_ancestors;
 #[path = "fin/ride_the_shoopuf.rs"]
 pub mod ride_the_shoopuf;
 #[path = "tdm/riling_dawnbreaker.rs"]
@@ -1005,6 +1015,8 @@ pub mod undercity_dire_rat;
 pub mod underfoot_underdogs;
 #[path = "tdm/undergrowth_leopard.rs"]
 pub mod undergrowth_leopard;
+#[path = "fin/unexpected_request.rs"]
+pub mod unexpected_request;
 #[path = "ptdm/united_battlefront.rs"]
 pub mod united_battlefront;
 #[path = "tdm/unrooted_ancestor.rs"]
@@ -1017,6 +1029,8 @@ pub mod ureni_of_the_unwritten;
 pub mod vaan_street_thief;
 #[path = "fin/valkyrie_aerial_unit.rs"]
 pub mod valkyrie_aerial_unit;
+#[path = "fin/vanille_cheerful_l_cie.rs"]
+pub mod vanille_cheerful_l_cie;
 #[path = "fin/vayne_s_treachery.rs"]
 pub mod vayne_s_treachery;
 #[path = "fin/vector_imperial_capital.rs"]

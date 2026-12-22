@@ -1,0 +1,17 @@
+# 93 cards let in from data/held-back.tsv, 22.12.2026.
+# Wholly readable: Orzhov Locket, Letter of Acceptance, Starting Column and
+# Endrider Catalyzer (four routes, four promises), Lotus Ring (a granted line)
+# and Rikala, Homarid King (a triggered one). Howlsquad Heavy counts its
+# Goblins and Osgood restricts its mana: both stay among the unread routes.
+note	Held-back cards of 22.12.2026
+playable_eligible	+8
+playable_readable	+6
+colors	+13
+routes	+4
+promises	+4
+creatures	+4
+creature_promises	+1
+triggered_lines	+1
+granted_lines	+1
+unparsed	+2
+unreadable	+2

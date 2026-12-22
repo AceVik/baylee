@@ -109,6 +109,8 @@ pub mod blood_tribute;
 pub mod bloodbraid_elf;
 #[path = "zen/bloodghast.rs"]
 pub mod bloodghast;
+#[path = "con_/bloodhall_ooze.rs"]
+pub mod bloodhall_ooze;
 #[path = "zen/bog_tatters.rs"]
 pub mod bog_tatters;
 #[path = "zen/bold_defense.rs"]
