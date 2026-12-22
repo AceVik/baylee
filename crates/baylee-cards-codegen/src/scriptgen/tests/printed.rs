@@ -97,3 +97,19 @@ fn a_permission_is_not_an_offer() {
     );
     assert!(!flash.abilities[0].contains("MayDo"), "{flash:?}");
 }
+
+#[test]
+fn a_search_offered_after_another_step_may_be_declined() {
+    let search = |offer: &str| {
+        let body = read(&format!(
+            "Name:Search Fixture\nManaCost:1 W\nTypes:Sorcery\n\
+             A:SP$ Draw | NumCards$ 1 | SubAbility$ DBSearch\n\
+             SVar:DBSearch:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Land.Basic | Tapped$ True | ChangeNum$ 1\n\
+             Oracle:Draw a card, then {offer}search your library for a basic land card, put it onto \
+             the battlefield tapped, then shuffle."
+        ));
+        body.abilities[0].clone()
+    };
+    assert!(search("you may ").contains("optional: true"));
+    assert!(search("").contains("optional: false"));
+}

@@ -76,6 +76,14 @@ impl Tx<'_> {
                 .any(|word| sentence.contains(word))
     }
 
+    /// Whether the card's one search is a step of its own that the player may
+    /// decline: "… draw a card, then you may search your library for …".
+    pub(super) fn offers_its_one_search_later(&self) -> bool {
+        let oracle = self.oracle.to_ascii_lowercase();
+        oracle.matches("search your library").count() == 1
+            && oracle.contains(", then you may search your library for ")
+    }
+
     /// Makes a chain's effects one decision, unless one of them already asks.
     pub(super) fn offer(chain: &mut Chain) {
         let asks = chain.target_up_to.is_some()

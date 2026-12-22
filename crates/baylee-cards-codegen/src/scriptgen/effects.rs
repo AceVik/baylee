@@ -10422,7 +10422,7 @@ impl Tx<'_> {
         up_to: bool,
     ) -> Option<bool> {
         if count <= 1 {
-            return Some(optional);
+            return Some(optional || (!mandatory && self.offers_its_one_search_later()));
         }
         let branch_opt = optional || (!mandatory && up_to);
         if branch_opt || (mandatory && filter == "Filter::Any") {
