@@ -1502,6 +1502,15 @@ pub(super) fn exec_choice(
             })
         }
         Effect::MayDoOnceEachTurn { effects } => {
+            // Nothing to copy is an impossible option (CR 608.2d): not asked,
+            // and the turn's go stays (Calix, Guided by Fate). Said here and
+            // not in `may_clause_possible`, whose plain "you may" asks of a
+            // choice like this in every recorded game.
+            if let [Effect::ChooseAndCreateTokenCopy { filter, .. }, ..] = effects
+                && !tokens::copy_tokens::any_choice(state, res, filter)
+            {
+                return None;
+            }
             // The ability on the stack names its source and its index; a
             // spell has neither, and no spell prints the sentence.
             let key = state
