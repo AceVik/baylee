@@ -24,8 +24,8 @@ places = 2
 unmarked = 2
 
 [baylee-client-table]
-places = 171
-unmarked = 170
+places = 166
+unmarked = 162
 
 [baylee-client-world]
 places = 0
@@ -36,8 +36,8 @@ places = 10
 unmarked = 10
 
 [baylee-engine-local]
-places = 3
-unmarked = 3
+places = 1
+unmarked = 0
 
 [baylee-keyring]
 places = 1

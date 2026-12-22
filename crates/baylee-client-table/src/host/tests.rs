@@ -253,11 +253,9 @@ fn a_players_table_searches_and_a_tests_table_does_not() {
     };
     let plain = played(LocalHost::new(&preset, me, &names).expect("it starts"));
     assert_eq!(plain.asked, 0, "a test's table searched");
-    let searching = played(
-        LocalHost::new(&preset, me, &names)
-            .expect("it starts")
-            .searching(),
-    );
+    let mut searching = LocalHost::new(&preset, me, &names).expect("it starts");
+    searching.game.enable_search();
+    let searching = played(searching);
     assert!(searching.searched > 0, "the player's table never searched");
     assert!(searching.most_work <= AIProfile::EXPERT_WORK + 10_000);
 }

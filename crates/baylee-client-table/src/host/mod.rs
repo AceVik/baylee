@@ -21,13 +21,20 @@ use baylee_view::GameStatic;
 use baylee_view::LogTail;
 #[cfg(any(test, feature = "dev-control"))]
 use baylee_view::PlayerView;
+// PLATFORM(mobile): the worker thread a phone's engine runs on (`in_process`).
 #[cfg(any(test, target_os = "android", target_os = "ios"))]
 mod background;
 
-mod variants;
-
+// PLATFORM(browser, mobile): only a desktop starts its engine as a second process, which it can
+// also stop. Both modules offer `install` and `install_resumed`, so no caller asks which it is.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub mod process;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub use process::{install, install_resumed};
+#[cfg(any(test, target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+mod in_process;
+#[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+pub use in_process::{install, install_resumed};
 
 #[cfg(feature = "dev-control")]
 pub mod snapshot;
@@ -54,7 +61,6 @@ mod embedded;
     target_os = "ios"
 ))]
 pub use embedded::LocalHost;
-pub use variants::{install, install_resumed};
 
 fn record_name(seed: u64) -> String {
     baylee_client_core::bugreport::record_file_name(wall_ms(), seed)
