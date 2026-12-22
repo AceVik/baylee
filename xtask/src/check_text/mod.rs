@@ -1041,7 +1041,11 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("CantBlockUnlessYouTap")
         || built.contains("CantAttackUnlessYouReturn")
         || built.contains("source_controller: Some(You)")
-        || built.contains("DamagedByScope::SourceControllerThisTurn")
+        // "A creature dealt damage this turn by a source you controlled"
+        // (`replacement.rs` compares the damaging source's controller).
+        || built.contains("damaged_by: SourceControllerThisTurn")
+        // `eval::conditions` counts only what the ability's controller controls.
+        || built.contains("YouControlSharingCreatureType(")
         || built.contains("PlaneswalkersYouControl");
     let filters_theirs = compares_controllers
         || built.contains("ControlledByOpponent")
@@ -1065,6 +1069,8 @@ pub(crate) fn check_scope_matches_the_text(
         // rather than the controller of a permanent selected by a filter.
         || built.contains("TargetedByOpponent")
         || built.contains("DiscardedThisByOpponent")
+        // `state::discard` asks for an opponent as the cause of the discard.
+        || built.contains("PutOntoBattlefieldOnOpponentDiscard")
         || built.contains("MayRevealOpponentDiscardToLibraryTop")
         || built.contains("opponents_only: true")
         || built.contains("controller_lki: Some(Opponent)")
@@ -1173,6 +1179,82 @@ mod tests {
                 !total_counters_among_yours(built.parse().unwrap()),
                 "{built}"
             );
+        }
+    }
+
+    /// Three rules that scope to a player without a filter: the engine reads
+    /// the player off the condition, the damaging source or the discard.
+    #[test]
+    fn a_rule_that_names_its_player_itself_needs_no_controller_filter() {
+        use baylee_cards::dsl::{
+            AbilityDef, CardDef, Condition, Coverage, DamagedByScope, Effect, Filter,
+            ReplacementRule, Trigger, triggered,
+        };
+
+        const fn dies(damaged_by: DamagedByScope) -> AbilityDef {
+            AbilityDef::Replacement(ReplacementRule::ExileInsteadOfGraveyard {
+                filter: &Filter::CREATURE,
+                origin: None,
+                owner: None,
+                controller_lki: None,
+                damaged_by,
+                link_to_source: false,
+                counter: None,
+            })
+        }
+        const fn card(abilities: &'static [AbilityDef]) -> CardDef {
+            CardDef {
+                abilities,
+                coverage: Coverage::Generated,
+                ..CardDef::DEFAULT
+            }
+        }
+        static KIN: [AbilityDef; 1] = [triggered!(
+            Trigger::ETB,
+            &[Effect::draw(1)],
+            condition = Some(Condition::YouControlSharingCreatureType(3))
+        )];
+        static YOUR_SOURCE: [AbilityDef; 1] = [dies(DamagedByScope::SourceControllerThisTurn)];
+        static ANY_SOURCE: [AbilityDef; 1] = [dies(DamagedByScope::Any)];
+        static DISCARDED: [AbilityDef; 1] = [AbilityDef::Replacement(
+            ReplacementRule::PutOntoBattlefieldOnOpponentDiscard {
+                counter_kind: None,
+                counter_count: 0,
+            },
+        )];
+
+        for (abilities, printed, expected) in [
+            (&KIN, "If you control creatures that share a type, draw.", 0),
+            (
+                &YOUR_SOURCE,
+                "Damage by a source you controlled exiles it.",
+                0,
+            ),
+            (
+                &ANY_SOURCE,
+                "Damage by a source you controlled exiles it.",
+                1,
+            ),
+            (
+                &DISCARDED,
+                "When an opponent controls the cause, keep it.",
+                0,
+            ),
+            (
+                &ANY_SOURCE,
+                "When an opponent controls the cause, keep it.",
+                1,
+            ),
+        ] {
+            let mut problems = 0;
+            check_scope_matches_the_text(
+                "scope_proxy",
+                "Scope Proxy",
+                &card(abilities),
+                &serde_json::json!({ "oracle_text": printed }),
+                &mut problems,
+            );
+            assert_eq!(problems, expected, "{abilities:?}: {printed}");
         }
     }
 
