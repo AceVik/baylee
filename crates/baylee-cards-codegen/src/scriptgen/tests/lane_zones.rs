@@ -531,3 +531,526 @@ fn the_top_cards_are_put_back_in_any_order() {
         ],
     );
 }
+
+/// A script with the steps its first line names.
+fn with(script: &str, steps: &[(&str, &str)]) -> String {
+    let mut out = script.to_string();
+    for (name, body) in steps {
+        out = format!("{out}\nSVar:{name}:{body}");
+    }
+    out
+}
+
+#[test]
+fn an_opponent_is_ahead_in_lands_or_life() {
+    let lands = with(
+        &spell(
+            "ChangeZone | ConditionPresent$ Land.YouCtrl | ConditionCompare$ LTX | Origin$ Library | Destination$ Hand | ChangeType$ Forest | ChangeNum$ 2",
+            "If an opponent controls more lands than you, search your library for up to two Forest cards, reveal them, put them into your hand, then shuffle.",
+        ),
+        &[("X", "Count$Valid Land.OppCtrl")],
+    );
+    assert_reads(
+        &lands,
+        &[
+            "Condition::OpponentControlsMore(&Filter::LAND)",
+            "Find::HAND",
+        ],
+    );
+    // Another comparison, and a count of something else.
+    assert_refused_without(
+        &lands,
+        &[
+            ("LTX", "LEX"),
+            ("Valid Land.OppCtrl", "Valid Creature.OppCtrl"),
+        ],
+    );
+    let life = with(
+        &spell(
+            "GainLife | LifeAmount$ 3 | SubAbility$ Back",
+            "You gain 3 life. Then if an opponent has more life than you, return Crossing to its owner's hand.",
+        ),
+        &[
+            (
+                "Back",
+                "DB$ ChangeZone | ConditionLifeTotal$ You | ConditionLifeAmount$ LTX | Defined$ Parent | Origin$ Stack | Destination$ Hand",
+            ),
+            ("X", "PlayerCountOpponents$HighestLifeTotal"),
+        ],
+    );
+    assert_reads(
+        &life,
+        &["LifeTotal(PlayerRel::MostLifeOrTied), op: AmountCmp::GreaterThan"],
+    );
+    assert_refused_without(&life, &[("LTX", "LEX")]);
+}
+
+#[test]
+fn a_price_of_several_permanents_keeps_the_creature() {
+    let source = enters(
+        "DB$ Sacrifice | UnlessCost$ Sac<2/Island> | UnlessPayer$ You",
+        "When this creature enters, sacrifice it unless you sacrifice two Islands.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "PlayerMaySacrificeNOr",
+            "count: 2, effect: &Effect::SacrificeSelf",
+        ],
+    );
+    assert_refused_without(&source, &[("UnlessPayer$ You", "UnlessPayer$ Opponent")]);
+}
+
+#[test]
+fn a_price_in_cards_is_offered_to_who_can_pay_it() {
+    let source = enters(
+        "AB$ ChangeZone | Cost$ Discard<2/Card> | Origin$ Graveyard | Destination$ Hand | ChangeType$ Creature.YouOwn | ChangeNum$ 1 | Hidden$ True | Mandatory$ True",
+        "When this creature enters, you may discard two cards. If you do, return a creature card from your graveyard to your hand.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "AmountAtLeast(Amount::HandSize(PlayerRel::You), 2)",
+            "Effect::MayDo { effects: &[Effect::DiscardForPlayers",
+        ],
+    );
+    assert_refused_without(&source, &[("If you do, return", "Return")]);
+    let mill = source
+        .replace("Discard<2/Card>", "Mill<3>")
+        .replace("discard two cards", "mill three cards");
+    assert_reads(&mill, &["Amount::LibrarySize(PlayerRel::You), 3"]);
+}
+
+#[test]
+fn a_card_moves_with_its_target() {
+    let source = "Name:Silt\nManaCost:2 G\nTypes:Creature Elemental\nPT:2/2\nA:AB$ ChangeZone | Cost$ 2 G | Origin$ Graveyard | Destination$ Battlefield | ActivationZone$ Graveyard | ValidTgts$ Land.YouOwn | ThisDefinedAndTgts$ Self | Tapped$ True\nOracle:{2}{G}: Return this card and target land card from your graveyard to the battlefield tapped.";
+    assert_reads(
+        source,
+        &["Effect::ReturnSourceFromGraveyard { face: None, tapped: true"],
+    );
+    assert_refused_without(
+        source,
+        &[("Tapped$ True", "Tapped$ True | WithCountersType$ P1P1")],
+    );
+    let shuffled = "Name:Eddy\nManaCost:2 U\nTypes:Creature Elemental\nPT:2/2\nA:AB$ ChangeZone | Cost$ 2 U T | ValidTgts$ Creature | ThisDefinedAndTgts$ Self | Origin$ Battlefield | Destination$ Library | LibraryPosition$ 0 | Shuffle$ True\nOracle:{2}{U}, {T}: Put Eddy and target creature on top of their owners' libraries, then those players shuffle.";
+    assert_reads(
+        shuffled,
+        &[
+            "ShuffleLibrary { who: PlayerRel::OwnerOfSource }",
+            "ShuffleTargetsIntoOwnersLibraries",
+        ],
+    );
+    assert_refused_without(shuffled, &[(" | Shuffle$ True", "")]);
+}
+
+#[test]
+fn a_source_and_a_graveyard_go_into_one_library() {
+    let source = "Name:Urn\nManaCost:1\nTypes:Artifact\nA:AB$ ChangeZone | Cost$ 2 T | Defined$ Valid Card.Self & ValidGraveyard Card.YouOwn | Destination$ Library | Shuffle$ True\nOracle:{2}, {T}: Shuffle Urn and your graveyard into their owner's library.";
+    assert_reads(
+        source,
+        &["PutSourceOnBottomOfLibrary", "hand: false, graveyard: true"],
+    );
+    assert_refused_without(source, &[("Card.YouOwn", "Creature.YouOwn")]);
+}
+
+#[test]
+fn a_creature_and_a_land_enter_together() {
+    let source = enters(
+        "DB$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ EACH Creature & Land | Optional$ True",
+        "When this creature enters, you may put a creature card and/or a land card from your hand onto the battlefield.",
+    );
+    assert_reads(
+        &source,
+        &["Effect::CaptureAffected", "zone: ZoneSel::HandYou"],
+    );
+    assert_refused_without(&source, &[("& Land", "& Instant"), ("and/or a", "or a")]);
+}
+
+#[test]
+fn a_search_costs_the_searcher_its_place() {
+    let source = with(
+        &enters(
+            "DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | Tapped$ True | ChangeType$ Land.Basic | NoShuffle$ True | SubAbility$ Under",
+            "When this creature enters, you may search your library for a basic land card and put it onto the battlefield tapped. If you search your library this way, put this creature on the bottom of its owner's library, then shuffle.",
+        ),
+        &[(
+            "Under",
+            "DB$ ChangeZone | Origin$ Battlefield | Destination$ Library | LibraryPosition$ -1 | Shuffle$ True",
+        )],
+    );
+    assert_reads(
+        &source,
+        &["SearchLibraryBeforeShuffle", "PutSourceOnBottomOfLibrary"],
+    );
+    assert_refused_without(&source, &[("LibraryPosition$ -1", "LibraryPosition$ 0")]);
+}
+
+#[test]
+fn a_card_at_random_comes_from_the_targets_graveyard() {
+    let source = enters(
+        "DB$ ChangeZone | ValidTgts$ Opponent | ChangeType$ Creature.OppOwn | ChangeNum$ 1 | Hidden$ True | Origin$ Graveyard | AtRandom$ True | Destination$ Battlefield | GainControl$ True",
+        "When this creature enters, choose a creature card at random from target opponent's graveyard. Put that card onto the battlefield under your control.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "at_random: true",
+            "ChooseZone::Graveyard(PlayerRel::Chosen)",
+        ],
+    );
+    // Your own card does not lie in the target's graveyard.
+    assert_refused_without(
+        &source,
+        &[
+            ("Creature.OppOwn", "Creature.YouOwn"),
+            ("GainControl$ True", "Tapped$ True"),
+        ],
+    );
+}
+
+#[test]
+fn another_player_picks_from_a_graveyard() {
+    let theirs = with(
+        &enters(
+            "DB$ ChoosePlayer | Defined$ You | Choices$ Player.Opponent | SubAbility$ Pick",
+            "When this creature enters, choose an opponent. That player returns a card from their graveyard to their hand.",
+        ),
+        &[(
+            "Pick",
+            "DB$ ChangeZone | Hidden$ True | Mandatory$ True | ChangeType$ Card.ChosenCtrl | DefinedPlayer$ ChosenPlayer | Chooser$ ChosenPlayer | Origin$ Graveyard | Destination$ Hand",
+        )],
+    );
+    assert_reads(
+        &theirs,
+        &[
+            "ChoosePlayerFrom { among: PlayerRel::EachOpponent }",
+            "chooser: PlayerRel::Chosen, zone: ChooseZone::Graveyard(PlayerRel::Chosen)",
+        ],
+    );
+    assert_refused_without(&theirs, &[("Card.ChosenCtrl", "Card.YouOwn")]);
+    let yours = enters(
+        "DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | DefinedPlayer$ You | Chooser$ Opponent | Hidden$ True | Mandatory$ True | ChangeType$ Creature.YouOwn",
+        "When this creature enters, return a creature card of an opponent's choice from your graveyard to your hand.",
+    );
+    assert_reads(
+        &yours,
+        &["chooser: PlayerRel::Chosen, zone: ChooseZone::Graveyard(PlayerRel::You)"],
+    );
+    assert_refused_without(&yours, &[("Mandatory$ True | ", "")]);
+}
+
+#[test]
+fn returning_an_enchantment_saves_the_creature() {
+    let source = with(
+        &enters(
+            "DB$ ChangeZone | Origin$ Battlefield | Destination$ Hand | Hidden$ True | ChangeType$ Artifact | RememberChanged$ True | SubAbility$ Lose",
+            "When this creature enters, sacrifice it unless you return an artifact to its owner's hand.",
+        ),
+        &[
+            (
+                "Lose",
+                "DB$ Sacrifice | Defined$ Self | ConditionCheckSVar$ X | ConditionSVarCompare$ LT1",
+            ),
+            ("X", "Remembered$Amount"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "ThisWay::ReturnedToHand",
+            "otherwise: &[Effect::SacrificeSelf]",
+        ],
+    );
+    assert_refused_without(&source, &[("LT1", "GE1"), ("$Amount", "$CardPower")]);
+}
+
+#[test]
+fn a_creature_that_was_a_wizard_draws_as_it_was() {
+    let was = with(
+        &spell(
+            "ChangeZone | ValidTgts$ Creature.YouCtrl | Origin$ Battlefield | Destination$ Exile | RememberLKI$ True | Imprint$ True | SubAbility$ Back",
+            "Exile target creature you control, then return it to the battlefield under its owner's control. If a Wizard was exiled this way, draw a card.",
+        ),
+        &[
+            (
+                "Back",
+                "DB$ ChangeZone | Defined$ Imprinted | Origin$ All | Destination$ Battlefield | SubAbility$ Draw",
+            ),
+            (
+                "Draw",
+                "DB$ Draw | ConditionDefined$ RememberedLKI | ConditionPresent$ Wizard | SubAbility$ End",
+            ),
+            (
+                "End",
+                "DB$ Cleanup | ClearRemembered$ True | ClearImprinted$ True",
+            ),
+        ],
+    );
+    let got = text(&was);
+    assert_eq!(got.matches("Effect::Blink").count(), 2, "{got}");
+    assert_refused_without(
+        &was,
+        &[(
+            "ConditionDefined$ RememberedLKI",
+            "ConditionDefined$ Imprinted",
+        )],
+    );
+    let is = was
+        .replace("RememberLKI$ True | Imprint$ True", "RememberTargets$ True")
+        .replace("Defined$ Imprinted | Origin$ All", "Defined$ Remembered | Origin$ Exile | RememberChanged$ True | ForgetOtherRemembered$ True")
+        .replace("$ RememberedLKI", "$ Remembered");
+    let got = text(&is);
+    assert_eq!(got.matches("Effect::Blink").count(), 1, "{got}");
+}
+
+#[test]
+fn a_land_on_top_may_enter() {
+    let source = with(
+        &enters(
+            "DB$ PeekAndReveal | PeekAmount$ 1 | NoReveal$ True | RememberPeeked$ True | SubAbility$ Put",
+            "When this creature enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield.",
+        ),
+        &[(
+            "Put",
+            "DB$ ChangeZone | Optional$ True | Origin$ Library | Destination$ Battlefield | Defined$ Remembered | ConditionDefined$ Remembered | ConditionPresent$ Land | ConditionCompare$ GE1",
+        )],
+    );
+    assert_reads(
+        &source,
+        &[
+            "min_pick: 0, max_pick: 1",
+            "rest: PeekRestDest::StayInOrder",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            ("Optional$ True | ", ""),
+            ("ConditionPresent$ Land", "ConditionPresent$ Instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_owner_of_the_card_mills() {
+    let source = with(
+        &spell(
+            "ChangeZone | Origin$ Graveyard | Destination$ Battlefield | GainControl$ True | ValidTgts$ Creature.OppOwn | SubAbility$ Mill",
+            "Put target creature card from an opponent's graveyard onto the battlefield under your control. Then that player mills two cards.",
+        ),
+        &[("Mill", "DB$ Mill | NumCards$ 2 | Defined$ TargetedOwner")],
+    );
+    assert_reads(&source, &["target: PlayerRel::OwnerOfTarget"]);
+    assert_refused_without(&source, &[("TargetedOwner", "ChosenPlayer")]);
+}
+
+#[test]
+fn every_hand_is_discarded_before_anyone_draws() {
+    let each = with(
+        &spell(
+            "RepeatEach | RepeatPlayers$ Player | RepeatSubAbility$ Empty",
+            "Each player discards all the cards in their hand, then draws that many cards minus two.",
+        ),
+        &[
+            (
+                "Empty",
+                "DB$ Discard | Defined$ Player.IsRemembered | Mode$ Hand | RememberDiscarded$ True | SubAbility$ Fill",
+            ),
+            (
+                "Fill",
+                "DB$ Draw | NumCards$ X | Defined$ Player.IsRemembered | SubAbility$ End",
+            ),
+            ("End", "DB$ Cleanup | ClearRemembered$ True"),
+            ("X", "Remembered$Amount/Minus.2"),
+        ],
+    );
+    assert_reads(
+        &each,
+        &[
+            "Effect::DiscardHand { who: PlayerRel::EachPlayer }, Effect::ForEachPlayer",
+            "who: PlayerRel::EventPlayer }, subtract: 2",
+        ],
+    );
+    assert_refused_without(
+        &each,
+        &[
+            ("/Minus.2", "/Times.2"),
+            ("RepeatPlayers$ Player", "RepeatPlayers$ Opponent"),
+        ],
+    );
+    let may = with(
+        &spell(
+            "Discard | Mode$ Hand | Defined$ Player | Optional$ True | RememberDiscardingPlayers$ True | SubAbility$ Fill",
+            "Each player may discard their hand and draw five cards.",
+        ),
+        &[("Fill", "DB$ Draw | Defined$ Remembered | NumCards$ 5")],
+    );
+    assert_reads(&may, &["Effect::MayDoFor { player: PlayerRel::EventPlayer"]);
+    assert_refused_without(
+        &may,
+        &[("Draw | Defined$ Remembered", "Draw | Defined$ You")],
+    );
+}
+
+#[test]
+fn a_revealed_hand_loses_a_chosen_card_or_something_else_happens() {
+    let source = with(
+        &spell(
+            "RevealHand | ValidTgts$ Opponent | RememberRevealed$ True | SubAbility$ Pick",
+            "Target opponent reveals their hand. You may choose a nonland card from it. If you do, that player discards that card. If you don't, that player discards two cards.",
+        ),
+        &[
+            (
+                "Pick",
+                "DB$ ChooseCard | ChoiceZone$ Hand | Amount$ 1 | Choices$ Card.nonLand+IsRemembered | SubAbility$ Fork",
+            ),
+            (
+                "Fork",
+                "DB$ Branch | BranchConditionSVar$ Count$ChosenSize | TrueSubAbility$ One | FalseSubAbility$ Two",
+            ),
+            (
+                "One",
+                "DB$ Discard | DefinedCards$ ChosenCard | Defined$ Targeted | Mode$ Defined | SubAbility$ End",
+            ),
+            (
+                "Two",
+                "DB$ Discard | Defined$ Targeted | NumCards$ 2 | Mode$ TgtChoose | SubAbility$ End",
+            ),
+            (
+                "End",
+                "DB$ Cleanup | ClearRemembered$ True | ClearChosenCard$ True",
+            ),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "then: &[Effect::DiscardDefined { cards: DefinedObjects::Found }]",
+            "otherwise: &[Effect::DiscardForPlayers { who: PlayerRel::Chosen, count: 2 }]",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            ("Amount$ 1", "Amount$ 1 | Mandatory$ True"),
+            ("Card.nonLand+IsRemembered", "Card.nonLand"),
+        ],
+    );
+}
+
+#[test]
+fn two_kinds_of_card_are_chosen_from_a_revealed_hand() {
+    let source = with(
+        &spell(
+            "RevealHand | ValidTgts$ Opponent | RememberRevealed$ True | SubAbility$ Low",
+            "Target opponent reveals their hand. You choose from it a creature card and a card with mana value 5 or greater. That player discards those cards.",
+        ),
+        &[
+            (
+                "Low",
+                "DB$ ChooseCard | Choices$ Card.IsRemembered+Creature | ChoiceZone$ Hand | Mandatory$ True | ForgetChosen$ True | SubAbility$ High",
+            ),
+            (
+                "High",
+                "DB$ ChooseCard | Choices$ Card.IsRemembered+cmcGE5 | ChoiceZone$ Hand | Mandatory$ True | ForgetChosen$ True | SubAbility$ Lose",
+            ),
+            (
+                "Lose",
+                "DB$ Discard | Mode$ Defined | DefinedCards$ ValidHand Card.!IsRemembered+OwnedBy Targeted | Defined$ Targeted",
+            ),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::CaptureAffected",
+            "DiscardDefined { cards: DefinedObjects::AllInZone { zone: ZoneSel::HandOf(PlayerRel::Chosen)",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[("Card.!IsRemembered+OwnedBy", "Card.IsRemembered+OwnedBy")],
+    );
+    let exiled = with(
+        &spell(
+            "RevealHand | ValidTgts$ Opponent | ImprintRevealed$ True | RememberTargets$ True | SubAbility$ Held",
+            "Target opponent reveals their hand. You choose a creature card from it, then choose a creature card from their graveyard. Exile the chosen cards.",
+        ),
+        &[
+            (
+                "Held",
+                "DB$ ChooseCard | ChoiceZone$ Hand | Choices$ Creature.IsImprinted | RememberChosen$ True | Mandatory$ True | SubAbility$ Dead",
+            ),
+            (
+                "Dead",
+                "DB$ ChooseCard | ChoiceZone$ Graveyard | Choices$ Creature.RememberedPlayerOwn | RememberChosen$ True | Mandatory$ True | SubAbility$ Gone",
+            ),
+            (
+                "Gone",
+                "DB$ ChangeZone | Defined$ RememberedCard | Origin$ Graveyard,Hand | Destination$ Exile",
+            ),
+        ],
+    );
+    assert_reads(
+        &exiled,
+        &[
+            "ChooseZone::Hand(PlayerRel::Chosen)",
+            "ChooseZone::Graveyard(PlayerRel::Chosen)",
+        ],
+    );
+    assert_refused_without(&exiled, &[("Destination$ Exile", "Destination$ Library")]);
+}
+
+#[test]
+fn a_card_found_on_top_enters_attacking() {
+    let source = "Name:Vanguard\nManaCost:2 R\nTypes:Creature Human\nPT:2/2\nT:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Do\nSVar:Do:DB$ Dig | DigNum$ 4 | ChangeNum$ 1 | ChangeValid$ Creature | DestinationZone$ Battlefield | Tapped$ True | Attacking$ True | RestRandomOrder$ True | Optional$ True\nOracle:Whenever Vanguard attacks, look at the top four cards of your library. You may put a creature card from among them onto the battlefield tapped and attacking. Put the rest on the bottom of your library in a random order.";
+    assert_reads(
+        source,
+        &[
+            "Effect::PutOntoBattlefieldAttacking",
+            "BottomOfLibrary { random: true }",
+        ],
+    );
+    assert_refused_without(source, &[("Tapped$ True | ", "")]);
+}
+
+#[test]
+fn an_exiled_creature_is_remembered_by_its_target() {
+    let source = with(
+        &spell(
+            "ChangeZone | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Creature | RememberTargets$ True | ForgetOtherTargets$ True | SubAbility$ Later",
+            "Exile target creature. Return that card to the battlefield under its owner's control at the beginning of the next end step.",
+        ),
+        &[
+            (
+                "Later",
+                "DB$ DelayedTrigger | Mode$ Phase | Phase$ End of Turn | Execute$ Back",
+            ),
+            (
+                "Back",
+                "DB$ ChangeZone | Defined$ Remembered | Origin$ Exile | Destination$ Battlefield",
+            ),
+        ],
+    );
+    assert_reads(&source, &["TriggerRemember::EachExiledThisWay"]);
+    assert_refused_without(
+        &source,
+        &[("Defined$ Remembered", "Defined$ DelayTriggerRemembered")],
+    );
+}
+
+#[test]
+fn cards_go_back_on_top_from_a_graveyard() {
+    let source = enters(
+        "DB$ ChangeZone | ChangeType$ Card.YouOwn | ChangeNum$ 3 | Origin$ Graveyard | Destination$ Library | Hidden$ True | Reorder$ True | Mandatory$ True",
+        "When this creature enters, put three cards from your graveyard on top of your library in any order.",
+    );
+    assert_reads(
+        &source,
+        &["min: 3, max: Amount::Fixed(3), movement: ChooseMove::TopOfLibrary"],
+    );
+    assert_refused_without(
+        &source,
+        &[("Mandatory$ True", "LibraryPosition$ -1 | Mandatory$ True")],
+    );
+}
