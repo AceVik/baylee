@@ -1,5 +1,5 @@
 OptionTogether = { $first }, { $second }
-OptionLoses = Perd : { $ability }
+OptionLoses = perd : { $ability }
 AbilityBanding = regroupement
 AbilityFlying = vol
 AbilityFirstStrike = initiative
@@ -25,55 +25,124 @@ AbilityProtectionGreen = protection contre le vert
 AbilityProtectionArtifacts = protection contre les artefacts
 AbilityProtectionColorless = protection contre l’incolore
 AbilityProtectionChosen = protection contre la couleur de votre choix
-OptionBaseSize = Force et endurance de base { $power }/{ $toughness }
-OptionBasePower = Force de base { $power }
-OptionBaseToughness = Endurance de base { $toughness }
-OptionTap = Engager
-OptionUntap = Dégager
-OptionPutCounters = Mettre { $count } { $counter }
-OptionRemoveCounters = Retirer { $count } { $counter }
-OptionDestroyEnchantments = Détruire tous les enchantements
-OptionDestroyNonwhiteEnchantments = Détruire tous les enchantements non-blancs
-OptionDestroyLands = Détruire tous les terrains
-OptionDestroyCreatures = Détruire toutes les créatures
-OptionDestroyGreenCreatures = Détruire toutes les créatures vertes
-OptionDestroyWhiteCreatures = Détruire toutes les créatures blanches
-OptionDamageAttackers = { $amount } blessures à chaque créature attaquante
-OptionDamageBlockers = { $amount } blessures à chaque créature bloqueuse
-OptionColorWord = Changer un mot de couleur
-OptionLandTypeWord = Changer un type de terrain de base
-OptionToBattlefield = Renvoyer sur le champ de bataille
-OptionToHand = Renvoyer dans la main de son propriétaire
-OptionToLibraryTop = Mettre au-dessus de la bibliothèque de son propriétaire
-OptionToLibraryBottom = Mettre au-dessous de la bibliothèque de son propriétaire
-OptionCreateToken = Créer un jeton { $token }
-OptionEnergy = Obtenir { $amount } énergie
-OptionPlayExiled = Vous pouvez jouer la carte exilée ce tour-ci
-OptionRevealLand = Révéler des cartes jusqu’à une carte de terrain
-OptionRevealNonland = Révéler des cartes jusqu’à une carte non-terrain
+OptionBaseSize = force et endurance de base { $power }/{ $toughness }
+OptionBasePower = force de base { $power }
+OptionBaseToughness = endurance de base { $toughness }
+OptionTap = engager
+OptionUntap = dégager
+OptionPutCounters = mettre { $count } { $counter } sur la cible
+OptionPutCountersHere = mettre { $count } { $counter } sur ce permanent
+OptionRemoveCounters = retirer { $count } { $counter } de ce permanent
+OptionDestroyEnchantments = détruire tous les enchantements
+OptionDestroyNonwhiteEnchantments = détruire tous les enchantements non-blancs
+OptionDestroyLands = détruire tous les terrains
+OptionDestroyCreatures = détruire toutes les créatures
+OptionDestroyGreenCreatures = détruire toutes les créatures vertes
+OptionDestroyWhiteCreatures = détruire toutes les créatures blanches
+OptionDamageAttackers =
+    { $count ->
+        [one] { $count } blessure à chaque créature attaquante
+       *[other] { $count } blessures à chaque créature attaquante
+    }
+OptionDamageBlockers =
+    { $count ->
+        [one] { $count } blessure à chaque créature bloqueuse
+       *[other] { $count } blessures à chaque créature bloqueuse
+    }
+OptionColorWord = changer un mot de couleur
+OptionLandTypeWord = changer un type de terrain de base
+OptionToBattlefield = renvoyer sur le champ de bataille
+OptionToHand = renvoyer dans la main de son propriétaire
+OptionToLibraryTop = mettre au-dessus de la bibliothèque de son propriétaire
+OptionToLibraryBottom = mettre au-dessous de la bibliothèque de son propriétaire
+OptionCreateToken = créer un jeton { $token }
+OptionScry = regard { $amount }
+OptionEnergy =
+    { $count ->
+        [one] gagner { $count } marqueur « énergie »
+       *[other] gagner { $count } marqueurs « énergie »
+    }
+OptionPlayExiled = pouvoir jouer la carte exilée ce tour-ci
+OptionRevealLand = révéler des cartes jusqu’à révéler une carte de terrain
+OptionRevealNonland = révéler des cartes jusqu’à révéler une carte non-terrain
 OptionSacrificeLand = Sacrifier un terrain
 OptionSacrificeFood = Sacrifier une Nourriture
 OptionSacrificeNonland = Sacrifier un permanent non-terrain
 OptionSacrificeOtherNonland = Sacrifier un autre permanent non-terrain
 OptionDiscardCreature = Se défausser d’une carte de créature
 OptionDiscardNonland = Se défausser d’une carte non-terrain
-OptionLoseLife = Perdre { $amount } points de vie
-OptionTakeDamage = Subir { $amount } blessures
-OptionPayNothing = Ne rien payer
-OptionErupt = La sacrifier : autant de blessures que ses { $counter } à chaque créature sans le vol et à chaque joueur
-OptionSacrificeSelf = Sacrifier
-# Arguments: count
+OptionSacrificePermanent = sacrifier un permanent
+OptionDiscard =
+    { $count ->
+        [one] se défausser d’une carte
+       *[other] se défausser de { $count } cartes
+    }
+OptionDiscardRandom =
+    { $count ->
+        [one] se défausser d’une carte au hasard
+       *[other] se défausser de { $count } cartes au hasard
+    }
+OptionPayLife =
+    { $count ->
+        [one] payer { $count } point de vie
+       *[other] payer { $count } points de vie
+    }
+OptionLoseLife =
+    { $count ->
+        [one] perdre { $count } point de vie
+       *[other] perdre { $count } points de vie
+    }
+OptionTakeDamage =
+    { $count ->
+        [one] subir { $count } blessure
+       *[other] subir { $count } blessures
+    }
+OptionControllerDraws =
+    { $count ->
+        [one] ne rien payer : son contrôleur pioche une carte
+       *[other] ne rien payer : son contrôleur pioche { $count } cartes
+    }
+OptionErupt = sacrifier : 1 blessure par { $counter } à chaque joueur et à chaque créature sans le vol
+OptionSacrificeSelf = sacrifier
 OptionHandToTop =
     { $count ->
-        [one] Mettre une carte de votre main au-dessus de votre bibliothèque
-       *[other] Mettre { $count } cartes de votre main au-dessus de votre bibliothèque
+        [one] mettre une carte de votre main au-dessus de votre bibliothèque
+       *[other] mettre { $count } cartes de votre main au-dessus de votre bibliothèque
     }
-# Arguments: count
 OptionHandToBottom =
     { $count ->
-        [one] Mettre une carte de votre main au-dessous de votre bibliothèque
-       *[other] Mettre { $count } cartes de votre main au-dessous de votre bibliothèque
+        [one] mettre une carte de votre main au-dessous de votre bibliothèque
+       *[other] mettre { $count } cartes de votre main au-dessous de votre bibliothèque
     }
-# Counters something enters with: "1 menace counter".
-# Arguments: count, counter
 OptionWithCounters = { $count } { $counter }
+OptionNothing = ne rien faire
+OptionExileHand = exiler votre main
+OptionDiscardHand = vous défausser de votre main
+OptionShuffleHandGraveyard = mélanger votre main et votre cimetière dans votre bibliothèque
+OptionDraw =
+    { $count ->
+        [one] piocher une carte
+       *[other] piocher { $count } cartes
+    }
+OptionDrawPerEnergy = piocher une carte par énergie payée
+OptionDrawCommander = piocher autant de cartes que la plus grande valeur de mana de votre commander
+SideKhans = Khans
+SideDragons = Dragons
+SideAbzan = Abzan
+SideJeskai = Jeskaï
+SideMardu = Mardu
+SideSultai = Sultaï
+SideTemur = Temur
+SideWar = Guerre
+SidePeace = Paix
+SideMoney = Argent
+SideFriends = Amis
+SideSecrets = Secrets
+SideFame = Célébrité
+SideFortune = Fortune
+SideSilence = Silence
+SideSnitch = Mouchardage
+SideBelieve = Croire
+SideDoubt = Douter
+SideNcr = RNC
+SideLegion = Légion

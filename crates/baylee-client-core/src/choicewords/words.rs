@@ -21,10 +21,25 @@ use baylee_core::ids::SubtypeId;
 use crate::i18n::{Lang, Phrase};
 use crate::interaction::{cost_words, counter_label_counted, sacrifice_words};
 
+/// Where `Effect::AddCounter` puts its counters: on what the ability aims at
+/// (CR 115.1), or on the ability's own source when it aims at nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Onto {
+    Target,
+    Source,
+}
+
+impl Onto {
+    /// For an ability that has targets, or has none.
+    pub(super) const fn of(aims: bool) -> Self {
+        if aims { Self::Target } else { Self::Source }
+    }
+}
+
 /// The words of an option that carries out `effect`.
-pub(super) fn of_effect(lang: Lang, effect: &'static Effect) -> Option<String> {
+pub(super) fn of_effect(lang: Lang, effect: &'static Effect, onto: Onto) -> Option<String> {
     let mut said = Vec::new();
-    effect_words(lang, effect, &mut said)?;
+    effect_words(lang, effect, onto, &mut said)?;
     together(lang, said)
 }
 
@@ -49,31 +64,57 @@ pub(super) fn of_shape(lang: Lang, shape: &'static [CopyMod]) -> Option<String> 
 }
 
 /// The words of accepting `otherwise` by paying nothing, for the player who
-/// was asked to pay.
-pub(super) fn of_declining(lang: Lang, otherwise: &'static [Effect]) -> String {
-    let consequence = match otherwise {
+/// was asked to pay. What happens then is why a player would pay, so an
+/// `otherwise` this does not know is `None`, as an unknown option is.
+pub(super) fn of_declining(lang: Lang, otherwise: &'static [Effect]) -> Option<String> {
+    let counted =
+        |phrase: Phrase, n: u32| Some(sentence(&phrase.text_count(lang, usize::try_from(n).ok()?)));
+    match otherwise {
         [
             Effect::LoseLife {
                 amount: Amount::Fixed(n),
                 target,
             },
-        ] if *target != PlayerRel::You => {
-            Some(Phrase::OptionLoseLife.fill(lang, &[&n.to_string()]))
-        }
+        ] if *target != PlayerRel::You => counted(Phrase::OptionLoseLife, *n),
         [
             Effect::DealDamage {
                 amount: Amount::Fixed(n),
                 target: TargetSpec::Player(hit),
             },
-        ] if *hit != PlayerRel::You => Some(Phrase::OptionTakeDamage.fill(lang, &[&n.to_string()])),
+        ] if *hit != PlayerRel::You => counted(Phrase::OptionTakeDamage, *n),
+        // The ability's controller draws, and the one asked is somebody else
+        // (Indulgent Tormentor).
+        [
+            Effect::DrawCards {
+                amount: Amount::Fixed(n),
+            },
+        ] => counted(Phrase::OptionControllerDraws, *n),
         _ => None,
-    };
-    consequence.unwrap_or_else(|| Phrase::OptionPayNothing.text(lang).to_owned())
+    }
 }
 
 /// The words of an option to pay `cost`.
 pub(super) fn of_cost(lang: Lang, cost: &'static CostPart) -> Option<String> {
-    cost_words(cost, lang).map(|words| sentence(&words))
+    price(lang, cost).map(|words| sentence(&words))
+}
+
+/// `cost` as something to do, in the same form as every other option.
+fn price(lang: Lang, cost: &'static CostPart) -> Option<String> {
+    match cost {
+        CostPart::Sacrifice(filter) => sacrificed(lang, filter),
+        CostPart::Discard(filter) if **filter == Filter::Any => {
+            Some(Phrase::OptionDiscard.text_count(lang, 1))
+        }
+        CostPart::PayLife(n) => Some(Phrase::OptionPayLife.text_count(lang, usize::from(*n))),
+        _ => cost_words(cost, lang),
+    }
+}
+
+fn sacrificed(lang: Lang, filter: &Filter) -> Option<String> {
+    if *filter == Filter::ControlledByYou {
+        return Some(Phrase::OptionSacrificePermanent.text(lang).to_owned());
+    }
+    sacrifice_words(filter, lang)
 }
 
 /// `words` as a row begins: the first letter large, in the scripts that have
@@ -85,7 +126,8 @@ fn sentence(words: &str) -> String {
     })
 }
 
-fn together(lang: Lang, mut said: Vec<String>) -> Option<String> {
+/// `said` in one row, each thing once.
+pub(super) fn together(lang: Lang, mut said: Vec<String>) -> Option<String> {
     // "Up to one target creature and this creature each gain first strike"
     // is two instructions and one thing to read.
     let mut seen: Vec<String> = Vec::new();
@@ -105,8 +147,14 @@ fn together(lang: Lang, mut said: Vec<String>) -> Option<String> {
     clippy::too_many_lines,
     reason = "one arm per instruction an option carries out"
 )]
-fn effect_words(lang: Lang, effect: &'static Effect, said: &mut Vec<String>) -> Option<()> {
+fn effect_words(
+    lang: Lang,
+    effect: &'static Effect,
+    onto: Onto,
+    said: &mut Vec<String>,
+) -> Option<()> {
     let one = |phrase: Phrase| phrase.text(lang).to_owned();
+    let counted = |phrase: Phrase, n: u32| Some(phrase.text_count(lang, usize::try_from(n).ok()?));
     let words = match effect {
         Effect::Sequence(steps) => {
             if let Some(words) = eruption(lang, steps) {
@@ -114,7 +162,7 @@ fn effect_words(lang: Lang, effect: &'static Effect, said: &mut Vec<String>) -> 
                 return Some(());
             }
             for step in *steps {
-                effect_words(lang, step, said)?;
+                effect_words(lang, step, onto, said)?;
             }
             return Some(());
         }
@@ -144,11 +192,15 @@ fn effect_words(lang: Lang, effect: &'static Effect, said: &mut Vec<String>) -> 
         Effect::AddCounter {
             kind,
             amount: Amount::Fixed(n),
+        } if onto == Onto::Target => counters(lang, Phrase::OptionPutCounters, *kind, *n)?,
+        Effect::AddCounter {
+            kind,
+            amount: Amount::Fixed(n),
         }
         | Effect::AddCounterSource {
             kind,
             amount: Amount::Fixed(n),
-        } => counters(lang, Phrase::OptionPutCounters, *kind, *n)?,
+        } => counters(lang, Phrase::OptionPutCountersHere, *kind, *n)?,
         Effect::RemoveCounterSelf { kind, n } => {
             counters(lang, Phrase::OptionRemoveCounters, *kind, u32::from(*n))?
         }
@@ -164,7 +216,7 @@ fn effect_words(lang: Lang, effect: &'static Effect, said: &mut Vec<String>) -> 
             } else {
                 return None;
             };
-            phrase.fill(lang, &[&n.to_string()])
+            counted(phrase, *n)?
         }
         Effect::ChangeTextWord { kind } | Effect::ChangeTextWordThisTurn { kind } => {
             one(match kind {
@@ -184,11 +236,11 @@ fn effect_words(lang: Lang, effect: &'static Effect, said: &mut Vec<String>) -> 
         }
         Effect::Scry {
             amount: Amount::Fixed(n),
-        } => Phrase::RunicRewardScry.fill(lang, &[&n.to_string()]),
+        } => Phrase::OptionScry.fill(lang, &[&n.to_string()]),
         Effect::Energy {
             who: PlayerRel::You,
             amount: Amount::Fixed(n),
-        } => Phrase::OptionEnergy.fill(lang, &[&n.to_string()]),
+        } => counted(Phrase::OptionEnergy, *n)?,
         Effect::GrantRememberedExilePermission { permission, .. }
             if *permission
                 == baylee_cards_dsl::ExilePermission::play(
@@ -209,7 +261,7 @@ fn effect_words(lang: Lang, effect: &'static Effect, said: &mut Vec<String>) -> 
             player: PlayerRel::You,
             cost,
             ..
-        } => cost_words(cost, lang)?,
+        } => price(lang, cost)?,
         Effect::PlayerMayPayManaThen {
             player: PlayerRel::You,
             cost,
@@ -228,11 +280,11 @@ fn effect_words(lang: Lang, effect: &'static Effect, said: &mut Vec<String>) -> 
         Effect::DiscardForPlayers {
             who: PlayerRel::You,
             count,
-        } => Phrase::BuybackPriceDiscard.text_count(lang, usize::from(*count)),
+        } => Phrase::OptionDiscard.text_count(lang, usize::from(*count)),
         Effect::DiscardRandom {
             who: PlayerRel::You,
             count: Amount::Fixed(n),
-        } => Phrase::BuybackPriceDiscardRandom.text_count(lang, usize::try_from(*n).ok()?),
+        } => counted(Phrase::OptionDiscardRandom, *n)?,
         Effect::PutFromHandOnTop { count } => {
             Phrase::OptionHandToTop.text_count(lang, usize::from(*count))
         }
@@ -254,7 +306,7 @@ fn effect_words(lang: Lang, effect: &'static Effect, said: &mut Vec<String>) -> 
             filter,
             check: Filter::Any,
             ..
-        } => sacrifice_words(filter, lang)?,
+        } => sacrificed(lang, filter)?,
         _ => return None,
     };
     said.push(words);
@@ -432,7 +484,7 @@ fn eruption(lang: Lang, steps: &'static [Effect]) -> Option<String> {
         return None;
     };
     (kind == same && **filter == GROUNDED).then(|| {
-        let label = crate::interaction::counter_label(*kind, lang);
+        let label = counter_label_counted(*kind, lang, 1);
         Phrase::OptionErupt.fill(lang, &[&label])
     })
 }

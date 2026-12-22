@@ -18,42 +18,96 @@
 //! damage it deals and not what it may point at, and the board has nothing to
 //! say about that number.
 
+use std::collections::BTreeSet;
+
 use baylee_cards_dsl::{AbilityDef, TargetReq, TargetSpec};
 use baylee_client_core::decision::resource_player;
 use baylee_core::ids::ObjectId;
 use baylee_engine::choice::{NumberPrompt, Pending};
+use bevy::prelude::{App, IntoScheduleConfigs, ResMut, Update};
 
-use crate::Duel;
+use crate::{Duel, DuelSet};
 
-/// Whether `object` is a target the spell being cast could take at the X now
-/// on the dial. `false` while no such X is being asked for.
-#[must_use]
-pub fn would_be_target(duel: &Duel, object: ObjectId) -> bool {
-    let (Some(interaction), Some(view)) = (duel.interaction.as_ref(), duel.view.as_ref()) else {
-        return false;
-    };
+/// What the spell being cast could target, and the question that was read for.
+///
+/// Read once per view and per turn of the dial, and not by each card that is
+/// drawn: a requirement walks a whole zone, and the table asks about every
+/// card on it every frame.
+#[derive(Clone, Debug, Default)]
+pub struct Lit {
+    asked: Option<(ObjectId, u32)>,
+    targets: BTreeSet<ObjectId>,
+}
+
+impl Lit {
+    /// The targets at the X now on the dial, from the view as it stands.
+    pub(crate) fn read(duel: &Duel) -> Self {
+        let asked = on_the_dial(duel);
+        let targets = asked
+            .zip(duel.view.as_ref())
+            .map_or_default(|((spell, x), view)| {
+                requirements(view, spell)
+                    .flat_map(|spec| {
+                        crate::targeting::targets_at_x(view, &spec, spell, x, &|a, b| {
+                            crate::hud::same_team(duel.statics.as_ref(), a, b)
+                        })
+                    })
+                    .collect()
+            });
+        Self { asked, targets }
+    }
+}
+
+/// The spell whose X this seat is being asked for, and the number on the dial.
+///
+/// `None` for a mana ability's X inside the payment of a spell: the view
+/// names no spell being cast then, because the cast can no longer be taken
+/// back by an answer to that question.
+fn on_the_dial(duel: &Duel) -> Option<(ObjectId, u32)> {
+    let (interaction, view) = (duel.interaction.as_ref()?, duel.view.as_ref()?);
     let Pending::ChooseNumber {
         player,
         reason: NumberPrompt::X,
         ..
     } = interaction.pending()
     else {
-        return false;
+        return None;
     };
     // The view names the spell this seat is casting, or the one it casts for
     // the player it controls (CR 723.5), and nobody else's.
     if *player != resource_player(view) {
-        return false;
+        return None;
     }
-    let Some(spell) = view.casting else {
-        return false;
-    };
-    let x = interaction.number();
-    requirements(view, spell).any(|spec| {
-        crate::targeting::target_at_x(view, &spec, spell, object, x, |a, b| {
-            crate::hud::same_team(duel.statics.as_ref(), a, b)
-        })
-    })
+    Some((view.casting?, interaction.number()))
+}
+
+/// The dial is turned among the inputs, and every card drawn after them in
+/// the same frame asks.
+pub(crate) fn install(app: &mut App) {
+    app.add_systems(
+        Update,
+        follow_the_dial
+            .after(DuelSet::Input)
+            .before(DuelSet::Present),
+    );
+}
+
+/// Reads the targets again when the dial was turned or its question went
+/// away. A new view reads them itself (`rebuild_board`), so at rest this
+/// writes nothing.
+pub(crate) fn follow_the_dial(mut duel: ResMut<Duel>) {
+    if duel.x_targets.asked != on_the_dial(&duel) {
+        let lit = Lit::read(&duel);
+        duel.x_targets = lit;
+    }
+}
+
+/// Whether `object` is a target the spell being cast could take at the X now
+/// on the dial. `false` while no such X is being asked for.
+#[must_use]
+pub fn would_be_target(duel: &Duel, object: ObjectId) -> bool {
+    let lit = &duel.x_targets;
+    lit.targets.contains(&object) && lit.asked == on_the_dial(duel)
 }
 
 /// What `spell` targets, one spec per instance of the word
@@ -326,6 +380,80 @@ pub(crate) mod tests {
             assert_eq!(lit.contains(&top), expected, "X = {x}");
             assert!(!lit.contains(&obj(43)), "X = {x}: another graveyard");
         }
+    }
+
+    /// The number is typed or stepped on the question alone, with no view and
+    /// no board behind it, and the cards drawn that same frame are lit for
+    /// the new number. Between two turns nothing is read again: a table at
+    /// rest is not written.
+    #[test]
+    fn the_light_is_read_once_per_turn_of_the_dial() {
+        use bevy::prelude::DetectChanges;
+
+        #[derive(bevy::prelude::Resource, Default)]
+        struct Turn(Option<u32>);
+        #[derive(bevy::prelude::Resource, Default)]
+        struct Drawn(Vec<u32>);
+
+        let duel = dialled(
+            "Killing Glare",
+            0,
+            |view| {
+                view.with_battlefield(
+                    1,
+                    vec![
+                        of(31, 1, TypeSet::CREATURE, 2),
+                        of(32, 1, TypeSet::CREATURE, 3),
+                    ],
+                )
+            },
+            |view| {
+                view.battlefield[0].power = Some(1);
+                view.battlefield[1].power = Some(4);
+            },
+        );
+        let mut app = App::new();
+        app.insert_resource(duel)
+            .init_resource::<Turn>()
+            .init_resource::<Drawn>()
+            .configure_sets(
+                Update,
+                (DuelSet::Sync, DuelSet::Input, DuelSet::Present).chain(),
+            );
+        install(&mut app);
+        app.add_systems(
+            Update,
+            (
+                (|mut turn: ResMut<Turn>, mut duel: ResMut<Duel>| {
+                    if let Some(digit) = turn.0.take() {
+                        let question = duel.interaction.as_mut().expect("the X question");
+                        question.set_number(digit);
+                    }
+                })
+                .in_set(DuelSet::Input),
+                (|duel: bevy::prelude::Res<Duel>, mut drawn: ResMut<Drawn>| {
+                    drawn.0 = lit(&duel, 31..=32);
+                })
+                .in_set(DuelSet::Present),
+            ),
+        );
+        let mut frame = |turn: Option<u32>| {
+            app.world_mut().resource_mut::<Turn>().0 = turn;
+            let before = app.world().read_change_tick();
+            app.update();
+            let written = app
+                .world()
+                .resource_ref::<Duel>()
+                .last_changed()
+                .is_newer_than(before, app.world().read_change_tick());
+            (app.world().resource::<Drawn>().0.clone(), written)
+        };
+        frame(None);
+        assert_eq!(frame(None), (vec![], false), "at rest nothing is read");
+        assert_eq!(frame(Some(1)), (vec![31], true));
+        assert_eq!(frame(None), (vec![31], false));
+        assert_eq!(frame(Some(4)), (vec![31, 32], true));
+        assert_eq!(frame(None), (vec![31, 32], false));
     }
 
     /// The view names the spell only to the seat casting it, and another

@@ -161,16 +161,107 @@ fn primal_clay_asks_its_shape_in_words() {
     until_the_choice(&mut engine);
     assert_eq!(
         rows(&engine, Lang::En),
-        [
-            "3/3 artifact creature",
-            "2/2 artifact creature with flying",
-            "1/6 Wall artifact creature with defender"
-        ],
-        "the card's own words, which are on record"
+        ["3/3", "2/2, flying", "1/6, Wall, defender"]
     );
     assert_eq!(
         rows(&engine, Lang::De),
-        ["3/3", "2/2, Flugfähigkeit", "1/6, Mauer, Verteidiger"],
-        "and the effect's words where the card's are English"
+        ["3/3", "2/2, Flugfähigkeit", "1/6, Mauer, Verteidiger"]
     );
+}
+
+/// A question from the wire to the row: the note the host sends beside it
+/// (`ChoiceRequest.context`) names the ability that asks. The bearer of
+/// Hunter's Axe prints a modal trigger of its own, so the view alone leaves
+/// open which of the two asks, and the rows were bare modes where the
+/// language-model seat read the keywords.
+#[test]
+fn the_note_beside_a_question_reaches_the_rows() {
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    use baylee_engine::choice::{CastModeDesc, CastModeKind};
+    use baylee_engine::engine::DecisionNote;
+    use baylee_protocol::v1;
+    use baylee_view::RulesFace;
+
+    let card = |name: &str| entry(name).card;
+    let (bearer, axe) = (card("Inspirit, Flagship Vessel"), card("Hunter's Axe"));
+    let mut permanent = printed(1, 0, "Inspirit, Flagship Vessel", 0);
+    permanent.card.as_mut().expect("a card").index = bearer;
+    permanent.rules = Some(RulesFace {
+        card: bearer,
+        face: 0,
+    });
+    let object = permanent.id;
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![permanent])
+        .with_awaiting(Some(0))
+        .build();
+    let grant = baylee_cards::by_index(axe)
+        .expect("a card")
+        .abilities_for_face(0)
+        .iter()
+        .position(|ability| {
+            matches!(ability, baylee_cards_dsl::AbilityDef::Static(given)
+                if matches!(given.modifier, baylee_cards_dsl::Modifier::GrantTriggeredDefinition(_)))
+        })
+        .expect("the Axe's grant");
+    let note = DecisionNote {
+        source: Some(object),
+        printed: Some((axe, 0)),
+        ability: u32::try_from(grant).ok(),
+        done: Some(0),
+        ..DecisionNote::default()
+    };
+    let pending = Pending::ChooseCastMode {
+        player: ME,
+        object,
+        options: (0..2)
+            .map(|i| CastModeDesc {
+                index: u32::try_from(i).expect("two options"),
+                kind: CastModeKind::Mode(i),
+                cost: baylee_core::mana::ManaCost::ZERO,
+            })
+            .collect(),
+    };
+    let rows_for = |context: Vec<u8>| -> Vec<String> {
+        let envelope = v1::Envelope {
+            msg: Some(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+                game_id: String::new(),
+                seq: 1,
+                decision_id: Some(1),
+                pending: baylee_core::wire::encode(&pending),
+                context,
+            })),
+        };
+        let question = crate::host::host_message(envelope, &mut crate::host::SeatViews::default())
+            .expect("a question");
+        let app = crate::cue_feed_tests::table_told(vec![
+            crate::host::HostMessage::View(Box::new(view.clone()), None),
+            question,
+        ]);
+        let duel = app.world().resource::<Duel>();
+        let asked = duel.interaction.as_ref().expect("a question stands");
+        crate::choices::options(
+            &asked.prompt(),
+            Lang::En,
+            None,
+            duel.chooser_search(),
+            crate::choices::FaceNames {
+                view: duel.view.as_ref(),
+                texts: None,
+            },
+        )
+        .expect("a chooser")
+        .into_iter()
+        .map(|row| row.label)
+        .collect()
+    };
+    let gifts = ["Trample", "Deathtouch"];
+    assert_eq!(rows_for(baylee_core::wire::encode(&note)), gifts);
+    // Without a note, and with one this build cannot read, the question
+    // stands as it did.
+    for context in [Vec::new(), vec![0xff; 3]] {
+        let rows = rows_for(context);
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows, gifts);
+    }
 }

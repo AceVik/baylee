@@ -6,44 +6,42 @@
 //! numbers about one object (`Pending::ChooseCastMode`), and a card prints no
 //! sentence per number. A chooser with nothing else to say drew "Mode 1" and
 //! "Mode 2". What each number does is in the card's definition, so the words
-//! come from there, in the player's language; where the card's own words are
-//! known (`baylee_cards::lines`), English reads those.
+//! come from there, in the player's language and in English alike. The words
+//! the card prints for an option are part of a longer sentence and lie
+//! without it: Urborg "loses first strike or swampwalk", and "first strike"
+//! alone reads as the gift of it.
 //!
 //! The client's chooser and the language-model seat's menu read this one
 //! function, so a player and a model are told the same.
 
 mod asked;
+mod sides;
 mod words;
 
-use baylee_cards::lines::{face_modes, inline_mode_words};
+use baylee_cards::lines::face_modes;
 use baylee_core::ids::{CardIndex, ObjectId};
 use baylee_engine::choice::{CastModeDesc, CastModeKind};
+use baylee_engine::engine::DecisionNote;
 use baylee_view::{PlayerView, StackItem};
 
 use crate::i18n::Lang;
 use asked::Options;
 
-/// What one card's face or one ability asks, and which printed face that is.
-struct Asking {
-    face: Option<(CardIndex, usize)>,
-    choices: Vec<Options>,
-}
-
 /// The words of every option of the choice `object` asks for, in the order of
 /// `options`; `None` where the question is no such choice (a modal spell's
-/// mode, a cost) or the view does not say which.
+/// mode, a cost) or nothing says which it is.
 ///
-/// `resolving` is what the asker knows of the moment beyond the view: that
-/// something resolving asks (`DecisionNote::done`). Without it an object that
-/// could as well be announcing a printed mode stays unread, because a wrong
-/// word is worse than a number.
+/// `note` is what came with the question ([`DecisionNote`]): it says whether
+/// something resolving asks, and which printed ability that is. Without it an
+/// object that could as well be announcing a printed mode stays unread,
+/// because a wrong word is worse than a number.
 #[must_use]
 pub fn option_words(
     lang: Lang,
     view: &PlayerView,
     object: ObjectId,
     options: &[CastModeDesc],
-    resolving: bool,
+    note: Option<&DecisionNote>,
 ) -> Option<Vec<String>> {
     let offered: Vec<usize> = options
         .iter()
@@ -52,51 +50,40 @@ pub fn option_words(
             _ => None,
         })
         .collect::<Option<_>>()?;
+    let resolving = note.filter(|note| note.done.is_some());
     let holder = holder(view, object);
     let announces = |(card, face)| {
         let modes = printed_modes(card, face);
         offered.iter().all(|i| *i < modes)
     };
-    if !resolving && holder.is_some_and(announces) {
+    if resolving.is_none() && holder.is_some_and(announces) {
         return None;
     }
+    let one_reading = |choices: Vec<Options>| {
+        let mut readings = choices
+            .iter()
+            .filter_map(|choice| choice.words(lang, &offered, Some(view)));
+        let first = readings.next()?;
+        readings.all(|other| other == first).then_some(first)
+    };
     // An ability that brings its own source back asks what the source enters
     // as, so what enters is read after what resolves. A spell and a card put
     // onto the battlefield by something else have only their own face.
-    let (resolves, enters) = match resolving_ability(view, object) {
-        Some(ability) => (
-            ability.words(lang, &offered),
-            holder.map(|(card, face)| entering(card, face)),
-        ),
-        None => (None, holder.map(|(card, face)| whole_face(card, face))),
-    };
-    resolves.or_else(|| enters?.words(lang, &offered))
-}
-
-impl Asking {
-    /// The options in words, when exactly one reading of `offered` is left.
-    fn words(&self, lang: Lang, offered: &[usize]) -> Option<Vec<String>> {
-        let mut readings = self
-            .choices
-            .iter()
-            .filter_map(|choice| choice.words(lang, offered));
-        let first = readings.next()?;
-        if !readings.all(|other| other == first) {
-            return None;
+    let asking = resolving
+        .filter(|note| note.source == Some(object))
+        .and_then(named_ability)
+        .or_else(|| topmost_ability(view, object));
+    let entering = match asking {
+        Some(asked) => {
+            if let Some(words) = one_reading(asked) {
+                return Some(words);
+            }
+            let (card, face) = holder?;
+            entering(card, face)
         }
-        Some(self.printed(lang, offered).unwrap_or(first))
-    }
-
-    /// The card's own words, which are English and checked against its
-    /// sentence. Another language is better served by its own words for the
-    /// effect than by an English fragment.
-    fn printed(&self, lang: Lang, offered: &[usize]) -> Option<Vec<String>> {
-        let (card, face) = self.face.filter(|_| lang == Lang::En)?;
-        offered
-            .iter()
-            .map(|i| inline_mode_words(card, face, *i).map(str::to_owned))
-            .collect()
-    }
+        None => holder.map(|(card, face)| whole_face(card, face))?,
+    };
+    one_reading(entering)
 }
 
 /// How many modes the front modal ability of `card`'s face prints.
@@ -118,24 +105,46 @@ fn holder(view: &PlayerView, object: ObjectId) -> Option<(CardIndex, usize)> {
 }
 
 /// What `card`'s face asks for as it enters.
-fn entering(card: CardIndex, face: usize) -> Asking {
-    Asking {
-        face: Some((card, face)),
-        choices: baylee_cards::by_index(card)
-            .and_then(|def| def.faces.get(face))
-            .map_or_else(Vec::new, asked::as_it_enters),
-    }
+fn entering(card: CardIndex, face: usize) -> Vec<Options> {
+    baylee_cards::by_index(card)
+        .and_then(|def| def.faces.get(face))
+        .map_or_else(Vec::new, asked::as_it_enters)
 }
 
 /// Everything `card`'s face asks for, as it enters and as it resolves.
-fn whole_face(card: CardIndex, face: usize) -> Asking {
-    let mut asking = entering(card, face);
+fn whole_face(card: CardIndex, face: usize) -> Vec<Options> {
+    let mut choices = entering(card, face);
     if let Some(def) = baylee_cards::by_index(card) {
         for ability in def.abilities_for_face(face) {
-            asking.choices.extend(asked::as_it_resolves(ability));
+            choices.extend(asked::as_it_resolves(ability));
         }
     }
-    asking
+    choices
+}
+
+/// What the ability at `index` of `token`'s printed list asks.
+fn token_ability(token: u16, index: u32) -> Option<Vec<Options>> {
+    baylee_cards::tokens::by_token_id(token)?
+        .abilities
+        .get(usize::try_from(index).ok()?)
+        .map(asked::as_it_resolves)
+}
+
+/// What the ability `note` names asks: the one that is resolving, by the
+/// place it is printed at. A grant is named by the card that grants it.
+fn named_ability(note: &DecisionNote) -> Option<Vec<Options>> {
+    if let Some(token) = note.token {
+        return token_ability(token, note.ability?);
+    }
+    let (card, face) = note.printed?;
+    let face = usize::from(face);
+    let Some(index) = note.ability else {
+        return Some(whole_face(card, face));
+    };
+    baylee_cards::by_index(card)?
+        .abilities_for_face(face)
+        .get(usize::try_from(index).ok()?)
+        .map(asked::as_it_resolves)
 }
 
 /// What the ability on top of the stack asks, when `object` is its source:
@@ -145,7 +154,7 @@ fn whole_face(card: CardIndex, face: usize) -> Asking {
 /// A grant is read off the face that grants it, which the row names beside
 /// the holder's handle, and so is a handle that counts another list than one
 /// face's (a Room's, CR 709.5).
-fn resolving_ability(view: &PlayerView, object: ObjectId) -> Option<Asking> {
+fn topmost_ability(view: &PlayerView, object: ObjectId) -> Option<Vec<Options>> {
     let Some(StackItem::Ability {
         source,
         ability,
@@ -160,13 +169,7 @@ fn resolving_ability(view: &PlayerView, object: ObjectId) -> Option<Asking> {
         return None;
     }
     if let Some(named) = token {
-        let ability = baylee_cards::tokens::by_token_id(named.token)?
-            .abilities
-            .get(usize::try_from(named.index).ok()?)?;
-        return Some(Asking {
-            face: None,
-            choices: asked::as_it_resolves(ability),
-        });
+        return token_ability(named.token, named.index);
     }
     let printed = (*rules)?;
     let (card, face) = (printed.card, usize::from(printed.face));
@@ -177,13 +180,7 @@ fn resolving_ability(view: &PlayerView, object: ObjectId) -> Option<Asking> {
             def.abilities_for_face(face)
                 .get(usize::try_from(named.index).ok()?)
         });
-    Some(match exact {
-        Some(ability) => Asking {
-            face: Some((card, face)),
-            choices: asked::as_it_resolves(ability),
-        },
-        None => whole_face(card, face),
-    })
+    Some(exact.map_or_else(|| whole_face(card, face), asked::as_it_resolves))
 }
 
 #[cfg(test)]

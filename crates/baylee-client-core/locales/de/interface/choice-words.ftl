@@ -1,5 +1,5 @@
 OptionTogether = { $first }, { $second }
-OptionLoses = Verliert { $ability }
+OptionLoses = verliert { $ability }
 AbilityBanding = Bündnisfähigkeit
 AbilityFlying = Flugfähigkeit
 AbilityFirstStrike = Erstschlag
@@ -9,10 +9,10 @@ AbilityHaste = Eile
 AbilityVigilance = Wachsamkeit
 AbilityLifelink = Lebensverknüpfung
 AbilityDeathtouch = Todesberührung
-AbilityMenace = bedrohlich
+AbilityMenace = Bedrohlichkeit
 AbilityReach = Reichweite
-AbilityHexproof = fluchsicher
-AbilityIndestructible = unzerstörbar
+AbilityHexproof = Fluchsicherheit
+AbilityIndestructible = Unzerstörbarkeit
 AbilityShadow = Irrealität
 AbilitySwampwalk = Sumpftarnung
 AbilityDefender = Verteidiger
@@ -28,52 +28,109 @@ AbilityProtectionChosen = Schutz vor einer Farbe deiner Wahl
 OptionBaseSize = Basis-Stärke und -Widerstandskraft { $power }/{ $toughness }
 OptionBasePower = Basis-Stärke { $power }
 OptionBaseToughness = Basis-Widerstandskraft { $toughness }
-OptionTap = Tappen
-OptionUntap = Enttappen
-OptionPutCounters = { $count } { $counter } darauf legen
-OptionRemoveCounters = { $count } { $counter } davon entfernen
-OptionDestroyEnchantments = Alle Verzauberungen zerstören
-OptionDestroyNonwhiteEnchantments = Alle nichtweißen Verzauberungen zerstören
-OptionDestroyLands = Alle Länder zerstören
-OptionDestroyCreatures = Alle Kreaturen zerstören
-OptionDestroyGreenCreatures = Alle grünen Kreaturen zerstören
-OptionDestroyWhiteCreatures = Alle weißen Kreaturen zerstören
-OptionDamageAttackers = { $amount } Schaden für jede angreifende Kreatur
-OptionDamageBlockers = { $amount } Schaden für jede blockende Kreatur
-OptionColorWord = Ein Farbwort ändern
-OptionLandTypeWord = Einen Standardland-Typ ändern
-OptionToBattlefield = Ins Spiel zurückbringen
-OptionToHand = Auf die Hand des Besitzers zurückbringen
-OptionToLibraryTop = Oben auf die Bibliothek des Besitzers legen
-OptionToLibraryBottom = Unter die Bibliothek des Besitzers legen
-OptionCreateToken = Einen { $token }-Spielstein erzeugen
-OptionEnergy = { $amount } Energie erhalten
-OptionPlayExiled = Du darfst die ins Exil geschickte Karte in diesem Zug spielen
-OptionRevealLand = Karten aufdecken bis zu einer Länderkarte
-OptionRevealNonland = Karten aufdecken bis zu einer Nichtland-Karte
+OptionTap = tappen
+OptionUntap = enttappen
+OptionPutCounters = { $count } { $counter } auf das Ziel legen
+OptionPutCountersHere = { $count } { $counter } auf dieses Permanent legen
+OptionRemoveCounters = { $count } { $counter } von diesem Permanent entfernen
+OptionDestroyEnchantments = alle Verzauberungen zerstören
+OptionDestroyNonwhiteEnchantments = alle nichtweißen Verzauberungen zerstören
+OptionDestroyLands = alle Länder zerstören
+OptionDestroyCreatures = alle Kreaturen zerstören
+OptionDestroyGreenCreatures = alle grünen Kreaturen zerstören
+OptionDestroyWhiteCreatures = alle weißen Kreaturen zerstören
+OptionDamageAttackers = { $count } Schaden für jede angreifende Kreatur
+OptionDamageBlockers = { $count } Schaden für jede blockende Kreatur
+OptionColorWord = ein Farbwort ändern
+OptionLandTypeWord = einen Standardland-Typ ändern
+OptionToBattlefield = ins Spiel zurückbringen
+OptionToHand = auf die Hand des Besitzers zurückbringen
+OptionToLibraryTop = oben auf die Bibliothek des Besitzers legen
+OptionToLibraryBottom = unter die Bibliothek des Besitzers legen
+OptionCreateToken = einen { $token }-Spielstein erzeugen
+OptionScry = Hellsicht { $amount }
+OptionEnergy =
+    { $count ->
+        [one] { $count } Energiemarke erhalten
+       *[other] { $count } Energiemarken erhalten
+    }
+OptionPlayExiled = die ins Exil geschickte Karte in diesem Zug spielen dürfen
+OptionRevealLand = Karten aufdecken, bis du eine Länderkarte aufdeckst
+OptionRevealNonland = Karten aufdecken, bis du eine Nichtland-Karte aufdeckst
 OptionSacrificeLand = Ein Land opfern
 OptionSacrificeFood = Eine Speise opfern
 OptionSacrificeNonland = Ein Permanent opfern, das kein Land ist
 OptionSacrificeOtherNonland = Ein anderes Permanent opfern, das kein Land ist
 OptionDiscardCreature = Eine Kreaturenkarte abwerfen
 OptionDiscardNonland = Eine Nichtland-Karte abwerfen
-OptionLoseLife = { $amount } Lebenspunkte verlieren
-OptionTakeDamage = { $amount } Schaden erhalten
-OptionPayNothing = Nichts bezahlen
-OptionErupt = Opfern: Schaden in Höhe seiner { $counter } für jede Kreatur ohne Flugfähigkeit und jeden Spieler
-OptionSacrificeSelf = Opfern
-# Arguments: count
+OptionSacrificePermanent = ein Permanent opfern
+OptionDiscard =
+    { $count ->
+        [one] eine Karte abwerfen
+       *[other] { $count } Karten abwerfen
+    }
+OptionDiscardRandom =
+    { $count ->
+        [one] eine zufällige Karte abwerfen
+       *[other] { $count } zufällige Karten abwerfen
+    }
+OptionPayLife =
+    { $count ->
+        [one] { $count } Lebenspunkt zahlen
+       *[other] { $count } Lebenspunkte zahlen
+    }
+OptionLoseLife =
+    { $count ->
+        [one] { $count } Lebenspunkt verlieren
+       *[other] { $count } Lebenspunkte verlieren
+    }
+OptionTakeDamage = { $count } Schaden erhalten
+OptionControllerDraws =
+    { $count ->
+        [one] nichts bezahlen: der Beherrscher zieht eine Karte
+       *[other] nichts bezahlen: der Beherrscher zieht { $count } Karten
+    }
+OptionErupt = opfern: je { $counter } 1 Schaden für jeden Spieler und jede Kreatur ohne Flugfähigkeit
+OptionSacrificeSelf = opfern
 OptionHandToTop =
     { $count ->
-        [one] Eine Karte aus der Hand oben auf die Bibliothek legen
+        [one] eine Karte aus der Hand oben auf die Bibliothek legen
        *[other] { $count } Karten aus der Hand oben auf die Bibliothek legen
     }
-# Arguments: count
 OptionHandToBottom =
     { $count ->
-        [one] Eine Karte aus der Hand unter die Bibliothek legen
+        [one] eine Karte aus der Hand unter die Bibliothek legen
        *[other] { $count } Karten aus der Hand unter die Bibliothek legen
     }
-# Counters something enters with: "1 menace counter".
-# Arguments: count, counter
 OptionWithCounters = { $count } { $counter }
+OptionNothing = nichts tun
+OptionExileHand = deine Hand ins Exil schicken
+OptionDiscardHand = deine Hand abwerfen
+OptionShuffleHandGraveyard = deine Hand und deinen Friedhof in die Bibliothek mischen
+OptionDraw =
+    { $count ->
+        [one] eine Karte ziehen
+       *[other] { $count } Karten ziehen
+    }
+OptionDrawPerEnergy = eine Karte je bezahlter Energie ziehen
+OptionDrawCommander = Karten in Höhe des größten Manabetrags deines Commanders ziehen
+SideKhans = Khane
+SideDragons = Drachen
+SideAbzan = Abzan
+SideJeskai = Jeskai
+SideMardu = Mardu
+SideSultai = Sultai
+SideTemur = Temur
+SideWar = Krieg
+SidePeace = Frieden
+SideMoney = Geld
+SideFriends = Freunde
+SideSecrets = Geheimnisse
+SideFame = Ruhm
+SideFortune = Reichtum
+SideSilence = Schweigen
+SideSnitch = Verpfeifen
+SideBelieve = Glauben
+SideDoubt = Zweifeln
+SideNcr = RNK
+SideLegion = Legion

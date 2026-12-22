@@ -55,6 +55,7 @@ pub(super) fn add_present_systems(app: &mut App) {
     crate::shellkit::entry::install::<hud::log_search::LogSearch>(app);
     hud::tower::install(app);
     elimination::install(app);
+    xpreview::install(app);
     app.init_resource::<hud::StackFold>()
         .add_message::<crate::OpenLogAssistant>()
         .init_resource::<hud::HandArrival>()

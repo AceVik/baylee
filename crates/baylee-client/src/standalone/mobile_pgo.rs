@@ -210,7 +210,7 @@ mod tests {
                 match message {
                     HostMessage::Static(data) => duel.statics = Some(*data),
                     HostMessage::View(view, _) => duel.receive_view(*view),
-                    HostMessage::Choice(prompt) => duel.receive_choice(*prompt),
+                    HostMessage::Choice(prompt, _) => duel.receive_choice(*prompt),
                     HostMessage::Curtain => duel.curtain_up = true,
                     HostMessage::Failed(reason) => panic!("training action failed: {reason}"),
                     _ => {}

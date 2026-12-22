@@ -28,18 +28,19 @@ AbilityProtectionChosen = 反你所選顏色保護
 OptionBaseSize = 基礎力量與防禦力為{ $power }/{ $toughness }
 OptionBasePower = 基礎力量為{ $power }
 OptionBaseToughness = 基礎防禦力為{ $toughness }
-OptionTap = 橫置
-OptionUntap = 重置
-OptionPutCounters = 放置{ $count }個{ $counter }
-OptionRemoveCounters = 移去{ $count }個{ $counter }
+OptionTap = 橫置它
+OptionUntap = 重置它
+OptionPutCounters = 在目標上放置{ $count }個{ $counter }
+OptionPutCountersHere = 在此永久物上放置{ $count }個{ $counter }
+OptionRemoveCounters = 從此永久物上移去{ $count }個{ $counter }
 OptionDestroyEnchantments = 消滅所有結界
 OptionDestroyNonwhiteEnchantments = 消滅所有非白色結界
 OptionDestroyLands = 消滅所有地
 OptionDestroyCreatures = 消滅所有生物
 OptionDestroyGreenCreatures = 消滅所有綠色生物
 OptionDestroyWhiteCreatures = 消滅所有白色生物
-OptionDamageAttackers = 對每個進行攻擊的生物造成{ $amount }點傷害
-OptionDamageBlockers = 對每個進行阻擋的生物造成{ $amount }點傷害
+OptionDamageAttackers = 對每個進行攻擊的生物造成{ $count }點傷害
+OptionDamageBlockers = 對每個進行阻擋的生物造成{ $count }點傷害
 OptionColorWord = 更改一個顏色字
 OptionLandTypeWord = 更改一個基本地類別
 OptionToBattlefield = 移回戰場
@@ -47,31 +48,53 @@ OptionToHand = 移回其擁有者手上
 OptionToLibraryTop = 置於其擁有者的牌庫頂
 OptionToLibraryBottom = 置於其擁有者的牌庫底
 OptionCreateToken = 派出一個{ $token }衍生物
-OptionEnergy = 獲得{ $amount }點能量
+OptionScry = 占卜 { $amount }
+OptionEnergy = 獲得{ $count }個能量指示物
 OptionPlayExiled = 本回合中可以使用該放逐牌
-OptionRevealLand = 展示牌直到展示出地牌
-OptionRevealNonland = 展示牌直到展示出非地牌
+OptionRevealLand = 展示牌，直到展示出一張地牌
+OptionRevealNonland = 展示牌，直到展示出一張非地牌
 OptionSacrificeLand = 犧牲一個地
 OptionSacrificeFood = 犧牲一個食品
 OptionSacrificeNonland = 犧牲一個非地永久物
 OptionSacrificeOtherNonland = 犧牲另一個非地永久物
 OptionDiscardCreature = 棄一張生物牌
 OptionDiscardNonland = 棄一張非地牌
-OptionLoseLife = 失去{ $amount }點生命
-OptionTakeDamage = 受到{ $amount }點傷害
-OptionPayNothing = 什麼都不支付
-OptionErupt = 犧牲它：對每個不具飛行異能的生物和每位牌手造成傷害，數量等同於其上的{ $counter }
+OptionSacrificePermanent = 犧牲一個永久物
+OptionDiscard = 棄{ $count }張牌
+OptionDiscardRandom = 隨機棄{ $count }張牌
+OptionPayLife = 支付{ $count }點生命
+OptionLoseLife = 失去{ $count }點生命
+OptionTakeDamage = 受到{ $count }點傷害
+OptionControllerDraws = 什麼都不支付：其操控者抽{ $count }張牌
+OptionErupt = 犧牲它：其上每有一個{ $counter }，便對每位玩家和每個不具飛行異能的生物造成1點傷害
 OptionSacrificeSelf = 犧牲它
-# Arguments: count
-OptionHandToTop =
-    { $count ->
-       *[other] 將 { $count } 張手牌置於你的牌庫頂
-    }
-# Arguments: count
-OptionHandToBottom =
-    { $count ->
-       *[other] 將 { $count } 張手牌置於你的牌庫底
-    }
-# Counters something enters with: "1 menace counter".
-# Arguments: count, counter
+OptionHandToTop = 將{ $count }張手牌置於你的牌庫頂
+OptionHandToBottom = 將{ $count }張手牌置於你的牌庫底
 OptionWithCounters = { $count }個{ $counter }
+OptionNothing = 什麼都不做
+OptionExileHand = 放逐你的手牌
+OptionDiscardHand = 棄掉你的手牌
+OptionShuffleHandGraveyard = 將你的手牌和墳墓場洗入你的牌庫
+OptionDraw = 抽{ $count }張牌
+OptionDrawPerEnergy = 每支付一點能量便抽一張牌
+OptionDrawCommander = 抽牌，數量等同於你指揮官的最大魔法力值
+SideKhans = 可汗
+SideDragons = 龍王
+SideAbzan = 阿布贊
+SideJeskai = 潔斯凱
+SideMardu = 瑪爾都
+SideSultai = 蘇勒台
+SideTemur = 鐵木爾
+SideWar = 戰爭
+SidePeace = 和平
+SideMoney = 金錢
+SideFriends = 朋友
+SideSecrets = 秘密
+SideFame = 名譽
+SideFortune = 財富
+SideSilence = 緘默
+SideSnitch = 告發
+SideBelieve = 相信
+SideDoubt = 懷疑
+SideNcr = NCR
+SideLegion = 軍團

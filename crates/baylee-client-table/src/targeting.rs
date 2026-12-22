@@ -186,34 +186,36 @@ fn legal_targets_from(
     spec: &TargetSpec,
     source: Option<baylee_core::ids::ObjectId>,
 ) -> Option<usize> {
-    let (among, filter) = candidates(view, spec)?;
+    // The view names no teams, so a teammate counts as an opponent here:
+    // one target too many offers the spell, one too few would withhold it.
+    let (among, filter) = candidates(view, spec, &|_, _| false)?;
     count(view, among.into_iter(), filter, source)
 }
 
-/// Whether `object` is a legal target for `spec` once `x` is announced, as
+/// Every object that is a legal target for `spec` once `x` is announced, as
 /// far as the view shows it (CR 601.2b, CR 601.2c).
 ///
 /// The light a player dials X by ([`crate::xpreview`]) and never a reason to
 /// withhold anything: what cannot be read is left unlit, and the engine's own
 /// offer answers it the moment X is announced. Shroud and an opponent's
 /// hexproof are read here, as the house AI reads them for the same question;
-/// protection is the engine's to know.
+/// protection is the engine's to know. `friends` tells two players of one
+/// team, whose graveyards and permanents are no opponent's (CR 102.3).
 ///
-/// A filter that reads no X answers `false` for every object: the number on
-/// the dial decides nothing about it.
-pub(crate) fn target_at_x(
+/// A filter that reads no X has none: the number on the dial decides nothing
+/// about it.
+pub(crate) fn targets_at_x(
     view: &PlayerView,
     spec: &TargetSpec,
     source: baylee_core::ids::ObjectId,
-    object: baylee_core::ids::ObjectId,
     x: u32,
-    friends: impl Fn(PlayerId, PlayerId) -> bool,
-) -> bool {
-    let Some((among, filter)) = candidates(view, spec) else {
-        return false;
+    friends: &dyn Fn(PlayerId, PlayerId) -> bool,
+) -> Vec<baylee_core::ids::ObjectId> {
+    let Some((among, filter)) = candidates(view, spec, friends) else {
+        return Vec::new();
     };
     if !baylee_engine::eval::reads_announced_x(filter) {
-        return false;
+        return Vec::new();
     }
     let barred = |candidate: &PublicObject| {
         view.battlefield.iter().any(|o| o.id == candidate.id)
@@ -224,20 +226,26 @@ pub(crate) fn target_at_x(
                 || candidate.keywords & KeywordSet::HEXPROOF.bits() != 0
                     && !friends(candidate.controller, you(view)))
     };
-    source != object
-        && among.into_iter().any(|candidate| {
-            candidate.id == object
-                && !barred(candidate)
+    among
+        .into_iter()
+        .filter(|candidate| {
+            candidate.id != source
                 && matches_at(view, candidate, filter, Walk::at(x)) == Some(true)
+                && !barred(candidate)
         })
+        .map(|candidate| candidate.id)
+        .collect()
 }
 
 /// The objects `spec` looks among and the filter it asks of each, or `None`
-/// where the view cannot say which objects those are.
+/// where the view cannot say which objects those are. `friends` tells
+/// teammates apart, whom the view does not name.
 fn candidates<'v>(
     view: &'v PlayerView,
     spec: &TargetSpec,
+    friends: &dyn Fn(PlayerId, PlayerId) -> bool,
 ) -> Option<(Vec<&'v PublicObject>, &'static Filter)> {
+    let opposes = |player: PlayerId| player != you(view) && !friends(player, you(view));
     let spells = || {
         view.stack
             .iter()
@@ -248,13 +256,11 @@ fn candidates<'v>(
         // half a spell in hand is pointed at. A permanent spell already on
         // the stack is somebody else's problem and is counted by `Spell`.
         TargetSpec::Object(filter) => (view.battlefield.iter().collect(), *filter),
-        // One per opponent, and an ally's permanent is none of them: the
-        // count errs, if at all, towards "there is something to point at",
-        // since a teammate is not told apart here.
+        // One per opponent, and an ally's permanent is none of them.
         TargetSpec::ObjectOfEachOpponent(filter) => (
             view.battlefield
                 .iter()
-                .filter(|o| o.controller != you(view))
+                .filter(|o| opposes(o.controller))
                 .collect(),
             *filter,
         ),
@@ -303,9 +309,9 @@ fn candidates<'v>(
                 PlayerRel::Opponent | PlayerRel::EachOpponent => view
                     .graveyards
                     .iter()
-                    .enumerate()
-                    .filter(|(seat, _)| *seat != mine)
-                    .flat_map(|(_, pile)| pile)
+                    .zip(0_u8..)
+                    .filter(|(_, seat)| opposes(PlayerId::new(*seat)))
+                    .flat_map(|(pile, _)| pile)
                     .collect(),
                 PlayerRel::ActivePlayer => std::iter::once(view.active)
                     .chain(view.active_partner)
@@ -614,6 +620,21 @@ pub fn matches(view: &PlayerView, object: &PublicObject, filter: &Filter) -> Opt
     matches_at(view, object, filter, Walk::STRICT)
 }
 
+/// Whether one of several alternatives holds. One that does is enough,
+/// whatever the others are; one that cannot be read leaves the answer open
+/// only while none does.
+fn any_of(alternatives: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    let mut unread = false;
+    for alternative in alternatives {
+        match alternative {
+            Some(true) => return Some(true),
+            Some(false) => {}
+            None => unread = true,
+        }
+    }
+    (!unread).then_some(false)
+}
+
 #[allow(clippy::too_many_lines)] // One arm per `Filter` variant, exhaustive on purpose.
 fn matches_at(
     view: &PlayerView,
@@ -656,17 +677,20 @@ fn matches_at(
             true
         }
         Filter::Or(parts) => {
-            let mut any = false;
-            for part in *parts {
-                any |= matches_at(view, object, part, walk.deeper())?;
-            }
-            any
+            return any_of(
+                parts
+                    .iter()
+                    .map(|part| matches_at(view, object, part, walk.deeper())),
+            );
         }
         // Before announcement either choice can supply a legal target.
         // After announcement the engine supplies the exact target offer.
         Filter::ByGift { ordinary, promised } => {
-            matches_at(view, object, ordinary, walk.deeper())?
-                || matches_at(view, object, promised, walk.deeper())?
+            return any_of(
+                [ordinary, promised]
+                    .into_iter()
+                    .map(|part| matches_at(view, object, part, walk.deeper())),
+            );
         }
         // The engine offers a negated X without asking which X, so this does.
         Filter::Not(f) if walk.open_for(f) => true,

@@ -158,7 +158,7 @@ mod tests {
             assert!(
                 settled(&mut *host.0)
                     .iter()
-                    .any(|m| matches!(m, HostMessage::Choice(_)))
+                    .any(|m| matches!(m, HostMessage::Choice(_, _)))
             );
             host.0.submit(PlayerAction::MulliganKeep);
             settled(&mut *host.0);
@@ -182,7 +182,7 @@ mod tests {
             resumed.0.submit(PlayerAction::Concede);
             let end = settled(&mut *resumed.0);
             assert!(!end.iter().any(|m| matches!(m, HostMessage::Failed(_))));
-            assert!(end.iter().any(|m| matches!(m, HostMessage::Choice(p)
+            assert!(end.iter().any(|m| matches!(m, HostMessage::Choice(p, _)
                 if matches!(**p, baylee_engine::choice::Pending::GameOver(_)))));
         }
     }

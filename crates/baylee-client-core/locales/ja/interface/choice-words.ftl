@@ -30,16 +30,17 @@ OptionBasePower = 基本のパワーは{ $power }
 OptionBaseToughness = 基本のタフネスは{ $toughness }
 OptionTap = タップする
 OptionUntap = アンタップする
-OptionPutCounters = { $counter }を{ $count }個置く
-OptionRemoveCounters = { $counter }を{ $count }個取り除く
+OptionPutCounters = 対象の上に{ $counter }を{ $count }個置く
+OptionPutCountersHere = このパーマネントの上に{ $counter }を{ $count }個置く
+OptionRemoveCounters = このパーマネントの上から{ $counter }を{ $count }個取り除く
 OptionDestroyEnchantments = すべてのエンチャントを破壊する
 OptionDestroyNonwhiteEnchantments = 白でないすべてのエンチャントを破壊する
 OptionDestroyLands = すべての土地を破壊する
 OptionDestroyCreatures = すべてのクリーチャーを破壊する
 OptionDestroyGreenCreatures = すべての緑のクリーチャーを破壊する
 OptionDestroyWhiteCreatures = すべての白のクリーチャーを破壊する
-OptionDamageAttackers = 各攻撃クリーチャーに{ $amount }点のダメージ
-OptionDamageBlockers = 各ブロック・クリーチャーに{ $amount }点のダメージ
+OptionDamageAttackers = 各攻撃クリーチャーに{ $count }点のダメージを与える
+OptionDamageBlockers = 各ブロック・クリーチャーに{ $count }点のダメージを与える
 OptionColorWord = 色の単語１つを変更する
 OptionLandTypeWord = 基本土地タイプ１つを変更する
 OptionToBattlefield = 戦場に戻す
@@ -47,31 +48,53 @@ OptionToHand = オーナーの手札に戻す
 OptionToLibraryTop = オーナーのライブラリーの一番上に置く
 OptionToLibraryBottom = オーナーのライブラリーの一番下に置く
 OptionCreateToken = { $token }・トークン１つを生成する
-OptionEnergy = エネルギー{ $amount }個を得る
+OptionScry = 占術{ $amount }を行う
+OptionEnergy = エネルギー・カウンター{ $count }個を得る
 OptionPlayExiled = 追放したカードをこのターンにプレイしてもよい
-OptionRevealLand = 土地カードが出るまで公開する
-OptionRevealNonland = 土地でないカードが出るまで公開する
+OptionRevealLand = 土地カードが公開されるまでカードを公開する
+OptionRevealNonland = 土地でないカードが公開されるまでカードを公開する
 OptionSacrificeLand = 土地１つを生け贄に捧げる
 OptionSacrificeFood = 食物１つを生け贄に捧げる
 OptionSacrificeNonland = 土地でないパーマネント１つを生け贄に捧げる
 OptionSacrificeOtherNonland = 土地でない他のパーマネント１つを生け贄に捧げる
 OptionDiscardCreature = クリーチャー・カード１枚を捨てる
 OptionDiscardNonland = 土地でないカード１枚を捨てる
-OptionLoseLife = { $amount }点のライフを失う
-OptionTakeDamage = { $amount }点のダメージを受ける
-OptionPayNothing = 何も支払わない
-OptionErupt = 生け贄に捧げる：飛行を持たない各クリーチャーと各プレイヤーに、上の{ $counter }の数に等しいダメージ
+OptionSacrificePermanent = パーマネント１つを生け贄に捧げる
+OptionDiscard = カード{ $count }枚を捨てる
+OptionDiscardRandom = カード{ $count }枚を無作為に選んで捨てる
+OptionPayLife = { $count }点のライフを支払う
+OptionLoseLife = { $count }点のライフを失う
+OptionTakeDamage = { $count }点のダメージを受ける
+OptionControllerDraws = 何も支払わず、コントローラーがカード{ $count }枚を引く
+OptionErupt = 生け贄に捧げ、{ $counter }１個につき１点を各プレイヤーと飛行を持たない各クリーチャーに与える
 OptionSacrificeSelf = 生け贄に捧げる
-# Arguments: count
-OptionHandToTop =
-    { $count ->
-       *[other] 手札のカード{ $count }枚をライブラリーの一番上に置く
-    }
-# Arguments: count
-OptionHandToBottom =
-    { $count ->
-       *[other] 手札のカード{ $count }枚をライブラリーの一番下に置く
-    }
-# Counters something enters with: "1 menace counter".
-# Arguments: count, counter
+OptionHandToTop = 手札のカード{ $count }枚をライブラリーの一番上に置く
+OptionHandToBottom = 手札のカード{ $count }枚をライブラリーの一番下に置く
 OptionWithCounters = { $counter }{ $count }個
+OptionNothing = 何もしない
+OptionExileHand = 手札を追放する
+OptionDiscardHand = 手札を捨てる
+OptionShuffleHandGraveyard = 手札と墓地をライブラリーに加えて切り直す
+OptionDraw = カード{ $count }枚を引く
+OptionDrawPerEnergy = 支払われたエネルギー１個につきカード１枚を引く
+OptionDrawCommander = 自分の統率者の最大のマナ総量に等しい枚数のカードを引く
+SideKhans = カン
+SideDragons = 龍
+SideAbzan = アブザン
+SideJeskai = ジェスカイ
+SideMardu = マルドゥ
+SideSultai = スゥルタイ
+SideTemur = ティムール
+SideWar = 戦争
+SidePeace = 平和
+SideMoney = 金銭
+SideFriends = 友人
+SideSecrets = 秘密
+SideFame = 名声
+SideFortune = 富
+SideSilence = 黙秘
+SideSnitch = 密告
+SideBelieve = 信じる
+SideDoubt = 疑う
+SideNcr = NCR
+SideLegion = リージョン

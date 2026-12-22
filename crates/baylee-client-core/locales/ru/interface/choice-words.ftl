@@ -1,5 +1,5 @@
 OptionTogether = { $first }, { $second }
-OptionLoses = Теряет: { $ability }
+OptionLoses = теряет: { $ability }
 AbilityBanding = объединение
 AbilityFlying = полёт
 AbilityFirstStrike = первый удар
@@ -24,60 +24,149 @@ AbilityProtectionRed = защита от красного
 AbilityProtectionGreen = защита от зелёного
 AbilityProtectionArtifacts = защита от артефактов
 AbilityProtectionColorless = защита от бесцветного
-AbilityProtectionChosen = защита от выбранного тобой цвета
-OptionBaseSize = Базовые сила и выносливость { $power }/{ $toughness }
-OptionBasePower = Базовая сила { $power }
-OptionBaseToughness = Базовая выносливость { $toughness }
-OptionTap = Повернуть
-OptionUntap = Развернуть
-OptionPutCounters = Положить { $count } { $counter }
-OptionRemoveCounters = Удалить { $count } { $counter }
-OptionDestroyEnchantments = Уничтожить все чары
-OptionDestroyNonwhiteEnchantments = Уничтожить все небелые чары
-OptionDestroyLands = Уничтожить все земли
-OptionDestroyCreatures = Уничтожить все существа
-OptionDestroyGreenCreatures = Уничтожить все зелёные существа
-OptionDestroyWhiteCreatures = Уничтожить все белые существа
-OptionDamageAttackers = Повреждения каждому атакующему существу: { $amount }
-OptionDamageBlockers = Повреждения каждому блокирующему существу: { $amount }
-OptionColorWord = Изменить слово, обозначающее цвет
-OptionLandTypeWord = Изменить тип базовой земли
-OptionToBattlefield = Вернуть на поле битвы
-OptionToHand = Вернуть в руку владельца
-OptionToLibraryTop = Положить на верх библиотеки владельца
-OptionToLibraryBottom = Положить в низ библиотеки владельца
-OptionCreateToken = Создать фишку «{ $token }»
-OptionEnergy = Получить энергию: { $amount }
-OptionPlayExiled = Можно разыграть изгнанную карту в этом ходу
-OptionRevealLand = Показывать карты до карты земли
-OptionRevealNonland = Показывать карты до карты, не являющейся землёй
+AbilityProtectionChosen = защита от выбранного вами цвета
+OptionBaseSize = базовые сила и выносливость { $power }/{ $toughness }
+OptionBasePower = базовая сила { $power }
+OptionBaseToughness = базовая выносливость { $toughness }
+OptionTap = повернуть
+OptionUntap = развернуть
+OptionPutCounters = положить { $count } { $counter } на цель
+OptionPutCountersHere = положить { $count } { $counter } на этот перманент
+OptionRemoveCounters = удалить { $count } { $counter } с этого перманента
+OptionDestroyEnchantments = уничтожить все чары
+OptionDestroyNonwhiteEnchantments = уничтожить все небелые чары
+OptionDestroyLands = уничтожить все земли
+OptionDestroyCreatures = уничтожить все существа
+OptionDestroyGreenCreatures = уничтожить все зелёные существа
+OptionDestroyWhiteCreatures = уничтожить все белые существа
+OptionDamageAttackers =
+    { $count ->
+        [one] { $count } повреждение каждому атакующему существу
+        [few] { $count } повреждения каждому атакующему существу
+        [many] { $count } повреждений каждому атакующему существу
+       *[other] { $count } повреждения каждому атакующему существу
+    }
+OptionDamageBlockers =
+    { $count ->
+        [one] { $count } повреждение каждому блокирующему существу
+        [few] { $count } повреждения каждому блокирующему существу
+        [many] { $count } повреждений каждому блокирующему существу
+       *[other] { $count } повреждения каждому блокирующему существу
+    }
+OptionColorWord = изменить слово, обозначающее цвет
+OptionLandTypeWord = изменить тип базовой земли
+OptionToBattlefield = вернуть на поле битвы
+OptionToHand = вернуть в руку владельца
+OptionToLibraryTop = положить на верх библиотеки владельца
+OptionToLibraryBottom = положить в низ библиотеки владельца
+OptionCreateToken = создать фишку «{ $token }»
+OptionScry = прорицание { $amount }
+OptionEnergy =
+    { $count ->
+        [one] получить { $count } жетон энергии
+        [few] получить { $count } жетона энергии
+        [many] получить { $count } жетонов энергии
+       *[other] получить { $count } жетона энергии
+    }
+OptionPlayExiled = иметь право разыграть изгнанную карту в этом ходу
+OptionRevealLand = показывать карты, пока не будет показана карта земли
+OptionRevealNonland = показывать карты, пока не будет показана карта, не являющаяся землёй
 OptionSacrificeLand = Пожертвовать землю
 OptionSacrificeFood = Пожертвовать Еду
 OptionSacrificeNonland = Пожертвовать перманент, не являющийся землёй
 OptionSacrificeOtherNonland = Пожертвовать другой перманент, не являющийся землёй
 OptionDiscardCreature = Сбросить карту существа
 OptionDiscardNonland = Сбросить карту, не являющуюся землёй
-OptionLoseLife = Потерять жизни: { $amount }
-OptionTakeDamage = Получить повреждения: { $amount }
-OptionPayNothing = Ничего не платить
-OptionErupt = Пожертвовать: каждому существу без полёта и каждому игроку повреждения по числу его жетонов ({ $counter })
-OptionSacrificeSelf = Пожертвовать
-# Arguments: count
+OptionSacrificePermanent = пожертвовать перманент
+OptionDiscard =
+    { $count ->
+        [one] сбросить { $count } карту
+        [few] сбросить { $count } карты
+        [many] сбросить { $count } карт
+       *[other] сбросить { $count } карты
+    }
+OptionDiscardRandom =
+    { $count ->
+        [one] сбросить { $count } случайную карту
+        [few] сбросить { $count } случайные карты
+        [many] сбросить { $count } случайных карт
+       *[other] сбросить { $count } случайной карты
+    }
+OptionPayLife =
+    { $count ->
+        [one] заплатить { $count } жизнь
+        [few] заплатить { $count } жизни
+        [many] заплатить { $count } жизней
+       *[other] заплатить { $count } жизни
+    }
+OptionLoseLife =
+    { $count ->
+        [one] потерять { $count } жизнь
+        [few] потерять { $count } жизни
+        [many] потерять { $count } жизней
+       *[other] потерять { $count } жизни
+    }
+OptionTakeDamage =
+    { $count ->
+        [one] получить { $count } повреждение
+        [few] получить { $count } повреждения
+        [many] получить { $count } повреждений
+       *[other] получить { $count } повреждения
+    }
+OptionControllerDraws =
+    { $count ->
+        [one] ничего не платить: контролирующий игрок берёт { $count } карту
+        [few] ничего не платить: контролирующий игрок берёт { $count } карты
+        [many] ничего не платить: контролирующий игрок берёт { $count } карт
+       *[other] ничего не платить: контролирующий игрок берёт { $count } карты
+    }
+OptionErupt = пожертвовать: каждому игроку и каждому существу без полёта 1 повреждение за каждый { $counter }
+OptionSacrificeSelf = пожертвовать
 OptionHandToTop =
     { $count ->
-        [one] Положить { $count } карту из руки на верх библиотеки
-        [few] Положить { $count } карты из руки на верх библиотеки
-        [many] Положить { $count } карт из руки на верх библиотеки
-       *[other] Положить { $count } карты из руки на верх библиотеки
+        [one] положить { $count } карту из руки на верх библиотеки
+        [few] положить { $count } карты из руки на верх библиотеки
+        [many] положить { $count } карт из руки на верх библиотеки
+       *[other] положить { $count } карты из руки на верх библиотеки
     }
-# Arguments: count
 OptionHandToBottom =
     { $count ->
-        [one] Положить { $count } карту из руки в низ библиотеки
-        [few] Положить { $count } карты из руки в низ библиотеки
-        [many] Положить { $count } карт из руки в низ библиотеки
-       *[other] Положить { $count } карты из руки в низ библиотеки
+        [one] положить { $count } карту из руки в низ библиотеки
+        [few] положить { $count } карты из руки в низ библиотеки
+        [many] положить { $count } карт из руки в низ библиотеки
+       *[other] положить { $count } карты из руки в низ библиотеки
     }
-# Counters something enters with: "1 menace counter".
-# Arguments: count, counter
 OptionWithCounters = { $count } { $counter }
+OptionNothing = ничего не делать
+OptionExileHand = изгнать вашу руку
+OptionDiscardHand = сбросить вашу руку
+OptionShuffleHandGraveyard = втасовать вашу руку и кладбище в библиотеку
+OptionDraw =
+    { $count ->
+        [one] взять { $count } карту
+        [few] взять { $count } карты
+        [many] взять { $count } карт
+       *[other] взять { $count } карты
+    }
+OptionDrawPerEnergy = взять карту за каждую заплаченную энергию
+OptionDrawCommander = взять столько карт, какова наибольшая мана-стоимость вашего командира
+SideKhans = Ханы
+SideDragons = Драконы
+SideAbzan = Абзан
+SideJeskai = Джескай
+SideMardu = Марду
+SideSultai = Султай
+SideTemur = Темур
+SideWar = Война
+SidePeace = Мир
+SideMoney = Деньги
+SideFriends = Друзья
+SideSecrets = Тайны
+SideFame = Слава
+SideFortune = Богатство
+SideSilence = Молчание
+SideSnitch = Донос
+SideBelieve = Верить
+SideDoubt = Сомневаться
+SideNcr = НКР
+SideLegion = Легион

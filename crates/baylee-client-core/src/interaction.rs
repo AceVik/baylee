@@ -38,6 +38,7 @@ use baylee_engine::choice::{
     DamageChoiceId, DamageEffectOption, DamagePartView, LegalActions, NumberPrompt, Pending,
     PlayerAction, TargetPrompt, YesNoPrompt,
 };
+use baylee_engine::engine::DecisionNote;
 use baylee_engine::win::{EndReason, GameResult, Victor};
 use baylee_view::{GameStatic, HouseAnswer, LossCause, PlayerView, SeatView};
 
@@ -575,6 +576,8 @@ pub struct Interaction {
     history: undo::History,
     /// The answer built here went to the host ([`Self::mark_sent`]).
     sent: bool,
+    /// What the host says the question is about ([`Self::about`]).
+    note: Option<Box<DecisionNote>>,
 }
 
 impl Interaction {
@@ -598,6 +601,7 @@ impl Interaction {
             split_choices: false,
             history: undo::History::default(),
             sent: false,
+            note: None,
             mode,
             picks: Vec::new(),
             number,
@@ -670,6 +674,20 @@ impl Interaction {
             *fresh = built.clone();
         }
         next
+    }
+
+    /// This question with what the host sent beside it: the printed ability
+    /// that asks, where one does (`docs/protocol.md` §"What a question is
+    /// about").
+    #[must_use]
+    pub fn about(self, note: Option<Box<DecisionNote>>) -> Self {
+        Self { note, ..self }
+    }
+
+    /// What the host says the question is about.
+    #[must_use]
+    pub fn note(&self) -> Option<&DecisionNote> {
+        self.note.as_deref()
     }
 
     /// The answer built here has gone to the host. The same question asked

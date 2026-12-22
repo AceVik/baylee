@@ -10,13 +10,14 @@ use baylee_gamehost::Session;
 
 /// Answers everything on the way to the next question asked as modes.
 fn until_the_choice(session: &mut Session) {
-    for _ in 0..40 {
+    for _ in 0..200 {
         let pending = session.pending().clone();
         let player = pending.asked().expect("someone is asked");
         let action = match pending {
             Pending::ChooseCastMode { .. } => return,
             Pending::Priority { .. } => PlayerAction::PassPriority,
             Pending::YesNo { .. } => PlayerAction::YesNo(true),
+            Pending::ChooseAttackers { .. } => PlayerAction::DeclareAttackers { attackers: vec![] },
             Pending::ChooseTargets { options, .. } => PlayerAction::ChooseTargets {
                 objects: vec![options[0]],
                 players: Vec::new(),
@@ -98,11 +99,7 @@ fn primal_clays_shapes_are_offered_as_bodies() {
         .expect("Primal Clay is paid for");
     until_the_choice(&mut session);
     let offered = menu_lines(&session);
-    for word in [
-        "3/3 artifact creature",
-        "2/2 artifact creature with flying",
-        "1/6 Wall artifact creature with defender",
-    ] {
+    for word in ["3/3", "2/2, flying", "1/6, Wall, defender"] {
         assert!(
             offered.iter().any(|line| line == word),
             "{word} is an option: {offered:#?}"
@@ -110,4 +107,45 @@ fn primal_clays_shapes_are_offered_as_bodies() {
     }
     let text = told(&asked_with_note(&session));
     assert!(text.contains("QUESTION: Choose one for"), "{text}");
+}
+
+/// The Toymaker's Trap: at its upkeep the seat chooses a number in secret for
+/// an opponent to guess. The option for 3 is `m3` and reads "3"; counted from
+/// one like a card's modes it was `m4`, and `m3` chose 2.
+#[test]
+fn a_secret_number_is_its_own_option_id() {
+    let (mut session, view, _) = position(&["Swamp"; 3], &["The Toymaker's Trap"], &[]);
+    for land in view.battlefield.iter().filter(|o| o.controller == ME) {
+        session
+            .act_slice(ME, PlayerAction::ActivateManaAbility { source: land.id }, 0)
+            .expect("a Swamp");
+    }
+    let trap = view.hand[0].id;
+    session
+        .act_slice(ME, PlayerAction::CastSpell { card: trap }, 0)
+        .expect("the Trap is paid for");
+    until_the_choice(&mut session);
+    assert_eq!(
+        session.pending().asked(),
+        Some(ME),
+        "its controller chooses"
+    );
+    let request = asked_with_note(&session);
+    let menu = Narrator::new(&request.context).menu(&request);
+    let numbers: Vec<(&str, &str)> = menu
+        .offered()
+        .iter()
+        .filter(|option| option.id.starts_with('m'))
+        .map(|option| (option.id.as_str(), option.text.as_str()))
+        .collect();
+    assert_eq!(
+        numbers,
+        [
+            ("m1", "1"),
+            ("m2", "2"),
+            ("m3", "3"),
+            ("m4", "4"),
+            ("m5", "5")
+        ]
+    );
 }

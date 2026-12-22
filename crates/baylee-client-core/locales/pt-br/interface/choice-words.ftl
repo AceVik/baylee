@@ -1,5 +1,5 @@
 OptionTogether = { $first }, { $second }
-OptionLoses = Perde { $ability }
+OptionLoses = perde: { $ability }
 AbilityBanding = formar bandos
 AbilityFlying = voar
 AbilityFirstStrike = iniciativa
@@ -11,7 +11,7 @@ AbilityLifelink = vínculo com a vida
 AbilityDeathtouch = toque mortífero
 AbilityMenace = ameaçar
 AbilityReach = alcance
-AbilityHexproof = resistência à magia
+AbilityHexproof = resistência a magia
 AbilityIndestructible = indestrutível
 AbilityShadow = sombra
 AbilitySwampwalk = travessia de pântano
@@ -25,55 +25,112 @@ AbilityProtectionGreen = proteção contra o verde
 AbilityProtectionArtifacts = proteção contra artefatos
 AbilityProtectionColorless = proteção contra incolor
 AbilityProtectionChosen = proteção contra a cor de sua escolha
-OptionBaseSize = Poder e resistência básicos { $power }/{ $toughness }
-OptionBasePower = Poder básico { $power }
-OptionBaseToughness = Resistência básica { $toughness }
-OptionTap = Virar
-OptionUntap = Desvirar
-OptionPutCounters = Colocar { $count } { $counter }
-OptionRemoveCounters = Remover { $count } { $counter }
-OptionDestroyEnchantments = Destruir todos os encantamentos
-OptionDestroyNonwhiteEnchantments = Destruir todos os encantamentos que não sejam brancos
-OptionDestroyLands = Destruir todos os terrenos
-OptionDestroyCreatures = Destruir todas as criaturas
-OptionDestroyGreenCreatures = Destruir todas as criaturas verdes
-OptionDestroyWhiteCreatures = Destruir todas as criaturas brancas
-OptionDamageAttackers = { $amount } de dano a cada criatura atacante
-OptionDamageBlockers = { $amount } de dano a cada criatura bloqueadora
-OptionColorWord = Mudar uma palavra de cor
-OptionLandTypeWord = Mudar um tipo de terreno básico
-OptionToBattlefield = Devolver ao campo de batalha
-OptionToHand = Devolver para a mão do dono
-OptionToLibraryTop = Colocar no topo do grimório do dono
-OptionToLibraryBottom = Colocar no fundo do grimório do dono
-OptionCreateToken = Criar uma ficha de { $token }
-OptionEnergy = Receber { $amount } de energia
-OptionPlayExiled = Você pode jogar o card exilado neste turno
-OptionRevealLand = Revelar cards até um card de terreno
-OptionRevealNonland = Revelar cards até um card que não seja de terreno
+OptionBaseSize = poder e resistência básicos { $power }/{ $toughness }
+OptionBasePower = poder básico { $power }
+OptionBaseToughness = resistência básica { $toughness }
+OptionTap = virar
+OptionUntap = desvirar
+OptionPutCounters = colocar { $count } { $counter } no alvo
+OptionPutCountersHere = colocar { $count } { $counter } nesta permanente
+OptionRemoveCounters = remover { $count } { $counter } desta permanente
+OptionDestroyEnchantments = destruir todos os encantamentos
+OptionDestroyNonwhiteEnchantments = destruir todos os encantamentos que não sejam brancos
+OptionDestroyLands = destruir todos os terrenos
+OptionDestroyCreatures = destruir todas as criaturas
+OptionDestroyGreenCreatures = destruir todas as criaturas verdes
+OptionDestroyWhiteCreatures = destruir todas as criaturas brancas
+OptionDamageAttackers = { $count } de dano a cada criatura atacante
+OptionDamageBlockers = { $count } de dano a cada criatura bloqueadora
+OptionColorWord = mudar uma palavra de cor
+OptionLandTypeWord = mudar um tipo de terreno básico
+OptionToBattlefield = devolver ao campo de batalha
+OptionToHand = devolver para a mão do dono
+OptionToLibraryTop = colocar no topo do grimório do dono
+OptionToLibraryBottom = colocar no fundo do grimório do dono
+OptionCreateToken = criar uma ficha de { $token }
+OptionScry = vidência { $amount }
+OptionEnergy =
+    { $count ->
+        [one] receber { $count } marcador de energia
+       *[other] receber { $count } marcadores de energia
+    }
+OptionPlayExiled = poder jogar o card exilado neste turno
+OptionRevealLand = revelar cards até revelar um card de terreno
+OptionRevealNonland = revelar cards até revelar um card que não seja de terreno
 OptionSacrificeLand = Sacrificar um terreno
 OptionSacrificeFood = Sacrificar uma Comida
 OptionSacrificeNonland = Sacrificar uma permanente que não seja terreno
 OptionSacrificeOtherNonland = Sacrificar outra permanente que não seja terreno
 OptionDiscardCreature = Descartar um card de criatura
 OptionDiscardNonland = Descartar um card que não seja de terreno
-OptionLoseLife = Perder { $amount } de vida
-OptionTakeDamage = Sofrer { $amount } de dano
-OptionPayNothing = Não pagar nada
-OptionErupt = Sacrificá-la: dano igual aos seus { $counter } a cada criatura sem voar e a cada jogador
-OptionSacrificeSelf = Sacrificar
-# Arguments: count
+OptionSacrificePermanent = sacrificar uma permanente
+OptionDiscard =
+    { $count ->
+        [one] descartar um card
+       *[other] descartar { $count } cards
+    }
+OptionDiscardRandom =
+    { $count ->
+        [one] descartar um card aleatoriamente
+       *[other] descartar { $count } cards aleatoriamente
+    }
+OptionPayLife =
+    { $count ->
+        [one] pagar { $count } ponto de vida
+       *[other] pagar { $count } pontos de vida
+    }
+OptionLoseLife =
+    { $count ->
+        [one] perder { $count } ponto de vida
+       *[other] perder { $count } pontos de vida
+    }
+OptionTakeDamage = sofrer { $count } de dano
+OptionControllerDraws =
+    { $count ->
+        [one] não pagar nada: o controlador dela compra um card
+       *[other] não pagar nada: o controlador dela compra { $count } cards
+    }
+OptionErupt = sacrificá-la: 1 de dano por { $counter } a cada jogador e a cada criatura sem voar
+OptionSacrificeSelf = sacrificar
 OptionHandToTop =
     { $count ->
-        [one] Colocar um card da sua mão no topo do seu grimório
-       *[other] Colocar { $count } cards da sua mão no topo do seu grimório
+        [one] colocar um card da sua mão no topo do seu grimório
+       *[other] colocar { $count } cards da sua mão no topo do seu grimório
     }
-# Arguments: count
 OptionHandToBottom =
     { $count ->
-        [one] Colocar um card da sua mão no fundo do seu grimório
-       *[other] Colocar { $count } cards da sua mão no fundo do seu grimório
+        [one] colocar um card da sua mão no fundo do seu grimório
+       *[other] colocar { $count } cards da sua mão no fundo do seu grimório
     }
-# Counters something enters with: "1 menace counter".
-# Arguments: count, counter
 OptionWithCounters = { $count } { $counter }
+OptionNothing = não fazer nada
+OptionExileHand = exilar sua mão
+OptionDiscardHand = descartar sua mão
+OptionShuffleHandGraveyard = embaralhar sua mão e seu cemitério no seu grimório
+OptionDraw =
+    { $count ->
+        [one] comprar um card
+       *[other] comprar { $count } cards
+    }
+OptionDrawPerEnergy = comprar um card para cada energia paga
+OptionDrawCommander = comprar cards iguais ao maior valor de mana do seu comandante
+SideKhans = Khans
+SideDragons = Dragões
+SideAbzan = Abzan
+SideJeskai = Jeskai
+SideMardu = Mardu
+SideSultai = Sultai
+SideTemur = Temur
+SideWar = Guerra
+SidePeace = Paz
+SideMoney = Dinheiro
+SideFriends = Amigos
+SideSecrets = Segredos
+SideFame = Fama
+SideFortune = Fortuna
+SideSilence = Silêncio
+SideSnitch = Delação
+SideBelieve = Acreditar
+SideDoubt = Duvidar
+SideNcr = RNC
+SideLegion = Legião

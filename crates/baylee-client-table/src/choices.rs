@@ -906,7 +906,13 @@ pub fn options<'a>(
             // A choice made while something resolves or enters is asked as
             // modes are, and no sentence is printed per option.
             let words = names.view.and_then(|view| {
-                baylee_client_core::choicewords::option_words(lang, view, *object, options, false)
+                baylee_client_core::choicewords::option_words(
+                    lang,
+                    view,
+                    *object,
+                    options,
+                    search.asks,
+                )
             });
             Some(
                 options
@@ -1033,6 +1039,9 @@ pub struct Search<'a> {
     pub facts: Option<&'a baylee_client_core::cardquery::PoolFacts>,
     /// The ban lists the client holds, which `list:` reads.
     pub lists: Option<&'a baylee_client_core::cardquery::ListShelf>,
+    /// What the host says the question is about, which tells whose options a
+    /// choice made while something resolves lists.
+    pub asks: Option<&'a baylee_engine::engine::DecisionNote>,
 }
 
 impl<'a> From<&'a str> for Search<'a> {
@@ -1042,6 +1051,7 @@ impl<'a> From<&'a str> for Search<'a> {
             pool: None,
             facts: None,
             lists: None,
+            asks: None,
         }
     }
 }

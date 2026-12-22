@@ -1,10 +1,13 @@
-# Two things one option does, or two facts about one shape: "-1/-1, double strike".
+# What an option does, as the rows of a chooser say it. A row begins with a
+# large letter and the code sees to it, so a phrase here is written as it
+# reads inside a row: "-1/-1, double strike".
+# Two things one option does, or two facts about one shape.
 # Arguments: first, second
 OptionTogether = { $first }, { $second }
 # The option takes a keyword away.
 # Arguments: ability
-OptionLoses = Loses { $ability }
-# Keywords as an option gives them, in the middle of a sentence.
+OptionLoses = loses { $ability }
+# Keywords as an option gives them.
 AbilityBanding = banding
 AbilityFlying = flying
 AbilityFirstStrike = first strike
@@ -33,71 +36,138 @@ AbilityProtectionColorless = protection from colorless
 # The colour is asked for next.
 AbilityProtectionChosen = protection from the color of your choice
 # Arguments: power, toughness
-OptionBaseSize = Base power and toughness { $power }/{ $toughness }
+OptionBaseSize = base power and toughness { $power }/{ $toughness }
 # Arguments: power
-OptionBasePower = Base power { $power }
+OptionBasePower = base power { $power }
 # Arguments: toughness
-OptionBaseToughness = Base toughness { $toughness }
-OptionTap = Tap it
-OptionUntap = Untap it
-# $counter is the counters' own name in the form $count takes.
+OptionBaseToughness = base toughness { $toughness }
+OptionTap = tap it
+OptionUntap = untap it
+# On what the ability targets. $counter is the counters' own name in the form
+# $count takes.
 # Arguments: count, counter
-OptionPutCounters = Put { $count } { $counter } on it
+OptionPutCounters = put { $count } { $counter } on the target
+# On the permanent whose ability it is.
 # Arguments: count, counter
-OptionRemoveCounters = Remove { $count } { $counter } from it
-OptionDestroyEnchantments = Destroy all enchantments
-OptionDestroyNonwhiteEnchantments = Destroy all nonwhite enchantments
-OptionDestroyLands = Destroy all lands
-OptionDestroyCreatures = Destroy all creatures
-OptionDestroyGreenCreatures = Destroy all green creatures
-OptionDestroyWhiteCreatures = Destroy all white creatures
-# Arguments: amount
-OptionDamageAttackers = { $amount } damage to each attacking creature
-# Arguments: amount
-OptionDamageBlockers = { $amount } damage to each blocking creature
+OptionPutCountersHere = put { $count } { $counter } on this permanent
+# Arguments: count, counter
+OptionRemoveCounters = remove { $count } { $counter } from this permanent
+OptionDestroyEnchantments = destroy all enchantments
+OptionDestroyNonwhiteEnchantments = destroy all nonwhite enchantments
+OptionDestroyLands = destroy all lands
+OptionDestroyCreatures = destroy all creatures
+OptionDestroyGreenCreatures = destroy all green creatures
+OptionDestroyWhiteCreatures = destroy all white creatures
+# Damage.
+# Arguments: count
+OptionDamageAttackers = { $count } damage to each attacking creature
+# Damage.
+# Arguments: count
+OptionDamageBlockers = { $count } damage to each blocking creature
 # One word of a card's text is replaced by another of its kind.
-OptionColorWord = Change a color word
-OptionLandTypeWord = Change a basic land type
-OptionToBattlefield = Return it to the battlefield
-OptionToHand = Return it to its owner's hand
-OptionToLibraryTop = Put it on top of its owner's library
-OptionToLibraryBottom = Put it on the bottom of its owner's library
+OptionColorWord = change a color word
+OptionLandTypeWord = change a basic land type
+OptionToBattlefield = return it to the battlefield
+OptionToHand = return it to its owner's hand
+OptionToLibraryTop = put it on top of its owner's library
+OptionToLibraryBottom = put it on the bottom of its owner's library
 # $token is the token's name: Food, Treasure, Clue.
 # Arguments: token
-OptionCreateToken = Create a { $token } token
+OptionCreateToken = create a { $token } token
 # Arguments: amount
-OptionEnergy = Get { $amount } energy
-OptionPlayExiled = You may play the exiled card this turn
-OptionRevealLand = Reveal cards until a land card
-OptionRevealNonland = Reveal cards until a nonland card
+OptionScry = scry { $amount }
+# Arguments: count
+OptionEnergy = get { $count } energy
+OptionPlayExiled = you may play the exiled card this turn
+OptionRevealLand = reveal cards until you reveal a land card
+OptionRevealNonland = reveal cards until you reveal a nonland card
+# Prices. Each is a row of its own and is written as one.
 OptionSacrificeLand = Sacrifice a land
 OptionSacrificeFood = Sacrifice a Food
 OptionSacrificeNonland = Sacrifice a nonland permanent
 OptionSacrificeOtherNonland = Sacrifice another nonland permanent
 OptionDiscardCreature = Discard a creature card
 OptionDiscardNonland = Discard a nonland card
+OptionSacrificePermanent = sacrifice a permanent
+# Arguments: count
+OptionDiscard =
+    { $count ->
+        [one] discard a card
+       *[other] discard { $count } cards
+    }
+# Arguments: count
+OptionDiscardRandom =
+    { $count ->
+        [one] discard a card at random
+       *[other] discard { $count } cards at random
+    }
+# Arguments: count
+OptionPayLife = pay { $count } life
 # What a player accepts by paying none of the costs offered.
-# Arguments: amount
-OptionLoseLife = Lose { $amount } life
-# Arguments: amount
-OptionTakeDamage = Take { $amount } damage
-OptionPayNothing = Pay nothing
-# Magmasaur: $counter are the counters the damage counts.
+# Arguments: count
+OptionLoseLife = lose { $count } life
+# Arguments: count
+OptionTakeDamage = take { $count } damage
+# The player whose ability asks for the price draws, and not the one asked.
+# Arguments: count
+OptionControllerDraws =
+    { $count ->
+        [one] pay nothing: its controller draws a card
+       *[other] pay nothing: its controller draws { $count } cards
+    }
+# Magmasaur: one damage for each counter it had. $counter is one of them.
 # Arguments: counter
-OptionErupt = Sacrifice it: damage equal to its { $counter } to each creature without flying and each player
-OptionSacrificeSelf = Sacrifice it
+OptionErupt = sacrifice it: 1 damage per { $counter } to each player and each creature without flying
+OptionSacrificeSelf = sacrifice it
 # Arguments: count
 OptionHandToTop =
     { $count ->
-        [one] Put a card from your hand on top of your library
-       *[other] Put { $count } cards from your hand on top of your library
+        [one] put a card from your hand on top of your library
+       *[other] put { $count } cards from your hand on top of your library
     }
 # Arguments: count
 OptionHandToBottom =
     { $count ->
-        [one] Put a card from your hand on the bottom of your library
-       *[other] Put { $count } cards from your hand on the bottom of your library
+        [one] put a card from your hand on the bottom of your library
+       *[other] put { $count } cards from your hand on the bottom of your library
     }
 # Counters something enters with: "1 menace counter".
 # Arguments: count, counter
 OptionWithCounters = { $count } { $counter }
+# What each player may do, one row of two (Step Between Worlds).
+OptionNothing = do nothing
+OptionExileHand = exile your hand
+OptionDiscardHand = discard your hand
+OptionShuffleHandGraveyard = shuffle your hand and graveyard into your library
+# Arguments: count
+OptionDraw =
+    { $count ->
+        [one] draw a card
+       *[other] draw { $count } cards
+    }
+# Wheel of Potential: the number is the energy paid for it.
+OptionDrawPerEnergy = draw a card for each energy paid
+# Imposing Grandeur.
+OptionDrawCommander = draw cards equal to your commander's greatest mana value
+# The names a card gives the sides of a choice, as its printing in each
+# language has them where there is one.
+SideKhans = Khans
+SideDragons = Dragons
+SideAbzan = Abzan
+SideJeskai = Jeskai
+SideMardu = Mardu
+SideSultai = Sultai
+SideTemur = Temur
+SideWar = War
+SidePeace = Peace
+SideMoney = Money
+SideFriends = Friends
+SideSecrets = Secrets
+SideFame = Fame
+SideFortune = Fortune
+SideSilence = Silence
+SideSnitch = Snitch
+SideBelieve = Believe
+SideDoubt = Doubt
+SideNcr = NCR
+SideLegion = Legion

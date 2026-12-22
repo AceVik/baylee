@@ -28,50 +28,73 @@ AbilityProtectionChosen = 내가 선택한 색으로부터 보호
 OptionBaseSize = 기본 공격력 및 방어력 { $power }/{ $toughness }
 OptionBasePower = 기본 공격력 { $power }
 OptionBaseToughness = 기본 방어력 { $toughness }
-OptionTap = 탭
-OptionUntap = 언탭
-OptionPutCounters = { $counter } { $count }개 올려놓기
-OptionRemoveCounters = { $counter } { $count }개 제거
-OptionDestroyEnchantments = 모든 부여마법 파괴
-OptionDestroyNonwhiteEnchantments = 백색이 아닌 모든 부여마법 파괴
-OptionDestroyLands = 모든 대지 파괴
-OptionDestroyCreatures = 모든 생물 파괴
-OptionDestroyGreenCreatures = 모든 녹색 생물 파괴
-OptionDestroyWhiteCreatures = 모든 백색 생물 파괴
-OptionDamageAttackers = 공격 중인 각 생물에게 피해 { $amount }점
-OptionDamageBlockers = 방어 중인 각 생물에게 피해 { $amount }점
-OptionColorWord = 색 단어 하나 변경
-OptionLandTypeWord = 기본 대지 유형 하나 변경
+OptionTap = 탭하기
+OptionUntap = 언탭하기
+OptionPutCounters = 목표에 { $counter } { $count }개 올려놓기
+OptionPutCountersHere = 이 지속물에 { $counter } { $count }개 올려놓기
+OptionRemoveCounters = 이 지속물에서 { $counter } { $count }개 제거하기
+OptionDestroyEnchantments = 모든 부여마법 파괴하기
+OptionDestroyNonwhiteEnchantments = 백색이 아닌 모든 부여마법 파괴하기
+OptionDestroyLands = 모든 대지 파괴하기
+OptionDestroyCreatures = 모든 생물 파괴하기
+OptionDestroyGreenCreatures = 모든 녹색 생물 파괴하기
+OptionDestroyWhiteCreatures = 모든 백색 생물 파괴하기
+OptionDamageAttackers = 공격 중인 각 생물에게 피해 { $count }점 입히기
+OptionDamageBlockers = 방어 중인 각 생물에게 피해 { $count }점 입히기
+OptionColorWord = 색 단어 하나 변경하기
+OptionLandTypeWord = 기본 대지 유형 하나 변경하기
 OptionToBattlefield = 전장으로 되돌리기
 OptionToHand = 소유자의 손으로 되돌리기
 OptionToLibraryTop = 소유자의 서고 맨 위에 놓기
 OptionToLibraryBottom = 소유자의 서고 맨 밑에 놓기
 OptionCreateToken = { $token } 토큰 한 개 만들기
-OptionEnergy = 에너지 { $amount }개 얻기
+OptionScry = 점술 { $amount }
+OptionEnergy = 에너지 카운터 { $count }개 얻기
 OptionPlayExiled = 추방된 카드를 이 턴에 플레이할 수 있음
-OptionRevealLand = 대지 카드가 나올 때까지 공개
-OptionRevealNonland = 대지가 아닌 카드가 나올 때까지 공개
+OptionRevealLand = 대지 카드가 공개될 때까지 카드 공개하기
+OptionRevealNonland = 대지가 아닌 카드가 공개될 때까지 카드 공개하기
 OptionSacrificeLand = 대지 한 개 희생
 OptionSacrificeFood = 음식 한 개 희생
 OptionSacrificeNonland = 대지가 아닌 지속물 한 개 희생
 OptionSacrificeOtherNonland = 대지가 아닌 다른 지속물 한 개 희생
 OptionDiscardCreature = 생물 카드 한 장 버리기
 OptionDiscardNonland = 대지가 아닌 카드 한 장 버리기
-OptionLoseLife = 생명 { $amount }점 잃기
-OptionTakeDamage = 피해 { $amount }점 받기
-OptionPayNothing = 아무것도 지불하지 않기
-OptionErupt = 희생: 비행이 없는 각 생물과 각 플레이어에게 { $counter } 수만큼 피해
+OptionSacrificePermanent = 지속물 한 개 희생
+OptionDiscard = 카드 { $count }장 버리기
+OptionDiscardRandom = 카드 { $count }장 무작위로 버리기
+OptionPayLife = 생명 { $count }점 지불하기
+OptionLoseLife = 생명 { $count }점 잃기
+OptionTakeDamage = 피해 { $count }점 받기
+OptionControllerDraws = 아무것도 지불하지 않기: 조종자가 카드 { $count }장을 뽑음
+OptionErupt = 희생: { $counter } 한 개당 피해 1점을 각 플레이어와 비행이 없는 각 생물에게 입히기
 OptionSacrificeSelf = 희생
-# Arguments: count
-OptionHandToTop =
-    { $count ->
-       *[other] 손에 있는 카드 { $count }장을 서고 맨 위에 놓기
-    }
-# Arguments: count
-OptionHandToBottom =
-    { $count ->
-       *[other] 손에 있는 카드 { $count }장을 서고 맨 밑에 놓기
-    }
-# Counters something enters with: "1 menace counter".
-# Arguments: count, counter
+OptionHandToTop = 손에 있는 카드 { $count }장을 서고 맨 위에 놓기
+OptionHandToBottom = 손에 있는 카드 { $count }장을 서고 맨 밑에 놓기
 OptionWithCounters = { $counter } { $count }개
+OptionNothing = 아무것도 하지 않기
+OptionExileHand = 손에 있는 카드를 모두 추방하기
+OptionDiscardHand = 손에 있는 카드를 모두 버리기
+OptionShuffleHandGraveyard = 손과 무덤을 서고에 섞어 넣기
+OptionDraw = 카드 { $count }장 뽑기
+OptionDrawPerEnergy = 지불된 에너지 한 개당 카드 한 장 뽑기
+OptionDrawCommander = 내 커맨더의 가장 큰 마나 값만큼 카드 뽑기
+SideKhans = 칸
+SideDragons = 용
+SideAbzan = 압잔
+SideJeskai = 제스카이
+SideMardu = 마르두
+SideSultai = 술타이
+SideTemur = 테무르
+SideWar = 전쟁
+SidePeace = 평화
+SideMoney = 돈
+SideFriends = 친구
+SideSecrets = 비밀
+SideFame = 명성
+SideFortune = 부
+SideSilence = 침묵
+SideSnitch = 밀고
+SideBelieve = 믿음
+SideDoubt = 의심
+SideNcr = NCR
+SideLegion = 군단

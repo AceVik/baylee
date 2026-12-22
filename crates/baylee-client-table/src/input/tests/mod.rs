@@ -554,7 +554,7 @@ fn duel_in_main_phase() -> (crate::Duel, crate::host::LocalHost) {
             match message {
                 HostMessage::Static(s) => duel.statics = Some(*s),
                 HostMessage::View(v, _) => duel.view = Some(*v),
-                HostMessage::Choice(p) => {
+                HostMessage::Choice(p, _) => {
                     duel.interaction = Some(Interaction::new(*p, seat));
                 }
                 HostMessage::Failed(why) => panic!("the host refused: {why}"),

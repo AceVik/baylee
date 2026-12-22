@@ -867,6 +867,9 @@ pub struct Duel {
     /// compares the answer against this every frame and rebuilds when they
     /// part.
     pub proposed: std::collections::HashMap<ObjectId, baylee_client_core::board::Proposal>,
+    /// What the spell whose X is being dialled could target at that number
+    /// ([`xpreview`]).
+    pub x_targets: xpreview::Lit,
     /// The permanent whose abilities the prompt bar is offering.
     ///
     /// Only ever set for one with more than one thing to do: a single
@@ -1454,13 +1457,13 @@ fn poll_host(
                     );
                 }
             }
-            HostMessage::Choice(pending) => {
+            HostMessage::Choice(pending, note) => {
                 sent.write(Sent::Accepted);
                 if matches!(*pending, Pending::GameOver(_)) {
                     next.set(DuelPhase::Finished);
                     reports.write(DuelReport::Finished);
                 }
-                duel.receive_choice(*pending);
+                duel.receive_question(*pending, note);
             }
             HostMessage::Failed(reason) => {
                 sent.write(Sent::Refused);
@@ -2015,6 +2018,7 @@ pub fn rebuild_board(duel: &mut Duel) {
     duel.activatable = activatable(duel);
     duel.ability_reach = ability_reach(duel);
     duel.proposed = proposals(duel);
+    duel.x_targets = xpreview::Lit::read(duel);
 
     let Some(view) = duel.view.as_ref() else {
         return;

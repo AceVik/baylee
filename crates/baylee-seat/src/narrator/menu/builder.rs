@@ -2179,17 +2179,12 @@ impl Builder<'_, '_> {
         });
         // A choice made while something resolves or enters is asked as modes
         // are, and no sentence is printed per option.
-        let resolving = self
-            .request
-            .note
-            .as_ref()
-            .is_some_and(|note| note.done.is_some());
         let words = baylee_client_core::choicewords::option_words(
             baylee_client_core::Lang::En,
             table.view,
             object,
             options,
-            resolving,
+            self.request.note.as_ref(),
         );
         if options
             .iter()
@@ -2235,11 +2230,14 @@ impl Builder<'_, '_> {
                 .as_ref()
                 .and_then(|words| words.get(at).cloned())
                 .unwrap_or_else(|| cast_mode_label(card, option));
-            let number = if let CastModeKind::Mode(i) = option.kind {
-                i + 1
-            } else {
-                others += 1;
-                others
+            let number = match option.kind {
+                // A secret number is its own option: `m3` beside "3".
+                CastModeKind::Mode(i) if label == i.to_string() => i,
+                CastModeKind::Mode(i) => i + 1,
+                _ => {
+                    others += 1;
+                    others
+                }
             };
             self.option(
                 format!("m{number}"),

@@ -7894,22 +7894,38 @@ CR 608.2d) and "it becomes your choice of a 3/3 or a 2/2 with flying"
 option, so Emeria Shepherd's two ways back were "Mode 1" and "Mode 2".
 `baylee_client_core::choicewords::option_words` writes each option from its
 effects, through the locale files (`interface/choice-words.ftl`), for the
-chooser and for the language-model seat's menu alike. English shows the
-card's own words where `lines::inline_mode_words` has them; the other
-languages keep the effect's words, since a row holds English only.
+chooser and for the language-model seat's menu alike. The card's own words
+are never the row: they are part of a longer sentence and lie without it,
+as "first strike" did for Urborg, which takes first strike away. A row
+begins with a large letter and the locale files hold what follows a comma in
+small ones, so each phrase reads inside a row ("-1/-1, double strike").
 
-What the words are read from is the view: the ability on top of the stack
-where the asking object is its source (CR 608.1), a grant's rules face where
-another card gave the ability, and else the object's own face. The engine
-drops an option that is impossible and numbers the rest anew, so the words
-are matched against the numbers offered. Where a card also prints modes of
-its own and the view cannot say which question is asked, the row keeps its
-number: a wrong word is worse. The seat is told by the question's note
-(`DecisionNote::done`) and needs no such caution.
+The sides a card names itself (a Siege's two clans, "fame" and "fortune")
+are told by name in the player's language (`choicewords/sides.rs`), and a
+side the definition describes in an English sentence is told by what it does.
+Declining a price says what follows ("Pay nothing: its controller draws a
+card"), which is why a player would pay.
+
+Which ability asks is in the note beside the question
+(`docs/protocol.md` §"What a question is about"), which the host's message
+carries to the table (`HostMessage::Choice`, `Interaction::note`,
+`choices::Search::asks`) as the language-model seat reads it, so both are
+told the same. Without a note it is read from the view: the ability on top of
+the stack where the asking object is its source (CR 608.1), a grant's rules
+face where another card gave the ability, and else the object's own face.
+Where a card also prints modes of its own and nothing says which question is
+asked, the row keeps its number: a wrong word is worse.
+
+The engine drops an option that is impossible and numbers the rest anew, so
+the words are matched against the numbers offered. Of two prices it offers
+the one that can be paid without saying which, and the table mostly does: an
+empty hand has nothing to discard, and lands alone are no nonland permanent.
+Where neither is out of reach as far as the view shows, the row names both.
 `choicewords::tests::every_option_of_the_pool_says_what_it_does` walks every
 such choice in the pool, granted ones and those of earlier rules revisions
 included, in every language, and fails for an option without words of its
-own. A new effect inside a choice is an arm in `choicewords/words.rs`.
+own. A new effect inside a choice is an arm in `choicewords/words.rs`, a new
+name for a side a line in `choicewords/sides.rs`.
 
 **A prepared cast is the spell it casts** (#212). Emeritus of Woe offers a
 copy of Demonic Tutor under the reserved `PREPARED_CAST`, which is no

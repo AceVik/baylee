@@ -1,11 +1,13 @@
 use super::asked::{self, Options};
 use super::option_words;
+use super::words::Onto;
 use crate::i18n::Lang;
 use crate::test_support::{ViewBuilder, printed};
 use baylee_cards_dsl::{AbilityDef, CardDef};
-use baylee_core::ids::{AbilityRef, CardIndex, ObjectId};
+use baylee_core::ids::{AbilityRef, CardIndex, ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
 use baylee_engine::choice::{CastModeDesc, CastModeKind};
+use baylee_engine::engine::DecisionNote;
 use baylee_view::{PlayerView, PublicObject, RulesFace, StackItem};
 
 /// Every definition a game can hold: the pool's, and those an old record
@@ -49,7 +51,7 @@ fn offers(choice: Options) -> Vec<Vec<usize>> {
     use baylee_cards_dsl::Effect;
     let first = |n: usize| (0..n).collect::<Vec<_>>();
     match choice {
-        Options::Effects(options) => {
+        Options::Effects(options, _) => {
             let kept = options
                 .iter()
                 .filter(|effect| !matches!(effect, Effect::UntapSelf))
@@ -60,16 +62,31 @@ fn offers(choice: Options) -> Vec<Vec<usize>> {
             }
             offers
         }
-        Options::Kept(options) => vec![first(options.len()), vec![options.len() - 1]],
+        Options::Kept(options, _) => vec![first(options.len()), vec![options.len() - 1]],
         Options::Shapes(shapes) => vec![first(shapes.len())],
         Options::Labels(labels) => vec![first(labels.len())],
+        Options::Sides(choice) => vec![first(choice.labels.len())],
         // Any one of two costs may be out of reach.
         Options::Costs(costs, _) => vec![first(costs.len() + 1), first(costs.len())],
         Options::Numbers { min, max } => vec![(usize::from(min)..=usize::from(max)).collect()],
     }
 }
 
-/// The brief's own claim: no option of the pool is a bare number. Walked over
+/// What two lines of the chooser hold: its sheet is 440 pixels wide and a row
+/// wraps at about 60 characters.
+const TWO_LINES: usize = 110;
+
+/// Whether `row` begins a second time after a comma. A creature type is a
+/// name and keeps its letter.
+fn large_inside(row: &str) -> bool {
+    row.split([',', ':'])
+        .skip(1)
+        .map(str::trim_start)
+        .filter(|part| *part != "Wall")
+        .any(|part| part.starts_with(char::is_uppercase))
+}
+
+/// No option of the pool is a bare number. Walked over
 /// every definition, every place one can hide a choice in and every language,
 /// and the walk is held to the definitions' own text, so a new place to hide
 /// one in fails here too.
@@ -99,7 +116,7 @@ fn every_option_of_the_pool_says_what_it_does() {
             (
                 "ChooseOne",
                 said("ChooseOne {") + said("ChooseOneRestricted {"),
-                found(|c| matches!(c, Options::Effects(_) | Options::Kept(_))),
+                found(|c| matches!(c, Options::Effects(..) | Options::Kept(..))),
             ),
             (
                 "ChooseShape",
@@ -109,7 +126,7 @@ fn every_option_of_the_pool_says_what_it_does() {
             (
                 "labels",
                 said("ChooseMode("),
-                found(|c| matches!(c, Options::Labels(_))),
+                found(|c| matches!(c, Options::Labels(_) | Options::Sides(_))),
             ),
             (
                 "costs",
@@ -126,12 +143,21 @@ fn every_option_of_the_pool_says_what_it_does() {
                 unseen.push(format!("{name}: {in_text} {kind} written, {in_walk} read"));
             }
         }
+        // "For each energy paid" is what this number is in the one card that
+        // draws by it; another card's would need words of its own.
+        let by_number = |choice: &Options| {
+            matches!(choice, Options::Sides(_))
+                && format!("{choice:?}").contains("ResolutionChosenNumber")
+        };
+        if resolving.iter().any(by_number) && !text.contains("pay_cost: Some(Energy)") {
+            wordless.push(format!("{name}: a number that is no energy"));
+        }
         made += resolving.len();
         entered += entering.len();
         for choice in resolving.into_iter().chain(entering) {
             for offered in offers(choice) {
                 for lang in Lang::SUPPORTED {
-                    let Some(words) = choice.words(lang, &offered) else {
+                    let Some(words) = choice.words(lang, &offered, None) else {
                         wordless.push(format!("{name} ({lang:?}, {offered:?}): {choice:?}"));
                         break;
                     };
@@ -145,6 +171,12 @@ fn every_option_of_the_pool_says_what_it_does() {
                             .any(|w| w.trim().is_empty() || w.contains("{0}"))
                     {
                         wordless.push(format!("{name} ({lang:?}): {words:?}"));
+                    }
+                    if let Some(row) = words.iter().find(|w| w.chars().count() > TWO_LINES) {
+                        wordless.push(format!("{name} ({lang:?}): more than two lines: {row}"));
+                    }
+                    if lang == Lang::En && words.iter().any(|row| large_inside(row)) {
+                        wordless.push(format!("{name}: a large letter inside {words:?}"));
                     }
                 }
             }
@@ -171,9 +203,9 @@ fn a_question_of_the_pool_has_one_reading() {
         let clashes = |choices: &[Options]| {
             choices.iter().any(|choice| {
                 offers(*choice).into_iter().any(|offered| {
-                    let own = choice.words(Lang::En, &offered);
+                    let own = choice.words(Lang::En, &offered, None);
                     choices.iter().any(|other| {
-                        let said = other.words(Lang::En, &offered);
+                        let said = other.words(Lang::En, &offered, None);
                         said.is_some() && said != own
                     })
                 })
@@ -261,7 +293,7 @@ fn said(name: &str, lang: Lang, of: impl IntoIterator<Item = usize>) -> Vec<Stri
     let source = permanent(1, name);
     let id = source.id;
     let view = table(vec![source], vec![ability(9, id, name, asking(name))]);
-    option_words(lang, &view, id, &modes(of), false)
+    option_words(lang, &view, id, &modes(of), None)
         .unwrap_or_else(|| panic!("{name}: no words in {lang:?}"))
 }
 
@@ -301,17 +333,82 @@ fn an_option_is_said_in_the_players_language() {
     );
 }
 
-/// Where the card's own words are on record English shows those, and another
-/// language its own words for the effect rather than an English fragment.
+/// The words a card prints for an option are part of its sentence. Urborg
+/// prints "loses first strike or swampwalk", and "first strike" alone reads
+/// as the gift of what it takes away, so English says what the effect does
+/// as every other language does.
 #[test]
-fn the_cards_own_words_come_first_in_english() {
+fn an_option_keeps_the_verb_and_the_sign_of_its_sentence() {
     assert_eq!(
         said("Urborg", Lang::En, 0..2),
-        ["first strike", "swampwalk"]
+        ["Loses first strike", "Loses swampwalk"]
     );
     assert_eq!(
         said("Urborg", Lang::De, 0..2),
         ["Verliert Erstschlag", "Verliert Sumpftarnung"]
+    );
+    // Urza's Avenger has shrunk by the time it asks: the -1/-1 is an
+    // instruction of its own before the choice, and a row that named it
+    // would announce a second one. Jodah's Avenger shrinks once per choice.
+    assert_eq!(
+        said("Urza's Avenger", Lang::En, 0..4),
+        ["Banding", "Flying", "First strike", "Trample"]
+    );
+}
+
+/// `AddCounter` goes on what the ability aims at, and on its own source when
+/// it aims at nothing. "It" was the same word for both.
+#[test]
+fn a_counter_says_which_permanent_gets_it() {
+    assert_eq!(
+        said("Nature's Blessing", Lang::En, 0..4)[0],
+        "Put 1 +1/+1 counter on the target"
+    );
+    assert_eq!(
+        said("Jinxed Choker", Lang::En, 0..2),
+        [
+            "Put 1 charge counter on this permanent",
+            "Remove 1 charge counter from this permanent"
+        ]
+    );
+    assert_eq!(
+        said("Jinxed Choker", Lang::De, 0..2),
+        [
+            "1 Ladungsmarke auf dieses Permanent legen",
+            "1 Ladungsmarke von diesem Permanent entfernen"
+        ]
+    );
+}
+
+/// A side is called by its name in the player's language, and one that has a
+/// sentence instead says what it does. None of them is the definition's own
+/// English.
+#[test]
+fn a_side_is_told_in_the_players_language() {
+    assert_eq!(
+        said("Seize the Spotlight", Lang::De, 0..2),
+        ["Ruhm", "Reichtum"]
+    );
+    assert_eq!(
+        said("Wheel of Potential", Lang::En, 0..2),
+        [
+            "Exile your hand, draw a card for each energy paid",
+            "Do nothing"
+        ]
+    );
+    assert_eq!(
+        said("Wheel of Potential", Lang::De, 0..2),
+        [
+            "Deine Hand ins Exil schicken, eine Karte je bezahlter Energie ziehen",
+            "Nichts tun"
+        ]
+    );
+    assert_eq!(
+        said("Step Between Worlds", Lang::En, 0..2),
+        [
+            "Shuffle your hand and graveyard into your library, draw 7 cards",
+            "Do nothing"
+        ]
     );
 }
 
@@ -324,14 +421,6 @@ fn an_option_left_out_does_not_shift_the_others_words() {
         ["Scry 1", "Untap it"]
     );
     assert_eq!(said("Forsaken Crossroads", Lang::En, 0..1), ["Scry 1"]);
-    // Nothing on the wire says which of the two costs is out of reach.
-    assert_eq!(
-        said("Nicol Bolas, the Deceiver", Lang::En, 0..2),
-        [
-            "Sacrifice a nonland permanent / Discard a card",
-            "Lose 3 life"
-        ]
-    );
     assert_eq!(
         said("Nicol Bolas, the Deceiver", Lang::En, 0..3),
         [
@@ -340,6 +429,75 @@ fn an_option_left_out_does_not_shift_the_others_words() {
             "Lose 3 life"
         ]
     );
+}
+
+/// Of two costs the engine offers what can be paid and does not say which it
+/// left out. The table mostly does: an empty hand has nothing to discard,
+/// and lands alone are no nonland permanent.
+#[test]
+fn the_one_price_that_can_be_paid_is_the_one_named() {
+    let asked = |hand: bool, others: &[&str]| {
+        let source = {
+            let mut planeswalker = permanent(1, "Nicol Bolas, the Deceiver");
+            planeswalker.controller = PlayerId::new(1);
+            planeswalker
+        };
+        let id = source.id;
+        let name = "Nicol Bolas, the Deceiver";
+        let row = ability(9, id, name, asking(name));
+        let mine: Vec<PublicObject> = (10_u32..)
+            .zip(others)
+            .map(|(slot, name)| {
+                let mut object = permanent(slot, name);
+                object.types = baylee_cards::by_index(card(name)).expect("a card").faces[0].types;
+                object
+            })
+            .collect();
+        let mut table = ViewBuilder::new(2)
+            .with_battlefield(1, vec![source])
+            .with_battlefield(0, mine)
+            .with_stack(vec![row])
+            .with_awaiting(Some(0));
+        if hand {
+            table = table.with_hand(vec![("Grizzly Bears", 2, 30)]);
+        }
+        let words = option_words(Lang::En, &table.build(), id, &modes(0..2), None);
+        words.expect("words")[0].clone()
+    };
+    assert_eq!(asked(true, &["Forest"]), "Discard a card");
+    assert_eq!(asked(true, &[]), "Discard a card");
+    assert_eq!(
+        asked(false, &["Forest", "Grizzly Bears"]),
+        "Sacrifice a nonland permanent"
+    );
+    // Both look payable, so one of them is not for a reason the table does
+    // not show, and the row does not pick.
+    assert_eq!(
+        asked(true, &["Grizzly Bears"]),
+        "Sacrifice a nonland permanent / Discard a card"
+    );
+}
+
+/// Life is a price too, and what paying nothing costs is said: the
+/// Tormentor's controller draws.
+#[test]
+fn paying_nothing_says_what_happens_then() {
+    let name = "Indulgent Tormentor";
+    assert_eq!(
+        said(name, Lang::En, 0..3),
+        [
+            "Pay 3 life",
+            "Sacrifice a creature",
+            "Pay nothing: its controller draws a card"
+        ]
+    );
+    let source = permanent(1, name);
+    let id = source.id;
+    let mut view = table(vec![source], vec![ability(9, id, name, asking(name))]);
+    view.battlefield[0].types = baylee_core::types::TypeSet::CREATURE;
+    view.seats[0].life = 2;
+    let words = option_words(Lang::En, &view, id, &modes(0..2), None).expect("words");
+    assert_eq!(words[0], "Sacrifice a creature");
 }
 
 /// The Toymaker's Trap offers the numbers themselves, and its option for 1
@@ -364,14 +522,14 @@ fn a_granted_abilitys_options_are_the_grantors() {
     }
     let view = table(vec![bearer], vec![row]);
     assert_eq!(
-        option_words(Lang::En, &view, id, &modes(0..2), false),
+        option_words(Lang::En, &view, id, &modes(0..2), None),
         Some(vec!["Trample".to_owned(), "Deathtouch".to_owned()])
     );
 }
 
 /// The bearer may have a modal trigger of its own, and both ask by number
 /// about the bearer. Which one asks is not in the view, so nothing is said
-/// unless the asker knows.
+/// unless the note beside the question tells.
 #[test]
 fn a_bearer_with_modes_of_its_own_is_not_guessed_at() {
     let bearer = permanent(1, "Inspirit, Flagship Vessel");
@@ -381,12 +539,50 @@ fn a_bearer_with_modes_of_its_own_is_not_guessed_at() {
         *ability = None;
     }
     let view = table(vec![bearer], vec![row]);
-    let asked = |resolving| option_words(Lang::En, &view, id, &modes(0..2), resolving);
-    assert_eq!(asked(false), None);
+    let asked = |note: Option<&DecisionNote>| option_words(Lang::En, &view, id, &modes(0..2), note);
+    assert_eq!(asked(None), None);
+    let gifts = Some(vec!["Trample".to_owned(), "Deathtouch".to_owned()]);
+    let resolving = DecisionNote {
+        source: Some(id),
+        done: Some(0),
+        ..DecisionNote::default()
+    };
+    assert_eq!(asked(Some(&resolving)), gifts, "the stack names the Axe");
+    let announcing = DecisionNote {
+        done: None,
+        ..resolving
+    };
+    assert_eq!(asked(Some(&announcing)), None, "nothing resolves yet");
+}
+
+/// The note names the ability that asks, and it is believed over the view: a
+/// permanent whose ability is not on the stack's top row (the row may be
+/// another player's) is still read.
+#[test]
+fn the_note_names_the_ability_that_asks() {
+    let bearer = permanent(1, "Grizzly Bears");
+    let id = bearer.id;
+    let view = table(vec![bearer], Vec::new());
+    let axe = card("Hunter's Axe");
+    let note = DecisionNote {
+        source: Some(id),
+        printed: Some((axe, 0)),
+        ability: Some(asking("Hunter's Axe")),
+        done: Some(0),
+        ..DecisionNote::default()
+    };
+    let asked = |note: Option<&DecisionNote>| option_words(Lang::En, &view, id, &modes(0..2), note);
+    assert_eq!(asked(None), None, "Grizzly Bears asks nothing");
     assert_eq!(
-        asked(true),
+        asked(Some(&note)),
         Some(vec!["Trample".to_owned(), "Deathtouch".to_owned()])
     );
+    // A note about something else says nothing about this object.
+    let other = DecisionNote {
+        source: Some(ObjectId::new(77, 0)),
+        ..note
+    };
+    assert_eq!(asked(Some(&other)), None);
 }
 
 /// A spell still on the stack enters as one of its shapes, and a copy of the
@@ -398,7 +594,7 @@ fn a_permanent_enters_in_words() {
     let id = spell.id;
     let view = table(Vec::new(), vec![spell]);
     assert_eq!(
-        option_words(Lang::En, &view, id, &modes(0..3), false),
+        option_words(Lang::En, &view, id, &modes(0..3), None),
         Some(vec![
             "3/3, flying".to_owned(),
             "2/5, vigilance".to_owned(),
@@ -413,7 +609,7 @@ fn a_permanent_enters_in_words() {
     let id = siege.id;
     let view = table(Vec::new(), vec![siege]);
     assert_eq!(
-        option_words(Lang::De, &view, id, &modes(0..2), false),
+        option_words(Lang::De, &view, id, &modes(0..2), None),
         Some(vec!["Jeskai".to_owned(), "Temur".to_owned()])
     );
 }
@@ -424,14 +620,16 @@ fn a_printed_mode_is_left_to_its_sentence() {
     let charm = permanent(1, "Boros Charm");
     let id = charm.id;
     let view = table(vec![charm], Vec::new());
-    assert_eq!(option_words(Lang::En, &view, id, &modes(0..3), false), None);
+    assert_eq!(option_words(Lang::En, &view, id, &modes(0..3), None), None);
 }
 
 /// Shapes no card asks a choice in yet, or that only one card does: what is
 /// said is what the instruction does and to how much.
 #[test]
 fn a_price_and_a_counter_are_said_with_their_number() {
-    use baylee_cards_dsl::{Amount, CopyMod, CounterKind, Effect, Filter, PlayerRel, TargetSpec};
+    use baylee_cards_dsl::{
+        Amount, ChooseMove, ChooseZone, CopyMod, CounterKind, Effect, Filter, PlayerRel, TargetSpec,
+    };
     static PRICES: &[Effect] = &[
         Effect::DiscardForPlayers {
             who: PlayerRel::You,
@@ -449,6 +647,19 @@ fn a_price_and_a_counter_are_said_with_their_number() {
             target: TargetSpec::ThisObject,
         },
         Effect::PutFromHandOnTop { count: 2 },
+        Effect::ChooseCardEx {
+            chooser: PlayerRel::You,
+            zone: ChooseZone::Hand(PlayerRel::You),
+            filter: &Filter::Any,
+            min: 2,
+            max: Amount::Fixed(2),
+            reveal_chosen: false,
+            movement: ChooseMove::BottomOfLibraryChosenOrder,
+            not_chosen_movement: ChooseMove::None,
+            then: &[],
+            for_unchosen: &[],
+        },
+        Effect::SacrificeSelf,
     ];
     static THEIRS: &[Effect] = &[Effect::DiscardForPlayers {
         who: PlayerRel::EachOpponent,
@@ -462,7 +673,7 @@ fn a_price_and_a_counter_are_said_with_their_number() {
         &[CopyMod::AddCounter(CounterKind::Lifelink, 1)],
     ];
     assert_eq!(
-        Options::Effects(PRICES).words(Lang::En, &[0, 1, 2, 3, 4]),
+        Options::Effects(PRICES, Onto::Source).words(Lang::En, &[0, 1, 2, 3, 4, 5, 6], None),
         Some(
             [
                 "Discard 2 cards",
@@ -470,13 +681,15 @@ fn a_price_and_a_counter_are_said_with_their_number() {
                 "Sacrifice it",
                 "Return it to its owner's hand",
                 "Put 2 cards from your hand on top of your library",
+                "Put 2 cards from your hand on the bottom of your library",
+                "Sacrifice it",
             ]
             .map(str::to_owned)
             .to_vec()
         )
     );
     assert_eq!(
-        Options::Shapes(COUNTERS).words(Lang::En, &[0, 1]),
+        Options::Shapes(COUNTERS).words(Lang::En, &[0, 1], None),
         Some(
             [
                 "1 menace counter, 1 deathtouch counter",
@@ -487,5 +700,6 @@ fn a_price_and_a_counter_are_said_with_their_number() {
         )
     );
     // A discard another player makes is not an option of the chooser's.
-    assert_eq!(Options::Effects(THEIRS).words(Lang::En, &[0]), None);
+    let theirs = Options::Effects(THEIRS, Onto::Source);
+    assert_eq!(theirs.words(Lang::En, &[0], None), None);
 }
