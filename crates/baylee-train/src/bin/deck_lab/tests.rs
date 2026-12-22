@@ -53,7 +53,8 @@ fn legal_builds_and_swaps_preserve_limits_and_round_trip() -> Result<()> {
             if format == Format::Standard { 60 } else { 100 }
         );
         assert_eq!(base.leaders.is_empty(), format != Format::Commander);
-        let (child, edits) = d.improve(&base, 1, true)?;
+        let series = series::Series::default();
+        let (child, edits) = d.improve(&base, 1, true, &series)?;
         assert_eq!(edits.len(), 1);
         assert_eq!(base.leaders, child.leaders);
         assert_eq!(base.main.len(), child.main.len());
@@ -64,11 +65,47 @@ fn legal_builds_and_swaps_preserve_limits_and_round_trip() -> Result<()> {
             .filter(|(old, new)| old != new)
             .collect();
         assert_eq!(changed.len(), 1);
+        assert!(d.control(&base, &base, 37).is_err());
+        let (control, _) = d.control(&base, &child, 37)?;
+        assert_eq!(control.hash(), d.control(&base, &child, 37)?.0.hash());
+        assert_ne!(control.hash(), child.hash());
+        assert_ne!(control.hash(), base.hash());
+        let differences: Vec<_> = child
+            .main
+            .iter()
+            .zip(&control.main)
+            .filter(|(a, b)| a != b)
+            .collect();
+        assert_eq!(differences.len(), 1);
+        let (proposal, alternate) = differences[0];
+        assert_eq!(proposal, changed[0].1);
+        assert_eq!(d.cards[proposal].mana_value, d.cards[alternate].mana_value);
+        assert_eq!(d.checked(&control.rows())?.hash(), control.hash());
         let rows = save(dir.path(), format.as_str(), &d, &child)?;
         let blocked = checker_copy(&facts, *changed[0].1);
         assert!(!blocked.check(format, &rows, now).passed());
         assert_eq!(d.checked(&rows)?.hash(), child.hash());
-        assert_eq!(d.improve(&base, 1, true)?.0.hash(), child.hash());
+        assert_eq!(d.improve(&base, 1, true, &series)?.0.hash(), child.hash());
+        if format == Format::Standard {
+            let dir = dir.path();
+            save(dir, "selected.txt", &d, &base)?;
+            let mut report = json!({
+                "schema":"deck_lab_v1", "format":"standard", "selected_hash":base.hash(),
+                "decision":"keep_unconfirmed", "comparison_kind":"edits",
+                "comparison":{"unclean_games":0}, "swaps":edits, "recent":Feedback::default(),
+                "base": d.describe(&base), "proposal": d.describe(&child)
+            });
+            write_report(dir, "result.json", &report)?;
+            let mut history = series::Series::default();
+            let (retained, _) = history.resume(dir, &d)?;
+            assert_eq!(retained.hash(), base.hash());
+            let (next, _) = d.improve(&retained, 1, true, &history)?;
+            assert_ne!(child.hash(), next.hash());
+            assert_ne!(base.hash(), next.hash());
+            report["selected_hash"] = json!(child.hash());
+            write_report(dir, "result.json", &report)?;
+            assert!(history.resume(dir, &d).is_err());
+        }
     }
     Ok(())
 }

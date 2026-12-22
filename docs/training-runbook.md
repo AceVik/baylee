@@ -1388,14 +1388,14 @@ cargo run --locked -p baylee-train --features deck-lab --bin deck_lab -- \
 
 cargo run --locked -p baylee-train --features deck-lab,onnx --bin deck_lab -- \
   --facts /path/to/facts.json --format standard --shelf /path/to/decks \
-  --seed 370101 --tables 128 --confirm-tables 256 --model /path/to/export \
+  --seed 370101 --control --tables 128 --confirm-tables 256 --model /path/to/export \
   --exclude /path/to/unread-cards.txt --out /tmp/standard-trial
 ```
 
 The first example builds a list and suggests up to three changes. The second
 reads the newest version and up to 20 rated games of that version only.
-A strict majority of losses by turn six, with at least five games of known
-duration, gives a bonus to cheap interaction. This is a hypothesis to test.
+If more than half of all rated games were lost by turn six and at least five
+games have known duration, cheap interaction earns a bonus. This is a hypothesis to test.
 The report keeps counts without player names or notes. Use `--base FILE` for
 a standalone list without history. All three ranked formats are supported,
 without sideboards or cards requiring construction choices. The source shelf
@@ -1427,8 +1427,25 @@ only measures card affinity, not the strength of the resulting decks.
 
 Each table plays four duels under the current ranked rules, with both lists
 in both seats against the same Expert deck and using the same shuffle seed.
-Changing a card can still change other draws. Use new matchups and seeds for
-confirmation. A supplied ONNX pilot plays strict greedy raw K=2. Catalog
+For equally sized lists, the simulator aligns shared copies before shuffling
+to avoid moving unrelated cards. A change to a mulligan or play can still
+change later draws. Use new matchups and seeds for confirmation.
+
+For one swap, `--control` adds two games per table. It cuts the same card and
+draws a distinct legal replacement with the proposal's mana value, respecting
+the same cost, creature and package limits without consulting the learned
+scores. This comparison tests the addition conditional on the cut. One
+alternative cannot establish a general advantage over random editing.
+If a control is requested, both stages require positive lower bounds against
+both the parent and the control. No suitable alternative is an error.
+
+For small edits, each game records the first turn when a changed name appeared
+in the pilot's hand, on its battlefield or on the stack under its control.
+These are snapshots from the pilot's permitted view before answers. They
+include mulligans and any copy of the name, can miss transient events and
+cannot attribute a result to an individual copy.
+
+A supplied ONNX pilot plays strict greedy raw K=2. Catalog
 drift requires explicit `--catalog-drift` and is recorded in the comparison.
 Without a model both seats use the house for a pipeline check only. No
 house actions become training labels. A cap or error invalidates the score.
@@ -1440,9 +1457,19 @@ comparison assuming independent shuffles. The example counts illustrate
 usage and are not a power calculation. For small effects plan substantially
 more tables. A positive lower bound with the trained pilot permits a second
 comparison if requested. It uses disjoint seeds and new generated opponent
-lists. Only a second positive lower bound selects the proposal for
-`selected.txt`. Otherwise the file retains the baseline. Use it with
-`--base` in a new directory to continue. No result authorizes live promotion.
+lists. The model and catalog must match the initial comparison. Only a
+second successful comparison selects the proposal for `selected.txt`.
+Otherwise the file retains the baseline. No result authorizes live promotion.
+
+After a clean single-swap trial, replace `--shelf` with
+`--next /tmp/standard-trial`, choose a fresh seed and a new `--out`.
+The command checks the selected deck against the recorded hash and links
+the previous report by digest. When the parent was retained, exploration
+skips the exact cut/add pairs already tried for that list. When a new list
+was confirmed, the search starts fresh and drops the old version's history.
+Trials with incomplete games, no games or pending confirmation cannot feed
+this loop. No outcomes are pooled or treated as training labels. For a
+fresh comparison of the same swap use `--base` with the original list.
 
 ## Evaluate and decide separately from training
 
