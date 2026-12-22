@@ -67,6 +67,7 @@ mod horse_johan;
 mod imprison;
 mod keywords;
 mod kicker;
+mod lane_zones;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -456,7 +457,7 @@ impl Params {
 }
 
 /// A chain of effects and its independently announced target instances.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)]
 struct Chain {
     effects: Vec<String>,
