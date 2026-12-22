@@ -110,7 +110,7 @@ pub(super) fn best_spend(costs: &[u32], mana: u32) -> u32 {
 /// a land at a time, so a cheap spell reaches the menu first unless it goes.
 pub(super) fn low_spends(view: &PlayerView, legal: &LegalActions) -> Vec<ObjectId> {
     let me = actor(view);
-    if view.active != me
+    if !view.is_active(me)
         || !view.stack.is_empty()
         || view.owed.is_some()
         || !matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
@@ -171,7 +171,7 @@ pub(super) fn low_spends(view: &PlayerView, legal: &LegalActions) -> Vec<ObjectI
 /// land could use the turn.
 pub(super) fn poor_drops(view: &PlayerView, legal: &LegalActions) -> Vec<ObjectId> {
     let me = actor(view);
-    if view.active != me
+    if !view.is_active(me)
         || !view.stack.is_empty()
         || view.owed.is_some()
         || !matches!(view.phase, Phase::FirstMain | Phase::SecondMain)

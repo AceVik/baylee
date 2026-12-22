@@ -122,13 +122,11 @@ pub(crate) fn damage_clearing_choice(state: &mut GameState) -> Option<Pending> {
         // Controller changes (including concessions) are reflected at the time
         // of the choice, rather than retaining a stale APNAP seat from enqueue.
         let mut queue = state.damage_clearing_choices.0.take()?;
-        let seats = state.players.len();
-        let active = usize::from(state.turn.active.get());
         queue.entries.make_contiguous().sort_by_key(|attempt| {
             let controller = state
                 .object(attempt.reference.object)
                 .map_or(state.turn.active, |object| object.controller);
-            (usize::from(controller.get()) + seats - active) % seats
+            state.apnap_distance(controller)
         });
         let attempt = queue.entries.front().expect("nonempty queue");
         let (reference, effect) = (attempt.reference, attempt.effect);

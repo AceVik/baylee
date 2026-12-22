@@ -762,7 +762,7 @@ fn encode_seats4(
         dst[2] = f32::from(u8::from(is_teammate));
         dst[3] = f32::from(u8::from(is_opponent));
         dst[4] = f32::from(u8::from(sv.has_lost()));
-        dst[5] = f32::from(u8::from(view.active == abs));
+        dst[5] = f32::from(u8::from(view.is_active(abs)));
         dst[6] = f32::from(u8::from(view.awaiting == Some(abs)));
         dst[7] = f32::from(u8::from(view.decision_player == Some(abs)));
         dst[8] = f32::from(u8::from(view.monarch == Some(abs)));

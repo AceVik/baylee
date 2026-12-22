@@ -98,3 +98,5 @@ ContactsNoMatch = Niemand passt zu „{ $filter }“
 ConfirmUnfriendTitle = { $name } entfernen?
 ConfirmUnfriendBody = { $name } verschwindet aus deinen Kontakten. Ihr könnt euch jederzeit wieder anfragen.
 ConfirmBlockTitle = { $name } blockieren?
+JoinFriendTable = Tisch beitreten
+WatchFriendGame = Spiel zuschauen

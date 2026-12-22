@@ -111,18 +111,6 @@ pub(super) fn become_chosen_land(
     }
 }
 
-/// Active player and remaining players in turn order (CR 101.4), skipping players who left.
-fn apnap_players(state: &GameState) -> Vec<PlayerId> {
-    let seats = state.players.len();
-    let active = usize::from(state.turn.active.get());
-    (0..seats)
-        .filter_map(|offset| {
-            let player = state.players[(active + offset) % seats].id;
-            (!state.has_left(player)).then_some(player)
-        })
-        .collect()
-}
-
 /// Offer `mana` (evaluated now) to each player in APNAP order starting at `next`.
 pub(super) fn any_player_pay_mana_amount_offer(
     state: &mut GameState,
@@ -134,8 +122,7 @@ pub(super) fn any_player_pay_mana_amount_offer(
 ) -> Option<Pending> {
     let seats = state.players.len();
     for offset in next..seats {
-        let seat = (usize::from(state.turn.active.get()) + offset) % seats;
-        let player = state.players[seat].id;
+        let player = state.apnap_player(offset);
         if state.has_left(player) {
             continue;
         }
@@ -202,7 +189,7 @@ pub(super) fn any_player_pay_cost_offer(
     on_payment: bool,
     effects: &'static [Effect],
 ) -> Option<Pending> {
-    let remaining = apnap_players(state);
+    let remaining = crate::eval::living_players_in_turn_order(state);
     any_player_pay_cost_advance(state, res, remaining, cost, on_payment, effects)
 }
 

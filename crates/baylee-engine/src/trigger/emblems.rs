@@ -40,7 +40,7 @@ fn collect_emblem_triggers(
 ) {
     let list = obj.ability_list(lookup);
     for (index, ability) in list.abilities.iter().enumerate() {
-        let Some(firing) = triggered_parts(ability) else {
+        let Some(firing) = shared_step::for_collection(state, ability) else {
             continue;
         };
         if !firing.zone.functions_on_battlefield() && !firing.zone.functions_in_command() {

@@ -306,7 +306,7 @@ pub fn choose(outcomes: &[Vec<Outcome>], margin: f64) -> usize {
 /// way with nothing begun: no cast or payment in progress and no mana
 /// floating, which are the middle of an answer already given.
 fn settled(view: &PlayerView, player: PlayerId, own: &PlayerAction) -> bool {
-    let own_main = view.active == player
+    let own_main = view.is_active(player)
         && matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
         && view.stack.is_empty();
     let window = !matches!(own, PlayerAction::PassPriority)

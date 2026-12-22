@@ -193,7 +193,7 @@ fn a_reveal_top_find_choice_satisfies_the_printed_may() {
 }
 
 #[test]
-fn life_payments_and_library_permissions_offer_their_optional_actions() {
+fn life_payments_and_zone_permissions_offer_their_optional_actions() {
     let payload = serde_json::json!({
         "oracle_text": "You may pay life equal to its power. You may play cards from the top of your library."
     });
@@ -202,6 +202,7 @@ fn life_payments_and_library_permissions_offer_their_optional_actions() {
     for (name, expected) in [
         ("Madame Null, Power Broker", 0),
         ("Gwenom, Remorseless", 0),
+        ("Mnemonic Betrayal", 0),
         ("Fog", 1),
     ] {
         let def = baylee_cards::decks::by_name(name)
@@ -216,7 +217,7 @@ fn life_payments_and_library_permissions_offer_their_optional_actions() {
         );
         assert_eq!(problems, expected, "{name}");
     }
-    assert_eq!(tally.optional_clauses, 3);
+    assert_eq!(tally.optional_clauses, 4);
 }
 
 #[test]

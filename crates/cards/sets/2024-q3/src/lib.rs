@@ -527,6 +527,8 @@ pub mod innocuous_rat;
 pub mod inquisitive_glimmer;
 #[path = "dsk/insidious_fungus.rs"]
 pub mod insidious_fungus;
+#[path = "blb/into_the_flood_maw.rs"]
+pub mod into_the_flood_maw;
 #[path = "dsc/into_the_pit.rs"]
 pub mod into_the_pit;
 #[path = "blb/intrepid_rabbit.rs"]
@@ -641,6 +643,8 @@ pub mod mistbreath_elder;
 pub mod misthios_s_fury;
 #[path = "acr/mjolnir_storm_hammer.rs"]
 pub mod mjolnir_storm_hammer;
+#[path = "blb/mockingbird.rs"]
+pub mod mockingbird;
 #[path = "dsk/moldering_gym.rs"]
 pub mod moldering_gym;
 #[path = "dsk/monstrous_emergence.rs"]

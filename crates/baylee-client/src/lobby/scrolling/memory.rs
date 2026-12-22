@@ -11,6 +11,8 @@ pub(crate) enum List {
     Deck,
     /// The tables and decks on the lobby screen.
     Table,
+    Draft,
+    Planes,
     /// Tower shop details, independent of the stock/inventory surface.
     EchoesInspector,
     /// The saved gateways on the front door.
@@ -76,6 +78,8 @@ pub(crate) struct Scrolled {
     check: f32,
     deck: f32,
     table: f32,
+    draft: f32,
+    planes: f32,
     echoes_inspector: f32,
     gateways: f32,
     discovery: f32,
@@ -130,6 +134,8 @@ impl Scrolled {
             List::Check => self.check,
             List::Deck => self.deck,
             List::Table => self.table,
+            List::Draft => self.draft,
+            List::Planes => self.planes,
             List::EchoesInspector => self.echoes_inspector,
             List::Gateways => self.gateways,
             List::Discovery => self.discovery,
@@ -167,6 +173,8 @@ impl Scrolled {
             List::Check => self.check = at,
             List::Deck => self.deck = at,
             List::Table => self.table = at,
+            List::Draft => self.draft = at,
+            List::Planes => self.planes = at,
             List::EchoesInspector => self.echoes_inspector = at,
             List::Gateways => self.gateways = at,
             List::Discovery => self.discovery = at,

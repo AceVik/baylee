@@ -252,7 +252,7 @@ pub fn turn_the_dial(
             .is_some_and(|i| matches!(i.pending(), baylee_engine::choice::Pending::GameOver(_)));
         *facts = DialFacts {
             jewels: dial::bearings(&seats),
-            active: Some(view.active),
+            active: Some(baylee_client_core::decision::turn_focus(view)),
             // The settled seat and not the view's: a hand that followed
             // every pass swung to the house and back at every step.
             awaiting,

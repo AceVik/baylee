@@ -140,7 +140,7 @@ fn cast_this_turn(view: &PlayerView, card: CardIdentity) -> Option<&'static Face
     {
         return None;
     }
-    let main = view.active == view.seat
+    let main = view.is_active(view.seat)
         && view.stack.is_empty()
         && matches!(view.phase, Phase::FirstMain | Phase::SecondMain);
     let fast = face.types.contains(TypeSet::INSTANT)
@@ -205,7 +205,7 @@ fn blue_source(object: &PublicObject) -> bool {
 /// A wish replaces, rather than adds, a draw. No sideboard inventory is sent
 /// in the view, so only a proven prevention of decking earns a benefit.
 fn draw_wish(view: &PlayerView) -> i64 {
-    let natural_draw = view.active == view.seat && matches!(view.step, Step::Untap | Step::Upkeep);
+    let natural_draw = view.is_active(view.seat) && matches!(view.step, Step::Untap | Step::Upkeep);
     // Read certain, untargeted draws only: a spell aimed at an opponent or a
     // conditional branch must not pretend that this seat will draw instead.
     let pending_draws = view

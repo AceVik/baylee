@@ -271,6 +271,8 @@ pub enum DelayedWhen {
         /// Journal sequence number at registration.
         after: u64,
     },
+    /// Count of older queued turns beneath this one. Extra turns form a stack (CR 500.7).
+    ExtraTurnPending(usize),
 }
 
 impl DelayedWhen {

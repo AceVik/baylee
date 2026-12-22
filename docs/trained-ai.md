@@ -810,8 +810,17 @@ zero, and an Encoder 10 export with that column at zero plays as Encoder 7.
 starts that column from zero and trains nothing else. A candidate with the slot at
 zero then gets no gradient and scores as the initial network does.
 
-Unread, so `0`: effects outside the table (regenerate, life loss, mill, "can't block",
-control and mana Auras, equip), a teammate reads as across the table.
+Effects outside the table (regenerate, life loss, mill, "can't block",
+control and mana Auras, equip) read as `0`. A teammate on a separate turn
+reads as across the table.
+
+In Two-Headed Giant the other head and its permanents read as friendly.
+Both heads have the active flag on their shared turn. The single active
+seat reference identifies the captain. The captain's combat decisions
+consider creatures on both boards and damage to either head. Mana and
+spell decisions stay with each player. These readings use the existing
+feature widths. The observable view includes `active_partner` only during
+shared turns, preserving prior observation hashes.
 
 ### PR #410's questions in Encoders 4 and 7–9 (1 November 2026)
 

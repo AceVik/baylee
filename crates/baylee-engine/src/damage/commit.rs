@@ -298,7 +298,7 @@ impl Part {
                         );
                     }
                 } else {
-                    let loss = life_loss.loss(self.view.recipient, self.view.amount);
+                    let loss = life_loss.loss(state, player, self.view.amount);
                     if loss > 0 {
                         state.change_life(player, -loss, Cause::Effect);
                     }
@@ -314,14 +314,20 @@ impl Part {
                     let commanders = state
                         .damage_source(self.view.source, self.source_version)
                         .map_or_default(|source| state.merged_commanders(source));
-                    let tally = &mut state.players[usize::from(player.get())].commander_damage;
                     let n = u16::try_from(self.view.amount).unwrap_or(u16::MAX);
                     for commander in commanders {
-                        if let Some((_, total)) = tally.iter_mut().find(|(id, _)| *id == commander)
-                        {
-                            *total = total.saturating_add(n);
-                        } else {
-                            tally.push((commander, n));
+                        // Two-Headed Giant Commander counts damage to either
+                        // head toward the same commander's 21-point limit.
+                        for head in state.heads(player) {
+                            let tally =
+                                &mut state.players[usize::from(head.get())].commander_damage;
+                            if let Some((_, total)) =
+                                tally.iter_mut().find(|(id, _)| *id == commander)
+                            {
+                                *total = total.saturating_add(n);
+                            } else {
+                                tally.push((commander, n));
+                            }
                         }
                     }
                 }

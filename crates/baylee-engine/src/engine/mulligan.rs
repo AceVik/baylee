@@ -455,11 +455,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     fn offer_next_opening_hand_action(&mut self) -> bool {
         use baylee_cards_dsl::{AbilityDef, ReplacementRule};
-        let starting = self.state.turn.active;
         let seats = self.state.players.len();
         for offset in 0..seats {
-            let seat_idx = (usize::from(starting.get()) + offset) % seats;
-            let p = PlayerId::new(seat_idx as u8);
+            let p = self.state.apnap_player(offset);
+            let seat_idx = usize::from(p.get());
             if self.state.has_left(p) {
                 continue;
             }
@@ -478,7 +477,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         match ability {
                             AbilityDef::Replacement(
                                 ReplacementRule::OpeningHandBattlefieldWithLuckCounterExilingHandCard,
-                            ) if p != starting => {
+                            ) if !self.state.is_active_player(p) => {
                                 candidates.push_back((
                                     card,
                                     idx_u32,

@@ -359,7 +359,9 @@ pub use turn::{DayNight, Phase, Step};
 /// prompt appended for the miracle reveal at the draw (CR 702.94a, rules
 /// revision 1), which a client must answer; a frozen version-113 worker
 /// plays revision 0 and never asks it.
-pub const VIEW_VERSION: u32 = 116;
+/// Version 117 adds the other active player for shared team turns. Frozen
+/// version-113 games always take individual turns.
+pub const VIEW_VERSION: u32 = 117;
 
 // ------------------------------------------------------------------- targets
 

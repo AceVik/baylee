@@ -156,6 +156,42 @@ fn team_tiles(client: &mut Client) -> Result<()> {
     Ok(())
 }
 
+fn enter_local_lobby(client: &mut Client) -> Result<()> {
+    client
+        .devctl()
+        .post("shell", &serde_json::json!({"ranked_lobby":true}))?;
+    client.wait_until("local lobby", |s| {
+        s.control("Play(CreateTable)").is_some()
+            && s.at_rest()
+            && !s.flag("/account/entrance_active")
+            && !s.flag("/account/journey_active")
+    })?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e room_deck_warnings"]
+fn room_deck_warnings_name_the_hosts_cards_to_a_guest() {
+    let launch = Launch::new()
+        .viewport(Viewport::FULL_HD)
+        .lang("de")
+        .env("BAYLEE_E2E_RANKED_FIXTURE", "1");
+    e2e::run_with(launch, |client| {
+        enter_local_lobby(client)?;
+        client
+            .devctl()
+            .post("shell", &serde_json::json!({"hosted_room":"deck_warnings"}))?;
+        let room = client.settled()?;
+        room.expect_layout_ok()?;
+        room.expect_shows("Deckwarnungen")?;
+        room.expect_shows("Dornengarten · Commander · Nicht legal")?;
+        room.expect_shows("Black Lotus ist in Commander gebannt.")?;
+        room.expect_shows("Sol Ring: 2 Kopien, höchstens 1 erlaubt.")?;
+        client.screenshot("room-deck-warnings")?;
+        Ok(())
+    });
+}
+
 #[test]
 #[ignore = "opens a client window: cargo dev e2e room_position"]
 fn room_position_preview_is_scoped_and_reversible() {
@@ -164,15 +200,7 @@ fn room_position_preview_is_scoped_and_reversible() {
         .lang("de")
         .env("BAYLEE_E2E_RANKED_FIXTURE", "1");
     e2e::run_with(launch, |client| {
-        client
-            .devctl()
-            .post("shell", &serde_json::json!({"ranked_lobby":true}))?;
-        client.wait_until("local lobby", |s| {
-            s.control("Play(CreateTable)").is_some()
-                && s.at_rest()
-                && !s.flag("/account/entrance_active")
-                && !s.flag("/account/journey_active")
-        })?;
+        enter_local_lobby(client)?;
         assistant_handover(client)?;
         client
             .devctl()

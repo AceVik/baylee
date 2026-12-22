@@ -129,8 +129,7 @@ pub(super) fn order_apnap(state: &GameState, players: &mut Vec<PlayerId>) {
     players.retain(|&player| !state.has_left(player));
     let seats = state.players.len();
     if seats > 1 {
-        let active = usize::from(state.turn.active.get()) % seats;
-        players.sort_by_key(|player| (usize::from(player.get()) + seats - active) % seats);
+        players.sort_by_key(|player| state.apnap_distance(*player));
     }
 }
 

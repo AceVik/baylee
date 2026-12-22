@@ -11,18 +11,10 @@ use std::collections::VecDeque;
 
 /// Living players in turn order starting with `start`.
 pub(super) fn turn_order_starting_with(state: &GameState, start: PlayerId) -> Vec<PlayerId> {
-    let n = u8::try_from(state.players.len()).unwrap_or(u8::MAX);
-    if n == 0 {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(usize::from(n));
-    for offset in 0..n {
-        let seat = PlayerId::new((start.get() + offset) % n);
-        if !state.has_left(seat) {
-            out.push(seat);
-        }
-    }
-    out
+    (0..state.players.len())
+        .map(|offset| state.turn_order_player(start, offset))
+        .filter(|&p| !state.has_left(p))
+        .collect()
 }
 
 /// Evaluates `PlayerFilter` into deduplicated, living candidate seats in APNAP order.

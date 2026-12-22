@@ -734,6 +734,8 @@ impl Effect {
             | Effect::AtNextUpkeep { effects }
             | Effect::AtNextTurnsUpkeep { effects }
             | Effect::CreateDelayedObserver { effects, .. }
+            | Effect::ExtraTurnWithEndStep { effects }
+            | Effect::AtNextEndStepIfStillExiled { effects }
             | Effect::AtNextEndStep { effects }
             | Effect::AtNextEndStepAboutSubject { effects }
             | Effect::AtNextEndStepForCreatedTokens { effects }
@@ -1258,6 +1260,7 @@ impl Effect {
             | Effect::ReturnExiledGroupToOwners { .. }
             | Effect::Flickerform
             | Effect::FlickerformReturnFromRelated
+            | Effect::GrantExiledThisWayPermission(_)
             | Effect::GrantRememberedExilePermission { .. }
             | Effect::PhyrexianGrimoire { .. }
             | Effect::SearchLibraryAttachedToEvent { .. }
@@ -1636,6 +1639,7 @@ impl Effect {
             | Effect::BecomesBlocked(_)
             | Effect::Demonstrate
             | Effect::Ripple(_)
+            | Effect::ReturnDelayedExileToGraveyard
             | Effect::ReturnDelayedObjectsToBattlefield { .. }
             | Effect::GrantActivatedAbilitiesWhenTargetCast { .. }
             | Effect::PlayersChooseMode(_)

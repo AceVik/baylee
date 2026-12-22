@@ -15,8 +15,7 @@ pub(super) fn offer(
 ) -> Option<Pending> {
     let seats = state.players.len();
     for offset in next..seats {
-        let seat = (usize::from(state.turn.active.get()) + offset) % seats;
-        let player = state.players[seat].id;
+        let player = state.apnap_player(offset);
         if state.has_left(player)
             || (life != 0 && !super::mana_life_payment::life_payable(state, player, life))
         {

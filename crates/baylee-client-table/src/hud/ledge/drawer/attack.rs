@@ -21,12 +21,7 @@ pub(super) fn reading(
     if options.is_empty() {
         return;
     }
-    let card = |id| {
-        view.object(id).map_or_else(
-            || Phrase::NounCards.fill_count(lang, 1, &[]),
-            |o| crate::face::name_in(o, view, texts, lang),
-        )
-    };
+    let card = |id| super::combat_card_name(duel, view, lang, texts, id);
     let defender = |d| match d {
         Defender::Player(p) => target_seat_name(duel, lang, p),
         Defender::Planeswalker(id) | Defender::Battle(id) => card(id),

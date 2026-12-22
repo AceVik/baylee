@@ -747,6 +747,7 @@ impl GameLog {
             | GameEvent::SpellCopied { .. }
             | GameEvent::Connived { .. }
             | GameEvent::LibrarySearched { .. }
+        | GameEvent::OtherLibrarySearched { .. }
             // The board says which attackers nothing blocks, and an ability
             // it set off has its own line.
             | GameEvent::AttackerBlocked { .. }

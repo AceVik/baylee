@@ -1,0 +1,5 @@
+note	Jadzia Dax, Living Legacy adds a creature with triggered mana in the first main phase
+playable_eligible	+1
+playable_readable	+1
+creatures	+1
+triggered_lines	+1

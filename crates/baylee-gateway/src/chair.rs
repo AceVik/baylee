@@ -428,6 +428,7 @@ pub(crate) async fn redeem(
     }
     let deck = delegated_deck(&host, body.deck);
     let guard = crate::routes::room_list::guard(&state, &id).await?;
+    let facts = crate::routes::room_list::review_facts(&state, guard.as_ref()).await;
     let seat_token = auth::new_token();
     let decide_secs = {
         let mut lobby = state.lobby.lock();
@@ -475,9 +476,11 @@ pub(crate) async fn redeem(
         if chair.deck.is_none() {
             chair.deck_name.clone_from(&deck.name);
             chair.deck = Some(deck);
+            chair.review = None;
         }
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
         chair.central_session = central_session;
+        game.review_decks(facts.as_ref(), Some(seat));
         decide_secs
     };
     state.lobby_moved();
@@ -778,12 +781,14 @@ pub(crate) async fn leave(
             let upload = chair.mcp_upload.take();
             let deck = keep_deck.then(|| std::mem::take(&mut chair.deck)).flatten();
             let deck_name = keep_deck.then(|| std::mem::take(&mut chair.deck_name));
+            let review = chair.review.take();
             let off_list = chair.off_list;
             game.places.vacate(seat);
             chair.vacate();
             if let Some(name) = deck_name {
                 chair.mcp_upload = upload;
                 chair.deck = deck;
+                chair.review = review;
                 chair.deck_name = name;
                 chair.off_list = off_list;
             }

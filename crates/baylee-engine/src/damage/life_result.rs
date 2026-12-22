@@ -1,11 +1,21 @@
 //! Life-loss replacements apply to results, never to damage amounts.
 
-use super::{DamageTarget, DamageWork, GameState, KeywordSet};
+use super::{DamageWork, GameState, KeywordSet};
 use baylee_cards_dsl::Modifier;
 use baylee_core::ids::PlayerId;
 
-/// Remaining damage life loss permitted for each seat in this event.
+/// Remaining damage life loss permitted for each life total in this event.
 pub(super) struct LifeLossBudgets(Vec<Option<i64>>);
+
+// Both heads draw on the same allowance, including simultaneous lifelink.
+fn pool(state: &GameState, player: PlayerId) -> usize {
+    usize::from(
+        state
+            .other_head(player)
+            .map_or(player, |other| other.min(player))
+            .get(),
+    )
+}
 
 impl LifeLossBudgets {
     pub(super) fn new(work: &DamageWork, state: &GameState) -> Self {
@@ -30,7 +40,7 @@ impl LifeLossBudgets {
                 && !state.life_total_cant_change(player)
                 && !state.cant_gain_life(player)
                 && !state.life_gain_is_replaced(player)
-                && let Some(budget) = &mut budgets[usize::from(player.get())]
+                && let Some(budget) = &mut budgets[pool(state, player)]
             {
                 *budget =
                     budget.saturating_add(i64::from(i32::try_from(amount).unwrap_or(i32::MAX)));
@@ -42,12 +52,9 @@ impl LifeLossBudgets {
         Self(budgets)
     }
 
-    pub(super) fn loss(&mut self, recipient: DamageTarget, amount: u32) -> i32 {
-        let DamageTarget::Player(player) = recipient else {
-            return 0;
-        };
+    pub(super) fn loss(&mut self, state: &GameState, player: PlayerId, amount: u32) -> i32 {
         let amount = i32::try_from(amount).unwrap_or(i32::MAX);
-        let Some(budget) = &mut self.0[usize::from(player.get())] else {
+        let Some(budget) = &mut self.0[pool(state, player)] else {
             return amount;
         };
         let loss = i64::from(amount).min(*budget);
@@ -65,7 +72,7 @@ fn floor(state: &GameState, player: PlayerId) -> Option<i32> {
                 return None;
             };
             crate::eval::players_for_source(players, state, effect.controller, effect.source)
-                .is_some_and(|players| players.contains(&player))
+                .is_some_and(|players| state.affected_head(player, &players))
                 .then_some(minimum)
         })
         .max()

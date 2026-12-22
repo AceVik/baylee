@@ -523,6 +523,12 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
         }
         return true;
     }
+    if super::planes::current(state).is_some() {
+        if escape {
+            state.planes = None;
+        }
+        return true;
+    }
     if state.lists_sheet {
         if escape {
             state.lists_sheet = false;

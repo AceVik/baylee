@@ -409,6 +409,14 @@ fn reads(stuff: Stuff) -> Facts {
 }
 
 #[test]
+fn jadzia_reads_her_own_counters_for_mana() {
+    let facts = real("Jadzia Dax, Living Legacy", None).facts;
+    assert!(Stuff::OWN_COUNTERS.meets(facts.reads, Stuff::OWN_COUNTERS));
+    assert!(!Stuff::COUNTERS.meets(facts.reads, Stuff::ANYWHERE));
+    assert!(facts.makes.meets(Stuff::MANA, Stuff::ANYWHERE));
+}
+
+#[test]
 fn what_gets_counted_comes_first() {
     for stuff in [
         Stuff::COUNTERS,

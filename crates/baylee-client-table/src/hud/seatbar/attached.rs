@@ -1315,7 +1315,7 @@ fn plate_first_line(
     };
     let name_ink = if plate.lost {
         ink
-    } else if view.active == seat.player {
+    } else if view.is_active(seat.player) {
         palette::CANDLE
     } else {
         rest_name_ink
@@ -1595,7 +1595,14 @@ fn spawn_phases(
         ..default()
     });
     let current = RailRow::current(view.phase, view.step);
-    let caption = spawn_phase_caption(commands, fonts, lang, current, seat.player, view.active);
+    let caption = spawn_phase_caption(
+        commands,
+        fonts,
+        lang,
+        current,
+        seat.player,
+        view.is_active(seat.player),
+    );
     let timeline = commands
         .spawn((
             Node {
@@ -1608,7 +1615,7 @@ fn spawn_phases(
         ))
         .id();
     commands.entity(track).add_children(&[caption, timeline]);
-    let side = if seat.player == view.seat {
+    let side = if baylee_client_core::decision::shares_turn(view, seat.player, view.seat) {
         RailSide::Mine
     } else {
         RailSide::Theirs
@@ -1639,7 +1646,7 @@ fn spawn_phases(
                     stop: orders.stop(side, row),
                     live: row.grants_priority(),
                     now: row == current,
-                    gold: view.active == seat.player,
+                    gold: view.is_active(seat.player),
                     selected: orders.selected() == Some((side, row)),
                     lost: seat.has_lost(),
                 },
@@ -1672,7 +1679,7 @@ fn spawn_phase_caption(
     lang: Lang,
     current: RailRow,
     player: PlayerId,
-    active: PlayerId,
+    active: bool,
 ) -> Entity {
     commands
         .spawn((
@@ -1683,7 +1690,7 @@ fn spawn_phase_caption(
             },
             Text::new(current.name().text(lang)),
             tf_bold(fonts, 12.0),
-            TextColor(if active == player {
+            TextColor(if active {
                 palette::CANDLE
             } else {
                 palette::DOCK_INK.with_alpha(0.45)

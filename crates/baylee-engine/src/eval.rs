@@ -430,7 +430,7 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ControlledByYou => obj.controller == you,
         Filter::ControlledByYourTeam => !state.is_opponent(obj.controller, you),
         Filter::ControlledByOpponent => state.is_opponent(obj.controller, you),
-        Filter::ControlledByActivePlayer => obj.controller == state.turn.active,
+        Filter::ControlledByActivePlayer => obj.controller == state.active_subject(),
         // CR 508.5: an attack trigger can belong to the attacker itself or
         // to its Equipment. The latter gets the attacker from the event.
         Filter::ControlledByDefendingPlayer => {
@@ -1130,6 +1130,24 @@ pub(crate) fn matches_projected_with_choices(
                 .any(|commander| obj_subs.intersects(commander.characteristics().subtypes))
         }
         Filter::HasKeyword(k) => chars.keywords.contains(*k),
+        Filter::ByGift { ordinary, promised } => {
+            // Offers see either possible announcement. On the stack the choice is fixed.
+            if let Some(spell) = state.object(this).filter(|o| o.zone == Zone::Stack) {
+                matches(
+                    if spell
+                        .riders
+                        .iter()
+                        .any(|r| matches!(r, crate::object::Rider::GiftPromisedTo(_)))
+                    {
+                        promised
+                    } else {
+                        ordinary
+                    },
+                )
+            } else {
+                matches(ordinary) || matches(promised)
+            }
+        }
         Filter::Kicked => obj.kicked(),
         Filter::CastFromHand => obj.cast_history.was_from_hand(),
         Filter::WasCast => obj.cast_history.caster().is_some(),
@@ -1841,5 +1859,5 @@ pub(crate) fn object_was_cast_from_zone(
 #[cfg(test)]
 mod tests;
 
-pub(crate) use amounts::{domain_for_player, player_counter_count};
+pub(crate) use amounts::{domain_for_player, player_counter_count, player_counter_total};
 pub(crate) use conditions::{object_spent_treasure_mana, object_was_foretold, object_was_sneaked};

@@ -23,7 +23,7 @@ pub fn can_attack(state: &GameState, player: PlayerId, creature: ObjectId) -> bo
             .any(|fx| fx.modifier == modifier && crate::effects::applies_to(state, fx, obj))
     };
     obj.zone == crate::zone::Zone::Battlefield
-        && obj.controller == player
+        && state.turn_member(obj.controller, player)
         && obj.characteristics().types.contains(TypeSet::CREATURE)
         && !obj.characteristics().types.contains(TypeSet::BATTLE)
         // Defender (CR 702.3b): can't attack, however untapped it is —
@@ -158,7 +158,7 @@ pub struct AttackRules<'a> {
     max_attackers: Option<usize>,
     /// Mana the attacking player could still make before paying a mana tax
     /// ([`Self::reaching`]); zero, so the pool alone pays, unless set.
-    mana_reach: u64,
+    mana_reach: super::ManaReach,
 }
 
 impl<'a> AttackRules<'a> {
@@ -251,7 +251,7 @@ impl<'a> AttackRules<'a> {
             unless_tap,
             creature_counts,
             max_attackers,
-            mana_reach: 0,
+            mana_reach: super::ManaReach::default(),
         }
     }
 
@@ -706,7 +706,14 @@ impl<'a> AttackRules<'a> {
     /// opens (CR 508.1i). An estimate from the sources on offer, never a
     /// promise: a window that closes short undoes the declaration.
     #[must_use]
-    pub const fn reaching(mut self, mana: u64) -> Self {
+    pub const fn reaching(self, mana: u64) -> Self {
+        self.with_reach(super::ManaReach {
+            primary: mana,
+            partner: None,
+        })
+    }
+
+    pub(crate) const fn with_reach(mut self, mana: super::ManaReach) -> Self {
         self.mana_reach = mana;
         self
     }
@@ -970,14 +977,16 @@ impl<'a> AttackRules<'a> {
             .into_iter()
             .map(|(color, _)| color)
             .collect();
-        if !can_afford_attack_mana_and_phyrexian(
+        if attack_life_needed(
             state,
             obj.controller,
             baylee_core::mana::ManaCost::ZERO.with_more_generic(mana_tax),
             life_tax,
             &phyrexian,
-            self.mana_reach,
-        ) {
+            self.mana_reach.of(obj.controller),
+        )
+        .is_none()
+        {
             return false;
         }
         for (count, filter, you, source) in self.sacrifice_tax(creature) {
@@ -1260,28 +1269,29 @@ pub(crate) fn mana_symbol_of(color: baylee_core::mana::ManaColor) -> baylee_core
     }
 }
 
-/// Whether `player` can pay `mana_cost`, `life_tax`, and every Phyrexian
+/// Minimum life needed to pay `mana_cost`, `life_tax`, and every Phyrexian
 /// attack tax symbol in `phyrexian` (each as 2 life or one mana of its color),
 /// given up to `mana_reach` additional mana producible in a payment window.
 #[must_use]
-pub(crate) fn can_afford_attack_mana_and_phyrexian(
+pub(crate) fn attack_life_needed(
     state: &GameState,
     player: PlayerId,
     mana_cost: baylee_core::mana::ManaCost,
     life_tax: i32,
     phyrexian: &[baylee_core::mana::ManaColor],
     mana_reach: u64,
-) -> bool {
+) -> Option<i32> {
     if life_tax > 0 && !state.can_pay_life(player, life_tax) {
-        return false;
+        return None;
     }
     let pool = &state.players[usize::from(player.get())].mana_pool;
     if phyrexian.is_empty() {
         if mana_cost.is_empty() || crate::mana_pay::can_pay(pool, &mana_cost) {
-            return true;
+            return Some(life_tax);
         }
-        return mana_reach > 0
-            && pool.total().saturating_add(mana_reach) >= u64::from(mana_cost.cmc());
+        return (mana_reach > 0
+            && pool.total().saturating_add(mana_reach) >= u64::from(mana_cost.cmc()))
+        .then_some(life_tax);
     }
     let mut max_life_pips = 0_usize;
     for j in 1..=phyrexian.len() {
@@ -1298,7 +1308,13 @@ pub(crate) fn can_afford_attack_mana_and_phyrexian(
         let min_mv = u64::from(mana_cost.cmc())
             .saturating_add(u64::try_from(min_mana_pips).unwrap_or(u64::MAX));
         if pool.total().saturating_add(mana_reach) >= min_mv {
-            return true;
+            let missing = u64::from(mana_cost.cmc())
+                .saturating_add(u64::try_from(phyrexian.len()).unwrap_or(u64::MAX))
+                .saturating_sub(pool.total().saturating_add(mana_reach));
+            return Some(
+                life_tax
+                    .saturating_add(i32::try_from(missing).unwrap_or(i32::MAX).saturating_mul(2)),
+            );
         }
     }
     // Exact check against pool alone: convert colored deficits to life first,
@@ -1310,9 +1326,9 @@ pub(crate) fn can_afford_attack_mana_and_phyrexian(
             .fold(mana_cost, |acc, &c| acc.with_symbol(mana_symbol_of(c), 1))
     };
     if crate::mana_pay::can_pay(pool, &cost_of(&rem)) {
-        return true;
+        return Some(life_tax);
     }
-    for _ in 0..max_life_pips {
+    for spent in 1..=max_life_pips {
         if rem.is_empty() {
             break;
         }
@@ -1324,10 +1340,12 @@ pub(crate) fn can_afford_attack_mana_and_phyrexian(
         let idx = deficit_idx.unwrap_or(0);
         rem.swap_remove(idx);
         if crate::mana_pay::can_pay(pool, &cost_of(&rem)) {
-            return true;
+            return Some(
+                life_tax.saturating_add(i32::try_from(spent).unwrap_or(i32::MAX).saturating_mul(2)),
+            );
         }
     }
-    false
+    None
 }
 
 /// Summoning sickness (CR 302.6): a creature must be controlled

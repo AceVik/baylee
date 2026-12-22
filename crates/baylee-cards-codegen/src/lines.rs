@@ -697,7 +697,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         // Divine Intervention, "When you remove the last intervention counter".
         T::LastCounterRemoved { .. } => &["remove the last", "is removed"],
         T::Draws(_) | T::DrawsExceptFirst(_) | T::NthCardDrawnInTurn { .. } => &["draw"],
-        T::SearchesLibrary(_) => &["search"],
+        T::SearchesLibrary(_) | T::SearchesOwnLibrary(_) => &["search"],
         T::GainsLife(_) => &["gain life", "gains life"],
         T::LosesLife(_) => &["lose life", "loses life"],
         // Fastbond, "Whenever you play a land".
@@ -832,6 +832,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DrawsExceptFirst(rel)
         | Trigger::NthCardDrawnInTurn { who: rel, .. }
         | Trigger::SearchesLibrary(rel)
+        | Trigger::SearchesOwnLibrary(rel)
         | Trigger::GainsLife(rel)
         | Trigger::LosesLife(rel)
         | Trigger::PlaysLand(rel)

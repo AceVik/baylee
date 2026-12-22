@@ -183,10 +183,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // passed under it. Structural rather than observed: the offer guard
         // above refuses first, and no test gets this far.
         if ability_index != crate::choice::TURN_FACE_UP
-            && self.artifact_activations_are_locked(source)
+            && self.state.activations_locked(player, source)
         {
             return Err(EngineError::IllegalAction(
-                "activated abilities of artifacts can't be activated (Karn)",
+                "this player can't activate abilities of this permanent",
             ));
         }
         // A granted ability follows the same announcements, cost choices and

@@ -1745,7 +1745,7 @@ fn matches(
                 && state
                     .object(source)
                     .and_then(crate::object::GameObject::chosen_opponent_for_rules)
-                    == Some(*active)
+                    .is_some_and(|p| state.turn_member(p, *active))
         }
         (
             Trigger::StepBegin { step, whose },
@@ -1759,19 +1759,19 @@ fn matches(
                 return false;
             }
             match whose {
-                PlayerRel::You => *active == you,
-                PlayerRel::EachOtherPlayer => *active != you,
+                PlayerRel::You => state.turn_member(you, *active),
+                PlayerRel::EachOtherPlayer => *active != you || state.two_headed_giant(),
                 // "Each opponent's upkeep" is the upkeep of whichever
                 // opponent is active, which is what "an opponent's" says.
                 PlayerRel::Opponent | PlayerRel::EachOpponent => state.is_opponent(*active, you),
                 // "At the beginning of the upkeep of enchanted land's
                 // controller" (Cursed Land): that controller's step only.
                 PlayerRel::ControllerOfAttached => {
-                    crate::eval::controller_of_attached(state, source) == Some(*active)
+                    crate::eval::controller_of_attached(state, source)
+                        .is_some_and(|p| state.turn_member(p, *active))
                 }
-                PlayerRel::EnchantedPlayer => {
-                    crate::eval::enchanted_player(state, source) == Some(*active)
-                }
+                PlayerRel::EnchantedPlayer => crate::eval::enchanted_player(state, source)
+                    .is_some_and(|p| state.turn_member(p, *active)),
                 PlayerRel::EachPlayer | PlayerRel::ActivePlayer => true,
                 // Every other relation names no step's player. This was a
                 // `_ => true`, and Miser's Cage's "each opponent's upkeep"
@@ -1781,7 +1781,11 @@ fn matches(
                 _ => false,
             }
         }
-        (Trigger::SearchesLibrary(rel), GameEvent::LibrarySearched { player }) => {
+        (
+            Trigger::SearchesLibrary(rel),
+            GameEvent::LibrarySearched { player } | GameEvent::OtherLibrarySearched { player },
+        )
+        | (Trigger::SearchesOwnLibrary(rel), GameEvent::LibrarySearched { player }) => {
             eval::players_for_source(*rel, state, you, Some(source))
                 .is_some_and(|seats| seats.contains(player))
         }

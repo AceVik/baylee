@@ -52,7 +52,7 @@ fn swing_of(view: &PlayerView, defender: PlayerId, going: &[ObjectId]) -> i32 {
         .map(Hitter::of)
         .collect();
     let blockers: Vec<_> = view
-        .battlefield_of(defender)
+        .combat_permanents(defender)
         .filter(|object| is_creature(object) && !is_tapped(object))
         .collect();
     damage_through(view, defender, hitters, &blockers)
@@ -197,7 +197,7 @@ pub(super) fn free_swings(
         return Vec::new();
     };
     let blockers: Vec<_> = view
-        .battlefield_of(other)
+        .combat_permanents(other)
         .filter(|object| is_creature(object) && !is_tapped(object))
         .collect();
     let my_life = life(view, me);

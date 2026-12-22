@@ -17,9 +17,7 @@ pub(in crate::resolve) fn start(
 ) -> Option<Pending> {
     let mut players = players_of(who, state, res.controller, res);
     players.retain(|&player| !state.has_left(player));
-    let seats = state.players.len();
-    let active = usize::from(state.turn.active.get());
-    players.sort_by_key(|player| (usize::from(player.get()) + seats - active) % seats);
+    players.sort_by_key(|player| state.apnap_distance(*player));
     // CR 608.2h: every count belongs to the start of this instruction.
     // In particular, earlier players' choices cannot alter later counts.
     let groups = players

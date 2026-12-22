@@ -28,10 +28,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// having neither (CR 732.2c) — which is every game in this pool that
     /// has no daybound card in it, so the common case costs two compares.
     ///
-    /// CR 502.2a states a variant for the shared team turns option, which
-    /// is CR 805 and something this engine does not offer: `--teams` puts
-    /// chairs on sides, and each of them still takes its own turn. The
-    /// plain rule is therefore the whole rule here.
+    /// CR 502.2a uses the larger individual count on a shared turn. That
+    /// count is already recorded in `PreviousTurn` when the turn ends.
     fn check_day_night(&mut self) {
         let (Some(now), Some(previous)) = (self.state.day_night, self.state.previous_turn) else {
             return;
@@ -66,8 +64,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Monolith that also said "you may choose not to untap" would otherwise
     /// be offered a question whose two answers do the same thing, which is
     /// the offer that contradicts its own apply.
-    fn untap_optional(&self) -> Vec<ObjectId> {
-        let active = self.state.turn.active;
+    fn untap_optional(&self, active: PlayerId) -> Vec<ObjectId> {
         // What phased in a moment ago untaps with the rest (CR 502.1 before
         // 502.3); what is still phased out does not.
         self.state
@@ -114,13 +111,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// priority during the untap step; it does not say the turn-based
     /// action may not take the answer its own rule asks a player for.
     pub(crate) fn untap_step(&mut self) -> bool {
-        let active = self.state.turn.active;
+        let heads: SeatSet = self.active_heads().collect();
         // "Players skip their untap steps" (Stasis) replaces the step with
         // nothing (CR 614.1b, 614.10): no phasing, no day/night check, no
         // untap, and an effect waiting for the player's *next* untap step
         // keeps waiting for one that is not skipped (CR 614.10a) — which is
         // why this goes straight on and not through `finish_untap_step`.
-        if self.state.skips_untap_step(active) {
+        if heads.iter().any(|head| self.state.skips_untap_step(head)) {
             self.advance_step();
             return false;
         }
@@ -133,7 +130,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .filter(|object| {
                             object.version == version && object.zone == Zone::Battlefield
                         })
-                        .is_none_or(|object| object.controller == active),
+                        .is_none_or(|object| heads.contains(object.controller)),
                     _ => false,
                 }
         });
@@ -152,7 +149,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .copied()
             .filter(|&id| {
                 self.state.object(id).is_some_and(|o| {
-                    o.controller == active
+                    heads.contains(o.controller)
                         && o.status.contains(Status::PHASED_OUT)
                         && !o.status.contains(Status::PHASED_OUT_INDIRECTLY)
                         && !o.riders.iter().any(|r| {
@@ -166,7 +163,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .battlefield_seen()
             .filter(|&id| {
                 self.state.object(id).is_some_and(|object| {
-                    object.controller == active
+                    heads.contains(object.controller)
                         && object
                             .characteristics()
                             .keywords
@@ -199,16 +196,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // CR 502.3, the third turn-based action: "the active player
         // determines which permanents they control will untap. Then they
         // untap them all simultaneously."
-        let optional = self.untap_optional();
+        self.choose_untaps(self.state.turn.active, Vec::new())
+    }
+
+    /// Each teammate decides for their own permanents before we apply
+    /// any untaps. A limit such as Winter Orb also counts per player.
+    fn choose_untaps(&mut self, active: PlayerId, kept: Vec<ObjectId>) -> bool {
+        let optional = self.untap_optional(active);
         if optional.is_empty() {
-            return self.untap_under_limits(Vec::new(), Vec::new());
+            return self.untap_under_limits(active, kept, Vec::new());
         }
         // The answer names the permanents that stay tapped, so an empty one
         // is "untap everything" — the determination every board without
         // such a permanent makes, and the one an automated seat produces by
         // answering the minimum.
         let max = u8::try_from(optional.len()).unwrap_or(u8::MAX);
-        self.pending_plan = Some(PlanKind::UntapChoice);
+        self.pending_plan = Some(PlanKind::UntapChoice(kept));
         self.pending = Pending::ChooseCards {
             player: active,
             options: optional,
@@ -224,8 +227,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// The limits on the active player's untap step
     /// (`Modifier::UntapAtMost`), each with the "you" and "this" its filter
     /// is read against.
-    fn untap_limits(&self) -> Vec<UntapLimit> {
-        let active = self.state.turn.active;
+    fn untap_limits(&self, active: PlayerId) -> Vec<UntapLimit> {
         self.state
             .effects
             .iter()
@@ -284,11 +286,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// when a question was asked.
     pub(crate) fn untap_under_limits(
         &mut self,
+        active: PlayerId,
         kept: Vec<ObjectId>,
         chosen: Vec<ObjectId>,
     ) -> bool {
-        let active = self.state.turn.active;
-        let limits = self.untap_limits();
+        let limits = self.untap_limits(active);
         let counted = |id: ObjectId| limits.iter().any(|l| self.counts(l, id));
         // What would untap if no limit applied. A phased-out permanent is
         // treated as though it does not exist (CR 702.26b): no limit counts
@@ -338,6 +340,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .iter()
                     .filter(|id| counted(**id) && !chosen.contains(id) && !open.contains(id)),
             );
+            if active == self.state.turn.active
+                && let Some(partner) = self.state.other_head(active)
+            {
+                return self.choose_untaps(partner, stays);
+            }
             return self.finish_untap_step(&stays);
         };
         self.pending_plan = Some(PlanKind::UntapLimit { kept, chosen });
@@ -368,11 +375,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Teferi emblem) untaps this non-active player's tapped permanent during
     /// the current active player's untap step (CR 502.3).
     fn untaps_during_other_player_untap(&self, id: ObjectId) -> bool {
-        let active = self.state.turn.active;
         let Some(obj) = self.state.object(id) else {
             return false;
         };
-        if obj.controller == active || !obj.status.contains(Status::TAPPED) {
+        if self.state.is_active_player(obj.controller) || !obj.status.contains(Status::TAPPED) {
             return false;
         }
         self.state.effects.iter().any(|fx| {
@@ -381,7 +387,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             };
             let applies =
                 crate::eval::players_for_source(who, &self.state, fx.controller, fx.source)
-                    .is_some_and(|players| players.contains(&active))
+                    .is_some_and(|players| self.active_heads().any(|head| players.contains(&head)))
                     && crate::effects::applies_to(&self.state, fx, obj);
             #[cfg(any(test, feature = "test-support"))]
             if applies {
@@ -392,14 +398,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(crate) fn finish_untap_step(&mut self, kept: &[ObjectId]) -> bool {
-        let active = self.state.turn.active;
         let determined: Vec<_> = self
             .state
             .battlefield_view()
             .into_iter()
             .filter(|id| {
                 let active_untap = self.state.object(*id).is_some_and(|object| {
-                    object.controller == active && object.status.contains(Status::TAPPED)
+                    self.state.is_active_player(object.controller)
+                        && object.status.contains(Status::TAPPED)
                 }) && !kept.contains(id)
                     && !self.keeps_tapped(*id);
                 active_untap || self.untaps_during_other_player_untap(*id)
@@ -420,7 +426,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return true;
         }
         batch.commit(&mut self.state);
-        let active = self.state.turn.active;
+        for head in self.active_heads() {
+            self.expire_untap_effects(head);
+        }
+        self.advance_step();
+        false
+    }
+
+    fn expire_untap_effects(&mut self, active: PlayerId) {
         let arena = &self.state.arena;
         self.state
             .effects
@@ -454,7 +467,5 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 baylee_cards_dsl::Duration::UntilYourNextUntapStep
             ) && fx.controller == active
         });
-        self.advance_step();
-        false
     }
 }

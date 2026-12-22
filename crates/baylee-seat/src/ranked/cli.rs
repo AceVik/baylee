@@ -72,8 +72,9 @@ pub struct RankedArgs {
     #[arg(long = "accept-host")]
     pub accept_hosts: Vec<String>,
     /// The host whose legality facts the decks are checked against, fetched
-    /// as a guest now and then and kept as `<decks>/facts.json`, best
-    /// effort [default: the first --accept-host, unless --facts-file].
+    /// as a guest and kept as `<decks>/facts.json`. Without saved or
+    /// fetched facts the runner makes no offers [default: the first
+    /// --accept-host, unless --facts-file].
     #[arg(long)]
     pub facts_from: Option<String>,
     /// Or legality facts the operator keeps (`baylee-seat deck facts`'s

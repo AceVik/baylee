@@ -502,6 +502,47 @@ fn waiting_table_says_return_to_table_while_playing_table_says_return_to_game() 
     }
 }
 
+#[test]
+fn giant_controls_open_a_paired_room_and_preserve_its_rules_on_edit() {
+    use baylee_client_core::lobby::play::Template;
+    let mut app = headless();
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(super::offline::Offline::without_a_file());
+    tap_control(&mut app, "play offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    tap_control(&mut app, "Giant", |p| {
+        *p == Press::Play(PlayPress::Template(Template::TwoHeadedGiant))
+    });
+    assert!(!presses(&mut app).iter().any(|p| matches!(
+        p,
+        Press::Play(PlayPress::Players(_) | PlayPress::StepPlayers(_) | PlayPress::Life(_))
+    )));
+    tap_control(&mut app, "Commander life", |p| {
+        *p == Press::Play(PlayPress::LifePreset(60))
+    });
+    tap_control(&mut app, "open table", |p| {
+        *p == Press::Play(PlayPress::Open)
+    });
+    let state = app.world().resource::<LobbyState>();
+    let game = &state.lobby.games()[0];
+    assert!(game.setup.two_headed_giant);
+    assert_eq!(game.setup.starting_life, 60);
+    assert_eq!(
+        game.seats.iter().map(|s| s.team).collect::<Vec<_>>(),
+        [Some(1), Some(1), Some(2), Some(2)]
+    );
+    tap_control(&mut app, "edit rules", |p| {
+        *p == Press::Room(RoomPress::EditRules)
+    });
+    let state = app.world().resource::<LobbyState>();
+    let (draft, editing) = state.play.sheet.as_ref().unwrap();
+    assert!(*editing);
+    assert_eq!(draft.template, Template::TwoHeadedGiant);
+    assert_eq!(draft.life, 60);
+}
+
 /// Offline play, pressed all the way through to a table.
 ///
 /// Every decision in this sequence has a test of its own — the lobby's
@@ -1141,6 +1182,95 @@ fn a_guest_at_the_table_is_marked_and_the_reader_is_not() {
     assert!(!drawn.iter().any(|l| l.contains("Guest")), "{drawn:?}");
     let drawn = listed(&mut app, false);
     assert!(drawn.iter().any(|l| l.contains("Guest")), "{drawn:?}");
+}
+
+#[test]
+fn host_and_guest_read_every_casual_violation_on_another_seat() {
+    let ring = baylee_cards::decks::by_name("Sol Ring").unwrap().get();
+    for host in [true, false] {
+        let mut app = llm_deck_room(false, host);
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            let mut games = state.lobby.games().to_vec();
+            let seat = &mut games[0].seats[1];
+            seat.deck = "Visitor".into();
+            seat.format = "standard".into();
+            seat.deck_warning = Some(baylee_cardtext::DeckWarning {
+                format: seat.format.clone(),
+                problems: vec![
+                    baylee_cardtext::Problem::Banned { card: ring },
+                    baylee_cardtext::Problem::TooManyCopies {
+                        card: ring,
+                        have: 5,
+                        limit: 4,
+                    },
+                ],
+                unchecked: true,
+                ..baylee_cardtext::DeckWarning::default()
+            });
+            state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+        }
+        app.update();
+        app.update();
+        let lines = labels(&mut app).join("\n");
+        for expected in [
+            "Visitor · Standard",
+            "Sol Ring is banned in Standard.",
+            "Sol Ring: 5 copies, at most 4 allowed.",
+            Phrase::RoomDeckUnchecked.text(Lang::En),
+        ] {
+            assert!(lines.contains(expected), "{expected}: {lines}");
+        }
+    }
+}
+
+#[test]
+fn a_format_change_retains_public_reasons_and_removes_private_names() {
+    use baylee_cardtext::{DeckWarning, HiddenViolation, Problem};
+    let mut app = llm_deck_room(false, false);
+    let show = |app: &mut App, warning: DeckWarning| {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let mut games = state.lobby.games().to_vec();
+        let seat = &mut games[0].seats[1];
+        seat.deck = "Visitor".into();
+        seat.deck_warning = Some(warning);
+        state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+        app.update();
+        app.update();
+        labels(app).join("\n")
+    };
+    let visible = show(
+        &mut app,
+        DeckWarning {
+            format: "commander".into(),
+            problems: vec![Problem::Banned {
+                card: baylee_cards::decks::by_name("Black Lotus").unwrap().get(),
+            }],
+            ..DeckWarning::default()
+        },
+    );
+    assert!(visible.contains("Black Lotus"), "{visible}");
+    let private = show(
+        &mut app,
+        DeckWarning {
+            format: "standard".into(),
+            hidden: vec![HiddenViolation::TooManyCopies, HiddenViolation::RoomList],
+            unchecked: true,
+            catalog_missing: true,
+            ..DeckWarning::default()
+        },
+    );
+    assert!(!private.contains("Black Lotus"), "{private}");
+    for reason in [
+        Phrase::DeckTileIllegal,
+        Phrase::BadgeTooMany,
+        Phrase::RoomOffList,
+        Phrase::RoomDeckNoCatalog,
+    ] {
+        assert!(private.contains(reason.text(Lang::En)), "{private}");
+    }
+    assert!(private.contains("Card names are private"), "{private}");
+    assert!(!private.contains(Phrase::RoomDeckUnchecked.text(Lang::En)));
 }
 
 /// A deck the table's list would turn away does not stand there as fitting.

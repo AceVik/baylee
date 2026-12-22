@@ -258,7 +258,7 @@ pub fn reachable_modes(
         .cast_ways
         .iter()
         .any(|(c, w)| *c == card && w.kind == CastModeKind::Sneak)
-        || (view.active == resource_player(view)
+        || (view.is_active(resource_player(view))
             && view.step == baylee_view::Step::DeclareBlockers
             && parts_payable(view, card, sneak.parts)
             && view.combat.attackers.iter().any(|a| {
@@ -658,7 +658,7 @@ pub fn foretell_mode(
 fn condition_holds(view: &PlayerView, condition: AltCondition) -> bool {
     match condition {
         AltCondition::Always => true,
-        AltCondition::NotYourTurn => view.active != resource_player(view),
+        AltCondition::NotYourTurn => !view.is_active(resource_player(view)),
         // `casting::controls_a_commander`, in the words a view has: a
         // commander handle follows its card through every zone (CR 400.7), so
         // the battlefield is asked rather than the handle believed. Any

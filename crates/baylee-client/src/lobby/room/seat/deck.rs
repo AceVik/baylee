@@ -45,6 +45,9 @@ fn warning(chair: Chair, format: Option<&str>) -> Option<String> {
     if chair.seat.off_list {
         return Some(Phrase::RoomOffList.text(lang).into());
     }
+    if chair.seat.deck_warning.is_some() {
+        return Some(Phrase::RoomDeckWarnings.text(lang).into());
+    }
     let format = format?;
     (!client_core::lobby::play::fits(format, &chair.seat.format)).then(|| {
         Phrase::RoomOtherFormat.fill(

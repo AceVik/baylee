@@ -6,6 +6,10 @@ fn wan_shi_tong_librarian_etb_x_counters_half_x_draw_and_opponent_search_trigger
     let mut e = Duel::new(SEED, index::FOREST)
         .hand(0, &[index::WAN_SHI_TONG_LIBRARIAN])
         .hand(1, &[index::GAMBLE])
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: baylee_core::preset::RULES_REVISION,
+            ..Default::default()
+        })
         .start();
     keep_mulligans(&mut e);
     reach_main_phase(&mut e, P0);
@@ -61,6 +65,44 @@ fn wan_shi_tong_librarian_etb_x_counters_half_x_draw_and_opponent_search_trigger
         5,
         "Wan Shi Tong gained a +1/+1 counter when opponent searched library"
     );
+}
+
+#[test]
+fn wan_shi_tong_librarian_ignores_a_search_of_someone_elses_library() {
+    use baylee_card_testkit::card_tests::legends_kit as kit;
+    let owl = card_index("2bace3ea-7d28-4a1c-857a-d3c3a1c11b59");
+    let grasp = card_index("6d56aeb1-0a50-46b6-abdb-cd6575a98dc3");
+    for revision in [5, baylee_core::preset::RULES_REVISION] {
+        let mut e = kit::game_at(revision, SEED, &[], &[owl], &[grasp], &[]);
+        let source = kit::obj(&e, P1, owl);
+        kit::float(&mut e, P0, &[(ManaColor::Black, 3)]);
+        cast_with_floating(&mut e, P0, grasp);
+        kit::aim_player(&mut e, P1);
+        pass_until(&mut e, |e| {
+            matches!(e.pending(), Pending::ChooseCards { .. })
+        });
+        let Pending::ChooseCards { options, .. } = e.pending() else {
+            unreachable!()
+        };
+        e.apply(
+            P0,
+            PlayerAction::ChooseObjects {
+                objects: vec![options[0]],
+            },
+        )
+        .unwrap();
+        kit::settle(&mut e);
+        let draws = usize::from(revision == 5);
+        assert_eq!(e.state().zones.list(ZoneLocation::Hand(P1)).len(), draws);
+        assert_eq!(
+            e.state()
+                .object(source)
+                .unwrap()
+                .counters
+                .get(CounterKind::P1P1),
+            u16::from(revision == 5)
+        );
+    }
 }
 
 #[test]

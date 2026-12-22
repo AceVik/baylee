@@ -364,6 +364,21 @@ impl Lobby {
         let Some(refusal) = &self.refusal else {
             return Vec::new();
         };
+        self.problem_lines(
+            &refusal.problems,
+            &refusal.format,
+            crate::deckcheck::format_name(&refusal.list, self.lang),
+        )
+    }
+
+    /// Shared warnings and private refusals name cards in the same language.
+    #[must_use]
+    pub fn problem_lines(
+        &self,
+        problems: &[baylee_cardtext::Problem],
+        format: &str,
+        list: &str,
+    ) -> Vec<String> {
         let name = |card: u32| {
             self.builder
                 .pool()
@@ -374,16 +389,14 @@ impl Lobby {
                     |row| row.name.clone(),
                 )
         };
-        refusal
-            .problems
+        problems
             .iter()
             .map(|problem| {
                 crate::deckcheck::problem(
                     *problem,
                     crate::deckcheck::Context {
-                        format: &refusal.format,
-                        // An official list goes by its format's key.
-                        list: crate::deckcheck::format_name(&refusal.list, self.lang),
+                        format,
+                        list,
                         lang: self.lang,
                     },
                     &name,

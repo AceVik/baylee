@@ -105,7 +105,7 @@ impl ControlLine {
         } else if player == view.seat {
             Self::DecidedBy {
                 controller,
-                turn: view.active == view.seat,
+                turn: view.is_active(view.seat),
             }
         } else {
             Self::Deciding { controller, player }

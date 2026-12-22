@@ -11,9 +11,9 @@ use baylee_core::types::TypeSet;
 
 /// Whether `b` could block anything at all for `defending`: the half of
 /// [`can_block`] that asks only about the blocker.
-fn ready_to_block(b: &GameObject, defending: PlayerId) -> bool {
+fn ready_to_block(state: &GameState, b: &GameObject, defending: PlayerId) -> bool {
     b.zone == crate::zone::Zone::Battlefield
-        && b.controller == defending
+        && state.turn_member(b.controller, defending)
         && b.characteristics().types.contains(TypeSet::CREATURE)
         && !b.characteristics().types.contains(TypeSet::BATTLE)
         && !b.status.contains(Status::TAPPED)
@@ -38,7 +38,7 @@ pub fn ready_blockers(state: &GameState, defending: PlayerId) -> Vec<ObjectId> {
         .filter(|id| {
             state
                 .object(*id)
-                .is_some_and(|b| ready_to_block(b, defending))
+                .is_some_and(|b| ready_to_block(state, b, defending))
         })
         .collect()
 }
@@ -163,7 +163,8 @@ fn landwalk_prevents_blocking(state: &GameState, a: &GameObject, defending: Play
 
 /// Whether `defending` may block `attacker` with `blocker` (keyword
 /// restrictions included): only a creature attacking that player or one of
-/// their planeswalkers (CR 509.1a, 802.4a).
+/// their planeswalkers or battles, including either head in a shared
+/// team turn (CR 509.1a, 802.4a, 805.10d).
 #[must_use]
 pub fn can_block(
     state: &GameState,
@@ -178,14 +179,20 @@ pub fn can_block(
     // defending player blocks only "creatures attacking that player, a
     // planeswalker that player controls". A creature not declared as an
     // attacker is asked only about its keywords (the pair's own half).
-    if state
-        .combat
-        .defender_of(attacker)
-        .is_some_and(|_| historical_defending_player(state, attacker) != Some(defending))
-    {
-        return false;
-    }
-    if !ready_to_block(b, defending)
+    // Both heads can block, but landwalk reads only the particular head
+    // this creature is attacking (CR 805.10d–e).
+    let attacked = if state.combat.defender_of(attacker).is_some() {
+        let Some(player) = historical_defending_player(state, attacker) else {
+            return false;
+        };
+        if !state.turn_member(player, defending) {
+            return false;
+        }
+        player
+    } else {
+        defending
+    };
+    if !ready_to_block(state, b, defending)
         || a.zone != crate::zone::Zone::Battlefield
         || a.status.contains(Status::PHASED_OUT)
         || !a.characteristics().types.contains(TypeSet::CREATURE)
@@ -240,7 +247,7 @@ pub fn can_block(
             return false;
         }
     }
-    if landwalk_prevents_blocking(state, a, defending) {
+    if landwalk_prevents_blocking(state, a, attacked) {
         return false;
     }
     // Menace is deliberately *not* asked here. CR 702.111b restricts the
@@ -429,7 +436,23 @@ pub fn block_options(
     defending: PlayerId,
     mana_reach: u64,
 ) -> Vec<crate::choice::BlockOption> {
-    let rules = BlockRules::new(state).reaching(mana_reach);
+    block_options_with_reach(
+        state,
+        defending,
+        super::ManaReach {
+            primary: mana_reach,
+            partner: None,
+        },
+    )
+}
+
+pub(crate) fn block_options_with_reach(
+    state: &GameState,
+    defending: PlayerId,
+    mana_reach: super::ManaReach,
+) -> Vec<crate::choice::BlockOption> {
+    let mut rules = BlockRules::new(state);
+    rules.mana_reach = mana_reach;
     let mut candidates: Vec<ObjectId> = ready_blockers(state, defending);
     rules.prune_ineligible_blockers(&mut candidates);
     loop {
@@ -530,7 +553,7 @@ pub struct BlockRules<'a> {
     creature_counts: Option<super::CreatureCounts>,
     max_blockers: Option<usize>,
     /// Mana the defending player could still make in the payment window.
-    mana_reach: u64,
+    mana_reach: super::ManaReach,
 }
 
 impl<'a> BlockRules<'a> {
@@ -567,7 +590,7 @@ impl<'a> BlockRules<'a> {
             unless_more_creatures: Vec::new(),
             creature_counts: None,
             max_blockers: None,
-            mana_reach: 0,
+            mana_reach: super::ManaReach::default(),
         };
         for fx in state.effects.iter() {
             match fx.modifier {
@@ -623,7 +646,7 @@ impl<'a> BlockRules<'a> {
     /// window (CR 509.1d–f).
     #[must_use]
     pub const fn reaching(mut self, mana: u64) -> Self {
-        self.mana_reach = mana;
+        self.mana_reach.primary = mana;
         self
     }
 
@@ -750,7 +773,10 @@ impl<'a> BlockRules<'a> {
         crate::mana_pay::can_pay(
             pool,
             &baylee_core::mana::ManaCost::ZERO.with_more_generic(tax),
-        ) || pool.total().saturating_add(self.mana_reach) >= u64::from(tax)
+        ) || pool
+            .total()
+            .saturating_add(self.mana_reach.of(object.controller))
+            >= u64::from(tax)
     }
 
     /// Maximum number of creatures that may block this combat, if capped.

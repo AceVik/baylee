@@ -15,6 +15,17 @@ fn discovery() -> Router<Shared> {
         .route("/info", get(info))
 }
 
+fn lobby_tables() -> Router<Shared> {
+    Router::new()
+        .route("/lobby/games", get(list_games).post(create_game))
+        .route(
+            "/lobby/draft",
+            get(routes::draft::list_drafts)
+                .post(routes::draft::change_draft)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+        )
+}
+
 pub(super) fn build(state: &Shared) -> Router {
     discovery()
         .merge(account_routes())
@@ -25,7 +36,7 @@ pub(super) fn build(state: &Shared) -> Router {
         .merge(routes::mana::routes())
         .merge(social::routes::routes())
         .route("/social/ws", get(social::socket::social_ws))
-        .route("/lobby/games", get(list_games).post(create_game))
+        .merge(lobby_tables())
         .route("/lab/tables", post(crate::lab::create))
         .route("/lab/tables/{id}", get(crate::lab::status))
         .route("/challenges/{attempt}/play", post(challenges::play))

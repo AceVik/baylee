@@ -148,6 +148,7 @@ pub(super) fn spectator_of(view: &PlayerView) -> baylee_view::SpectatorView {
         phase: view.phase,
         step: view.step,
         active: view.active,
+        active_partner: view.active_partner,
         awaiting: view.awaiting,
         deciding: view.deciding,
         monarch: view.monarch,

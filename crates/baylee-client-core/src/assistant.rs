@@ -494,6 +494,7 @@ impl TableAsked {
         }
         if let Some(players) = plan.players
             && before.players == asked.players
+            && draft.template != Template::TwoHeadedGiant
         {
             draft.players =
                 usize::from(players).clamp(crate::lobby::MIN_CHAIRS, crate::lobby::MAX_CHAIRS);
@@ -501,6 +502,7 @@ impl TableAsked {
         }
         if let Some(life) = plan.life
             && before.life == asked.life
+            && draft.template != Template::TwoHeadedGiant
         {
             draft.life = i32::from(life.clamp(1, 999));
             filled.insert(Filled::Life);

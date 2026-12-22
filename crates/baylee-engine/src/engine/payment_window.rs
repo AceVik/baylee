@@ -208,6 +208,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(window) = self.mana_window.take() else {
             return Ok(WindowClose::Open);
         };
+        // Both costs are locked in. Run each necessary mana window
+        // before spending either pool, retaining one rollback point.
+        if let PaymentContinuation::AttackTax { taxes, .. }
+        | PaymentContinuation::BlockTax { taxes, .. } = &window.suspended
+            && window.player == taxes.primary.player
+            && taxes.primary.covered(&self.state)
+            && let Some(partner) = taxes.partner.as_deref()
+            && !partner.covered(&self.state)
+        {
+            let player = partner.player;
+            self.open_combat_window(player, window.suspended);
+            return Ok(WindowClose::Paid);
+        }
         let res = match window.suspended {
             PaymentContinuation::LandMana(work) => {
                 self.mana_window = Some(PaymentWindow {
@@ -243,28 +256,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             PaymentContinuation::AttackTax {
                 attackers,
                 sacrifices,
-                life,
-                cost,
+                taxes,
                 opened,
             } => {
-                let paid = self.settle_attack_tax(
-                    window.player,
-                    attackers,
-                    sacrifices,
-                    life,
-                    cost,
-                    &opened,
-                );
+                let paid = self.settle_attack_tax(attackers, sacrifices, *taxes, &opened);
                 return Ok(WindowClose::settled(paid));
             }
             PaymentContinuation::BlockTax {
                 defending,
                 blockers,
                 tapped,
+                taxes,
                 opened,
-                ..
             } => {
-                let paid = self.settle_block_tax(defending, &blockers, &tapped, &opened);
+                let paid = self.settle_block_tax(defending, &blockers, &tapped, &taxes, &opened);
                 return Ok(WindowClose::settled(paid));
             }
             // The cast pays out of the pool as any cast does; one it cannot
@@ -374,12 +379,32 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.awaiting_answer = true;
     }
 
+    pub(super) fn open_combat_window(&mut self, player: PlayerId, suspended: PaymentContinuation) {
+        let mut legal = self.compute_legal(player);
+        self.narrow_to_mana(&mut legal);
+        self.mana_window = Some(PaymentWindow { player, suspended });
+        self.pending = self.window_priority(player, legal);
+        self.awaiting_answer = true;
+    }
+
+    pub(super) fn combat_window_start(&self, player: PlayerId) -> Box<WindowStart> {
+        let mut opened = self.window_start(player);
+        opened.partner_pool = self.state.other_head(player).map(|p| {
+            Box::new((
+                p,
+                self.state.players[usize::from(p.get())].mana_pool.clone(),
+            ))
+        });
+        Box::new(opened)
+    }
+
     /// Where a window `player` is about to pay in begins
     /// ([`WindowStart`]).
     #[doc(hidden)]
     pub fn window_start(&self, player: PlayerId) -> WindowStart {
         WindowStart {
             journal: self.state.journal.len(),
+            partner_pool: None,
             pool: self.state.players[usize::from(player.get())]
                 .mana_pool
                 .clone(),
@@ -413,18 +438,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         };
         let mut tapped: SmallVec<[ObjectId; 8]> = SmallVec::new();
+        let payer = |p| {
+            player == p
+                || opened
+                    .partner_pool
+                    .as_deref()
+                    .is_some_and(|(mate, _)| *mate == p)
+        };
         for entry in made {
             match entry.event {
                 GameEvent::ObjectTapped {
                     object,
                     cause: Cause::Cost,
                 } => tapped.push(object),
-                GameEvent::ManaProduced { player: into, .. } if into == player => {}
+                GameEvent::ManaProduced { player: into, .. } if payer(into) => {}
                 GameEvent::AbilityActivated {
                     player: activator,
                     mana_ability: true,
                     ..
-                } if activator == player => {}
+                } if payer(activator) => {}
                 _ => return false,
             }
         }
@@ -454,6 +486,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.trigger_scan_seq = self.state.journal.last_seq();
         }
         self.state.players[usize::from(player.get())].mana_pool = opened.pool.clone();
+        if let Some((mate, pool)) = opened.partner_pool.as_deref() {
+            self.state.players[usize::from(mate.get())]
+                .mana_pool
+                .clone_from(pool);
+        }
         self.state
             .constrained_payments
             .clone_from(&opened.constrained);

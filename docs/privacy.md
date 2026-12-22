@@ -743,7 +743,9 @@ any of it to another.
   - Each change to the lists keeps the previous lists in `deck_version`,
     with a `summary`. The migration's words: "History only ever grows, and
     no row is ever rewritten".
-- **Seen by others:** the deck's name, while seated at a lobby table. Its
+- **Seen by others:** the deck's name and format while seated at a lobby
+  table. Claimed participants also see format violations during room setup
+  as described under [Lobby tables](#lobby-tables-memory). Its
   cards go to the engine as card indices and printings, with no account id,
   deck name or note (`baylee_core::preset`).
 - **Kept:** indefinitely.
@@ -844,6 +846,17 @@ clears the search and filing drafts and restores the offline shelf.
 
 `crates/baylee-gateway/src/lobby.rs`.
 
+Booster drafts (`GET` and `POST /lobby/draft`) keep account ids, handles,
+the room name, unopened packs, picks, registered decks, pairings and game
+ids in gateway memory. The waiting list shows handles and room details.
+Only the player sees their own open pack, pool and registration. The gateway
+discards the supplied cube text after dealing. On leaving or account deletion,
+the account and handle leave the draft. The house plays out a vacated chair
+with its cards. The last departure removes the draft. Otherwise the cleanup
+task removes a waiting draft two hours after creation or a started one after
+twelve hours. A restart loses the draft. Each launched duel follows the
+ordinary game record and recovery policy below.
+
 - **Held:**
   - per seat: the account id, a hash of the seat token, the deck's name
     and a full copy of the deck, ready and team; for a host's seat bridge
@@ -857,6 +870,17 @@ clears the search and filing drafts and restores the offline shelf.
   table's name, host, seat handles, deck names and whether it is locked;
   for a seat bridge's chair its name and the handle of the host it sits
   for (`delegated_by`).
+- **Deck warnings:** only claimed participants of a waiting room see
+  format violations, including the offending card identities and relevant
+  counts. Host edits cannot reveal new card identities under a different
+  format until that player selects a deck or confirms readiness. Until then
+  other participants see the categories of violations. A shared card that
+  violates team rules produces a single warning once both teammates are
+  ready. The warning identifies neither the card nor the count. The names
+  of cards with missing verdicts and cards affected only by a private list
+  stay out of shared warnings. The gateway caches the check in memory.
+  The warning is absent from game records, running game storage and public
+  listings for other accounts.
 - **Kept:** in `spawn_cleanup`:
   - a waiting table goes 2 h after it opened (`WAITING_TIMEOUT_SECS`);
   - a finished game goes 1 h after it ended (`OVER_GRACE_SECS`), unless a

@@ -680,6 +680,13 @@ pub enum Filter {
     /// it is asked of: a cast trigger's filter, checked as the spell becomes
     /// cast. Appended to preserve replay identities.
     ManaFromSpentAtLeast(SpentManaSource, u8),
+    /// Alternative object restrictions chosen by the gift promise (CR 702.174a).
+    ByGift {
+        /// Without promising.
+        ordinary: &'static Filter,
+        /// With a promise.
+        promised: &'static Filter,
+    },
 }
 
 /// What kind of source produced mana a spell was cast with

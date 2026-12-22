@@ -304,6 +304,7 @@ fn countable(amount: Amount) -> bool {
         | Amount::GreatestToughnessAmong(_)
         | Amount::GreatestManaValueAmong(_)
         | Amount::DistinctPowersAmong(_)
+        | Amount::TotalCountersOnSource
         | Amount::DistinctCounterKindsOnSource
         | Amount::HighestOpponentHandSize => true,
         Amount::TotalCountersAmong { controller, .. } => matches!(
@@ -1046,6 +1047,12 @@ impl HeuristicAgent {
                     Some(total + counters.sum::<i64>())
                 })?
             }
+            Amount::TotalCountersOnSource => origin
+                .object?
+                .counters
+                .iter()
+                .map(|counter| i64::from(counter.count))
+                .sum(),
             Amount::DistinctCounterKindsOnSource => i64::try_from(
                 origin
                     .object?
@@ -1697,7 +1704,7 @@ impl HeuristicAgent {
             .and_then(|id| view.object(id))
             .filter(|w| w.controller == view.seat && creature(w));
         let early =
-            view.active == view.seat && matches!(view.phase, Phase::Beginning | Phase::FirstMain);
+            view.is_active(view.seat) && matches!(view.phase, Phase::Beginning | Phase::FirstMain);
         // Worth where it goes less worth where it hangs, the swing
         // included on both sides: a move back is then this move with its
         // sign turned, and the two can never both be taken. Counting the
@@ -1805,7 +1812,7 @@ impl HeuristicAgent {
         let me = view.seat;
         let early = matches!(view.phase, Phase::Beginning | Phase::FirstMain)
             || view.phase == Phase::Combat && view.step == Step::CombatBegin;
-        if view.active != me || !early {
+        if !view.is_active(me) || !early {
             return 0;
         }
         let mut before = Vec::new();
@@ -1885,7 +1892,7 @@ impl HeuristicAgent {
                 .sum();
         }
         let ids: Vec<ObjectId> = objects.iter().map(|o| o.id).collect();
-        let early = view.active == view.seat
+        let early = view.is_active(view.seat)
             && (matches!(view.phase, Phase::Beginning | Phase::FirstMain)
                 || view.phase == Phase::Combat && view.step == Step::CombatBegin);
         let mut total = self.attack_gain(view, &|o| {
@@ -3028,7 +3035,10 @@ impl HeuristicAgent {
                     }
                 })
             }
-            Effect::TakeExtraTurn => 10_000,
+            Effect::ExtraTurnWithEndStep { effects } if effects.contains(&Effect::LoseGame) => {
+                -10_000
+            }
+            Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } => 10_000,
             Effect::TakeInitiative(who) => self
                 .players(view, *who, aim)?
                 .iter()
@@ -4370,7 +4380,7 @@ impl HeuristicAgent {
         });
         if answers {
             120
-        } else if view.active != view.seat {
+        } else if !view.is_active(view.seat) {
             10
         } else {
             40
@@ -4385,7 +4395,7 @@ impl HeuristicAgent {
     /// turn, so the price is a blocker; on an opponent's turn it is a
     /// blocker until blocks are declared, and nothing after.
     fn creature_tap_price(&self, view: &PlayerView, o: &PublicObject) -> Option<i64> {
-        let mine = view.active == view.seat;
+        let mine = view.is_active(view.seat);
         let before_combat = matches!(view.phase, Phase::Beginning | Phase::FirstMain)
             || view.phase == Phase::Combat && view.step == Step::CombatBegin;
         if mine && before_combat {

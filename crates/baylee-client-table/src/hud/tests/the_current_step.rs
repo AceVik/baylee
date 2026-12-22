@@ -68,6 +68,7 @@ fn at(player: PlayerId, phase: Phase, step: Step) -> Shown {
     Shown {
         turn: 3,
         active: player,
+        active_partner: None,
         phase,
         step,
     }
@@ -115,6 +116,24 @@ fn frame(app: &mut App) {
         .resource_mut::<Time>()
         .advance_by(std::time::Duration::from_millis(16));
     app.update();
+}
+
+#[test]
+fn shared_turn_lights_both_heads_and_then_the_other_pair() {
+    let mut app = harness();
+    let [a, b, c, d] = [0, 1, 2, 3].map(PlayerId::new);
+    let tiles = [a, b, c, d].map(|p| tile(&mut app, p, RailRow::Main1));
+    for (first, partner) in [(a, c), (b, d)] {
+        let mut shown = at(first, Phase::FirstMain, Step::Main);
+        shown.active_partner = Some(partner);
+        show(&mut app, shown);
+        for _ in 0..200 {
+            frame(&mut app);
+        }
+        for (seat, tile) in [a, b, c, d].into_iter().zip(&tiles) {
+            assert_eq!(gold(&app, tile) > 0.99, seat == first || seat == partner);
+        }
+    }
 }
 
 #[test]

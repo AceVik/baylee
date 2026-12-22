@@ -30,6 +30,13 @@ pub struct SpectatorView {
     pub step: Step,
     /// The active player.
     pub active: PlayerId,
+    /// The other active player during a shared team turn.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::seats::omit_partner",
+        deserialize_with = "crate::seats::read_partner"
+    )]
+    pub active_partner: Option<PlayerId>,
     /// The seat the table waits for, as every seat but the asked one sees it.
     pub awaiting: Option<PlayerId>,
     /// Seats still deciding their opening mulligan.
@@ -106,6 +113,7 @@ impl SpectatorView {
             phase: self.phase,
             step: self.step,
             active: self.active,
+            active_partner: self.active_partner,
             awaiting: self.awaiting,
             deciding: self.deciding,
             decision_remaining_ms: None,

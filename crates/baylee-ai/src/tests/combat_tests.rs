@@ -276,6 +276,33 @@ fn only_what_attacks_the_seat_counts_toward_its_life() {
     }
 }
 
+#[test]
+fn a_captain_blocks_to_save_the_other_head() {
+    let (mut v, mut pending) = walker_combat(
+        &[4, 20, 4, 20],
+        &[(1, 5, Defender::Player(PlayerId::new(2)))],
+        2,
+        9,
+    );
+    v.active = PlayerId::new(1);
+    v.active_partner = Some(PlayerId::new(3));
+    let Pending::ChooseBlockers { blockers, .. } = &mut pending else {
+        unreachable!()
+    };
+    blockers[0].attackers = vec![obj(1)];
+    for (name, profile) in PROFILES {
+        let agent =
+            HeuristicAgent::new(profile).with_teams(vec![Some(1), Some(2), Some(1), Some(2)]);
+        assert_eq!(
+            agent.act(&v, &pending),
+            PlayerAction::DeclareBlockers {
+                blockers: vec![(obj(3), obj(1))]
+            },
+            "{name}"
+        );
+    }
+}
+
 /// #75, the walker half: a creature worth less than the walker chumps
 /// when that block is what keeps it (CR 120.3c, CR 704.5i). The same
 /// chump is wrong when the walker survives the hit, when it dies anyway,

@@ -929,14 +929,7 @@ impl Offline {
                 table.revoke(u8::try_from(at).expect("a room seat fits in a byte"));
             }
         }
-        if room.chairs.len() != update.chairs {
-            room.team_names.membership_changed(
-                room.chairs
-                    .iter()
-                    .take(update.chairs)
-                    .filter_map(|s| s.team),
-            );
-        }
+        let previous_chairs = room.chairs.len();
         room.chairs.truncate(update.chairs);
         room.mcp_decks.retain(|seat, _| *seat < update.chairs);
         while room.chairs.len() < update.chairs {
@@ -949,6 +942,12 @@ impl Offline {
                 team: None,
             });
         }
+        room.team_names.configure(
+            previous_chairs,
+            room.setup.two_headed_giant,
+            update.setup.two_headed_giant,
+            room.chairs.iter_mut().map(|chair| &mut chair.team),
+        );
         room.name = update.name;
         room.setup = update.setup;
         if changed {
@@ -1022,6 +1021,73 @@ impl Offline {
             .or_else(|| chair.deck.as_ref().and_then(|id| self.deck(id)))
     }
 
+    fn team_problems(&self, room: &Room, at: usize, format: &str) -> Vec<baylee_cardtext::Problem> {
+        if !room.setup.two_headed_giant {
+            return Vec::new();
+        }
+        let chair = &room.chairs[at];
+        let resolve = |d: &StoredDeck| {
+            client_core::deckcheck::saved_deck(&d.cards, &d.sideboard, &d.commanders)
+        };
+        let Some(deck) = self.chair_deck(room, at, chair).and_then(resolve) else {
+            return Vec::new();
+        };
+        let partner = room
+            .chairs
+            .iter()
+            .enumerate()
+            .find(|(i, other)| *i != at && chair.team.is_some() && other.team == chair.team)
+            .and_then(|(i, other)| self.chair_deck(room, i, other))
+            .filter(|other| room.setup.format.is_host() || other.format() == format)
+            .and_then(resolve);
+        baylee_cards::formats::two_headed_giant(
+            &deck,
+            partner.as_ref(),
+            format,
+            room.setup.starting_life == 60,
+        )
+    }
+
+    /// Offline the registry still knows deck shape, colour identity and
+    /// compiled bans. Missing catalog verdicts remain visibly unchecked.
+    fn deck_warning(
+        &self,
+        room: &Room,
+        at: usize,
+        chair: &Chair,
+    ) -> Option<baylee_cardtext::DeckWarning> {
+        let deck = self.chair_deck(room, at, chair)?;
+        let host = room
+            .chairs
+            .get(room.keyboard)
+            .filter(|_| room.setup.format.is_host())
+            .and_then(|host| self.chair_deck(room, room.keyboard, host));
+        let mut format = host
+            .map(StoredDeck::format)
+            .filter(|f| f != baylee_cards::formats::FREEFORM)
+            .unwrap_or_else(|| deck.format());
+        if room.setup.two_headed_giant {
+            if room.setup.starting_life == 60 {
+                format = "commander".into();
+            } else if format == "commander" {
+                format = "freeform".into();
+            }
+        }
+        let mut report = client_core::deckcheck::saved_report(
+            &format,
+            &deck.cards,
+            &deck.sideboard,
+            &deck.commanders,
+            None,
+        );
+        for problem in self.team_problems(room, at, &format) {
+            if !report.problems.contains(&problem) {
+                report.problems.push(problem);
+            }
+        }
+        baylee_cardtext::DeckWarning::from_report(&format, report)
+    }
+
     /// The room as the game list describes it.
     fn summary(&self, room: &Room, lang: Lang) -> GameSummary {
         GameSummary {
@@ -1036,11 +1102,13 @@ impl Offline {
             yours: true,
             state: if room.playing { "playing" } else { "waiting" }.to_string(),
             locked: false,
-            startable: room
-                .chairs
-                .iter()
-                .enumerate()
-                .all(|(at, c)| room.ready(at, c) && self.chair_deck(room, at, c).is_some()),
+            startable: (!room.setup.two_headed_giant
+                || baylee_core::preset::two_headed_giant_teams(room.chairs.iter().map(|c| c.team)))
+                && room
+                    .chairs
+                    .iter()
+                    .enumerate()
+                    .all(|(at, c)| room.ready(at, c) && self.chair_deck(room, at, c).is_some()),
             rematch: false,
             setup: room.setup.clone(),
             clock: None,
@@ -1055,6 +1123,7 @@ impl Offline {
                     seat: at as u32,
                     guest: false,
                     off_list: false,
+                    deck_warning: self.deck_warning(room, at, chair),
                     kind: chair.kind,
                     ai: (chair.kind == SeatKind::Ai).then(|| chair.ai.clone()),
                     // `taken` means a human owns the chair. Marking AI
@@ -1083,14 +1152,9 @@ impl Offline {
                     deck: self
                         .chair_deck(room, at, chair)
                         .map_or_default(|d| d.name.clone()),
-                    format: self.chair_deck(room, at, chair).map_or_default(|d| {
-                        if d.commanders.is_empty() {
-                            "freeform"
-                        } else {
-                            "commander"
-                        }
-                        .to_string()
-                    }),
+                    format: self
+                        .chair_deck(room, at, chair)
+                        .map_or_default(StoredDeck::format),
                     ready: room.ready(at, chair) && self.chair_deck(room, at, chair).is_some(),
                     team: chair.team,
                 })
@@ -1508,6 +1572,36 @@ mod tests {
     }
 
     #[test]
+    fn offline_warnings_keep_the_saved_format_and_do_not_block_start() {
+        let mut offline = with_a_room(2);
+        let deck = &mut offline.decks[0];
+        deck.format = Some("standard".into());
+        deck.cards = vec!["54 Forest".into(), "5 Sol Ring".into()];
+        deck.commanders.clear();
+        deck.sideboard.clear();
+        let game = listed(&offline);
+        assert_eq!(game.seats[0].format, "standard");
+        let warning = game.seats[0].deck_warning.as_ref().unwrap();
+        assert!(warning.unchecked, "offline has no current catalog");
+        assert!(warning.catalog_missing);
+        assert!(
+            warning
+                .problems
+                .contains(&baylee_cardtext::Problem::TooFew { have: 59, need: 60 })
+        );
+        assert!(
+            warning
+                .problems
+                .contains(&baylee_cardtext::Problem::TooManyCopies {
+                    card: baylee_cards::decks::by_name("Sol Ring").unwrap().get(),
+                    have: 5,
+                    limit: 4,
+                })
+        );
+        assert!(matches!(offline.start(Lang::En), LobbyEvent::Moved));
+    }
+
+    #[test]
     fn offline_room_rules_select_the_loop_policy_and_default_to_off() {
         use baylee_core::preset::{LoopPolicy, RoomUpdate};
         for policy in [
@@ -1790,6 +1884,49 @@ mod tests {
         offline.ask(side(0));
         offline.ask(side(2));
         assert_eq!(listed(&offline).team_name(2), None);
+    }
+
+    #[test]
+    fn offline_giant_pairs_survive_edits_and_cannot_start_unbalanced() {
+        use baylee_core::preset::{RoomSetup, RoomUpdate};
+        let mut offline = with_a_room(2);
+        let update = |life| RoomUpdate {
+            name: "Two-Headed Giant".into(),
+            password: None,
+            chairs: 4,
+            setup: RoomSetup {
+                two_headed_giant: true,
+                starting_life: life,
+                ..RoomSetup::default()
+            },
+        };
+        assert!(matches!(
+            offline.configure_room(update(40)),
+            LobbyEvent::Failed(_)
+        ));
+        assert_eq!(listed(&offline).seats.len(), 2);
+        assert_eq!(offline.configure_room(update(60)), LobbyEvent::Moved);
+        assert_eq!(
+            listed(&offline)
+                .seats
+                .iter()
+                .map(|seat| seat.team)
+                .collect::<Vec<_>>(),
+            [Some(1), Some(1), Some(2), Some(2)]
+        );
+        offline.set_seat(1, None, None, None, Some(2));
+        assert!(!listed(&offline).startable);
+        assert!(matches!(offline.start(Lang::En), LobbyEvent::Failed(_)));
+        assert!(offline.take_started().is_none());
+        offline.set_seat(2, None, None, None, Some(1));
+        assert_eq!(offline.configure_room(update(30)), LobbyEvent::Moved);
+        assert!(listed(&offline).startable);
+        assert_eq!(offline.start(Lang::En), LobbyEvent::Moved);
+        let preset = offline.take_started().unwrap();
+        assert!(preset.house_rules.two_headed_giant);
+        assert_eq!(preset.default_starting_life(), 30);
+        assert_eq!(preset.seats[1].team, Some(2));
+        assert_eq!(preset.seats[2].team, Some(1));
     }
 
     /// The chairs' teams reach the preset the game is played from.

@@ -394,7 +394,7 @@ impl HeuristicAgent {
         //    of Ma'rûf must replace an empty-library draw before this upkeep
         //    ends. Only a game-saving valuation overrides the reservation.
         //    With nothing of its own to pay for, the round is an ordinary one.
-        if view.active == view.seat
+        if view.is_active(view.seat)
             && view.step == baylee_view::Step::Upkeep
             && (view.stack.is_empty()
                 || view.stack.iter().any(|object| {
@@ -418,7 +418,7 @@ impl HeuristicAgent {
         //     (the engine forks nothing while the turn's first draw waits for
         //     its miracle check, which a draw step's first round always does).
         if self.profile.plays(AIProfile::QUIET_DRAW_STEP)
-            && view.active == view.seat
+            && view.is_active(view.seat)
             && view.step == baylee_view::Step::Draw
             && view.stack.is_empty()
         {
@@ -1142,7 +1142,7 @@ impl HeuristicAgent {
                     PlayerAction::YesNo(policy::promises_gift(view, context, kind))
                 }
                 YesNoPrompt::Riot { .. } => PlayerAction::YesNo(
-                    !(view.active == player && matches!(view.phase, baylee_view::Phase::FirstMain)),
+                    !(view.is_active(player) && matches!(view.phase, baylee_view::Phase::FirstMain)),
                 ),
                 YesNoPrompt::Unleash { .. } => {
                     PlayerAction::YesNo(view.seat(player).is_some_and(|seat| seat.life > 8))

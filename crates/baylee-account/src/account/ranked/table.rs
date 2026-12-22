@@ -26,7 +26,7 @@ pub struct TableDecks {
 
 /// Whether this session's Central has answered a request for table decks.
 #[derive(Debug, Default)]
-pub(in crate::account) struct TakesPart(AtomicBool);
+pub(in crate::account) struct TakesPart(AtomicBool, AtomicBool);
 
 /// A failure that says nothing about the question.
 const fn passing(error: Error) -> bool {
@@ -39,17 +39,35 @@ fn read(
     title: Option<String>,
     mut ask: impl FnMut(SeatRequest) -> Result<SeatResponse, Error>,
 ) -> Result<TableDecks, Error> {
-    let mut decks = |title, title_settled| match ask(SeatRequest::TableDecks { match_id, title })? {
-        SeatResponse::TableDecks {
-            match_id: answered,
-            format,
-            decks,
-        } if answered == match_id => Ok(TableDecks {
-            format,
-            decks,
-            title_settled,
-        }),
-        _ => Err(Error::Rejected),
+    let mut decks = |title: Option<String>, title_settled| {
+        let request = |placement_credit| SeatRequest::TableDecks {
+            match_id,
+            title: title.clone(),
+            placement_credit,
+        };
+        let modern = !takes_part.1.load(Ordering::Acquire);
+        let response = match ask(request(modern)) {
+            // Probe older Central only without a title. Cache a successful
+            // legacy read for this session, never retry a write.
+            Err(Error::Rejected) if modern && title.is_none() => {
+                let legacy = ask(request(false))?;
+                takes_part.1.store(true, Ordering::Release);
+                legacy
+            }
+            other => other?,
+        };
+        match response {
+            SeatResponse::TableDecks {
+                match_id: answered,
+                format,
+                decks,
+            } if answered == match_id => Ok(TableDecks {
+                format,
+                decks,
+                title_settled,
+            }),
+            _ => Err(Error::Rejected),
+        }
     };
     let mut refused = false;
     if title.is_some() && takes_part.0.load(Ordering::Acquire) {
@@ -118,7 +136,10 @@ mod tests {
 
     impl Central {
         fn ask(&mut self, request: SeatRequest) -> Result<SeatResponse, Error> {
-            let SeatRequest::TableDecks { match_id, title } = request else {
+            let SeatRequest::TableDecks {
+                match_id, title, ..
+            } = request
+            else {
                 panic!("another request");
             };
             self.sent.push(title.clone());
@@ -156,13 +177,13 @@ mod tests {
             let refused = central.read(&known, Some("Fjord")).unwrap_err();
             assert_eq!(refused, Error::Rejected);
         }
-        assert_eq!(central.sent, [None, None, None]);
+        assert_eq!(central.sent, vec![None; 6]);
         // Switched on meanwhile: the question without a title finds out.
         central.answers = true;
         let shown = central.read(&known, Some("Fjord")).unwrap();
         assert!(shown.title_settled);
         assert_eq!(shown.decks[0].title.as_deref(), Some("Fjord"));
-        assert_eq!(central.sent[3..], [None, Some("Fjord".into())]);
+        assert_eq!(central.sent[6..], [None, Some("Fjord".into())]);
     }
 
     #[test]
@@ -182,7 +203,39 @@ mod tests {
         assert!(central.read(&known, Some("Fjord")).is_err());
         central.sent.clear();
         assert!(central.read(&known, Some("Fjord")).is_err());
-        assert_eq!(central.sent, [None]);
+        assert_eq!(central.sent, [None, None]);
+    }
+
+    #[test]
+    fn old_servers_receive_a_title_only_after_an_untitled_legacy_read() {
+        let known = TakesPart::default();
+        let mut central = Central {
+            answers: true,
+            title: None,
+            sent: vec![],
+        };
+        let mut probes = 0;
+        for _ in 0..2 {
+            read(&known, MATCH, Some("Fjord".into()), |request| {
+                if let SeatRequest::TableDecks {
+                    placement_credit: true,
+                    ref title,
+                    ..
+                } = request
+                {
+                    assert!(title.is_none());
+                    probes += 1;
+                    return Err(Error::Rejected);
+                }
+                central.ask(request)
+            })
+            .unwrap();
+        }
+        assert_eq!(probes, 1);
+        assert_eq!(
+            central.sent,
+            [None, Some("Fjord".into()), Some("Fjord".into())]
+        );
     }
 
     /// Outdated terms close publishing and leave reading open.

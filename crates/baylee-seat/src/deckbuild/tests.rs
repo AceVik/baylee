@@ -757,6 +757,45 @@ async fn an_improvement_is_bounded_and_checked() {
     assert_eq!(made.note, "Elves came too late.");
 }
 
+#[tokio::test]
+async fn a_loss_can_be_declined_after_rejecting_an_unequal_or_oversized_swap() {
+    let facts = facts(&[(card("Island"), "lll"), (card("Forest"), "lll")]);
+    let checker = Checker::new(&facts);
+    let pool = Pool::of(&checker, Format::Standard, NOW);
+    let base = Base {
+        rows: rows("Blue", &["60 Island"], &[]),
+        note: String::new(),
+        games: "lost".into(),
+    };
+    let change =
+        |out: Value, put: Value| Ok(json!({"change":{"out":out,"in":put,"note":"Keep it."}}));
+    let (chat, told) = Scripted::new(
+        "scripted",
+        vec![
+            change(json!([]), json!([{"name":"Forest","count":1}])),
+            change(
+                json!([{"name":"Island","count":2}]),
+                json!([{"name":"Forest","count":2}]),
+            ),
+            change(json!([]), json!([])),
+        ],
+    );
+    let chain = Chain::new(vec![Box::new(chat)]);
+    let made = work::run(
+        &chain,
+        &checker,
+        &pool,
+        &task(Job::Improve(2), Some(base)),
+        &mut |_: &str| {},
+    )
+    .await
+    .unwrap();
+    assert!(heard(&told)[1].contains("same number"));
+    assert!(heard(&told)[2].contains("at most 2"));
+    assert_eq!(made.rows.main, ["60 Island"]);
+    assert!(made.removed.is_empty() && made.added.is_empty());
+}
+
 /// The runner's games are kept a line each and read back in order.
 #[test]
 fn games_are_kept_per_format() {

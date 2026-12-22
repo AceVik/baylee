@@ -586,6 +586,35 @@ const ROOM_DECKS: [&str; 8] = [
     "Ein ausgesprochen langer Name für ein Commander-Deck",
 ];
 
+/// A seated guest sees both public reasons for the host's deck warning.
+fn deck_warnings(room: &mut GameSummary) {
+    use baylee_cardtext::{DeckWarning, Problem};
+    let card = |name| {
+        baylee_cards::decks::by_name(name)
+            .expect("fixture card")
+            .get()
+    };
+    room.seats.truncate(2);
+    for (chair, name) in room.seats.iter_mut().zip(ROOM_DECKS) {
+        chair.deck = name.into();
+        chair.format = "commander".into();
+    }
+    room.seats[1].deck_warning = Some(DeckWarning {
+        format: "commander".into(),
+        problems: vec![
+            Problem::Banned {
+                card: card("Black Lotus"),
+            },
+            Problem::TooManyCopies {
+                card: card("Sol Ring"),
+                have: 2,
+                limit: 1,
+            },
+        ],
+        ..DeckWarning::default()
+    });
+}
+
 /// Seats the fixture's account as the host of a waiting room with one guest
 /// and two open chairs: the room page and its chair sheets, with no gateway
 /// behind them. Only after [`populate`].
@@ -612,7 +641,10 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
     if scene == "two" {
         room.seats.truncate(2);
     }
-    if scene == "guest" {
+    if scene == "deck_warnings" {
+        deck_warnings(&mut room);
+    }
+    if matches!(scene, "guest" | "deck_warnings") {
         room.yours = false;
         room.host.clone_from(&room.seats[1].player);
         room.seats[0].host = false;

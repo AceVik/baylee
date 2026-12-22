@@ -55,7 +55,9 @@ impl Stops {
         }
         let deciding = crate::decision::resource_player(view);
         if self.has(Stop::Phase(RailRow::current(view.phase, view.step).phase()))
-            || (view.active != deciding && self.has(Stop::Turn(view.active)))
+            || (!view.is_active(deciding)
+                && (self.has(Stop::Turn(view.active))
+                    || view.active_partner.is_some_and(|p| self.has(Stop::Turn(p)))))
         {
             return true;
         }

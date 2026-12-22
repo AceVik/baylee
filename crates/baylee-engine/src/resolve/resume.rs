@@ -2301,6 +2301,8 @@ pub(super) fn resume_inner(
         | AwaitingOp::Endure { .. }
         | AwaitingOp::DemonstrateConfirm
         | AwaitingOp::DemonstrateOpponent
+        | AwaitingOp::SetTeamLife(_)
+        | AwaitingOp::ProliferatePoison(..)
         | AwaitingOp::RippleReveal { .. }
         | AwaitingOp::MayPayEnergyThen { .. }
         | AwaitingOp::CommanderReplace { .. } => {

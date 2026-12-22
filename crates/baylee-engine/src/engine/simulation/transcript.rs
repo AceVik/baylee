@@ -212,6 +212,7 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
         | GameEvent::DiceBatchRolled { .. }
         | GameEvent::CardsDrawn { .. }
         | GameEvent::LibrarySearched { .. }
+        | GameEvent::OtherLibrarySearched { .. }
         | GameEvent::PlayerLost { .. }
         | GameEvent::DayNightChanged { .. }
         | GameEvent::BecameMonarch { .. }

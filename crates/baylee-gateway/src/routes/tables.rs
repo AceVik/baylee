@@ -379,6 +379,9 @@ fn table_preset(
     preset.house_rules = game.house_rules.clone();
     baylee_cards::decks::apply_room_setup(&mut preset, &game.setup)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
+    preset
+        .validate()
+        .map_err(|why| err_saying(StatusCode::CONFLICT, why.to_string()))?;
     Ok(preset)
 }
 
@@ -399,19 +402,23 @@ pub(crate) async fn try_start(
 ) -> Result<bool, (StatusCode, Json<ErrorBody>)> {
     let seed = auth::new_game_seed();
     let guard = super::room_list::guard(state, id).await?;
-    if let Some(guard) = &guard {
-        super::room_list::hold_the_table(state, id, guard)?;
-    }
+    let check = |game: &mut lobby::LobbyGame| {
+        super::room_list::hold_the_table(game, guard.as_ref()).inspect_err(|_| state.lobby_moved())
+    };
     let snapshot = {
-        let lobby = state.lobby.lock();
-        let Some(game) = lobby.games.get(id) else {
+        let mut lobby = state.lobby.lock();
+        let Some(game) = lobby.games.get_mut(id) else {
             return Ok(false);
         };
-        if game.state != LobbyState::Waiting || !game.all_ready() {
+        if game.state != LobbyState::Waiting {
+            return Ok(false);
+        }
+        check(game)?;
+        if !game.all_ready() {
             return Ok(false);
         }
         super::participation::room(&lobby, id)?;
-        table_preset(&state.blocks, game, seed)?
+        table_preset(&state.blocks, &lobby.games[id], seed)?
     };
     let mut preset = snapshot.clone();
     hydrate_rules(state, &mut preset).await?;
@@ -433,6 +440,7 @@ pub(crate) async fn try_start(
         if current != snapshot {
             return Ok(false);
         }
+        check(game)?;
         game.preset = Some(preset);
         game.state = LobbyState::Playing;
         game.started_at = Some(auth::now_secs());

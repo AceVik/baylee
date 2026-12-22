@@ -206,6 +206,33 @@ pub struct MustBlockRequirement {
     pub this_combat_only: bool,
 }
 
+/// Only a shared turn has a second set of these per-player facts.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct OtherHead {
+    /// Lands that were untapped before this team's untap step.
+    pub untapped_lands_at_start: u32,
+    /// Hand size before this team's untap step.
+    pub hand_size_at_start: u32,
+    /// The second head already made their first draw of this draw step.
+    pub drew_in_draw_step: bool,
+    /// During a step ability, the player referred to by "that player"
+    /// (CR 805.4d). Restored before a resolution suspends.
+    pub(crate) step_subject: Option<PlayerId>,
+}
+
+impl Hash for OtherHead {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // Games with individual turns must keep their exact snapshot bytes.
+        if *self != Self::default() {
+            805_u16.hash(state);
+            self.untapped_lands_at_start.hash(state);
+            self.hand_size_at_start.hash(state);
+            self.drew_in_draw_step.hash(state);
+            self.step_subject.hash(state);
+        }
+    }
+}
+
 /// Per-turn counters for conditional triggers (reset at every turn start).
 #[derive(Clone, Hash, Debug)]
 #[allow(clippy::struct_excessive_bools)]
@@ -215,6 +242,8 @@ pub struct PerTurn {
     pub untapped_lands_at_start: u32,
     /// Cards in the active player's hand at this turn's boundary.
     pub hand_size_at_start: u32,
+    /// The other active player's independent snapshots in Two-Headed Giant.
+    pub other_head: OtherHead,
     /// Main phases actually begun this turn; the first need not be precombat.
     pub main_phases_begun: u32,
     /// A permanent card actually arrived in each owner’s graveyard this turn.
@@ -249,9 +278,8 @@ pub struct PerTurn {
     /// Cards drawn this turn, per player.
     pub draws: Vec<u32>,
     /// Whether the active player has drawn a card in this turn's draw step.
-    /// Only the active player has a draw step (CR 504.1), and a turn has one,
-    /// so the turn's reset starts each draw step clean. Only a draw made in
-    /// that step sets it: a card drawn in the upkeep does not.
+    /// For shared turns this is the captain's flag. The other player has
+    /// an independent flag in `other_head`. A draw in upkeep sets neither.
     pub drew_in_draw_step: bool,
     /// All spells cast this turn, per player (second-spell triggers).
     pub spells_cast: Vec<u32>,
@@ -942,6 +970,7 @@ impl PerTurn {
         Self {
             untapped_lands_at_start: 0,
             hand_size_at_start: 0,
+            other_head: OtherHead::default(),
             main_phases_begun: 0,
             descended: vec![false; players],
             speed_triggered: vec![false; players],
@@ -1215,6 +1244,7 @@ impl PerTurn {
         let Self {
             untapped_lands_at_start,
             hand_size_at_start,
+            other_head,
             main_phases_begun,
             descended,
             speed_triggered,
@@ -1298,6 +1328,7 @@ impl PerTurn {
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;
+        *other_head = OtherHead::default();
         *main_phases_begun = 0;
         descended.fill(false);
         speed_triggered.fill(false);
@@ -1339,7 +1370,8 @@ impl PerTurn {
 pub struct PreviousTurn {
     /// Whose turn it was.
     pub active: PlayerId,
-    /// How many spells that player cast during it.
+    /// How many spells that player cast, or the larger individual count
+    /// on the active team for a shared turn (CR 502.2a).
     pub spells_cast: u32,
     /// How many spells every player together cast during it — the
     /// werewolves' "if no spells were cast last turn".

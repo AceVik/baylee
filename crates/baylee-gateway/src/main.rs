@@ -309,6 +309,7 @@ fn spawn_cleanup(state: Shared) {
         loop {
             interval.tick().await;
             let now = auth::now_secs();
+            state.drafts.expire(now);
             {
                 let mut lobby = state.lobby.lock();
                 // A finished game whose rematch room is still waiting has to

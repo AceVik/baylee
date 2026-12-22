@@ -65,6 +65,18 @@ async fn ranked_duel_claims_both_seats_and_delivers_after_retry() {
         |seat: usize, deck: &str| common::http(gw.port, "POST", &path, Some(&accounts[seat]), deck);
     let (out, _) = claim(2, &body);
     assert_eq!(out, 409, "Central refuses the third account");
+    // The host rejects malformed registrations before asking Central to
+    // compare commitments, even if a client skipped its own queue checks.
+    for (format, cards) in [
+        ("standard", "59 Forest"),
+        ("highlander", "99 Forest"),
+        ("commander", "100 Forest"),
+    ] {
+        let invalid = serde_json::json!({
+            "format": format, "cards": [cards], "sideboard": [], "commanders": []
+        });
+        assert_eq!(claim(0, &invalid.to_string()).0, 400, "{format}");
+    }
     let changed = body.replace("60 Forest", "61 Forest");
     assert_eq!(claim(0, &changed).0, 409, "cannot change the queued deck");
     let (out, message) = claim(0, &body);

@@ -41,6 +41,7 @@ mod e2e_cors;
 mod e2e_deck_list;
 mod e2e_decks;
 mod e2e_departure;
+mod e2e_draft;
 mod e2e_engine_lifecycle;
 mod e2e_feedback;
 mod e2e_guests;

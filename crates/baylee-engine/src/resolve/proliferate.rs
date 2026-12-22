@@ -2,7 +2,7 @@
 use super::{
     AwaitingOp, ChoicePrompt, GameState, ObjectId, Pending, PlayerId, Resolution, YesNoPrompt,
 };
-use baylee_core::ids::DamageSourceRef;
+use baylee_core::ids::{DamageSourceRef, SeatSet};
 
 /// Choices are gathered before the single proliferate instruction changes counters.
 #[derive(Clone, Hash, Debug)]
@@ -107,6 +107,36 @@ fn advance(
             source: super::resolving_ability(state, res),
         });
     }
+    choose_poison(state, res, selection, SeatSet::new())
+}
+
+/// CR 701.34b: when both heads were chosen, the proliferating player
+/// chooses just one to receive poison. Both still get their other counters.
+pub(super) fn choose_poison(
+    state: &mut GameState,
+    res: &mut Resolution,
+    selection: Selection,
+    skip_poison: SeatSet,
+) -> Option<Pending> {
+    if state.two_headed_giant() {
+        for &head in &selection.chosen_players {
+            if state.players[usize::from(head.get())].poison != 0
+                && let Some(other) = state.other_head(head)
+                && selection.chosen_players.contains(&other)
+                && !skip_poison.contains(head)
+                && !skip_poison.contains(other)
+            {
+                res.awaiting = Some(AwaitingOp::ProliferatePoison(
+                    Box::new(selection),
+                    skip_poison,
+                ));
+                return Some(Pending::ChoosePlayer {
+                    player: res.controller,
+                    options: vec![head, other],
+                });
+            }
+        }
+    }
     // Freeze kinds before placing any counter; changes of characteristics from
     // one placement cannot change what the same instruction selected elsewhere.
     let objects: Vec<_> = selection
@@ -149,6 +179,10 @@ fn advance(
                 .into_iter()
                 .filter(|(_, count)| *count > 0)
                 .filter_map(move |(kind, _)| {
+                    if kind == baylee_cards_dsl::CounterKind::Poison && skip_poison.contains(player)
+                    {
+                        return None;
+                    }
                     let n = state_ref.replaced_player_counters(by, player, kind, 1);
                     (n > 0).then(|| (player, kind, i32::try_from(n).unwrap_or(i32::MAX)))
                 })

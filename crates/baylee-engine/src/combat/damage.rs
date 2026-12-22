@@ -305,7 +305,8 @@ pub fn divisions_owed(
         if amount <= 0 || blockers.len() < 2 || state.combat.division(info.creature).is_some() {
             continue;
         }
-        // Every blocker is the defending player's: only they declare blocks.
+        // A teammate can supply banding without becoming this attacker's
+        // defending player (CR 702.22j, 805.10d–e).
         let banding = blockers
             .iter()
             .find(|b| has_banding_in_group(state, **b, &blockers))
@@ -313,6 +314,9 @@ pub fn divisions_owed(
             .map(|o| o.controller);
         let trample = banding.is_none() && has_keyword(state, info.creature, K::TRAMPLE);
         let chooser = match banding {
+            Some(defending) if state.two_headed_giant() => {
+                super::historical_defending_player(state, info.creature).or(Some(defending))
+            }
             Some(defending) => Some(defending),
             None if trample && !divide_trample => None,
             None => state.object(info.creature).map(|o| o.controller),

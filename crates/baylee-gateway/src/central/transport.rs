@@ -101,6 +101,10 @@ impl Transport {
         http.enforce_http(false);
         http.set_connect_timeout(Some(CONNECTING));
         http.set_nodelay(true);
+        #[expect(
+            deprecated,
+            reason = "hyper-rustls 0.27.11 deprecates the process-default provider, which with only rustls's ring feature is ring; it stays until the owner decides on aws-lc-rs"
+        )]
         let tls = HttpsConnectorBuilder::new().with_webpki_roots();
         let connector = if endpoint.legacy_origin().is_some() {
             tls.https_only().enable_http1().wrap_connector(http)

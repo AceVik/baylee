@@ -11,8 +11,8 @@ use baylee_cardtext::Problem;
 use baylee_core::ids::CardIndex;
 
 mod saved;
-pub use saved::saved_legality;
 pub(crate) use saved::saved_overview;
+pub use saved::{saved_deck, saved_legality, saved_report};
 
 /// What a format is called, or `None` for one this build has no words for:
 /// the list of formats follows the feed, so that one is shown as the feed
@@ -107,6 +107,7 @@ pub fn problem(problem: Problem, context: Context<'_>, name: &dyn Fn(u32) -> Str
             Phrase::ProblemOutsideIdentity.fill(lang, &[&name(card)])
         }
         Problem::LeadersNotTaken => Phrase::ProblemLeadersNotTaken.text(lang).to_string(),
+        Problem::TeamOverlap => Phrase::ProblemTeamOverlap.text(lang).to_string(),
         Problem::Banned { card } => Phrase::ProblemBanned.fill(lang, &[&name(card), format]),
         Problem::Restricted { card, have } => {
             Phrase::ProblemRestricted.fill(lang, &[&name(card), format, &have.to_string()])
@@ -139,7 +140,8 @@ pub const fn badge(problem: Problem) -> Option<Phrase> {
         | Problem::WrongSize { .. }
         | Problem::SideboardTooBig { .. }
         | Problem::Leaders { .. }
-        | Problem::LeadersNotTaken => return None,
+        | Problem::LeadersNotTaken
+        | Problem::TeamOverlap => return None,
     })
 }
 

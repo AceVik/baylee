@@ -4,11 +4,12 @@
 use std::collections::BTreeMap;
 
 use baylee_core::deckrow;
+use baylee_core::ids::CardIndex;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::decks::{DeckCard, LoadedDeck};
-use crate::formats::{self, PoolFacts, Shape, Standing};
+use crate::formats::{self, PoolFacts, Standing};
 
 #[cfg(test)]
 mod tests;
@@ -216,6 +217,25 @@ fn zone(rows: &[String], limit: usize) -> Result<Vec<DeckCard>, String> {
     Ok(copies)
 }
 
+/// First card the engine cannot fully play. A partial script is a ranked
+/// blocker even when the format itself permits the card.
+#[must_use]
+pub fn incomplete(deck: &LoadedDeck) -> Option<CardIndex> {
+    deck.main
+        .iter()
+        .chain(&deck.sideboard)
+        .chain(&deck.commanders)
+        .map(|copy| copy.index)
+        .find(|&index| {
+            !crate::by_index(index).is_some_and(|def| {
+                matches!(
+                    def.coverage,
+                    crate::dsl::Coverage::Implemented | crate::dsl::Coverage::Generated
+                )
+            })
+        })
+}
+
 /// Applies catalog legality and all shape checks to the deck the host will use.
 /// Baylee Highlander uses its own 100-card singleton shape and the Vintage
 /// paper card pool, for which the catalog has per-card legality verdicts.
@@ -223,16 +243,13 @@ fn zone(rows: &[String], limit: usize) -> Result<Vec<DeckCard>, String> {
 /// # Errors
 /// Reports an illegal deck, unknown catalog verdict or incomplete card script.
 pub fn admit(format: &str, deck: &LoadedDeck, facts: &PoolFacts) -> Result<(), String> {
-    let catalog_key = match format {
-        "standard" => "standard",
-        "commander" => "commander",
-        "highlander" => "vintage",
-        _ => return Err("unknown ranked format".into()),
-    };
+    if !matches!(format, "standard" | "commander" | formats::HIGHLANDER) {
+        return Err("unknown ranked format".into());
+    }
     let report = formats::validate_loaded(
         deck,
         formats::Rules {
-            format: catalog_key,
+            format,
             facts: Some(facts),
             list: None,
         },
@@ -240,52 +257,12 @@ pub fn admit(format: &str, deck: &LoadedDeck, facts: &PoolFacts) -> Result<(), S
     if report.standing() != Standing::Legal {
         return Err("deck has illegal cards, an invalid shape or missing format verdicts".into());
     }
-    if format == "highlander" {
-        let indices = |cards: &[DeckCard]| cards.iter().map(|c| c.index).collect::<Vec<_>>();
-        if !formats::shape_problems(
-            Shape::Highlander,
-            &indices(&deck.main),
-            &indices(&deck.sideboard),
-            &indices(&deck.commanders),
-        )
-        .is_empty()
-        {
-            return Err("invalid Highlander deck".into());
-        }
-    }
-    for card in deck
-        .main
-        .iter()
-        .chain(&deck.sideboard)
-        .chain(&deck.commanders)
-    {
-        let def = crate::by_index(card.index).ok_or("unknown ranked card")?;
-        if !matches!(
-            def.coverage,
-            crate::dsl::Coverage::Implemented | crate::dsl::Coverage::Generated
-        ) {
-            return Err(format!(
-                "{} has incomplete ranked rules coverage",
-                def.faces[0].name
-            ));
-        }
-    }
-    if format == "commander" {
-        let allowed = deck
-            .commanders
-            .iter()
-            .filter_map(|c| crate::print_rules::identity(c.index, c.choices))
-            .fold(
-                baylee_core::color::ColorSet::EMPTY,
-                baylee_core::color::ColorSet::union,
-            );
-        if deck
-            .main
-            .iter()
-            .any(|c| !c.choices.colors().difference(allowed).is_empty())
-        {
-            return Err("circled colors exceed commander identity".into());
-        }
+    if let Some(card) = incomplete(deck) {
+        let def = crate::by_index(card).ok_or("unknown ranked card")?;
+        return Err(format!(
+            "{} has incomplete ranked rules coverage",
+            def.name()
+        ));
     }
     Ok(())
 }

@@ -2239,6 +2239,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(super) fn wizard_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
+        let mut req = self.printed_target_req(wizard)?;
+        if let TargetSpec::Object(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
+            req.spec
+        {
+            req.spec = TargetSpec::Object(if wizard.gift_recipient.is_some() {
+                promised
+            } else {
+                ordinary
+            });
+        }
+        Some(req)
+    }
+
+    fn printed_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
         if wizard.masked || matches!(wizard.option, Some(CastModeKind::Disguise)) {
             return None;
         }

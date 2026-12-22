@@ -1,6 +1,37 @@
 use super::{read, refused};
 
 #[test]
+fn mana_counts_the_source_after_prior_effects_and_preserves_restrictions() {
+    let card = read(
+        "Name:Relay Battery\nManaCost:4\nTypes:Artifact\n\
+         T:Mode$ Phase | ValidPlayer$ You | Phase$ Main1 | Execute$ Store\n\
+         SVar:Store:DB$ PutCounter | CounterNum$ 3 | CounterType$ CHARGE | Defined$ Self | SubAbility$ Output\n\
+         SVar:Output:DB$ Mana | Amount$ Units | Produced$ R\n\
+         A:AB$ Mana | Produced$ U | Amount$ Units | Cost$ T | RestrictValid$ Spell.nonCreature\n\
+         SVar:Units:Count$CardCounters.ALL",
+    );
+    let trigger = card
+        .abilities
+        .iter()
+        .find(|line| line.contains("FirstMain"))
+        .unwrap();
+    let (before, _) = trigger
+        .split_once("Effect::mana_dynamic(ManaColor::Red, Amount::TotalCountersOnSource)")
+        .unwrap();
+    assert!(before.contains("CounterKind::Charge"));
+    assert!(
+        card.abilities
+            .iter()
+            .any(|line| line.contains("Amount::TotalCountersOnSource).restricted"))
+    );
+    assert!(refused(
+        "Name:False Battery\nManaCost:3\nTypes:Artifact\n\
+         A:AB$ Mana | Produced$ R | Amount$ Units | Cost$ T\n\
+         SVar:Units:Count$CardCounters.ALL/Unknown.3"
+    ));
+}
+
+#[test]
 fn total_counters_reader_preserves_kind_union_and_controller() {
     let read_count = |count| {
         read(&format!(

@@ -846,6 +846,9 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
         Amount::CountersOnSource(kind) => state
             .damage_source(res.source, source_version(state, res))
             .map_or(0, |object| u32::from(object.counters.get(*kind))),
+        Amount::TotalCountersOnSource => state
+            .damage_source(res.source, source_version(state, res))
+            .map_or(0, |object| object.counters.count(None)),
         Amount::DistinctCounterKindsOnSource => state
             .damage_source(res.source, source_version(state, res))
             .map_or(0, |object| {
@@ -1321,11 +1324,9 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                         .fold(0_u32, u32::saturating_add)
                 })
         }
-        Amount::PlayerCounters { player, kind } => players_of(*player, state, you, res)
-            .into_iter()
-            .fold(0_u32, |acc, seat| {
-                acc.saturating_add(eval::player_counter_count(state, seat, *kind))
-            }),
+        Amount::PlayerCounters { player, kind } => {
+            eval::player_counter_total(state, &players_of(*player, state, you, res), *kind)
+        }
         Amount::RingTemptedCount(who) => players_of(*who, state, you, res)
             .into_iter()
             .map(|seat| {
@@ -2691,6 +2692,9 @@ pub enum Flow {
 /// Runs a resolution until it completes or suspends on a choice.
 #[must_use]
 pub fn run(state: &mut GameState, res: &mut Resolution) -> Flow {
+    let previous_subject = state.per_turn.other_head.step_subject;
+    state.per_turn.other_head.step_subject =
+        crate::trigger::shared_step::stack_subject(state, res.on_stack);
     let prev_color = state.resolution_chosen_color;
     let prev_number = state.resolution_chosen_number;
     let prev_remembered = state.resolution_remembered.take();
@@ -2709,6 +2713,7 @@ pub fn run(state: &mut GameState, res: &mut Resolution) -> Flow {
         Some((res.source, res.subject.remembered_players.clone()))
     };
     let flow = run_inner(state, res);
+    state.per_turn.other_head.step_subject = previous_subject;
     state.resolution_chosen_color = prev_color;
     state.resolution_chosen_number = prev_number;
     state.resolution_remembered = prev_remembered;

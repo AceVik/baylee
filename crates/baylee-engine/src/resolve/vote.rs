@@ -81,6 +81,9 @@ impl OptionVote {
 }
 
 fn turn_ordered_voters(state: &GameState, controller: PlayerId) -> Vec<PlayerId> {
+    if state.two_headed_giant() {
+        return super::player_number_choices::turn_order_starting_with(state, controller);
+    }
     let mut remaining = eval::players(PlayerRel::EachPlayer, state, controller).unwrap_or_default();
     if let Some(start) = remaining.iter().position(|&player| player == controller) {
         remaining.rotate_left(start);

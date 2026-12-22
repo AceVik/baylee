@@ -349,8 +349,7 @@ impl GameState {
         if self.has_left(player) {
             return None;
         }
-        let in_own_draw_step =
-            self.turn.active == player && self.turn.step == crate::turn::Step::Draw;
+        let in_own_draw_step = self.in_own_draw_step(player);
         let library_empty = self.zones.list(ZoneLocation::Library(player)).is_empty();
         self.replacement_rules
             .iter()
@@ -1682,11 +1681,8 @@ impl GameState {
         self.draw_front.applied.push(source);
         if let Some(card) = self.reveal_draw_top(player) {
             let seats = self.players.len();
-            let active = usize::from(self.turn.active.get());
             let payers = (0..seats)
-                .map(|offset| {
-                    PlayerId::new(u8::try_from((active + offset) % seats).expect("seat fits"))
-                })
+                .map(|offset| self.apnap_player(offset))
                 .filter(|&seat| {
                     seat != player
                         && !self.has_left(seat)

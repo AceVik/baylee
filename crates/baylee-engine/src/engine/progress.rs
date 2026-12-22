@@ -907,6 +907,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// (CR 800.4a) still stands between those who declared before them and
     /// those who have yet to, and is not a sign that everyone has.
     pub(crate) fn next_defending_player(&self, after: Option<PlayerId>) -> Option<PlayerId> {
+        // CR 805.10d: one declaration for the entire defending team.
+        // Camouflage replaces it with separate piles for each player.
+        if self.state.two_headed_giant() && !self.state.per_turn.camouflage {
+            if after.is_some() {
+                return None;
+            }
+            return self
+                .state
+                .players
+                .iter()
+                .find(|p| !p.has_lost() && self.state.is_opponent(p.id, self.state.turn.active))
+                .map(|p| p.id);
+        }
         let n = u8::try_from(self.state.players.len()).unwrap_or(u8::MAX);
         let active = self.state.turn.active.get();
         let attacked =
@@ -934,12 +947,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let active = self.state.turn.active;
         let rules = combat::BlockRules::new(&self.state);
-        let mana_reach = if rules.has_mana_tax() {
-            self.attack_mana_reach(defending)
-        } else {
-            0
-        };
-        let blockers = combat::block_options(&self.state, defending, mana_reach);
+        let mana_reach = self.combat_mana_reach(defending, rules.has_mana_tax());
+        let blockers = combat::block_options_with_reach(&self.state, defending, mana_reach);
         let capacity = blockers
             .iter()
             .filter_map(|o| {
@@ -1000,7 +1009,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let defenders = combat::defender_options(&self.state, attacker);
         let rules = combat::AttackRules::new(&self.state);
         let rules = if rules.has_mana_tax() {
-            rules.reaching(self.attack_mana_reach(attacker))
+            rules.with_reach(self.combat_mana_reach(attacker, true))
         } else {
             rules
         };
@@ -1137,7 +1146,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             false
         } else {
             let current = self.priority_holder.expect("round started");
-            let next = self.next_alive_after(current);
+            // CR 805.5: the team passes only after both heads pass in
+            // succession. Any action resets the count and regrants the
+            // actor priority, so the partner always gets another chance.
+            let next = if let Some(partner) = self.state.other_head(current) {
+                if self.passes % 2 == 1 {
+                    partner
+                } else if self.state.is_active_player(current) {
+                    self.state.apnap_player(2)
+                } else {
+                    self.state.turn.active
+                }
+            } else {
+                self.next_alive_after(current)
+            };
             self.priority_holder = Some(next);
             self.pending = Pending::Priority {
                 player: next,
@@ -1169,8 +1191,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Whether `seat` is one of the `passes` players who have passed in
     /// succession ahead of `holder` in this priority round. Those are the
     /// players still in the game just before `holder` in turn order, because
-    /// every pass hands priority to [`Engine::next_alive_after`] the passer.
+    /// individual turns pass to [`Engine::next_alive_after`] the passer.
     pub(crate) fn passed_before(&self, seat: PlayerId, holder: PlayerId) -> bool {
+        if self.state.two_headed_giant() {
+            return if self.state.is_opponent(seat, holder) {
+                self.passes >= 2
+            } else {
+                seat != holder && self.passes % 2 == 1
+            };
+        }
         let n = self.state.players.len() as u8;
         let mut at = holder.get();
         let mut counted = 0;
@@ -1248,7 +1277,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 })
             }
             [Side::Team(team)]
-                if self.alive_players().into_iter().any(|player| {
+                // CR 104.2a,c: once the other team has left, even a
+                // prohibition on winning cannot keep a 2HG game open.
+                if self.state.two_headed_giant() || self.alive_players().into_iter().any(|player| {
                     self.state.side_of(player) == Side::Team(*team)
                         && !crate::sba::player_cant_win(&self.state, player)
                 }) =>

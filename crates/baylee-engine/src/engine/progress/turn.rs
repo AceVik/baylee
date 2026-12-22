@@ -5,9 +5,48 @@ use super::*;
 use crate::zone::ZoneLocation;
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
-    // ------------------------------------------------------------ combat
+    /// Copy the actors before applying their turn-based actions. In an
+    /// individual-turn game this always yields exactly the active player.
+    pub(super) fn active_heads(&self) -> impl Iterator<Item = PlayerId> + use<L, D> {
+        self.state.heads(self.state.turn.active)
+    }
 
-    pub(crate) fn begin_turn(&mut self, first_turn: bool) {
+    fn turn_leader(&self, player: PlayerId) -> PlayerId {
+        self.state
+            .other_head(player)
+            .map_or(player, |partner| player.min(partner))
+    }
+
+    fn next_normal_turn(&self, after: PlayerId) -> PlayerId {
+        if self.state.two_headed_giant() {
+            // Either pair may be seated first or on alternating seats.
+            self.state
+                .players
+                .iter()
+                .find(|seat| !seat.has_lost() && self.state.is_opponent(seat.id, after))
+                .map_or(after, |seat| seat.id)
+        } else {
+            self.next_alive_after(after)
+        }
+    }
+
+    /// An intervening extra turn leaves the older entries below it intact.
+    fn start_extra_turn_triggers(&mut self) {
+        use crate::state::DelayedWhen;
+        let pending = DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
+        for trigger in &mut self.state.delayed {
+            if trigger.when == pending {
+                trigger.when = DelayedWhen::AtStep {
+                    step: baylee_cards_dsl::DelayedStep::EndStep,
+                    players: None,
+                    this_turn_only: true,
+                    recurring: false,
+                };
+            }
+        }
+    }
+
+    fn select_turn(&mut self, first_turn: bool) {
         // CR 502.2 asks the *previous* turn how many spells its active
         // player cast, and this turn's untap step is the first place that
         // can ask — by which time `per_turn.reset()` below has zeroed the
@@ -18,14 +57,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let spells = &self.state.per_turn.spells_cast;
             crate::state::PreviousTurn {
                 active,
-                spells_cast: spells[active.get() as usize],
+                // CR 502.2a checks whether either head individually cast
+                // two spells, or neither cast any.
+                spells_cast: self
+                    .active_heads()
+                    .map(|head| spells[usize::from(head.get())])
+                    .max()
+                    .unwrap_or(0),
                 spells_by_all: spells.iter().sum(),
                 most_by_one: spells.iter().copied().max().unwrap_or(0),
             }
         });
         if !first_turn {
             self.remember_completed_turn_life_loss();
-            self.remember_completed_turn_attackers();
+            for head in self.active_heads() {
+                self.remember_completed_turn_attackers(head);
+            }
             // Turn order goes on from the last normal turn that ended or
             // was skipped (CR 614.10).
             let after = match self.cleanup {
@@ -38,8 +85,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // still the one `after`'s turn would have had.
             let extra = self.state.extra_turns.pop_front();
             self.state.resume_after = extra.map(|_| after);
-            let next = extra.unwrap_or_else(|| self.next_alive_after(after));
-            if extra.is_none() {
+            let next = extra.map_or_else(
+                || self.next_normal_turn(after),
+                |seat| self.turn_leader(seat),
+            );
+            // In shared turns both heads expire goad below. A walk through
+            // seat numbers could also expire the other team's goad.
+            if extra.is_none() && !self.state.two_headed_giant() {
                 crate::combat::goad::expire_between(&mut self.state, after, next);
             }
             self.state.turn.active = next;
@@ -48,22 +100,30 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.state
                 .delayed
                 .retain(|d| !d.when.lapses_with_the_turn());
+            if extra.is_some() {
+                self.start_extra_turn_triggers();
+            }
             // Control of a player's turn ends as the next one begins, and
             // one waiting for this player's turn begins it (CR 724.1).
             self.begin_turn_controls();
         }
-        // Only the seat whose turn this is: summoning sickness is measured
-        // against *their* most recent turn (CR 302.6), so an opponent's
-        // creature stays asleep while this turn runs.
+    }
+
+    pub(crate) fn begin_turn(&mut self, first_turn: bool) {
+        self.select_turn(first_turn);
+        // Summoning sickness uses each controller's most recent turn (CR 302.6).
         let stamp = self.state.timestamp;
-        let seat = self.state.turn.active.get() as usize;
-        self.state.players[seat].turn_start_timestamp = stamp;
-        self.state.players[seat].turns_started =
-            self.state.players[seat].turns_started.saturating_add(1);
+        for head in self.active_heads() {
+            let seat = &mut self.state.players[usize::from(head.get())];
+            seat.turn_start_timestamp = stamp;
+            seat.turns_started = seat.turns_started.saturating_add(1);
+        }
         // Capture the turn boundary itself, before untap-step actions or
         // effects ending as this turn begins change the battlefield.
         // Always record it: an ability may arrive later and ask about it.
         let mut untapped_lands = 0_u32;
+        let partner = self.state.other_head(self.state.turn.active);
+        let mut partner_lands = 0_u32;
         // phasing: clear the previous history bit on phased-out permanents too.
         for id in self.state.zones.list(ZoneLocation::Battlefield) {
             let Some(object) = self.state.arena.get_mut(*id) else {
@@ -74,31 +134,37 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             object.status.remove(Status::UNTAPPED_AT_TURN_START);
             if untapped {
                 object.status.insert(Status::UNTAPPED_AT_TURN_START);
-                if object.controller == self.state.turn.active
-                    && object
-                        .characteristics()
-                        .types
-                        .contains(baylee_core::types::TypeSet::LAND)
+                if object
+                    .characteristics()
+                    .types
+                    .contains(baylee_core::types::TypeSet::LAND)
                 {
-                    untapped_lands = untapped_lands.saturating_add(1);
+                    if object.controller == self.state.turn.active {
+                        untapped_lands = untapped_lands.saturating_add(1);
+                    } else if Some(object.controller) == partner {
+                        partner_lands = partner_lands.saturating_add(1);
+                    }
                 }
             }
         }
         self.state.invalidate_projections();
-        self.expire_until_next_turn_effects(self.state.turn.active);
+        for head in self.active_heads() {
+            self.expire_until_next_turn_effects(head);
+        }
         self.start_awaited_attack_restrictions();
         self.state.per_turn.reset();
         // Continuous conditions reading turn history must not retain the
         // previous turn if an expiry refreshed layers before the reset.
         self.state.invalidate_projections();
         self.state.per_turn.untapped_lands_at_start = untapped_lands;
-        self.state.per_turn.hand_size_at_start = u32::try_from(
-            self.state
-                .zones
-                .list(ZoneLocation::Hand(self.state.turn.active))
-                .len(),
-        )
-        .unwrap_or(u32::MAX);
+        let hand_size = |head| {
+            u32::try_from(self.state.zones.list(ZoneLocation::Hand(head)).len()).unwrap_or(u32::MAX)
+        };
+        self.state.per_turn.hand_size_at_start = hand_size(self.state.turn.active);
+        if let Some(head) = partner {
+            self.state.per_turn.other_head.hand_size_at_start = hand_size(head);
+            self.state.per_turn.other_head.untapped_lands_at_start = partner_lands;
+        }
         self.state.ability_fires.clear();
         self.loyalty_used_this_turn.clear();
         let active = self.state.turn.active;
@@ -185,8 +251,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
-    fn remember_completed_turn_attackers(&mut self) {
-        let active = self.state.turn.active;
+    fn remember_completed_turn_attackers(&mut self, active: PlayerId) {
         // Arboria's "cast a spell or put a nontoken permanent onto the
         // battlefield during their last turn", for the turn ending now.
         let seat = usize::from(active.get());
@@ -265,12 +330,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         self.cleanup = Cleanup::Ended { after };
-        let next = self
-            .state
-            .extra_turns
-            .front()
-            .copied()
-            .unwrap_or_else(|| self.next_alive_after(after));
+        let next = self.state.extra_turns.front().copied().map_or_else(
+            || self.next_normal_turn(after),
+            |seat| self.turn_leader(seat),
+        );
         if self.offer_turn_skip(next, Vec::new()) {
             return true;
         }
@@ -281,13 +344,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Finish replacement selection, consuming one mandatory skip if owed.
     /// Optional replacements already chosen do not consume this obligation.
     pub(crate) fn begin_or_skip_turn(&mut self, player: PlayerId) {
-        let skips = &mut self.state.players[usize::from(player.get())].turns_to_skip;
-        if *skips == 0 {
-            self.begin_turn(false);
-        } else {
-            *skips -= 1;
-            self.skip_pending_turn();
+        for head in self.state.heads(self.turn_leader(player)) {
+            let skips = &mut self.state.players[usize::from(head.get())].turns_to_skip;
+            if *skips != 0 {
+                *skips -= 1;
+                self.skip_pending_turn();
+                return;
+            }
         }
+        self.begin_turn(false);
     }
 
     /// Omit the pending normal or extra turn without starting or resetting it.
@@ -296,8 +361,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             unreachable!("a turn can only be skipped at its boundary")
         };
         let after = match self.state.extra_turns.pop_front() {
-            Some(_) => after,
-            None => self.next_alive_after(after),
+            Some(_) => {
+                let skipped =
+                    crate::state::DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
+                self.state.delayed.retain(|d| d.when != skipped);
+                after
+            }
+            None => self.next_normal_turn(after),
         };
         self.cleanup = Cleanup::Ended { after };
     }
@@ -314,16 +384,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         }
         let state = &self.state;
-        let Some(source) = state
+        let Some((source, player)) = state
             .replacement_rules
             .iter()
-            .filter(|r| r.rule == ReplacementRule::SkipTurnToUntapSelf && r.controller == player)
-            .map(|r| r.source)
-            .filter(|s| !declined.contains(s))
-            .find(|s| {
+            .filter(|r| {
+                r.rule == ReplacementRule::SkipTurnToUntapSelf
+                    && state.turn_member(r.controller, player)
+            })
+            .map(|r| (r.source, r.controller))
+            .filter(|(s, _)| !declined.contains(s))
+            .find(|(s, controller)| {
                 state.object(*s).is_some_and(|o| {
                     o.zone == Zone::Battlefield
-                        && o.controller == player
+                        && o.controller == *controller
                         && o.status.contains(Status::TAPPED)
                         && !o.status.contains(Status::PHASED_OUT)
                 })
@@ -431,8 +504,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             })
     }
 
-    pub(crate) fn queue_upkeep_delayed(&mut self) {
-        let active = self.state.turn.active;
+    fn advance_suspend(&mut self, active: PlayerId) {
         // Suspend countdown: decrement time counters, cast at zero (CR 702.62a-b).
         let suspended: Vec<ObjectId> = self
             .state
@@ -472,12 +544,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 );
             }
         }
+    }
+
+    pub(crate) fn queue_upkeep_delayed(&mut self) {
+        for head in self.active_heads() {
+            self.advance_suspend(head);
+        }
         // Delayed triggers registered for this upkeep.
         let mut i = 0;
         while i < self.state.delayed.len() {
             let fire = match self.state.delayed[i].when {
                 crate::state::DelayedWhen::NextUpkeep | crate::state::DelayedWhen::EachUpkeep => {
-                    self.state.delayed[i].controller == active
+                    self.state
+                        .is_active_player(self.state.delayed[i].controller)
                 }
                 crate::state::DelayedWhen::NextUpkeepOfAnyone => true,
                 _ => false,
@@ -591,14 +670,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// turn's second (the card's ruling of 2020-11-10). It used to wait for
     /// the next first main phase, a turn late.
     pub(crate) fn queue_main_phase_delayed(&mut self, first_main: bool) {
-        let active = self.state.turn.active;
         let mut i = 0;
         while i < self.state.delayed.len() {
             let fire = matches!(
                 (self.state.delayed[i].when, first_main),
                 (crate::state::DelayedWhen::NextMain, _)
                     | (crate::state::DelayedWhen::NextFirstMain, true)
-            ) && self.state.delayed[i].controller == active;
+            ) && self
+                .state
+                .is_active_player(self.state.delayed[i].controller);
             if fire {
                 let trigger = self.state.delayed.remove(i);
                 self.delayed_queue
@@ -780,12 +860,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// effect and is doubled — the two halves of CR 715.3 land on opposite
     /// sides of the same rule.
     pub(crate) fn saga_precombat_main_counters(&mut self) {
-        let active = self.state.turn.active;
         for id in self.state.battlefield_view() {
             if self
                 .state
                 .object(id)
-                .is_none_or(|object| object.controller != active)
+                .is_none_or(|object| !self.state.is_active_player(object.controller))
                 || !self.is_saga(id)
             {
                 continue;
@@ -833,11 +912,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// End advance-payment windows before the turn-based draw or its replacement.
     pub(super) fn queue_draw_debts(&mut self) {
-        let active = self.state.turn.active;
+        let heads: SeatSet = self.active_heads().collect();
         let mut expired = std::collections::BTreeSet::new();
         let queue = &mut self.delayed_queue;
         self.state.delayed.retain(|delayed| {
-            if delayed.when != crate::state::DelayedWhen::NextDraw || delayed.controller != active {
+            if delayed.when != crate::state::DelayedWhen::NextDraw
+                || !heads.contains(delayed.controller)
+            {
                 return true;
             }
             if let crate::state::DelayedAction::DrawStepLifeLoss { obligation, .. } = delayed.action
@@ -858,7 +939,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         while i < self.state.delayed.len() {
             if self.state.delayed[i].when == when
                 && (when != crate::state::DelayedWhen::NextYourEndStep
-                    || self.state.delayed[i].controller == self.state.turn.active)
+                    || self
+                        .state
+                        .is_active_player(self.state.delayed[i].controller))
             {
                 let trigger = self.state.delayed.remove(i);
                 self.delayed_queue
@@ -871,7 +954,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// Queue every [`DelayedWhen::AtStep`] matching `step` and the active turn's player.
     pub(super) fn queue_at_step(&mut self, step: baylee_cards_dsl::DelayedStep) {
-        let active = self.state.turn.active;
         let mut i = 0;
         while i < self.state.delayed.len() {
             let matches_step = match self.state.delayed[i].when {
@@ -880,7 +962,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     players,
                     recurring,
                     ..
-                } if s == step && players.is_none_or(|set| set.contains(active)) => Some(recurring),
+                } if s == step
+                    && players
+                        .is_none_or(|set| self.active_heads().any(|head| set.contains(head))) =>
+                {
+                    Some(recurring)
+                }
                 _ => None,
             };
             match matches_step {

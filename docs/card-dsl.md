@@ -2272,6 +2272,10 @@ ZoneRef::Battlefield))`, an `AddCounter` of `counters::AGE`, then
 `PlayerMayPayOr { player: You, mana: Amount::CountersOnSource(counters::AGE),
 effect: &Effect::SacrificeSelf }`. `Amount::CountersOnSource(kind)` reads
 the source's counters as it resolves, after the counter above went on.
+`Amount::TotalCountersOnSource` sums every kind on that same incarnation
+at the instruction that asks (CR 608.2c, 608.2h). If it left, use its last
+known counters. A new object after a blink and other targets are irrelevant.
+This differs from counting distinct kinds and from the subject of a combat tax.
 Fading (CR 702.32a) uses `counters::FADE`: `EnterModifier::WithCounters`
 adds the printed number of fade counters, and a `StepBegin { Upkeep, You }`
 trigger uses `IfCondition { condition: Condition::CountersOnSelf(counters::FADE,
@@ -6178,3 +6182,27 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "Return it to your hand unless target opponent pays …" (*Athreos, God of Passage*; *Pia's Revolution*): the targeted player is the one who pays (`PlayerRel::Chosen`), and the card that moves is the event's.
 - "[It] dies or is put into exile, return that card …" from `Origin$ Graveyard,Exile`: the card is taken from whichever of the two zones it went to. Only a return to the battlefield has an effect; "to its owner's hand" (*Ashnod's Intervention*) and "into its owner's library third from the top" (the God-Eternals) are refused by name.
 - "If it's a [filter] card, put it into your hand. Otherwise, you may put it into your graveyard" (`Dig` with `DestZone2Optional$ True`): `scriptgen::reveal_top_rest_optional`, the form *Nylea, Keen-Eyed* was written in by hand.
+
+### Related choices and delayed effects (revision 6)
+
+- `Trigger::SearchesOwnLibrary` requires the searcher to be the owner.
+  `SearchesLibrary` accepts either library. A face-down search of an
+  opponent's library can grant the searcher permission to play the card
+  for as long as it remains exiled. Looking and playing are separate rights.
+- `Modifier::OpponentsCantActivate` filters the source, then tests the
+  actor against the effect's controller. Apply it to both ordinary and mana
+  abilities, including abilities open to any player.
+- `Filter::ByGift` combines two object filters for preliminary legality.
+  Use only the selected branch for targeting and for checking the target on
+  resolution. A required promise still needs an explicit recipient.
+- Copy-on-entry can combine a mana-value bound using `ManaSpentToCast`
+  with copiable subtype and keyword additions. The amount is the total paid,
+  including colored mana. For an optional life payment followed by a draw,
+  reuse an amount only when paying life cannot change it.
+- `ExtraTurnWithEndStep` takes an effect slice. Its delayed instruction
+  belongs to that specific queued turn, even when newer turns intervene.
+- After `ExileGraveyard`, use `GrantExiledThisWayPermission` for the
+  casting window and `AtNextEndStepIfStillExiled` for the conditional
+  delayed action. `RelatedCardStillExiled` checks the same incarnations at
+  triggering and resolution. `ReturnDelayedExileToGraveyard` returns the
+  survivors to their owners. A subsequent `ExileSource` is outside the group.

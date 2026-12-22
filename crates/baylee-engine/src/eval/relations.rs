@@ -152,6 +152,13 @@ pub fn players_for_source(
 pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<PlayerId>> {
     Some(match rel {
         PlayerRel::You => vec![you],
+        PlayerRel::EachPlayer | PlayerRel::EachOtherPlayer if state.two_headed_giant() => {
+            let mut players = super::living_players_in_turn_order(state);
+            if rel == PlayerRel::EachOtherPlayer {
+                players.retain(|p| *p != you);
+            }
+            players
+        }
         PlayerRel::Opponent | PlayerRel::EachOpponent => state
             .players
             .iter()
@@ -173,7 +180,7 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
         PlayerRel::ActivePlayer => state
             .players
             .iter()
-            .filter(|p| p.id == state.turn.active && !p.has_lost())
+            .filter(|p| p.id == state.active_subject() && !p.has_lost())
             .map(|p| p.id)
             .collect(),
         PlayerRel::MostLife => most_life(state).into_iter().collect(),

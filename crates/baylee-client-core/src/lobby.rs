@@ -15,6 +15,7 @@ mod account;
 mod answer;
 mod challenge;
 mod debug;
+pub mod draft;
 pub mod gateway_info;
 pub mod gateway_list;
 pub mod gateway_use;
@@ -525,6 +526,9 @@ pub struct GameSeat {
     /// Whether the room's list would turn this chair's deck away.
     #[serde(default)]
     pub off_list: bool,
+    /// Advisory format violations shared with the host and seated players.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deck_warning: Option<baylee_cardtext::DeckWarning>,
     /// Whether that is the player reading the list.
     #[serde(default)]
     pub you: bool,

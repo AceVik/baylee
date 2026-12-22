@@ -250,3 +250,33 @@ fn skipping_the_normal_turn_after_an_extra_one_passes_to_the_next_player() {
     assert_eq!(turns_after(&e, from), [P0, P1], "the extra turn, then p1");
     assert!(!vault_tapped(&e, P0), "untapped as p1's turn began");
 }
+
+#[test]
+fn an_end_step_instruction_waits_for_its_turn_and_old_records_keep_the_stub() {
+    let spell = index::FINAL_FORTUNE;
+    for revision in [5, baylee_core::preset::RULES_REVISION] {
+        let rules = baylee_core::preset::HouseRules {
+            rules_revision: revision,
+            ..Default::default()
+        };
+        let mut e = Duel::new(5008, basic_forest())
+            .hand(0, &[spell])
+            .battlefield(0, &[index::MOUNTAIN, index::MOUNTAIN])
+            .house_rules(rules)
+            .start();
+        keep_mulligans(&mut e);
+        reach_main_phase(&mut e, P0);
+        tap_all_mana(&mut e, P0);
+        cast_with_floating(&mut e, P0, spell);
+        pass_until(&mut e, stack_is_empty);
+        let old = revision == 5;
+        assert_eq!(e.state().extra_turns.is_empty(), old);
+        assert_eq!(e.state().delayed.is_empty(), old);
+        pass_until(&mut e, |e| e.state().turn.number == 2);
+        assert_eq!(e.state().turn.active, if old { P1 } else { P0 });
+        if !old {
+            pass_until(&mut e, |e| matches!(e.pending(), Pending::GameOver(_)));
+            assert!(e.state().players[0].has_lost());
+        }
+    }
+}

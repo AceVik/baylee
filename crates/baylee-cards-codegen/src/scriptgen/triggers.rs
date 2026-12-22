@@ -2,8 +2,8 @@
 //! permanent enters.
 
 use super::{
-    BlockHalf, BlockRole, Bound, Chain, Params, Tx, activated::OptionalTriggerPrice,
-    card_type_const, color_word, count_bound, counter_kind, keyword_const, pump_amount,
+    BlockHalf, BlockRole, Bound, Chain, Params, Tx, activated::OptionalTriggerPrice, color_word,
+    count_bound, counter_kind, keyword_const, pump_amount,
 };
 use baylee_core::types::SubtypeKind;
 
@@ -2263,7 +2263,11 @@ impl Tx<'_> {
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
             Some(other) => return self.deny(format!("`SearchedLibrary` by `{other}`")),
         };
-        Some(format!("Trigger::SearchesLibrary({who})"))
+        match p.take("SearchOwnLibrary").as_deref() {
+            None => Some(format!("Trigger::SearchesLibrary({who})")),
+            Some("True") => Some(format!("Trigger::SearchesOwnLibrary({who})")),
+            Some(_) => self.deny("unrecognized library ownership constraint".into()),
+        }
     }
 
     fn blocks_trigger(&mut self, p: &mut Params) -> Option<String> {
@@ -2577,8 +2581,8 @@ impl Tx<'_> {
     ///
     /// The choice is made before the permanent enters (CR 614.12a), so
     /// the reference's `Other` on the choices names nothing the choice
-    /// could include, and is dropped. `AddTypes$` is the one exception the
-    /// copy may carry here ("except it's an enchantment", Copy Artifact).
+    /// could include, and is dropped. Types and keywords use the same copiable
+    /// exceptions as token and permanent copies (CR 707.9).
     /// A clone that *must* copy, one that sets its colour or grants itself
     /// a trigger (Vesuvan Doppelganger), is another sentence and refused:
     /// `CopyOnEnter` asks with an empty answer allowed, which is the "may".
@@ -2611,15 +2615,13 @@ impl Tx<'_> {
         };
         let expr = self.filter_expr(&valid)?;
         let filter = self.body.filter_static("CHOICE", &expr);
-        let mut mods = Vec::new();
-        if let Some(types) = p.take("AddTypes") {
-            for word in types.split(',').map(str::trim) {
-                let Some(types) = card_type_const(word) else {
-                    return self.deny(format!("a clone that adds `{word}`"));
-                };
-                mods.push(format!("CopyMod::AddType({types})"));
-            }
+        if p.entries
+            .iter()
+            .any(|(key, _)| !matches!(key.as_str(), "AddTypes" | "AddKeywords"))
+        {
+            return self.deny("unsupported copy-on-entry modification".into());
         }
+        let mods = self.copy_mods(&mut p, false)?;
         if !p.exhausted() {
             let key = p.first_key().unwrap_or_default();
             return self.deny(format!("unclaimed parameter `Clone.{key}`"));

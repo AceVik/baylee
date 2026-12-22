@@ -138,6 +138,7 @@ const fn breaks_zone_run(event: &GameEvent) -> bool {
             | GameEvent::DamageDealt { .. }
             | GameEvent::LifeChanged { .. }
             | GameEvent::LibrarySearched { .. }
+            | GameEvent::OtherLibrarySearched { .. }
             | GameEvent::Shuffled { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::DiceRolled { .. }
@@ -508,7 +509,7 @@ pub(super) fn attackers_at_target(
     Some(matched)
 }
 
-/// Fires ONCE per combat batch on the first `BecameAttacker` declared by a
+/// Fires once per attacking player on the first `BecameAttacker` declared by a
 /// qualifying `attacker` targeting a defender satisfying `attacked`
 /// (*Cunning Rhetoric*, *Ever-Watching Threshold*; `CR 508.1m`, `CR 508.3c`).
 #[allow(clippy::too_many_arguments)]
@@ -521,7 +522,7 @@ pub(super) fn attackers_declared_against(
     attacker_rel: baylee_cards_dsl::PlayerRel,
     attacked: baylee_cards_dsl::AttackedTargetKind,
 ) -> Option<PlayerId> {
-    let GameEvent::BecameAttacker { defending, .. } = *event else {
+    let GameEvent::BecameAttacker { defending, object } = *event else {
         return None;
     };
     if !defender_matches(attacked, defending, state, you, source) {
@@ -529,6 +530,9 @@ pub(super) fn attackers_declared_against(
     }
     let idx = index_of_event(event, batch)?;
     let attackers = crate::eval::players_for_source(attacker_rel, state, you, Some(source))?;
+    // Both opponents can independently attack the same player in the
+    // same declaration (CR 805.10b). Bind each trigger to that opponent.
+    let declaring = state.object_or_departed(object).map(|o| o.controller);
     let mut first_idx = None;
     let mut attacking_player = None;
     for (i, entry) in batch.iter().enumerate() {
@@ -545,7 +549,7 @@ pub(super) fn attackers_declared_against(
         let owner = state
             .object_or_departed(object)
             .map_or(state.turn.active, |o| o.controller);
-        if attackers.contains(&owner) {
+        if attackers.contains(&owner) && (!state.two_headed_giant() || declaring == Some(owner)) {
             first_idx = Some(i);
             attacking_player = Some(owner);
             break;

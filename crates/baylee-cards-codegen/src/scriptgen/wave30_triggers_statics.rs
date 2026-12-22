@@ -73,6 +73,9 @@ impl Tx<'_> {
         if trimmed == "PlayerCountPropertyYou$OpponentsAttackedThisTurn" {
             return Some("Amount::OpponentsAttackedThisTurn".to_string());
         }
+        if trimmed == "PlayerCountRegisteredOpponents$HasPropertywasDealtCombatDamageThisTurn" {
+            return Some("Amount::OpponentsDealtCombatDamageThisTurn".to_string());
+        }
         if trimmed == "PlayerCountOpponents$HasPropertywasDealtDamageThisTurn" {
             return Some("Amount::OpponentsDealtDamageThisTurn".to_string());
         }

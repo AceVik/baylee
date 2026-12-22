@@ -594,7 +594,7 @@ pub(super) fn adjust_subset_logits(
                         let min_blks = if has_kw(o, KeywordSet::MENACE) { 2 } else { 1 };
                         if let Some(def_pid) = first_def_pid
                             && view
-                                .battlefield_of(def_pid)
+                                .combat_permanents(def_pid)
                                 .filter(|b| {
                                     b.types.contains(TypeSet::CREATURE)
                                         && !b.status.contains(ObjectStatus::TAPPED)
@@ -619,7 +619,7 @@ pub(super) fn adjust_subset_logits(
             if let Some(def_pid) = first_def_pid {
                 let def_life = view.seat(def_pid).map_or(20, |p| p.life);
                 let total_def_blockers = view
-                    .battlefield_of(def_pid)
+                    .combat_permanents(def_pid)
                     .filter(|b| {
                         b.types.contains(TypeSet::CREATURE)
                             && !b.status.contains(ObjectStatus::TAPPED)
@@ -635,7 +635,7 @@ pub(super) fn adjust_subset_logits(
                     .sum();
                 if unblockable_dmg < def_life && guaranteed_unblocked_dmg < def_life {
                     let my_untapped_blockers: Vec<&PublicObject> = view
-                        .battlefield_of(actor)
+                        .combat_permanents(actor)
                         .filter(|o| {
                             o.types.contains(TypeSet::CREATURE)
                                 && !o.status.contains(ObjectStatus::TAPPED)
@@ -645,7 +645,7 @@ pub(super) fn adjust_subset_logits(
                         .collect();
                     let mut opp_blockable_crackback_objs: Vec<&PublicObject> = Vec::new();
                     let mut opp_unblockable_crackback = 0_i32;
-                    for b in view.battlefield_of(def_pid).filter(|b| {
+                    for b in view.combat_permanents(def_pid).filter(|b| {
                         b.types.contains(TypeSet::CREATURE)
                             && !b.status.contains(ObjectStatus::PHASED_OUT)
                             && !has_kw(b, KeywordSet::DEFENDER)
@@ -802,7 +802,7 @@ pub(super) fn adjust_subset_logits(
                 }
                 let is_fragile_engine = is_protected_engine_or_catastrophic_ltb(view, att_obj);
                 let total_def_blockers = view
-                    .battlefield_of(def_pid)
+                    .combat_permanents(def_pid)
                     .filter(|b| {
                         b.types.contains(TypeSet::CREATURE)
                             && !b.status.contains(ObjectStatus::TAPPED)
@@ -817,7 +817,7 @@ pub(super) fn adjust_subset_logits(
                 };
                 let is_unblockable = !is_fragile_engine
                     && view
-                        .battlefield_of(def_pid)
+                        .combat_permanents(def_pid)
                         .filter(|b| {
                             b.types.contains(TypeSet::CREATURE)
                                 && !b.status.contains(ObjectStatus::TAPPED)
@@ -845,7 +845,7 @@ pub(super) fn adjust_subset_logits(
                     continue;
                 }
                 let opp_total_crackback_power: i32 = view
-                    .battlefield_of(def_pid)
+                    .combat_permanents(def_pid)
                     .filter(|b| {
                         b.types.contains(TypeSet::CREATURE)
                             && !b.status.contains(ObjectStatus::PHASED_OUT)
@@ -856,7 +856,7 @@ pub(super) fn adjust_subset_logits(
                 let mut sum_legal_blk_power = 0_i32;
                 let mut any_dt_blk = false;
                 let mut any_stonewall_blk = false;
-                for b in view.battlefield_of(def_pid) {
+                for b in view.combat_permanents(def_pid) {
                     if b.types.contains(TypeSet::CREATURE)
                         && !b.status.contains(ObjectStatus::TAPPED)
                         && !b.status.contains(ObjectStatus::PHASED_OUT)
@@ -1192,7 +1192,7 @@ fn is_suicide_attack_into_blockers(
     let att_deathtouch = has_kw(att_obj, KeywordSet::DEATHTOUCH) && att_power > 0;
 
     let legal_blockers: Vec<&PublicObject> = view
-        .battlefield_of(def_pid)
+        .combat_permanents(def_pid)
         .filter(|b| {
             b.types.contains(TypeSet::CREATURE)
                 && !b.status.contains(ObjectStatus::TAPPED)
@@ -1622,7 +1622,7 @@ pub(super) fn adjust_pair_logits(
             .attackers
             .iter()
             .find(|a| a.creature == atk_id)
-            .is_none_or(|a| a.defending == Defender::Player(actor))
+            .is_none_or(|a| view.defends_life(actor, a.defending))
     };
 
     // Check if raw greedy selection has a flaw:
@@ -1640,7 +1640,7 @@ pub(super) fn adjust_pair_logits(
         .combat
         .attackers
         .iter()
-        .filter(|a| a.defending == Defender::Player(actor) && !attackers.contains(&a.creature))
+        .filter(|a| view.defends_life(actor, a.defending) && !attackers.contains(&a.creature))
         .map(|a| atk_stats(a.creature).0)
         .sum();
     let mut raw_unblocked_dmg = unblockable_atk_dmg;
@@ -2382,7 +2382,7 @@ pub(in crate::netplay4) fn choose_attack_target_player(
     def_players.iter().copied().min_by_key(|&pid| {
         let life = view.seat(pid).map_or(20, |s| s.life);
         let blks = view
-            .battlefield_of(pid)
+            .combat_permanents(pid)
             .filter(|b| {
                 b.types.contains(TypeSet::CREATURE)
                     && !b.status.contains(ObjectStatus::TAPPED)

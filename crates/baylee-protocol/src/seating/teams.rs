@@ -86,6 +86,27 @@ fn read_labels<'de, D: Deserializer<'de>>(input: D) -> Result<Vec<String>, D::Er
 }
 
 impl TeamNames {
+    /// Apply a room edit after resizing its chairs. Entering Two-Headed Giant
+    /// seats teammates together, leaving it restores individual seats. Other
+    /// rule edits preserve the host's team assignments.
+    pub fn configure<'a>(
+        &mut self,
+        previous_chairs: usize,
+        was_giant: bool,
+        giant: bool,
+        teams: impl ExactSizeIterator<Item = &'a mut Option<u8>>,
+    ) {
+        if previous_chairs == teams.len() && was_giant == giant {
+            return;
+        }
+        self.membership_changed(teams.enumerate().filter_map(|(at, team)| {
+            if was_giant != giant {
+                *team = giant.then_some(if at < 2 { 1 } else { 2 });
+            }
+            *team
+        }));
+    }
+
     /// The custom label, if any. Team zero means unaffiliated.
     #[must_use]
     pub fn get(&self, team: u8) -> Option<&str> {
@@ -157,6 +178,22 @@ impl TeamNames {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn giant_pairs_are_set_only_on_a_mode_change() {
+        let mut names = TeamNames::default();
+        let mut teams = [None; 4];
+        names.configure(2, false, true, teams.iter_mut());
+        assert_eq!(teams, [Some(1), Some(1), Some(2), Some(2)]);
+        assert_eq!(names.revision, 1);
+        teams.swap(1, 2);
+        names.configure(4, true, true, teams.iter_mut());
+        assert_eq!(teams, [Some(1), Some(2), Some(1), Some(2)]);
+        assert_eq!(names.revision, 1);
+        names.configure(4, true, false, teams.iter_mut());
+        assert_eq!(teams, [None; 4]);
+        assert_eq!(names.revision, 2);
+    }
 
     fn edit(team: u8, name: &str, revision: u64) -> TeamNameCommand {
         TeamNameCommand {

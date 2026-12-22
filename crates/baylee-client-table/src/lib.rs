@@ -1595,7 +1595,7 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
         // pass the controlled player's whole turn away, and "the other side"
         // is the controlled player's opponents.
         let deciding = baylee_client_core::decision::resource_player(view);
-        let active_is_mine = view.active == deciding;
+        let active_is_mine = view.is_active(deciding);
         let Some(interaction) = duel.interaction.as_ref() else {
             return;
         };

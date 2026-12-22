@@ -95,7 +95,7 @@ pub(super) fn exert_source(state: &mut GameState, res: &Resolution) {
 
 fn in_attacking_combat(state: &GameState, controller: PlayerId) -> bool {
     state.turn.phase == Phase::Combat
-        && state.turn.active == controller
+        && state.is_active_player(controller)
         && matches!(
             state.turn.step,
             Step::DeclareAttackers
@@ -252,10 +252,9 @@ pub(super) fn start_myriad(state: &mut GameState, res: &mut Resolution) -> Optio
         })
     });
     let seat_count = state.players.len();
-    let active = usize::from(state.turn.active.get());
     let mut opponents = Vec::new();
     for offset in 0..seat_count {
-        let seat = PlayerId::new(((active + offset) % seat_count) as u8);
+        let seat = state.apnap_player(offset);
         if !state.has_left(seat) && state.is_opponent(seat, you) && Some(seat) != defending_player {
             opponents.push(seat);
         }

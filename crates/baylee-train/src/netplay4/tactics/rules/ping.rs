@@ -3,7 +3,7 @@
 //! opponent's face, and never left unused when the creature goes.
 
 use baylee_cards_dsl::{AbilityDef, Amount, CostPart, Effect, KeywordSet};
-use baylee_core::ids::{Defender, ObjectId, PlayerId, TargetRef};
+use baylee_core::ids::{ObjectId, PlayerId, TargetRef};
 use baylee_core::mana::ManaCost;
 use baylee_engine::choice::{LegalActions, PlayerAction};
 use baylee_view::{PlayerView, PublicObject, Step};
@@ -80,7 +80,7 @@ fn dying_this_combat(view: &PlayerView, me: PlayerId) -> bool {
             .combat
             .attackers
             .iter()
-            .filter(|attacker| attacker.defending == Defender::Player(me))
+            .filter(|attacker| view.defends_life(me, attacker.defending))
             .filter(|attacker| {
                 !view
                     .combat

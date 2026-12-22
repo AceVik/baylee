@@ -317,6 +317,8 @@ pub struct LobbyState {
     deck_import: decks::migration::Ui,
     /// The Play screen's own choices and sheets (WP2).
     pub(crate) play: play::PlayUi,
+    draft: drafting::Desk,
+    planes: Option<planes::Practice>,
     /// The Replays tab, and a replay being opened.
     pub(crate) replays: replays::ReplaysUi,
     pub(crate) challenges: challenges::Ui,
@@ -761,6 +763,8 @@ impl LobbyState {
             #[cfg(not(target_arch = "wasm32"))]
             deck_import: decks::migration::Ui::default(),
             play: play::PlayUi::default(),
+            draft: drafting::Desk::default(),
+            planes: None,
             replays: replays::ReplaysUi::default(),
             challenges: challenges::Ui::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -1268,6 +1272,7 @@ mod clicks;
 mod confirm;
 pub(crate) mod decks;
 pub(crate) mod decksave;
+mod drafting;
 pub(crate) mod echoes;
 mod editing;
 mod end_screen;
@@ -1275,6 +1280,7 @@ pub(crate) mod entrance;
 mod feed;
 mod field;
 mod focusing;
+mod planes;
 #[cfg(target_arch = "wasm32")]
 mod websign;
 pub(crate) use focusing::Primary;

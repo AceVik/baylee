@@ -1,8 +1,9 @@
 //! A chat line's menu and its name (the chat window design §5, §6): a
-//! right-press on a line opens Copy · Reply · Whisper · Add friend · Ignore
+//! right-press opens Copy · Reply · Whisper · Join table or Watch game · Add friend · Ignore
 //! · Block (Retry and Remove on a line that failed to send); a press on a
 //! sender's name writes to them.
 
+use super::friend_table::Visit;
 use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, TouchHelp, UiButton};
 use baylee_client_core::i18n::Lang;
@@ -31,6 +32,7 @@ pub(crate) enum RowPress {
     Quote,
     React(Reaction),
     Invite(String),
+    Visit(Visit),
     Copy,
     #[cfg(not(target_arch = "wasm32"))]
     Profile(String),
@@ -461,6 +463,7 @@ fn presses(
                 ui.follow = true;
             }
             RowPress::React(mark) => host.act(Intent::React(key.clone(), mark)),
+            RowPress::Visit(visit) => visit.press(&mut host, lobby.as_deref(), ui.at_table),
             RowPress::Invite(tag) => host.act(Intent::InviteToTable { tag }),
             #[cfg(not(target_arch = "wasm32"))]
             RowPress::Profile(handle) => {
@@ -548,7 +551,7 @@ fn sync(
     roots: Query<Entity, With<RowMenu>>,
     windows: Query<&Window>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
-    mut drawn: Local<Option<baylee_client_core::social::LineKey>>,
+    mut drawn: Local<Option<(LineKey, Option<Visit>)>>,
     zoom: Res<super::zoom::Zoom>,
 ) {
     let _zoom = super::zoom::Scope::new(zoom.0);
@@ -568,16 +571,26 @@ fn sync(
         *drawn = None;
         return;
     };
-    if drawn.as_ref() == Some(&key) && !roots.is_empty() {
-        return;
-    }
-    *drawn = Some(key);
-    for root in &roots {
-        commands.entity(root).try_despawn();
-    }
     let Some(machine) = host.machine() else {
         return;
     };
+    let visit = match &line.kind {
+        LineKind::Message {
+            from, mine: false, ..
+        } if !from.guest => Visit::offered(machine, &from.tag, lobby.as_deref(), ui.at_table),
+        _ => None,
+    };
+    if drawn
+        .as_ref()
+        .is_some_and(|(old, action)| *old == key && *action == visit)
+        && !roots.is_empty()
+    {
+        return;
+    }
+    *drawn = Some((key.clone(), visit.clone()));
+    for root in &roots {
+        commands.entity(root).try_despawn();
+    }
     let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
     let inks = if ui.at_table { TABLE_INKS } else { LOBBY_INKS };
     let scale = scale.map_or(1.0, |s| s.0);
@@ -626,6 +639,9 @@ fn sync(
         } else {
             let friend = machine.contacts().is_friend(&from.tag);
             items.extend(ways_to_reach(from, friend, machine.me().guest));
+            if let Some(visit) = visit {
+                items.push((visit.label(), RowPress::Visit(visit)));
+            }
             if let Some(table) = machine.table().filter(|t| !t.watching)
                 && machine
                     .contacts()
@@ -761,6 +777,7 @@ fn spawn_row_menu_item(
     let (icon, danger) = match &press {
         RowPress::Quote => (glyph::QUOTE, false),
         RowPress::Invite(_) => (glyph::FRIENDS, false),
+        RowPress::Visit(visit) => (visit.icon(), false),
         RowPress::Options(_) | RowPress::React(_) => (glyph::MORE, false),
         RowPress::Copy | RowPress::CopyShare => (glyph::LOG, false),
         RowPress::Watch => (glyph::PLAY, false),

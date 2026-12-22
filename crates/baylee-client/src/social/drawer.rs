@@ -7,6 +7,7 @@
 //! (`Z_MENU`'s place on the global ladder); `f` is unbound at the table
 //! (`Action::Friends`), `/friends` and the chat's head open it too.
 
+use super::friend_table::Visit;
 use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
@@ -23,6 +24,9 @@ use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
 use crate::shellkit::controls::{self, Live, Weight};
 use crate::shellkit::surfaces::{self, SheetHeader};
 use crate::shellkit::{px_fixed, tokens};
+
+mod context;
+use context::{animate_context_menu, sync_context_menu};
 
 /// The drawer's width.
 const WIDTH: f32 = 340.0;
@@ -46,9 +50,7 @@ pub(crate) enum DrawerPress {
     Decline(String),
     Cancel(String),
     Whisper(String),
-    Watch(String),
-    /// Sit down at the table a friend waits at (`Intent::Join`).
-    Join(String),
+    Visit(Visit),
     InviteToTable(String),
     More(String),
     Nickname(String),
@@ -551,8 +553,8 @@ fn asks(
             UiAsk::Watch { game } => {
                 if let Some(lobby) = lobby.as_deref_mut()
                     && !at_table
+                    && lobby.lobby.watch_table(&game)
                 {
-                    lobby.lobby.watch_table(&game);
                     ui.drawer = false;
                     ui.typing = false;
                 }
@@ -616,8 +618,8 @@ fn presses(
     taps: Option<MessageReader<bevy::picking::events::PointerClick>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
-    mut more: Local<Option<String>>,
-    mut menu_at: Option<ResMut<DrawerMenuAt>>,
+    lobby: Option<Res<crate::lobby::LobbyState>>,
+    (mut more, mut menu_at): (Local<Option<String>>, Option<ResMut<DrawerMenuAt>>),
     (windows, scale, zoom): (
         Query<&Window>,
         Option<Res<UiScale>>,
@@ -678,13 +680,8 @@ fn presses(
                 *more = None;
                 ui.drawer_menu = None;
             }
-            DrawerPress::Watch(tag) => {
-                host.act(Intent::Watch { tag });
-                *more = None;
-                ui.drawer_menu = None;
-            }
-            DrawerPress::Join(tag) => {
-                host.act(Intent::Join { tag });
+            DrawerPress::Visit(visit) => {
+                visit.press(&mut host, lobby.as_deref(), ui.at_table);
                 *more = None;
                 ui.drawer_menu = None;
             }
@@ -2367,447 +2364,6 @@ fn sync_drawer(
     commands
         .entity(root)
         .add_children(&[head, middle, foot, rim]);
-}
-
-/// Renders the floating context menu (`DrawerContextMenu`) when a contact or
-/// group in the drawer is right-clicked or its `...` button is pressed.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-fn sync_context_menu(
-    mut commands: Commands,
-    host: Res<SocialHost>,
-    ui: Res<ChatUi>,
-    at: Res<DrawerMenuAt>,
-    fonts: Res<UiFonts>,
-    settings: Option<Res<crate::settings::ClientSettings>>,
-    phase: Option<Res<State<crate::DuelPhase>>>,
-    (windows, scale): (Query<&Window>, Option<Res<UiScale>>),
-    roots: Query<Entity, With<DrawerContextMenu>>,
-    mut drawn: Local<Option<(String, u64)>>,
-    zoom: Res<super::zoom::Zoom>,
-) {
-    enum MenuEntry {
-        Action {
-            icon: char,
-            label: String,
-            press: DrawerPress,
-            danger: bool,
-        },
-        Divider,
-    }
-    let _zoom = super::zoom::Scope::new(zoom.0);
-    let Some(target) = ui.drawer_menu.as_ref().filter(|_| ui.drawer) else {
-        for root in &roots {
-            commands.entity(root).try_despawn();
-        }
-        *drawn = None;
-        return;
-    };
-    let Some(machine) = host.machine() else {
-        for root in &roots {
-            commands.entity(root).try_despawn();
-        }
-        *drawn = None;
-        return;
-    };
-    let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
-    let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
-    let my_table = machine.table().is_some_and(|t| !t.watching);
-    let menu_key = (
-        target.clone(),
-        super::window::key_of(&(
-            at.0.x.to_bits(),
-            at.0.y.to_bits(),
-            at_table,
-            my_table,
-            machine.table().map(|table| table.game.as_str()),
-            lang as u8,
-            machine.choice() as u8,
-            machine.quiet(),
-            format!("{:?}", machine.contacts()),
-        )),
-    );
-    if drawn.as_ref() == Some(&menu_key) && !roots.is_empty() {
-        return;
-    }
-    *drawn = Some(menu_key);
-    for root in &roots {
-        commands.entity(root).try_despawn();
-    }
-    let header_title: String;
-    let header_sub: String;
-    let header_col: Color;
-    let mut entries: Vec<MenuEntry> = Vec::new();
-    if target == STATUS_MENU {
-        // The player's own status: how friends are shown them (kept at
-        // Baylee Central, for every device), and this device's own quiet.
-        let chosen = machine.choice();
-        header_title = ChatPhrase::StatusLabel.fill(lang, &[choice_phrase(chosen).text(lang)]);
-        header_col = tokens::INK;
-        header_sub = if chosen == Choice::Offline {
-            ChatPhrase::OfflineHint.text(lang).to_string()
-        } else if machine.quiet() {
-            ChatPhrase::QuietHint.text(lang).to_string()
-        } else {
-            String::new()
-        };
-        for (choice, icon) in [
-            (Choice::Online, glyph::SUN),
-            (Choice::Afk, glyph::AWAY),
-            (Choice::Offline, glyph::EYE_SLASH),
-        ] {
-            entries.push(MenuEntry::Action {
-                icon: if choice == chosen { glyph::CHECK } else { icon },
-                label: choice_phrase(choice).text(lang).to_string(),
-                press: DrawerPress::Choose(choice),
-                danger: false,
-            });
-        }
-        entries.push(MenuEntry::Divider);
-        entries.push(MenuEntry::Action {
-            icon: if machine.quiet() {
-                glyph::CHECK
-            } else {
-                glyph::MOON
-            },
-            label: ChatPhrase::StatusDnd.text(lang).to_string(),
-            press: DrawerPress::Quiet(!machine.quiet()),
-            danger: false,
-        });
-    } else if let Some(group_id) = target.strip_prefix("grp:") {
-        let Some(group) = machine.contacts().group(group_id) else {
-            return;
-        };
-        header_title = format!("# {}", group.name);
-        header_col = super::rows::GROUP_INK;
-        let names: Vec<String> = group
-            .members
-            .iter()
-            .map(|m| {
-                let mut name = machine.shown_name(&m.person);
-                if m.owner {
-                    name.push_str(" · ");
-                    name.push_str(ChatPhrase::OwnerMark.text(lang));
-                }
-                name
-            })
-            .chain(
-                group
-                    .invited
-                    .iter()
-                    .map(|p| format!("{} {}", p.handle, ChatPhrase::InvitedMark.text(lang))),
-            )
-            .collect();
-        header_sub = names.join(", ");
-        let owner = group
-            .members
-            .iter()
-            .any(|m| m.owner && m.person.tag == machine.me().tag);
-        entries.push(MenuEntry::Action {
-            icon: glyph::CHAT,
-            label: ChatPhrase::TabGroup.text(lang).to_string(),
-            press: DrawerPress::OpenGroup(group.id.clone()),
-            danger: false,
-        });
-        if owner {
-            entries.push(MenuEntry::Action {
-                icon: glyph::GEAR,
-                label: ChatPhrase::RenameGroup.text(lang).to_string(),
-                press: DrawerPress::RenameGroup(group.id.clone()),
-                danger: false,
-            });
-        }
-        entries.push(MenuEntry::Action {
-            icon: glyph::PLUS,
-            label: ChatPhrase::InviteToGroup.text(lang).to_string(),
-            press: DrawerPress::InviteToGroup(group.id.clone()),
-            danger: false,
-        });
-        entries.push(MenuEntry::Divider);
-        entries.push(MenuEntry::Action {
-            icon: glyph::MINUS,
-            label: ChatPhrase::LeaveGroup.text(lang).to_string(),
-            press: DrawerPress::LeaveGroup(group.id.clone()),
-            danger: true,
-        });
-        if owner {
-            entries.push(MenuEntry::Action {
-                icon: glyph::EXILE,
-                label: ChatPhrase::DeleteGroup.text(lang).to_string(),
-                press: DrawerPress::DeleteGroup(group.id.clone()),
-                danger: true,
-            });
-        }
-    } else {
-        let Some(friend) = machine.contacts().friend(target) else {
-            return;
-        };
-        let tag = friend.person.tag.clone();
-        header_title = machine.shown_name(&friend.person);
-        header_col = super::rows::sender_colour(&tag, false, None, &super::rows::LOBBY_INKS);
-        header_sub = place_words(friend.presence.status, friend.presence.place.as_ref(), lang);
-        entries.push(MenuEntry::Action {
-            icon: glyph::CHAT,
-            label: ChatPhrase::WhisperButton.text(lang).to_string(),
-            press: DrawerPress::Whisper(tag.clone()),
-            danger: false,
-        });
-        if let Some(Place::Playing { game: Some(_), .. }) = &friend.presence.place
-            && !at_table
-        {
-            entries.push(MenuEntry::Action {
-                icon: glyph::EYE,
-                label: ChatPhrase::WatchButton.text(lang).to_string(),
-                press: DrawerPress::Watch(tag.clone()),
-                danger: false,
-            });
-        }
-        // A friend's waiting table at this client's own gateway with a chair
-        // free (only such a place carries its game), not the one this player
-        // already sits at: the lobby's own join.
-        if let Some(Place::Room {
-            game: Some(game),
-            seats,
-            taken,
-            ..
-        }) = &friend.presence.place
-            && taken < seats
-            && !at_table
-            && machine.table().is_none_or(|table| table.game != *game)
-        {
-            entries.push(MenuEntry::Action {
-                icon: glyph::ARROW_RIGHT,
-                label: ChatPhrase::JoinButton.text(lang).to_string(),
-                press: DrawerPress::Join(tag.clone()),
-                danger: false,
-            });
-        }
-        if friend.presence.status != Shown::Offline && my_table {
-            entries.push(MenuEntry::Action {
-                icon: glyph::PLUS,
-                label: ChatPhrase::InviteToTable.text(lang).to_string(),
-                press: DrawerPress::InviteToTable(tag.clone()),
-                danger: false,
-            });
-        }
-        entries.push(MenuEntry::Action {
-            icon: glyph::GEAR,
-            label: ChatPhrase::NicknameButton.text(lang).to_string(),
-            press: DrawerPress::Nickname(tag.clone()),
-            danger: false,
-        });
-        entries.push(MenuEntry::Action {
-            icon: glyph::SHIELD,
-            label: ChatPhrase::SafetyButton.text(lang).to_string(),
-            press: DrawerPress::Safety(tag.clone()),
-            danger: false,
-        });
-        entries.push(MenuEntry::Divider);
-        entries.push(MenuEntry::Action {
-            icon: glyph::MINUS,
-            label: ChatPhrase::RemoveFriend.text(lang).to_string(),
-            press: DrawerPress::Unfriend(tag.clone()),
-            danger: true,
-        });
-        entries.push(MenuEntry::Action {
-            icon: glyph::EXILE,
-            label: ChatPhrase::BlockButton.text(lang).to_string(),
-            press: DrawerPress::Block(tag),
-            danger: true,
-        });
-    }
-    let ui_scale = scale.as_deref().map_or(1.0, |s| s.0);
-    let win_space = windows.iter().next().map_or(Vec2::new(1280.0, 720.0), |w| {
-        crate::hud::scale::desktop_space(w, scale.as_deref())
-    });
-    let menu_w = 220.0 * zoom.0;
-    let est_h = (68.0 + entries.len() as f32 * 32.0) * zoom.0;
-    let raw_pos = if at.0.length_squared() > 1.0 {
-        at.0 / ui_scale
-    } else {
-        Vec2::new((win_space.x - menu_w - 28.0).max(12.0), 180.0)
-    };
-    let left = raw_pos
-        .x
-        .min((win_space.x - menu_w - 10.0).max(8.0))
-        .max(8.0);
-    let top = raw_pos
-        .y
-        .min((win_space.y - est_h - 10.0).max(8.0))
-        .max(8.0);
-    let root = commands
-        .spawn((
-            DrawerContextMenu,
-            DrawerMenuAnim(0.0),
-            ChatSurface,
-            RelativeCursorPosition::default(),
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(left),
-                top: Val::Px(top),
-                width: zpx(220.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: zpx(2.0),
-                // A menu of the kit's (`surfaces::menu`): its padding,
-                // radius, ground and rim.
-                padding: UiRect::all(zpx(8.0)),
-                border: UiRect::all(zpx(1.0)),
-                border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_PANEL)),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            UiTransform {
-                scale: Vec2::splat(0.90),
-                translation: Val2::px(0.0, -4.0),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim(),
-            crate::shellkit::surfaces::elevation_popover(),
-            crate::shellkit::sheen::Sheen,
-            super::window::stacked(60),
-        ))
-        .id();
-    let header = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: zpx(2.0),
-                padding: UiRect::new(zpx(8.0), zpx(8.0), zpx(4.0), zpx(6.0)),
-                margin: UiRect::bottom(zpx(2.0)),
-                border: UiRect::bottom(zpx(1.0)),
-                ..default()
-            },
-            BorderColor::all(tokens::BORDER.with_alpha(0.55)),
-            Pickable::IGNORE,
-            children![
-                (
-                    Text::new(header_title),
-                    tf_bold(&fonts, z(12.0)),
-                    TextColor(header_col),
-                    Pickable::IGNORE,
-                ),
-                (
-                    Text::new(header_sub),
-                    tf(&fonts, z(10.0)),
-                    TextColor(tokens::MUTED),
-                    TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
-                    Pickable::IGNORE,
-                ),
-            ],
-        ))
-        .id();
-    commands.entity(root).add_child(header);
-    for entry in entries {
-        match entry {
-            MenuEntry::Divider => {
-                let div = commands
-                    .spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            height: zpx(1.0),
-                            margin: UiRect::vertical(zpx(3.0)),
-                            ..default()
-                        },
-                        BackgroundColor(tokens::BORDER.with_alpha(0.45)),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(root).add_child(div);
-            }
-            MenuEntry::Action {
-                icon,
-                label,
-                press,
-                danger,
-            } => {
-                let ink = if danger {
-                    palette::DANGER
-                } else {
-                    tokens::ACCENT
-                };
-                let text_col = if danger { palette::DANGER } else { tokens::INK };
-                let item = commands
-                    .spawn((
-                        UiButton,
-                        press,
-                        Node {
-                            width: Val::Percent(100.0),
-                            flex_direction: FlexDirection::Row,
-                            align_items: AlignItems::Center,
-                            column_gap: zpx(9.0),
-                            padding: UiRect::axes(zpx(8.0), zpx(5.0)),
-                            border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::NONE),
-                        Feel::tinting_to(
-                            Color::NONE,
-                            if danger {
-                                palette::DANGER.with_alpha(0.14)
-                            } else {
-                                tokens::SELECTED
-                            },
-                        ),
-                        children![
-                            (
-                                Node {
-                                    width: zpx(22.0),
-                                    height: zpx(22.0),
-                                    align_items: AlignItems::Center,
-                                    justify_content: JustifyContent::Center,
-                                    border_radius: BorderRadius::all(zpx(5.0)),
-                                    flex_shrink: 0.0,
-                                    ..default()
-                                },
-                                BackgroundColor(ink.with_alpha(0.16)),
-                                Pickable::IGNORE,
-                                children![(
-                                    Text::new(icon.to_string()),
-                                    icon_tf(&fonts, z(10.5)),
-                                    TextColor(ink),
-                                    Pickable::IGNORE,
-                                )],
-                            ),
-                            (
-                                Text::new(label),
-                                tf_bold(&fonts, z(12.0)),
-                                TextColor(text_col),
-                                Pickable::IGNORE,
-                            ),
-                        ],
-                    ))
-                    .id();
-                commands.entity(root).add_child(item);
-            }
-        }
-    }
-}
-
-/// Smoothly animates the floating [`DrawerContextMenu`] on open.
-fn animate_context_menu(
-    time: Option<Res<Time>>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
-    mut menus: Query<(&mut DrawerMenuAnim, &mut UiTransform), With<DrawerContextMenu>>,
-) {
-    let dt = time.map_or(0.016, |t| t.delta_secs()).clamp(0.0, 0.05);
-    let reduce = prefs.is_some_and(|p| p.all().reduce_motion);
-    for (mut anim, mut transform) in &mut menus {
-        if anim.0 >= 1.0 {
-            continue;
-        }
-        anim.0 = if reduce {
-            1.0
-        } else {
-            (anim.0 + dt * 11.0).min(1.0)
-        };
-        let eased = 1.0 - (1.0 - anim.0).powi(3);
-        let s = 0.90 + 0.10 * eased;
-        let y = -4.0 * (1.0 - eased);
-        transform.scale = Vec2::splat(s);
-        transform.translation = Val2::px(0.0, y);
-    }
 }
 
 /// What the drawer was last drawn from: the machine's revision, the search

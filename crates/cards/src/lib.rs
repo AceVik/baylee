@@ -20,6 +20,8 @@ pub mod decks;
 /// What the lobby's deck list says about a deck: copies, colours,
 /// commanders (#254).
 pub mod digest;
+/// Booster draft, private picks and Limited deck registration.
+pub mod draft;
 /// Printed emblem cards worn by card-created emblems (CR 114).
 pub mod emblems;
 /// Deck shapes: size, copy limits, leaders and colour identity.
@@ -47,6 +49,8 @@ pub mod mutate;
 /// The English Oracle text of a card's face (the reader of
 /// [`generated_oracle`]).
 pub mod oracle;
+/// Shared planes and a local, two-seat main phase exercise.
+pub mod planechase;
 /// The registry as deck-builder rows — what a deck may be built from.
 pub mod pool;
 /// Verified physical printing facts and per-copy deck choices.

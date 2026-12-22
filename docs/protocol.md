@@ -263,6 +263,14 @@ there, so it reads as `false` (`patch/stream_tests.rs`). A gateway and a
 client on either side of this version do not read each other's frames, as
 for every view bump; the client's gateway list warns about it.
 
+## Shared turns (view 117)
+
+Player and spectator views carry an optional `active_partner` player id.
+In Two-Headed Giant, `active` identifies the team captain and the partner
+is active too. A patch sends `ViewField::ActivePartner` when this changes.
+An absent partner keeps the ordinary single active player. The frozen
+view 113 representation stays unchanged.
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored
@@ -292,7 +300,7 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 
 `HouseRules.rules_revision` names the rules a game plays by
 (`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026,
-3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026).
+3 from 17.12.2026, 4 from 18.12.2026, 5 from 19.12.2026, 6 from 20.12.2026).
 A rule or card fix that changes play is written for a revision, and a game
 below it plays as
 before, so a record replays exactly, every engine hash included (owner,
@@ -388,6 +396,13 @@ too are the two fixes by which a card found face down in exile can be played
 (a linked permission reaches it, and a land is judged by the face its player
 may look at): no record from before them reaches either. View 116 and protocol
 70 stay.
+
+Revision 6 enables Final Fortune and Grand Abolisher, both stubs in earlier
+games. The journal distinguishes searching another player's library from
+searching one's own for Archivist of Oghma and Wan Shi Tong, Librarian.
+A general search trigger still matches both. Earlier games keep their original
+search event and Wan Shi Tong trigger. All choices use existing questions.
+The six new pool admissions have no previous definitions.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
@@ -6019,9 +6034,38 @@ or the account leaves the room the copy it last read.
 format, the gateway's own and the one that counts. It stands at every door a deck
 comes through: `POST …/join` (after the password, so a locked room says nothing to
 a stranger), `POST …/seats/{seat}`, a seat bridge's own deck as it redeems its chair,
-`POST …/ready` and the start. Without a list
-there is no check and every deck may sit down. What could not be asked (no catalog,
-a format whose shape this build does not know) does not refuse anything.
+`POST …/ready` and the start. Without a list, format violations are advisory.
+Missing catalog verdicts and an unknown shape do not refuse a casual seat.
+
+**Casual format warnings.** A claimed participant in a waiting room can see
+`seats[].deck_warning` in the HTTP and socket listings. A clean check omits
+the field. The gateway checks the format named for the table or, in a host
+room, the host deck's format. Mixed tables and tables without a named format
+use each deck's own format. A freeform host deck leaves that choice to the
+other seats. Two-Headed Giant supplies its variant's additional checks.
+
+```json
+{"deck_warning":{"format":"standard","problems":[{"kind":"too_many_copies","card":229,"have":5,"limit":4}],"unchecked":false}}
+```
+
+The gateway resolves deck rows and retains the report with the chair.
+It checks again on deck selection, room format changes and readiness.
+`problems` names only violations, including those in the sideboard and
+command zone. `unchecked` signals incomplete catalog or shape coverage
+without sending any unchecked card identities. When the entire format
+column is unavailable, the response also sets `catalog_missing: true`.
+
+The public warning uses the ordinary format, independent of custom list
+overrides. Participants see the offending cards in the deck's declared
+format or one the player confirmed by selecting a deck or saying ready.
+After a host changes formats, the owner immediately sees the new card
+details. Other participants see size and leader counts, plus the reasons
+in `hidden` once per category. Its possible values are `banned`, `restricted`,
+`not_legal`, `too_many_copies`, `outside_identity`, `leader` and `room_list`.
+The array is omitted when empty. A private house list can only add
+`room_list` to other participants' warnings, regardless of which cards or
+how many it affects. This gives no more information than `off_list`.
+Observers, unclaimed rematch reservations and running games receive none.
 
 A deck turned away is a `409` that says why, to the player whose deck it is:
 
@@ -6149,6 +6193,62 @@ A rematch inherits the clock. Pressing *play again* at a blitz table is a
 request for another blitz game, and there is no screen between the button and
 the new room on which anyone could have said otherwise.
 
+### Booster drafts
+
+`GET /lobby/draft` returns the open tables and the caller's own seat.
+`POST /lobby/draft` takes one command and answers with that same projection.
+Both require the ordinary session bearer (including guests), check account
+standing and terms and return `Cache-Control: private, no-store`. The caller
+can belong to one draft at a time. A reconnect uses GET with the same account.
+The draft survives a dropped socket or a sign-in on another device. It lives
+in gateway memory for two hours while waiting or twelve hours from creation
+once started. A running duel follows the usual game recovery rules.
+
+The shared JSON records are in `baylee_cards::draft`. Commands use an
+externally tagged object, for example
+`{"Create":{"name":"Friday","seats":4,"source":{"Baylee":{"set":null}}}}`.
+
+| Command | Accepted fields and effect |
+|---|---|
+| `Create` | `name`, `seats` (2, 4, 6 or 8), `source`. The gateway validates and shuffles independently before publishing the table. |
+| `Join` | `id`. Take a free seat in a waiting draft. |
+| `Start` | `id`. Only the host can start. The house fills empty chairs. |
+| `Leave` | `id`. A waiting host hands the table to the next player. After dealing the house takes the chair for the remainder of the draft. Leaving a draft does not concede a running duel. |
+| `Act` | `id`, `action`. Send `{"Pick":{"round":1,"pick":1,"index":0}}` with the current one-based booster and pick and zero-based card position. During construction send `{"Submit":{"main":[…]}}` with one card index per copy, or `"AutoBuild"` to register the suggestion. |
+| `Play` | `id`, `round` from the current pairing. Both people must accept. A house opponent plays immediately. |
+
+`Baylee` takes an optional set code and `Cube` takes `cards`, English names
+or counted rows, 45 copies per seat minimum and 1,000 copies maximum.
+Both deal three boosters of 15 per seat. `Edition` takes `set` (DRK, FEM
+or CHAOS) and deals six boosters of eight per seat. The request limit is
+64 KiB. Up to 128 pods can be held concurrently. Each account can make 60
+requests in ten seconds. Creating a draft and launching a game each use the
+normal game allowance.
+
+`DraftLobby.rooms` gives the identifier, name, size and handles in seating
+order. Only a participant receives `current`, including `room` and `host`.
+After the deal, `current.view` carries only that chair's pack, pool and main
+deck beside the basic lands, progress and ready flags. No request chooses
+a chair or supplies a shuffle seed. Each pick allows 60 seconds and deck
+construction 600. The next observation after expiry has the house answer
+outstanding decisions and gives a new step its full time. Unused picks form
+the sideboard. Only the five ordinary basic lands can be added freely.
+
+After registration each chair plays every other chair once. `current.round`
+is the one-based match round, independent of the booster number.
+`opponent` names a zero-based seat. `waiting` means a player is awaiting
+confirmation or other matches. After 120 seconds without confirmation the
+first player may press Play again for a house substitute. Each pairing runs
+at most once. Once the first match has started, unclaimed pairings stop
+holding up the round after four minutes. All running games must finish before
+the next round. The last round ends with `done`.
+
+The gateway checks both registered decks against current blocks, checks
+participation under the lobby lock and orders an ordinary engine without
+spectators. Only a seated participant receives a draft `game_id`. Each
+requests a fresh seat token via `POST /lobby/games/{id}/seat`. A failed
+engine order leaves the pairing available to retry.
+
 ### Rooms
 
 A table with more than two chairs is a **room**, and the whole of it is
@@ -6232,6 +6332,28 @@ it is not the game they said yes to. A team need not be balanced — 3v2 is a
 table — and the one arrangement refused is everyone on the same team, which
 `POST …/start` answers with a `409` because `GamePreset::validate` refuses it
 and the lobby refuses exactly what the engine would.
+
+**Two-Headed Giant** is opt-in. The host sets
+`setup.two_headed_giant: true` through the room configuration route.
+The room needs exactly four chairs and `starting_life` of 30 for Constructed
+or 60 for Commander. A per-seat life override is invalid. Switching into
+the mode assigns teams 1, 1, 2, 2. Subsequent edits retain the host's teams
+and starting requires two pairs. Switching out clears team assignments.
+Ordinary teams keep separate turns and life. A rematch retains the variant.
+Online and offline hosts set `HouseRules.two_headed_giant` and leave each
+seat's life unset so the engine supplies the team total. A commander in an
+AI deck cannot change the room's selected variant.
+
+The [Wizards format rules](https://magic.wizards.com/en/formats/two-headed-giant)
+allow Commander teammates to build independently. Constructed rooms use
+[Magic Tournament Rules 8.4 and 9.5](https://media.wizards.com/ContentResources/WPN/MTG_MTR_2026_Feb27_EN.pdf#page=40).
+Teammates playing the same format cannot both include the same nonbasic
+card. Constructed also excludes sideboards and Erayo, Soratami Ascendant.
+When both teammates are ready, the entire room sees a `team_overlap`
+warning on the affected seats. It includes no card identities or counts.
+A casual room can proceed. A room with an explicit ban
+list checks every deck including the house's and rejects a violation at
+start with 409, without identifying another player's cards.
 
 Participants see an optional `team_names` object in the ordinary room listing,
 including while playing. Its `labels` array starts with team one. A missing
@@ -6847,19 +6969,19 @@ artifact does not fall back to another policy. The older numeric protobuf
 `HouseRules.loop_policy` retains 0 = break and 1 = draw, adds 2 = Off, and refuses
 unknown numbers. Missing numeric fields retain their legacy meaning.
 
-Planechase is explicitly unavailable in the UI: this engine has no planar deck
-or planar die, so the room must not advertise it as a playable mode.
+The game engine has no planar deck or planar die. A room must not advertise
+Planechase. The [local practice board](planechase.md) has no wire actions.
 
 ### A mixed table
 
-A room has no format of its own: the host's deck names the one a waiting table
-goes by (the listing's per-seat `format`), a player whose deck is of another
-format is warned before joining and in the room (S-4), and nobody is refused
-for it. `setup.format` (`baylee_core::preset::TableFormat`, owner 10.10.2026)
-says so out loud: `"mixed"` is a table for decks of different formats —
-commander, highlander, freeform side by side — where nobody is warned, every
-seat's deck "fits", and the listing and the room name the table's format
-*Mixed*. The Create-table sheet's fourth template opens one.
+Ordinarily the host's deck names the format a waiting table goes by
+(the listing's per-seat `format`). Players see a warning before joining
+and in the room when their deck format differs. A mismatch alone never
+refuses a chair. The Create-table sheet's Mixed template sets `setup.format`
+to `"mixed"` (`baylee_core::preset::TableFormat`). It suppresses these
+mismatch notices and allows Commander, Highlander and freeform decks side by
+side. The separate `deck_warning` check still reports violations within each
+deck's own format unless the host explicitly sets a format via `…/list`.
 
 - **What the game runs as.** Nothing in the rules changes. The game is built as
   every room's is: each seat's commanders go to the command zone
@@ -6870,11 +6992,9 @@ seat's deck "fits", and the listing and the room name the table's format
   per-seat `life`. The Mixed template opens at 20, the basic game's life
   (CR 103.4), because no one format's number is the table's; the host can
   Adjust it, or give a commander deck its 40 as that seat's own life.
-- **Which decks it takes.** Every deck that is legal as itself, which is what
-  every table already takes: the gateway checks a deck when it is saved
-  (`validate_deck`: counts, size, commanders that may lead and lead together)
-  and again when the game is built (`loaded_deck`). A mixed room adds no check
-  and removes none; it only changes what the clients say.
+- **Which decks it takes.** The gateway validates deck rows on save and
+  loads them again for the game. Format warnings alone allow play.
+  An explicitly selected list and gateway card blocks still apply.
 - **The wire.** Additive: `setup.format` is written only when it is not the
   default (`"host"`), so a room that never chose one serializes as before, and
   an unknown word reads as `"host"` (`#[serde(other)]`) rather than refusing
@@ -7591,6 +7711,10 @@ a marker still means a plain copy. Notes and free-form printing hints stay
 out of the projection.
 The host checks legality and computes the registered deck commitment before
 asking Central to confirm the caller's account, seat, format and commitment.
+Before play it rechecks both decks against one current catalog snapshot,
+including commanders and sideboards. A missing verdict or incomplete script
+blocks play. A failure at this joint check omits all card details because
+either player can trigger it.
 It returns `202` while waiting for the second registration. Both players retry
 the same request until it returns a normal `200` seat grant. The player then
 uses the selected host's seat ticket and game socket. To resume, it uses a fresh

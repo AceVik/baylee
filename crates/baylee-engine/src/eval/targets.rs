@@ -702,9 +702,8 @@ pub fn eligible_same_controller_groups(
 #[must_use]
 pub fn living_players_in_turn_order(state: &GameState) -> Vec<PlayerId> {
     let seats = state.players.len();
-    let start = usize::from(state.turn.active.get());
     (0..seats)
-        .map(|step| PlayerId::new(((start + step) % seats) as u8))
+        .map(|step| state.apnap_player(step))
         .filter(|p| !state.has_left(*p))
         .collect()
 }

@@ -156,6 +156,7 @@ pub fn pace_the_steps(
     let seen = baylee_client_core::phasepace::Shown {
         turn: view.turn,
         active: view.active,
+        active_partner: view.active_partner,
         phase: view.phase,
         step: view.step,
     };
@@ -235,11 +236,13 @@ pub(super) fn paced(view: &PlayerView, pace: &super::StepPace) -> Option<PlayerV
     let shown = pace.0.shown()?;
     let own = shown.turn == view.turn
         && shown.active == view.active
+        && shown.active_partner == view.active_partner
         && shown.phase == view.phase
         && shown.step == view.step;
     (!own).then(|| PlayerView {
         turn: shown.turn,
         active: shown.active,
+        active_partner: shown.active_partner,
         phase: shown.phase,
         step: shown.step,
         ..view.clone()
@@ -313,49 +316,45 @@ pub fn glow_the_steps(
 ) {
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let current = pace.0.shown();
-    let shown = current
-        .filter(|s| s.row().grants_priority())
-        .map(|s| (s.active, s.row()));
-    let gold_tick_target = current
-        .filter(|s| !s.row().grants_priority())
-        .map(|s| (s.active, s.row()));
     let ease = |rate: f32| super::motion::exp_step(rate, time.delta_secs(), still);
     // The light leaves twice as fast as it comes: at the pace's hold a step
     // left still glowed when the next was lit, and the gold trailed three
     // tiles behind the step shown (recorded 30.10.2026).
     let (coming, going) = (ease(LIGHT_RATE), ease(2.0 * LIGHT_RATE));
     let quiet = lights.bypass_change_detection();
-    if let Some(key) = shown {
-        quiet.lit.entry(key).or_insert(0.0);
-    }
-    if let Some(key) = gold_tick_target {
-        quiet.gold_tick.entry(key).or_insert(0.0);
-    }
+    let active = |p| current.is_some_and(|s| s.players().any(|a| a == p));
     if let Some(s) = current {
         let row = s.row();
+        let initial = if quiet.active_seat.is_empty() {
+            1.0
+        } else {
+            0.0
+        };
+        for player in s.players() {
+            quiet.active_seat.entry(player).or_insert(initial);
+            if row.grants_priority() {
+                quiet.lit.entry((player, row)).or_insert(0.0);
+            } else {
+                quiet.gold_tick.entry((player, row)).or_insert(0.0);
+            }
+        }
         for (tick, _) in &ticks {
-            if tick.player != s.active && tick.row == row {
+            if !active(tick.player) && tick.row == row {
                 quiet
                     .brass_tick
                     .entry((tick.player, tick.row))
                     .or_insert(0.0);
             }
         }
-        if quiet.active_seat.is_empty() {
-            quiet.active_seat.insert(s.active, 1.0);
-        } else {
-            quiet.active_seat.entry(s.active).or_insert(0.0);
-        }
     }
-    let mut moved = ease_light_map(&mut quiet.lit, coming, going, |k| Some(k) == shown);
-    moved |= ease_light_map(&mut quiet.gold_tick, coming, going, |k| {
-        Some(k) == gold_tick_target
-    });
+    let gold = |(player, row)| active(player) && current.is_some_and(|s| s.row() == row);
+    let mut moved = ease_light_map(&mut quiet.lit, coming, going, gold);
+    moved |= ease_light_map(&mut quiet.gold_tick, coming, going, gold);
     moved |= ease_light_map(&mut quiet.brass_tick, coming, going, |k| {
-        current.is_some_and(|s| s.active != k.0 && s.row() == k.1)
+        !active(k.0) && current.is_some_and(|s| s.row() == k.1)
     });
-    if let Some(s) = current {
-        moved |= ease_light_map(&mut quiet.active_seat, coming, going, |p| p == s.active);
+    if current.is_some() {
+        moved |= ease_light_map(&mut quiet.active_seat, coming, going, active);
     }
     if moved {
         lights.set_changed();

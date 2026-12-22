@@ -76,8 +76,8 @@ impl Duel {
             .view
             .as_ref()
             .map_or(baylee_client_core::Turn::Mine, |v| {
-                baylee_client_core::Turn::of(
-                    v.active,
+                baylee_client_core::Turn::for_player(
+                    v,
                     baylee_client_core::decision::resource_player(v),
                 )
             });
@@ -391,8 +391,11 @@ impl Duel {
         // read against the view before this one, never a state per frame.
         if baylee_client_core::tableview::comes_home(&baylee_client_core::tableview::HomeEdge {
             me: view.seat,
-            active_before: self.view.as_ref().map(|v| v.active),
-            active_now: Some(view.active),
+            active_before: self
+                .view
+                .as_ref()
+                .map(baylee_client_core::decision::turn_focus),
+            active_now: Some(baylee_client_core::decision::turn_focus(&view)),
             combat_question_opened: false,
         }) {
             self.visiting = None;
@@ -1745,8 +1748,11 @@ impl Duel {
         let edge = baylee_client_core::tableview::FollowEdge {
             on: self.follow,
             me: view.seat,
-            active_before: self.view.as_ref().map(|v| v.active),
-            active_now: Some(view.active),
+            active_before: self
+                .view
+                .as_ref()
+                .map(baylee_client_core::decision::turn_focus),
+            active_now: Some(baylee_client_core::decision::turn_focus(view)),
             question_for_me,
             pointer_on_interest,
         };

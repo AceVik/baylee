@@ -2104,10 +2104,13 @@ impl GameState {
             // fact about this draw, so it is written down now. The turn's
             // count cannot stand in for it: a card drawn in the upkeep
             // would make the draw step's first card the turn's second.
-            let in_own_draw_step = self.in_own_draw_step(player);
-            let first_in_draw_step = in_own_draw_step && !self.per_turn.drew_in_draw_step;
-            if in_own_draw_step {
-                self.per_turn.drew_in_draw_step = true;
+            let first_in_draw_step = self.next_draw_is_first_in_draw_step(player);
+            if first_in_draw_step {
+                if self.turn.active == player {
+                    self.per_turn.drew_in_draw_step = true;
+                } else {
+                    self.per_turn.other_head.drew_in_draw_step = true;
+                }
             }
             if !first_in_draw_step || drawn.len() > 1 {
                 self.per_turn.extra_draw_occurred.mark(player);
@@ -2131,7 +2134,7 @@ impl GameState {
     /// the card to every player (CR 701.20a) as it is drawn, and triggers on
     /// its own reveal.
     fn reveal_first_draw(&mut self, player: PlayerId, card: ObjectId) {
-        let own_turn = self.turn.active == player;
+        let own_turn = self.is_active_player(player);
         let sources: smallvec::SmallVec<[ObjectId; 2]> = self
             .effects
             .iter()
@@ -2159,8 +2162,8 @@ impl GameState {
     }
 
     /// Whether it is `player`'s own draw step.
-    fn in_own_draw_step(&self, player: PlayerId) -> bool {
-        self.turn.active == player && self.turn.step == crate::turn::Step::Draw
+    pub(super) fn in_own_draw_step(&self, player: PlayerId) -> bool {
+        self.is_active_player(player) && self.turn.step == crate::turn::Step::Draw
     }
 
     /// Whether a card `player` drew now would be the first one they draw in
@@ -2168,7 +2171,12 @@ impl GameState {
     /// Chains of Mephistopheles leave alone. A draw replaced so that no card
     /// was drawn leaves the next one the first.
     pub(crate) fn next_draw_is_first_in_draw_step(&self, player: PlayerId) -> bool {
-        self.in_own_draw_step(player) && !self.per_turn.drew_in_draw_step
+        self.in_own_draw_step(player)
+            && if self.turn.active == player {
+                !self.per_turn.drew_in_draw_step
+            } else {
+                !self.per_turn.other_head.drew_in_draw_step
+            }
     }
 
     /// `player` mills `count` cards (CR 701.17a), as many as their library

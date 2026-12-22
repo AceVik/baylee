@@ -7590,6 +7590,8 @@ ability, a removed member or a duplicate must be reviewed. The known gaps
 require turn history, unannounced X or authoritative stack-source facts absent
 from `PlayerView`; marked damage and the current combat cannot substitute for
 that history. The engine remains authoritative when the preflight is unknown.
+Before a gift is announced, a target for either branch of `Filter::ByGift`
+keeps the spell available. After the choice, use the engine's target offer.
 
 #### A card in a pile is reached for too (#242)
 
@@ -9062,6 +9064,17 @@ because the tables were tuned there and a shelf's depth is a look rather than
 an arithmetic.
 
 ### The turn goes round at a pace a person can follow (30.10.2026)
+
+For Two-Headed Giant the pace remembers the active partner with each
+step. Both teammates' phase bars and roster chips light together. The
+waiting marker still follows the one chair being asked. Both plates
+show the team's life, and the seat detail identifies it as shared.
+The local team's bars use the same phase stops. The casting preview,
+automatic passes and camera treat either teammate's turn as their own.
+The lower-numbered chair on each team declares attacks and blocks for
+both players. Its detail card explains the role. The declaration drawer
+names each creature's controller. Damage and lifelink estimates combine
+both heads' contributions into one balance per team.
 
 The owner, 29.10.2026: phase transitions at the table should be smooth,
 good-looking animations, and slower, so a person can follow what happened.
@@ -12705,12 +12718,17 @@ doing (Central's `docs/push-socket.md` §"Status"; types in
   so the table a running game names is the listing's row from before the
   seat was handed over; a game the listing never held (a page or a search
   that did not show it) is reported as playing without a table.
-- **Join** (`DrawerPress::Join`, `Intent::Join`): the friend's menu offers it
-  for a waiting table that carries its game (so at this client's gateway)
-  with a chair free, outside a duel and not at the table the player already
-  sits at; it goes through the lobby's own join (`Effect::JoinTable` with no
-  invite → `ChatJoins` → `Lobby::join`), as the listing's Join does. A
-  running game shared here offers Watch, as a gateway's own presence did.
+- **Join table and Watch game** appear in the friend's drawer menu and on
+  their chat messages (`social/friend_table.rs`). Both require a shared id
+  at this gateway and an online lobby outside a duel. An open menu tracks
+  changes and the press checks the same friend, game and action again.
+  A waiting table needs a free human chair (house chairs count as occupied)
+  and the player must have no seat. A running game offers Watch. A local
+  listing can rule out a locked, finished, full or already held table, a
+  reserved rematch chair or a game closed to spectators. A filtered page
+  may omit a shared table entirely, so the gateway still decides access.
+  Both use the normal lobby paths (`Intent::Join` → `ChatJoins` without
+  an invite, or `Intent::Watch` → `Lobby::watch_table`).
 - **Do not disturb is no status** (owner, 19.11.2026: a mute switch). It is
   the menu's fourth row and `/dnd`, kept on this device (`Social::quiet`):
   the chat's pop-ups and sounds rest, friends see nothing of it. `/busy` is
@@ -14753,7 +14771,8 @@ The host can set 2–8 chairs, teams, five AI profiles, room name, optional pass
 0–7 free mulligans, 1–999 global/per-seat starting life, and up to 32 named extra
 permanents per seat. Commander, 20-life duel and five-basic-land starting templates
 populate these settings. These are starting-state templates, not deck legality
-formats. Planechase is labelled unavailable until its actual rules exist.
+formats. Planechase remains unavailable for rooms. Play offers a separate
+[Planechase practice board](planechase.md) with two seats on one device.
 
 A fourth template, **Mixed** (owner, 10.10.2026), opens a table for decks of
 different formats (`RoomSetup.format = mixed`, `docs/protocol.md` §"A mixed

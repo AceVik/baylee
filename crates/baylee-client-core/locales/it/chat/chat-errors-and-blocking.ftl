@@ -98,3 +98,5 @@ ContactsNoMatch = Nessuna corrispondenza per «{ $filter }»
 ConfirmUnfriendTitle = Rimuovere { $name }?
 ConfirmUnfriendBody = { $name } lascia i tuoi contatti. Entrambi potete chiedere di nuovo in qualsiasi momento.
 ConfirmBlockTitle = Bloccare { $name }?
+JoinFriendTable = Unisciti al tavolo
+WatchFriendGame = Guarda la partita

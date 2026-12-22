@@ -545,7 +545,7 @@ impl TagKind {
     #[must_use]
     pub fn shows(self, view: &baylee_view::PlayerView, player: PlayerId) -> bool {
         match self {
-            Self::Turn => view.active == player,
+            Self::Turn => view.is_active(player),
             Self::Priority => view.awaiting == Some(player) || view.deciding.contains(player),
         }
     }
@@ -730,7 +730,7 @@ fn facts(
         role,
         ai: None,
         own: seat.player == view.seat,
-        turn: seat.player == view.active,
+        turn: view.is_active(seat.player),
     })
 }
 
@@ -1008,7 +1008,7 @@ pub fn control_badge(
     let line = ControlLine::of(view)?;
     let (controlled, controller) = line.pair(view.seat);
     (controlled == player && controller != view.seat).then(|| {
-        let hint = if view.active == player {
+        let hint = if view.is_active(player) {
             Phrase::ControlTurnOf.fill(lang, &[&name(player), &name(controller)])
         } else {
             Phrase::ControlledBy.fill(lang, &[&name(controller)])
@@ -1813,7 +1813,7 @@ pub fn glow_the_players(
     let awaiting = view.and_then(|v| crate::hud::rail::shown_awaiting(v, wait.as_deref()));
     for (button, mut glow, mut feel, mut ground, mut border, children) in &mut buttons {
         let player = button.player;
-        let turn = view.is_some_and(|v| v.active == player);
+        let turn = view.is_some_and(|v| v.is_active(player));
         let waited = awaiting == Some(player);
         let framed = framed(&duel, player);
         let turn_t = approach(glow.turn, turn, TURN_IN, TURN_OUT, dt, still);

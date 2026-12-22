@@ -17,7 +17,7 @@ pub use cache::ForecastCache;
 /// infect, and a planeswalker's controller does not lose its loyalty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Balance {
-    /// Player, planeswalker or battle.
+    /// Player (first affected head for a shared balance), planeswalker or battle.
     pub at: LineEnd,
     /// Life, loyalty or defense.
     pub before: i64,
@@ -160,7 +160,10 @@ impl Forecast {
     }
 
     fn balance(&mut self, view: &PlayerView, at: LineEnd) -> Option<&mut Balance> {
-        if let Some(i) = self.balances.iter().position(|b| b.at == at) {
+        if let Some(i) = self.balances.iter().position(|b| match (b.at, at) {
+            (LineEnd::Seat(a), LineEnd::Seat(b)) => crate::decision::shares_turn(view, a, b),
+            _ => b.at == at,
+        }) {
             return self.balances.get_mut(i);
         }
         let before = match at {

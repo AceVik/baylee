@@ -22,12 +22,7 @@ pub(super) fn reading(
     if offers.incoming.is_empty() {
         return;
     }
-    let card = |id| {
-        view.object(id).map_or_else(
-            || Phrase::NounCards.fill_count(lang, 1, &[]),
-            |o| crate::face::name_in(o, view, texts, lang),
-        )
-    };
+    let card = |id| super::combat_card_name(duel, view, lang, texts, id);
     lines.push(Line {
         text: Phrase::BlockDraftHint.text(lang).into(),
         size: HINT_PT,

@@ -6824,6 +6824,20 @@ pub enum Effect {
     /// 702.94a). The engine writes it for a card revealed as it was drawn
     /// (rules revision 1); no card script names it.
     MiracleTrigger,
+    /// Insert a turn with a delayed trigger scoped to its own end step (CR 500.7).
+    ExtraTurnWithEndStep {
+        /// Instructions of the delayed ability.
+        effects: &'static [Effect],
+    },
+    /// Permission on the exact cards exiled so far by this resolution.
+    GrantExiledThisWayPermission(ExilePermission),
+    /// One delayed trigger if any of the exiled cards still remain (CR 603.4).
+    AtNextEndStepIfStillExiled {
+        /// Instructions with the group bound to the delayed ability.
+        effects: &'static [Effect],
+    },
+    /// Move the delayed ability's surviving exiled cards to their owners' graveyards.
+    ReturnDelayedExileToGraveyard,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

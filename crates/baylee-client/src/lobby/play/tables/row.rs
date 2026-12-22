@@ -55,10 +55,17 @@ impl Summary {
             seats.clone()
         };
         let mut details = Vec::new();
+        if game.setup.two_headed_giant {
+            details.push(Phrase::TemplateGiant.text(lang).to_owned());
+        }
         if let Some(format) = model::table_format(game) {
             details.push(shelf::format_label(lang, format));
         }
-        details.push(Phrase::RulesLife.fill(lang, &[&game.setup.starting_life.to_string()]));
+        details.push(model::life_label(
+            lang,
+            game.setup.starting_life,
+            game.setup.two_headed_giant,
+        ));
         if let Some(clock) = game.clock {
             details.push(model::table_clock_label(lang, &lobby.clocks(), clock));
         }

@@ -213,6 +213,16 @@ impl Estimate {
             .iter()
             .map(|b| {
                 let (name, icon) = match b.at {
+                    LineEnd::Seat(p) if view.two_headed_giant() => {
+                        let name = duel
+                            .display_statics()
+                            .and_then(|s| s.seats.iter().find(|seat| seat.player == p)?.team)
+                            .map_or_else(
+                                || Phrase::TemplateGiant.text(lang).to_owned(),
+                                |team| Phrase::SeatSide.fill(lang, &[&team.to_string()]),
+                            );
+                        (name, glyph::HEART)
+                    }
                     LineEnd::Seat(p) => (target_seat_name(duel, lang, p), glyph::HEART),
                     LineEnd::Object(id) => (
                         name(id),

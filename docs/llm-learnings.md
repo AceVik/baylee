@@ -13,6 +13,29 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-21 — Jadzia Dax, Living Legacy
+
+- For mana counted on the source, read every counter at the point the
+  instruction resolves. Doubling Season changes the number just placed.
+  Other kinds already on the source contribute too.
+- An object target can be unrelated to the source. Keep the original
+  source version through resolution even if the source leaves and returns.
+  The regression saw seven counters on the returned object before the
+  resolution path was taught to use the original five.
+- The mana reader also recognizes the restricted mana of Nardole,
+  Resourceful Cyborg. Only Jadzia was selected for admission. The existing
+  hand activation and discard cost cover Transfer Symbiont.
+- Independent review (gpt-6.2-astra) found both abilities match the cached
+  Oracle text. The four card tests and the engine, reader and trigger-order
+  regressions passed. The trigger-order cleanup preserves firebending's
+  existing amount calculation.
+- The initial batch missed the house AI census update. Transfer Symbiont
+  contributes one activated ability whose effect the AI can value. That
+  accounts for the observed increase from 6,425 of 8,544 to 6,426 of 8,545.
+- The nonland mana census also counts Jadzia. Her first-main trigger adds
+  one eligible and readable playable card, one creature and one triggered
+  line. The focused population test passed with those four counts updated.
+
 ## 2026-12-04 — Aggregate amount drain
 
 - Read the whole generated body before admitting a newly readable card.
@@ -9447,3 +9470,15 @@ refused at, and completed Replenish (rules revision 5).
   refused, because the offer read the face its player may look at and the
   play read the blank one. Both are engine fixes with a rule test. A
   generated card without a test would have shipped them.
+
+### 20.12.2026 — Eight cards, review of linked choices
+
+- Test an activation restriction with an ability any player can activate
+  in both directions. The original filter checked the permanent's controller
+  and let the wrong player through.
+- A union for preliminary cast legality is insufficient. Try a target that
+  works only with a gift and a creature land that works only without it.
+  The original wizard let a player choose a branch with no legal target.
+- For an intervening condition, remove the last matching object in response.
+  Check the non-resolution event. The original test checked only where the
+  cards ended up and missed a spuriously resolving trigger.
