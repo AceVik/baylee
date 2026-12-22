@@ -2127,7 +2127,11 @@ fn is_spell_worth_casting_now_inner(view: &PlayerView, id: ObjectId) -> bool {
                             matches!(
                                 ab,
                                 AbilityDef::Triggered {
-                                    trigger: Trigger::Dies(f),
+                                    trigger: Trigger::Dies(f)
+                                        | Trigger::PutIntoGraveyard {
+                                            origin: None,
+                                            filter: f,
+                                        },
                                     ..
                                 } if !matches!(f, Filter::This)
                             )
@@ -3833,7 +3837,10 @@ pub(super) fn classify_active_target_intent(
             for ab in abs {
                 if let AbilityDef::Triggered {
                     trigger:
-                        Trigger::Dies(_) | Trigger::DiesOrExiled(_) | Trigger::LeavesBattlefield(_),
+                        Trigger::Dies(_)
+                        | Trigger::DiesOrExiled(_)
+                        | Trigger::LeavesBattlefield(_)
+                        | Trigger::PutIntoGraveyard { .. },
                     effects,
                     targets: Some(_),
                     ..

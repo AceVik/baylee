@@ -1,11 +1,12 @@
 //! "Whenever …, you may …. Do this only once each turn."
 //! (`Effect::MayDoOnceEachTurn`): declining spends nothing, doing it spends
-//! the turn's go, and the go belongs to the permanent as it is now.
+//! the turn's go and keeps the ability from triggering again (CR 603.2h), and
+//! the go belongs to the permanent as it is now and to who controls it.
 
 use super::*;
 use baylee_cards_dsl::{
-    Amount, CopyMod, Cost, CounterKind, Filter, PlayerRel, TargetSpec, Trigger, mana_ability,
-    spell, triggered,
+    Amount, CopyMod, Cost, CounterKind, Duration, Filter, PlayerRel, TargetSpec, Trigger,
+    mana_ability, spell, triggered,
 };
 use baylee_core::mana::ManaColor;
 
@@ -41,6 +42,10 @@ const BLINKER: u32 = 9715;
 /// "Whenever you gain life, you may put a +1/+1 counter on target creature.
 /// Do this only once each turn."
 const MENTOR: u32 = 9716;
+/// "{0}: Counter target ability."
+const STIFLER: u32 = 9723;
+/// "{0}: Gain control of target enchantment."
+const THIEF: u32 = 9724;
 
 static PARAGON_ABILITIES: &[AbilityDef] = &[triggered!(
     Trigger::GainsLife(PlayerRel::You),
@@ -131,11 +136,37 @@ static BLINKER_ABILITIES: &[AbilityDef] = &[free(
     Some(TargetReq::one(TargetSpec::Object(&Filter::ENCHANTMENT))),
 )];
 
+static STIFLER_ABILITIES: &[AbilityDef] = &[free(
+    &[Effect::CounterTargetAbility],
+    Some(TargetReq::one(TargetSpec::AbilityOnStack(&Filter::Any))),
+)];
+static THIEF_ABILITIES: &[AbilityDef] = &[free(
+    &[Effect::GainControlEx {
+        target: TargetSpec::Object(&Filter::ENCHANTMENT),
+        to: PlayerRel::You,
+        duration: Duration::Permanent,
+        untap: false,
+        haste_until_eot: false,
+    }],
+    Some(TargetReq::one(TargetSpec::Object(&Filter::ENCHANTMENT))),
+)];
+
 fn board(mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
+    board_at(
+        baylee_core::preset::RULES_REVISION,
+        [
+            Seat::with(mine).holding(hand),
+            Seat::default().holding(theirs),
+        ],
+    )
+}
+
+fn board_at(revision: u16, seats: [Seat; 2]) -> Bench {
     let of = |index, face, abilities| card(index, face, KeywordSet::EMPTY, abilities);
     let enchantment = |name| face(name, "{2}", TypeSet::ENCHANTMENT);
     let instant = |name| face(name, "{0}", TypeSet::INSTANT);
-    let mut engine = bench_now(
+    let mut engine = bench_at(
+        revision,
         3510,
         vec![
             of(PARAGON, enchantment("Paragon"), PARAGON_ABILITIES),
@@ -166,11 +197,18 @@ fn board(mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
                 face("Blinker", "{2}", TypeSet::ARTIFACT),
                 BLINKER_ABILITIES,
             ),
+            of(
+                STIFLER,
+                face("Stifler", "{2}", TypeSet::ARTIFACT),
+                STIFLER_ABILITIES,
+            ),
+            of(
+                THIEF,
+                face("Thief", "{2}", TypeSet::ARTIFACT),
+                THIEF_ABILITIES,
+            ),
         ],
-        [
-            Seat::with(mine).holding(hand),
-            Seat::default().holding(theirs),
-        ],
+        seats,
     );
     to_main(&mut engine, me());
     engine
@@ -178,16 +216,26 @@ fn board(mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
 
 /// Casts one Tonic from my hand.
 fn cast_tonic(engine: &mut Bench) -> ObjectId {
-    let tonic = objects(engine, ZoneLocation::Hand(me()), TONIC)[0];
+    cast_tonic_for(engine, me())
+}
+
+/// Casts one Tonic from the hand of `seat`, who holds priority.
+fn cast_tonic_for(engine: &mut Bench, seat: PlayerId) -> ObjectId {
+    let tonic = objects(engine, ZoneLocation::Hand(seat), TONIC)[0];
     engine
-        .apply(me(), PlayerAction::CastSpell { card: tonic })
+        .apply(seat, PlayerAction::CastSpell { card: tonic })
         .unwrap();
     tonic
 }
 
 /// Lets the stack resolve, answering every "you may" with `answer`, and
-/// returns how often it was asked.
+/// returns how often I was asked.
 fn resolve(engine: &mut Bench, answer: bool) -> usize {
+    resolve_for(engine, me(), answer)
+}
+
+/// [`resolve`] where `seat` is the one asked.
+fn resolve_for(engine: &mut Bench, seat: PlayerId, answer: bool) -> usize {
     let mut asked = 0;
     loop {
         walk_until(engine, |e| {
@@ -198,7 +246,7 @@ fn resolve(engine: &mut Bench, answer: bool) -> usize {
         let Pending::YesNo { player, .. } = engine.pending().clone() else {
             return asked;
         };
-        assert_eq!(player, me(), "its controller is asked");
+        assert_eq!(player, seat, "its controller is asked");
         asked += 1;
         engine.apply(player, PlayerAction::YesNo(answer)).unwrap();
     }
@@ -382,29 +430,123 @@ fn a_target_measured_by_the_spell_outlives_the_spell() {
     }
 }
 
-/// Once the turn's go is spent, a trigger with a target asks for no decision
-/// and does nothing. (It should not even trigger, CR 603.2h; whether it takes
-/// a target first is left open here.)
+/// Answers the open question for targets with this one object.
+fn aim(engine: &mut Bench, seat: PlayerId, object: ObjectId) {
+    engine
+        .apply(
+            seat,
+            PlayerAction::ChooseTargets {
+                objects: vec![object],
+                players: vec![],
+            },
+        )
+        .unwrap();
+}
+
+/// Once the action was taken the ability doesn't trigger (CR 603.2h), so
+/// nobody is asked for a target in vain. Below rules revision 6 it does.
 #[test]
-fn a_targeted_trigger_after_the_go_is_spent_does_nothing() {
-    let mut engine = board(&[MENTOR, CUB], &[TONIC; 2], &[]);
-    let cub = the(&engine, ZoneLocation::Battlefield, CUB);
-    for asked in [1, 0] {
-        cast_tonic(&mut engine);
-        walk_until(&mut engine, |e| {
-            matches!(e.pending(), Pending::ChooseTargets { .. }) || e.state().zones.stack_is_empty()
-        });
-        if matches!(engine.pending(), Pending::ChooseTargets { .. }) {
-            engine
-                .apply(
-                    me(),
-                    PlayerAction::ChooseTargets {
-                        objects: vec![cub],
-                        players: vec![],
-                    },
-                )
-                .unwrap();
+fn a_targeted_ability_whose_action_was_taken_asks_for_no_target() {
+    for (revision, again) in [(5, 1), (baylee_core::preset::RULES_REVISION, 0)] {
+        let mut engine = board_at(
+            revision,
+            [
+                Seat::with(&[MENTOR, CUB]).holding(&[TONIC; 2]),
+                Seat::default(),
+            ],
+        );
+        let mentor = the(&engine, ZoneLocation::Battlefield, MENTOR);
+        let cub = the(&engine, ZoneLocation::Battlefield, CUB);
+        let mut targets = [0; 2];
+        for (chosen, asked) in targets.iter_mut().zip([1, 0]) {
+            cast_tonic(&mut engine);
+            walk_until(&mut engine, |e| {
+                matches!(e.pending(), Pending::ChooseTargets { .. })
+                    || e.state().zones.stack_is_empty()
+            });
+            if matches!(engine.pending(), Pending::ChooseTargets { .. }) {
+                aim(&mut engine, me(), cub);
+                *chosen += 1;
+            }
+            assert_eq!((resolve(&mut engine, true), counters(&engine)), (asked, 1));
         }
-        assert_eq!((resolve(&mut engine, true), counters(&engine)), (asked, 1));
+        assert_eq!(targets, [1, again], "{revision}");
+        assert_eq!(triggered(&engine, mentor), 1 + again, "{revision}");
+    }
+}
+
+/// Neither a no nor a countered ability is the action taken, so each leaves
+/// the next event its trigger.
+#[test]
+fn a_no_and_a_countered_ability_leave_the_action_to_take() {
+    let mut engine = board(&[PARAGON, CUB, STIFLER], &[TONIC; 4], &[]);
+    let paragon = the(&engine, ZoneLocation::Battlefield, PARAGON);
+    let stifler = the(&engine, ZoneLocation::Battlefield, STIFLER);
+    cast_tonic(&mut engine);
+    assert_eq!(resolve(&mut engine, false), 1);
+    cast_tonic(&mut engine);
+    walk_until(&mut engine, |e| triggered(e, paragon) == 2);
+    let ability = *engine
+        .state()
+        .zones
+        .list(ZoneLocation::Stack)
+        .last()
+        .unwrap();
+    activate(&mut engine, me(), stifler, 0);
+    aim(&mut engine, me(), ability);
+    assert_eq!((resolve(&mut engine, true), counters(&engine)), (0, 0));
+    cast_tonic(&mut engine);
+    assert_eq!((resolve(&mut engine, true), counters(&engine)), (1, 3));
+    cast_tonic(&mut engine);
+    assert_eq!((resolve(&mut engine, true), counters(&engine)), (0, 3));
+    assert_eq!(triggered(&engine, paragon), 3);
+}
+
+/// Two that triggered before the action was taken are both on the stack; the
+/// first to resolve takes it and the other does nothing.
+#[test]
+fn an_ability_already_on_the_stack_does_nothing_once_the_action_was_taken() {
+    let mut engine = board(&[PARAGON, CUB], &[TONIC; 2], &[]);
+    let paragon = the(&engine, ZoneLocation::Battlefield, PARAGON);
+    cast_tonic(&mut engine);
+    walk_until(&mut engine, |e| triggered(e, paragon) == 1);
+    cast_tonic(&mut engine);
+    walk_until(&mut engine, |e| triggered(e, paragon) == 2);
+    assert_eq!(engine.state().zones.list(ZoneLocation::Stack).len(), 2);
+    assert_eq!((resolve(&mut engine, true), counters(&engine)), (1, 3));
+}
+
+/// The rule asks about the source's controller: an opponent who takes the
+/// permanent has not taken its action. Below rules revision 6 nobody could
+/// take it again.
+#[test]
+fn a_new_controller_has_the_action_to_take() {
+    for (revision, theirs) in [(5, 0), (baylee_core::preset::RULES_REVISION, 1)] {
+        let mut engine = board_at(
+            revision,
+            [
+                Seat::with(&[PARAGON]).holding(&[TONIC]),
+                Seat::with(&[THIEF, CUB]).holding(&[TONIC; 2]),
+            ],
+        );
+        let paragon = the(&engine, ZoneLocation::Battlefield, PARAGON);
+        let thief = the(&engine, ZoneLocation::Battlefield, THIEF);
+        cast_tonic(&mut engine);
+        assert_eq!(resolve(&mut engine, true), 1);
+        let turn = engine.state().turn.number;
+        let their_priority = |engine: &mut Bench| {
+            engine.apply(me(), PlayerAction::PassPriority).unwrap();
+        };
+        their_priority(&mut engine);
+        activate(&mut engine, them(), thief, 0);
+        aim(&mut engine, them(), paragon);
+        settle(&mut engine, me());
+        for asked in [theirs, 0] {
+            their_priority(&mut engine);
+            cast_tonic_for(&mut engine, them());
+            assert_eq!(resolve_for(&mut engine, them(), true), asked, "{revision}");
+        }
+        assert_eq!(usize::from(counters(&engine)), 3 * theirs, "{revision}");
+        assert_eq!(engine.state().turn.number, turn, "one turn throughout");
     }
 }

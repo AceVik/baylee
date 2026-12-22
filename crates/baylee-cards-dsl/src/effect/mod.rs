@@ -2309,14 +2309,17 @@ pub enum Effect {
     },
     /// "You may …. Do this only once each turn." (The Reaper, King No More.)
     ///
-    /// The ability still triggers every time; what is limited is the
-    /// optional action. A yes uses the turn's one go and a no does not, so
-    /// the question is asked again the next time the ability resolves. A
-    /// source that has used it this turn is not asked at all, and neither is
-    /// one whose action has become impossible (CR 608.2d): the card to put
-    /// onto the battlefield has left the graveyard. The limit is kept per
-    /// object, so a source that left the battlefield and came back is a new
-    /// object with a fresh turn (CR 400.7).
+    /// What is limited is the optional action. A yes uses the turn's one go;
+    /// a no and a countered ability do not, so the ability triggers and asks
+    /// again. Once its controller has taken the action it does not trigger
+    /// for the rest of the turn (CR 603.2h; below rules revision 6 it still
+    /// did, and did nothing), and one that was already on the stack asks
+    /// nothing as it resolves. Neither does one whose action has become
+    /// impossible (CR 608.2d): the card to put onto the battlefield has left
+    /// the graveyard. The limit is kept per object, so a source that left the
+    /// battlefield and came back is a new object with a fresh turn (CR
+    /// 400.7), and per player, so a source that changed sides offers the
+    /// action to its new controller.
     MayDoOnceEachTurn {
         /// What happens on a yes.
         effects: &'static [Effect],
@@ -6838,6 +6841,14 @@ pub enum Effect {
     },
     /// Move the delayed ability's surviving exiled cards to their owners' graveyards.
     ReturnDelayedExileToGraveyard,
+    /// Exile the card the trigger's event put into a graveyard: "whenever
+    /// another card is put into a graveyard from anywhere, exile that card"
+    /// (Planar Void). Only the card that event put there: one that has left
+    /// the graveyard since, or never was a card, stays where it is (CR
+    /// 400.7). At the head of a "you may" it is what "if you do" asks: with
+    /// the card gone nobody is asked and the rest does not happen. Appended
+    /// to preserve replay identities.
+    ExileEventCardFromGraveyard,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

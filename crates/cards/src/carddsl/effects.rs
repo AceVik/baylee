@@ -237,6 +237,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         }
         Effect::ExileAll { .. }
         | Effect::ExileGraveyard { .. }
+        | Effect::ExileEventCardFromGraveyard
         | Effect::ExileLibraryAndShuffleHand { .. } => {
             ch.exile_all_or_gy += 1.0;
         }

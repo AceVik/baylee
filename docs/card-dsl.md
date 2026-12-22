@@ -1506,7 +1506,8 @@ actually entering its owner's graveyard. Both histories reset at turn start;
 neither inspects the current graveyard to reconstruct past events.
 
 
-`EntersBattlefield(filter)`, `LeavesBattlefield(filter)`, `LeavesGraveyard(filter)`, `Dies(filter)`,
+`EntersBattlefield(filter)`, `LeavesBattlefield(filter)`, `LeavesGraveyard(filter)`,
+`PutIntoGraveyard { origin, filter }`, `Dies(filter)`,
 `SpellCast(filter)`, `Draws(rel)`, `DrawsExceptFirst(rel)`,
 `FirstNoncreatureSpellCast(rel)`, `Attacks(filter)`, `BecomesTarget`,
 `EntersBattlefieldEvoked`, `StepBegin { step, whose }`,
@@ -1519,6 +1520,22 @@ neither inspects the current graveyard to reconstruct past events.
 so a spell whose delve exiles the cards does not see them. The codegen reader
 lowers `T:Mode$ ChangesZone | Origin$ Graveyard | Destination$ Any` on a card
 valid-string (`Card.Self` leaving the graveyard is refused).
+
+`PutIntoGraveyard { origin, filter }` is "whenever a [filter] card is put into
+a graveyard from anywhere" (`origin: None`) or from one zone
+(`Some(ZoneRef::Library)`), once per card; whose graveyard is ownership, said
+in the filter (CR 400.3). It is never a leaves-the-battlefield ability, even
+for a card that comes from there (CR 603.6c): the card is read as it is in the
+graveyard, and the sources asked are those that exist right after the event
+(CR 603.10), so a permanent destroyed together with the card does not see it,
+and a card with `zone = TriggerZone::Graveyard` sees the cards put there
+together with it. "When this is put into a graveyard from anywhere" is
+`filter: &Filter::This` with that zone (CR 113.6k). A token is no card and is
+seen by its own `Filter::This` alone (CR 111.7). The reader lowers `Mode$
+ChangesZone | Origin$ Any` or `Library` `| Destination$ Graveyard` and refuses
+a valid-string from anywhere without `!token`, which would mean permanents,
+and `TriggeredCardController`, which names somebody else than the owner for a
+permanent another player controlled.
 
 Delve and "exiled with it" (CR 607.2q): the cards delve exiles to pay a spell's
 cost are marked `Rider::ExiledWith` the spell on the stack and carried by
@@ -2967,7 +2984,9 @@ Effects:
   one question per card type among the revealed cards (CR 205.2a).
 - **`Effect::MayDoOnceEachTurn { effects }`** is "You may …. Do this only
   once each turn." (The Reaper, King No More). Only a yes uses the turn's
-  go.
+  go, and once it is used the ability doesn't trigger again that turn under
+  the same controller (CR 603.2h, from rules revision 6). Write it as an
+  instruction of the ability itself, never inside another one.
 - **`Effect::NthResolutionThisTurn { effects }`** runs the nth effect on
   the ability's nth resolution this turn (Omnath, Locus of Creation).
 - **`Effect::IfTargetMatches { filter, then }`** is "… target … if it's
@@ -4620,6 +4639,18 @@ Filters:
   recipient are the exact incarnations recorded by the damage event; a
   returned permanent is a new object. Damage history is engine state, so
   public-view readers answer unknown rather than infer it from marked damage.
+- `Filter::DealtDamageToPlayerThisTurn(who)` — dealt damage this turn to a
+  player `who` names, combat damage or not, as the object it is now
+  (CR 400.7): "target creature that dealt damage to you this turn"
+  (*Reciprocate*, `PlayerRel::You`), "if this creature dealt damage to an
+  opponent this turn" (`Condition::SourceMatches` of
+  `PlayerRel::EachOpponent`), an opponent who has left since included
+  (CR 800.4a). The reader writes it for `dealtDamageToYouThisTurn` and
+  `dealtDamageToOppThisTurn`; the history is in no view, so the client and the
+  house AI answer unknown.
+- `Filter::HasToxic` — has toxic, whatever the number (CR 702.164a), read off
+  the abilities it has now: a creature that lost its abilities has none. The
+  reader writes it for `withToxic`.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →
@@ -5572,6 +5603,12 @@ non-targeting choice among cards in exile with the required owner relation and
 at least `n` such counters, then removes exactly `n`. Candidates follow seat
 and stable zone order, and the choice is validated again before removal.
 `counters::HIT` is the shared hit-counter id [Mari, the Killing Quill].
+`Effect::ExileEventCardFromGraveyard` is the first of them without counters:
+"exile that card" about the card the trigger's event put into a graveyard, from
+the battlefield or from anywhere [Planar Void, Wight]. At the head of a
+`MayDo` it is what "if you do" asks: with the card gone nobody is asked. After
+it `TargetSpec::EventObject` is the card in exile, so a copy is "a copy of that
+card" [Myrkul, Lord of Bones] and not "of that creature" as it died.
 
 These are rules modifiers, not layer effects with a locked object set. Spell
 costs are evaluated against the projected stack object and activation costs

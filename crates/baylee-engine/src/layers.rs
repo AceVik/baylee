@@ -963,6 +963,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
             Modifier::AddSupertype(_) | Modifier::RemoveSupertype(_)
         ),
         Filter::HasRampage
+        | Filter::HasToxic
         | Filter::HasCumulativeUpkeep
         | Filter::HasManaAbility
         | Filter::HasNonManaActivatedAbility => {
@@ -1061,6 +1062,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::SharesWatermarkWithSource
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
+        | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX

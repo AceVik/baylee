@@ -65,3 +65,54 @@ fn the_reaper_asks_who_controlled_the_creature_as_it_died() {
     pass_until(&mut engine, stack_is_empty);
     assert!(on_battlefield(&engine, p0, thundering_giant()).is_some());
 }
+
+/// "Do this only once each turn": a no leaves the next death its trigger, and
+/// after a yes the ability doesn't trigger again that turn (CR 603.2h). A game
+/// below rules revision 6 still puts it on the stack, where it does nothing.
+#[test]
+fn the_reaper_does_not_trigger_again_once_a_creature_was_taken() {
+    let p0 = PlayerId::new(0);
+    let p1 = PlayerId::new(1);
+    for (revision, in_vain) in [(5, 1), (baylee_core::preset::RULES_REVISION, 0)] {
+        let mut engine = Duel::new(SEED, plains())
+            .battlefield(0, &[the_reaper()])
+            .battlefield(1, &[steadfast_guard(), thundering_giant(), gray_ogre()])
+            .house_rules(baylee_core::preset::HouseRules {
+                rules_revision: revision,
+                ..Default::default()
+            })
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, p0);
+        let reaper = on_battlefield(&engine, p0, the_reaper()).unwrap();
+        let creatures = [steadfast_guard(), thundering_giant(), gray_ogre()]
+            .map(|card| on_battlefield(&engine, p1, card).unwrap());
+        for id in creatures {
+            let state = engine
+                .dev_state_mut(p0)
+                .expect("the harness may set boards up");
+            let object = state.object_mut(id).unwrap();
+            object.counters.add(CounterKind::M1M1, 1);
+        }
+        for (id, answer) in creatures.into_iter().zip([Some(false), Some(true), None]) {
+            reaper_sees_die(&mut engine, id);
+            assert_eq!(asked_may(&engine), answer.is_some(), "{revision}");
+            if let Some(answer) = answer {
+                engine.apply(p0, PlayerAction::YesNo(answer)).unwrap();
+                pass_until(&mut engine, stack_is_empty);
+            }
+        }
+        let triggers = engine
+            .journal()
+            .entries()
+            .iter()
+            .filter(|entry| {
+                matches!(entry.event,
+                    baylee_engine::event::GameEvent::AbilityTriggered { source, .. }
+                        if source == reaper)
+            })
+            .count();
+        assert_eq!(triggers, 2 + in_vain, "{revision}");
+        assert!(on_battlefield(&engine, p0, thundering_giant()).is_some());
+    }
+}

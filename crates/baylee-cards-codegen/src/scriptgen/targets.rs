@@ -1463,6 +1463,8 @@ impl Tx<'_> {
             }
             "withRampage" => "Filter::HasRampage".to_string(),
             "!withRampage" => "Filter::Not(&Filter::HasRampage)".to_string(),
+            "withToxic" => "Filter::HasToxic".to_string(),
+            "!withToxic" | "withoutToxic" => "Filter::Not(&Filter::HasToxic)".to_string(),
             "ThisTurnEntered" if !card_zone => "Filter::EnteredThisTurn".to_string(),
             "!ThisTurnEntered" if !card_zone => "Filter::Not(&Filter::EnteredThisTurn)".to_string(),
             "ThisTurnEntered" if card_zone => {

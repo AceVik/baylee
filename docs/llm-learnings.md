@@ -9482,3 +9482,32 @@ refused at, and completed Replenish (rules revision 5).
 - For an intervening condition, remove the last matching object in response.
   Check the non-resolution event. The original test checked only where the
   cards ended up and missed a spuriously resolving trigger.
+
+## 2026-12-22 — Four sentences for old sets, engine and reader only
+
+"Do this only once each turn", "put into a graveyard from anywhere", "dealt
+damage to you this turn" and "exile that card", without a card admitted.
+
+- **"Do this only once each turn" counts what was done.** The ability triggers
+  until its action was taken, not until it triggered once: a "no", a countered
+  ability and a new controller each leave the action to take (CR 603.2h). A
+  test that only says "yes" cannot tell the two readings apart.
+- **A token leaves by two ways.** A destroyed token and one a state-based
+  action puts into the graveyard reach the trigger collection in different
+  states, and the mutation "a token there has no trigger" survived until the
+  test killed the token both ways.
+- **Freeze the incarnation the event made, not the one there is now.** One
+  instruction can mill a land and return it. The trigger is collected after
+  both, and "that card" is then the one that was milled, which no longer
+  exists; the version is counted back from the moves made since.
+- **After an exile the event's object is the card in exile.** So "a copy of
+  that card" (Myrkul) reads, and "a copy of that creature" (Nightmare Shepherd,
+  Brenard) does not: they differ when a copy of another creature died. Which
+  noun is printed decides (`docs/observed-faults.md` 88).
+- **Three pinned refusals were only old limits.** Two said "no such trigger
+  yet" and one "only this creature exiles itself". A new trigger should make
+  such a test fail; read what it protects, then replace it with what is still
+  refused.
+- **A name twice is not two abilities.** A script lists a granted trigger's
+  body under `AddAbility$` too so that it can reach it (Decaying Soil). Read
+  literally that is a second, activated ability no one printed.

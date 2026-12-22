@@ -4050,6 +4050,15 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             kind.hash(h);
             h.u8(*count);
         }
+        F::DealtDamageToPlayerThisTurn(who) => {
+            h.u8(255);
+            h.u16(616);
+            who.hash(h);
+        }
+        F::HasToxic => {
+            h.u8(255);
+            h.u16(617);
+        }
     }
 }
 
