@@ -409,6 +409,11 @@ trigger while its source's controller has taken the action this turn (CR
 countered, leaves it triggering, and the source's next controller has a go of
 their own. Below it the ability triggers every time, asks for its targets and
 does nothing once the action was taken.
+A restriction an effect states on a creature ("can't attack or block", "can't
+be blocked") applies after every ability is gained or lost (CR 613.11,
+`layers::restrictions`), so losing all abilities no longer lifts it; a
+creature's own printed restriction still goes with its abilities. Below it both
+went.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

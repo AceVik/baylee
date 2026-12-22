@@ -258,6 +258,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   action that turn (CR 603.2h), and a new controller of the source has
 ///   the action to take. Before, it triggered again, asked for its targets
 ///   and did nothing, for whoever controlled it.
+///   What an effect says a creature can't do (attack, block, be blocked)
+///   outlives the loss of the creature's abilities (CR 613.11): Retro-Mutation
+///   keeps its creature at home. Before, the effect that took the abilities
+///   took the restriction too.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
