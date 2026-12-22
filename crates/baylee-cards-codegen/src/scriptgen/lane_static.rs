@@ -140,6 +140,23 @@ pub(super) fn tells_the_whole_entry(words: &str) -> bool {
             .any(|clause| words.contains(clause))
 }
 
+/// How many copies of itself a card says a deck can have: any number, or a
+/// number the script gives twice, once as a figure and once in the sentence.
+/// The two have to agree, and a sentence in other words (a ban, a ruling)
+/// is not this one.
+fn printed_copy_limit(line: &str) -> Option<String> {
+    if line == "A deck can have any number of cards named CARDNAME." {
+        return Some("CopyLimit::Any".to_string());
+    }
+    let (figure, words) = line.strip_prefix("DeckLimit:")?.split_once(':')?;
+    let word = words
+        .strip_prefix("A deck can have up to ")?
+        .strip_suffix(" cards named CARDNAME.")?;
+    let limit: u8 = figure.parse().ok().filter(|&n| n > 1)?;
+    (crate::landgen::number(word) == Some(u32::from(limit)))
+        .then(|| format!("CopyLimit::UpTo({limit})"))
+}
+
 /// What one of this lane's readers made of a line it was shown.
 pub(super) enum LaneRead<T> {
     /// Another reader's line, untouched.
@@ -164,6 +181,9 @@ impl Tx<'_> {
     /// - `Undaunted` (CR 702.125a): "costs {1} less to cast for each
     ///   opponent you have".
     /// - `Protection from everything` (CR 702.16j).
+    /// - "A deck can have any number of cards named …" and "up to seven",
+    ///   a fact of the card for whoever builds a deck and no ability in a
+    ///   game.
     /// - `Demonstrate` (CR 702.144a), whose trigger the engine gives every
     ///   spell with the keyword, and `Ripple:N` (CR 702.60a) as the cast
     ///   trigger it is.
@@ -184,6 +204,13 @@ impl Tx<'_> {
                 "Filter::This",
                 "Modifier::ProtectionFrom(&Filter::Any)",
             ));
+            return true;
+        }
+        if let Some(copies) = printed_copy_limit(line) {
+            self.body.copies = Some(copies);
+            self.body
+                .notes
+                .push("its own number of copies in a deck".to_string());
             return true;
         }
         if line == "Demonstrate" {

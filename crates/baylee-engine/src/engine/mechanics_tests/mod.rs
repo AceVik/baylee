@@ -221,9 +221,9 @@ pub(super) fn card(
         keywords,
         commander: CommanderRule::NotEligible,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }))
 }
 

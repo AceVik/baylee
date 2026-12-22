@@ -1159,6 +1159,7 @@ fn abilities(
         || body.squad.is_some()
         || body.offspring.is_some()
         || body.fuse
+        || body.copies.is_some()
         || body.behold_or_pay.is_some()
         || body.mutate.is_some()
         || body.plot.is_some()

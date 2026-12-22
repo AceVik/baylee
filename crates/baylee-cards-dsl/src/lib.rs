@@ -200,6 +200,9 @@ pub struct CardDef {
     /// Fuse (CR 702.102a–d): whether both halves of this split spell card may
     /// be cast together from a player's hand as a fused split spell.
     pub fuse: bool,
+    /// How many copies one deck may hold, where the card prints a number of
+    /// its own. Deck construction only: `baylee_cards::formats` reads it.
+    pub copies: CopyLimit,
 }
 
 impl CardDef {
@@ -589,6 +592,7 @@ impl CardDef {
         coverage: Coverage::Unimplemented,
         abilities: &[],
         fuse: false,
+        copies: CopyLimit::Format,
     };
 }
 
@@ -1901,6 +1905,22 @@ pub enum CommanderRule {
     Legendary,
     /// Eligible because the oracle text says so ("can be your commander").
     ExplicitlyAllowed,
+}
+
+/// How many copies of a card one deck may hold.
+///
+/// A format counts copies by its own rule: four, or one where every card
+/// stands alone. A card that prints a number of its own is asked first, in
+/// every format, because a card's text overrides the rule it contradicts
+/// (CR 101.1).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CopyLimit {
+    /// The card says nothing, so the format's own number stands.
+    Format,
+    /// "A deck can have up to seven cards named …": this many.
+    UpTo(u8),
+    /// "A deck can have any number of cards named …".
+    Any,
 }
 
 /// Partner-family membership (CR 702.124).

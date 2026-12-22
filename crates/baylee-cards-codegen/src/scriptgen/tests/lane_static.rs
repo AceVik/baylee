@@ -859,3 +859,27 @@ fn a_ban_on_sacrifice_may_name_the_battlefield_and_a_step() {
     );
     assert!(refused(&hoarder("Graveyard")));
 }
+
+#[test]
+fn a_card_says_how_many_copies_a_deck_can_have() {
+    let rats = |line: &str| {
+        format!("Name:Many Rats\nManaCost:1 B B\nTypes:Creature Goblin\nPT:2/2\nK:{line}")
+    };
+    let any = read(&rats("A deck can have any number of cards named CARDNAME."));
+    assert_eq!(any.copies.as_deref(), Some("CopyLimit::Any"));
+    assert!(any.abilities.is_empty(), "{:?}", any.abilities);
+    let nine = read(&rats(
+        "DeckLimit:9:A deck can have up to nine cards named CARDNAME.",
+    ));
+    assert_eq!(nine.copies.as_deref(), Some("CopyLimit::UpTo(9)"));
+
+    for line in [
+        "DeckLimit:7:A deck can have up to nine cards named CARDNAME.",
+        "DeckLimit:0:This card is banned.",
+        "DeckLimit:1:A deck can have only one card named Many Rats.",
+        "DeckLimit:9:A deck can have up to nine cards named Other Rats.",
+        "A deck can have any number of cards named Other Rats.",
+    ] {
+        assert!(refused(&rats(line)), "{line}");
+    }
+}

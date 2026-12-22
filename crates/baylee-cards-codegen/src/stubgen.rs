@@ -992,6 +992,9 @@ fn render_card_literal(
         if land.fuse {
             fields.push("fuse = true".to_string());
         }
+        if let Some(copies) = &land.copies {
+            fields.push(format!("copies = {copies}"));
+        }
         fields.push(read_coverage(tested).to_string());
     }
 
@@ -2698,6 +2701,38 @@ mod tests {
             escape_out.contains("escape = Some(Escape { cost: mana!(\"{2}{G}\"), exile: 3 })"),
             "{escape_out}"
         );
+    }
+
+    #[test]
+    fn a_printed_number_of_copies_is_written_on_the_card() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("many_rats.txt"),
+            "Name:Many Rats\nManaCost:1 B B\nTypes:Creature\nPT:2/2\n\
+             K:A deck can have any number of cards named CARDNAME.\n",
+        )
+        .expect("script");
+        let mut index = BTreeMap::new();
+        index.insert("Many Rats".to_string(), "many_rats.txt".to_string());
+        let scripts = crate::scriptgen::ScriptLookup::new(dir.path().to_path_buf(), index);
+        let rats = ScryfallCard {
+            mana_cost: Some("{1}{B}{B}".to_string()),
+            oracle_text: Some("A deck can have any number of cards named Many Rats.".to_string()),
+            power: Some("2".to_string()),
+            toughness: Some("2".to_string()),
+            ..bare_card("Many Rats", "Creature")
+        };
+        let (_, out) = render_stub(
+            &rats,
+            &row(33, "MANY_RATS"),
+            &IndexLedger::default(),
+            &SubtypeCatalogs::default(),
+            Some(&scripts),
+            None,
+            &|_| false,
+        )
+        .expect("renders");
+        assert!(out.contains("    copies = CopyLimit::Any,\n"), "{out}");
     }
 
     #[test]

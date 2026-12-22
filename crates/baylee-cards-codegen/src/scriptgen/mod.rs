@@ -1333,6 +1333,9 @@ pub(super) fn finalize_two_face_bodies(
             return Some("Room split card with incompatible split/DFC mechanic".to_string());
         }
     }
+    if back.copies.is_some() {
+        return Some("a number of copies printed on a card's second face".to_string());
+    }
     if front.fuse {
         if mode != "Split" || front.aftermath || back.aftermath || back.fuse {
             return Some(

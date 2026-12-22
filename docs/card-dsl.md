@@ -626,6 +626,12 @@ express at all yet.
   stack (CR 702.102b, CR 709.4d), choosing targets for the left half then the
   right half, and resolving the left half's instructions followed by the right
   half's instructions (CR 702.102d).
+- `CardDef.copies: CopyLimit`: how many copies one deck can have, where the
+  card prints it. `CopyLimit::Any` is "A deck can have any number of cards
+  named …", `CopyLimit::UpTo(7)` is "up to seven", and the default
+  `CopyLimit::Format` leaves it to the format. It is a fact for deck
+  construction (`baylee_cards::formats::copy_limit`), not an ability: a game
+  never reads it.
 - `AbilityDef::Unearth { cost }` (`unearth!`), `AbilityDef::Encore { cost }`
   (`encore!`), `embalm!`, and `eternalize!` — sorcery-speed graveyard activated
   abilities (CR 702.84a, CR 702.141a, CR 702.128a, CR 702.129a).
