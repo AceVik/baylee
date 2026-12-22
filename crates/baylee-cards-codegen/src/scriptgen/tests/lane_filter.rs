@@ -598,3 +598,17 @@ fn a_check_on_resolution_no_longer_knows_the_event_card() {
         &["Effect::DealDamage"],
     );
 }
+
+#[test]
+fn the_counters_among_all_players() {
+    let line = |who: &str| {
+        sorcery(&format!(
+            "A:SP$ Draw | NumCards$ X\nSVar:X:{who}$Counters.RAD"
+        ))
+    };
+    says(
+        &line("PlayerCountPlayers"),
+        &["Amount::PlayerCounters { player: PlayerRel::EachPlayer, kind: CounterKind::Rad }"],
+    );
+    refused(&line("PlayerCountOthers"));
+}
