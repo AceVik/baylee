@@ -3,6 +3,7 @@
 
 use baylee_core::types::SubtypeKind;
 
+use super::trace::{self, Reader};
 use super::{
     BlockRole, CLUE_TOKEN_SCRIPT, Chain, Params, Price, Tx, Unless, asks_for_an_object,
     counter_kind, generic_mana, is_supported_api, keyword_const,
@@ -58,7 +59,7 @@ impl Tx<'_> {
             self.wave28_remembered_target_player = false;
         }
         let saved_in_chain = std::mem::replace(&mut self.in_chain_resolution, true);
-        let result = self.chain_inner(spec, chain);
+        let result = trace::reading(Reader::Chain, spec, || self.chain_inner(spec, chain));
         self.in_chain_resolution = saved_in_chain;
         self.wave28_remembered_target_player = saved_wave28_rem_player;
         self.wave28_chain_has_object_target = saved_wave28_obj_tgt;

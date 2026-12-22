@@ -13,6 +13,7 @@ mod counters;
 mod creature_type;
 mod cycling;
 mod delve;
+mod diagnose;
 mod dig;
 mod divided_damage;
 mod dredge;

@@ -5,6 +5,7 @@ use baylee_cards_pool as _;
 
 mod adopt;
 mod batch;
+mod blockers;
 mod card_batch;
 mod check_card;
 mod check_costs;
@@ -214,6 +215,7 @@ fn main() -> anyhow::Result<()> {
             causes,
             list_read,
             dump,
+            blockers,
         } => transcode_report(
             &root,
             &scripts,
@@ -227,6 +229,7 @@ fn main() -> anyhow::Result<()> {
             &Listing {
                 list_read,
                 dump: dump.as_deref(),
+                blockers,
             },
         ),
         Cmd::Batch {
@@ -260,7 +263,8 @@ fn main() -> anyhow::Result<()> {
             name,
             scripts,
             cache,
-        } => explain(&root, &name, &scripts, &cache),
+            blockers,
+        } => explain(&root, &name, &scripts, &cache, blockers),
         Cmd::CardBatch {
             cards,
             out,
