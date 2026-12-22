@@ -25,6 +25,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
     match filter {
         Filter::EnteredThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::Tapped
         | Filter::Untapped
         | Filter::Attacking
@@ -1256,7 +1257,8 @@ pub(crate) fn card_reads_spells_cast_log(def: &CardDef) -> bool {
 }
 
 /// Whether `def` reads per-turn who placed counters on a permanent
-/// (`Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }`).
+/// (`Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }`,
+/// `Filter::YouPutCounterOnThisTurn`).
 pub(crate) fn card_reads_counter_placers(def: &CardDef) -> bool {
     card_reads_pred(
         def,
@@ -1266,6 +1268,10 @@ pub(crate) fn card_reads_counter_placers(def: &CardDef) -> bool {
                 baylee_cards_dsl::Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }
             )
         },
+        &|_| false,
+    ) || card_reads_filter_or_modifier(
+        def,
+        &|filter| matches!(filter, baylee_cards_dsl::Filter::YouPutCounterOnThisTurn(_)),
         &|_| false,
     )
 }
@@ -2076,7 +2082,9 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
         | Filter::TargetsYouControl(f)
-        | Filter::ActivatedAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
+        | Filter::ActivatedAbilityFrom(f)
+        | Filter::AbilityFrom(f)
+        | Filter::TriggeredAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
         Filter::CmcAtMostAmount(a)
         | Filter::CmcEqualsAmount(a)
         | Filter::PowerAtMostAmount(a)
@@ -2558,7 +2566,9 @@ fn filter_reads_fm(
         | Filter::ControllerControls(f)
         | Filter::TargetsYouControl(f)
         | Filter::FirstMatchingSpellThisTurn(f)
-        | Filter::ActivatedAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
+        | Filter::ActivatedAbilityFrom(f)
+        | Filter::AbilityFrom(f)
+        | Filter::TriggeredAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
         Filter::CmcAtMostAmount(a)
         | Filter::CmcEqualsAmount(a)
         | Filter::PowerAtMostAmount(a)

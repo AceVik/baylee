@@ -353,6 +353,12 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ActivatedAbilityFrom(filter) => {
             stack_filters::activated_source_matches(filter, state, obj, you, context)
         }
+        Filter::AbilityFrom(filter) => {
+            stack_filters::ability_source_matches(filter, state, obj, you, context)
+        }
+        Filter::TriggeredAbilityFrom(filter) => {
+            stack_filters::triggered_source_matches(filter, state, obj, you, context)
+        }
         Filter::TargetsPermanentYouControl => {
             let pre_stack_projection = state
                 .object(obj.id)
@@ -565,6 +571,14 @@ pub(crate) fn matches_projected_with_choices(
                     },
                     you,
                 ))
+        }
+        Filter::YouPutCounterOnThisTurn(kind) => {
+            state.per_turn.counter_placers.items.iter().any(|record| {
+                record.by == you
+                    && record.target.object == obj.id
+                    && record.target.version == obj.version
+                    && kind.is_none_or(|kind| kind == record.kind)
+            })
         }
         Filter::EnteredCurrentZoneThisTurn(from) => {
             state.per_turn.zone_changes.items.iter().any(|record| {

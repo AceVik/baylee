@@ -295,3 +295,320 @@ fn a_bigger_creature_entering_is_compared_as_it_enters_and_as_the_ability_resolv
         );
     }
 }
+
+const TOY: u32 = 9730;
+const MONK: u32 = 9731;
+const ZAP: u32 = 9732;
+const PROBE: u32 = 9733;
+const RISER: u32 = 9734;
+
+/// The objects the ability `index` of `probe` may be pointed at.
+#[track_caller]
+fn aims(engine: &mut Bench, probe: ObjectId, index: u32) -> Vec<ObjectId> {
+    activate(engine, me(), probe, index);
+    let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
+        panic!("no target asked for: {:?}", engine.pending());
+    };
+    options
+}
+
+#[track_caller]
+fn top(engine: &Bench) -> ObjectId {
+    *engine
+        .state()
+        .zones
+        .list(ZoneLocation::Stack)
+        .last()
+        .expect("something on the stack")
+}
+
+const fn copy_of(filter: &'static Filter) -> AbilityDef {
+    free(
+        &[Effect::CopyTargetAbility],
+        Some(TargetReq::one(TargetSpec::AbilityOnStack(filter))),
+    )
+}
+
+/// "Copy target activated or triggered ability you control from an artifact
+/// source" and "copy target triggered ability you control": the source is
+/// read as it last existed (CR 113.7a), and a keyword's triggered ability is
+/// one although no printed line put it on the stack.
+#[test]
+fn an_ability_on_the_stack_is_chosen_by_its_source_and_by_its_kind() {
+    static FROM_ARTIFACT: Filter = Filter::And(&[
+        Filter::ControlledByYou,
+        Filter::AbilityFrom(&Filter::ARTIFACT),
+    ]);
+    static TRIGGERED: Filter = Filter::And(&[
+        Filter::ControlledByYou,
+        Filter::TriggeredAbilityFrom(&Filter::Any),
+    ]);
+    static TRIGGERED_ARTIFACT: Filter = Filter::TriggeredAbilityFrom(&Filter::ARTIFACT);
+    static TOY_ABILITIES: &[AbilityDef] = &[paid(
+        baylee_cards_dsl::Cost {
+            mana: baylee_core::mana::ManaCost::ZERO,
+            parts: &[baylee_cards_dsl::CostPart::SacrificeSelf],
+        },
+        &[Effect::GainLife {
+            amount: Amount::Fixed(1),
+        }],
+        None,
+    )];
+    static ZAP_ABILITIES: &[AbilityDef] = &[spell!(&[Effect::GainLife {
+        amount: Amount::Fixed(10),
+    }])];
+    static PROBE_ABILITIES: &[AbilityDef] = &[
+        copy_of(&FROM_ARTIFACT),
+        copy_of(&TRIGGERED),
+        copy_of(&TRIGGERED_ARTIFACT),
+    ];
+    let cards = vec![
+        card(
+            TOY,
+            face("Toy", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            TOY_ABILITIES,
+        ),
+        card(
+            MONK,
+            creature_face("Monk", "{0}", 1, 1),
+            KeywordSet::PROWESS,
+            &[],
+        ),
+        card(
+            ZAP,
+            face("Zap", "{0}", TypeSet::INSTANT),
+            KeywordSet::EMPTY,
+            ZAP_ABILITIES,
+        ),
+        card(
+            PROBE,
+            creature_face("Probe", "{0}", 1, 1),
+            KeywordSet::EMPTY,
+            PROBE_ABILITIES,
+        ),
+    ];
+    let mut engine = bench_now(
+        9730,
+        cards,
+        [
+            Seat::with(&[TOY, MONK, PROBE]).holding(&[ZAP]),
+            Seat::with(&[TOY]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let probe = the(&engine, ZoneLocation::Battlefield, PROBE);
+    let monk = the(&engine, ZoneLocation::Battlefield, MONK);
+    let toy = objects(&engine, ZoneLocation::Battlefield, TOY)
+        .into_iter()
+        .find(|&id| engine.state().object(id).unwrap().controller == me())
+        .expect("my toy");
+    cast(&mut engine, ZAP);
+    let prowess = top(&engine);
+    activate(&mut engine, me(), toy, 0);
+    let toy_ability = top(&engine);
+    assert!(
+        objects(&engine, ZoneLocation::Battlefield, TOY).len() == 1,
+        "my toy was sacrificed for its ability"
+    );
+    assert_eq!(aims(&mut engine, probe, 0), [toy_ability]);
+    choose(&mut engine, toy_ability);
+    assert_eq!(aims(&mut engine, probe, 1), [prowess]);
+    choose(&mut engine, prowess);
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), 20 + 10 + 2, "the toy's ability twice");
+    let power = |engine: &Bench| {
+        engine
+            .state()
+            .object(monk)
+            .and_then(|monk| monk.characteristics().power)
+    };
+    assert_eq!(power(&engine), Some(3), "prowess twice");
+}
+
+/// Unearth is an activated ability (CR 702.84a), so no triggered one.
+#[test]
+fn an_unearth_ability_was_activated() {
+    static ACTIVATED: Filter = Filter::ActivatedAbilityFrom(&Filter::Any);
+    static EITHER: Filter = Filter::AbilityFrom(&Filter::CREATURE);
+    static TRIGGERED: Filter = Filter::TriggeredAbilityFrom(&Filter::Any);
+    static RISER_ABILITIES: &[AbilityDef] = &[AbilityDef::Unearth {
+        cost: baylee_cards_dsl::Cost::FREE,
+    }];
+    let cards = || {
+        vec![card(
+            RISER,
+            creature_face("Riser", "{0}", 2, 2),
+            KeywordSet::EMPTY,
+            RISER_ABILITIES,
+        )]
+    };
+    for (revision, activated) in [(5, false), (6, true)] {
+        let mut engine = bench_at(
+            revision,
+            9734,
+            cards(),
+            [Seat::default().holding(&[RISER]), Seat::default()],
+        );
+        to_main(&mut engine, me());
+        let riser = the(&engine, ZoneLocation::Hand(me()), RISER);
+        engine
+            .dev_state_mut(me())
+            .expect("dev commands")
+            .move_object(
+                riser,
+                ZoneLocation::Graveyard(me()),
+                crate::zone::ZonePosition::Top,
+                crate::event::Cause::Effect,
+            )
+            .expect("into the graveyard");
+        engine.refresh_offer();
+        activate(&mut engine, me(), riser, 0);
+        let state = engine.state();
+        let ability = state.object(top(&engine)).expect("the unearth ability");
+        let matches =
+            |filter| crate::eval::matches(filter, state, ability, me(), riser);
+        assert_eq!(matches(&ACTIVATED), activated, "rules revision {revision}");
+        assert!(matches(&EITHER));
+        assert!(!matches(&TRIGGERED));
+    }
+}
+
+const TRICKSTER: u32 = 9740;
+const COUNTERS: u32 = 9741;
+const BUDDY: u32 = 9742;
+
+/// "Each creature you control that you've put one or more +1/+1 counters on
+/// this turn has hexproof": of this turn, by you, and on the creature as it
+/// is now.
+#[test]
+fn a_creature_you_put_a_counter_on_this_turn_is_marked_until_the_turn_ends() {
+    static MARKED: Filter = Filter::And(&[
+        Filter::YOUR_CREATURE,
+        Filter::YouPutCounterOnThisTurn(Some(CounterKind::P1P1)),
+    ]);
+    static ANY_KIND: Amount = Amount::CountOf {
+        filter: &Filter::And(&[
+            Filter::ControlledByYou,
+            Filter::YouPutCounterOnThisTurn(None),
+        ]),
+        zone: ZoneSel::Battlefield,
+    };
+    static TRICKSTER_ABILITIES: &[AbilityDef] = &[
+        baylee_cards_dsl::static_ability!(
+            MARKED,
+            baylee_cards_dsl::Modifier::AddKeyword(KeywordSet::HEXPROOF)
+        ),
+        free(&[Effect::GainLife { amount: ANY_KIND }], None),
+        free(
+            &[Effect::AddCounter {
+                kind: CounterKind::Charge,
+                amount: Amount::Fixed(1),
+            }],
+            Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+        ),
+    ];
+    static COUNTERS_ABILITIES: &[AbilityDef] = &[free(
+        &[Effect::AddCounter {
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1),
+        }],
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    )];
+    let cards = vec![
+        card(
+            TRICKSTER,
+            creature_face("Trickster", "{0}", 1, 1),
+            KeywordSet::EMPTY,
+            TRICKSTER_ABILITIES,
+        ),
+        card(
+            COUNTERS,
+            face("Font", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            COUNTERS_ABILITIES,
+        ),
+        card(
+            BUDDY,
+            creature_face("Buddy", "{0}", 1, 1),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
+    let mut engine = bench_now(
+        9740,
+        cards,
+        [
+            Seat::with(&[TRICKSTER, COUNTERS, BUDDY]),
+            Seat::with(&[COUNTERS]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let trickster = the(&engine, ZoneLocation::Battlefield, TRICKSTER);
+    let buddy = the(&engine, ZoneLocation::Battlefield, BUDDY);
+    let font = |engine: &Bench, seat| {
+        objects(engine, ZoneLocation::Battlefield, COUNTERS)
+            .into_iter()
+            .find(|&id| engine.state().object(id).unwrap().controller == seat)
+            .expect("a font")
+    };
+    let hexproof = |engine: &Bench, id| {
+        engine
+            .state()
+            .object(id)
+            .expect("on the battlefield")
+            .characteristics()
+            .keywords
+            .contains(KeywordSet::HEXPROOF)
+    };
+    assert!(engine.state().per_turn.counter_placers.tracked);
+
+    // An opponent's counter does not count, and neither does another kind.
+    walk_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == me()),
+    );
+    let mine = font(&engine, me());
+    let theirs = font(&engine, them());
+    engine.apply(me(), PlayerAction::PassPriority).unwrap();
+    activate(&mut engine, them(), theirs, 0);
+    engine
+        .apply(
+            them(),
+            PlayerAction::ChooseTargets {
+                objects: vec![buddy],
+                players: vec![],
+            },
+        )
+        .unwrap();
+    walk_until(&mut engine, |e| {
+        e.state().zones.stack_is_empty()
+            && matches!(e.pending(), Pending::Priority { player, .. } if *player == me())
+    });
+    assert_eq!(plus_counters(&engine, buddy), 1);
+    assert!(!hexproof(&engine, buddy), "their counter");
+    activate(&mut engine, me(), trickster, 2);
+    choose(&mut engine, buddy);
+    settle(&mut engine, me());
+    assert!(!hexproof(&engine, buddy), "a charge counter");
+
+    activate(&mut engine, me(), mine, 0);
+    choose(&mut engine, buddy);
+    settle(&mut engine, me());
+    assert!(hexproof(&engine, buddy));
+    assert!(!hexproof(&engine, trickster));
+    activate(&mut engine, me(), trickster, 1);
+    settle(&mut engine, me());
+    assert_eq!(
+        life(&engine, me()),
+        21,
+        "one permanent, whatever the counters"
+    );
+
+    walk_until(&mut engine, |e| {
+        e.state().turn.active == them()
+            && matches!(e.pending(), Pending::Priority { player, .. } if *player == me())
+    });
+    assert_eq!(plus_counters(&engine, buddy), 2, "the counters stay");
+    assert!(!hexproof(&engine, buddy), "the turn is over");
+}

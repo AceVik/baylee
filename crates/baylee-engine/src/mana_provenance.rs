@@ -427,6 +427,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::Untapped
         | Filter::EnteredThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         | Filter::HasCounter(_)

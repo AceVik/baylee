@@ -561,6 +561,7 @@ impl HeuristicAgent {
             | Filter::Solved
             | Filter::PutIntoGraveyardThisTurn
             | Filter::SurveilledByYouThisTurn
+            | Filter::YouPutCounterOnThisTurn(_)
             | Filter::ControlledByYourTeam
             | Filter::ControlledByPlayerWhoChoseMode(_)
             | Filter::CreatedBySource
@@ -581,6 +582,8 @@ impl HeuristicAgent {
         | Filter::CanTransform
         | Filter::Flipped
         | Filter::ActivatedAbilityFrom(_)
+        | Filter::AbilityFrom(_)
+        | Filter::TriggeredAbilityFrom(_)
         | Filter::TargetsPermanentYouControl
         | Filter::TargetsYouControl(_)
         | Filter::HasRampage

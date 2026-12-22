@@ -709,6 +709,25 @@ pub enum Filter {
     /// than this creature's toughness" (*Thunderkin Awakener*). An object without
     /// a toughness never matches. Appended to preserve replay identities.
     ToughnessAtLeastAmount(&'static crate::Amount),
+    /// An activated or a triggered ability on the stack whose exact source
+    /// matches this filter: "target activated or triggered ability you control
+    /// from an artifact source" (*Scientist Supreme of A.I.M.*). The source is
+    /// read as it is, or as it last existed (CR 113.7a). Appended to preserve
+    /// replay identities.
+    AbilityFrom(&'static Filter),
+    /// A triggered ability on the stack whose exact source matches this filter:
+    /// "target triggered ability you control" (*Strionic Resonator*). Under
+    /// [`Self::Any`] the source is not asked for, so an ability without one, as
+    /// an emblem's or the game's own, is matched too. Appended to preserve replay
+    /// identities.
+    TriggeredAbilityFrom(&'static Filter),
+    /// An object "you've put" a counter of this kind on this turn, or any
+    /// counter for `None` (*Kid Loki*, *La Forge, Thoughtful as Ever*): the
+    /// player who put it is "you" (CR 122.6, counters it entered with
+    /// included), and the object is still the one that got it (CR 400.7). It
+    /// need not have the counter any more. Appended to preserve replay
+    /// identities.
+    YouPutCounterOnThisTurn(Option<crate::CounterKind>),
 }
 
 /// What kind of source produced mana a spell was cast with

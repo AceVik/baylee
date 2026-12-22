@@ -4380,6 +4380,7 @@ impl Tx<'_> {
                 "TargetSpec::SpellOrAbility({})",
                 ctrl.as_deref().unwrap_or("&Filter::Any")
             )),
+            (false, _, _) => self.lane_mixed2_ability_target(valid, ctrl, activated, triggered),
             _ => None,
         }
     }
@@ -8219,6 +8220,9 @@ impl Tx<'_> {
                     | "Triggered,Activated"
                     | "Activated.YouCtrl,Triggered.YouCtrl"
                     | "Triggered.YouCtrl,Activated.YouCtrl"
+                    | "Triggered"
+                    | "Triggered.YouCtrl"
+                    | "Activated.YouCtrl"
                     | "Spell,Activated,Triggered"
                     | "Activated,Triggered,Spell"
                     | "Spell,Triggered,Activated",
@@ -8292,7 +8296,10 @@ impl Tx<'_> {
                     | "Activated,Triggered"
                     | "Triggered,Activated"
                     | "Activated.YouCtrl,Triggered.YouCtrl"
-                    | "Triggered.YouCtrl,Activated.YouCtrl",
+                    | "Triggered.YouCtrl,Activated.YouCtrl"
+                    | "Triggered"
+                    | "Triggered.YouCtrl"
+                    | "Activated.YouCtrl",
                 ),
                 None,
             ) if targets_here

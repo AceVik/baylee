@@ -102,3 +102,80 @@ fn a_creature_that_outgrows_this_one_is_compared_once_and_asked_twice() {
         assert!(!said(&outgrown(valid, again)).contains("EvolveFromEvent"));
     }
 }
+
+#[test]
+fn an_ability_on_the_stack_is_a_target_by_its_kind_and_its_source() {
+    let copy = |kinds: &str, source: &str| {
+        creature(&format!(
+            "A:AB$ CopySpellAbility | Cost$ T | TargetType$ {kinds} | ValidTgts$ {source} | MayChooseTarget$ True"
+        ))
+    };
+    let mine = "Activated.YouCtrl,Triggered.YouCtrl";
+    for (kinds, source, filter) in [
+        (
+            mine,
+            "Artifact",
+            "Filter::And(&[Filter::ControlledByYou, Filter::AbilityFrom(&Filter::ARTIFACT)])",
+        ),
+        (
+            mine,
+            "Card.Creature",
+            "Filter::And(&[Filter::ControlledByYou, Filter::AbilityFrom(&Filter::CREATURE)])",
+        ),
+        (
+            mine,
+            "Card.Colorless,Emblem",
+            "Filter::And(&[Filter::ControlledByYou, Filter::AbilityFrom(&Filter::IsColorless)])",
+        ),
+        (
+            "Triggered.YouCtrl",
+            "Card,Emblem",
+            "Filter::And(&[Filter::ControlledByYou, Filter::TriggeredAbilityFrom(&Filter::Any)])",
+        ),
+        (
+            "Triggered",
+            "Enchantment",
+            "Filter::TriggeredAbilityFrom(&Filter::ENCHANTMENT)",
+        ),
+    ] {
+        says(
+            &copy(kinds, source),
+            &[
+                filter,
+                "Effect::CopyTargetAbility",
+                "TargetSpec::AbilityOnStack(&TARGET1)",
+            ],
+        );
+    }
+    // Any source at all stays the older words.
+    says(
+        &copy(mine, "Card,Emblem"),
+        &["TargetSpec::AbilityOnStack(&Filter::ControlledByYou)"],
+    );
+    refused(&copy(mine, "Emblem"));
+}
+
+#[test]
+fn a_counter_you_put_on_it_this_turn_is_read_with_its_kind() {
+    says(
+        &creature(
+            "S:Mode$ Continuous | Affected$ Creature.YouCtrl+countersReceivedThisTurn_GE1_P1P1_You | AddKeyword$ Hexproof",
+        ),
+        &["Filter::YouPutCounterOnThisTurn(Some(CounterKind::P1P1))"],
+    );
+    says(
+        &creature(
+            "A:AB$ GainLife | Cost$ T | LifeAmount$ X\nSVar:X:Count$Valid Permanent.YouCtrl+countersReceivedThisTurn_GE1_Any_You",
+        ),
+        &["Filter::YouPutCounterOnThisTurn(None)"],
+    );
+    // Two of them, or an opponent's, is another sentence.
+    for atom in [
+        "countersReceivedThisTurn_GE2_P1P1_You",
+        "countersReceivedThisTurn_GE1_P1P1_Opponent",
+    ] {
+        refused(&creature(&format!(
+            "S:Mode$ Continuous | Affected$ Creature.YouCtrl+{atom} | AddKeyword$ Hexproof"
+        )));
+    }
+}

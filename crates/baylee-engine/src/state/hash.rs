@@ -4070,6 +4070,21 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(681);
             hash_filter_amount(h, amt);
         }
+        F::AbilityFrom(filter) => {
+            h.u8(255);
+            h.u16(682);
+            filter_hash(h, filter);
+        }
+        F::TriggeredAbilityFrom(filter) => {
+            h.u8(255);
+            h.u16(683);
+            filter_hash(h, filter);
+        }
+        F::YouPutCounterOnThisTurn(kind) => {
+            h.u8(255);
+            h.u16(684);
+            kind.hash(h);
+        }
     }
 }
 
@@ -4112,7 +4127,9 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::ControllerControls(inner)
         | F::TargetsYouControl(inner)
         | F::FirstMatchingSpellThisTurn(inner)
-        | F::ActivatedAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),
+        | F::ActivatedAbilityFrom(inner)
+        | F::AbilityFrom(inner)
+        | F::TriggeredAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),
         _ => false,
     }
 }

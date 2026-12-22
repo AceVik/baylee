@@ -17,6 +17,7 @@ impl Tx<'_> {
     /// One atom of a valid-string no older reader has a filter for.
     pub(super) fn lane_mixed2_atom(&self, atom: &str) -> Option<String> {
         self.lane_mixed2_toughness_atom(atom)
+            .or_else(|| Self::lane_mixed2_counter_history_atom(atom))
     }
 
     /// "With toughness less than or equal to the number of Islands you
@@ -46,6 +47,53 @@ impl Tx<'_> {
             )),
             _ => None,
         }
+    }
+
+    /// "Target triggered ability you control", "target activated or triggered
+    /// ability you control from a creature source": the kinds of ability, whose
+    /// they are (`ctrl`, a filter reference) and what their source is.
+    pub(super) fn lane_mixed2_ability_target(
+        &mut self,
+        valid: &str,
+        ctrl: Option<String>,
+        activated: bool,
+        triggered: bool,
+    ) -> Option<String> {
+        // An emblem is a source without a colour and without a card type, and
+        // the script lists it apart; "card" beside it is any source.
+        let source = match valid {
+            "Card" | "Card,Emblem" | "Emblem,Card" => "Filter::Any".to_string(),
+            "Card.Colorless,Emblem" => self.filter_expr("Card.Colorless")?,
+            _ if valid.contains("Emblem") => return None,
+            _ => self.filter_expr(valid)?,
+        };
+        let kind = match (activated, triggered) {
+            (true, true) => "Filter::AbilityFrom",
+            (true, false) => "Filter::ActivatedAbilityFrom",
+            (false, true) => "Filter::TriggeredAbilityFrom",
+            (false, false) => return None,
+        };
+        let ability = format!("{kind}(&{source})");
+        let expr = match ctrl {
+            None => ability,
+            Some(ctrl) if ctrl.starts_with("&Filter::") => {
+                format!("Filter::And(&[{}, {ability}])", &ctrl[1..])
+            }
+            Some(_) => return None,
+        };
+        let name = self.body.filter_static("TARGET", &expr);
+        Some(format!("TargetSpec::AbilityOnStack(&{name})"))
+    }
+
+    /// "That you've put one or more +1/+1 counters on this turn"
+    /// (`countersReceivedThisTurn_GE1_P1P1_You`).
+    fn lane_mixed2_counter_history_atom(atom: &str) -> Option<String> {
+        let rest = atom.strip_prefix("countersReceivedThisTurn_GE1_")?;
+        let kind = match rest.strip_suffix("_You")? {
+            "Any" => "None".to_string(),
+            code => format!("Some({})", super::constants::counter_kind(code)?),
+        };
+        Some(format!("Filter::YouPutCounterOnThisTurn({kind})"))
     }
 
     /// "Whenever another creature you control enters, if it has greater power

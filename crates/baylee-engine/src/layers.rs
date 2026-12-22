@@ -971,7 +971,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::HasNonManaActivatedAbility => {
             matches!(layer, Layer::Ability | Layer::Type)
         }
-        Filter::ActivatedAbilityFrom(filter) => could_change_match(modifier, filter, layer),
+        Filter::ActivatedAbilityFrom(filter)
+        | Filter::AbilityFrom(filter)
+        | Filter::TriggeredAbilityFrom(filter) => could_change_match(modifier, filter, layer),
         Filter::TargetsPermanentYouControl => matches!(layer, Layer::Control),
         Filter::TargetsYouControl(filter) => {
             matches!(layer, Layer::Control) || could_change_match(modifier, filter, layer)
@@ -1011,6 +1013,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::EnteredThisTurn
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         | Filter::AttackedThisTurn

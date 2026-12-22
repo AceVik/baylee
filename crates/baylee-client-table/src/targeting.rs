@@ -730,6 +730,7 @@ fn matches_at(
         | Filter::Solved
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::ControlledByYourTeam
         | Filter::ControlledByPlayerWhoChoseMode(_)
         | Filter::CreatedBySource
@@ -763,6 +764,8 @@ fn matches_at(
         // Damage-source LKI rows are sent only for a source-choice decision,
         // so following the live source handle here would be unsound.
         | Filter::ActivatedAbilityFrom(_)
+        | Filter::AbilityFrom(_)
+        | Filter::TriggeredAbilityFrom(_)
         | Filter::HasRampage
         | Filter::HasToxic
         | Filter::HasCumulativeUpkeep
