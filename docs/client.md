@@ -4871,7 +4871,9 @@ driven by a tape instead of a socket.
   brings it back from *Archived*. The same menu holds the consent for a
   hosted game (*Let others see my hand and deck in this game's replay*,
   On/Off, `PUT /replays/{g}/share`), which the end sheet of a hosted game
-  shows ticked over its ways. A replay opens as `Screen::Replay`, never
+  shows ticked over its ways. A choice the gateway did not take goes back to
+  what still holds there, on the sheet as in the list; a page of the list that
+  did not come is said and can be asked for again. A replay opens as `Screen::Replay`, never
   `Screen::Seated`; leaving it comes back to the tab. *Watch replay* stands
   on a finished game's end sheet (a local game, a hosted one the player sat
   in); a replay's end sheet offers *Watch again*, *Watch from…* and *Back to

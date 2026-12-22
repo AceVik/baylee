@@ -431,18 +431,18 @@ fn pages_replace_at_offset_zero_and_append_after() {
         ),
     );
     assert_eq!(hosted_ids(&library), ["a", "b", "c"]);
-    assert_eq!(library.online_held, 3);
+    assert_eq!(library.online_held, 4);
     assert!(library.more_online());
 
     library.add_page(
         "gw",
-        3,
+        4,
         &page(
             &[("d", "2026-10-10T10:00:00Z"), ("e", "2026-10-09T10:00:00Z")],
-            5,
+            6,
         ),
     );
-    assert_eq!(library.online_held, 5);
+    assert_eq!(library.online_held, 6);
     assert!(!library.more_online());
 
     // A first page again forgets those and keeps the local ones.
@@ -898,8 +898,8 @@ fn the_first_page_keeps_local_and_archived_entries() {
     assert_eq!((library.online_held, library.online_total), (1, 1));
     assert!(!library.more_online());
 
-    // And a later page counts only what it adds, the archived ones not
-    // among the held.
+    // And a later page counts on from there, the archived ones not among
+    // the held.
     library.add_page("gw", 1, &page(&[("y", "2026-10-13T10:00:00Z")], 3));
     assert_eq!(library.online_held, 2);
     assert!(library.more_online());
@@ -1016,6 +1016,43 @@ fn archiving_moves_an_entry_between_the_lists() {
     library.set_archived(&hosted_source("a"), false);
     assert_eq!(shown_ids(&library, SourceFilter::All), ["a", "b"]);
     assert_eq!(shown_ids(&library, SourceFilter::Archived), ["l.gz"]);
+}
+
+/// A game that goes to the archive leaves the gateway's list too, so the next
+/// page begins one place earlier: read from the old place, the first game
+/// behind the page was in no list until the tab was opened again.
+#[test]
+fn archiving_a_game_skips_none_on_the_next_page() {
+    let days = ["09", "08", "07", "06", "05"];
+    let whole: Vec<(String, String)> = days
+        .iter()
+        .map(|day| (format!("g{day}"), format!("2026-10-{day}T10:00:00Z")))
+        .collect();
+    // The gateway's list without the archived ones, two games a page.
+    let ask = |library: &mut Library, archived: &[&str]| {
+        let list: Vec<(&str, &str)> = whole
+            .iter()
+            .map(|(id, at)| (id.as_str(), at.as_str()))
+            .filter(|(id, _)| !archived.contains(id))
+            .collect();
+        let from = library.online_held;
+        let games: Vec<_> = list.iter().skip(from as usize).take(2).copied().collect();
+        library.add_page("gw", from, &page(&games, list.len() as u64));
+    };
+    let mut library = Library::default();
+    ask(&mut library, &[]);
+    library.set_archived(&hosted_source("g09"), true);
+    ask(&mut library, &["g09"]);
+    assert_eq!(hosted_ids(&library), ["g09", "g08", "g07", "g06"]);
+    // Pressed twice, it still moved once.
+    library.set_archived(&hosted_source("g09"), false);
+    library.set_archived(&hosted_source("g09"), false);
+    while library.more_online() {
+        let before = library.online_held;
+        ask(&mut library, &[]);
+        assert!(library.online_held > before, "a page that leads nowhere");
+    }
+    assert_eq!(hosted_ids(&library), ["g09", "g08", "g07", "g06", "g05"]);
 }
 
 /// Archived is its own filter: it shows only archived entries, from both

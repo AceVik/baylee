@@ -410,11 +410,11 @@ pub(super) fn poll(
                 }
                 Reply::Replays(page) => super::replays::online_page(&mut state, &page),
                 Reply::ReplaysArchived(page) => super::replays::archived_page(&mut state, &page),
-                Reply::ReplayRefused(why) => {
-                    // Read again: what the list shows came from this client's
-                    // own guess at the answer.
-                    state.replays.forget_visit();
-                    state.lobby.say(why);
+                Reply::ReplaysUnread { archived } => {
+                    super::replays::unread(&mut state, archived);
+                }
+                Reply::ReplayRefused { why, consent } => {
+                    super::replays::refused(&mut state, why, consent);
                 }
                 Reply::AutoSaved { deck_id, archived } => {
                     super::decksave::save_landed(

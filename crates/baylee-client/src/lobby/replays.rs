@@ -365,6 +365,7 @@ fn send_archive(state: &LobbyState, mailbox: &Mailbox, game: &str, archived: boo
         ehttp::Method::PUT,
         &format!("/replays/{game}/archived"),
         &serde_json::json!({ "archived": archived }),
+        None,
     );
 }
 
@@ -377,17 +378,20 @@ pub(super) fn send_share(state: &LobbyState, mailbox: &Mailbox, game: &str, shar
         ehttp::Method::PUT,
         &format!("/replays/{game}/share"),
         &serde_json::json!({ "shared": shared }),
+        Some((game.to_string(), shared)),
     );
 }
 
 /// Sends a change to the gateway with the session, off the lobby's chain;
-/// a refusal is said on the status line in the gateway's words.
+/// a refusal is said on the status line in the gateway's words. `consent` is
+/// the game and the choice, where the change is one of sharing.
 fn send(
     state: &LobbyState,
     mailbox: &Mailbox,
     method: ehttp::Method,
     path: &str,
     body: &serde_json::Value,
+    consent: Option<(String, bool)>,
 ) {
     let Some(token) = state.lobby.token() else {
         return;
@@ -422,10 +426,43 @@ fn send(
         if let Ok(mut box_) = box_.lock() {
             box_.push(Reply::Remote(
                 epoch,
-                Box::new(Reply::ReplayRefused(refused)),
+                Box::new(Reply::ReplayRefused {
+                    why: refused,
+                    consent,
+                }),
             ));
         }
     });
+}
+
+/// The gateway did not take a change: the list, which shows this client's own
+/// guess at the answer, is read again, and the end sheet's consent goes back
+/// to what the gateway still holds. Left as pressed, the box said "not
+/// shared" over a hand the others could go on seeing.
+pub(super) fn refused(state: &mut LobbyState, why: String, consent: Option<(String, bool)>) {
+    state.replays.forget_visit();
+    if let Some((game, asked)) = consent
+        && state.replays.end_share == Some((game.clone(), asked))
+    {
+        state.replays.end_share = Some((game, !asked));
+        state.replays.end_redraw = true;
+    }
+    state.lobby.say(why);
+}
+
+/// A page did not come. The list says so and can be asked for again: while
+/// it counted as still asking, "older games" stayed grey for the whole visit
+/// and the hosted games were missing without a word.
+pub(super) fn unread(state: &mut LobbyState, archived: bool) {
+    if archived {
+        state.replays.archived = Online::Unasked;
+    } else {
+        state.replays.online = Online::Read;
+    }
+    let lang = state.lobby.lang();
+    state
+        .lobby
+        .say(ReplayPhrase::OnlineUnread.text(lang).to_string());
 }
 
 /// Asks the gateway for the account's archived games.
@@ -439,13 +476,14 @@ fn ask_archived(state: &mut LobbyState, mailbox: &Mailbox) {
         return;
     };
     state.replays.archived = Online::Asking(0);
-    super::http::ask_aside::<ReplayPage>(
+    super::http::ask_aside_or::<ReplayPage>(
         &state.gateway,
         "/replays?archived=true&offset=0&limit=50",
         token,
         state.gateway_epoch,
         mailbox,
         Reply::ReplaysArchived,
+        Some(Reply::ReplaysUnread { archived: true }),
     );
 }
 
@@ -465,13 +503,14 @@ pub(super) fn ask_online(state: &mut LobbyState, mailbox: &Mailbox, offset: u64)
         return;
     };
     state.replays.online = Online::Asking(offset);
-    super::http::ask_aside::<ReplayPage>(
+    super::http::ask_aside_or::<ReplayPage>(
         &state.gateway,
         &format!("/replays?offset={offset}&limit=20"),
         token,
         state.gateway_epoch,
         mailbox,
         Reply::Replays,
+        Some(Reply::ReplaysUnread { archived: false }),
     );
 }
 

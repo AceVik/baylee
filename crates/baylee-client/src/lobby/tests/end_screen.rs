@@ -1050,6 +1050,40 @@ fn pressing_the_consent_flips_it_and_redraws_without_closing_the_table() {
     );
 }
 
+/// The gateway did not take the choice (the line was down as the game ended):
+/// the box goes back to what still holds there. It stayed unticked before,
+/// over a hand the others could go on seeing.
+#[test]
+fn a_consent_the_gateway_refused_is_drawn_as_it_still_stands() {
+    let mut app = headless();
+    seated_at(&mut app, hosted("g1"));
+    let (_, _) = finished_sheet(&mut app);
+    press(&mut app, Press::End(EndPress::Share));
+    let refuse = |app: &mut App, game: &str| {
+        let epoch = app.world().resource::<LobbyState>().gateway_epoch;
+        let mailbox = app.world().resource::<Mailbox>().clone();
+        mailbox.0.lock().unwrap().push(Reply::Remote(
+            epoch,
+            Box::new(Reply::ReplayRefused {
+                why: "timed out".to_string(),
+                consent: Some((game.to_string(), false)),
+            }),
+        ));
+        for _ in 0..4 {
+            app.update();
+        }
+    };
+    // Another game's answer changes nothing here.
+    refuse(&mut app, "g0");
+    let found = consents(&mut app);
+    assert_eq!(box_of(&app, found[0]), UNTICKED);
+
+    refuse(&mut app, "g1");
+    let found = consents(&mut app);
+    assert_eq!(found.len(), 1);
+    assert_eq!(box_of(&app, found[0]), TICKED, "still shared, and says so");
+}
+
 /// A box left unticked on another game says nothing of this one: this
 /// game's reads ticked, and the first press unticks it and names this game.
 #[test]
