@@ -3239,9 +3239,9 @@ fn wave5_effect_choose_one_phase_conditions_and_event_zones() {
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ Ex\n\
          SVar:Ex:DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile\n";
     assert!(read(self_die_exile).abilities[0].contains("Effect::ExileSource"));
-    assert!(refused(
-        &self_die_exile.replace("ValidCard$ Card.Self", "ValidCard$ Creature.Other")
-    ));
+    // Another creature is the event's card and not this one.
+    let another = self_die_exile.replace("ValidCard$ Card.Self", "ValidCard$ Creature.Other");
+    assert!(read(&another).abilities[0].contains("Effect::ExileEventCardFromGraveyard"));
 }
 
 #[test]

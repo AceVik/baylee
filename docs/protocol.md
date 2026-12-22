@@ -403,6 +403,12 @@ searching one's own for Archivist of Oghma and Wan Shi Tong, Librarian.
 A general search trigger still matches both. Earlier games keep their original
 search event and Wan Shi Tong trigger. All choices use existing questions.
 The six new pool admissions have no previous definitions.
+From revision 6 an ability that ends in "Do this only once each turn" does not
+trigger while its source's controller has taken the action this turn (CR
+603.2h, `GameState::once_each_turn_taken`): declining, or having the ability
+countered, leaves it triggering, and the source's next controller has a go of
+their own. Below it the ability triggers every time, asks for its targets and
+does nothing once the action was taken.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

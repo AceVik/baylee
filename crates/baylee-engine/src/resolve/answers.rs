@@ -1346,7 +1346,7 @@ pub(super) fn resume_may_do_inner(state: &mut GameState, res: &mut Resolution, y
     // The yes uses the turn's one go, before the body runs: the body may
     // suspend, and the go is spent by choosing to do it.
     if yes && let Some(key) = once_each_turn {
-        state.ability_fires.insert(key, 1);
+        state.take_once_each_turn(key, res.controller);
     }
     if yes && let Some(pending) = run_nested(state, res, effects) {
         return Flow::Wait(pending);

@@ -1518,7 +1518,7 @@ pub(super) fn exec_choice(
                         loc.index,
                     )
                 });
-            if key.is_some_and(|key| state.ability_fires.contains_key(&key))
+            if key.is_some_and(|key| state.once_each_turn_taken(key, you))
                 || !may_clause_possible(state, res, effects)
             {
                 return None;
