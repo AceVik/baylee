@@ -13,7 +13,7 @@
 use crate::Duel;
 use crate::lobby::LobbyState;
 use crate::social::SocialHost;
-use baylee_client_core::social::{Body, Social};
+use baylee_client_core::social::{Body, RosterSeat, Social, TableContext};
 use baylee_core::ids::ObjectId;
 use baylee_protocol::social::{Down, Friend, Person, Presence, Sender, Shown, Snapshot};
 
@@ -42,6 +42,9 @@ struct Seed {
     /// Messages that arrive while the chat is closed: each is filed unread
     /// with its toast, as a sealed one would be (no keys here to seal).
     arrivals: Vec<Arrival>,
+    /// The table the social machine is told the player sits at, in a local
+    /// game: `{"names":["Ole","Mira"]}`. Each seed of one is a new table.
+    table: Option<SeededTable>,
     stack: usize,
     /// A seat marked away in the roster the table holds, so the house plays
     /// for it and the banner says so (`hud::lostbanner`).
@@ -60,8 +63,45 @@ struct Seed {
     arrival_teams: Vec<String>,
 }
 
-/// One arriving message for `/seed`: `kind` is `whisper`, `group`, `team` or
-/// `lobby` (the public channel, which counts only when it mentions you).
+/// A table for `/seed`: who else sits there, and whether the player only
+/// watches it.
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct SeededTable {
+    names: Vec<String>,
+    watching: bool,
+}
+
+impl SeededTable {
+    /// The table as the lobby's seat would say it, the player in chair 0.
+    fn context(&self, me: &str) -> TableContext {
+        let seat = |seat: usize, handle: String| RosterSeat {
+            seat: u8::try_from(seat).unwrap_or(u8::MAX),
+            handle,
+            team: None,
+            guest: false,
+        };
+        TableContext {
+            game: uuid::Uuid::now_v7().to_string(),
+            playing: true,
+            roster: std::iter::once(seat(0, me.to_owned()))
+                .chain(
+                    self.names
+                        .iter()
+                        .enumerate()
+                        .map(|(i, name)| seat(i + 1, format!("{name}#{:04x}", 0x2000 + i))),
+                )
+                .collect(),
+            me_seat: (!self.watching).then_some(0),
+            my_team: None,
+            watching: self.watching,
+        }
+    }
+}
+
+/// One arriving message for `/seed`: `kind` is `whisper`, `group`, `team`,
+/// `table` (from the seeded table's first other chair) or `lobby` (the
+/// public channel, which counts only when it mentions you).
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct Arrival {
@@ -138,7 +178,12 @@ pub(super) fn answer(
     {
         return "{\"error\":\"chat preview requires offline mode\"}".to_owned();
     }
-    if seed.friends > 0 || seed.lines > 0 || seed.chat_preview || !seed.arrivals.is_empty() {
+    if seed.friends > 0
+        || seed.lines > 0
+        || seed.chat_preview
+        || seed.table.is_some()
+        || !seed.arrivals.is_empty()
+    {
         let mut host = host;
         if let (Some(host), Some(lobby)) = (host.as_deref_mut(), lobby)
             && host.machine.is_none()
@@ -154,9 +199,13 @@ pub(super) fn answer(
             return "{\"error\":\"no social session\"}".to_string();
         };
         social = seed_the_machine(machine, &seed);
-        let effects = seed_the_arrivals(machine, &seed);
+        if let Some(table) = &seed.table {
+            let table = table.context("Seeded#0001");
+            let _ = machine.on_table(Some(table.clone()));
+            host.staged_table = Some(table);
+        }
         social += seed.arrivals.len();
-        host.carry_out(effects);
+        file_the_arrivals(host, &seed);
     }
     let away = if let Some(seat) = seed.away {
         let Some(duel) = duel.as_deref_mut() else {
@@ -269,7 +318,7 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
     // Ids never repeat across requests, or the machine drops a repeat.
     for arrival in &seed.arrivals {
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let from = friend(0).person;
+        let from = seated(machine, &arrival.kind).unwrap_or_else(|| friend(0).person);
         let text = if arrival.mention {
             format!("[@{}] {}", me.handle, arrival.text)
         } else {
@@ -309,6 +358,12 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
                 game: "seed".to_owned(),
                 team: 1,
             },
+            "table" => {
+                let Some(conv) = machine.table().and_then(TableContext::table_conv) else {
+                    continue;
+                };
+                conv
+            }
             _ => Conv::dm(&me.tag, &from.tag).expect("two tags"),
         };
         effects.extend(machine.file_seeded_line(
@@ -321,6 +376,25 @@ fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_cor
         ));
     }
     effects
+}
+
+/// Files the arrivals and carries out what they raise.
+fn file_the_arrivals(host: &mut SocialHost, seed: &Seed) {
+    if let Some(machine) = host.machine.as_mut() {
+        let effects = seed_the_arrivals(machine, seed);
+        host.carry_out(effects);
+    }
+}
+
+/// Who a line of `kind` `table` comes from: the first other chair.
+fn seated(machine: &Social, kind: &str) -> Option<Person> {
+    let table = machine.table().filter(|_| kind == "table")?;
+    let seat = table.people(&machine.me().tag).next()?;
+    Some(Person {
+        tag: seat.tag()?.to_owned(),
+        handle: seat.handle.clone(),
+        guest: seat.guest,
+    })
 }
 
 fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {

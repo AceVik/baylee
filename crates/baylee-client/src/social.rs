@@ -172,6 +172,10 @@ pub struct SocialHost {
     keep_days: u32,
     /// Password vault lifecycle; no OS store is opened on startup.
     vault: vault_access::Access,
+    /// A table the harness says the player sits at (`/seed`'s `table`): a
+    /// local game has none of its own.
+    #[cfg(feature = "dev-control")]
+    pub(crate) staged_table: Option<TableContext>,
 }
 
 impl SocialHost {
@@ -943,6 +947,8 @@ fn table_context(
     }
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
     let next = context_of(&lobby, duel.as_deref().filter(|_| at_table), at_table);
+    #[cfg(feature = "dev-control")]
+    let next = next.or_else(|| host.staged_table.clone().filter(|_| at_table));
     if host.table.as_ref() == Some(&next) {
         return;
     }
