@@ -1114,6 +1114,8 @@ fn board(card: CardIndex, face: usize) -> Result<(Engine<RegistryLookup>, Object
             .ok_or("the harness was refused the board")?
             .players[0]
             .speed = 4;
+        // A static ability that grants the route has to see the speed too.
+        engine.sync_static_effects();
         engine.refresh_offer();
     }
     Ok((engine, land, arrived_tapped))
