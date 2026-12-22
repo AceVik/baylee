@@ -523,6 +523,13 @@ pub(crate) fn amount_with_event_amount(
         }
         Amount::DistinctColorsAmong(filter) => distinct_colors(state, you, filter, context),
         Amount::BasicLandTypesAmong(filter) => basic_land_types(state, you, filter, context),
+        Amount::SubtypesAmong { kind, filter } => subtypes_of_kind(
+            *kind,
+            state
+                .battlefield_seen()
+                .filter_map(|id| state.object(id))
+                .filter(|object| matches_with_context(filter, state, object, you, context)),
+        ),
         Amount::BlockersBeyondFirst => {
             u32::try_from(state.combat.blocker_count(this).saturating_sub(1)).unwrap_or(u32::MAX)
         }
@@ -1242,6 +1249,26 @@ fn basic_land_types(
         .iter()
         .filter(|t| seen.contains(*t))
         .count() as u32
+}
+
+/// The different subtypes of one kind `objects` have between them (CR 205.3).
+/// A changeling's characteristics name every creature type, and another kind's
+/// subtypes on the same object are not counted.
+pub(crate) fn subtypes_of_kind<'a>(
+    kind: baylee_cards_dsl::SubtypeKind,
+    objects: impl Iterator<Item = &'a crate::object::GameObject>,
+) -> u32 {
+    use baylee_cards_dsl::SubtypeKind;
+    use baylee_core::generated::subtypes::{ALL_CREATURE_TYPES, ALL_PLANESWALKER_TYPES};
+    let mut seen = baylee_core::types::SubtypeSet::EMPTY;
+    for object in objects {
+        seen.union_with(object.characteristics().subtypes);
+    }
+    let of_kind = match kind {
+        SubtypeKind::Creature => ALL_CREATURE_TYPES,
+        SubtypeKind::Planeswalker => ALL_PLANESWALKER_TYPES,
+    };
+    u32::try_from(of_kind.iter().filter(|t| seen.contains(*t)).count()).unwrap_or(u32::MAX)
 }
 
 /// Cards in exile linked to `context.source` (at `source_version` if given,

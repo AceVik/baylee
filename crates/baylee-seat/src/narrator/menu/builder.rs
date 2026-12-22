@@ -295,6 +295,13 @@ impl Builder<'_, '_> {
                         self.table
                             .for_decider(&words::band_prompt_with_one_unbanded())
                     }
+                    // Teamwork's reason is the plain tap: the total it asks
+                    // for is the question's own.
+                    baylee_engine::choice::ChoicePrompt::CostTap
+                        if let Some(power) = words::power_asked_for(total.as_ref()) =>
+                    {
+                        self.table.for_decider(&words::tap_for_power(power))
+                    }
                     // One of several questions of one cost part's kind:
                     // Gush's two Islands are asked one at a time, and
                     // "exactly 1" alone read as one Island (report

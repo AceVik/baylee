@@ -1054,6 +1054,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::ManaCostIs(_)
         | Filter::InZone(_)
         | Filter::Kicked
+        | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou

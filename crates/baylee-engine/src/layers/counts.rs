@@ -63,6 +63,7 @@ pub(super) fn count_controlled(
 /// `CharacteristicPT` (7a) and `SetPTToCount` (7b) alike; `you` is whose
 /// permanents `YouControl` counts. Either count reads other objects, so
 /// both set `read_board`.
+#[allow(clippy::too_many_lines)] // one arm for each count
 pub(super) fn pt_count(
     state: &GameState,
     obj: &GameObject,

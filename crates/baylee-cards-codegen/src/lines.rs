@@ -696,6 +696,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::PlayerDealtNoncombatDamage(_) => &["dealt noncombat damage"],
         T::BecomesTapped(_) => &["tap"],
         T::BecomesUntapped(_) => &["untap"],
+        T::TappedForTeamwork(_) => &["teamwork"],
         T::AbilityActivated { .. } => &["activates"],
         // Badgermole Cub, "Whenever you tap a creature for mana".
         T::TappedForMana { .. } => &["for mana"],
@@ -907,6 +908,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::SpellCastOrCopied(filter)
         | Trigger::Exerted(filter)
         | Trigger::Enlisted(filter)
+        | Trigger::TappedForTeamwork(filter)
         | Trigger::Exploited {
             exploiter: filter, ..
         } => {
@@ -1421,6 +1423,7 @@ fn part_named(part: &CostPart, lower: &str) -> Option<bool> {
         CostPart::TapSelf | CostPart::UntapSelf => true,
         CostPart::ExertSelf => lower.contains("exert"),
         CostPart::RevealChosenPlayer => lower.contains("reveal"),
+        CostPart::Teamwork(total) => lower.contains(&format!("teamwork {total}")),
         CostPart::PayLife(n) => lower.contains(&format!("pay {n} life")),
         CostPart::TapN { count, .. } => {
             let word = match *count {

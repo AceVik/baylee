@@ -9530,3 +9530,17 @@ numbers and powers from any amount, without a card admitted.
   player already held priority. Let a card of the test do it.
 - **A loop over the opponents is not "each opponent".** Reading a sacrifice as
   `RepeatEach` lets the second opponent see what the first one lost.
+
+## 2026-12-22 — Teamwork N, reader only
+
+- **A new cost may be an old one with another price.** Teamwork is the optional
+  additional cost of its face, so its condition, its flash and its "both
+  instead" were there; new were the price itself, two watchers and the words.
+  The reader rewrites the script's own words into the older ones once, on
+  faces with the keyword, and no reader behind it learned a word.
+- **The question carries the number, not its reason.** A new `ChoicePrompt`
+  cannot be sent to older clients. The plain tap with a stated total says all,
+  if client, seats and house AI read the total.
+- **A creature named for a cost can still be a mana source.** Creatures are
+  named before the mana is made (CR 601.2b, 601.2g), so the payment window has
+  to leave out the mana abilities that would tap them.

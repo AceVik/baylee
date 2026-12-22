@@ -84,6 +84,7 @@ TapToHelpPay = 비용 지불을 돕기 위해 지속물을 탭하세요 – 각�
 DelveToHelpPay = 비용 지불을 돕기 위해 무덤에서 카드를 추방하세요 – 각각 1을 지불합니다
 CrewWithPower = 탑승 { $power }: 내가 조종하는 다른 언탭된 생물을 총 공격력이 { $power } 이상이 되도록 원하는 만큼 탭하세요
 SaddleWithPower = 안장 { $power }: 내가 조종하는 다른 언탭된 생물을 총 공격력이 { $power } 이상이 되도록 원하는 만큼 탭하세요
+TapWithPower = 내가 조종하는 언탭된 생물을 총 공격력이 { $power } 이상이 되도록 원하는 만큼 탭하세요
 CollectEvidenceWithManaValue = 증거 수집 { $mv }: 무덤에서 총 마나 값이 { $mv } 이상이 되도록 카드를 원하는 만큼 추방하세요
 RetargetContext = 목표 { $position } / { $total }: { $target }. { $question }
 RetargetOriginal = 이전 목표 { $position } / { $total }: { $target }

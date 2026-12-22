@@ -211,6 +211,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let mut cost_objects = wizard.cost_objects.iter();
         let mut counter_removals = wizard.counter_removals.iter();
         let mut evidence_groups = wizard.evidence_exiles.iter();
+        let mut cast_using_teamwork = false;
         let mut sacrificed_lki = None;
         let mut sacrificed_object = None;
         let mut spell_cost_exiles: Vec<baylee_core::ids::DamageSourceRef> = Vec::new();
@@ -383,6 +384,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         super::super::cost_wizard::pay(&mut self.state, player, part, card)?;
                         record_exiled_cost(&self.state, &mut spell_cost_exiles, card);
                     }
+                }
+                CostPart::Teamwork(total) => {
+                    let named = evidence_groups
+                        .next()
+                        .ok_or(EngineError::IllegalAction("unanswered teamwork cost"))?;
+                    self.pay_teamwork(wizard, *total, named)?;
+                    cast_using_teamwork = true;
                 }
                 CostPart::TapN { count, .. } => {
                     for _ in 0..*count {
@@ -713,6 +721,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         super::super::cost_wizard::pay(&mut self.state, player, part, card)?;
                         record_exiled_cost(&self.state, &mut spell_cost_exiles, card);
                     }
+                }
+                CostPart::Teamwork(total) => {
+                    let named = evidence_groups
+                        .next()
+                        .ok_or(EngineError::IllegalAction("unanswered teamwork cost"))?;
+                    self.pay_teamwork(wizard, *total, named)?;
+                    cast_using_teamwork = true;
                 }
                 CostPart::SacrificeX(_) => {
                     for _ in 0..wizard.x {
@@ -1160,6 +1175,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .retain(|r| *r != crate::object::Rider::OptionalCostPaid);
             if wizard.optional_cost_paid {
                 obj.riders.push(crate::object::Rider::OptionalCostPaid);
+            }
+            obj.riders
+                .retain(|r| *r != crate::object::Rider::CastUsingTeamwork);
+            if cast_using_teamwork {
+                obj.riders.push(crate::object::Rider::CastUsingTeamwork);
             }
             obj.riders.retain(|r| {
                 !matches!(

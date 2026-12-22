@@ -6287,3 +6287,20 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   `ConstantMinus { constant: 1, subtract: ThisWayBy { SacrificedCount,
   Recipient } }`. A `RepeatEach` would let one opponent see the other's
   creature leave first (CR 101.4).
+- Teamwork N is the cost part `Teamwork(n)` as
+  `optional_cost = Some(cost!(Teamwork(n)))`: any number of
+  untapped creatures you control with total power N or more, summoning-sick
+  ones too (no {T} symbol, CR 302.6), and without the crew bonus of
+  `CrewSaddlePowerBonus`. "If this spell was cast using teamwork" is
+  `Condition::OptionalCostPaid`; "choose one; both instead if …" is
+  `entwine = Some(cost!(Teamwork(n)))`. The question is `ChoicePrompt::CostTap`
+  with the power in `Pending::ChooseCards.total`; every reader takes N from
+  there.
+- `Filter::CastUsingTeamwork` is asked of a spell ("whenever you cast a spell
+  using teamwork"); a copy of one was not cast and does not match, though its
+  condition is true (CR 707.10). `Trigger::TappedForTeamwork(&Filter)` is
+  "becomes tapped to pay a teamwork cost", once for each creature, beside its
+  ordinary "becomes tapped".
+- `Amount::SubtypesAmong { kind, filter }` counts the different creature types
+  or planeswalker types among permanents. A changeling has every creature
+  type; a land type on a creature is not one.

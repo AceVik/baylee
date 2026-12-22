@@ -1532,6 +1532,40 @@ fn crew_question_names_the_total_power() {
     }
 }
 
+/// Teamwork N asks with the plain reason for a tapped permanent, so the line
+/// takes the total from the question, in every language; a tap without one
+/// keeps its ordinary line.
+#[test]
+fn a_tap_with_a_total_power_names_the_power() {
+    let ask = |total| {
+        interaction(Pending::ChooseCards {
+            player: me(),
+            options: vec![obj(1), obj(2), obj(3)],
+            min: 1,
+            max: 3,
+            prompt: ChoicePrompt::CostTap,
+            total,
+        })
+    };
+    let teamwork = ask(Some(baylee_engine::choice::CardTotal {
+        of: baylee_engine::choice::Measure::Power,
+        weights: vec![2, 2, 1],
+        at_least: Some(4),
+        at_most: None,
+    }));
+    let plain = ask(None);
+    for lang in Lang::ALL {
+        let headline = |i: &Interaction| i.prompt().headline(lang, Turn::Mine, None, false);
+        let text = headline(&teamwork);
+        assert!(text.contains('4'), "{lang:?}: {text}");
+        assert_ne!(text, headline(&plain), "{lang:?}");
+    }
+    let text = teamwork
+        .prompt()
+        .headline(Lang::En, Turn::Mine, None, false);
+    assert!(text.contains("total power 4 or more"), "{text}");
+}
+
 #[test]
 fn cast_paying_question_says_the_mana_is_made_first() {
     let i = interaction(Pending::YesNo {

@@ -2435,6 +2435,10 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(255);
             h.u16(307);
         }
+        crate::object::Rider::CastUsingTeamwork => {
+            h.u8(255);
+            h.u16(626);
+        }
         crate::object::Rider::OncePerPermanentUsedMask { word, mask } => {
             h.u8(255);
             h.u16(363);
@@ -3473,6 +3477,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(255);
                 h.u16(307);
             }
+            Rider::CastUsingTeamwork => {
+                h.u8(255);
+                h.u16(626);
+            }
             Rider::OncePerPermanentUsedMask { word, mask } => {
                 h.u8(255);
                 h.u16(363);
@@ -4080,6 +4088,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(624);
         }
+        F::CastUsingTeamwork => {
+            h.u8(255);
+            h.u16(625);
+        }
     }
 }
 
@@ -4133,6 +4145,7 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
     match amt {
         A::DistinctColorsAmong(f)
         | A::BasicLandTypesAmong(f)
+        | A::SubtypesAmong { filter: f, .. }
         | A::CountOf { filter: f, .. }
         | A::ControlledCount { filter: f, .. }
         | A::DamageThisTurn { by: f, .. }

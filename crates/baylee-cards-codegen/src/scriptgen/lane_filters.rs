@@ -19,6 +19,7 @@ impl Tx<'_> {
             "Transformed" => ("Filter::Transformed", negated),
             "cmcEven" => ("Filter::EvenManaValue", negated),
             "cmcOdd" => ("Filter::EvenManaValue", !negated),
+            "Teamwork" => ("Filter::CastUsingTeamwork", negated),
             _ => return None,
         };
         Some(if negated {
@@ -29,9 +30,15 @@ impl Tx<'_> {
     }
 
     /// An amount no older reader has words for.
-    pub(super) fn lane_filters_amount(&self, def: &str) -> Option<String> {
-        let _ = self;
-        (def.trim() == "Count$YourSpeed").then(|| "Amount::YourSpeed".to_string())
+    pub(super) fn lane_filters_amount(&mut self, def: &str) -> Option<String> {
+        let def = def.trim();
+        if def == "Count$YourSpeed" {
+            return Some("Amount::YourSpeed".to_string());
+        }
+        let (valid, kind) = subtypes_among(def.strip_prefix("Count$Valid ")?)?;
+        let expr = self.filter_expr(valid)?;
+        let name = self.body.filter_static("COUNT", &expr);
+        Some(subtype_count(kind, &name))
     }
 
     /// "If this card is suspended" (CR 702.62b), asked of a card in exile.
@@ -123,6 +130,23 @@ impl Tx<'_> {
             _ => None,
         }
     }
+}
+
+/// "Creature types among creatures you control": the creatures, and the kind
+/// of subtype that is counted.
+pub(super) fn subtypes_among(valid: &str) -> Option<(&str, &'static str)> {
+    let (valid, kind) = valid.split_once('$')?;
+    let kind = match kind {
+        "CreatureType" => "SubtypeKind::Creature",
+        "PlaneswalkerType" => "SubtypeKind::Planeswalker",
+        _ => return None,
+    };
+    (!valid.contains('/')).then_some((valid.trim(), kind))
+}
+
+/// The amount [`subtypes_among`] reads, over the filter `filter` names.
+pub(super) fn subtype_count(kind: &str, filter: &str) -> String {
+    format!("Amount::SubtypesAmong {{ kind: {kind}, filter: &{filter} }}")
 }
 
 /// Whose hand size or shroud a line about players is about.

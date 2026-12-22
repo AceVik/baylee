@@ -773,6 +773,7 @@ fn matches_at(
         | Filter::BlockedBySource
         | Filter::SpellTargetingAffected
         | Filter::Kicked
+        | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou

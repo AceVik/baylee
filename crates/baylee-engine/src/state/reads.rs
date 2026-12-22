@@ -130,6 +130,7 @@ fn amount_reads_reference_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bo
     match amount {
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -214,8 +215,9 @@ fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
         PtCount::Sum(left, right) => pt_count_reads_combat(*left) || pt_count_reads_combat(*right),
         // An amount may read anything the board says: as with
         // `ModifyPTByAmount`, every announced change counts it again.
-        PtCount::Of(_) => true,
-        PtCount::DefendingPlayerControls(_) | PtCount::ControllerOrDefenderControls(_) => true,
+        PtCount::Of(_)
+        | PtCount::DefendingPlayerControls(_)
+        | PtCount::ControllerOrDefenderControls(_) => true,
         PtCount::DistinctColorsAmong(f)
         | PtCount::DistinctNamesAmong(f)
         | PtCount::GreatestManaValueAmong(f)
@@ -470,6 +472,7 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -770,6 +773,7 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -1597,6 +1601,7 @@ fn amt_matches(
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -2161,6 +2166,7 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -2651,6 +2657,7 @@ fn amt_reads_fm(
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }

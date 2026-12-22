@@ -89,6 +89,7 @@ TapToHelpPay = Gira permanentes para ayudar a pagar – cada uno paga uno
 DelveToHelpPay = Exilia cartas de tu cementerio para ayudar a pagar – cada una paga uno
 CrewWithPower = Tripular { $power }: gira cualquier cantidad de tus otras criaturas enderezadas con fuerza total de { $power } o más
 SaddleWithPower = Ensillar { $power }: gira cualquier cantidad de tus otras criaturas enderezadas con fuerza total de { $power } o más
+TapWithPower = Gira cualquier cantidad de tus criaturas enderezadas con fuerza total de { $power } o más
 CollectEvidenceWithManaValue = Recopilar pruebas { $mv }: exilia cualquier cantidad de cartas de tu cementerio con valor de maná total de { $mv } o más
 RetargetContext = Objetivo { $position } de { $total }: { $target }. { $question }
 RetargetOriginal = Objetivo anterior { $position } de { $total }: { $target }

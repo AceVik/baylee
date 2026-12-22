@@ -538,6 +538,7 @@ impl HeuristicAgent {
             | Filter::SharesWatermarkWithSource
             | Filter::UnCard
             | Filter::Kicked
+            | Filter::CastUsingTeamwork
             | Filter::CastFromHand
             | Filter::WasCast
             | Filter::WasCastByYou

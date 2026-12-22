@@ -1464,6 +1464,15 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 .filter(|t| seen.contains(*t))
                 .count() as u32
         }
+        Amount::SubtypesAmong { kind, filter } if filter_reads_resolution_player(filter) => {
+            eval::subtypes_of_kind(
+                *kind,
+                state
+                    .battlefield_seen()
+                    .filter_map(|id| state.object(id))
+                    .filter(|object| matches_in_resolution(filter, state, object, you, res, None)),
+            )
+        }
         Amount::GreatestPowerAmong(filter) => {
             eval::greatest_among(state, filter, eval::GreatestMetric::Power, |object| {
                 matches_in_resolution(filter, state, object, you, res, None)
@@ -2223,6 +2232,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         A::DistinctColorsAmong(f)
         | A::DistinctPowersAmong(f)
         | A::BasicLandTypesAmong(f)
+        | A::SubtypesAmong { filter: f, .. }
         | A::CountOf { filter: f, .. }
         | A::DamageThisTurn { by: f, .. }
         | A::GreatestPowerAmong(f)

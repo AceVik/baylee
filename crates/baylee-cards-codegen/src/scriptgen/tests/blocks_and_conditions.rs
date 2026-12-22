@@ -2097,8 +2097,7 @@ fn wave21d_computed_pt_counts_graveyard_self_grant_and_honest_refusals() {
          SVar:X:Count$Devotion.White",
     );
     assert!(
-        devotion.abilities[0].contains("PtCount::Of(")
-            && devotion.statics.contains("Amount::Devotion"),
+        devotion.abilities[0].contains("PtCount::Of(&Amount::Devotion {"),
         "{} {:?}",
         devotion.statics,
         devotion.abilities

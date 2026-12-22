@@ -5309,6 +5309,7 @@ fn kicker_parts_worth(view: &PlayerView, parts: &[CostPart], card: Option<CardId
             }
             CostPart::Discard(_) => spare >= discards,
             CostPart::DiscardRandom => !others.is_empty() && 2 * spare >= others.len(),
+            CostPart::Teamwork(total) => crate::teamwork::worth_paying(view, player, *total),
             CostPart::CollectEvidence(mv) => view
                 .graveyards
                 .get(usize::from(player.get()))

@@ -50,6 +50,7 @@ mod respellings;
 mod saga_ward_convoke;
 mod static_supertypes;
 mod target_damage;
+mod teamwork;
 mod tokens_and_zones;
 mod total_counters;
 mod trigger_limits;

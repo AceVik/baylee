@@ -89,6 +89,7 @@ TapToHelpPay = Tappe Permanents, um mitzubezahlen – jedes bezahlt ein Mana
 DelveToHelpPay = Schicke Karten aus deinem Friedhof ins Exil, um mitzubezahlen – jede bezahlt ein Mana
 CrewWithPower = Bemannen { $power }: Tappe beliebig viele deiner anderen ungetappten Kreaturen mit einer Gesamtstärke von { $power } oder mehr
 SaddleWithPower = Aufsatteln { $power }: Tappe beliebig viele deiner anderen ungetappten Kreaturen mit einer Gesamtstärke von { $power } oder mehr
+TapWithPower = Tappe beliebig viele deiner ungetappten Kreaturen mit einer Gesamtstärke von { $power } oder mehr
 CollectEvidenceWithManaValue = Beweise sichern { $mv }: Schicke beliebig viele Karten mit einem Gesamtmanabetrag von { $mv } oder mehr aus deinem Friedhof ins Exil
 RetargetContext = Ziel { $position } von { $total }: { $target }. { $question }
 RetargetOriginal = Bisheriges Ziel { $position } von { $total }: { $target }

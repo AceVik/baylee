@@ -87,6 +87,7 @@ mod song52;
 mod statics;
 mod support;
 mod targets;
+mod teamwork;
 mod trace;
 mod transform48;
 mod triggers;
@@ -311,6 +312,7 @@ fn parse_face(lines: &[&str]) -> CardScript {
             out.unknown_lines.push(raw_line);
         }
     }
+    teamwork::in_known_words(&mut out);
     out
 }
 

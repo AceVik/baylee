@@ -80,6 +80,7 @@ pub const fn needs_an_answer(part: &CostPart) -> bool {
             | CostPart::RevealFromHand(_)
             | CostPart::RevealFromHandX(_)
             | CostPart::CollectEvidence(_)
+            | CostPart::Teamwork(_)
             | CostPart::Waterbend(_)
             | CostPart::WaterbendX
     )
@@ -327,6 +328,20 @@ pub(crate) fn options_with_context(
                 })
                 .collect();
         }
+        CostPart::Teamwork(_) => {
+            return state
+                .battlefield_view()
+                .into_iter()
+                .filter(|&id| {
+                    id != source
+                        && state.object(id).is_some_and(|o| {
+                            o.controller == player
+                                && !o.status.contains(Status::TAPPED)
+                                && o.characteristics().types.contains(TypeSet::CREATURE)
+                        })
+                })
+                .collect();
+        }
         CostPart::CollectEvidence(_) => {
             return state
                 .zones
@@ -497,6 +512,7 @@ const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
             CostPart::TapN { .. }
                 | CostPart::TapOther(_)
                 | CostPart::TapX(_)
+                | CostPart::Teamwork(_)
                 | CostPart::Waterbend(_)
                 | CostPart::WaterbendX
         ) | (
@@ -531,7 +547,10 @@ const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
 pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
     match part {
         CostPart::Discard(_) | CostPart::DiscardX(_) => ChoicePrompt::CostDiscard,
-        CostPart::TapN { .. } | CostPart::TapOther(_) | CostPart::TapX(_) => ChoicePrompt::CostTap,
+        CostPart::TapN { .. }
+        | CostPart::TapOther(_)
+        | CostPart::TapX(_)
+        | CostPart::Teamwork(_) => ChoicePrompt::CostTap,
         CostPart::Waterbend(_) | CostPart::WaterbendX => ChoicePrompt::Waterbend,
         CostPart::Crew(power) => ChoicePrompt::CostCrew { power: *power },
         CostPart::Saddle(power) => ChoicePrompt::CostSaddle { power: *power },
@@ -633,6 +652,7 @@ pub(crate) fn pay(
             | CostPart::TapX(_)
             | CostPart::Crew(_)
             | CostPart::Saddle(_)
+            | CostPart::Teamwork(_)
             | CostPart::Waterbend(_)
             | CostPart::WaterbendX
     ) {

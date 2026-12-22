@@ -235,6 +235,9 @@ pub enum Prompt {
         /// (Bribery), named by the line; `None` for the deciding player's
         /// own, and wherever [`Interaction::prompt_in`] was not asked.
         library: Option<PlayerId>,
+        /// The total power the chosen creatures have to reach, where the
+        /// question states one: a teamwork cost's reason does not say it.
+        power: Option<i32>,
     },
     /// Choose targets.
     ChooseTargets {
@@ -859,12 +862,20 @@ impl Interaction {
             Pending::DiscardChoice { count, .. } => Prompt::Discard { count: *count },
             Pending::LegendChoice { .. } => Prompt::LegendRule,
             Pending::ChooseCards {
-                min, max, prompt, ..
+                min,
+                max,
+                prompt,
+                total,
+                ..
             } => Prompt::ChooseCards {
                 min: *min,
                 max: *max,
                 reason: *prompt,
                 library: None,
+                power: total
+                    .as_ref()
+                    .filter(|total| total.of == baylee_engine::choice::Measure::Power)
+                    .and_then(|total| total.at_least),
             },
             Pending::ChooseTargets {
                 min, max, reason, ..

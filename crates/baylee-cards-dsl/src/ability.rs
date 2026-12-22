@@ -1765,6 +1765,11 @@ pub enum Trigger {
         /// What the card in the graveyard must match.
         filter: &'static Filter,
     },
+    // Lane filters.
+    /// "Whenever [it] becomes tapped to pay a teamwork cost"
+    /// (`CostPart::Teamwork`): once for each creature tapped that way that
+    /// matches.
+    TappedForTeamwork(&'static Filter),
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

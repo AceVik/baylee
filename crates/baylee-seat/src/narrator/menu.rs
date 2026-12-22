@@ -1383,6 +1383,9 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
             CostPart::Sacrifice(filter) => describe_permanent_cost("sacrifice", filter, count),
             CostPart::TapSelf => "tap this permanent".into(),
             CostPart::TapOther(filter) => describe_permanent_cost("tap an untapped", filter, count),
+            CostPart::Teamwork(total) => {
+                format!("tap any number of untapped creatures with total power {total} or more")
+            }
             CostPart::TapN { filter, count: n } => {
                 describe_permanent_cost("tap", filter, (*n as usize) * count)
             }
@@ -2356,11 +2359,17 @@ fn cast_mode_label(card: Option<baylee_view::CardIdentity>, option: &CastModeDes
         CastModeKind::Normal => format!("Cast it normally for {cost}"),
         CastModeKind::Kicked => format!("Cast it kicked for {cost}"),
         CastModeKind::OptionalCost => {
-            let grants_flash = card
+            let face = card
                 .and_then(|c| baylee_cards::by_index(c.index))
-                .and_then(|def| def.faces.get(face))
-                .is_some_and(|f| f.optional_cost_grants_flash);
-            if grants_flash {
+                .and_then(|def| def.faces.get(face));
+            let grants_flash = face.is_some_and(|f| f.optional_cost_grants_flash);
+            let teamwork = face
+                .and_then(|f| f.optional_cost)
+                .and_then(|optional| optional.teamwork());
+            if let Some(total) = teamwork {
+                let timing = if grants_flash { " with flash" } else { "" };
+                format!("Cast it{timing} {}", using_teamwork(total, &cost))
+            } else if grants_flash {
                 format!("Cast it with flash by paying its optional additional cost for {cost}")
             } else {
                 format!("Cast it with its optional additional cost for {cost}")
@@ -2657,6 +2666,15 @@ fn entry_life_words(amount: u16) -> (String, String, String) {
     )
 }
 
+/// The price of a spell cast using teamwork, in full: the mana does not say
+/// that creatures are tapped too.
+fn using_teamwork(total: u8, cost: &str) -> String {
+    format!(
+        "using teamwork for {cost} and tapping any number of untapped creatures you control \
+         with total power {total} or more"
+    )
+}
+
 /// A set of modes in the card's own words. The set is a bitmask, and it was
 /// written out as a count: Journey of Discovery's two modes read "Choose 3
 /// modes". An entwined cast says so, because its price is what the set is for.
@@ -2677,16 +2695,18 @@ fn modes_label(
             .map_or_else(|| format!("mode {}", mode + 1), |w| format!("\"{w}\""))
         })
         .collect();
-    let entwined = card
+    let entwine = card
         .and_then(|c| baylee_cards::by_index(c.index))
         .and_then(|def| def.faces.get(face))
-        .is_some_and(|f| f.entwine.is_some());
-    let head = if entwined {
-        "Cast it with entwine"
-    } else {
-        "Cast it with these modes"
+        .and_then(|f| f.entwine);
+    let way = match entwine {
+        Some(price) => match price.teamwork() {
+            Some(total) => using_teamwork(total, cost),
+            None => format!("with entwine for {cost}"),
+        },
+        None => format!("with these modes for {cost}"),
     };
-    format!("{head} for {cost}: {}", words.join(" and "))
+    format!("Cast it {way}: {}", words.join(" and "))
 }
 
 fn repeated_modes_label(

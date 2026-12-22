@@ -776,6 +776,25 @@ pub enum Amount {
     /// "Your speed" (CR 702.179f), zero while you have none. Appended to
     /// preserve replay identities.
     YourSpeed,
+    /// "The number of creature types among creatures you control": the
+    /// different subtypes of one kind the matching permanents have between
+    /// them, each counted once (every creature type for a changeling). Appended
+    /// to preserve replay identities.
+    SubtypesAmong {
+        /// Which kind of subtype is counted.
+        kind: SubtypeKind,
+        /// Whose subtypes.
+        filter: &'static Filter,
+    },
+}
+
+/// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SubtypeKind {
+    /// Creature types (CR 205.3m).
+    Creature,
+    /// Planeswalker types (CR 205.3j).
+    Planeswalker,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

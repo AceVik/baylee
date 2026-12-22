@@ -721,6 +721,9 @@ pub enum Filter {
     /// values". An odd one is its negation. Appended to preserve replay
     /// identities.
     EvenManaValue,
+    /// A spell cast using teamwork: its teamwork cost was paid as it was cast
+    /// (`CostPart::Teamwork`). Asked of a spell on the stack.
+    CastUsingTeamwork,
 }
 
 /// What kind of source produced mana a spell was cast with

@@ -83,6 +83,7 @@ TapToHelpPay = パーマネントをタップして支払いを補助 – 1つ�
 DelveToHelpPay = 墓地からカードを追放して支払いを補助 – 1枚につき1を支払う
 CrewWithPower = 搭乗{ $power }：あなたの他のアンタップ状態のクリーチャーを、パワーの合計が{ $power }以上になるよう好きな数タップする
 SaddleWithPower = 鞍乗{ $power }：あなたの他のアンタップ状態のクリーチャーを、パワーの合計が{ $power }以上になるよう好きな数タップする
+TapWithPower = あなたのアンタップ状態のクリーチャーを、パワーの合計が{ $power }以上になるよう好きな数タップする
 CollectEvidenceWithManaValue = 証拠収集{ $mv }：墓地からマナ総量の合計が{ $mv }以上になるよう好きな枚数のカードを追放する
 RetargetContext = 対象{ $position } / { $total }：{ $target }。{ $question }
 RetargetOriginal = 前の対象{ $position } / { $total }：{ $target }

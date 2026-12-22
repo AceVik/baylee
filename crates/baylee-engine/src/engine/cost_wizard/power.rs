@@ -1,4 +1,5 @@
-//! Effective power used only to pay crew/saddle, with one reusable effect index.
+//! Effective power used to pay crew, saddle and teamwork, with one reusable
+//! effect index. The bonus of `CrewSaddlePowerBonus` is for the first two only.
 use crate::{effects, layers::LayerPlan, state::GameState};
 use baylee_cards_dsl::{CostPart, Layer, Modifier};
 use baylee_core::ids::ObjectId;
@@ -11,18 +12,19 @@ pub(crate) struct PowerPayment<'a> {
 impl<'a> PowerPayment<'a> {
     pub(crate) fn new(state: &'a GameState, source: ObjectId, part: &CostPart) -> Self {
         use baylee_core::generated::subtypes::{artifact, creature};
-        let subtype = if matches!(part, CostPart::Crew(_)) {
-            artifact::VEHICLE
-        } else {
-            creature::MOUNT
+        let subtype = match part {
+            CostPart::Crew(_) => Some(artifact::VEHICLE),
+            CostPart::Saddle(_) => Some(creature::MOUNT),
+            _ => None,
         };
-        let relevant = state
-            .object(source)
-            .is_some_and(|o| o.characteristics().subtypes.contains(subtype))
-            && state
-                .effects
-                .iter()
-                .any(|effect| matches!(effect.modifier, Modifier::CrewSaddlePowerBonus(_)));
+        let relevant = subtype.is_some_and(|subtype| {
+            state
+                .object(source)
+                .is_some_and(|o| o.characteristics().subtypes.contains(subtype))
+        }) && state
+            .effects
+            .iter()
+            .any(|effect| matches!(effect.modifier, Modifier::CrewSaddlePowerBonus(_)));
         Self {
             state,
             plan: relevant.then(|| LayerPlan::build(&state.effects)),

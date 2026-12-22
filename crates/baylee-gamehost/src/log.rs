@@ -720,6 +720,7 @@ impl GameLog {
             | GameEvent::AbilityActivated { .. }
             | GameEvent::ManaProduced { .. }
             | GameEvent::ObjectTapped { .. }
+            | GameEvent::TappedForTeamwork { .. }
             | GameEvent::ObjectUntapped { .. }
             | GameEvent::PhaseChanged { .. }
             | GameEvent::StackObjectResolved { .. }

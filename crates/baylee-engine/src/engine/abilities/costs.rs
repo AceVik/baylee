@@ -1675,7 +1675,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // creatures on the menu with a power above zero are the most
                 // any answer can reach; a creature with a negative power
                 // only lowers a total (CR 107.1b), so nobody would name it.
-                CostPart::Crew(power) | CostPart::Saddle(power) => {
+                CostPart::Crew(power) | CostPart::Saddle(power) | CostPart::Teamwork(power) => {
                     let menu = cost_wizard::menu(&self.state, player, source, parts, part);
                     if !cost_wizard::PowerPayment::new(&self.state, source, part)
                         .can_reach(&menu, *power)
@@ -2460,7 +2460,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
-                CostPart::Crew(power) | CostPart::Saddle(power) => {
+                CostPart::Crew(power) | CostPart::Saddle(power) | CostPart::Teamwork(power) => {
                     let Some(crew) = answers.next() else {
                         return Err(EngineError::IllegalAction("unanswered power cost"));
                     };

@@ -387,6 +387,7 @@ fn reads_source(filter: &Filter) -> bool {
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(reads_source),
         Filter::Not(part) => reads_source(part),
         Filter::Kicked
+        | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou

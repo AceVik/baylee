@@ -796,6 +796,17 @@ pub enum GameEvent {
         /// The player who searched.
         player: PlayerId,
     },
+    // Lane filters.
+    /// A creature became tapped to pay a teamwork cost, recorded beside its
+    /// [`Self::ObjectTapped`].
+    TappedForTeamwork {
+        /// The creature.
+        object: ObjectId,
+        /// The player casting the spell.
+        player: PlayerId,
+        /// The spell being cast.
+        spell: ObjectId,
+    },
 }
 
 /// Where in a library a card was put.

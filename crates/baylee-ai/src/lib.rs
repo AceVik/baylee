@@ -41,6 +41,7 @@ mod sides;
 pub mod spend;
 mod stall;
 mod tactics;
+mod teamwork;
 mod timing;
 mod work;
 mod worth;
@@ -591,6 +592,12 @@ impl HeuristicAgent {
                 // A total the question states (crew's power, CR 702.122a) is
                 // a price the seat already chose to pay: the fewest cards
                 // that reach it, by the weights the engine counts.
+                if prompt == ChoicePrompt::CostTap
+                    && let Some(total) = &total
+                    && let Some(objects) = teamwork::idle_payers(view, &options, min, max, total)
+                {
+                    return PlayerAction::ChooseObjects { objects };
+                }
                 if let Some(total) = &total
                     && let Some(objects) = policy::reach_total(&options, min, max, total)
                 {

@@ -2372,14 +2372,21 @@ fn wave6_player_statics_and_conditions() {
         ]
     );
 
+    // "You have shroud."
+    let shroud = read(
+        "Name:PlayerShroud\nTypes:Enchantment\n\
+         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud",
+    );
+    assert!(
+        shroud.abilities[0].contains("Modifier::PlayerShroud { who: PlayerRel::You }"),
+        "{:?}",
+        shroud.abilities
+    );
+
     // Refusals: global ExtraLandDrops, unchosen rack.
     assert!(refused(
         "Name:GlobalLands\nTypes:Enchantment\n\
          S:Mode$ Continuous | Affected$ Player | AdjustLandPlays$ 1"
-    ));
-    assert!(refused(
-        "Name:PlayerShroud\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud"
     ));
     assert!(refused(
         "Name:UnchosenRack\nTypes:Artifact\n\

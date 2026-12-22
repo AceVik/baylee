@@ -242,7 +242,9 @@ fn depends_on(line: &str, earlier: &str) -> bool {
     let provides = |head: &str| earlier.starts_with(head);
     let optional_cost = || {
         let own = earlier.lines().next().unwrap_or_default();
-        provides("K:MayFlashCost") || own.strip_prefix("S:").is_some_and(is_optional_cost_static)
+        provides("K:MayFlashCost")
+            || provides("K:Teamwork")
+            || own.strip_prefix("S:").is_some_and(is_optional_cost_static)
     };
     // How the readers of an optional cost spell that it was paid, or what
     // was revealed for it.
