@@ -700,16 +700,7 @@ fn every_card_that_controls_a_player_has_a_departure_rule() {
                 .abilities
                 .iter()
                 .chain(def.faces.iter().flat_map(|f| f.abilities.iter()))
-                .any(|a| {
-                    matches!(a, baylee_cards_dsl::AbilityDef::Activated { effects, .. }
-                    | baylee_cards_dsl::AbilityDef::ActivatedConditional { effects, .. }
-                    | baylee_cards_dsl::AbilityDef::Spell { effects, .. }
-                    | baylee_cards_dsl::AbilityDef::Loyalty { effects, .. }
-                    if effects.iter().any(|e| matches!(
-                        e,
-                        baylee_cards_dsl::Effect::ControlPlayerNextTurn { .. }
-                    )))
-                });
+                .any(schedules_a_turn);
             if schedules {
                 scheduled_cards.push(def.faces[face].name);
                 continue;
@@ -756,6 +747,44 @@ fn every_card_that_controls_a_player_has_a_departure_rule() {
         read, expected,
         "every non-stub face has Oracle text and was read"
     );
+}
+
+/// Whether an ability schedules control of a player's next turn, in its own
+/// list or in one it makes later ("When you do, you control target opponent
+/// during their next turn"). One operation schedules it wherever it stands,
+/// and one rule ends it, so the depth does not matter here.
+fn schedules_a_turn(ability: &baylee_cards_dsl::AbilityDef) -> bool {
+    format!("{ability:?}").contains("ControlPlayerNextTurn {")
+}
+
+#[test]
+fn a_turn_scheduled_by_a_later_trigger_is_found() {
+    use baylee_cards_dsl::{
+        AbilityDef, Effect, PlayerRel, ReflexiveEvent, ReflexiveWhen, TargetReq, TargetSpec,
+        Trigger, TriggerRemember, triggered,
+    };
+    const TAKE: &[Effect] = &[Effect::ControlPlayerNextTurn {
+        player: PlayerRel::Chosen,
+    }];
+    static LATER: AbilityDef = triggered!(
+        Trigger::ETB,
+        &[
+            Effect::SacrificeSelf,
+            Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::Event(ReflexiveEvent::Sacrificed(
+                    &baylee_cards_dsl::Filter::Any
+                )),
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::one(TargetSpec::AnyOpponent)),
+                remember: TriggerRemember::None,
+                effects: TAKE,
+            },
+        ]
+    );
+    static NEVER: AbilityDef = triggered!(Trigger::ETB, &[Effect::SacrificeSelf]);
+    assert!(schedules_a_turn(&LATER));
+    assert!(!schedules_a_turn(&NEVER));
 }
 
 /// Whether Oracle text says somebody controls a player: "you control target
