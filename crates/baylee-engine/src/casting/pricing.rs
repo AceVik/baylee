@@ -2044,7 +2044,12 @@ fn clause_preview_targets(
         player,
         crate::eval::live_context(state, card),
     );
-    let (min_c, max_c) = match req.constraint() {
+    let constraint = if crate::eval::asks_player_by_player(state, &req) {
+        Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+    } else {
+        req.constraint()
+    };
+    let (min_c, max_c) = match constraint {
         Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) => {
             let seats = crate::eval::one_per_player_seats(state, &req.spec, player);
             let eligible = u32::try_from(

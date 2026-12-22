@@ -401,9 +401,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             u32::from(second_req.min),
                         )
                         .is_empty()
-                    } else if second_req.constraint()
-                        == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
-                    {
+                    } else if eval::asks_player_by_player(&self.state, &second_req) {
                         eval::one_per_player_satisfied(
                             &self.state,
                             &second_req.spec,
@@ -561,7 +559,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             )
             .is_empty();
         }
-        if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+        if eval::asks_player_by_player(&self.state, &req) {
             return eval::one_per_player_satisfied(
                 &self.state,
                 &req.spec,

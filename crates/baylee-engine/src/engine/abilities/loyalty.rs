@@ -302,7 +302,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.loyalty_first_players(),
                 &later_pools,
             );
-            if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+            if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
                     &req.spec,
@@ -444,7 +444,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 prior_players,
                 &[],
             );
-            if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+            if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
                     &req.spec,
@@ -738,7 +738,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             );
             let mut player_options =
                 eval::target_player_options_from(&self.state, &req.spec, player, ctx);
-            if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+            if eval::asks_player_by_player(&self.state, &req) {
                 if !eval::one_per_player_satisfied(
                     &self.state,
                     &req.spec,

@@ -29,7 +29,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         req: TargetReq,
         options: &[ObjectId],
     ) -> OnePerPlayerStep {
-        if req.constraint() != Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+        if !eval::asks_player_by_player(&self.state, &req) {
             return OnePerPlayerStep::NotApplicable;
         }
         if wizard.one_per_player.is_none() {
