@@ -230,7 +230,6 @@ pub(crate) fn plain_text(machine: &Social, conv: &ConvId, line: &ChatLine) -> St
         LineKind::Notice { phrase, args } | LineKind::Server { phrase, args } => {
             format!("{time} {}", notice_text(*phrase, args, lang))
         }
-        LineKind::Divider => ChatPhrase::NewTable.text(lang).to_string(),
     }
 }
 
@@ -385,7 +384,7 @@ pub(crate) fn fill_row(
         commands.entity(sentence).add_child(id);
         id
     };
-    if style.timestamps && !matches!(line.kind, LineKind::Divider) {
+    if style.timestamps {
         span(
             commands,
             format!("{}   ", clock(line.at)),
@@ -394,14 +393,6 @@ pub(crate) fn fill_row(
         );
     }
     match &line.kind {
-        LineKind::Divider => {
-            span(
-                commands,
-                format!("{} ─────", ChatPhrase::NewTable.text(lang)),
-                tf_italic(fonts, z(inks.pt)),
-                inks.soft,
-            );
-        }
         LineKind::Notice { phrase, args } | LineKind::Server { phrase, args } => {
             let colour = if is_error(*phrase) {
                 palette::DANGER

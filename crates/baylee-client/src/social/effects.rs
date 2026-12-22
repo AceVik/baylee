@@ -87,7 +87,8 @@ impl SocialHost {
                 }
                 self.save = Some((SAVE_DEBOUNCE, bytes));
             }
-            effect @ (Effect::AppendHistory { .. }
+            effect @ (Effect::SaveTables(_)
+            | Effect::AppendHistory { .. }
             | Effect::RewriteHistory { .. }
             | Effect::DeleteAllLocal) => {
                 if matches!(effect, Effect::DeleteAllLocal) {

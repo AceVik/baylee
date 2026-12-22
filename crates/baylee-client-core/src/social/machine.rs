@@ -60,8 +60,10 @@ mod identity;
 mod legacy;
 mod retained;
 mod scope;
+mod tables;
 pub use archive::ArchiveError;
 pub use retained::RetainedMessage;
+pub use tables::{OlderTable, TABLES_KEPT};
 
 /// What the state file holds (§10.2): no secret, only public keys, ids,
 /// tags and preferences. Sealed under the vault key before it leaves.
@@ -237,6 +239,8 @@ pub struct Social {
     retry_register_at: Option<u64>,
     registering: bool,
     table: Option<TableContext>,
+    /// Who sat at the kept tables, on this device only.
+    notes: tables::TableNotes,
     /// Whether a game ran at `table` while this player sat at it.
     played_here: bool,
     composer: Composer,
@@ -365,6 +369,7 @@ impl Social {
             retry_register_at: None,
             registering: false,
             table: None,
+            notes: tables::TableNotes::default(),
             played_here: false,
             composer: Composer::new(),
             card_candidates: Vec::new(),
@@ -473,6 +478,10 @@ impl Social {
             if conv.title.is_empty() {
                 conv.title.clone_from(&stored.title);
             }
+        }
+        self.prune_tables(&mut out);
+        if !out.is_empty() {
+            self.flush_state(&mut out, rng);
         }
         self.bump();
         out
@@ -1120,26 +1129,8 @@ impl Social {
         }
         if let Some(new) = &table {
             let table_conv = new.table_conv();
-            let rematch = self.table.as_ref().is_some_and(|old| old.game != new.game);
             if let Some(conv) = table_conv {
-                let fresh = !self.convs.iter().any(|c| c.id == conv);
-                let entry = self.conv_entry(&conv, 0);
-                entry.ended_at = None;
-                if fresh && rematch {
-                    let key = LineKey {
-                        conv: conv.clone(),
-                        id: "divider".into(),
-                    };
-                    self.conv_entry(&conv, 0).insert(ChatLine {
-                        key,
-                        at: 0,
-                        kind: LineKind::Divider,
-                        state: LineState::Final,
-                        hidden: false,
-                        mentions_me: false,
-                        failure: None,
-                    });
-                }
+                self.conv_entry(&conv, 0).ended_at = None;
                 if matches!(self.composer.target(), Target::Sticky | Target::Global) {
                     self.composer.set_target(Target::Table);
                 }
@@ -1149,9 +1140,12 @@ impl Social {
             }
         }
         self.table = table;
+        self.note_the_table();
+        let mut out = Vec::new();
+        self.prune_tables(&mut out);
         self.refresh_candidates();
         self.bump();
-        Vec::new()
+        out
     }
 
     /// The clock: auto-away after ten idle minutes and back on input,
@@ -1363,24 +1357,42 @@ impl Social {
         limit: usize,
         query: &str,
     ) -> Vec<(&ConvId, &ChatLine)> {
+        self.lines_of(
+            |c| filter.admits_conv(&c.id) && self.is_current(&c.id),
+            |id, l| filter.admits(id, l),
+            limit,
+            query,
+        )
+    }
+
+    /// The latest `limit` lines of the conversations `of` takes, oldest
+    /// first, that `admits` and `query` let through.
+    fn lines_of(
+        &self,
+        of: impl Fn(&Conversation) -> bool,
+        admits: impl Fn(&ConvId, &ChatLine) -> bool,
+        limit: usize,
+        query: &str,
+    ) -> Vec<(&ConvId, &ChatLine)> {
         let needle = query.trim().to_lowercase();
-        let mut lines: Vec<(&ConvId, &ChatLine)> =
-            self.convs
-                .iter()
-                .filter(|c| filter.admits_conv(&c.id))
-                .flat_map(|c| {
-                    c.lines
+        let (admits, needle) = (&admits, &needle);
+        let mut lines: Vec<(&ConvId, &ChatLine)> = self
+            .convs
+            .iter()
+            .filter(|c| of(c))
+            .flat_map(|c| {
+                c.lines
                     .iter()
-                    .filter(|l| filter.admits(&c.id, l))
+                    .filter(|l| admits(&c.id, l))
                     .filter(|l| needle.is_empty() || (!l.hidden && matches!(
                         &l.kind, super::LineKind::Message { from, body, .. }
-                        if body.text.to_lowercase().contains(&needle)
-                            || from.handle.to_lowercase().contains(&needle)
-                            || self.shown_name(from).to_lowercase().contains(&needle)
+                        if body.text.to_lowercase().contains(needle.as_str())
+                            || from.handle.to_lowercase().contains(needle.as_str())
+                            || self.shown_name(from).to_lowercase().contains(needle.as_str())
                     )))
                     .map(move |l| (&c.id, l))
-                })
-                .collect();
+            })
+            .collect();
         lines.sort_by(|a, b| (a.1.at, &a.1.key.id).cmp(&(b.1.at, &b.1.key.id)));
         let skip = lines.len().saturating_sub(limit);
         lines.split_off(skip)
@@ -1399,7 +1411,8 @@ impl Social {
     pub fn unread_where(&self, filter: &super::TabFilter) -> (u32, bool) {
         let mut count = 0;
         let mut urgent = false;
-        for conv in self.convs.iter().filter(|c| filter.admits_conv(&c.id)) {
+        let shown = |c: &&Conversation| filter.admits_conv(&c.id) && self.is_current(&c.id);
+        for conv in self.convs.iter().filter(shown) {
             if conv.muted || conv.unread == 0 {
                 continue;
             }
@@ -1733,6 +1746,15 @@ impl Social {
     }
 
     fn flush_into(&mut self, out: &mut Vec<Effect>, rng: &mut dyn Entropy) {
+        if !self.removed {
+            self.flush_tables(out, rng);
+        }
+        self.flush_state(out, rng);
+    }
+
+    /// The state file alone. The history is restored on a copy the
+    /// account's archive is built from, which never holds the tables' notes.
+    fn flush_state(&mut self, out: &mut Vec<Effect>, rng: &mut dyn Entropy) {
         if !self.dirty || self.removed {
             return;
         }

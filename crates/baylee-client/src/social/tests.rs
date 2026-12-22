@@ -538,17 +538,6 @@ fn a_notice_is_the_time_and_its_sentence() {
 }
 
 #[test]
-fn a_divider_is_only_its_words() {
-    let social = machine(false);
-    let conv = table_conv();
-    let l = line(&conv, "divider", 0, LineKind::Divider);
-    assert_eq!(
-        rows::plain_text(&social, &conv, &l),
-        ChatPhrase::NewTable.text(Lang::En)
-    );
-}
-
-#[test]
 fn the_all_tab_prefixes_a_table_and_a_team_line() {
     let social = machine(false);
     let table = table_conv();
@@ -636,6 +625,7 @@ fn a_table_without_teams_draws_no_team_tab() {
         me_seat: Some(0),
         my_team: None,
         watching: false,
+        format: None,
     }));
     let tabs = window::drawn_tabs(&social, false);
     assert!(tabs.contains(&ChatTab::Table));
@@ -652,6 +642,7 @@ fn a_watcher_has_no_table_or_team_tab() {
         me_seat: None,
         my_team: Some(1),
         watching: true,
+        format: None,
     }));
     let tabs = window::drawn_tabs(&social, true);
     assert!(!tabs.contains(&ChatTab::Table));

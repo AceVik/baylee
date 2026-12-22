@@ -95,6 +95,7 @@ impl SeededTable {
             me_seat: (!self.watching).then_some(0),
             my_team: None,
             watching: self.watching,
+            format: None,
         }
     }
 }

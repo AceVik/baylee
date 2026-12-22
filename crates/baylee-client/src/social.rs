@@ -1036,6 +1036,9 @@ fn context_of(
         me_seat,
         my_team,
         watching,
+        format: summary
+            .and_then(baylee_client_core::lobby::play::table_format)
+            .map(str::to_owned),
     })
 }
 

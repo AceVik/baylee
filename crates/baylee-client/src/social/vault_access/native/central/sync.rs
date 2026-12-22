@@ -224,6 +224,16 @@ impl ChatDisk for SyncDisk {
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         self.change(|disk| disk.write(path, bytes))
     }
+    /// Beside the archive's files and not one of them ([`local_snapshot`]
+    /// never reads it), so nothing is uploaded for it and a failure does not
+    /// stop the history's synchronisation.
+    fn keep(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        self.0
+            .disk
+            .lock()
+            .map_err(|_| Error::Io.to_string())?
+            .write(path, bytes)
+    }
     fn append(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         self.change(|disk| disk.append(path, bytes))
     }

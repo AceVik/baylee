@@ -53,7 +53,7 @@ pub use convs::{
     LineKind, LineState,
 };
 pub use disk::{ChatDisk, MemoryDisk};
-pub use machine::{ArchiveError, RecentPlayer, RetainedMessage, Social};
+pub use machine::{ArchiveError, OlderTable, RecentPlayer, RetainedMessage, Social, TABLES_KEPT};
 pub use notify::{ChatCue, Notify, NotifyContext};
 pub use select::{DrawnLine, Pos, Selection, copy_text};
 pub use table::{RosterSeat, TableContext, tag_of};
@@ -289,6 +289,9 @@ pub enum Effect {
     /// Write the state file ([`disk::STATE_FILE`]), already sealed;
     /// debounce it.
     SaveState(Vec<u8>),
+    /// Write what is known of the kept tables ([`disk::TABLES_FILE`]),
+    /// already sealed: this device only, never the account's archive.
+    SaveTables(Vec<u8>),
     /// Add a sealed record to a history log.
     AppendHistory {
         /// The log's path in the chat folder.
@@ -385,6 +388,8 @@ pub enum ToastButton {
 /// What the player asked for (§10.2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Intent {
+    /// Remove an older table's chat from this device, or every one.
+    ForgetTables(Option<String>),
     /// Send a friend request to a handle.
     AddFriend {
         /// `Name#tag`.

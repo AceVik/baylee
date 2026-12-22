@@ -483,6 +483,7 @@ impl Social {
         if self.prefs.history_days == 0 || self.removed {
             return;
         }
+        self.a_table_spoke(conv);
         let vault_key = *self.device.vault_key();
         if let Some(framed) = history::seal_record(&vault_key, conv, record, rng) {
             out.push(Effect::AppendHistory {

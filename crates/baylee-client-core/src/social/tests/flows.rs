@@ -1218,6 +1218,7 @@ fn waiting_room(roster: Vec<RosterSeat>) -> TableContext {
         me_seat: Some(0),
         my_team: None,
         watching: false,
+        format: None,
     }
 }
 

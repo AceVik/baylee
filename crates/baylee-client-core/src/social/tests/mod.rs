@@ -19,5 +19,6 @@ mod keys;
 mod notify;
 mod sealing;
 mod select;
+mod tables;
 mod tabs;
 mod text;

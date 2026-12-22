@@ -218,8 +218,6 @@ pub enum LineKind {
         /// Its placeholders' values.
         args: Vec<String>,
     },
-    /// "New table": a rematch room began.
-    Divider,
 }
 
 /// One line of a conversation.
