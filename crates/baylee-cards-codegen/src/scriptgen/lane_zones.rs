@@ -250,9 +250,19 @@ impl Tx<'_> {
             {
                 p.take("Choices");
             }
-            // The prompt of the first pick, beside the filter it describes.
+            // The prompt of the first pick, beside the filter it describes,
+            // and the reveal of cards that all go to exile face up.
             "Dig" if p.has("ChangeValid") => {
                 p.take("PrimaryPrompt");
+                if p.peek("DestinationZone") == Some("Exile")
+                    && p.peek("ChangeNum") == Some("All")
+                    && p.peek("ChangeValid") == Some("Card")
+                    && !p.has("ExileFaceDown")
+                    && p.peek("Reveal") == Some("True")
+                    && !self.zones_prints(&["reveal"])
+                {
+                    p.take("Reveal");
+                }
             }
             "Sacrifice"
                 if !self.on_a_spell

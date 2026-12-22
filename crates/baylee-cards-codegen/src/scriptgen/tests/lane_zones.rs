@@ -1839,3 +1839,32 @@ fn an_exiled_card_put_away_buys_the_effect() {
         )],
     );
 }
+
+#[test]
+fn a_card_exiled_face_up_needs_no_reveal() {
+    let source = with(
+        &spell(
+            "Dig | DigNum$ 1 | Reveal$ True | ChangeNum$ All | ChangeValid$ Card | DestinationZone$ Exile | RememberChanged$ True | SubAbility$ DBEffect",
+            "Exile the top card of your library. Until the end of your next turn, you may play that card.",
+        ),
+        &[
+            (
+                "DBEffect",
+                "DB$ Effect | RememberObjects$ RememberedCard | StaticAbilities$ Play | Duration$ UntilTheEndOfYourNextTurn | SubAbility$ DBCleanup",
+            ),
+            (
+                "Play",
+                "Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile",
+            ),
+            ("DBCleanup", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(&source, &["window: PlayWindow::ThroughYourNextTurn"]);
+    assert_refused_without(
+        &source,
+        &[(
+            "DestinationZone$ Exile |",
+            "DestinationZone$ Exile | ExileFaceDown$ True |",
+        )],
+    );
+}
