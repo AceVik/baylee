@@ -6986,8 +6986,9 @@ fn temporal_firestorm_taborax_durkwood_and_trigger_optionality_fixes() {
         ooze.abilities[0]
     );
 
-    // 8. Rikala / Timeless Witness: OptionalDecider$ You when Oracle lacks "may" is refused.
-    for bad in [
+    // 8. Rikala / Timeless Witness: `OptionalDecider$ You` on a card that
+    // prints no "may" is done, not offered.
+    for mandatory in [
         "Name:Rikala, Homarid King\nManaCost:1 G U\nTypes:Legendary Creature Lobster Noble\nPT:0/4\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | OptionalDecider$ You | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ Self | CounterType$ TIDE | CounterNum$ 1\n\
@@ -6997,7 +6998,14 @@ fn temporal_firestorm_taborax_durkwood_and_trigger_optionality_fixes() {
          SVar:TrigRet:DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | ValidTgts$ Card.YouCtrl\n\
          Oracle:When Timeless Witness enters, return target card from your graveyard to your hand.",
     ] {
-        assert!(refused(bad), "must refuse:\n{bad}");
+        let body = read(mandatory);
+        assert!(
+            !body.abilities[0].contains("MayDo") && !body.abilities[0].contains("optional: true"),
+            "{}",
+            body.abilities[0]
+        );
+        let offered = mandatory.replace("Oracle:", "Oracle:You may do this: ");
+        assert!(read(&offered).abilities[0].contains("MayDo"), "{offered}");
     }
 }
 
