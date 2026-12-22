@@ -1,20 +1,11 @@
-//! Opt-in release Mac task. launchd runs the installed binary periodically.
-//! Only a published, annotated release on main can reach the signer.
-use super::{Options, Platform, commit, output, sign_local};
+//! The command: one tick of the agent.
+use super::{REPO, SERIAL, emulator::boot, git, releases::latest, run, tag::verify_tag};
+use crate::mobile_release::{Options, Platform, android, output};
+use android::sign_local;
 use anyhow::{Context, Result, ensure};
 use baylee_update::Version;
 use serde_json::Value;
-use std::{
-    env,
-    ffi::OsString,
-    fs,
-    path::Path,
-    process::{Child, Command, Stdio},
-    time::{Duration, Instant},
-};
-
-const REPO: &str = "AceVik/baylee";
-const SERIAL: &str = "emulator-5580";
+use std::{env, ffi::OsString, fs, path::Path, process::Command};
 
 #[derive(clap::Args)]
 pub struct Follow {
@@ -35,7 +26,7 @@ pub struct Follow {
     launch_agent: bool,
 }
 
-pub(super) fn password() -> Result<OsString> {
+pub(in crate::mobile_release::android) fn password() -> Result<OsString> {
     let entry = baylee_keyring::Entry::new("app.baylee.android.release", "baylee-release")
         .map_err(|_| anyhow::anyhow!("could not open login Keychain"))?;
     let pass = entry.get_password().map_err(|_| {
@@ -45,135 +36,6 @@ pub(super) fn password() -> Result<OsString> {
     })?;
     ensure!(!pass.is_empty(), "empty Android password");
     Ok(pass.into())
-}
-
-fn capture(command: &mut Command) -> Result<String> {
-    let out = command.stderr(Stdio::inherit()).output()?;
-    ensure!(
-        out.status.success(),
-        "failed: {}",
-        command.get_program().to_string_lossy()
-    );
-    Ok(String::from_utf8(out.stdout)?.trim().to_owned())
-}
-
-fn run(command: &mut Command) -> Result<()> {
-    ensure!(
-        command.status()?.success(),
-        "failed: {}",
-        command.get_program().to_string_lossy()
-    );
-    Ok(())
-}
-
-fn git(args: &[&str]) -> Result<String> {
-    capture(Command::new("git").args(args))
-}
-
-fn candidate(releases: &[Value], after: &Version) -> Option<Version> {
-    let (version, row) = releases
-        .iter()
-        .filter(|r| r["draft"] == false)
-        .filter_map(|r| {
-            let name = r["tag_name"].as_str()?.strip_prefix('v')?;
-            let v = Version::parse(name).ok()?;
-            (v.build.is_empty()
-                && baylee_update::version::build_number(&v)?
-                    > baylee_update::version::build_number(after)?)
-            .then_some((v, r))
-        })
-        .max_by_key(|(v, _)| baylee_update::version::build_number(v))?;
-    let apk = format!("Baylee-{version}-android-arm64-test.apk");
-    let assets = row["assets"].as_array()?;
-    (!assets.iter().any(|a| a["name"] == apk)).then_some(version)
-}
-
-fn latest(after: &Version) -> Result<Option<Version>> {
-    let json =
-        capture(Command::new("gh").args(["api", "repos/AceVik/baylee/releases?per_page=30"]))?;
-    Ok(candidate(
-        &serde_json::from_str::<Vec<Value>>(&json)?,
-        after,
-    ))
-}
-
-struct Emulator(Child);
-impl Drop for Emulator {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-fn boot(avd: &str) -> Result<Emulator> {
-    let sdk = crate::mobile::android_env_for("26")?
-        .into_iter()
-        .find(|(k, _)| k == "ANDROID_HOME")
-        .context("Android SDK")?
-        .1;
-    let adb = Path::new(&sdk).join("platform-tools/adb");
-    ensure!(
-        !capture(Command::new(&adb).arg("devices"))?.contains(SERIAL),
-        "release emulator port is in use"
-    );
-    let mut device = Emulator(
-        Command::new(Path::new(&sdk).join("emulator/emulator"))
-            .args([
-                "-avd",
-                avd,
-                "-port",
-                "5580",
-                "-no-window",
-                "-no-audio",
-                "-no-snapshot",
-                "-read-only",
-            ])
-            .spawn()?,
-    );
-    let start = Instant::now();
-    loop {
-        ensure!(
-            device.0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(240),
-            "release emulator failed to boot"
-        );
-        let out = Command::new(&adb)
-            .args(["-s", SERIAL, "shell", "getprop", "sys.boot_completed"])
-            .output()?;
-        if out.status.success() && out.stdout.trim_ascii() == b"1" {
-            return Ok(device);
-        }
-        std::thread::sleep(Duration::from_secs(3));
-    }
-}
-
-fn verify_tag(tag: &str, version: &Version) -> Result<String> {
-    let sha = git(&["rev-parse", &format!("refs/tags/{tag}^{{commit}}")])?;
-    ensure!(
-        git(&["cat-file", "-t", &format!("refs/tags/{tag}")])? == "tag",
-        "expected an annotated release tag"
-    );
-    git(&[
-        "merge-base",
-        "--is-ancestor",
-        &sha,
-        "refs/remotes/origin/main",
-    ])?;
-    let subject = git(&["show", "-s", "--format=%s", &sha])?;
-    ensure!(
-        subject
-            .split_once(", ")
-            .map_or(subject.as_str(), |(prefix, _)| prefix)
-            == format!("chore(release): {version}"),
-        "unexpected release subject"
-    );
-    let remote = capture(Command::new("gh").args([
-        "api",
-        &format!("repos/{REPO}/commits/{tag}"),
-        "--jq",
-        ".sha",
-    ]))?;
-    ensure!(remote == sha && commit()? == sha, "tag or checkout moved");
-    Ok(sha)
 }
 
 impl Follow {
@@ -295,7 +157,7 @@ impl Follow {
         let tools = "target/tools/baylee-tools";
         run(Command::new(tools).args(["release", "preflight"]))?;
         let place = dir.join(&sha);
-        let prepared = place.join(super::PREPARED);
+        let prepared = place.join(android::PREPARED);
         if !prepared.exists() {
             let _device = boot(&self.avd)?;
             run(Command::new("target/tools/baylee-dev")
@@ -350,29 +212,5 @@ impl Follow {
         ]))?;
         fs::write(done, sha)?;
         Ok(0)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn only_a_new_published_release_needing_an_apk() {
-        let after = Version::parse("0.4.4-beta.o1").unwrap();
-        let mut rows = vec![
-            json!({"tag_name":"v0.4.4-beta.o1","draft":false,"assets":[]}),
-            json!({"tag_name":"v0.4.9-beta.o1","draft":true,"assets":[]}),
-            json!({"tag_name":"client-profiles","draft":false,"assets":[]}),
-        ];
-        assert_eq!(candidate(&rows, &after), None);
-        rows.push(json!({"tag_name":"v0.4.5-beta.o1","draft":false,"assets":[]}));
-        assert_eq!(
-            candidate(&rows, &after).unwrap().to_string(),
-            "0.4.5-beta.o1"
-        );
-        rows.push(json!({"tag_name":"v0.4.6-beta.o1","draft":false,"assets":[{"name":"Baylee-0.4.6-beta.o1-android-arm64-test.apk"}]}));
-        assert_eq!(candidate(&rows, &after), None);
     }
 }
