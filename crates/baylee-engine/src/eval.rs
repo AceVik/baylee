@@ -853,6 +853,32 @@ pub(crate) fn matches_projected_with_choices(
         Filter::DealtDamageThisTurn => state.per_turn.damage_log.iter().any(|e| {
             e.to == crate::event::DamageTarget::Object(obj.id) && e.to_version == Some(obj.version)
         }),
+        Filter::DealtDamageThisTurnAtLeast(least) => {
+            state
+                .per_turn
+                .damage_log
+                .iter()
+                .filter(|dealt| {
+                    dealt.to == crate::event::DamageTarget::Object(obj.id)
+                        && dealt.to_version == Some(obj.version)
+                })
+                .map(|dealt| dealt.amount)
+                .fold(0_u32, u32::saturating_add)
+                >= u32::from(*least)
+        }
+        Filter::ControllerHadEnterThisTurn { filter, at_least } => {
+            amounts::entered_this_turn_for_seats(
+                state,
+                obj.controller,
+                context,
+                filter,
+                None,
+                baylee_cards_dsl::ZoneRef::Battlefield,
+                &[obj.controller],
+                false,
+                None,
+            ) >= u32::from(*at_least)
+        }
         // The object that dealt it (CR 400.7), and players who were dealt it,
         // one who has left since included (CR 800.4a).
         Filter::DealtDamageToPlayerThisTurn(who) => {
@@ -1181,6 +1207,10 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ManaCostIs(cost) => chars.mana_cost == **cost,
         // Off the spell's own payment (CR 601.2h), which it gives up at its
         // next zone change: what a cast trigger asks as the spell becomes cast.
+        Filter::ManaSpentBelowManaValue => {
+            obj.zone == crate::zone::Zone::Stack
+                && obj.paid.as_ref().map_or(0, |paid| paid.mana_spent) < chars.mana_value()
+        }
         Filter::ManaFromSpentAtLeast(kind, n) => obj.paid.as_ref().is_some_and(|paid| {
             crate::mana_provenance::paid_mana_from_count(state, paid, *kind) >= u32::from(*n)
         }),

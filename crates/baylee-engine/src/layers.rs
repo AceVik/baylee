@@ -1064,6 +1064,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::DealtDamageThisTurnAtLeast(_)
+        | Filter::ControllerHadEnterThisTurn { .. }
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX
@@ -1073,6 +1075,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CastForFlashback
         | Filter::CastForDash
         | Filter::ManaFromSpentAtLeast(..)
+        | Filter::ManaSpentBelowManaValue
         | Filter::UnCard => false,
     }
 }

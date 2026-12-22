@@ -194,3 +194,70 @@ fn as_many_as_the_dilemmas_faced_this_turn() {
         &["amount: Amount::DilemmasFacedThisTurn(PlayerRel::You)"],
     );
 }
+
+#[test]
+fn a_trigger_about_a_card_asks_of_that_card() {
+    let watcher = |line: &str, count: &str| {
+        format!(
+            "Name:Test Ledger\nManaCost:2\nTypes:Creature Goblin\nPT:2/2\n\
+             T:Mode$ ChangesZone | {line} | Execute$ Hail\n\
+             SVar:Hail:DB$ GainLife | Defined$ You | LifeAmount$ 5\n\
+             SVar:N:{count}"
+        )
+    };
+    let dies = "Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self";
+    let land = "Origin$ Any | Destination$ Battlefield | ValidCard$ Land.OppCtrl | \
+                TriggerZones$ Battlefield";
+    let entered = "Count$ThisTurnEntered_Battlefield_Land.ControlledBy CardController";
+    says(
+        &watcher(
+            &format!("{dies} | CheckOnTriggeredCard$ N GE4"),
+            "Count$TotalDamageReceivedThisTurn",
+        ),
+        &[
+            "Trigger::Dies(&Filter::This)",
+            "Condition::ObjectMatches { what: &TargetSpec::EventObject, \
+             filter: &Filter::DealtDamageThisTurnAtLeast(4) }",
+        ],
+    );
+    says(
+        &watcher(&format!("{land} | CheckOnTriggeredCard$ N GT1"), entered),
+        &[
+            "Filter::ControllerHadEnterThisTurn { filter: &",
+            "at_least: 2 }",
+        ],
+    );
+    refused(&watcher(
+        &format!("{dies} | CheckOnTriggeredCard$ N EQ4"),
+        "Count$TotalDamageReceivedThisTurn",
+    ));
+    refused(&watcher(
+        &format!("{land} | CheckOnTriggeredCard$ N GE4"),
+        "Count$TotalDamageReceivedThisTurn",
+    ));
+}
+
+#[test]
+fn entering_with_greater_stats_or_for_three_mana_of_a_color() {
+    let enters = |line: &str| {
+        format!(
+            "Name:Test Rookie\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n\
+             T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | {line} | \
+             Execute$ Hail\n\
+             SVar:Hail:DB$ GainLife | Defined$ You | LifeAmount$ 5"
+        )
+    };
+    says(
+        &enters(
+            "ValidCard$ Creature.YouCtrl+Other | Condition$ Evolve | TriggerZones$ Battlefield",
+        ),
+        &["condition = Some(Condition::EvolveFromEvent)"],
+    );
+    says(
+        &enters("ValidCard$ Card.Self | Adamant$ Any"),
+        &["Amount::ManaColorSpentToCast(ManaColor::Green), 3)"],
+    );
+    refused(&enters(
+        "ValidCard$ Creature.YouCtrl+Other | Adamant$ Any | TriggerZones$ Battlefield",
+    ));
+}

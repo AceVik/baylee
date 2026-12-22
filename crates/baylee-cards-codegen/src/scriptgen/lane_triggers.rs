@@ -136,6 +136,60 @@ impl Tx<'_> {
         }
     }
 
+    /// `CheckOnTriggeredCard$`: "if 4 or more damage was dealt to it this
+    /// turn" of a creature that died, "if that player had another land enter
+    /// the battlefield under their control this turn" of a land that entered.
+    fn checked_on_the_card(&mut self, p: &mut Params, trigger: &str) -> Option<String> {
+        let (var, compare) = p.peek("CheckOnTriggeredCard")?.trim().split_once(' ')?;
+        let (least, _) = number_range(compare.trim()).filter(|(_, most)| most.is_none())?;
+        let count = self.svars.get(var)?.trim().to_string();
+        let filter = if count == "Count$TotalDamageReceivedThisTurn" {
+            trigger
+                .starts_with("Trigger::Dies(")
+                .then(|| format!("Filter::DealtDamageThisTurnAtLeast({least})"))?
+        } else {
+            let entered = count
+                .strip_prefix("Count$ThisTurnEntered_Battlefield_")?
+                .strip_suffix(".ControlledBy CardController")?;
+            if !trigger.starts_with("Trigger::EntersBattlefield(") {
+                return None;
+            }
+            let entered = self.lane_triggers_filter(entered)?;
+            format!("Filter::ControllerHadEnterThisTurn {{ filter: {entered}, at_least: {least} }}")
+        };
+        p.take("CheckOnTriggeredCard");
+        Some(filter)
+    }
+
+    /// What an enters trigger asks beside its filter: "if that creature has
+    /// greater power or toughness than this" (CR 702.100a says it of evolve,
+    /// *Sharp-Eyed Rookie* of itself), and adamant's three mana of one color.
+    pub(super) fn lane_triggers_entry_condition(
+        &mut self,
+        p: &mut Params,
+        trigger: &str,
+    ) -> Option<String> {
+        if let Some(filter) = self.checked_on_the_card(p, trigger) {
+            return Some(format!(
+                "Condition::ObjectMatches {{ what: &TargetSpec::EventObject, filter: &{filter} }}"
+            ));
+        }
+        if !trigger.starts_with("Trigger::EntersBattlefield(") {
+            return None;
+        }
+        if p.peek("Condition") == Some("Evolve") {
+            p.take("Condition");
+            return Some("Condition::EvolveFromEvent".to_string());
+        }
+        let color = p.peek("Adamant")?;
+        if trigger != "Trigger::EntersBattlefield(&Filter::This)" {
+            return None;
+        }
+        let clause = Self::wave16a_adamant_condition(color)?;
+        p.take("Adamant");
+        Some(clause)
+    }
+
     /// "If that player controls more lands than each other player", asked in
     /// a step of that player's. `valid` is what is counted, `filter` the
     /// same as a filter.
@@ -249,7 +303,7 @@ impl Tx<'_> {
             let number = self.svars.get(number.as_str())?.trim().to_string();
             // Nothing is remembered before the ability has done anything.
             let number = number.replace("+!IsRemembered", "");
-            let amount = self.amount_num(&number)?;
+            let amount = self.count_expr(&number)?;
             let also = self.svar_condition_clause(then, "GE1")?;
             return Some(format!(
                 "Condition::All(&[Condition::AmountIsPrime({amount}), {also}])"

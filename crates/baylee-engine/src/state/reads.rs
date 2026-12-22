@@ -68,7 +68,10 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::BlockedByRemembered
         | Filter::SharesNameWithAnotherPermanent => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reads_board_state),
-        Filter::Not(f) | Filter::ControllerControls(f) | Filter::TargetsYouControl(f) => {
+        Filter::Not(f)
+        | Filter::ControllerControls(f)
+        | Filter::ControllerHadEnterThisTurn { filter: f, .. }
+        | Filter::TargetsYouControl(f) => {
             filter_reads_board_state(f)
         }
         _ => false,
@@ -114,6 +117,7 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::ControllerHadEnterThisTurn { filter: f, .. }
         | Filter::TargetsYouControl(f) => filter_reads_reference_at(f, depth),
         _ => false,
     }
@@ -444,6 +448,7 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::ControllerHadEnterThisTurn { filter: f, .. }
         | Filter::TargetsYouControl(f) => filter_reads_crime(f, depth),
         _ => false,
     }
@@ -739,6 +744,7 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::ControllerHadEnterThisTurn { filter: f, .. }
         | Filter::TargetsYouControl(f) => filter_reads_expend(f, depth),
         _ => false,
     }
@@ -1220,7 +1226,8 @@ fn effects_have_spell_cast_metric(
 
 /// Whether `def` reads per-turn frozen zone-change snapshots
 /// (`Amount::EnteredThisTurn`, `Amount::TokensCreatedThisTurn`, or
-/// `Amount::LeftZoneThisTurn`, or `Filter::EnteredCurrentZoneThisTurn`).
+/// `Amount::LeftZoneThisTurn`, `Filter::EnteredCurrentZoneThisTurn` or
+/// `Filter::ControllerHadEnterThisTurn`).
 pub(crate) fn card_reads_zone_changes(def: &CardDef) -> bool {
     card_reads_pred(def, &|_| false, &|amt| {
         matches!(
@@ -1231,7 +1238,13 @@ pub(crate) fn card_reads_zone_changes(def: &CardDef) -> bool {
         )
     }) || card_reads_filter_or_modifier(
         def,
-        &|f| matches!(f, baylee_cards_dsl::Filter::EnteredCurrentZoneThisTurn(_)),
+        &|f| {
+            matches!(
+                f,
+                baylee_cards_dsl::Filter::EnteredCurrentZoneThisTurn(_)
+                    | baylee_cards_dsl::Filter::ControllerHadEnterThisTurn { .. }
+            )
+        },
         &|_| false,
     )
 }
@@ -1592,6 +1605,7 @@ fn filter_matches(
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::ControllerHadEnterThisTurn { filter: f, .. }
         | Filter::TargetsYouControl(f) => filter_matches(f, cond_pred, amt_pred, depth),
         _ => false,
     }
@@ -2103,6 +2117,7 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::ControllerHadEnterThisTurn { filter: f, .. }
         | Filter::TargetsYouControl(f)
         | Filter::ActivatedAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
         Filter::CmcAtMostAmount(a)
@@ -2615,6 +2630,7 @@ fn filter_reads_fm(
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::ControllerHadEnterThisTurn { filter: f, .. }
         | Filter::TargetsYouControl(f)
         | Filter::FirstMatchingSpellThisTurn(f)
         | Filter::ActivatedAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
@@ -3903,6 +3919,7 @@ fn filter_has_surveilled(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::ControllerHadEnterThisTurn { filter: f, .. }
         | Filter::TargetsYouControl(f) => filter_has_surveilled(f, depth + 1),
         _ => false,
     }

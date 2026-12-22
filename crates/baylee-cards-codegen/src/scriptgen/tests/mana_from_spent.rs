@@ -93,3 +93,59 @@ fn the_mana_alone_and_a_named_sources_mana() {
         "a named source's mana is another sentence"
     );
 }
+
+/// "If at least four mana was spent to cast it" (*Sahagin*), "if no mana was
+/// spent" (*Vexing Bauble*), "less than its mana value" (*Tokka & Rahzar*).
+#[test]
+fn the_amount_of_mana_spent_joins_the_filter_too() {
+    let script = |valid: &str, spent: &str| {
+        format!(
+            "Name:Probe Meter\nManaCost:2\nTypes:Artifact\n\
+             T:Mode$ SpellCast | ValidCard$ {valid} | ValidActivatingPlayer$ You | \
+             TriggerZones$ Battlefield | {spent} | Execute$ TrigDraw\n\
+             SVar:TrigDraw:DB$ Draw\n\
+             SVar:X:Count$CardManaCost\n\
+             SVar:Y:Count$CardPower"
+        )
+    };
+    for (valid, spent, filter) in [
+        (
+            "Card.nonCreature",
+            "ValidSA$ Spell.ManaSpent GE4",
+            "Filter::ManaFromSpentAtLeast(SpentManaSource::Any, 4)",
+        ),
+        (
+            "Card.nonCreature",
+            "ValidSAonCard$ Spell.ManaSpent GE8",
+            "Filter::ManaFromSpentAtLeast(SpentManaSource::Any, 8)",
+        ),
+        (
+            "Card",
+            "ValidSA$ Spell.ManaSpent EQ0",
+            "Filter::Not(&Filter::ManaFromSpentAtLeast(SpentManaSource::Any, 1))",
+        ),
+        (
+            "Card",
+            "ValidSAonCard$ Spell.ManaSpent LTX",
+            "Filter::ManaSpentBelowManaValue",
+        ),
+    ] {
+        let body = read(&script(valid, spent));
+        assert!(body.statics.contains(filter), "{spent}: {:?}", body.statics);
+        assert!(
+            body.abilities[0].starts_with("triggered!(Trigger::SpellCast(&TRIGGER"),
+            "{:?}",
+            body.abilities
+        );
+    }
+    // This card's own mana value, another number and "exactly four" are
+    // other words.
+    for spent in [
+        "ValidSA$ Spell.ManaSpent LTX",
+        "ValidSAonCard$ Spell.ManaSpent LTY",
+        "ValidSA$ Spell.ManaSpent EQ4",
+        "ValidSA$ Spell.ManaSpent GTY",
+    ] {
+        assert!(refused(&script("Card", spent)), "{spent}");
+    }
+}

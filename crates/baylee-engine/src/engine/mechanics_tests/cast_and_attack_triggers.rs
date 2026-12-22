@@ -152,10 +152,12 @@ static PAID_TWO: &[AbilityDef] = &[triggered!(
     &[Effect::gain_life(100)],
 )];
 
+const ONE_LIFE: &[Effect] = &[Effect::gain_life(1)];
+
 const fn loyalty(cost: i8) -> AbilityDef {
     AbilityDef::Loyalty {
         cost,
-        effects: &[Effect::gain_life(1)],
+        effects: ONE_LIFE,
         targets: None,
         second_targets: None,
         third_targets: None,

@@ -124,8 +124,8 @@ fn a_spell_is_copied_or_countered_by_you_or_was_yours() {
     says(
         &when("SpellCopy | ValidCard$ Instant,Sorcery | ValidActivatingPlayer$ You"),
         &[
-            "Trigger::Performs { action: KeywordAction::CopySpell, who: PlayerRel::You",
-            "TypeSet::INSTANT",
+            "Trigger::Performs { action: KeywordAction::CopySpell, who: PlayerRel::You, \
+             filter: &Filter::INSTANT_OR_SORCERY }",
         ],
     );
     says(
@@ -163,7 +163,7 @@ fn a_counter_without_a_number_is_each_counter() {
     says(
         &when("CounterAdded | ValidCard$ Card.Self | CounterType$ P1P1"),
         &["Trigger::CounterPut { by: PlayerRel::EachPlayer, \
-           kind: Some(CounterKind::PlusOnePlusOne), filter: &Filter::This }"],
+           kind: Some(CounterKind::P1P1), filter: &Filter::This }"],
     );
     says(
         &does(
@@ -172,7 +172,7 @@ fn a_counter_without_a_number_is_each_counter() {
         ),
         &[
             "Trigger::CountersPutTogether { by: PlayerRel::You, \
-             kind: Some(CounterKind::PlusOnePlusOne)",
+             kind: Some(CounterKind::P1P1)",
             "Amount::EventAmount",
         ],
     );

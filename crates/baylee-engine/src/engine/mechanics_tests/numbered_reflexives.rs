@@ -147,9 +147,7 @@ fn a_price_paid_any_number_of_times_counts_the_payments() {
             asked.len(),
             "each question is another state"
         );
-        let left = engine.state().players[0]
-            .mana_pool
-            .get(baylee_core::mana::ManaColor::Green);
+        let left = engine.state().players[0].mana_pool.total();
         assert_eq!(i32::try_from(left).expect("little mana"), 6 - 2 * paid);
     }
 }

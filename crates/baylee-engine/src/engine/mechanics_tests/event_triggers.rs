@@ -24,7 +24,7 @@ const OGRE: u32 = 99_771;
 
 const YOUR_CREATURE: Filter =
     Filter::And(&[Filter::CREATURE, Filter::ControlledBy(PlayerRel::You)]);
-const PLUS: CounterKind = CounterKind::PlusOnePlusOne;
+const PLUS: CounterKind = CounterKind::P1P1;
 
 fn watcher(abilities: &'static [AbilityDef]) -> &'static CardDef {
     card(
@@ -499,7 +499,7 @@ fn every_creature_tapped_for_a_vehicle_crews_it_and_one_for_a_mount_saddles_it()
     to_main(&mut engine, me());
     walk_until(&mut engine, |e| {
         holds_priority_in(e, me(), crate::turn::Step::Upkeep)
-            || holds_priority_in(e, me(), crate::turn::Step::EndStep)
+            || holds_priority_in(e, me(), crate::turn::Step::End)
     });
     ride(&mut engine, VEHICLE, &bears[..2]);
     settle(&mut engine, me());

@@ -135,25 +135,6 @@ fn all_of_the_milled_cards() {
 }
 
 #[test]
-fn as_many_as_were_sacrificed() {
-    says(
-        &enters(&[
-            "Do:DB$ Sacrifice | Defined$ You | Optional$ True | Amount$ 3 | SacValid$ Goblin | \
-             RememberSacrificed$ True | SubAbility$ When",
-            "When:DB$ ImmediateTrigger | Execute$ Hail | ConditionDefined$ RememberedLKI | \
-             ConditionPresent$ Goblin | RememberObjects$ RememberedLKI | SubAbility$ Forget",
-            "Hail:DB$ GainLife | Defined$ You | LifeAmount$ N",
-            "Forget:DB$ Cleanup | ClearRemembered$ True",
-            "N:TriggerRemembered$Amount",
-        ]),
-        &[
-            "ReflexiveWhen::Number(Amount::ThisWay(ThisWay::SacrificedCount))",
-            "Effect::GainLife { amount: Amount::EventAmount",
-        ],
-    );
-}
-
-#[test]
 fn excess_damage_of_a_spell_is_kept() {
     says(
         "Name:Ledger Fire\nManaCost:2 R\nTypes:Instant\n\

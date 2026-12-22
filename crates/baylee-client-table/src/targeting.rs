@@ -777,6 +777,7 @@ fn matches_at(
         | Filter::CastForFlashback
         | Filter::CastForDash
         | Filter::ManaFromSpentAtLeast(..)
+        | Filter::ManaSpentBelowManaValue
         // Relative to a resolution's reference object, this turn's blocks
         // and damage, or a colour chosen or compared across
         // the board: nothing a target probe from the view can close.
@@ -794,6 +795,8 @@ fn matches_at(
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::DealtDamageThisTurnAtLeast(_)
+        | Filter::ControllerHadEnterThisTurn { .. }
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX

@@ -543,6 +543,7 @@ impl HeuristicAgent {
             | Filter::CastForFlashback
             | Filter::CastForDash
             | Filter::ManaFromSpentAtLeast(..)
+            | Filter::ManaSpentBelowManaValue
             | Filter::HasManaAbility
             | Filter::HasNonManaActivatedAbility
             | Filter::AttachedToBySource
@@ -605,6 +606,8 @@ impl HeuristicAgent {
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::DealtDamageThisTurnAtLeast(_)
+        | Filter::ControllerHadEnterThisTurn { .. }
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX

@@ -244,7 +244,7 @@ impl Tx<'_> {
                 p.take("ValidSA");
                 Some(filter)
             }
-            _ => None,
+            _ => self.mana_spent_on_it(p),
         };
         let valid = Self::cast_by(&valid, whose);
         // CR 110.4b: spells on the stack are not permanents, so `"Permanent"`
@@ -282,6 +282,33 @@ impl Tx<'_> {
             &format!("Filter::And(&[{expr}, Filter::FirstMatchingSpellThisTurn(&{earlier})])"),
         );
         Some(format!("Trigger::SpellCast(&{filter})"))
+    }
+
+    /// "If at least four mana was spent to cast it", "if no mana was spent to
+    /// cast it", "if the amount of mana spent to cast it was less than its
+    /// mana value": the same moment and the same payment. `ValidSAonCard$`
+    /// counts for the spell, so its `Count$CardManaCost` is the spell's mana
+    /// value; under `ValidSA$` it would be this card's.
+    fn mana_spent_on_it(&self, p: &mut Params) -> Option<String> {
+        let key = ["ValidSA", "ValidSAonCard"]
+            .into_iter()
+            .find(|key| p.has(key))?;
+        let compared = p.peek(key)?.trim().strip_prefix("Spell.ManaSpent ")?.trim();
+        let (cmp, bound) = compared.split_at_checked(2)?;
+        let at_least = |n: u8| format!("Filter::ManaFromSpentAtLeast(SpentManaSource::Any, {n})");
+        let filter = match (cmp, bound.parse::<u8>().ok()) {
+            ("GE", Some(n)) if n >= 1 => at_least(n),
+            ("EQ", Some(0)) => format!("Filter::Not(&{})", at_least(1)),
+            ("LT", None)
+                if key == "ValidSAonCard"
+                    && self.svars.get(bound).map(|s| s.trim()) == Some("Count$CardManaCost") =>
+            {
+                "Filter::ManaSpentBelowManaValue".to_string()
+            }
+            _ => return None,
+        };
+        p.take(key);
+        Some(filter)
     }
 
     /// `ValidSA$ Spell.ManaFrom<kind>[_<n>]`: a spell at least `n` (one when
@@ -3123,6 +3150,9 @@ impl Tx<'_> {
         if let Some(clause) = self_etb_extra_cond {
             tagged_clauses.push((false, clause.to_string()));
         }
+        if let Some(clause) = self.lane_triggers_entry_condition(&mut p, &trigger) {
+            tagged_clauses.push((false, clause));
+        }
         if let Some(clause) = werewolf_cond {
             tagged_clauses.push((false, clause.to_string()));
         }
@@ -4739,11 +4769,6 @@ impl Tx<'_> {
             || last.starts_with("Effect::SacrificeAll")
             || last == "Effect::SacrificeSelf"
         {
-            if self.reflexive_counts_them(p) {
-                return Some(
-                    "ReflexiveWhen::Number(Amount::ThisWay(ThisWay::SacrificedCount))".to_string(),
-                );
-            }
             let f = zone_filter(self, false)?;
             return Some(format!(
                 "ReflexiveWhen::Event(ReflexiveEvent::Sacrificed({f}))"
@@ -4787,7 +4812,8 @@ impl Tx<'_> {
             let f = zone_filter(self, false)?;
             return Some(format!("ReflexiveWhen::Tapped({f})"));
         }
-        None
+        let what = last.split([' ', '(']).next().unwrap_or(last);
+        self.deny(format!("an `ImmediateTrigger` after `{what}`"))
     }
 
     pub(super) fn delayed_remember(

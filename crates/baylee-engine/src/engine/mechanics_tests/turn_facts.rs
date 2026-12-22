@@ -4,8 +4,8 @@
 
 use super::*;
 use baylee_cards_dsl::{
-    Amount, Condition, DealtTo, Filter, Modifier, PlayedFrom, PlayerRel, StepKind, TargetSpec,
-    Trigger, spell, triggered,
+    Amount, Condition, DealtTo, Filter, ModeCount, Modifier, PlayedFrom, PlayerRel, SpellMode,
+    StepKind, TargetSpec, Trigger, spell, static_ability, triggered,
 };
 
 const WATCH: u32 = 99_780;
@@ -168,12 +168,21 @@ static PLAYED: &[AbilityDef] = &[
         &[Effect::gain_life(10)],
         condition = Some(Condition::PlayedThisTurnFrom(PlayedFrom::Exile))
     ),
-    AbilityDef::Static(baylee_cards_dsl::StaticAbility {
-        affects: Filter::This,
-        modifier: Modifier::PlayLandsFromGraveyard,
-        condition: None,
-    }),
+    static_ability!(
+        Filter::HasType(TypeSet::LAND),
+        Modifier::PlayLandsFromGraveyard
+    ),
 ];
+
+static RITE: &[AbilityDef] = &[spell!(NO_LIFE)];
+const NO_LIFE: &[Effect] = &[Effect::gain_life(0)];
+const EITHER_WAY: SpellMode = SpellMode {
+    effects: NO_LIFE,
+    targets: None,
+    second_targets: None,
+    cost_override: None,
+    additional_cost: None,
+};
 
 fn sorcery(index: u32, flashback: bool) -> &'static CardDef {
     card(
@@ -183,7 +192,7 @@ fn sorcery(index: u32, flashback: bool) -> &'static CardDef {
             ..face("Test rite", "{0}", TypeSet::SORCERY)
         },
         KeywordSet::EMPTY,
-        &[spell!(&[Effect::gain_life(0)])],
+        RITE,
     )
 }
 
@@ -384,10 +393,7 @@ static PAID_PER_DILEMMA: &[AbilityDef] = &[triggered!(
 )];
 
 static EITHER: &[AbilityDef] = &[AbilityDef::Modal {
-    modes: &[
-        SpellMode::new(&[Effect::gain_life(0)]),
-        SpellMode::new(&[Effect::gain_life(0)]),
-    ],
+    modes: &[EITHER_WAY, EITHER_WAY],
     choose: ModeCount::ONE,
     can_repeat_modes: false,
 }];

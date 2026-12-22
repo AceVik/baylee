@@ -174,24 +174,4 @@ impl Tx<'_> {
         when.starts_with("ReflexiveWhen::ThisWay(")
             && Self::what_was_done(chain).is_some_and(Self::moves_one_card)
     }
-
-    /// Whether the body a line executes says "that many" of what was done.
-    pub(super) fn reflexive_counts_them(&self, p: &Params) -> bool {
-        let mut next = p.peek("Execute").map(|name| name.trim().to_string());
-        for _ in 0..4 {
-            let Some(body) = next.take().and_then(|name| self.svars.get(&name)) else {
-                return false;
-            };
-            let Some((_, step)) = Params::parse(body) else {
-                return false;
-            };
-            if step.entries.iter().any(|(_, value)| {
-                self.svars.get(value.trim()).map(|s| s.trim()) == Some("TriggerRemembered$Amount")
-            }) {
-                return true;
-            }
-            next = step.peek("SubAbility").map(|name| name.trim().to_string());
-        }
-        false
-    }
 }

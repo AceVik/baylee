@@ -4098,6 +4098,22 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(617);
         }
+        // Lane "triggers": 1020 to 1059.
+        F::ManaSpentBelowManaValue => {
+            h.u8(255);
+            h.u16(1023);
+        }
+        F::DealtDamageThisTurnAtLeast(n) => {
+            h.u8(255);
+            h.u16(1024);
+            h.u8(*n);
+        }
+        F::ControllerHadEnterThisTurn { filter, at_least } => {
+            h.u8(255);
+            h.u16(1025);
+            filter_hash(h, filter);
+            h.u8(*at_least);
+        }
     }
 }
 

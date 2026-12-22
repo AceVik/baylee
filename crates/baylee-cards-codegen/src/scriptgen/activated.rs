@@ -2822,6 +2822,13 @@ impl Tx<'_> {
             return Some(cond);
         }
         let raw = self.svars.get(var.trim())?.trim().to_string();
+        // "If you faced a dilemma" has its own condition; the count is for
+        // "for each dilemma you've faced".
+        if raw == "Count$YouFaceDilemmaThisTurn"
+            && let Some(cond) = self.lane_triggers_condition(var, cmp)
+        {
+            return Some(cond);
+        }
         let cmp = cmp.trim();
         let eq_num = cmp.strip_prefix("EQ").and_then(|n| n.parse::<u16>().ok());
         let bound = count_bound(cmp);

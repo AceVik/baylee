@@ -699,6 +699,27 @@ pub enum Filter {
     /// has now, so one that lost them has none. Appended to preserve replay
     /// identities.
     HasToxic,
+    // Lane "triggers", appended to preserve replay identities.
+    /// A spell less mana was spent to cast than its mana value: "if the
+    /// amount of mana spent to cast it was less than its mana value"
+    /// (*Tokka & Rahzar*). Convoke, delve and a cost that was reduced or not
+    /// paid spend less; a mana value of nothing cannot be undercut. Asked of
+    /// a spell as [`Self::ManaFromSpentAtLeast`] is.
+    ManaSpentBelowManaValue,
+    /// Was dealt at least this much damage this turn, all of it together, as
+    /// the object it is now or was as it left (CR 400.7): "if 4 or more
+    /// damage was dealt to it this turn" (*Burning-Eye Zubera*).
+    DealtDamageThisTurnAtLeast(u8),
+    /// At least this many permanents of a kind entered this turn under the
+    /// control of the player who controls this one, itself among them: "if
+    /// that player had another land enter the battlefield under their control
+    /// this turn" (*Tunnel Ignus*).
+    ControllerHadEnterThisTurn {
+        /// What each was as it entered.
+        filter: &'static Filter,
+        /// How many.
+        at_least: u8,
+    },
 }
 
 /// What kind of source produced mana a spell was cast with
@@ -709,6 +730,11 @@ pub enum SpentManaSource {
     Creature,
     /// A Treasure (Mastermind Plum, Smaug).
     Treasure,
+    // Lane "triggers", appended to preserve replay identities.
+    /// Anything at all: "if at least four mana was spent to cast it"
+    /// (*Sahagin*), and in the negative "if no mana was spent to cast it"
+    /// (*Vexing Bauble*).
+    Any,
 }
 
 /// Zone references for filters (engine zones, DSL view).

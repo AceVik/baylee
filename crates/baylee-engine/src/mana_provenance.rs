@@ -199,9 +199,14 @@ pub(crate) fn paid_mana_from_count(
     kind: baylee_cards_dsl::SpentManaSource,
 ) -> u32 {
     let from = |prov: &ManaProvenance| match kind {
+        // Most mana leaves no provenance behind; the total is written down.
+        baylee_cards_dsl::SpentManaSource::Any => false,
         baylee_cards_dsl::SpentManaSource::Creature => prov.from_creature,
         baylee_cards_dsl::SpentManaSource::Treasure => prov.from_treasure,
     };
+    if kind == baylee_cards_dsl::SpentManaSource::Any {
+        return paid.mana_spent;
+    }
     paid.mana_paid
         .ridden()
         .iter()
