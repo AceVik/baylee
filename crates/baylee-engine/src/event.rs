@@ -974,6 +974,10 @@ pub struct JournalEntry {
     /// its first `GameEvent::DamageDealt` to this recipient. Zero otherwise.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub excess_damage: u32,
+    /// Noncombat damage dealt at the same time as the damage entry before it
+    /// (`CR 120.4`): the two are one event.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_damage: bool,
 }
 
 /// Information captured at a tap or untap, before later instructions resolve.
@@ -1041,6 +1045,7 @@ impl Journal {
             tap_observation,
             damage_source_version: None,
             excess_damage: 0,
+            same_damage: false,
         });
         seq
     }
@@ -1059,8 +1064,17 @@ impl Journal {
             tap_observation: None,
             damage_source_version,
             excess_damage: 0,
+            same_damage: false,
         });
         seq
+    }
+
+    /// Marks the damage recorded since the journal was `from` entries long as
+    /// part of the damage event before it.
+    pub(crate) fn join_damage(&mut self, from: usize) {
+        for entry in &mut Arc::make_mut(&mut self.entries)[from..] {
+            entry.same_damage |= matches!(entry.event, GameEvent::DamageDealt { .. });
+        }
     }
 
     /// Stores the batch's excess damage to `target` on its first `DamageDealt` entry.

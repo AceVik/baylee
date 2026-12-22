@@ -262,6 +262,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   outlives the loss of the creature's abilities (CR 613.11): Retro-Mutation
 ///   keeps its creature at home. Before, the effect that took the abilities
 ///   took the restriction too.
+///   The damage of one sentence ("2 damage to any target and 3 damage to you",
+///   "each of those creatures deals damage equal to its power") is one event
+///   (CR 120.4), and "whenever this creature deals damage" or "is dealt
+///   damage" triggers once for it. Before, each instruction, each creature and
+///   each recipient was its own.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

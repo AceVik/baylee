@@ -111,7 +111,7 @@ pub(super) fn execute(
         res.subject.set_event_player(Some(receipt.controller));
         res.subject
             .set_event_identity(Some((receipt.identity, receipt.power)));
-        let mut program = super::flatten(effects);
+        let mut program = super::program(state, effects);
         program.push(operation);
         let insertion = res.pc + 1;
         res.effects.splice(insertion..insertion, program);

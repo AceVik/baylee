@@ -40,6 +40,7 @@ mod control_choice;
 mod control_observers;
 mod copying;
 mod damage_returns;
+mod damage_together;
 pub(crate) mod for_each;
 mod wave10b;
 mod wave12a;
@@ -77,6 +78,7 @@ mod keep_one_of_each_tests;
 mod landwalk;
 mod target_groups;
 mod untap_suppression;
+pub use damage_together::{printed_width, program};
 pub use landwalk::resume_with_subtype;
 mod any_player_payment;
 mod attacking_tokens;
@@ -3425,7 +3427,8 @@ fn run_nested(
     branch: &'static [Effect],
 ) -> Option<Pending> {
     let targets = res.targets.clone();
-    run_nested_with(state, res, flatten(branch), targets)
+    let ops = program(state, branch);
+    run_nested_with(state, res, ops, targets)
 }
 
 /// Runs a dynamically constructed nested instruction sequence inline.

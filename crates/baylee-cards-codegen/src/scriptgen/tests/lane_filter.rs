@@ -345,8 +345,15 @@ fn damage_to_two_targets_in_one_sentence_is_one_event() {
                 && !said.contains("Effect::DealDamage {"),
             "{said}"
         );
-        // One effect has one amount.
-        refused(&line(second, 1));
+        // One effect has one amount: two amounts are two instructions side by
+        // side, which a resolution deals together.
+        says(
+            &line(second, 1),
+            &[
+                "Effect::DealDamage { amount: Amount::Fixed(2)",
+                "}, Effect::WithSecondTarget(&[Effect::DealDamage { amount: Amount::Fixed(1)",
+            ],
+        );
     }
 }
 
@@ -469,11 +476,14 @@ fn each_creature_the_chosen_player_controls() {
         ],
     );
     refused(&line("Creature"));
-    // One sentence is one damage event, which two effects are not.
-    refused(&format!(
-        "{} | SubAbility$ Both\nSVar:Both:DB$ DamageResolve",
-        line("Player").trim_end()
-    ));
+    // One sentence is one damage event: the two stand side by side.
+    says(
+        &format!(
+            "{} | SubAbility$ Both\nSVar:Both:DB$ DamageResolve",
+            line("Player").trim_end()
+        ),
+        &["}, Effect::DealDamageEach"],
+    );
 }
 
 #[test]

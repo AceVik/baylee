@@ -1268,11 +1268,6 @@ fn wave28d_p2_refusals() {
         // GainControl with unsupported LoseControl$ Never -> MUST refuse!
         "Name:TreasureNabberLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ GainControl | ValidTgts$ Artifact | LoseControl$ Never",
-        // Radiating Lightning (DamageAll Creature.TargetedPlayerCtrl in one damage event) -> MUST refuse!
-        "Name:RadiatingLike\nManaCost:3 R\nTypes:Instant\n\
-         A:SP$ DealDamage | ValidTgts$ Player | NumDmg$ 3 | DamageMap$ True | SubAbility$ DBAll\n\
-         SVar:DBAll:DB$ DamageAll | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 1 | SubAbility$ DBRes\n\
-         SVar:DBRes:DB$ DamageResolve",
         // Vaan, Street Thief: ForgetPlayed$ True + ConditionDefined$ Remembered ("If you don't") -> MUST refuse!
         "Name:VaanLike\nManaCost:2 R\nTypes:Legendary Creature Human Scout\nPT:2/2\n\
          T:Mode$ DamageDoneOnce | ValidSource$ Scout.YouCtrl | TriggerZones$ Battlefield | ValidTarget$ Player | CombatDamage$ True | Execute$ TrigDig\n\
