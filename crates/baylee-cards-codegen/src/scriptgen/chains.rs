@@ -7163,8 +7163,6 @@ impl Tx<'_> {
                         && valid.contains("ControlledBy TargetedController")
                     {
                         self.wave28d_damage_all_target_controller_filter(&valid)?
-                    } else if let Some(filter) = self.lane_filter_chosen_players(&valid) {
-                        filter
                     } else {
                         self.filter_expr(&valid)?
                     };

@@ -369,6 +369,11 @@ impl Tx<'_> {
             return None;
         }
         let atoms = p.peek("ConditionPresent")?.strip_prefix("Card.")?;
+        // A permanent may have left before its ability resolves, and only
+        // sneak is remembered of one that did.
+        if !self.on_a_spell && !atoms.ends_with("sneaked") {
+            return None;
+        }
         let (paid, this_turn) = match atoms.strip_prefix("ThisTurnEntered+") {
             Some(rest) => (self.lane_filter_paid_cost(rest)?, true),
             None => (self.lane_filter_paid_cost(atoms)?, false),
@@ -493,7 +498,15 @@ impl Tx<'_> {
             return None;
         }
         let amount = match self.svars.get(var.trim())?.trim() {
-            "Count$Converge" if self.on_a_spell || self.is_etb_self_trigger => {
+            // Asked of the target as the spell resolves. In what may be
+            // targeted the engine never looks for this amount, and then the
+            // colours are not recorded.
+            "Count$Converge"
+                if self.on_a_spell
+                    && ["if its power is ", "if its mana value is "]
+                        .iter()
+                        .any(|asked| self.oracle.contains(asked)) =>
+            {
                 "Amount::ColorsOfManaSpentToCast"
             }
             "Count$ValidGraveyard Card.YouOwn" => {
@@ -528,9 +541,6 @@ impl Tx<'_> {
             .trim()
             .strip_prefix("EACH ")?
             .to_string();
-        if !targets_here && p.peek("Origin") == Some("Hand") {
-            return self.lane_filter_put_each(p, &kinds);
-        }
         if targets_here || p.peek("Origin") != Some("Library") || p.has("Defined") {
             return None;
         }
@@ -568,42 +578,6 @@ impl Tx<'_> {
             "Effect::SearchLibraryEach {{ filters: &[{}], find: &{find}, optional: false }}",
             filters.join(", ")
         )])
-    }
-
-    /// "You may put a creature card and/or a land card from your hand onto
-    /// the battlefield": at most one card of each kind.
-    fn lane_filter_put_each(&mut self, p: &mut Params, kinds: &str) -> Option<Vec<String>> {
-        // "If you do" of an earlier part of the line is a reading of its own
-        // (`wave29c`, over what that part affected).
-        if self
-            .svars
-            .values()
-            .any(|line| line.contains(kinds) && line.contains("ConditionDefined$"))
-        {
-            return None;
-        }
-        let mut read = p.clone();
-        for key in ["Origin", "ChangeType", "ChangeTypeDesc"] {
-            read.take(key);
-        }
-        if read.take("Destination").as_deref() != Some("Battlefield")
-            || read.take("Optional").as_deref() != Some("True")
-            || !read.exhausted()
-        {
-            return None;
-        }
-        let mut puts = Vec::new();
-        for kind in kinds.split('&') {
-            let expr = self.filter_expr_in_zone(kind.trim(), true)?;
-            let name = self.body.filter_static("HAND_EACH", &expr);
-            puts.push(format!(
-                "Effect::ChooseCard {{ chooser: PlayerRel::You, zone: ChooseZone::Hand(PlayerRel::You), \
-                 filter: &{name}, min: 0, max: Amount::Fixed(1), \
-                 movement: ChooseMove::Battlefield {{ tapped: false }}, then: &[] }}"
-            ));
-        }
-        *p = read;
-        Some(puts)
     }
 
     /// The second instance of "target" on a line: "any other target" and
@@ -666,7 +640,9 @@ impl Tx<'_> {
         let that_player = named
             .iter()
             .all(|whose| *whose == "ControlledBy ParentTarget");
-        if !(either || (that_player && player)) {
+        // "That player" is bound to the first target for triggered abilities
+        // only; a spell or an activated ability would never find a target.
+        if self.trigger_mode.is_none() || !(either || (that_player && player)) {
             return None;
         }
         let expr = self.filter_expr(&kept.join(","))?;
@@ -717,35 +693,19 @@ impl Tx<'_> {
         )])
     }
 
-    /// "Each creature that player controls" of a sweep, where the ability
-    /// has one player for its target. A sweep in the same sentence as damage
-    /// to that player is one event with it (CR 120.4b), which two effects
-    /// are not.
-    pub(super) fn lane_filter_chosen_players(&mut self, valid: &str) -> Option<String> {
-        let gathered = self
-            .svars
-            .values()
-            .any(|line| line.trim().starts_with("DB$ DamageResolve"));
-        if gathered || self.current_single_player_rel != Some("PlayerRel::Chosen") {
-            return None;
-        }
-        let valid = valid.replace("ControlledBy TargetedPlayer", "TargetedPlayerCtrl");
-        let (who, bare) = self.extract_battlefield_ctrl_atom(&valid, true)?;
-        if who != "PlayerRel::Chosen" {
-            return None;
-        }
-        let expr = self.filter_expr(&bare)?;
-        Some(format!(
-            "Filter::And(&[{expr}, Filter::ControlledBy({who})])"
-        ))
-    }
-
     /// "Another card named …" in a cost (grandeur): a name with a comma in
     /// it, which a valid-string would read as two alternatives. Only the
     /// card's own name is known to be one name.
     pub(super) fn lane_filter_own_name(&self, spec: &str) -> Option<String> {
         let own = self.script_name;
-        (own.contains(',') && spec.strip_prefix("Card.named") == Some(own))
+        // "Creatures that player controls can't attack this turn" reaches
+        // creatures that arrive later (CR 611.2c); the effect fixes its set.
+        let bans_a_group = self.svars.values().any(|line| {
+            let line = line.trim();
+            (line.starts_with("Mode$ CantAttack") || line.starts_with("Mode$ CantBlock"))
+                && line.contains("RememberedPlayerCtrl")
+        });
+        (!bans_a_group && own.contains(',') && spec.strip_prefix("Card.named") == Some(own))
             .then(|| format!("Filter::Named({own:?})"))
     }
 
