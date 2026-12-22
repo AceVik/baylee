@@ -22,9 +22,13 @@ checkout, on the Mac:
    so start it as soon as the release commit stands):
 
    ```text
+   export BAYLEE_FEEDBACK_PUBLIC_URL=https://feedback.baylee.app BAYLEE_REPORT_PUBLIC_URL=https://gateway.baylee.app
    cargo build --locked --profile tools -p baylee-dev -p baylee-tools --bin baylee-dev --bin baylee-tools
    target/tools/baylee-dev mobile-release android --device emulator-5554
    ```
+
+   The two addresses are compiled in, as in the desktop packages
+   (`docs/releasing.md`); without them the APK has nowhere to send a report.
 
    It installs an instrumented client under a random id on that device, lets
    it play a local match for 600 frames, builds the release client from the
