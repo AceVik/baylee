@@ -1374,6 +1374,76 @@ failure distinctions. E8/E9 wire collection remains blocked; adding stochastic
 sampling does not supply persistent announcement/X context or relax the
 existing converter/admission contract.
 
+## Offline deck construction and refinement
+
+`deck_lab` in `baylee-train` is an offline Rust experiment. Its input is a
+[ranked facts snapshot](llm-seat.md#deck-building) and a v4 deck manifest.
+It does not contact a language model, write ranked versions, or change the
+playing network or the pilot's evaluation decks. Use a fresh output directory
+outside the runner. Run the examples below from the repository root.
+
+```bash
+cargo run --locked -p baylee-train --features deck-lab --bin deck_lab -- \
+  --facts /path/to/facts.json --format commander --seed 100 --swaps 3 --out /tmp/commander-draft
+
+cargo run --locked -p baylee-train --features deck-lab,onnx --bin deck_lab -- \
+  --facts /path/to/facts.json --format standard --shelf /path/to/decks \
+  --seed 370101 --tables 128 --confirm-tables 256 --model /path/to/export \
+  --exclude /path/to/unread-cards.txt --out /tmp/standard-trial
+```
+
+The first example builds a list and suggests up to three changes. The second
+reads the newest version and up to 20 rated games of that version only.
+A strict majority of losses by turn six, with at least five games of known
+duration, gives a bonus to cheap interaction. This is a hypothesis to test.
+The report keeps counts without player names or notes. Use `--base FILE` for
+a standalone list without history. All three ranked formats are supported,
+without sideboards or cards requiring construction choices. The source shelf
+is read-only. Check current facts and the pilot's exclusions before each run.
+
+The two statistical models fit in memory on every run. Only `train_active`
+lists contribute to the tables. The command checks manifest family separation,
+deck hashes and held-out cards. It reads validation lists to measure recovery
+of one masked nonbasic name per list against a popularity baseline, removing
+all copies of that name. It never loads the test deck files. This diagnostic
+only measures card affinity, not the strength of the resulting decks.
+
+* The card score is a regularized centered cosine of copy-weighted deck
+  membership. The role score learns how frequently roles appear on distinct
+  spells together relative to their individual frequencies. Cards absent
+  from training can still contribute via the 24 compiled role tags.
+* New builds compare several legal, mana-balanced drafts from the existing
+  generator, rotating archetypes. The ranker combines learned associations
+  with mechanical synergy and support for sacrifice and graveyard packages.
+  Edits preserve land count and commanders, constrain coloured pips, creature
+  status and mana value, and protect role counts and package bottlenecks.
+  These scores are heuristics. Neither tags nor co-occurrences establish
+  that a combo works. Every exported list is parsed again and checked.
+* Ordinarily games test the edits against their parent. With `--reference FILE`
+  a new build is compared to an independent incumbent instead. The command
+  keeps the original unedited draft in `draft.txt` in that case. An explicit
+  `--opponent FILE` can be repeated to supply a schedule. Otherwise use up
+  to four generated opponents, rotating aggro, midrange, control and ramp.
+
+Each table plays four duels under the current ranked rules, with both lists
+in both seats against the same Expert deck and using the same shuffle seed.
+Changing a card can still change other draws. Use new matchups and seeds for
+confirmation. A supplied ONNX pilot plays strict greedy raw K=2. Catalog
+drift requires explicit `--catalog-drift` and is recorded in the comparison.
+Without a model both seats use the house for a pipeline check only. No
+house actions become training labels. A cap or error invalidates the score.
+
+`proposal.json` records the hypotheses. Only a complete run has `result.json`.
+The reported mean is the paired score difference averaged over tables,
+with a one-sided 95% Hoeffding lower bound for a single prespecified
+comparison assuming independent shuffles. The example counts illustrate
+usage and are not a power calculation. For small effects plan substantially
+more tables. A positive lower bound with the trained pilot permits a second
+comparison if requested. It uses disjoint seeds and new generated opponent
+lists. Only a second positive lower bound selects the proposal for
+`selected.txt`. Otherwise the file retains the baseline. Use it with
+`--base` in a new directory to continue. No result authorizes live promotion.
+
 ## Evaluate and decide separately from training
 
 Export a fresh isolated candidate with actual PyTorch/CPU-ORT parity at every
