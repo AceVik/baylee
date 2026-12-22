@@ -7,8 +7,10 @@
 //! itself. Neither may drop a parameter: what a rule does not name stays on
 //! the line and refuses it.
 
+use super::chains::LineFlags;
 use super::trace::{self, Reader};
-use super::{Chain, Params, Tx};
+use super::{Chain, Params, Tx, counter_kind};
+use std::collections::BTreeSet;
 
 /// What a refused line left behind, put back before the next attempt.
 struct Mark {
@@ -213,6 +215,41 @@ impl Tx<'_> {
             "ChangeZone" if p.has("ChangeNumDesc") => {
                 p.take("ChangeNumDesc");
             }
+            // A search for one card says so twice.
+            "ChangeZone"
+                if p.peek("Origin") == Some("Library")
+                    && p.has("ChangeType")
+                    && !p.has("ChangeNum")
+                    && p.peek("NumCards") == Some("1") =>
+            {
+                p.take("NumCards");
+            }
+            // The source is in plain sight and nobody chooses it.
+            "ChangeZone"
+                if p.peek("Origin") == Some("Battlefield")
+                    && p.peek("Defined") == Some("Self")
+                    && !p.has("ChangeType") =>
+            {
+                p.take("Hidden");
+            }
+            // Nobody chooses what is milled, and a sacrifice is chosen by
+            // whoever makes it.
+            "Mill" | "Sacrifice"
+                if p.peek("Mode") == Some("TgtChoose") && (api == "Mill" || p.has("SacValid")) =>
+            {
+                p.take("Mode");
+            }
+            // Where the condition is printed.
+            "Mill" if p.has("ConditionCheckSVar") && p.peek("IfDesc") == Some("True") => {
+                p.take("IfDesc");
+            }
+            // A player target is chosen among players.
+            "TargetOnly"
+                if matches!(p.peek("ValidTgts"), Some("Opponent" | "Player"))
+                    && p.peek("Choices") == Some("Player") =>
+            {
+                p.take("Choices");
+            }
             // The prompt of the first pick, beside the filter it describes.
             "Dig" if p.has("ChangeValid") => {
                 p.take("PrimaryPrompt");
@@ -268,7 +305,105 @@ impl Tx<'_> {
         }
         self.zones_unless_sacrificed(p)
             .or_else(|| self.zones_paid_first(p))
+            .or_else(|| self.zones_tapped_first(p))
+            .or_else(|| self.zones_buried_first(p))
+            .or_else(|| self.zones_may_return(api, p))
             .or_else(|| self.zones_with_its_source(api, p))
+    }
+
+    /// "You may tap two other untapped creatures you control. If you do, …"
+    fn zones_tapped_first(&mut self, p: &mut Params) -> Option<Wrap> {
+        self.trigger_mode.as_ref()?;
+        let inner = p
+            .peek("Cost")?
+            .strip_prefix("tapXType<")?
+            .strip_suffix('>')?
+            .to_string();
+        let (count, valid) = inner.split_once('/')?;
+        let count: u8 = count.parse().ok().filter(|n| *n > 1)?;
+        if !self.zones_prints(&["you may tap "]) || !self.zones_prints(&["if you do, "]) {
+            return None;
+        }
+        // The word "other" is the card's; a script leaves it to the attack.
+        let other = self.zones_prints(&[" other untapped "]);
+        let valid = match (valid.contains('.'), other) {
+            (true, _) => return None,
+            (false, true) => format!("{valid}.Other+YouCtrl"),
+            (false, false) => format!("{valid}.YouCtrl"),
+        };
+        let filter = self.filter_expr(&valid)?;
+        let name = self.body.filter_static("PRICE", &filter);
+        p.take("Cost");
+        Some(Wrap {
+            single: true,
+            whole: true,
+            ..Wrap::list(
+                format!(
+                    "Effect::PlayerMayPayCostThen {{ player: PlayerRel::You, \
+                     cost: &CostPart::TapN {{ filter: &{name}, count: {count} }}, effect: "
+                ),
+                " }",
+            )
+        })
+    }
+
+    /// "You may put an instant or sorcery card from your graveyard on the
+    /// bottom of your library. If you do, …"
+    fn zones_buried_first(&mut self, p: &mut Params) -> Option<Wrap> {
+        self.trigger_mode.as_ref()?;
+        let valid = p
+            .peek("Cost")?
+            .strip_prefix("PutCardToLibFromGrave<1/-1/")?
+            .strip_suffix('>')?
+            .replace(';', ",");
+        if !self.zones_prints(&["from your graveyard on the bottom of your library. if you do, "])
+            || !self.zones_prints(&["you may put a"])
+        {
+            return None;
+        }
+        let filter = self.filter_expr_in_zone(&valid, true)?;
+        let name = self.body.filter_static("PRICE", &filter);
+        p.take("Cost");
+        Some(Wrap {
+            whole: true,
+            ..Wrap::list(
+                format!(
+                    "Effect::ChooseCard {{ chooser: PlayerRel::You, \
+                     zone: ChooseZone::Graveyard(PlayerRel::You), filter: &{name}, min: 0, \
+                     max: Amount::Fixed(1), movement: ChooseMove::BottomOfLibrary, then: &["
+                ),
+                "] }",
+            )
+        })
+    }
+
+    /// "You may return target card … It gains haste.": what follows is about
+    /// the returned card alone, so it stands behind the same choice.
+    fn zones_may_return(&self, api: &str, p: &mut Params) -> Option<Wrap> {
+        if api != "ChangeZone"
+            || p.peek("Optional") != Some("True")
+            || p.peek("Origin") != Some("Graveyard")
+            || p.peek("Destination") != Some("Battlefield")
+            || !p.has("ValidTgts")
+            || p.entries
+                .iter()
+                .any(|(key, _)| key.starts_with("Condition"))
+            || !self.zones_prints(&["you may return target "])
+        {
+            return None;
+        }
+        let mut next = p.peek("SubAbility").map(str::to_string);
+        while let Some((api, mut step)) = self.named_step(next.as_deref()) {
+            if api != "Cleanup" && step.peek("Defined") != Some("Remembered") {
+                return None;
+            }
+            next = step.take("SubAbility");
+        }
+        p.take("Optional");
+        Some(Wrap {
+            whole: true,
+            ..Wrap::list("Effect::MayDo { effects: &[".to_string(), "] }")
+        })
     }
 
     /// "If an opponent controls more lands than you" and "if an opponent has
@@ -491,6 +626,9 @@ impl Tx<'_> {
             chain.effects.extend(wrap.around(&inner));
             return self.chain_sub_ability(sub, chain);
         }
+        if api == "Effect" && p.has("ReplacementEffects") {
+            return self.zones_return_with_more(&mut p, chain);
+        }
         let targets_here = p.has("ValidTgts");
         if targets_here {
             if chain.target.is_some() || self.line_is_gated_on_kicking(&p) {
@@ -508,25 +646,25 @@ impl Tx<'_> {
             }
         }
         let target = chain.target.clone();
-        let one_target = chain.target_exact.is_none()
-            && chain.target_range.is_none()
-            && chain.second_target.is_none()
-            && !chain.target_is_x
-            && !chain.target_up_to_x
-            && !chain.has_times_kicked_target()
-            && chain.target_constraint.is_none()
-            && chain.target_up_to.is_none_or(|n| n <= 1);
+        let one_target = Self::zones_aims_at_one(chain);
         let mut sub = p.take("SubAbility");
         let line = Line {
             target: target.as_deref(),
             targets_here,
             one_target,
         };
+        if let Some(effects) = self.zones_remembering(&api, &p, &mut sub, line, chain) {
+            chain.effects.extend(effects);
+            return self.chain_sub_ability(sub, chain);
+        }
         let effects = match api.as_str() {
             "ChangeZone" => self.zones_change_zone(&mut p, &mut sub, line)?,
             "ChoosePlayer" => self.zones_choose_opponent(&mut p, sub.as_deref())?,
             "PeekAndReveal" => self.zones_look_and_put(&mut p, &mut sub, line)?,
+            "Mill" if p.has("Imprint") => self.zones_mill_and_take(&mut p, &mut sub, chain)?,
             "Mill" => self.zones_owner_mills(&mut p, line)?,
+            "ChangeZoneAll" => self.zones_hand_to_bottom_and_draw(&mut p, &mut sub)?,
+            "Counter" => self.zones_countered_then(&mut p, &mut sub, line)?,
             "Dig" => self.zones_dig(&mut p, line)?,
             "Discard" if p.peek("Mode") == Some("Hand") => {
                 self.zones_each_may_discard_and_draw(&mut p, &mut sub)?
@@ -573,6 +711,9 @@ impl Tx<'_> {
                 self.zones_each_player_puts(p, &origin)
             }
             ("Hand", "Battlefield") => self.zones_one_of_each_from_hand(p, line),
+            ("Hand", "Library") if p.has("RememberChanged") => {
+                self.zones_any_to_bottom_and_draw(p, sub, line)
+            }
             ("Hand", "Library") => self.zones_hand_to_library(p, line),
             ("Hand", "Exile") => self.zones_hand_to_exile(p, line),
             ("Library", _) if p.peek("ChangeType").is_some_and(|c| c.starts_with("EACH ")) => {
@@ -588,6 +729,10 @@ impl Tx<'_> {
             ("Library", "Battlefield") if p.peek("NoShuffle") == Some("True") => {
                 self.zones_search_for_its_place(p, sub, line)
             }
+            ("Graveyard", "Exile") if p.has("Defined") => self.zones_exile_the_dead(p),
+            ("Graveyard", "Battlefield") if p.has("ConditionManaNotSpent") => {
+                self.zones_return_by_color(p, sub, line)
+            }
             ("Graveyard", "Battlefield") if p.has("AtRandom") => {
                 self.zones_random_graveyard_card(p, line)
             }
@@ -597,6 +742,9 @@ impl Tx<'_> {
             ("Graveyard", _) => self.zones_graveyard_choice(p, &destination, line),
             ("Battlefield", "Hand") if p.has("RememberChanged") => {
                 self.zones_bounce_or_sacrifice(p, sub, line)
+            }
+            ("Battlefield", "Hand") if p.peek("Chooser") == Some("TriggeredTarget") => {
+                self.zones_player_bounces_own(p, line)
             }
             ("Battlefield", "Hand") => self.zones_bounce_chosen(p, line),
             ("Exile", _) => self.zones_linked_exile_choice(p, &destination, line),
@@ -2279,6 +2427,642 @@ impl Tx<'_> {
              subject: DefinedObjects::Spec(TargetSpec::EventObject), owner_control: false, \
              tapped: true }}] }}"
         )])
+    }
+
+    // ----- what the next steps speak of ---------------------------------
+
+    /// A step whose cards the following ones speak of, where only the step
+    /// itself is worded in a way the reader does not know. The rest is read
+    /// by the reader of captured cards.
+    fn zones_remembering(
+        &mut self,
+        api: &str,
+        p: &Params,
+        sub: &mut Option<String>,
+        line: Line<'_>,
+        chain: &mut Chain,
+    ) -> Option<Vec<String>> {
+        if self.capture_scope.is_some() {
+            return None;
+        }
+        let flag = Self::wave27c_capture_flag(api, p)?;
+        let before = self.mark(chain);
+        let sub_before = sub.clone();
+        let mut step = p.clone();
+        step.take(flag);
+        let read = self
+            .zones_first(api, &mut step, line)
+            .filter(|_| step.exhausted())
+            .and_then(|(seen, first)| {
+                let captured = self.zones_captured(api, p, &first, sub, line, chain)?;
+                Some(seen.into_iter().chain([captured]).collect())
+            });
+        if read.is_none() {
+            self.put_back(&before, chain);
+            *sub = sub_before;
+        }
+        read
+    }
+
+    /// The effects of such a step: what only shows cards, and what moves the
+    /// ones the next steps speak of.
+    fn zones_first(
+        &mut self,
+        api: &str,
+        p: &mut Params,
+        line: Line<'_>,
+    ) -> Option<(Vec<String>, Vec<String>)> {
+        if api == "Discard" {
+            let mut effects = self.zones_discard(p, line)?;
+            let first = effects.split_off(1);
+            return Some((effects, first));
+        }
+        if api != "ChangeZone" {
+            return None;
+        }
+        p.take("IsCurse");
+        p.take("SelectPrompt");
+        p.claim_label("ChangeTypeDesc", "ChangeType");
+        match (p.peek("Origin")?, p.peek("Destination")?) {
+            ("Graveyard", "Exile") if p.has("Defined") => {
+                p.take("Origin");
+                p.take("Destination");
+                Some((vec![], self.zones_exile_the_dead(p)?))
+            }
+            ("Graveyard", "Battlefield") if p.has("Optional") => {
+                Some((vec![], self.zones_may_return_if(p, line)?))
+            }
+            ("Hand", "Exile") if p.peek("Chooser") == Some("TriggeredTarget") => {
+                Some((vec![], self.zones_player_exiles_own(p, line)?))
+            }
+            ("Hand", "Battlefield") if line.targets_one_player() => {
+                self.zones_put_from_their_hand(p)
+            }
+            _ => None,
+        }
+    }
+
+    /// Reads the steps behind `first` with its cards remembered.
+    fn zones_captured(
+        &mut self,
+        api: &str,
+        said: &Params,
+        first: &[String],
+        sub: &mut Option<String>,
+        line: Line<'_>,
+        chain: &mut Chain,
+    ) -> Option<String> {
+        let next = sub.take()?;
+        let flags = LineFlags {
+            targets_here: line.targets_here,
+            targets_a_player: line.one_player(),
+            single_target: line.one_target,
+            prior_target_used: !line.targets_here && !chain.effects.is_empty(),
+        };
+        let scope =
+            Self::compute_capture_scope(api, said, line.target, flags, chain, self.in_delayed);
+        let mut then = chain.clone();
+        then.effects.clear();
+        let mut seen = BTreeSet::new();
+        let outer = self.capture_scope.replace(scope);
+        let walked = self.wave27c_walk_capture_then(next.trim(), &mut then, &mut seen);
+        self.capture_scope = outer;
+        let (forgets, after) = walked?;
+        // What an ability remembers and never forgets would still be there
+        // the next time it resolves.
+        if then.effects.is_empty()
+            || (!forgets
+                && ((!self.on_a_spell && !self.preceded_by_cleanup)
+                    || self.wave27c_has_unvisited_remembered(&seen)))
+        {
+            return None;
+        }
+        let effects = std::mem::replace(&mut then.effects, chain.effects.clone());
+        *chain = then;
+        *sub = after;
+        Some(format!(
+            "Effect::CaptureAffected {{ first: &[{}], then: &[{}] }}",
+            first.join(", "),
+            effects.join(", ")
+        ))
+    }
+
+    /// "Whenever a creature dies, exile it": the card that went to the
+    /// graveyard, and no other object it became since (CR 400.7).
+    fn zones_exile_the_dead(&self, p: &mut Params) -> Option<Vec<String>> {
+        if !self.trigger_changes_zone_to_graveyard
+            || !matches!(
+                p.take("Defined")?.as_str(),
+                "TriggeredNewCardLKICopy" | "TriggeredCard" | "TriggeredNewCard"
+            )
+            || self.zones_card_links_exile()
+            || !self.zones_prints(&["exile it", "exile that card"])
+        {
+            return None;
+        }
+        Some(vec![
+            "Effect::exile_linked(TargetSpec::EventObject)".to_string(),
+        ])
+    }
+
+    /// "If it has mana value 3 or less, you may put it onto the
+    /// battlefield."
+    fn zones_may_return_if(&mut self, p: &mut Params, line: Line<'_>) -> Option<Vec<String>> {
+        if p.take("Optional").as_deref() != Some("True")
+            || p.take("ConditionDefined").as_deref() != Some("Targeted")
+            || !line.targets_here
+            || !line.one_target
+            || !self.zones_prints(&["you may put it onto the battlefield"])
+        {
+            return None;
+        }
+        let filter = self.filter_expr_in_zone(&p.take("ConditionPresent")?, true)?;
+        p.take("ConditionDescription");
+        let back = self.effect_of_inner(
+            "ChangeZone",
+            p,
+            line.target,
+            LineFlags {
+                targets_here: true,
+                targets_a_player: false,
+                single_target: true,
+                prior_target_used: false,
+            },
+        )?;
+        let name = self.body.filter_static("IS", &filter);
+        Some(vec![format!(
+            "Effect::IfTargetMatchesElse {{ filter: &{name}, \
+             then: &[Effect::MayDo {{ effects: &[{}] }}], otherwise: &[] }}",
+            back.join(", ")
+        )])
+    }
+
+    /// "That player exiles a card from their hand."
+    fn zones_player_exiles_own(&self, p: &mut Params, line: Line<'_>) -> Option<Vec<String>> {
+        p.take("Origin");
+        p.take("Destination");
+        let player = self.zones_struck_player(p, line)?;
+        if p.take("DefinedPlayer").as_deref() != Some("TriggeredTarget")
+            || p.take("Mandatory").as_deref() != Some("True")
+            || !matches!(p.take("Hidden").as_deref(), None | Some("True"))
+            || !matches!(p.take("ChangeNum").as_deref(), None | Some("1"))
+            || !matches!(p.take("ChangeType").as_deref(), None | Some("Card"))
+            || self.zones_card_links_exile()
+            || !self.zones_prints(&["that player exiles a card from their hand"])
+        {
+            return None;
+        }
+        Some(vec![format!(
+            "Effect::ChooseCard {{ chooser: {player}, zone: ChooseZone::Hand({player}), \
+             filter: &Filter::Any, min: 1, max: Amount::Fixed(1), movement: ChooseMove::Exile, \
+             then: &[] }}"
+        )])
+    }
+
+    /// The player this ability's damage was dealt to, who chooses.
+    fn zones_struck_player(&self, p: &mut Params, line: Line<'_>) -> Option<&'static str> {
+        let who = p.take("Chooser")?;
+        if line.target.is_some() {
+            return None;
+        }
+        self.wave11_player_of_line(Some(&who), None, false)
+            .filter(|who| *who == "PlayerRel::DamagedPlayer")
+    }
+
+    /// "Target opponent reveals their hand. You may put a creature card from
+    /// it onto the battlefield under your control."
+    fn zones_put_from_their_hand(&mut self, p: &mut Params) -> Option<(Vec<String>, Vec<String>)> {
+        p.take("Origin");
+        p.take("Destination");
+        if p.take("GainControl").as_deref() != Some("True")
+            || !matches!(p.take("ChangeNum").as_deref(), None | Some("1"))
+            || !matches!(p.take("Optional").as_deref(), None | Some("True"))
+            || !matches!(p.take("Chooser").as_deref(), None | Some("You"))
+            || !self.zones_prints(&["reveals their hand. you may put a"])
+            || !self.zones_prints(&["card from it onto the battlefield under your control"])
+        {
+            return None;
+        }
+        let valid = p.take("ChangeType")?;
+        if !Self::is_permanent_card_filter(&valid) {
+            return None;
+        }
+        let filter = self.filter_expr_in_zone(&valid, true)?;
+        let name = self.body.filter_static("PUT", &filter);
+        Some((
+            vec!["Effect::RevealHand { who: PlayerRel::Chosen }".to_string()],
+            vec![format!(
+                "Effect::ChooseCard {{ chooser: PlayerRel::You, \
+                 zone: ChooseZone::Hand(PlayerRel::Chosen), filter: &{name}, min: 0, \
+                 max: Amount::Fixed(1), movement: ChooseMove::Battlefield {{ tapped: false }}, \
+                 then: &[] }}"
+            )],
+        ))
+    }
+
+    /// "Return target card from your graveyard to the battlefield. If a
+    /// creature enters this way, it enters with an additional +1/+1 counter
+    /// on it."
+    fn zones_return_with_more(&mut self, p: &mut Params, chain: &mut Chain) -> Option<()> {
+        if chain.target.is_some()
+            || !matches!(
+                p.take("RememberObjects")?.as_str(),
+                "Targeted" | "Targeted & Self"
+            )
+            || !p.take("ExileOnMoved")?.starts_with("Graveyard")
+            || !self.zones_prints(&["it enters with "])
+        {
+            return None;
+        }
+        let (event, mut enters) = self.named_step(p.take("ReplacementEffects").as_deref())?;
+        let (api, mut put) = self.named_step(enters.take("ReplaceWith").as_deref())?;
+        let (moves, mut back) = self.named_step(p.take("SubAbility").as_deref())?;
+        let valid = enters.take("ValidCard")?;
+        let (base, atoms) = valid.split_once('.')?;
+        if !p.exhausted()
+            || event != "Moved"
+            || atoms != "IsRemembered"
+            || enters.take("Destination")? != "Battlefield"
+            || enters.take("ReplacementResult")? != "Updated"
+            || !enters.exhausted()
+            || api != "PutCounter"
+            || put.take("Defined")? != "ReplacedCard"
+            || put.take("ETB")? != "True"
+            || moves != "ChangeZone"
+            || back.take("Origin")? != "Graveyard"
+            || back.take("Destination")? != "Battlefield"
+        {
+            return None;
+        }
+        let kind = counter_kind(put.take("CounterType")?.trim())?;
+        let count = self
+            .plain_num(put.take("CounterNum").as_deref().unwrap_or("1"))
+            .filter(|n| (1..=9).contains(n))?;
+        let next = back.take("SubAbility");
+        back.claim_label("ValidTgtsDesc", "ValidTgts");
+        let valid = back.take("ValidTgts")?;
+        set(&mut back, "Origin", "Graveyard");
+        self.chain_target("ChangeZone", &mut back, &valid, chain, None)?;
+        back.take("Origin");
+        if !put.exhausted() || !back.exhausted() || !Self::zones_aims_at_one(chain) {
+            return None;
+        }
+        let target = chain
+            .target
+            .clone()
+            .filter(|t| t.starts_with("TargetSpec::CardInGraveyard("))?;
+        let filter = self.filter_expr_in_zone(base, true)?;
+        let name = self.body.filter_static("IS", &filter);
+        chain.effects.push(format!(
+            "Effect::IfTargetMatchesElse {{ filter: &{name}, then: &[{}], otherwise: &[{}] }}",
+            Self::zones_enter_from_graveyard(
+                &target,
+                Some(&(kind, format!("Amount::Fixed({count})")))
+            ),
+            Self::zones_enter_from_graveyard(&target, None),
+        ));
+        self.chain_sub_ability(next, chain)
+    }
+
+    fn zones_enter_from_graveyard(target: &str, counters: Option<&(String, String)>) -> String {
+        Self::format_move_and_modify(
+            &format!("MoveSubject::Target({target})"),
+            Some("ZoneRef::Graveyard"),
+            false,
+            false,
+            false,
+            None,
+            counters,
+            &[],
+            "Duration::Indefinitely",
+        )
+    }
+
+    /// "If {G} was spent to cast this spell, that creature enters with an
+    /// additional +1/+1 counter on it."
+    fn zones_return_by_color(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        line: Line<'_>,
+    ) -> Option<Vec<String>> {
+        let target = line
+            .target
+            .filter(|t| line.one_target && t.starts_with("TargetSpec::CardInGraveyard("))?;
+        let color = p.take("ConditionManaNotSpent")?;
+        let paid = super::mana_color_const(&color)?;
+        let (api, mut more) = self.named_step(sub.take().as_deref())?;
+        if !line.targets_here
+            || !self.on_a_spell
+            || api != "ChangeZone"
+            || more.take("Defined")? != "Targeted"
+            || more.take("Origin")? != "Graveyard"
+            || more.take("Destination")? != "Battlefield"
+            || more.take("ConditionManaSpent")? != color
+            || !self.zones_prints(&["enters with an additional "])
+        {
+            return None;
+        }
+        let counters = self.take_with_counters_amount(&mut more).ok()??;
+        *sub = more.take("SubAbility");
+        if !more.exhausted() {
+            return None;
+        }
+        Some(vec![format!(
+            "Effect::IfCondition {{ condition: \
+             Condition::AmountAtLeast(Amount::ManaColorSpentToCast({paid}), 1), then: &[{}], \
+             otherwise: &[{}] }}",
+            Self::zones_enter_from_graveyard(target, Some(&counters)),
+            Self::zones_enter_from_graveyard(target, None),
+        )])
+    }
+
+    /// "That player returns a permanent they control to its owner's hand."
+    fn zones_player_bounces_own(&mut self, p: &mut Params, line: Line<'_>) -> Option<Vec<String>> {
+        let player = self.zones_struck_player(p, line)?;
+        let valid = p.take("ChangeType")?;
+        let base = valid.strip_suffix(".ControlledBy TriggeredTarget")?;
+        if p.take("Hidden").as_deref() != Some("True")
+            || p.take("Mandatory").as_deref() != Some("True")
+            || !matches!(p.take("ChangeNum").as_deref(), None | Some("1"))
+            || !self.zones_prints(&["that player returns a"])
+        {
+            return None;
+        }
+        let filter = self.filter_expr(base)?;
+        let name = self.body.filter_static(
+            "CHOOSE",
+            &format!("Filter::And(&[{filter}, Filter::ControlledByChooser])"),
+        );
+        Some(vec![format!(
+            "Effect::ChooseCard {{ chooser: {player}, zone: ChooseZone::Battlefield, \
+             filter: &{name}, min: 1, max: Amount::Fixed(1), movement: ChooseMove::Hand, \
+             then: &[] }}"
+        )])
+    }
+
+    /// "Mill three cards. You may put a creature card from among the cards
+    /// milled this way into your hand. If you don't, …"
+    fn zones_mill_and_take(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        chain: &Chain,
+    ) -> Option<Vec<String>> {
+        if p.take("Imprint").as_deref() != Some("True")
+            || !matches!(p.take("Defined").as_deref(), None | Some("You"))
+            || self.capture_scope.is_some()
+            || !self.zones_prints(&["you may put a"])
+            || !self.zones_prints(&[
+                "from among the cards milled this way into your hand. if you don't, ",
+            ])
+        {
+            return None;
+        }
+        let count = u8::try_from(self.plain_num(p.take("NumCards").as_deref().unwrap_or("1"))?)
+            .ok()
+            .filter(|n| *n > 0)?;
+        let (api, mut take) = self.named_step(sub.take().as_deref())?;
+        if api != "ChangeZone"
+            || !take
+                .take("Origin")?
+                .split(',')
+                .any(|zone| zone == "Graveyard")
+            || take.take("Destination")? != "Hand"
+            || take.take("RememberChanged")? != "True"
+            || take.take("Hidden")? != "True"
+            || take.take("Optional")? != "True"
+            || !matches!(take.take("ChangeNum").as_deref(), None | Some("1"))
+        {
+            return None;
+        }
+        let valid = take.take("ChangeType")?;
+        let (base, atoms) = valid.split_once('.')?;
+        let kept: Vec<&str> = atoms
+            .split('+')
+            .filter(|atom| !matches!(*atom, "IsImprinted" | "YouOwn"))
+            .collect();
+        if !atoms.split('+').any(|atom| atom == "IsImprinted") {
+            return None;
+        }
+        let valid = if kept.is_empty() {
+            base.to_string()
+        } else {
+            format!("{base}.{}", kept.join("+"))
+        };
+        let filter = self.filter_expr_in_zone(&valid, true)?;
+        let (api, mut other) = self.named_step(take.take("SubAbility").as_deref())?;
+        if !take.exhausted()
+            || other.take("ConditionDefined")? != "Remembered"
+            || other.take("ConditionNotPresent")? != "Card"
+        {
+            return None;
+        }
+        *sub = other.take("SubAbility");
+        self.zones_ends(sub);
+        let otherwise = self.zones_apart(&spec_of(&api, &other), chain)?;
+        if otherwise.is_empty() {
+            return None;
+        }
+        let name = self.body.filter_static("TAKE", &filter);
+        Some(vec![format!(
+            "Effect::CaptureAffected {{ first: &[Effect::Mill {{ amount: Amount::Fixed({count}), \
+             target: PlayerRel::You }}], then: &[Effect::CaptureAffected {{ \
+             first: &[Effect::ChooseCard {{ chooser: PlayerRel::You, zone: ChooseZone::Remembered, \
+             filter: &{name}, min: 0, max: Amount::Fixed(1), movement: ChooseMove::Hand, \
+             then: &[] }}], then: &[Effect::IfCondition {{ \
+             condition: Condition::AmountAtLeast(Amount::RememberedCount, 1), then: &[], \
+             otherwise: &[{}] }}] }}] }}",
+            otherwise.join(", ")
+        )])
+    }
+
+    /// "That player puts the cards in their hand on the bottom of their
+    /// library in any order, then draws that many cards."
+    fn zones_hand_to_bottom_and_draw(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+    ) -> Option<Vec<String>> {
+        let who = p.take("DefinedPlayer")?;
+        if p.take("Defined").as_ref() != Some(&who)
+            || p.take("Origin")? != "Hand"
+            || p.take("Destination")? != "Library"
+            || p.take("LibraryPosition")? != "-1"
+            || p.take("RememberChanged")? != "True"
+            || !matches!(
+                p.take("ForgetOtherRemembered").as_deref(),
+                None | Some("True")
+            )
+            || !matches!(p.take("ChangeType").as_deref(), None | Some("Card"))
+            || !self.zones_prints(&[
+                "puts the cards in their hand on the bottom of their library in any order, \
+                 then draws that many cards",
+            ])
+        {
+            return None;
+        }
+        let player = self
+            .wave11_player_of_line(Some(&who), None, false)
+            .filter(|who| Self::is_single_player_rel(who))?;
+        let (api, mut draw) = self.named_step(sub.take().as_deref())?;
+        if api != "Draw"
+            || draw.take("Defined").as_ref() != Some(&who)
+            || self.svars.get(draw.take("NumCards")?.trim())?.trim() != "Remembered$Amount"
+        {
+            return None;
+        }
+        *sub = draw.take("SubAbility");
+        self.zones_ends(sub);
+        if !draw.exhausted() {
+            return None;
+        }
+        Some(vec![
+            format!(
+                "Effect::ChooseCardEx {{ chooser: {player}, zone: ChooseZone::Hand({player}), \
+                 filter: &Filter::Any, min: 0, max: Amount::Fixed(0), reveal_chosen: false, \
+                 movement: ChooseMove::None, \
+                 not_chosen_movement: ChooseMove::BottomOfLibraryChosenOrder, then: &[], \
+                 for_unchosen: &[] }}"
+            ),
+            format!(
+                "Effect::DrawCardsFor {{ amount: \
+                 Amount::ThisWay(ThisWay::PutIntoLibraryFromHand), who: {player} }}"
+            ),
+        ])
+    }
+
+    /// "Put any number of cards from your hand on the bottom of your
+    /// library, then draw that many cards plus one."
+    fn zones_any_to_bottom_and_draw(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        line: Line<'_>,
+    ) -> Option<Vec<String>> {
+        if line.target.is_some()
+            || p.take("LibraryPosition")? != "-1"
+            || p.take("RememberChanged")? != "True"
+            || p.take("ChangeType")? != "Card"
+            || p.take("ChangeNum")? != "Count$ValidHand Card.YouOwn"
+        {
+            return None;
+        }
+        let (api, mut draw) = self.named_step(sub.take().as_deref())?;
+        let (words, amount) = match draw.take("NumCards")?.as_str() {
+            "Count$RememberedSize" => (
+                "then draw that many cards.",
+                "Amount::ThisWay(ThisWay::PutIntoLibraryFromHand)",
+            ),
+            "Count$RememberedSize/Plus.1" => (
+                "then draw that many cards plus one.",
+                "Amount::Plus { base: &Amount::ThisWay(ThisWay::PutIntoLibraryFromHand), \
+                 offset: 1 }",
+            ),
+            _ => return None,
+        };
+        if api != "Draw"
+            || !matches!(draw.take("Defined").as_deref(), None | Some("You"))
+            || !self.zones_prints(&[&format!(
+                "put any number of cards from your hand on the bottom of your library, {words}"
+            )])
+        {
+            return None;
+        }
+        *sub = draw.take("SubAbility");
+        self.zones_ends(sub);
+        draw.exhausted().then(|| {
+            vec![
+                "Effect::PutAnyFromHandOnBottom".to_string(),
+                format!("Effect::DrawCards {{ amount: {amount} }}"),
+            ]
+        })
+    }
+
+    /// "Counter target spell. If that spell is countered this way, its
+    /// controller may put a creature card from their hand onto the
+    /// battlefield."
+    fn zones_countered_then(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        line: Line<'_>,
+    ) -> Option<Vec<String>> {
+        if !line.targets_here
+            || !line.one_target
+            || p.take("RememberCountered").as_deref() != Some("True")
+            || !self
+                .zones_prints(&["if that spell is countered this way, its controller may put a"])
+        {
+            return None;
+        }
+        let counter = self.effect_of_inner(
+            "Counter",
+            p,
+            line.target,
+            LineFlags {
+                targets_here: true,
+                targets_a_player: false,
+                single_target: true,
+                prior_target_used: false,
+            },
+        )?;
+        let (api, mut put) = self.named_step(sub.take().as_deref())?;
+        if api != "ChangeZone"
+            || put.take("Origin")? != "Hand"
+            || put.take("Destination")? != "Battlefield"
+            || put.take("DefinedPlayer")? != "TargetedController"
+            || put.take("ConditionDefined")? != "Remembered"
+            || put.take("ConditionPresent")? != "Card"
+            || !matches!(put.take("ConditionCompare").as_deref(), None | Some("GE1"))
+            || !matches!(put.take("ChangeNum").as_deref(), None | Some("1"))
+        {
+            return None;
+        }
+        let valid = put.take("ChangeType")?;
+        if !Self::is_permanent_card_filter(&valid) {
+            return None;
+        }
+        *sub = put.take("SubAbility");
+        self.zones_ends(sub);
+        if !put.exhausted() {
+            return None;
+        }
+        let filter = self.filter_expr_in_zone(&valid, true)?;
+        let name = self.body.filter_static("PUT", &filter);
+        let enter = Self::format_move_and_modify(
+            "MoveSubject::Target(TargetSpec::EventObject)",
+            Some("ZoneRef::Hand"),
+            false,
+            true,
+            false,
+            None,
+            None,
+            &[],
+            "Duration::Indefinitely",
+        );
+        let mut effects = counter;
+        effects.push(format!(
+            "Effect::IfCondition {{ condition: \
+             Condition::AmountAtLeast(Amount::ThisWay(ThisWay::Countered), 1), \
+             then: &[Effect::ChooseCard {{ chooser: PlayerRel::ControllerOfTarget, \
+             zone: ChooseZone::Hand(PlayerRel::ControllerOfTarget), filter: &{name}, min: 0, \
+             max: Amount::Fixed(1), movement: ChooseMove::None, then: &[{enter}] }}], \
+             otherwise: &[] }}"
+        ));
+        Some(effects)
+    }
+
+    /// The chain has one target, and no more.
+    fn zones_aims_at_one(chain: &Chain) -> bool {
+        chain.target_exact.is_none()
+            && chain.target_range.is_none()
+            && chain.second_target.is_none()
+            && !chain.target_is_x
+            && !chain.target_up_to_x
+            && !chain.has_times_kicked_target()
+            && chain.target_constraint.is_none()
+            && chain.target_up_to.is_none_or(|n| n <= 1)
     }
 }
 

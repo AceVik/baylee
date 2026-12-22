@@ -1054,3 +1054,443 @@ fn cards_go_back_on_top_from_a_graveyard() {
         &[("Mandatory$ True", "LibraryPosition$ -1 | Mandatory$ True")],
     );
 }
+
+fn dies(body: &str, oracle: &str) -> String {
+    format!(
+        "Name:Keeper\nManaCost:2 B\nTypes:Creature Cleric\nPT:2/2\nT:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.Other+YouCtrl+nonToken | TriggerZones$ Battlefield | Execute$ Do\nSVar:Do:{body}\nOracle:{oracle}"
+    )
+}
+
+fn strikes(body: &str, oracle: &str) -> String {
+    format!(
+        "Name:Raider\nManaCost:2 B\nTypes:Creature Rogue\nPT:2/2\nT:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | TriggerZones$ Battlefield | Execute$ Do\nSVar:Do:{body}\nOracle:{oracle}"
+    )
+}
+
+fn attacks(body: &str, oracle: &str) -> String {
+    format!(
+        "Name:Drover\nManaCost:2 R\nTypes:Creature Human\nPT:2/2\nT:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Do\nSVar:Do:{body}\nOracle:{oracle}"
+    )
+}
+
+#[test]
+fn a_word_nobody_acts_on_is_not_a_question() {
+    let mill = spell(
+        "Mill | ValidTgts$ Player | NumCards$ 2 | Mode$ TgtChoose",
+        "Target player mills two cards.",
+    );
+    assert_reads(&mill, &["Effect::Mill"]);
+    assert_refused_without(&mill, &[("Mode$ TgtChoose", "Mode$ Defined")]);
+    let search = spell(
+        "ChangeZone | Origin$ Library | Destination$ Hand | ChangeType$ Land.Basic | NumCards$ 1",
+        "Search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+    );
+    assert_reads(&search, &["Effect::SearchLibrary"]);
+    assert_refused_without(&search, &[("NumCards$ 1", "NumCards$ 2")]);
+    let own = "Name:Drifter\nManaCost:1 U\nTypes:Artifact\nA:AB$ ChangeZone | Cost$ U | Defined$ Self | Origin$ Battlefield | Destination$ Hand | Hidden$ True\nOracle:{U}: Return this artifact to its owner's hand.";
+    assert_reads(own, &["TargetSpec::ThisObject"]);
+    assert_refused_without(own, &[("Hidden$ True", "Hidden$ True | Chooser$ Opponent")]);
+    let herd = with(
+        &spell(
+            "TargetOnly | ValidTgts$ Opponent | Choices$ Player | SubAbility$ Beasts",
+            "Choose target opponent. You draw a card for each artifact that player controls.",
+        ),
+        &[
+            ("Beasts", "DB$ Draw | NumCards$ X"),
+            ("X", "Count$Valid Artifact.TargetedPlayerCtrl"),
+        ],
+    );
+    assert_reads(&herd, &["who: PlayerRel::Chosen"]);
+    assert_refused_without(&herd, &[("Choices$ Player", "Choices$ Creature")]);
+}
+
+#[test]
+fn a_return_you_may_make_carries_what_follows_with_it() {
+    let source = with(
+        &attacks(
+            "DB$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouOwn | Optional$ True | RememberChanged$ True | SubAbility$ Quick",
+            "Whenever this creature attacks, you may return target creature card from your graveyard to the battlefield. It gains haste until end of turn.",
+        ),
+        &[
+            (
+                "Quick",
+                "DB$ Pump | Defined$ Remembered | KW$ Haste | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &["Effect::MayDo { effects: &[Effect::MoveAndModify"],
+    );
+    // What does not depend on the return would stand behind the choice too.
+    assert_refused_without(
+        &source,
+        &[("Defined$ Remembered | KW", "Defined$ Self | KW")],
+    );
+    assert_refused_without(&source, &[("you may return target", "return target")]);
+}
+
+#[test]
+fn an_attacker_taps_others_for_its_effect() {
+    let source = attacks(
+        "AB$ Pump | Cost$ tapXType<2/Creature> | Defined$ Self | NumAtt$ +2",
+        "Whenever this creature attacks, you may tap two other untapped creatures you control. If you do, this creature gets +2/+0 until end of turn.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::PlayerMayPayCostThen",
+            "CostPart::TapN",
+            "Filter::Another",
+        ],
+    );
+    assert_refused_without(&source, &[("tapXType<2/Creature>", "tapXType<X/Creature>")]);
+    assert_refused_without(&source, &[("you may tap", "tap")]);
+}
+
+#[test]
+fn a_card_put_under_the_library_buys_the_effect() {
+    let source = attacks(
+        "AB$ Draw | Cost$ PutCardToLibFromGrave<1/-1/Creature> | NumCards$ 1",
+        "Whenever this creature attacks, you may put a creature card from your graveyard on the bottom of your library. If you do, draw a card.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "ChooseZone::Graveyard(PlayerRel::You)",
+            "ChooseMove::BottomOfLibrary",
+        ],
+    );
+    assert_refused_without(&source, &[("<1/-1/", "<1/0/"), ("<1/-1/", "<2/-1/")]);
+}
+
+#[test]
+fn a_dead_creature_is_exiled_from_its_graveyard_and_copied() {
+    let source = with(
+        &dies(
+            "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile | RememberChanged$ True | SubAbility$ Copy",
+            "Whenever another nontoken creature you control dies, exile it. If you do, create a token that's a copy of that creature.",
+        ),
+        &[
+            (
+                "Copy",
+                "DB$ CopyPermanent | Defined$ TriggeredCardLKICopy | ConditionDefined$ Remembered | ConditionPresent$ Card | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::exile_linked(TargetSpec::EventObject)",
+            "Amount::RememberedCount",
+            "Effect::CreateTokenCopy",
+        ],
+    );
+    assert_refused_without(&source, &[(" | SubAbility$ Done", "")]);
+    let plain = dies(
+        "DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile",
+        "Whenever another nontoken creature you control dies, exile it.",
+    );
+    assert_reads(&plain, &["Effect::exile_linked(TargetSpec::EventObject)"]);
+    assert_refused_without(&plain, &[("Origin$ Graveyard", "Origin$ Hand")]);
+}
+
+#[test]
+fn a_card_you_leave_in_the_graveyard_goes_to_hand() {
+    let source = with(
+        &spell(
+            "ChangeZone | ValidTgts$ Creature.YouOwn | Origin$ Graveyard | Destination$ Battlefield | Optional$ True | ConditionDefined$ Targeted | ConditionPresent$ Card.cmcLE2 | RememberChanged$ True | SubAbility$ Hand",
+            "Choose target creature card in your graveyard. If it has mana value 2 or less, you may put it onto the battlefield. If you don't put it onto the battlefield, put it into your hand.",
+        ),
+        &[
+            (
+                "Hand",
+                "DB$ ChangeZone | Defined$ Targeted | Origin$ Graveyard | Destination$ Hand | ConditionDefined$ Remembered | ConditionPresent$ Card | ConditionCompare$ EQ0 | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::IfTargetMatchesElse",
+            "Effect::MayDo",
+            "GraveyardToHand",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            (
+                "ConditionPresent$ Card.cmcLE2",
+                "ConditionPresent$ Card.IsPlotted",
+            ),
+            ("you may put it onto", "put it onto"),
+        ],
+    );
+}
+
+#[test]
+fn a_struck_player_gives_up_a_card_you_may_play() {
+    let source = with(
+        &strikes(
+            "DB$ ChangeZone | Origin$ Hand | Destination$ Exile | DefinedPlayer$ TriggeredTarget | Chooser$ TriggeredTarget | Hidden$ True | Mandatory$ True | ChangeType$ Card | ChangeNum$ 1 | RememberChanged$ True | SubAbility$ Play",
+            "Whenever this creature deals combat damage to a player, that player exiles a card from their hand. You may play that card for as long as it remains exiled.",
+        ),
+        &[
+            (
+                "Play",
+                "DB$ Effect | StaticAbilities$ May | RememberObjects$ Remembered | Duration$ Permanent | ForgetOnMoved$ Exile | SubAbility$ Done",
+            ),
+            (
+                "May",
+                "Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "chooser: PlayerRel::DamagedPlayer, zone: ChooseZone::Hand(PlayerRel::DamagedPlayer)",
+            "PlayWindow::WhileExiled",
+        ],
+    );
+    assert_refused_without(&source, &[(" | Mandatory$ True", "")]);
+}
+
+#[test]
+fn a_struck_player_returns_a_permanent_of_their_own() {
+    let source = strikes(
+        "DB$ ChangeZone | Origin$ Battlefield | Destination$ Hand | Hidden$ True | ChangeType$ Creature.ControlledBy TriggeredTarget | ChangeNum$ 1 | Chooser$ TriggeredTarget | Mandatory$ True",
+        "Whenever this creature deals combat damage to a player, that player returns a creature they control to its owner's hand.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "chooser: PlayerRel::DamagedPlayer",
+            "Filter::ControlledByChooser",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[("Creature.ControlledBy TriggeredTarget", "Creature.YouCtrl")],
+    );
+}
+
+#[test]
+fn a_card_put_from_their_hand_is_yours_for_a_turn() {
+    let source = with(
+        &spell(
+            "ChangeZone | ValidTgts$ Opponent | Origin$ Hand | Destination$ Battlefield | ChangeType$ Creature | ChangeNum$ 1 | Chooser$ You | GainControl$ True | IsCurse$ True | RememberChanged$ True | SubAbility$ Quick",
+            "Target opponent reveals their hand. You may put a creature card from it onto the battlefield under your control. That creature gains haste.",
+        ),
+        &[
+            (
+                "Quick",
+                "DB$ Animate | Defined$ Remembered | Keywords$ Haste | Duration$ Permanent | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::RevealHand { who: PlayerRel::Chosen }, Effect::CaptureAffected",
+            "ChooseMove::Battlefield { tapped: false }",
+        ],
+    );
+    assert_refused_without(&source, &[("GainControl$ True | ", "")]);
+}
+
+#[test]
+fn a_discard_you_may_ask_for_is_answered_with_a_card() {
+    let source = with(
+        &enters(
+            "DB$ Discard | ValidTgts$ Player | Mode$ LookYouChoose | NumCards$ 1 | Optional$ True | RememberDiscarded$ True | SubAbility$ Draw",
+            "When this creature enters, look at target player's hand. You may choose a card from it. If you do, that player discards that card, then draws a card.",
+        ),
+        &[
+            (
+                "Draw",
+                "DB$ Draw | Defined$ Targeted | NumCards$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Card | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::LookAtChosenHand, Effect::CaptureAffected",
+            "DrawCardsFor",
+        ],
+    );
+    assert_refused_without(&source, &[(" | Optional$ True", " | Optional$ Player")]);
+}
+
+#[test]
+fn a_kind_of_card_returns_with_more_on_it() {
+    let source = with(
+        &spell(
+            "Effect | RememberObjects$ Targeted | ReplacementEffects$ Enters | ExileOnMoved$ Graveyard | SubAbility$ Back",
+            "Return target artifact or creature card from your graveyard to the battlefield. If a creature enters this way, it enters with an additional +1/+1 counter on it.",
+        ),
+        &[
+            (
+                "Enters",
+                "Event$ Moved | ValidCard$ Creature.IsRemembered | Destination$ Battlefield | ReplaceWith$ More | ReplacementResult$ Updated",
+            ),
+            (
+                "More",
+                "DB$ PutCounter | Defined$ ReplacedCard | ETB$ True | CounterType$ P1P1 | CounterNum$ 1",
+            ),
+            (
+                "Back",
+                "DB$ ChangeZone | ValidTgts$ Artifact.YouOwn,Creature.YouOwn | Origin$ Graveyard | Destination$ Battlefield",
+            ),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::IfTargetMatchesElse",
+            "counters: Some((CounterKind::P1P1, Amount::Fixed(1)))",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            (
+                "Destination$ Battlefield | ReplaceWith",
+                "Destination$ Hand | ReplaceWith",
+            ),
+            ("Updated", "Replaced"),
+        ],
+    );
+}
+
+#[test]
+fn the_mana_spent_decides_how_a_card_returns() {
+    let source = with(
+        &spell(
+            "ChangeZone | ValidTgts$ Creature.YouOwn | Origin$ Graveyard | Destination$ Battlefield | ConditionManaNotSpent$ R | SubAbility$ More",
+            "Return target creature card from your graveyard to the battlefield. If {R} was spent to cast this spell, that creature enters with an additional +1/+1 counter on it.",
+        ),
+        &[(
+            "More",
+            "DB$ ChangeZone | Defined$ Targeted | Origin$ Graveyard | Destination$ Battlefield | ConditionManaSpent$ R | WithCountersType$ P1P1",
+        )],
+    );
+    assert_reads(
+        &source,
+        &["Amount::ManaColorSpentToCast(ManaColor::Red), 1"],
+    );
+    // Two colours would leave a case in which both returns run, or neither.
+    assert_refused_without(
+        &source,
+        &[("ConditionManaSpent$ R", "ConditionManaSpent$ G")],
+    );
+}
+
+#[test]
+fn a_milled_card_taken_or_a_counter_instead() {
+    let source = with(
+        &enters(
+            "DB$ Mill | NumCards$ 3 | Defined$ You | Imprint$ True | SubAbility$ Take",
+            "When this creature enters, mill three cards. You may put a land card from among the cards milled this way into your hand. If you don't, put a +1/+1 counter on this creature.",
+        ),
+        &[
+            (
+                "Take",
+                "DB$ ChangeZone | Origin$ Graveyard,Exile | Destination$ Hand | ChangeType$ Land.IsImprinted+YouOwn | ChangeNum$ 1 | Hidden$ True | Optional$ True | RememberChanged$ True | SubAbility$ Grow",
+            ),
+            (
+                "Grow",
+                "DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1 | ConditionDefined$ Remembered | ConditionNotPresent$ Card | SubAbility$ Done",
+            ),
+            (
+                "Done",
+                "DB$ Cleanup | ClearRemembered$ True | ClearImprinted$ True",
+            ),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "ChooseZone::Remembered",
+            "Amount::RememberedCount",
+            "Effect::AddCounter",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            ("Land.IsImprinted+YouOwn", "Land.YouOwn"),
+            ("ConditionNotPresent$ Card", "ConditionPresent$ Card"),
+        ],
+    );
+}
+
+#[test]
+fn a_hand_goes_under_the_library_and_as_many_are_drawn() {
+    let each = "Name:Sieve\nManaCost:4\nTypes:Artifact\nT:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Player | TriggerZones$ Battlefield | Execute$ Do\nSVar:Do:DB$ ChangeZoneAll | Defined$ TriggeredPlayer | DefinedPlayer$ TriggeredPlayer | ChangeType$ Card | Origin$ Hand | Destination$ Library | LibraryPosition$ -1 | RememberChanged$ True | SubAbility$ Draw\nSVar:Draw:DB$ Draw | Defined$ TriggeredPlayer | NumCards$ X | SubAbility$ Done\nSVar:X:Remembered$Amount\nSVar:Done:DB$ Cleanup | ClearRemembered$ True\nOracle:At the beginning of each player's upkeep, that player puts the cards in their hand on the bottom of their library in any order, then draws that many cards.";
+    assert_reads(
+        each,
+        &[
+            "ChooseMove::BottomOfLibraryChosenOrder",
+            "ThisWay::PutIntoLibraryFromHand",
+        ],
+    );
+    assert_refused_without(each, &[("Remembered$Amount", "Remembered$Amount/Plus.1")]);
+    let some = with(
+        &spell(
+            "ChangeZone | Origin$ Hand | Destination$ Library | LibraryPosition$ -1 | ChangeType$ Card | ChangeNum$ Count$ValidHand Card.YouOwn | RememberChanged$ True | SubAbility$ Draw",
+            "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one.",
+        ),
+        &[
+            (
+                "Draw",
+                "DB$ Draw | NumCards$ Count$RememberedSize/Plus.1 | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(&some, &["Effect::PutAnyFromHandOnBottom", "offset: 1"]);
+    assert_refused_without(&some, &[("/Plus.1", "/Plus.2"), ("/Plus.1", "")]);
+}
+
+#[test]
+fn the_owner_of_a_countered_spell_gets_a_creature() {
+    let source = with(
+        &spell(
+            "Counter | TargetType$ Spell | ValidTgts$ Card | RememberCountered$ True | SubAbility$ Put",
+            "Counter target spell. If that spell is countered this way, its controller may put an artifact card from their hand onto the battlefield.",
+        ),
+        &[
+            (
+                "Put",
+                "DB$ ChangeZone | DefinedPlayer$ TargetedController | Origin$ Hand | Destination$ Battlefield | ChangeType$ Artifact | ChangeNum$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Card | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Amount::ThisWay(ThisWay::Countered)",
+            "ChooseZone::Hand(PlayerRel::ControllerOfTarget)",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            ("ChangeType$ Artifact", "ChangeType$ Instant"),
+            (
+                "DefinedPlayer$ TargetedController",
+                "DefinedPlayer$ TargetedOwner",
+            ),
+        ],
+    );
+}
