@@ -11928,6 +11928,17 @@ impl Tx<'_> {
             {
                 "TargetSpec::Object(&Filter::AttachedToBySource)".to_string()
             }
+            // "A copy of that card", exiled a line before.
+            Some("Remembered") if target.is_none() && self.exiled_the_event_card == Some(true) => {
+                "TargetSpec::EventObject".to_string()
+            }
+            // "A copy of that creature" is the creature as it died, and the
+            // exile moved the event's object on.
+            Some(def)
+                if self.exiled_the_event_card.is_some() && self.is_event_object_defined(def) =>
+            {
+                return self.deny("a copy of what died after its card was exiled".to_string());
+            }
             Some(def)
                 if (target.is_none() || targets_a_player) && self.is_event_object_defined(def) =>
             {

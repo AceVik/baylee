@@ -584,6 +584,7 @@ impl HeuristicAgent {
         | Filter::TargetsPermanentYouControl
         | Filter::TargetsYouControl(_)
         | Filter::HasRampage
+        | Filter::HasToxic
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::SpellTargetingAffected
@@ -603,6 +604,7 @@ impl HeuristicAgent {
         | Filter::DealtDamageBySourceThisTurn
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
+        | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX
