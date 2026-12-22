@@ -1484,6 +1484,7 @@ impl Effect {
             | Effect::MayExileTokensCreatedWithThisForCounters { .. }
             | Effect::ExileSourceWithCounters { .. }
             | Effect::ExileEventFromGraveyardWithCounters { .. }
+            | Effect::ExileEventCardFromGraveyard
             | Effect::ExileTargetsWithCounters { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard

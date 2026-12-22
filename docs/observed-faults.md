@@ -4305,3 +4305,25 @@ ability can be shown with another one's sentence (Shadow Guildmage's {R} ping
 reads as its {U} ability below revision 6), because `ability_line` looks a
 sentence up by card and index and knows no revision; only the display is
 wrong.
+
+## Found while building "exile that card", 2026-12-22
+
+### 91. A creature that died as a copy is copied as its own card — KNOWN
+
+"Create a token that's a copy of that creature" about a creature that died is a
+copy of it as it last existed (CR 603.10a, 707.2). Measured with made-up cards:
+a 3/3 Mimic that `Effect::BecomeCopy` had made a 2/2 Bear died, and "whenever a
+creature you control dies, create a token that's a copy of it" made a 3/3
+Mimic. The likely cause, read and not proven: the copy effect ends with the
+permanent, its snapshot of copiable values is dropped in the same sweep
+(`sources.rs`, `copy_snapshots.retain`), and `copiable_abilities::copy_snapshot`
+then finds only the departed object's own base. It should touch every card that
+copies the event's object after a death (`Effect::CreateTokenCopy` of
+`TargetSpec::EventObject`; Chronozoa, Genestealer Patriarch, Ratadrabik,
+Vaultborn Tyrant among them) and only when the creature was a copy.
+
+Nightmare Shepherd and Brenard, Ginger Sculptor need one thing more: they exile
+the card first, and the event's object is the card in exile from there on. The
+reader refuses both for it. The fix keeps the copiable values and the ability
+list with the departed incarnation and gives the DSL a way to name it after a
+move; it changes how existing cards play, so it belongs to a rules revision.

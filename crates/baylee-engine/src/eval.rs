@@ -851,6 +851,28 @@ pub(crate) fn matches_projected_with_choices(
         Filter::DealtDamageThisTurn => state.per_turn.damage_log.iter().any(|e| {
             e.to == crate::event::DamageTarget::Object(obj.id) && e.to_version == Some(obj.version)
         }),
+        // The object that dealt it (CR 400.7), and players who were dealt it,
+        // one who has left since included (CR 800.4a).
+        Filter::DealtDamageToPlayerThisTurn(who) => {
+            amounts::turn_history_seats(*who, state, you, Some(this)).is_some_and(|players| {
+                state.per_turn.damage_log.iter().any(|entry| {
+                    entry.source.object == obj.id
+                        && entry.source.version == obj.version
+                        && matches!(
+                            entry.to,
+                            crate::event::DamageTarget::Player(player) if players.contains(&player)
+                        )
+                })
+            })
+        }
+        Filter::HasToxic => {
+            chars.abilities_lost.is_none()
+                && !chars.rules_text_lost
+                && obj
+                    .printed_abilities(state.bases.as_ref())
+                    .iter()
+                    .any(|ability| matches!(ability, baylee_cards_dsl::AbilityDef::Toxic { .. }))
+        }
         Filter::BlockedThisTurn => state
             .per_turn
             .blocks

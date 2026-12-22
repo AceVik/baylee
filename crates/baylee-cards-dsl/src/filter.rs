@@ -687,6 +687,18 @@ pub enum Filter {
         /// With a promise.
         promised: &'static Filter,
     },
+    /// Dealt damage this turn to a player the relation names, as the object
+    /// it is now (CR 400.7), in combat or not: "target creature that dealt
+    /// damage to you this turn" (*Reciprocate*) and, about the source itself,
+    /// "if this creature dealt damage to an opponent this turn" (*Dunerider
+    /// Outlaw*). An opponent who has left the game was dealt the damage all
+    /// the same (CR 800.4a). Appended to preserve replay identities.
+    DealtDamageToPlayerThisTurn(crate::effect::PlayerRel),
+    /// Has toxic, whatever the number (CR 702.164a): "creature you control
+    /// with toxic" (*Necrogen Rotpriest*). Read off the abilities the object
+    /// has now, so one that lost them has none. Appended to preserve replay
+    /// identities.
+    HasToxic,
 }
 
 /// What kind of source produced mana a spell was cast with

@@ -3285,8 +3285,10 @@ impl Tx<'_> {
         out: &mut Vec<String>,
         self_granted: &mut bool,
     ) -> Option<()> {
-        let abilities = p.take("AddAbility");
         let triggers = p.take("AddTrigger");
+        let abilities = p
+            .take("AddAbility")
+            .and_then(|raw| self.without_trigger_bodies(&raw, triggers.as_deref()));
         let statics = p.take("AddStaticAbility");
         if abilities.is_none() && triggers.is_none() && statics.is_none() {
             return Some(());
@@ -3332,6 +3334,29 @@ impl Tx<'_> {
             self.grant_static_list(&raw, filter, out)?;
         }
         Some(())
+    }
+
+    /// The abilities an `AddAbility$` grants beside `AddTrigger$`. A name that
+    /// is the body one of those triggers executes stands there so that the
+    /// script can reach it; the card has the trigger and no such activated
+    /// ability (Decaying Soil).
+    fn without_trigger_bodies(&self, abilities: &str, triggers: Option<&str>) -> Option<String> {
+        let names = |raw: &str| -> Vec<String> {
+            raw.split('&')
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty())
+                .collect()
+        };
+        let bodies: Vec<String> = names(triggers.unwrap_or_default())
+            .iter()
+            .filter_map(|trigger| Params::parse(self.svars.get(trigger)?))
+            .filter_map(|(_, params)| params.peek("Execute").map(str::to_string))
+            .collect();
+        let granted: Vec<String> = names(abilities)
+            .into_iter()
+            .filter(|name| !bodies.contains(name))
+            .collect();
+        (!granted.is_empty()).then(|| granted.join(" & "))
     }
 
     fn grant_activated_list(

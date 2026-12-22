@@ -27,6 +27,10 @@ pub(super) enum OptionalTriggerPrice {
     ExileSelfFromGraveyard {
         reflexive: bool,
     },
+    /// The same cost on a card's own way to the graveyard from anywhere or
+    /// from a library: `MayDo { &[ExileEventCardFromGraveyard, {effects}] }`,
+    /// which does not ask once the card has left the graveyard.
+    ExileEventCard,
     /// `Cost$ Sac<1/OriginalHost>` on a granted `AddTrigger$` `ImmediateTrigger`
     /// (*Spare Dagger*, *Sunfire Torch*): emits `MayDo { &[SacrificeGrantor] },
     /// ReflexiveTrigger { SacrificedGrantor }`.
