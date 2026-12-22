@@ -24,6 +24,7 @@ mod hooks;
 mod ledger_cmd;
 mod legacy_copy;
 mod mechanics;
+mod oracle_check;
 mod oracle_lines;
 mod precons;
 mod printings;
@@ -268,6 +269,24 @@ fn main() -> anyhow::Result<()> {
             cache,
             blockers,
         } => explain(&root, &name, &scripts, &cache, blockers),
+        Cmd::OracleCheck {
+            names,
+            dump,
+            pool,
+            samples,
+            all,
+            scripts,
+            cache,
+        } => {
+            let selection = oracle_check::Selection {
+                names: names.as_deref(),
+                dump: dump.as_deref(),
+                pool: &pool,
+                samples,
+                all,
+            };
+            oracle_check::oracle_check(&root, &selection, &scripts, &cache)
+        }
         Cmd::CardBatch {
             cards,
             out,

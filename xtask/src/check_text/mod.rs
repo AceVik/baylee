@@ -5,6 +5,7 @@ use crate::{Path, Pinned, PrintingTally, lines, pinned_printing, set_header_line
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 mod oracle;
+pub(crate) mod words;
 pub(crate) use oracle::{check_oracle_matches_the_printing, header_disagrees};
 
 /// The `//! Set:` line against the printing it claims to name.
@@ -362,7 +363,7 @@ pub(crate) fn check_player_targets_match_the_printing(
 // Every construct that hands a choice to the player, as the compiled
 // definition spells it. `min: 0` is a target requirement's and nothing
 // else's — it is the one `min` field in the whole DSL.
-const OFFERS_A_CHOICE: &[&str] = &[
+pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "MayDo",
     "MayChooseNotToUntap",
     "Exploit",
