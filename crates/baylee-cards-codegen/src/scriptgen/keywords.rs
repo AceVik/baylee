@@ -1463,6 +1463,7 @@ impl Tx<'_> {
         let paid = |part: &String| {
             part.starts_with("PayLife(")
                 || part.starts_with("Sacrifice(")
+                || part.starts_with("Discard(")
                 || part.starts_with("ReturnToHand(")
                 || part.starts_with("TapN {")
         };

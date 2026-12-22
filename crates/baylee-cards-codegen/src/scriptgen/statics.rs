@@ -370,6 +370,9 @@ impl Tx<'_> {
             let zone = p.take("AffectedZone").unwrap_or_default();
             return self.stack_continuous_static(p, effect_zone, &zone);
         }
+        if p.peek("AffectedZone") == Some("All") && (p.has("AddPower") || p.has("AddToughness")) {
+            return self.lane_mixed2_elsewhere_pt(p, effect_zone);
+        }
         if effect_zone != Some("ZoneRef::Graveyard")
             && p.peek("AffectedZone") == Some("All")
             && !p.has("MayPlay")
@@ -6250,6 +6253,7 @@ impl Tx<'_> {
                 || a.contains("ExileMatchingWithSource")
                 || a.contains("ExileTopLinked")
                 || a.contains("RevealUntilFound::ExileLinked")
+                || a.contains("ChooseMove::ExileLinked")
                 || a.contains("Effect::ExileLinked")
                 || a.contains("Effect::exile_linked(")
                 || a.contains("link_to_source: true")

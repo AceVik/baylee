@@ -556,6 +556,7 @@ struct ScriptFlags {
     has_flash: bool,
     has_delve: bool,
     has_linked_named_card: bool,
+    static_reads_exiled_with: bool,
     is_split_front: bool,
     is_double_faced_front: bool,
 }
@@ -619,6 +620,9 @@ struct Tx<'a> {
     /// `NamedCard`: a static, a printed trigger, or a trigger another ability
     /// registers (Medomai's Prophecy). The source then keeps the name.
     has_linked_named_card: bool,
+    /// Whether a static ability of this card speaks of the cards exiled with
+    /// it, so the line that exiles them links them.
+    static_reads_exiled_with: bool,
     /// Whether the activated ability being read sacrifices `CARDNAME` in its cost.
     cost_sacrifices_self: bool,
     /// Whether the activated ability being read sacrifices another object in its cost.
@@ -932,6 +936,9 @@ impl<'a> Tx<'a> {
                 .iter()
                 .any(|(k, s)| matches!(k, 'S' | 'T') && s.contains("NamedCard"))
                 || names::a_later_trigger_reads_the_name(script),
+            static_reads_exiled_with: script.rules.iter().any(|(k, s)| {
+                *k == 'S' && s.contains("ExiledWithSource") && s.contains("MayPlay$")
+            }),
             is_split_front: script.alternate_mode.as_deref() == Some("Split"),
             is_double_faced_front: script.alternate_mode.as_deref() == Some("DoubleFaced"),
         }
@@ -966,6 +973,7 @@ impl<'a> Tx<'a> {
             has_resolution_chosen_color: false,
             has_resolution_chosen_name: false,
             has_linked_named_card: f.has_linked_named_card,
+            static_reads_exiled_with: f.static_reads_exiled_with,
             cost_sacrifices_self: false,
             cost_sacrifices_other: false,
             cost_discards_single_for_cost: false,

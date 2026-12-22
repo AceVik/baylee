@@ -6819,11 +6819,13 @@ impl Tx<'_> {
     }
 
     pub(super) fn has_linked_exile_reader(&self) -> bool {
-        self.svars.values().any(|s| {
-            s.contains("Defined$ ExiledWith")
-                || s.contains(".ExiledWithSource")
-                || s.contains("+ExiledWithSource")
-        }) || self.oracle.to_ascii_lowercase().contains("exiled with ")
+        self.static_reads_exiled_with
+            || self.svars.values().any(|s| {
+                s.contains("Defined$ ExiledWith")
+                    || s.contains(".ExiledWithSource")
+                    || s.contains("+ExiledWithSource")
+            })
+            || self.oracle.to_ascii_lowercase().contains("exiled with ")
     }
 
     /// Whether every line that reads this card's linked exile is the plain

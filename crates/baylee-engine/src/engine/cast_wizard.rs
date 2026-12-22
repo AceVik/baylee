@@ -884,6 +884,7 @@ pub(crate) enum EffectCast {
 pub(crate) fn paid_as_an_alternative_cost(part: &CostPart) -> bool {
     match part {
         CostPart::PayLife(_)
+        | CostPart::Discard(_)
         | CostPart::DealDamageToYou(_)
         | CostPart::ExileFromHand(_)
         | CostPart::Sacrifice(_)

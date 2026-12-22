@@ -995,3 +995,283 @@ fn what_enters_silently_triggers_nobody() {
         assert_eq!(life(&engine, me()), before + 1000, "it dies aloud");
     }
 }
+
+const MENTOR: u32 = 9780;
+const CHAMPION: u32 = 9781;
+
+/// "Power-up abilities of other creatures you control cost {3} less to
+/// activate": of that kind, of others, of yours.
+#[test]
+fn power_up_abilities_of_your_other_creatures_cost_less() {
+    use baylee_cards_dsl::{ActivatedAbilityKind, CostReduction, Modifier, PlayerRel};
+    const FOUR: baylee_cards_dsl::Cost = baylee_cards_dsl::Cost {
+        mana: baylee_core::mana::ManaCost::parse("{4}"),
+        parts: &[],
+    };
+    const GAIN: &[Effect] = &[Effect::GainLife {
+        amount: Amount::Fixed(1),
+    }];
+    const POWER_UP: AbilityDef = baylee_cards_dsl::activated!(
+        FOUR,
+        GAIN,
+        limit = baylee_cards_dsl::ActivationLimit::OncePerPermanent,
+        cost_reduction = Some(CostReduction::OwnManaCostIfEnteredThisTurn)
+    );
+    static OTHERS: Filter = Filter::And(&[Filter::YOUR_CREATURE, Filter::Another]);
+    static MENTOR_ABILITIES: &[AbilityDef] = &[
+        baylee_cards_dsl::static_ability!(
+            OTHERS,
+            Modifier::ActivatedAbilitiesWithKeywordCostLess {
+                who: PlayerRel::You,
+                keyword: ActivatedAbilityKind::PowerUp,
+                amount: Amount::Fixed(3),
+            }
+        ),
+        POWER_UP,
+    ];
+    static HERO_ABILITIES: &[AbilityDef] = &[POWER_UP, baylee_cards_dsl::activated!(FOUR, GAIN)];
+    let cards = || {
+        vec![
+            card(
+                MENTOR,
+                creature_face("Mentor", "{0}", 6, 5),
+                KeywordSet::EMPTY,
+                MENTOR_ABILITIES,
+            ),
+            card(
+                CHAMPION,
+                creature_face("Hero", "{0}", 1, 1),
+                KeywordSet::EMPTY,
+                HERO_ABILITIES,
+            ),
+        ]
+    };
+    for (mine, theirs, offered) in [
+        (vec![MENTOR, CHAMPION], vec![], vec![(CHAMPION, 0)]),
+        (vec![CHAMPION], vec![MENTOR], vec![]),
+    ] {
+        let mut engine = bench_now(9780, cards(), [Seat::with(&mine), Seat::with(&theirs)]);
+        to_main(&mut engine, me());
+        engine.dev_state_mut(me()).expect("dev commands").players[0]
+            .mana_pool
+            .add(baylee_core::mana::ManaColor::Green, 1);
+        engine.refresh_offer();
+        let mut found: Vec<(u32, u32)> = offer(&engine)
+            .1
+            .abilities
+            .iter()
+            .map(|&(source, ability)| {
+                let card = engine.state().object(source).unwrap().card.unwrap();
+                (card.index.get(), ability)
+            })
+            .collect();
+        found.retain(|&(card, _)| card == CHAMPION || card == MENTOR);
+        assert_eq!(found, offered);
+        if mine.contains(&MENTOR) {
+            let hero = the(&engine, ZoneLocation::Battlefield, CHAMPION);
+            activate(&mut engine, me(), hero, 0);
+            settle(&mut engine, me());
+            assert_eq!(life(&engine, me()), 21);
+        }
+    }
+}
+
+const GANG: u32 = 9790;
+const BEAST: u32 = 9791;
+
+/// "Creature spells you control and creature cards you own in any zone other
+/// than the battlefield or the stack get +3/+3."
+#[test]
+fn creature_spells_and_cards_elsewhere_are_bigger() {
+    use baylee_cards_dsl::{Modifier, ZoneRef};
+    static ELSEWHERE: Filter = Filter::Or(&[
+        Filter::And(&[
+            Filter::CREATURE,
+            Filter::ControlledByYou,
+            Filter::InZone(ZoneRef::Stack),
+        ]),
+        Filter::And(&[
+            Filter::CREATURE,
+            Filter::OwnedByYou,
+            Filter::InZone(ZoneRef::NotBattlefield),
+            Filter::Not(&Filter::InZone(ZoneRef::Stack)),
+        ]),
+    ]);
+    static GANG_ABILITIES: &[AbilityDef] = &[baylee_cards_dsl::static_ability!(
+        ELSEWHERE,
+        Modifier::ModifyPT(3, 3)
+    )];
+    let cards = vec![
+        card(
+            GANG,
+            face("Gang", "{0}", TypeSet::ENCHANTMENT),
+            KeywordSet::EMPTY,
+            GANG_ABILITIES,
+        ),
+        card(
+            BEAST,
+            creature_face("Beast", "{0}", 2, 2),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
+    let mut engine = bench_now(
+        9790,
+        cards,
+        [
+            Seat::with(&[GANG, BEAST]).holding(&[BEAST, BEAST]),
+            Seat::default().holding(&[BEAST]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let size = |engine: &Bench, id: ObjectId| {
+        let c = engine.state().object(id).unwrap().characteristics();
+        (c.power.unwrap(), c.toughness.unwrap())
+    };
+    let mine = objects(&engine, ZoneLocation::Hand(me()), BEAST);
+    let theirs = the(&engine, ZoneLocation::Hand(them()), BEAST);
+    let out = the(&engine, ZoneLocation::Battlefield, BEAST);
+    assert_eq!(size(&engine, mine[0]), (5, 5), "in my hand");
+    assert_eq!(size(&engine, theirs), (2, 2), "in their hand");
+    assert_eq!(size(&engine, out), (2, 2), "on the battlefield");
+    engine
+        .dev_state_mut(me())
+        .expect("dev commands")
+        .move_object(
+            mine[1],
+            ZoneLocation::Graveyard(me()),
+            crate::zone::ZonePosition::Top,
+            crate::event::Cause::Effect,
+        )
+        .expect("into the graveyard");
+    // What every engine step does before it asks anything.
+    engine
+        .dev_state_mut(me())
+        .expect("dev commands")
+        .refresh_characteristics();
+    engine.refresh_offer();
+    assert_eq!(size(&engine, mine[1]), (5, 5), "in my graveyard");
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: mine[0] })
+        .expect("a free creature is cast");
+    assert_eq!(size(&engine, top(&engine)), (5, 5), "as a spell");
+    settle(&mut engine, me());
+    assert_eq!(size(&engine, mine[0]), (2, 2), "once it entered");
+}
+
+const TWICE: u32 = 9800;
+const SCRAP: u32 = 9801;
+
+/// "Draw a card. If this spell wasn't cast from your hand, draw two cards
+/// instead. Flashback—Discard a card."
+#[test]
+fn a_flashback_cost_may_discard_a_card() {
+    use baylee_cards_dsl::CostPart;
+    const FROM_HAND: Condition = Condition::All(&[
+        Condition::SourceWasCastByYou,
+        Condition::SourceMatches(&Filter::CastFromHand),
+    ]);
+    static ABILITIES: &[AbilityDef] = &[spell!(&[
+        Effect::IfCondition {
+            condition: FROM_HAND,
+            then: &[Effect::DrawCards {
+                amount: Amount::Fixed(1),
+            }],
+            otherwise: &[],
+        },
+        Effect::IfCondition {
+            condition: Condition::Not(&FROM_HAND),
+            then: &[Effect::DrawCards {
+                amount: Amount::Fixed(2),
+            }],
+            otherwise: &[],
+        },
+    ])];
+    let cards = vec![
+        card(
+            TWICE,
+            FaceDef {
+                flashback: Some(baylee_core::mana::ManaCost::ZERO),
+                flashback_parts: &[CostPart::Discard(&Filter::Any)],
+                ..face("Twice", "{0}", TypeSet::SORCERY)
+            },
+            KeywordSet::EMPTY,
+            ABILITIES,
+        ),
+        card(
+            SCRAP,
+            creature_face("Scrap", "{9}", 1, 1),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
+    let mut engine = bench_now(
+        9800,
+        cards,
+        [Seat::default().holding(&[TWICE]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let hand = |engine: &Bench| engine.state().zones.list(ZoneLocation::Hand(me())).to_vec();
+    let held = hand(&engine).len();
+    let twice = cast(&mut engine, TWICE);
+    settle(&mut engine, me());
+    assert_eq!(hand(&engine).len(), held, "one card for the one cast");
+    assert_eq!(
+        engine.state().object(twice).unwrap().zone,
+        crate::zone::Zone::Graveyard
+    );
+    // With no card to discard the cost can't be paid (CR 118.3).
+    let drawn = hand(&engine);
+    for &id in &drawn {
+        engine
+            .dev_state_mut(me())
+            .expect("dev commands")
+            .move_object(
+                id,
+                ZoneLocation::Library(me()),
+                crate::zone::ZonePosition::Bottom,
+                crate::event::Cause::Effect,
+            )
+            .expect("back into the library");
+    }
+    engine.refresh_offer();
+    assert!(!offer(&engine).1.castable.contains(&twice));
+    let scrap = drawn[0];
+    engine
+        .dev_state_mut(me())
+        .expect("dev commands")
+        .move_object(
+            scrap,
+            ZoneLocation::Hand(me()),
+            crate::zone::ZonePosition::Top,
+            crate::event::Cause::Effect,
+        )
+        .expect("into the hand");
+    engine.refresh_offer();
+    assert!(offer(&engine).1.castable.contains(&twice));
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: twice })
+        .expect("the flashback is begun");
+    let Pending::ChooseCards { options, .. } = engine.pending() else {
+        panic!("which card is discarded: {:?}", engine.pending());
+    };
+    assert_eq!(options.as_slice(), &[scrap]);
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseObjects {
+                objects: vec![scrap],
+            },
+        )
+        .expect("the card is discarded");
+    assert_eq!(
+        engine.state().object(scrap).unwrap().zone,
+        crate::zone::Zone::Graveyard
+    );
+    settle(&mut engine, me());
+    assert_eq!(hand(&engine).len(), 2, "two cards for the second cast");
+    assert_eq!(
+        engine.state().object(twice).unwrap().zone,
+        crate::zone::Zone::Exile
+    );
+}

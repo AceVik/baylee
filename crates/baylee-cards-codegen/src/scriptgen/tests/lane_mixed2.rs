@@ -236,3 +236,128 @@ fn an_entry_that_causes_no_trigger_is_named_by_what_entered() {
         "ValidCause$ Creature | Destination$ Battlefield | ValidCard$ Permanent.OppCtrl",
     ));
 }
+
+#[test]
+fn power_up_abilities_of_other_creatures_cost_less() {
+    says(
+        &creature(
+            "S:Mode$ ReduceCost | ValidCard$ Creature.Other+YouCtrl | ValidSpell$ Activated.PowerUp | Amount$ 3 | AffectedZone$ Battlefield",
+        ),
+        &[
+            "static_ability!(Filter::And(&[Filter::CREATURE, Filter::Another, Filter::ControlledByYou]), ",
+            "Modifier::ActivatedAbilitiesWithKeywordCostLess { who: PlayerRel::EachPlayer, keyword: ActivatedAbilityKind::PowerUp, amount: Amount::Fixed(3) }",
+        ],
+    );
+}
+
+#[test]
+fn a_card_chosen_from_a_hand_is_linked_when_a_static_ability_lets_it_be_cast() {
+    let summoner = |permission: &str| {
+        creature(&format!(
+            "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Take\n\
+             SVar:Take:DB$ ChangeZone | Origin$ Hand | Destination$ Exile | DefinedPlayer$ Targeted | ValidTgts$ Opponent | Chooser$ You | ChangeType$ Card.nonLand | ChangeNum$ 1 | Mandatory$ True\n\
+             {permission}\n\
+             Oracle:When this enters, target opponent reveals their hand."
+        ))
+    };
+    says(
+        &summoner(
+            "S:Mode$ Continuous | Affected$ Card.nonLand+ExiledWithSource | MayPlay$ True | MayPlayIgnoreType$ True | AffectedZone$ Exile | Condition$ Threshold | Description$ You may cast the exiled card, and mana of any type can be spent to cast that spell.",
+        ),
+        &[
+            "movement: ChooseMove::ExileLinked",
+            "zones: AltCastZones::LinkedExile, grant_zone_permission: true, allow_lands: false",
+            "ZonePlayManaSpending::AnyType",
+            "condition = Some(",
+        ],
+    );
+    says(&summoner("K:Flying"), &["movement: ChooseMove::Exile,"]);
+}
+
+#[test]
+fn a_step_may_ask_two_things_at_once() {
+    let step = |more: &str| {
+        creature(&format!(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Choose\n\
+             SVar:Choose:DB$ TargetOnly | ValidTgts$ Creature.Other | SubAbility$ Haste\n\
+             SVar:Haste:DB$ PutCounter | Defined$ Self | CounterType$ Haste | CounterNum$ 1 | ConditionPresent$ Creature.targetedBy+withHaste | ConditionPresent2$ {more} | SubAbility$ Life\n\
+             SVar:Life:DB$ GainLife | Defined$ You | LifeAmount$ 1"
+        ))
+    };
+    says(
+        &step("Card.Self+withoutHaste"),
+        &[
+            "Condition::SourceMatches(&",
+            "then: &[Effect::IfCondition { condition: Condition::ObjectMatches { what: &TargetSpec::",
+            "Filter::Not(&Filter::HasKeyword(KeywordSet::HASTE))",
+            "otherwise: &[] }, Effect::gain_life(1)",
+        ],
+    );
+    says(
+        &step("Enchantment.YouCtrl"),
+        &["condition: Condition::BattlefieldCount(&", "ENCHANTMENT"],
+    );
+    refused(&step("Enchantment.YouCtrl | ConditionCompare2$ GE3"));
+}
+
+#[test]
+fn a_ward_cost_may_be_a_choice_of_two() {
+    says(
+        &creature("K:Ward:Discard<1/Card>:2"),
+        &[
+            "triggered!(Trigger::Ward, &[Effect::PlayerMayPayCostOr { player: PlayerRel::ControllerOfTarget, cost: &CostPart::Discard(",
+            "effect: &Effect::PlayerMayPayOr { player: PlayerRel::ControllerOfTarget, mana: Amount::Fixed(2), effect: &Effect::CounterTargetSpellOrAbility } }])",
+        ],
+    );
+    refused(&creature("K:Ward:Discard<1/Card>:tapXType<1/Creature>"));
+}
+
+#[test]
+fn creature_spells_and_cards_elsewhere_get_a_bonus() {
+    let bonus = |affected: &str| {
+        creature(&format!(
+            "S:Mode$ Continuous | Affected$ {affected} | AffectedZone$ All | AddPower$ 3 | AddToughness$ 3"
+        ))
+    };
+    says(
+        &bonus("Creature.YouCtrl+inZoneStack,Creature.YouOwn+!inZoneBattlefield+!inZoneStack"),
+        &[
+            "Filter::And(&[Filter::CREATURE, Filter::ControlledByYou, Filter::InZone(ZoneRef::Stack)])",
+            "Filter::And(&[Filter::CREATURE, Filter::OwnedByYou, Filter::InZone(ZoneRef::NotBattlefield), Filter::Not(&Filter::InZone(ZoneRef::Stack))])",
+            "Modifier::ModifyPT(3, 3)",
+        ],
+    );
+    refused(&bonus("Creature.YouCtrl"));
+    refused(&bonus("Creature.YouCtrl+inZoneStack"));
+}
+
+#[test]
+fn counters_among_the_permanents_of_a_subtype_are_counted() {
+    says(
+        &creature(
+            "A:AB$ GainLife | Cost$ T | LifeAmount$ 1 | CheckSVar$ Y | SVarCompare$ GE25\nSVar:Y:Count$Valid Goblin.YouCtrl$CardCounters.P1P1",
+        ),
+        &[
+            "Filter = Filter::HasSubtype(subtypes::creature::GOBLIN);",
+            "Amount::TotalCountersAmong { filter: &COUNT1, controller: Some(PlayerRel::You), kind: Some(CounterKind::P1P1), exclude_source: false }",
+            "25",
+        ],
+    );
+}
+
+#[test]
+fn a_spell_knows_whether_it_was_cast_from_your_hand() {
+    let twice = "Name:T\nManaCost:1 U\nTypes:Instant\n\
+         A:SP$ Draw | NumCards$ 1 | ConditionDefined$ Self | ConditionPresent$ Card.wasCastFromYourHand | ConditionCompare$ EQ1 | SubAbility$ Two\n\
+         SVar:Two:DB$ Draw | NumCards$ 2 | ConditionDefined$ Self | ConditionPresent$ Card.wasCastFromYourHand | ConditionCompare$ EQ0\n\
+         K:Flashback:1 UR UR Discard<1/Card>\nOracle:x";
+    says(
+        twice,
+        &[
+            "Effect::IfCondition { condition: Condition::All(&[Condition::SourceWasCastByYou, Condition::SourceMatches(&Filter::CastFromHand)]), then: &[Effect::draw(1)]",
+            "Effect::IfCondition { condition: Condition::Not(&Condition::All(&[Condition::SourceWasCastByYou, Condition::SourceMatches(&Filter::CastFromHand)])), then: &[Effect::draw(2)]",
+        ],
+    );
+    assert_eq!(read(twice).flashback_parts, ["Discard(&Filter::Any)"]);
+    refused(&twice.replace("ConditionCompare$ EQ0", "ConditionCompare$ LE4"));
+}

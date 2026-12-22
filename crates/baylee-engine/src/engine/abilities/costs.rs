@@ -1316,6 +1316,27 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 _ => false,
             },
+            // No other ability is printed with that reduction, and every power-up
+            // ability has it.
+            baylee_cards_dsl::ActivatedAbilityKind::PowerUp => matches!(
+                ability,
+                AbilityDef::Activated {
+                    cost_reduction: Some(
+                        baylee_cards_dsl::CostReduction::OwnManaCostIfEnteredThisTurn
+                    ),
+                    ..
+                } | AbilityDef::ActivatedConditional {
+                    cost_reduction: Some(
+                        baylee_cards_dsl::CostReduction::OwnManaCostIfEnteredThisTurn
+                    ),
+                    ..
+                } | AbilityDef::ModalActivated {
+                    cost_reduction: Some(
+                        baylee_cards_dsl::CostReduction::OwnManaCostIfEnteredThisTurn
+                    ),
+                    ..
+                }
+            ),
         }
     }
 

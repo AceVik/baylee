@@ -311,8 +311,8 @@ impl Tx<'_> {
     /// `AbilityDef::Ward { mana }`).
     pub(super) fn ward_effect_expr(&mut self, rest: &str, allow_generic: bool) -> Option<String> {
         let rest = rest.trim();
-        if rest.contains(':') {
-            return self.deny(format!("ward `{rest}`"));
+        if let Some((first, second)) = rest.split_once(':') {
+            return self.lane_mixed2_ward_choice(first, second);
         }
         if allow_generic
             && let Ok(n) = rest.parse::<u32>()

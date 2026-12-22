@@ -59,7 +59,8 @@ impl Tx<'_> {
                     | "Planeswalker"
                     | "Battle"
                     | "Saga"
-            ) {
+            ) && self.cats.const_path(base).is_none()
+            {
                 return None;
             }
             let mut clean = vec![base];

@@ -318,6 +318,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                 }
                 CostPart::Sacrifice(_)
+                | CostPart::Discard(_)
                 | CostPart::ReturnToHand(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
@@ -416,7 +417,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::RevealChosenPlayer
                 | CostPart::SacrificeSelf
                 | CostPart::ExilePermanent(_)
-                | CostPart::Discard(_)
                 | CostPart::DiscardRandom
                 | CostPart::DiscardHand
                 | CostPart::DiscardLastDrawnThisTurn

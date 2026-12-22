@@ -506,6 +506,7 @@ pub(crate) fn additional_card_costs_for_x(
         matches!(
             p,
             CostPart::Sacrifice(_)
+                | CostPart::Discard(_)
                 | CostPart::ReturnToHand(_)
                 | CostPart::TapOther(_)
                 | CostPart::TapN { .. }

@@ -2409,7 +2409,7 @@ pub enum Modifier {
         /// When `true`, applies only during `who`'s turn.
         your_turn_only: bool,
     },
-    /// Activated keyword abilities of kind `keyword` (`Boast`, `Ninjutsu`)
+    /// Activated keyword abilities of kind `keyword`
     /// activated by `who` cost `amount` less generic mana (`CR 602.2b`;
     /// *Dragonkin Berserker*, *Silver-Fur Master*). Appended to preserve
     /// replay identities.
@@ -2556,6 +2556,10 @@ pub enum ActivatedAbilityKind {
     Boast,
     /// Ninjutsu / Commander ninjutsu abilities (`CR 702.49a`).
     Ninjutsu,
+    /// Power-up abilities, which cost less by their permanent's mana cost on
+    /// the turn it entered (*Hulk, Gamma Goliath*). Appended to preserve
+    /// replay identities.
+    PowerUp,
 }
 
 /// Target characteristic read by [`Modifier::EquipCostsLessByTargetAmount`].
