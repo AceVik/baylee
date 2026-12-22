@@ -138,18 +138,24 @@ mod r4_primitive_etchings;
 mod r4_replenish;
 mod r4_rowen;
 mod r5_abeyance;
+mod r5_angrath_the_flame_chained;
+mod r5_apprentice_necromancer;
 mod r5_avenging_druid;
 mod r5_bestial_fury;
 mod r5_bone_harvest;
 mod r5_brine_seer;
 mod r5_broken_visage;
+mod r5_chimeric_coils;
 mod r5_cinder_seer;
+mod r5_come_back_wrong;
 mod r5_coral_fighters;
 mod r5_corpse_harvester;
 mod r5_corrupting_licid;
+mod r5_deathknell_kami;
 mod r5_dream_cache;
 mod r5_enraging_licid;
 mod r5_ensnare;
+mod r5_fatal_frenzy;
 mod r5_ferocity;
 mod r5_final_fortune;
 mod r5_fugitive_druid;
@@ -158,8 +164,12 @@ mod r5_grand_abolisher;
 mod r5_hakim_loreweaver;
 mod r5_haunting_misery;
 mod r5_hunter_sliver;
+mod r5_incandescent_soulstoke;
 mod r5_ivy_seer;
 mod r5_jasmine_seer;
+mod r5_junkyo_bell;
+mod r5_krovikan_elementalist;
+mod r5_krovikan_vampire;
 mod r5_leeching_licid;
 mod r5_mind_maggots;
 mod r5_mischievous_quanar;
@@ -175,10 +185,14 @@ mod r5_rootwater_thief;
 mod r5_sacred_guide;
 mod r5_scalding_salamander;
 mod r5_shadow_guildmage;
+mod r5_skirk_alarmist;
+mod r5_sneak_attack;
 mod r5_soldevi_sage;
+mod r5_soulshriek;
 mod r5_stinging_licid;
 mod r5_temporary_insanity;
 mod r5_tempting_licid;
+mod r5_through_the_breach;
 mod r5_thwart;
 mod r5_tidal_bore;
 mod r5_transmogrifying_licid;
@@ -198,6 +212,16 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ABEYANCE,
         fixed_in: 6,
         old: &r5_abeyance::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ANGRATH_THE_FLAME_CHAINED,
+        fixed_in: 6,
+        old: &r5_angrath_the_flame_chained::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::APPRENTICE_NECROMANCER,
+        fixed_in: 6,
+        old: &r5_apprentice_necromancer::CARD,
     },
     Row {
         card: baylee_core::generated::index::ARAGORN_KING_OF_GONDOR,
@@ -275,6 +299,11 @@ static ROWS: &[Row] = &[
         old: &r2_carom::CARD,
     },
     Row {
+        card: baylee_core::generated::index::CHIMERIC_COILS,
+        fixed_in: 6,
+        old: &r5_chimeric_coils::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CINDER_SEER,
         fixed_in: 6,
         old: &r5_cinder_seer::CARD,
@@ -293,6 +322,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CODE_OF_CONSTRAINT,
         fixed_in: 3,
         old: &r2_code_of_constraint::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::COME_BACK_WRONG,
+        fixed_in: 6,
+        old: &r5_come_back_wrong::CARD,
     },
     Row {
         card: baylee_core::generated::index::COMMANDER_WILLIAM_RIKER,
@@ -338,6 +372,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::DEADEYE_TRACKER,
         fixed_in: 3,
         old: &r2_deadeye_tracker::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::DEATHKNELL_KAMI,
+        fixed_in: 6,
+        old: &r5_deathknell_kami::CARD,
     },
     Row {
         card: baylee_core::generated::index::DEEPWAY_NAVIGATOR,
@@ -393,6 +432,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::FARSIGHT_ADEPT,
         fixed_in: 1,
         old: &r0_farsight_adept::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::FATAL_FRENZY,
+        fixed_in: 6,
+        old: &r5_fatal_frenzy::CARD,
     },
     Row {
         card: baylee_core::generated::index::FEROCITY,
@@ -535,6 +579,11 @@ static ROWS: &[Row] = &[
         old: &r5_hunter_sliver::CARD,
     },
     Row {
+        card: baylee_core::generated::index::INCANDESCENT_SOULSTOKE,
+        fixed_in: 6,
+        old: &r5_incandescent_soulstoke::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::IVY_SEER,
         fixed_in: 6,
         old: &r5_ivy_seer::CARD,
@@ -545,6 +594,11 @@ static ROWS: &[Row] = &[
         old: &r5_jasmine_seer::CARD,
     },
     Row {
+        card: baylee_core::generated::index::JUNKYO_BELL,
+        fixed_in: 6,
+        old: &r5_junkyo_bell::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::KAVARON_HARRIER,
         fixed_in: 1,
         old: &r0_kavaron_harrier::CARD,
@@ -553,6 +607,16 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::KISHLA_SKIMMER,
         fixed_in: 3,
         old: &r2_kishla_skimmer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::KROVIKAN_ELEMENTALIST,
+        fixed_in: 6,
+        old: &r5_krovikan_elementalist::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::KROVIKAN_VAMPIRE,
+        fixed_in: 6,
+        old: &r5_krovikan_vampire::CARD,
     },
     Row {
         card: baylee_core::generated::index::L_RELL_FIERCE_VISIONARY,
@@ -825,6 +889,11 @@ static ROWS: &[Row] = &[
         old: &r5_shadow_guildmage::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SKIRK_ALARMIST,
+        fixed_in: 6,
+        old: &r5_skirk_alarmist::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SKY_CRIER,
         fixed_in: 1,
         old: &r0_sky_crier::CARD,
@@ -840,6 +909,11 @@ static ROWS: &[Row] = &[
         old: &r2_smokebraider::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SNEAK_ATTACK,
+        fixed_in: 6,
+        old: &r5_sneak_attack::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SOLDEVI_HERETIC,
         fixed_in: 1,
         old: &r0_soldevi_heretic::CARD,
@@ -848,6 +922,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SOLDEVI_SAGE,
         fixed_in: 6,
         old: &r5_soldevi_sage::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SOULSHRIEK,
+        fixed_in: 6,
+        old: &r5_soulshriek::CARD,
     },
     Row {
         card: baylee_core::generated::index::STATURE_SIZE_SHIFTER,
@@ -938,6 +1017,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::THORN_ELEMENTAL,
         fixed_in: 1,
         old: &r0_thorn_elemental::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::THROUGH_THE_BREACH,
+        fixed_in: 6,
+        old: &r5_through_the_breach::CARD,
     },
     Row {
         card: baylee_core::generated::index::THWART,
