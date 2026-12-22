@@ -74,6 +74,7 @@ mod spirit_flare;
 mod storm_seeker;
 mod sudden_impact;
 mod sudden_strength;
+mod temporary_insanity;
 mod thwart;
 mod turnabout;
 mod venomous_breath;

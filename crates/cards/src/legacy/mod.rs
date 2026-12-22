@@ -145,6 +145,7 @@ mod r5_brine_seer;
 mod r5_broken_visage;
 mod r5_cinder_seer;
 mod r5_coral_fighters;
+mod r5_corpse_harvester;
 mod r5_corrupting_licid;
 mod r5_dream_cache;
 mod r5_enraging_licid;
@@ -154,11 +155,15 @@ mod r5_final_fortune;
 mod r5_fugitive_druid;
 mod r5_gliding_licid;
 mod r5_grand_abolisher;
+mod r5_hakim_loreweaver;
 mod r5_haunting_misery;
+mod r5_hunter_sliver;
 mod r5_ivy_seer;
 mod r5_jasmine_seer;
 mod r5_leeching_licid;
 mod r5_mind_maggots;
+mod r5_mischievous_quanar;
+mod r5_mwonvuli_ooze;
 mod r5_nightshade_seer;
 mod r5_nurturing_licid;
 mod r5_pack_hunt;
@@ -172,6 +177,7 @@ mod r5_scalding_salamander;
 mod r5_shadow_guildmage;
 mod r5_soldevi_sage;
 mod r5_stinging_licid;
+mod r5_temporary_insanity;
 mod r5_tempting_licid;
 mod r5_thwart;
 mod r5_tidal_bore;
@@ -302,6 +308,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CORAL_FIGHTERS,
         fixed_in: 6,
         old: &r5_coral_fighters::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CORPSE_HARVESTER,
+        fixed_in: 6,
+        old: &r5_corpse_harvester::CARD,
     },
     Row {
         card: baylee_core::generated::index::CORRUPTING_LICID,
@@ -469,6 +480,11 @@ static ROWS: &[Row] = &[
         old: &r2_guardian_of_the_ages::CARD,
     },
     Row {
+        card: baylee_core::generated::index::HAKIM_LOREWEAVER,
+        fixed_in: 6,
+        old: &r5_hakim_loreweaver::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::HAND_TO_HAND,
         fixed_in: 1,
         old: &r0_hand_to_hand::CARD,
@@ -512,6 +528,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::HUNGRY_FOR_MORE,
         fixed_in: 1,
         old: &r0_hungry_for_more::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::HUNTER_SLIVER,
+        fixed_in: 6,
+        old: &r5_hunter_sliver::CARD,
     },
     Row {
         card: baylee_core::generated::index::IVY_SEER,
@@ -599,6 +620,11 @@ static ROWS: &[Row] = &[
         old: &r2_mirkwood_trapper::CARD,
     },
     Row {
+        card: baylee_core::generated::index::MISCHIEVOUS_QUANAR,
+        fixed_in: 6,
+        old: &r5_mischievous_quanar::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MORDOR_TREBUCHET,
         fixed_in: 1,
         old: &r0_mordor_trebuchet::CARD,
@@ -607,6 +633,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MOURNWILLOW,
         fixed_in: 3,
         old: &r2_mournwillow::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MWONVULI_OOZE,
+        fixed_in: 6,
+        old: &r5_mwonvuli_ooze::CARD,
     },
     Row {
         card: baylee_core::generated::index::MYR_RESERVOIR,
@@ -862,6 +893,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TECTONIC_RIFT,
         fixed_in: 3,
         old: &r2_tectonic_rift::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TEMPORARY_INSANITY,
+        fixed_in: 6,
+        old: &r5_temporary_insanity::CARD,
     },
     Row {
         card: baylee_core::generated::index::TEMPTING_LICID,

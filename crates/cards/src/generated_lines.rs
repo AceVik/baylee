@@ -12403,8 +12403,8 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     // Hakim, Loreweaver
     &[FaceLines {
         sentences: 3,
-        stackable: 1,
-        lines: &[Some(2)],
+        stackable: 2,
+        lines: &[Some(1), Some(2)],
         modes: &[],
         alternatives: &[],
     }],
@@ -16468,7 +16468,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[FaceLines {
         sentences: 2,
         stackable: 1,
-        lines: &[Some(0)],
+        lines: &[Some(0), None],
         modes: &[],
         alternatives: &[],
     }],
@@ -38529,7 +38529,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Temporary Insanity
+    &[FaceLines {
+        sentences: 1,
+        stackable: 0,
+        lines: &[None],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Teroh's Faithful
     &[FaceLines {
         sentences: 1,
@@ -41971,7 +41978,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Corpse Harvester
+    &[FaceLines {
+        sentences: 1,
+        stackable: 1,
+        lines: &[Some(0)],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Covert Operative
     &[FaceLines {
         sentences: 1,
@@ -42277,7 +42291,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Hunter Sliver
+    &[FaceLines {
+        sentences: 1,
+        stackable: 0,
+        lines: &[None],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Imperial Hellkite
     &[FaceLines {
         sentences: 3,
@@ -43384,7 +43405,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Mischievous Quanar
+    &[FaceLines {
+        sentences: 3,
+        stackable: 2,
+        lines: &[Some(0), Some(2)],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Misguided Rage
     &[FaceLines {
         sentences: 1,
