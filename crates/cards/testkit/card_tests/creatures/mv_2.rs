@@ -88,6 +88,7 @@ mod dauthi_cutthroat;
 mod dauthi_ghoul;
 mod dauthi_voidwalker;
 mod dauthi_warlord;
+mod deeproot_wayfinder;
 mod deepwood_drummer;
 mod deepwood_elder;
 mod degavolver;

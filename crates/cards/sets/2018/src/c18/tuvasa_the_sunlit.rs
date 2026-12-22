@@ -22,7 +22,7 @@ card!(
     scryfall_id = "bdda07ac-2f9f-4c8e-b3f6-b54d0afd730c",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tuvasa the Sunlit",
         mana_cost = mana!("{G}{W}{U}"),

@@ -19,7 +19,7 @@ card!(
     scryfall_id = "70cf8d2b-5220-4fe9-b39d-6700f0b27cca",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Donal, Herald of Wings",
         mana_cost = mana!("{2}{U}{U}"),

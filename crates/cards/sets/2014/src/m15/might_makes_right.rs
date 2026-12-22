@@ -24,7 +24,7 @@ card!(
     oracle_id = "ec73863f-417b-45d7-a6b7-97a69ce0196a",
     scryfall_id = "75c63c02-a75b-4880-b9fa-6f4bcf90ede5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Might Makes Right",
         mana_cost = mana!("{5}{R}"),

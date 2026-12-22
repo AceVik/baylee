@@ -18,7 +18,7 @@ card!(
     oracle_id = "7c2c460d-8059-41ff-b2d7-374aa498f011",
     scryfall_id = "941f91bb-f5a3-4cca-85b5-b610502460bb",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Historian's Wisdom",
         mana_cost = mana!("{2}{G}"),

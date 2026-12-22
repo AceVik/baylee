@@ -13,7 +13,7 @@ card!(
     scryfall_id = "02a258e6-aab5-42b1-a595-4783489c43c8",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chandra's Spitfire",
         mana_cost = mana!("{2}{R}"),

@@ -3,5 +3,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+mod medomai_s_prophecy;
 mod teachings_of_the_kirin;
 mod the_birth_of_meletis;

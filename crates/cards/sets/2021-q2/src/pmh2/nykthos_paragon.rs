@@ -11,7 +11,7 @@ card!(
     oracle_id = "367ac7e2-5056-48f3-a296-87d6cb1f7b54",
     scryfall_id = "8885ac9f-5dfd-4a3b-847e-90252a2ef631",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nykthos Paragon",
         mana_cost = mana!("{4}{W}{W}"),

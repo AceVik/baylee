@@ -11,7 +11,7 @@ card!(
     oracle_id = "3ec767f2-40ba-46c9-b7cd-5821986dda0c",
     scryfall_id = "b4066d41-0eb5-4dfd-93ec-2f242c3a27a4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deeproot Wayfinder",
         mana_cost = mana!("{1}{G}"),

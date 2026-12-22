@@ -22,7 +22,7 @@ card!(
     oracle_id = "e2ea1901-68ac-4afc-adc2-ac6bc7465311",
     scryfall_id = "3d2bd7b4-28de-4d9e-86c5-a46bd608cb02",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Medomai's Prophecy",
         mana_cost = mana!("{1}{U}"),

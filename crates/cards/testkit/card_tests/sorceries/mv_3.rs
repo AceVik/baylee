@@ -44,6 +44,7 @@ mod far_wanderings;
 mod fiery_gambit;
 mod fiery_justice;
 mod forced_retreat;
+mod furnace_reins;
 mod gaea_s_bounty;
 mod game_of_chaos;
 mod ghostly_visit;

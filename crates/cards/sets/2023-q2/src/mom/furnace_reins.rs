@@ -18,7 +18,7 @@ card!(
     oracle_id = "b623e61a-cdb9-46b0-a443-547be05db877",
     scryfall_id = "e91bfea6-0e80-4239-bede-7cb971e64c1a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Furnace Reins",
         mana_cost = mana!("{2}{R}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "76ff6653-f9b9-4bfe-92a9-52bda275b340",
     scryfall_id = "903c6343-f964-47a1-8e5e-f1bb81217017",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wildfire Elemental",
         mana_cost = mana!("{2}{R}{R}"),
