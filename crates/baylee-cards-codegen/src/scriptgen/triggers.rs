@@ -30,6 +30,17 @@ pub(super) enum DamageHeard {
     Noncombat,
 }
 
+impl DamageHeard {
+    /// The `combat` of `Trigger::DamageAtOnce`.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Any => "None",
+            Self::Combat => "Some(true)",
+            Self::Noncombat => "Some(false)",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EmblemKind {
     Static,
@@ -990,6 +1001,13 @@ impl Tx<'_> {
         damage: DamageHeard,
     ) -> Option<String> {
         let Some(target) = target else {
+            // What an effect remembers has a reader of its own (Spiritualize).
+            if source
+                .as_deref()
+                .is_some_and(|source| !source.contains("IsRemembered"))
+            {
+                return self.damage_at_once(source.as_deref(), None, damage.word(), "Source");
+            }
             return self.deny("a `DamageDoneOnce` trigger with no `ValidTarget$`".to_string());
         };
         let player_rel = match target.as_str() {
@@ -1003,7 +1021,12 @@ impl Tx<'_> {
                 Some(who) if source.as_deref().is_none_or(|source| source == "Card") => {
                     Some(format!("Trigger::PlayerDealtNoncombatDamage({who})"))
                 }
-                _ => self.deny(format!("noncombat damage dealt to `{target}` at once")),
+                _ => self.damage_at_once(
+                    source.as_deref(),
+                    Some(&target),
+                    damage.word(),
+                    "Recipient",
+                ),
             };
         }
         let combat = damage == DamageHeard::Combat;
@@ -1025,7 +1048,7 @@ impl Tx<'_> {
             {
                 return Some(format!("Trigger::PlayerDealtDamage({who})"));
             }
-            return self.deny("a `DamageDoneOnce` trigger naming its source".to_string());
+            return self.damage_at_once(Some(&source), Some(&target), damage.word(), "Recipient");
         }
         if !combat && let Some(who) = player_rel {
             return Some(format!("Trigger::PlayerDealtDamage({who})"));
@@ -1034,7 +1057,7 @@ impl Tx<'_> {
             .split(['.', ','])
             .any(|w| matches!(w, "You" | "Player" | "Opponent"))
         {
-            return self.deny(format!("damage dealt to `{target}` at once"));
+            return self.damage_at_once(None, Some(&target), damage.word(), "Recipient");
         }
         let filter = if target == "Card.Self" {
             "&Filter::This".to_string()
@@ -1054,22 +1077,17 @@ impl Tx<'_> {
     /// combat damage" (Noble Purpose) or "whenever [this] deals damage"
     /// (El-Hajjâj): once per damage event or combat-damage step per source.
     pub(super) fn damage_dealt_once_trigger(&mut self, p: &mut Params) -> Option<String> {
-        let combat = match self.damage_heard(p)? {
-            DamageHeard::Any => false,
-            DamageHeard::Combat => true,
-            DamageHeard::Noncombat => {
-                return self.deny("noncombat damage in a `DamageDealtOnce` trigger".to_string());
-            }
-        };
-        match p.take("ValidTarget").as_deref() {
-            None | Some("Player,Permanent" | "Permanent,Player") => {}
-            Some(target) => {
-                return self.deny(format!("`DamageDealtOnce` naming `ValidTarget$ {target}`"));
-            }
-        }
+        let damage = self.damage_heard(p)?;
+        let combat = damage == DamageHeard::Combat;
+        let target = p
+            .take("ValidTarget")
+            .filter(|valid| !matches!(valid.as_str(), "Player,Permanent" | "Permanent,Player"));
         let Some(source) = p.take("ValidSource") else {
             return self.deny("a `DamageDealtOnce` trigger with no `ValidSource$`".to_string());
         };
+        if target.is_some() || damage == DamageHeard::Noncombat {
+            return self.damage_at_once(Some(&source), target.as_deref(), damage.word(), "Source");
+        }
         self.damage_trigger_source_is_attached = Self::wave28b_is_attached_damage_source(&source);
         let filter = if source == "Card.Self" {
             "&Filter::This".to_string()
@@ -1235,6 +1253,9 @@ impl Tx<'_> {
             "Firebend" | "Firebends" => self.firebends_trigger(p),
             "UnlockDoor" => self.unlock_door_trigger(p, zone_taken),
             "DayTimeChanges" => Some("Trigger::DayNightChanges".to_string()),
+            "FacesDilemma" | "Connives" | "CounterPlayerAddedAll" | "DamageAll" => {
+                self.lane_triggers_event(mode, p)
+            }
             other => self.deny(format!("trigger mode `{other}`")),
         }
     }
@@ -1906,7 +1927,12 @@ impl Tx<'_> {
             let filter = self.body.filter_static("TRIGGER", &expr);
             return Some(format!("Trigger::LeavesGraveyard(&{filter})"));
         }
-        if dest == "Graveyard" && matches!(origin.as_str(), "Any" | "Library") {
+        if dest == "Graveyard"
+            && matches!(
+                origin.as_str(),
+                "Any" | "Library" | "Library,Hand,Exile,Command,Stack"
+            )
+        {
             return self.put_into_graveyard_trigger(&origin, &valid, p.peek("Execute"));
         }
         let filter = if valid == "Card.Self" {
@@ -3412,11 +3438,16 @@ impl Tx<'_> {
         self.trigger_changes_zone_to_graveyard_or_exile =
             trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
-        self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger);
+        self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger)
+            || super::lane_triggers::binds_damage_source(&trigger);
         self.damage_trigger_binds_single_source =
-            Self::single_source_damage_trigger_binds_source(&trigger);
-        self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger);
-        self.damage_trigger_is_combat = trigger.contains("CombatDamage");
+            Self::single_source_damage_trigger_binds_source(&trigger)
+                || super::lane_triggers::binds_damage_source(&trigger);
+        self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger)
+            || super::lane_triggers::binds_damaged_player(&trigger);
+        self.damage_trigger_finds_sources = trigger.starts_with("Trigger::DamageAtOnce {");
+        self.damage_trigger_is_combat =
+            trigger.contains("CombatDamage") || trigger.contains("combat: Some(true)");
         self.becomes_target_binds_target =
             trigger.starts_with("Trigger::BecomesTargetEx { target: Some(");
         self.cost_sacrifices_self = matches!(
@@ -3582,6 +3613,7 @@ impl Tx<'_> {
                 self.damage_trigger_binds_source = false;
                 self.damage_trigger_binds_single_source = false;
                 self.damage_trigger_binds_player = false;
+                self.damage_trigger_finds_sources = false;
                 self.damage_trigger_source_is_attached = false;
                 self.damage_trigger_is_combat = false;
                 self.becomes_target_binds_target = false;
@@ -3610,6 +3642,7 @@ impl Tx<'_> {
         self.damage_trigger_binds_source = false;
         self.damage_trigger_binds_single_source = false;
         self.damage_trigger_binds_player = false;
+        self.damage_trigger_finds_sources = false;
         self.damage_trigger_source_is_attached = false;
         self.damage_trigger_is_combat = false;
         self.becomes_target_binds_target = false;
@@ -4912,8 +4945,10 @@ impl Tx<'_> {
         let saved_dmg_single_src =
             std::mem::replace(&mut self.damage_trigger_binds_single_source, false);
         let saved_dmg_player = std::mem::replace(&mut self.damage_trigger_binds_player, false);
+        let saved_dmg_found = std::mem::replace(&mut self.damage_trigger_finds_sources, false);
         let saved_block = self.block_line.take();
         let read = self.chain(body, &mut inner);
+        self.damage_trigger_finds_sources = saved_dmg_found;
         self.in_delayed = saved_delayed;
         self.trigger_mode = saved_mode;
         self.trigger_is_self = saved_self;
@@ -5445,7 +5480,11 @@ impl Tx<'_> {
             | "RingTemptsYou"
             | "Clashed"
             | "Firebend"
-            | "Firebends" => true,
+            | "Firebends"
+            | "FacesDilemma"
+            | "Connives"
+            | "CounterPlayerAddedAll"
+            | "DamageAll" => true,
             "AbilityCast" => !p
                 .peek("ValidCard")
                 .is_some_and(|v| v.split([',', '.', '+']).any(|a| a.trim() == "Self")),
@@ -7147,7 +7186,6 @@ impl Tx<'_> {
                     | "DamageDone"
                     | "DamageDoneOnce"
                     | "DamageDealtOnce"
-                    | "DamageAll"
                     | "Taps"
                     | "Untaps"
                     | "TapsForMana"
@@ -7182,6 +7220,9 @@ impl Tx<'_> {
                     | "Clashed"
                     | "Firebend"
                     | "Firebends"
+                    | "FacesDilemma"
+                    | "Connives"
+                    | "CounterPlayerAddedAll"
             ) {
                 return None;
             }

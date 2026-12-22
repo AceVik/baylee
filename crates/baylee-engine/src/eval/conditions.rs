@@ -943,6 +943,13 @@ pub fn condition_holds_with_context(
                         || state.holds_commander(&entry.snapshot))
             })
         }
+        Condition::FacedDilemmaThisTurn(who) => {
+            super::players_for_source(who, state, you, Some(source)).is_some_and(|seats| {
+                seats
+                    .iter()
+                    .any(|p| state.per_turn.dilemmas_faced.0.items.contains(p))
+            })
+        }
         Condition::CommittedCrimeThisTurn(who) => {
             super::players_for_source(who, state, you, Some(source))
                 .is_some_and(|seats| seats.iter().any(|&p| state.per_turn.committed_crime(p)))

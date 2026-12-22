@@ -33,6 +33,7 @@ mod hand_written_sentences;
 mod imprison;
 mod kicker;
 mod lane_filter;
+mod lane_triggers;
 mod linked_steps;
 mod mana_from_spent;
 mod names;

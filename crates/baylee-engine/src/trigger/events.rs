@@ -91,6 +91,9 @@ pub(super) fn event_amount_for(
     you: PlayerId,
     context: crate::text_changes::RuleContext,
 ) -> Option<u32> {
+    if let Some(amount) = super::lane_triggers::amount(trigger, event, batch, state, you, context) {
+        return Some(amount);
+    }
     if let Trigger::ChangesZoneAll {
         origin,
         destination,
@@ -194,6 +197,9 @@ pub(super) fn event_found_for(
         .filter(|(_, found)| !found.is_empty())
         .map(|(_, found)| std::sync::Arc::new(found.into_vec()));
     }
+    if let Trigger::DamageAtOnce { .. } = trigger {
+        return super::lane_triggers::found(trigger, event, batch, state, you, context);
+    }
     let Trigger::AttackersDeclaredAtTarget {
         attackers,
         attacked,
@@ -266,6 +272,8 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::CreatureExploited { player, .. }
         | GameEvent::SpellWarped { player, .. }
         | GameEvent::CommittedCrime { player }
+        | GameEvent::Performed { player, .. }
+        | GameEvent::Connived { player, .. }
         | GameEvent::ManaExpended { player, .. }
         | GameEvent::Clashed { player, .. }
         | GameEvent::DrawRevealed { player, .. }
@@ -540,6 +548,24 @@ pub(super) fn event_object_for(
             },
         ) => *damage_source,
         (Trigger::BlocksCreature(_), GameEvent::BecameBlocker { attacker, .. }) => Some(*attacker),
+        (
+            Trigger::DamageAtOnce { once, .. },
+            GameEvent::DamageDealt {
+                source: damage_source,
+                target,
+                ..
+            },
+        ) => match (once, target) {
+            (baylee_cards_dsl::OncePer::Source, _) => *damage_source,
+            (
+                baylee_cards_dsl::OncePer::Recipient,
+                crate::event::DamageTarget::Object(recipient),
+            ) => Some(*recipient),
+            _ => None,
+        },
+        (Trigger::Performs { .. }, event) => super::lane_triggers::performed(event)?
+            .2
+            .map(|it| it.object),
         (
             Trigger::BlocksOrBecomesBlockedBy(_) | Trigger::BlocksOrBecomesBlockedByOneOrMore(_),
             GameEvent::BecameBlocker {

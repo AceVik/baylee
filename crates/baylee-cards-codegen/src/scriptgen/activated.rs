@@ -2677,6 +2677,7 @@ impl Tx<'_> {
             .or_else(|| self.inline_svar_condition(var, cmp))
             .or_else(|| self.wave16a_turn_scalar_condition(var, cmp))
             .or_else(|| self.player_count_condition(var, cmp))
+            .or_else(|| self.lane_triggers_condition(var, cmp))
     }
 
     fn all_match_share_color_condition(&mut self, var: &str, cmp: &str) -> Option<String> {

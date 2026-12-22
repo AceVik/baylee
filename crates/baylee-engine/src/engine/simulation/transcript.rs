@@ -107,6 +107,11 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
         GameEvent::BattleDefeated { source, .. } | GameEvent::Connived { object: source, .. } => {
             f(&mut source.object);
         }
+        GameEvent::Performed { object, .. } => {
+            if let Some(object) = object {
+                f(&mut object.object);
+            }
+        }
         GameEvent::DamageDealt { source, target, .. } => {
             if let Some(source) = source {
                 f(source);

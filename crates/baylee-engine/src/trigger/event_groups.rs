@@ -620,6 +620,7 @@ mod tests {
                 departure: None,
                 damage_source_version: None,
                 excess_damage: 0,
+                with_previous_damage: false,
             })
             .collect();
         for slice in [

@@ -943,6 +943,10 @@ pub enum Condition {
     FirstCombatPhaseOfTurn,
     /// A card bound to this delayed ability is still in exile (CR 603.4).
     RelatedCardStillExiled,
+    // Lane "triggers", appended to preserve replay identities.
+    /// A player the relation names has faced a dilemma this turn (CR 700.17):
+    /// chosen one or more modes for a spell or ability.
+    FacedDilemmaThisTurn(crate::PlayerRel),
 }
 
 /// Trigger conditions for triggered abilities.
@@ -1762,6 +1766,90 @@ pub enum Trigger {
         /// What the card in the graveyard must match.
         filter: &'static Filter,
     },
+    // Lane "triggers", appended to preserve replay identities.
+    /// A player or permanent does what a [`KeywordAction`] names: "whenever
+    /// you face a dilemma", "whenever a creature you control connives".
+    /// `who` is the player who does it, for a permanent its controller at
+    /// that time, and `filter` what the permanent must be; an action of a
+    /// player alone has [`Filter::Any`]. `EventPlayer` is the player,
+    /// `EventObject` the permanent.
+    Performs {
+        /// What is done.
+        action: KeywordAction,
+        /// Whose doing counts.
+        who: crate::PlayerRel,
+        /// What the permanent that does it must match.
+        filter: &'static Filter,
+    },
+    /// "Whenever [by] puts one or more counters on a [filter]": once for
+    /// each such permanent, however many counters of however many kinds one
+    /// instruction puts on it. Counters a permanent enters with are put on it
+    /// (CR 122.6). `EventObject` is the permanent, `EventAmount` the number of
+    /// counters.
+    CountersPut {
+        /// Who puts them.
+        by: crate::PlayerRel,
+        /// What receives them.
+        filter: &'static Filter,
+    },
+    /// Damage that sources matching `source` deal at one time: all combat
+    /// damage of a step (CR 510.2), or all the damage one instruction deals
+    /// (CR 120.3). [`OncePer`] says how often it triggers for it: "whenever
+    /// one or more Heroes you control deal damage to a player" once for each
+    /// player, "whenever one or more opponents are dealt noncombat damage"
+    /// once however many are, "whenever a source you control deals noncombat
+    /// damage to one or more opponents" once for each source.
+    ///
+    /// `EventAmount` is all the damage the trigger is about, the sources are
+    /// the found objects, `EventPlayer` is the player dealt it, and
+    /// `EventObject` the permanent dealt it, or with [`OncePer::Source`] the
+    /// source.
+    DamageAtOnce {
+        /// What has to deal it.
+        source: &'static Filter,
+        /// Who or what has to be dealt it.
+        to: DealtTo,
+        /// Only combat damage, only noncombat damage, or either.
+        combat: Option<bool>,
+        /// How often it triggers for damage dealt at one time.
+        once: OncePer,
+    },
+}
+
+/// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DealtTo {
+    /// Any player or permanent.
+    Anything,
+    /// A player the relation names.
+    Player(crate::PlayerRel),
+    /// A permanent that matches.
+    Permanent(&'static Filter),
+}
+
+/// How often [`Trigger::DamageAtOnce`] triggers for damage dealt at one time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OncePer {
+    /// Once, however many sources and recipients there are.
+    Time,
+    /// Once for each player or permanent dealt damage.
+    Recipient,
+    /// Once for each source that deals damage.
+    Source,
+}
+
+/// What a player or permanent does to set off [`Trigger::Performs`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum KeywordAction {
+    /// A player faces a dilemma (CR 700.17): chooses one or more modes for a
+    /// spell as they cast it, for an activated ability as they activate it,
+    /// or for a triggered ability as it goes on the stack, once for each of
+    /// them, however many modes are chosen.
+    FaceDilemma,
+    /// A permanent connives (CR 701.50): once it has drawn, discarded and got
+    /// its counters, and also when it has left the battlefield in the
+    /// meantime, as it was last there (CR 701.50c).
+    Connive,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

@@ -2806,6 +2806,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         // here: "target" means what that mode chose from now on.
         if res.retarget_left == Some(res.effects.len() - res.pc) {
             res.retarget_left = None;
+            state.journal.close_damage();
             res.target_players = res.subject.second_players();
             res.chosen_player = (res.target_players.len() == 1)
                 .then(|| res.target_players.iter().next())
@@ -2815,6 +2816,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
                 .collect();
         }
         while let Some(step) = res.subject.take_modal_step(res.effects.len() - res.pc) {
+            state.journal.close_damage();
             res.targets = step.targets;
             res.target_players = step.target_players;
             res.chosen_player = (res.target_players.len() == 1)
@@ -2844,6 +2846,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         crate::replacement::expire_departed_rules(state);
         let since = state.journal.last_seq();
         state.entries.begin_event(since, Some(res.controller));
+        state.journal.next_instruction();
         let pending = exec(state, res, op);
         linked_reanimation::flush(state, res);
         crate::graveyard_order::capture(state, since);
@@ -2862,6 +2865,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
     }
     // The resolving object's own departure is the next event.
     crate::replacement::expire_departed_rules(state);
+    state.journal.close_damage();
     Flow::Complete
 }
 
