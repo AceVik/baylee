@@ -391,7 +391,7 @@ fn block_columns(view: &PlayerView, blocker: &PublicObject, attacker: &PublicObj
         .combat
         .attackers
         .iter()
-        .filter(|a| a.defending == Defender::Player(me))
+        .filter(|a| view.defends_life(me, a.defending))
         .count();
     out[14] = on_me as f32 / 5.0;
     out[15] = flag(power(attacker) >= my_life);
@@ -557,7 +557,7 @@ fn fact_columns(view: &PlayerView) -> [f32; LOOK_WIDTH - FACTS_AT] {
     use baylee_view::Step;
     let mut out = [0.0; LOOK_WIDTH - FACTS_AT];
     let me = actor(view);
-    out[0] = flag(view.active == me);
+    out[0] = flag(view.is_active(me));
     out[1] = scaled(i32::try_from(view.stack.len()).unwrap_or(i32::MAX), 5.0);
     let (_, _, my_open) = open_mana(view, me);
     out[2] = my_open as f32 / 8.0;
@@ -589,7 +589,7 @@ fn priority_columns(
 ) -> [f32; 24] {
     let mut out = [0.0; 24];
     let me = actor(view);
-    let their_turn = view.active != me;
+    let their_turn = !view.is_active(me);
     out[9] = flag(view.stack.iter().any(|o| o.controller != me));
     out[10] = flag(view.stack.iter().any(|o| o.controller == me));
     let Some(action) = action else {

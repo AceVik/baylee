@@ -268,10 +268,9 @@ fn legal_targets_from(
                     .filter(|(seat, _)| *seat != mine)
                     .flat_map(|(_, pile)| pile)
                     .collect(),
-                PlayerRel::ActivePlayer => view
-                    .graveyards
-                    .get(usize::from(view.active.get()))
-                    .into_iter()
+                PlayerRel::ActivePlayer => std::iter::once(view.active)
+                    .chain(view.active_partner)
+                    .filter_map(|p| view.graveyards.get(usize::from(p.get())))
                     .flatten()
                     .collect(),
                 // Whose the enchanted permanent is, the view could say only
@@ -455,6 +454,9 @@ fn filter_reaches_other_zones(filter: &Filter) -> bool {
         Filter::InZone(zone) => !matches!(zone, baylee_cards_dsl::ZoneRef::Battlefield),
         Filter::ExiledByYou => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reaches_other_zones),
+        Filter::ByGift { ordinary, promised } => {
+            filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(promised)
+        }
         Filter::Not(inner) | Filter::AttachedTo(inner) => filter_reaches_other_zones(inner),
         _ => false,
     }
@@ -549,6 +551,12 @@ fn matches_at(
             }
             any
         }
+        // Before announcement either choice can supply a legal target.
+        // After announcement the engine supplies the exact target offer.
+        Filter::ByGift { ordinary, promised } => {
+            matches_at(view, object, ordinary, depth + 1)?
+                || matches_at(view, object, promised, depth + 1)?
+        }
         Filter::Not(f) => !matches_at(view, object, f, depth + 1)?,
         Filter::HasType(t) => object.types.intersects(*t),
         Filter::LacksType(t) => !object.types.intersects(*t),
@@ -606,7 +614,7 @@ fn matches_at(
         // approximation for it either, because a `Not` around this arm turns
         // an over-count into an under-count and the proof being built is a
         // negative. With exactly two seats there is no third answer.
-        Filter::ControlledByActivePlayer => object.controller == view.active,
+        Filter::ControlledByActivePlayer => view.is_active(object.controller),
         // The active player's opponents during combat (CR 506.2), refused
         // above a duel for the reason `ControlledByOpponent` gives.
         Filter::ControlledByDefendingPlayer => {
@@ -982,7 +990,7 @@ fn player_rel_matches(
         baylee_cards_dsl::PlayerRel::Opponent | baylee_cards_dsl::PlayerRel::EachOpponent => {
             (view.seats.len() == 2).then_some(seat != you(view))
         }
-        baylee_cards_dsl::PlayerRel::ActivePlayer => Some(seat == view.active),
+        baylee_cards_dsl::PlayerRel::ActivePlayer => Some(view.is_active(seat)),
         baylee_cards_dsl::PlayerRel::EachPlayer => Some(true),
         baylee_cards_dsl::PlayerRel::EachOtherPlayer => Some(seat != you(view)),
         _ => None,
@@ -1098,6 +1106,30 @@ mod tests {
             assert!(
                 !provably_targetless(&view, in_hand("Swords to Plowshares")),
                 "seat {seat}'s creature is a legal target"
+            );
+        }
+    }
+
+    #[test]
+    fn gift_target_preview_accepts_either_choice_only_for_opposing_permanents() {
+        let spell = in_hand("Into the Flood Maw");
+        for (seat, name, targetless) in [
+            (0, "Grizzly Bears", true),
+            (0, "Sol Ring", true),
+            (1, "Forest", true),
+            (1, "Dryad Arbor", false),
+            (1, "Sol Ring", false),
+            (1, "Grizzly Bears", false),
+        ] {
+            let mut object = printed(3, seat, name, 3);
+            object.types = baylee_cards::by_index(in_hand(name).index).unwrap().faces[0].types;
+            let view = ViewBuilder::new(2)
+                .with_battlefield(seat, vec![object])
+                .build();
+            assert_eq!(
+                provably_targetless(&view, spell),
+                targetless,
+                "{seat} {name}"
             );
         }
     }

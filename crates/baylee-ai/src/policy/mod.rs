@@ -33,7 +33,7 @@ pub(crate) use mana_effects::{
 use mana_effects::{tap_destroys_or_locks, tap_trigger_harm};
 
 fn own_main_phase(view: &PlayerView) -> bool {
-    view.active == view.seat
+    view.is_active(view.seat)
         && view.stack.is_empty()
         && matches!(
             view.phase,
@@ -728,7 +728,7 @@ impl HeuristicAgent {
             return None;
         }
         let drawn = |n: usize| draws.iter().take(n).filter(|d| **d == Some(true)).count();
-        let on_the_play = view.active == view.seat;
+        let on_the_play = view.is_active(view.seat);
         let by_turn = |turn: usize| lands + drawn(if on_the_play { turn - 1 } else { turn });
         let spells = view.hand.len() - lands;
         Some(
@@ -5595,7 +5595,7 @@ pub(crate) fn convoke_taps(
                 let creature = o.types.contains(TypeSet::CREATURE);
                 (
                     creature,
-                    creature && view.active == view.seat && !o.summoning_sick,
+                    creature && view.is_active(view.seat) && !o.summoning_sick,
                     o.power.unwrap_or(0),
                     o.toughness.unwrap_or(0),
                 )

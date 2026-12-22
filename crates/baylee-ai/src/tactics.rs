@@ -428,7 +428,13 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
             | Effect::Empower { .. } => {
                 m.value = 500;
             }
-            Effect::TakeExtraTurn | Effect::ExileLibraryAndShuffleHand { .. } => m.value = 10_000,
+            // The one-ply estimate cannot assume lethal before the loss.
+            Effect::ExtraTurnWithEndStep { effects } if effects.contains(&Effect::LoseGame) => {
+                m.value = -10_000;
+            }
+            Effect::TakeExtraTurn
+            | Effect::ExtraTurnWithEndStep { .. }
+            | Effect::ExileLibraryAndShuffleHand { .. } => m.value = 10_000,
             Effect::SearchLibrary { .. }
             | Effect::SearchLibraryUpTo { .. }
             | Effect::LookAtTopPick { .. }
@@ -1526,6 +1532,18 @@ mod tests {
         assert_eq!(amount(Amount::Fixed(u32::MAX), 0), i32::MAX);
         assert_eq!(amount(Amount::X, u32::MAX), i32::MAX);
         assert_eq!(amount(Amount::NegXFixed(u32::MAX), 0), -i32::MAX);
+    }
+
+    #[test]
+    fn an_extra_turn_with_a_loss_is_not_a_free_turn() {
+        let risk = meaning(
+            &[Effect::ExtraTurnWithEndStep {
+                effects: &[Effect::LoseGame],
+            }],
+            0,
+        );
+        assert!(risk.value < 0);
+        assert!(meaning(&[Effect::TakeExtraTurn], 0).value > 0);
     }
 
     #[test]

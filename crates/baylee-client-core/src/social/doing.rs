@@ -71,7 +71,7 @@ fn table_of(game: &GameSummary, gateway: &str) -> Option<Table> {
         game: game.id.clone(),
         name: plain_name(&game.name),
         seats: u8::try_from(game.seats.len()).ok()?,
-        taken: u8::try_from(game.seats.iter().filter(|seat| seat.taken).count()).ok()?,
+        taken: u8::try_from(game.seats.iter().filter(|seat| !seat.open()).count()).ok()?,
     };
     table.valid().then_some(table)
 }
@@ -174,6 +174,16 @@ mod tests {
             ..crate::lobby::GameListing::default()
         }));
         lobby
+    }
+
+    #[test]
+    fn a_house_chair_is_not_a_free_seat_in_a_friends_menu() {
+        let mut game = listed("g", "Friday", "waiting", 3, true);
+        game.seats[3].kind = crate::lobby::SeatKind::Ai;
+        assert_eq!(
+            shared_table(&Screen::Table, false, &listing(vec![game]), GATEWAY),
+            Some(shared("g", "Friday", 4))
+        );
     }
 
     fn shared(id: &str, name: &str, taken: u8) -> Table {

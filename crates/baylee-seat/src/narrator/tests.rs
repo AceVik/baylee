@@ -20,6 +20,46 @@ use std::time::Duration;
 pub(crate) const ME: PlayerId = PlayerId::new(0);
 pub(crate) const THEM: PlayerId = PlayerId::new(1);
 
+#[test]
+fn giant_wake_names_both_active_heads_and_the_joint_declaration() {
+    let mut view = ViewBuilder::new(4)
+        .with_awaiting(Some(0))
+        .with_battlefield(2, [token(9, 2, "Bear", 2, 2)])
+        .build();
+    view.active = ME;
+    view.active_partner = Some(PlayerId::new(2));
+    let pending = Pending::ChooseAttackers {
+        player: ME,
+        attackers: vec![id(9)],
+        defenders: vec![baylee_core::ids::Defender::Player(THEM)],
+        required: vec![],
+        alone: vec![],
+        limits: vec![],
+        minimum_required: None,
+    };
+    let mut req = request(
+        view,
+        pending,
+        LogTail {
+            from: 0,
+            entries: vec![],
+        },
+    );
+    let context = Arc::make_mut(&mut req.context);
+    context.seats = 4;
+    context.teams = vec![Some(1), Some(2), Some(1), Some(2)];
+    let text = Narrator::new(&req.context).wake(&req, &[], None).text;
+    assert!(text.contains("P1 and P3 active"), "{text}");
+    assert!(
+        text.contains("share life, poison, turns and priority"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Declare attackers for both teammates"),
+        "{text}"
+    );
+}
+
 /// From rules revision 1 a miracle is two questions (CR 702.94a): the reveal
 /// as the card is drawn, then the cast its trigger asks as it resolves.
 /// Below it the one cast question also reveals, and says so.

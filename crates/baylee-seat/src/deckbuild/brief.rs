@@ -71,7 +71,8 @@ pub fn system(format: Format, job: Job, rounds: u32, league: League) -> String {
             "- \"change\": the cards to take `out` and put `in`, one {\"count\", \"name\"} \
              each, and `note`: in plain text, what the games taught you and why this change, \
              two to six sentences. You are told at once whether the changed deck passes the \
-             host's check, or every fault it has. A change of nothing is no answer."
+             host's check, or every fault it has. Only exchange equal numbers of copies. If you prefer your \
+             current list, send empty arrays for both `out` and `in` with a brief reason."
         }
     };
     format!(

@@ -39,9 +39,9 @@ impl Tx<'_> {
     }
 
     /// Two consecutive lines of the same API whose `TargetMin$`/`TargetMax$`
-    /// flip between `Count$Kicked.0.1` and `Count$Kicked.1.0` and whose other
-    /// non-prose parameters are identical: a spell whose kicker replaces its
-    /// target requirement (`FaceDef::kicked_targets`, CR 702.33g).
+    /// exchange zero and one with kicker or gift and whose remaining
+    /// rules agree. Kicker selects a separate requirement (CR 702.33g).
+    /// Gift selects one of two object filters (CR 702.174a).
     ///
     /// Returns `Some(child_sub)` when matched (having consumed `ValidTgts$`,
     /// `TargetMin$`, `TargetMax$`, `TgtZone$`, and `SubAbility$` on both lines,
@@ -56,8 +56,9 @@ impl Tx<'_> {
         p: &mut Params,
         chain: &mut Chain,
     ) -> Option<Option<String>> {
+        let gift = self.body.gift.is_some() && !self.has_single_kicker;
         if !self.on_a_spell
-            || !self.has_single_kicker
+            || !(self.has_single_kicker || gift)
             || chain.target.is_some()
             || self.body.kicked_targets.is_some()
         {
@@ -66,7 +67,19 @@ impl Tx<'_> {
         let valid1 = p.peek("ValidTgts")?.to_string();
         let min1 = p.peek("TargetMin")?;
         let max1 = p.peek("TargetMax")?;
-        if min1 != max1 || self.kicked_pair(min1) != Some((0, 1)) {
+        let counts = |var: &str| {
+            if gift {
+                let (yes, no) = self
+                    .svars
+                    .get(var)?
+                    .strip_prefix("Count$PromisedGift.")?
+                    .split_once('.')?;
+                Some((yes.parse().ok()?, no.parse().ok()?))
+            } else {
+                self.kicked_pair(var)
+            }
+        };
+        if min1 != max1 || counts(min1) != Some((0, 1)) {
             return None;
         }
         let sub_name = p.peek("SubAbility")?.to_string();
@@ -79,7 +92,7 @@ impl Tx<'_> {
         let valid2 = cp.peek("ValidTgts")?.to_string();
         let min2 = cp.peek("TargetMin")?;
         let max2 = cp.peek("TargetMax")?;
-        if min2 != max2 || self.kicked_pair(min2) != Some((1, 0)) {
+        if min2 != max2 || counts(min2) != Some((1, 0)) {
             return None;
         }
         for forbidden in [
@@ -95,37 +108,11 @@ impl Tx<'_> {
             }
         }
         if let Some(cond) = cp.peek("Condition")
-            && cond != "Kicked"
+            && (gift || cond != "Kicked")
         {
             return None;
         }
-        let mut p_rest = p.clone();
-        for key in [
-            "ValidTgts",
-            "ValidTgtsDesc",
-            "TargetMin",
-            "TargetMax",
-            "SubAbility",
-        ] {
-            p_rest.take(key);
-        }
-        let mut cp_rest = cp.clone();
-        for key in [
-            "ValidTgts",
-            "ValidTgtsDesc",
-            "TargetMin",
-            "TargetMax",
-            "SubAbility",
-        ] {
-            cp_rest.take(key);
-        }
-        if cp_rest.peek("Condition") == Some("Kicked") {
-            cp_rest.take("Condition");
-            cp_rest.take("ConditionDescription");
-        }
-        p_rest.entries.sort();
-        cp_rest.entries.sort();
-        if p_rest.entries != cp_rest.entries {
+        if !Self::same_instruction_without_targets(p, &cp) {
             return None;
         }
         let mut p_spec1 = p.clone();
@@ -137,16 +124,57 @@ impl Tx<'_> {
         if !Self::same_target_domain(&spec1, &spec2) {
             return None;
         }
+        if gift {
+            let ordinary = spec1
+                .strip_prefix("TargetSpec::Object(")?
+                .strip_suffix(')')?;
+            let promised = spec2
+                .strip_prefix("TargetSpec::Object(")?
+                .strip_suffix(')')?;
+            let filter = self.body.filter_static(
+                "GIFT",
+                &format!("Filter::ByGift {{ ordinary: {ordinary}, promised: {promised} }}"),
+            );
+            chain.target = Some(format!("TargetSpec::Object(&{filter})"));
+        } else {
+            chain.target = Some(spec1);
+            self.body.kicked_targets = Some(format!("Some(TargetReq::one({spec2}))"));
+        }
         p.claim_label("ValidTgtsDesc", "ValidTgts");
-        p.take("ValidTgts");
-        p.take("TargetMin");
-        p.take("TargetMax");
-        p.take("SubAbility");
-        p.take("TgtZone");
-        let child_sub = cp.take("SubAbility");
-        chain.target = Some(spec1);
-        self.body.kicked_targets = Some(format!("Some(TargetReq::one({spec2}))"));
-        Some(child_sub)
+        for key in [
+            "ValidTgts",
+            "TargetMin",
+            "TargetMax",
+            "SubAbility",
+            "TgtZone",
+        ] {
+            p.take(key);
+        }
+        Some(cp.take("SubAbility"))
+    }
+
+    /// The two instructions must differ only in targeting and the optional
+    /// kicker guard. Compare normalized copies before consuming either line.
+    fn same_instruction_without_targets(first: &Params, second: &Params) -> bool {
+        let mut left = first.clone();
+        let mut right = second.clone();
+        if right.peek("Condition") == Some("Kicked") {
+            right.take("Condition");
+            right.take("ConditionDescription");
+        }
+        for line in [&mut left, &mut right] {
+            for key in [
+                "ValidTgts",
+                "ValidTgtsDesc",
+                "TargetMin",
+                "TargetMax",
+                "SubAbility",
+            ] {
+                line.take(key);
+            }
+            line.entries.sort();
+        }
+        left.entries == right.entries
     }
 
     fn same_target_domain(a: &str, b: &str) -> bool {

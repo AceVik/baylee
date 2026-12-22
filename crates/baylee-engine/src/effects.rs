@@ -291,6 +291,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::RevealLibraryTop
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
+        | Modifier::OpponentsCantActivate
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery
@@ -949,6 +950,7 @@ impl EffectTable {
                         abilities: true,
                         ..
                     }
+                    | Modifier::OpponentsCantActivate
                     | Modifier::CantActivate
                     | Modifier::CantActivateNonMana
                     | Modifier::PlayerCantActivateNonMana { .. }
@@ -1505,7 +1507,8 @@ pub fn keeps_tapped<'a>(
     untapping: PlayerId,
 ) -> bool {
     holds.into_iter().any(|fx| {
-        (fx.duration != Duration::UntilYourNextUntapStep || fx.controller == untapping)
+        (fx.duration != Duration::UntilYourNextUntapStep
+            || state.turn_member(fx.controller, untapping))
             && applies_to(state, fx, obj)
     })
 }
@@ -2195,6 +2198,7 @@ mod tests {
             Modifier::RevealAllHands,
             Modifier::ExtraLandDrops(2),
             Modifier::CantActivateArtifacts,
+            Modifier::OpponentsCantActivate,
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::OpponentsCastAsSorcery,
@@ -2848,7 +2852,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            339,
+            340,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -2988,7 +2992,10 @@ mod tests {
         // Wave 17c adds GrantsUnearth, GrantsScavengeManaCost, and GrantsDredge on
         // Layer::Ability (+3 locking -> 70) and ten cost/permission modifiers on
         // Layer::Text (+10 rules-only -> 194).
-        assert_eq!((locking, all.len() - locking), (94, 250));
+        // OpponentsCantActivate restricts a player without changing the
+        // source's characteristics or locking in a set of permanents.
+        assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
+        assert_eq!((locking, all.len() - locking), (94, 251));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

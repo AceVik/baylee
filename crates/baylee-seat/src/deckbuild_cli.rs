@@ -594,6 +594,17 @@ fn settle(booked: &mut [Booked]) {
     }
 }
 
+fn report_handoffs(chain: &Chain) {
+    let handed = chain
+        .said
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    for line in handed {
+        say!("{line}");
+    }
+}
+
 async fn model_deck(
     args: &ModelArgs,
     improve: Option<&ImproveArgs>,
@@ -631,14 +642,7 @@ async fn model_deck(
     };
     let mut log = |line: &str| say!("{line}");
     let made = work::run(&chain, &checker, &pool, &task, &mut log).await;
-    let handed: Vec<String> = chain
-        .said
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    for line in handed {
-        say!("{line}");
-    }
+    report_handoffs(&chain);
     let made = match made {
         Ok(made) => made,
         Err(why) => {
@@ -646,6 +650,11 @@ async fn model_deck(
             bail!(why);
         }
     };
+    if improve.is_some() && made.removed.is_empty() && made.added.is_empty() {
+        settle(&mut booked);
+        say!("kept the current deck");
+        return Ok(());
+    }
     let who = chain.current().map_or_default(Chat::who);
     let mut record = Record {
         made: now.clone(),

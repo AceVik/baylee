@@ -37,7 +37,7 @@ pub struct Tokens {
 fn enters_attacking(state: &GameState, controller: PlayerId) -> bool {
     use crate::turn::Step;
     state.turn.phase == crate::turn::Phase::Combat
-        && state.turn.active == controller
+        && state.is_active_player(controller)
         && matches!(
             state.turn.step,
             Step::DeclareAttackers
@@ -86,7 +86,7 @@ pub(super) fn start_for_active(
         .filter(|&id| {
             state.object(id).is_some_and(|o| {
                 o.zone == crate::zone::Zone::Battlefield
-                    && o.controller == active
+                    && state.is_active_player(o.controller)
                     && o.characteristics()
                         .types
                         .contains(baylee_core::types::TypeSet::CREATURE)
@@ -143,8 +143,11 @@ pub(super) fn resume_walker(
 }
 
 fn ask(state: &mut GameState, res: &mut Resolution, mut tokens: Tokens) -> Option<Pending> {
-    let you = state.turn.active;
     while tokens.placed.len() < tokens.created.len() {
+        let you = state
+            .object(tokens.created[tokens.placed.len()])
+            .filter(|o| state.is_active_player(o.controller))
+            .map_or(state.turn.active, |o| o.controller);
         let options = crate::combat::defender_options(state, you);
         let players: Vec<PlayerId> = options
             .iter()
@@ -213,7 +216,7 @@ fn join_combat(state: &mut GameState, tokens: &Tokens) {
             .object(token)
             .filter(|o| {
                 o.zone == crate::zone::Zone::Battlefield
-                    && o.controller == state.turn.active
+                    && state.is_active_player(o.controller)
                     && o.characteristics()
                         .types
                         .contains(baylee_core::types::TypeSet::CREATURE)

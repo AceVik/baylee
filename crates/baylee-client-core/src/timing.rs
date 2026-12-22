@@ -43,7 +43,7 @@ use baylee_view::{Phase, PlayerView};
 #[must_use]
 pub fn sorcery_window(view: &PlayerView) -> bool {
     matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
-        && view.active == crate::decision::resource_player(view)
+        && view.is_active(crate::decision::resource_player(view))
         && view.stack.is_empty()
 }
 
@@ -165,6 +165,21 @@ mod tests {
     /// A seat in its own first main phase with nothing on the stack.
     fn open() -> PlayerView {
         ViewBuilder::new(2).build()
+    }
+
+    #[test]
+    fn both_heads_have_a_main_phase_but_only_on_their_turn() {
+        let mut view = ViewBuilder::new(4).build();
+        let [a, b, c, d] = [0, 1, 2, 3].map(PlayerId::new);
+        view.active = c;
+        view.active_partner = Some(a);
+        assert!(allows(&view, TypeSet::SORCERY, false));
+        assert_eq!(crate::decision::turn_focus(&view), a);
+        view.active = b;
+        view.active_partner = Some(d);
+        assert!(!allows(&view, TypeSet::SORCERY, false));
+        assert!(crate::decision::shares_turn(&view, a, c));
+        assert!(!crate::decision::shares_turn(&view, a, d));
     }
 
     /// Teferi, Time Raveler's +1 (`PlayerView::sorceries_have_flash`): this

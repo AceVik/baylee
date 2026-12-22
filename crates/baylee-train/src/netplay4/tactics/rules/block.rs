@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use baylee_cards_dsl::KeywordSet;
-use baylee_core::ids::{Defender, ObjectId};
+use baylee_core::ids::ObjectId;
 use baylee_engine::choice::Pending;
 use baylee_view::{PlayerView, PublicObject};
 
@@ -89,7 +89,7 @@ pub(super) fn left_open(
         .attackers
         .iter()
         .filter(|attacker| {
-            attacker.defending == Defender::Player(me) && !blocked.contains(&attacker.creature)
+            view.defends_life(me, attacker.defending) && !blocked.contains(&attacker.creature)
         })
         .filter_map(|attacker| view.object(attacker.creature))
         .filter(|hitter| may_solo_block_attacker(hitter, pending))
@@ -141,7 +141,7 @@ fn add_blocks(
         .attackers
         .iter()
         .filter(|attacker| {
-            attacker.defending == Defender::Player(me) && !blocked.contains(&attacker.creature)
+            view.defends_life(me, attacker.defending) && !blocked.contains(&attacker.creature)
         })
         .filter_map(|attacker| view.object(attacker.creature))
         .filter(|attacker| may_solo_block_attacker(attacker, pending))
@@ -231,7 +231,7 @@ pub(super) fn chumps(
         .attackers
         .iter()
         .filter(|attacker| {
-            attacker.defending == Defender::Player(me) && !blocked.contains(&attacker.creature)
+            view.defends_life(me, attacker.defending) && !blocked.contains(&attacker.creature)
         })
         .filter_map(|attacker| view.object(attacker.creature))
         .collect();

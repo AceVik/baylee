@@ -1599,6 +1599,8 @@ pub mod true_faith_censer;
 pub mod trusty_companion;
 #[path = "soi/twins_of_maurer_estate.rs"]
 pub mod twins_of_maurer_estate;
+#[path = "c16/tymna_the_weaver.rs"]
+pub mod tymna_the_weaver;
 #[path = "emn/ulrich_of_the_krallenhorde.rs"]
 pub mod ulrich_of_the_krallenhorde;
 #[path = "soi/ulrich_s_kindred.rs"]

@@ -19,7 +19,7 @@ pub(super) fn is_idle_pass(pending: &Pending, view: &PlayerView, action: &Player
 pub(super) fn live_weight(pending: &Pending, view: &PlayerView, action: &PlayerAction) -> f32 {
     if !is_idle_pass(pending, view, action) {
         1.0
-    } else if view.active != view.seat && view.stack.is_empty() {
+    } else if !view.is_active(view.seat) && view.stack.is_empty() {
         0.0
     } else {
         0.15

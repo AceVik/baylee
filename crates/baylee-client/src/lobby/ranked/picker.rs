@@ -119,6 +119,9 @@ fn draw_picker(
     .into_iter()
     .filter_map(|index| {
         let deck = &decks[index];
+        if state.deck_picker.only_legal && !queue::candidate(deck) {
+            return None;
+        }
         Uuid::parse_str(&deck.id).ok().map(|id| (id, deck))
     })
     .collect();
@@ -213,7 +216,7 @@ fn tile(
             color: tokens::MUTED,
         }
     });
-    let enabled = !deck.legality.illegal();
+    let enabled = queue::candidate(deck);
     let tile = deck_picker::deck_tile(
         commands,
         kit,

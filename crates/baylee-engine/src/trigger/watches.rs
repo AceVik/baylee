@@ -1159,7 +1159,7 @@ pub(super) fn monarch_triggers(
             GameEvent::StepChanged {
                 step: crate::turn::Step::End,
                 ..
-            } if state.turn.active == monarch => {
+            } if state.is_active_player(monarch) => {
                 triggers.push(inherent(MONARCH_DRAW, None));
             }
             GameEvent::DamageDealt {
@@ -1232,8 +1232,10 @@ pub(super) fn initiative_triggers(
             GameEvent::StepChanged {
                 step: crate::turn::Step::Upkeep,
                 ..
-            } if initiative == Some(state.turn.active) => {
-                triggers.push(inherent(state.turn.active, INITIATIVE_VENTURE, None));
+            } if let Some(player) = initiative
+                && state.is_active_player(player) =>
+            {
+                triggers.push(inherent(player, INITIATIVE_VENTURE, None));
             }
             GameEvent::DamageDealt {
                 source: Some(creature),

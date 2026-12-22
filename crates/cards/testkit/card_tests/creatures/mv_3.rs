@@ -539,6 +539,7 @@ mod trained_cheetah;
 mod treefolk_seedlings;
 mod tundra_kavu;
 mod twigwalker;
+mod tymna_the_weaver;
 mod uktabi_orangutan;
 mod umara_raptor;
 mod undead_gladiator;

@@ -753,8 +753,7 @@ pub(crate) fn enqueue_batch(
         let controller = state
             .object(plans[index].recipient.object)
             .map_or(state.turn.active, |object| object.controller);
-        (usize::from(controller.get()) + state.players.len() - usize::from(state.turn.active.get()))
-            % state.players.len()
+        state.apnap_distance(controller)
     });
     state.counter_choices.0.push_back(CounterBatch {
         plans,

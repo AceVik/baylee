@@ -941,6 +941,8 @@ pub enum Condition {
     /// under way is the first one this turn has begun (CR 506.1; CR 500.8
     /// adds the others). Appended to preserve replay identities.
     FirstCombatPhaseOfTurn,
+    /// A card bound to this delayed ability is still in exile (CR 603.4).
+    RelatedCardStillExiled,
 }
 
 /// Trigger conditions for triggered abilities.
@@ -1707,6 +1709,8 @@ pub enum Trigger {
     /// `EventPlayer` the player who drew it). Appended to preserve replay
     /// identities.
     DrawRevealed(&'static Filter),
+    /// A player searches their own library (CR 701.23).
+    SearchesOwnLibrary(crate::effect::PlayerRel),
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

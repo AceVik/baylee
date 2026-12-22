@@ -34,6 +34,7 @@ mod lifetimes;
 pub use life_gain::PendingLifeGain;
 mod adventure;
 mod extensions;
+mod giant;
 mod merged;
 mod moves;
 mod objects;
@@ -173,11 +174,11 @@ impl<L: CardLookup> CardLookup for RevisedLookup<L> {
 pub struct Player {
     /// Seat handle.
     pub id: PlayerId,
-    /// Life total.
+    /// Life total. In Two-Headed Giant both heads expose the team's total.
     pub life: i32,
     /// Starting life total from the preset (CR 103.4), constant during the game.
     pub starting_life: i32,
-    /// Poison counters.
+    /// Poison counters, likewise shared in Two-Headed Giant.
     pub poison: u16,
     /// Energy counters.
     pub energy: u16,
@@ -243,7 +244,8 @@ pub struct Player {
     pub tried_empty_draw: bool,
     /// Combat damage this player has taken from each commander over the
     /// course of the game (CR 903.10a): twenty-one from one of them and
-    /// they lose, whatever their life total says.
+    /// they lose, whatever their life total says. Both heads in Two-Headed
+    /// Giant Commander show the team's tally against each commander.
     ///
     /// Keyed by the commander's [`ObjectId`], which works for the same
     /// reason the marker list does — the id survives the zone changes that
@@ -545,6 +547,8 @@ pub(crate) struct MiracleReveal {
 pub struct GameState {
     /// Format-specific rules, including access to cards outside the game.
     pub format: FormatId,
+    /// Opt-in to CR 810. Ordinary team games keep individual turns.
+    two_headed_giant: bool,
     /// All game objects.
     pub arena: Arena<GameObject>,
     /// Ordered zone contents.
@@ -1224,6 +1228,7 @@ impl GameState {
             offboard_static_candidates,
             reanimation_sources,
             colorless_pays_generic_first,
+            two_headed_giant,
             rules_revision,
             // The snapshot hash's cache of its own bytes, not state.
             snapshot_memo: _,
@@ -1406,6 +1411,7 @@ impl GameState {
                 "state.colorless_pays_generic_first",
                 format!("{colorless_pays_generic_first}"),
             ),
+            ("state.two_headed_giant", format!("{two_headed_giant}")),
             ("state.rules_revision", format!("{rules_revision}")),
         ]);
     }
@@ -1532,13 +1538,15 @@ impl GameState {
             return;
         }
         let seat = player.get() as usize;
-        let p = &mut self.players[seat];
-        let old = p.life;
+        let old = self.players[seat].life;
         let Some(new) = old.checked_add(by) else {
             self.numeric_failure = Some("life total exceeds i32");
             return;
         };
-        p.life = new;
+        // CR 810.9: one player's event and history, one shared total.
+        for head in self.heads(player) {
+            self.players[usize::from(head.get())].life = new;
+        }
         if new < old {
             self.per_turn.life_lost[seat] = true;
             let lost = u32::try_from(i64::from(old) - i64::from(new)).unwrap_or(u32::MAX);
@@ -1556,16 +1564,18 @@ impl GameState {
             cause,
         });
         let active = self.turn.active;
-        let index = usize::from(active.get());
-        if new < old
-            && self.is_opponent(active, player)
-            && (1..4).contains(&self.players[index].speed)
-            && !self.players[index].has_lost()
-            && !self.per_turn.speed_triggered[index]
-        {
-            self.per_turn.speed_triggered[index] = true;
-            self.journal
-                .record(GameEvent::SpeedTriggered { player: active });
+        if new < old && self.is_opponent(active, player) {
+            for head in self.heads(active) {
+                let index = usize::from(head.get());
+                if (1..4).contains(&self.players[index].speed)
+                    && !self.players[index].has_lost()
+                    && !self.per_turn.speed_triggered[index]
+                {
+                    self.per_turn.speed_triggered[index] = true;
+                    self.journal
+                        .record(GameEvent::SpeedTriggered { player: head });
+                }
+            }
         }
     }
 

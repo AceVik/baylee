@@ -76,6 +76,7 @@ fn table() -> SpectatorView {
         phase: Phase::Combat,
         step: Step::DeclareBlockers,
         active: PlayerId::new(1),
+        active_partner: None,
         awaiting: Some(PlayerId::new(1)),
         deciding: SeatSet::new(),
         monarch: Some(PlayerId::new(1)),

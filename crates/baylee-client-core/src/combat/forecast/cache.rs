@@ -38,6 +38,7 @@ impl Stats {
 }
 
 struct Previous {
+    shared_turn: Option<(PlayerId, PlayerId)>,
     board: Vec<Stats>,
     life: Vec<(PlayerId, i32)>,
     standing: CombatView,
@@ -57,14 +58,17 @@ impl ForecastCache {
         let focus = i.combat_focus();
         let board = || view.battlefield.iter().map(Stats::of);
         let life = || view.seats.iter().map(|s| (s.player, s.life));
+        let shared_turn = view.active_partner.map(|p| (view.active, p));
         if self.0.as_ref().is_none_or(|old| {
             old.focus != focus
+                || old.shared_turn != shared_turn
                 || old.draft != draft
                 || old.standing != view.combat
                 || board().ne(old.board.iter().copied())
                 || life().ne(old.life.iter().copied())
         }) {
             self.0 = Some(Previous {
+                shared_turn,
                 board: board().collect(),
                 life: life().collect(),
                 standing: view.combat.clone(),

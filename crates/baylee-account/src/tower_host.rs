@@ -53,6 +53,10 @@ impl TowerHost {
         http.enforce_http(false);
         http.set_connect_timeout(Some(Duration::from_secs(3)));
         http.set_nodelay(true);
+        #[expect(
+            deprecated,
+            reason = "hyper-rustls 0.27.11 deprecates the process-default provider, which with only rustls's ring feature is ring; it stays until the owner decides on aws-lc-rs"
+        )]
         let tls = HttpsConnectorBuilder::new().with_webpki_roots();
         let connector = if development {
             tls.https_or_http().enable_http1().wrap_connector(http)

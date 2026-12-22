@@ -308,7 +308,7 @@ fn rollout<P: SearchPlayer4>(
             return value(player, steps, decisions, LeafKind::Immediate);
         }
         let turn = fork.state().turn;
-        if turn.active == seat && turn.number > start_turn {
+        if fork.state().is_active_player(seat) && turn.number > start_turn {
             next_own_turn.get_or_insert(turn.number);
         }
         if last_turn.is_some_and(|last| turn.number >= last) {

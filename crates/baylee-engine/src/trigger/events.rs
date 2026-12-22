@@ -248,6 +248,7 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::LifeChanged { player, .. }
         | GameEvent::ManaProduced { player, .. }
         | GameEvent::LibrarySearched { player }
+        | GameEvent::OtherLibrarySearched { player }
         | GameEvent::CoinFlipped { player, .. }
         | GameEvent::DiceRolled { player, .. }
         | GameEvent::DiceBatchRolled { player, .. }

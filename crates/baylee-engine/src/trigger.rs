@@ -23,6 +23,7 @@ mod provoke;
 mod radiation;
 mod return_keywords;
 mod sagas;
+pub(crate) mod shared_step;
 mod soulbond;
 mod speed;
 mod watches;
@@ -376,15 +377,17 @@ pub fn collect(state: &GameState, lookup: &impl CardLookup, from_seq: u64) -> Ve
             })
         });
     }
+    if state.two_headed_giant()
+        && events
+            .iter()
+            .any(|entry| matches!(entry.event, GameEvent::StepChanged { .. }))
+    {
+        shared_step::bind_players(state, &mut triggers);
+    }
     // Death observers froze their words at the death, before this collection.
     crate::damage_history::collect(state, lookup, from_seq, &mut triggers);
     // APNAP, then a stable timestamp order within each player's triggers.
-    let active = state.turn.active;
-    triggers.sort_by_key(|t| {
-        let distance = (t.controller.get() + state.players.len() as u8 - active.get())
-            % state.players.len() as u8;
-        (distance, t.timestamp)
-    });
+    triggers.sort_by_key(|t| (state.trigger_order_group(t.controller), t.timestamp));
     triggers
 }
 
@@ -449,7 +452,7 @@ fn graveyard_triggers(
         let moves = object_moves(events, batch_has_zone_changes, current.id);
         let list = object.ability_list(lookup);
         for (index, ability) in list.abilities.iter().enumerate() {
-            let Some(firing) = triggered_parts(ability) else {
+            let Some(firing) = shared_step::for_collection(state, ability) else {
                 continue;
             };
             let expected_zone = match firing.zone {
@@ -1309,7 +1312,7 @@ fn collect_for_objects(
                     },
                 ),
                 baylee_cards_dsl::Modifier::GrantTriggeredDefinition(ability_def) => {
-                    let Some(firing) = triggered_parts(ability_def) else {
+                    let Some(firing) = shared_step::for_collection(state, ability_def) else {
                         continue;
                     };
                     if !firing.zone.functions_on_battlefield() {
@@ -1797,7 +1800,7 @@ fn collect_for_objects(
         }
         let uses_counter_links = crate::resolve::linked_counters::uses_links(&list.abilities);
         for (index, ability) in list.abilities.iter().enumerate() {
-            let Some(firing) = triggered_parts(ability) else {
+            let Some(firing) = shared_step::for_collection(state, ability) else {
                 continue;
             };
             if !firing.zone.functions_on_battlefield() {

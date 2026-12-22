@@ -687,6 +687,11 @@ fn view_modifier_amount(amount: baylee_cards_dsl::Amount, perm: &baylee_view::Pu
             .power
             .and_then(|p| u32::try_from(p.max(0)).ok())
             .unwrap_or(0),
+        baylee_cards_dsl::Amount::TotalCountersOnSource => perm
+            .counters
+            .iter()
+            .map(|counter| u32::from(counter.count))
+            .sum(),
         baylee_cards_dsl::Amount::CountersOnSource(kind) => {
             let kind = crate::worth::counter_view(kind);
             perm.counters

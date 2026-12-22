@@ -59,7 +59,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return Err(EngineError::IllegalAction("not your permanent"));
         }
         let main = matches!(self.state.turn.phase, Phase::FirstMain | Phase::SecondMain);
-        if !main || self.state.turn.active != player || !self.state.zones.stack_is_empty() {
+        if !main || !self.state.is_active_player(player) || !self.state.zones.stack_is_empty() {
             return Err(EngineError::IllegalAction(
                 "a door is unlocked only as a sorcery",
             ));

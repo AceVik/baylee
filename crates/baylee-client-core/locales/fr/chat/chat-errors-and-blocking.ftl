@@ -98,3 +98,5 @@ ContactsNoMatch = Aucun résultat pour « { $filter } »
 ConfirmUnfriendTitle = Retirer { $name } ?
 ConfirmUnfriendBody = { $name } quitte vos contacts. Vous pourrez tous les deux refaire une demande à tout moment.
 ConfirmBlockTitle = Bloquer { $name } ?
+JoinFriendTable = Rejoindre la table
+WatchFriendGame = Regarder la partie

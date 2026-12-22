@@ -1045,6 +1045,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CmcAtMostX
         | Filter::CmcExactlyX
         | Filter::CmcAtMostColorsSpent
+        | Filter::ByGift { .. }
         | Filter::CmcAtMostSnowManaSpent
         | Filter::SameManaValueAsSource
         | Filter::WarpedInExile
@@ -1496,6 +1497,7 @@ fn apply(
         | Modifier::RevealLibraryTop
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
+        | Modifier::OpponentsCantActivate
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery

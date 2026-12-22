@@ -1,0 +1,158 @@
+//! Records shared by online and local drafts. No request chooses a seat.
+
+use super::DraftSource;
+use baylee_core::ids::CardIndex;
+use serde::{Deserialize, Serialize};
+
+/// Open drafts and the caller's own table.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftLobby {
+    /// Tables still accepting players.
+    pub rooms: Vec<DraftRoom>,
+    /// Present only for a seated player.
+    pub current: Option<DraftTable>,
+}
+
+/// Public room listing, without a deal seed or the host's cube rows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftRoom {
+    /// Opaque room identifier.
+    pub id: String,
+    /// Public table name.
+    pub name: String,
+    /// Total number of chairs including those the house will take.
+    pub seats: usize,
+    /// Display names in seating order.
+    pub players: Vec<String>,
+}
+
+/// One player's draft through deck registration and match play.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftTable {
+    /// This player's room.
+    pub room: DraftRoom,
+    /// Whether this player can start the draft.
+    pub host: bool,
+    /// Private projection after the packs have been dealt.
+    pub view: Option<DraftView>,
+    /// This player's assigned game, if any.
+    pub game_id: Option<String>,
+    /// Time until the house answers outstanding decisions.
+    pub seconds_left: Option<u64>,
+    /// Match round, separate from the booster number.
+    pub round: usize,
+    /// Number of match rounds.
+    pub rounds: usize,
+    /// Zero-based chair paired with the caller for this match.
+    pub opponent: Option<usize>,
+    /// Whether this chair is waiting for other matches to finish.
+    pub waiting: bool,
+    /// Whether the competition is over.
+    pub done: bool,
+}
+
+/// A room command. Every command following creation names the room so a
+/// delayed message from a previous draft cannot answer in the next one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum DraftRequest {
+    /// Host a new table.
+    Create {
+        /// Public table name.
+        name: String,
+        /// Two, four, six or eight chairs.
+        seats: usize,
+        /// Which cards to deal.
+        source: DraftSource,
+    },
+    /// Take a chair.
+    Join {
+        /// Room to join.
+        id: String,
+    },
+    /// Deal, filling empty chairs with bots.
+    Start {
+        /// Room to start.
+        id: String,
+    },
+    /// Give up the chair.
+    Leave {
+        /// Room to leave.
+        id: String,
+    },
+    /// Answer a pick or register a deck.
+    Act {
+        /// Room asking.
+        id: String,
+        /// The seated player's decision.
+        action: DraftAction,
+    },
+    /// Start a paired game.
+    Play {
+        /// Room that owns the decks.
+        id: String,
+        /// Match round from the latest table view.
+        round: usize,
+    },
+}
+
+/// What the pod is waiting for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DraftPhase {
+    /// Pick one card and pass the rest.
+    Picking,
+    /// Register main decks.
+    Building,
+    /// Every deck is frozen.
+    Complete,
+}
+
+/// One chair's private view. The only other-chair information here is
+/// whether that chair has answered.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftView {
+    /// Zero-based chair in passing order.
+    pub seat: usize,
+    /// Total chairs in this pod.
+    pub seats: usize,
+    /// One-based booster number.
+    pub round: u8,
+    /// Total boosters per chair.
+    pub rounds: u8,
+    /// One-based pick in this booster.
+    pub pick: u8,
+    /// Current step.
+    pub phase: DraftPhase,
+    /// Per chair, whether the current pick or deck is locked in.
+    pub ready: Vec<bool>,
+    /// This chair's open pack. Empty while waiting after a pick.
+    pub pack: Vec<CardIndex>,
+    /// This chair's drafted copies in pick order.
+    pub pool: Vec<CardIndex>,
+    /// Suggested main deck during construction, then the registered list.
+    pub main: Vec<CardIndex>,
+    /// Land station in white, blue, black, red, green order.
+    pub basics: [CardIndex; 5],
+}
+
+/// An answer from a human seat.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum DraftAction {
+    /// Take a single copy from the pack shown for this pick.
+    Pick {
+        /// Booster number from the view.
+        round: u8,
+        /// Pick number from the view.
+        pick: u8,
+        /// Zero-based position in the offered pack.
+        index: usize,
+    },
+    /// Register a deck. Unused drafted copies become the sideboard.
+    Submit {
+        /// One index for each main deck copy.
+        main: Vec<CardIndex>,
+    },
+    /// Register the suggested main deck unchanged.
+    AutoBuild,
+}

@@ -638,7 +638,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             crate::turn::Phase::FirstMain | crate::turn::Phase::SecondMain
         );
         let sorcery_timing =
-            main_phase && self.state.turn.active == player && self.state.zones.stack_is_empty();
+            main_phase && self.state.is_active_player(player) && self.state.zones.stack_is_empty();
         if !sorcery_timing && !self.may_activate_loyalty_as_instant(player, source) {
             return Err(EngineError::IllegalAction(
                 "loyalty abilities can only be activated as a sorcery",

@@ -1186,7 +1186,7 @@ impl SeatCore {
                 kind: kind(&request.pending),
                 why,
                 step: request.view.step,
-                their_turn: request.view.active != request.context.seat,
+                their_turn: !request.view.is_active(request.context.seat),
                 continuing: request.continuing,
                 retry: request.retry.is_some(),
                 budget_ms: u64::try_from(budget.as_millis()).unwrap_or(u64::MAX),

@@ -625,8 +625,6 @@ fn prepare_order(state: &mut GameState) {
     if state.entries.order_prepared {
         return;
     }
-    let active = usize::from(state.turn.active.get());
-    let seats = state.players.len();
     state.entries.simple_order = state.entries.pending.iter().all(|entry| {
         !entry
             .modifiers
@@ -634,11 +632,11 @@ fn prepare_order(state: &mut GameState) {
             .any(|modifier| needs_before_entry(state, modifier))
             && copy_clause(state, entry.object).is_none()
     });
-    state
-        .entries
-        .pending
+    let mut pending = std::mem::take(&mut state.entries.pending);
+    pending
         .make_contiguous()
-        .sort_by_key(|entry| (usize::from(entry.controller.get()) + seats - active) % seats);
+        .sort_by_key(|entry| state.apnap_distance(entry.controller));
+    state.entries.pending = pending;
     state.entries.order_prepared = true;
 }
 

@@ -19,7 +19,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // Beginning-of-turn expirations can change the controller. Bind the
         // awaited turn only after projecting those changes, not from stale arena data.
         self.state.refresh_characteristics();
-        let active = self.state.turn.active;
+        let heads: SeatSet = self.active_heads().collect();
         let arena = &self.state.arena;
         let mut due = Vec::new();
         self.state.delayed.retain(|delayed| {
@@ -34,7 +34,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }) else {
                 return false;
             };
-            if object.controller != active {
+            if !heads.contains(object.controller) {
                 return true;
             }
             due.push((delayed.controller, source, affected));

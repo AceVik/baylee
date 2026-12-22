@@ -109,7 +109,7 @@ pub(super) fn exile_top_to_play(
     None
 }
 
-fn grant_exile_permission(
+pub(super) fn grant_exile_permission(
     state: &mut GameState,
     res: &Resolution,
     card: ObjectId,

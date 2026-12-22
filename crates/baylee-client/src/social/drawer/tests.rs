@@ -11,6 +11,8 @@ use bevy::picking::pointer::{
 };
 use bevy::ui::Pressed;
 
+mod visits;
+
 fn app() -> App {
     let mut app = testing::app();
     app.init_resource::<SocialHost>()

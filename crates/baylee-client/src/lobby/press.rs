@@ -38,6 +38,8 @@ pub(crate) enum Press {
     DeckPicker(super::deck_picker::DeckPickerPress),
     /// The Play screen and its sheets (WP2).
     Play(super::play::PlayPress),
+    Draft(super::drafting::Action),
+    Planes(super::planes::Press),
     /// The Replays tab.
     Replays(super::replays::ReplaysPress),
     /// Central's global Daily and Weekly tasks.
@@ -265,6 +267,8 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
             cx.scrolled.set(list, 0.0);
         }
         Press::Play(press) => press.handle(cx),
+        Press::Draft(action) => action.handle(cx),
+        Press::Planes(action) => action.handle(cx),
         Press::Replays(press) => press.handle(cx),
         Press::Challenges(action) => super::challenges::press(action, cx),
         Press::Echoes(action) => super::echoes::press(action, cx),

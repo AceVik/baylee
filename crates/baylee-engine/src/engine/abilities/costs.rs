@@ -1208,7 +1208,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 } => {
                     if amount == 0
                         || full.generic_total() == 0
-                        || (your_turn_only && self.state.turn.active != player)
+                        || (your_turn_only && !self.state.is_active_player(player))
                         || !self.ability_target_reduction_source_matches(
                             player,
                             source,

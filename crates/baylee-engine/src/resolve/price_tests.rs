@@ -33,6 +33,39 @@ fn me() -> PlayerId {
 }
 
 #[test]
+fn all_source_counters_use_the_original_incarnation_even_with_a_target() {
+    use baylee_cards_dsl::CounterKind;
+
+    let (mut state, mut res) = resolving(&[], ManaColor::Colorless);
+    let source = res.source;
+    let original = state.object_mut(source).unwrap();
+    original.counters.set(CounterKind::P1P1, 2);
+    original.counters.set(CounterKind::Charge, 3);
+    res.subject = res.subject.with_source_version(Some(original.version));
+    let name = state.names.intern("Other permanent");
+    let target = state.create_bare(me(), ObjectKind::Permanent, name, ZoneLocation::Battlefield);
+    res.targets.push(target);
+    let amount = Amount::TotalCountersOnSource;
+    assert_eq!(amount2(&amount, &state, me(), &res), 5);
+    for destination in [ZoneLocation::Exile(me()), ZoneLocation::Battlefield] {
+        state
+            .move_object(
+                source,
+                destination,
+                crate::zone::ZonePosition::Top,
+                crate::event::Cause::Effect,
+            )
+            .unwrap();
+    }
+    state
+        .object_mut(source)
+        .unwrap()
+        .counters
+        .set(CounterKind::Charge, 7);
+    assert_eq!(amount2(&amount, &state, me(), &res), 5);
+}
+
+#[test]
 fn total_counters_read_the_chosen_seat_and_the_original_source_incarnation() {
     use baylee_cards_dsl::{CounterKind, Filter};
     use baylee_core::types::TypeSet;

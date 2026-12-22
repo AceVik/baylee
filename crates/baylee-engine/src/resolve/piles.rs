@@ -197,6 +197,33 @@ pub(super) fn finish_split(
 #[allow(clippy::too_many_lines)]
 pub fn resume_chosen_player(state: &mut GameState, res: &mut Resolution, chosen: PlayerId) -> Flow {
     match res.awaiting.take() {
+        Some(AwaitingOp::ProliferatePoison(selection, mut skip)) => {
+            let since = state.journal.last_seq();
+            super::subjects::begin_resume(state, res);
+            skip.insert(state.other_head(chosen).expect("two heads selected"));
+            let flow = if let Some(pending) =
+                super::proliferate::choose_poison(state, res, *selection, skip)
+            {
+                super::next_choice(state, res, since, pending)
+            } else {
+                super::finish_choice(state, res, since)
+            };
+            super::subjects::flush(state, res);
+            flow
+        }
+        Some(AwaitingOp::SetTeamLife(mut changes)) => {
+            let since = state.journal.last_seq();
+            super::subjects::begin_resume(state, res);
+            let other = state.other_head(chosen);
+            changes.retain(|&(p, _)| Some(p) != other);
+            let flow = if let Some(pending) = super::life::set_totals(state, res, changes) {
+                super::next_choice(state, res, since, pending)
+            } else {
+                super::finish_choice(state, res, since)
+            };
+            super::subjects::flush(state, res);
+            flow
+        }
         Some(AwaitingOp::ChoosePlayerFrom) => {
             super::subjects::begin_resume(state, res);
             res.chosen_player = Some(chosen);

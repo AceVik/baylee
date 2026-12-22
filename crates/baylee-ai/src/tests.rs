@@ -273,6 +273,7 @@ fn view(seat: u8, lives: &[i32], battlefield: Vec<PublicObject>) -> PlayerView {
         phase: baylee_view::Phase::Combat,
         step: baylee_view::Step::DeclareAttackers,
         active: PlayerId::new(seat),
+        active_partner: None,
         awaiting: None,
         deciding: SeatSet::new(),
         decision_remaining_ms: None,

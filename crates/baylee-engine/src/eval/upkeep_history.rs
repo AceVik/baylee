@@ -46,7 +46,7 @@ pub(super) fn blocked_since_last_upkeep(
     };
     let player = &state.players[usize::from(you.get())];
     player.blocked_since_upkeep.contains(&reference)
-        || (state.turn.active == you
+        || (state.is_active_player(you)
             && state.turn.step == Step::Upkeep
             && player.blocked_before_upkeep.contains(&reference))
 }

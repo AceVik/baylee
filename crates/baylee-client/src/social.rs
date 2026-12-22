@@ -37,6 +37,7 @@ mod central;
 pub(crate) mod drawer;
 mod driver;
 mod effects;
+mod friend_table;
 /// The chat's light, which the table's glass panels wear too; the chat cues it
 /// ([`cue_glass`]).
 pub(crate) use crate::chatglass as glass;

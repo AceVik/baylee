@@ -35831,7 +35831,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "({B/P} can be paid with either {B} or 2 life.)\nReturn target creature card with mana value X from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step.",
     ],
-    &[],
+    // Praetor's Grasp
+    &[
+        "Search target opponent's library for a card and exile it face down. Then that player shuffles. You may play that card for as long as it remains exiled.",
+    ],
     // Priest of Urabrask
     &["When this creature enters, add {R}{R}{R}."],
     // Psychic Barrier
@@ -50364,7 +50367,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Treacherous Terrain deals damage to each opponent equal to the number of lands that player controls.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
     ],
-    &[],
+    // Tymna the Weaver
+    &[
+        "Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)",
+    ],
     &[],
     // Yidris, Maelstrom Wielder
     &[
@@ -56187,7 +56193,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Whenever a nontoken creature you control dies, this creature deals 1 damage to you and you draw a card.",
     ],
     &[],
-    &[],
+    // Mnemonic Betrayal
+    &[
+        "Exile all opponents' graveyards. You may cast spells from among those cards this turn, and mana of any type can be spent to cast them. At the beginning of the next end step, if any of those cards remain exiled, return them to their owners' graveyards.\nExile Mnemonic Betrayal.",
+    ],
     // Molderhulk
     &[
         "Undergrowth — This spell costs {1} less to cast for each creature card in your graveyard.\nWhen this creature enters, return target land card from your graveyard to the battlefield.",
@@ -72239,7 +72248,8 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nWhenever this creature deals combat damage to a player, roll a d20. Draw cards equal to the result. You have no maximum hand size for the rest of the game.",
     ],
-    &[],
+    // Archivist of Oghma
+    &["Flash\nWhenever an opponent searches their library, you gain 1 life and draw a card."],
     // Armor of Shadows
     &[
         "Until end of turn, target creature gets +1/+0 and gains indestructible. (Damage and effects that say \"destroy\" don't destroy it.)",
@@ -86975,7 +86985,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Into the Flood Maw
+    &[
+        "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nReturn target creature an opponent controls to its owner's hand. If the gift was promised, instead return target nonland permanent an opponent controls to its owner's hand.",
+    ],
     // Intrepid Rabbit
     &[
         "Offspring {1} (You may pay an additional {1} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, target creature you control gets +1/+1 until end of turn.",
@@ -87102,7 +87115,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "At the beginning of your upkeep, return another creature you control to its owner's hand. If you do, put a +1/+1 counter on this creature. Otherwise, you may return this creature to its owner's hand.",
     ],
-    &[],
+    // Mockingbird
+    &[
+        "Flying\nYou may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying.",
+    ],
     // Moonrise Cleric
     &["Flying\nWhenever this creature attacks, you gain 1 life."],
     // Moonstone Eulogist
@@ -103168,7 +103184,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\n{2}, {T}: Draw a card, then discard a card.",
     ],
-    &[],
+    // Jadzia Dax, Living Legacy
+    &[
+        "At the beginning of your first main phase, put a +1/+1 counter on Jadzia Dax, then add an amount of {G} equal to the number of counters on her.\nTransfer Symbiont — {2}{G}, Discard this card: Put two +1/+1 counters on target creature.",
+    ],
     // Jake Sisko, War Correspondent
     &[
         "Landfall — Whenever a land you control enters, you gain 1 life. If this is the second time this ability has resolved this turn, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",

@@ -4,12 +4,12 @@ use super::*;
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(super) fn return_during_untap(&mut self) {
-        let active = self.state.turn.active;
+        let heads: SeatSet = self.active_heads().collect();
         // Partition once: several activations are independent instructions,
         // while an ordinary untap allocates nothing when no return is due.
         let mut due = Vec::new();
         self.state.delayed.retain(|delayed| {
-            let matches = delayed.controller == active
+            let matches = heads.contains(delayed.controller)
                 && delayed.when == crate::state::DelayedWhen::NextUntap;
             if matches {
                 if let crate::state::DelayedAction::ReturnToHandDuringUntap { card, version } =

@@ -92,7 +92,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .object(card)
                 .is_some_and(crate::object::GameObject::is_card)
-            && self.state.turn.active == player
+            && self.state.is_active_player(player)
             && casting::has_a_land_drop_left(&self.state, player)
         {
             options.extend(def.land_faces_from_hand().map(|face| CastModeDesc {
@@ -298,7 +298,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .object(card)
                 .is_some_and(crate::object::GameObject::is_card)
-            && self.state.turn.active == player
+            && self.state.is_active_player(player)
             && casting::has_a_land_drop_left(&self.state, player)
         {
             options.extend(def.land_faces_from_hand().map(|face| CastModeDesc {

@@ -68,10 +68,13 @@ impl Guard {
     /// be read is left unmarked: the next door refuses it anyway.
     fn mark_the_table(&self, game: &mut LobbyGame) {
         for seat in &mut game.seats {
-            seat.off_list = seat.deck.as_ref().is_some_and(|deck| {
-                self.report(deck)
-                    .is_ok_and(|report| !report.problems.is_empty())
-            });
+            let problems = seat
+                .loaded()
+                .filter(|_| seat.deck.is_some())
+                .map_or_else(Vec::new, |deck| {
+                    formats::validate_loaded(deck, self.rules()).problems
+                });
+            seat.mark_list(problems);
         }
     }
 
@@ -80,6 +83,9 @@ impl Guard {
     /// refusal names the chair and not its cards: the host may not read
     /// another player's deck, and that player reads why at their next ready.
     fn check_table(&self, game: &mut LobbyGame) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+        if game.setup.two_headed_giant {
+            return self.check_giant(game);
+        }
         let mut failed = None;
         for seat in &mut game.seats {
             let Some(deck) = &seat.deck else {
@@ -97,6 +103,44 @@ impl Guard {
             )),
             None => Ok(()),
         }
+    }
+
+    fn check_giant(&self, game: &mut LobbyGame) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+        let decks = game
+            .seats
+            .iter()
+            .map(|seat| match &seat.deck {
+                Some(deck) => loaded_deck(deck).map(Some),
+                None if seat.kind == lobby::SeatKind::Ai => super::house_deck().map(Some),
+                None => Ok(None),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut failed = false;
+        for (at, deck) in decks.iter().enumerate() {
+            let Some(deck) = deck else { continue };
+            let teammate = game.giant_partner(at).and_then(|i| decks[i].as_ref());
+            if !formats::validate_loaded(deck, self.rules())
+                .problems
+                .is_empty()
+                || !formats::two_headed_giant(
+                    deck,
+                    teammate,
+                    &self.format,
+                    game.setup.starting_life == 60,
+                )
+                .is_empty()
+            {
+                failed = true;
+                game.seats[at].said_ready = false;
+            }
+        }
+        if failed {
+            return Err(err(
+                StatusCode::CONFLICT,
+                "a deck does not meet the table's list or Two-Headed Giant rules",
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -189,36 +233,54 @@ pub(crate) async fn guard(
     if game.state != LobbyState::Waiting {
         return Ok(None);
     }
-    let format = format_of(game, &list);
-    game.list = Some(list.clone());
-    Ok(Some(Guard {
+    if game.list.as_ref().is_none_or(|current| {
+        current.id != list.id || current.body.row.version > list.body.row.version
+    }) {
+        return Err(err(StatusCode::CONFLICT, "the table's list changed"));
+    }
+    let updated = game
+        .list
+        .as_ref()
+        .is_some_and(|current| current.body.row.version != list.body.row.version);
+    let guard = Guard {
+        format: format_of(game, &list),
         list,
-        format,
         facts,
-    }))
+    };
+    game.list = Some(guard.list.clone());
+    if updated {
+        game.review_decks(guard.facts.as_ref(), None);
+        guard.mark_the_table(game);
+    }
+    Ok(Some(guard))
 }
 
-/// Holds the table up to its list as it is about to start.
-///
-/// # Errors
-/// When a deck no longer keeps to it; the chair is then not ready, and the
-/// listing moved.
-pub(crate) fn hold_the_table(
-    state: &Shared,
-    id: &str,
-    guard: &Guard,
-) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    let checked = {
-        let mut lobby = state.lobby.lock();
-        match lobby.games.get_mut(id) {
-            Some(game) if game.state == LobbyState::Waiting => guard.check_table(game),
-            _ => Ok(()),
-        }
-    };
-    if checked.is_err() {
-        state.lobby_moved();
+/// A casual room also checks format without an explicit list. Use the same
+/// catalog snapshot as a list that was just fetched for this action.
+pub(crate) async fn review_facts(state: &Shared, guard: Option<&Guard>) -> Option<Arc<PoolFacts>> {
+    match guard {
+        Some(guard) => guard.facts.clone(),
+        None => state.pool_table().await,
     }
-    checked
+}
+
+/// Check the exact room under the same lock that prepares its preset. In
+/// particular a host may have changed teams during printing resolution.
+pub(super) fn hold_the_table(
+    game: &mut LobbyGame,
+    guard: Option<&Guard>,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    match (game.list.as_ref(), guard) {
+        (None, None) => Ok(()),
+        (Some(list), Some(guard))
+            if list.id == guard.list.id
+                && list.body.row.version == guard.list.body.row.version
+                && format_of(game, list) == guard.format =>
+        {
+            guard.check_table(game)
+        }
+        _ => Err(err(StatusCode::CONFLICT, "the table's list changed")),
+    }
 }
 
 /// What the host picks for a room.
@@ -234,8 +296,7 @@ pub(crate) struct RoomListBody {
     list_id: Option<String>,
     /// @description The format the table plays, by Scryfall's key. With a
     /// list it must be the list's, unless the list is `freeform`; absent, it
-    /// is the list's. Without a list it is said on the table and checks
-    /// nothing.
+    /// is the list's. Without a list this selects advisory format checks.
     #[serde(default)]
     format: Option<String>,
 }
@@ -291,6 +352,7 @@ pub(crate) async fn choose(
         }
         (None, format) => format,
     };
+    let facts = state.pool_table().await;
     {
         let mut lobby = state.lobby.lock();
         let game = lobby
@@ -305,19 +367,28 @@ pub(crate) async fn choose(
         }
         let changed = game.list.as_ref().map(|list| list.id) != chosen.as_ref().map(|list| list.id)
             || game.format != format;
-        game.list = chosen;
+        game.list.clone_from(&chosen);
         game.format = format;
         if changed {
             for seat in &mut game.seats {
                 seat.said_ready = false;
             }
         }
-    }
-    let held = guard(&state, &id).await?;
-    if let Some(game) = state.lobby.lock().games.get_mut(&id) {
-        match &held {
-            Some(guard) => guard.mark_the_table(game),
-            None => game.seats.iter_mut().for_each(|seat| seat.off_list = false),
+        // The host chose this format for their own seat. Other players
+        // must still confirm it themselves before sharing card identities.
+        let host = game.resumable_seat(&account);
+        game.review_decks(facts.as_ref(), host);
+        if let Some(list) = chosen {
+            Guard {
+                format: format_of(game, &list),
+                list,
+                facts,
+            }
+            .mark_the_table(game);
+        } else {
+            for seat in &mut game.seats {
+                seat.mark_list(Vec::new());
+            }
         }
     }
     state.lobby_moved();
@@ -386,4 +457,66 @@ pub(crate) async fn read(
         .as_ref()
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "this table has no list"))?;
     Ok(Json((*list.body).clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn giant_overlap_blocks_a_listed_table_but_not_casual_play() {
+        let mut game = LobbyGame::blank("table".into(), 1);
+        game.setup.two_headed_giant = true;
+        game.setup.starting_life = 30;
+        game.seats = [1, 1, 2, 2]
+            .into_iter()
+            .enumerate()
+            .map(|(at, team)| {
+                let mut seat = lobby::LobbySeat::open(at);
+                seat.team = Some(team);
+                seat.said_ready = true;
+                seat.deck = Some(Deck {
+                    id: format!("deck-{at}"),
+                    account_id: format!("player-{at}"),
+                    kind: "account".into(),
+                    name: "test".into(),
+                    format: FREEFORM.into(),
+                    description: None,
+                    origin: None,
+                    version: 1,
+                    cards: if at < 2 {
+                        vec!["59 Forest".into(), "1 Llanowar Elves".into()]
+                    } else {
+                        vec!["60 Forest".into()]
+                    },
+                    sideboard: vec![],
+                    commanders: vec![],
+                    sleeve: None,
+                    playmat: None,
+                    updated_at: 0,
+                    offered: true,
+                });
+                seat
+            })
+            .collect();
+        assert!(hold_the_table(&mut game, None).is_ok());
+        let mut body = ListBody::default();
+        body.row.format = FREEFORM.into();
+        let guard = Guard {
+            list: RoomList::of(Uuid::now_v7(), body),
+            format: FREEFORM.into(),
+            facts: None,
+        };
+        game.list = Some(guard.list.clone());
+        assert!(hold_the_table(&mut game, None).is_err());
+        assert!(matches!(
+            hold_the_table(&mut game, Some(&guard)),
+            Err((StatusCode::CONFLICT, _))
+        ));
+        assert!(!game.seats[0].said_ready && !game.seats[1].said_ready);
+        assert!(game.seats[2].said_ready && game.seats[3].said_ready);
+        game.seats[1].team = Some(2);
+        game.seats[2].team = Some(1);
+        assert!(hold_the_table(&mut game, Some(&guard)).is_ok());
+    }
 }

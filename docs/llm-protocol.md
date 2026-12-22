@@ -49,6 +49,13 @@ plan or a standing pass could have: the calls were the cost.
 
 ## The format
 
+Two-Headed Giant wakes name both active players. The captain makes one
+declaration for both heads and orders the team's simultaneous triggers.
+The attack, block and trigger menus say when they cover both heads and
+use the usual IDs. Each head takes its own priority decisions. Passing
+lets the partner act before the team yields priority if the partner has
+yet to pass. Hands, mana and land plays stay with their owners.
+
 Foretell's special action is an explicit priority option when the engine
 offers it: pay {2} and exile the named hand card face down. Standing orders
 must not classify a window containing `LegalActions::foretellable` as

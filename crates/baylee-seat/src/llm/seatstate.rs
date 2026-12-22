@@ -748,7 +748,7 @@ impl Seat {
             if let Pending::Priority { legal, .. } = &request.pending
                 && !step.at_priority()
             {
-                let mine = view.active == decider;
+                let mine = view.is_active(decider);
                 let before_combat = matches!(
                     view.phase,
                     baylee_view::Phase::Beginning | baylee_view::Phase::FirstMain
@@ -757,7 +757,7 @@ impl Seat {
                     && view.phase == baylee_view::Phase::Combat
                     && view.step != baylee_view::Step::CombatBegin;
                 let toward = !view.stack.is_empty()
-                    || matches!(step, Step::Attack(_)) && mine && before_combat;
+                    || matches!(step, Step::Attack(_)) && view.active == decider && before_combat;
                 if toward && legal.can_pass && view.step != baylee_view::Step::Cleanup {
                     queue.windows += 1;
                     return Some((PlayerAction::PassPriority, plan_label(queue)));
@@ -872,7 +872,7 @@ fn waits_for_main(
         return false;
     };
     let is_play = matches!(step, Step::Play(_));
-    view.active == baylee_client_core::decision::resource_player(view)
+    view.is_active(baylee_client_core::decision::resource_player(view))
         && matches!(
             view.phase,
             baylee_view::Phase::Beginning | baylee_view::Phase::Combat

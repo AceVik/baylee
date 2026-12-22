@@ -387,6 +387,9 @@ impl Narrator {
         let mut text = String::new();
         let headline = table.headline(request);
         let _ = writeln!(text, "{}", table.header(request, stops_summary));
+        if request.view.two_headed_giant() {
+            text.push_str("Two-Headed Giant. Teammates share life, poison, turns and priority. Each spends their own mana and plays their own cards. The lower-numbered teammate declares combat for both heads.\n");
+        }
         if let Some(line) = table.controlled_line() {
             let _ = writeln!(text, "{line}");
         }
@@ -1087,6 +1090,14 @@ impl<'a> Table<'a> {
 
     /// "turn 7, yours" or "turn 7, P2's".
     fn turn_short(&self) -> String {
+        if let Some(partner) = self.view.active_partner {
+            return format!(
+                "turn {}, {} and {} active",
+                self.view.turn,
+                Self::player_id(self.view.active),
+                Self::player_id(partner)
+            );
+        }
         let whose = if self.view.active == self.me() {
             "yours".to_string()
         } else {
@@ -1097,6 +1108,9 @@ impl<'a> Table<'a> {
 
     /// "turn 7, your turn" or "turn 7, P2's turn".
     fn turn(&self) -> String {
+        if self.view.two_headed_giant() {
+            return self.turn_short();
+        }
         format!(
             "turn {}, {} turn",
             self.view.turn,

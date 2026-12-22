@@ -54,7 +54,7 @@ pub(crate) fn float_for(
     agent: &HeuristicAgent,
 ) -> Option<PlayerAction> {
     let seat = view.seat(resource_player(view))?;
-    let main = view.active == view.seat
+    let main = view.is_active(view.seat)
         && view.stack.is_empty()
         && matches!(view.phase, Phase::FirstMain | Phase::SecondMain);
     let sources = crate::policy::sources(view, legal);

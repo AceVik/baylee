@@ -459,26 +459,26 @@ pub(super) fn select_single_choice(
                 && !floating_with_castable
                 && has_sink
                 && (view.stack.is_empty()
-                    || view.active != actor
+                    || !view.is_active(actor)
                     || !matches!(view.phase, Phase::FirstMain | Phase::SecondMain));
-            let draw_ab_ready = ((view.active == actor
+            let draw_ab_ready = ((view.is_active(actor)
                 && matches!(view.phase, Phase::FirstMain | Phase::SecondMain))
-                || (view.active != actor && view.phase == Phase::Ending))
+                || (!view.is_active(actor) && view.phase == Phase::Ending))
                 && has_proactive_draw_ability_play(view, legal);
             let quiet = view.owed.is_none() && view.stack.is_empty();
             let sink_window = p_pass < 0.90
-                && view.active == actor
+                && view.is_active(actor)
                 && matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
                 && (view.phase == Phase::SecondMain || view.hand.is_empty())
                 && has_sink;
             let combat_window = p_pass < 0.90
                 && view.phase == Phase::Combat
-                && ((view.active == actor && view.step == Step::DeclareAttackers)
-                    || (view.active != actor && view.step == Step::DeclareBlockers))
+                && ((view.is_active(actor) && view.step == Step::DeclareAttackers)
+                    || (!view.is_active(actor) && view.step == Step::DeclareBlockers))
                 && has_proactive_combat_ability_play(view, legal);
             let main_phase_proactive = quiet
                 && (draw_ab_ready
-                    || (view.active == actor
+                    || (view.is_active(actor)
                         && matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
                         && (play_land_first
                             || crack_fetch_first
@@ -744,7 +744,7 @@ pub(super) fn is_mana_ability_entry(
 fn should_play_land_first(view: &PlayerView, legal: &LegalActions) -> bool {
     let actor = view.decision_player.unwrap_or(view.seat);
     if view.owed.is_some()
-        || view.active != actor
+        || !view.is_active(actor)
         || !view.stack.is_empty()
         || !matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
         || legal.lands.is_empty()
@@ -877,7 +877,7 @@ fn is_fetchland_ability_action(view: &PlayerView, action: &PlayerAction) -> bool
 fn should_crack_fetchland_first(view: &PlayerView, legal: &LegalActions) -> bool {
     let actor = view.decision_player.unwrap_or(view.seat);
     if view.owed.is_some()
-        || view.active != actor
+        || !view.is_active(actor)
         || !view.stack.is_empty()
         || !matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
         || should_play_land_first(view, legal)
@@ -965,7 +965,7 @@ fn has_reachable_mana_sink(view: &PlayerView, legal: &LegalActions) -> bool {
     }
     // Never tap lands in your own Untap, Upkeep, or Draw step on an empty stack:
     // waiting until FirstMain keeps mana for main-phase plays and avoids Draw-step mana burn.
-    if view.active == actor
+    if view.is_active(actor)
         && matches!(view.step, Step::Untap | Step::Upkeep | Step::Draw)
         && view.stack.is_empty()
     {
@@ -1020,7 +1020,7 @@ fn has_reachable_mana_sink(view: &PlayerView, legal: &LegalActions) -> bool {
     }
 
     // 3. Any flashback spell in actor's graveyard whose cost <= total_reachable
-    let own_main = view.active == actor
+    let own_main = view.is_active(actor)
         && view.stack.is_empty()
         && matches!(view.phase, Phase::FirstMain | Phase::SecondMain);
     if let Some(gy) = view.graveyards.get(usize::from(actor.get())) {
@@ -1334,7 +1334,7 @@ fn should_hold_spell_for_better_main_phase_creature(
     card: ObjectId,
 ) -> bool {
     let actor = view.decision_player.unwrap_or(view.seat);
-    if view.active != actor
+    if !view.is_active(actor)
         || !matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
         || !view.stack.is_empty()
         || view.owed.is_some()
@@ -1511,7 +1511,7 @@ fn is_waiting_for_main_phase_trigger_with_floating_mana(
     pool_total: u32,
 ) -> bool {
     let actor = view.decision_player.unwrap_or(view.seat);
-    view.active == actor
+    view.is_active(actor)
         && matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
         && !view.stack.is_empty()
         && pool_total > 0
@@ -1610,7 +1610,7 @@ fn has_proactive_combat_ability_play(view: &PlayerView, legal: &LegalActions) ->
             }
         }
     }
-    if view.active != actor && view.phase == Phase::Combat && view.step == Step::DeclareBlockers {
+    if !view.is_active(actor) && view.phase == Phase::Combat && view.step == Step::DeclareBlockers {
         for obj in view.battlefield_of(actor) {
             let Some(abilities) = abilities_of_battlefield_object(obj) else {
                 continue;
@@ -1760,13 +1760,13 @@ fn has_proactive_draw_ability_play(view: &PlayerView, legal: &LegalActions) -> b
     } else {
         5
     };
-    let allow_draw_ab = ((view.active == actor
+    let allow_draw_ab = ((view.is_active(actor)
         && (view.phase == Phase::SecondMain
             || view.hand.is_empty()
             || (view.phase == Phase::FirstMain
                 && !should_play_land_first(view, legal)
                 && !has_proactive_main_phase_play(view, legal))))
-        || (view.active != actor && view.phase == Phase::Ending))
+        || (!view.is_active(actor) && view.phase == Phase::Ending))
         && view.hand.len() <= max_hand_for_draw;
     if allow_draw_ab {
         for obj in view.battlefield_of(actor) {
@@ -2766,7 +2766,7 @@ fn should_hold_draw_spell_for_creature(view: &PlayerView, id: ObjectId) -> bool 
 
 fn should_hold_small_creature_for_curve_topper(view: &PlayerView, id: ObjectId) -> bool {
     let actor = view.decision_player.unwrap_or(view.seat);
-    if view.active != actor
+    if !view.is_active(actor)
         || !view.stack.is_empty()
         || !matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
     {
@@ -3220,7 +3220,7 @@ fn is_activated_ability_worth_activating_now(
         .iter()
         .any(|e| matches!(e, Effect::PreventAllCombatDamageThisTurn))
     {
-        if view.active == actor
+        if view.is_active(actor)
             || view.phase != Phase::Combat
             || view.step != Step::DeclareBlockers
             || view.stack.iter().any(|s| s.controller == actor)
@@ -3232,7 +3232,7 @@ fn is_activated_ability_worth_activating_now(
             .combat
             .attackers
             .iter()
-            .filter(|a| a.defending == baylee_core::ids::Defender::Player(actor))
+            .filter(|a| view.defends_life(actor, a.defending))
             .filter(|a| {
                 !view
                     .combat
@@ -3260,7 +3260,7 @@ fn is_activated_ability_worth_activating_now(
         )
     });
     if gives_opponent_cards
-        && (!view.hand.is_empty() || (view.active == actor && view.phase != Phase::SecondMain))
+        && (!view.hand.is_empty() || (view.is_active(actor) && view.phase != Phase::SecondMain))
     {
         return false;
     }
@@ -3270,7 +3270,7 @@ fn is_activated_ability_worth_activating_now(
         if view.hand.is_empty() {
             return false;
         }
-        if view.active == actor && view.phase == Phase::FirstMain && view.hand.len() >= 4 {
+        if view.is_active(actor) && view.phase == Phase::FirstMain && view.hand.len() >= 4 {
             let pool_total = view
                 .seat(actor)
                 .map_or(0, |s| u32::try_from(s.mana_pool.total()).unwrap_or(0));
@@ -3490,7 +3490,7 @@ fn is_activated_ability_worth_activating_now(
         matches!(e, Effect::CreateToken { token, .. } if token.types.contains(TypeSet::CREATURE))
     });
     if creates_only_non_creature_token
-        && ((view.active == actor && view.phase == Phase::FirstMain)
+        && ((view.is_active(actor) && view.phase == Phase::FirstMain)
             || (cost.mana.with_x(0).cmc() >= 4 && view.hand.len() >= 2))
     {
         return false;
@@ -3500,7 +3500,8 @@ fn is_activated_ability_worth_activating_now(
         && effects.iter().all(|e| matches!(e, Effect::GainLife { .. }));
     if is_pure_lifegain_sac {
         let my_life = view.seat(actor).map_or(20, |s| s.life);
-        if my_life > 10 || (view.active == actor && view.phase == Phase::FirstMain && my_life > 5) {
+        if my_life > 10 || (view.is_active(actor) && view.phase == Phase::FirstMain && my_life > 5)
+        {
             return false;
         }
     }
@@ -3563,7 +3564,7 @@ fn is_activated_ability_worth_activating_now(
             let vigilance_bit = baylee_cards_dsl::KeywordSet::VIGILANCE.bits();
             let atk_only_bits = menace_bit | trample_bit | vigilance_bit;
             if (keywords.bits() & !atk_only_bits) == 0 {
-                if view.active != actor {
+                if !view.is_active(actor) {
                     return false;
                 }
                 let is_attacking = view.combat.attackers.iter().any(|a| a.creature == source);
@@ -3605,7 +3606,7 @@ fn is_activated_ability_worth_activating_now(
             let vigilance_bit = baylee_cards_dsl::KeywordSet::VIGILANCE.bits();
             let atk_only_bits = menace_bit | trample_bit | vigilance_bit;
             if (keywords.bits() & !atk_only_bits) == 0 {
-                if view.active != actor
+                if !view.is_active(actor)
                     || !(view.phase == Phase::FirstMain
                         || (view.phase == Phase::Combat && view.step == Step::CombatBegin))
                 {
@@ -4053,7 +4054,7 @@ pub(super) fn is_hostile_object_effects(effects: &[Effect]) -> bool {
 fn condition_closed(view: &PlayerView, actor: PlayerId, cond: &Condition) -> bool {
     match cond {
         Condition::MaxSpeed => view.seat(actor).is_none_or(|s| s.speed != 4),
-        Condition::YourTurn => view.active != actor,
+        Condition::YourTurn => !view.is_active(actor),
         Condition::ControlYourCommander => !view.battlefield_of(actor).any(|o| {
             !o.status.contains(ObjectStatus::PHASED_OUT) && o.commander && o.owner == actor
         }),

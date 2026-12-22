@@ -581,12 +581,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // order. One player's questions keep the order the permanents
         // entered in (the sort is stable); CR 101.4c would let that player
         // choose the order, which is not offered.
-        let active = self.state.turn.active.get();
-        let seats = self.state.players.len() as u8;
         self.entry_questions.extend(asks);
         self.entry_questions
             .make_contiguous()
-            .sort_by_key(|(_, controller, _)| (controller.get() + seats - active) % seats);
+            .sort_by_key(|(_, controller, _)| self.state.apnap_distance(*controller));
         changed
     }
 

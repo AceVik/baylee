@@ -2,7 +2,8 @@
 //! card, leader or list must never leave a seemingly legal remainder.
 use crate::deckbuilder::{MAX_DECK_CARDS, MAX_DECK_LINES};
 use crate::lobby::DeckLegality;
-use baylee_cards::formats::{self, DeckCards, PoolFacts, Report, Rules, Standing};
+use baylee_cards::decks::{DeckCard, LoadedDeck};
+use baylee_cards::formats::{self, PoolFacts, Report, Rules, Standing};
 use baylee_core::{deckrow, ids::CardIndex};
 
 /// Recheck the stored rows against the active catalog, where available.
@@ -15,17 +16,7 @@ pub fn saved_legality(
     commanders: &[String],
     facts: Option<&PoolFacts>,
 ) -> DeckLegality {
-    let (report, _) = saved_overview(
-        main,
-        sideboard,
-        commanders,
-        baylee_cards::decks::by_name,
-        Some(Rules {
-            format,
-            facts,
-            list: None,
-        }),
-    );
+    let report = saved_report(format, main, sideboard, commanders, facts);
     DeckLegality {
         standing: match report.standing() {
             Standing::Legal => "legal",
@@ -35,6 +26,29 @@ pub fn saved_legality(
         .into(),
         problems: report.problems,
     }
+}
+
+/// Keep partial checks visible in a room, even alongside definite violations.
+#[must_use]
+pub fn saved_report(
+    format: &str,
+    main: &[String],
+    sideboard: &[String],
+    commanders: &[String],
+    facts: Option<&PoolFacts>,
+) -> Report {
+    saved_overview(
+        main,
+        sideboard,
+        commanders,
+        baylee_cards::decks::by_name,
+        Some(Rules {
+            format,
+            facts,
+            list: None,
+        }),
+    )
+    .0
 }
 
 /// Count before expanding. The import grammar admits larger quantities than
@@ -56,6 +70,48 @@ fn parse_zone(rows: &[String]) -> Option<(Vec<deckrow::Row>, u32)> {
     Some((parsed, total))
 }
 
+/// Resolve the bounded deck used for offline team checks.
+#[must_use]
+pub fn saved_deck(main: &[String], side: &[String], commanders: &[String]) -> Option<LoadedDeck> {
+    let (main, _) = parse_zone(main)?;
+    let (side, _) = parse_zone(side)?;
+    resolve(&main, &side, commanders, baylee_cards::decks::by_name)
+}
+
+fn resolve(
+    main: &[deckrow::Row],
+    side: &[deckrow::Row],
+    commanders: &[String],
+    index: impl Fn(&str) -> Option<CardIndex>,
+) -> Option<LoadedDeck> {
+    if commanders.len() > MAX_DECK_LINES {
+        return None;
+    }
+    let expand = |rows: &[deckrow::Row]| {
+        let mut cards = Vec::new();
+        for row in rows {
+            cards.extend(std::iter::repeat_n(
+                DeckCard::chosen(index(&row.name)?, &row.print),
+                usize::try_from(row.count).ok()?,
+            ));
+        }
+        Some(cards)
+    };
+    let mut main = expand(main)?;
+    let mut leaders = Vec::new();
+    for name in commanders {
+        let leader = index(name)?;
+        let at = main.iter().position(|card| card.index == leader)?;
+        leaders.push(main.swap_remove(at));
+    }
+    Some(LoadedDeck {
+        name: String::new(),
+        main,
+        sideboard: expand(side)?,
+        commanders: leaders,
+    })
+}
+
 pub(crate) fn saved_overview(
     main: &[String],
     side: &[String],
@@ -70,45 +126,40 @@ pub(crate) fn saved_overview(
         return (unchecked, None);
     };
     let totals = Some([count, side_count]);
-    let expand = |rows: &[deckrow::Row]| {
-        let mut cards = Vec::new();
-        for row in rows {
-            cards.extend(std::iter::repeat_n(
-                index(&row.name)?,
-                usize::try_from(row.count).ok()?,
-            ));
-        }
-        Some(cards)
-    };
-    let check = || {
-        let rules = rules?;
-        if commanders.len() > MAX_DECK_LINES {
-            return None;
-        }
-        let mut main = expand(&main)?;
-        let side = expand(&side)?;
-        let mut leaders = Vec::new();
-        for name in commanders {
-            let leader = index(name)?;
-            let at = main.iter().position(|&card| card == leader)?;
-            main.swap_remove(at);
-            leaders.push(leader);
-        }
-        Some(formats::validate(
-            DeckCards {
-                main: &main,
-                side: &side,
-                leaders: &leaders,
-            },
-            rules,
-        ))
-    };
-    (check().unwrap_or(unchecked), totals)
+    let report = rules.and_then(|rules| {
+        let deck = resolve(&main, &side, commanders, index)?;
+        Some(formats::validate_loaded(&deck, rules))
+    });
+    (report.unwrap_or(unchecked), totals)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offline_warnings_keep_circled_colours_when_resolving_a_saved_deck() {
+        let report = saved_report(
+            "commander",
+            &[
+                "1 Thalia, Guardian of Thraben".into(),
+                "98 Plains".into(),
+                "1 Cryptic Spires circles=WU".into(),
+            ],
+            &[],
+            &["Thalia, Guardian of Thraben".into()],
+            None,
+        );
+        assert!(report.unchecked.statuses);
+        assert_eq!(
+            report.problems,
+            [baylee_cardtext::Problem::OutsideIdentity {
+                card: baylee_cards::decks::by_name("Cryptic Spires")
+                    .unwrap()
+                    .get(),
+            }]
+        );
+    }
 
     #[test]
     fn saves_flag_duplicates_and_council_bans_without_guessing_catalog_legality() {

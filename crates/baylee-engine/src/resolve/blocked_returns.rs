@@ -60,9 +60,7 @@ pub(super) fn start(
             None => owed.push((record.attacker_controller, 1)),
         }
     }
-    let seats = state.players.len();
-    let active = usize::from(state.turn.active.get());
-    owed.sort_by_key(|(p, _)| (usize::from(p.get()) + seats - active) % seats);
+    owed.sort_by_key(|(p, _)| state.apnap_distance(*p));
     ask(
         state,
         res,

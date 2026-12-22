@@ -290,27 +290,39 @@ fn sacrificed_contexts(state: &GameState, res: &Resolution) -> SmallVec<[Remembe
     out
 }
 
+/// Preserve journal order without a quadratic scan or capturing full LKI
+/// for each card when a permission only needs the post-move incarnation.
+pub(super) fn still_exiled(state: &GameState, res: &Resolution) -> Vec<DamageSourceRef> {
+    let mut seen = std::collections::BTreeSet::new();
+    super::this_way::entries(state, res)
+        .iter()
+        .filter_map(|entry| {
+            let GameEvent::ZoneChanged {
+                object,
+                to: Zone::Exile,
+                cause: crate::event::Cause::Effect,
+                ..
+            } = entry.event
+            else {
+                return None;
+            };
+            let card = state.object(object)?;
+            (card.zone == Zone::Exile && seen.insert(object)).then_some(DamageSourceRef {
+                object,
+                version: card.version,
+            })
+        })
+        .collect()
+}
+
 fn exiled_this_way_contexts(
     state: &GameState,
     res: &Resolution,
 ) -> SmallVec<[RememberedContext; 2]> {
-    let mut seen: SmallVec<[ObjectId; 2]> = SmallVec::new();
-    let mut out = SmallVec::new();
-    for entry in super::this_way::entries(state, res) {
-        if let GameEvent::ZoneChanged {
-            object,
-            to: Zone::Exile,
-            cause: crate::event::Cause::Effect,
-            ..
-        } = entry.event
-            && !seen.contains(&object)
-            && state.object(object).is_some_and(|o| o.zone == Zone::Exile)
-        {
-            seen.push(object);
-            out.push(context_from_object(state, object, None));
-        }
-    }
-    out
+    still_exiled(state, res)
+        .into_iter()
+        .map(|r| context_from_object(state, r.object, Some(r.version)))
+        .collect()
 }
 
 /// Register one or more delayed triggers from [`Effect::RegisterDelayedTrigger`]

@@ -184,7 +184,7 @@ impl HeuristicAgent {
         if view.owed.is_some() {
             return PlayerAction::PassPriority;
         }
-        if theirs.active != theirs.seat
+        if !theirs.is_active(theirs.seat)
             || !matches!(theirs.phase, Phase::SecondMain | Phase::Ending)
         {
             return PlayerAction::PassPriority;

@@ -375,6 +375,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         spec: baylee_cards_dsl::TargetSpec,
     ) -> baylee_cards_dsl::TargetSpec {
         use baylee_cards_dsl::{TargetSpec, Trigger};
+        if self.state.two_headed_giant()
+            && let Some(bound) = crate::trigger::shared_step::bind_target(trigger, spec)
+        {
+            return bound;
+        }
         let Some(remaining) = eval::defenders_target_filter(spec) else {
             return trigger.bind_target(spec);
         };
@@ -1039,15 +1044,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let standing = trigger::state_triggers(&self.state, &self.lookup, in_flight);
         self.trigger_queue.extend(standing);
-        let active = self.state.turn.active.get();
-        let seats = self.state.players.len() as u8;
         // APNAP, then timestamps, except that an order a player chose stands
         // (CR 603.3b): the sort is stable, and what it was chosen against
         // comes first, as it was chosen before anything new was found.
         self.trigger_queue.make_contiguous().sort_by_key(|t| {
             let timestamp = if t.in_chosen_order { 0 } else { t.timestamp };
             (
-                (t.controller.get() + seats - active) % seats,
+                state.trigger_order_group(t.controller),
                 !t.in_chosen_order,
                 timestamp,
             )
@@ -2065,6 +2068,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if condition.is_none() {
             return false;
         }
+        if condition == Some(baylee_cards_dsl::Condition::RelatedCardStillExiled) {
+            return !obj.riders.iter().any(|r| {
+                matches!(r, crate::object::Rider::DelayedReturnObject(reference)
+                    if self.state.object(reference.object).is_some_and(|o|
+                        o.version == reference.version && o.zone == crate::zone::Zone::Exile))
+            });
+        }
         let version = obj
             .riders
             .iter()
@@ -2093,8 +2103,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             crate::object::Rider::EventAmount(amount) => Some(*amount),
             _ => None,
         });
+        let subject = crate::trigger::shared_step::stack_subject(&self.state, on_stack);
+        let projected = crate::trigger::shared_step::for_condition(&self.state, subject);
         !crate::eval::intervening_if_for_event(
-            &self.state,
+            projected.as_deref().unwrap_or(&self.state),
             condition,
             obj.controller,
             loc.source,

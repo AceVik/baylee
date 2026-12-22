@@ -206,6 +206,7 @@ impl Reservation {
         if offer.is_some() {
             // Host approval never implicitly shares a preselected private deck.
             chair.deck = None;
+            chair.review = None;
             chair.mcp_upload = None;
             chair.off_list = false;
         }
@@ -213,6 +214,7 @@ impl Reservation {
         chair.ai = None;
         chair.hosted = None;
         if chair.deck.is_none() {
+            chair.review = None;
             chair.deck_name.clear();
         }
         chair.delegate = Some(lobby::Delegate {

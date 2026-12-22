@@ -1109,6 +1109,26 @@ fn repeat_process_body_is_visited() {
 }
 
 #[test]
+fn turn_bound_and_conditional_end_step_bodies_are_visited() {
+    static EFFECTS: &[Effect] = &[
+        Effect::ExtraTurnWithEndStep {
+            effects: &[Effect::LoseGame],
+        },
+        Effect::AtNextEndStepIfStillExiled {
+            effects: &[Effect::ReturnDelayedExileToGraveyard],
+        },
+    ];
+    let mut seen = 0;
+    let (mut loss, mut returned) = (false, false);
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        loss |= matches!(effect, Effect::LoseGame);
+        returned |= matches!(effect, Effect::ReturnDelayedExileToGraveyard);
+    });
+    assert_eq!(seen, 4);
+    assert!(loss && returned);
+}
+
+#[test]
 fn repeat_process_for_body_is_visited() {
     static EFFECTS: &[Effect] = &[Effect::RepeatProcessFor {
         decider: PlayerRel::TargetPlayerOrController,

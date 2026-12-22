@@ -125,7 +125,7 @@ pub fn context(
         Phase::SecondMain => 3,
         Phase::Ending => 4,
     };
-    out[1] = u8::from(view.active == actor);
+    out[1] = u8::from(view.is_active(actor));
     out[2] = byte(view.seats.len());
     out[3] = byte(view.turn);
     out[4] = byte(own.map_or(0, |seat| seat.life.max(0)));
@@ -176,7 +176,7 @@ pub fn context(
                 blockers += 1;
                 block_power += power(object);
             }
-        } else if view.active == actor || !(tapped || object.summoning_sick) {
+        } else if view.is_active(actor) || !(tapped || object.summoning_sick) {
             attackers += 1;
             attack_power += power(object);
         }

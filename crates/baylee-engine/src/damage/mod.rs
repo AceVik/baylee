@@ -648,8 +648,7 @@ impl DamageWork {
     }
 
     fn apnap(state: &GameState, player: PlayerId) -> usize {
-        (usize::from(player.get()) + state.players.len() - usize::from(state.turn.active.get()))
-            % state.players.len()
+        state.apnap_distance(player)
     }
 
     fn select(

@@ -36,6 +36,12 @@ pub(super) fn effective_format(state: &LobbyState) -> Format {
         _ => state.ranked.queue_format,
     }
 }
+/// A Central summary may only carry counts. Reject known faults here,
+/// then verify every copy when freezing the selected registration.
+pub(super) fn candidate(deck: &DeckSummary) -> bool {
+    !deck.legality.illegal() && deck.blocked.is_empty() && deck.unplayable == 0
+}
+
 pub(super) fn choices(state: &LobbyState) -> impl Iterator<Item = (uuid::Uuid, &DeckSummary)> {
     let f = effective_format(state).as_str();
     state
@@ -43,9 +49,7 @@ pub(super) fn choices(state: &LobbyState) -> impl Iterator<Item = (uuid::Uuid, &
         .decks()
         .iter()
         .filter(move |d| {
-            d.format == f
-                && !d.legality.illegal()
-                && state.lobby.staged_delete() != Some(d.id.as_str())
+            d.format == f && candidate(d) && state.lobby.staged_delete() != Some(d.id.as_str())
         })
         .filter_map(|d| uuid::Uuid::parse_str(&d.id).ok().map(|id| (id, d)))
 }
@@ -94,7 +98,7 @@ pub(super) struct Look {
     recover: bool,
     played: Option<api::Id>,
     error: Option<baylee_account::Error>,
-    deck_rejection: Option<String>,
+    deck_rejection: Option<super::native::Rejection>,
     pub(super) queue: QueueState,
     deck: Option<Box<DeckSummary>>,
     own: Option<OwnRank>,
@@ -715,6 +719,7 @@ fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
     let lang = kit.lang();
     if let Some(err) = look.error {
         let why = match err {
+            _ if look.deck_rejection.is_some() => Phrase::RankedInvalidDeck,
             baylee_account::Error::Unavailable => Phrase::RankedServiceError,
             baylee_account::Error::Busy => Phrase::RankedBusy,
             baylee_account::Error::Conflict => Phrase::RankedDeckChanged,
@@ -749,7 +754,14 @@ fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
         );
         commands.entity(box_node).add_child(headline);
         if let Some(detail) = &look.deck_rejection {
-            label(commands, box_node, kit, detail, kit.m.small, tokens::INK);
+            label(
+                commands,
+                box_node,
+                kit,
+                &detail.message(lang),
+                kit.m.small,
+                tokens::INK,
+            );
         }
         btn(
             commands,

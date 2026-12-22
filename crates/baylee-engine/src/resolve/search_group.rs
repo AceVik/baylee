@@ -34,9 +34,8 @@ pub(super) fn begin(
     find: &'static baylee_cards_dsl::Find,
 ) -> Option<Pending> {
     let count = state.players.len();
-    let active = usize::from(state.turn.active.get());
     let players = (0..count)
-        .map(|offset| PlayerId::new(u8::try_from((active + offset) % count).expect("seat fits")))
+        .map(|offset| state.apnap_player(offset))
         .filter(|&player| !state.has_left(player))
         .collect();
     next(

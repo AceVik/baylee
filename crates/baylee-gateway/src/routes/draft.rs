@@ -1,0 +1,261 @@
+//! Account-owned draft pods. Packs never enter the public lobby. Only the
+//! two frozen decks of a confirmed pairing cross into an ordinary game.
+
+use std::{collections::BTreeSet, time::Duration};
+
+use axum::{body::Bytes, http::header, response::IntoResponse};
+use baylee_cards::draft::{Draft, DraftLobby, DraftRequest, DraftSource};
+use parking_lot::Mutex;
+
+use crate::{ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, err, err_saying};
+use pod::{Player, Pod};
+
+mod matches;
+mod pod;
+#[cfg(test)]
+mod tests;
+
+type Failure = (StatusCode, Json<ErrorBody>);
+const PRIVATE: [(header::HeaderName, &str); 1] = [(header::CACHE_CONTROL, "private, no-store")];
+const MAX_PODS: usize = 128;
+static DEALS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
+/// Whenever both locks are needed, acquire the pods before the game lobby.
+/// No network, database access or pack generation while holding either.
+pub(crate) struct Host {
+    pods: Mutex<Vec<Pod>>,
+    requests: auth::RateLimiter,
+}
+
+impl Default for Host {
+    fn default() -> Self {
+        Self {
+            pods: Mutex::default(),
+            requests: auth::RateLimiter::new(Duration::from_secs(10), 60),
+        }
+    }
+}
+
+impl Host {
+    pub(crate) fn expire(&self, now: u64) {
+        self.pods.lock().retain(|pod| !pod.expired(now));
+    }
+
+    pub(crate) fn forget(&self, accounts: &[String], now: u64) {
+        self.pods.lock().retain_mut(|pod| {
+            for id in accounts {
+                if let Some(seat) = pod.seat(id) {
+                    pod.leave(seat, now);
+                }
+            }
+            !pod.empty()
+        });
+    }
+
+    fn admit(&self, account: &str) -> Result<(), Failure> {
+        if self.requests.allow(account) {
+            Ok(())
+        } else {
+            Err(err(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too many draft requests",
+            ))
+        }
+    }
+
+    fn snapshot(&self, state: &Shared, account: &str) -> DraftLobby {
+        let now = auth::now_secs();
+        let mut pods = self.pods.lock();
+        pods.retain(|pod| !pod.expired(now));
+        let mut result = DraftLobby::default();
+        for pod in pods.iter_mut() {
+            if let Some(seat) = pod.seat(account) {
+                pod.tick(now);
+                let lobby = state.lobby.lock();
+                pod.advance(&lobby, now);
+                result.current = Some(pod.table(seat, &lobby, now));
+            } else if pod.open() {
+                result.rooms.push(pod.room());
+            }
+        }
+        result
+    }
+}
+
+/// @route GET /lobby/draft
+/// @scope public
+/// @summary Discover open drafts and recover the caller's own seat
+/// @description Returns `DraftLobby` with open rooms and the signed-in player's
+/// private draft table. Reconnecting with the same account recovers their pack,
+/// pool, registration and current game.
+/// @tag Lobby
+/// @security bearer
+/// @insert `SessionRefusals`
+/// @return 200: `$DraftLobby` "Rooms and the caller's own draft"
+/// @return 429: `$ErrorBody` "Too many draft requests"
+pub(crate) async fn list_drafts(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, Failure> {
+    let account = authed(&state, &headers).await?;
+    state.drafts.admit(&account)?;
+    Ok((PRIVATE, Json(state.drafts.snapshot(&state, &account))))
+}
+
+/// @route POST /lobby/draft
+/// @scope public
+/// @summary Create, join, start or leave a draft, answer a pack or play a round
+/// @description Send one `DraftRequest` with the room identifier after creation.
+/// The server chooses the seat from the session. A confirmed match returns a
+/// game identifier for the usual seat claim.
+/// @tag Lobby
+/// @security bearer
+/// @insert `SessionRefusals`
+/// @body `$DraftRequest` "One externally tagged draft command"
+/// @return 200: `$DraftLobby` "The caller's refreshed draft lobby"
+/// @return 400: `$ErrorBody` "Invalid source or request"
+/// @return 404: `$ErrorBody` "Draft unavailable to this player"
+/// @return 409: `$ErrorBody` "Stale action or unavailable seat"
+/// @return 429: `$ErrorBody` "Draft or game limit reached"
+/// @return 503: `$ErrorBody` "No engine or account store available"
+pub(crate) async fn change_draft(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<impl IntoResponse, Failure> {
+    let account = authed(&state, &headers).await?;
+    state.drafts.admit(&account)?;
+    state.drafts.expire(auth::now_secs());
+    let request = serde_json::from_slice(&bytes)
+        .map_err(|_| err(StatusCode::BAD_REQUEST, "invalid draft request"))?;
+    match request {
+        DraftRequest::Create {
+            name,
+            seats,
+            source,
+        } => {
+            super::rooms::may_make_a_game(&state, &account)?;
+            check_space(&state.drafts.pods.lock(), &account)?;
+            let draft = deal(&state, source, seats).await?;
+            let host = player(&state, &account).await?;
+            let mut pods = state.drafts.pods.lock();
+            check_space(&pods, &account)?;
+            super::participation::account(&state.lobby.lock(), &account, None)?;
+            pods.push(Pod::new(
+                host,
+                super::rooms::listed_name(&name),
+                seats,
+                draft,
+                auth::now_secs(),
+            ));
+        }
+        DraftRequest::Join { id } => {
+            let joining = player(&state, &account).await?;
+            let mut pods = state.drafts.pods.lock();
+            check_free(&pods, &account)?;
+            super::participation::account(&state.lobby.lock(), &account, None)?;
+            let now = auth::now_secs();
+            let pod = pods
+                .iter_mut()
+                .find(|pod| pod.id == id && pod.open() && !pod.expired(now))
+                .ok_or_else(missing)?;
+            pod.join(joining);
+        }
+        request => apply(&state, &account, request)?,
+    }
+    Ok((PRIVATE, Json(state.drafts.snapshot(&state, &account))))
+}
+
+fn missing() -> Failure {
+    err(StatusCode::NOT_FOUND, "no such draft seat")
+}
+
+fn check_free(pods: &[Pod], account: &str) -> Result<(), Failure> {
+    if pods.iter().any(|pod| pod.seat(account).is_some()) {
+        return Err(err(StatusCode::CONFLICT, "leave your current draft first"));
+    }
+    Ok(())
+}
+
+fn check_space(pods: &[Pod], account: &str) -> Result<(), Failure> {
+    check_free(pods, account)?;
+    if pods.len() >= MAX_PODS {
+        return Err(err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "all draft tables are occupied",
+        ));
+    }
+    Ok(())
+}
+
+async fn player(state: &Shared, account: &str) -> Result<Player, Failure> {
+    let row = crate::store::account(&state.db, account)
+        .await
+        .map_err(|e| crate::db_down(&e))?
+        .ok_or_else(missing)?;
+    Ok(Player {
+        account: row.id,
+        handle: crate::handle::handle(&row.display_name, row.tag),
+    })
+}
+
+/// Validate and shuffle once before advertising the room. Keep neither
+/// untrusted cube text nor the secret used to shuffle it in the lobby.
+async fn deal(state: &Shared, source: DraftSource, seats: usize) -> Result<Draft, Failure> {
+    if !matches!(seats, 2 | 4 | 6 | 8) {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "a draft seats two, four, six or eight",
+        ));
+    }
+    let slot = DEALS
+        .try_acquire()
+        .map_err(|_| err(StatusCode::TOO_MANY_REQUESTS, "all dealers busy"))?;
+    let blocked: BTreeSet<_> = state
+        .blocks
+        .now_in_force(time::OffsetDateTime::now_utc())
+        .into_iter()
+        .map(|block| block.index)
+        .collect();
+    tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        Draft::new_filtered(&source, vec![false; seats], auth::new_game_seed(), |card| {
+            !blocked.contains(&card.get())
+        })
+    })
+    .await
+    .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "draft dealer unavailable"))?
+    .map_err(|reason| err_saying(StatusCode::BAD_REQUEST, reason))
+}
+
+fn apply(state: &Shared, account: &str, request: DraftRequest) -> Result<(), Failure> {
+    let id = match &request {
+        DraftRequest::Start { id }
+        | DraftRequest::Leave { id }
+        | DraftRequest::Act { id, .. }
+        | DraftRequest::Play { id, .. } => id,
+        DraftRequest::Create { .. } | DraftRequest::Join { .. } => return Err(missing()),
+    };
+    let now = auth::now_secs();
+    let mut pods = state.drafts.pods.lock();
+    let pod = pods
+        .iter_mut()
+        .find(|pod| pod.id == *id && !pod.expired(now))
+        .ok_or_else(missing)?;
+    let seat = pod.seat(account).ok_or_else(missing)?;
+    pod.tick(now);
+    match request {
+        DraftRequest::Start { .. } => pod.start(seat, now)?,
+        DraftRequest::Leave { .. } => {
+            pod.leave(seat, now);
+            pods.retain(|pod| !pod.empty());
+        }
+        DraftRequest::Act { action, .. } => pod.act(seat, action, now)?,
+        DraftRequest::Play { round, .. } => {
+            pod.advance(&state.lobby.lock(), now);
+            pod.play(state, seat, round, now)?;
+        }
+        DraftRequest::Create { .. } | DraftRequest::Join { .. } => return Err(missing()),
+    }
+    Ok(())
+}

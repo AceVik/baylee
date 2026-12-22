@@ -27,9 +27,7 @@ pub(super) fn replace_destroy(state: &mut GameState, id: ObjectId, regeneration:
             object: id,
             version: object.version,
         };
-        let order = (usize::from(object.controller.get()) + state.players.len()
-            - usize::from(state.turn.active.get()))
-            % state.players.len();
+        let order = state.apnap_distance(object.controller);
         let queue = state.shield_choices.0.get_or_insert_with(Box::default);
         queue.push_back((order, reference));
         queue.make_contiguous().sort_by_key(|(order, _)| *order);

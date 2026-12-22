@@ -12,7 +12,7 @@ use super::*;
 /// menu that asks *which* one is built later, from the same list, by
 /// `abilities::options`.
 ///
-/// And, while this seat declares attackers or blockers, its own creatures the
+/// And, while this seat declares attackers or blockers, the creatures the
 /// declaration can take now ([`Interaction::is_selectable`], read off the
 /// engine's `Pending`): a blocker only where it may block the attacker in
 /// focus. A board of a dozen creatures blocking a flier lit nothing, and
@@ -44,17 +44,20 @@ pub fn activatable_into<S: std::hash::BuildHasher>(
                 .chain(legal.abilities.iter().map(|(source, _)| *source)),
         );
     }
-    if let (Some(choice), Some(view)) = (
-        duel.interaction.as_ref().filter(|i| i.is_combat()),
-        duel.view.as_ref(),
-    ) {
-        // The declaring player's creatures: this seat's, or the controlled
-        // player's whose attackers or blockers it declares (CR 724.5).
+    if let Some(choice) = duel
+        .interaction
+        .as_ref()
+        .filter(|i| i.is_mine() && i.is_combat())
+    {
+        // The declaration names the candidates, including the other head's
+        // creatures. An attacker being aimed at is selectable too, but is
+        // never one of the block candidates.
         lit.extend(
-            view.battlefield
+            choice
+                .selectable()
                 .iter()
-                .filter(|o| o.controller == choice.subject() && choice.is_selectable(o.id))
-                .map(|o| o.id),
+                .copied()
+                .filter(|id| choice.is_selectable(*id)),
         );
     }
 }
@@ -427,7 +430,7 @@ fn pile_way_reachable(
         card
     } else if matches!(way.kind, CastModeKind::Plot) {
         let me = baylee_client_core::decision::resource_player(view);
-        if view.active != me
+        if !view.is_active(me)
             || !matches!(
                 view.phase,
                 baylee_view::Phase::FirstMain | baylee_view::Phase::SecondMain
@@ -788,6 +791,66 @@ mod tests {
             !lit.contains(&obj(11)) && !lit.contains(&obj(1)),
             "a creature that cannot attack, or the opponent's, was lit: {lit:?}"
         );
+    }
+
+    #[test]
+    fn giant_captain_can_click_a_partners_creature_in_both_declarations() {
+        use baylee_engine::choice::PlayerAction;
+        let [a, b, c, d] = [0, 1, 2, 3].map(PlayerId::new);
+        let mut view = ViewBuilder::new(4)
+            .with_battlefield(0, [token(1, 0, "Cat", 2, 2)])
+            .with_battlefield(1, [token(2, 1, "Cat", 2, 2)])
+            .with_battlefield(2, [token(3, 2, "Dog", 3, 3)])
+            .build();
+        view.active_partner = Some(b);
+        let attack = Pending::ChooseAttackers {
+            player: a,
+            attackers: vec![obj(1), obj(2)],
+            defenders: vec![Defender::Player(c), Defender::Player(d)],
+            required: vec![],
+            alone: vec![],
+            minimum_required: None,
+            limits: vec![],
+        };
+        let mut duel = Duel {
+            interaction: Some(Interaction::new(attack, a)),
+            view: Some(view),
+            ..Duel::default()
+        };
+        let lit = activatable(&duel);
+        assert!(lit.contains(&obj(1)) && lit.contains(&obj(2)));
+        crate::input::pick_choice(&mut duel, 1);
+        crate::input::activate_card(&mut duel, obj(2));
+        let Some(PlayerAction::DeclareAttackers { attackers }) =
+            duel.interaction.as_ref().unwrap().confirm()
+        else {
+            panic!("no declaration")
+        };
+        assert_eq!(attackers, [(obj(2), Defender::Player(d))]);
+        let view = duel.view.as_mut().unwrap();
+        view.active = c;
+        view.active_partner = Some(d);
+        let block = Pending::ChooseBlockers {
+            player: a,
+            attacker: c,
+            blockers: vec![BlockOption {
+                blocker: obj(2),
+                attackers: vec![obj(3)],
+            }],
+            demands: vec![],
+            capacity: vec![],
+            obeying: vec![],
+            bounds: vec![],
+        };
+        duel.interaction = Some(Interaction::new(block, a));
+        assert_eq!(activatable(&duel), [obj(2)].into_iter().collect());
+        crate::input::activate_card(&mut duel, obj(2));
+        let Some(PlayerAction::DeclareBlockers { blockers }) =
+            duel.interaction.as_ref().unwrap().confirm()
+        else {
+            panic!("no block")
+        };
+        assert_eq!(blockers, [(obj(2), obj(3))]);
     }
 
     #[test]

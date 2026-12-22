@@ -75,7 +75,7 @@ pub(in crate::netplay4) fn macro_root_skip(
         return Some(SearchSkip4::MidChain);
     }
     let acts = !matches!(own, PlayerAction::PassPriority);
-    let own_main = view.active == view.seat
+    let own_main = view.is_active(view.seat)
         && matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
         && view.stack.is_empty();
     let must_answer = view

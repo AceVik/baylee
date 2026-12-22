@@ -11,7 +11,11 @@ pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
     LEGACY_MANA.get()
         && matches!(
             key,
-            "until_end_of_turn" | "until_end_of_combat" | "does_not_untap" | "colorless_first"
+            "until_end_of_turn"
+                | "until_end_of_combat"
+                | "does_not_untap"
+                | "colorless_first"
+                | "active_partner"
         )
 }
 
@@ -24,6 +28,21 @@ pub(crate) fn with_legacy_mana<T>(read: impl FnOnce() -> T) -> T {
     }
     let _restore = Restore(LEGACY_MANA.replace(true));
     read()
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref, clippy::ref_option)] // serde supplies a reference
+pub(crate) fn omit_partner(value: &Option<PlayerId>) -> bool {
+    LEGACY_MANA.get() || baylee_core::wire::left_out(value)
+}
+
+pub(crate) fn read_partner<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Option<PlayerId>, D::Error> {
+    if LEGACY_MANA.get() {
+        Ok(None)
+    } else {
+        Option::deserialize(reader)
+    }
 }
 
 fn omit_carried_mana(value: &[u32; 6]) -> bool {

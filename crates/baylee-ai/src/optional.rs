@@ -50,8 +50,8 @@ fn closed(view: &PlayerView, condition: &Condition) -> bool {
     let me = baylee_client_core::decision::resource_player(view);
     match condition {
         Condition::MaxSpeed => view.seat(me).is_none_or(|seat| seat.speed != 4),
-        Condition::YourTurn => view.active != me,
-        Condition::OpponentsTurn => view.active == me,
+        Condition::YourTurn => !view.is_active(me),
+        Condition::OpponentsTurn => view.is_active(me),
         Condition::DuringCombat => view.phase != baylee_view::Phase::Combat,
         Condition::DuringStep(step) => !during(view, *step),
         Condition::BeforeStep(step) => {
@@ -174,7 +174,7 @@ pub(crate) fn timing_closed(view: &PlayerView, spells: &[AbilityDef]) -> bool {
 /// and not chosen, which is what the attacker wants against a defender who
 /// would block well.
 pub(crate) fn camouflage_worth(view: &PlayerView, hostile: impl Fn(PlayerId) -> bool) -> bool {
-    view.active == view.seat
+    view.is_active(view.seat)
         && view.step == Step::DeclareAttackers
         && view.combat.attackers.iter().any(|a| {
             view.object(a.creature)

@@ -1174,7 +1174,7 @@ pub fn timing_allows(
         });
     if teferi_lock || (!is_instant && !granted_flash) {
         let main_phase = matches!(state.turn.phase, Phase::FirstMain | Phase::SecondMain);
-        return main_phase && state.turn.active == player && state.zones.stack_is_empty();
+        return main_phase && state.is_active_player(player) && state.zones.stack_is_empty();
     }
     true
 }
@@ -1430,7 +1430,7 @@ pub fn jump_start_granted(state: &GameState, card: ObjectId) -> bool {
 #[must_use]
 pub(crate) fn sorcery_window(state: &GameState, player: PlayerId) -> bool {
     matches!(state.turn.phase, Phase::FirstMain | Phase::SecondMain)
-        && state.turn.active == player
+        && state.is_active_player(player)
         && state.zones.stack_is_empty()
 }
 
@@ -2882,7 +2882,7 @@ pub(crate) fn can_cast_form_paying(
                 // cast them at all.
                 let condition_ok = match alt.condition {
                     baylee_cards_dsl::AltCondition::Always => true,
-                    baylee_cards_dsl::AltCondition::NotYourTurn => state.turn.active != player,
+                    baylee_cards_dsl::AltCondition::NotYourTurn => !state.is_active_player(player),
                     baylee_cards_dsl::AltCondition::CommanderControlled => {
                         controls_a_commander(state, player)
                     }
@@ -3640,7 +3640,7 @@ pub(crate) fn emerge_candidates(
 /// blockers step (`Sneak`, `CR 702.190a`).
 #[must_use]
 pub fn in_sneak_window(state: &GameState, player: PlayerId) -> bool {
-    state.turn.active == player
+    state.is_active_player(player)
         && state.turn.step == crate::turn::Step::DeclareBlockers
         && timing_allows(
             state,

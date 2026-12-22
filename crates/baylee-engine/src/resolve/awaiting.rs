@@ -1935,6 +1935,13 @@ pub enum AwaitingOp {
         /// The hand incarnation that was revealed (CR 400.7).
         version: u32,
     },
+    /// CR 810.9d: computed changes still awaiting a team's choice of head.
+    SetTeamLife(Vec<(PlayerId, i32)>),
+    /// CR 701.34b: choose one head per team to get the shared poison counter.
+    ProliferatePoison(
+        Box<super::proliferate::Selection>,
+        baylee_core::ids::SeatSet,
+    ),
 }
 
 /// Work to resume after an optional life payment.
@@ -2563,6 +2570,12 @@ impl AwaitingOp {
             }
             Self::DemonstrateOpponent => {
                 crate::state::structural_fingerprint(&(255_u8, 496_u16)).max(1)
+            }
+            Self::SetTeamLife(changes) => {
+                crate::state::structural_fingerprint(&("set-team-life", changes))
+            }
+            Self::ProliferatePoison(selection, skip) => {
+                crate::state::structural_fingerprint(&("proliferate-poison", selection, skip))
             }
             Self::RippleReveal { n } => {
                 crate::state::structural_fingerprint(&(255_u8, 497_u16, n)).max(1)

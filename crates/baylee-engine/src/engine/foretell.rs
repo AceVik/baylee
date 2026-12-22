@@ -11,7 +11,7 @@ const FORETELL_ACTION_COST: ManaCost = ManaCost::parse("{2}");
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     fn may_foretell_now(&self, player: PlayerId) -> bool {
-        if self.state.turn.active == player {
+        if self.state.is_active_player(player) {
             return true;
         }
         self.state.effects.iter().any(|fx| match fx.modifier {

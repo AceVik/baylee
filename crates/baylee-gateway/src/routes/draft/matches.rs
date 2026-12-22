@@ -1,0 +1,207 @@
+//! Single-game round robin. Each pair starts independently, once, and only
+//! from registered decks. A late human can skip a round but never be seated
+//! without accepting that pairing.
+
+use super::{Failure, pod::Pod};
+use crate::{
+    LobbyGame, LobbyState, Shared, StatusCode, auth,
+    blocks::Blocks,
+    clock, engine, err, err_saying,
+    lobby::{Lobby, LobbySeat, SeatKind},
+    routes,
+};
+use baylee_cards::draft::DraftPhase;
+use baylee_core::preset::{HouseRules, SeatController};
+
+const READY: u64 = 120;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Opponent {
+    Human,
+    House,
+}
+
+pub(super) struct Round {
+    pub number: usize,
+    pub games: Vec<Option<String>>,
+    pub ready_until: Vec<Option<u64>>,
+    first_game: Option<u64>,
+}
+
+impl Round {
+    pub fn new(number: usize, seats: usize) -> Self {
+        Self {
+            number,
+            games: vec![None; seats],
+            ready_until: vec![None; seats],
+            first_game: None,
+        }
+    }
+
+    /// Keep chair zero fixed, rotating the remaining odd ring each round.
+    /// The chair opposite zero is the axis of reflection for the rest.
+    pub fn opponent(&self, seat: usize) -> usize {
+        let ring = self.games.len() - 1;
+        if seat == 0 {
+            self.number
+        } else if seat == self.number {
+            0
+        } else {
+            (2 * (self.number - 1) + ring - (seat - 1)) % ring + 1
+        }
+    }
+
+    fn finished(&self, pod: &Pod, lobby: &Lobby, now: u64) -> bool {
+        let Some(first) = self.first_game else {
+            return false;
+        };
+        self.games.iter().enumerate().all(|(seat, id)| match id {
+            Some(id) => lobby
+                .games
+                .get(id)
+                .is_none_or(|g| g.state == LobbyState::Over),
+            // Give an absent opponent two minutes, then another two to
+            // claim a game against the house. Never skip a running duel.
+            None => pod.players[seat].is_none() || now >= first + 2 * READY,
+        })
+    }
+
+    pub fn record(&mut self, seat: usize, id: String, now: u64) {
+        let other = self.opponent(seat);
+        self.games[seat] = Some(id.clone());
+        self.games[other] = Some(id);
+        self.ready_until[seat] = None;
+        self.ready_until[other] = None;
+        self.first_game.get_or_insert(now);
+    }
+}
+
+impl Pod {
+    pub fn advance(&mut self, lobby: &Lobby, now: u64) {
+        if self.round.finished(self, lobby, now) {
+            self.round = Round::new(self.round.number + 1, self.players.len());
+        }
+    }
+
+    pub fn confirm(
+        &mut self,
+        seat: usize,
+        round: usize,
+        now: u64,
+    ) -> Result<Option<Opponent>, Failure> {
+        if self.draft.phase() != DraftPhase::Complete
+            || round != self.round.number
+            || round >= self.players.len()
+            || self.round.games[seat].is_some()
+        {
+            return Err(err(
+                StatusCode::CONFLICT,
+                "that draft pairing is unavailable",
+            ));
+        }
+        let other = self.round.opponent(seat);
+        if self.players[other].is_none() {
+            return Ok(Some(Opponent::House));
+        }
+        if self.round.ready_until[other].is_some_and(|until| now < until) {
+            return Ok(Some(Opponent::Human));
+        }
+        let until = self.round.ready_until[seat].get_or_insert(now + READY);
+        Ok((now >= *until).then_some(Opponent::House))
+    }
+
+    pub fn play(
+        &mut self,
+        state: &Shared,
+        seat: usize,
+        round: usize,
+        now: u64,
+    ) -> Result<(), Failure> {
+        let account = self.players[seat]
+            .as_ref()
+            .ok_or_else(super::missing)?
+            .account
+            .clone();
+        routes::participation::account(&state.lobby.lock(), &account, None)?;
+        let Some(opponent) = self.confirm(seat, round, now)? else {
+            return Ok(());
+        };
+        routes::rooms::may_make_a_game(state, &account)?;
+        let rules = clock::resolve(None, None, None, state.reconnect_secs)
+            .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
+        let game = self.game(&state.blocks, seat, opponent, rules, now)?;
+        let id = game.id.clone();
+        let prints = game.preset.as_ref().map_or_default(routes::table_prints);
+        {
+            let mut lobby = state.lobby.lock();
+            for player in game.seats.iter().filter_map(|s| s.account_id.as_deref()) {
+                routes::participation::account(&lobby, player, None)?;
+            }
+            lobby.games.insert(id.clone(), game);
+        }
+        if let Err(reason) = engine::start_engine(state, &id) {
+            state.lobby.lock().games.remove(&id);
+            return Err(err(
+                StatusCode::SERVICE_UNAVAILABLE,
+                routes::unavailable(reason),
+            ));
+        }
+        self.round.record(seat, id, now);
+        state.art.warm(prints);
+        state.lobby_moved();
+        Ok(())
+    }
+
+    pub fn game(
+        &self,
+        blocks: &Blocks,
+        seat: usize,
+        opponent: Opponent,
+        rules: HouseRules,
+        now: u64,
+    ) -> Result<LobbyGame, Failure> {
+        let decks = self
+            .draft
+            .decks()
+            .ok_or_else(|| err(StatusCode::CONFLICT, "draft decks incomplete"))?;
+        let other = self.round.opponent(seat);
+        let at = time::OffsetDateTime::now_utc();
+        for index in [seat, other] {
+            // Even the reason must not identify an opponent's private card.
+            blocks.check_loaded(&decks[index], at).map_err(|_| {
+                err(
+                    StatusCode::CONFLICT,
+                    "a card in this pairing is now blocked",
+                )
+            })?;
+        }
+        let mut preset =
+            baylee_cards::decks::preset_for(auth::new_game_seed(), &decks[seat], &decks[other]);
+        preset.house_rules = rules.clone();
+        let mut seats = Vec::with_capacity(2);
+        for (i, index) in [seat, other].into_iter().enumerate() {
+            let mut chair = LobbySeat::open(i);
+            "Draft".clone_into(&mut chair.deck_name);
+            if i == 0 || opponent == Opponent::Human {
+                let player = self.players[index].as_ref().ok_or_else(super::missing)?;
+                chair.account_id = Some(player.account.clone());
+                // Never send this capability. The account claims its own
+                // fresh, session-bound token through the usual /seat route.
+                chair.seat_token_hash = Some(auth::token_hash(&auth::new_token()));
+                preset.seats[i].controller = SeatController::Open;
+            } else {
+                chair.kind = SeatKind::Ai;
+                chair.ai = Some("steady".to_owned());
+            }
+            seats.push(chair);
+        }
+        preset
+            .validate()
+            .map_err(|_| err(StatusCode::CONFLICT, "invalid draft pairing"))?;
+        let mut game = LobbyGame::playing(auth::new_id(), seats, preset, now);
+        game.name = format!("Draft · {}", self.round.number);
+        game.house_rules = rules;
+        game.allow_spectators = false;
+        Ok(game)
+    }
+}

@@ -54,6 +54,15 @@ pub(super) fn same_side(game: &GameSummary) -> bool {
         .is_some_and(|t| t > 0 && game.seats.iter().all(|s| s.team == Some(t)))
 }
 
+pub(super) fn conflict(game: &GameSummary) -> Option<Phrase> {
+    if game.setup.two_headed_giant {
+        (!baylee_core::preset::two_headed_giant_teams(game.seats.iter().map(|s| s.team)))
+            .then_some(Phrase::GiantTeamsRequired)
+    } else {
+        same_side(game).then_some(Phrase::RoomTeamConflict)
+    }
+}
+
 pub(crate) fn tint(side: u8) -> Color {
     match side {
         1 => Color::srgb(0.35, 0.79, 1.0),
@@ -75,7 +84,9 @@ pub(super) fn arrange(state: &mut LobbyState, mailbox: &Mailbox, teams: u8) {
     let Some(game) = host_game(state) else {
         return;
     };
-    if teams != 0 && !(2..=game.seats.len().min(8)).contains(&usize::from(teams)) {
+    if (game.setup.two_headed_giant && teams != 2)
+        || (teams != 0 && !(2..=game.seats.len().min(8)).contains(&usize::from(teams)))
+    {
         return;
     }
     state.team_batch = Some(Batch {
@@ -241,7 +252,7 @@ pub(super) fn panel(
     commands.entity(row).add_child(label);
     let n = game.seats.len();
     for teams in (2u8..=8).chain([0]) {
-        if usize::from(teams) > n {
+        if usize::from(teams) > n || (game.setup.two_headed_giant && teams != 2) {
             continue;
         }
         let text = if teams > 4 {

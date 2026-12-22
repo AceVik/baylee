@@ -116,7 +116,7 @@ impl Duel {
             cost: stream::notation(&cost),
             pool,
             life: seat.life,
-            own_turn: view.active == payer,
+            own_turn: view.is_active(payer),
             suggestion,
             sources: window
                 .sources

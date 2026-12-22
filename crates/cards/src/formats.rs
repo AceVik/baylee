@@ -16,6 +16,7 @@ mod highlander;
 mod rules;
 #[cfg(test)]
 mod rules_tests;
+mod two_headed_giant;
 
 use std::collections::BTreeMap;
 
@@ -28,6 +29,7 @@ use crate::decks::{leader_of, may_lead_together};
 pub use baylee_cardtext::{ListRules, ListStatus, PoolFacts, Problem, Report, Standing, Unchecked};
 pub use highlander::{EUROPEAN_BANS, EUROPEAN_HIGHLANDER, HIGHLANDER, card_legality, catalog_key};
 pub use rules::{DeckCards, Rules, validate, validate_highlander, validate_loaded};
+pub use two_headed_giant::two_headed_giant;
 
 /// A deck's shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

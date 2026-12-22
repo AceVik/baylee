@@ -1632,7 +1632,10 @@ impl Builder<'_, '_> {
         }
         // "Mine" is the turn of the player decided for: a controlled
         // player's own turn is told as that player's.
-        let mine = view.active == table.decider();
+        if view.two_headed_giant() {
+            return "Pass priority (the team passes when both teammates pass in succession)".into();
+        }
+        let mine = view.is_active(table.decider());
         let next = match (view.phase, view.step) {
             (baylee_view::Phase::FirstMain, _) if mine => {
                 "moves on to combat, where you declare attackers"
@@ -2598,12 +2601,16 @@ impl Builder<'_, '_> {
     /// each ability said as itself, since none is a card the table shows.
     fn trigger_order(&mut self, cards: &[ObjectId], piles: &[ArrangePile]) {
         let table = self.table;
-        self.line(table.for_decider(
-            "QUESTION: These triggered abilities of yours go on the stack at once, in the \
+        if table.view.two_headed_giant() {
+            self.line("QUESTION: Order this team's triggered abilities. List the first to resolve first. Each controller chooses their own modes and targets afterward.");
+        } else {
+            self.line(table.for_decider(
+                "QUESTION: These triggered abilities of yours go on the stack at once, in the \
              order you choose (CR 603.3b). The ability you list FIRST goes on the stack last, \
              so it resolves FIRST; the one you list last resolves last. Their targets and \
              modes are chosen after this, as each goes on the stack.",
-        ));
+            ));
+        }
         let rows = &table.view.trigger_order;
         for &handle in cards {
             let line = rows
@@ -2622,6 +2629,7 @@ impl Builder<'_, '_> {
     pub(super) fn attackers(&mut self, attackers: &[ObjectId], defenders: &[Defender]) {
         let table = self.table;
         self.line(match table.controlled() {
+            _ if table.view.two_headed_giant() => "QUESTION: Declare attackers for both teammates. Either opponent's creatures may block.".into(),
             Some(p) => {
                 let you = if defenders.contains(&Defender::Player(table.me())) {
                     ", you included"
@@ -2712,10 +2720,14 @@ impl Builder<'_, '_> {
         capacity: &[BlockCapacity],
     ) {
         let table = self.table;
-        self.line(format!(
-            "QUESTION: Declare blockers against {} attack.",
-            table.whose(attacker)
-        ));
+        if table.view.two_headed_giant() {
+            self.line("QUESTION: Declare blockers for both teammates against the opposing team's attack. Damage to either head reduces shared life.");
+        } else {
+            self.line(format!(
+                "QUESTION: Declare blockers against {} attack.",
+                table.whose(attacker)
+            ));
+        }
         self.line("Attacking:");
         let attacks: Vec<String> = table
             .view
@@ -2731,10 +2743,14 @@ impl Builder<'_, '_> {
         for line in attacks {
             self.line(line);
         }
-        self.line(format!(
-            "{} creatures that can block, and what each may block:",
-            table.decider_whose_cap()
-        ));
+        if table.view.two_headed_giant() {
+            self.line("Available blockers from both teammates and what each may block:");
+        } else {
+            self.line(format!(
+                "{} creatures that can block, and what each may block:",
+                table.decider_whose_cap()
+            ));
+        }
         for option in options {
             let blocker = table.view.object(option.blocker);
             let head = blocker.map_or_else(

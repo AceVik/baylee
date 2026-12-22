@@ -1027,6 +1027,18 @@ not a broader legal approval.
     Community sources are researched, not imported (`docs/precons.md`
     §"Community decks").
 
+    **Booster draft (20 December 2026).** The offline draft catalog uses
+    the [MTGJSON MIT licence](https://mtgjson.com/license/) under the same
+    notice. The source is the [set archive](https://mtgjson.com/api/v5/AllSetFiles.tar.gz),
+    version 5.3.0+20261220. The archive and unpacked files stay in the
+    ignored cache. `xtask/examples/draft_catalog.rs` retains set codes,
+    rarity groups of Baylee registry indices and the sheet multiplicities
+    used for The Dark and Fallen Empires. The weights model the historical
+    products from community data. No claim is made about factory print runs
+    or official endorsement. There are no new images, text or delivery paths
+    for card assets. The existing [fan-content notice](https://company.wizards.com/en/legal/fancontentpolicy)
+    and the owner's rules implementation decision below still apply.
+
 
 The table UI icon map (`baylee-client-core/src/tableicons.rs`) was checked on
 17.09.2026 against the same policy table and the upstream Mana 1.18 stylesheet

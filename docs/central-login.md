@@ -147,14 +147,15 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-Central `edc6599b59bd86f5b8c76a2431bfbd7a6c1cddfa` adds a presentation
-label for personal gifts (Central #187, migration 000073). The central-crypto
-tree is still `09c4427e0baa415cb689a9e5da58f80222d23d7d`. The package manifests
-and lockfile are unchanged from the browser login pin. After an authenticated
-collection read the lobby opens each new gift in the existing reward viewer.
-An empty file named after the image digest in the local cache suppresses
-repeat presentations on that device. Clearing the cache allows a repeat.
-The marker confers no access and contains no name, account ID or artwork.
+On 21.12.2026 Baylee pins Central `2a5c64f248a6ab9f669fe0a1625aba8ceff647fb`.
+The SDK adds the personal gift label and negotiates inherited placement
+progress in ranked table summaries. The central-crypto tree remains
+`09c4427e0baa415cb689a9e5da58f80222d23d7d`. Manifests, locked dependencies
+and the reviewed crypto consumers are unchanged from the pin below.
+The pinned service fixture includes migration 000074. Edited deck versions
+retain placement through 75% replacement. The client negotiates this
+separately from wins, losses and draws. Older Central services are probed
+without a title before falling back to the original table request.
 
 On 20.12.2026 Baylee pins Central `64ac0ea48bdd39fc8d3a772b0d6e7c62c291e61e`
 for the browser's sign-in at a gateway (Central #183). The central-crypto tree

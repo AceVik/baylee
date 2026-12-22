@@ -264,6 +264,22 @@ fn declining_an_assigned_hosts_terms_only_cancels_that_reserved_match() {
     assert!(!state.terms.up());
 }
 
+#[test]
+fn rejected_registration_cannot_mint_a_queue_ticket() {
+    let mut state = LobbyState::new();
+    let worker = &mut state.ranked_net;
+    worker.busy = true;
+    finish(
+        worker,
+        7,
+        Reply::Frozen(7, Err(deck::FreezeError::InvalidDeck(Rejection::Catalog))),
+    );
+    assert!(worker.intent.is_none());
+    assert!(worker.registered_deck().is_none());
+    assert!(!worker.busy);
+    assert_eq!(worker.deck_rejection, Some(Rejection::Catalog));
+}
+
 /// Real Bevy presses through the inline card and native queue worker. Hold the
 /// account job in flight so the test can observe the selected input and linearize
 /// its two authenticated replies without needing a window or live credentials.

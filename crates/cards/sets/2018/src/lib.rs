@@ -1011,6 +1011,8 @@ pub mod mishra_s_self_replicator;
 pub mod mist_cloaked_herald;
 #[path = "m19/mistcaller.rs"]
 pub mod mistcaller;
+#[path = "grn/mnemonic_betrayal.rs"]
+pub mod mnemonic_betrayal;
 #[path = "grn/molderhulk.rs"]
 pub mod molderhulk;
 #[path = "rix/moment_of_craving.rs"]

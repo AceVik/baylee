@@ -103,7 +103,7 @@ pub(super) fn each_type_allowances(
     state: &GameState,
     player: PlayerId,
 ) -> impl Iterator<Item = (ObjectId, u32, Vec<TypeSet>)> + '_ {
-    let my_turn = state.turn.active == player;
+    let my_turn = state.is_active_player(player);
     state
         .effects
         .iter()
@@ -206,7 +206,7 @@ pub fn graveyard_cast_permissions(
             types.contains(TypeSet::CREATURE)
         } else {
             fx.modifier == Modifier::GraveyardInstantSorceryOnce
-                && state.turn.active == player
+                && state.is_active_player(player)
                 && types.intersects(TypeSet::INSTANT.union(TypeSet::SORCERY))
                 && !state
                     .per_turn
@@ -724,7 +724,8 @@ pub(super) fn play_land_with_timing(
         return Err(CastFailure::Legality(CastError::BadTiming));
     }
     let main_phase = matches!(state.turn.phase, Phase::FirstMain | Phase::SecondMain);
-    if state.turn.active != player || (!by_effect && (!main_phase || !state.zones.stack_is_empty()))
+    if !state.is_active_player(player)
+        || (!by_effect && (!main_phase || !state.zones.stack_is_empty()))
     {
         return Err(CastFailure::Legality(CastError::BadTiming));
     }

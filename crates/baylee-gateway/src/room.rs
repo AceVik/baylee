@@ -39,6 +39,7 @@ pub(crate) async fn configure(
     Json(body): Json<RoomUpdate>,
 ) -> Result<Json<LobbyListing>, (StatusCode, Json<ErrorBody>)> {
     let account = authed(&state, &headers).await?;
+    let facts = state.pool_table().await;
     body.setup
         .validate(body.chairs)
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
@@ -66,6 +67,9 @@ pub(crate) async fn configure(
         if game.state != lobby::LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
+        if game.lab.is_some() && body.setup.two_headed_giant {
+            return Err(err(StatusCode::BAD_REQUEST, "a lab table has fixed rules"));
+        }
         if game
             .seats
             .iter()
@@ -85,16 +89,20 @@ pub(crate) async fn configure(
             game.places.changed();
             game.places.locked &= u8::MAX >> (8 - body.chairs.min(8));
         }
-        if game.seats.len() != body.chairs {
-            game.team_names
-                .membership_changed(game.seats.iter().take(body.chairs).filter_map(|s| s.team));
-        }
+        let previous_chairs = game.seats.len();
         game.seats.truncate(body.chairs);
         while game.seats.len() < body.chairs {
             game.seats.push(lobby::LobbySeat::open(game.seats.len()));
         }
+        game.team_names.configure(
+            previous_chairs,
+            game.setup.two_headed_giant,
+            body.setup.two_headed_giant,
+            game.seats.iter_mut().map(|seat| &mut seat.team),
+        );
         game.name = body.name;
         game.setup = body.setup;
+        game.review_decks(facts.as_ref(), None);
         if let Some(password) = body.password {
             game.password_hash = (!password.is_empty()).then(|| auth::token_hash(&password));
         }

@@ -863,6 +863,10 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     let state = cx.state.bypass_change_detection();
     if action == Action::Refresh {
         state.ranked.refresh_spin = state.ranked.refresh_spin.wrapping_add(1);
+        if state.ranked_net.deck_rejection.is_some() {
+            state.lobby.builder_mut().retry_pool_facts();
+            crate::lobby::poolfacts::ask(state, cx.mailbox);
+        }
         refresh(state);
         inline::refresh(state);
         state.ranked.revision = state.ranked.revision.wrapping_add(1);

@@ -98,3 +98,5 @@ ContactsNoMatch = 「{ $filter }」に一致する人はいません
 ConfirmUnfriendTitle = { $name }を削除する？
 ConfirmUnfriendBody = { $name }は連絡先から削除されます。いつでもどちらからでも再申請できます。
 ConfirmBlockTitle = { $name }をブロックする？
+JoinFriendTable = 卓に参加
+WatchFriendGame = 対戦を観戦

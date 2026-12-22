@@ -416,6 +416,7 @@ const OFFERS_A_CHOICE: &[&str] = &[
     "ExileTopWithPermission",
     "ExileWithPermission",
     "GrantLinkedExilePermission",
+    "GrantExiledThisWayPermission",
     "GrantRememberedExilePermission",
     "ManifestTop",
     "ManifestDread",

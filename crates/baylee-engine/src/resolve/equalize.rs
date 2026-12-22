@@ -115,9 +115,8 @@ pub(super) fn start(
     filter: Option<&'static Filter>,
 ) -> Option<Pending> {
     let seats = state.players.len();
-    let active = usize::from(state.turn.active.get());
     let groups: Vec<_> = (0..seats)
-        .map(|offset| PlayerId::new(((active + offset) % seats) as u8))
+        .map(|offset| state.apnap_player(offset))
         .filter(|&player| !state.has_left(player))
         .map(|player| {
             let options = filter.map_or_else(

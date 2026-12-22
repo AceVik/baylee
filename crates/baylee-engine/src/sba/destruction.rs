@@ -9,16 +9,7 @@ pub(crate) fn destruction_choice(state: &mut GameState) -> Option<Pending> {
         super::shield_choice(state),
         super::regeneration_choice(state),
     ];
-    let active = usize::from(state.turn.active.get());
-    let seats = state.players.len();
     candidates.into_iter().flatten().min_by_key(|pending| {
-        (usize::from(
-            pending
-                .asked()
-                .expect("destruction choice has a player")
-                .get(),
-        ) + seats
-            - active)
-            % seats
+        state.apnap_distance(pending.asked().expect("destruction choice has a player"))
     })
 }

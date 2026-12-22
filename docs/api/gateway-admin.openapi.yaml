@@ -5147,6 +5147,7 @@ components:
       - $ref: "#/components/schemas/ProblemListBanned"
       - $ref: "#/components/schemas/ProblemListRestricted"
       - $ref: "#/components/schemas/ProblemListBannedAsCommander"
+      - $ref: "#/components/schemas/ProblemTeamOverlap"
       discriminator:
         propertyName: kind
         mapping:
@@ -5166,6 +5167,7 @@ components:
           list_banned: "#/components/schemas/ProblemListBanned"
           list_restricted: "#/components/schemas/ProblemListRestricted"
           list_banned_as_commander: "#/components/schemas/ProblemListBannedAsCommander"
+          team_overlap: "#/components/schemas/ProblemTeamOverlap"
       description: >-
         One reason a deck fails a check; `kind` says which, and the other fields are
         that kind's. A card is its registry index, as in `GET /pool`. A client words each
@@ -5407,6 +5409,19 @@ components:
       - have
       - limit
       description: A sideboard over what the shape takes; a Commander deck takes none.
+    ProblemTeamOverlap:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - team_overlap
+          description: "Discriminator: team_overlap"
+      required:
+      - kind
+      description: >-
+        Two teammates share a card their decks may not share. Do not reveal the card's
+        identity to the rest of the table.
     ProblemTooFew:
       type: object
       properties:

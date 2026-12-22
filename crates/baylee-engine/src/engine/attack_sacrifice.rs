@@ -2,8 +2,10 @@
 //! (CR 508.1g–h, CR 702.154a–d, CR 107.4f). Choices accumulate before mana,
 //! life, or permanents move.
 
-use super::{CardLookup, Engine, EngineError, ObjectId, Pending, PlayerId};
-use crate::combat::{can_afford_attack_mana_and_phyrexian, mana_symbol_of};
+use super::{
+    CardLookup, Engine, EngineError, ObjectId, Pending, PlayerId, combat_costs::CombatTaxes,
+};
+use crate::combat::{attack_life_needed, mana_symbol_of};
 use crate::state::GameState;
 use baylee_core::ids::Defender;
 use baylee_core::mana::{ManaColor, ManaCost};
@@ -37,12 +39,23 @@ pub(crate) enum AttackCostKind {
 pub(crate) struct AttackSacrificeCost {
     pub(super) kind: AttackCostKind,
     pub(super) source: ObjectId,
+    partner: Option<PlayerId>,
 }
 
 impl AttackSacrificeCost {
+    pub(super) fn for_payer(mut self, leader: PlayerId, controller: PlayerId) -> Self {
+        self.partner = (controller != leader).then_some(controller);
+        self
+    }
+
+    pub(super) fn payer(self, player: PlayerId) -> PlayerId {
+        self.partner.unwrap_or(player)
+    }
+
     pub(super) const fn enlist(attacker: ObjectId) -> Self {
         Self {
             kind: AttackCostKind::Enlist,
+            partner: None,
             source: attacker,
         }
     }
@@ -55,6 +68,7 @@ impl AttackSacrificeCost {
     ) -> Self {
         Self {
             kind: AttackCostKind::ReturnToHand { count, filter, you },
+            partner: None,
             source,
         }
     }
@@ -67,6 +81,7 @@ impl AttackSacrificeCost {
     ) -> Self {
         Self {
             kind: AttackCostKind::Tap { count, filter, you },
+            partner: None,
             source,
         }
     }
@@ -74,6 +89,7 @@ impl AttackSacrificeCost {
     pub(super) const fn phyrexian(color: ManaColor, source: ObjectId) -> Self {
         Self {
             kind: AttackCostKind::Phyrexian { color },
+            partner: None,
             source,
         }
     }
@@ -92,7 +108,7 @@ impl AttackSacrificeCost {
     }
 
     fn fingerprint(self) -> u64 {
-        match self.kind {
+        let original = match self.kind {
             AttackCostKind::Sacrifice { count, filter, you } => {
                 crate::state::structural_fingerprint(&(
                     count,
@@ -127,7 +143,10 @@ impl AttackSacrificeCost {
             AttackCostKind::Phyrexian { color } => {
                 crate::state::structural_fingerprint(&(255_u8, 554_u16, 3_u8, color, self.source))
             }
-        }
+        };
+        self.partner.map_or(original, |p| {
+            crate::state::structural_fingerprint(&(original, p))
+        })
     }
 }
 
@@ -137,6 +156,7 @@ impl From<(u8, &'static baylee_cards_dsl::Filter, PlayerId, ObjectId)> for Attac
     ) -> Self {
         Self {
             kind: AttackCostKind::Sacrifice { count, filter, you },
+            partner: None,
             source,
         }
     }
@@ -155,9 +175,7 @@ pub(crate) struct AttackSacrificeWork {
     remaining: VecDeque<AttackSacrificeCost>,
     payments: Vec<AttackSacrificePayment>,
     reserved: BTreeSet<ObjectId>,
-    mana: ManaCost,
-    life_tax: i32,
-    mana_reach: u64,
+    taxes: CombatTaxes,
 }
 
 fn options(
@@ -167,6 +185,7 @@ fn options(
     cost: AttackSacrificeCost,
     reserved: &BTreeSet<ObjectId>,
 ) -> Vec<ObjectId> {
+    let player = cost.payer(player);
     match cost.kind {
         AttackCostKind::Sacrifice { filter, you, .. } => state
             .battlefield_seen()
@@ -226,16 +245,36 @@ fn options(
     }
 }
 
-fn remaining_phyrexian<'a>(
-    costs: impl IntoIterator<Item = &'a AttackSacrificeCost>,
-) -> Vec<ManaColor> {
-    costs
-        .into_iter()
-        .filter_map(|cost| match cost.kind {
-            AttackCostKind::Phyrexian { color } => Some(color),
-            _ => None,
-        })
-        .collect()
+/// The two pools are independent, but both sets of Phyrexian symbols
+/// must fit in the team's one remaining life total.
+fn affordable<'a>(
+    state: &GameState,
+    taxes: &CombatTaxes,
+    costs: &(impl Iterator<Item = &'a AttackSacrificeCost> + Clone),
+) -> bool {
+    let mut total = 0_i32;
+    for tax in taxes.payers() {
+        let symbols: Vec<_> = costs
+            .clone()
+            .filter(|cost| cost.payer(taxes.primary.player) == tax.player)
+            .filter_map(|cost| match cost.kind {
+                AttackCostKind::Phyrexian { color } => Some(color),
+                _ => None,
+            })
+            .collect();
+        let Some(life) = attack_life_needed(
+            state,
+            tax.player,
+            tax.mana,
+            tax.life_cost,
+            &symbols,
+            tax.reach,
+        ) else {
+            return false;
+        };
+        total = total.saturating_add(life);
+    }
+    state.can_pay_life(taxes.primary.player, total)
 }
 
 /// Whether mandatory permanent-choice `costs` can all still be paid from what
@@ -334,29 +373,41 @@ impl AttackSacrificeWork {
                 .wrapping_mul(31)
                 .wrapping_add(cost.fingerprint());
         }
-        let pure_generic = ManaCost::ZERO.with_more_generic(self.mana.generic_total());
-        let tail = if self.mana == pure_generic {
+        let tax = &self.taxes.primary;
+        let pure_generic = ManaCost::ZERO.with_more_generic(tax.mana.generic_total());
+        let tail = if tax.mana == pure_generic {
             crate::state::structural_fingerprint(&(
-                self.mana.generic_total(),
-                self.life_tax,
-                self.mana_reach,
+                tax.mana.generic_total(),
+                tax.life_cost,
+                tax.reach,
             ))
         } else {
             crate::state::structural_fingerprint(&(
                 255_u8,
                 554_u16,
                 4_u8,
-                crate::state::mana_cost_fingerprint(&self.mana),
-                self.life_tax,
-                self.mana_reach,
+                crate::state::mana_cost_fingerprint(&tax.mana),
+                tax.life_cost,
+                tax.reach,
             ))
         };
         fingerprint
             .wrapping_mul(31)
             .wrapping_add(payments_fingerprint(&self.payments))
             .wrapping_mul(31)
-            .wrapping_add(tail)
+            .wrapping_add(self.taxes.with_partner_hash(tail))
     }
+}
+
+/// The blocking creature's controller pays, even when a different
+/// player controls the effect imposing the cost.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BlockTapCost {
+    pub count: u8,
+    pub filter: &'static baylee_cards_dsl::Filter,
+    pub you: PlayerId,
+    pub source: ObjectId,
+    pub payer: PlayerId,
 }
 
 /// Mandatory tap costs for a blocker declaration (Hollow Warrior, CR 509.1d).
@@ -364,7 +415,7 @@ impl AttackSacrificeWork {
 pub(crate) struct BlockTapWork {
     pub(crate) defending: PlayerId,
     pub(crate) blockers: Vec<(ObjectId, ObjectId)>,
-    pub(crate) remaining: VecDeque<(u8, &'static baylee_cards_dsl::Filter, PlayerId, ObjectId)>,
+    pub(super) remaining: VecDeque<BlockTapCost>,
     pub(crate) tapped: Vec<ObjectId>,
     pub(crate) reserved: BTreeSet<ObjectId>,
     pub(crate) window: bool,
@@ -381,7 +432,14 @@ impl BlockTapWork {
             &self.tapped,
             self.window,
         ));
-        for &(count, filter, you, source) in &self.remaining {
+        for &BlockTapCost {
+            count,
+            filter,
+            you,
+            source,
+            payer,
+        } in &self.remaining
+        {
             fp = fp
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&(
@@ -390,6 +448,9 @@ impl BlockTapWork {
                     you,
                     source,
                 )));
+            if payer != self.defending {
+                fp = crate::state::structural_fingerprint(&(fp, payer));
+            }
         }
         fp
     }
@@ -418,19 +479,26 @@ pub(crate) fn block_tap_options(
         .collect()
 }
 
-pub(crate) fn block_tap_payable(
+pub(super) fn block_tap_payable(
     state: &GameState,
-    defending: PlayerId,
     blockers: &[(ObjectId, ObjectId)],
-    costs: &[(u8, &'static baylee_cards_dsl::Filter, PlayerId, ObjectId)],
+    costs: &[BlockTapCost],
     reserved: &BTreeSet<ObjectId>,
 ) -> bool {
     let menus: Vec<Vec<ObjectId>> = costs
         .iter()
-        .flat_map(|&(count, filter, you, source)| {
-            let menu = block_tap_options(state, defending, blockers, filter, you, source, reserved);
-            std::iter::repeat_n(menu, usize::from(count))
-        })
+        .flat_map(
+            |&BlockTapCost {
+                 count,
+                 filter,
+                 you,
+                 source,
+                 payer,
+             }| {
+                let menu = block_tap_options(state, payer, blockers, filter, you, source, reserved);
+                std::iter::repeat_n(menu, usize::from(count))
+            },
+        )
         .collect();
     crate::casting::distinct_answers_exist(&menus)
 }
@@ -440,27 +508,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// is declared and no cost is paid until every choice has been made.
     pub(super) fn ask_attack_sacrifices(
         &mut self,
-        player: PlayerId,
         attackers: Vec<(ObjectId, Defender)>,
         costs: Vec<AttackSacrificeCost>,
-        mana: ManaCost,
-        life: i32,
-        mana_reach: u64,
+        taxes: CombatTaxes,
     ) -> Result<(), EngineError> {
+        let player = taxes.primary.player;
         if !payable(&self.state, player, &attackers, &costs, &BTreeSet::new()) {
             return Err(EngineError::IllegalAction(
                 "cannot pay permanent cost required to declare those attackers",
             ));
         }
-        let phyrexian = remaining_phyrexian(&costs);
-        if !can_afford_attack_mana_and_phyrexian(
-            &self.state,
-            player,
-            mana,
-            life,
-            &phyrexian,
-            mana_reach,
-        ) {
+        if !affordable(&self.state, &taxes, &costs.iter()) {
             return Err(EngineError::IllegalAction(
                 "cannot pay mana or life required to declare those attackers",
             ));
@@ -471,9 +529,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             remaining: costs.into(),
             payments: Vec::new(),
             reserved: BTreeSet::new(),
-            mana,
-            life_tax: life,
-            mana_reach,
+            taxes,
         };
         self.advance_attack_costs(work)
     }
@@ -487,7 +543,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(work) = self.attack_sacrifice.take() else {
             return false;
         };
-        let phyrexian = remaining_phyrexian(&work.remaining);
         if valid_payments(&self.state, work.player, &work.attackers, &work.payments)
             && payable(
                 &self.state,
@@ -496,14 +551,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &work.remaining,
                 &work.reserved,
             )
-            && can_afford_attack_mana_and_phyrexian(
-                &self.state,
-                work.player,
-                work.mana,
-                work.life_tax,
-                &phyrexian,
-                work.mana_reach,
-            )
+            && affordable(&self.state, &work.taxes, &work.remaining.iter())
             && self.advance_attack_costs(work).is_ok()
         {
             return true;
@@ -533,24 +581,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 continue;
             }
             if let AttackCostKind::Phyrexian { color } = front.kind {
-                let tail_phyrexian = remaining_phyrexian(work.remaining.iter().skip(1));
-                let life_ok = can_afford_attack_mana_and_phyrexian(
-                    &self.state,
-                    work.player,
-                    work.mana,
-                    work.life_tax.saturating_add(2),
-                    &tail_phyrexian,
-                    work.mana_reach,
-                );
-                let mana_with = work.mana.with_symbol(mana_symbol_of(color), 1);
-                let mana_ok = can_afford_attack_mana_and_phyrexian(
-                    &self.state,
-                    work.player,
-                    mana_with,
-                    work.life_tax,
-                    &tail_phyrexian,
-                    work.mana_reach,
-                );
+                let player = front.payer(work.player);
+                let mut life = work.taxes.clone();
+                let tax = life.of_mut(player);
+                tax.life_cost = tax.life_cost.saturating_add(2);
+                let mut mana = work.taxes.clone();
+                let tax = mana.of_mut(player);
+                tax.mana = tax.mana.with_symbol(mana_symbol_of(color), 1);
+                let tail = work.remaining.iter().skip(1);
+                let life_ok = affordable(&self.state, &life, &tail);
+                let mana_ok = affordable(&self.state, &mana, &tail);
                 match (life_ok, mana_ok) {
                     (false, false) => {
                         return Err(EngineError::IllegalAction(
@@ -558,17 +598,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         ));
                     }
                     (true, false) => {
-                        work.life_tax = work.life_tax.saturating_add(2);
+                        work.taxes = life;
                         work.remaining.pop_front();
                         continue;
                     }
                     (false, true) => {
-                        work.mana = mana_with;
+                        work.taxes = mana;
                         work.remaining.pop_front();
                         continue;
                     }
                     (true, true) => {
-                        let player = work.player;
                         self.attack_sacrifice = Some(work);
                         self.pending = Pending::YesNo {
                             player,
@@ -601,14 +640,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.awaiting_answer = true;
                 return Ok(());
             }
-            let declared = self.finish_attack_declaration(
-                work.player,
-                work.attackers,
-                work.payments,
-                work.mana,
-                work.life_tax,
-                work.mana_reach,
-            );
+            let declared =
+                self.finish_attack_declaration(work.attackers, work.payments, work.taxes, true);
             if declared.is_err() {
                 self.drop_cost_commander_answers();
             }
@@ -631,7 +664,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 unreachable!("Phyrexian attack tax handled in loop above")
             }
         };
-        let player = work.player;
+        let player = front.payer(work.player);
         self.attack_sacrifice = Some(work);
         self.pending = Pending::ChooseCards {
             player,
@@ -680,10 +713,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 "attack cost waiting is not a Phyrexian choice",
             ));
         };
+        let tax = work.taxes.of_mut(front.payer(work.player));
         if pay_life {
-            work.life_tax = work.life_tax.saturating_add(2);
+            tax.life_cost = tax.life_cost.saturating_add(2);
         } else {
-            work.mana = work.mana.with_symbol(mana_symbol_of(color), 1);
+            tax.mana = tax.mana.with_symbol(mana_symbol_of(color), 1);
         }
         self.advance_attack_costs(work)
     }

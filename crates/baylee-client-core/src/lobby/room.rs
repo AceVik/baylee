@@ -96,6 +96,14 @@ impl Lobby {
             return;
         };
         let update = &mut draft.update;
+        if update.setup.two_headed_giant
+            && matches!(
+                change,
+                Adjustment::Chairs(_) | Adjustment::Life(_) | Adjustment::SeatLife(..)
+            )
+        {
+            return;
+        }
         match change {
             Adjustment::Chairs(more) => {
                 update.chairs = if more {

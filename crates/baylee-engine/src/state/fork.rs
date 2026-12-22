@@ -176,6 +176,7 @@ impl GameState {
             // A house rule, the same on every fork.
             colorless_pays_generic_first: _,
             rules_revision: _,
+            two_headed_giant: _,
             // The snapshot hash's cache of its own bytes; a clone starts
             // without it.
             snapshot_memo: _,
@@ -400,6 +401,7 @@ const fn delayed_when_object(when: &DelayedWhen) -> Option<ObjectId> {
         | DelayedWhen::NextUpkeepOfAnyone
         | DelayedWhen::NextMain
         | DelayedWhen::NextFirstMain
+        | DelayedWhen::ExtraTurnPending(_)
         | DelayedWhen::NextEndStep
         | DelayedWhen::NextYourEndStep
         | DelayedWhen::EndOfCombat

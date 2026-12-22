@@ -212,7 +212,7 @@ impl Table {
 /// `seat` holds priority on its own turn, in a main phase, over an empty stack.
 pub(super) fn at_rest_in_main(session: &Session, seat: PlayerId) -> bool {
     let view = session.observe_view(seat);
-    view.active == seat
+    view.is_active(seat)
         && matches!(view.phase, Phase::FirstMain | Phase::SecondMain)
         && view.stack.is_empty()
         && matches!(session.pending(), Pending::Priority { player, .. } if *player == seat)

@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct HouseRules {
+    /// Play with shared turns, team combat and shared totals (CR 805, 810).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub two_headed_giant: bool,
     /// First mulligan is free (default).
     pub mulligan_free_first: bool,
     /// Explicit house-rule count; absent preserves the legacy first-free flag.
@@ -245,9 +248,15 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   the two fixes that let a card found face down in exile be played, which
 ///   no record from before them reaches.
 ///
+/// - 6 (20.12.2026): Final Fortune and Grand Abolisher acquire their
+///   abilities. Searching another player's library now has its own journal
+///   event so that only a search of one's own library triggers Archivist
+///   of Oghma and Wan Shi Tong, Librarian. Earlier games keep the stubs,
+///   original event and broader trigger.
+///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
-pub const RULES_REVISION: u16 = 5;
+pub const RULES_REVISION: u16 = 6;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
 const fn is_zero(value: &u16) -> bool {
@@ -262,6 +271,7 @@ fn legacy_starting_player() -> Option<u8> {
 impl Default for HouseRules {
     fn default() -> Self {
         Self {
+            two_headed_giant: false,
             mulligan_free_first: true,
             free_mulligans: None,
             starting_counters: Vec::new(),

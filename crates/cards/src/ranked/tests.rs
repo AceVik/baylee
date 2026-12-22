@@ -81,6 +81,87 @@ fn format_catalog_is_authoritative_for_every_zone() {
 }
 
 #[test]
+fn named_bans_match_the_report_in_every_ranked_format() {
+    // Sample the paper lists across all three zones. Keep the verdicts
+    // in the catalog fixture so a future unban needs no validator change.
+    let leader = "Rofellos, Llanowar Emissary";
+    for (format, key, deck, banned) in [
+        (
+            "standard",
+            "standard",
+            register("standard", &["60 Forest"], &["1 Badgermole Cub"], &[]).deck,
+            "Badgermole Cub",
+        ),
+        (
+            "highlander",
+            "vintage",
+            register("highlander", &["99 Forest", "1 Crusade"], &[], &[]).deck,
+            "Crusade",
+        ),
+        (
+            "commander",
+            "commander",
+            register("commander", &["99 Forest"], &[], &[leader]).deck,
+            leader,
+        ),
+    ] {
+        let catalog = facts(key, &[("Forest", "legal"), (banned, "banned")]);
+        let report = formats::validate_loaded(
+            &deck,
+            formats::Rules {
+                format,
+                facts: Some(&catalog),
+                list: None,
+            },
+        );
+        assert_eq!(
+            report.problems,
+            [formats::Problem::Banned {
+                card: crate::decks::by_name(banned).unwrap().get(),
+            }],
+            "{format}"
+        );
+        assert!(admit(format, &deck, &catalog).is_err());
+        assert!(admit(format, &deck, &facts(key, &[("Forest", "legal")])).is_err());
+    }
+}
+
+#[test]
+fn circled_colours_explain_the_same_commander_rejection_as_ranked() {
+    let leader = "Thalia, Guardian of Thraben";
+    let deck = register(
+        "commander",
+        &["98 Plains", "1 Cryptic Spires circles=WU"],
+        &[],
+        &[leader],
+    )
+    .deck;
+    let catalog = facts(
+        "commander",
+        &[
+            ("Plains", "legal"),
+            ("Cryptic Spires", "legal"),
+            (leader, "legal"),
+        ],
+    );
+    let report = formats::validate_loaded(
+        &deck,
+        formats::Rules {
+            format: "commander",
+            facts: Some(&catalog),
+            list: None,
+        },
+    );
+    assert_eq!(
+        report.problems,
+        [formats::Problem::OutsideIdentity {
+            card: baylee_core::generated::index::CRYPTIC_SPIRES.get(),
+        }]
+    );
+    assert!(admit("commander", &deck, &catalog).is_err());
+}
+
+#[test]
 fn ranked_host_rows_hide_personal_notes_and_retain_the_playable_commitment() {
     let registered = register(
         "highlander",

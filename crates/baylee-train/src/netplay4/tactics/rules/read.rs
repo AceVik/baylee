@@ -222,7 +222,7 @@ pub(in crate::netplay4) fn damage_through(
 
 /// What `attacker`'s creatures can bring next turn: all of them untap.
 pub(in crate::netplay4) fn hitters_of(view: &PlayerView, attacker: PlayerId) -> Vec<Hitter<'_>> {
-    view.battlefield_of(attacker)
+    view.combat_permanents(attacker)
         .filter(|object| {
             is_creature(object) && !has(object, KeywordSet::DEFENDER) && power(object) > 0
         })
@@ -237,7 +237,7 @@ pub(in crate::netplay4) fn blockers_of<'a>(
     player: PlayerId,
     leaving: &[ObjectId],
 ) -> Vec<&'a PublicObject> {
-    view.battlefield_of(player)
+    view.combat_permanents(player)
         .filter(|object| is_creature(object) && !leaving.contains(&object.id) && !is_tapped(object))
         .collect()
 }

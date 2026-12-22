@@ -409,13 +409,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .iter()
                 .rev()
                 .filter_map(super::effect_play::EffectPlay::control)
-                .find(|&(_, subject)| subject == actor)
+                .find(|&(_, subject)| self.state.turn_member(actor, subject))
                 .or_else(|| {
                     self.player_control
                         .active
                         .iter()
                         .rev()
-                        .find(|entry| entry.player == actor)
+                        .find(|entry| self.state.turn_member(actor, entry.player))
                         .map(|entry| (entry.controller, entry.player))
                 })
                 .or_else(|| {
@@ -426,7 +426,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .iter()
                         .rev()
                         .find(|entry| {
-                            entry.player == actor && entry.began == Some(self.state.turn.number)
+                            self.state.turn_member(actor, entry.player)
+                                && entry.began == Some(self.state.turn.number)
                         })
                         .map(|entry| (entry.controller, entry.player))
                 });
@@ -478,7 +479,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .iter()
                         .rev()
                         .find(|entry| {
-                            entry.player == p.id
+                            self.state.turn_member(p.id, entry.player)
                                 && entry.controller == controller
                                 && entry.began == Some(self.state.turn.number)
                         })
@@ -562,11 +563,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(super) fn begin_turn_controls(&mut self) {
         let number = self.state.turn.number;
         let active = self.state.turn.active;
+        // A control effect on one head covers that head's team (CR 805.8).
+        let partner = self.state.other_head(active);
         self.state
             .turn_controls
             .retain(|entry| entry.began.is_none_or(|began| began == number));
         for entry in &mut self.state.turn_controls {
-            if entry.began.is_none() && entry.player == active && entry.turn <= number {
+            if entry.began.is_none()
+                && (entry.player == active || Some(entry.player) == partner)
+                && entry.turn <= number
+            {
                 entry.began = Some(number);
             }
         }

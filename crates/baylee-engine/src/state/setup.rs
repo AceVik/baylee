@@ -25,17 +25,26 @@ impl GameState {
                 }
             }
         }
-        let default_life = match preset.format {
-            FormatId::Commander => 40,
-            _ => 20,
-        };
+        let default_life = preset.default_starting_life();
         let seats = preset.seats.len() as u8;
         let mut rng = GameRng::new(preset.seed);
         let starting_player = preset.house_rules.starting_player.map_or_else(
             || PlayerId::new(rng.below(u64::from(seats)) as u8),
             PlayerId::new,
         );
+        let starting_player = if preset.house_rules.two_headed_giant {
+            let team = preset.seats[usize::from(starting_player.get())].team;
+            let captain = preset
+                .seats
+                .iter()
+                .position(|s| s.team == team)
+                .expect("validated team");
+            PlayerId::new(captain as u8)
+        } else {
+            starting_player
+        };
         let mut state = Self {
+            two_headed_giant: preset.house_rules.two_headed_giant,
             format: preset.format,
             arena: Arena::with_capacity(512),
             zones: Zones::new(preset.seats.len()),

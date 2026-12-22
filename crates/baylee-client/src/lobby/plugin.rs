@@ -34,6 +34,13 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, central::sync_gateways);
         app.add_systems(Update, lend_the_pool.after(poll));
+        app.add_systems(
+            Update,
+            drafting::update
+                .after(poll)
+                .before(ui)
+                .run_if(in_state(DuelPhase::Closed)),
+        );
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         app.add_systems(Update, room::mcp::sync.before(poll));
         // Closing the application only disconnects. Explicit table actions

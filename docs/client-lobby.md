@@ -19,8 +19,14 @@ it never moves. Opening or leaving the page never enters or leaves the queue.
 Without a legal deck in the format, the desk shows an empty state that leads to
 the deck library.
 
-The deck button opens the common selection sheet with Ranked's format locked
-and only legal lists initially visible. The sheet has search, colour and eligibility filters,
+The deck button opens the common selection sheet with Ranked's format locked.
+It initially hides decks with known violations, blocked cards or missing scripts.
+Central may supply only counts for a saved revision. The queue worker checks
+the exact frozen registration against the catalog and compiled rules before
+sending any join request. An absent catalog, a missing verdict or incomplete
+rules coverage prevents entry. The player sees the reason and can retry the
+catalog lookup. The assigned gateway checks again.
+The sheet has search, colour and eligibility filters,
 sorting and a paged grid. Closing it returns to the desk without disturbing
 the public standings or the library's separate search. Play uses the same
 sheet with house decks, and room and reward selection reuse its deck cards.
@@ -200,7 +206,30 @@ pieces: AI rows and the ladder's filter, the first search's sheet, the
 countdown and People only, and a result against the house. The gateway integration test covers
 the separate network path through Central and the assigned game host.
 
+## Booster draft
+
+Open Draft in online play to join an open pod or host one for two, four,
+six or eight seats. The host chooses the Baylee pool (optionally filtered
+by set), an edition with supported booster collation, or a cube. To build
+a cube, paste deck rows or select a saved deck. Starting fills empty seats
+with house drafters.
+
+Each pick displays the current pack, pass direction, countdown and private
+pool. After the last pack, edit the suggested deck, adding basic lands as
+needed, then submit at least 40 cards. The registered deck stays fixed for
+the round robin. Accept the current pairing to enter each duel. Reopen
+Draft on the same account to return to a pod. Closing the panel preserves
+the seat and timers. Confirming Leave gives up the seat. A gateway restart
+discards pods. See [draft lifetime and privacy](privacy.md) and
+[commands and timeouts](protocol.md#booster-drafts).
+
 ## Tables and teams
+
+The 2HG template seats two pairs, initially seats 1 and 2 against 3 and 4.
+The host can reassign chairs in the waiting room. Start waits for two
+teams of two. The template offers 30 shared life or 60 for Commander
+and keeps individual starting boards editable. Leaving 2HG restores solo
+chairs. Assigning teams at any other table keeps individual turns and life.
 
 Table discovery keeps its filters and exposes full rooms separately.
 Scrolling a long list retains the viewport, scrollbar and any rows still
@@ -818,6 +847,18 @@ until a table uses it. A deck a table's list turns away is told why in a sheet o
 whatever screen it came from (`confirm::draw_refusal`, `Lobby::refusal_lines`), a
 sentence a reason, in the same words the deck builder uses. Offline there are no
 lists: they live on a gateway. The rules are `docs/banlists-and-formats.md`.
+
+In casual rooms, a seat with format warnings carries a warning mark. The
+scrollable area below the seats shows each affected deck, the checked format
+and every reported problem in the reader's language. These warnings leave
+Ready and Start available. Seated players see the affected cards for the
+deck's own format or a format confirmed by its owner. After a host changes
+formats, everyone sees the reasons and the owner sees card details. Choosing
+a deck again or marking it ready confirms that format. Host-defined list
+conflicts keep card names private. Teammates sharing a prohibited card
+trigger a team warning without revealing its name. The room distinguishes a
+missing format catalog from a partial check. Offline rooms check construction
+and compiled bans but lack current catalog verdicts.
 
 For a signed-in Central account, creating or joining a casual table and assigning a
 deck to a chair resolve the revision shown in the shelf on the account worker.

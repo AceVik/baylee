@@ -306,7 +306,7 @@ fn light_palettes(
     for (entity, seat, material, pointer) in &surfaces {
         let feedback = interaction(&duel, seat.0, pointer);
         let view = duel.view.as_ref();
-        let turn = view.is_some_and(|view| view.active == seat.0);
+        let turn = view.is_some_and(|view| view.is_active(seat.0));
         let priority =
             view.is_some_and(|view| crate::hud::rail::shows_awaited(view, wait.as_deref(), seat.0));
         let target = Vec4::new(

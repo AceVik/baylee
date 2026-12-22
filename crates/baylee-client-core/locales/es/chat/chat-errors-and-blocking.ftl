@@ -98,3 +98,5 @@ ContactsNoMatch = Nadie coincide con «{ $filter }»
 ConfirmUnfriendTitle = ¿Quitar a { $name }?
 ConfirmUnfriendBody = { $name } sale de tus contactos. Cualquiera de los dos puede volver a solicitar amistad en cualquier momento.
 ConfirmBlockTitle = ¿Bloquear a { $name }?
+JoinFriendTable = Unirse a la mesa
+WatchFriendGame = Ver partida

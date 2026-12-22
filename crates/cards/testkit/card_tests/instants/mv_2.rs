@@ -6,6 +6,7 @@ use super::*;
 mod chain_of_plasma;
 mod disturbed_slumber;
 mod elemental_uprising;
+mod final_fortune;
 mod jaded_response;
 mod unexpectedly_absent;
 

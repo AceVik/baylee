@@ -196,10 +196,8 @@ enum PaymentContinuation {
         attackers: Vec<(ObjectId, baylee_core::ids::Defender)>,
         /// The permanents already chosen for the declaration's other costs.
         sacrifices: Vec<attack_sacrifice::AttackSacrificePayment>,
-        /// The life half of the determined declaration cost.
-        life: i32,
-        /// The total tax, which is what the window shows as owed.
-        cost: baylee_core::mana::ManaCost,
+        /// Costs locked in before the first payment.
+        taxes: Box<combat_costs::CombatTaxes>,
         /// What closing without the declaration gives back (CR 734.1).
         opened: Box<WindowStart>,
     },
@@ -212,8 +210,8 @@ enum PaymentContinuation {
         blockers: Vec<(ObjectId, ObjectId)>,
         /// Permanents chosen for tap-to-block costs (Hollow Warrior, CR 509.1d).
         tapped: Vec<ObjectId>,
-        /// The total tax, which is what the window shows as owed.
-        cost: baylee_core::mana::ManaCost,
+        /// Costs locked in before the first payment.
+        taxes: Box<combat_costs::CombatTaxes>,
         /// What closing without the declaration gives back (CR 734.1).
         opened: Box<WindowStart>,
     },
@@ -237,6 +235,8 @@ pub struct WindowStart {
     journal: usize,
     /// The payer's pool when the window opened.
     pool: baylee_core::mana::ManaPool,
+    /// Another payer's pool, only for a joint combat declaration.
+    partner_pool: Option<Box<(PlayerId, baylee_core::mana::ManaPool)>>,
     /// The generated-mana obligations when the window opened, which a mana
     /// ability made for an instructed play adds to.
     constrained: Vec<crate::constrained_payment::ConstrainedPayment>,
@@ -249,16 +249,46 @@ pub struct WindowStart {
 
 impl WindowStart {
     fn fingerprint(&self) -> u64 {
-        crate::state::structural_fingerprint(&(
+        let original = crate::state::structural_fingerprint(&(
             self.journal as u64,
             &self.pool,
             &self.constrained,
             self.triggers as u64,
-        ))
+        ));
+        self.partner_pool.as_deref().map_or(original, |other| {
+            crate::state::structural_fingerprint(&(original, other))
+        })
     }
 }
 
 impl PaymentContinuation {
+    fn attack_tax_fingerprint(
+        attackers: &[(ObjectId, baylee_core::ids::Defender)],
+        sacrifices: &[attack_sacrifice::AttackSacrificePayment],
+        taxes: &combat_costs::CombatTaxes,
+        opened: &WindowStart,
+    ) -> u64 {
+        // Preserve the original single-payer bytes. Without sacrifices the
+        // life tax follows from the board and declaration alone.
+        let mut declared = crate::state::structural_fingerprint(&attackers);
+        if !sacrifices.is_empty() {
+            declared = declared
+                .wrapping_mul(31)
+                .wrapping_add(attack_sacrifice::payments_fingerprint(sacrifices))
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(
+                    &taxes.primary.life_cost,
+                ));
+        }
+        taxes.with_partner_hash(
+            declared
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::mana_cost_fingerprint(&taxes.primary.mana))
+                .wrapping_mul(31)
+                .wrapping_add(opened.fingerprint()),
+        )
+    }
+
     fn fingerprint(&self) -> u64 {
         match self {
             Self::LandMana(work) => work.fingerprint(),
@@ -283,39 +313,19 @@ impl PaymentContinuation {
             Self::AttackTax {
                 attackers,
                 sacrifices,
-                life,
-                cost,
+                taxes,
                 opened,
-            } => {
-                // A declaration without sacrifices hashes as it always did: its
-                // life tax follows from the attackers and the board the state
-                // hash covers. Only the permanents chosen are new.
-                let declared = crate::state::structural_fingerprint(attackers);
-                let declared = if sacrifices.is_empty() {
-                    declared
-                } else {
-                    declared
-                        .wrapping_mul(31)
-                        .wrapping_add(attack_sacrifice::payments_fingerprint(sacrifices))
-                        .wrapping_mul(31)
-                        .wrapping_add(crate::state::structural_fingerprint(life))
-                };
-                declared
-                    .wrapping_mul(31)
-                    .wrapping_add(crate::state::mana_cost_fingerprint(cost))
-                    .wrapping_mul(31)
-                    .wrapping_add(opened.fingerprint())
-            }
+            } => Self::attack_tax_fingerprint(attackers, sacrifices, taxes, opened),
             Self::BlockTax {
                 defending,
                 blockers,
                 tapped,
-                cost,
+                taxes,
                 opened,
             } => {
                 let mut fp = crate::state::structural_fingerprint(&(defending, blockers))
                     .wrapping_mul(31)
-                    .wrapping_add(crate::state::mana_cost_fingerprint(cost))
+                    .wrapping_add(crate::state::mana_cost_fingerprint(&taxes.primary.mana))
                     .wrapping_mul(31)
                     .wrapping_add(opened.fingerprint());
                 if !tapped.is_empty() {
@@ -325,7 +335,7 @@ impl PaymentContinuation {
                             255_u8, 554_u16, 6_u8, tapped,
                         )));
                 }
-                fp
+                taxes.with_partner_hash(fp)
             }
             Self::Miracle {
                 wizard,
@@ -983,10 +993,8 @@ enum PlanKind {
     },
     /// The untap step's own determination (CR 502.3), waiting for the
     /// active player to say which permanents stay tapped.
-    ///
-    /// The one plan with no fields: what it is about is the step the game
-    /// is in, and the step cannot have moved on while the question stands.
-    UntapChoice,
+    /// Carries any teammate's completed decisions until both have chosen.
+    UntapChoice(Vec<ObjectId>),
     /// Replacement decisions for the already determined simultaneous untap.
     UntapReplacements(progress::untap_replacements::UntapBatch),
     /// The same determination under untap limits (`Modifier::UntapAtMost`),
@@ -1274,6 +1282,8 @@ enum PlanKind {
         /// (CR 702.62a).
         from_suspend: bool,
     },
+    /// The first head's cleanup selection, pending the second head's.
+    CleanupDiscard(Vec<ObjectId>),
 }
 
 impl<L: CardLookup> Engine<L> {
@@ -1588,11 +1598,14 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             PaymentContinuation::LandMana(_) => None,
             PaymentContinuation::GrantedAction { cost, .. }
             | PaymentContinuation::Cast { cost, .. }
-            | PaymentContinuation::Miracle { cost, .. }
-            | PaymentContinuation::AttackTax { cost, .. }
-            | PaymentContinuation::BlockTax { cost, .. } => {
+            | PaymentContinuation::Miracle { cost, .. } => {
                 Some((window.player, ManaPayment::Fixed(*cost)))
             }
+            PaymentContinuation::AttackTax { taxes, .. }
+            | PaymentContinuation::BlockTax { taxes, .. } => Some((
+                window.player,
+                ManaPayment::Fixed(taxes.of(window.player).mana),
+            )),
             PaymentContinuation::Activation(payment) => {
                 Some((window.player, ManaPayment::Fixed(payment.cost.mana)))
             }
@@ -2093,6 +2106,10 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         if self.house_rules.stack_hold_tracks_objects {
             extra = extra.wrapping_mul(31).wrapping_add(5);
         }
+        // Opt-in shared turns change the continuation even before a life change.
+        if self.house_rules.two_headed_giant {
+            extra = extra.wrapping_mul(31).wrapping_add(6);
+        }
         // And the rules revision, when the game names one.
         if self.house_rules.rules_revision != 0 {
             extra = extra
@@ -2590,6 +2607,7 @@ mod ascend;
 mod attack_sacrifice;
 mod banding;
 mod camouflage;
+mod combat_costs;
 #[cfg(feature = "test-support")]
 pub mod decision;
 #[cfg(not(feature = "test-support"))]
@@ -2894,6 +2912,8 @@ mod printed_tests;
 #[cfg(test)]
 mod priority_after_resolve_tests;
 #[cfg(test)]
+mod priority_giant_tests;
+#[cfg(test)]
 mod priority_tests;
 #[cfg(test)]
 mod protection_flow_tests;
@@ -2998,6 +3018,8 @@ mod trigger_order_tests;
 mod trigger_target_tests;
 #[cfg(test)]
 mod turn_basics_tests;
+#[cfg(test)]
+mod turn_giant_tests;
 #[cfg(test)]
 mod turn_start_tests;
 #[cfg(test)]

@@ -372,7 +372,7 @@ fn assemble(
     let pending_kind = PendingKind4::of(q.pending) as u8;
     let subtype = match kind {
         "priority" => Some(DistillSubtype4::of(
-            q.view.active == tactics::rules::read::actor(q.view),
+            q.view.is_active(tactics::rules::read::actor(q.view)),
             q.view.owed.is_some(),
             rules_action.as_ref(),
             net_action.as_ref(),

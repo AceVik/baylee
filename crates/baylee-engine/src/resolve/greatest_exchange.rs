@@ -34,9 +34,7 @@ pub(super) fn start(
     // CR 101.4: simultaneous public choices use active-player turn order,
     // including a spell resolving outside its controller's turn.
     let mut players = [res.controller, other];
-    let seats = state.players.len();
-    let active = usize::from(state.turn.active.get());
-    players.sort_by_key(|player| (usize::from(player.get()) + seats - active) % seats);
+    players.sort_by_key(|player| state.apnap_distance(*player));
     let candidates = players.map(|player| greatest(state, res, player, filter));
     if candidates.iter().any(Vec::is_empty) {
         return None;

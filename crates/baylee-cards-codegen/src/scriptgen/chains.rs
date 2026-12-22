@@ -112,6 +112,38 @@ impl Tx<'_> {
         }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
+        if api == "ChangeZoneAll"
+            && p.peek("Origin") == Some("Graveyard")
+            && p.peek("Destination") == Some("Exile")
+            && p.peek("RememberChanged") == Some("True")
+            && self.on_a_spell
+            && chain.effects.is_empty()
+            && chain.target.is_none()
+            && self
+                .named_step(p.peek("SubAbility"))
+                .is_some_and(|(api, grant)| {
+                    api == "Effect"
+                        && grant.peek("ForgetOnMoved") == Some("Exile")
+                        && self
+                            .named_step(grant.peek("SubAbility"))
+                            .is_some_and(|(api, delay)| {
+                                api == "DelayedTrigger"
+                                    && delay.peek("PresentZone") == Some("Exile")
+                            })
+                })
+        {
+            return self.graveyard_exile_chain(p, chain);
+        }
+        if api == "Draw"
+            && self.trigger_mode.is_some()
+            && p.has("Cost")
+            && p.peek("Cost")
+                .is_some_and(|cost| cost.starts_with("PayLife<"))
+            && p.has("NumCards")
+            && spec.starts_with("AB$")
+        {
+            return self.life_for_cards(p, chain);
+        }
         if Self::is_face_down_search(&api, &p) {
             return self.face_down_search_chain(p, chain);
         }
@@ -7609,7 +7641,14 @@ impl Tx<'_> {
                 {
                     return None;
                 }
-                vec!["Effect::TakeExtraTurn".to_string(); turns]
+                if p.has("ExtraTurnDelayedTrigger") {
+                    if turns != 1 || target.is_some() || targets_a_player {
+                        return None;
+                    }
+                    vec![self.turn_with_end_step(p)?]
+                } else {
+                    vec!["Effect::TakeExtraTurn".to_string(); turns]
+                }
             }
             "ProtectionAll" => {
                 if target.is_some() || targets_a_player || p.has("Defined") || p.has("ValidPlayers")

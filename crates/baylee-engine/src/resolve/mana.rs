@@ -737,8 +737,7 @@ pub(super) fn offer_prevention(
 ) -> Option<Pending> {
     let seats = state.players.len();
     for offset in next..seats {
-        let seat = (usize::from(state.turn.active.get()) + offset) % seats;
-        let player = state.players[seat].id;
+        let player = state.apnap_player(offset);
         if state.has_left(player) {
             continue;
         }

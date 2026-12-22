@@ -97,6 +97,7 @@ pub(crate) async fn rematch(
     let known = store::decks_by_id(&state.db, wanted)
         .await
         .map_err(|e| db_down(&e))?;
+    let facts = state.pool_table().await;
     let fresh: Vec<Option<Deck>> = played
         .iter()
         .flatten()
@@ -162,7 +163,9 @@ pub(crate) async fn rematch(
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
         chair.central_session = central_session;
         chair.said_ready = true;
-        (room_id, chair.seat)
+        let seat = chair.seat;
+        room.review_decks(facts.as_ref(), Some(seat));
+        (room_id, seat)
     };
     // Outside both locks, for the reason `start_room` gives: ordering an
     // engine must not happen underneath the lobby lock. A room that is not

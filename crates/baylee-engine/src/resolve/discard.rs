@@ -198,10 +198,7 @@ pub(super) fn start_chain(
     }
     let mut remaining = players_of(who, state, res.controller, res);
     remaining.retain(|player| !state.has_left(*player));
-    let seats = state.players.len();
-    remaining.sort_by_key(|player| {
-        (usize::from(player.get()) + seats - usize::from(state.turn.active.get())) % seats
-    });
+    remaining.sort_by_key(|player| state.apnap_distance(*player));
     let draws = if reward_unable {
         remaining
             .iter()

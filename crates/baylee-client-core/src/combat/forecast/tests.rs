@@ -45,6 +45,34 @@ fn read(view: &PlayerView, i: Option<&Interaction>) -> Forecast {
 }
 
 #[test]
+fn giant_forecast_combines_separate_hits_and_lifelink_only_for_shared_turns() {
+    let cat = |id, owner| {
+        let mut cat = token(id, owner, "Cat", 2, 2);
+        cat.keywords = K::LIFELINK.bits();
+        cat
+    };
+    let mut view = ViewBuilder::new(4)
+        .with_battlefield(0, [cat(1, 0)])
+        .with_battlefield(1, [cat(2, 1)])
+        .build();
+    for (attacker, defender) in [(1, 2), (2, 3)] {
+        view.combat.attackers.push(AttackerView {
+            creature: id(attacker),
+            defending: Defender::Player(PlayerId::new(defender)),
+            blocked: false,
+        });
+    }
+    let mut cache = ForecastCache::default();
+    let question = draft(&view);
+    assert_eq!(cache.read(&view, &question).unwrap().balances.len(), 4);
+    view.active_partner = Some(PlayerId::new(1));
+    let shown = cache.read(&view, &question).unwrap();
+    assert_eq!(shown.balances.len(), 2);
+    assert_eq!(shown.balances[0].after, 36);
+    assert_eq!(shown.balances[1].after, 44);
+}
+
+#[test]
 fn proposed_attacks_affect_only_the_chosen_destinations() {
     let mut walker = token(3, 1, "Walker", 0, 0);
     walker.loyalty = Some(3);

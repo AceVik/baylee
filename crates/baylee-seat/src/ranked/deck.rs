@@ -9,7 +9,7 @@
 //! A [`Shelf`] holds the account's decks: per format the newest version in
 //! its deck directory that passes ([`crate::deckbuild::history`]), checked
 //! against the host's legality facts kept beside them
-//! ([`crate::deckbuild::facts`]) where there are any; a newer version that
+//! ([`crate::deckbuild::facts`]). Missing facts suspend offers. A newer version that
 //! fails is passed over for the one before it, and the runner says why.
 //! Every deck the shelf ever offered stays on it, so a match made with it
 //! is played with it, however the directory changed since.
@@ -255,14 +255,28 @@ impl Shelf {
     }
 
     /// Reads the directory again: per format the newest version that
-    /// freezes and that `facts` admit (where there are facts), else the one
+    /// freezes and that `facts` admit, else the one
     /// before it. A format with no deck that passes offers none. Says what
     /// it passed over, and why, through `told`.
     pub fn refresh(&mut self, facts: Option<&Facts>, mut told: impl FnMut(String)) {
         let Some(dir) = self.dir.clone() else {
             return;
         };
-        let stamp = facts.map(|f| f.version().to_owned());
+        let Some(facts) = facts else {
+            if !self.refreshed || self.stamp.is_some() {
+                told(
+                    "no ranked offers without legality facts. Fetch them or provide --facts-file"
+                        .into(),
+                );
+            }
+            // Keep frozen decks and refusals for already assigned matches.
+            self.offered.clear();
+            self.read.clear();
+            self.stamp = None;
+            self.refreshed = true;
+            return;
+        };
+        let stamp = Some(facts.version().to_owned());
         self.stamp.clone_from(&stamp);
         // A refusal lapses after a while, or when the host's facts change.
         self.refused
@@ -294,7 +308,7 @@ impl Shelf {
                     // Said once, when the host refused it.
                     continue;
                 }
-                if let Some(Err(why)) = facts.map(|f| deck.admitted(f)) {
+                if let Err(why) = deck.admitted(facts) {
                     told(format!(
                         "passing over {}: the host would not seat it: {why}",
                         version.deck.display()

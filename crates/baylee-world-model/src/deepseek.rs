@@ -105,6 +105,10 @@ impl Key {
     }
 
     pub(super) async fn post(&self, bytes: Vec<u8>, limit: usize) -> Option<Bytes> {
+        #[expect(
+            deprecated,
+            reason = "hyper-rustls 0.27.11 deprecates the process-default provider, which with only rustls's ring feature is ring; it stays until the owner decides on aws-lc-rs"
+        )]
         let https = HttpsConnectorBuilder::new()
             .with_webpki_roots()
             .https_only()
