@@ -1853,6 +1853,9 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn filter_expr_in_zone_inner(&self, valid: &str, card_zone: bool) -> Option<String> {
+        if let Some((which, named)) = valid.split_once("+sharesNameWith Valid ") {
+            return self.lane_faults_shares_a_name(which, named, card_zone);
+        }
         let raw_alts: Vec<&str> = valid.split(',').collect();
         let mut alternatives = Vec::new();
         for &alt in &raw_alts {

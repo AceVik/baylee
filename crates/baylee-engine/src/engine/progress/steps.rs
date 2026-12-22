@@ -76,11 +76,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // for an instant in the opponent's end step — and it silently
         // propped up any test that spent mana in a later step than it made
         // it in.
+        let special = self.state.effects.may_change_player_or_sba_rules();
         for player in &mut self.state.players {
             if self.state.turn.step == Step::CombatEnd {
                 player.mana_pool.expire_combat_retention();
             }
-            player.mana_pool.empty_at_step_end();
+            if !special {
+                player.mana_pool.empty_at_step_end();
+            }
+        }
+        if special {
+            self.state.lose_unspent_mana_at_step_end();
         }
         // CR 702.57b: a card revealed in hand to pay a forecast cost remains
         // revealed until it leaves the hand or until that step or phase ends.

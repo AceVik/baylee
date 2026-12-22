@@ -23,8 +23,8 @@
 //! bound wearing a count's clothes.
 
 use baylee_cards_dsl::{
-    AbilityDef, AltCondition, AlternativeCost, Amount, Cost, CostPart, CounterKind, Effect, Filter,
-    StepKind, Trigger,
+    AbilityDef, AltCondition, AlternativeCost, Amount, Cost, CostDeed, CostPart, CostTo,
+    CounterKind, Effect, Filter, StepKind, Trigger,
 };
 use baylee_core::mana::ManaCost;
 use baylee_core::types::TypeSet;
@@ -1459,6 +1459,18 @@ fn part_named(part: &CostPart, lower: &str) -> Option<bool> {
         CostPart::ExileFromGraveyard(_) | CostPart::ExileFromGraveyardX(_) => {
             lower.contains("exile") && lower.contains("from your graveyard")
         }
+        CostPart::PutSelfOnLibraryBottom => lower.contains("on the bottom of"),
+        CostPart::MoveCard(moved) => match moved.to {
+            CostTo::LibraryTop => lower.contains("on top of"),
+            CostTo::LibraryBottom => lower.contains("on the bottom of"),
+            CostTo::Graveyard => lower.contains("graveyard"),
+            CostTo::Exile => lower.contains("exile"),
+        },
+        CostPart::Do(deed) => match deed {
+            CostDeed::Mill(_) => lower.contains("mill"),
+            CostDeed::UnattachSelf | CostDeed::UnattachGrantor => lower.contains("unattach"),
+            CostDeed::OthersGainLife(_) => lower.contains("gain"),
+        },
         CostPart::Waterbend(n) => lower.contains(&format!("waterbend {{{n}}}")),
         CostPart::WaterbendX => lower.contains("waterbend {x}"),
         CostPart::Either(a, b) => {

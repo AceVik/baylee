@@ -409,6 +409,7 @@ pub(super) fn exec_choice(
             res.awaiting = Some(AwaitingOp::ChooseEffect { choices });
             Some(pending)
         }
+        Effect::PlayerMayPayTogether(price) => super::price_together::offer(state, res, price),
         Effect::PlayerMayPayOneOfCostsOr {
             player,
             costs,
@@ -1947,6 +1948,7 @@ pub(super) fn cost_part_names_this(part: &baylee_cards_dsl::CostPart) -> bool {
         | CostPart::TapX(f)
         | CostPart::ReturnToHand(f)
         | CostPart::ExileFromGraveyard(f)
+        | CostPart::MoveCard(baylee_cards_dsl::MoveCost { filter: f, .. })
         | CostPart::ExileFromGraveyardX(f)
         | CostPart::ExileFromSingleGraveyard { filter: f, .. } => filter_names_this(f),
         _ => false,

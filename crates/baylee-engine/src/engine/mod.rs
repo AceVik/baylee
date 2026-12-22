@@ -2634,6 +2634,7 @@ mod checkpoint;
 #[cfg(test)]
 mod checkpoint_tests;
 mod constrained_mana;
+pub(crate) mod cost_deeds;
 pub(crate) mod cost_wizard;
 mod crime;
 mod effect_play;

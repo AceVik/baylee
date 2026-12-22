@@ -209,7 +209,7 @@ impl Tx<'_> {
                     );
                 }
                 Some(vec![Self::animate_expr(
-                    "Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)",
+                    &super::lane_faults::granted_rule("UNBLOCKABLE", duration),
                     duration,
                 )])
             }
@@ -223,7 +223,7 @@ impl Tx<'_> {
                     );
                 }
                 Some(vec![Self::animate_expr(
-                    "Modifier::AddKeyword(KeywordSet::CANT_BLOCK)",
+                    &super::lane_faults::granted_rule("CANT_BLOCK", duration),
                     duration,
                 )])
             }

@@ -1017,7 +1017,10 @@ impl HeuristicAgent {
             }
             Pending::ChooseCastMode {
                 object, options, ..
-            } => PlayerAction::ChooseMode(self.cast_mode(view, object, &options, context.effects)),
+            } => PlayerAction::ChooseMode(
+                optional::land_or_nonland(view, object, &options)
+                    .unwrap_or_else(|| self.cast_mode(view, object, &options, context.effects)),
+            ),
             // Raging River's label: the side that stops this attacker least.
             Pending::ChoosePile {
                 piles,
@@ -2205,6 +2208,7 @@ pub fn ability_taps_its_source(view: &PlayerView, source: ObjectId, index: u32) 
                     | baylee_cards_dsl::CostPart::ExertSelf
                     | baylee_cards_dsl::CostPart::SacrificeSelf
                     | baylee_cards_dsl::CostPart::ExileSelf
+                    | baylee_cards_dsl::CostPart::PutSelfOnLibraryBottom
                     | baylee_cards_dsl::CostPart::ReturnSelfToHand
                     | baylee_cards_dsl::CostPart::RevealChosenPlayer
             )

@@ -13,7 +13,7 @@ use crate::reports::Report;
 use crate::wake::{
     Reach, ReachFrom, Way, reachable, reachable_abilities, reachable_foretell, reachable_suspend,
 };
-use baylee_cards_dsl::AbilityDef;
+use baylee_cards_dsl::{AbilityDef, CostDeed, CostFrom, CostTo};
 use baylee_client_core::manaplan::{self, Tap};
 use baylee_core::ids::{AbilityRef, CardIndex, Defender, ObjectId, PlayerId, SubtypeId};
 use baylee_core::mana::{ManaColor, ManaCost, ManaPayment};
@@ -1391,6 +1391,35 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
             }
             CostPart::ExileFromGraveyard(filter) => {
                 describe_card_cost("exile", filter, count, Some("from your graveyard"))
+            }
+            CostPart::MoveCard(moved) => {
+                let from = match moved.from {
+                    CostFrom::YourGraveyard => "from your graveyard",
+                    CostFrom::AnyGraveyard => "from a graveyard",
+                    CostFrom::YourHand => "from your hand",
+                    CostFrom::Exile => "from exile",
+                    CostFrom::ExiledWithThis => "exiled with this permanent",
+                };
+                let (verb, to) = match moved.to {
+                    CostTo::LibraryTop => ("put", " on top of your library"),
+                    CostTo::LibraryBottom => ("put", " on the bottom of your library"),
+                    CostTo::Graveyard => ("put", " into its owner's graveyard"),
+                    CostTo::Exile => ("exile", ""),
+                };
+                describe_card_cost(verb, moved.filter, count, Some(&format!("{from}{to}")))
+            }
+            CostPart::Do(deed) => match deed {
+                CostDeed::Mill(1) => "mill a card".into(),
+                CostDeed::Mill(n) => format!("mill {n} cards"),
+                CostDeed::UnattachSelf | CostDeed::UnattachGrantor => {
+                    "unattach the Equipment".into()
+                }
+                CostDeed::OthersGainLife(n) => {
+                    format!("have each other player gain {n} life")
+                }
+            },
+            CostPart::PutSelfOnLibraryBottom => {
+                "put this card on the bottom of your library".into()
             }
             CostPart::ExileFromHand(filter) => {
                 describe_card_cost("exile", filter, count, Some("from your hand"))

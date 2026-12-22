@@ -852,11 +852,11 @@ fn wave28c_p2_refusal_guards() {
         "Name:Too Many Sacrifices\nManaCost:2 B\nTypes:Artifact\n\
          A:AB$ Draw | Cost$ Sac<16/Treasure> | NumCards$ 1"
     ));
-    // Multi-object UnlessCost stays refused (PlayerMayPayCostOr holds one CostPart).
+    // More objects than a price names stay refused.
     assert!(refused_w28c(
         "Name:Jokulmorder\nManaCost:4 U U U\nTypes:Creature Leviathan\nPT:12/12\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigSacUnless\n\
-         SVar:TrigSacUnless:DB$ Sacrifice | UnlessCost$ Sac<5/Land> | UnlessPayer$ You"
+         SVar:TrigSacUnless:DB$ Sacrifice | UnlessCost$ Sac<77/Land> | UnlessPayer$ You"
     ));
 }
 

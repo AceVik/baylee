@@ -420,6 +420,12 @@ together. Damage dealt together outside combat, by one instruction or by
 several, is also one event to "deals damage" and "is dealt damage"
 (CR 603.2c, `trigger::damage_events`), as a step's combat damage was before.
 Below it each part was dealt, and seen by triggers and prevention, on its own.
+"If its prowl cost was paid" and evoke's sacrifice ask for the card's own
+alternative cost (CR 118.9); below it one another card offers (Omniscience,
+Fist of Suns) counted as well. An ability that asks about its source after it
+left ("if it has a counter on it") and "an equipped or enchanted creature dies"
+read the permanent as it left the battlefield (CR 603.10a, 608.2h,
+`eval::last_known`); below it they read the card where it went.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

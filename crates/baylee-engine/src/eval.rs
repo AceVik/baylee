@@ -8,6 +8,7 @@ mod conditions;
 mod defender_conditions;
 #[cfg(test)]
 mod ice_condition_tests;
+mod last_known;
 mod names;
 mod protection;
 mod relations;
@@ -692,27 +693,18 @@ pub(crate) fn matches_projected_with_choices(
                 })
         }
         Filter::HasAnyCounter => obj.counters.iter().any(|(_, n)| n > 0),
-        Filter::Enchanted => state.battlefield_seen().any(|id| {
-            state.object(id).is_some_and(|aura| {
-                aura.attached_to == Some(obj.id)
-                    && aura
-                        .characteristics()
-                        .subtypes
-                        .contains(baylee_core::generated::subtypes::enchantment::AURA)
-            })
-        }),
-        Filter::Equipped => state.battlefield_seen().any(|id| {
-            state.object(id).is_some_and(|equip| {
-                equip.attached_to == Some(obj.id)
-                    && equip
-                        .characteristics()
-                        .subtypes
-                        .contains(baylee_core::generated::subtypes::artifact::EQUIPMENT)
-            })
-        }),
-        Filter::CmcEqualsCountersOnSource(kind) => state
-            .object(this)
-            .is_some_and(|src| chars.mana_value() == u32::from(src.counters.get(*kind))),
+        Filter::Enchanted => last_known::wears(
+            state,
+            obj,
+            baylee_core::generated::subtypes::enchantment::AURA,
+        ),
+        Filter::Equipped => last_known::wears(
+            state,
+            obj,
+            baylee_core::generated::subtypes::artifact::EQUIPMENT,
+        ),
+        Filter::CmcEqualsCountersOnSource(kind) => last_known::counters(state, this, *kind)
+            .is_some_and(|counters| chars.mana_value() == u32::from(counters)),
         Filter::NotControlledByReferenceController => context
             .reference
             .and_then(|reference| state.object_or_departed(reference))
@@ -743,6 +735,16 @@ pub(crate) fn matches_projected_with_choices(
                             other.kind == ObjectKind::Permanent
                                 && other.characteristics().name == chars.name
                         })
+                })
+        }
+        Filter::SharesNameWithPermanent(filter) => {
+            chars.name != crate::state::NAMELESS
+                && state.battlefield_seen().any(|id| {
+                    state.object(id).is_some_and(|other| {
+                        other.kind == ObjectKind::Permanent
+                            && other.characteristics().name == chars.name
+                            && matches_with_context(filter, state, other, you, context)
+                    })
                 })
         }
         Filter::SharesColorWithExiledWithSource => {

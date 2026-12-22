@@ -139,6 +139,8 @@ mod r4_replenish;
 mod r4_rowen;
 mod r5_final_fortune;
 mod r5_grand_abolisher;
+mod r5_johan;
+mod r5_ogre_marauder;
 mod r5_wan_shi_tong_librarian;
 
 /// One card's definition below the revision that changed it.
@@ -397,6 +399,11 @@ static ROWS: &[Row] = &[
         old: &r0_hungry_for_more::CARD,
     },
     Row {
+        card: baylee_core::generated::index::JOHAN,
+        fixed_in: 6,
+        old: &r5_johan::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::KAVARON_HARRIER,
         fixed_in: 1,
         old: &r0_kavaron_harrier::CARD,
@@ -485,6 +492,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NURTURING_PIXIE,
         fixed_in: 1,
         old: &r0_nurturing_pixie::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::OGRE_MARAUDER,
+        fixed_in: 6,
+        old: &r5_ogre_marauder::CARD,
     },
     Row {
         card: baylee_core::generated::index::OLIVIA_VOLDAREN,

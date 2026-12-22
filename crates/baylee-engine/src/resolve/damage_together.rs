@@ -15,7 +15,7 @@ use super::{Resolution, flatten, life};
 use crate::choice::Pending;
 use crate::damage::Assignment;
 use crate::state::GameState;
-use baylee_cards_dsl::{Amount, Effect, ThisWay};
+use baylee_cards_dsl::{Amount, Effect, Filter, ThisWay};
 
 /// The effects of one list as a resolution runs them.
 ///
@@ -37,10 +37,13 @@ pub fn program(state: &GameState, effects: &'static [Effect]) -> Vec<Effect> {
 fn fold(effects: &'static [Effect], out: &mut Vec<Effect>) {
     let mut at = 0;
     while at < effects.len() {
+        let first = first_amount(&effects[at]);
         let run = effects[at..]
             .iter()
             .enumerate()
-            .take_while(|(n, effect)| joins(effect, *n > 0))
+            .take_while(|(n, effect)| {
+                *n == 0 && joins(effect, false) || *n > 0 && continues(effect, first)
+            })
             .count();
         if run > 1 {
             out.push(Effect::Sequence(&effects[at..at + run]));
@@ -85,18 +88,108 @@ fn joins(effect: &Effect, later: bool) -> bool {
     if let Some(inner) = of_a_group(effect) {
         return !inner.is_empty() && inner.iter().all(|part| joins(part, true));
     }
-    let amount = match effect {
+    match amount_of(effect) {
+        Some(amount) => !later || !reads_an_outcome(amount, 0),
+        None => matches!(effect, Effect::EventObjectDealsDamageEqualToPower { .. }),
+    }
+}
+
+/// Whether `effect` goes on with the sentence whose first amount is `first`.
+///
+/// The list does not say where a sentence ends. An amount damage can change
+/// ("damage equal to your life total") is read again by a sentence of its
+/// own, so it goes on only where the sentence prints one amount for all of
+/// its parts ("damage equal to its power to that creature and to you").
+fn continues(effect: &Effect, first: Option<&Amount>) -> bool {
+    if let Some(inner) = of_a_group(effect) {
+        return !inner.is_empty() && inner.iter().all(|part| continues(part, first));
+    }
+    amount_of(effect).is_some_and(|amount| Some(amount) == first || settled(amount, 0))
+}
+
+fn first_amount(effect: &'static Effect) -> Option<&'static Amount> {
+    match of_a_group(effect) {
+        Some(inner) => inner.first().and_then(first_amount),
+        None => amount_of(effect),
+    }
+}
+
+/// The amount a damage instruction prints.
+fn amount_of(effect: &Effect) -> Option<&Amount> {
+    match effect {
         Effect::DealDamage { amount, .. }
         | Effect::DealDamageEach { amount, .. }
         | Effect::DealDamageToAttached { amount }
         | Effect::DealDamageToTargetController { amount }
         | Effect::GrantorDealsDamage { amount, .. }
         | Effect::EventObjectDealsDamage { amount, .. }
-        | Effect::EventObjectDealsDamageEach { amount, .. } => amount,
-        Effect::EventObjectDealsDamageEqualToPower { .. } => return true,
-        _ => return false,
-    };
-    !later || !reads_an_outcome(amount, 0)
+        | Effect::EventObjectDealsDamageEach { amount, .. } => Some(amount),
+        _ => None,
+    }
+}
+
+/// Whether no damage can change `amount` before the resolution goes on. Life
+/// totals, counters and powers it can; permanents do not leave in the middle
+/// of a resolution, so a count of them stands. What is not named here makes
+/// a sentence of its own.
+fn settled(amount: &Amount, depth: u8) -> bool {
+    if depth >= 8 {
+        return false;
+    }
+    match amount {
+        Amount::Fixed(_)
+        | Amount::X
+        | Amount::XIfSourceWasForetold { .. }
+        | Amount::XPlusCommanderCasts
+        | Amount::DoubleX
+        | Amount::EventAmount
+        | Amount::SacrificedManaValue
+        | Amount::SacrificedPower
+        | Amount::SacrificedToughness
+        | Amount::SacrificedTotalPower
+        | Amount::RememberedManaValue
+        | Amount::ManaSpentToCast
+        | Amount::TimesKicked
+        | Amount::LastDieRoll
+        | Amount::LibrarySize(_)
+        | Amount::HandSize(_)
+        | Amount::StartingLifeTotal(_) => true,
+        Amount::CountOf { filter, .. } | Amount::ControlledCount { filter, .. } => {
+            of_a_kind(filter, 0)
+        }
+        Amount::Half { base, .. }
+        | Amount::Divided { base, .. }
+        | Amount::Times { base, .. }
+        | Amount::Plus { base, .. }
+        | Amount::SaturatingSub { base, .. }
+        | Amount::ConstantMinus { subtract: base, .. } => settled(base, depth + 1),
+        Amount::Sum { left, right } | Amount::Difference { left, right } => {
+            settled(left, depth + 1) && settled(right, depth + 1)
+        }
+        _ => false,
+    }
+}
+
+/// Whether `filter` asks only what a card is and whose.
+fn of_a_kind(filter: &Filter, depth: u8) -> bool {
+    match filter {
+        Filter::Any
+        | Filter::This
+        | Filter::Another
+        | Filter::IsToken
+        | Filter::HasType(_)
+        | Filter::HasSubtype(_)
+        | Filter::HasSupertype(_)
+        | Filter::HasColor(_)
+        | Filter::ControlledByYou
+        | Filter::ControlledBy(_)
+        | Filter::OwnedBy(_) => true,
+        Filter::Not(inner) => depth < 8 && of_a_kind(inner, depth + 1),
+        Filter::And(all) | Filter::Or(all) => {
+            depth < 8 && all.iter().all(|one| of_a_kind(one, depth + 1))
+        }
+        _ => false,
+    }
 }
 
 /// Whether `amount` counts what the instructions before it did.

@@ -20,6 +20,7 @@ use rustc_hash::FxHashMap;
 
 mod delayed;
 mod discard;
+mod draw_instead;
 mod draw_offer;
 mod entry_history;
 pub use draw_offer::{DrawReplacement, FrontDraw};
@@ -48,6 +49,7 @@ mod setup;
 mod supplies;
 #[cfg(test)]
 mod tests;
+pub(crate) mod unspent_mana;
 mod upkeep_history;
 
 pub(crate) use hash::{
@@ -1054,6 +1056,8 @@ pub struct GameState {
     pub(crate) source_memory: crate::sources::SourceMemory,
     /// The effect generation the characteristic caches were computed at.
     pub characteristics_generation: u64,
+    /// The unspent mana that generation counted, where something counts it.
+    pub(crate) projected_mana: u64,
     /// Scratch list reused by [`GameState::refresh_characteristics`].
     ///
     /// A refresh runs after every effect-set change, so allocating its
@@ -1223,6 +1227,7 @@ impl GameState {
             damage_sources,
             source_memory,
             characteristics_generation,
+            projected_mana: _,
             projection_ids,
             projected_cross_zone,
             token_cleanup,
@@ -1605,6 +1610,14 @@ impl GameState {
     /// needs in order to record an event only for a permanent that was
     /// tapped.
     pub fn set_tapped(&mut self, id: ObjectId, tapped: bool) -> bool {
+        // What can't happen is not replaced either: a stun counter stays.
+        if !tapped
+            && self.object(id).is_some_and(|o| {
+                o.zone == Zone::Battlefield && crate::effects::cant_become_untapped(self, o)
+            })
+        {
+            return false;
+        }
         if !tapped
             && self.object(id).is_some_and(|o| {
                 o.zone == Zone::Battlefield

@@ -699,6 +699,12 @@ pub enum Filter {
     /// has now, so one that lost them has none. Appended to preserve replay
     /// identities.
     HasToxic,
+    /// Has the same name (`CR 201.2`) as a permanent on the battlefield that
+    /// matches the inner filter, which is read for the same player: "a card
+    /// with the same name as a legendary permanent you control" (Key to the
+    /// Side-Door). A nameless object shares a name with nothing (CR 201.2a).
+    /// Lane "faults", appended to preserve replay identities.
+    SharesNameWithPermanent(&'static Filter),
 }
 
 /// What kind of source produced mana a spell was cast with

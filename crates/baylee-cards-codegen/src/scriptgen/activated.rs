@@ -1235,8 +1235,10 @@ impl Tx<'_> {
         let second_targets = Self::second_target_req_expr(&spec.chain)
             .map_or_default(|req| format!(", second_targets = Some({req})"));
         let zone = spec.zone_suffix;
-        let mana_ability =
-            spec.chain.could_add_mana && !spec.chain.moves_library && spec.chain.target.is_none();
+        let mana_ability = spec.chain.could_add_mana
+            && !spec.chain.moves_library
+            && !Self::lane_faults_cost_moves_library(&cost)
+            && spec.chain.target.is_none();
         self.reject_free_counter_x_loop(&cost, mana_ability, x_min)?;
         let timing = self.activated_timing_suffix(spec, mana_ability)?;
         if spec.chain.has_times_kicked_target() {
@@ -1602,7 +1604,9 @@ impl Tx<'_> {
                 || part.starts_with("ExileFromHand(")
                 || part.starts_with("ExileFromGraveyard(")
                 || part.starts_with("ExileFromGraveyardX(")
+                || part.starts_with("MoveCard(")
                 || part.starts_with("ExileTopOfLibrary(")
+                || part.starts_with("Do(")
                 || part.starts_with("Discard(")
                 || part.starts_with("DiscardX(")
                 || part.starts_with("TapOther(")
@@ -4113,7 +4117,7 @@ impl Tx<'_> {
                     Price::Generic(m) => OptionalTriggerPrice::Generic(m),
                     Price::Printed(c) => OptionalTriggerPrice::Printed(c),
                     Price::Part(p) => OptionalTriggerPrice::CostPart(p),
-                    Price::RepeatedMana { .. } => return None,
+                    Price::RepeatedMana { .. } | Price::Together(_) => return None,
                 },
             ));
         }

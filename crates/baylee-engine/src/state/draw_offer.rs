@@ -81,6 +81,16 @@ pub enum DrawReplacement {
     /// instead (CR 903.9b; rules revision 1 on). Yes replaces that one draw,
     /// so no card is drawn for it (CR 614.6); no draws the commander.
     Commander(baylee_core::ids::DamageSourceRef),
+    // Lane "faults" (`ReplacementRule::DrawInstead`).
+    /// Choose land or nonland, which the revealing then looks for.
+    LandOrNonland {
+        /// The permanent whose replacement it is.
+        source: ObjectId,
+        /// Whether the other cards go to the bottom in a random order.
+        random_order: bool,
+    },
+    /// Return a card from the graveyard to the hand instead.
+    ReturnFromGraveyard(ObjectId),
 }
 
 /// What the replacements have done so far to the draw at the front of
@@ -242,6 +252,11 @@ enum Mandatory {
         source: Option<ObjectId>,
         replacement: baylee_cards_dsl::NextDrawReplacement,
     },
+    /// `ReplacementRule::DrawInstead` without "you may".
+    Instead {
+        source: ObjectId,
+        rule: ReplacementRule,
+    },
 }
 
 impl Mandatory {
@@ -262,7 +277,8 @@ impl Mandatory {
             | Self::RevealAllMatching { source, .. }
             | Self::ReplaceWithDrawsThen { source, .. }
             | Self::EmptyLibraryCounters { source, .. }
-            | Self::EmptyLibraryReanimateOrLose { source, .. } => Some(source),
+            | Self::EmptyLibraryReanimateOrLose { source, .. }
+            | Self::Instead { source, .. } => Some(source),
             Self::Lamp { source, .. }
             | Self::Wish { source, .. }
             | Self::NextDrawReplace { source, .. } => source,
@@ -382,6 +398,9 @@ impl GameState {
                                     crate::eval::condition_holds(self, r.controller, r.source, c)
                                 })
                         }
+                        ReplacementRule::DrawInstead { optional: true, .. } => {
+                            r.controller == player
+                        }
                         _ => false,
                     }
             })
@@ -399,7 +418,8 @@ impl GameState {
                 | ReplacementRule::ReplaceDrawRevealAllMatching { .. }
                 | ReplacementRule::ReplaceDrawEmptyLibraryWithCounters { .. }
                 | ReplacementRule::ReplaceDrawEmptyLibraryReanimateOrLose { .. }
-                | ReplacementRule::ReplaceDrawMaySearchToHand { .. } => r.controller == player,
+                | ReplacementRule::ReplaceDrawMaySearchToHand { .. }
+                | ReplacementRule::DrawInstead { .. } => r.controller == player,
                 ReplacementRule::OpponentsExtraDrawsYouDraw => {
                     self.is_opponent(player, r.controller)
                 }
@@ -771,6 +791,12 @@ impl GameState {
                     filter,
                 })
             }
+            ReplacementRule::DrawInstead {
+                optional: false, ..
+            } if r.controller == player => Some(Mandatory::Instead {
+                source: r.source,
+                rule: r.rule,
+            }),
             _ => None,
         }
     }
@@ -1360,6 +1386,7 @@ impl GameState {
                 self.apply_draw_win(player, source);
                 None
             }
+            Mandatory::Instead { source, rule } => self.apply_draw_instead(player, source, rule),
             Mandatory::LookTop {
                 source,
                 rule,
@@ -1583,8 +1610,9 @@ impl GameState {
                 .is_ok()
             {
                 if face_down {
-                    if let Some(obj) = self.object_mut(top) {
-                        obj.status.insert(Status::FACE_DOWN);
+                    if self.object(top).is_some_and(|o| o.zone == Zone::Exile) {
+                        self.blank_exiled_card(top);
+                        self.invalidate_projections();
                     }
                 } else if may_play_this_turn
                     && let Some(version) = self.object(top).map(|o| o.version)
@@ -1793,6 +1821,7 @@ impl GameState {
                     ReplacementRule::MaySkipDrawStepGainLife(_)
                     | ReplacementRule::MaySkipDrawStepDraw
                     | ReplacementRule::ReplaceDrawMaySearchToHand { .. }
+                    | ReplacementRule::DrawInstead { optional: true, .. }
                         if r.controller == player =>
                     {
                         Some(r.rule)
@@ -1824,6 +1853,12 @@ impl GameState {
                         self.take_front_draw();
                     } else {
                         return Some((player, DrawReplacement::SearchLibrary(source)));
+                    }
+                }
+                Some(rule @ ReplacementRule::DrawInstead { .. }) => {
+                    self.draws_replaced = self.draws_replaced.wrapping_add(1);
+                    if let Some(next) = self.apply_draw_instead(player, source, rule) {
+                        return Some((player, next));
                     }
                 }
                 Some(ReplacementRule::MaySkipDrawStepGainLife(life)) => {
@@ -1877,7 +1912,11 @@ impl GameState {
             DrawReplacement::Skip(_)
             | DrawReplacement::Deny { .. }
             | DrawReplacement::MiracleReveal(_)
+            | DrawReplacement::LandOrNonland { .. }
             | DrawReplacement::Commander(_) => {}
+            DrawReplacement::ReturnFromGraveyard(_) => {
+                self.return_instead_of_draw(player, chosen.first().copied());
+            }
             DrawReplacement::Wish(effect) => {
                 self.draw_wish_answered(player, effect, chosen.first().copied());
             }
@@ -2249,6 +2288,15 @@ impl GameState {
                 1,
                 ChoicePrompt::PutOntoBattlefield,
             ),
+            DrawReplacement::LandOrNonland { source, .. } => {
+                Self::land_or_nonland_question(player, source)
+            }
+            DrawReplacement::ReturnFromGraveyard(_) => choose(
+                self.draw_front.looked.clone(),
+                1,
+                1,
+                ChoicePrompt::PutIntoHand,
+            ),
             DrawReplacement::MultiOrder => {
                 let n = self.draws_to_offer.front().map_or(0, |&(_, n)| n);
                 let mut options = Vec::new();
@@ -2274,6 +2322,7 @@ impl GameState {
                             | ReplacementRule::MaySkipDrawStepGainLife(_)
                             | ReplacementRule::SkipDrawInstead { optional: true, .. }
                             | ReplacementRule::ReplaceDrawMaySearchToHand { .. }
+                            | ReplacementRule::DrawInstead { optional: true, .. }
                     )
                 )
             })?;

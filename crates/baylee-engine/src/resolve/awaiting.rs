@@ -1672,6 +1672,20 @@ pub enum AwaitingOp {
         /// Contingent branch effect.
         effect: &'static Effect,
     },
+    /// Whether the price of [`Effect::PlayerMayPayTogether`] is paid.
+    ConfirmPriceTogether {
+        /// Who decides and pays.
+        player: PlayerId,
+        /// The whole price.
+        price: &'static baylee_cards_dsl::PriceTogether,
+    },
+    /// The objects that pay [`Effect::PlayerMayPayTogether`], all of them.
+    PriceTogether {
+        /// Who pays.
+        player: PlayerId,
+        /// The whole price.
+        price: &'static baylee_cards_dsl::PriceTogether,
+    },
     /// Initial yes/no confirmation when `res.x` was already announced for a
     /// counted `PlayerMayPayCostOr`/`Then` (`required >= 1`).
     ConfirmCountedCost {
@@ -2382,6 +2396,12 @@ impl AwaitingOp {
             } => crate::state::structural_fingerprint(&(
                 125_u8, on_payment, player, cost, required, effect,
             )),
+            Self::ConfirmPriceTogether { player, price } => {
+                crate::state::structural_fingerprint(&(742_u16, player, price))
+            }
+            Self::PriceTogether { player, price } => {
+                crate::state::structural_fingerprint(&(743_u16, player, price))
+            }
             Self::ConfirmCountedCost {
                 on_payment,
                 player,

@@ -660,6 +660,13 @@ impl Effect {
     pub fn branches(&self) -> (&'static [Effect], &'static [Effect]) {
         const NONE: &[Effect] = &[];
         match self {
+            Effect::PlayerMayPayTogether(crate::effect::PriceTogether {
+                player: _,
+                objects: _,
+                life: _,
+                paid,
+                unpaid,
+            }) => (paid, unpaid),
             Effect::SacrificeNOrElse { filter: _, count: _, otherwise }
             | Effect::PlayerMayPayOneOfCostsOr {
                 player: _,

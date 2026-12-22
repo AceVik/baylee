@@ -1318,6 +1318,12 @@ pub(crate) fn condition_with_event_amount(
     event: Option<baylee_core::ids::DamageSourceRef>,
     event_amount: Option<u32>,
 ) -> bool {
+    if let Condition::SourceMatches(filter) = condition
+        && let Some(answer) =
+            super::last_known::source_matches(state, filter, you, context, source_version)
+    {
+        return answer;
+    }
     match condition {
         Condition::ClassLevelExactly(level) => state
             .damage_source(context.source, source_version)

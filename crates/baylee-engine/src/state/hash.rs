@@ -130,6 +130,8 @@ impl GameState {
             damage_sources,
             source_memory,
             characteristics_generation,
+            // Derived from the pools, which the players hash.
+            projected_mana: _,
             // Scratch, always left empty.
             projection_ids: _,
             // A cache flag, derived from the effects hashed below.
@@ -4059,6 +4061,11 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(617);
         }
+        F::SharesNameWithPermanent(inner) => {
+            h.u8(255);
+            h.u16(741);
+            filter_hash(h, inner);
+        }
     }
 }
 
@@ -4097,6 +4104,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)
         | F::ControllerControls(inner)
+        | F::SharesNameWithPermanent(inner)
         | F::TargetsYouControl(inner)
         | F::FirstMatchingSpellThisTurn(inner)
         | F::ActivatedAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),

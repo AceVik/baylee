@@ -406,11 +406,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }) else {
                     return Err(EngineError::IllegalAction("no such cast mode"));
                 };
+                if let Some(PlanKind::SkipDraw { source }) = self.pending_plan {
+                    self.pending_plan = None;
+                    let defer_miracle = self.defer_miracle_reveal();
+                    if let Some((next_player, next)) =
+                        self.state.draw_mode_answered(source, index, defer_miracle)
+                    {
+                        self.ask_draw_skip(next_player, next);
+                    }
+                    return Ok(());
+                }
                 if self.resolution.as_ref().is_some_and(|res| {
                     matches!(
                         res.awaiting,
                         Some(
                             resolve::AwaitingOp::Dungeon { .. }
+                                | resolve::AwaitingOp::SkipDraw { .. }
                                 | resolve::AwaitingOp::MutatePosition
                                 | resolve::AwaitingOp::ChooseEffect { .. }
                                 | resolve::AwaitingOp::ChooseEffectRestricted { .. }

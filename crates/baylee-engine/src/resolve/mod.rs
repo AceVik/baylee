@@ -28,7 +28,9 @@ mod bird_entry;
 mod names;
 pub(crate) mod wave4_combat;
 pub use names::resume_name;
-pub(crate) use wave4_combat::finish_sneak_enter_attacking;
+pub(crate) use wave4_combat::{
+    creatures_may_join_combat, finish_enter_attacking, finish_sneak_enter_attacking,
+};
 mod chosen;
 pub(crate) mod clash;
 mod class;
@@ -144,6 +146,7 @@ pub(crate) mod mutate;
 mod permissions;
 mod piles;
 mod player_number_choices;
+mod price_together;
 mod private_hand;
 #[cfg(test)]
 mod private_hand_tests;
@@ -2122,6 +2125,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_reads_resolution_player_at(f, depth),
         _ => false,
     }
@@ -3108,6 +3112,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::ChooseOne { .. }
         | Effect::ChooseOneRestricted { .. }
         | Effect::PlayerMayPayOneOfCostsOr { .. }
+        | Effect::PlayerMayPayTogether(_)
         | Effect::PlayersChooseMode(_)
         | Effect::CreepingDread { .. }
         | Effect::PhyrexianGrimoire { .. }

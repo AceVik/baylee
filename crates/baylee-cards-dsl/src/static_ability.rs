@@ -10,6 +10,7 @@ use crate::KeywordSet;
 use crate::filter::Filter;
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::SubtypeId;
+use baylee_core::mana::ManaColor;
 use baylee_core::types::TypeSet;
 
 /// The characteristic layers (CR 613.1), in application order.
@@ -2531,6 +2532,42 @@ pub enum Modifier {
     /// Opponents of the effect's controller cannot activate abilities of
     /// matching permanents, including abilities any player can activate.
     OpponentsCantActivate,
+    // Lane "faults" (22.12.2026), all appended to preserve replay identities.
+    /// "You don't lose unspent red mana as steps and phases end" (Leyline
+    /// Tyrant, Upwelling; CR 106.4, 500.5). An effect that empties a pool
+    /// still does.
+    UnspentManaStays {
+        /// Whose mana, relative to the effect's controller.
+        who: crate::PlayerRel,
+        /// Mana of this type only, or all of it.
+        color: Option<ManaColor>,
+    },
+    /// "If you would lose unspent mana, that mana becomes colorless instead"
+    /// (Horizon Stone, Kruphix; CR 614.1a), however it would be lost.
+    UnspentManaBecomes(ManaColor),
+    /// "Enchanted creature can't become untapped" (Frozen in Ice): no untap
+    /// step, effect or cost untaps it, and nothing that would happen instead
+    /// of untapping happens (CR 101.2, 614.17). [`Self::DoesNotUntap`] is
+    /// about the untap step alone.
+    CantBecomeUntapped,
+    /// "If [the affected permanent] would be destroyed, instead …"
+    /// (CR 701.8, 614.1a).
+    InsteadOfDestruction(DestructionInstead),
+    /// "If a creature you control would connive, instead you draw a card,
+    /// then that creature connives" (Leader, Super-Genius).
+    DrawBeforeConniving,
+}
+
+/// What happens to a permanent instead of being destroyed
+/// ([`Modifier::InsteadOfDestruction`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DestructionInstead {
+    /// All its counters of a kind are removed, and all damage dealt to it is
+    /// healed (Dr. McCoy).
+    RemoveCountersAndHeal(crate::CounterKind),
+    /// The source of the effect is sacrificed, and the permanent gains
+    /// indestructible until end of turn (Harmonious Emergence).
+    SacrificeSourceForIndestructible,
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -2888,6 +2925,10 @@ pub enum PtCount {
     /// Counters of the named kind on the affected object (Clamavus, Toxrill).
     /// Appended to preserve replay identities.
     CountersOnAffected(crate::CounterKind),
+    /// Unspent mana in the pool of the effect's controller, of one type or of
+    /// all (Omnath, Locus of Mana; lane "faults"). Appended to preserve replay
+    /// identities.
+    UnspentMana(Option<ManaColor>),
 }
 
 impl Modifier {
@@ -3095,6 +3136,11 @@ impl Modifier {
             | Self::ExtraLandDrops(_)
             | Self::OpponentsCastAsSorcery
             | Self::OpponentsCantActivate
+            | Self::UnspentManaStays { .. }
+            | Self::UnspentManaBecomes(_)
+            | Self::CantBecomeUntapped
+            | Self::InsteadOfDestruction(_)
+            | Self::DrawBeforeConniving
             | Self::CantActivate
             | Self::CantActivateNonMana
             | Self::ChosenNameCantActivate
@@ -3972,6 +4018,57 @@ pub enum ReplacementRule {
         /// New base toughness.
         toughness: i16,
     },
+    // Lane "faults" (22.12.2026), all appended to preserve replay identities.
+    /// "If one or more Food tokens would be created under your control,
+    /// instead create one of each of these": each matching token is replaced
+    /// by one of every kind (CR 614.1a).
+    TokensBecomeOneOfEach {
+        /// Whose tokens, relative to the source's controller.
+        controller_filter: &'static Filter,
+        /// Which tokens are replaced.
+        token_filter: &'static Filter,
+        /// One of each of these is created instead.
+        tokens: &'static [&'static crate::TokenDef],
+        /// Asked as the tokens would be created.
+        condition: Option<crate::Condition>,
+    },
+    /// "If a creature you control would enter while you control an attacking
+    /// creature, instead it enters tapped and attacking": its controller
+    /// chooses what it attacks as it enters (CR 508.4).
+    EnterTappedAttacking {
+        /// Prospective permanents affected.
+        filter: &'static Filter,
+        /// Asked of the source and its controller as each would enter.
+        condition: crate::ability::Condition,
+    },
+    /// "If you would draw a card, (you may) … instead", card by card
+    /// (CR 121.6, 614.11).
+    DrawInstead {
+        /// "You may".
+        optional: bool,
+        /// What happens instead of the draw.
+        instead: DrawInstead,
+    },
+}
+
+/// What [`ReplacementRule::DrawInstead`] does with one draw.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DrawInstead {
+    /// "Put a study counter on this."
+    Counter(crate::CounterKind),
+    /// "Choose land or nonland and reveal cards from the top of your library
+    /// until you reveal a card of the chosen kind. Put that card into your
+    /// hand and the others on the bottom of your library."
+    RevealUntilKind {
+        /// "In a random order", else in any order.
+        random_order: bool,
+    },
+    /// "Return a card from your graveyard to your hand. If you can't, you
+    /// lose the game."
+    ReturnFromGraveyardOrLose,
+    /// "Exile the top card of your library face down", among the cards
+    /// exiled with the source.
+    ExileTopFaceDown,
 }
 
 /// Event-cause predicate for [`ReplacementRule::TriggerMultiplierMatching`]
@@ -4413,6 +4510,14 @@ mod tests {
             Modifier::ExtraLandDrops(2),
             Modifier::OpponentsCastAsSorcery,
             Modifier::OpponentsCantActivate,
+            Modifier::UnspentManaStays {
+                who: crate::PlayerRel::You,
+                color: Some(ManaColor::Red),
+            },
+            Modifier::UnspentManaBecomes(ManaColor::Colorless),
+            Modifier::CantBecomeUntapped,
+            Modifier::InsteadOfDestruction(DestructionInstead::SacrificeSourceForIndestructible),
+            Modifier::DrawBeforeConniving,
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::SpellCastLimitPerTurn {

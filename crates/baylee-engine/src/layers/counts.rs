@@ -161,6 +161,9 @@ pub(super) fn pt_count(
         baylee_cards_dsl::PtCount::GreatestManaValueAmong(filter) => {
             greatest_mana_value_among(state, obj, c, you, filter, context)
         }
+        baylee_cards_dsl::PtCount::UnspentMana(color) => {
+            return crate::state::unspent_mana::in_pool(state, you, color);
+        }
         baylee_cards_dsl::PtCount::PartySize(who) => {
             max_party_size(state, obj, c, you, who, context)
         }

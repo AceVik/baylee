@@ -594,6 +594,21 @@ fn matches_at(
         Filter::TargetsYouControl(filter) => {
             return targets_you_control_matching(view, object, filter);
         }
+        Filter::SharesNameWithPermanent(inner) => {
+            let mut unknown = false;
+            for other in view
+                .battlefield
+                .iter()
+                .filter(|other| !other.name.is_empty() && other.name == object.name)
+            {
+                match matches_at(view, other, inner, depth + 1) {
+                    Some(true) => return Some(true),
+                    Some(false) => {}
+                    None => unknown = true,
+                }
+            }
+            return (!unknown).then_some(false);
+        }
         Filter::HasKeyword(keywords) => {
             // `KeywordSet::contains` means ANY requested bit, not all bits.
             let present = object.keywords & keywords.bits();

@@ -832,6 +832,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         Filter::AttachedTo(_)
         | Filter::BlockedThisTurnBy(_)
         | Filter::SharesNameWithAnotherPermanent
+        | Filter::SharesNameWithPermanent(_)
         | Filter::SharesAColorWith(_)
         | Filter::SharesColorWithMostCommon(_)
         | Filter::SharesCreatureTypeWith(_)
@@ -1501,6 +1502,11 @@ fn apply(
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
         | Modifier::OpponentsCantActivate
+        | Modifier::UnspentManaStays { .. }
+        | Modifier::UnspentManaBecomes(_)
+        | Modifier::CantBecomeUntapped
+        | Modifier::InsteadOfDestruction(_)
+        | Modifier::DrawBeforeConniving
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery

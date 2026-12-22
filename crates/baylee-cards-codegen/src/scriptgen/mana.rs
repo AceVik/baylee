@@ -2718,6 +2718,8 @@ impl Tx<'_> {
                 parts.push(self.sub_counter_cost(n, kind, token)?);
             } else if let Some((kind, body)) = object_cost(token) {
                 parts.extend(self.object_cost_part(kind, body, token)?);
+            } else if let Some(read) = self.lane_faults_library_cost(token) {
+                parts.extend(read?);
             } else if token.starts_with("Blight<") {
                 parts.push(self.parse_blight_cost_token(token)?);
             } else if token.starts_with("Reveal<") {
@@ -3141,7 +3143,8 @@ impl Tx<'_> {
         let multi_parts = (matches!(
             kind,
             "Sac" | "Discard" | "ExileFromGrave" | "Return" | "Exile"
-        ) || (self.in_alternative_cost && kind == "ExileFromHand"))
+        ) || (self.in_alternative_cost && kind == "ExileFromHand")
+            || (self.trigger_mode.is_some() && kind == "tapXType"))
             && n.parse::<usize>()
                 .is_ok_and(|count| (2..=15).contains(&count))
             && !is_self_name;

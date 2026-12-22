@@ -262,11 +262,18 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   outlives the loss of the creature's abilities (CR 613.11): Retro-Mutation
 ///   keeps its creature at home. Before, the effect that took the abilities
 ///   took the restriction too.
+///   Ogre Marauder and Johan gain the sentence as an ability and lose it with
+///   the others; earlier games keep the definitions that state it as a rule.
 ///   The damage of one sentence ("2 damage to any target and 3 damage to you",
 ///   "each of those creatures deals damage equal to its power") is one event
 ///   (CR 120.4), and "whenever this creature deals damage" or "is dealt
 ///   damage" triggers once for it. Before, each instruction, each creature and
 ///   each recipient was its own.
+///   "If its prowl cost was paid" and evoke's sacrifice ask for the card's own
+///   alternative cost (CR 118.9). Before, the cost Omniscience offers counted.
+///   "If it has a counter on it" of a source that left, and "an equipped
+///   creature dies", read the permanent as it left the battlefield (CR 603.10a,
+///   608.2h). Before, they read the card where it went.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

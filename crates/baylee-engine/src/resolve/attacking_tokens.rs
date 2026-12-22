@@ -56,6 +56,10 @@ pub(super) fn start(
     if tokens.is_empty() || !enters_attacking(state, res.controller) {
         return None;
     }
+    let tokens = not_yet_attacking(state, tokens);
+    if tokens.is_empty() {
+        return None;
+    }
     ask(
         state,
         res,
@@ -65,6 +69,13 @@ pub(super) fn start(
             player: None,
         },
     )
+}
+
+/// Leaves out what a replacement of its entry already put into combat
+/// (`ReplacementRule::EnterTappedAttacking`).
+fn not_yet_attacking(state: &GameState, mut creatures: Vec<ObjectId>) -> Vec<ObjectId> {
+    creatures.retain(|id| !state.combat.attackers().iter().any(|a| a.creature == *id));
+    creatures
 }
 
 /// Start combat-entry defender selection (CR 508.4, CR 506.3b) for any
@@ -81,7 +92,7 @@ pub(super) fn start_for_active(
     if creatures.is_empty() || state.has_left(active) || !enters_attacking(state, active) {
         return None;
     }
-    let eligible: Vec<ObjectId> = creatures
+    let eligible: Vec<ObjectId> = not_yet_attacking(state, creatures)
         .into_iter()
         .filter(|&id| {
             state.object(id).is_some_and(|o| {

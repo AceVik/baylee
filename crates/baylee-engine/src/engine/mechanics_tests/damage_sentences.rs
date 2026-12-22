@@ -102,8 +102,33 @@ static BURNS: &[AbilityDef] = &[
         x_value: baylee_cards_dsl::ActivationX::Any,
         cost_reduction: None,
     },
+    // "It deals 5 damage to you. It deals damage equal to your life total to
+    // target player."
+    free(
+        &[
+            hit(Amount::Fixed(5), TargetSpec::Player(PlayerRel::You)),
+            hit(MY_LIFE, TARGET_PLAYER),
+        ],
+        Some(TargetReq::one(TARGET_PLAYER)),
+    ),
+    // "It deals damage equal to half your life total, rounded down, to you
+    // and target player."
+    free(
+        &[
+            hit(HALF_MY_LIFE, TargetSpec::Player(PlayerRel::You)),
+            hit(HALF_MY_LIFE, TARGET_PLAYER),
+        ],
+        Some(TargetReq::one(TARGET_PLAYER)),
+    ),
 ];
 const TWO_TARGETS: u32 = 6;
+const THEN_MY_LIFE: u32 = 7;
+const HALF_MY_LIFE_TO_BOTH: u32 = 8;
+const MY_LIFE: Amount = Amount::LifeTotal(PlayerRel::You);
+const HALF_MY_LIFE: Amount = Amount::Half {
+    base: &MY_LIFE,
+    round_up: false,
+};
 const TARGET_CREATURE: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
 static OTHERS: Filter = Filter::And(&[Filter::CREATURE, Filter::Not(&Filter::This)]);
 static OTHERS_OF_MINE: Filter = Filter::And(&[Filter::YOUR_CREATURE, Filter::Not(&Filter::This)]);
@@ -240,6 +265,22 @@ fn a_second_sentence_is_a_second_event() {
             assert_eq!(life(&engine, me()), 20 + 2 - to_me, "{revision}: {ability}");
         }
     }
+}
+
+/// CR 608.2h: an amount the first sentence changes is read after it, and one
+/// amount printed for both parts is read once, before either.
+#[test]
+fn an_amount_damage_changes_is_read_when_its_sentence_is_reached() {
+    for revision in [5, RULES_REVISION] {
+        let mut engine = board(revision, &[BURNER], &[]);
+        use_it(&mut engine, BURNER, THEN_MY_LIFE, &[], &[them()]);
+        assert_eq!(life(&engine, them()), 20 - 15, "revision {revision}");
+        assert_eq!(life(&engine, me()), 20 - 5 + 2, "revision {revision}");
+    }
+    let mut engine = board(RULES_REVISION, &[BURNER], &[]);
+    use_it(&mut engine, BURNER, HALF_MY_LIFE_TO_BOTH, &[], &[them()]);
+    assert_eq!(life(&engine, them()), 10);
+    assert_eq!(life(&engine, me()), 10 + 1);
 }
 
 /// "An additional 1 damage" is one amount from one source.

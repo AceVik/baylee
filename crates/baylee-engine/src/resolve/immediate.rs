@@ -3908,7 +3908,7 @@ pub(super) fn exec_immediate(
         // answers only CR 500.5).
         Effect::LoseUnspentMana { who } => {
             for seat in players_of(who, state, you, res) {
-                state.players[seat.get() as usize].mana_pool = baylee_core::mana::ManaPool::new();
+                state.lose_unspent_mana(seat);
             }
             None
         }
@@ -4494,6 +4494,7 @@ pub(super) fn exec_immediate(
         | Effect::ChooseOne { .. }
         | Effect::ChooseOneRestricted { .. }
         | Effect::PlayerMayPayOneOfCostsOr { .. }
+        | Effect::PlayerMayPayTogether(_)
         | Effect::PlayersChooseMode(_)
         | Effect::CreepingDread { .. }
         | Effect::PhyrexianGrimoire { .. }

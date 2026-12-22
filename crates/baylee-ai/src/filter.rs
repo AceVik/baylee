@@ -373,6 +373,22 @@ impl HeuristicAgent {
                             && other.name == object.name
                     }),
             ),
+            Filter::SharesNameWithPermanent(inner) => {
+                if object.status.is_face_down() || object.name.is_empty() {
+                    return Some(false);
+                }
+                let mut unknown = false;
+                for other in view.battlefield.iter().filter(|other| {
+                    !other.status.is_face_down() && other.name == object.name
+                }) {
+                    match self.filter_matches(inner, view, other, ZoneRef::Battlefield, this) {
+                        Some(true) => return Some(true),
+                        Some(false) => {}
+                        None => unknown = true,
+                    }
+                }
+                (!unknown).then_some(false)
+            }
             Filter::SharesColorWithExiledWithSource => self
                 .profile
                 .plays(crate::AIProfile::CHOSEN_AND_LINKED_FILTERS)

@@ -844,6 +844,7 @@ impl Tx<'_> {
             "AttackRestrict" | "BlockRestrict" => {
                 ExtraOutcome::Handled(self.combat_restrict(&mode, p))
             }
+            "UnspentMana" => ExtraOutcome::Handled(self.lane_faults_unspent_mana_stays(p)),
             "CantDraw" => ExtraOutcome::Handled(self.cant_draw_static(p)),
             "IgnoreHexproof" => ExtraOutcome::Handled(self.ignore_hexproof_static(p)),
             "ManaConvert" => ExtraOutcome::Handled(self.mana_convert_static(p)),
@@ -3164,6 +3165,9 @@ impl Tx<'_> {
         let Some((event, p)) = Params::parse(spec) else {
             return ExtraOutcome::Pass;
         };
+        if let Some(read) = self.lane_faults_replacement(&event, &p) {
+            return ExtraOutcome::Handled(read);
+        }
         match event.as_str() {
             "BeginPhase" => self.replace_begin_phase_draw(p),
             "BeginTurn" => ExtraOutcome::Handled(self.replace_begin_turn(p)),
@@ -4808,7 +4812,7 @@ impl Tx<'_> {
         self.deny("replacement `R: Event$ CreateToken`".to_string())
     }
 
-    fn resolve_token_body(&self, stem: &str) -> Option<crate::tokengen::TokenBody> {
+    pub(super) fn resolve_token_body(&self, stem: &str) -> Option<crate::tokengen::TokenBody> {
         let trimmed = stem.trim();
         if trimmed.is_empty() || trimmed == "Chosen" {
             return None;
@@ -5291,7 +5295,7 @@ fn strip_token_ctrl_alt(alt: &str) -> Option<(Option<&'static str>, String)> {
     Some((ctrl, tok))
 }
 
-fn parse_token_rule_scope(
+pub(super) fn parse_token_rule_scope(
     valid_token: Option<&str>,
     valid_player: Option<&str>,
 ) -> Option<(&'static str, String)> {

@@ -22,8 +22,8 @@
 //! about the table and not about the board.
 
 use baylee_cards_dsl::{
-    AbilityDef, Amount, Cost, CostPart, CounterKind, Duration, Effect, Filter, KeywordSet,
-    Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
+    AbilityDef, Amount, Cost, CostDeed, CostPart, CounterKind, Duration, Effect, Filter,
+    KeywordSet, Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
 };
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
@@ -4253,7 +4253,7 @@ impl HeuristicAgent {
                 }
                 CostPart::DiscardHand => Self::discard_hand_cost(view),
                 CostPart::DiscardSelf => card_value(&origin.id).max(0),
-                CostPart::ExileSelf => origin
+                CostPart::ExileSelf | CostPart::PutSelfOnLibraryBottom => origin
                     .object
                     .filter(|o| view.battlefield.iter().any(|b| b.id == o.id))
                     .map_or(50, |o| Self::permanent_worth(view, o)),
@@ -4304,7 +4304,19 @@ impl HeuristicAgent {
                 | CostPart::ExileFromGraveyard(_)
                 | CostPart::ExileFromSingleGraveyard { .. }
                 | CostPart::PayAttachedManaCost => 20,
+                CostPart::MoveCard(moved) => match moved.from {
+                    baylee_cards_dsl::CostFrom::YourHand => 60,
+                    baylee_cards_dsl::CostFrom::YourGraveyard => 20,
+                    baylee_cards_dsl::CostFrom::AnyGraveyard
+                    | baylee_cards_dsl::CostFrom::Exile
+                    | baylee_cards_dsl::CostFrom::ExiledWithThis => 5,
+                },
                 CostPart::ExileTopOfLibrary(n) => i64::from(*n) * 5,
+                CostPart::Do(deed) => match deed {
+                    CostDeed::Mill(n) => i64::from(*n) * 2,
+                    CostDeed::UnattachSelf | CostDeed::UnattachGrantor => 10,
+                    CostDeed::OthersGainLife(n) => i64::from(*n) * 4,
+                },
                 CostPart::TapOther(filter) => own(filter, &|o| {
                     o.id != origin.id && !o.status.contains(ObjectStatus::TAPPED)
                 })

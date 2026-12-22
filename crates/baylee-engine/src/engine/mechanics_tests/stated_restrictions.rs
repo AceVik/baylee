@@ -15,6 +15,7 @@ const SLIPPERY: u32 = 99_734;
 const SPEAKER: u32 = 99_735;
 const LATE_TETHER: u32 = 99_736;
 const HERMIT: u32 = 99_737;
+const MARAUDER: u32 = 99_738;
 
 const HELD: KeywordSet = KeywordSet::CANT_ATTACK.union(KeywordSet::CANT_BLOCK);
 
@@ -32,6 +33,18 @@ static GAINS: &[AbilityDef] = &[free(
         &Filter::This,
         Modifier::AddKeyword(KeywordSet::UNBLOCKABLE),
         Duration::Indefinitely,
+    )],
+    None,
+)];
+/// "This creature gains 'This creature can't be blocked' until end of turn."
+static GAINS_FOR_A_TURN: &[AbilityDef] = &[free(
+    &[Effect::continuous(
+        &Filter::This,
+        Modifier::GrantStatic {
+            filter: &Filter::This,
+            modifier: &Modifier::AddKeyword(KeywordSet::UNBLOCKABLE),
+        },
+        Duration::UntilEndOfTurn,
     )],
     None,
 )];
@@ -61,6 +74,11 @@ fn cards() -> Vec<&'static CardDef> {
         plain(HUMBLE, enchantment("Humble"), HUMBLING),
         card(COWARD, creature_face("Coward", "{0}", 2, 2), HELD, &[]),
         plain(SLIPPERY, creature_face("Slippery", "{0}", 2, 2), GAINS),
+        plain(
+            MARAUDER,
+            creature_face("Marauder", "{0}", 2, 2),
+            GAINS_FOR_A_TURN,
+        ),
         plain(SPEAKER, creature_face("Speaker", "{0}", 2, 2), SPEAKS),
         plain(HERMIT, creature_face("Hermit", "{0}", 2, 2), STAYS_HOME),
     ]
@@ -153,13 +171,13 @@ fn humble_everything(engine: &mut Bench) {
 #[test]
 fn a_spoken_rule_stays_and_a_gained_one_is_lost() {
     for (revision, stays) in [(5, false), (RULES_REVISION, true)] {
-        let mut engine = board(revision, &[SPEAKER, SLIPPERY], &[BEAR]);
-        let (speaker, slippery) = (
-            the(&engine, ZoneLocation::Battlefield, SPEAKER),
-            the(&engine, ZoneLocation::Battlefield, SLIPPERY),
-        );
-        activate(&mut engine, me(), slippery, 0);
-        settle(&mut engine, me());
+        let mut engine = board(revision, &[SPEAKER, SLIPPERY, MARAUDER], &[BEAR]);
+        let speaker = the(&engine, ZoneLocation::Battlefield, SPEAKER);
+        for gains in [SLIPPERY, MARAUDER] {
+            let gains = the(&engine, ZoneLocation::Battlefield, gains);
+            activate(&mut engine, me(), gains, 0);
+            settle(&mut engine, me());
+        }
         activate(&mut engine, me(), speaker, 0);
         engine
             .apply(
@@ -171,9 +189,12 @@ fn a_spoken_rule_stays_and_a_gained_one_is_lost() {
             )
             .expect("the speaker names itself");
         settle(&mut engine, me());
-        assert!(unblockable(&engine, SPEAKER) && unblockable(&engine, SLIPPERY));
+        for index in [SPEAKER, SLIPPERY, MARAUDER] {
+            assert!(unblockable(&engine, index), "{revision}: {index}");
+        }
         humble_everything(&mut engine);
         assert_eq!(unblockable(&engine, SPEAKER), stays, "{revision}");
         assert!(!unblockable(&engine, SLIPPERY), "{revision}");
+        assert!(!unblockable(&engine, MARAUDER), "{revision}");
     }
 }

@@ -1163,7 +1163,15 @@ impl HeuristicAgent {
             // `min == max`, so `min` is the whole answer.
             ChoicePrompt::PutBackOnTop | ChoicePrompt::PutOnBottom => {
                 ranked.sort_by_key(|id| (value(id), *id));
-                usize::from(min)
+                // "... unless you put a card from your graveyard on the bottom
+                // of your library" is a price, and refused with nothing.
+                let me = usize::from(resource_player(view).get());
+                let price = prompt == ChoicePrompt::PutOnBottom
+                    && min == 0
+                    && view.graveyards.get(me).is_some_and(|yard| {
+                        ranked.iter().all(|id| yard.iter().any(|o| o.id == *id))
+                    });
+                usize::from(if price { max.min(1) } else { min })
             }
             ChoicePrompt::Devour { factor } => {
                 ranked.sort_by_key(|id| {
@@ -4336,10 +4344,34 @@ fn mandatory_part_readable(
         baylee_cards_dsl::CostPart::Discard(_)
         | baylee_cards_dsl::CostPart::DiscardRandom
         | baylee_cards_dsl::CostPart::ExileFromHand(_) => hand(view).iter().any(|c| c.id != id),
-        baylee_cards_dsl::CostPart::ExileTopOfLibrary(n) => view
+        baylee_cards_dsl::CostPart::ExileTopOfLibrary(n)
+        | baylee_cards_dsl::CostPart::Do(baylee_cards_dsl::CostDeed::Mill(n)) => view
             .seat(me)
             .is_some_and(|s| s.library_count >= u32::from(*n)),
         baylee_cards_dsl::CostPart::PayEnergy(n) => view.seat(me).is_some_and(|s| s.energy >= *n),
+        baylee_cards_dsl::CostPart::MoveCard(moved) => {
+            use baylee_cards_dsl::{CostFrom, ZoneRef};
+            let fits = |o: &baylee_view::PublicObject, zone| {
+                o.id != id
+                    && agent.filter_matches(moved.filter, view, o, zone, Some(id)) != Some(false)
+            };
+            let own = usize::from(me.get());
+            match moved.from {
+                CostFrom::YourGraveyard => view
+                    .graveyards
+                    .get(own)
+                    .is_some_and(|g| g.iter().any(|o| fits(o, ZoneRef::Graveyard))),
+                CostFrom::AnyGraveyard => view
+                    .graveyards
+                    .iter()
+                    .flatten()
+                    .any(|o| fits(o, ZoneRef::Graveyard)),
+                CostFrom::Exile | CostFrom::ExiledWithThis => {
+                    view.exile.iter().flatten().any(|o| fits(o, ZoneRef::Exile))
+                }
+                CostFrom::YourHand => hand(view).iter().any(|c| c.id != id),
+            }
+        }
         baylee_cards_dsl::CostPart::ExileFromGraveyard(filter) => {
             view.graveyards.get(usize::from(me.get())).is_some_and(|g| {
                 g.iter().any(|o| {

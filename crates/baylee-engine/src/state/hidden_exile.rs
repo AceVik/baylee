@@ -19,12 +19,8 @@ impl GameState {
         if !self.object(card).is_some_and(|o| o.zone == Zone::Exile) {
             return;
         }
-        let blank = self.bare_base(NAMELESS);
+        self.blank_exiled_card(card);
         let object = self.object_mut(card).expect("exiled card exists");
-        object.original_base = Some(Arc::clone(&object.base));
-        object.base = blank;
-        object.cache.clear();
-        object.status.insert(Status::FACE_DOWN);
         object.riders.push(Rider::LinkedExile {
             source,
             acquisition,
@@ -43,6 +39,18 @@ impl GameState {
         }
         self.learn_hideaway_cards(source.object);
         self.invalidate_projections();
+    }
+
+    /// Turns a card in exile face down: it has no characteristics until it is
+    /// turned up or leaves (CR 406.3a), so no count or filter finds what it
+    /// is. Nobody may look at it.
+    pub(super) fn blank_exiled_card(&mut self, card: ObjectId) {
+        let blank = self.bare_base(NAMELESS);
+        let object = self.object_mut(card).expect("exiled card exists");
+        object.original_base = Some(Arc::clone(&object.base));
+        object.base = blank;
+        object.cache.clear();
+        object.status.insert(Status::FACE_DOWN);
     }
 
     /// Reveal immediately before announcing a cast or land play (CR 406.3a).

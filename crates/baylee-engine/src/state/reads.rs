@@ -66,6 +66,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::SharesNameWithRemembered
         | Filter::AttachedHostOfRemembered
         | Filter::BlockedByRemembered
+        | Filter::SharesNameWithPermanent(_)
         | Filter::SharesNameWithAnotherPermanent => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reads_board_state),
         Filter::Not(f) | Filter::ControllerControls(f) | Filter::TargetsYouControl(f) => {
@@ -114,6 +115,7 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_reads_reference_at(f, depth),
         _ => false,
     }
@@ -208,7 +210,9 @@ fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
         PtCount::Plus { base, .. }
         | PtCount::Complement { count: base, .. }
         | PtCount::Twice(base) => pt_count_reads_combat(*base),
-        PtCount::DefendingPlayerControls(_) | PtCount::ControllerOrDefenderControls(_) => true,
+        PtCount::DefendingPlayerControls(_)
+        | PtCount::ControllerOrDefenderControls(_)
+        | PtCount::UnspentMana(_) => true,
         PtCount::DistinctColorsAmong(f)
         | PtCount::DistinctNamesAmong(f)
         | PtCount::GreatestManaValueAmong(f)
@@ -336,6 +340,9 @@ pub(crate) fn ability_reads_crime(ability: &baylee_cards_dsl::AbilityDef) -> boo
             | baylee_cards_dsl::ReplacementRule::SubstituteTokenCreation {
                 condition: Some(c), ..
             }
+            | baylee_cards_dsl::ReplacementRule::TokensBecomeOneOfEach {
+                condition: Some(c), ..
+            }
             | baylee_cards_dsl::ReplacementRule::ReplaceDrawWithDraws {
                 condition: Some(c), ..
             }
@@ -441,6 +448,7 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_reads_crime(f, depth),
         _ => false,
     }
@@ -639,6 +647,9 @@ pub(crate) fn ability_reads_expend(ability: &baylee_cards_dsl::AbilityDef) -> bo
             | baylee_cards_dsl::ReplacementRule::SubstituteTokenCreation {
                 condition: Some(c), ..
             }
+            | baylee_cards_dsl::ReplacementRule::TokensBecomeOneOfEach {
+                condition: Some(c), ..
+            }
             | baylee_cards_dsl::ReplacementRule::ReplaceDrawWithDraws {
                 condition: Some(c), ..
             }
@@ -733,6 +744,7 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_reads_expend(f, depth),
         _ => false,
     }
@@ -1448,6 +1460,9 @@ fn ability_matches(
             | baylee_cards_dsl::ReplacementRule::SubstituteTokenCreation {
                 condition: Some(c), ..
             }
+            | baylee_cards_dsl::ReplacementRule::TokensBecomeOneOfEach {
+                condition: Some(c), ..
+            }
             | baylee_cards_dsl::ReplacementRule::ReplaceDrawWithDraws {
                 condition: Some(c), ..
             }
@@ -1554,6 +1569,7 @@ fn filter_matches(
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_matches(f, cond_pred, amt_pred, depth),
         _ => false,
     }
@@ -2065,6 +2081,7 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f)
         | Filter::ActivatedAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
         Filter::CmcAtMostAmount(a)
@@ -2296,7 +2313,8 @@ fn replacement_reads_cast_origin_zone(rule: &baylee_cards_dsl::ReplacementRule) 
             filter_reads_cast_origin_zone(f, 0)
         }
         ReplacementRule::EnterTappedIf { filter, condition }
-        | ReplacementRule::EnterUntappedIf { filter, condition } => {
+        | ReplacementRule::EnterUntappedIf { filter, condition }
+        | ReplacementRule::EnterTappedAttacking { filter, condition } => {
             filter_reads_cast_origin_zone(filter, 0) || cond_reads_cast_origin_zone(condition, 0)
         }
         ReplacementRule::TriggerMultiplier { source_filter, .. }
@@ -2544,6 +2562,7 @@ fn filter_reads_fm(
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f)
         | Filter::FirstMatchingSpellThisTurn(f)
         | Filter::ActivatedAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
@@ -2889,7 +2908,8 @@ fn replacement_reads_fm(
             filter_reads_fm(f, filter_pred, 0)
         }
         ReplacementRule::EnterTappedIf { filter, condition }
-        | ReplacementRule::EnterUntappedIf { filter, condition } => {
+        | ReplacementRule::EnterUntappedIf { filter, condition }
+        | ReplacementRule::EnterTappedAttacking { filter, condition } => {
             filter_reads_fm(filter, filter_pred, 0) || cond_reads_fm(condition, filter_pred, 0)
         }
         ReplacementRule::TriggerMultiplier { source_filter, .. }
@@ -3799,6 +3819,7 @@ fn filter_has_surveilled(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_has_surveilled(f, depth + 1),
         _ => false,
     }
