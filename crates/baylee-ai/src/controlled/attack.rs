@@ -261,7 +261,7 @@ impl HeuristicAgent {
                 else {
                     return false;
                 };
-                match trigger {
+                trigger.events().iter().any(|event| match event {
                     Trigger::Attacks(filter)
                     | Trigger::OneOrMoreAttack(filter)
                     | Trigger::AttackersDeclaredAtTarget {
@@ -281,7 +281,7 @@ impl HeuristicAgent {
                     | Trigger::BlocksOrBecomesBlockedBy(_)
                     | Trigger::BlocksOrBecomesBlockedByOneOrMore(_) => o.id == a.id,
                     _ => false,
-                }
+                })
             })
         })
     }

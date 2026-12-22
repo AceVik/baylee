@@ -68,6 +68,7 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_filter;
+mod lane_triggers2;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -278,7 +279,7 @@ fn parse_face(lines: &[&str]) -> CardScript {
             "AlternateMode" => {
                 if out.alternate_mode.is_none() {
                     out.alternate_mode = Some(rest.trim().to_string());
-                } else {
+                } else if out.alternate_mode.as_deref() != Some(rest.trim()) {
                     out.unknown_lines.push(line.to_string());
                 }
             }

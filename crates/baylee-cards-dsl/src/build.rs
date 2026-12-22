@@ -1244,7 +1244,7 @@ pub mod prelude {
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     pub use crate::filter::{
-        Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+        DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };
     pub use crate::static_ability::{
         AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,

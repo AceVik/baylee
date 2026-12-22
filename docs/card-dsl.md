@@ -4645,6 +4645,34 @@ Filters:
 - `Filter::HasToxic` — has toxic, whatever the number (CR 702.164a), read off
   the abilities it has now: a creature that lost its abilities has none. The
   reader writes it for `withToxic`.
+- `Filter::AttackingDefender(DefenderIs)` — attacking what the `DefenderIs`
+  describes. Inside `Trigger::Attacks` it is "whenever a creature attacks [a
+  player who …]": `Player(rel)` ("one of your opponents", "enchanted player",
+  "the player with the most life or tied for most life"), `Monarch`,
+  `PlayerWithMoreLifeThanYou`, `PlayerNoOpponentTops`,
+  `PlayerControlling(filter, n)`, `PlaneswalkerOf(rel)` and `Battle`. An attack
+  on a planeswalker or a battle is none on a player (CR 508.3a). "Creatures
+  attacking that player" is `Player(PlayerRel::DefendingPlayer)`. The same words
+  ask "if that player is the monarch" as `Condition::AttackedPlayerIs`, of the
+  player the triggering creature was declared attacking, and "while you have
+  the most life" as `Condition::PlayerIs(who, what)`. The reader writes them for
+  `Attacked$`; no card targets by them, so the client and the house AI answer
+  unknown.
+- `Filter::Prepared` — is prepared (CR 723.3a). The client and the house AI read
+  it off the prepared spell a view shows.
+- `Filter::NthMatchingSpellThisTurn(n, filter)` — the `n`th spell matching
+  `filter` its caster cast this turn, "your fourth noncreature spell each turn";
+  the spell itself must match `filter` too, which the reader writes beside it.
+- `Trigger::LeavesBattlefieldTo { to, filter }` — goes from the battlefield to
+  one of these zones: "is returned to its owner's hand", "leaves the battlefield
+  without dying". It looks back (CR 603.10a) and triggers for each permanent.
+- `Trigger::OneOrMoreBecomeTapped(filter)` — once for permanents tapped at one
+  time (CR 603.2c); entering tapped is not becoming tapped (CR 603.2e).
+- `Trigger::AnyOf(&[…])` — one ability with several trigger events, "whenever you
+  scry or surveil", so that "only once each turn" counts them together.
+- `Trigger::OnlyOnce(&…)` — "this ability triggers only once", marked on the
+  permanent and gone with it (CR 400.7).
+- `Trigger::DiscardedThis` — "when you discard this card", whoever made you.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →

@@ -831,6 +831,9 @@ fn matches_at(
         | Filter::SharesCardTypeWithReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
+        | Filter::NthMatchingSpellThisTurn(..)
+        // Asked of an attack as it is declared, never of a target.
+        | Filter::AttackingDefender(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         // Winnow asks this only while resolving, never while choosing a target.
@@ -886,6 +889,7 @@ fn matches_at(
         Filter::DefendingPlayerIsYou => attacking_you_or_planeswalker(view, object.id, true)?,
         Filter::FaceDown => object.status.contains(baylee_view::ObjectStatus::FACE_DOWN),
         Filter::WarpedInExile => object.warped,
+        Filter::Prepared => object.prepared_spell.is_some(),
         Filter::Suspected => object.suspected,
         Filter::InZone(zone) => match zone {
             baylee_cards_dsl::ZoneRef::Battlefield => {

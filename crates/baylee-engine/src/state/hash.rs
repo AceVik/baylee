@@ -4059,6 +4059,22 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(617);
         }
+        // Lane "triggers2".
+        F::AttackingDefender(what) => {
+            h.u8(255);
+            h.u16(1060);
+            std::hash::Hash::hash(what, h);
+        }
+        F::Prepared => {
+            h.u8(255);
+            h.u16(1061);
+        }
+        F::NthMatchingSpellThisTurn(n, inner) => {
+            h.u8(255);
+            h.u16(1062);
+            h.u8(*n);
+            filter_hash(h, inner);
+        }
     }
 }
 
@@ -4099,6 +4115,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::ControllerControls(inner)
         | F::TargetsYouControl(inner)
         | F::FirstMatchingSpellThisTurn(inner)
+        | F::NthMatchingSpellThisTurn(_, inner)
         | F::ActivatedAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),
         _ => false,
     }

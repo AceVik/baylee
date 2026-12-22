@@ -183,7 +183,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             },
             t.fire_key(),
         );
-        if t.once_per_turn && self.state.ability_fires.contains_key(&key) {
+        if t.once_per_turn
+            && (self.state.ability_fires.contains_key(&key)
+                || (self.triggers_only_once(t)
+                    && self.state.object(t.source).is_some_and(|source| {
+                        source.version == version
+                            && crate::trigger::had_its_go(source, t.fire_key())
+                    })))
+        {
             return true;
         }
         // COMPAT(rules_revision 6): below it the ability triggers again,

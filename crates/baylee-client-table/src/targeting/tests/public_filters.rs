@@ -32,6 +32,28 @@ fn source_damage_history_stays_unknown_even_with_marked_damage() {
     }
 }
 
+#[test]
+fn a_prepared_creature_shows_its_spell_and_an_attack_is_asked_of_the_engine() {
+    let plain = printed(1, 0, "Prepared fixture", 1);
+    let mut prepared = plain.clone();
+    prepared.prepared_spell = Some(baylee_view::RulesFace {
+        card: baylee_core::ids::CardIndex::new(1),
+        face: 1,
+    });
+    for (object, expected) in [(plain, false), (prepared, true)] {
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, vec![object.clone()])
+            .build();
+        assert_eq!(matches(&view, &object, &Filter::Prepared), Some(expected));
+        for filter in [
+            &Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::Monarch),
+            &Filter::NthMatchingSpellThisTurn(4, &Filter::NONCREATURE),
+        ] {
+            assert_eq!(matches(&view, &object, filter), None);
+        }
+    }
+}
+
 fn spell(targets: Vec<TargetRef>) -> PublicObject {
     let mut spell = printed(3, 1, "Stack fixture", 3);
     spell.types = TypeSet::INSTANT;

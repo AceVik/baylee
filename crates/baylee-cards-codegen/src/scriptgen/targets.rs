@@ -1308,6 +1308,11 @@ impl Tx<'_> {
             "attacking" => "Filter::Attacking".to_string(),
             "!attacking" => "Filter::Not(&Filter::Attacking)".to_string(),
             "attackingYou" => "Filter::AttackingYou".to_string(),
+            // "Attacking that player", of the player this creature attacks.
+            "attacking TriggeredDefender" if self.trigger_about_self_attacking => {
+                "Filter::AttackingDefender(DefenderIs::Player(PlayerRel::DefendingPlayer))"
+                    .to_string()
+            }
             "attackersBandedWith" => "Filter::BandedWithSource".to_string(),
             "blocking" => "Filter::Blocking".to_string(),
             "!blocking" => "Filter::Not(&Filter::Blocking)".to_string(),

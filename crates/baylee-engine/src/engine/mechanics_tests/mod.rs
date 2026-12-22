@@ -65,6 +65,8 @@ mod graveyard_and_facedown_casting;
 mod greatest_power;
 mod greatest_toughness;
 mod land_transformations;
+mod lane_triggers2_attacks;
+mod lane_triggers2_events;
 mod library_top;
 mod life_gain;
 mod mana;

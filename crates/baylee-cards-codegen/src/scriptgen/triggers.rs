@@ -90,6 +90,9 @@ impl Tx<'_> {
         {
             return Some(trigger);
         }
+        if p.peek("ValidActivatingPlayer") == Some("Player.!Active") {
+            return self.lane_triggers2_spell_off_turn(p);
+        }
         let valid = match p.take("ValidCard") {
             Some(valid) => valid,
             None if !p.has("ValidSA") => "Card".to_string(),
@@ -215,7 +218,7 @@ impl Tx<'_> {
                         "&Filter::ControlledByOpponent"
                     }
                     _ if n == 1 => return self.first_matching_spell_trigger(&valid, whose),
-                    _ => return self.deny(format!("cast history `{valid}` compared `{count}`")),
+                    _ => return self.lane_triggers2_nth_matching_spell(&valid, whose, n),
                 };
                 return Some(format!(
                     "Trigger::NthSpellCast {{ n: {n}, filter: {filter} }}"
@@ -250,7 +253,7 @@ impl Tx<'_> {
 
     /// `valid` with the caster's controller atom appended to every
     /// alternative.
-    fn cast_by(valid: &str, whose: &str) -> String {
+    pub(super) fn cast_by(valid: &str, whose: &str) -> String {
         valid
             .split(',')
             .map(|alt| format!("{alt}{whose}"))
@@ -1235,6 +1238,7 @@ impl Tx<'_> {
             "Firebend" | "Firebends" => self.firebends_trigger(p),
             "UnlockDoor" => self.unlock_door_trigger(p, zone_taken),
             "DayTimeChanges" => Some("Trigger::DayNightChanges".to_string()),
+            "TapAll" => self.lane_triggers2_tap_all_trigger(p),
             other => self.deny(format!("trigger mode `{other}`")),
         }
     }
@@ -1935,6 +1939,7 @@ impl Tx<'_> {
                 Some("Trigger::EnteredThisFrom(ZoneRef::Graveyard)".to_string())
             }
             ("Battlefield", "Any") => Some(format!("Trigger::LeavesBattlefield({filter})")),
+            ("Battlefield", dest) => self.lane_triggers2_leaves_to(dest, &filter),
             _ => self.deny(format!("trigger on a move from {origin} to {dest}")),
         }
     }
@@ -2104,13 +2109,17 @@ impl Tx<'_> {
                     .join(","),
                 None,
             ),
-            Some("You,Planeswalker.YouCtrl" | "Planeswalker.YouCtrl,You") => {
-                (valid, Some("Filter::AttackingYouOrYourPlaneswalker"))
-            }
+            Some("You,Planeswalker.YouCtrl" | "Planeswalker.YouCtrl,You") => (
+                valid,
+                Some("Filter::AttackingYouOrYourPlaneswalker".to_string()),
+            ),
             Some("You,Planeswalker.YouCtrl,Battle.ProtectedBy You") => {
-                (valid, Some("Filter::DefendingPlayerIsYou"))
+                (valid, Some("Filter::DefendingPlayerIsYou".to_string()))
             }
-            Some(other) => return self.deny(format!("an attack against `{other}`")),
+            Some(other) => {
+                let extra = self.lane_triggers2_attacked(other, p.peek("Execute"))?;
+                (valid, Some(extra))
+            }
         };
         let base_expr = if valid == "Card.Self" {
             "Filter::This".to_string()
@@ -2293,7 +2302,7 @@ impl Tx<'_> {
             if !zoned && p.take("ValidCause").as_deref() == Some("SpellAbility.OppCtrl") {
                 return Some("Trigger::DiscardedThisByOpponent".to_string());
             }
-            return self.deny("a self-`Discarded` trigger without opponent cause".to_string());
+            return self.lane_triggers2_discarded_itself(p, zoned);
         }
         if !zoned {
             return self.deny("a `Discarded` trigger with no `TriggerZones$`".to_string());
@@ -2802,6 +2811,9 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     pub(super) fn triggered(&mut self, spec: &str) -> Option<()> {
+        if let Some(read) = self.lane_triggers2_triggered(spec) {
+            return read;
+        }
         let is_printed = std::mem::take(&mut self.on_printed_trigger);
         let Some((mode, mut p)) = Params::parse(spec) else {
             return self.deny("a `T:` line with no `$` in it".to_string());
@@ -3084,7 +3096,8 @@ impl Tx<'_> {
                 .peek("SVarCompare")
                 .map_or_else(|| "GE1".to_string(), str::to_string);
             if let Some(clause) = self
-                .svar_condition(&var, &cmp)
+                .lane_triggers2_svar_condition(&mode, &var, &cmp)
+                .or_else(|| self.svar_condition(&var, &cmp))
                 .or_else(|| self.extra_svar_condition_clause(&var, &cmp))
                 .or_else(|| self.extra_svar_condition_wave8(&var, &cmp))
                 .or_else(|| self.wave7_svar_condition(&var, &cmp))
@@ -3122,13 +3135,18 @@ impl Tx<'_> {
         if let Some(clause) = etb_mana_if {
             tagged_clauses.push((true, clause));
         }
-        if let Some(clause) = Self::take_check_defined_player(&mut p) {
+        if let Some(clause) = Self::take_check_defined_player(&mut p)
+            .or_else(|| Self::lane_triggers2_check_defined_player(&mut p))
+        {
             tagged_clauses.push((true, clause.to_string()));
         }
         if let Some(bool_clauses) = Self::take_trigger_bool_conditions(&mut p) {
             for clause in bool_clauses {
                 tagged_clauses.push((true, clause.to_string()));
             }
+        }
+        if let Some(clause) = self.lane_triggers2_attacked_player_if(&mode, &p) {
+            tagged_clauses.push((true, clause.to_string()));
         }
         if no_resolving_check && !tagged_clauses.iter().any(|(is_trig, _)| *is_trig) {
             return self.deny("`NoResolvingCheck$ True` with no trigger condition".to_string());
@@ -3207,6 +3225,7 @@ impl Tx<'_> {
             || trigger == "Trigger::TransformsIntoThis"
             || trigger == "Trigger::CycledThis"
             || trigger == "Trigger::DiscardedThisByOpponent"
+            || trigger == "Trigger::DiscardedThis"
             || trigger == "Trigger::BecomesBlocked"
             || trigger == "Trigger::Mutates"
             || trigger == "Trigger::PHASES_IN"
@@ -3303,6 +3322,7 @@ impl Tx<'_> {
         let Some(body) = self.svars.get(&execute).cloned() else {
             return self.deny(format!("`Execute$ {execute}` names no SVar"));
         };
+        let body = Self::lane_triggers2_without_monarch(&mode, body);
         if may
             && decider.as_deref() == Some("You")
             && Params::parse(&body).is_some_and(|(api, cp)| {

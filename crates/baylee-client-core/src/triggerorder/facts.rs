@@ -184,7 +184,7 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
     let AbilityDef::Triggered { trigger, .. } = ability else {
         return None;
     };
-    let wakes = match trigger {
+    let wakes = match trigger.events().first()? {
         Trigger::EntersBattlefield(_) | Trigger::EntersBattlefieldFromGraveyardOrCast(_) => {
             Stuff::BOARD
         }

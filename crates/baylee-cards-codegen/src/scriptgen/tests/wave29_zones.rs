@@ -553,7 +553,7 @@ fn mill_and_exile_this_way_token_counts_and_graveyard_exile_trigger_refusal() {
     );
 
     // 3. Battlefield -> Graveyard,Exile dual trigger lowers to `Trigger::DiesOrExiled`
-    //    (CR 603.10a lookback), while unsupported multi-destination triggers stay refused.
+    //    (CR 603.10a lookback), and other destinations to `Trigger::LeavesBattlefieldTo`.
     let dual_ltb = read(
         "Name:Synthetic DualLTB\nManaCost:2 W B\nTypes:Creature\nPT:3/3\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard,Exile | ValidCard$ Card.Self | Execute$ SGain\n\
@@ -564,9 +564,16 @@ fn mill_and_exile_this_way_token_counts_and_graveyard_exile_trigger_refusal() {
         "{}",
         dual_ltb.abilities[0]
     );
-    assert!(refused(
-        "Name:Synthetic BadDualLTB\nManaCost:2 W B\nTypes:Creature\nPT:3/3\n\
+    let elsewhere = read(
+        "Name:Synthetic OtherDualLTB\nManaCost:2 W B\nTypes:Creature\nPT:3/3\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Hand,Exile | ValidCard$ Card.Self | Execute$ SGain\n\
          SVar:SGain:DB$ GainLife | Defined$ You | LifeAmount$ 2",
-    ));
+    );
+    assert!(
+        elsewhere.abilities[0].contains(
+            "Trigger::LeavesBattlefieldTo { to: &[ZoneRef::Hand, ZoneRef::Exile], filter: &Filter::This }"
+        ),
+        "{}",
+        elsewhere.abilities[0]
+    );
 }

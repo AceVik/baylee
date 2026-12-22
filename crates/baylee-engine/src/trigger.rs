@@ -12,6 +12,7 @@ pub(crate) mod battles;
 mod becomes_target;
 pub(crate) mod bird_entry;
 mod combat_keywords;
+mod compound;
 mod discarded;
 mod emblems;
 mod entry_keywords;
@@ -29,6 +30,7 @@ mod speed;
 mod watches;
 
 pub(crate) use becomes_target::record_targeted_this_turn;
+pub(crate) use compound::{had_its_go, only_once, take_its_go};
 pub(crate) use return_keywords::return_keyword_counts;
 
 use crate::eval;
@@ -224,6 +226,11 @@ fn condition_matches(
                 object
             }
             GameEvent::BecameBlocker { attacker, .. } => attacker,
+            GameEvent::BecameAttacker { object, .. }
+                if eval::condition_reads_attacked_player(condition) =>
+            {
+                object
+            }
             _ => return None,
         };
         state
@@ -289,7 +296,10 @@ const fn triggered_parts(ability: &'static AbilityDef) -> Option<Firing<'static>
             condition,
             ..
         } => Some(Firing {
-            trigger,
+            trigger: match trigger {
+                Trigger::OnlyOnce(event) => event,
+                event => event,
+            },
             zone: *zone,
             once_per_turn: *once_per_turn
                 || matches!(
@@ -297,7 +307,7 @@ const fn triggered_parts(ability: &'static AbilityDef) -> Option<Firing<'static>
                     Trigger::CommittedCrime {
                         once_per_turn: true,
                         ..
-                    }
+                    } | Trigger::OnlyOnce(_)
                 ),
             condition: *condition,
         }),
@@ -1365,7 +1375,9 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesUntapped(_)
+                    | Trigger::OneOrMoreBecomeTapped(_)
             );
             let text = state.effect_text(fx);
             let context = RuleContext {
@@ -1849,7 +1861,9 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesUntapped(_)
+                    | Trigger::OneOrMoreBecomeTapped(_)
             );
             let is_phase_out_trigger = matches!(
                 trigger,
@@ -2008,6 +2022,16 @@ fn collect_for_objects(
                     }
                     continue;
                 }
+                let Some(trigger) = compound::alternative(
+                    trigger,
+                    &entry.event,
+                    events,
+                    state,
+                    context,
+                    controller,
+                ) else {
+                    continue;
+                };
                 let linked_hit = (*trigger == Trigger::LinkedCreatureLeaves).then(|| {
                     crate::resolve::linked_reanimation::departure(source, list.acquisition, entry)
                 });

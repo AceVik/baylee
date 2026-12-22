@@ -231,6 +231,7 @@ impl GameState {
     }
 
     fn has_trigger_observer(&self, pred: impl Fn(&baylee_cards_dsl::Trigger) -> bool) -> bool {
+        let pred = |t: &baylee_cards_dsl::Trigger| t.events().iter().any(&pred);
         let modifier_watches = |m: &baylee_cards_dsl::Modifier| {
             matches!(
                 m,

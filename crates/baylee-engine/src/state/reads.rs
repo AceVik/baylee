@@ -30,6 +30,9 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::Attacking
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
+        | Filter::AttackingDefender(_)
+        | Filter::Prepared
+        | Filter::NthMatchingSpellThisTurn(..)
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::Blocking
         | Filter::Blocked
@@ -1944,6 +1947,7 @@ pub(crate) fn card_reads_first_spell_each_turn(def: &CardDef) -> bool {
             matches!(
                 filter,
                 baylee_cards_dsl::Filter::FirstMatchingSpellThisTurn(_)
+                    | baylee_cards_dsl::Filter::NthMatchingSpellThisTurn(..)
             )
         },
         &|_| false,
@@ -2210,6 +2214,7 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         Trigger::EntersBattlefield(f)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(f)
         | Trigger::LeavesBattlefield(f)
+        | Trigger::LeavesBattlefieldTo { filter: f, .. }
         | Trigger::LeavesGraveyard(f)
         | Trigger::PutIntoGraveyard { filter: f, .. }
         | Trigger::Dies(f)
@@ -2221,6 +2226,8 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
         | Trigger::ChangesZoneAll { filter: f, .. } => filter_reads_cast_origin_zone(f, 0),
+        Trigger::AnyOf(alternatives) => alternatives.iter().any(trigger_reads_cast_origin_zone),
+        Trigger::OnlyOnce(event) => trigger_reads_cast_origin_zone(event),
         Trigger::SpellCastTargeting { spell, target, .. } => {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
@@ -2546,6 +2553,8 @@ fn filter_reads_fm(
         | Filter::ControllerControls(f)
         | Filter::TargetsYouControl(f)
         | Filter::FirstMatchingSpellThisTurn(f)
+        | Filter::NthMatchingSpellThisTurn(_, f)
+        | Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::PlayerControlling(f, _))
         | Filter::ActivatedAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
         Filter::CmcAtMostAmount(a)
         | Filter::CmcEqualsAmount(a)
@@ -2706,6 +2715,7 @@ fn trigger_reads_fm(
         Trigger::EntersBattlefield(f)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(f)
         | Trigger::LeavesBattlefield(f)
+        | Trigger::LeavesBattlefieldTo { filter: f, .. }
         | Trigger::PutIntoGraveyard { filter: f, .. }
         | Trigger::Dies(f)
         | Trigger::DiesNotSacrificed(f)
@@ -2716,6 +2726,10 @@ fn trigger_reads_fm(
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
         | Trigger::ChangesZoneAll { filter: f, .. } => filter_reads_fm(f, filter_pred, 0),
+        Trigger::AnyOf(alternatives) => alternatives
+            .iter()
+            .any(|one| trigger_reads_fm(one, filter_pred)),
+        Trigger::OnlyOnce(event) => trigger_reads_fm(event, filter_pred),
         Trigger::SpellCastTargeting { spell, target, .. } => {
             filter_reads_fm(spell, filter_pred, 0)
                 || target.is_some_and(|tf| filter_reads_fm(tf, filter_pred, 0))
