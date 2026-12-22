@@ -342,7 +342,7 @@ pub(super) fn advance_repeat_frame(
                 return None;
             }
         };
-        let mut pass = flatten(step_effects);
+        let mut pass = program(state, step_effects);
         pass.push(op);
         let at = res.pc + 1;
         res.effects.splice(at..at, pass);
@@ -384,7 +384,17 @@ pub(super) fn exec_for_each_player(
             saved_event_player: res.subject.event_player(),
         });
     }
-    advance_repeat_frame(state, res, effects, op)
+    // COMPAT(rules_revision 6): below it each player's damage was an event.
+    if state.rules_revision < 6 || !damage_together::only_damage(effects) {
+        return advance_repeat_frame(state, res, effects, op);
+    }
+    damage_together::collect(res);
+    let open = res.subject.repeat_frames.len();
+    let asked = advance_repeat_frame(state, res, effects, op);
+    if res.subject.repeat_frames.len() < open {
+        return damage_together::deal(state, res);
+    }
+    asked
 }
 
 /// Start executing ordered `(player, branch_index)` steps for [`Effect::PlayersChooseMode`].
@@ -724,7 +734,7 @@ fn schedule_chosen_then(
 ) {
     if chosen.len() == 1 {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(then));
+        res.effects.splice(next..next, program(state, then));
         return;
     }
     let sentinel = Effect::RepeatEach {
@@ -981,7 +991,7 @@ fn peek_and_reveal_finish_inner(
     }
     if !chosen.is_empty() && !if_picked.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(if_picked));
+        res.effects.splice(next..next, program(state, if_picked));
     }
     place_peek_rest(state, res, lib_owner, remaining, rest)
 }
@@ -1315,7 +1325,7 @@ fn advance_hand_reveal(
     }
     if any_revealed && !if_revealed.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(if_revealed));
+        res.effects.splice(next..next, program(state, if_revealed));
     }
     None
 }

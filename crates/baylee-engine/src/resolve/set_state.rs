@@ -130,7 +130,8 @@ fn finish_failed(
         .into_iter()
         .filter_map(|id| state.source_identity(id))
         .collect();
-    run_nested_with(state, res, flatten(if_cant), failed_targets)
+    let ops = program(state, if_cant);
+    run_nested_with(state, res, ops, failed_targets)
 }
 
 fn collect_candidates(

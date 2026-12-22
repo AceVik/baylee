@@ -114,21 +114,6 @@ fn a_noncombat_or_battle_sentence_without_its_trigger_is_refused() {
             "`ValidSource$`",
         ),
         (
-            "DamageDoneOnce | ValidSource$ Card | ValidTarget$ Card.Self | CombatDamage$ False",
-            DRAW,
-            "noncombat damage dealt to `Card.Self` at once",
-        ),
-        (
-            "DamageDoneOnce | ValidSource$ Creature | ValidTarget$ Opponent | CombatDamage$ False",
-            DRAW,
-            "noncombat damage dealt to `Opponent` at once",
-        ),
-        (
-            "DamageDealtOnce | ValidSource$ Card.Self | CombatDamage$ False",
-            DRAW,
-            "noncombat damage in a `DamageDealtOnce` trigger",
-        ),
-        (
             "DamageDone | ValidSource$ Card.Self | ValidTarget$ Player,Battle",
             DRAW,
             "damage dealt to `Player,Battle`",

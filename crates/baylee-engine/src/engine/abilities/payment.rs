@@ -380,7 +380,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 source,
                 on_stack: source,
                 controller: player,
-                effects: resolve::flatten(effects),
+                effects: resolve::program(&self.state, effects),
                 pc: 0,
                 targets,
                 // CR 605.1a: a mana ability has no target, so it has no

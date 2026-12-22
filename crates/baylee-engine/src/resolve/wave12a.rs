@@ -382,7 +382,7 @@ fn bind_hits_and_splice_then(
     super::wave3_ops::bind_remembered_object(state, res, hits[0]);
     if !then.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, super::flatten(then));
+        res.effects.splice(next..next, super::program(state, then));
     }
 }
 

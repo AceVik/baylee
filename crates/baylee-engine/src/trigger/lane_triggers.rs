@@ -290,10 +290,10 @@ fn dealt_together(batch: &[JournalEntry], at: usize, combat: bool) -> Vec<usize>
     let here = rows.iter().position(|&index| index == at).unwrap_or(0);
     let start = (0..=here)
         .rev()
-        .find(|&row| !batch[rows[row]].with_previous_damage)
+        .find(|&row| !batch[rows[row]].same_damage)
         .unwrap_or(0);
     let end = (here + 1..rows.len())
-        .find(|&row| !batch[rows[row]].with_previous_damage)
+        .find(|&row| !batch[rows[row]].same_damage)
         .unwrap_or(rows.len());
     rows[start..end].to_vec()
 }

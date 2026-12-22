@@ -1001,10 +1001,10 @@ impl Tx<'_> {
         damage: DamageHeard,
     ) -> Option<String> {
         let Some(target) = target else {
-            // What an effect remembers has a reader of its own (Spiritualize).
+            // One remembered creature has a reader of its own (Spiritualize).
             if source
                 .as_deref()
-                .is_some_and(|source| !source.contains("IsRemembered"))
+                .is_some_and(|source| !source.contains("Self") && !source.contains("IsRemembered"))
             {
                 return self.damage_at_once(source.as_deref(), None, damage.word(), "Source");
             }

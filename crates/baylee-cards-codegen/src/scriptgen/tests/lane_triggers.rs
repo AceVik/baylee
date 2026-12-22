@@ -164,6 +164,14 @@ fn damage_a_source_deals_is_heard_once_for_the_source() {
             "Filter::ControlledByYou",
         ],
     );
+    says(
+        &when(
+            "DamageDoneOnce | ValidSource$ Goblin.YouCtrl | ValidTarget$ Opponent | CombatDamage$ True",
+        ),
+        &[
+            "DealtTo::Player(PlayerRel::EachOpponent), combat: Some(true), once: OncePer::Recipient }",
+        ],
+    );
     // The older readings stay what they are.
     says(
         &when("DamageDealtOnce | ValidSource$ Creature.YouCtrl | CombatDamage$ True"),

@@ -377,8 +377,15 @@ fn damage_to_two_targets_in_one_sentence_is_one_event() {
                 && !said.contains("Effect::DealDamage {"),
             "{said}"
         );
-        // One effect has one amount.
-        refused(&line(second, 1));
+        // One effect has one amount: two amounts are two instructions side by
+        // side, which a resolution deals together.
+        says(
+            &line(second, 1),
+            &[
+                "Effect::DealDamage { amount: Amount::Fixed(2)",
+                "}, Effect::WithSecondTarget(&[Effect::DealDamage { amount: Amount::Fixed(1)",
+            ],
+        );
     }
 }
 
@@ -496,21 +503,36 @@ fn an_alternative_cost_for_exactly_one_attacker() {
 }
 
 #[test]
-fn a_sweep_of_the_chosen_player_is_one_event_with_the_players_damage() {
-    let sweep = "DB$ DamageAll | NumDmg$ 1 | ValidCards$ Creature.TargetedPlayerCtrl";
-    refused(&sorcery(&format!(
-        "A:SP$ DealDamage | ValidTgts$ Player | NumDmg$ 3 | SubAbility$ All\nSVar:All:{sweep}"
-    )));
-    refused(&sorcery(&format!(
-        "A:SP$ RevealCards | ValidTgts$ Player | SubAbility$ All\n\
-         SVar:All:{sweep} | ValidPlayers$ Targeted"
-    )));
+fn each_creature_the_chosen_player_controls() {
+    let line = |target: &str| {
+        sorcery(&format!(
+            "A:SP$ DealDamage | ValidTgts$ {target} | NumDmg$ 3 | SubAbility$ All\n\
+             SVar:All:DB$ DamageAll | NumDmg$ 1 | ValidCards$ Creature.TargetedPlayerCtrl"
+        ))
+    };
+    says(
+        &line("Player"),
+        &[
+            "Effect::DealDamageEach",
+            "Filter::ControlledBy(PlayerRel::Chosen)",
+        ],
+    );
+    refused(&line("Creature"));
+    // One sentence is one damage event: the two stand side by side.
+    says(
+        &format!(
+            "{} | SubAbility$ Both\nSVar:Both:DB$ DamageResolve",
+            line("Player").trim_end()
+        ),
+        &["}, Effect::DealDamageEach"],
+    );
     // The ban reaches creatures that arrive later, so the sweep beside it
-    // does not make the card read either.
-    refused(&sorcery(&format!(
+    // does not make the card read.
+    refused(&sorcery(
         "A:SP$ Effect | ValidTgts$ Player | StaticAbilities$ Ban | RememberObjects$ Targeted | SubAbility$ All\n\
-         SVar:All:{sweep}\nSVar:Ban:Mode$ CantBlock | ValidCard$ Creature.RememberedPlayerCtrl"
-    )));
+         SVar:All:DB$ DamageAll | NumDmg$ 1 | ValidCards$ Creature.TargetedPlayerCtrl\n\
+         SVar:Ban:Mode$ CantBlock | ValidCard$ Creature.RememberedPlayerCtrl",
+    ));
 }
 
 #[test]

@@ -3570,10 +3570,9 @@ creature-only mana cannot pay the tax on a noncreature Adventure.
 
 The journal has one `DamageDealt` row for each source and recipient. For
 `Trigger::DamageAtOnce` the rows that are one event have to be known: combat
-damage is one event for a step, and for the rest `JournalEntry::with_previous_damage`
-marks a row dealt together with the damage row before it. An instruction that
-deals damage right after another one of the same resolution belongs to it,
-because "deals 2 damage to each creature and each player" (one event, CR 120.3)
-may be written as two instructions; an instruction between them that deals no
-damage, and the next chosen mode, end the event (`Journal::next_instruction`,
-`Journal::close_damage`). The mark is in no state hash.
+damage is one event for a step, and for the rest `JournalEntry::same_damage`
+marks a row dealt together with the damage row before it. The damage of one
+sentence is dealt together (`resolve::damage_together`), so "deals 2 damage to
+each creature and each player" (one event, CR 120.3) stays one event where it
+is written as two instructions, and damage a later instruction deals is
+another. The mark is in no state hash.

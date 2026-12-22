@@ -985,10 +985,10 @@ pub struct JournalEntry {
     /// its first `GameEvent::DamageDealt` to this recipient. Zero otherwise.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub excess_damage: u32,
-    /// This damage was dealt at the same time as the damage entry before it
-    /// (CR 120.3).
+    /// Noncombat damage dealt at the same time as the damage entry before it
+    /// (`CR 120.4`): the two are one event.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub with_previous_damage: bool,
+    pub same_damage: bool,
 }
 
 /// Information captured at a tap or untap, before later instructions resolve.
@@ -1011,34 +1011,6 @@ pub struct TapObservation {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Journal {
     entries: Arc<Vec<JournalEntry>>,
-    /// Whether damage dealt now is dealt at the same time as the damage
-    /// before it.
-    #[serde(default, skip_serializing_if = "DamageRun::is_over")]
-    damage_run: DamageRun,
-}
-
-/// Damage that instructions of one resolution deal at one time.
-///
-/// "Deals 2 damage to each creature and each player" is one damage event
-/// (CR 120.3) that a card may write as one instruction for the creatures and
-/// one for the players, so an instruction that deals damage right after
-/// another one belongs to it. Anything between the two ends the event.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-enum DamageRun {
-    /// The next damage is another event.
-    #[default]
-    Over,
-    /// The instruction before this one dealt damage.
-    Before,
-    /// This instruction has dealt damage.
-    Now,
-}
-
-impl DamageRun {
-    #[allow(clippy::trivially_copy_pass_by_ref)] // serde asks with a reference
-    fn is_over(&self) -> bool {
-        *self == Self::Over
-    }
 }
 
 impl Journal {
@@ -1066,20 +1038,6 @@ impl Journal {
         })
     }
 
-    /// The next instruction of a resolution begins.
-    pub(crate) const fn next_instruction(&mut self) {
-        self.damage_run = match self.damage_run {
-            DamageRun::Now => DamageRun::Before,
-            DamageRun::Before | DamageRun::Over => DamageRun::Over,
-        };
-    }
-
-    /// A resolution is over: damage dealt from here on is another event than
-    /// the damage before.
-    pub(crate) const fn close_damage(&mut self) {
-        self.damage_run = DamageRun::Over;
-    }
-
     /// Appends an event, returning its sequence number.
     pub fn record(&mut self, event: GameEvent) -> u64 {
         self.record_with_tap_observation(event, None)
@@ -1098,7 +1056,7 @@ impl Journal {
             tap_observation,
             damage_source_version: None,
             excess_damage: 0,
-            with_previous_damage: false,
+            same_damage: false,
         });
         seq
     }
@@ -1109,20 +1067,6 @@ impl Journal {
         event: GameEvent,
         damage_source_version: Option<u32>,
     ) -> u64 {
-        // A step's combat damage is dealt at once anyway (CR 510.2).
-        let combat = matches!(
-            event,
-            GameEvent::DamageDealt {
-                is_combat: true,
-                ..
-            }
-        );
-        let with_previous_damage = !combat && !self.damage_run.is_over();
-        self.damage_run = if combat {
-            DamageRun::Over
-        } else {
-            DamageRun::Now
-        };
         let seq = self.entries.len() as u64 + 1;
         Arc::make_mut(&mut self.entries).push(JournalEntry {
             seq,
@@ -1131,9 +1075,17 @@ impl Journal {
             tap_observation: None,
             damage_source_version,
             excess_damage: 0,
-            with_previous_damage,
+            same_damage: false,
         });
         seq
+    }
+
+    /// Marks the damage recorded since the journal was `from` entries long as
+    /// part of the damage event before it.
+    pub(crate) fn join_damage(&mut self, from: usize) {
+        for entry in &mut Arc::make_mut(&mut self.entries)[from..] {
+            entry.same_damage |= matches!(entry.event, GameEvent::DamageDealt { .. });
+        }
     }
 
     /// Stores the batch's excess damage to `target` on its first `DamageDealt` entry.

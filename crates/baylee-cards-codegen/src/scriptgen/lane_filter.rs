@@ -646,8 +646,9 @@ impl Tx<'_> {
 
     /// "3 damage to target player and 3 damage to target creature that
     /// player controls": one sentence is one damage event (CR 120.4b), which
-    /// the script says by gathering the damage first. The effect that deals
-    /// to both groups at once has one amount, so two amounts stay refused.
+    /// the script says by gathering the damage first. One amount is the
+    /// effect that deals to both groups; two amounts are two instructions of
+    /// one list, which a resolution deals together.
     pub(super) fn lane_filter_one_damage_event(
         &mut self,
         chain: &mut Chain,
@@ -677,14 +678,42 @@ impl Tx<'_> {
                 .and_then(amount),
             _ => None,
         };
-        if first.is_none() || first != second {
+        if first.is_none() || second.is_none() {
             return self.deny("one damage event of two amounts".to_string());
+        }
+        if first != second {
+            return Some(effects);
         }
         chain.effects.pop();
         Some(vec![format!(
             "Effect::DealDamageToBothTargetInstances {{ amount: {} }}",
             first?
         )])
+    }
+
+    /// "Each creature that player controls" of a sweep, where the ability
+    /// has one player for its target. A sweep in the same sentence as damage
+    /// to that player is one event with it (CR 120.4b): the two instructions
+    /// stand side by side in one list, which a resolution deals together.
+    pub(super) fn lane_filter_chosen_players(&mut self, valid: &str) -> Option<String> {
+        // "Creatures target player controls can't block this turn" reaches
+        // creatures that arrive later (CR 611.2c), and what is read for it
+        // beside the sweep fixes its set (Ember Gale).
+        let bans_blocks = self.svars.values().any(|line| {
+            line.trim().starts_with("Mode$ CantBlock") && line.contains("RememberedPlayerCtrl")
+        });
+        if bans_blocks || self.current_single_player_rel != Some("PlayerRel::Chosen") {
+            return None;
+        }
+        let valid = valid.replace("ControlledBy TargetedPlayer", "TargetedPlayerCtrl");
+        let (who, bare) = self.extract_battlefield_ctrl_atom(&valid, true)?;
+        if who != "PlayerRel::Chosen" {
+            return None;
+        }
+        let expr = self.filter_expr(&bare)?;
+        Some(format!(
+            "Filter::And(&[{expr}, Filter::ControlledBy({who})])"
+        ))
     }
 
     /// "Another card named …" in a cost (grandeur): a name with a comma in

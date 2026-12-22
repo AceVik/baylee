@@ -190,6 +190,7 @@ fn finish_clash(
     let branch = if controller_won { on_win } else { on_loss };
     if !branch.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, branch.iter().copied());
+        res.effects
+            .splice(next..next, super::program(state, branch));
     }
 }
