@@ -1,5 +1,6 @@
 //! Reading keywords, replacement effects and how a land enters.
 
+use super::lane_static::LaneRead;
 use super::{Bound, Chain, Params, Tx, keyword_const, keyword_enter_modifier, keyword_static};
 
 impl Tx<'_> {
@@ -2491,8 +2492,8 @@ impl Tx<'_> {
             return self.deny("a second optional additional cost on one face".to_string());
         }
         let cost = match self.lane_flash_cost_with_parts(rest) {
-            Some(cost) => cost?,
-            None => {
+            LaneRead::Mine(cost) => cost?,
+            LaneRead::NotMine => {
                 let (mana, _) = self.parse_alt_cost_pieces("MayFlashCost", rest, false, true)?;
                 crate::body::cost_literal(&mana, &[])
             }
@@ -3861,7 +3862,7 @@ impl Tx<'_> {
             return Some(());
         }
         if event == "ProduceMana"
-            && let Some(read) = self.lane_tapped_mana_type(&p)
+            && let LaneRead::Mine(read) = self.lane_tapped_mana_type(&p)
         {
             return read;
         }
@@ -5514,7 +5515,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn push_keyword_once(&mut self, bit: &str) {
+    pub(super) fn push_keyword_once(&mut self, bit: &str) {
         if !self.body.keywords.iter().any(|k| k == bit) {
             self.body.keywords.push(bit.to_string());
         }

@@ -190,7 +190,7 @@ fn ward_refuses_unsupported_and_composite_costs() {
         "K:Ward:Sac<0/Creature>",
         "K:Ward:Sac<1/CARDNAME>",
         "K:Ward:Sac<1/Creature.YouCtrl>",
-        "K:Ward:2 PayLife<2>",
+        "K:Ward:2 Discard<1/Card>",
         "K:Ward:Discard<1/Card>:2",
         "K:Ward:Waterbend<0>",
     ] {
@@ -1670,10 +1670,12 @@ fn wave5_characteristic_continuous_and_lose_abilities() {
             .any(|a| a.contains("Modifier::SetColor(ColorSet::EMPTY)"))
     );
 
-    // Same-line RemoveAllAbilities + AddKeyword stays refused (timestamp wipe guard).
+    // Same-line RemoveAllAbilities + a granted ability stays refused
+    // (timestamp wipe guard); a keyword is applied after the loss.
     assert!(refused(
         "Name:WipeAndGrant\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ Creature | RemoveAllAbilities$ True | AddKeyword$ Flying"
+         S:Mode$ Continuous | Affected$ Creature | RemoveAllAbilities$ True | AddKeyword$ Flying | \
+         AddAbility$ Tap\nSVar:Tap:AB$ Draw | Cost$ T | NumCards$ 1"
     ));
     // Mixed card types with BecomeType stay refused (would clear artifact subtypes).
     assert!(refused(

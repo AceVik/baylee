@@ -8,7 +8,7 @@
 //!   ([`Tx::lane_lost_beside_keywords`]).
 //! - "Enters with your choice of a … counter" and entry counters under a
 //!   counted condition ([`Tx::lane_entry_put_counter`]).
-//! - Undaunted, protection from everything and printed combat-damage
+//! - Undaunted, demonstrate, ripple, protection from everything and printed combat-damage
 //!   prevention as keyword lines ([`Tx::lane_keyword_line`]), an affinity
 //!   that names its objects twice ([`affinity_without_label`]), `{X}` in a
 //!   flashback cost ([`Tx::lane_flashback_pieces`]) and a flash cost that is
@@ -17,6 +17,8 @@
 //!   its graveyard ([`Tx::lane_continuous`]).
 //! - "You may play cards exiled with this", with the exile that has to be
 //!   linked for it ([`Tx::lane_link_exile_producer`]).
+//! - "Has all activated abilities of all creature cards exiled with it",
+//!   with the targeted exile linked for it ([`Tx::lane_link_donors`]).
 //! - A ward priced in mana and life ([`ward_mana_and_life`]), modular—
 //!   sunburst ([`modular_entry`]), several basic land types in place of all
 //!   others ([`Tx::lane_several_land_types`]), "if exactly one"
@@ -134,6 +136,14 @@ pub(super) fn tells_the_whole_entry(words: &str) -> bool {
             .any(|clause| words.contains(clause))
 }
 
+/// What one of this lane's readers made of a line it was shown.
+pub(super) enum LaneRead<T> {
+    /// Another reader's line, untouched.
+    NotMine,
+    /// Its line: read, or refused with the reason noted.
+    Mine(Option<T>),
+}
+
 /// The six types of mana (CR 106.1b), as a script writes them.
 const MANA_TYPES: [(&str, &str); 6] = [
     ("W", "ManaColor::White"),
@@ -150,6 +160,9 @@ impl Tx<'_> {
     /// - `Undaunted` (CR 702.125a): "costs {1} less to cast for each
     ///   opponent you have".
     /// - `Protection from everything` (CR 702.16j).
+    /// - `Demonstrate` (CR 702.144a), whose trigger the engine gives every
+    ///   spell with the keyword, and `Ripple:N` (CR 702.60a) as the cast
+    ///   trigger it is.
     /// - "Prevent all combat damage that would be dealt to / by this".
     pub(super) fn lane_keyword_line(&mut self, line: &str) -> bool {
         let line = line.trim();
@@ -166,6 +179,20 @@ impl Tx<'_> {
             self.body.abilities.push(Self::static_expr(
                 "Filter::This",
                 "Modifier::ProtectionFrom(&Filter::Any)",
+            ));
+            return true;
+        }
+        if line == "Demonstrate" {
+            self.push_keyword_once("KeywordSet::DEMONSTRATE");
+            return true;
+        }
+        if let Some(n) = line
+            .strip_prefix("Ripple:")
+            .and_then(|n| n.parse::<u8>().ok())
+            .filter(|&n| n > 0)
+        {
+            self.body.abilities.push(format!(
+                "triggered!(Trigger::SpellCast(&Filter::This), &[Effect::Ripple({n})])"
             ));
             return true;
         }
@@ -195,12 +222,12 @@ impl Tx<'_> {
 
     /// "… as though it had flash if you behold a Dragon as an additional
     /// cost to cast it": the parts of the optional cost that are not mana.
-    /// `None` leaves a cost of mana alone to its own reader.
-    pub(super) fn lane_flash_cost_with_parts(&mut self, rest: &str) -> Option<Option<String>> {
+    /// A cost of mana alone is left to its own reader.
+    pub(super) fn lane_flash_cost_with_parts(&mut self, rest: &str) -> LaneRead<String> {
         if !rest.contains('<') {
-            return None;
+            return LaneRead::NotMine;
         }
-        Some(match self.parse_kicker_cost_expr(rest) {
+        LaneRead::Mine(match self.parse_kicker_cost_expr(rest) {
             Some((cost, false)) => Some(cost),
             Some((_, true)) => self.deny("a variable `MayFlashCost`".to_string()),
             None => None,
@@ -208,8 +235,8 @@ impl Tx<'_> {
     }
 
     /// Continuous statics that reach from or into zones no other reader
-    /// takes together. `None` passes the line on untouched.
-    pub(super) fn lane_continuous(&mut self, p: &Params) -> Option<Option<()>> {
+    /// takes together.
+    pub(super) fn lane_continuous(&mut self, p: &Params) -> LaneRead<()> {
         const BOTH: [&str; 2] = ["Exile,Graveyard", "Graveyard,Exile"];
         let from = p.peek("EffectZone");
         let into = p.peek("AffectedZone");
@@ -220,7 +247,7 @@ impl Tx<'_> {
             && into.is_some_and(|z| BOTH.contains(&z))
             && p.peek("MayPlay") == Some("True")
         {
-            return Some(self.lane_own_play_from_both(p));
+            return LaneRead::Mine(self.lane_own_play_from_both(p));
         }
         // "… as long as this is in your graveyard, it has flashback {2}{G}."
         if own
@@ -229,7 +256,7 @@ impl Tx<'_> {
             && p.peek("AddKeyword")
                 .is_some_and(|k| k.starts_with("Flashback:"))
         {
-            return Some(self.lane_own_graveyard_flashback(p.clone()));
+            return LaneRead::Mine(self.lane_own_graveyard_flashback(p.clone()));
         }
         // "Each … card in your graveyard … has jump-start." The stack stands
         // beside it only so that the spell keeps the keyword while cast.
@@ -239,7 +266,7 @@ impl Tx<'_> {
         {
             let mut p = p.clone();
             set(&mut p, "AffectedZone", "Graveyard");
-            return Some(self.continuous_graveyard_keyword(p));
+            return LaneRead::Mine(self.continuous_graveyard_keyword(p));
         }
         // "This is all colors" everywhere: CR 604.3a makes it a
         // characteristic-defining ability whatever the script calls it.
@@ -251,9 +278,9 @@ impl Tx<'_> {
         {
             let mut p = p.clone();
             p.take("EffectZone");
-            return Some(self.non_pt_cda_static(p));
+            return LaneRead::Mine(self.non_pt_cda_static(p));
         }
-        None
+        LaneRead::NotMine
     }
 
     fn lane_own_play_from_both(&mut self, p: &Params) -> Option<()> {
@@ -321,6 +348,75 @@ impl Tx<'_> {
         }
     }
 
+    /// "… has all activated abilities of all creature cards exiled with it":
+    /// the donor's kind, without the words that say where it is.
+    pub(super) fn lane_donor_exiled_with_this(raw: &str) -> Option<String> {
+        raw.split(',')
+            .map(|alternative| {
+                let (base, atoms) = alternative.trim().split_once('.')?;
+                let (link, kept): (Vec<&str>, Vec<&str>) =
+                    atoms.split('+').partition(|a| *a == "ExiledWithSource");
+                let kind = !base.is_empty()
+                    && kept.iter().all(|a| {
+                        ![
+                            "Own",
+                            "Ctrl",
+                            "Self",
+                            "Other",
+                            "Remembered",
+                            "Imprinted",
+                            "Exiled",
+                        ]
+                        .iter()
+                        .any(|w| a.contains(w))
+                    });
+                (link.len() == 1 && kind).then(|| {
+                    if kept.is_empty() {
+                        base.to_string()
+                    } else {
+                        format!("{base}.{}", kept.join("+"))
+                    }
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(|kinds| kinds.join(","))
+    }
+
+    /// Once every line of the face is read: an ability-giving static that
+    /// names "cards exiled with this" (CR 607.2a) needs the exile that is
+    /// linked to it, wherever on the card it stands.
+    ///
+    /// Where the card says "exiled with", the exile was read as linked. One
+    /// that says "the exiled card" instead has a single exile, which is
+    /// linked here and moves the same cards. A card with no linked exile, or
+    /// with one that remembers nothing, would silently give no ability, so
+    /// both refuse. An imprinted card has its own reader and is not looked
+    /// at.
+    pub(super) fn lane_link_donors(&mut self, rules: &[(char, String)]) -> Option<()> {
+        const PLAIN: &str = "Effect::exile(";
+        const LINKED: &str = "Effect::exile_linked(";
+        let named = rules.iter().any(|(_, line)| {
+            line.contains("GainsAbilitiesOf$")
+                && line.contains("ExiledWithSource")
+                && !line.contains("IsImprinted")
+        });
+        if !named {
+            return Some(());
+        }
+        let abilities = &mut self.body.abilities;
+        let count =
+            |what: &str| -> usize { abilities.iter().map(|a| a.matches(what).count()).sum() };
+        let (plain, linked) = (count(PLAIN), count(LINKED));
+        let one_kind = plain == 0 && linked > 0 || plain == 1 && linked == 0;
+        if !one_kind || count("Effect::ExileTop {") > 0 {
+            return self.deny("abilities of exiled cards beside an unlinked exile".to_string());
+        }
+        for ability in abilities.iter_mut() {
+            *ability = ability.replace(PLAIN, LINKED);
+        }
+        Some(())
+    }
+
     /// Whether an earlier line lets the same player look at the top card
     /// under the same condition. The line that then lets some of those cards
     /// be played may repeat the look: it says nothing new.
@@ -341,7 +437,11 @@ impl Tx<'_> {
     pub(super) fn lane_sacrificed_condition(&mut self, count: &str, cmp: &str) -> Option<String> {
         let valid = count.strip_prefix("PlayerCountPropertyYou$SacrificedThisTurn ")?;
         let least: u32 = cmp.trim().strip_prefix("GE")?.parse().ok()?;
-        if least == 0 || valid.contains(['$', '/']) {
+        // Whose it was and whether it was this very object are not a kind.
+        if least == 0
+            || valid.contains(['$', '/'])
+            || ["Self", "Own", "Ctrl"].iter().any(|w| valid.contains(w))
+        {
             return None;
         }
         let expr = self.filter_expr(valid.trim())?;
@@ -372,9 +472,11 @@ impl Tx<'_> {
 
     /// "If exactly one creature is attacking": `PresentCompare$ EQN` as a
     /// count of the battlefield, for a count that is not "relative to this".
+    /// "An opponent controls exactly one" asks each opponent alone, which one
+    /// count over all of them does not say.
     pub(super) fn lane_exactly_present(&mut self, valid: &str, compare: &str) -> Option<String> {
         let exactly: u32 = compare.trim().strip_prefix("EQ")?.parse().ok()?;
-        if exactly == 0 {
+        if exactly == 0 || valid.contains("OppCtrl") {
             return None;
         }
         let expr = self.filter_expr(valid)?;
@@ -403,31 +505,35 @@ impl Tx<'_> {
     /// (CR 106.12b), one static per type replaced. The amount stands, so a
     /// script that names the mana itself (`ReplaceMana$`, "any other type
     /// and amount") passes on to its refusal.
-    pub(super) fn lane_tapped_mana_type(&mut self, p: &Params) -> Option<Option<()>> {
-        let mut p = p.clone();
-        p.drop_prose();
-        let (api, mut body) = Params::parse(self.svars.get(p.take("ReplaceWith")?.trim())?)?;
-        let kind = body.take("ReplaceType")?;
-        let (_, to) = MANA_TYPES.iter().find(|(letter, _)| *letter == kind)?;
-        let valid = p.take("ValidCard")?;
-        if api != "ReplaceMana"
-            || !body.exhausted()
-            || p.take("ActiveZones").as_deref() != Some("Battlefield")
-            || !matches!(p.take("Secondary").as_deref(), None | Some("True"))
-            || !p.exhausted()
-        {
-            return None;
-        }
-        let Some(filter) = self.filter_expr(&valid) else {
-            return Some(None);
+    pub(super) fn lane_tapped_mana_type(&mut self, p: &Params) -> LaneRead<()> {
+        let Some((valid, letter, to)) = self.tapped_mana_type(p.clone()) else {
+            return LaneRead::NotMine;
         };
-        for (_, from) in MANA_TYPES.iter().filter(|(letter, _)| *letter != kind) {
+        let Some(filter) = self.filter_expr(&valid) else {
+            return LaneRead::Mine(None);
+        };
+        for (_, from) in MANA_TYPES.iter().filter(|(other, _)| *other != letter) {
             self.body.abilities.push(Self::static_expr(
                 &filter,
                 &format!("Modifier::ReplaceTappedMana {{ from: {from}, to: {to} }}"),
             ));
         }
-        Some(Some(()))
+        LaneRead::Mine(Some(()))
+    }
+
+    /// The lands such a line names and the type they produce instead.
+    fn tapped_mana_type(&self, mut p: Params) -> Option<(String, &'static str, &'static str)> {
+        p.drop_prose();
+        let (api, mut body) = Params::parse(self.svars.get(p.take("ReplaceWith")?.trim())?)?;
+        let kind = body.take("ReplaceType")?;
+        let (letter, to) = MANA_TYPES.iter().find(|(letter, _)| *letter == kind)?;
+        let valid = p.take("ValidCard")?;
+        (api == "ReplaceMana"
+            && body.exhausted()
+            && p.take("ActiveZones").as_deref() == Some("Battlefield")
+            && matches!(p.take("Secondary").as_deref(), None | Some("True"))
+            && p.exhausted())
+        .then_some((valid, *letter, *to))
     }
 
     /// Where an "enters as a copy" choice looks, and what the copy then

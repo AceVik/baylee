@@ -1,5 +1,6 @@
 //! Reading static abilities and the modifiers they apply.
 
+use super::lane_static::LaneRead;
 use super::{
     Bound, Chain, Params, Tx, animation::supertype_const, card_type_const, count_bound,
     counter_kind, keyword_const,
@@ -292,7 +293,7 @@ impl Tx<'_> {
         // `EffectZone$ Battlefield` is the default written out; any other
         // zone means the source works from somewhere else, which is a
         // different rule than the one below.
-        if let Some(read) = self.lane_continuous(&p) {
+        if let LaneRead::Mine(read) = self.lane_continuous(&p) {
             return read;
         }
         let exile_self_play = p.peek("EffectZone") == Some("Exile")
@@ -6182,7 +6183,9 @@ impl Tx<'_> {
             if effect_zone.is_some() {
                 return self.deny("linked-exile `GainsAbilitiesOf$` outside battlefield".into());
             }
-            let Some(stripped) = strip_imprinted_linked_exile(raw_donor) else {
+            let Some(stripped) = strip_imprinted_linked_exile(raw_donor)
+                .or_else(|| Self::lane_donor_exiled_with_this(raw_donor))
+            else {
                 return self.deny(
                     "linked-exile `GainsAbilitiesOf$` requires an `ExileTargetsWithSource` producer"
                         .into(),

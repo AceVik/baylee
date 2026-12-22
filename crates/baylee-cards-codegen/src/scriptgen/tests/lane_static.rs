@@ -521,6 +521,11 @@ fn exact_counts_and_twice_x_are_read_as_printed() {
         "{one}"
     );
     assert!(refused(&trap("NE1")));
+    let each = trap("EQ1").replace(
+        "IsPresent$ Creature.attacking",
+        "IsPresent$ Creature.OppCtrl",
+    );
+    assert!(refused(&each));
 
     let tax = |double: &str| {
         format!(
@@ -639,6 +644,81 @@ fn a_vehicle_bends_fire_and_a_grant_lists_its_parts_by_comma() {
         )
     };
     let sleep = format!("{:?}", read(&rested("DBGain,DBDraw")));
-    assert!(sleep.contains("&[Effect::gain_life(2), Effect::draw(1)]"), "{sleep}");
+    assert!(
+        sleep.contains("&[Effect::gain_life(2), Effect::draw(1)]"),
+        "{sleep}"
+    );
     assert!(refused(&rested("DBGain,DBNothing")));
+}
+
+#[test]
+fn demonstrate_and_ripple_are_cast_triggers() {
+    let spell = |line: &str| {
+        format!("Name:Loud Lesson\nManaCost:2 U\nTypes:Sorcery\nK:{line}\nA:SP$ Draw | NumCards$ 1")
+    };
+    assert_eq!(
+        read(&spell("Demonstrate")).keywords,
+        ["KeywordSet::DEMONSTRATE"]
+    );
+    assert_eq!(
+        read(&spell("Ripple:4")).abilities[0],
+        "triggered!(Trigger::SpellCast(&Filter::This), &[Effect::Ripple(4)])"
+    );
+    for line in ["Ripple", "Ripple:0", "Ripple:X", "Demonstrate:2"] {
+        assert!(refused(&spell(line)), "{line}");
+    }
+}
+
+#[test]
+fn abilities_of_cards_exiled_with_this_link_the_exile() {
+    let mimic = |donor: &str, exile: &str| {
+        format!(
+            "Name:Grave Mimic\nManaCost:2 B\nTypes:Creature Wizard\nPT:2/2\n\
+             S:Mode$ Continuous | AffectedDefined$ Self | EffectZone$ Battlefield | \
+             GainsAbilitiesOf$ {donor} | GainsAbilitiesOfZones$ Exile\n\
+             A:AB$ ChangeZone | Cost$ 4 B B | {exile} | Destination$ Exile | SubAbility$ DBCounter\n\
+             SVar:DBCounter:DB$ PutCounter | CounterType$ P1P1 | CounterNum$ 1 | Defined$ Self"
+        )
+    };
+    let creature = "ValidTgts$ Creature | Origin$ Battlefield";
+    let own = read(&mimic("Creature.ExiledWithSource", creature));
+    assert!(
+        own.abilities[0].contains(
+            "Modifier::GainActivatedAbilitiesOf { filter: &Filter::CREATURE, \
+             zone: AbilityDonorZone::LinkedExile }"
+        ),
+        "{}",
+        own.abilities[0]
+    );
+    assert!(
+        own.abilities[1].contains("&[Effect::exile_linked(TargetSpec::Object(&Filter::CREATURE)), Effect::AddCounterFilter")
+            && own.abilities[1].ends_with("target = Some(TargetSpec::Object(&Filter::CREATURE)))"),
+        "{}",
+        own.abilities[1]
+    );
+    let from_graveyard = read(&mimic(
+        "Creature.ExiledWithSource",
+        "ValidTgts$ Creature.YouOwn | Origin$ Graveyard",
+    ));
+    assert!(
+        from_graveyard.abilities[1].contains("Effect::exile_linked(TargetSpec::CardInGraveyard("),
+        "{}",
+        from_graveyard.abilities[1]
+    );
+    // Named by the words, as most of these cards do.
+    let worded = mimic("Creature.ExiledWithSource", creature)
+        + "\nOracle:This has all activated abilities of all creature cards exiled with it.";
+    assert_eq!(read(&worded).abilities, own.abilities);
+    // A second exile would leave open which of the two is meant.
+    let second = mimic("Creature.ExiledWithSource", creature)
+        + "\nA:AB$ ChangeZone | Cost$ 1 | ValidTgts$ Artifact | Origin$ Battlefield | Destination$ Exile";
+    assert!(refused(&second));
+    assert!(refused(&mimic(
+        "Creature.ExiledWithSource",
+        "Defined$ TopOfLibrary | Origin$ Library"
+    )));
+    assert!(refused(&mimic(
+        "Creature.ExiledWithSource+YouOwn",
+        creature
+    )));
 }
