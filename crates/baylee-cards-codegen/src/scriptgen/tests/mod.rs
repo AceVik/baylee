@@ -12,6 +12,7 @@ mod costs_hexproof_counters;
 mod counters;
 mod creature_type;
 mod cycling;
+mod damage_to_players_and_toxic;
 mod delve;
 mod dig;
 mod divided_damage;

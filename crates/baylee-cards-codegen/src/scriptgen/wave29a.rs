@@ -22,6 +22,12 @@ impl Tx<'_> {
         match atom {
             "dealtDamageThisTurn" => Some("Filter::DealtDamageThisTurn".to_string()),
             "!dealtDamageThisTurn" => Some("Filter::Not(&Filter::DealtDamageThisTurn)".to_string()),
+            "dealtDamageToYouThisTurn" => {
+                Some("Filter::DealtDamageToPlayerThisTurn(PlayerRel::You)".to_string())
+            }
+            "dealtDamageToOppThisTurn" => {
+                Some("Filter::DealtDamageToPlayerThisTurn(PlayerRel::EachOpponent)".to_string())
+            }
             _ => None,
         }
     }
