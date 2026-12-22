@@ -69,9 +69,6 @@ impl Tx<'_> {
         if let Some(rest) = line.strip_prefix("Evoke:") {
             return self.evoke(rest);
         }
-        if let Some(rest) = line.strip_prefix("Chapter:") {
-            return self.chapter(rest);
-        }
         if let Some(rest) = line.strip_prefix("Ward:") {
             return match self.try_extra_ward(rest) {
                 super::saga_ward_convoke::ExtraOutcome::Handled(res) => res,
@@ -966,11 +963,12 @@ impl Tx<'_> {
         Some(())
     }
 
-    /// `K:Chapter:<max>:<svar1>,<svar2>,...` (CR 715): Saga chapter triggers.
+    /// The abilities of `K:Chapter:<max>:<svar1>,<svar2>,...` (CR 715): each
+    /// `SVar` with the chapters that name it.
     ///
     /// Consecutive or non-adjacent chapters naming the same `SVar` share one
     /// multi-chapter `chapters!(&[...], ...)` ability (CR 715.2c).
-    pub(super) fn chapter(&mut self, rest: &str) -> Option<()> {
+    pub(super) fn chapter_groups<'l>(&self, rest: &'l str) -> Option<Vec<(&'l str, Vec<u8>)>> {
         let Some((max_raw, list)) = rest.split_once(':') else {
             return self.deny(format!("chapter `{rest}`"));
         };
@@ -989,61 +987,50 @@ impl Tx<'_> {
             return self.deny(format!("chapter count mismatch `{rest}`"));
         }
         let mut groups: Vec<(&str, Vec<u8>)> = Vec::new();
-        for (idx, name) in names.iter().enumerate() {
-            let Ok(chapter) = u8::try_from(idx + 1) else {
-                return self.deny(format!("chapter `{rest}`"));
-            };
-            if let Some((_, chapters)) = groups.iter_mut().find(|(seen, _)| *seen == *name) {
+        for (name, chapter) in names.into_iter().zip(1..=max) {
+            if let Some((_, chapters)) = groups.iter_mut().find(|(seen, _)| *seen == name) {
                 chapters.push(chapter);
             } else {
                 groups.push((name, vec![chapter]));
             }
         }
-        let prev_has_x = self.has_x;
-        let prev_spell = self.on_a_spell;
-        let prev_self = self.trigger_is_self;
-        self.has_x = false;
-        self.on_a_spell = false;
-        self.trigger_is_self = true;
-        let mut emitted = Vec::with_capacity(groups.len());
-        let ok = (|| {
-            for (name, chapters) in groups {
-                let Some(body) = self.svars.get(name).cloned() else {
-                    return self.deny(format!("chapter SVar `{name}` missing"));
-                };
-                let (chain, effects) = self.wave28b_read_chapter_chain(&body, name)?;
-                let targets = Self::target_req_expr(&chain)
-                    .map_or_default(|req| format!(", targets = Some({req})"));
-                let second_targets = Self::second_target_req_expr(&chain)
-                    .map_or_default(|req| format!(", second_targets = Some({req})"));
-                match chapters.as_slice() {
-                    [chapter] => {
-                        if !second_targets.is_empty() && *chapter >= 16 {
-                            return self.deny(format!("unsupported chapter `{name}`"));
-                        }
-                        emitted.push(format!(
-                            "chapter!({chapter}, &[{effects}]{targets}{second_targets})"
-                        ));
-                    }
-                    many => {
-                        let nums = many
-                            .iter()
-                            .map(u8::to_string)
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        emitted.push(format!(
-                            "chapters!(&[{nums}], &[{effects}]{targets}{second_targets})"
-                        ));
-                    }
-                }
-            }
-            Some(())
-        })();
+        Some(groups)
+    }
+
+    /// Reads one ability of a Saga, for the chapters that share it.
+    pub(super) fn chapter_group(&mut self, name: &str, chapters: &[u8]) -> Option<()> {
+        let Some(body) = self.svars.get(name).cloned() else {
+            return self.deny(format!("chapter SVar `{name}` missing"));
+        };
+        let prev_has_x = std::mem::replace(&mut self.has_x, false);
+        let prev_spell = std::mem::replace(&mut self.on_a_spell, false);
+        let prev_self = std::mem::replace(&mut self.trigger_is_self, true);
+        let read = self.wave28b_read_chapter_chain(&body, name);
         self.has_x = prev_has_x;
         self.on_a_spell = prev_spell;
         self.trigger_is_self = prev_self;
-        ok?;
-        self.body.abilities.extend(emitted);
+        let (chain, effects) = read?;
+        let targets =
+            Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
+        let second_targets = Self::second_target_req_expr(&chain)
+            .map_or_default(|req| format!(", second_targets = Some({req})"));
+        let ability = match chapters {
+            [chapter] => {
+                if !second_targets.is_empty() && *chapter >= 16 {
+                    return self.deny(format!("unsupported chapter `{name}`"));
+                }
+                format!("chapter!({chapter}, &[{effects}]{targets}{second_targets})")
+            }
+            many => {
+                let nums = many
+                    .iter()
+                    .map(u8::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("chapters!(&[{nums}], &[{effects}]{targets}{second_targets})")
+            }
+        };
+        self.body.abilities.push(ability);
         Some(())
     }
 

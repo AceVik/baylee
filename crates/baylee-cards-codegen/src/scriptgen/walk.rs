@@ -14,17 +14,20 @@ use super::{
 const EMPTY_CARD: &str = "a script that reads as an empty card";
 
 /// One thing the walk reads or refuses on its own.
-#[allow(dead_code)] // named for the walks that report
 #[derive(Clone, Copy)]
 pub(super) enum Unit<'a> {
     /// A line whose prefix the parser does not model.
     Unknown(&'a str),
     /// A `K:` line.
     Keyword(&'a str),
+    /// The ability a `K:Chapter` line gives the chapters naming this `SVar`.
+    Chapter(&'a str, &'a [u8]),
     /// An `A:`, `T:`, `S:` or `R:` line.
     Rule(char, &'a str),
     /// A check on the whole face.
     Face(&'static str),
+    /// What holds only for a face whose every line was read.
+    Closing,
 }
 
 /// What happens at each unit.
@@ -225,7 +228,20 @@ pub(super) fn walk_face<W: Walk>(
         })?;
     }
     for line in keywords {
-        walk.step(tx, Unit::Keyword(line), |tx| tx.keyword(line))?;
+        let Some(rest) = line.strip_prefix("Chapter:") else {
+            walk.step(tx, Unit::Keyword(line), |tx| tx.keyword(line))?;
+            continue;
+        };
+        let mut groups = Vec::new();
+        walk.step(tx, Unit::Keyword(line), |tx| {
+            groups = tx.chapter_groups(rest)?;
+            Some(())
+        })?;
+        for (name, chapters) in &groups {
+            walk.step(tx, Unit::Chapter(name, chapters), |tx| {
+                tx.chapter_group(name, chapters)
+            })?;
+        }
     }
     if !tx.wave29_effects_try_idle_last_turn_rules(&script.rules) {
         for (idx, rule) in script.rules.iter().enumerate() {
@@ -238,7 +254,7 @@ pub(super) fn walk_face<W: Walk>(
         }
     }
     if walk.whole() {
-        walk.step(tx, Unit::Face("closing checks"), |tx| {
+        walk.step(tx, Unit::Closing, |tx| {
             close_face(tx, script, context.allow_vanilla)
         })?;
     }

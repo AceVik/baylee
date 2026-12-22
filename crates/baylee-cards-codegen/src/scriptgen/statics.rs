@@ -5959,6 +5959,7 @@ impl Tx<'_> {
         Some(Params {
             entries,
             opponents_only_lure: false,
+            line: p.line,
         })
     }
 

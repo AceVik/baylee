@@ -52,6 +52,7 @@ mod counters;
 mod copy;
 mod creature_type;
 mod damage_pair;
+mod diagnose;
 mod dig;
 mod divided_damage;
 mod effects;
@@ -83,6 +84,7 @@ mod song52;
 mod statics;
 mod support;
 mod targets;
+mod trace;
 mod transform48;
 mod triggers;
 mod walk;
@@ -142,8 +144,10 @@ use constants::{
     keyword_enter_modifier, keyword_static, on_the_battlefield,
 };
 pub use constants::{keyword_const_of, keyword_enter_modifier_of, keyword_static_of};
+pub use diagnose::{Blocker, Diagnosis, Evidence, Unjudged, diagnose};
 use support::{CLUE_TOKEN_SCRIPT, asks_for_an_object, generic_mana, object_cost, printed_mana};
 pub use support::{SUPPORTED_APIS, apis_used, is_supported_api, is_vanilla, refusal_reason};
+use trace::Reader;
 
 /// One parsed card script.
 #[derive(Debug, Default)]
@@ -354,6 +358,8 @@ const PROSE_KEYS: &[&str] = &[
 struct Params {
     entries: Vec<(String, String)>,
     opponents_only_lure: bool,
+    /// What a diagnosis calls this line ([`trace::line`]); zero in a read.
+    line: usize,
 }
 
 impl Params {
@@ -386,27 +392,29 @@ impl Params {
             Self {
                 entries,
                 opponents_only_lure,
+                line: trace::line(spec),
             },
         ))
     }
 
     fn take(&mut self, key: &str) -> Option<String> {
-        let i = self.entries.iter().position(|(k, _)| k == key)?;
-        Some(self.entries.remove(i).1)
+        let at = self.entries.iter().position(|(k, _)| k == key);
+        let value = at.map(|i| self.entries.remove(i).1);
+        trace::key(self.line, key, value.as_deref(), self.entries.len());
+        value
     }
 
     /// Whether a parameter is present, without claiming it.
     fn has(&self, key: &str) -> bool {
-        self.entries.iter().any(|(k, _)| k == key)
+        self.peek(key).is_some()
     }
 
     /// A parameter's value, without claiming it: for a rule that has to
     /// know one key before it can read another.
     fn peek(&self, key: &str) -> Option<&str> {
-        self.entries
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_str())
+        let (_, value) = self.entries.iter().find(|(k, _)| k == key)?;
+        trace::key(self.line, key, Some(value), self.entries.len());
+        Some(value)
     }
 
     /// Claims a label that only restates the filter standing beside it.
@@ -436,12 +444,14 @@ impl Params {
 
     /// The first parameter still unclaimed, for reporting.
     fn first_key(&self) -> Option<&str> {
-        self.entries.first().map(|(k, _)| k.as_str())
+        let key = self.entries.first().map(|(k, _)| k.as_str());
+        trace::unclaimed(self.line, key, self.entries.len());
+        key
     }
 
     /// True when every parameter has been claimed.
     fn exhausted(&self) -> bool {
-        self.entries.is_empty()
+        self.first_key().is_none()
     }
 }
 
@@ -1098,6 +1108,10 @@ impl<'a> Tx<'a> {
     /// kicked/unkicked branch (refusing a 0 arm so non-pump effects never emit
     /// vacuous zero-amount instructions).
     pub(super) fn amount_num(&self, raw: &str) -> Option<String> {
+        trace::reading(Reader::Amount, raw, || self.amount_num_inner(raw))
+    }
+
+    fn amount_num_inner(&self, raw: &str) -> Option<String> {
         if let Some(kicked) = self.kicked_branch {
             let trimmed = raw.trim().trim_start_matches('+');
             if let Some((a, b)) = self.kicked_pair(trimmed) {
@@ -1139,6 +1153,7 @@ impl Tx<'_> {
     /// the refusal points are `&self` readers, and threading `&mut` through
     /// them to carry a message would put the report in the way of the rules.
     fn note(&self, what: String) {
+        trace::note(&what);
         let mut slot = self.unclaimed.borrow_mut();
         if slot.is_none() {
             *slot = Some(what);
