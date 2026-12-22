@@ -1613,3 +1613,132 @@ fn each_player_pays_life_for_the_top_card() {
         &[("RepeatPlayers$ Player", "RepeatPlayers$ Player.Opponent")],
     );
 }
+
+#[test]
+fn a_card_of_two_zones_is_asked_zone_by_zone() {
+    let source = attacks(
+        "DB$ ChangeZone | Origin$ Hand,Graveyard | Destination$ Battlefield | ChangeType$ Land.YouOwn | ChangeNum$ 1 | Hidden$ True | Tapped$ True",
+        "Whenever this creature attacks, you may put a land card from your hand or graveyard onto the battlefield tapped.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "zone: ChooseZone::Hand(PlayerRel::You)",
+            "otherwise: &[Effect::ChooseCard { chooser: PlayerRel::You, zone: ChooseZone::Graveyard(PlayerRel::You)",
+            "min: 0",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            ("ChangeNum$ 1", "ChangeNum$ 2"),
+            ("you may put", "put"),
+            ("Destination$ Battlefield", "Destination$ Library"),
+            ("ChangeType$ Land.YouOwn", "ChangeType$ Goblin.YouOwn"),
+        ],
+    );
+    let kind = source.replace("ChangeType$ Land", "ChangeType$ Clue");
+    assert_reads(&kind, &["subtypes::artifact::CLUE"]);
+}
+
+#[test]
+fn a_card_of_two_zones_is_exiled_and_played() {
+    let source = with(
+        &spell(
+            "ChangeZone | ValidTgts$ Opponent | Origin$ Hand,Graveyard | Destination$ Exile | DefinedPlayer$ Targeted | Chooser$ You | ChangeType$ Card.nonLand | ChangeNum$ 1 | RememberChanged$ True | SubAbility$ Play",
+            "Target opponent reveals their hand. You choose a nonland card from that player's graveyard or hand and exile it. You may play that card for as long as it remains exiled.",
+        ),
+        &[
+            (
+                "Play",
+                "DB$ Effect | StaticAbilities$ May | RememberObjects$ Remembered | Duration$ Permanent | ForgetOnMoved$ Exile | SubAbility$ Done",
+            ),
+            (
+                "May",
+                "Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::RevealHand { who: PlayerRel::Chosen }",
+            "zone: ZoneSel::GraveyardOf(PlayerRel::Chosen)",
+            "min: 1",
+            "PlayWindow::WhileExiled",
+        ],
+    );
+    assert_refused_without(&source, &[("Chooser$ You", "Chooser$ Targeted")]);
+}
+
+#[test]
+fn an_owner_may_keep_a_permanent_on_top() {
+    let source = with(
+        &spell(
+            "ChangeZone | ValidTgts$ Permanent.nonLand | Origin$ Battlefield | Destination$ Library | Optional$ True | DefinedPlayer$ TargetedOwner | Chooser$ TargetedOwner | LibraryPosition$ 0 | RememberChanged$ True | SubAbility$ Pay",
+            "Choose target nonland permanent. Its owner may put it on the top of their library. If they do, they lose 2 life. If they didn't put the card on top of their library, they put it on the bottom.",
+        ),
+        &[
+            (
+                "Pay",
+                "DB$ LoseLife | Defined$ TargetedOwner | LifeAmount$ 2 | ConditionDefined$ Remembered | ConditionPresent$ Card | SubAbility$ Under",
+            ),
+            (
+                "Under",
+                "DB$ ChangeZone | Defined$ Targeted | Origin$ Battlefield | Destination$ Library | LibraryPosition$ -1 | ConditionDefined$ Remembered | ConditionPresent$ Card | ConditionCompare$ EQ0 | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "Effect::MayDoFor { player: PlayerRel::OwnerOfTarget",
+            "Effect::PutTargetOnBottomOfLibrary",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[("Chooser$ TargetedOwner", "Chooser$ TargetedController")],
+    );
+}
+
+#[test]
+fn a_group_leaves_and_comes_back_together() {
+    let source = with(
+        &spell(
+            "ChangeZoneAll | ChangeType$ Creature.YouCtrl | Origin$ Battlefield | Destination$ Exile | RememberChanged$ True | SubAbility$ Later",
+            "Exile each creature you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+        ),
+        &[
+            (
+                "Later",
+                "DB$ DelayedTrigger | Mode$ Phase | Phase$ End of Turn | Execute$ Back | RememberObjects$ RememberedLKI | SubAbility$ Done",
+            ),
+            (
+                "Back",
+                "DB$ ChangeZone | Defined$ DelayTriggerRememberedLKI | Origin$ Exile | Destination$ Battlefield",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "linked: true",
+            "step: DelayedStep::EndStep",
+            "Effect::ReturnLinkedToBattlefield",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            (
+                "Origin$ Exile | Destination$ Battlefield",
+                "Origin$ Exile | Destination$ Battlefield | Tapped$ True",
+            ),
+            ("Phase$ End of Turn", "Phase$ Upkeep"),
+        ],
+    );
+}
