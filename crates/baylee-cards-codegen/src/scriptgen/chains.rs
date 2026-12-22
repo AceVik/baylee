@@ -8907,7 +8907,7 @@ impl Tx<'_> {
             p.take("RememberTargets");
             let auras = self.body.filter_static(
                 "EXILE",
-                "Filter::And(&[Filter::AURA, Filter::AttachedTo(&Filter::IsRemembered)])",
+                "Filter::And(&[Filter::HasSubtype(subtypes::enchantment::AURA), Filter::AttachedTo(&Filter::IsRemembered)])",
             );
             let combined = self.body.filter_static(
                 "EXILE",

@@ -3087,10 +3087,13 @@ SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
     );
     assert!(
         reanim_cond.abilities[0].contains("Effect::CaptureAffected")
-            && reanim_cond.abilities[0].contains("Effect::ForEachRemembered")
-            && reanim_cond.abilities[0].contains("Effect::AddCounter"),
-        "{:?}",
-        reanim_cond.abilities
+            && reanim_cond.abilities[0].contains(
+                "Effect::AddCounterFilter { filter: &REANIMATE_COND1, kind: CounterKind::P1P1"
+            )
+            && reanim_cond.statics.contains(
+                "Filter::And(&[Filter::IsRemembered, Filter::HasSubtype(subtypes::creature::GOBLIN)])"
+            ),
+        "{reanim_cond:?}"
     );
 
     // 7. `DestinationAlternative$` shapes: flashback search, kicked reanimate, landfall alt, dies top/bottom, hand top/bottom.
@@ -3129,8 +3132,9 @@ T:Mode$ ChangesZone | TriggerZones$ Battlefield | Origin$ Any | Destination$ Bat
 SVar:TrigRet:DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | DestinationAlternative$ Battlefield | DestAltSVar$ TriggeredCard$Valid Forest | ValidTgts$ Permanent.nonLand+YouOwn",
     );
     assert!(
-        landfall_alt.abilities[0].contains("Effect::IfObjectMatches")
-            && landfall_alt.abilities[0].contains("Effect::ChooseOne"),
+        landfall_alt.abilities[0].contains(
+            "Condition::ObjectMatches { what: &TargetSpec::EventObject, filter: &DEST_ALT2 }"
+        ) && landfall_alt.abilities[0].contains("Effect::ChooseOne"),
         "{:?}",
         landfall_alt.abilities
     );

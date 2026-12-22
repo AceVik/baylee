@@ -7941,7 +7941,6 @@ pub(super) fn simple_const_filter(expr: &str) -> bool {
             | "Filter::BATTLE"
             | "Filter::INSTANT"
             | "Filter::SORCERY"
-            | "Filter::PERMANENT"
             | "Filter::NONLAND"
             | "Filter::NONCREATURE"
             | "Filter::YOUR_CREATURE"

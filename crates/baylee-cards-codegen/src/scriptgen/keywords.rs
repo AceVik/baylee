@@ -4877,7 +4877,6 @@ impl Tx<'_> {
         let filter_expr = self.filter_expr(&norm_sac.join(","))?;
         let filter_ref = match filter_expr.as_str() {
             "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
-            "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
             _ => format!("&{}", self.body.filter_static("DEVOUR", &filter_expr)),
         };
         self.body.enter_modifiers.push(format!(

@@ -991,7 +991,7 @@ impl Tx<'_> {
                     let target_spec = match valid.trim() {
                         "Any" => "TargetSpec::AnyTarget".to_string(),
                         "Player" => "TargetSpec::AnyPlayer".to_string(),
-                        "Opponent" | "Player.Opponent" => "TargetSpec::Opponent".to_string(),
+                        "Opponent" | "Player.Opponent" => "TargetSpec::AnyOpponent".to_string(),
                         other => {
                             let filter_expr = self.filter_expr(other)?;
                             let f_ref = self.wave16a_filter_ref(&filter_expr);

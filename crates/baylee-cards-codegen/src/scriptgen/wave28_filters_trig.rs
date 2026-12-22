@@ -191,7 +191,6 @@ impl Tx<'_> {
             "Filter::LAND" => "&Filter::LAND".to_string(),
             "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
             "Filter::PLANESWALKER" => "&Filter::PLANESWALKER".to_string(),
-            "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
             _ => format!("&{}", self.body.filter_static(static_prefix, &filter_expr)),
         };
 
