@@ -283,6 +283,8 @@ pub mod lord_skitter_s_butcher;
 pub mod lord_skitter_sewer_king;
 #[path = "woe/malevolent_witchkite.rs"]
 pub mod malevolent_witchkite;
+#[path = "woc/malleable_impostor.rs"]
+pub mod malleable_impostor;
 #[path = "woe/merfolk_coralsmith.rs"]
 pub mod merfolk_coralsmith;
 #[path = "woe/merry_bards.rs"]

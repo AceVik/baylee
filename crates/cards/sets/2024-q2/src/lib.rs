@@ -969,6 +969,8 @@ pub mod vengeful_townsfolk;
 pub mod vial_smasher_gleeful_grenadier;
 #[path = "otc/vihaan_goldwaker.rs"]
 pub mod vihaan_goldwaker;
+#[path = "otj/visage_bandit.rs"]
+pub mod visage_bandit;
 #[path = "otj/voracious_varmint.rs"]
 pub mod voracious_varmint;
 #[path = "otj/vraska_joins_up.rs"]

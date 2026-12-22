@@ -269,6 +269,8 @@ pub mod chamber_sentry;
 pub mod champion_of_dusk;
 #[path = "dom/champion_of_the_flame.rs"]
 pub mod champion_of_the_flame;
+#[path = "grn/chance_for_glory.rs"]
+pub mod chance_for_glory;
 #[path = "dom/chandra_s_outburst.rs"]
 pub mod chandra_s_outburst;
 #[path = "m19/chaos_wand.rs"]

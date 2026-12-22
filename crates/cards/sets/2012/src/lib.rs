@@ -967,6 +967,8 @@ pub mod rush_of_blood;
 pub mod russet_wolves;
 #[path = "pc2/sai_of_the_shinobi.rs"]
 pub mod sai_of_the_shinobi;
+#[path = "pc2/sakashima_s_student.rs"]
+pub mod sakashima_s_student;
 #[path = "dka/sanctuary_cat.rs"]
 pub mod sanctuary_cat;
 #[path = "m13/sands_of_delirium.rs"]

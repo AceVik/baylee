@@ -719,6 +719,8 @@ pub mod kookus;
 pub mod krakilin;
 #[path = "vis/kyscu_drake.rs"]
 pub mod kyscu_drake;
+#[path = "por/last_chance.rs"]
+pub mod last_chance;
 #[path = "por/lava_axe.rs"]
 pub mod lava_axe;
 #[path = "por/lava_flow.rs"]

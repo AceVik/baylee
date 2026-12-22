@@ -427,6 +427,8 @@ pub mod mischievous_pup;
 pub mod mist_dancer;
 #[path = "who/nanogene_conversion.rs"]
 pub mod nanogene_conversion;
+#[path = "who/nardole_resourceful_cyborg.rs"]
+pub mod nardole_resourceful_cyborg;
 #[path = "lci/nurturing_bristleback.rs"]
 pub mod nurturing_bristleback;
 #[path = "lci/oaken_siren.rs"]

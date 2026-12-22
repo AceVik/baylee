@@ -279,6 +279,8 @@ pub mod custodi_squire;
 pub mod cyclops_of_eternal_fury;
 #[path = "bng/cyclops_of_one_eyed_pass.rs"]
 pub mod cyclops_of_one_eyed_pass;
+#[path = "cns/dack_s_duplicate.rs"]
+pub mod dack_s_duplicate;
 #[path = "c14/daretti_scrap_savant.rs"]
 pub mod daretti_scrap_savant;
 #[path = "m15/dauntless_river_marshal.rs"]
@@ -881,6 +883,8 @@ pub mod nyxborn_wolf;
 pub mod oakheart_dryads;
 #[path = "c14/ob_nixilis_of_the_black_oath.rs"]
 pub mod ob_nixilis_of_the_black_oath;
+#[path = "m15/ob_nixilis_unshackled.rs"]
+pub mod ob_nixilis_unshackled;
 #[path = "m15/obelisk_of_urd.rs"]
 pub mod obelisk_of_urd;
 #[path = "bng/odunos_river_trawler.rs"]

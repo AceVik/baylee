@@ -6839,7 +6839,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Knight Errant
     &[""],
-    &[],
+    // Last Chance
+    &[
+        "Take an extra turn after this one. At the beginning of that turn's end step, you lose the game.",
+    ],
     // Lava Axe
     &["Lava Axe deals 5 damage to target player or planeswalker."],
     // Lava Flow
@@ -11235,7 +11238,10 @@ pub static ORACLE: &[&[&str]] = &[
     &["Destroy target creature with horsemanship."],
     // Virtuous Charge
     &["Creatures you control get +1/+1 until end of turn."],
-    &[],
+    // Warrior's Oath
+    &[
+        "Take an extra turn after this one. At the beginning of that turn's end step, you lose the game.",
+    ],
     // Wei Ambush Force
     &["Whenever this creature attacks, it gets +2/+0 until end of turn."],
     &[],
@@ -38376,7 +38382,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Equipped creature gets +1/+1.\nWhenever a creature you control enters, you may attach this Equipment to it.\nEquip {2}",
     ],
-    &[],
+    // Sakashima's Student
+    &[
+        "Ninjutsu {1}{U} ({1}{U}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nYou may have this creature enter as a copy of any creature on the battlefield, except it's a Ninja in addition to its other creature types.",
+    ],
     &[],
     // Shardless Agent
     &[
@@ -42864,7 +42873,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Flying\nWill of the council — When this creature enters, starting with you, each player votes for an artifact, creature, or enchantment card in your graveyard. Return each card with the most votes or tied for most votes to your hand.",
     ],
     &[],
-    &[],
+    // Dack's Duplicate
+    &[
+        "You may have this creature enter as a copy of any creature on the battlefield, except it has haste and dethrone. (Whenever it attacks the player with the most life or tied for most life, put a +1/+1 counter on it.)",
+    ],
     &[],
     // Deathreap Ritual
     &[
@@ -43281,7 +43293,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nSearch your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
     ],
-    &[],
+    // Ob Nixilis, Unshackled
+    &[
+        "Flying, trample\nWhenever an opponent searches their library, that player sacrifices a creature of their choice and loses 10 life.\nWhenever another creature dies, put a +1/+1 counter on Ob Nixilis.",
+    ],
     // Obelisk of Urd
     &[
         "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nAs this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2.",
@@ -55845,7 +55860,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "This creature enters with a +1/+1 counter on it for each color of mana spent to cast it.\n{X}, {T}, Remove X +1/+1 counters from this creature: It deals X damage to any target.\n{W}{U}{B}{R}{G}: Return this card from your graveyard to your hand.",
     ],
-    &[],
+    // Chance for Glory
+    &[
+        "Creatures you control gain indestructible. Take an extra turn after this one. At the beginning of that turn's end step, you lose the game.",
+    ],
     // Charnel Troll
     &[
         "Trample\nAt the beginning of your upkeep, exile a creature card from your graveyard. If you do, put a +1/+1 counter on this creature. Otherwise, sacrifice it.\n{B}{G}, Discard a creature card: Put a +1/+1 counter on this creature.",
@@ -75709,7 +75727,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Moment of Defiance
     &["Target creature gets +2/+1 and gains lifelink until end of turn.\nDraw a card."],
-    &[],
+    // Myrel, Shield of Argive
+    &[
+        "During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments.\nWhenever Myrel attacks, create X 1/1 colorless Soldier artifact creature tokens, where X is the number of Soldiers you control.",
+    ],
     // No One Left Behind
     &[
         "This spell costs {3} less to cast if it targets a creature card with mana value 3 or less.\nReturn target creature card from your graveyard to the battlefield.",
@@ -80278,7 +80299,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nWhen this creature enters, sacrifice any number of artifacts, enchantments, and/or tokens, then draw that many cards.",
     ],
-    &[],
+    // Malleable Impostor
+    &[
+        "Flash\nFlying\nYou may have this creature enter as a copy of a creature an opponent controls, except it's a Faerie Shapeshifter in addition to its other types and it has flying.",
+    ],
     // Merfolk Coralsmith
     &["{1}: This creature gets +1/-1 until end of turn.\nWhen this creature dies, scry 2."],
     // Merry Bards
@@ -81081,7 +81105,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Choose target creature you control. Each other creature becomes a copy of that creature until end of turn, except it isn't legendary.",
     ],
-    &[],
+    // Nardole, Resourceful Cyborg
+    &[
+        "{T}: Add {U} for each counter on Nardole. Spend this mana only to cast noncreature spells.\nUndying (When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.)\nDoctor's companion (You can have two commanders if the other is the Doctor.)",
+    ],
     &[],
     &[],
     &[],
@@ -84126,7 +84153,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Haste\nWhenever this creature attacks, exile the top card of your library. You may get {E}{E} (two energy counters). If you don't, you may play that card this turn.\n{T}, Pay {E}{E}{E}: This creature deals 3 damage to any target.",
     ],
-    &[],
+    // Synth Infiltrator
+    &[
+        "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nYou may have this creature enter as a copy of any creature on the battlefield, except it's a Synth artifact creature in addition to its other types.",
+    ],
     &[],
     &[],
     &[],
@@ -85245,7 +85275,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Other outlaws you control have vigilance and haste. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)\nAt the beginning of combat on your turn, you may have Treasures you control become 3/3 Construct Assassin artifact creatures in addition to their other types until end of turn.",
     ],
-    &[],
+    // Visage Bandit
+    &[
+        "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.\nPlot {2}{U} (You may pay {2}{U} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)",
+    ],
     // Voracious Varmint
     &["Vigilance\n{1}, Sacrifice this creature: Destroy target artifact or enchantment."],
     // Vraska Joins Up
@@ -90626,7 +90659,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Death Begets Life
     &["Destroy all creatures and enchantments. Draw a card for each permanent destroyed this way."],
-    &[],
+    // Deceptive Frostkite
+    &[
+        "Flying\nYou may have this creature enter as a copy of a creature you control with power 4 or greater, except it's a Dragon in addition to its other types and it has flying.",
+    ],
     // Defibrillating Current
     &[
         "Defibrillating Current deals 4 damage to target creature or planeswalker and you gain 2 life.",
@@ -96403,7 +96439,10 @@ pub static ORACLE: &[&[&str]] = &[
         "At the beginning of your first main phase, you may pay {G}. If you do, transform Oko.\n+2: Up to one target creature gains all creature types. (This effect doesn't end.)\n+1: Target creature gets -2/-0 until your next turn.",
         "At the beginning of your first main phase, you may pay {U}. If you do, transform Oko.\n−1: Mill three cards. You may put a permanent card from among them into your hand.\n−3: Create two 3/3 green Elk creature tokens.\n−6: Choose a creature type. You get an emblem with \"Creatures you control of the chosen type get +3/+3 and have vigilance and hexproof.\"",
     ],
-    &[],
+    // Omni-Changeling
+    &[
+        "Changeling (This card is every creature type.)\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nYou may have this creature enter as a copy of any creature on the battlefield, except it has changeling.",
+    ],
     // Perfect Intimidation
     &[
         "Choose one or both —\n• Target opponent exiles two cards from their hand.\n• Remove all counters from target creature.",

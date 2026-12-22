@@ -623,6 +623,8 @@ pub mod suspicious_detonation;
 pub mod syndicate_heavy;
 #[path = "pip/synth_eradicator.rs"]
 pub mod synth_eradicator;
+#[path = "pip/synth_infiltrator.rs"]
+pub mod synth_infiltrator;
 #[path = "mkc/take_the_bait.rs"]
 pub mod take_the_bait;
 #[path = "mkc/tangletrove_kelp.rs"]

@@ -235,6 +235,8 @@ pub mod dark_knight_s_greatsword;
 pub mod deadly_embrace;
 #[path = "ptdm/death_begets_life.rs"]
 pub mod death_begets_life;
+#[path = "tdc/deceptive_frostkite.rs"]
+pub mod deceptive_frostkite;
 #[path = "tdm/defibrillating_current.rs"]
 pub mod defibrillating_current;
 #[path = "fin/delivery_moogle.rs"]
