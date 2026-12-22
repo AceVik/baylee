@@ -1,0 +1,74 @@
+//! Strict, greedy, view-only inference. The house only plays the opponent.
+
+use super::Pilot;
+use anyhow::{Context as _, Result};
+use baylee_core::ids::PlayerId;
+use baylee_gamehost::Session;
+use baylee_train::netplay4::{
+    CatalogBinding4, CatalogPolicy4, ModelIdentity, NetPlayer4, PolicyMode4,
+};
+use serde::Serialize;
+use std::path::Path;
+
+#[derive(Serialize)]
+pub(super) struct Details {
+    identity: ModelIdentity,
+    catalog: Option<CatalogBinding4>,
+    rule_refs_left_out: u64,
+}
+
+pub(super) fn details(net: &NetPlayer4) -> Details {
+    Details {
+        identity: net.model_identity().clone(),
+        catalog: net.catalog_binding().cloned(),
+        rule_refs_left_out: net.rule_refs_left_out(),
+    }
+}
+
+pub(super) fn load(path: &Path, drift: bool) -> Result<Pilot> {
+    let policy = if drift {
+        CatalogPolicy4::Drift
+    } else {
+        CatalogPolicy4::Exact
+    };
+    let mut net = NetPlayer4::load_with(path, policy)?
+        .with_policy_mode(PolicyMode4::Raw)
+        .with_thinking_steps(2)
+        .with_temperature(0.0);
+    net.set_strict_raw();
+    Ok(Pilot::Net(Box::new(net)))
+}
+
+pub(super) fn step(net: &mut NetPlayer4, session: &mut Session, seat: u8) -> Result<()> {
+    let me = PlayerId::new(seat);
+    // As in eval4, observe before *every* answer, including the opponent's.
+    let observation = if net.uses_announcement_context() {
+        session.observe_view_with_announcement_context(me)
+    } else if net.uses_payment_context() {
+        session.observe_view_with_payment_context(me)
+    } else if net.is_encoder7() {
+        session.observe_view_with_context(me)
+    } else {
+        session.observe_view(me)
+    };
+    net.observe(&observation)?;
+    if session.needs_pump() {
+        session.pump_at_most(1);
+        return Ok(());
+    }
+    let (pending, view) = if net.uses_announcement_context() {
+        session.view_for_with_announcement_context(me)
+    } else if net.uses_payment_context() {
+        session.view_for_with_payment_context(me)
+    } else if net.is_encoder7() {
+        session.view_for_with_context(me)
+    } else {
+        session.view_for(me)
+    }
+    .context("no pending decision for the net")?;
+    let answer = net.act_strict_raw(&view, &pending, &[None, None])?;
+    session
+        .act_slice(me, answer.action, 0)
+        .map_err(anyhow::Error::msg)?;
+    Ok(())
+}

@@ -16,6 +16,9 @@ workspace = true
 # rule and xtask does not build an engine for it.
 [features]
 default = ["play"]
+# Offline deck proposals and paired evaluation against the ranked legality
+# snapshot. Enable onnx alongside this for a frozen neural pilot.
+deck-lab = ["play", "dep:baylee-seat"]
 # Playing and recording games: everything past the card rule.
 play = [
     "dep:baylee-ai",
@@ -140,6 +143,11 @@ required-features = ["play"]
 [[example]]
 name = "probe_refusal"
 required-features = ["play"]
+
+[[bin]]
+name = "deck_lab"
+path = "src/bin/deck_lab/main.rs"
+required-features = ["deck-lab"]
 
 [[bin]]
 name = "astra_visible4"
