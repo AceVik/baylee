@@ -1,6 +1,6 @@
 //! Reading static abilities and the modifiers they apply.
 
-use super::lane_static::LaneRead;
+use super::lane_static::{self, LaneRead};
 use super::{
     Bound, Chain, Params, Tx, animation::supertype_const, card_type_const, count_bound,
     counter_kind, keyword_const,
@@ -178,7 +178,10 @@ impl Tx<'_> {
         {
             p.take("AddSVar");
         }
-        let condition = self.static_conditions(p, "a `doesn't untap` with `CheckSVar`")?;
+        let condition = match lane_static::untold_story(p) {
+            Some(untold) => untold,
+            None => self.static_conditions(p, "a `doesn't untap` with `CheckSVar`")?,
+        };
         if !p.exhausted() {
             self.note(format!(
                 "a `doesn't untap` with `{}`",
@@ -3413,7 +3416,16 @@ impl Tx<'_> {
         filter: &str,
         out: &mut Vec<String>,
     ) -> Option<()> {
-        for name in raw.split(" & ").map(str::trim).filter(|s| !s.is_empty()) {
+        let names: Vec<&str> = raw
+            .split(" & ")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if let LaneRead::Mine(pair) = self.lane_granted_block_pair(&names) {
+            out.push(Self::static_expr(filter, &pair?));
+            return Some(());
+        }
+        for name in names {
             let modifier = self.build_grant_triggered_modifier(name, "AddTrigger$")?;
             out.push(Self::static_expr(filter, &modifier));
         }
@@ -6789,6 +6801,10 @@ impl Tx<'_> {
             for m in mods {
                 out.push(Self::static_expr(filter, m));
             }
+            return Some(true);
+        }
+        if let Some(modifier) = lane_static::granted_absorb(trimmed) {
+            out.push(Self::static_expr(filter, &modifier));
             return Some(true);
         }
         self.try_granted_activated_keyword(trimmed, word, filter, allows_equip, bits, out)

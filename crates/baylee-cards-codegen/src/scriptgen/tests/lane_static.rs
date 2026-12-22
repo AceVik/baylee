@@ -883,3 +883,216 @@ fn a_card_says_how_many_copies_a_deck_can_have() {
         assert!(refused(&rats(line)), "{line}");
     }
 }
+
+#[test]
+fn a_permanent_enters_tapped_if_it_is_not_your_turn() {
+    let crab = |tap: &str| {
+        format!(
+            "Name:Tide Goblin\nManaCost:5 U\nTypes:Creature Goblin\nPT:5/5\nK:Flash\n\
+             K:ETBReplacement:Other:LandTapped\nSVar:LandTapped:DB$ {tap}"
+        )
+    };
+    let read = |tap: &str| read(&crab(tap)).enter_modifiers;
+    assert_eq!(
+        read("Tap | Defined$ Self | ETB$ True | ConditionPlayerTurn$ False"),
+        ["EnterModifier::TappedUnlessCondition(Condition::YourTurn)"]
+    );
+    assert_eq!(
+        read("Tap | Defined$ Self | ETB$ True"),
+        ["EnterModifier::Tapped"]
+    );
+    for tap in [
+        "Tap | Defined$ Self | ConditionPlayerTurn$ False",
+        "Tap | Defined$ Enchanted | ETB$ True",
+        "Tap | Defined$ Self | ETB$ True | ConditionPhases$ Main1",
+        "Untap | Defined$ Self | ETB$ True",
+    ] {
+        assert!(refused(&crab(tap)), "{tap}");
+    }
+}
+
+#[test]
+fn a_kicked_creature_enters_with_two_kinds_of_counters() {
+    let pouncer = |second: &str| {
+        format!(
+            "Name:Void Goblin\nManaCost:1 R\nTypes:Creature Goblin\nPT:3/1\nK:Kicker:2 C\n\
+             K:ETBReplacement:Other:DBCounters:Mandatory::Card.Self+kicked\n\
+             SVar:DBCounters:DB$ PutCounter | ETB$ True | Defined$ Self | CounterType$ P1P1 | \
+             CounterNum$ 2 | SubAbility$ DBMore\n\
+             SVar:DBMore:DB$ {second} | SubAbility$ DBAnimate\n\
+             SVar:DBAnimate:DB$ Animate | Defined$ Self | Keywords$ Haste | Duration$ Permanent"
+        )
+    };
+    let both = read(&pouncer(
+        "PutCounter | ETB$ True | Defined$ Self | CounterType$ Trample",
+    ));
+    assert_eq!(
+        both.enter_modifiers,
+        [
+            "EnterModifier::WithCountersIf { kind: CounterKind::Trample, \
+             count: Amount::Fixed(1), condition: Condition::KickedWith(0) }",
+            "EnterModifier::IfKicked { index: None, counters: 2, \
+             modifiers: &[Modifier::AddKeyword(KeywordSet::HASTE)] }",
+        ]
+    );
+    for second in [
+        "PutCounter | Defined$ Self | CounterType$ Trample",
+        "PutCounter | ETB$ True | Defined$ Targeted | CounterType$ Trample",
+        "PutCounter | ETB$ True | Defined$ Self | CounterType$ Trample,Flying",
+        "PutCounter | ETB$ True | Defined$ Self | CounterType$ Trample | CounterNum$ X",
+        "Draw | NumCards$ 1",
+    ] {
+        assert!(refused(&pouncer(second)), "{second}");
+    }
+}
+
+#[test]
+fn a_creature_stays_tapped_until_its_story_is_told() {
+    let bard = |flag: &str| {
+        format!(
+            "Name:Goblin Bard\nManaCost:2 R\nTypes:Creature Goblin\nPT:5/3\n\
+             R:Event$ Untap | ValidCard$ Card.Self | ValidStepTurnToController$ You | \
+             Layer$ CantHappen | {flag}"
+        )
+    };
+    assert_eq!(
+        read(&bard("EnduringStory$ False")).abilities,
+        ["static_ability!(Filter::This, Modifier::DoesNotUntap, \
+             condition = Some(Condition::Not(&Condition::EnduringStory)))"]
+    );
+    assert!(refused(&bard("EnduringStory$ True")));
+    assert!(refused(&bard("EnduringStory$ False | CheckSVar$ X")));
+}
+
+#[test]
+fn a_creature_gives_absorb_to_its_kind() {
+    let sliver = |keyword: &str| {
+        format!(
+            "Name:Goblin Shell\nManaCost:4 W\nTypes:Creature Goblin\nPT:3/3\n\
+             S:Mode$ Continuous | Affected$ Creature.Goblin | AddKeyword$ {keyword}"
+        )
+    };
+    let two = read(&sliver("Absorb:2"));
+    assert_eq!(two.abilities.len(), 1, "{:?}", two.abilities);
+    assert!(
+        two.abilities[0].contains(
+            "Modifier::GrantStatic { filter: &Filter::This, \
+             modifier: &Modifier::PreventDamageToAffectedPerSource { \
+             sources: &Filter::Any, combat_only: false, amount: Amount::Fixed(2) } }"
+        ),
+        "{}",
+        two.abilities[0]
+    );
+    for keyword in ["Absorb:0", "Absorb:X", "Absorb"] {
+        assert!(refused(&sliver(keyword)), "{keyword}");
+    }
+}
+
+#[test]
+fn an_equipment_gives_one_trigger_for_both_sides_of_a_block() {
+    let shield = |blocked: &str, blocks: &str| {
+        format!(
+            "Name:Goblin Shield\nManaCost:2\nTypes:Artifact Equipment\nK:Equip:2\n\
+             S:Mode$ Continuous | AffectedDefined$ Equipped | AddTrigger$ TrigBlocked & TrigBlocks\n\
+             SVar:TrigBlocked:Mode$ AttackerBlockedByCreature | ValidCard$ Card.Self | \
+             ValidBlocker$ {blocked} | Execute$ KillBlocker | TriggerZones$ Battlefield\n\
+             SVar:TrigBlocks:Mode$ AttackerBlockedByCreature | ValidCard$ {blocks} | \
+             ValidBlocker$ Card.Self | Execute$ KillAttacker | TriggerZones$ Battlefield | Secondary$ True\n\
+             SVar:KillBlocker:DB$ Destroy | Defined$ TriggeredBlockerLKICopy\n\
+             SVar:KillAttacker:DB$ Destroy | Defined$ TriggeredAttackerLKICopy"
+        )
+    };
+    let paired = read(&shield(
+        "Creature.withDeathtouch",
+        "Creature.withDeathtouch",
+    ));
+    assert_eq!(
+        paired.statics.matches("AbilityDef = triggered!(").count(),
+        1,
+        "{}",
+        paired.statics
+    );
+    assert!(
+        paired
+            .statics
+            .contains("Trigger::BlocksOrBecomesBlockedBy(&")
+            && paired.abilities.iter().any(|ability| ability
+                .contains("Filter::AttachedToBySource, Modifier::GrantTriggeredDefinition(&")),
+        "{paired:?}"
+    );
+    // Two sentences about different creatures are two abilities, and neither
+    // is the paired one.
+    assert!(refused(&shield(
+        "Creature.withDeathtouch",
+        "Creature.withFlying"
+    )));
+}
+
+#[test]
+fn a_chosen_mode_doubles_attack_triggers() {
+    let siege = |cause: &str| {
+        format!(
+            "Name:Goblin Siege\nManaCost:1 R W\nTypes:Enchantment\n\
+             K:ETBReplacement:Other:SiegeChoice\n\
+             SVar:SiegeChoice:DB$ GenericChoice | Choices$ Left,Right | Defined$ You | \
+             SetChosenMode$ True | ShowChoice$ ExceptSelf\n\
+             SVar:Left:DB$ Nothing | SpellDescription$ Left\n\
+             SVar:Right:DB$ Nothing | SpellDescription$ Right\n\
+             S:Mode$ Continuous | AffectedDefined$ Self | Affected$ Card.ChosenModeLeft | \
+             AddStaticAbility$ Doubled\n\
+             S:Mode$ Continuous | AffectedDefined$ Self | Affected$ Card.ChosenModeRight | \
+             AddTrigger$ Upkeep\n\
+             SVar:Doubled:Mode$ Panharmonicon | ValidMode$ {cause} | ValidCard$ Permanent.YouCtrl | \
+             ValidCause$ Creature | Secondary$ True\n\
+             SVar:Upkeep:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | \
+             Execute$ TrigDraw\n\
+             SVar:TrigDraw:DB$ Draw"
+        )
+    };
+    let attacks = read(&siege(
+        "Attacks,AttackersDeclared,AttackersDeclaredOneTarget",
+    ));
+    assert!(
+        attacks.abilities.iter().any(|ability| ability.contains(
+            "cause: TriggerCause::Attack(&Filter::CREATURE), \
+             condition: Some(Condition::ChosenMode(0)) })"
+        )),
+        "{:?}",
+        attacks.abilities
+    );
+    let enters = read(&siege("ChangesZone | Destination$ Battlefield"));
+    assert!(
+        enters
+            .abilities
+            .iter()
+            .any(|ability| ability.contains("condition: Some(Condition::ChosenMode(0)) })")),
+        "{:?}",
+        enters.abilities
+    );
+    assert!(refused(&siege("Explored")));
+}
+
+#[test]
+fn a_card_is_cast_from_its_graveyard_after_another_creature_died() {
+    let lich = |died: &str| {
+        format!(
+            "Name:Goblin Lich\nManaCost:2 B B\nTypes:Creature Goblin\nPT:5/2\n\
+             S:Mode$ Continuous | Affected$ Card.Self | EffectZone$ Graveyard | \
+             AffectedZone$ Graveyard | MayPlay$ True | CheckSVar$ X\n\
+             SVar:X:Count$ThisTurnEntered_Graveyard_from_Battlefield_{died}"
+        )
+    };
+    let named = read(&lich("Creature.!namedMordenkai; Goblin Lich"));
+    let text = format!("{} {}", named.abilities.join(" "), named.statics);
+    assert!(
+        text.contains("Filter::Not(&Filter::Named(\"Mordenkai, Goblin Lich\"))")
+            && text.contains("from: Some(ZoneRef::Battlefield), to: ZoneRef::Graveyard"),
+        "{text}"
+    );
+    for died in [
+        "Creature.sharesNameWith Mordenkai; Goblin",
+        "Creature;Goblin",
+    ] {
+        assert!(refused(&lich(died)), "{died}");
+    }
+}

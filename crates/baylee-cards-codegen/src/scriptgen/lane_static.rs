@@ -32,6 +32,13 @@
 //!   ([`push_further_types`]), "for each counter on this"
 //!   ([`COUNTERS_ON_THIS`]) and "if tapped for mana, … produce … instead of
 //!   any other type" ([`Tx::lane_tapped_mana_type`]).
+//! - "Enters tapped if it's not your turn" as an entry keyword
+//!   ([`Tx::lane_entry_tapped`]), a second kind of counter from a kicker
+//!   ([`Tx::lane_kicked_counters`]), "doesn't untap unless you have an
+//!   enduring story" ([`untold_story`]) and an attack multiplier under a
+//!   condition ([`guarded_attack_multiplier`]).
+//! - Granted absorb ([`granted_absorb`]) and a granted "blocks or becomes
+//!   blocked by" ([`Tx::lane_granted_block_pair`]).
 
 use super::statics::StaticEffectZone;
 use super::{Params, Tx, counter_kind, hybrid_pair, keyword_const};
@@ -844,6 +851,183 @@ impl Tx<'_> {
         self.body.enter_modifiers.extend(modifiers);
         Some(())
     }
+
+    /// `ETBReplacement:Other` naming a `DB$ Tap` on the entering permanent
+    /// itself: "enters tapped", or only if it is (or is not) your turn
+    /// (CR 614.1c). Every other condition stays refused.
+    pub(super) fn lane_entry_tapped(&mut self, mut p: Params) -> Option<()> {
+        p.drop_prose();
+        if p.take("Defined").as_deref() != Some("Self") || p.take("ETB").as_deref() != Some("True")
+        {
+            return self.deny("as-enters effect `Tap`".into());
+        }
+        let modifier = match p.take("ConditionPlayerTurn").as_deref() {
+            None => "EnterModifier::Tapped",
+            Some("False") => "EnterModifier::TappedUnlessCondition(Condition::YourTurn)",
+            Some("True") => {
+                "EnterModifier::TappedUnlessCondition(Condition::Not(&Condition::YourTurn))"
+            }
+            Some(_) => return self.deny("as-enters effect `Tap`".into()),
+        };
+        if let Some(key) = p.first_key() {
+            return self.deny(format!("unclaimed parameter `Tap.{key}`"));
+        }
+        self.body.enter_modifiers.push(modifier.to_string());
+        Some(())
+    }
+
+    /// The further counters of "if it was kicked, it enters with two +1/+1
+    /// counters **and a trample counter** on it and with haste": every link
+    /// of the chain that puts one kind of counter, taken off the front of
+    /// `sub`, each under the same kicker.
+    pub(super) fn lane_kicked_counters(
+        &mut self,
+        sub: &mut Option<String>,
+        kicker: u8,
+    ) -> Option<()> {
+        for _ in 0..4 {
+            let link = sub
+                .as_deref()
+                .and_then(|name| self.svars.get(name.trim()))
+                .and_then(|body| Params::parse(body));
+            let Some((api, mut p)) = link else { break };
+            if api != "PutCounter" {
+                break;
+            }
+            p.drop_prose();
+            let kind = p.take("CounterType").and_then(|kind| counter_kind(&kind));
+            let count = p
+                .take("CounterNum")
+                .map_or(Some(1), |n| n.trim().parse::<u8>().ok())
+                .filter(|n| *n > 0);
+            let (Some(kind), Some(count)) = (kind, count) else {
+                return self.deny("kicked as-enters sub-ability `PutCounter`".into());
+            };
+            if p.take("Defined").as_deref() != Some("Self")
+                || p.take("ETB").as_deref() != Some("True")
+            {
+                return self.deny("kicked as-enters sub-ability `PutCounter`".into());
+            }
+            *sub = p.take("SubAbility");
+            if let Some(key) = p.first_key() {
+                return self.deny(format!("unclaimed parameter `PutCounter.{key}`"));
+            }
+            self.body.enter_modifiers.push(format!(
+                "EnterModifier::WithCountersIf {{ kind: {kind}, count: Amount::Fixed({count}), \
+                 condition: Condition::KickedWith({kicker}) }}"
+            ));
+        }
+        Some(())
+    }
+
+    /// Two granted lines that are the halves of one sentence, "whenever a …
+    /// creature blocks or becomes blocked by this creature": one granted
+    /// ability, held to the same pairing as the printed form
+    /// ([`Tx::pair_block_half`]).
+    pub(super) fn lane_granted_block_pair(&mut self, names: &[&str]) -> LaneRead<String> {
+        let [first, second] = names else {
+            return LaneRead::NotMine;
+        };
+        let half = |name: &str| {
+            self.svars
+                .get(name)
+                .filter(|line| {
+                    line.trim_start()
+                        .starts_with("Mode$ AttackerBlockedByCreature ")
+                })
+                .cloned()
+        };
+        let (Some(first), Some(second)) = (half(first), half(second)) else {
+            return LaneRead::NotMine;
+        };
+        let (abilities, statics) = (self.body.abilities.len(), self.body.statics.len());
+        let trigger_mode = self.trigger_mode.take();
+        let block_line = self.block_line.take();
+        let block_half = self.block_half.take();
+        let one_or_more = std::mem::replace(&mut self.block_line_one_or_more, false);
+        let on_a_spell = std::mem::replace(&mut self.on_a_spell, false);
+        let granted = std::mem::replace(&mut self.in_granted_trigger, true);
+        let read = self
+            .triggered(&first)
+            .and_then(|()| self.triggered(&second));
+        self.in_granted_trigger = granted;
+        self.on_a_spell = on_a_spell;
+        self.block_line_one_or_more = one_or_more;
+        let paired = std::mem::replace(&mut self.block_half, block_half).is_none();
+        self.block_line = block_line;
+        self.trigger_mode = trigger_mode;
+        let one = self.body.abilities.len() == abilities + 1;
+        let ability = one.then(|| self.body.abilities.pop()).flatten();
+        self.body.abilities.truncate(abilities);
+        match ability {
+            Some(ability)
+                if read.is_some()
+                    && paired
+                    && ability.starts_with("triggered!(Trigger::BlocksOrBecomesBlockedBy(")
+                    && !ability.contains("zone = TriggerZone::") =>
+            {
+                let name = self.body.ability_static("GRANTED_TRIGGER_", &ability);
+                LaneRead::Mine(Some(format!("Modifier::GrantTriggeredDefinition(&{name})")))
+            }
+            _ => {
+                self.body.statics.truncate(statics);
+                if read.is_none() {
+                    return LaneRead::Mine(None);
+                }
+                LaneRead::Mine(self.deny("a granted pair of block triggers".into()))
+            }
+        }
+    }
+}
+
+/// "… unless you have an enduring story", which an untap line writes as a
+/// flag of its own: the condition under which the static applies.
+pub(super) fn untold_story(p: &mut Params) -> Option<String> {
+    if p.peek("EnduringStory") != Some("False") {
+        return None;
+    }
+    p.take("EnduringStory");
+    Some(", condition = Some(Condition::Not(&Condition::EnduringStory))".to_string())
+}
+
+/// "… have absorb N" (CR 702.64a): "if a source would deal damage to this
+/// creature, prevent N of that damage", as an ability of the creature that
+/// has it, so that each grant prevents for itself (CR 702.64c) and a
+/// creature that loses its abilities loses this one.
+pub(super) fn granted_absorb(keyword: &str) -> Option<String> {
+    let n: u16 = keyword.strip_prefix("Absorb:")?.trim().parse().ok()?;
+    (n > 0).then(|| {
+        format!(
+            "Modifier::GrantStatic {{ filter: &Filter::This, \
+             modifier: &Modifier::PreventDamageToAffectedPerSource {{ \
+             sources: &Filter::Any, combat_only: false, amount: Amount::Fixed({n}) }} }}"
+        )
+    })
+}
+
+/// "If a creature attacking causes a triggered ability … to trigger, that
+/// ability triggers an additional time" while a condition holds. The rule
+/// without a condition has no place for one, so it is written as the form
+/// that names its cause.
+pub(super) fn guarded_attack_multiplier(rule: &str, condition: &str) -> Option<String> {
+    let source = rule
+        .strip_prefix(
+            "AbilityDef::Replacement(ReplacementRule::TriggerMultiplier { source_filter: ",
+        )?
+        .strip_suffix(", event: TriggerEventKind::Attack })")?;
+    Some(format!(
+        "AbilityDef::Replacement(ReplacementRule::TriggerMultiplierMatching {{ \
+         source_filter: {source}, cause: TriggerCause::Attack(&Filter::CREATURE), \
+         condition: Some({condition}) }})"
+    ))
+}
+
+/// Whether a filter has a `;` that is not the comma of a card's name
+/// (`!namedAegis; the Second`).
+pub(super) fn semicolon_outside_a_name(valid: &str) -> bool {
+    valid
+        .split([',', '.', '+'])
+        .any(|atom| atom.contains(';') && !atom.trim_start_matches('!').starts_with("named"))
 }
 
 /// Gives a parameter the line has another value.
