@@ -314,6 +314,9 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("ward `{rest}`"));
         }
+        if let Some(effect) = super::lane_static::ward_mana_and_life(rest) {
+            return Some(effect);
+        }
         if allow_generic
             && let Ok(n) = rest.parse::<u32>()
             && (1..=10).contains(&n)

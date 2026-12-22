@@ -483,3 +483,162 @@ fn a_land_type_produces_another_colour_and_the_top_card_is_looked_at_once() {
     // Alone, it is a look at some top cards only.
     assert!(refused(&hothouse("")));
 }
+
+#[test]
+fn a_ward_is_priced_in_mana_and_life_together() {
+    let warlock = |price: &str| {
+        format!("Name:Costly Warlock\nManaCost:3 B\nTypes:Creature Wizard\nPT:3/3\nK:Ward:{price}")
+    };
+    assert_eq!(
+        read(&warlock("2 PayLife<2>")).abilities,
+        [
+            "triggered!(Trigger::Ward, &[Effect::PlayerMayPayManaAndLifeEachThenElse { \
+             player: PlayerRel::ControllerOfTarget, mana: mana!(\"{2}\"), life: 2, \
+             times: Amount::Fixed(1), paid: &[], \
+             unpaid: &[Effect::CounterTargetSpellOrAbility] }])"
+        ]
+    );
+    // Either price instead of both, and a part neither mana nor life.
+    for price in ["PayLife<2>:2", "2 Discard<1/Card>", "2 PayLife<X>"] {
+        assert!(refused(&warlock(price)), "{price}");
+    }
+}
+
+#[test]
+fn exact_counts_and_twice_x_are_read_as_printed() {
+    let trap = |compare: &str| {
+        format!(
+            "Name:Lone Trap\nManaCost:2 W\nTypes:Instant Trap\n\
+             S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | Cost$ W | \
+             IsPresent$ Creature.attacking | PresentCompare$ {compare}\n\
+             A:SP$ Destroy | ValidTgts$ Creature.attacking"
+        )
+    };
+    let one = format!("{:?}", read(&trap("EQ1")));
+    assert!(
+        one.contains("op: AmountCmp::Equal, right: &Amount::Fixed(1)")
+            && one.contains("zone: ZoneSel::Battlefield"),
+        "{one}"
+    );
+    assert!(refused(&trap("NE1")));
+
+    let tax = |double: &str| {
+        format!(
+            "Name:Double Tax\nManaCost:X U U\nTypes:Instant\n\
+             A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | UnlessCost$ XX\n\
+             SVar:X:Count$xPaid\nSVar:XX:SVar$X/{double}"
+        )
+    };
+    let twice = read(&tax("Twice"));
+    assert!(
+        twice.abilities[0].contains("mana: Amount::DoubleX"),
+        "{}",
+        twice.abilities[0]
+    );
+    assert!(refused(&tax("Thrice")));
+}
+
+#[test]
+fn entries_and_land_types_that_take_more_than_a_number() {
+    let golem = |n: &str| {
+        format!(
+            "Name:Prism Golem\nManaCost:6\nTypes:Artifact Creature Golem\nPT:0/0\nK:Modular:{n}"
+        )
+    };
+    let prism = read(&golem("Sunburst"));
+    assert_eq!(prism.enter_modifiers, ["EnterModifier::Sunburst"]);
+    assert_eq!(prism.keywords, ["KeywordSet::MODULAR"]);
+    assert!(refused(&golem("X")));
+
+    let immortal = |words: &str| {
+        format!(
+            "Name:Tomb Immortal\nManaCost:3 B\nTypes:Artifact Creature Wizard\nPT:3/3\n\
+             K:etbCounter:P1P1:X:{words}\n\
+             SVar:X:Count$ThisTurnEntered_Graveyard_from_Battlefield_Creature"
+        )
+    };
+    let tomb = read(&immortal(
+        "Reborn — CARDNAME enters with a +1/+1 counter on it for each creature that died this turn.",
+    ));
+    assert_eq!(
+        tomb.enter_modifiers,
+        [
+            "EnterModifier::WithCounters { kind: CounterKind::P1P1, amount: Amount::CreaturesDiedThisTurn }"
+        ]
+    );
+    assert!(refused(&immortal(
+        "If you cast it, CARDNAME enters with a +1/+1 counter on it unless none died, for each creature that died this turn."
+    )));
+
+    let growth = |types: &str| {
+        format!(
+            "Name:Rank Growth\nManaCost:G\nTypes:Enchantment Aura\nK:Enchant:Land\n\
+             S:Mode$ Continuous | Affected$ Land.EnchantedBy | AddType$ {types} | RemoveLandTypes$ True"
+        )
+    };
+    let lush = read(&growth("Mountain & Forest & Island"));
+    let modifiers: Vec<bool> = lush
+        .abilities
+        .iter()
+        .filter(|a| a.starts_with("static_ability!"))
+        .zip([
+            "Modifier::SetLandType(subtypes::land::MOUNTAIN)",
+            "Modifier::AddSubtype(subtypes::land::FOREST)",
+            "Modifier::AddSubtype(subtypes::land::ISLAND)",
+        ])
+        .map(|(ability, modifier)| ability.contains(modifier))
+        .collect();
+    assert_eq!(modifiers, [true, true, true], "{lush:?}");
+    // A type that is not a basic land type brings no mana ability.
+    assert!(refused(&growth("Mountain & Goblin")));
+}
+
+#[test]
+fn a_play_waits_for_a_sacrifice_of_the_named_kind() {
+    let brusher = |count: &str| {
+        format!(
+            "Name:Shell Brusher\nManaCost:2 R\nTypes:Creature Goblin\nPT:2/2\n\
+             S:Mode$ Continuous | Affected$ Card.Self | AddPower$ 1 | CheckSVar$ X\n\
+             SVar:X:{count}"
+        )
+    };
+    let shell = read(&brusher(
+        "PlayerCountPropertyYou$SacrificedThisTurn Permanent.!token",
+    ));
+    assert!(
+        shell.abilities[0].contains(
+            "Condition::AmountAtLeast(Amount::PermanentsSacrificedThisTurn { who: PlayerRel::You"
+        ),
+        "{}",
+        shell.abilities[0]
+    );
+    // Every player's sacrifices are another count.
+    assert!(refused(&brusher(
+        "PlayerCountPlayers$SacrificedThisTurn Permanent.!token"
+    )));
+}
+
+#[test]
+fn a_vehicle_bends_fire_and_a_grant_lists_its_parts_by_comma() {
+    let tank = |types: &str| {
+        format!("Name:Cinder Tank\nManaCost:2 R\nTypes:{types}\nPT:3/3\nK:Firebending:1")
+    };
+    assert_eq!(
+        read(&tank("Artifact Vehicle")).keywords,
+        ["KeywordSet::FIREBENDING"]
+    );
+    assert!(refused(&tank("Artifact")));
+
+    let rested = |list: &str| {
+        format!(
+            "Name:Good Sleep\nManaCost:1 G\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
+             S:Mode$ Continuous | Affected$ Creature.EnchantedBy | AddTrigger$ Wake | AddSVar$ {list}\n\
+             SVar:Wake:Mode$ Untaps | ValidCard$ Card.Self | Execute$ DBGain | TriggerZones$ Battlefield\n\
+             SVar:DBGain:DB$ GainLife | LifeAmount$ 2 | SubAbility$ DBDraw\n\
+             SVar:DBDraw:DB$ Draw | NumCards$ 1"
+        )
+    };
+    let sleep = format!("{:?}", read(&rested("DBGain,DBDraw")));
+    assert!(sleep.contains("&[Effect::gain_life(2), Effect::draw(1)]"), "{sleep}");
+    assert!(refused(&rested("DBGain,DBNothing")));
+}

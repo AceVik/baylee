@@ -1664,13 +1664,16 @@ impl Tx<'_> {
             Some(c) => {
                 // Keep 4-field `etbCounter:KIND:amt:Prose...` (with omitted condition
                 // colon slot) refused instead of parsing prose as parameters.
-                if desc_raw.is_none() && !c.contains('$') {
+                if desc_raw.is_none() && super::lane_static::tells_the_whole_entry(c) {
+                    None
+                } else if desc_raw.is_none() && !c.contains('$') {
                     return self.deny("keyword `etbCounter`".to_string());
+                } else {
+                    let Some(cond_expr) = self.etb_counter_condition(c) else {
+                        return self.deny("keyword `etbCounter`".to_string());
+                    };
+                    Some(cond_expr)
                 }
-                let Some(cond_expr) = self.etb_counter_condition(c) else {
-                    return self.deny("keyword `etbCounter`".to_string());
-                };
-                Some(cond_expr)
             }
         };
         let Some(kind) = super::counter_kind(kind_raw.trim()) else {
@@ -5093,12 +5096,10 @@ impl Tx<'_> {
 
     fn modular_keyword(&mut self, rest: &str) -> Option<()> {
         self.require_permanent_keyword("Modular")?;
-        let Ok(n) = rest.trim().parse::<u32>() else {
+        let Some(entry) = super::lane_static::modular_entry(rest) else {
             return self.deny(format!("keyword `Modular:{rest}`"));
         };
-        self.body
-            .enter_modifiers
-            .push(format!("EnterModifier::modular({n})"));
+        self.body.enter_modifiers.push(entry);
         if self
             .body
             .keywords
@@ -5956,7 +5957,9 @@ impl Tx<'_> {
 
     /// `K:Firebending:<N|X>[:<prose>]` (`CR 702.189a`): attack trigger adding N/X `{R}` until end of combat.
     fn firebending_keyword(&mut self, rest: &str) -> Option<()> {
-        self.require_creature_permanent("Firebending")?;
+        if !self.type_line.split_whitespace().any(|w| w == "Vehicle") {
+            self.require_creature_permanent("Firebending")?;
+        }
         let mut fields = rest.split(':');
         let amt_raw = fields.next()?.trim();
         let _prose = fields.next();

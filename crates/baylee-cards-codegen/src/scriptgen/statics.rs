@@ -874,6 +874,7 @@ impl Tx<'_> {
         Self::wave29_top_static_svar_condition(&raw, cmp)
             .or_else(|| self.wave29_effects_svar_condition(&raw, cmp))
             .or_else(|| Self::wave30_static_svar_condition(&raw, cmp))
+            .or_else(|| self.lane_sacrificed_condition(&raw, cmp))
     }
 
     pub(super) fn static_conditions(
@@ -3160,6 +3161,9 @@ impl Tx<'_> {
                         .iter()
                         .any(|m| m == "EnterModifier::ChooseTwoBasicLandTypes")
                         .then(|| "Modifier::SetLandTypeToSecondChosen".to_string())?
+                } else if raw.contains('&') {
+                    out.extend(self.lane_several_land_types(&raw, filter)?);
+                    return Some(());
                 } else {
                     let path = self.basic_land_type(raw.trim())?;
                     format!("Modifier::SetLandType({path})")
@@ -3277,7 +3281,7 @@ impl Tx<'_> {
         }
         if let Some(svars_raw) = p.take("AddSVar") {
             for name in svars_raw
-                .split('&')
+                .split(['&', ','])
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
@@ -7286,7 +7290,9 @@ impl Tx<'_> {
     }
 }
 
-pub(super) fn granted_damage_prevention_modifiers(trimmed: &str) -> Option<&'static [&'static str]> {
+pub(super) fn granted_damage_prevention_modifiers(
+    trimmed: &str,
+) -> Option<&'static [&'static str]> {
     Some(match trimmed {
         "Prevent all combat damage that would be dealt to CARDNAME." => {
             &["Modifier::PreventDamageToIt"]

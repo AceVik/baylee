@@ -17,6 +17,11 @@
 //!   its graveyard ([`Tx::lane_continuous`]).
 //! - "You may play cards exiled with this", with the exile that has to be
 //!   linked for it ([`Tx::lane_link_exile_producer`]).
+//! - A ward priced in mana and life ([`ward_mana_and_life`]), modular—
+//!   sunburst ([`modular_entry`]), several basic land types in place of all
+//!   others ([`Tx::lane_several_land_types`]), "if exactly one"
+//!   ([`Tx::lane_exactly_present`]) and "unless … pays twice {X}"
+//!   ([`Tx::lane_is_twice_x`]).
 //! - Several creature types in place of all others
 //!   ([`push_further_types`]), "for each counter on this"
 //!   ([`COUNTERS_ON_THIS`]) and "if tapped for mana, … produce … instead of
@@ -84,6 +89,49 @@ pub(super) fn push_further_types(filter: &str, subtypes: &[String], out: &mut Ve
             .skip(1)
             .map(|path| Tx::static_expr(filter, &format!("Modifier::AddSubtype({path})"))),
     );
+}
+
+/// "Ward—{2}, Pay 2 life." (CR 702.21a): one price of both, paid whole.
+pub(super) fn ward_mana_and_life(price: &str) -> Option<String> {
+    let parts = super::cost_parts(price);
+    let (life, mana) = parts.split_last()?;
+    let life: u32 = life
+        .strip_prefix("PayLife<")?
+        .strip_suffix('>')?
+        .parse()
+        .ok()?;
+    let mana = mana_with_hybrids(&mana.join(" "))?;
+    (life > 0).then(|| {
+        format!(
+            "Effect::PlayerMayPayManaAndLifeEachThenElse {{ \
+             player: PlayerRel::ControllerOfTarget, mana: mana!(\"{mana}\"), life: {life}, \
+             times: Amount::Fixed(1), paid: &[], \
+             unpaid: &[Effect::CounterTargetSpellOrAbility] }}"
+        )
+    })
+}
+
+/// What a modular creature enters with: N +1/+1 counters, or one for each
+/// colour of mana spent on it (modular—sunburst, CR 702.44c).
+pub(super) fn modular_entry(rest: &str) -> Option<String> {
+    let rest = rest.trim();
+    if rest == "Sunburst" {
+        return Some("EnterModifier::Sunburst".to_string());
+    }
+    let n: u32 = rest.parse().ok()?;
+    Some(format!("EnterModifier::modular({n})"))
+}
+
+/// Whether the words standing where an entry counter's condition would say
+/// the entry themselves and set it no condition.
+pub(super) fn tells_the_whole_entry(words: &str) -> bool {
+    words.contains("CARDNAME enters with ")
+        && words
+            .trim_end()
+            .ends_with("for each creature that died this turn.")
+        && ![" if ", " unless ", " as long as ", "$"]
+            .iter()
+            .any(|clause| words.contains(clause))
 }
 
 /// The six types of mana (CR 106.1b), as a script writes them.
@@ -251,8 +299,8 @@ impl Tx<'_> {
     /// The exile was read first, as one that remembers nothing. It is
     /// rewritten only where the two forms move the same cards: a fixed
     /// number from the top of one player's library, with nothing after it
-    /// in its list that could read what it moved, or the one card chosen
-    /// from a hand. Anything else stays unlinked and the play is refused.
+    /// in its list that could read what it moved. Anything else stays
+    /// unlinked and the play is refused.
     pub(super) fn lane_link_exile_producer(&mut self, affected: &str) {
         let linked = affected.split(',').all(|alternative| {
             alternative
@@ -286,6 +334,68 @@ impl Tx<'_> {
         self.push_static_with_cond("Filter::Any", modifier, condition);
         let look = self.body.abilities.split_off(at);
         look.iter().all(|a| self.body.abilities.contains(a))
+    }
+
+    /// "As long as you've sacrificed a nontoken permanent this turn": the
+    /// turn's sacrifices counted by what each was as it left.
+    pub(super) fn lane_sacrificed_condition(&mut self, count: &str, cmp: &str) -> Option<String> {
+        let valid = count.strip_prefix("PlayerCountPropertyYou$SacrificedThisTurn ")?;
+        let least: u32 = cmp.trim().strip_prefix("GE")?.parse().ok()?;
+        if least == 0 || valid.contains(['$', '/']) {
+            return None;
+        }
+        let expr = self.filter_expr(valid.trim())?;
+        let filter = self.body.filter_static("SACRIFICED", &expr);
+        Some(format!(
+            "Condition::AmountAtLeast(Amount::PermanentsSacrificedThisTurn {{ \
+             who: PlayerRel::You, filter: &{filter} }}, {least})"
+        ))
+    }
+
+    /// "Enchanted land is a Mountain, Forest, and Plains" (CR 305.7): the
+    /// first type replaces the land types there were and takes the land's
+    /// own abilities, the others are added to it, in the same layer with the
+    /// same timestamp. Only basic land types bring their mana ability.
+    pub(super) fn lane_several_land_types(&self, raw: &str, filter: &str) -> Option<Vec<String>> {
+        raw.split('&')
+            .enumerate()
+            .map(|(at, word)| {
+                let path = self.basic_land_type(word.trim())?;
+                let modifier = if at == 0 { "SetLandType" } else { "AddSubtype" };
+                Some(Self::static_expr(
+                    filter,
+                    &format!("Modifier::{modifier}({path})"),
+                ))
+            })
+            .collect()
+    }
+
+    /// "If exactly one creature is attacking": `PresentCompare$ EQN` as a
+    /// count of the battlefield, for a count that is not "relative to this".
+    pub(super) fn lane_exactly_present(&mut self, valid: &str, compare: &str) -> Option<String> {
+        let exactly: u32 = compare.trim().strip_prefix("EQ")?.parse().ok()?;
+        if exactly == 0 {
+            return None;
+        }
+        let expr = self.filter_expr(valid)?;
+        let filter = self.body.filter_static("PRESENT", &expr);
+        Some(format!(
+            "Condition::AmountCompare {{ left: &Amount::CountOf {{ filter: &{filter}, \
+             zone: ZoneSel::Battlefield }}, op: AmountCmp::Equal, right: &Amount::Fixed({exactly}) }}"
+        ))
+    }
+
+    /// Whether a price is "twice {X}" for the X announced with this spell.
+    pub(super) fn lane_is_twice_x(&self, raw: &str) -> bool {
+        self.has_x
+            && self
+                .svars
+                .get(raw)
+                .is_some_and(|v| v.trim() == "SVar$X/Twice")
+            && self
+                .svars
+                .get("X")
+                .is_some_and(|v| v.trim() == "Count$xPaid")
     }
 
     /// `R:Event$ ProduceMana` with a `ReplaceType$` of one colour: "if
@@ -490,16 +600,10 @@ fn set(p: &mut Params, key: &str, value: &str) {
     }
 }
 
-/// `ability` with its one exile recorded as this source's, when it is one
-/// of the two kinds [`Tx::lane_link_exile_producer`] names.
+/// `ability` with its one exile recorded as this source's, when it is of
+/// the kind [`Tx::lane_link_exile_producer`] names.
 fn linked_exile(ability: &str) -> Option<String> {
     const TOP: &str = "Effect::ExileTop { who: ";
-    const CHOSEN: &str = "ChooseMove::Exile,";
-    if ability.matches("ChooseMove::Exile").count() == 1 && !ability.contains(TOP) {
-        return ability
-            .contains(CHOSEN)
-            .then(|| ability.replace(CHOSEN, "ChooseMove::ExileLinked,"));
-    }
     let (head, rest) = ability.split_once(TOP)?;
     let (who, rest) = rest.split_once(", count: Amount::Fixed(")?;
     let (count, tail) = rest.split_once(") }")?;
@@ -516,7 +620,6 @@ fn linked_exile(ability: &str) -> Option<String> {
         || !count.chars().all(|c| c.is_ascii_digit())
         || !tail.starts_with(']')
         || tail.contains(TOP)
-        || ability.contains("ChooseMove::Exile")
     {
         return None;
     }
