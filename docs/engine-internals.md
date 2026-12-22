@@ -2308,6 +2308,17 @@ without, finds its targets, all instances under the same announcement; and the
 gift and bargain questions are left out where their answer would lead to a cast
 without its targets (`Engine::counted_targets_missing`).
 
+**Several target players** ("any number of target players each …") are asked
+as `Pending::ChooseTargets` with `player_options` and their bounds, and kept in
+`GameObject::target_players`; only "target player", one exactly, is
+`Pending::ChoosePlayer` and `chosen_player` (`eval::asks_for_one_player`).
+`PlayerRel::Chosen` answers with all of them, in turn order and without those
+who left (CR 608.2b), while the target group in force is such a requirement
+(`resolve::several_players`), and with one player everywhere else: an "any
+target" requirement and `WithAllTargets` mix players and permanents, and their
+readers take the one seat. A resolution that names only players has no object to
+stand for "this" either, so its source stays the subject.
+
 Because one question is one instance, **an answer that names one thing twice
 is refused at the door**, before anything moves — and not only for targets.
 Every door taking a list asks `names_one_twice` in `actions.rs`: the target

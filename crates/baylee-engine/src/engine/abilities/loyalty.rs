@@ -703,13 +703,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .flatten()
                 .map(|r| self.loyalty_distinct_pool(player, source, ability_index, r))
                 .collect();
-            if matches!(
-                req.spec,
-                baylee_cards_dsl::TargetSpec::AnyPlayer
-                    | baylee_cards_dsl::TargetSpec::AnyOpponent
-                    | baylee_cards_dsl::TargetSpec::OpponentWithMoreThanActivePlayer(_)
-                    | baylee_cards_dsl::TargetSpec::OpponentWithMoreThanPlayer(..)
-            ) {
+            if eval::asks_for_one_player(&req.spec, req.bounds(self.activation_x.unwrap_or(0)))
+                || matches!(
+                    req.spec,
+                    baylee_cards_dsl::TargetSpec::OpponentWithMoreThanActivePlayer(_)
+                        | baylee_cards_dsl::TargetSpec::OpponentWithMoreThanPlayer(..)
+                )
+            {
                 let mut options = eval::target_player_options_from(
                     &self.state,
                     &req.spec,

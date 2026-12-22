@@ -86,6 +86,11 @@ pub enum PlayerRel {
     ControllerOfEvent,
     /// The player chosen via `Pending::ChoosePlayer`.
     ///
+    /// All of them where the requirement in force is "target player" for more
+    /// than one ("any number of target players each …"), and only for an
+    /// effect that acts on every player it is given, one after another in
+    /// turn order. An effect that takes one player takes the first.
+    ///
     /// In `TargetSpec::CardInGraveyard` it is "from a single graveyard"
     /// (Unlicensed Hearse): the activation asks which graveyard before it
     /// asks for the targets, and offers only that one's cards.

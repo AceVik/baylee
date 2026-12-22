@@ -3901,6 +3901,18 @@ widest range possible. A count cannot be combined with another
 `TargetConstraint`. A kicked spell with another requirement keeps
 `FaceDef::kicked_targets`, and one target per kick `times_kicked_plus`.
 
+"Any number of target players" is `TargetReq::up_to(TargetSpec::AnyPlayer,
+255)`, "two target opponents" `exactly(TargetSpec::AnyOpponent, 2)`; the
+effects then name them all as `PlayerRel::Chosen`. `DrawCardsFor`,
+`DiscardHand`, `DiscardForPlayers`, `DiscardAmountForPlayers`, `Mill`,
+`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers` and
+`ExileGraveyard` act on each of them in turn order. What acts on one player
+(`SearchLibraryOf`, `ScryFor`, a coin, `YouAndTargetOpponent`) goes inside
+`ForEachPlayer { players: PlayerRel::Chosen, .. }` with
+`PlayerRel::EventPlayer`, and so does an amount that differs from one player
+to the next. An "any target" requirement never makes `Chosen` more than one
+player: its players and its permanents are reached by `DealDamage` together.
+
 `Effect::PayManaToPreventDamage { player, amount }` captures its affected player,
 opens a mana-only resolution window, then asks `NumberPrompt::ManaPayment`.
 `ManaPayment::AnyAmount { preventable_damage }` describes the benefit, not a

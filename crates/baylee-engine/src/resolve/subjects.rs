@@ -941,12 +941,14 @@ pub(crate) fn source_to_affect(state: &GameState, res: &Resolution) -> Option<Ob
 /// all was chosen (an "up to one" left empty: Karn's +1). Only a target that
 /// is a player and nothing else (Jinxed Choker's "target opponent gains
 /// control of this artifact and puts a charge counter on it") leaves "this"
-/// the source.
+/// the source; so does "any number of target players", with none of them
+/// too.
 pub(super) fn names_targets(state: &GameState, res: &Resolution) -> bool {
     if !res.targets.is_empty() {
         return true;
     }
     res.targeted
+        && !super::several_players::asked_for(state, res)
         && (res.target_players.is_empty()
             || state.object(res.on_stack).is_some_and(|announced| {
                 match res

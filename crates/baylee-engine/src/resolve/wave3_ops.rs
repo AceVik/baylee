@@ -369,7 +369,13 @@ pub(super) fn exec_for_each_player(
             return None;
         }
         let cap = super::immediate::REPEAT_CAP as usize;
-        let mut seats = eval::players(players, state, res.controller).unwrap_or_default();
+        // "Two target players. Each of them …": the targets, which only the
+        // resolution knows.
+        let mut seats = if players == PlayerRel::Chosen {
+            super::players_of(players, state, res.controller, res)
+        } else {
+            eval::players(players, state, res.controller).unwrap_or_default()
+        };
         seats.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
         seats.truncate(cap);
         seats.reverse();

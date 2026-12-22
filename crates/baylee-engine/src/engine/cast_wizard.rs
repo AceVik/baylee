@@ -1162,7 +1162,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 player,
                 eval::live_context(&self.state, card),
             );
-            if matches!(req.spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent) {
+            if eval::asks_for_one_player(&req.spec, (min, max)) {
                 // The `ChoosePlayer` stage: one player, from this list.
                 if players.is_empty() {
                     return false;
