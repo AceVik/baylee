@@ -719,6 +719,10 @@ impl Tx<'_> {
             return Some(());
         }
         if api == "RepeatEach" {
+            if let Some(effect) = self.for_each_captured(&p, chain) {
+                chain.effects.push(effect);
+                return self.chain_sub_ability(sub, chain);
+            }
             if let Some(effects) = self.choices_join_forces(&p, sub.as_deref(), chain) {
                 chain.effects.extend(effects);
                 return Some(());
@@ -2855,6 +2859,26 @@ impl Tx<'_> {
                         prior_target_used,
                     },
                     had_second_target,
+                )
+            {
+                effects
+            } else if !second_target_here
+                && !third_target_here
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && let Some(effects) = self.when_you_do_chain(
+                    &api,
+                    &mut p,
+                    &mut sub,
+                    target.as_deref(),
+                    LineFlags {
+                        targets_here,
+                        targets_a_player,
+                        single_target,
+                        prior_target_used,
+                    },
+                    chain,
                 )
             {
                 effects

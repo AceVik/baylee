@@ -6,6 +6,7 @@ mod animation_rules;
 mod archon_kismet;
 mod attachments;
 mod blocks_and_conditions;
+mod captured_loop;
 mod choices_players;
 mod costs_and_refusals;
 mod costs_hexproof_counters;
@@ -100,6 +101,7 @@ mod wave30a;
 mod wave30b;
 mod wave30c;
 mod wave30d;
+mod when_you_do;
 mod zone_grants;
 mod zones_and_remembered;
 
