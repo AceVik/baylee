@@ -230,10 +230,49 @@ fn promised(
             AbilityDef::ActivatedConditional { .. } => Err(Unreadable::Conditional),
             _ => Err(Unreadable::Reading),
         },
-        // Not an ability of the card at all, so there is nothing of it to
-        // read here.
-        Route::Granted(_) => Err(Unreadable::Reading),
+        // The card's own words where max speed grants it to itself, and
+        // otherwise not an ability of the card at all, so there is nothing
+        // of it to read here.
+        Route::Granted(n) => match max_speed_grants(def, index).nth(n as usize) {
+            Some((cost, _)) if cost.parts != [CostPart::TapSelf] => Err(Unreadable::Cost),
+            Some((cost, effects)) => baylee_cards_dsl::simple_mana(cost, effects)
+                .or_else(|| monochrome_bundle(cost, effects))
+                .ok_or(Unreadable::Reading),
+            None => Err(Unreadable::Reading),
+        },
     }
+}
+
+/// The mana abilities this face grants itself at max speed, in the order of
+/// their granted slots.
+///
+/// "Max speed — {T}: Add {R}{R}." is a static ability of the permanent that
+/// gives it the activated one (CR 702.178a), so the printed route is a
+/// granted slot. The board supplies the speed (`prints_max_speed_mana`).
+fn max_speed_grants(
+    def: &CardDef,
+    index: usize,
+) -> impl Iterator<
+    Item = (
+        &'static baylee_cards_dsl::Cost,
+        &'static [baylee_cards_dsl::Effect],
+    ),
+> {
+    let abilities: &'static [AbilityDef] = def.abilities_for_face(index);
+    abilities.iter().filter_map(|ability| match ability {
+        AbilityDef::Static(baylee_cards_dsl::StaticAbility {
+            filter: baylee_cards_dsl::Filter::This,
+            condition: Some(baylee_cards_dsl::Condition::MaxSpeed),
+            modifier:
+                baylee_cards_dsl::Modifier::GrantActivated {
+                    cost,
+                    effects,
+                    mana_ability: true,
+                },
+            ..
+        }) => Some((cost, *effects)),
+        _ => None,
+    })
 }
 
 /// A [`baylee_cards_dsl::mana_bundle`] with no riders whose steps all add the
@@ -1154,6 +1193,11 @@ fn routes(def: &CardDef, index: usize) -> (Vec<Route>, Vec<(Route, Unreadable)>)
             sort(Route::Printed(i));
         }
     }
+    for n in 0..max_speed_grants(def, index).count() {
+        sort(Route::Granted(
+            u32::try_from(n).expect("a granted slot fits a u32"),
+        ));
+    }
     // A face printing no basic land type at all has no intrinsic route to
     // count — only a face printing *two* does, and that is the one shape the
     // CR 305.6 shortcut is right to withhold. A land that types itself is the
@@ -1439,7 +1483,7 @@ fn walk_face(def: &CardDef, index: usize, offenders: &mut Vec<String>, tally: &m
                 .abilities_for_face(index)
                 .get(*i)
                 .is_some_and(is_a_mana_ability),
-            Route::Granted(_) => false,
+            Route::Granted(n) => max_speed_grants(def, index).nth(*n as usize).is_some(),
         })
         .collect();
     // A permanent that grants itself a mana ability — Enduring Vitality's
@@ -1452,6 +1496,9 @@ fn walk_face(def: &CardDef, index: usize, offenders: &mut Vec<String>, tally: &m
         && printed.granted > 0
         && offer.iter().any(|route| matches!(route, Route::Granted(_)));
     tally.self_granted += usize::from(self_granted);
+    // The same shared entry stands for a mana ability max speed grants, whose
+    // slot is judged below as the printed route it is.
+    let shared_entry = self_granted || max_speed_grants(def, index).next().is_some();
 
     // Claim 1: the offer, in both directions, narrowed to routes the sweep
     // can read.
@@ -1467,13 +1514,12 @@ fn walk_face(def: &CardDef, index: usize, offenders: &mut Vec<String>, tally: &m
             // filtering out the one bug this arm exists for — which is why
             // the exception is exactly the one shape whose type line a static
             // rewrites, and not "anything the sweep could not read".
-            Route::Intrinsic => !types_itself(def, index) && !self_granted,
+            Route::Intrinsic => !types_itself(def, index) && !shared_entry,
             // A printed ability is judged only where the sweep can price it.
             // One it cannot — a filter land's `{1}, {T}`, a static condition
             // reading an empty board — is correctly withheld from a player
             // holding no mana.
-            Route::Printed(_) => !counted.iter().any(|(r, _)| r == route),
-            Route::Granted(_) => false,
+            Route::Printed(_) | Route::Granted(_) => !counted.iter().any(|(r, _)| r == route),
         })
         .collect();
     for route in &readable {
