@@ -247,7 +247,10 @@ fn modifier_benefit(modifier: &Modifier) -> i32 {
         Modifier::ModifyPT(p, t) => (i32::from(*p) + i32::from(*t)).signum(),
         Modifier::AddKeyword(_) | Modifier::SpellsCantBeCountered { .. } => 1,
         Modifier::PlayerCantCast { .. } | Modifier::PlayerCantActivateNonMana { .. } => -1,
-        Modifier::Goaded | Modifier::MustBlock | Modifier::MustAttackPlayer(_) => -2,
+        Modifier::Goaded
+        | Modifier::MustBlock
+        | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackDefender(_) => -2,
         _ => 0,
     }
 }

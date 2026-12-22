@@ -4,8 +4,8 @@
 use super::lane_triggers2_events::finish;
 use super::*;
 use baylee_cards_dsl::{
-    Amount, Condition, DefenderIs, DelayedDuration, DelayedTriggerWhen, Duration, Filter, Modifier,
-    PlayerRel, TargetSpec, Trigger, TriggerRemember, static_ability, triggered,
+    Amount, Condition, DefenderIs, DelayedDuration, DelayedTriggerWhen, Duration, Filter, Layer,
+    Modifier, PlayerRel, StepKind, TargetSpec, Trigger, TriggerRemember, static_ability, triggered,
 };
 use baylee_core::ids::Defender;
 
@@ -20,6 +20,8 @@ const LEADER: u32 = 99_747;
 const BLADE: u32 = 99_748;
 const BANNER: u32 = 99_749;
 const RELIC: u32 = 99_750;
+const HUNGRY: u32 = 99_751;
+const SAGE: u32 = 99_752;
 
 const fn third() -> PlayerId {
     PlayerId::new(2)
@@ -163,6 +165,36 @@ static GRANTS: &[AbilityDef] = &[static_ability!(
     Modifier::GrantTriggeredDefinition(&GRANTED)
 )];
 
+static HUNGERS: &[AbilityDef] = &[static_ability!(
+    Filter::This,
+    Modifier::MustAttackDefender(DefenderIs::PlayerNoOpponentTops),
+    condition = Some(Condition::Not(&Condition::ControlCount(
+        &Filter::ARTIFACT,
+        1
+    )))
+)];
+
+static YOUR_SAGES: Filter = Filter::And(&[
+    Filter::HasSubtype(baylee_core::generated::subtypes::planeswalker::JACE),
+    Filter::ControlledByYou,
+]);
+static HIDES: &[AbilityDef] = &[triggered!(
+    Trigger::StepBegin {
+        step: StepKind::CombatBegin,
+        whose: PlayerRel::EachOpponent
+    },
+    &[Effect::PlayerMayPayOr {
+        player: PlayerRel::ActivePlayer,
+        mana: Amount::Fixed(2),
+        effect: &Effect::CreateContinuousEffect {
+            layer: Layer::Text,
+            filter: &YOUR_SAGES,
+            modifier: Modifier::CantBeAttackedBy(&Filter::ControlledByActivePlayer),
+            duration: Duration::UntilEndOfTurn,
+        },
+    }]
+)];
+
 fn cards() -> Vec<&'static CardDef> {
     let plain = |index, face, abilities| card(index, face, KeywordSet::EMPTY, abilities);
     let enchantment = |name| face(name, "{0}", TypeSet::ENCHANTMENT);
@@ -193,6 +225,16 @@ fn cards() -> Vec<&'static CardDef> {
         plain(BLADE, enchantment("Blade"), BREAKS),
         plain(BANNER, enchantment("Banner"), GRANTS),
         plain(RELIC, face("Relic", "{0}", TypeSet::ARTIFACT), &[]),
+        plain(HUNGRY, creature_face("Hungry", "{0}", 9, 9), HUNGERS),
+        plain(
+            SAGE,
+            FaceDef {
+                loyalty: Some(4),
+                subtypes: &[baylee_core::generated::subtypes::planeswalker::JACE],
+                ..face("Sage", "{0}", TypeSet::PLANESWALKER)
+            },
+            HIDES,
+        ),
     ]
 }
 
@@ -458,5 +500,104 @@ fn a_granted_trigger_asks_for_the_opponents_life() {
         );
         attack(&mut engine, &[(BEAR, Defender::Player(them()))]);
         assert_eq!(heard(&mut engine), expected, "{theirs} beside {others}");
+    }
+}
+
+/// "Attacks an opponent with the most life among your opponents each combat
+/// if able" (CR 508.1d): that opponent and no other, either of two that are
+/// tied, and nobody once the condition behind the sentence no longer holds.
+#[test]
+fn it_has_to_attack_the_opponent_with_the_most_life() {
+    let declare = |engine: &mut Bench, seat: Option<PlayerId>| {
+        let attackers = seat
+            .map(|seat| {
+                (
+                    the(engine, ZoneLocation::Battlefield, HUNGRY),
+                    Defender::Player(seat),
+                )
+            })
+            .into_iter()
+            .collect();
+        engine
+            .apply(me(), PlayerAction::DeclareAttackers { attackers })
+            .is_ok()
+    };
+    for (mine, lives, able) in [
+        (&[HUNGRY][..], (15, 30), [false, false, true]),
+        // You have more than either of them, which is of no account.
+        (&[HUNGRY][..], (12, 11), [false, true, false]),
+        (&[HUNGRY][..], (12, 12), [false, true, true]),
+        (&[HUNGRY, RELIC][..], (15, 30), [true, true, true]),
+    ] {
+        for (whom, able) in [None, Some(them()), Some(third())].into_iter().zip(able) {
+            let mut engine = board(
+                749,
+                [
+                    Seat::with(mine),
+                    Seat::default().at(lives.0),
+                    Seat::default().at(lives.1),
+                ],
+            );
+            walk_until(
+                &mut engine,
+                |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == me()),
+            );
+            assert_eq!(
+                declare(&mut engine, whom),
+                able,
+                "{mine:?} against {lives:?}, attacking {whom:?}"
+            );
+        }
+    }
+}
+
+/// "They may pay {2}. If they don't, creatures they control can't attack
+/// Jaces you control this turn": the planeswalker is safe, its controller is
+/// not, and another planeswalker is not either.
+#[test]
+fn a_kind_of_planeswalker_can_be_closed_to_attack_for_a_turn() {
+    for (lands, pays, able) in [
+        (&[][..], false, false),
+        (&[forest(), forest()][..], false, false),
+        (&[forest(), forest()][..], true, true),
+    ] {
+        let mut theirs = vec![BEAR, WOLF];
+        theirs.extend_from_slice(lands);
+        let mut engine = board(750, [Seat::with(&[SAGE, WALKER]), Seat::with(&theirs)]);
+        to_main(&mut engine, them());
+        for _ in 0..40 {
+            match engine.pending().clone() {
+                Pending::ChooseAttackers { .. } => break,
+                Pending::YesNo { player, .. } => {
+                    assert_eq!(player, them(), "the player whose turn it is pays");
+                    engine
+                        .apply(player, PlayerAction::YesNo(pays))
+                        .expect("an answer");
+                    // Mana is made once the price is agreed to (CR 605.3a).
+                    for source in objects(&engine, ZoneLocation::Battlefield, forest()) {
+                        if pays {
+                            engine
+                                .apply(player, PlayerAction::ActivateManaAbility { source })
+                                .expect("a land taps for its own mana");
+                        }
+                    }
+                }
+                pending => assert!(walk_past(&mut engine, &pending), "unexpected {pending:?}"),
+            }
+        }
+        let sage = the(&engine, ZoneLocation::Battlefield, SAGE);
+        let walker = the(&engine, ZoneLocation::Battlefield, WALKER);
+        let Pending::ChooseAttackers { .. } = engine.pending() else {
+            panic!("attackers are declared, not {:?}", engine.pending());
+        };
+        let restrictions = crate::combat::AttackRules::new(engine.state());
+        let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
+        assert!(restrictions.allows(bear, Defender::Player(me())), "{pays}");
+        assert!(restrictions.allows(bear, Defender::Planeswalker(walker)));
+        assert_eq!(
+            restrictions.allows(bear, Defender::Planeswalker(sage)),
+            able,
+            "paid: {pays}"
+        );
     }
 }

@@ -7138,6 +7138,9 @@ impl Tx<'_> {
         allow_turn_counts: bool,
     ) -> Option<String> {
         let trimmed = def.trim();
+        if let Some(amount) = self.lane_triggers2_history_amount(trimmed) {
+            return Some(amount);
+        }
         if depth < 4
             && let Some(var) = trimmed.strip_prefix("SVar$")
             && !var.contains('/')

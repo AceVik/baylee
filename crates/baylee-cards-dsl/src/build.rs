@@ -1240,7 +1240,7 @@ pub mod prelude {
         ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
         RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
         SpendRider, StateSubject, StateTransition, TargetChooser, TargetConstraint, TargetReq,
-        TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
+        TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind,
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     pub use crate::filter::{

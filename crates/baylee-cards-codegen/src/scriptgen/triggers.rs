@@ -5640,6 +5640,7 @@ impl Tx<'_> {
             .or_else(|| self.wave27a_trigger_svar_condition(raw, cmp))
             .or_else(|| self.wave16a_trigger_svar_condition(raw, cmp))
             .or_else(|| self.wave29_effects_svar_condition(raw, cmp))
+            .or_else(|| self.lane_triggers2_history_condition(raw, cmp))
     }
 
     /// Wave-16c shared `CheckSVar$` / `ConditionCheckSVar$` clauses for Wave 7b/8a

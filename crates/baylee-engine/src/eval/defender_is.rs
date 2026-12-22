@@ -18,16 +18,45 @@ pub(super) fn attacks(
     context: RuleContext,
 ) -> bool {
     state.combat.attackers().iter().any(|attacker| {
-        attacker.creature == creature
-            && match (what, attacker.defending) {
-                (DefenderIs::Battle, Defender::Battle(_)) => true,
-                (DefenderIs::PlaneswalkerOf(rel), Defender::Planeswalker(walker)) => state
-                    .last_known_controller(walker)
-                    .is_some_and(|player| names(rel, state, player, you, context)),
-                (_, Defender::Player(player)) => player_is(what, state, player, you, context),
-                _ => false,
-            }
+        attacker.creature == creature && fits(what, state, attacker.defending, you, context)
     })
+}
+
+/// Whether `defender` is what `what` describes.
+pub(super) fn fits(
+    what: DefenderIs,
+    state: &GameState,
+    defender: Defender,
+    you: PlayerId,
+    context: RuleContext,
+) -> bool {
+    match (what, defender) {
+        (DefenderIs::Battle, Defender::Battle(_)) => true,
+        (DefenderIs::PlaneswalkerOf(rel), Defender::Planeswalker(walker)) => state
+            .last_known_controller(walker)
+            .is_some_and(|player| names(rel, state, player, you, context)),
+        (_, Defender::Player(player)) => player_is(what, state, player, you, context),
+        _ => false,
+    }
+}
+
+/// [`fits`] in the words of a continuous effect on `creature`.
+pub(crate) fn defender_fits_effect(
+    what: DefenderIs,
+    state: &GameState,
+    defender: Defender,
+    fx: &crate::effects::ContinuousEffect,
+    creature: ObjectId,
+) -> bool {
+    let context = RuleContext {
+        source: fx.source.unwrap_or(creature),
+        text: state.effect_text(fx),
+        resolved_name: None,
+        resolved_subtype: None,
+        reference: None,
+        event_mana_value: None,
+    };
+    fits(what, state, defender, fx.controller, context)
 }
 
 /// Whether `player` is what `what` says of a player.

@@ -397,10 +397,10 @@ fn alternative_cost_refuses_unread_conditions_and_unclaimed_keys_by_definition()
         (
             "Name:X\nTypes:Instant\n\
              S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | \
-             Cost$ 0 | CheckSVar$ X | SVarCompare$ EQ0\n\
+             Cost$ 0 | CheckSVar$ X | SVarCompare$ EQ1\n\
              SVar:X:Count$YouCastThisGame\n\
              A:SP$ Draw | NumCards$ 1",
-            "alternative-cost condition `Count$YouCastThisGame` compared `EQ0`",
+            "alternative-cost condition `Count$YouCastThisGame` compared `EQ1`",
         ),
         (
             "Name:X\nTypes:Instant\n\

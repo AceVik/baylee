@@ -4658,6 +4658,22 @@ Filters:
   the most life" as `Condition::PlayerIs(who, what)`. The reader writes them for
   `Attacked$`; no card targets by them, so the client and the house AI answer
   unknown.
+- `Amount::TimesDoneThisTurn(who, &[TurnDeed])` — how often a player has done
+  any of these things this turn, added up: scry and surveil (with at least one
+  card), a loyalty ability, a cycling ability, an ability of a card in a
+  graveyard, a spell cast from one. "If you've scried or surveilled this turn"
+  is `Condition::AmountAtLeast(…, 1)`. Kept and hashed only in a game with a
+  card that asks (`state/deeds.rs`).
+- `Condition::FirstSpellOfGame` — "if this spell is the first spell you've cast
+  this game". Of a spell on the stack it asks for that very casting, so another
+  spell cast in answer changes nothing; of a card that is about to be cast,
+  whether you have cast none.
+- `Modifier::MustAttackDefender(DefenderIs)` — the attack requirement of
+  `Modifier::MustAttackPlayer` for a player who is described, read as attackers
+  are declared: "attacks an opponent with the most life among your opponents
+  each combat if able" is `DefenderIs::PlayerNoOpponentTops`. "Can't attack
+  Jaces you control" needs no modifier of its own: it is
+  `Modifier::CantBeAttackedBy` on those planeswalkers.
 - `Filter::Prepared` — is prepared (CR 723.3a). The client and the house AI read
   it off the prepared spell a view shows.
 - `Filter::NthMatchingSpellThisTurn(n, filter)` — the `n`th spell matching

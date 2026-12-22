@@ -39,6 +39,13 @@ pub(super) enum OptionalTriggerPrice {
         count: u8,
         filter: String,
     },
+    /// Mana and a card exiled from the graveyard, paid together: asked for
+    /// only while there is such a card, and once the mana is paid the card is
+    /// exiled.
+    ManaAndGraveyardCard {
+        mana: String,
+        filter: String,
+    },
     ManaAndLife {
         mana: String,
         life: u32,
@@ -2798,6 +2805,9 @@ impl Tx<'_> {
         if let Some(cond) = self.choices_svar_condition(var, cmp) {
             return Some(cond);
         }
+        if let Some(cond) = self.lane_triggers2_first_spell(var, cmp) {
+            return Some(cond);
+        }
         let raw = self.svars.get(var.trim())?.trim().to_string();
         let cmp = cmp.trim();
         let eq_num = cmp.strip_prefix("EQ").and_then(|n| n.parse::<u16>().ok());
@@ -3364,7 +3374,8 @@ impl Tx<'_> {
         {
             return None;
         }
-        super::atoms::static_wave14_amount(trimmed, self.svars)
+        self.lane_triggers2_history_amount(trimmed)
+            .or_else(|| super::atoms::static_wave14_amount(trimmed, self.svars))
     }
 
     fn amount_bound_condition(

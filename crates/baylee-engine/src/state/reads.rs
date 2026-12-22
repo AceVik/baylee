@@ -1013,6 +1013,20 @@ pub(crate) fn card_reads_first_combat_phase(def: &CardDef) -> bool {
     )
 }
 
+pub(crate) fn card_reads_deeds(def: &CardDef) -> bool {
+    card_reads_pred(def, &|_| false, &|amt| {
+        matches!(amt, baylee_cards_dsl::Amount::TimesDoneThisTurn(..))
+    })
+}
+
+pub(crate) fn card_reads_first_spell_of_game(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| matches!(cond, baylee_cards_dsl::Condition::FirstSpellOfGame),
+        &|_| false,
+    )
+}
+
 pub(crate) fn card_reads_last_turn_attacked(def: &CardDef) -> bool {
     card_reads_pred(
         def,

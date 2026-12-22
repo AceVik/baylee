@@ -1747,6 +1747,9 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             let seats = players_of(*who, state, you, res);
             eval::energy_removed_for_seats(state, &seats)
         }
+        Amount::TimesDoneThisTurn(who, deeds) => {
+            state.times_done(&players_of(*who, state, you, res), deeds)
+        }
         other => eval::amount_with_context(other, state, you, res.rule_context(), res.x),
     }
 }
@@ -1875,6 +1878,9 @@ pub(super) fn amount_for_player(
         }
         Amount::EnergyRemovedThisTurn(PlayerRel::Recipient) => {
             eval::energy_removed_for_seats(state, &[player])
+        }
+        Amount::TimesDoneThisTurn(PlayerRel::Recipient, deeds) => {
+            state.times_done(&[player], deeds)
         }
         Amount::CreaturesAttackedThisTurn {
             filter,
@@ -2171,7 +2177,8 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::HighestSpellsCastThisTurn(r)
         | A::DistinctCardTypesCastThisTurn(r)
         | A::DistinctSacrificedCardTypesThisTurn(r)
-        | A::EnergyRemovedThisTurn(r) => rel_needs_res(*r),
+        | A::EnergyRemovedThisTurn(r)
+        | A::TimesDoneThisTurn(r, _) => rel_needs_res(*r),
         A::ControlledCount { who, filter }
         | A::EnteredThisTurn {
             owner_or_ctrl: who,

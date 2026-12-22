@@ -2531,6 +2531,12 @@ pub enum Modifier {
     /// Opponents of the effect's controller cannot activate abilities of
     /// matching permanents, including abilities any player can activate.
     OpponentsCantActivate,
+    // Lane "triggers2", appended to preserve replay identities.
+    /// "Attacks an opponent with the most life among your opponents each
+    /// combat if able": [`Self::MustAttackPlayer`] with the attacked player,
+    /// planeswalker or battle described instead of related, read as attackers
+    /// are declared (CR 508.1d).
+    MustAttackDefender(crate::DefenderIs),
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -3095,6 +3101,7 @@ impl Modifier {
             | Self::ExtraLandDrops(_)
             | Self::OpponentsCastAsSorcery
             | Self::OpponentsCantActivate
+            | Self::MustAttackDefender(_)
             | Self::CantActivate
             | Self::CantActivateNonMana
             | Self::ChosenNameCantActivate
@@ -4413,6 +4420,7 @@ mod tests {
             Modifier::ExtraLandDrops(2),
             Modifier::OpponentsCastAsSorcery,
             Modifier::OpponentsCantActivate,
+            Modifier::MustAttackDefender(crate::DefenderIs::Monarch),
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::SpellCastLimitPerTurn {

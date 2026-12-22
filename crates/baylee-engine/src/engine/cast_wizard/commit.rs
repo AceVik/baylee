@@ -1510,6 +1510,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             *v = v.saturating_add(1);
         }
+        self.state.note_cast(
+            player,
+            card,
+            cast_origin_zone == Some(crate::zone::Zone::Graveyard),
+        );
         if self.state.per_turn.cast_spells_this_turn.tracked
             && let Some(obj) = self.state.object(card)
         {

@@ -953,6 +953,11 @@ pub enum Condition {
     /// are tied for most life". False when the relation names nobody, true when
     /// any player it names is.
     PlayerIs(crate::PlayerRel, crate::DefenderIs),
+    /// "If this spell is the first spell you've cast this game": asked of a
+    /// spell on the stack it is about that casting, and of a card about to be
+    /// cast whether you have cast nothing yet. A copy that was not cast is no
+    /// such spell (CR 707.10).
+    FirstSpellOfGame,
 }
 
 /// Trigger conditions for triggered abilities.

@@ -57,6 +57,20 @@ impl Tx<'_> {
             }
             return Some(self.lane_triggers2_only_once(&without(spec, "GameActivationLimit$ 1")));
         }
+        // Writes down how many spells you have cast this game, for the
+        // question [`Self::lane_triggers2_first_spell`] reads.
+        if mode == "SpellCast"
+            && p.peek("ValidCard") == Some("Card.Self")
+            && p.peek("Static") == Some("True")
+            && let Some(stored) = p
+                .peek("Execute")
+                .and_then(|name| self.svars.get(name))
+                .and_then(|line| Params::parse(line))
+                .and_then(|(_, stored)| stored.peek("SVar").map(str::to_string))
+            && self.lane_triggers2_counts_casts_into(&stored)
+        {
+            return Some(Some(()));
+        }
         // "Is exiled from the battlefield" under a mode of its own: the same
         // event as the move from there to exile.
         if mode == "Exiled"
@@ -237,6 +251,159 @@ impl Tx<'_> {
             }
             _ => None,
         }
+    }
+
+    /// How often you did something this turn: "if you've scried or surveilled
+    /// this turn" adds two counts up, "if you cycled two or more cards this
+    /// turn" is one. A name stands for what its line says.
+    pub(super) fn lane_triggers2_history_amount(&self, said: &str) -> Option<String> {
+        let mut deeds = Vec::new();
+        self.lane_triggers2_deeds(said, &mut deeds, 0)?;
+        // The older readers have an amount for this one alone.
+        if deeds == ["TurnDeed::CastFromGraveyard"] {
+            return None;
+        }
+        Some(format!(
+            "Amount::TimesDoneThisTurn(PlayerRel::You, &[{}])",
+            deeds.join(", ")
+        ))
+    }
+
+    fn lane_triggers2_deeds(
+        &self,
+        said: &str,
+        deeds: &mut Vec<&'static str>,
+        depth: u8,
+    ) -> Option<()> {
+        let said = said.trim();
+        if depth > 4 {
+            return None;
+        }
+        if let Some(body) = self.svars.get(said) {
+            return self.lane_triggers2_deeds(body, deeds, depth + 1);
+        }
+        if let Some((one, more)) = said.split_once("/Plus.") {
+            self.lane_triggers2_deeds(one, deeds, depth + 1)?;
+            return self.lane_triggers2_deeds(more, deeds, depth + 1);
+        }
+        deeds.push(match said {
+            "Count$YouScryThisTurn" => "TurnDeed::Scry",
+            "Count$YouSurveilThisTurn" => "TurnDeed::Surveil",
+            "Count$ThisTurnActivated_Activated.Loyalty+YouCtrl" => "TurnDeed::ActivateLoyalty",
+            "Count$ThisTurnActivated_Activated.Cycling+YouCtrl" => "TurnDeed::Cycle",
+            "Count$ThisTurnActivated_Activated.YouCtrl+inZoneGraveyard" => {
+                "TurnDeed::ActivateInGraveyard"
+            }
+            "Count$ThisTurnCast_Card.YouCtrl+wasCastFromGraveyard" => "TurnDeed::CastFromGraveyard",
+            _ => return None,
+        });
+        Some(())
+    }
+
+    /// The same as a condition.
+    pub(super) fn lane_triggers2_history_condition(&self, said: &str, cmp: &str) -> Option<String> {
+        let amount = self.lane_triggers2_history_amount(said)?;
+        match cmp {
+            "GT0" => Some(format!("Condition::AmountAtLeast({amount}, 1)")),
+            "EQ0" | "LT1" => Some(format!(
+                "Condition::Not(&Condition::AmountAtLeast({amount}, 1))"
+            )),
+            _ => match cmp.strip_prefix("GE").and_then(|n| n.parse::<u32>().ok()) {
+                Some(n) => Some(format!("Condition::AmountAtLeast({amount}, {n})")),
+                None => Self::wave15_amount_cmp(&amount, cmp),
+            },
+        }
+    }
+
+    /// "An opponent with the most life among your opponents": nobody else can
+    /// be attacked, so the rest of the sentence is that none of them has more.
+    pub(super) fn lane_triggers2_must_attack(&self, whom: &str) -> Option<&'static str> {
+        let value = whom.trim().strip_prefix("Opponent.lifeEQ")?;
+        (self.svars.get(value).map(|line| line.trim()) == Some("Count$OppGreatestLifeTotal"))
+            .then_some("Modifier::MustAttackDefender(DefenderIs::PlayerNoOpponentTops)")
+    }
+
+    /// "If this spell is the first spell you've cast this game": a script
+    /// that asks on resolution writes the count down as the spell is cast,
+    /// because another spell may follow it.
+    pub(super) fn lane_triggers2_first_spell(&self, var: &str, cmp: &str) -> Option<String> {
+        let var = var.trim();
+        let first = match self.svars.get(var) {
+            Some(line) => line.trim() == "Count$YouCastThisGame" && cmp.trim() == "EQ0",
+            None => cmp.trim() == "EQ1" && self.lane_triggers2_counts_casts_into(var),
+        };
+        first.then(|| "Condition::FirstSpellOfGame".to_string())
+    }
+
+    /// Whether the spell's own casting stores how many spells you have cast
+    /// this game under `name`.
+    fn lane_triggers2_counts_casts_into(&self, name: &str) -> bool {
+        self.svars.values().any(|line| {
+            Params::parse(line).is_some_and(|(api, p)| {
+                api == "StoreSVar"
+                    && p.peek("SVar") == Some(name)
+                    && p.peek("Type") == Some("Calculate")
+                    && p.peek("Expression") == Some("Count$YouCastThisGame")
+            })
+        })
+    }
+
+    /// "You may pay {1} and exile a card from your graveyard. When you do, …"
+    pub(super) fn lane_triggers2_mana_and_graveyard_card(
+        mana: &str,
+        filter: &str,
+        effects: &str,
+    ) -> String {
+        format!(
+            "Effect::IfCondition {{ condition: Condition::AmountAtLeast(\
+             Amount::CountOf {{ filter: {filter}, zone: ZoneSel::GraveyardYou }}, 1), \
+             then: &[Effect::PlayerMayPayManaThen {{ player: PlayerRel::You, \
+             cost: mana!(\"{mana}\"), effects: &[Effect::ChooseFromYourGraveyard {{ \
+             filter: {filter}, destination: SearchDest::Exile, tapped: false, \
+             optional: false }}, {effects}] }}], otherwise: &[] }}"
+        )
+    }
+
+    /// "Creatures they control can't attack Jaces you control this turn", said
+    /// of the player whose turn it is: a restriction on what is attacked, for
+    /// every creature that player has when attackers are declared
+    /// (CR 611.2c).
+    pub(super) fn lane_triggers2_cant_attack_yours(
+        &mut self,
+        p: &mut Params,
+        target: Option<&str>,
+    ) -> Option<Vec<String>> {
+        if target.is_some()
+            || self.trigger_mode.as_deref() != Some("Phase")
+            || p.peek("RememberObjects") != Some("TriggeredPlayer")
+        {
+            return None;
+        }
+        let mut probe = p.clone();
+        probe.drop_prose();
+        probe.take("RememberObjects");
+        let name = probe.take("StaticAbilities")?;
+        let body = self.svars.get(name.trim())?.clone();
+        let (mode, mut st) = Params::parse(&body)?;
+        st.drop_prose();
+        if mode != "CantAttack"
+            || st.take("ValidCard").as_deref() != Some("Creature.ControlledBy Remembered")
+        {
+            return None;
+        }
+        let attacked = st.take("Target")?;
+        let (kind, own) = attacked.split_once('.')?;
+        if own != "YouCtrl" || !st.exhausted() {
+            return None;
+        }
+        let attacked = self.filter_expr(&format!("Permanent.{kind}+YouCtrl"))?;
+        let attacked = self.body.filter_static("ATTACKED", &attacked);
+        *p = probe;
+        Some(vec![format!(
+            "Effect::CreateContinuousEffect {{ layer: Layer::Text, filter: &{attacked}, \
+             modifier: Modifier::CantBeAttackedBy(&Filter::ControlledByActivePlayer), \
+             duration: Duration::UntilEndOfTurn }}"
+        )])
     }
 
     /// "While you have the most life or are tied for most life".

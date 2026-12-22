@@ -992,6 +992,7 @@ pub fn condition_holds_with_context(
             .items
             .iter()
             .any(|rec| rec.defender == you),
+        Condition::FirstSpellOfGame => state.is_first_spell(source, you),
         Condition::IsNight => state.day_night == Some(crate::turn::DayNight::Night),
         Condition::IsDay => state.day_night == Some(crate::turn::DayNight::Day),
         Condition::AllMatchShareColor(filter) => {

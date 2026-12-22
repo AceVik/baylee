@@ -487,6 +487,8 @@ pub struct PerTurn {
     pub targeted_this_turn: PerTurnTracked<TargetedRecord>,
     /// Combat phases begun this turn (`Condition::FirstCombatPhaseOfTurn`).
     pub combat_phases: PerTurnCombatPhases,
+    /// What players did this turn (`Amount::TimesDoneThisTurn`).
+    pub deeds: PerTurnTracked<(PlayerId, baylee_cards_dsl::TurnDeed)>,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -1051,6 +1053,7 @@ impl PerTurn {
             activated_abilities_this_turn: PerTurnTracked::default(),
             targeted_this_turn: PerTurnTracked::default(),
             combat_phases: PerTurnCombatPhases::default(),
+            deeds: PerTurnTracked::default(),
         }
     }
 
@@ -1233,6 +1236,7 @@ impl PerTurn {
         self.activated_abilities_this_turn.items.clear();
         self.targeted_this_turn.items.clear();
         self.combat_phases.begun = 0;
+        self.deeds.items.clear();
     }
 
     /// Resets all counters (called at every turn start).
@@ -1325,6 +1329,7 @@ impl PerTurn {
             activated_abilities_this_turn: _,
             targeted_this_turn: _,
             combat_phases: _,
+            deeds: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

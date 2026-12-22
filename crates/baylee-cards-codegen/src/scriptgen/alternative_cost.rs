@@ -346,6 +346,9 @@ impl Tx<'_> {
                 ))
             }
         };
+        if let Some(cond) = self.lane_triggers2_first_spell(trimmed, compare) {
+            return Some(cond);
+        }
         if let Some(cond) = self.alt_svar_known(&def, compare) {
             return Some(cond);
         }

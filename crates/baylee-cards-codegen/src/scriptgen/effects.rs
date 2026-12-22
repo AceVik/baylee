@@ -2478,6 +2478,9 @@ impl Tx<'_> {
             if let Some(effects) = self.wave29_effects_effect_api(p, target) {
                 return Some(effects);
             }
+            if let Some(effects) = self.lane_triggers2_cant_attack_yours(p, target) {
+                return Some(effects);
+            }
             *p = snap;
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics_len);

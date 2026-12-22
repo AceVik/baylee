@@ -97,6 +97,7 @@ impl GameState {
             day_night,
             previous_turn,
             last_turn_attacked_players,
+            first_spells,
             starting_player,
             ability_fires,
             modal_modes_used,
@@ -204,6 +205,10 @@ impl GameState {
         day_night.hash(&mut h);
         previous_turn.hash(&mut h);
         last_turn_attacked_players.hash(&mut h);
+        if first_spells.tracked && !first_spells.items.is_empty() {
+            h.u16(1063);
+            first_spells.hash(&mut h);
+        }
         monarch.hash(&mut h);
         if let Some(initiative) = initiative {
             h.u8(251);
@@ -1105,6 +1110,23 @@ impl GameState {
                 ));
                 h.u8(record.source_controller.get());
                 h.boolean(record.by_spell);
+            }
+        }
+        // Lane "triggers2".
+        if self.per_turn.deeds.tracked && !self.per_turn.deeds.items.is_empty() {
+            h.u16(1064);
+            self.per_turn.deeds.items.as_slice().hash(h);
+        }
+        if self.first_spells.tracked && !self.first_spells.items.is_empty() {
+            h.u16(1065);
+            h.usize(self.first_spells.items.len());
+            for (player, cast) in &self.first_spells.items {
+                h.u8(player.get());
+                h.u32(position(cast.object));
+                h.u8(moves_since(
+                    self.object_or_departed(cast.object),
+                    cast.version,
+                ));
             }
         }
     }

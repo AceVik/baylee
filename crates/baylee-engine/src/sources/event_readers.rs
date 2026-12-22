@@ -88,6 +88,7 @@ fn reads_amount(value: Amount) -> bool {
         | Amount::DistinctCardTypesCastThisTurn(who)
         | Amount::DistinctSacrificedCardTypesThisTurn(who)
         | Amount::EnergyRemovedThisTurn(who)
+        | Amount::TimesDoneThisTurn(who, _)
         | Amount::CountOf {
             zone:
                 baylee_cards_dsl::ZoneSel::GraveyardOf(who)

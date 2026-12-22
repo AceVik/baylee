@@ -292,6 +292,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
         | Modifier::OpponentsCantActivate
+        | Modifier::MustAttackDefender(_)
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery
@@ -2199,6 +2200,7 @@ mod tests {
             Modifier::ExtraLandDrops(2),
             Modifier::CantActivateArtifacts,
             Modifier::OpponentsCantActivate,
+            Modifier::MustAttackDefender(baylee_cards_dsl::DefenderIs::Monarch),
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::OpponentsCastAsSorcery,
@@ -2995,7 +2997,8 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (94, 251));
+        // MustAttackDefender says what has to be attacked (+1 rules-only -> 252).
+        assert_eq!((locking, all.len() - locking), (94, 252));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

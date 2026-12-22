@@ -967,6 +967,10 @@ pub(crate) fn amount_with_event_amount(
             super::players_for_source(*who, state, you, Some(context.source))
                 .map_or(0, |seats| energy_removed_for_seats(state, &seats))
         }
+        Amount::TimesDoneThisTurn(who, deeds) => {
+            super::players_for_source(*who, state, you, Some(context.source))
+                .map_or(0, |seats| state.times_done(&seats, deeds))
+        }
         Amount::AttachedPower => state
             .object(this)
             .filter(|o| o.zone == crate::zone::Zone::Battlefield)

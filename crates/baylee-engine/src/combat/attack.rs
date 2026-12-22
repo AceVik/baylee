@@ -197,7 +197,9 @@ impl<'a> AttackRules<'a> {
                 Modifier::CantAttackPlayerIdleLastTurn => idle_defenders.push(fx),
                 Modifier::CantBeAttackedExceptBy { .. } => except_by.push(fx),
                 Modifier::AttacksEachCombat => requirements.push(fx),
-                Modifier::MustAttackPlayer(_) => must_attack_player.push(fx),
+                Modifier::MustAttackPlayer(_) | Modifier::MustAttackDefender(_) => {
+                    must_attack_player.push(fx);
+                }
                 Modifier::AttacksAloneOnly => alone.push(fx),
                 Modifier::CantAttackUnlessCoAttackers { .. } => co_attackers.push(fx),
                 Modifier::CantAttackUnlessGreaterPowerAttacks => {
@@ -418,6 +420,14 @@ impl<'a> AttackRules<'a> {
                 && let Defender::Player(attacked) = defender
                 && crate::eval::players_for_source(who, self.state, fx.controller, fx.source)
                     .is_some_and(|players| players.contains(&attacked))
+            {
+                score = score.saturating_add(1);
+            }
+        }
+        for fx in &self.must_attack_player {
+            if let baylee_cards_dsl::Modifier::MustAttackDefender(what) = fx.modifier
+                && crate::effects::applies_to(self.state, fx, obj)
+                && crate::eval::defender_fits_effect(what, self.state, defender, fx, creature)
             {
                 score = score.saturating_add(1);
             }
