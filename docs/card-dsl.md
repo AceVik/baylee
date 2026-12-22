@@ -2961,7 +2961,9 @@ Effects:
   one question per card type among the revealed cards (CR 205.2a).
 - **`Effect::MayDoOnceEachTurn { effects }`** is "You may …. Do this only
   once each turn." (The Reaper, King No More). Only a yes uses the turn's
-  go.
+  go, and once it is used the ability doesn't trigger again that turn under
+  the same controller (CR 603.2h, from rules revision 6). Write it as an
+  instruction of the ability itself, never inside another one.
 - **`Effect::NthResolutionThisTurn { effects }`** runs the nth effect on
   the ability's nth resolution this turn (Omnath, Locus of Creation).
 - **`Effect::IfTargetMatches { filter, then }`** is "… target … if it's
