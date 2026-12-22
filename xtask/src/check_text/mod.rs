@@ -502,6 +502,9 @@ const OFFERS_A_CHOICE: &[&str] = &[
     "grant_zone_permission: true",
 ];
 
+/// See above [`OFFERS_A_CHOICE`] for what it closes. A draft instruction is
+/// followed while the cards are drafted (CR 905.2), so its "you may" is
+/// nothing the game could ask.
 pub(crate) fn check_optional_clauses_are_offered(
     slug: &str,
     def: &baylee_cards::dsl::CardDef,
@@ -512,7 +515,7 @@ pub(crate) fn check_optional_clauses_are_offered(
     if !def.is_fully_read() {
         return;
     }
-    let printed = printed_text(payload).to_lowercase();
+    let printed = without_draft_instructions(&printed_text(payload).to_lowercase());
     if !strip_reminders(&printed).contains("you may") {
         return;
     }
@@ -549,6 +552,23 @@ pub(crate) fn check_optional_clauses_are_offered(
     }
     println!("{slug}: the printing says \"you may\" and the code never asks");
     *problems += 1;
+}
+
+/// The printed paragraphs without those that act during the draft alone. What
+/// a card noted there and reads in the game stands in a paragraph of its own.
+fn without_draft_instructions(printed: &str) -> String {
+    const OPENINGS: [&str; 5] = [
+        "as you draft a card,",
+        "draft this card face up",
+        "during the draft,",
+        "immediately after the draft,",
+        "reveal this card as you draft it",
+    ];
+    printed
+        .lines()
+        .filter(|line| !OPENINGS.iter().any(|opening| line.starts_with(opening)))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The printed phrase that states a target count of "up to", if there is one.

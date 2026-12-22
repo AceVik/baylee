@@ -1,4 +1,7 @@
-use super::{check_player_targets_match_the_printing, check_target_counts_match_the_printing};
+use super::{
+    check_optional_clauses_are_offered, check_player_targets_match_the_printing,
+    check_target_counts_match_the_printing,
+};
 use crate::PrintingTally;
 
 fn registered(name: &str) -> &'static baylee_cards::dsl::CardDef {
@@ -53,4 +56,22 @@ fn a_player_may_be_the_target_of_a_token_the_card_makes() {
         "its token targets nothing"
     );
     assert_eq!(found("", "Make Mischief"), 1, "the file makes no token");
+}
+
+#[test]
+fn a_draft_instruction_offers_nothing_in_the_game() {
+    let found = |oracle: &str| {
+        let mut problems = 0;
+        check_optional_clauses_are_offered(
+            "fixture",
+            registered("Fog"),
+            &serde_json::json!({ "oracle_text": oracle }),
+            &mut PrintingTally::default(),
+            &mut problems,
+        );
+        problems
+    };
+    let draft = "Draft this card face up.\nDuring the draft, you may turn this card face down.";
+    assert_eq!(found(draft), 0);
+    assert_eq!(found(&format!("{draft}\n{{T}}: You may draw a card.")), 1);
 }
