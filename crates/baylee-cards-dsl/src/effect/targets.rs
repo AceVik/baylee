@@ -364,6 +364,16 @@ pub enum TargetConstraint {
     /// target clauses; e.g. *Arm the Cathars*, *Cone of Flame*, CR 115.3,
     /// CR 115.7, CR 601.2c). Appended to preserve replay identities.
     DistinctFromPriorTargetGroups,
+    // Lane effects2.
+    /// The chosen objects add up to `most` or less
+    /// ([`TargetReq::with_total_at_most`]). Appended to preserve replay
+    /// identities.
+    TotalAtMost {
+        /// What is added up.
+        of: super::TargetMeasure,
+        /// The limit, itself allowed.
+        most: &'static crate::Amount,
+    },
 }
 
 /// Who chooses targets without changing the spell or ability's controller.
@@ -418,8 +428,14 @@ impl TargetReq {
     }
 
     /// Require all chosen target objects in this instance to satisfy `constraint`.
+    ///
+    /// # Panics
+    ///
+    /// When it limits a total this requirement cannot have
+    /// ([`TargetReq::with_total_at_most`]).
     #[must_use]
     pub const fn with_constraint(mut self, constraint: TargetConstraint) -> Self {
+        self.check_total(constraint);
         self.chooser = TargetChooser::ConstrainedController(constraint);
         self
     }

@@ -444,6 +444,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let anchor = eval::same_controller_group(&self.state, objects[0]);
             objects.retain(|id| eval::same_controller_group(&self.state, *id) == anchor);
         }
+        if !eval::target_total::kept(&self.state, obj, req, &objects) {
+            objects.clear();
+        }
         let distinct_prior = !players
             && req.constraint()
                 == Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups);
@@ -535,6 +538,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             let anchor = eval::same_controller_group(&self.state, objects[0]);
             objects.retain(|id| eval::same_controller_group(&self.state, *id) == anchor);
+        }
+        if !eval::target_total::kept(&self.state, obj, req, &objects) {
+            objects.clear();
         }
         let distinct_prior = req.constraint()
             == Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups);

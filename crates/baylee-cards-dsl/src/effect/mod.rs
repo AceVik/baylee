@@ -20,6 +20,7 @@ mod mana;
 mod play;
 mod search;
 mod state;
+mod target_total;
 mod targets;
 mod verbs;
 
@@ -31,6 +32,7 @@ pub use mana::*;
 pub use play::*;
 pub use search::*;
 pub use state::*;
+pub use target_total::*;
 pub use targets::*;
 
 /// A damage prevention or replacement instruction sequence that commits

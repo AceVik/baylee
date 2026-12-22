@@ -1291,6 +1291,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 Pending::ChooseTargets { player: p, .. },
                 PlayerAction::ChooseTargets { objects, players },
             ) if *p == player => {
+                let Some(objects) = self.answer_total(objects) else {
+                    return Ok(());
+                };
                 // Checked against the question (`Pending::answer_fault`):
                 // the count across objects and seats, membership, and that
                 // nothing is named twice. The same target can't be chosen

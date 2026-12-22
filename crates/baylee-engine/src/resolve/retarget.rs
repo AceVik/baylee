@@ -600,6 +600,42 @@ fn can_finish(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
         available.retain(|aim| value(*aim).is_none_or(|value| values.insert(value)));
     }
     available.len() >= remaining.len()
+        && leaves_room(
+            state,
+            obj,
+            req,
+            &used,
+            candidate,
+            &available,
+            remaining.len(),
+        )
+}
+
+/// Whether `candidate` leaves room under a limited total for the `open`
+/// slots still to come, each at its lightest (CR 115.7d: the new targets are
+/// legal as a group).
+fn leaves_room(
+    state: &GameState,
+    obj: &crate::object::GameObject,
+    req: TargetReq,
+    used: &[Aim],
+    candidate: Aim,
+    available: &[Aim],
+    open: usize,
+) -> bool {
+    let Some((of, most)) = req.total_at_most() else {
+        return true;
+    };
+    let weigh = |aim: &Aim| match aim {
+        Aim::Object(reference) => eval::target_total::weight(state, of, reference.object),
+        Aim::Player(_) => 0,
+    };
+    let mut lightest: Vec<i64> = available.iter().map(weigh).collect();
+    lightest.sort_unstable();
+    let least = used.iter().map(weigh).sum::<i64>()
+        + weigh(&candidate)
+        + lightest[..open].iter().sum::<i64>();
+    least <= eval::target_total::limit(most, obj.x_value, eval::target_total::event_amount(obj))
 }
 
 fn distinct_groups_can_finish(

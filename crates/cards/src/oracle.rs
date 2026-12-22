@@ -30,10 +30,51 @@ pub fn sentence(card: CardIndex, face: usize, line: u8) -> Option<&'static str> 
     baylee_core::oracle::sentences(self::face(card, face)?).nth(usize::from(line))
 }
 
+/// Whether a sentence limits what its targets add up to ("any number of
+/// target creature cards with total power 10 or less"). The engine asks for
+/// such a group one target at a time and offers only what still fits
+/// (`TargetReq::with_total_at_most`), which a player has to be told: the
+/// question alone reads as "up to one target".
+#[must_use]
+pub fn limits_target_total(sentence: &str) -> bool {
+    sentence.split('\n').any(|line| {
+        ["total mana value", "total power"].iter().any(|total| {
+            line.split_once(total).is_some_and(|(before, after)| {
+                before.contains("target") && after.contains("or less")
+            })
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::generated_lines::ABILITY_LINES;
+
+    #[test]
+    fn a_limited_total_is_told_from_other_totals() {
+        for (sentence, limited) in [
+            (
+                "Return up to two target cards with total mana value 6 or less to your hand.",
+                true,
+            ),
+            (
+                "Destroy any number of target creatures with total power X or less.",
+                true,
+            ),
+            (
+                "Tap any number of creatures you control with total power 3 or less.",
+                false,
+            ),
+            (
+                "Crew 3 (Tap any number of creatures you control with total power 3 or more.)",
+                false,
+            ),
+            ("Destroy target creature.\nIts total power or less.", false),
+        ] {
+            assert_eq!(limits_target_total(sentence), limited, "{sentence}");
+        }
+    }
 
     /// Faces the line table has a row for, and every one of them whose
     /// sentence count is not the count of the Oracle text `oracle` answers.

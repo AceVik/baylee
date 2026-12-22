@@ -376,6 +376,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 let offered = options.len() + player_options.len();
                 if offered < min as usize {
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -397,6 +399,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.begin_total(total);
                     return Ok(());
                 }
             }
@@ -518,6 +521,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 let offered = options.len() + player_options.len();
                 if offered < min as usize {
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -540,6 +545,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.begin_total(total);
                     return Ok(());
                 }
                 self.activation_target_choice.third_targets = Some(SmallVec::new());
@@ -815,6 +821,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     baylee_core::ids::SeatSet::new(),
                     &later_pools,
                 );
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 let offered = options.len() + player_options.len();
                 if offered < min as usize {
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -838,6 +846,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.begin_total(total);
                     return Ok(());
                 }
             }

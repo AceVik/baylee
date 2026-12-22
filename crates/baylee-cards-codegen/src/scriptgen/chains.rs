@@ -4921,6 +4921,7 @@ impl Tx<'_> {
                     return self.deny(format!("`TargetsWithDifferentCMC$ {other}`"));
                 }
             }
+            self.lane_effects2_total_limit(p, &spec, chain)?;
             chain.target = Some(spec);
         }
         Some(())

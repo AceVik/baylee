@@ -14,6 +14,7 @@ mod relations;
 mod stack_filters;
 pub(crate) mod target_domain;
 pub(crate) mod target_pair;
+pub(crate) mod target_total;
 mod targets;
 mod upkeep_history;
 

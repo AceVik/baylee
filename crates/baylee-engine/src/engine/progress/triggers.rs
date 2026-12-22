@@ -1546,6 +1546,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             .map(|(_, total)| total);
                             (x, div)
                         }
+                        Some(AbilityDef::ModalTriggered {
+                            trigger: baylee_cards_dsl::Trigger::ETB,
+                            ..
+                        }) => (self.state.object(t.source).map_or(0, |o| o.x_value), None),
                         _ => (0, None),
                     };
                 let etb_kicks = self
@@ -1671,6 +1675,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             continue;
                         }
                     }
+                    let total = self.limit_total(req, etb_x, t.event_amount, max, &mut options);
                     let offered = options.len() + player_options.len();
                     if u32::try_from(offered).unwrap_or(u32::MAX) < min {
                         // No legal target: the trigger is removed from the stack
@@ -1733,6 +1738,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             reason: TargetPrompt::Targets,
                         };
                         self.awaiting_answer = true;
+                        self.begin_total(total);
                         return;
                     }
                 }
@@ -1877,6 +1883,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // Objects and players are answers to the same target choice.
                 // Counting only objects loses a mandatory "any target" ability
                 // or caps a multi-target one below its legal maximum.
+                let (min, max) = req.bounds(0);
+                let total = self.limit_total(req, 0, t.event_amount, max, &mut options);
                 let offered = options.len() + player_options.len();
                 if offered < usize::from(req.min) {
                     // No legal target, so the trigger is removed (CR 603.3d)
@@ -1900,7 +1908,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     trigger: plan_t,
                     per_opponent: None,
                 });
-                let (min, max) = req.bounds(0);
                 let max = max.min(u32::try_from(offered).unwrap_or(u32::MAX));
                 self.pending = Pending::ChooseTargets {
                     player: t.controller,
@@ -1911,6 +1918,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason: TargetPrompt::Targets,
                 };
                 self.awaiting_answer = true;
+                self.begin_total(total);
                 return;
             }
             if let Some(synthetic) = t.synthetic_effects.as_ref() {

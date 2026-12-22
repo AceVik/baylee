@@ -379,6 +379,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(obj) = self.state.object_mut(top) {
             obj.set_second(SmallVec::new(), Some(req));
         }
+        let total = self.limit_total_on_stack(top, req, max, &mut options);
         if options.len() + player_options.len() < usize::from(req.min) {
             // No legal choice for a required target: "the ability is simply
             // removed from the stack" (CR 603.3d).
@@ -407,6 +408,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             reason: TargetPrompt::Targets,
         };
         self.awaiting_answer = true;
+        self.begin_total(total);
         true
     }
 
@@ -587,6 +589,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(obj) = self.state.object_mut(top) {
             obj.set_third(SmallVec::new(), Some(req));
         }
+        let total = self.limit_total_on_stack(top, req, max, &mut options);
         if options.len() + player_options.len() < usize::from(req.min) {
             self.cleanup_check_acted();
             self.state
@@ -612,6 +615,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             reason: TargetPrompt::Targets,
         };
         self.awaiting_answer = true;
+        self.begin_total(total);
         true
     }
 
@@ -621,8 +625,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     #[must_use]
     pub fn target_batch_count(&self) -> u32 {
         // A question per opponent is one trigger's several answers, never
-        // several triggers' one.
-        if !matches!(self.pending, Pending::ChooseTargets { .. })
+        // several triggers' one; so is a group with a
+        // limited total.
+        if self.target_total.is_some()
+            || !matches!(self.pending, Pending::ChooseTargets { .. })
             || !matches!(
                 self.pending_plan,
                 Some(PlanKind::Trigger {

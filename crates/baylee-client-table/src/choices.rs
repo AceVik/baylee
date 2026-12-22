@@ -1702,7 +1702,31 @@ fn base_target_question(
         }
         return lines;
     }
-    target_explanation(view, lang, texts)
+    let mut lines = target_explanation(view, lang, texts);
+    if let baylee_engine::choice::Pending::ChooseTargets {
+        reason: baylee_engine::choice::TargetPrompt::Targets,
+        ..
+    } = interaction.pending()
+        && view.targeting.as_ref().is_some_and(limits_total)
+    {
+        lines.push(Phrase::TargetingTotal.text(lang).to_string());
+    }
+    lines
+}
+
+/// Whether the printed sentence a target question comes from limits what the
+/// targets add up to, which the engine asks one target at a time.
+fn limits_total(context: &baylee_view::TargetingContext) -> bool {
+    use baylee_cards::oracle;
+    let rules = context.source.rules.or(context.source.card.map(Into::into));
+    rules
+        .and_then(|rules| match context.text {
+            Some(text) => oracle::sentence(rules.card, usize::from(text.face), text.line),
+            None => {
+                oracle::face(rules.card, usize::from(rules.face)).filter(|_| context.whole_spell)
+            }
+        })
+        .is_some_and(oracle::limits_target_total)
 }
 
 /// Explains in lines of text what the spell or ability being targeted is and what it needs, empty when no targeting is under way.
