@@ -22,6 +22,7 @@ pub(crate) fn source_label(source: Source, lang: Lang) -> Option<String> {
             "{year} · {}",
             Phrase::AdventDoor.fill(lang, &[&door.to_string()])
         )),
+        Source::Personal => Some(Phrase::CosmeticPersonalGift.text(lang).to_owned()),
         _ => ranked_label(source, lang),
     }
 }

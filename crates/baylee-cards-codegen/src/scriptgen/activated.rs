@@ -1,5 +1,6 @@
 //! Reading activated abilities, spells, charms and their conditions.
 
+use super::trace::{self, Reader};
 use super::{
     Bound, Chain, Params, Price, Tx, asks_for_an_object, cost_parts, count_bound, counter_kind,
     hybrid_pair, on_the_battlefield, printed_mana,
@@ -2247,7 +2248,9 @@ impl Tx<'_> {
         let in_hand = activation_zone == Some("Hand");
         let prev_grave = std::mem::replace(&mut self.in_graveyard_activation, in_graveyard);
         let prev_hand = std::mem::replace(&mut self.in_hand_activation, in_hand);
-        let res = self.parse_activated_cost_inner(raw, in_graveyard, in_hand);
+        let res = trace::reading(Reader::Cost, raw, || {
+            self.parse_activated_cost_inner(raw, in_graveyard, in_hand)
+        });
         self.in_graveyard_activation = prev_grave;
         self.in_hand_activation = prev_hand;
         res
@@ -3438,6 +3441,12 @@ impl Tx<'_> {
     }
 
     fn condition_with_prose(&mut self, p: &mut Params, line_prose: &str) -> Option<String> {
+        trace::reading(Reader::Condition, "", || {
+            self.condition_inner(p, line_prose)
+        })
+    }
+
+    fn condition_inner(&mut self, p: &mut Params, line_prose: &str) -> Option<String> {
         if let Some(cond_raw) = p.peek("Condition")
             && !p.has("IsPresent")
             && let Some(cond) = Self::named_condition(cond_raw)

@@ -1,6 +1,7 @@
 //! Reading what a script points at: filters, targets, players, and the
 //! sources a prevention names.
 
+use super::trace::{self, Reader};
 use super::{Params, Tx, color_atom, color_const, counter_kind, named_atom};
 
 /// CR 700.12: Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.
@@ -1840,8 +1841,14 @@ impl Tx<'_> {
     /// (`card_zone == false`, where every object is already a permanent) from
     /// card zones such as graveyards and libraries (`card_zone == true`, where
     /// `"Permanent"` means a permanent card under CR 110.4a).
-    #[allow(clippy::too_many_lines)]
     pub(super) fn filter_expr_in_zone(&self, valid: &str, card_zone: bool) -> Option<String> {
+        trace::reading(Reader::Filter, valid, || {
+            self.filter_expr_in_zone_inner(valid, card_zone)
+        })
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn filter_expr_in_zone_inner(&self, valid: &str, card_zone: bool) -> Option<String> {
         let raw_alts: Vec<&str> = valid.split(',').collect();
         let mut alternatives = Vec::new();
         for &alt in &raw_alts {
@@ -2022,6 +2029,10 @@ impl Tx<'_> {
     /// nothing else, so a counterspell built out of one offers permanents
     /// as targets and counters nothing.
     pub(super) fn target_spec(&mut self, valid: &str, api: &str) -> Option<String> {
+        trace::reading(Reader::Target, valid, || self.target_spec_inner(valid, api))
+    }
+
+    fn target_spec_inner(&mut self, valid: &str, api: &str) -> Option<String> {
         // "Target player" and "target opponent" are both a *choice*, and
         // they are different choices: `Player(PlayerRel::Opponent)` would be
         // every opponent and no choice at all. When the corpus script writes

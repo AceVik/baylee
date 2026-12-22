@@ -28,3 +28,9 @@ baylee-pgo.workspace = true
 baylee-update.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
+
+[features]
+android-agent = ["dep:baylee-keyring"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+baylee-keyring = { path = "../baylee-keyring", optional = true }

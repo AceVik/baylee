@@ -7,6 +7,14 @@ pub(crate) use baylee_media::{baseline, catalog, previous};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{installed, network_allowed, publish, scene_url};
 
+/// The revision of the approvals in force: a picture refused under one may be
+/// approved under the next.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn revision() -> u64 {
+    catalog().revision
+}
+
 /// Check for new signed approvals once per launch. Call on a worker only.
 pub fn refresh() {
     #[cfg(not(target_arch = "wasm32"))]
