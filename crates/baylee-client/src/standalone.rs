@@ -48,7 +48,7 @@ pub fn run() {
 }
 
 fn run_player() {
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if let Err(reason) = crate::devctl::monitor_selection() {
         baylee_client_core::say_err!("{reason}");
         return;
@@ -119,7 +119,7 @@ fn run_player() {
     // The dev-control harness, when this build has it and the environment
     // asks for it. Added before the front door so a lobby session can be
     // driven too, not only a seated duel.
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if let Some(control) = crate::devctl::DevControlPlugin::from_env() {
         app.add_plugins(control);
     }
@@ -179,7 +179,7 @@ fn client_app(training: bool) -> App {
             // clicks and hovers through to whatever lies under it, so a
             // person watching cannot nudge a check by moving the mouse
             // across it. Only dev-control's own input reaches the client.
-            #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+            #[cfg(feature = "dev-control")]
             primary_cursor_options: Some(bevy::window::CursorOptions {
                 hit_test: !crate::devctl::passive(),
                 ..default()
@@ -233,7 +233,7 @@ fn client_app(training: bool) -> App {
     });
 
     // A driven run is silent unless asked (`devctl::silent`).
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     let plugins = if crate::devctl::silent() {
         plugins.disable::<bevy::audio::AudioPlugin>()
     } else {
@@ -280,7 +280,7 @@ fn client_app(training: bool) -> App {
     }
     #[cfg(windows)]
     app.add_systems(Update, crate::keyboard_focus::keep_the_keyboard);
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     app.add_systems(Startup, crate::devctl::configure_monitor);
     #[cfg(any(windows, target_os = "linux"))]
     app.add_systems(
@@ -340,7 +340,7 @@ fn primary_window() -> Window {
     // §"Windows"). A browser's canvas and a phone's surface are
     // the page's and the system's to show.
     window.visible = !HIDDEN_UNTIL_DRAWN;
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if let Ok(Some(_)) = crate::devctl::monitor_selection() {
         // Startup centres it after winit has populated its monitor inventory,
         // then maximizes it on that display before making it visible.
@@ -350,11 +350,11 @@ fn primary_window() -> Window {
     // Only a dev-control build reads this test-only override.
     // The scale first: the size is logical, and is turned into
     // physical pixels at whatever factor stands when it is set.
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if let Some(scale) = crate::devctl::window_scale() {
         window.resolution.set_scale_factor_override(Some(scale));
     }
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if let Some((width, height)) = crate::devctl::window_size() {
         window.set_maximized(false);
         window.resolution.set(width, height);
@@ -369,7 +369,7 @@ fn primary_window() -> Window {
     // and a `/screenshot` of it would come back black; the harness
     // lifts it above the others only while it captures
     // (`devctl::window::lift_while_capturing`).
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if crate::devctl::passive() {
         window.focused = false;
     }
@@ -383,7 +383,7 @@ fn primary_window() -> Window {
 /// sign in somewhere else would be the worst possible answer to "the network
 /// is down".
 fn seated_host() -> Result<Option<Box<dyn DuelHost>>, BevyError> {
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if let Some(host) =
         crate::host::snapshot::from_env().context("Loading a local test snapshot")?
     {

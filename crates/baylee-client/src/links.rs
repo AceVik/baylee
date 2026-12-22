@@ -171,7 +171,7 @@ fn intake(
 /// unless it is not shown yet (a cold start shows it anyway) or it is a
 /// watched agent run's, which never takes the focus.
 fn come_forward(window: &mut Window) {
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if crate::devctl::passive() {
         return;
     }

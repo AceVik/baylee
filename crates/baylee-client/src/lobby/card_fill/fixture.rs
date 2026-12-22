@@ -26,11 +26,11 @@ pub(in crate::lobby) fn running() -> Progress {
     }
 }
 
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 #[derive(bevy::prelude::Resource)]
 pub(crate) struct Preview(Progress);
 
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 impl Preview {
     /// The synthetic login must already have been granted by the isolated
     /// ranked fixture. Never put a sample on a player's actual session.

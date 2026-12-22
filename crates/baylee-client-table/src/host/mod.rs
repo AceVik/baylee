@@ -6,7 +6,7 @@
 //! differ only in which host is installed, and every system above this line is
 //! written once.
 
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 use baylee_cards::decks::DevZone;
 use baylee_core::ids::PlayerId;
 use baylee_core::preset::GamePreset;
@@ -15,11 +15,11 @@ use baylee_engine::choice::Pending;
 use baylee_engine::choice::PlayerAction;
 #[cfg(test)]
 use baylee_protocol::v1::{self, Envelope};
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 use baylee_view::GameStatic;
 #[cfg(test)]
 use baylee_view::LogTail;
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 use baylee_view::PlayerView;
 #[cfg(any(test, target_os = "android", target_os = "ios"))]
 mod background;
@@ -29,7 +29,7 @@ mod variants;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub mod process;
 
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 pub mod snapshot;
 
 #[cfg(test)]
@@ -142,7 +142,7 @@ pub fn demo_duel(deck_file: &str, seed: u64) -> Option<GamePreset> {
 /// On a card name no printing in the registry answers to, or a seat this game
 /// does not have. Deliberately, and see above: the alternative is a harness
 /// that reports a measurement of a board it never dealt.
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 pub fn deal_the_dev_board(preset: &mut GamePreset) {
     let showcase = std::env::var_os("BAYLEE_DEV_DECKS").is_some();
     // A showcase table holds the room's own starting board to its decks too.
@@ -157,7 +157,7 @@ pub fn deal_the_dev_board(preset: &mut GamePreset) {
 }
 
 /// How many entries one seat held in each zone a board is dealt into.
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Held {
     field: usize,
@@ -169,7 +169,7 @@ pub(crate) struct Held {
 /// its starting battlefield and hand count as empty, so what a room's rules
 /// put there (`decks::apply_room_setup`) is held to the decks as well; the
 /// deck's own commanders always count.
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 pub(crate) fn held(preset: &GamePreset, boards: bool) -> Vec<Held> {
     preset
         .seats
@@ -203,7 +203,7 @@ pub(crate) fn held(preset: &GamePreset, boards: bool) -> Vec<Held> {
 ///
 /// # Errors
 /// With `strict`, the first dealt card its seat's deck does not hold.
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 pub(crate) fn wear_the_decks_printings(
     preset: &mut GamePreset,
     before: &[Held],
@@ -262,7 +262,7 @@ pub(crate) fn wear_the_decks_printings(
 /// # Panics
 ///
 /// As [`deal_the_dev_board`], and for its reasons.
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 fn deal_the_dev_zone(preset: &mut GamePreset, variable: &str, zone: DevZone) {
     let Ok(spec) = std::env::var(variable) else {
         return;
@@ -274,7 +274,7 @@ fn deal_the_dev_zone(preset: &mut GamePreset, variable: &str, zone: DevZone) {
 
 /// Each seat's life as the game begins, `BAYLEE_DEV_SEAT_LIFE="0:31;1:24"`.
 /// A seat it does not name keeps the format's.
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 fn deal_the_dev_life(preset: &mut GamePreset) {
     const VARIABLE: &str = "BAYLEE_DEV_SEAT_LIFE";
     let Ok(spec) = std::env::var(VARIABLE) else {
@@ -328,7 +328,7 @@ pub fn acceptance_text() -> String {
 /// `std::time` panics on wasm32, so it is not an option here.
 #[must_use]
 pub fn fresh_seed() -> u64 {
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if let Some(seed) = std::env::var("BAYLEE_DEV_SEED")
         .ok()
         .and_then(|seed| seed.parse().ok())
