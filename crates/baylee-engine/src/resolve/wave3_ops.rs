@@ -474,7 +474,7 @@ pub(super) fn choose_card_start(
     let avail = u8::try_from(options.len()).unwrap_or(u8::MAX);
     let max_clamped = u8::try_from(max_n).unwrap_or(u8::MAX).min(avail);
     let min_clamped = min.min(max_clamped);
-    let prompt = super::wave13a::choose_prompt_for(zone, movement);
+    let prompt = super::wave13a::choose_prompt_in(res, zone, movement, then);
     res.awaiting = Some(AwaitingOp::ChooseCardOp {
         zone,
         movement,
@@ -812,7 +812,12 @@ pub(super) fn peek_and_reveal_start(
             })
             .collect()
     };
-    if max_pick == 0 && !reveal_all && matches!(rest, PeekRestDest::StayInOrder) {
+    // One card to put back has no order to ask about, and is seen all the same.
+    if max_pick == 0
+        && !reveal_all
+        && (matches!(rest, PeekRestDest::StayInOrder)
+            || (matches!(rest, PeekRestDest::TopAnyOrder) && top.len() == 1))
+    {
         res.awaiting = Some(AwaitingOp::InspectHand);
         return Some(Pending::ChooseCards {
             player: you,

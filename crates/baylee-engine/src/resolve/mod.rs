@@ -95,6 +95,7 @@ pub(crate) use remembered::{
     RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
     remembered_owners, remembered_players_live,
 };
+mod pick_each;
 mod regeneration;
 mod retarget;
 mod reveal_put;
@@ -2478,7 +2479,26 @@ pub(super) fn players_of(
             .collect(),
         // Of the triggering attacker, or the source for a nontriggered instruction (CR 508.5).
         PlayerRel::DefendingPlayer => {
-            eval::defending_player_of(state, res.event_object.unwrap_or(res.source), you)
+            let named = res.event_object.unwrap_or(res.source);
+            // The event of "becomes blocked" is about the blocker, which
+            // attacked nobody: the attacker is the source or what it is
+            // attached to.
+            // COMPAT(rules_revision 6): below it the blocker was asked, and
+            // with several opponents the instruction found nobody.
+            let attacker = if state.rules_revision < 6 {
+                named
+            } else {
+                [
+                    Some(named),
+                    Some(res.source),
+                    attached_host(state, res).map(|(host, _)| host),
+                ]
+                .into_iter()
+                .flatten()
+                .find(|&object| eval::last_defender(state, object).is_some())
+                .unwrap_or(named)
+            };
+            eval::defending_player_of(state, attacker, you)
                 .into_iter()
                 .collect()
         }

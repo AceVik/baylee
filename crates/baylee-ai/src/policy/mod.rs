@@ -1161,6 +1161,21 @@ impl HeuristicAgent {
             }
             // Not a price: `Effect::PutFromHandOnTop` asks with
             // `min == max`, so `min` is the whole answer.
+            // Looked at, and to be drawn next: the best cards, all of them.
+            ChoicePrompt::PutBackOnTop
+                if context.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        baylee_cards_dsl::Effect::PeekAndReveal {
+                            picked: baylee_cards_dsl::PeekPickDest::TopOfLibrary,
+                            ..
+                        }
+                    )
+                }) =>
+            {
+                ranked.sort_by_key(|id| (std::cmp::Reverse(value(id)), *id));
+                usize::from(max)
+            }
             ChoicePrompt::PutBackOnTop | ChoicePrompt::PutOnBottom => {
                 ranked.sort_by_key(|id| (value(id), *id));
                 usize::from(min)

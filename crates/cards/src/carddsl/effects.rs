@@ -472,6 +472,12 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::ChooseCardConstrained { movement, .. } => {
             accumulate_choose_move(*movement, ch);
         }
+        Effect::PickEach { picks, rest, .. } => {
+            for pick in *picks {
+                accumulate_choose_move(pick.to, ch);
+            }
+            accumulate_choose_move(*rest, ch);
+        }
         Effect::SeparateIntoTwoPiles { .. } => {
             ch.draw += 0.5;
         }
