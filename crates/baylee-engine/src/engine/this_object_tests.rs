@@ -416,6 +416,9 @@ const THIS_OBJECT_READ: &[&str] = &[
     // `resolve::zones::moving_objects` -> `subjects::moving_source`.
     "MoveAndModify { subject: Target(ThisObject),",
     "PutEachCounterKindFromSource { target: ThisObject }",
+    // Reluctant Role Model's "put a flying, lifelink, or +1/+1 counter on
+    // it": `resolve::choices::counter_choice_recipients` finds the source.
+    "PutCounterChoice { target: ThisObject,",
     "PutAllCountersFrom { donor: Event, target: ThisObject }",
     "PutAllCountersFrom { donor: Source, target: ThisObject }",
     "GainControlEx { target: ThisObject,",

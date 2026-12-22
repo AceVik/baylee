@@ -210,6 +210,18 @@ fn shielded(def: &CardDef) -> Vec<Field> {
             }
         }
     }
+    // "Enters with a deathtouch counter on it" (Kappa Tech-Wrecker): a keyword
+    // counter gives its keyword in layer 6 (CR 122.1b, CR 613.1f).
+    let keyword_counted = def.faces[0].enter_modifiers.iter().any(|m| {
+        matches!(
+            m,
+            EnterModifier::WithCounters { kind, .. } | EnterModifier::WithCountersIf { kind, .. }
+                if kind.keyword().is_some()
+        )
+    });
+    if keyword_counted && !out.contains(&Field::Keywords) {
+        out.push(Field::Keywords);
+    }
     out
 }
 

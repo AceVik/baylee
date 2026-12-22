@@ -660,6 +660,56 @@ const REACHES_FURTHER: &[(&str, &str)] = &[
          mana value as that permanent to their owners' hands\": Llanowar Elves and Sol Ring \
          are both mana value 1, so targeting either returns every bystander",
     ),
+    (
+        "Chandra's Ignition",
+        "\"deals damage equal to its power to each other creature and each opponent\": \
+         the Elf aimed at deals 1 to every other Elf",
+    ),
+    (
+        "Cleansing Beam",
+        "\"Radiance — 2 damage to target creature and each other creature that shares \
+         a color with it\": every Elf is green",
+    ),
+    (
+        "Incite Hysteria",
+        "\"Radiance — target creature and each other creature that shares a color \
+         with it\" can't block: every Elf is green",
+    ),
+    (
+        "Nibelheim Aflame",
+        "\"It deals damage equal to its power to each other creature\": the Elf chosen \
+         deals 1 to every other Elf",
+    ),
+    (
+        "Nova Flame",
+        "\"It deals damage equal to its power to each other creature\": the Elf aimed \
+         at deals 1 and more to every other Elf",
+    ),
+    (
+        "Rally the Righteous",
+        "\"Radiance — target creature and each other creature that shares a color \
+         with it\" get +2/+0: every Elf is green",
+    ),
+    (
+        "Showstopping Surprise",
+        "\"Then it deals damage equal to its power to each other creature\": the Elf \
+         chosen deals 1 to every other Elf",
+    ),
+    (
+        "Surge of Zeal",
+        "\"Radiance — target creature and each other creature that shares a color \
+         with it\" gain haste: every Elf is green",
+    ),
+    (
+        "Waltz of Rage",
+        "\"deals damage equal to its power to each other creature\": the Elf aimed at \
+         deals 1 to every other Elf",
+    ),
+    (
+        "Wojek Siren",
+        "\"Radiance — target creature and each other creature that shares a color \
+         with it\" get +1/+1: every Elf is green",
+    ),
 ];
 
 /// How small the sweep may get before it has stopped measuring anything.
