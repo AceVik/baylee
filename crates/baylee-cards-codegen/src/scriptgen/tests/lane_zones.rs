@@ -1742,3 +1742,78 @@ fn a_group_leaves_and_comes_back_together() {
         ],
     );
 }
+
+#[test]
+fn a_named_card_is_looked_for_in_the_hand_first() {
+    let source = enters(
+        "DB$ ChangeZone | Hidden$ True | Origin$ Library | OriginAlternative$ Graveyard,Hand | Destination$ Battlefield | ChangeType$ Card.YouOwn+namedOld Lantern",
+        "When this creature enters, search your graveyard, hand, and/or library for a card named Old Lantern and put it onto the battlefield. If you search your library this way, shuffle.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "zone: ChooseZone::Hand(PlayerRel::You)",
+            "Effect::SearchLibraryOrGraveyard",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[
+            (
+                "OriginAlternative$ Graveyard,Hand",
+                "OriginAlternative$ Exile,Hand",
+            ),
+            (
+                "Destination$ Battlefield |",
+                "Destination$ Battlefield | Tapped$ True |",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn one_card_of_each_kind_is_taken_from_a_reveal() {
+    let source = spell(
+        "DigMultiple | DigNum$ 5 | Reveal$ True | ChangeValid$ Creature,Land | DestinationZone2$ Graveyard | Optional$ True",
+        "Reveal the top five cards of your library. You may put a creature card and/or a land card from among them into your hand. Put the rest into your graveyard.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "Filter::InZone(ZoneRef::Library)",
+            "not_chosen_movement: ChooseMove::Graveyard",
+        ],
+    );
+    // Cards only looked at are not remembered.
+    assert_refused_without(
+        &source,
+        &[("Reveal$ True | ", ""), ("Creature,Land", "Creature")],
+    );
+}
+
+#[test]
+fn a_land_enters_and_another_kind_goes_to_hand() {
+    let source = with(
+        &spell(
+            "Dig | DigNum$ 5 | Reveal$ True | ChangeNum$ 1 | Optional$ True | ChangeValid$ Land | DestinationZone$ Battlefield | Tapped$ True | DestinationZone2$ Library | LibraryPosition2$ 0 | SkipReorder$ True | RememberChanged$ True | SubAbility$ Again",
+            "Reveal the top five cards of your library. You may put a land card from among them onto the battlefield tapped and a Goblin card from among them into your hand. Put the rest on the bottom of your library in a random order.",
+        ),
+        &[
+            (
+                "Again",
+                "DB$ Dig | DigNum$ X | ChangeNum$ 1 | Optional$ True | ChangeValid$ Goblin | RestRandomOrder$ True | SubAbility$ Done",
+            ),
+            ("Done", "DB$ Cleanup | ClearRemembered$ True"),
+            ("X", "Count$Compare Y GE1.4.5"),
+            ("Y", "Remembered$Amount"),
+        ],
+    );
+    assert_reads(
+        &source,
+        &[
+            "ChooseMove::Battlefield { tapped: true }",
+            "ChooseMove::BottomOfLibraryRandom",
+        ],
+    );
+    assert_refused_without(&source, &[("GE1.4.5", "GE1.5.5")]);
+}

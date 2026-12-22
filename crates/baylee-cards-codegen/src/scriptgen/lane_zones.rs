@@ -668,6 +668,10 @@ impl Tx<'_> {
             }
             "ChangeZoneAll" => self.zones_hand_to_bottom_and_draw(&mut p, &mut sub)?,
             "Counter" => self.zones_countered_then(&mut p, &mut sub, line)?,
+            "DigMultiple" => self.zones_reveal_one_of_each(&mut p, line)?,
+            "Dig" if p.has("SkipReorder") && p.has("RememberChanged") => {
+                self.zones_reveal_a_land_and_another(&mut p, &mut sub, line)?
+            }
             "Dig" if p.has("Imprint") => self.zones_dig_for_life(&mut p, &mut sub, line)?,
             "Dig" => self.zones_dig(&mut p, line)?,
             "Discard" if p.peek("Mode") == Some("Hand") => {
@@ -726,6 +730,9 @@ impl Tx<'_> {
             ("Hand", "Exile") => self.zones_hand_to_exile(p, line),
             ("Library", _) if p.peek("ChangeType").is_some_and(|c| c.starts_with("EACH ")) => {
                 self.zones_search_each(p, &destination)
+            }
+            ("Library", "Battlefield") if p.has("OriginAlternative") => {
+                self.zones_search_hand_too(p, line)
             }
             ("Library", "Library") => self.zones_search_to_top(p, line),
             ("Library", "Hand" | "Battlefield")
@@ -3607,6 +3614,202 @@ impl Tx<'_> {
                  remember: TriggerRemember::None, effects: &[{returned}] }}"
             ),
         ])
+    }
+
+    /// "Search your graveyard, hand, and/or library for a card named … and
+    /// put it onto the battlefield. If you search your library this way,
+    /// shuffle.": you see your hand, so it is asked first, and the other two
+    /// zones only if nothing came from it.
+    fn zones_search_hand_too(&mut self, p: &mut Params, line: Line<'_>) -> Option<Vec<String>> {
+        let mut zones: Vec<String> = p
+            .take("OriginAlternative")?
+            .split(',')
+            .map(str::to_string)
+            .collect();
+        zones.sort();
+        p.take("Hidden");
+        let shuffles_anyway = self.zones_prints(&[", then shuffle"]);
+        if zones != ["Graveyard", "Hand"]
+            || line.target.is_some()
+            || self.capture_scope.is_some()
+            || !matches!(p.take("ChangeNum").as_deref(), None | Some("1"))
+            || !matches!(
+                p.take("ShuffleNonMandatory").as_deref(),
+                None | Some("True")
+            )
+            || !self.zones_prints(&[
+                "earch your graveyard, hand, and/or library for a card named ",
+                "earch your graveyard, hand, and library for a card named ",
+            ])
+            || !(shuffles_anyway
+                || self.zones_prints(&["if you search your library this way, shuffle"]))
+        {
+            return None;
+        }
+        let valid = in_one_zone(&p.take("ChangeType")?, "", "")?;
+        if !valid.starts_with("Card.named") || valid.contains(',') {
+            return None;
+        }
+        let filter = self.filter_expr_in_zone(&valid, true)?;
+        let name = self.body.filter_static("SEARCH", &filter);
+        let (search, shuffle) = if shuffles_anyway {
+            (
+                "SearchLibraryAndGraveyard",
+                "Effect::ShuffleLibrary { who: PlayerRel::You }",
+            )
+        } else {
+            ("SearchLibraryOrGraveyard", "")
+        };
+        Some(vec![captured(
+            &format!(
+                "Effect::ChooseCard {{ chooser: PlayerRel::You, \
+                 zone: ChooseZone::Hand(PlayerRel::You), filter: &{name}, min: 0, \
+                 max: Amount::Fixed(1), movement: ChooseMove::Battlefield {{ tapped: false }}, \
+                 then: &[] }}"
+            ),
+            &format!(
+                "Effect::IfCondition {{ \
+                 condition: Condition::AmountAtLeast(Amount::RememberedCount, 1), \
+                 then: &[{shuffle}], otherwise: &[Effect::{search} {{ filter: &{name}, \
+                 find: &Find::BATTLEFIELD }}] }}"
+            ),
+        )])
+    }
+
+    /// "Reveal the top five cards of your library. You may put a creature
+    /// card and/or an enchantment card from among them into your hand. Put
+    /// the rest into your graveyard.": one card may be taken for each kind.
+    fn zones_reveal_one_of_each(&mut self, p: &mut Params, line: Line<'_>) -> Option<Vec<String>> {
+        if line.target.is_some()
+            || p.take("Reveal")? != "True"
+            || p.take("Optional")? != "True"
+            || p.take("DestinationZone2")? != "Graveyard"
+            || !matches!(p.take("DestinationZone").as_deref(), None | Some("Hand"))
+            || !self.zones_prints(&["reveal the top "])
+            || !self
+                .zones_prints(&["from among them into your hand. put the rest into your graveyard"])
+        {
+            return None;
+        }
+        let count = u8::try_from(self.plain_num(&p.take("DigNum")?)?)
+            .ok()
+            .filter(|n| *n > 0)?;
+        let kinds = p.take("ChangeValid")?;
+        let kinds: Vec<&str> = kinds.split(',').collect();
+        if kinds.len() < 2
+            || self.zones_oracle().matches(" card and/or a").count() != kinds.len() - 1
+        {
+            return None;
+        }
+        let picks: Vec<(&str, &str)> = kinds
+            .into_iter()
+            .map(|kind| (kind, "ChooseMove::Hand"))
+            .collect();
+        self.zones_revealed_picks(count, &picks, "ChooseMove::Graveyard")
+    }
+
+    /// The top cards revealed, one card at most taken for each pick, and the
+    /// rest moved together.
+    fn zones_revealed_picks(
+        &mut self,
+        count: u8,
+        picks: &[(&str, &str)],
+        rest: &str,
+    ) -> Option<Vec<String>> {
+        if self.capture_scope.is_some() {
+            return None;
+        }
+        let mut then = Vec::new();
+        for (kind, movement) in picks {
+            let filter = self.filter_expr_in_zone(kind, true)?;
+            // A card taken for one kind is gone for the next.
+            let name = self.body.filter_static(
+                "TAKE",
+                &format!("Filter::And(&[{filter}, Filter::InZone(ZoneRef::Library)])"),
+            );
+            then.push(format!(
+                "Effect::ChooseCard {{ chooser: PlayerRel::You, zone: ChooseZone::Remembered, \
+                 filter: &{name}, min: 0, max: Amount::Fixed(1), movement: {movement}, then: &[] }}"
+            ));
+        }
+        then.push(format!(
+            "Effect::ChooseCardEx {{ chooser: PlayerRel::You, zone: ChooseZone::Remembered, \
+             filter: &Filter::InZone(ZoneRef::Library), min: 0, max: Amount::Fixed(0), \
+             reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: {rest}, \
+             then: &[], for_unchosen: &[] }}"
+        ));
+        Some(vec![captured(
+            &format!(
+                "Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed({count}), \
+                 reveal_all: true, reveal_chosen: false, filter: &Filter::Any, min_pick: 0, \
+                 max_pick: 0, picked: PeekPickDest::StayOnTop, rest: PeekRestDest::StayInOrder, \
+                 if_picked: &[] }}"
+            ),
+            &then.join(", "),
+        )])
+    }
+
+    /// "Reveal the top six cards of your library. You may put a land card
+    /// from among them onto the battlefield tapped and an Elf card from among
+    /// them into your hand.": the script looks a second time, at one card
+    /// fewer if the first was taken.
+    fn zones_reveal_a_land_and_another(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        line: Line<'_>,
+    ) -> Option<Vec<String>> {
+        let count = u8::try_from(self.plain_num(&p.take("DigNum")?)?)
+            .ok()
+            .filter(|n| *n > 1)?;
+        p.take("SkipReorder");
+        p.take("RememberChanged");
+        let first = p.take("ChangeValid")?;
+        if line.target.is_some()
+            || p.take("Reveal")? != "True"
+            || p.take("ChangeNum")? != "1"
+            || p.take("Optional")? != "True"
+            || p.take("DestinationZone")? != "Battlefield"
+            || p.take("Tapped")? != "True"
+            || p.take("DestinationZone2")? != "Library"
+            || p.take("LibraryPosition2")? != "0"
+            || !Self::is_permanent_card_filter(&first)
+            || !self.zones_prints(&["from among them onto the battlefield tapped and a"])
+            || !self.zones_prints(&[
+                "from among them into your hand. put the rest on the bottom of your library in a \
+                 random order",
+            ])
+        {
+            return None;
+        }
+        let (api, mut again) = self.named_step(sub.take().as_deref())?;
+        let left = again.take("DigNum")?;
+        let compared = self.svars.get(left.trim())?.trim().to_string();
+        let taken = compared
+            .strip_prefix("Count$Compare ")?
+            .strip_suffix(&format!(" GE1.{}.{count}", count - 1))?;
+        if api != "Dig"
+            || self.svars.get(taken)?.trim() != "Remembered$Amount"
+            || again.take("ChangeNum")? != "1"
+            || again.take("Optional")? != "True"
+            || again.take("RestRandomOrder")? != "True"
+        {
+            return None;
+        }
+        let second = again.take("ChangeValid")?;
+        *sub = again.take("SubAbility");
+        self.zones_ends(sub);
+        if !again.exhausted() {
+            return None;
+        }
+        self.zones_revealed_picks(
+            count,
+            &[
+                (&first, "ChooseMove::Battlefield { tapped: true }"),
+                (&second, "ChooseMove::Hand"),
+            ],
+            "ChooseMove::BottomOfLibraryRandom",
+        )
     }
 }
 
