@@ -18,6 +18,7 @@ impl Tx<'_> {
     pub(super) fn lane_mixed2_atom(&self, atom: &str) -> Option<String> {
         self.lane_mixed2_toughness_atom(atom)
             .or_else(|| Self::lane_mixed2_counter_history_atom(atom))
+            .or_else(|| Self::lane_mixed2_base_pt_atom(atom))
     }
 
     /// "With toughness less than or equal to the number of Islands you
@@ -94,6 +95,33 @@ impl Tx<'_> {
             code => format!("Some({})", super::constants::counter_kind(code)?),
         };
         Some(format!("Filter::YouPutCounterOnThisTurn({kind})"))
+    }
+
+    /// "With base power 1", "with power greater than its base power"
+    /// (CR 208.4b).
+    fn lane_mixed2_base_pt_atom(atom: &str) -> Option<String> {
+        match atom {
+            "powerGTbasePower" => {
+                return Some("Filter::PowerAgainstBase(AmountCmp::GreaterThan)".to_string());
+            }
+            "powerNOTbasePower" => {
+                return Some("Filter::PowerAgainstBase(AmountCmp::NotEqual)".to_string());
+            }
+            _ => {}
+        }
+        let (variant, rest) = match atom.strip_prefix("basePower") {
+            Some(rest) => ("BasePower", rest),
+            None => ("BaseToughness", atom.strip_prefix("baseToughness")?),
+        };
+        let (cmp, n) = rest.split_at_checked(2)?;
+        let cmp = match cmp {
+            "EQ" => "Equal",
+            "LE" => "AtMost",
+            "GE" => "AtLeast",
+            _ => return None,
+        };
+        let n: i16 = n.parse().ok()?;
+        Some(format!("Filter::{variant}(AmountCmp::{cmp}, {n})"))
     }
 
     /// "Whenever another creature you control enters, if it has greater power

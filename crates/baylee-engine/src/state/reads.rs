@@ -1244,6 +1244,21 @@ pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {
     )
 }
 
+/// Whether `def` asks for a base power or toughness (CR 208.4b).
+pub(crate) fn card_reads_base_pt(def: &CardDef) -> bool {
+    use baylee_cards_dsl::Filter;
+    card_reads_filter_or_modifier(
+        def,
+        &|filter| {
+            matches!(
+                filter,
+                Filter::BasePower(..) | Filter::BaseToughness(..) | Filter::PowerAgainstBase(_)
+            )
+        },
+        &|_| false,
+    )
+}
+
 /// Whether `def` reads per-turn cast spell logs (`SpellsCastMatchingThisTurn`
 /// or `DistinctCardTypesCastThisTurn`).
 pub(crate) fn card_reads_spells_cast_log(def: &CardDef) -> bool {

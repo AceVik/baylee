@@ -2807,6 +2807,7 @@ fn hash_characteristics(h: &mut Hasher, characteristics: &Characteristics) {
         abilities_lost,
         front_mana_value,
         x_on_stack,
+        base_pt,
     } = characteristics;
     name.hash(h);
     hash_mana_cost(h, mana_cost);
@@ -2830,6 +2831,10 @@ fn hash_characteristics(h: &mut Hasher, characteristics: &Characteristics) {
     abilities_lost.hash(h);
     front_mana_value.hash(h);
     x_on_stack.hash(h);
+    // Only where layers 7c and 7d moved them and a card asks.
+    if let Some(base) = base_pt {
+        (680_u16, base).hash(h);
+    }
 }
 
 /// What [`GameState::snapshot_hash`] last digested of each arena chunk: the
@@ -4084,6 +4089,23 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(684);
             kind.hash(h);
+        }
+        F::BasePower(cmp, n) => {
+            h.u8(255);
+            h.u16(685);
+            cmp.hash(h);
+            n.hash(h);
+        }
+        F::BaseToughness(cmp, n) => {
+            h.u8(255);
+            h.u16(686);
+            cmp.hash(h);
+            n.hash(h);
+        }
+        F::PowerAgainstBase(cmp) => {
+            h.u8(255);
+            h.u16(687);
+            cmp.hash(h);
         }
     }
 }

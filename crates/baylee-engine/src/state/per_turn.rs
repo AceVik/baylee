@@ -457,6 +457,9 @@ pub struct PerTurn {
     /// Whether any card in this game reads `Filter::ExiledByYou` or
     /// `AltCastZones::ExiledByYou` (`Rider::ExiledBy`).
     pub track_exilers: PerTurnTrackedFlag,
+    /// Whether a card asks for base power or toughness, so projections keep
+    /// them (`Characteristics::base_pt`).
+    pub track_base_pt: PerTurnTrackedFlag,
     /// Graveyard card incarnations put there while surveilling this turn,
     /// paired with the surveilling player (`Filter::SurveilledByYouThisTurn`).
     pub surveilled_cards: PerTurnTracked<(baylee_core::ids::DamageSourceRef, PlayerId)>,
@@ -1039,6 +1042,7 @@ impl PerTurn {
             track_mana_types_spent: PerTurnTrackedFlag::default(),
             track_cast_origin_zone: PerTurnTrackedFlag::default(),
             track_exilers: PerTurnTrackedFlag::default(),
+            track_base_pt: PerTurnTrackedFlag::default(),
             surveilled_cards: PerTurnTracked::default(),
             surveilled_seats: PerTurnTracked::default(),
             cards_foretold: PerTurnTracked::default(),
@@ -1313,6 +1317,7 @@ impl PerTurn {
             track_mana_types_spent: _,
             track_cast_origin_zone: _,
             track_exilers: _,
+            track_base_pt: _,
             surveilled_cards: _,
             surveilled_seats: _,
             cards_foretold: _,

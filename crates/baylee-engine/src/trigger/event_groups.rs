@@ -67,26 +67,57 @@ pub(super) fn first_matching_damage(
     };
     batch
         .iter()
-        .find(|entry| {
-            let GameEvent::DamageDealt {
-                source: Some(source),
-                target: recipient,
-                amount,
-                is_combat: true,
-            } = entry.event
-            else {
-                return false;
-            };
-            recipient == *target
-                && amount > 0
-                && super::matching::damage_source_at_event(state, Some(entry), batch, source)
-                    .is_some_and(|object| {
-                        crate::eval::matches_damage_source_with_context(
-                            filter, state, object, you, context,
-                        )
-                    })
-        })
+        .find(|entry| matching_damage(entry, *target, batch, state, you, context, filter).is_some())
         .is_some_and(|first| std::ptr::eq(&raw const first.event, event))
+}
+
+/// What `entry` dealt to `target` as combat damage by a source `filter`
+/// matches, or `None` if that is not what it is.
+fn matching_damage(
+    entry: &JournalEntry,
+    target: crate::event::DamageTarget,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    filter: &Filter,
+) -> Option<u32> {
+    let GameEvent::DamageDealt {
+        source: Some(source),
+        target: recipient,
+        amount: amount @ 1..,
+        is_combat: true,
+    } = entry.event
+    else {
+        return None;
+    };
+    (recipient == target
+        && super::matching::damage_source_at_event(state, Some(entry), batch, source).is_some_and(
+            |object| {
+                crate::eval::matches_damage_source_with_context(filter, state, object, you, context)
+            },
+        ))
+    .then_some(amount)
+}
+
+/// "The amount of damage those creatures dealt to that player": the damage of
+/// every source `filter` matches in the damage event `event` belongs to
+/// (CR 510.2, 603.2c).
+pub(super) fn matching_damage_total(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    filter: &Filter,
+) -> Option<u32> {
+    let GameEvent::DamageDealt { target, .. } = event else {
+        return None;
+    };
+    batch
+        .iter()
+        .filter_map(|entry| matching_damage(entry, *target, batch, state, you, context, filter))
+        .reduce(u32::saturating_add)
 }
 
 pub(super) const fn zone_ref_matches(

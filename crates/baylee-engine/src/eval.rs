@@ -1223,6 +1223,16 @@ pub(crate) fn matches_projected_with_choices(
         // greater" by default. The three neighbours above answer the same
         // way and for the same reason.
         Filter::PowerAtLeast(n) => chars.power.is_some_and(|p| p >= *n),
+        Filter::BasePower(cmp, n) => chars
+            .base_power()
+            .is_some_and(|p| cmp.holds_ordering(p.cmp(n))),
+        Filter::BaseToughness(cmp, n) => chars
+            .base_toughness()
+            .is_some_and(|t| cmp.holds_ordering(t.cmp(n))),
+        Filter::PowerAgainstBase(cmp) => chars
+            .power
+            .zip(chars.base_power())
+            .is_some_and(|(power, base)| cmp.holds_ordering(power.cmp(&base))),
         Filter::PowerAtMost(n) => chars.power.is_some_and(|p| p <= *n),
         Filter::PowerAtMostSourcePower => chars
             .power

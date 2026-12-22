@@ -426,6 +426,7 @@ impl GameState {
             abilities_lost: None,
             front_mana_value: None,
             x_on_stack: 0,
+            base_pt: None,
         });
         Arc::make_mut(&mut self.bases)
             .bare
@@ -478,6 +479,7 @@ impl GameState {
             abilities_lost: None,
             front_mana_value: None,
             x_on_stack: 0,
+            base_pt: None,
         });
         Arc::make_mut(&mut self.bases)
             .tokens
@@ -547,6 +549,7 @@ impl GameState {
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
+        self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
         self.per_turn.surveilled_seats.tracked |=
@@ -691,6 +694,7 @@ impl GameState {
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
+        self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
         self.per_turn.surveilled_seats.tracked |=

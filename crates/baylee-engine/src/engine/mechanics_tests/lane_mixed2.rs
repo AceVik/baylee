@@ -612,3 +612,250 @@ fn a_creature_you_put_a_counter_on_this_turn_is_marked_until_the_turn_ends() {
     assert_eq!(plus_counters(&engine, buddy), 2, "the counters stay");
     assert!(!hexproof(&engine, buddy), "the turn is over");
 }
+
+const WORKSHOP: u32 = 9750;
+const RUNT: u32 = 9751;
+const PLAIN: u32 = 9752;
+
+const fn on_a_creature(effects: &'static [Effect]) -> AbilityDef {
+    free(
+        effects,
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    )
+}
+
+const fn this_turn(modifier: baylee_cards_dsl::Modifier) -> Effect {
+    Effect::ModifyTargets {
+        modifier,
+        duration: baylee_cards_dsl::Duration::UntilEndOfTurn,
+    }
+}
+
+/// CR 208.4b: base power is what a layer up to 7b made of it. Counters, +X/+Y
+/// and a switch leave it; an effect that sets power is one; the creature that
+/// died is asked about what it last was.
+#[test]
+fn base_power_ignores_what_changes_power_without_setting_it() {
+    use baylee_cards_dsl::{AmountCmp, Modifier};
+    static RAISED: Filter = Filter::And(&[
+        Filter::CREATURE,
+        Filter::PowerAgainstBase(AmountCmp::NotEqual),
+    ]);
+    // Two effects of layer 7c: the second asks after the first changed it.
+    static ONES: Filter = Filter::And(&[Filter::ARTIFACT, Filter::BasePower(AmountCmp::Equal, 1)]);
+    static WORKSHOP_ABILITIES: &[AbilityDef] = &[
+        on_a_creature(&[Effect::AddCounter {
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1),
+        }]),
+        on_a_creature(&[this_turn(Modifier::SetPT(4, 3))]),
+        on_a_creature(&[this_turn(Modifier::SwitchPT)]),
+        on_a_creature(&[Effect::destroy(TargetSpec::Object(&Filter::CREATURE))]),
+        on_a_creature(&[this_turn(Modifier::ModifyPT(-1, 0))]),
+        triggered!(
+            Trigger::Dies(&RAISED),
+            &[Effect::GainLife {
+                amount: Amount::Fixed(10),
+            }]
+        ),
+        baylee_cards_dsl::static_ability!(ONES, Modifier::ModifyPT(1, 0)),
+        baylee_cards_dsl::static_ability!(ONES, Modifier::ModifyPT(1, 0)),
+    ];
+    let runt = |index| {
+        card(
+            index,
+            creature_face("Runt", "{0}", 1, 2),
+            KeywordSet::EMPTY,
+            &[],
+        )
+    };
+    let cards = vec![
+        card(
+            WORKSHOP,
+            face("Workshop", "{0}", TypeSet::ENCHANTMENT),
+            KeywordSet::EMPTY,
+            WORKSHOP_ABILITIES,
+        ),
+        runt(RUNT),
+        card(
+            PLAIN,
+            FaceDef {
+                types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+                ..creature_face("Drone", "{0}", 1, 2)
+            },
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
+    let mut engine = bench_now(
+        9750,
+        cards,
+        [Seat::with(&[WORKSHOP, RUNT, RUNT, PLAIN]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let workshop = the(&engine, ZoneLocation::Battlefield, WORKSHOP);
+    let drone = the(&engine, ZoneLocation::Battlefield, PLAIN);
+    let runts = objects(&engine, ZoneLocation::Battlefield, RUNT);
+    let (runt, twin) = (runts[0], runts[1]);
+    let sizes = |engine: &Bench, id| {
+        let object = engine.state().object(id).expect("on the battlefield");
+        let c = object.characteristics();
+        (
+            (c.power.unwrap(), c.toughness.unwrap()),
+            (c.base_power().unwrap(), c.base_toughness().unwrap()),
+        )
+    };
+    let is = |engine: &Bench, id, filter: &Filter| {
+        let state = engine.state();
+        crate::eval::matches(filter, state, state.object(id).unwrap(), me(), workshop)
+    };
+    let use_on = |engine: &mut Bench, ability, target| {
+        activate(engine, me(), workshop, ability);
+        choose(engine, target);
+        settle(engine, me());
+    };
+    let one = Filter::BasePower(AmountCmp::Equal, 1);
+    let greater = Filter::PowerAgainstBase(AmountCmp::GreaterThan);
+    let less = Filter::PowerAgainstBase(AmountCmp::LessThan);
+
+    assert_eq!(sizes(&engine, drone), ((3, 2), (1, 2)), "both anthems");
+    assert_eq!(sizes(&engine, runt), ((1, 2), (1, 2)));
+    assert!(is(&engine, runt, &one) && !is(&engine, runt, &greater));
+
+    use_on(&mut engine, 0, runt);
+    assert_eq!(sizes(&engine, runt), ((2, 3), (1, 2)), "a counter");
+    assert!(is(&engine, runt, &one) && is(&engine, runt, &greater));
+    assert!(is(
+        &engine,
+        runt,
+        &Filter::BaseToughness(AmountCmp::AtMost, 2)
+    ));
+
+    use_on(&mut engine, 2, runt);
+    assert_eq!(sizes(&engine, runt), ((3, 2), (1, 2)), "a switch");
+
+    use_on(&mut engine, 1, runt);
+    assert_eq!(sizes(&engine, runt), ((4, 5), (4, 3)), "set to 4/3");
+    assert!(!is(&engine, runt, &one));
+
+    // Below its base power, and back to it.
+    use_on(&mut engine, 4, twin);
+    assert!(is(&engine, twin, &less) && is(&engine, twin, &RAISED));
+    use_on(&mut engine, 0, twin);
+    assert_eq!(sizes(&engine, twin), ((1, 3), (1, 2)));
+    assert!(!is(&engine, twin, &RAISED), "one less and one more");
+    use_on(&mut engine, 3, twin);
+    assert_eq!(life(&engine, me()), 20, "it died with its base power");
+    use_on(&mut engine, 0, runt);
+    let before = sizes(&engine, runt);
+    assert_ne!(before.0.0, before.1.0);
+    use_on(&mut engine, 3, runt);
+    assert_eq!(life(&engine, me()), 30, "its power was different");
+}
+
+/// A game no card of which asks keeps no base power, so its hashes are the
+/// ones they were.
+#[test]
+fn base_power_is_kept_only_for_a_card_that_asks() {
+    let cards = vec![card(
+        RUNT,
+        creature_face("Runt", "{0}", 1, 2),
+        KeywordSet::EMPTY,
+        &[],
+    )];
+    let mut engine = bench_now(9751, cards, [Seat::with(&[RUNT]), Seat::default()]);
+    to_main(&mut engine, me());
+    let runt = the(&engine, ZoneLocation::Battlefield, RUNT);
+    let state = engine.dev_state_mut(me()).expect("dev commands");
+    state
+        .object_mut(runt)
+        .expect("the runt")
+        .counters
+        .set(CounterKind::P1P1, 2);
+    state.invalidate_projections();
+    state.refresh_characteristics();
+    assert!(!state.per_turn.track_base_pt.0);
+    let c = state.object(runt).expect("the runt").characteristics();
+    assert_eq!((c.power, c.base_pt), (Some(3), None));
+}
+
+const HATCHERY: u32 = 9760;
+const HATCHLING: u32 = 9761;
+
+/// "Whenever one or more creatures you control with base power 0 deal combat
+/// damage to a player, … equal to the damage dealt": the damage of all of
+/// them and of no other creature, once.
+#[test]
+fn the_damage_those_creatures_dealt_is_that_of_all_of_them() {
+    use baylee_cards_dsl::{AmountCmp, Modifier};
+    static ZEROS: Filter = Filter::And(&[
+        Filter::YOUR_CREATURE,
+        Filter::BasePower(AmountCmp::Equal, 0),
+    ]);
+    static HATCHERY_ABILITIES: &[AbilityDef] = &[
+        baylee_cards_dsl::static_ability!(ZEROS, Modifier::ModifyPT(2, 0)),
+        triggered!(
+            Trigger::OneOrMoreDealCombatDamageToPlayer(&ZEROS),
+            &[Effect::GainLife {
+                amount: Amount::EventAmount,
+            }]
+        ),
+    ];
+    let cards = || {
+        vec![
+            card(
+                HATCHERY,
+                face("Hatchery", "{0}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                HATCHERY_ABILITIES,
+            ),
+            card(
+                HATCHLING,
+                creature_face("Hatchling", "{0}", 0, 3),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+            card(
+                RUNT,
+                creature_face("Runt", "{0}", 1, 2),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+        ]
+    };
+    for (revision, gained) in [(5, 2), (6, 4)] {
+        let mut engine = bench_at(
+            revision,
+            9760,
+            cards(),
+            [
+                Seat::with(&[HATCHERY, HATCHLING, RUNT, HATCHLING]),
+                Seat::default(),
+            ],
+        );
+        let mut attackers = objects(&engine, ZoneLocation::Battlefield, HATCHLING);
+        attackers.push(the(&engine, ZoneLocation::Battlefield, RUNT));
+        walk_until(
+            &mut engine,
+            |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == me()),
+        );
+        engine
+            .apply(
+                me(),
+                PlayerAction::DeclareAttackers {
+                    attackers: attackers
+                        .iter()
+                        .map(|id| (*id, baylee_core::ids::Defender::Player(them())))
+                        .collect(),
+                },
+            )
+            .expect("the attack is legal");
+        walk_until(&mut engine, |e| e.state().turn.phase == Phase::SecondMain);
+        assert_eq!(life(&engine, them()), 20 - 5);
+        assert_eq!(
+            life(&engine, me()),
+            20 + gained,
+            "rules revision {revision}"
+        );
+    }
+}

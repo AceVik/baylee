@@ -886,6 +886,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)
         | Filter::PowerAtLeast(_)
+        | Filter::BasePower(..)
+        | Filter::BaseToughness(..)
+        | Filter::PowerAgainstBase(_)
         | Filter::PowerAtMost(_)
         | Filter::PowerAtMostSourcePower
         | Filter::PowerLessThanSourcePower

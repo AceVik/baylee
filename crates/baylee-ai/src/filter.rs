@@ -562,6 +562,9 @@ impl HeuristicAgent {
             | Filter::PutIntoGraveyardThisTurn
             | Filter::SurveilledByYouThisTurn
             | Filter::YouPutCounterOnThisTurn(_)
+            | Filter::BasePower(..)
+            | Filter::BaseToughness(..)
+            | Filter::PowerAgainstBase(_)
             | Filter::ControlledByYourTeam
             | Filter::ControlledByPlayerWhoChoseMode(_)
             | Filter::CreatedBySource

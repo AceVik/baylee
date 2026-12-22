@@ -179,3 +179,35 @@ fn a_counter_you_put_on_it_this_turn_is_read_with_its_kind() {
         )));
     }
 }
+
+#[test]
+fn base_power_is_a_quality_of_its_own() {
+    for (atoms, filter) in [
+        ("basePowerEQ1", "Filter::BasePower(AmountCmp::Equal, 1)"),
+        ("basePowerLE1", "Filter::BasePower(AmountCmp::AtMost, 1)"),
+        (
+            "baseToughnessEQ3",
+            "Filter::BaseToughness(AmountCmp::Equal, 3)",
+        ),
+        (
+            "powerGTbasePower",
+            "Filter::PowerAgainstBase(AmountCmp::GreaterThan)",
+        ),
+        (
+            "powerNOTbasePower",
+            "Filter::PowerAgainstBase(AmountCmp::NotEqual)",
+        ),
+    ] {
+        says(
+            &creature(&format!(
+                "A:AB$ GainLife | Cost$ T | LifeAmount$ X\nSVar:X:Count$Valid Creature.{atoms}+YouCtrl"
+            )),
+            &[filter, "Filter::ControlledByYou"],
+        );
+    }
+    for atom in ["basePowerEQX", "basePowerNE1", "powerGTbaseToughness"] {
+        refused(&creature(&format!(
+            "A:AB$ GainLife | Cost$ T | LifeAmount$ X\nSVar:X:Count$Valid Creature.{atom}+YouCtrl"
+        )));
+    }
+}

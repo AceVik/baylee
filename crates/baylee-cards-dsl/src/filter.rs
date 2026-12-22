@@ -728,6 +728,19 @@ pub enum Filter {
     /// need not have the counter any more. Appended to preserve replay
     /// identities.
     YouPutCounterOnThisTurn(Option<crate::CounterKind>),
+    /// Has a base power that compares so with a number: "with base power 1"
+    /// (*Zinnia, Valley's Voice*). Base power is the power before anything that
+    /// changes it without setting it: +X/+Y effects, counters and a switch
+    /// (CR 208.4b, layers 7c and 7d). An object without a power never matches.
+    /// Appended to preserve replay identities.
+    BasePower(crate::AmountCmp, i16),
+    /// Has a base toughness that compares so with a number; see
+    /// [`Self::BasePower`]. Appended to preserve replay identities.
+    BaseToughness(crate::AmountCmp, i16),
+    /// Has a power that compares so with its own base power: "with power
+    /// greater than its base power" (*Kutzil, Malamet Exemplar*). Appended to
+    /// preserve replay identities.
+    PowerAgainstBase(crate::AmountCmp),
 }
 
 /// What kind of source produced mana a spell was cast with

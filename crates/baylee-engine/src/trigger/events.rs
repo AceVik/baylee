@@ -160,6 +160,15 @@ pub(super) fn event_amount_for(
             .count();
         return (count > 0).then(|| u32::try_from(count).unwrap_or(u32::MAX));
     }
+    // COMPAT(rules_revision 6): below it the amount was the damage of the
+    // first of those creatures alone.
+    if let Trigger::OneOrMoreDealCombatDamageToPlayer(filter) = trigger
+        && state.rules_revision >= 6
+    {
+        return super::event_groups::matching_damage_total(
+            event, batch, state, you, context, filter,
+        );
+    }
     event_damage_of(trigger, event, batch)
 }
 

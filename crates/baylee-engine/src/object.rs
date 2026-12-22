@@ -442,9 +442,36 @@ pub struct Characteristics {
     /// everywhere else (CR 202.3e: X is that number on the stack and 0
     /// elsewhere). Written by the projection, never by a card.
     pub x_on_stack: u32,
+    /// Power and toughness before layers 7c and 7d (CR 208.4b), where those
+    /// changed them; `None` where they did not, and in a game no card of
+    /// which asks (`PerTurn::track_base_pt`). Written by the projection, never
+    /// by a card. Read it through [`Self::base_power`] and
+    /// [`Self::base_toughness`].
+    pub base_pt: Option<BasePt>,
+}
+
+/// A power and a toughness as layer 7b left them.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct BasePt {
+    /// The base power, if the object had a power there.
+    pub power: Option<i16>,
+    /// The base toughness, if the object had a toughness there.
+    pub toughness: Option<i16>,
 }
 
 impl Characteristics {
+    /// The base power (CR 208.4b): [`Self::base_pt`], else the power itself.
+    #[must_use]
+    pub fn base_power(&self) -> Option<i16> {
+        self.base_pt.map_or(self.power, |base| base.power)
+    }
+
+    /// The base toughness (CR 208.4b), as [`Self::base_power`] is the power.
+    #[must_use]
+    pub fn base_toughness(&self) -> Option<i16> {
+        self.base_pt.map_or(self.toughness, |base| base.toughness)
+    }
+
     /// The mana value (CR 202.3): the front face's for a nonmodal
     /// double-faced card's back face ([`Self::front_mana_value`]), else the
     /// mana cost's, with X as chosen while the object is on the stack
@@ -684,6 +711,7 @@ impl Characteristics {
             front_mana_value: (face > 0 && !f.castable_from_hand && !f.aftermath && !f.flip)
                 .then(|| u8::try_from(def.faces[0].mana_cost.cmc()).unwrap_or(u8::MAX)),
             x_on_stack: 0,
+            base_pt: None,
         }
     }
 
