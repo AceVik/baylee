@@ -1,4 +1,5 @@
 CosmeticRankReward = 랭크 보상 · { $rank }
+CosmeticPersonalGift = 당신을 위한 선물
 PreviewTurn = 뒤집기
 PreviewRotate = 다른 면
 ApplyPrinting = 이 행에 적용

@@ -217,6 +217,7 @@ const REACH_TURNS: usize = 6;
 pub struct Client {
     devctl: Devctl,
     child: Option<Child>,
+    binary: PathBuf,
     dir: PathBuf,
     viewport: Viewport,
     shots: u32,
@@ -291,6 +292,7 @@ impl Client {
         let mut client = Self {
             devctl: Devctl::new(port),
             child: Some(child),
+            binary: binary.to_owned(),
             dir: dir.to_owned(),
             viewport: launch.viewport,
             shots: 0,
@@ -724,6 +726,17 @@ impl Client {
             std::thread::sleep(Duration::from_millis(100));
         }
         bail!("the client did not close itself within {within:?}")
+    }
+
+    /// Quits the client and starts it again over the files it left, as the
+    /// player's next visit.
+    pub fn restart(&mut self, launch: &Launch) -> Result<()> {
+        self.stop()?;
+        refused(self.devctl.port())?;
+        let shots = self.shots;
+        *self = Self::start(&self.binary, launch, &self.dir)?;
+        self.shots = shots;
+        Ok(())
     }
 
     /// Kills the client, waits for it and proves its port closed.

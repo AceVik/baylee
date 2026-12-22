@@ -1136,6 +1136,9 @@ hashes, which stay in the file only.
     gateway by that session;
   - `preferences.json`;
   - `offline-decks.json`;
+  - `seen-gifts.json`, one SHA-256 digest per personal gift this device
+    showed to an account; it names neither the account nor the gift
+    (`docs/client-lobby.md` §"Personal gifts");
   - a card-text cache per language.
 
   Each is written `0600` on unix (`write_at`, tested). A registered
