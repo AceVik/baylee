@@ -5761,7 +5761,11 @@ queues one or more separate stack triggers as the creating spell or ability
 resolves:
 - `when`: `ReflexiveWhen::Always` (immediate reflexive trigger inside an
   executed branch), `ReflexiveWhen::Event(ReflexiveEvent)`,
-  `ReflexiveWhen::ThisWay(ThisWay)`, or `ReflexiveWhen::Tapped(&Filter)`.
+  `ReflexiveWhen::ThisWay(ThisWay)`, `ReflexiveWhen::Tapped(&Filter)`, or
+  `ReflexiveWhen::Number(Amount)`, which fires once where the number, counted
+  as the ability is made, is at least one, and keeps it as
+  `Amount::EventAmount` ("roll a d20. When you do, … X, where X is the
+  result").
 - `once`: `true` for "when one or more …" (at most one trigger), `false` for
   "whenever a … this way" (one trigger per matched occurrence, `CR 603.12a`).
 - `condition`: optional `&'static Condition` intervening-`if` checked both when
@@ -6283,3 +6287,9 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - `Trigger::CardsMilled { who, filter, once }`: `MilledOnce::Card` for each card, `Player` for each player ("whenever a player mills one or more cards"), `Time` for all players at once. A card that did not come to a public zone is not found (`CR 701.17c`).
 - `Trigger::AttachmentChanges { attachment, to, apart }`: an attachment comes to a permanent or, with `apart`, off from it, also by leaving the battlefield or because the permanent does (`CR 603.10a`). `EventObject` is the permanent.
 - `Trigger::Crews { crew, vehicles, mounts, in_your_main_phase }`: a creature is tapped to pay for a crew or saddle ability (`CR 702.122b`, `CR 702.171b`), once for each creature. `EventObject` is the Vehicle or Mount.
+- `Condition::DamageDealtThisTurn { by, to, combat, sources }`: "if three or more sources you control dealt damage this turn", "if this creature was dealt combat damage by a Zombie this turn". `by` and `to` read a source or recipient that has left as it last was; `Filter::This` is this incarnation of the source alone (`CR 400.7`). `sources` counts different ones.
+- `Condition::ControlsMoreThanEachOther { who, filter }`: "a player who controls more creatures than each other player"; a tie is nobody.
+- `Condition::APlayerControlsAtMost(filter, n)`: "if a player controls one or fewer lands", asked of every player still in the game.
+- `Condition::AmountIsPrime(amount)` and `Condition::PlayedThisTurnFrom(PlayedFrom::{Exile, AnywhereButYourHand})`: a land played or a spell cast this turn from there. `PerTurn::cards_played` is kept, and hashed, only in a game where a card asks.
+- `Amount::DilemmasFacedThisTurn(rel)`: how many times.
+- `Effect::PayAnyNumberOfTimes { cost, most, then }`: "you may pay {1}{W} any number of times", asked one payment after another with the ordinary question for a price, until it is declined, cannot be paid or was paid `most` times. Then, if it was paid at all, `then` is done once, with the number of payments as `Amount::ResolutionChosenNumber`: "when you pay this cost one or more times" is a `ReflexiveTrigger` with `ReflexiveWhen::Number(Amount::ResolutionChosenNumber)` in it.

@@ -3609,5 +3609,16 @@ what it was. What an existing event already says is not written twice:
 "transforms", "copies a spell", "loses the game" and "chooses a Ring-bearer"
 from the events those have. An event of a permanent that leaves is recorded
 before it moves, so its last battlefield version is what a filter sees
-(CR 603.10a). `PerTurn::noncombat_damage_last_turn` is kept and hashed only
-where a card asks for it.
+(CR 603.10a). `PerTurn::noncombat_damage_last_turn` and
+`PerTurn::cards_played` (player, zone it was played from, whether the player
+owned it there) are kept and hashed only where a card asks for them.
+
+## A price paid any number of times
+
+`Effect::PayAnyNumberOfTimes` (`resolve/repeated_payment.rs`) suspends the
+resolution at one ordinary payment question after another.
+`ManaPaymentOutcome::Again { times, most, then }` carries how often it was
+paid; the number is hashed with the question, so two payments apart are two
+states. Mana abilities may be used at each question (CR 605.3a). The last
+answer writes the count to `Amount::ResolutionChosenNumber` and goes on with
+`then`, or with nothing where it was never paid.
