@@ -1,3 +1,4 @@
+mod granted_sentences;
 mod modal_subsets;
 mod spell_grants;
 mod targeted_mana;

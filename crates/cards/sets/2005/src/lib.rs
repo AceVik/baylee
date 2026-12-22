@@ -197,6 +197,8 @@ pub mod dimir_infiltrator;
 pub mod dimir_machinations;
 #[path = "rav/dimir_signet.rs"]
 pub mod dimir_signet;
+#[path = "rav/disembowel.rs"]
+pub mod disembowel;
 #[path = "rav/divebomber_griffin.rs"]
 pub mod divebomber_griffin;
 #[path = "rav/dizzy_spell.rs"]
@@ -281,6 +283,8 @@ pub mod flow_of_ideas;
 pub mod followed_footsteps;
 #[path = "sok/footsteps_of_the_goryo.rs"]
 pub mod footsteps_of_the_goryo;
+#[path = "bok/forked_branch_garami.rs"]
+pub mod forked_branch_garami;
 #[path = "sok/freed_from_the_real.rs"]
 pub mod freed_from_the_real;
 #[path = "psal/freewind_equenaut.rs"]
@@ -751,6 +755,8 @@ pub mod reki_the_history_of_kamigawa;
 pub mod remand;
 #[path = "sok/rending_vines.rs"]
 pub mod rending_vines;
+#[path = "rav/reroute.rs"]
+pub mod reroute;
 #[path = "sok/reverence.rs"]
 pub mod reverence;
 #[path = "rav/ribbons_of_night.rs"]

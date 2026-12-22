@@ -549,3 +549,129 @@ pub fn until_asked(e: &mut Engine<RegistryLookup>) -> PlayerId {
 pub fn cards_in_hand(e: &Engine<RegistryLookup>, seat: PlayerId) -> usize {
     e.state().zones.list(ZoneLocation::Hand(seat)).len()
 }
+
+/// Lets the stack empty, answering what is asked on the way: yes, the
+/// highest number, the first way or player offered (a target player only where
+/// one is owed), and those of `pick` that a card or
+/// target question offers.
+#[track_caller]
+pub fn resolve_with(e: &mut Engine<RegistryLookup>, pick: &[ObjectId]) {
+    let picked = |options: &[ObjectId], max: usize| -> Vec<ObjectId> {
+        pick.iter()
+            .copied()
+            .filter(|p| options.contains(p))
+            .take(max)
+            .collect()
+    };
+    for _ in 0..60 {
+        let (player, action) = match e.pending().clone() {
+            Pending::Priority { .. } if stack_is_empty(e) => return,
+            Pending::Priority { player, .. } => (player, PlayerAction::PassPriority),
+            Pending::YesNo { player, .. } => (player, PlayerAction::YesNo(true)),
+            Pending::ChooseNumber { player, max, .. } => (player, PlayerAction::ChooseNumber(max)),
+            Pending::ChooseCastMode {
+                player, options, ..
+            } => (
+                player,
+                PlayerAction::ChooseMode(usize::try_from(options[0].index).unwrap()),
+            ),
+            Pending::ChooseTargets {
+                player,
+                options,
+                player_options,
+                min,
+                max,
+                ..
+            } => {
+                let objects = picked(&options, usize::try_from(max).unwrap());
+                let short = usize::try_from(min).unwrap().saturating_sub(objects.len());
+                let players = player_options.into_iter().take(short).collect();
+                (player, PlayerAction::ChooseTargets { objects, players })
+            }
+            Pending::ChooseCards {
+                player,
+                options,
+                max,
+                ..
+            } => (
+                player,
+                PlayerAction::ChooseObjects {
+                    objects: picked(&options, usize::from(max)),
+                },
+            ),
+            Pending::ChoosePlayer { player, options } => {
+                (player, PlayerAction::ChoosePlayer(options[0]))
+            }
+            other => panic!("resolve_with does not know {other:?}"),
+        };
+        e.apply(player, action).expect("the answer was offered");
+    }
+    panic!("still asking: {:?}", e.pending());
+}
+
+/// On to `seat`'s next own first main phase, past the other seat's turn.
+#[track_caller]
+pub fn next_main(e: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    pass_until(e, |e| e.state().turn.active != seat);
+    pass_until(e, |e| {
+        e.state().turn.active == seat
+            && e.state().turn.phase == Phase::FirstMain
+            && stack_is_empty(e)
+    });
+}
+
+/// Sets how many counters of `kind` the object has, as a board is built.
+#[track_caller]
+pub fn set_counters(
+    e: &mut Engine<RegistryLookup>,
+    id: ObjectId,
+    kind: baylee_cards_dsl::CounterKind,
+    n: u16,
+) {
+    let state = e.dev_state_mut(P0).expect("the harness may set up");
+    state
+        .object_mut(id)
+        .expect("object exists")
+        .counters
+        .set(kind, n);
+    e.refresh_offer();
+}
+
+/// Puts a card of `seat`'s hand into their graveyard, as a board is built.
+#[track_caller]
+pub fn into_graveyard(e: &mut Engine<RegistryLookup>, seat: PlayerId, card: CardIndex) -> ObjectId {
+    let id = in_hand(e, seat, card).expect("the card is in hand");
+    let state = e.dev_state_mut(seat).expect("the harness may set up");
+    state
+        .move_object(
+            id,
+            baylee_engine::zone::ZoneLocation::Graveyard(seat),
+            baylee_engine::zone::ZonePosition::Top,
+            baylee_engine::event::Cause::Setup,
+        )
+        .expect("a hand card may be moved");
+    e.refresh_offer();
+    id
+}
+
+/// Whether the permanent is prepared.
+pub fn is_prepared(e: &Engine<RegistryLookup>, id: ObjectId) -> bool {
+    e.state()
+        .object(id)
+        .expect("object exists")
+        .riders
+        .contains(&baylee_engine::object::Rider::Prepared)
+}
+
+/// Casts the copy a prepared permanent offers; its questions come next.
+#[track_caller]
+pub fn cast_prepared(e: &mut Engine<RegistryLookup>, seat: PlayerId, source: ObjectId) {
+    e.apply(
+        seat,
+        PlayerAction::ActivateAbility {
+            source,
+            ability_index: baylee_engine::choice::PREPARED_CAST,
+        },
+    )
+    .expect("the prepared spell is offered");
+}

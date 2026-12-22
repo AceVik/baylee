@@ -735,6 +735,8 @@ pub mod optimization_annex;
 pub mod organic_avulsion_unit;
 #[path = "trk/orion.rs"]
 pub mod orion;
+#[path = "trk/overflow_submatrix.rs"]
+pub mod overflow_submatrix;
 #[path = "fra/overwrite_the_multiverse.rs"]
 pub mod overwrite_the_multiverse;
 #[path = "trc/own_the_day.rs"]
@@ -843,6 +845,8 @@ pub mod return_to_the_light_realms;
 pub mod rewrite_regrets;
 #[path = "trc/right_of_vengeance.rs"]
 pub mod right_of_vengeance;
+#[path = "mbc/rikala_homarid_king.rs"]
+pub mod rikala_homarid_king;
 #[path = "trk/risa.rs"]
 pub mod risa;
 #[path = "trc/rite_of_ascension.rs"]

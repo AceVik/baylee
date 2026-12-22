@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod abzan_monument;
 mod aeolipile;
 mod agatha_s_soul_cauldron;
 mod altar_of_dementia;
@@ -102,6 +103,7 @@ mod tawnos_s_weaponry;
 mod telim_tor_s_darts;
 mod temporal_aperture;
 mod thaumatic_compass;
+mod the_moment;
 mod thopter_foundry;
 mod thorn_of_amethyst;
 mod thought_vessel;

@@ -551,6 +551,8 @@ pub mod invasion_of_theros;
 pub mod invasion_of_tolvada;
 #[path = "mom/invasion_of_ulgrotha.rs"]
 pub mod invasion_of_ulgrotha;
+#[path = "mom/invasion_of_vryn.rs"]
+pub mod invasion_of_vryn;
 #[path = "mom/invasion_of_xerex.rs"]
 pub mod invasion_of_xerex;
 #[path = "mom/invasion_of_zendikar.rs"]
@@ -1125,6 +1127,8 @@ pub mod warg_rider;
 pub mod wary_thespian;
 #[path = "ltr/westfold_rider.rs"]
 pub mod westfold_rider;
+#[path = "moc/wildfire_awakener.rs"]
+pub mod wildfire_awakener;
 #[path = "mom/wildwood_escort.rs"]
 pub mod wildwood_escort;
 #[path = "ltr/willow_wind.rs"]

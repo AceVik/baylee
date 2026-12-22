@@ -1017,8 +1017,11 @@ impl Tx<'_> {
             Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
         let second_targets = Self::second_target_req_expr(&chain)
             .map_or_default(|req| format!(", second_targets = Some({req})"));
+        // How a division is announced is asked of a triggered ability
+        // (CR 603.3d), the form several chapters share.
+        let divides = effects.contains("DamageDivided {") || effects.contains("CountersDivided {");
         Some(match chapters {
-            [chapter] => {
+            [chapter] if !divides => {
                 if !second_targets.is_empty() && *chapter >= 16 {
                     return self.deny(format!("unsupported chapter `{name}`"));
                 }

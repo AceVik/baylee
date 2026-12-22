@@ -117,6 +117,8 @@ pub mod dross_skullbomb;
 pub mod drown_in_ichor;
 #[path = "one/duelist_of_deep_faith.rs"]
 pub mod duelist_of_deep_faith;
+#[path = "one/dune_mover.rs"]
+pub mod dune_mover;
 #[path = "one/elesh_norn_mother_of_machines.rs"]
 pub mod elesh_norn_mother_of_machines;
 #[path = "one/encroaching_mycosynth.rs"]
@@ -255,6 +257,8 @@ pub mod mondrak_glory_dominus;
 pub mod monumental_corruption;
 #[path = "one/myr_convert.rs"]
 pub mod myr_convert;
+#[path = "one/myr_kinsmith.rs"]
+pub mod myr_kinsmith;
 #[path = "one/necrosquito.rs"]
 pub mod necrosquito;
 #[path = "one/nimraiser_paladin.rs"]

@@ -313,6 +313,8 @@ pub mod disperse;
 pub mod distant_melody;
 #[path = "shm/disturbing_plot.rs"]
 pub mod disturbing_plot;
+#[path = "mor/diviner_s_wand.rs"]
+pub mod diviner_s_wand;
 #[path = "eve/divinity_of_pride.rs"]
 pub mod divinity_of_pride;
 #[path = "eve/dominus_of_fealty.rs"]
@@ -1309,6 +1311,8 @@ pub mod swirling_spriggan;
 pub mod sygg_river_cutthroat;
 #[path = "eve/syphon_life.rs"]
 pub mod syphon_life;
+#[path = "eve/talara_s_bane.rs"]
+pub mod talara_s_bane;
 #[path = "eve/talara_s_battalion.rs"]
 pub mod talara_s_battalion;
 #[path = "eve/talonrend.rs"]
@@ -1477,6 +1481,8 @@ pub mod wilderness_hypnotist;
 pub mod wildslayer_elves;
 #[path = "shm/wilt_leaf_cavaliers.rs"]
 pub mod wilt_leaf_cavaliers;
+#[path = "shm/wilt_leaf_liege.rs"]
+pub mod wilt_leaf_liege;
 #[path = "shm/windbrisk_raptor.rs"]
 pub mod windbrisk_raptor;
 #[path = "ala/windwright_mage.rs"]

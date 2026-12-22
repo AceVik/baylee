@@ -5955,8 +5955,10 @@ impl super::Tx<'_> {
             let trailing = self.wave29c_consume_remember_cleanup(after)?;
             *p = probe;
             *sub = trailing;
+            // `RevealTop` would make the revealed card the event's object, and
+            // "that creature" is the attacker.
             return Some(vec![format!(
-                "Effect::CaptureAffected {{                  first: &[Effect::RevealTop {{ player: PlayerRel::You, count: Amount::Fixed(1),                  filter: &Filter::Any, if_matches: &[], otherwise: &[] }}],                  then: &[Effect::IfCondition {{                  condition: Condition::RememberedMatches({f_ref}),                  then: &[Effect::RemoveEventObjectFromCombat {{ unblock: false }}],                  otherwise: &[] }},                  Effect::ChooseCardEx {{ chooser: PlayerRel::You,                  zone: ChooseZone::Remembered, filter: &Filter::InZone(ZoneRef::Library),                  min: 0, max: Amount::Fixed(0), reveal_chosen: false,                  movement: ChooseMove::None, not_chosen_movement: ChooseMove::BottomOfLibrary,                  then: &[], for_unchosen: &[] }}] }}"
+                "Effect::CaptureAffected {{                  first: &[Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed(1),                  reveal_all: true, reveal_chosen: false, filter: &Filter::Any,                  min_pick: 0, max_pick: 0, picked: PeekPickDest::StayOnTop,                  rest: PeekRestDest::StayInOrder, if_picked: &[] }}],                  then: &[Effect::IfCondition {{                  condition: Condition::RememberedMatches({f_ref}),                  then: &[Effect::RemoveEventObjectFromCombat {{ unblock: false }}],                  otherwise: &[] }},                  Effect::ChooseCardEx {{ chooser: PlayerRel::You,                  zone: ChooseZone::Remembered, filter: &Filter::InZone(ZoneRef::Library),                  min: 0, max: Amount::Fixed(0), reveal_chosen: false,                  movement: ChooseMove::None, not_chosen_movement: ChooseMove::BottomOfLibrary,                  then: &[], for_unchosen: &[] }}] }}"
             )]);
         }
 

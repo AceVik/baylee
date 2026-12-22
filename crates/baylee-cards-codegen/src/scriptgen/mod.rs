@@ -75,6 +75,7 @@ mod names;
 mod numeric_conditions;
 mod player_count;
 mod prevention;
+mod printed;
 mod protection52;
 mod regeneration;
 mod reveal_top_rest_optional;
@@ -152,7 +153,7 @@ pub use support::{SUPPORTED_APIS, apis_used, is_supported_api, is_vanilla, refus
 use trace::Reader;
 
 /// One parsed card script.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent script-header rule markers
 pub struct CardScript {
     /// Whether the type line explicitly names Land, for land-only permissions.

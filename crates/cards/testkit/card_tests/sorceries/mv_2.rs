@@ -93,6 +93,7 @@ mod stitch_together;
 mod stump_stomp;
 mod summer_bloom;
 mod sylvan_scrying;
+mod talara_s_bane;
 mod tectonic_break;
 mod three_visits;
 mod tidal_surge;

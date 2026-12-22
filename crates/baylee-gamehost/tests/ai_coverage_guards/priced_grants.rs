@@ -87,6 +87,8 @@ fn no_granted_mana_ability_charges_more_than_the_tap() {
     // ability; from level 2 the granted one sacrifices it for exactly two mana
     // of the colour named, without the stack, the Class staying. Its `{T}` plus `SacrificeSelf`
     // is Goldspan Dragon's shape, whose projection the board above checks.
+    // `artifacts::mv_3::lotus_ring` plays Lotus Ring the same way: its wearer
+    // is tapped and sacrificed for three mana of the colour named.
     // None of these grants can be planned by the AI today;
     // docs/ai-coverage-todo.md records the price-aware planning debt.
     // Sort names so this is membership, independent of generated index order.
@@ -99,6 +101,7 @@ fn no_granted_mana_ability_charges_more_than_the_tap() {
             "Basal Sliver",
             "Forgotten Monument",
             "Goldspan Dragon",
+            "Lotus Ring",
             "Ninja Pizza",
             "Rain of Filth"
         ],

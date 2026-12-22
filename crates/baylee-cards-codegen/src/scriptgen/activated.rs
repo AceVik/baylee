@@ -784,7 +784,7 @@ impl Tx<'_> {
         let is_planeswalker = kind == ActivationKind::Loyalty;
         let mut cost = probe.take("Cost");
         if is_activated && allow_oracle_tap && !is_planeswalker {
-            cost = self.infer_single_ability_tap(cost);
+            cost = self.with_printed_tap(self.infer_single_ability_tap(cost));
         }
         let alternate_cost = probe.take("AlternateCost");
         if !is_activated && alternate_cost.is_some() {
@@ -1006,6 +1006,10 @@ impl Tx<'_> {
                 None,
             )
         };
+        let mut chain = chain;
+        if is_activated && Self::prose_only_offers(&line_prose) {
+            Self::offer(&mut chain);
+        }
         Some(ExtractedAbilitySpec {
             cost,
             alternate_cost,

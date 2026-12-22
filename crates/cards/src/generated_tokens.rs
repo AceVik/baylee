@@ -8485,6 +8485,34 @@ pub static GIANT_WARRIOR_5_5_WHITE: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 1/1 red Elemental.
+pub static ELEMENTAL_1_1_RED_AE9C16E05: TokenDef = TokenDef {
+    name: "Elemental",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELEMENTAL],
+    power: Some(1),
+    toughness: Some(1),
+    abilities: &[triggered!(
+        Trigger::BecomesTapped(&Filter::This),
+        &[Effect::DealDamage {
+            amount: Amount::Fixed(1),
+            target: TargetSpec::Player(PlayerRel::Chosen)
+        }],
+        targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// */* white Spirit.
+pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
+    name: "Spirit",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIRIT],
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -9919,6 +9947,8 @@ pub static ALL: &[&TokenDef] = &[
     &ELEMENTAL_4_4_WHITE_FLYING,
     &SPIRIT_WARRIOR_X_X_BLACK_GREEN,
     &GIANT_WARRIOR_5_5_WHITE,
+    &ELEMENTAL_1_1_RED_AE9C16E05,
+    &SPIRIT_X_X_WHITE,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -10564,6 +10594,8 @@ pub static GENERATED: &[&TokenDef] = &[
     &ELEMENTAL_4_4_WHITE_FLYING,
     &SPIRIT_WARRIOR_X_X_BLACK_GREEN,
     &GIANT_WARRIOR_5_5_WHITE,
+    &ELEMENTAL_1_1_RED_AE9C16E05,
+    &SPIRIT_X_X_WHITE,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

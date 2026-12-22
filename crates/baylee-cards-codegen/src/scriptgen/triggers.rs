@@ -1775,6 +1775,7 @@ impl Tx<'_> {
             return self.deny(format!("a `CounterAddedOnce` trigger for `{kind_code}`"));
         };
         let by = match p.take("ValidSource").as_deref() {
+            None if self.says_you_put_counters() => "PlayerRel::You",
             None | Some("Player") => "PlayerRel::EachPlayer",
             Some("You") => "PlayerRel::You",
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
@@ -3220,15 +3221,12 @@ impl Tx<'_> {
                 (None, Some(false)) => (false, None),
                 (None, None) => (prose_may, None),
                 (None, Some(true)) => (true, None),
+                // A card with no "may" anywhere offers nothing: the script
+                // asks where the card does not, and the printed text wins.
                 (Some("You"), None | Some(true)) => {
-                    if !self.oracle.is_empty() && !self.oracle.to_ascii_lowercase().contains("may")
-                    {
-                        return self.deny(
-                            "`OptionalDecider$ You` on a trigger whose `Oracle:` has no `may`"
-                                .to_string(),
-                        );
-                    }
-                    (true, None)
+                    let offers =
+                        self.oracle.is_empty() || self.oracle.to_ascii_lowercase().contains("may");
+                    (offers, None)
                 }
                 (Some(other), Some(false)) => {
                     return self.deny(format!(

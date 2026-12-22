@@ -27,6 +27,32 @@ cards, readers and review stays valid.
 - A finished card moves lists elsewhere: the house AI's counter gate and
   activation census both changed.
 
+## 2026-12-22 — The cards that were held back
+
+- **A clause-by-clause comparison is not a game.** All 95 definitions had been
+  read against their Oracle text and passed every lint. Playing 29 of them
+  found three that did nothing: Lost in the Woods, Durkwood Tracker and Rhuk,
+  Hexgold Nabber. Each said the right words. What was wrong is what the engine
+  binds them to. Play a card before its hold is lifted.
+- **`Effect::RevealTop` takes the event over.** It makes the revealed card the
+  event's object, so "that creature" after it is a card in a library. Where
+  the sentence still speaks of the event, reveal with `PeekAndReveal`.
+- **A question about the source is asked of its last known information.**
+  `Condition::ObjectMatches` on `ThisObject` finds the incarnation that
+  activated the ability, on the battlefield for ever.
+  `Condition::SourceInZone` asks the live object, whichever incarnation it is.
+- **Read what a test board does before its first main phase.** An upkeep
+  trigger, a Saga's first chapter and a melded 0/0 without lands each looked
+  like a broken card and were the rules. Cast the card, or settle the stack,
+  before the assertion.
+- **The reference scripts say less than the cards.** "In a random order", "you
+  may" and "whenever you put" were missing or added. Where the script and the
+  printed line disagree, the reader takes the line, and the dump shows which
+  other cards that moves.
+- **A hold's reason goes stale.** Of the 106 entries that are not Alchemy cards, 93
+  were held for a lint, an identity check or a reader rule that had
+  since changed, or that a small general fix could teach.
+
 ## 2026-12-21 — Jadzia Dax, Living Legacy
 
 - For mana counted on the source, read every counter at the point the

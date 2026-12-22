@@ -211,6 +211,8 @@ pub mod cyclopean_giant;
 pub mod cytoplast_manipulator;
 #[path = "dis/cytoplast_root_kin.rs"]
 pub mod cytoplast_root_kin;
+#[path = "dis/cytoshape.rs"]
+pub mod cytoshape;
 #[path = "dis/cytospawn_shambler.rs"]
 pub mod cytospawn_shambler;
 #[path = "tsp/d_avenant_healer.rs"]
@@ -595,6 +597,8 @@ pub mod martyred_rusalka;
 pub mod might_of_old_krosa;
 #[path = "tsp/might_sliver.rs"]
 pub mod might_sliver;
+#[path = "gpt/mimeofacture.rs"]
+pub mod mimeofacture;
 #[path = "tsp/mindlash_sliver.rs"]
 pub mod mindlash_sliver;
 #[path = "tsp/mindstab.rs"]
@@ -609,6 +613,8 @@ pub mod mistral_charger;
 pub mod mizzium_transreliquat;
 #[path = "tsp/mogg_war_marshal.rs"]
 pub mod mogg_war_marshal;
+#[path = "tsp/molder.rs"]
+pub mod molder;
 #[path = "tsp/molten_slagheap.rs"]
 pub mod molten_slagheap;
 #[path = "tsp/momentary_blink.rs"]
@@ -795,6 +801,8 @@ pub mod rakdos_the_defiler;
 pub mod ratcatcher;
 #[path = "tsp/reiterate.rs"]
 pub mod reiterate;
+#[path = "gpt/repeal.rs"]
+pub mod repeal;
 #[path = "gpt/restless_bones.rs"]
 pub mod restless_bones;
 #[path = "tsp/restore_balance.rs"]

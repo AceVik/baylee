@@ -2,8 +2,8 @@
 
 use super::{
     BackFaceKind, CardBody, CodegenError, HELD_MARKER, IndexLedger, LedgerEntry, OWNED_MARKER,
-    STUB_MARKER, ScryfallCard, StubInfo, SubtypeCatalogs, doc_lines, faces_of, render_card_literal,
-    render_face, set_line, slug, transcode_faces, vanilla,
+    STUB_MARKER, ScryfallCard, StubInfo, SubtypeCatalogs, current_type_line, doc_lines, faces_of,
+    render_card_literal, render_face, set_line, slug, transcode_faces, vanilla,
 };
 
 /// Renders one stub file, and says where under `crates/cards/sets` it belongs.
@@ -91,7 +91,7 @@ fn render_card(
     });
     out.push_str(&format!(
         " \u{2014} {}\n",
-        card.type_line.as_deref().unwrap_or("")
+        current_type_line(card.type_line.as_deref().unwrap_or(""))
     ));
     // Every face's printed text, not the card's. Scryfall carries no
     // top-level `oracle_text` for a double-faced card — it is per face —

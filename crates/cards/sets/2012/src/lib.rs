@@ -721,8 +721,12 @@ pub mod lingering_souls;
 pub mod lobber_crew;
 #[path = "avr/lone_revenant.rs"]
 pub mod lone_revenant;
+#[path = "dka/lost_in_the_woods.rs"]
+pub mod lost_in_the_woods;
 #[path = "rtr/lotleth_troll.rs"]
 pub mod lotleth_troll;
+#[path = "rtr/loxodon_smiter.rs"]
+pub mod loxodon_smiter;
 #[path = "dka/loyal_cathar.rs"]
 pub mod loyal_cathar;
 #[path = "avr/lunar_mystic.rs"]

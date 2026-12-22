@@ -69,6 +69,8 @@ pub mod boarded_window;
 pub mod bramble_wurm;
 #[path = "voc/breath_of_the_sleepless.rs"]
 pub mod breath_of_the_sleepless;
+#[path = "vow/brine_comber.rs"]
+pub mod brine_comber;
 #[path = "pvow/by_invitation_only.rs"]
 pub mod by_invitation_only;
 #[path = "pvow/cemetery_prowler.rs"]

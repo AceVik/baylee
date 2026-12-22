@@ -275,6 +275,8 @@ pub mod cabal_therapist;
 pub mod callous_dismissal;
 #[path = "m20/captivating_gyre.rs"]
 pub mod captivating_gyre;
+#[path = "rna/captive_audience.rs"]
+pub mod captive_audience;
 #[path = "rna/carnival.rs"]
 pub mod carnival;
 #[path = "rna/carrion_imp.rs"]
@@ -1337,6 +1339,8 @@ pub mod order_of_midnight;
 pub mod ore_scale_guardian;
 #[path = "rna/orzhov_enforcer.rs"]
 pub mod orzhov_enforcer;
+#[path = "rna/orzhov_locket.rs"]
+pub mod orzhov_locket;
 #[path = "rna/orzhov_racketeers.rs"]
 pub mod orzhov_racketeers;
 #[path = "sld/othelm_sigardian_outcast.rs"]
@@ -1349,6 +1353,8 @@ pub mod overgrowth_elemental;
 pub mod overwhelmed_apprentice;
 #[path = "m20/pack_mastiff.rs"]
 pub mod pack_mastiff;
+#[path = "sld/padishah_emperor_shaddam_iv.rs"]
+pub mod padishah_emperor_shaddam_iv;
 #[path = "pwar/paradise_druid.rs"]
 pub mod paradise_druid;
 #[path = "mh1/pashalik_mons.rs"]

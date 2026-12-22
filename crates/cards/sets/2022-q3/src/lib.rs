@@ -363,6 +363,8 @@ pub mod shore_up;
 pub mod silverback_elder;
 #[path = "dmc/sivitri_dragon_master.rs"]
 pub mod sivitri_dragon_master;
+#[path = "dmu/slimefoot_s_survey.rs"]
+pub mod slimefoot_s_survey;
 #[path = "dmu/smash_to_dust.rs"]
 pub mod smash_to_dust;
 #[path = "dmu/soaring_drake.rs"]
@@ -399,6 +401,8 @@ pub mod tattered_apparition;
 pub mod tatyova_steward_of_tides;
 #[path = "dmu/tear_asunder.rs"]
 pub mod tear_asunder;
+#[path = "dmu/temporal_firestorm.rs"]
+pub mod temporal_firestorm;
 #[path = "dmu/territorial_maro.rs"]
 pub mod territorial_maro;
 #[path = "dmc/tetsuo_imperial_champion.rs"]

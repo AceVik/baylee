@@ -371,6 +371,8 @@ pub mod finneas_ace_archer;
 pub mod fireglass_mentor;
 #[path = "blb/flamecache_gecko.rs"]
 pub mod flamecache_gecko;
+#[path = "mb2/flanking_licid.rs"]
+pub mod flanking_licid;
 #[path = "dsk/flesh_burrower.rs"]
 pub mod flesh_burrower;
 #[path = "dsk/floodfarm_verge.rs"]
@@ -767,6 +769,8 @@ pub mod popular_egotist;
 pub mod possessed_goat;
 #[path = "blc/prosperous_bandit.rs"]
 pub mod prosperous_bandit;
+#[path = "blb/psychic_whorl.rs"]
+pub mod psychic_whorl;
 #[path = "blc/pyreswipe_hawk.rs"]
 pub mod pyreswipe_hawk;
 #[path = "blb/quaketusk_boar.rs"]

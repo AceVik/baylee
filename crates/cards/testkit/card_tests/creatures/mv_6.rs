@@ -18,6 +18,7 @@ mod aurelia_the_warleader;
 mod autumn_willow;
 mod bartel_runeaxe;
 mod bloodshot_cyclops;
+mod brudiclad_telchor_engineer;
 mod callous_giant;
 mod canopy_dragon;
 mod carnage_tyrant;

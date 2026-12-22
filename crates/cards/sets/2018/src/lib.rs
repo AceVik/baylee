@@ -225,6 +225,8 @@ pub mod bring_down;
 pub mod bristling_boar;
 #[path = "dom/broken_bond.rs"]
 pub mod broken_bond;
+#[path = "c18/brudiclad_telchor_engineer.rs"]
+pub mod brudiclad_telchor_engineer;
 #[path = "rix/buccaneer_s_bravado.rs"]
 pub mod buccaneer_s_bravado;
 #[path = "grn/burglar_rat.rs"]
@@ -1073,6 +1075,8 @@ pub mod niv_mizzet_parun;
 pub mod notion_rain;
 #[path = "m19/novice_knight.rs"]
 pub mod novice_knight;
+#[path = "grn/nullhide_ferox.rs"]
+pub mod nullhide_ferox;
 #[path = "c18/nylea_s_colossus.rs"]
 pub mod nylea_s_colossus;
 #[path = "rix/oathsworn_vampire.rs"]
