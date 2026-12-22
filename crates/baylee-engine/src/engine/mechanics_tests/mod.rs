@@ -37,6 +37,7 @@ mod control;
 mod cost_reductions_and_kicker;
 mod costs;
 mod costs_hexproof_counters;
+mod counted_targets;
 mod counter_payment;
 mod counter_removal;
 mod crew_saddle;

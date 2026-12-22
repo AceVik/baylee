@@ -12,6 +12,7 @@ mod names;
 mod protection;
 mod relations;
 mod stack_filters;
+pub(crate) mod target_count;
 pub(crate) mod target_domain;
 pub(crate) mod target_pair;
 mod targets;

@@ -364,6 +364,24 @@ pub enum TargetConstraint {
     /// target clauses; e.g. *Arm the Cathars*, *Cone of Flame*, CR 115.3,
     /// CR 115.7, CR 601.2c). Appended to preserve replay identities.
     DistinctFromPriorTargetGroups,
+    /// The number of targets is itself a count, read once when the targets
+    /// are chosen ([`TargetReq::counted`]). It limits how many and relates no
+    /// target to another, so [`TargetReq::constraint`] does not report it.
+    /// Appended to preserve replay identities.
+    CountBetween {
+        /// The fewest targets.
+        min: &'static crate::Amount,
+        /// The most targets.
+        max: &'static crate::Amount,
+    },
+    /// [`Self::CountBetween`] once it has been read. The engine writes it;
+    /// a card never does. Appended to preserve replay identities.
+    CountSettled {
+        /// The fewest targets.
+        min: u32,
+        /// The most targets.
+        max: u32,
+    },
 }
 
 /// Who chooses targets without changing the spell or ability's controller.
@@ -425,9 +443,15 @@ impl TargetReq {
     }
 
     /// Group-level target constraint on this target requirement, if any.
+    ///
+    /// Only what relates the chosen targets to each other: a counted number
+    /// of targets is read through [`Self::bounds`].
     #[must_use]
     pub const fn constraint(self) -> Option<TargetConstraint> {
         match self.chooser {
+            TargetChooser::ConstrainedController(
+                TargetConstraint::CountBetween { .. } | TargetConstraint::CountSettled { .. },
+            ) => None,
             TargetChooser::ConstrainedController(constraint) => Some(constraint),
             TargetChooser::Controller | TargetChooser::Opponent | TargetChooser::EventPlayer => {
                 None
@@ -476,7 +500,16 @@ impl TargetReq {
     /// been announced (CR 601.2b–c, CR 702.33d).
     #[must_use]
     pub const fn bounds_with_kicks(self, x: u32, times_kicked: u32) -> (u32, u32) {
-        if self.count_is_times_kicked {
+        // A count nobody settled would offer the widest number it can reach.
+        debug_assert!(
+            self.counted_bounds().is_none(),
+            "a counted number of targets is settled before it is asked"
+        );
+        if let TargetChooser::ConstrainedController(TargetConstraint::CountSettled { min, max }) =
+            self.chooser
+        {
+            (min, max)
+        } else if self.count_is_times_kicked {
             if self.is_up_to_times_kicked() {
                 (0, times_kicked)
             } else {

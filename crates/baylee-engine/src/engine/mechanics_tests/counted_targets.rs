@@ -1,0 +1,600 @@
+//! A number of targets that is itself a count (`TargetReq::counted`, CR
+//! 601.2c, 602.2b, 603.3d): read once, when the targets are chosen, and
+//! before any cost is paid.
+
+use super::*;
+use crate::zone::{Zone, ZoneLocation};
+use baylee_cards_dsl::prelude::{loyalty, modal_triggered, mode, spell, triggered};
+use baylee_cards_dsl::{Amount, CounterKind, Filter, PlayerRel, TargetSpec, Trigger};
+use baylee_core::ids::Defender;
+
+const SOURCE: u32 = 99_600;
+const BODY: u32 = 99_601;
+
+/// What a target question asks: its options, both halves, and its bounds.
+#[track_caller]
+fn asked(engine: &Bench) -> (usize, usize, u32, u32) {
+    let Pending::ChooseTargets {
+        options,
+        player_options,
+        min,
+        max,
+        ..
+    } = engine.pending()
+    else {
+        panic!("expected a target question, got {:?}", engine.pending())
+    };
+    (options.len(), player_options.len(), *min, *max)
+}
+
+fn choose(engine: &mut Bench, objects: &[ObjectId], players: &[PlayerId]) {
+    let Pending::ChooseTargets { player, .. } = engine.pending().clone() else {
+        panic!("expected a target question, got {:?}", engine.pending())
+    };
+    engine
+        .apply(
+            player,
+            PlayerAction::ChooseTargets {
+                objects: objects.to_vec(),
+                players: players.to_vec(),
+            },
+        )
+        .expect("the answer is within what was asked");
+}
+
+fn body() -> &'static CardDef {
+    card(
+        BODY,
+        creature_face("Counted Body", "{1}", 1, 1),
+        KeywordSet::EMPTY,
+        &[],
+    )
+}
+
+fn give_counters(engine: &mut Bench, id: ObjectId, n: u16) {
+    engine
+        .state
+        .object_mut(id)
+        .expect("the permanent")
+        .counters
+        .set(CounterKind::Charge, n);
+}
+
+/// "Sacrifice this: Return up to X target creatures to their owners' hands,
+/// where X is the number of charge counters on this."
+///
+/// The cost removes the very permanent whose counters are the count. The
+/// targets are chosen first (CR 602.2b, 601.2c before 601.2h), so the number
+/// is the one it had then, and paying does not take the targets back.
+#[test]
+fn an_activation_counts_its_source_before_the_cost_removes_it() {
+    static BOUNCE: &[Effect] = &[Effect::bounce(TargetSpec::Object(&Filter::CREATURE))];
+    static ABILITIES: &[AbilityDef] = &[paid(
+        baylee_cards_dsl::cost!(SacrificeSelf),
+        BOUNCE,
+        Some(TargetReq::up_to_amount(
+            TargetSpec::Object(&Filter::CREATURE),
+            &Amount::CountersOnSource(CounterKind::Charge),
+        )),
+    )];
+    for (counters, most) in [(0, None), (2, Some(2)), (5, Some(3))] {
+        let source = card(
+            SOURCE,
+            face("Counted Source", "{0}", TypeSet::ENCHANTMENT),
+            KeywordSet::EMPTY,
+            ABILITIES,
+        );
+        let mut engine = bench(
+            7101,
+            vec![source, body()],
+            [Seat::with(&[SOURCE]), Seat::with(&[BODY, BODY, BODY])],
+        );
+        to_main(&mut engine, me());
+        let source = the(&engine, ZoneLocation::Battlefield, SOURCE);
+        let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+        give_counters(&mut engine, source, counters);
+        activate(&mut engine, me(), source, 0);
+        let returned = most.map_or(0, |max| {
+            assert_eq!(asked(&engine), (3, 0, 0, max), "{counters} counters");
+            choose(&mut engine, &bodies[..max as usize], &[]);
+            max as usize
+        });
+        assert_eq!(
+            engine.state().object(source).map(|o| o.zone),
+            Some(Zone::Graveyard),
+            "{counters} counters: the cost is paid"
+        );
+        settle(&mut engine, me());
+        assert_eq!(
+            objects(&engine, ZoneLocation::Hand(them()), BODY).len(),
+            returned,
+            "{counters} counters"
+        );
+    }
+}
+
+/// An answer past the count is refused, and the refusal changes nothing.
+#[test]
+fn a_count_is_a_limit_the_answer_has_to_keep() {
+    static TAP: &[Effect] = &[Effect::TapTarget];
+    static ABILITIES: &[AbilityDef] = &[free(
+        TAP,
+        Some(TargetReq::up_to_amount(
+            TargetSpec::Object(&Filter::CREATURE),
+            &Amount::Players(PlayerRel::EachOpponent),
+        )),
+    )];
+    let source = card(
+        SOURCE,
+        face("Counted Source", "{0}", TypeSet::ARTIFACT),
+        KeywordSet::EMPTY,
+        ABILITIES,
+    );
+    let mut engine = bench(
+        7102,
+        vec![source, body()],
+        [
+            Seat::with(&[SOURCE]),
+            Seat::with(&[BODY, BODY, BODY]),
+            Seat::with(&[]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let source = the(&engine, ZoneLocation::Battlefield, SOURCE);
+    let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+    activate(&mut engine, me(), source, 0);
+    assert_eq!(asked(&engine), (3, 0, 0, 2), "two opponents, three bodies");
+    let before = engine.snapshot_hash();
+    assert!(
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseTargets {
+                    objects: bodies.clone(),
+                    players: vec![],
+                },
+            )
+            .is_err()
+    );
+    assert_eq!(engine.snapshot_hash(), before);
+    choose(&mut engine, &bodies[..1], &[]);
+    settle(&mut engine, me());
+}
+
+/// "When this enters, tap up to X target creatures, where X is the number of
+/// opponents you have": a trigger's count (CR 603.3d), with fewer legal
+/// targets than the count and with none at all.
+#[test]
+fn a_trigger_counts_when_it_is_put_on_the_stack() {
+    static TAP: &[Effect] = &[Effect::TapTarget];
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        TAP,
+        targets = Some(TargetReq::up_to_amount(
+            TargetSpec::Object(&Filter::CREATURE),
+            &Amount::Players(PlayerRel::EachOpponent),
+        ))
+    )];
+    for (bodies, question) in [(0, None), (1, Some((1, 0, 0, 1))), (3, Some((3, 0, 0, 2)))] {
+        let source = card(
+            SOURCE,
+            face("Counted Source", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            ABILITIES,
+        );
+        let mut engine = bench(
+            7103,
+            vec![source, body()],
+            [
+                Seat::with(&[]).holding(&[SOURCE]),
+                Seat::with(&vec![BODY; bodies]),
+                Seat::with(&[]),
+            ],
+        );
+        to_main(&mut engine, me());
+        let held = the(&engine, ZoneLocation::Hand(me()), SOURCE);
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: held })
+            .expect("a free artifact is cast");
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseTargets { .. })
+                || (e.state().zones.stack_is_empty()
+                    && !objects(e, ZoneLocation::Battlefield, SOURCE).is_empty())
+        });
+        match question {
+            None => assert!(
+                !matches!(engine.pending(), Pending::ChooseTargets { .. }),
+                "nothing to choose is nothing to ask"
+            ),
+            Some(expected) => {
+                assert_eq!(asked(&engine), expected, "{bodies} bodies");
+                choose(&mut engine, &[], &[]);
+            }
+        }
+        settle(&mut engine, me());
+    }
+}
+
+static BOUNCE_CREATURES: &[Effect] = &[Effect::bounce(TargetSpec::Object(&Filter::CREATURE))];
+static TAP_CREATURES: &[Effect] = &[Effect::TapTarget];
+const CREATURES: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
+const OPPONENTS: Amount = Amount::Players(PlayerRel::EachOpponent);
+const RIG: u32 = 99_602;
+
+fn board<const N: usize>(seed: u64, source: &'static CardDef, seats: [Seat; N]) -> Bench {
+    let mut engine = bench(seed, vec![source, body(), rig()], seats);
+    to_main(&mut engine, me());
+    engine
+}
+
+/// Copies a spell, points it elsewhere, or destroys a creature.
+fn rig() -> &'static CardDef {
+    static ABILITIES: &[AbilityDef] = &[
+        free(
+            &[Effect::CopyTargetSpell { mods: &[] }],
+            Some(TargetReq::one(TargetSpec::Spell(&Filter::Any))),
+        ),
+        free(
+            &[Effect::destroy(CREATURES)],
+            Some(TargetReq::one(CREATURES)),
+        ),
+    ];
+    card(
+        RIG,
+        face("Counted Rig", "{0}", TypeSet::ARTIFACT),
+        KeywordSet::EMPTY,
+        ABILITIES,
+    )
+}
+
+fn cast(engine: &mut Bench) -> ObjectId {
+    let held = the(engine, ZoneLocation::Hand(me()), SOURCE);
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: held })
+        .expect("the spell is offered");
+    held
+}
+
+fn bodies_in_hand(engine: &Bench) -> usize {
+    objects(engine, ZoneLocation::Hand(them()), BODY).len()
+}
+
+/// "Return up to twice X target creatures …": X is announced first (CR
+/// 601.2b), so it is a number when the targets are chosen, and X = 0 asks
+/// for none.
+#[test]
+fn a_spell_counts_with_the_x_it_announced() {
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        BOUNCE_CREATURES,
+        targets = Some(TargetReq::up_to_amount(CREATURES, &Amount::DoubleX))
+    )];
+    let forest = forest();
+    for (x, most) in [(0, None), (1, Some(2)), (2, Some(3))] {
+        let source = card(
+            SOURCE,
+            face("Counted Spell", "{X}", TypeSet::SORCERY),
+            KeywordSet::EMPTY,
+            ABILITIES,
+        );
+        let mut engine = board(
+            7104,
+            source,
+            [
+                Seat::with(&[forest, forest]).holding(&[SOURCE]),
+                Seat::with(&[BODY, BODY, BODY]),
+            ],
+        );
+        float_all(&mut engine, me());
+        cast(&mut engine);
+        assert!(matches!(engine.pending(), Pending::ChooseNumber { .. }));
+        engine
+            .apply(me(), PlayerAction::ChooseNumber(x))
+            .expect("X is affordable");
+        if let Some(max) = most {
+            assert_eq!(asked(&engine), (3, 0, 0, max), "X = {x}");
+            let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+            choose(&mut engine, &bodies[..max as usize], &[]);
+        }
+        settle(&mut engine, me());
+        assert_eq!(bodies_in_hand(&engine), most.unwrap_or(0) as usize);
+    }
+}
+
+/// The number is read once. What was counted is gone when the ability
+/// resolves, and so is one of its targets: the rest are still targets and
+/// are acted on (CR 608.2b).
+#[test]
+fn a_later_change_takes_no_target_back() {
+    static ABILITIES: &[AbilityDef] = &[free(
+        BOUNCE_CREATURES,
+        Some(TargetReq::up_to_amount(
+            CREATURES,
+            &Amount::CountersOnSource(CounterKind::Charge),
+        )),
+    )];
+    let source = card(
+        SOURCE,
+        face("Counted Source", "{0}", TypeSet::ARTIFACT),
+        KeywordSet::EMPTY,
+        ABILITIES,
+    );
+    let mut engine = board(
+        7105,
+        source,
+        [Seat::with(&[SOURCE, RIG]), Seat::with(&[BODY, BODY, BODY])],
+    );
+    let source = the(&engine, ZoneLocation::Battlefield, SOURCE);
+    let rig = the(&engine, ZoneLocation::Battlefield, RIG);
+    let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+    give_counters(&mut engine, source, 2);
+    activate(&mut engine, me(), source, 0);
+    assert_eq!(asked(&engine), (3, 0, 0, 2));
+    choose(&mut engine, &bodies[..2], &[]);
+    give_counters(&mut engine, source, 0);
+    activate(&mut engine, me(), rig, 1);
+    choose(&mut engine, &bodies[..1], &[]);
+    settle(&mut engine, me());
+    assert_eq!(
+        objects(&engine, ZoneLocation::Graveyard(them()), BODY).len(),
+        1
+    );
+    assert_eq!(bodies_in_hand(&engine), 1, "the surviving target only");
+}
+
+/// A copy has as many targets as the spell it copies, whatever the count
+/// reads by then (CR 707.10), and each may be changed for one other (CR
+/// 707.10c): the number never is.
+#[test]
+fn a_copy_keeps_the_number_of_targets() {
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        BOUNCE_CREATURES,
+        targets = Some(TargetReq::up_to_amount(CREATURES, &OPPONENTS))
+    )];
+    let source = card(
+        SOURCE,
+        face("Counted Spell", "{0}", TypeSet::INSTANT),
+        KeywordSet::EMPTY,
+        ABILITIES,
+    );
+    let mut engine = board(
+        7106,
+        source,
+        [
+            Seat::with(&[RIG]).holding(&[SOURCE]),
+            Seat::with(&[BODY, BODY, BODY]),
+            Seat::with(&[]),
+        ],
+    );
+    let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+    let rig = the(&engine, ZoneLocation::Battlefield, RIG);
+    let spell = cast(&mut engine);
+    assert_eq!(asked(&engine), (3, 0, 0, 2));
+    choose(&mut engine, &bodies[..2], &[]);
+    // One opponent is left, so the count would now read one.
+    engine
+        .apply(PlayerId::new(2), PlayerAction::Concede)
+        .expect("a player may concede");
+    activate(&mut engine, me(), rig, 0);
+    choose(&mut engine, &[spell], &[]);
+    walk_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseTargets { .. })
+    });
+    for (slot, new) in [Some(bodies[2]), None].into_iter().enumerate() {
+        let Pending::ChooseTargets {
+            reason: crate::choice::TargetPrompt::Retarget { .. },
+            ..
+        } = engine.pending()
+        else {
+            panic!("expected slot {slot}, got {:?}", engine.pending())
+        };
+        choose(&mut engine, new.as_slice(), &[]);
+    }
+    settle(&mut engine, me());
+    assert_eq!(
+        bodies_in_hand(&engine),
+        3,
+        "the copy returned the third and the second, the spell the first"
+    );
+}
+
+/// "Whenever this deals combat damage to a player, return up to that many
+/// target creatures …": the number is the damage of that event.
+#[test]
+fn a_damage_trigger_counts_the_damage() {
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::DealsCombatDamageToPlayer(&Filter::This),
+        BOUNCE_CREATURES,
+        targets = Some(TargetReq::up_to_amount(CREATURES, &Amount::EventAmount))
+    )];
+    let source = card(
+        SOURCE,
+        creature_face("Counted Attacker", "{0}", 2, 2),
+        KeywordSet::EMPTY,
+        ABILITIES,
+    );
+    let mut engine = board(
+        7107,
+        source,
+        [Seat::with(&[SOURCE]), Seat::with(&[BODY, BODY, BODY])],
+    );
+    let attacker = the(&engine, ZoneLocation::Battlefield, SOURCE);
+    let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+    walk_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == me()),
+    );
+    engine
+        .apply(
+            me(),
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(attacker, Defender::Player(them()))],
+            },
+        )
+        .expect("the attack is legal");
+    walk_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseTargets { .. })
+    });
+    assert_eq!(asked(&engine), (4, 0, 0, 2), "2 damage, four creatures");
+    choose(&mut engine, &bodies[..2], &[]);
+    settle(&mut engine, me());
+    assert_eq!(bodies_in_hand(&engine), 2);
+}
+
+/// A loyalty cost moves the counters the ability counts, after the targets
+/// are chosen (CR 606.4, 601.2h). The second instance of "target" is asked
+/// before the cost as well.
+#[test]
+fn a_loyalty_ability_counts_before_its_cost() {
+    static ABILITIES: &[AbilityDef] = &[loyalty!(
+        -2,
+        TAP_CREATURES,
+        targets = Some(TargetReq::up_to_amount(
+            CREATURES,
+            &Amount::CountersOnSource(CounterKind::Loyalty)
+        )),
+        second_targets = Some(TargetReq::up_to_amount(
+            CREATURES,
+            &Amount::CountersOnSource(CounterKind::Loyalty)
+        ))
+    )];
+    let mut walker = face("Counted Walker", "{0}", TypeSet::PLANESWALKER);
+    walker.loyalty = Some(3);
+    let source = card(SOURCE, walker, KeywordSet::EMPTY, ABILITIES);
+    let mut engine = board(
+        7108,
+        source,
+        [Seat::with(&[SOURCE]), Seat::with(&[BODY, BODY, BODY, BODY])],
+    );
+    let walker = the(&engine, ZoneLocation::Battlefield, SOURCE);
+    activate(&mut engine, me(), walker, 0);
+    assert_eq!(asked(&engine), (4, 0, 0, 3));
+    choose(&mut engine, &[], &[]);
+    assert_eq!(asked(&engine), (4, 0, 0, 3), "the second instance");
+    choose(&mut engine, &[], &[]);
+    settle(&mut engine, me());
+    assert_eq!(
+        engine
+            .state()
+            .object(walker)
+            .map(|o| o.counters.get(CounterKind::Loyalty)),
+        Some(1)
+    );
+}
+
+/// Every instance of "target" counts for itself, wherever it is asked: the
+/// second of a spell, of an activated ability and of a trigger, and the one
+/// of a trigger's chosen mode.
+#[test]
+fn a_later_instance_of_target_counts_too() {
+    const SECOND: Option<TargetReq> = Some(TargetReq::up_to_amount(CREATURES, &OPPONENTS));
+    static SPELL: &[AbilityDef] = &[spell!(
+        TAP_CREATURES,
+        targets = Some(TargetReq::one(CREATURES)),
+        second_targets = SECOND
+    )];
+    static ENTERS: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        TAP_CREATURES,
+        targets = Some(TargetReq::one(CREATURES)),
+        second_targets = SECOND
+    )];
+    static ENTERS_WITH_MODES: &[AbilityDef] = &[modal_triggered!(
+        Trigger::ETB,
+        &[
+            mode!(&[Effect::GainLife {
+                amount: Amount::Fixed(1)
+            }]),
+            mode!(TAP_CREATURES, targets = SECOND),
+        ]
+    )];
+    for (types, abilities, modal) in [
+        (TypeSet::SORCERY, SPELL, false),
+        (TypeSet::ARTIFACT, ENTERS, false),
+        (TypeSet::ARTIFACT, ENTERS_WITH_MODES, true),
+    ] {
+        let source = card(
+            SOURCE,
+            face("Counted Twice", "{0}", types),
+            KeywordSet::EMPTY,
+            abilities,
+        );
+        let mut engine = board(
+            7109,
+            source,
+            [
+                Seat::with(&[]).holding(&[SOURCE]),
+                Seat::with(&[BODY, BODY, BODY]),
+                Seat::with(&[]),
+            ],
+        );
+        let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+        cast(&mut engine);
+        walk_until(&mut engine, |e| {
+            matches!(
+                e.pending(),
+                Pending::ChooseTargets { .. } | Pending::ChooseCastMode { .. }
+            )
+        });
+        if modal {
+            engine
+                .apply(me(), PlayerAction::ChooseMode(1))
+                .expect("the counted mode");
+        } else {
+            assert_eq!(asked(&engine), (3, 0, 1, 1), "the first is one target");
+            choose(&mut engine, &bodies[..1], &[]);
+        }
+        assert_eq!(asked(&engine), (3, 0, 0, 2), "two opponents");
+        choose(&mut engine, &bodies[..2], &[]);
+        settle(&mut engine, me());
+    }
+}
+
+/// A count that is a minimum as well has to be met: a spell and an ability
+/// that cannot are not offered (CR 601.2c, 602.2b), and a trigger that
+/// cannot is removed (CR 603.3d).
+#[test]
+fn an_exact_count_that_cannot_be_met_is_not_announced() {
+    const EACH: Option<TargetReq> = Some(TargetReq::exactly_amount(CREATURES, &OPPONENTS));
+    static SPELL: &[AbilityDef] = &[spell!(TAP_CREATURES, targets = EACH)];
+    static PERMANENT: &[AbilityDef] = &[
+        free(TAP_CREATURES, EACH),
+        triggered!(Trigger::ETB, TAP_CREATURES, targets = EACH),
+    ];
+    for bodies in [1, 2] {
+        let seats = |mine: Seat| [mine, Seat::with(&vec![BODY; bodies]), Seat::with(&[])];
+        let source = card(
+            SOURCE,
+            face("Counted Spell", "{0}", TypeSet::SORCERY),
+            KeywordSet::EMPTY,
+            SPELL,
+        );
+        let engine = board(7110, source, seats(Seat::with(&[]).holding(&[SOURCE])));
+        let held = the(&engine, ZoneLocation::Hand(me()), SOURCE);
+        assert_eq!(offer(&engine).1.castable.contains(&held), bodies == 2);
+
+        let source = card(
+            SOURCE,
+            face("Counted Source", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            PERMANENT,
+        );
+        let mut engine = board(7111, source, seats(Seat::with(&[]).holding(&[SOURCE])));
+        cast(&mut engine);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseTargets { .. })
+                || (e.state().zones.stack_is_empty()
+                    && !objects(e, ZoneLocation::Battlefield, SOURCE).is_empty())
+        });
+        if bodies == 2 {
+            assert_eq!(asked(&engine), (2, 0, 2, 2));
+            let all = objects(&engine, ZoneLocation::Battlefield, BODY);
+            choose(&mut engine, &all, &[]);
+            settle(&mut engine, me());
+        }
+        let source = the(&engine, ZoneLocation::Battlefield, SOURCE);
+        assert_eq!(
+            offer(&engine).1.abilities.contains(&(source, 0)),
+            bodies == 2
+        );
+    }
+}

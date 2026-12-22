@@ -2617,6 +2617,7 @@ pub(crate) mod disguise;
 pub(crate) mod division;
 mod room;
 mod storied;
+mod target_count;
 mod targeting;
 pub use decision::{DecisionContext, ability_effects};
 pub use decision_note::DecisionNote;

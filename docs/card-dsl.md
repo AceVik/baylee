@@ -3885,6 +3885,22 @@ The compact DSL value 255 explicitly means unbounded, not exactly 255:
 caps that maximum to its actual legal options. Both pending bounds are `u32`;
 exactly-X targeting also preserves the full X instead of truncating at 255.
 
+`TargetReq::up_to_amount(spec, &Amount)`, `exactly_amount(spec, &Amount)` and
+`counted(spec, &min, &max)` print a number of targets that is itself a count:
+"up to X target creatures, where X is the number of verse counters on this",
+"up to that many", "if the gift was promised, instead two target cards"
+(`Amount::IfCondition` with `Condition::GiftWasPromised`, `Bargained`, or
+`YourTurn` and the main phases of `DuringStep`). The engine reads the count
+once, when the targets are chosen and before any cost is paid (CR 601.2c,
+602.2b, 603.3d): a sacrificed source still counts, a later change takes no
+target back, and a copy keeps the number it copied. Only an amount with an
+answer at that moment may be a bound
+(`Amount::known_when_targets_are_chosen`); any other is a compile error of the
+card and never a bound of 0. The literal `min` and `max` beside it hold the
+widest range possible. A count cannot be combined with another
+`TargetConstraint`. A kicked spell with another requirement keeps
+`FaceDef::kicked_targets`, and one target per kick `times_kicked_plus`.
+
 `Effect::PayManaToPreventDamage { player, amount }` captures its affected player,
 opens a mana-only resolution window, then asks `NumberPrompt::ManaPayment`.
 `ManaPayment::AnyAmount { preventable_damage }` describes the benefit, not a
