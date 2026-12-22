@@ -1432,6 +1432,14 @@ pub enum Rider {
     Solved,
     /// A synthetic miracle trigger or its copy (CR 702.94b).
     MiracleTrigger,
+    /// This exiled card haunts that permanent (CR 702.55b).
+    Haunting(baylee_core::ids::DamageSourceRef),
+    /// How many Phyrexian mana symbols of a compleated spell's cost were paid
+    /// with life (CR 702.150a). A copy of the spell has it too (CR 707.10).
+    CompleatedWithLife(u8),
+    /// On the object that keeps a paradigm ability for the rest of the game
+    /// (CR 702.192a): the card and face it makes a copy of.
+    Paradigm(CardRef, u8),
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1494,6 +1502,7 @@ impl Rider {
             | Self::PlottedOnTurn(_)
             | Self::WarpedInExile(_)
             | Self::CipherEncodedOn { .. }
+            | Self::Haunting(_)
             | Self::ChampionedBy { .. }
             | Self::NotedCounter(_, _)
             | Self::ActivationManaNote { .. }
@@ -1510,6 +1519,8 @@ impl Rider {
             | Self::RevealedInHandCantPlayUntilTurn
             | Self::EventSubject(_)
             | Self::GrantedActivated
+            | Self::CompleatedWithLife(_)
+            | Self::Paradigm(..)
             | Self::ExhaustedAbility(_)
             | Self::EntrySacrifices(_)
             | Self::SecondChosenSubtype(_)

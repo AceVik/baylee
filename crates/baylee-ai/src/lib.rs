@@ -14,6 +14,7 @@
 use baylee_cards_pool as _;
 
 mod activate;
+mod attack_caps;
 mod board;
 pub mod combat;
 mod constrained;
@@ -529,6 +530,7 @@ impl HeuristicAgent {
                     &limits,
                     &defenders,
                 );
+                let obeyed = attack_caps::keep(self, view, obeyed, &required, &limits, &defenders);
                 PlayerAction::DeclareAttackers {
                     attackers: combat::enforce_co_attackers(
                         self,

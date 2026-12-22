@@ -452,7 +452,14 @@ pub fn features(def: &CardDef) -> Vec<f32> {
             def.partner,
             PartnerKind::ChooseABackground
         ))),
-        f32::from(u8::from(matches!(def.partner, PartnerKind::FriendsForever))),
+        // "Partner—[text]" pairs with the same text, whichever it is.
+        f32::from(u8::from(matches!(
+            def.partner,
+            PartnerKind::FriendsForever
+                | PartnerKind::Survivors
+                | PartnerKind::FatherAndSon
+                | PartnerKind::CharacterSelect
+        ))),
         f32::from(u8::from(matches!(
             def.partner,
             PartnerKind::DoctorsCompanion

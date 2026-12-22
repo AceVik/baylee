@@ -2536,6 +2536,58 @@ pub enum Modifier {
     /// or for the players the rule names itself (CR 604.1, 613.11). Appended to
     /// preserve replay identities.
     Rule(crate::static_rule::StaticRule),
+    /// Replicate with a printed cost (CR 702.56a), granted on the stack:
+    /// "artifact spells you cast have replicate {2}{U}". Appended to preserve
+    /// replay identities.
+    GrantReplicate(baylee_core::mana::ManaCost),
+    /// Harmonize with a printed cost (CR 702.180a), said by the card itself in
+    /// its graveyard: "you may cast this card from your graveyard by paying
+    /// [cost] and tapping up to one untapped creature you control …". Beside
+    /// [`Self::GrantsHarmonizeManaCost`], whose cost is the mana cost. Appended
+    /// to preserve replay identities.
+    Harmonize(baylee_core::mana::ManaCost),
+    /// The affected object is the colour its source chose as it entered, and
+    /// no other (Alloy Golem, Shifting Sky; layer 5). Appended to preserve
+    /// replay identities.
+    SetColorToChosen,
+    /// "You may spend mana as though it were mana of any color to cast
+    /// [spells the filter names] or to activate abilities of [permanents it
+    /// names] you control" (CR 609.4b): the effect's controller may, on those
+    /// alone. Appended to preserve replay identities.
+    SpendManaOn {
+        /// The spells and sources meant, `Filter::This` for the card's own.
+        filter: &'static crate::Filter,
+        /// Whether it is said of casting.
+        spells: bool,
+        /// Whether it is said of activating.
+        abilities: bool,
+        /// The one kind of mana it is said of ("spend blue mana as though …");
+        /// `None` is every kind.
+        from: Option<baylee_core::mana::ManaColor>,
+        /// "Any type" pays for colourless too, "any color" does not.
+        any_type: bool,
+    },
+    /// "… has [ability] and loses all other abilities" (Imprisoned in the
+    /// Moon): [`Self::LoseAllAbilities`], but what the same source grants with
+    /// the same timestamp stands (CR 613.7). Written before the grants.
+    /// Appended to preserve replay identities.
+    LoseAllOtherAbilities,
+    /// "… is a [subtypes] [types] and loses all other card types"
+    /// (CR 205.1a, layer 4). Beside [`Self::BecomeTypes`], which keeps no
+    /// subtype at all, this keeps those that belong to a card type the object
+    /// still has (a Plains under Imprisoned in the Moon stays a Plains), and
+    /// lets the named ones replace the others of their own set. Appended to
+    /// preserve replay identities.
+    BecomeOnly {
+        /// The card types it has from now on.
+        types: baylee_core::types::TypeSet,
+        /// The subtypes named with them.
+        subtypes: &'static [baylee_core::ids::SubtypeId],
+    },
+    /// "… loses all land types" (Lithoform Blight, layer 4), and with them the
+    /// mana abilities of the basic ones (CR 305.6). Appended to preserve
+    /// replay identities.
+    LoseLandTypes,
     // --- end of lane "statics" ---
 }
 
@@ -2562,6 +2614,65 @@ pub enum ActivatedAbilityKind {
     Boast,
     /// Ninjutsu / Commander ninjutsu abilities (`CR 702.49a`).
     Ninjutsu,
+    // --- lane "statics" ---
+    /// Equip abilities (CR 702.6a).
+    Equip,
+    /// Crew abilities (CR 702.122a).
+    Crew,
+    /// Cycling and typecycling abilities (CR 702.29a, 702.29e).
+    Cycling,
+    /// Power-up abilities.
+    PowerUp,
+    // --- end of lane "statics" ---
+}
+
+impl ActivatedAbilityKind {
+    /// Whether `ability` is one of this kind, read off what the keyword stands
+    /// for: a definition holds no keyword's name.
+    #[must_use]
+    pub fn names(self, ability: &crate::AbilityDef) -> bool {
+        use crate::{AbilityDef, ActivationLimit, ActivationTiming, CostPart, Effect};
+        let (cost, effects, timing, limit, reduction) = match ability {
+            AbilityDef::Activated {
+                cost,
+                effects,
+                timing,
+                limit,
+                cost_reduction,
+                ..
+            }
+            | AbilityDef::ActivatedConditional {
+                cost,
+                effects,
+                timing,
+                limit,
+                cost_reduction,
+                ..
+            } => (cost, *effects, *timing, *limit, *cost_reduction),
+            _ => return false,
+        };
+        match self {
+            Self::Boast => limit == ActivationLimit::Boast,
+            Self::Ninjutsu => {
+                cost.parts.contains(&CostPart::ReturnUnblockedAttacker)
+                    || effects
+                        .iter()
+                        .any(|effect| matches!(effect, Effect::PutNinjutsuOntoBattlefield))
+            }
+            // "Attach this Equipment to target creature you control" at instant
+            // speed is another ability of an Equipment that has equip beside it.
+            Self::Equip => {
+                timing == ActivationTiming::SorcerySpeed
+                    && matches!(effects, [Effect::AttachSelf { .. }])
+            }
+            Self::Crew => cost
+                .parts
+                .iter()
+                .any(|part| matches!(part, CostPart::Crew(_))),
+            Self::Cycling => ability.is_cycling(),
+            Self::PowerUp => reduction == Some(crate::CostReduction::OwnManaCostIfEnteredThisTurn),
+        }
+    }
 }
 
 /// Target characteristic read by [`Modifier::EquipCostsLessByTargetAmount`].
@@ -2976,10 +3087,12 @@ impl Modifier {
             | Self::AddChosenSubtype
             | Self::BecomeType { .. }
             | Self::BecomeTypes { .. }
+            | Self::BecomeOnly { .. }
+            | Self::LoseLandTypes
             | Self::AddTypeIfCountersAtLeast { .. }
             | Self::CopyLastExiledCreaturePTAndSubtypes => Layer::Type,
             // Layer 5: color-changing effects.
-            Self::AddColor(_) | Self::SetColor(_) => Layer::Color,
+            Self::AddColor(_) | Self::SetColor(_) | Self::SetColorToChosen => Layer::Color,
             // Layer 6: ability-adding and -removing effects.
             Self::AddKeyword(_)
             | Self::RemoveKeyword(_)
@@ -2988,6 +3101,7 @@ impl Modifier {
             | Self::LoseAllBandsWithOther
             | Self::CantHaveKeywords(_)
             | Self::LoseAllAbilities
+            | Self::LoseAllOtherAbilities
             | Self::AddKeywordIfCountersAtLeast { .. }
             | Self::GrantActivated { .. }
             | Self::GrantActivatedDefinition(_)
@@ -3008,6 +3122,8 @@ impl Modifier {
             | Self::GrantCascade(_)
             | Self::GrantCasualty(_)
             | Self::GrantReplicateCardManaCost
+            | Self::GrantReplicate(_)
+            | Self::Harmonize(_)
             | Self::GrantRipple(_)
             | Self::GrantBlitzCardManaCost
             | Self::GrantProwl(_)
@@ -3204,6 +3320,7 @@ impl Modifier {
             | Self::ManaIsAnyColor
             | Self::SpendManaAs { .. }
             | Self::SpendManaAsAnyColor
+            | Self::SpendManaOn { .. }
             | Self::RevealsFirstDrawOnOwnTurns
             | Self::RevealsFirstDrawEachTurn
             | Self::SearchTakeover
@@ -3980,6 +4097,8 @@ pub enum ReplacementRule {
         /// New base toughness.
         toughness: i16,
     },
+    // --- lane "statics" ---
+    // --- end of lane "statics" ---
 }
 
 /// Event-cause predicate for [`ReplacementRule::TriggerMultiplierMatching`]
@@ -4151,6 +4270,14 @@ mod tests {
                 Layer::Type,
             ),
             (
+                Modifier::BecomeOnly {
+                    types: TypeSet::LAND,
+                    subtypes: &[],
+                },
+                Layer::Type,
+            ),
+            (Modifier::LoseLandTypes, Layer::Type),
+            (
                 Modifier::BecomeTypes {
                     types: TypeSet::CREATURE,
                     subtypes: &[],
@@ -4167,6 +4294,7 @@ mod tests {
             ),
             (Modifier::AddColor(ColorSet::of(Color::Red)), Layer::Color),
             (Modifier::SetColor(ColorSet::EMPTY), Layer::Color),
+            (Modifier::SetColorToChosen, Layer::Color),
             (Modifier::AddKeyword(KeywordSet::FLYING), Layer::Ability),
             (Modifier::RemoveKeyword(KeywordSet::FLYING), Layer::Ability),
             (Modifier::LoseKeywords, Layer::Ability),
@@ -4177,6 +4305,7 @@ mod tests {
                 Layer::Ability,
             ),
             (Modifier::LoseAllAbilities, Layer::Ability),
+            (Modifier::LoseAllOtherAbilities, Layer::Ability),
             (
                 Modifier::AddKeywordIfCountersAtLeast {
                     kind: crate::effect::CounterKind::Charge,
@@ -4248,6 +4377,14 @@ mod tests {
             (Modifier::GrantCascade(1), Layer::Ability),
             (Modifier::GrantCasualty(2), Layer::Ability),
             (Modifier::GrantReplicateCardManaCost, Layer::Ability),
+            (
+                Modifier::GrantReplicate(baylee_core::mana::ManaCost::ZERO),
+                Layer::Ability,
+            ),
+            (
+                Modifier::Harmonize(baylee_core::mana::ManaCost::ZERO),
+                Layer::Ability,
+            ),
             (Modifier::GrantRipple(4), Layer::Ability),
             (Modifier::GrantBlitzCardManaCost, Layer::Ability),
             (
@@ -4552,6 +4689,13 @@ mod tests {
             Modifier::SorceriesHaveFlash,
             Modifier::ManaIsAnyColor,
             Modifier::SpendManaAsAnyColor,
+            Modifier::SpendManaOn {
+                filter: &Filter::This,
+                spells: false,
+                abilities: true,
+                from: None,
+                any_type: true,
+            },
             Modifier::RevealsFirstDrawOnOwnTurns,
             Modifier::RevealsFirstDrawEachTurn,
             Modifier::SpendManaAs {

@@ -5,6 +5,8 @@ use baylee_core::ids::ObjectId;
 
 pub(crate) struct PowerPayment<'a> {
     state: &'a GameState,
+    /// Whether a Mount is saddled, and not a Vehicle crewed.
+    saddling: bool,
     plan: Option<LayerPlan>,
 }
 
@@ -25,6 +27,7 @@ impl<'a> PowerPayment<'a> {
                 .any(|effect| matches!(effect.modifier, Modifier::CrewSaddlePowerBonus(_)));
         Self {
             state,
+            saddling: !matches!(part, CostPart::Crew(_)),
             plan: relevant.then(|| LayerPlan::build(&state.effects)),
         }
     }
@@ -33,7 +36,12 @@ impl<'a> PowerPayment<'a> {
         let Some(object) = self.state.object(id) else {
             return 0;
         };
-        let base = i32::from(object.characteristics().power.unwrap_or(0));
+        let base = crate::static_rules::crewing_power(
+            self.state,
+            object,
+            self.saddling,
+            i32::from(object.characteristics().power.unwrap_or(0)),
+        );
         let Some(plan) = &self.plan else {
             return base;
         };

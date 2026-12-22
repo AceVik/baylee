@@ -9,11 +9,14 @@
 //! Nothing is kept: the answers follow from the effects on the table, which the
 //! state hash holds already.
 
-use crate::effects::ContinuousEffect;
+use crate::effects::{ContinuousEffect, EffectFilter};
 use crate::object::GameObject;
 use crate::state::GameState;
-use baylee_cards_dsl::{Filter, Modifier, PlayerRel, StaticRule};
-use baylee_core::ids::PlayerId;
+use baylee_cards_dsl::{
+    AbilityDef, ActivatedAbilityKind, Activations, Cost, Filter, Modifier, PlayerRel, StaticRule,
+    TypeSet,
+};
+use baylee_core::ids::{Defender, PlayerId};
 
 /// The effects that carry a rule of the same kind as `like`, whatever its
 /// payload, in registration order. Whom each is about is the next question.
@@ -41,7 +44,7 @@ pub(crate) fn holds(state: &GameState, object: &GameObject, rule: StaticRule) ->
 
 /// Whether the filter a rule carries names `object`, read as the ability's
 /// controller and source read it.
-fn payload_names(
+pub(crate) fn payload_names(
     state: &GameState,
     effect: &ContinuousEffect,
     filter: &'static Filter,
@@ -132,6 +135,92 @@ pub(crate) fn extra_land_plays(state: &GameState, player: PlayerId) -> u8 {
     })
 }
 
+const PAY_INSTEAD: StaticRule = StaticRule::AlternativeActivationCost {
+    kind: ActivatedAbilityKind::Equip,
+    cost: &Cost::FREE,
+    first_each_turn: false,
+};
+
+/// Whether any ability in this game has let a player pay another activation
+/// cost instead: the one bit an ordinary game asks for each price.
+pub(crate) fn may_pay_instead(state: &GameState) -> bool {
+    state.effects.may_have_rules(PAY_INSTEAD.bit())
+}
+
+/// The cost `player` may pay rather than the one `ability` of `source` prints
+/// (CR 118.9), the oldest where several say so: only one of them can stand in
+/// for a cost (CR 118.9a).
+pub(crate) fn alternative_activation_cost(
+    state: &GameState,
+    player: PlayerId,
+    source: &GameObject,
+    ability: &AbilityDef,
+) -> Option<&'static Cost> {
+    of_kind(state, PAY_INSTEAD).find_map(|(effect, rule)| {
+        let StaticRule::AlternativeActivationCost {
+            kind,
+            cost,
+            first_each_turn,
+        } = rule
+        else {
+            return None;
+        };
+        let said_of_all = matches!(effect.filter, EffectFilter::Dsl(Filter::Any));
+        (kind.names(ability)
+            && names_player(state, effect, PlayerRel::You, player)
+            && (said_of_all || crate::effects::applies_to(state, effect, source))
+            && !(first_each_turn && state.per_turn.keyword_activated(player, kind)))
+        .then_some(cost)
+    })
+}
+
+/// How many times more than once each power-up ability of `object` can be
+/// activated.
+pub(crate) fn extra_power_ups(state: &GameState, object: &GameObject) -> usize {
+    of_kind(state, StaticRule::PowerUpOnceMore)
+        .filter(|(effect, _)| crate::effects::applies_to(state, effect, object))
+        .count()
+}
+
+/// The players and permanents only so many creatures can attack, each with the
+/// strictest number said of it (CR 508.1c), a permanent once per permanent.
+pub(crate) fn attack_caps(state: &GameState) -> Vec<(Defender, usize)> {
+    let mut caps: Vec<(Defender, usize)> = Vec::new();
+    let mut cap = |defender, count: u8| match caps.iter_mut().find(|(d, _)| *d == defender) {
+        Some((_, least)) => *least = (*least).min(usize::from(count)),
+        None => caps.push((defender, usize::from(count))),
+    };
+    for (effect, rule) in of_kind(state, StaticRule::YouAreAttackedByAtMost(0)) {
+        if let StaticRule::YouAreAttackedByAtMost(count) = rule
+            && names_player(state, effect, PlayerRel::You, effect.controller)
+        {
+            cap(Defender::Player(effect.controller), count);
+        }
+    }
+    for (effect, rule) in of_kind(state, StaticRule::AttackedByAtMost(0)) {
+        let StaticRule::AttackedByAtMost(count) = rule else {
+            continue;
+        };
+        for id in state.battlefield_seen() {
+            let Some(object) = state.object(id) else {
+                continue;
+            };
+            let types = object.characteristics().types;
+            let defender = if types.contains(TypeSet::BATTLE) {
+                Defender::Battle(id)
+            } else if types.contains(TypeSet::PLANESWALKER) {
+                Defender::Planeswalker(id)
+            } else {
+                continue;
+            };
+            if crate::effects::applies_to(state, effect, object) {
+                cap(defender, count);
+            }
+        }
+    }
+    caps
+}
+
 /// Whether a rule keeps `player` from searching libraries (CR 701.23, 101.2).
 pub(crate) fn cant_search_libraries(state: &GameState, player: PlayerId) -> bool {
     const ANY: StaticRule = StaticRule::CantSearchLibraries {
@@ -141,4 +230,97 @@ pub(crate) fn cant_search_libraries(state: &GameState, player: PlayerId) -> bool
         matches!(rule, StaticRule::CantSearchLibraries { who }
             if names_player(state, effect, who, player))
     })
+}
+
+/// What `object` counts for when it is tapped to crew a Vehicle or, `saddling`,
+/// a Mount, with `power` as the ordinary answer (CR 702.122a, 702.171a).
+pub(crate) fn crewing_power(
+    state: &GameState,
+    object: &GameObject,
+    saddling: bool,
+    power: i32,
+) -> i32 {
+    let mut base = power;
+    let mut more = 0_i32;
+    let like = StaticRule::CrewsWith {
+        saddles: false,
+        toughness: false,
+        plus: 0,
+    };
+    for (effect, rule) in of_kind(state, like) {
+        let StaticRule::CrewsWith {
+            saddles,
+            toughness,
+            plus,
+        } = rule
+        else {
+            continue;
+        };
+        if saddling && !saddles || !crate::effects::applies_to(state, effect, object) {
+            continue;
+        }
+        if toughness {
+            base = i32::from(object.characteristics().toughness.unwrap_or(0));
+        }
+        more = more.saturating_add(i32::from(plus));
+    }
+    base.saturating_add(more)
+}
+
+/// How many loyalty abilities of `object` a player may activate each turn
+/// (CR 606.3).
+pub(crate) fn loyalty_activations(state: &GameState, object: &GameObject) -> usize {
+    1 + usize::from(holds(state, object, StaticRule::LoyaltyTwice))
+}
+
+/// Whether `player` activates equip abilities any time they could cast an
+/// instant.
+pub(crate) fn equips_as_an_instant(state: &GameState, player: PlayerId) -> bool {
+    of_kind(state, StaticRule::EquipsAsAnInstant).any(|(effect, _)| effect.controller == player)
+}
+
+/// Whether `player` can't play `land` from where it is (CR 101.2).
+pub(crate) fn cant_play_land(state: &GameState, player: PlayerId, land: &GameObject) -> bool {
+    const ANY: StaticRule = StaticRule::CantPlayLands {
+        who: PlayerRel::You,
+        cards: &Filter::Any,
+    };
+    of_kind(state, ANY).any(|(effect, rule)| {
+        matches!(rule, StaticRule::CantPlayLands { who, cards }
+            if names_player(state, effect, who, player)
+                && payload_names(state, effect, cards, land))
+    })
+}
+
+const CANT_ACTIVATE: StaticRule = StaticRule::CantActivate {
+    who: PlayerRel::You,
+    sources: &Filter::Any,
+    which: Activations::Every,
+};
+
+/// Whether any ability in this game has forbidden activations by such a rule.
+pub(crate) fn may_forbid_activations(state: &GameState) -> bool {
+    state.effects.may_have_rules(CANT_ACTIVATE.bit())
+}
+
+/// Whether `player` can't activate `ability` of `source`; `None` is the mana
+/// ability of a basic land type (CR 305.6, 602.5).
+pub(crate) fn cant_activate(
+    state: &GameState,
+    player: PlayerId,
+    source: &GameObject,
+    ability: Option<&AbilityDef>,
+    mana: bool,
+) -> bool {
+    of_kind(state, CANT_ACTIVATE).any(|(effect, rule)| {
+        matches!(rule, StaticRule::CantActivate { who, sources, which }
+            if which.names(ability, mana)
+                && names_player(state, effect, who, player)
+                && payload_names(state, effect, sources, source))
+    })
+}
+
+/// Whether `creature` can't be tapped to crew a Vehicle.
+pub(crate) fn cant_crew(state: &GameState, creature: &GameObject) -> bool {
+    holds(state, creature, StaticRule::CantCrew)
 }

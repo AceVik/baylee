@@ -218,7 +218,10 @@ pub enum Filter {
     /// inner filter matches, read with the same "you" (Invoke Prejudice:
     /// "a creature spell that doesn't share a color with a creature you
     /// control" is `Not(SharesAColorWith(&YOUR_CREATURE))`). A colourless
-    /// object shares a colour with nothing (CR 105.2c).
+    /// object shares a colour with nothing (CR 105.2c). The object itself is
+    /// one of the permanents compared, where the inner filter takes it in:
+    /// "creatures that share a color with equipped creature" include the
+    /// equipped one (Konda's Banner).
     SharesAColorWith(&'static Filter),
     /// Shares at least one creature subtype with your commander (Path of
     /// Ancestry's scry rider).
@@ -408,7 +411,7 @@ pub enum Filter {
     /// Shares at least one creature type with an object matching the inner
     /// filter (`&Filter::This` for Mistform Warchief's "creature spells you
     /// cast that share a creature type with this creature", or a battlefield
-    /// filter for Coat of Arms).
+    /// filter), the object itself among them as in [`Self::SharesAColorWith`].
     SharesCreatureTypeWith(&'static Filter),
     /// Has the color chosen earlier in the current resolution (`Effect::ChooseColor`,
     /// CR 608.2d), falling back to the source permanent's persistent chosen color
@@ -699,6 +702,21 @@ pub enum Filter {
     /// has now, so one that lost them has none. Appended to preserve replay
     /// identities.
     HasToxic,
+    // --- lane "statics": append only at the end of this block ---
+    /// The creature the source haunts from exile (CR 702.55b), as the object
+    /// haunt's ability targeted, creature or not by now (CR 400.7). Appended to
+    /// preserve replay identities.
+    HauntedBySource,
+    /// A card its own resolution put where it is: the last that happened to it
+    /// on the stack was resolving, not being countered or losing its targets
+    /// (CR 608.2n; haunt on a spell, CR 702.55a). Appended to preserve replay
+    /// identities.
+    LastResolved,
+    /// "With the same name as this creature" (CR 201.2a): shares the source's
+    /// name, as it is or last was; the source itself does too, so "another" is
+    /// said beside it. Appended to preserve replay identities.
+    SameNameAsSource,
+    // --- end of the block of lane "statics" ---
 }
 
 /// What kind of source produced mana a spell was cast with

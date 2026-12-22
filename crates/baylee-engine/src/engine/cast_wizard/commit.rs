@@ -103,7 +103,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // colors spent (converge).
         let held_before = self.state.players[player.get() as usize].mana_pool.clone();
         let mut paid_mana = crate::object::PaidRecord {
-            mana_spending: casting::spell_mana_spending(&self.state, player, wizard.card),
+            mana_spending: casting::payment_spending(
+                &self.state,
+                player,
+                spend_for(&self.state, wizard, face),
+            ),
             ..Default::default()
         };
         // A free cast pays nothing but what is added to it: a kicker, the
@@ -1316,8 +1320,26 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.state.switch_face(card, def, i);
         }
         let cast_origin_zone = self.state.object(card).map(|o| o.zone);
+        let given_up = def
+            .is_some_and(|d| baylee_cards_dsl::sacrificed_after_flash(d.abilities_for_face(i)))
+            && !casting::sorcery_window(&self.state, player);
+        let compleated = def
+            .is_some_and(|d| baylee_cards_dsl::is_compleated(d.abilities_for_face(i)))
+            .then(|| phyrexian_life(wizard) / 2)
+            .and_then(|symbols| u8::try_from(symbols).ok())
+            .filter(|&symbols| symbols > 0);
         self.state
             .move_object(card, ZoneLocation::Stack, ZonePosition::Top, Cause::Spell)?;
+        if given_up {
+            self.state.sacrifice_after_flash(card, player);
+        }
+        if let Some(symbols) = compleated
+            && let Some(spell) = self.state.object_mut(card)
+        {
+            spell
+                .riders
+                .push(crate::object::Rider::CompleatedWithLife(symbols));
+        }
         // The cards delve exiled to pay this spell's cost are exiled with it:
         // a permanent's "cards exiled with [this object]" refers to exactly
         // those cards of the spell that became it (CR 607.2q; Murktide

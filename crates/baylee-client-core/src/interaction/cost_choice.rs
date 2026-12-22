@@ -23,7 +23,13 @@ pub fn either_cost_branch(source: AbilityRef, index: u8) -> Option<(&'static Cos
             })
             .nth(usize::from(index))
     };
-    let ability = match def.abilities.get(source.index as usize) {
+    let asked = def.abilities.get(source.index as usize);
+    // An activation can be asked this for a cost another ability offers.
+    let instead = || {
+        let either = asked.filter(|_| index == 0)?;
+        baylee_cards_dsl::cost_or_instead(def.abilities, either)
+    };
+    let ability = match asked {
         Some(
             AbilityDef::Activated { cost, .. }
             | AbilityDef::ActivatedConditional { cost, .. }
@@ -32,16 +38,20 @@ pub fn either_cost_branch(source: AbilityRef, index: u8) -> Option<(&'static Cos
         _ => None,
     };
     if source.index != 0 {
-        return ability;
+        return ability.or_else(instead);
     }
     let mut candidates = ability.into_iter().chain(
         def.faces
             .iter()
             .filter_map(|face| pick(face.mandatory_additional_costs)),
     );
-    let pair = candidates.next()?;
+    let Some(pair) = candidates.next() else {
+        return instead();
+    };
     candidates.all(|other| other == pair).then_some(pair)
 }
+
+const YOUR_PLANESWALKER: Filter = Filter::And(&[Filter::PLANESWALKER, Filter::ControlledByYou]);
 
 enum Label {
     Plain(Phrase),
@@ -49,13 +59,14 @@ enum Label {
     Life(u16),
     Reveal(&'static str),
     Blight(u32),
+    Crew(u8),
 }
 
 impl Label {
     fn of(cost: &Cost) -> Option<Self> {
         use CostPart::{
-            Discard, ExileFromGraveyard, Forage, PayLife, PutCounterOnOther, RevealFromHand,
-            Sacrifice, TapN,
+            Crew, Discard, ExileFromGraveyard, Forage, PayLife, PutCounterOnOther,
+            RemoveAnyCounter, RevealFromHand, Sacrifice, TapN,
         };
         if cost.mana != ManaCost::ZERO {
             return cost.parts.is_empty().then_some(Self::Mana(cost.mana));
@@ -84,6 +95,14 @@ impl Label {
                     n,
                 },
             ] if **filter == Filter::YOUR_CREATURE => Self::Blight(u32::from(*n)),
+            [Crew(power)] => Self::Crew(*power),
+            [
+                RemoveAnyCounter {
+                    count: 1,
+                    kind: Some(CounterKind::Loyalty),
+                    filter,
+                },
+            ] if **filter == YOUR_PLANESWALKER => Self::Plain(Phrase::CostChoiceLoyalty),
             _ => return None,
         })
     }
@@ -94,10 +113,12 @@ impl Label {
                 p.text_count(lang, 1)
             }
             Self::Plain(p) => p.text(lang).to_owned(),
+            Self::Mana(ManaCost::ZERO) => Phrase::CostChoiceMana.fill(lang, &["{0}"]),
             Self::Mana(mana) => Phrase::CostChoiceMana.fill(lang, &[&mana.to_string()]),
             Self::Life(life) => Phrase::BuybackPriceLife.fill(lang, &[&life.to_string()]),
             Self::Reveal(kind) => Phrase::CostChoiceReveal.fill(lang, &[kind]),
             Self::Blight(n) => Phrase::CostChoiceBlight.fill(lang, &[&n.to_string()]),
+            Self::Crew(n) => Phrase::CrewWithPower.fill(lang, &[&n.to_string()]),
         }
     }
 }
@@ -143,7 +164,26 @@ fn labels(pending: &Pending) -> Option<[Label; 2]> {
         return None;
     };
     let (a, b) = either_cost_branch(*source, *index)?;
-    Some([Label::of(a)?, Label::of(b)?])
+    labels_of(a, b)
+}
+
+/// Both complete costs in words, or neither.
+fn labels_of(a: &Cost, b: &Cost) -> Option<[Label; 2]> {
+    let price = |cost: &Cost| {
+        // A cycled card is discarded whichever of the two is paid.
+        let parts = cost.parts;
+        let parts = parts
+            .strip_suffix(&[CostPart::DiscardSelf])
+            .unwrap_or(parts);
+        if cost.mana == ManaCost::ZERO && parts.is_empty() {
+            return Some(Label::Mana(ManaCost::ZERO));
+        }
+        Label::of(&Cost {
+            mana: cost.mana,
+            parts,
+        })
+    };
+    Some([price(a)?, price(b)?])
 }
 
 pub(super) fn recognised(pending: &Pending) -> bool {
@@ -221,6 +261,46 @@ mod tests {
             prompt: YesNoPrompt::ChooseFirstCostBranch { index },
             source,
         }
+    }
+
+    /// What another permanent lets a player pay instead stands beside the
+    /// printed cost in the same words.
+    #[test]
+    fn a_cost_paid_instead_is_said_in_full() {
+        let sacrifice = Cost {
+            mana: ManaCost::ZERO,
+            parts: &[CostPart::Sacrifice(&Filter::YOUR_CREATURE)],
+        };
+        let loyalty = Cost {
+            mana: ManaCost::ZERO,
+            parts: &[CostPart::RemoveAnyCounter {
+                count: 1,
+                kind: Some(CounterKind::Loyalty),
+                filter: &YOUR_PLANESWALKER,
+            }],
+        };
+        let crew = Cost {
+            mana: ManaCost::ZERO,
+            parts: &[CostPart::Crew(3)],
+        };
+        let cycling = |parts| Cost {
+            mana: ManaCost::ZERO,
+            parts,
+        };
+        let words = |a: &Cost, b: &Cost| labels_of(a, b).map(|pair| pair.map(|l| l.text(Lang::En)));
+        assert_eq!(
+            words(&Cost::FREE, &sacrifice),
+            Some(["Pay {0}".to_owned(), "Sacrifice a creature".to_owned()])
+        );
+        let [first, second] = words(&loyalty, &crew).expect("both are known");
+        assert!(first.contains("loyalty counter") && second.starts_with("Crew 3"));
+        let [first, second] = words(
+            &cycling(&[CostPart::DiscardSelf]),
+            &cycling(&[CostPart::PayLife(2), CostPart::DiscardSelf]),
+        )
+        .expect("the discard goes without saying");
+        assert_eq!(first, "Pay {0}");
+        assert!(second.contains('2'));
     }
 
     #[test]

@@ -90,6 +90,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             return Err(EngineError::IllegalAction("too many attackers declared"));
         }
+        if !rules.within_defender_caps(attackers) {
+            return Err(EngineError::IllegalAction(
+                "too many creatures attack that player or planeswalker",
+            ));
+        }
         if attackers.len() > 1
             && attackers
                 .iter()

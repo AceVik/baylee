@@ -75,7 +75,55 @@ pub fn ability_mana_spending(
             }
         }
     }
+    if let Some(object) = state
+        .object(source)
+        .filter(|object| object.zone == Zone::Battlefield && object.controller == player)
+    {
+        allow_named_spending(state, player, object, false, &mut spending);
+    }
     spending
+}
+
+/// Adds what `player` may spend on this spell or this source's abilities alone
+/// ([`Modifier::SpendManaOn`](baylee_cards_dsl::Modifier::SpendManaOn),
+/// CR 609.4b).
+pub(super) fn allow_named_spending(
+    state: &GameState,
+    player: PlayerId,
+    object: &crate::object::GameObject,
+    casting: bool,
+    spending: &mut ManaSpending,
+) {
+    if !state.effects.may_change_mana_spending() {
+        return;
+    }
+    for effect in state.effects.iter().filter(|fx| fx.controller == player) {
+        let baylee_cards_dsl::Modifier::SpendManaOn {
+            filter,
+            spells,
+            abilities,
+            from,
+            any_type,
+        } = effect.modifier
+        else {
+            continue;
+        };
+        if !(if casting { spells } else { abilities })
+            || !crate::static_rules::payload_names(state, effect, filter, object)
+        {
+            continue;
+        }
+        for actual in ManaColor::ALL {
+            if from.is_some_and(|only| only != actual) {
+                continue;
+            }
+            for required in ManaColor::ALL {
+                if any_type || required != ManaColor::Colorless {
+                    spending.allow(actual, required);
+                }
+            }
+        }
+    }
 }
 
 /// Spending permission follows the exact exiled card incarnation, not its owner.

@@ -3,6 +3,7 @@
 
 use baylee_core::types::SubtypeKind;
 
+use super::copy_haste::CopyHaste;
 use super::trace::{self, Reader};
 use super::{
     BlockRole, CLUE_TOKEN_SCRIPT, Chain, Params, Price, Tx, Unless, asks_for_an_object,
@@ -11543,7 +11544,7 @@ impl Tx<'_> {
         )])
     }
 
-    fn wave24a_take_copy_riders(p: &mut Params) -> Option<(bool, bool, bool, &'static str)> {
+    fn wave24a_take_copy_riders(p: &mut Params) -> Option<(bool, bool, CopyHaste, &'static str)> {
         let tapped = match p
             .take("TokenTapped")
             .or_else(|| p.take("Tapped"))
@@ -11558,14 +11559,7 @@ impl Tx<'_> {
             Some("True") => true,
             Some(_) => return None,
         };
-        let haste_until_eot = match (
-            p.take("PumpKeywords").as_deref(),
-            p.take("PumpDuration").as_deref(),
-        ) {
-            (None, None) => false,
-            (Some("Haste"), None | Some("EOT" | "UntilEndOfTurn")) => true,
-            _ => return None,
-        };
+        let haste_until_eot = CopyHaste::take(p)?;
         let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
@@ -11655,15 +11649,17 @@ impl Tx<'_> {
             return None;
         }
         self.wave24a_take_optional_cleanup(after, sub)?;
+        let copy = haste_until_eot.on(&format!(
+            "Effect::CreateTokenCopy {{ target: {copy_target}, controller: {controller}, \
+             amount: {amount}, mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
+             haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}"
+        ));
         Some(vec![
             format!("Effect::exile({target})"),
             format!(
                 "Effect::IfCondition {{ \
                  condition: Condition::AmountAtLeast(Amount::ThisWay(ThisWay::ExiledFromGraveyard(&Filter::Any)), 1), \
-                 then: &[Effect::CreateTokenCopy {{ target: {copy_target}, controller: {controller}, \
-                 amount: {amount}, mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
-                 haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}], \
-                 otherwise: &[] }}"
+                 then: &[{copy}], otherwise: &[] }}"
             ),
         ])
     }
@@ -11900,6 +11896,12 @@ impl Tx<'_> {
             } else {
                 format!("Condition::All(&[{}])", clauses.join(", "))
             };
+            let copy = haste_until_eot.on(&format!(
+                "Effect::CreateTokenCopy {{ target: {target}, controller: {controller}, \
+                 amount: {amount}, mods: &[{mods_list}], tapped: {cp_tapped}, \
+                 attacking: {attacking}, haste_until_eot: {haste_until_eot}, \
+                 cleanup: {cleanup} }}"
+            ));
             return Some(vec![
                 format!(
                     "Effect::GraveyardToBattlefield {{ target: {target}, \
@@ -11907,11 +11909,7 @@ impl Tx<'_> {
                 ),
                 format!(
                     "Effect::IfCondition {{ condition: {full_cond}, \
-                     then: &[Effect::CreateTokenCopy {{ target: {target}, \
-                     controller: {controller}, amount: {amount}, mods: &[{mods_list}], \
-                     tapped: {cp_tapped}, attacking: {attacking}, \
-                     haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}], \
-                     otherwise: &[] }}"
+                     then: &[{copy}], otherwise: &[] }}"
                 ),
             ]);
         }

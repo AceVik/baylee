@@ -281,6 +281,8 @@ fn close_face(tx: &mut Tx<'_>) -> Option<()> {
     tx.paired_may_play_all_consumed()?;
     tx.paired_gy_etb_all_consumed()?;
     tx.wave30_apply_extra_spell_conditions()?;
+    tx.lane_ascend_first()?;
+    tx.lane_paradigm_last()?;
     let abilities = &tx.body.abilities;
     if abilities
         .iter()

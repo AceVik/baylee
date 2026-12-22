@@ -427,7 +427,7 @@ impl DeckBuilder {
         if let Some(limits) = self.limited() {
             return Phrase::CheckCountExactly.fill(lang, &[&have, &limits.total.to_string()]);
         }
-        if let Some(limits) = formats::limits_of(self.held_format()) {
+        if let Some(limits) = formats::limits_led_by(self.held_format(), &self.leader_indices()) {
             let phrase = if limits.exact {
                 Phrase::CheckCountExactly
             } else {

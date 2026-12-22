@@ -632,6 +632,27 @@ express at all yet.
   `CopyLimit::Format` leaves it to the format. It is a fact for deck
   construction (`baylee_cards::formats::copy_limit`), not an ability: a game
   never reads it.
+- `StaticRule::AlternativeActivationCost { kind, cost, first_each_turn }`: "you
+  may pay {0} rather than pay the equip cost of the first equip ability you
+  activate each turn" (CR 118.9). `kind` is the keyword (`Equip`, `Crew`,
+  `Cycling`, `PowerUp`), `cost` the whole cost paid instead. With `Filter::Any`
+  it is said of every such ability its controller activates, with `Filter::This`
+  of the card's own. A printed cost of mana alone is replaced without a question;
+  one that sacrifices, discards or pays life is offered beside the other.
+- `StaticRule::PowerUpOnceMore`: "each power-up ability of permanents you control
+  can be activated an additional time". Two of them add up.
+- `StaticRule::AttackedByAtMost(n)` is said of the planeswalker or battle that is
+  attacked, `StaticRule::YouAreAttackedByAtMost(n)` with `Filter::Any` of the
+  player who controls the ability (CR 508.1c). `Modifier::MaxAttackersPerCombat`
+  stays the cap on all attackers together.
+- `Modifier::GrantReplicate(cost)`: "artifact spells you cast have replicate
+  {2}{U}", with a filter that names the stack. `GrantReplicateCardManaCost` is
+  the form whose cost is the spell's own.
+- `CardDef.deck_rules: &[DeckRule]`: what a deck led by this card can hold that
+  its format would refuse ("Rulebreaker"). `DeckRule::AnyIdentity` and
+  `OneMoreColor` name cards by `CardPhrase` (types, a subtype, basic lands, a
+  least mana value), `NoMaximumSize` stands alone. For deck construction only,
+  as `copies` is (`baylee_cards::formats`, `docs/banlists-and-formats.md`).
 - `Modifier::Rule(StaticRule)` is a static ability that changes one rule of the
   game for what it names and no characteristic (CR 604.1, 613.11): the legend
   rule off, blocking despite shadow or as though with reach against some
@@ -642,6 +663,72 @@ express at all yet.
   `baylee-engine/src/static_rules.rs` one question per rule, asked by the code
   that applies the ordinary rule. A new one is a variant at the end with a bit
   of its own, its question, and its arm in `scriptgen/lane_static_rules.rs`.
+- `StaticRule::SacrificedAfterFlash` beside a `GrantFlash` for the card itself:
+  "You may cast this spell as though it had flash. If you cast it any time a
+  sorcery couldn't have been cast, the controller of the permanent it becomes
+  sacrifices it at the beginning of the next cleanup step."
+- `Modifier::Harmonize(cost)`: "Harmonize {cost}" (CR 702.180a), said by the
+  card with `zone = ZoneRef::Graveyard(PlayerRel::You)`. `GrantsHarmonizeManaCost`
+  is the form whose cost is the mana cost.
+- `Condition::EventManaSpentAboveStats`: "if the amount of mana spent to cast that
+  spell is greater than this creature's power or this creature's toughness" (Increment,
+  CR 702.191a), under `Trigger::YouCast`.
+- `Effect::ExileSourceHaunting` with `Filter::HauntedBySource` and
+  `Filter::LastResolved`: haunt (CR 702.55). The effect exiles the source, or
+  the card of the resolving spell, haunting the target; the trigger "when the
+  creature it haunts dies" watches `HauntedBySource` from exile.
+- `SpellMode.escalate: bool`: `additional_cost` is an escalate cost
+  (CR 702.120a), paid for each chosen mode beyond the first.
+- `Effect::Ascend`: ascend on an instant or sorcery (CR 702.131a), the first of
+  its effects, so that `Condition::CitysBlessing` later in the spell sees it.
+- `Filter::SameNameAsSource`: objects with the source's own name, the source
+  among them (CR 201.2a). Compose with `Filter::Not(&Filter::This)` for "other".
+- `Modifier::SetColorToChosen`: "this is the chosen color", with
+  `EnterModifier::ChooseColor` on the same card.
+- `Modifier::SpendManaOn { filter, spells, abilities, from, any_type }`: "you
+  may spend mana as though it were mana of any color to cast planeswalker
+  spells" or "to activate abilities of creatures you control" (CR 609.4b).
+  `from` is the one color said to be spent so, `any_type` pays colorless too.
+  `SpendManaAsAnyColor` is the form said of everything.
+- `Modifier::LoseAllOtherAbilities`: "has [ability] and loses all other
+  abilities". What the same source grants stands (CR 613.7).
+  `Modifier::BecomeOnly { types, subtypes }`: "is a colorless land and loses all
+  other card types" (CR 205.1a): subtypes of a card type it still has stay.
+  `Modifier::LoseLandTypes`: "loses all land types and abilities", its first half.
+- `StaticRule::CrewsWith { saddles, toughness, plus }`: "crews Vehicles using its
+  toughness rather than its power", "as though its power were 2 greater".
+  `Modifier::CrewSaddlePowerBonus` is the bonus said of both.
+- `StaticRule::LoyaltyTwice`: "the loyalty abilities of planeswalkers you control
+  twice each turn rather than only once" (CR 606.3); two of them are still twice.
+- `StaticRule::CantBeCopied` with `zone = ZoneRef::Stack`: "This spell can't be
+  copied." The copying effect does nothing and the spell stays.
+- `StaticRule::EquipsAsAnInstant` with `Filter::Any`: "you may activate equip
+  abilities any time you could cast an instant".
+- `StaticRule::CantPlayLands { who, cards }`: "you can't play lands from your
+  hand" with `cards: &Filter::InZone(ZoneRef::Hand)`; with `PlayerRel::Chosen` it
+  is what an effect says of its target. `Modifier::PlayersCantPlay` is the form
+  said of every player.
+- `StaticRule::CantActivate { who, sources, which }`: "players can't cycle cards",
+  "players can't activate planeswalkers' loyalty abilities". `Activations` says
+  which abilities, `sources` whose, in every zone unless it names one.
+  `Modifier::CantActivate` is the form said of permanents.
+- `StaticRule::CantCrew`: "can't crew Vehicles". It can still saddle.
+- `StaticRule::Compleated`: compleated (CR 702.150a), said by a planeswalker of
+  itself. Two loyalty counters fewer as it enters for each Phyrexian mana symbol
+  of its cost that was paid with life. Where other effects change the number too,
+  the engine takes the order that costs its controller least: after what adds and
+  doubles, before what halves (CR 616.1).
+- `Effect::Paradigm`: paradigm (CR 702.192a), behind the spell's other
+  instructions and followed by `Effect::ExileSource`. The first time a spell of
+  that name resolves for a player, they get to cast a copy of it at the beginning
+  of each of their first main phases for the rest of the game, whatever becomes
+  of the card. `Effect::CastParadigmCopy` is what that ability does; no card
+  prints it.
+- Gravestorm (CR 702.69a) is a `Trigger::SpellCast(&Filter::This)` that copies the
+  spell `Amount::EnteredThisTurn` times, counted from the battlefield to any
+  graveyard.
+- `PlayerRel::NonactivePlayers`: each player whose turn it is not. "Players can
+  cast spells only during their own turns" is `PlayersCantCast` of them.
 - `FaceDef.beam_me_up: Option<ManaCost>` is a printed "Beam me up {cost}": the
   card may be cast from its owner's graveyard for that mana and a creature
   returned to hand, and the spell is exiled when it leaves the stack.

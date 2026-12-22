@@ -997,6 +997,7 @@ fn modal_activation_value_is_unknown_until_a_mode_is_bound() {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
         }]
     );
     assert_eq!(

@@ -6849,6 +6849,26 @@ pub enum Effect {
     /// the card gone nobody is asked and the rest does not happen. Appended
     /// to preserve replay identities.
     ExileEventCardFromGraveyard,
+    // --- lane "statics": append only at the end of this block ---
+    /// Haunt (CR 702.55a): exile this card from the graveyard haunting the
+    /// target. The card stays bound to that creature ([`Filter::HauntedBySource`]).
+    /// Appended to preserve replay identities.
+    ExileSourceHaunting,
+    /// Ascend on an instant or sorcery (CR 702.131a): its controller gets the
+    /// city's blessing if they control ten or more permanents. Appended to
+    /// preserve replay identities.
+    Ascend,
+    /// Paradigm (CR 702.192a), the last instruction of the spell but one: the
+    /// first time a spell of this name resolves for its controller, they get to
+    /// cast a copy of it at the beginning of each of their first main phases for
+    /// the rest of the game. `ExileSource` follows it. Appended to preserve
+    /// replay identities.
+    Paradigm,
+    /// What comes of [`Self::Paradigm`]: create a copy of that card in exile,
+    /// which the controller may cast without paying its mana cost. No card
+    /// prints it. Appended to preserve replay identities.
+    CastParadigmCopy,
+    // --- end of the block of lane "statics" ---
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

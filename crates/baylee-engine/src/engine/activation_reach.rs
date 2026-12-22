@@ -89,7 +89,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(super) fn reaches_cast_mana(
         &self,
         player: PlayerId,
-        card: ObjectId,
         spend: crate::casting::SpendFor,
         cost: &ManaCost,
     ) -> bool {
@@ -98,7 +97,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if !legal.has_mana_source() {
             return false;
         }
-        if crate::casting::spell_mana_spending(&self.state, player, card) != ManaSpending::EXACT {
+        if crate::casting::payment_spending(&self.state, player, spend) != ManaSpending::EXACT {
             return true;
         }
         if self.taps_trigger_more_mana() {

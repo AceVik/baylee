@@ -214,6 +214,22 @@ pub(crate) fn matches_damage_source_with_choices(
     )
 }
 
+/// The colour of a kind of mana; colourless is no colour (CR 105.1).
+pub(crate) const fn color_of_mana(
+    mana: baylee_core::mana::ManaColor,
+) -> Option<baylee_core::color::Color> {
+    use baylee_core::color::Color;
+    use baylee_core::mana::ManaColor;
+    match mana {
+        ManaColor::White => Some(Color::White),
+        ManaColor::Blue => Some(Color::Blue),
+        ManaColor::Black => Some(Color::Black),
+        ManaColor::Red => Some(Color::Red),
+        ManaColor::Green => Some(Color::Green),
+        ManaColor::Colorless => None,
+    }
+}
+
 /// Whether `filter` directly or recursively reads [`Filter::OfSourceChosenColor`]
 /// or [`Filter::ChosenColor`].
 #[must_use]
@@ -751,6 +767,12 @@ pub(crate) fn matches_projected_with_choices(
                 .filter_map(|id| state.object(id))
                 .any(|exiled| exiled.characteristics().colors.intersects(chars.colors))
         }
+        Filter::SameNameAsSource => {
+            chars.name != crate::state::NAMELESS
+                && state
+                    .object_or_departed(this)
+                    .is_some_and(|source| source.characteristics().name == chars.name)
+        }
         Filter::SharesColorWithSource => {
             !chars.colors.is_empty()
                 && state
@@ -865,6 +887,15 @@ pub(crate) fn matches_projected_with_choices(
                 })
             })
         }
+        Filter::HauntedBySource => state.object(this).is_some_and(|card| {
+            card.riders.contains(&crate::object::Rider::Haunting(
+                baylee_core::ids::DamageSourceRef {
+                    object: obj.id,
+                    version: obj.version,
+                },
+            ))
+        }),
+        Filter::LastResolved => state.last_resolved(obj.id),
         Filter::HasToxic => {
             chars.abilities_lost.is_none()
                 && !chars.rules_text_lost
@@ -912,9 +943,7 @@ pub(crate) fn matches_projected_with_choices(
             .and_then(crate::object::GameObject::chosen_card_type)
             .is_some_and(|chosen| chars.types.intersects(chosen)),
         Filter::OfSourceChosenColor | Filter::ChosenColor => {
-            use baylee_core::color::Color;
-            use baylee_core::mana::ManaColor;
-            let chosen = match chosen_color
+            let chosen = chosen_color
                 .or_else(|| {
                     state
                         .resolution_chosen_color
@@ -922,25 +951,17 @@ pub(crate) fn matches_projected_with_choices(
                         .map(|(_, c)| c)
                 })
                 .or_else(|| state.object(this).and_then(|src| src.chosen_color))
-            {
-                Some(ManaColor::White) => Some(Color::White),
-                Some(ManaColor::Blue) => Some(Color::Blue),
-                Some(ManaColor::Black) => Some(Color::Black),
-                Some(ManaColor::Red) => Some(Color::Red),
-                Some(ManaColor::Green) => Some(Color::Green),
-                Some(ManaColor::Colorless) | None => None,
-            };
+                .and_then(color_of_mana);
             chosen.is_some_and(|c| chars.colors.contains(c))
         }
         // CR 105.2c: a colourless object shares a colour with nothing.
         Filter::SharesAColorWith(inner) => {
             !chars.colors.is_empty()
                 && state.battlefield_seen().any(|id| {
-                    id != obj.id
-                        && state.object(id).is_some_and(|other| {
-                            other.characteristics().colors.intersects(chars.colors)
-                                && matches_with_context(inner, state, other, you, context)
-                        })
+                    state.object(id).is_some_and(|other| {
+                        other.characteristics().colors.intersects(chars.colors)
+                            && matches_with_context(inner, state, other, you, context)
+                    })
                 })
         }
         Filter::FaceDown => obj.status.contains(crate::object::Status::FACE_DOWN),
@@ -951,11 +972,10 @@ pub(crate) fn matches_projected_with_choices(
                     .is_some_and(|src| target_pair::shares(chars, src.characteristics()))
             } else {
                 state.battlefield_seen().any(|id| {
-                    id != obj.id
-                        && state.object(id).is_some_and(|other| {
-                            target_pair::shares(chars, other.characteristics())
-                                && matches_with_context(inner, state, other, you, context)
-                        })
+                    state.object(id).is_some_and(|other| {
+                        target_pair::shares(chars, other.characteristics())
+                            && matches_with_context(inner, state, other, you, context)
+                    })
                 })
             }
         }

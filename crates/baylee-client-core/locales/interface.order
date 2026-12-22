@@ -1288,6 +1288,7 @@ CastImpending
 CastAwaken
 CastBeamMeUp
 CastMayhem
+CastHarmonize
 DifferentManaValues
 CastDash
 CastBlitz
@@ -4079,6 +4080,7 @@ CostChoiceReveal
 CostChoiceExileTwo
 CostChoiceForage
 CostChoiceBlight
+CostChoiceLoyalty
 CardFaceDown
 ArrivalWinsShort
 ArrivalLossesShort

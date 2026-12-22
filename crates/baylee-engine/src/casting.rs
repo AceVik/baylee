@@ -666,10 +666,22 @@ pub fn mode_set_cost(
     modes: &'static [baylee_cards_dsl::SpellMode],
     set: u8,
 ) -> ManaCost {
-    chosen_modes(modes, set).fold(base, |cost, (_, mode)| {
-        mode.additional_cost
-            .map_or(cost, |extra| cost.combine(&extra))
-    })
+    with_mode_costs(base, chosen_modes(modes, set))
+}
+
+/// `base` and what each of `chosen` adds: escalate's cost only from the second
+/// mode on (CR 702.120a).
+fn with_mode_costs(
+    base: ManaCost,
+    chosen: impl Iterator<Item = (usize, &'static baylee_cards_dsl::SpellMode)>,
+) -> ManaCost {
+    chosen
+        .enumerate()
+        .filter(|(nth, (_, mode))| *nth > 0 || !mode.escalate)
+        .fold(base, |cost, (_, (_, mode))| {
+            mode.additional_cost
+                .map_or(cost, |extra| cost.combine(&extra))
+        })
 }
 
 /// Multiplicity (`0..=15`) of mode `mode_index` (`< 8`) inside a packed
@@ -757,10 +769,7 @@ pub fn repeated_mode_set_cost(
     modes: &'static [baylee_cards_dsl::SpellMode],
     packed: u32,
 ) -> ManaCost {
-    chosen_repeated_modes(modes, packed).fold(base, |cost, (_, mode)| {
-        mode.additional_cost
-            .map_or(cost, |extra| cost.combine(&extra))
-    })
+    with_mode_costs(base, chosen_repeated_modes(modes, packed))
 }
 
 /// Every target clause across the chosen modes of `abilities` in printed order

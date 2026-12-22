@@ -1,5 +1,6 @@
 //! Reading `S: Mode$ AlternativeCost` onto `FaceDef::alternative_costs`.
 
+use super::lane_static::LaneRead;
 use super::{Bound, Params, Tx, count_bound};
 
 impl Tx<'_> {
@@ -24,6 +25,9 @@ impl Tx<'_> {
             && p.peek("ValidCard") != Some("Card.Self")
         {
             return self.battlefield_alternative_cost(p);
+        }
+        if let LaneRead::Mine(read) = self.lane_activation_instead(&p) {
+            return read;
         }
         match p.take("ValidSA").as_deref() {
             Some("Spell.Self") => {

@@ -563,6 +563,8 @@ impl GameState {
             super::reads::card_reads_opponents_attacked(def) || reads_last_turn_attacked;
         self.per_turn.activated_abilities_this_turn.tracked |=
             super::reads::card_reads_first_activated_each_turn(def);
+        self.per_turn.keyword_activations.tracked |=
+            super::reads::card_reads_first_keyword_activation(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
@@ -707,6 +709,8 @@ impl GameState {
             super::reads::card_reads_opponents_attacked(def) || reads_last_turn_attacked;
         self.per_turn.activated_abilities_this_turn.tracked |=
             super::reads::card_reads_first_activated_each_turn(def);
+        self.per_turn.keyword_activations.tracked |=
+            super::reads::card_reads_first_keyword_activation(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;

@@ -25,6 +25,7 @@
 //! attacks, which is one of the assignments its controller could have chosen.
 
 mod attack;
+mod attack_caps;
 mod block;
 mod damage;
 mod defenders;
@@ -677,6 +678,7 @@ fn landwalk_removed(state: &GameState, object: &crate::object::GameObject, times
             removal.modifier,
             baylee_cards_dsl::Modifier::LoseAllLandwalk
                 | baylee_cards_dsl::Modifier::LoseAllAbilities
+                | baylee_cards_dsl::Modifier::LoseAllOtherAbilities
                 | baylee_cards_dsl::Modifier::LoseKeywords
         ) && removal.timestamp >= timestamp
             && crate::effects::applies_to(state, removal, object)
@@ -695,6 +697,7 @@ fn bands_with_other_removed(
                 removal.modifier,
                 baylee_cards_dsl::Modifier::LoseAllBandsWithOther
                     | baylee_cards_dsl::Modifier::LoseAllAbilities
+                    | baylee_cards_dsl::Modifier::LoseAllOtherAbilities
             ) && removal.timestamp >= timestamp
                 && crate::effects::applies_to(state, removal, object)
         })

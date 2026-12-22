@@ -1029,7 +1029,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             let max_free = rules.max_free_requirement_score(id, &defenders);
             if max_free > 0 {
-                allowed.retain(|&d| rules.requirement_score(id, d) >= max_free);
+                if !rules.caps_a_defender() {
+                    allowed.retain(|&d| rules.requirement_score(id, d) >= max_free);
+                }
                 scored_required.push((id, max_free));
             }
             if allowed.len() < defenders.len() {
@@ -1047,6 +1049,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let (required, minimum) =
             rules.required_plan_with_pool(&scored_required, attacker, &defenders);
+        rules.seat_the_required_first(&required, &defenders, &mut limits);
         let minimum_required = Some(minimum);
         let alone = attackers
             .iter()

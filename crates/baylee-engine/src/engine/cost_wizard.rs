@@ -254,6 +254,8 @@ pub(crate) fn options_with_context(
                         o.controller == player
                             && !o.status.contains(Status::TAPPED)
                             && o.characteristics().types.contains(TypeSet::CREATURE)
+                            && !(matches!(part, CostPart::Crew(_))
+                                && crate::static_rules::cant_crew(state, o))
                     })
             })
             .copied()

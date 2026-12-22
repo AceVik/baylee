@@ -136,6 +136,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         ordinary = ordinary.saturating_add(extra_ab_inc.1);
         eligible = eligible.saturating_add(extra_ab_inc.0);
         let increase = eligible.saturating_add(ordinary);
+        let (cost, either) = self.cost_or_instead(player, source, ability_index, *cost);
         let mut base_mana = cost
             .mana
             .with_more_generic(waterbend_mana(cost.parts, x.unwrap_or(0)));
@@ -241,7 +242,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         } else {
             None
         };
-        let mut parts: SmallVec<[CostPart; 4]> = cost.parts.iter().copied().collect();
+        let mut parts: SmallVec<[CostPart; 4]> = cost.parts.iter().copied().chain(either).collect();
         if matches!(
             self.activation_definition(source, ability_index),
             Some(AbilityDef::Encore { .. })
@@ -270,7 +271,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             mana = mana.with_less_mana(&own_reduction, false);
         }
         mana = mana.with_less_generic(off);
-        let imposed = parts.len() - cost.parts.len();
+        let imposed = parts.len() - cost.parts.len() - usize::from(either.is_some());
         ActivationPrice {
             mana,
             parts,
@@ -282,6 +283,49 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     full.generic_total().saturating_sub(mana.generic_total()),
                 ),
             grantor,
+        }
+    }
+
+    /// What an activation costs before anything raises or lowers it, where a
+    /// static ability lets the player pay another cost instead (CR 118.9c):
+    /// the cost that stands, and the choice between the two where the player has
+    /// one to make.
+    ///
+    /// Nobody is asked whether they would rather pay mana than {0}. A printed
+    /// cost that sacrifices or discards can be worth paying, so it is offered
+    /// beside the other. A granted ability has no list to name its cost from and
+    /// takes the other one.
+    fn cost_or_instead(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        ability_index: u32,
+        printed: Cost,
+    ) -> (Cost, Option<CostPart>) {
+        if !crate::static_rules::may_pay_instead(&self.state) {
+            return (printed, None);
+        }
+        let instead = self.state.object(source).and_then(|object| {
+            let ability = self.activation_definition(source, ability_index)?;
+            crate::static_rules::alternative_activation_cost(&self.state, player, object, &ability)
+        });
+        let Some(instead) = instead else {
+            return (printed, None);
+        };
+        let only_mana = printed
+            .parts
+            .iter()
+            .all(|part| instead.parts.contains(part));
+        let listed = self
+            .state
+            .object(source)
+            .filter(|_| !only_mana && crate::choice::granted_slot(ability_index).is_none())
+            .and_then(|object| object.abilities(&self.lookup).get(ability_index as usize));
+        match listed {
+            Some(
+                AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. },
+            ) => (Cost::FREE, Some(CostPart::Either(instead, cost))),
+            _ => (*instead, None),
         }
     }
 
@@ -1290,33 +1334,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         ability_index: u32,
         keyword: baylee_cards_dsl::ActivatedAbilityKind,
     ) -> bool {
-        let Some(ability) = self.activation_definition(source, ability_index) else {
-            return false;
-        };
-        match keyword {
-            baylee_cards_dsl::ActivatedAbilityKind::Boast => {
-                matches!(
-                    ability,
-                    AbilityDef::Activated {
-                        limit: baylee_cards_dsl::ActivationLimit::Boast,
-                        ..
-                    } | AbilityDef::ActivatedConditional {
-                        limit: baylee_cards_dsl::ActivationLimit::Boast,
-                        ..
-                    }
-                )
-            }
-            baylee_cards_dsl::ActivatedAbilityKind::Ninjutsu => match ability {
-                AbilityDef::Activated { cost, effects, .. }
-                | AbilityDef::ActivatedConditional { cost, effects, .. } => {
-                    cost.parts.contains(&CostPart::ReturnUnblockedAttacker)
-                        || effects.iter().any(|e| {
-                            matches!(e, baylee_cards_dsl::Effect::PutNinjutsuOntoBattlefield)
-                        })
-                }
-                _ => false,
-            },
-        }
+        self.activation_definition(source, ability_index)
+            .is_some_and(|ability| keyword.names(&ability))
     }
 
     fn ability_preview_all_targets_match(

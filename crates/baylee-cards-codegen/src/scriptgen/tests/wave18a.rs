@@ -167,14 +167,14 @@ fn wave18a_affected_zone_stack_freerunning_prowl_and_honest_refusals() {
         velociraptor.abilities
     );
 
-    // Honest refusals: Assist, fixed-mana Replicate, Emerge, Offspring.
+    // Honest refusals: Assist, Replicate with X, Emerge, Offspring.
     for bad in [
         "Name:Yume, Chronicler of Valor\nManaCost:1 W\nTypes:Legendary Creature Human Druid\nPT:2/2\n\
          S:Mode$ Continuous | Affected$ Card.YouCtrl | Condition$ PlayerTurn | AffectedZone$ Stack | \
          AddKeyword$ Assist | CheckSVar$ X | SVarCompare$ EQ0\n\
          SVar:X:Count$ThisTurnCast_Card.YouCtrl",
         "Name:Threefold Signal\nManaCost:3\nTypes:Artifact\n\
-         S:Mode$ Continuous | Affected$ Card.YouCtrl+numColorsEQ3 | AffectedZone$ Stack | AddKeyword$ Replicate:3",
+         S:Mode$ Continuous | Affected$ Card.YouCtrl+numColorsEQ3 | AffectedZone$ Stack | AddKeyword$ Replicate:X",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }

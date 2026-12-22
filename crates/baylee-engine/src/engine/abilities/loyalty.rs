@@ -24,8 +24,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         })
     }
 
-    /// Whether this incarnation of `source` already activated a loyalty
-    /// ability this turn. A permanent that left and came back is a new
+    /// Whether this incarnation of `source` already activated the one loyalty
+    /// ability a turn allows it, or both where a static ability allows two. A permanent that left and came back is a new
     /// object (CR 400.7) and starts over (CR 606.3).
     pub(crate) fn loyalty_used(&self, source: ObjectId) -> bool {
         let Some(object) = self.state.object(source) else {
@@ -33,7 +33,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         self.loyalty_used_this_turn
             .iter()
-            .any(|used| used.object == source && used.version == object.version)
+            .filter(|used| used.object == source && used.version == object.version)
+            .count()
+            >= crate::static_rules::loyalty_activations(&self.state, object)
     }
 
     /// Records that this incarnation of `source` used its loyalty ability.

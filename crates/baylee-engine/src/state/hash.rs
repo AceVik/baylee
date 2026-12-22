@@ -1080,6 +1080,17 @@ impl GameState {
                 }
             }
         }
+        if self.per_turn.keyword_activations.tracked
+            && !self.per_turn.keyword_activations.items.is_empty()
+        {
+            let records = &self.per_turn.keyword_activations.items;
+            h.u16(980);
+            h.usize(records.len());
+            for record in records {
+                h.u8(record.player.get());
+                h.u8(record.kind as u8);
+            }
+        }
         if self.last_turn_attacked_players.tracked
             && !self.last_turn_attacked_players.items.is_empty()
         {
@@ -2416,6 +2427,22 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             host.hash(h);
             version.hash(h);
         }
+        crate::object::Rider::Haunting(creature) => {
+            h.u8(255);
+            h.u16(981);
+            creature.hash(h);
+        }
+        crate::object::Rider::CompleatedWithLife(symbols) => {
+            h.u8(255);
+            h.u16(986);
+            h.u8(*symbols);
+        }
+        crate::object::Rider::Paradigm(card, face) => {
+            h.u8(255);
+            h.u16(988);
+            h.u32(card.index.get());
+            h.u8(*face);
+        }
         crate::object::Rider::ChampionedBy { host, version } => {
             h.u8(255);
             h.u16(265);
@@ -3449,6 +3476,22 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 host.hash(h);
                 version.hash(h);
             }
+            Rider::Haunting(creature) => {
+                h.u8(255);
+                h.u16(981);
+                creature.hash(h);
+            }
+            Rider::CompleatedWithLife(symbols) => {
+                h.u8(255);
+                h.u16(986);
+                h.u8(*symbols);
+            }
+            Rider::Paradigm(card, face) => {
+                h.u8(255);
+                h.u16(988);
+                h.u32(card.index.get());
+                h.u8(*face);
+            }
             Rider::ChampionedBy { host, version } => {
                 h.u8(255);
                 h.u16(265);
@@ -4058,6 +4101,18 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::HasToxic => {
             h.u8(255);
             h.u16(617);
+        }
+        F::HauntedBySource => {
+            h.u8(255);
+            h.u16(982);
+        }
+        F::LastResolved => {
+            h.u8(255);
+            h.u16(983);
+        }
+        F::SameNameAsSource => {
+            h.u8(255);
+            h.u16(985);
         }
     }
 }

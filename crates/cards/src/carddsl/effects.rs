@@ -433,6 +433,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::CipherCastEncoded
         | Effect::Champion { .. }
         | Effect::ReturnChampioned
+        | Effect::ExileSourceHaunting
         | Effect::MoveAndModify { blink: true, .. } => {
             ch.blink_copy_control += 1.0;
         }

@@ -153,8 +153,11 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::AddChosenSubtype
         | Modifier::BecomeType { .. }
         | Modifier::BecomeTypes { .. }
+        | Modifier::BecomeOnly { .. }
+        | Modifier::LoseLandTypes
         | Modifier::AddColor(_)
         | Modifier::SetColor(_)
+        | Modifier::SetColorToChosen
         | Modifier::AddKeyword(_)
         | Modifier::RemoveKeyword(_)
         | Modifier::LoseKeywords
@@ -162,6 +165,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::LoseAllBandsWithOther
         | Modifier::CantHaveKeywords(_)
         | Modifier::LoseAllAbilities
+        | Modifier::LoseAllOtherAbilities
         | Modifier::GrantEnchant(_)
         | Modifier::LoseAbility(_)
         | Modifier::GrantBloodthirst(_)
@@ -187,6 +191,8 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::GrantCascade(_)
         | Modifier::GrantCasualty(_)
         | Modifier::GrantReplicateCardManaCost
+        | Modifier::GrantReplicate(_)
+        | Modifier::Harmonize(_)
         | Modifier::GrantRipple(_)
         | Modifier::GrantBlitzCardManaCost
         | Modifier::GrantProwl(_)
@@ -388,6 +394,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ManaIsAnyColor
         | Modifier::SpendManaAs { .. }
         | Modifier::SpendManaAsAnyColor
+        | Modifier::SpendManaOn { .. }
         | Modifier::RevealsFirstDrawOnOwnTurns
         | Modifier::RevealsFirstDrawEachTurn
         | Modifier::SearchTakeover
@@ -884,6 +891,7 @@ impl EffectTable {
                 fx.modifier,
                 Modifier::ManaIsAnyColor
                     | Modifier::SpendManaAsAnyColor
+                    | Modifier::SpendManaOn { .. }
                     | Modifier::SpendManaAs { .. }
                     | Modifier::CreatureAbilityManaAnyColor
                     | Modifier::OneSpellManaAnyType
@@ -1039,6 +1047,7 @@ impl EffectTable {
                     | Modifier::MayCastWithAltCost { .. }
                     | Modifier::MayCastFromGraveyardUsingAlt(_)
                     | Modifier::GrantsHarmonizeManaCost
+                    | Modifier::Harmonize(_)
                     | Modifier::MayCastFromGraveyardTargeted { .. }
                     | Modifier::GrantEvoke(_)
                     | Modifier::GrantsMayhemManaCost
@@ -1576,7 +1585,10 @@ pub(crate) fn applies_to_snapshot(
             .characteristics()
             .abilities_lost
             .is_some_and(|lost| crate::object::Characteristics::lost_at(fx.timestamp) <= lost)
-        && !matches!(fx.modifier, Modifier::LoseAllAbilities)
+        && !matches!(
+            fx.modifier,
+            Modifier::LoseAllAbilities | Modifier::LoseAllOtherAbilities
+        )
     {
         return false;
     }
@@ -2094,6 +2106,7 @@ mod tests {
             },
             Modifier::AddColor(ColorSet::of(Color::Red)),
             Modifier::SetColor(ColorSet::EMPTY),
+            Modifier::SetColorToChosen,
             Modifier::AddKeyword(KeywordSet::FLYING),
             Modifier::RemoveKeyword(KeywordSet::FLYING),
             Modifier::LoseKeywords,
@@ -2103,6 +2116,7 @@ mod tests {
             Modifier::AttackWithoutTappingWhileSourceUntapped { source_version: 0 },
             Modifier::CantHaveKeywords(KeywordSet::HEXPROOF),
             Modifier::LoseAllAbilities,
+            Modifier::LoseAllOtherAbilities,
             Modifier::AddKeywordIfCountersAtLeast {
                 kind: CounterKind::Charge,
                 at_least: 8,
@@ -2368,6 +2382,13 @@ mod tests {
             Modifier::SorceriesHaveFlash,
             Modifier::ManaIsAnyColor,
             Modifier::SpendManaAsAnyColor,
+            Modifier::SpendManaOn {
+                filter: &Filter::This,
+                spells: false,
+                abilities: true,
+                from: None,
+                any_type: true,
+            },
             Modifier::RevealsFirstDrawOnOwnTurns,
             Modifier::RevealsFirstDrawEachTurn,
             Modifier::SpendManaAs {
@@ -2480,6 +2501,11 @@ mod tests {
                 count: 1,
                 optional: false,
             },
+            Modifier::BecomeOnly {
+                types: TypeSet::LAND,
+                subtypes: &[],
+            },
+            Modifier::LoseLandTypes,
             Modifier::BecomeTypes {
                 types: baylee_core::types::TypeSet::CREATURE,
                 subtypes: &[],

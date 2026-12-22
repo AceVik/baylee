@@ -930,7 +930,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn lower_become_or_replace_types(
+    pub(super) fn lower_become_or_replace_types(
         &self,
         p: &mut Params,
         filter: &str,
@@ -1342,7 +1342,7 @@ impl Tx<'_> {
             );
             return Some(());
         }
-        self.deny("static ability `S: Mode$ ManaConvert`".into())
+        self.mana_convert_on(player, card, sa, conv.trim(), &cond)
     }
 
     /// Extended `S: Mode$ CantBeActivated`: `ChosenNameCantActivate`,
@@ -1636,6 +1636,9 @@ impl Tx<'_> {
             }
             Some("EnchantedPlayer" | "Player.EnchantedBy" | "Player.EnchantedPlayer") => format!(
                 "Modifier::PlayersCantCast {{ who: PlayerRel::EnchantedPlayer, filter: {filter_ref} }}"
+            ),
+            Some("Player.!Active") => format!(
+                "Modifier::PlayersCantCast {{ who: PlayerRel::NonactivePlayers, filter: {filter_ref} }}"
             ),
             Some("Player.EnchantedController") => format!(
                 "Modifier::PlayersCantCast {{ who: PlayerRel::ControllerOfAttached, filter: {filter_ref} }}"
@@ -3950,7 +3953,7 @@ fn excluded_card_types(valid_cards: &str) -> Option<String> {
     (!types.is_empty()).then(|| join_const_union(&types))
 }
 
-fn join_const_union(items: &[&str]) -> String {
+pub(super) fn join_const_union(items: &[&str]) -> String {
     items
         .iter()
         .skip(1)
@@ -3962,7 +3965,7 @@ fn join_const_union(items: &[&str]) -> String {
         })
 }
 
-fn mana_color_const(word: &str) -> Option<&'static str> {
+pub(super) fn mana_color_const(word: &str) -> Option<&'static str> {
     match word {
         "White" | "W" => Some("ManaColor::White"),
         "Blue" | "U" => Some("ManaColor::Blue"),

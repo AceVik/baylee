@@ -50,6 +50,7 @@ mod cost_modifiers;
 mod counters;
 
 mod copy;
+mod copy_haste;
 mod creature_type;
 mod damage_pair;
 mod diagnose;
@@ -68,6 +69,9 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_static;
+mod lane_static_decks;
+mod lane_static_haunt;
+mod lane_static_loses;
 mod lane_static_rules;
 mod linked_steps;
 mod mana;
@@ -292,6 +296,8 @@ fn parse_face(lines: &[&str]) -> CardScript {
             }
             "Text" => deferred_text_lines.push((line.to_string(), rest.to_string())),
             "K" => out.keywords.push(rest.to_string()),
+            // Read beside the keyword lines (`lane_static_decks`).
+            "DeckRule" => out.keywords.push(line.to_string()),
             "A" | "T" | "S" | "R" => out
                 .rules
                 .push((prefix.chars().next().unwrap_or('A'), rest.to_string())),
@@ -311,6 +317,7 @@ fn parse_face(lines: &[&str]) -> CardScript {
             out.unknown_lines.push(raw_line);
         }
     }
+    lane_static_haunt::write_out(&mut out);
     out
 }
 
@@ -847,6 +854,12 @@ struct Tx<'a> {
     dice_different: bool,
     /// Named `SetChosenMode$ True` ETB choices in prompt order (`0..n`).
     etb_chosen_modes: Vec<String>,
+    /// Escalate's mana cost, for the modes read after it (`lane_static`).
+    lane_escalate: Option<String>,
+    /// Whether this spell ascends as it resolves (`lane_ascend_first`).
+    lane_ascend: bool,
+    /// Whether this spell has paradigm (`lane_paradigm_last`).
+    lane_paradigm: bool,
     /// Named `NotedFor<Name>` tags for `ETBReplacement:Other` `EachPlayerChooseMode` (`0..n`).
     etb_player_chosen_modes: Vec<String>,
     /// True when the face declares the exact pair `K:Hexproof:Activated:...` and
@@ -1046,6 +1059,9 @@ impl<'a> Tx<'a> {
             dice_max_rolls: false,
             dice_different: false,
             etb_chosen_modes: Vec::new(),
+            lane_escalate: None,
+            lane_ascend: false,
+            lane_paradigm: false,
             etb_player_chosen_modes: Vec::new(),
             has_hexproof_from_abilities_pair: f.has_hexproof_from_abilities_pair,
             commander_tax_pair: cost_modifiers::CommanderTaxLifePair::default(),
@@ -1350,6 +1366,9 @@ pub(super) fn finalize_two_face_bodies(
     }
     if back.copies.is_some() {
         return Some("a number of copies printed on a card's second face".to_string());
+    }
+    if !back.deck_rules.is_empty() {
+        return Some("a deck rule printed on a card's second face".to_string());
     }
     // The engine reads the cost of the card in the graveyard, its front face.
     if back.beam_me_up.is_some() {

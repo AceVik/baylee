@@ -220,6 +220,7 @@ fn copied_spell_riders(riders: &[crate::object::Rider]) -> Vec<crate::object::Ri
                     | R::Awakened(_)
                     | R::RepeatedModes(_)
                     | R::OptionalCostPaid
+                    | R::CompleatedWithLife(_)
                     | R::ControlledSubtypeOnCast(_)
                     | R::BeheldCostPower(_, _, _)
                     | R::MayhemPaid
@@ -237,8 +238,16 @@ pub(super) fn copy_spell(
 ) -> Option<ObjectId> {
     state.capture_source_references();
     let from = state.source_object(original)?;
-    let mut base = (*from.base).clone();
     let card = from.card;
+    if card
+        .and_then(|card| crate::state::CardLookup::card(&*state.bases, card.index))
+        .is_some_and(|def| {
+            baylee_cards_dsl::cant_be_copied(def.abilities_for_face(usize::from(from.face_index)))
+        })
+    {
+        return None;
+    }
+    let mut base = (*from.base).clone();
     let targets = from.targets.clone();
     let target_req = from.target_req;
     let second = from.second.clone();

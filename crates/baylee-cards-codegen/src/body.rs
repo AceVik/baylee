@@ -103,6 +103,9 @@ pub struct CardBody {
     /// `CardDef::copies` expression, for a card that prints how many copies
     /// a deck can have of it.
     pub copies: Option<String>,
+    /// `CardDef::deck_rules` expressions, for a commander that changes what its
+    /// deck can hold.
+    pub deck_rules: Vec<String>,
     /// `behold_or_pay` expression for the face, when present.
     pub behold_or_pay: Option<String>,
     /// `mutate` expression for the face, when present.
@@ -201,6 +204,7 @@ impl CardBody {
             && !self.fuse
             && self.beam_me_up.is_none()
             && self.copies.is_none()
+            && self.deck_rules.is_empty()
             && self.behold_or_pay.is_none()
             && self.mutate.is_none()
             && self.plot.is_none()

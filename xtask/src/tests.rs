@@ -1172,6 +1172,7 @@ fn modal_activated_and_zone_grant_optional_checks_accept_printed_shapes() {
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
     }];
     static MODAL_ABILITIES: [AbilityDef; 1] =
         [modal_activated!(cost!("{4}", TapSelf), &MODAL_MODES)];

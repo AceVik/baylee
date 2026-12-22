@@ -35,13 +35,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 let word = u16::try_from(index / 64).unwrap_or(u16::MAX);
                 let bit = 1_u64 << (index % 64);
                 return self.state.object(source).is_none_or(|o| {
-                    o.riders.iter().any(|r| {
+                    let uses = o.riders.iter().filter(|r| {
                         matches!(
-                            *r,
+                            **r,
                             crate::object::Rider::OncePerPermanentUsedMask { word: w, mask }
                                 if w == word && (mask & bit) != 0
                         )
-                    })
+                    });
+                    match uses.count() {
+                        0 => false,
+                        used => used > self.power_ups_beyond_first(o, index),
+                    }
                 });
             }
             ActivationLimit::PerTurn(n) => u32::from(n),
@@ -79,6 +83,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .copied()
             .unwrap_or(0)
             >= maximum
+    }
+
+    /// How many times more than once `object`'s ability at `index` may be
+    /// activated as a power-up ability; none for an ability that is none.
+    fn power_ups_beyond_first(&self, object: &crate::object::GameObject, index: u32) -> usize {
+        let more = crate::static_rules::extra_power_ups(&self.state, object);
+        let is_power_up = more > 0
+            && object
+                .abilities(&self.lookup)
+                .get(index as usize)
+                .is_some_and(|a| baylee_cards_dsl::ActivatedAbilityKind::PowerUp.names(a));
+        if is_power_up { more } else { 0 }
     }
 }
 

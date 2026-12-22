@@ -118,12 +118,21 @@ fn a_keyword_stands_beside_the_loss_of_all_other_abilities() {
         1
     );
 
-    // A granted ability of the same timestamp would be lost with the rest.
-    assert!(refused(
+    // A granted ability of the same timestamp stands beside the loss of the
+    // others.
+    let granted = read(
         "Name:Odd Field\nManaCost:1 U\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
          S:Mode$ Continuous | AffectedDefined$ Enchanted | RemoveAllAbilities$ True | AddKeyword$ Defender | AddAbility$ Mana\n\
-         SVar:Mana:AB$ Mana | Cost$ T | Produced$ C"
-    ));
+         SVar:Mana:AB$ Mana | Cost$ T | Produced$ C",
+    );
+    assert!(
+        granted
+            .abilities
+            .iter()
+            .any(|a| a.contains("Modifier::LoseAllOtherAbilities")),
+        "{:?}",
+        granted.abilities
+    );
 }
 
 #[test]

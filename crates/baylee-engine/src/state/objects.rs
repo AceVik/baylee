@@ -1123,6 +1123,27 @@ impl GameState {
         self.battlefield_seen().collect()
     }
 
+    /// Whether the last that happened to `spell` as a stack object was
+    /// resolving: not countered, not removed for want of a legal target.
+    #[must_use]
+    pub(crate) fn last_resolved(&self, spell: ObjectId) -> bool {
+        self.journal
+            .entries()
+            .iter()
+            .rev()
+            .find_map(|entry| match entry.event {
+                GameEvent::StackObjectResolved { object } if object == spell => Some(true),
+                GameEvent::StackObjectDidNotResolve { object }
+                | GameEvent::SpellCountered { object }
+                    if object == spell =>
+                {
+                    Some(false)
+                }
+                _ => None,
+            })
+            == Some(true)
+    }
+
     /// [`Self::battlefield_view`] without the allocation, for a walk that
     /// only counts or filters.
     pub fn battlefield_seen(&self) -> impl Iterator<Item = ObjectId> + '_ {

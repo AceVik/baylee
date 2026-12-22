@@ -121,6 +121,7 @@ impl Tx<'_> {
             Some("You") => ".YouCtrl",
             Some("Opponent" | "Player.Opponent") => ".OppCtrl",
             Some("Player.Other") => ".YouDontCtrl",
+            Some("Player.!Active") => ".!ActivePlayerCtrl",
             Some("Player.Chosen" | "ChosenPlayer") if self.has_chosen_source_player() => {
                 ".ChosenCtrl"
             }
@@ -144,7 +145,7 @@ impl Tx<'_> {
                 ".YouCtrl" => "PlayerRel::You",
                 ".OppCtrl" => "PlayerRel::EachOpponent",
                 ".YouDontCtrl" => "PlayerRel::EachOtherPlayer",
-                _ => unreachable!("player relation was checked above"),
+                _ => return self.deny("a spell warped by that player".to_string()),
             };
             let filter = if valid == "Card" {
                 "&Filter::Any".to_string()
@@ -172,7 +173,7 @@ impl Tx<'_> {
                     ".YouCtrl" => "PlayerRel::You",
                     ".OppCtrl" => "PlayerRel::EachOpponent",
                     ".YouDontCtrl" => "PlayerRel::EachOtherPlayer",
-                    _ => unreachable!("player relation was checked above"),
+                    _ => return self.deny("a spell warped by that player".to_string()),
                 };
                 return Some(format!("Trigger::InstantCastAfterFirst {{ who: {who} }}"));
             }
@@ -316,6 +317,7 @@ impl Tx<'_> {
             Some("You") => ".YouCtrl",
             Some("Opponent" | "Player.Opponent") => ".OppCtrl",
             Some("Player.Other") => ".YouDontCtrl",
+            Some("Player.!Active") => ".!ActivePlayerCtrl",
             Some("Player.Chosen" | "ChosenPlayer") if self.has_chosen_source_player() => {
                 ".ChosenCtrl"
             }

@@ -1381,6 +1381,17 @@ pub(crate) fn cast_label(
 ) -> String {
     use baylee_engine::choice::CastModeKind as K;
     match kind {
+        // A card that opens its own graveyard to itself names the keyword.
+        K::Permission(Some(source))
+            if source == object
+                && cast_card(names, object)
+                    .and_then(baylee_cards::by_index)
+                    .is_some_and(|def| {
+                        baylee_cards_dsl::harmonize_cost(def.abilities).is_some()
+                    }) =>
+        {
+            Phrase::CastHarmonize.text(lang).to_string()
+        }
         K::Permission(source) => source.and_then(|source| names.of(source, 0)).map_or_else(
             || Phrase::CastPermissionUnlimited.text(lang).to_string(),
             |name| format!("{}: {name}", Phrase::CastPermission.text(lang)),

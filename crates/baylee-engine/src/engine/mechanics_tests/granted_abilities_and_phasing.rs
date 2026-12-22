@@ -356,6 +356,7 @@ fn until_eot_animation_grants_modal_triggered_definition_and_expires_at_cleanup(
                 second_targets: None,
                 additional_cost: None,
                 cost_override: None,
+                escalate: false,
             },
             SpellMode {
                 effects: &[Effect::GainLife {
@@ -365,6 +366,7 @@ fn until_eot_animation_grants_modal_triggered_definition_and_expires_at_cleanup(
                 second_targets: None,
                 additional_cost: None,
                 cost_override: None,
+                escalate: false,
             },
         ],
         zone: TriggerZone::Battlefield,

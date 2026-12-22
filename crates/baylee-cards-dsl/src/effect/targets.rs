@@ -218,6 +218,12 @@ pub enum PlayerRel {
     /// Living owner(s) of the object(s) remembered by `Effect::CaptureAffected`
     /// (`CR 108.3`, `CR 608.2h`). Appended to preserve replay identities.
     RememberedOwner,
+    // --- lane "statics" ---
+    /// Each player whose turn it is not ("players can cast spells only during
+    /// their own turns", City of Solitude). Appended to preserve replay
+    /// identities.
+    NonactivePlayers,
+    // --- end of lane "statics" ---
 }
 
 impl PlayerRel {
