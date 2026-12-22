@@ -1777,7 +1777,7 @@ impl TokenLookup {
             return None;
         }
         let text = self.text(stem)?;
-        self.read_entry(&text, cats)
+        self.read_entry(stem, &text, cats)
     }
 
     /// Like [`Self::body`], but refuses creature tokens whose `*` power or
@@ -1789,7 +1789,10 @@ impl TokenLookup {
         (body.needs_creation_pt() == (false, false)).then_some(body)
     }
 
-    fn read_entry(&self, text: &str, cats: &SubtypeCatalogs) -> Option<TokenBody> {
+    fn read_entry(&self, stem: &str, text: &str, cats: &SubtypeCatalogs) -> Option<TokenBody> {
+        if misses_its_colour(stem, text) {
+            return None;
+        }
         std::thread_local! {
             static IN_NESTED_TOKEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         }
@@ -1836,7 +1839,7 @@ impl TokenLookup {
                     .is_some_and(|(head, _)| TRANSCODED.contains(&head))
             });
             out.with_ability += usize::from(prints);
-            if let Some(body) = self.read_entry(&text, cats) {
+            if let Some(body) = self.read_entry(stem, &text, cats) {
                 out.read += 1;
                 out.ability_read += usize::from(prints);
                 names.entry(body.constant).or_default().insert(body.literal);
@@ -1850,6 +1853,18 @@ impl TokenLookup {
             .collect();
         out
     }
+}
+
+/// Whether a script whose file name begins with colour letters (`gw_1_1_…`)
+/// names no colour: such a script says less than the printed token, and the
+/// token would come out colourless.
+fn misses_its_colour(stem: &str, text: &str) -> bool {
+    let Some((letters, rest)) = stem.split_once('_') else {
+        return false;
+    };
+    let coloured = !letters.is_empty() && letters.chars().all(|c| "wubrg".contains(c));
+    let sized = rest.starts_with(|c: char| c.is_ascii_digit()) || rest.starts_with("x_");
+    coloured && sized && !text.lines().any(|line| line.starts_with("Colors:"))
 }
 
 /// How far [`read`] reaches over a whole token corpus. See
@@ -1892,6 +1907,21 @@ mod tests {
         };
         cats.normalize();
         cats
+    }
+
+    /// The file name is the one place that still says the colour a script lost.
+    #[test]
+    fn a_coloured_file_name_without_a_colour_is_refused() {
+        let plain = "Name:Bird Token\nTypes:Artifact Creature Bird\nPT:2/2";
+        let black = format!("{plain}\nColors:black");
+        let lookup = TokenLookup::held(&[
+            ("b_2_2_a_bird", plain),
+            ("b_2_2_a_bird_named", &black),
+            ("c_2_2_a_bird", plain),
+        ]);
+        assert!(lookup.body("b_2_2_a_bird", &cats()).is_none());
+        assert!(lookup.body("b_2_2_a_bird_named", &cats()).is_some());
+        assert!(lookup.body("c_2_2_a_bird", &cats()).is_some());
     }
 
     #[test]

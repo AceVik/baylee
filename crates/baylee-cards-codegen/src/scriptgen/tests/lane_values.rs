@@ -62,24 +62,28 @@ fn two_kinds_of_counters_in_one_sentence() {
         "Half Tending",
         "A:SP$ PutCounterAll | ValidCards$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 2 | ValidCards2$ Planeswalker.YouCtrl",
     ));
+    // The board alone knows nothing of what this resolution remembered.
+    for valid in ["Creature.IsRemembered", "Creature.IsImprinted"] {
+        refuses(&sorcery(
+            "Lost Tending",
+            &format!(
+                "A:SP$ PutCounterAll | ValidCards$ {valid} | CounterType$ P1P1 | CounterNum$ 2 | ValidCards2$ Planeswalker.YouCtrl | CounterType2$ LOYALTY"
+            ),
+        ));
+    }
 }
 
 #[test]
-fn damage_to_a_player_and_each_of_their_creatures() {
-    holds(
-        &sorcery(
-            "Street Fire",
-            "A:SP$ DamageAll | ValidTgts$ Player | ValidPlayers$ Targeted | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 3",
-        ),
-        &[
-            "Effect::DealDamage { amount: Amount::Fixed(3), target: TargetSpec::Player(PlayerRel::Chosen) }",
-            "Effect::DealDamageEach { amount: Amount::Fixed(3)",
-        ],
-    );
-    refuses(&sorcery(
-        "Crooked Fire",
-        "A:SP$ DamageAll | ValidTgts$ Player | ValidPlayers$ Targeted | ValidCards$ Creature.YouCtrl | NumDmg$ 3",
-    ));
+fn damage_in_one_sentence_stays_one_event() {
+    // To a player and their creatures at once: no effect here says both halves
+    // together on a target.
+    for bad in [
+        "A:SP$ DamageAll | ValidTgts$ Player | ValidPlayers$ Targeted | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 3",
+        "A:SP$ EachDamage | ValidTgts$ Creature.OppCtrl | DefinedDamagers$ Valid Creature.YouCtrl | Defined$ Targeted | NumDmg$ Count$CardPower",
+        "A:SP$ EachDamage | ValidCards$ Creature | EachToItself$ True | NumDmg$ Count$CardPower",
+    ] {
+        refuses(&sorcery("Split Fire", bad));
+    }
 }
 
 #[test]
@@ -103,44 +107,9 @@ fn a_target_deals_the_damage_itself() {
         ],
     );
     refuses(&blast("Creature.TargetedPlayerCtrl"));
-}
-
-#[test]
-fn each_of_several_creatures_deals_damage() {
-    holds(
-        &sorcery(
-            "Pack Hunt",
-            "A:SP$ EachDamage | ValidTgts$ Creature.OppCtrl | DefinedDamagers$ Valid Creature.YouCtrl | Defined$ Targeted | NumDmg$ Count$CardPower",
-        ),
-        &[
-            "Effect::ForEachMatching",
-            "Effect::EventObjectDealsDamageEqualToPower { target: TargetSpec::Object(",
-        ],
-    );
-    holds(
-        &sorcery(
-            "Later Hunt",
-            "A:SP$ TargetOnly | ValidTgts$ Creature.OppCtrl | SubAbility$ Hunt\n\
-             SVar:Hunt:DB$ EachDamage | DefinedDamagers$ Valid Creature.YouCtrl | Defined$ ParentTarget | NumDmg$ 1",
-        ),
-        &["Effect::EventObjectDealsDamage { amount: Amount::Fixed(1)"],
-    );
-    holds(
-        &sorcery(
-            "Inward Blow",
-            "A:SP$ EachDamage | ValidCards$ Creature | EachToItself$ True | NumDmg$ Count$CardPower",
-        ),
-        &["Effect::EventObjectDealsDamageEqualToPower { target: TargetSpec::EventObject }"],
-    );
-    // Toughness is not power, and no recipient is not everybody.
-    refuses(&sorcery(
-        "Odd Blow",
-        "A:SP$ EachDamage | ValidCards$ Creature | EachToItself$ True | NumDmg$ Count$CardToughness",
-    ));
-    refuses(&sorcery(
-        "Blind Blow",
-        "A:SP$ EachDamage | ValidCards$ Creature | NumDmg$ Count$CardPower",
-    ));
+    // Damage passes over an artifact in silence; the sentence must not.
+    refuses(&blast("Artifact.YouCtrl"));
+    refuses(&blast("Creature.IsRemembered"));
 }
 
 #[test]
@@ -383,6 +352,23 @@ fn an_unless_price_of_several_things() {
     // Not any two cards, and not two things at once.
     refuses(&toll("Discard<2/Land>"));
     refuses(&toll("Discard<2/Card> PayLife<2>"));
+    // One of two prices takes one `CostPart` each, and several things are none.
+    let either = |cost: &str| {
+        enters(
+            "Double Toll",
+            &format!(
+                "SVar:Go:DB$ GenericChoice | Choices$ One,Other | TempRemember$ Chooser | Defined$ Opponent | AILogic$ PayUnlessCost\n\
+                 SVar:One:DB$ DealDamage | NumDmg$ 3 | Defined$ Remembered | UnlessCost$ {cost} | UnlessPayer$ Remembered\n\
+                 SVar:Other:DB$ DealDamage | NumDmg$ 3 | Defined$ Remembered | UnlessCost$ Discard<1/Card> | UnlessPayer$ Remembered"
+            ),
+        )
+    };
+    holds(
+        &either("Sac<1/Permanent>"),
+        &["Effect::PlayerMayPayOneOfCostsOr"],
+    );
+    refuses(&either("Sac<2/Permanent>"));
+    refuses(&either("Discard<1/Random>"));
 }
 
 #[test]
@@ -404,4 +390,16 @@ fn drawing_as_the_price_of_a_trigger() {
     ));
     assert_eq!(loot.abilities[0].matches("Effect::draw(1)").count(), 1);
     refuses(&deal("Draw<2/Opponent>"));
+}
+
+#[test]
+fn a_loyalty_ability_is_not_any_activated_ability() {
+    let stop = |valid: &str| {
+        sorcery(
+            "Quiet Word",
+            &format!("A:SP$ Counter | TargetType$ Activated | ValidTgts$ {valid}"),
+        )
+    };
+    holds(&stop("Artifact"), &["Filter::ActivatedAbilityFrom("]);
+    refuses(&stop("Planeswalker"));
 }

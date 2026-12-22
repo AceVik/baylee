@@ -4996,7 +4996,7 @@ impl Tx<'_> {
         } else if p.has("UnlessColor") {
             self.wave29_modal_mana_unless_color_price(raw_cost, p)?
         } else {
-            self.unless_price(raw_cost)?
+            self.values_price_of_unless(raw_cost)?
         };
         if payer == "ANY_PLAYER" {
             let valid_any_player = match &price {
@@ -5157,10 +5157,7 @@ impl Tx<'_> {
             {
                 Some(Price::Part(one.clone()))
             }
-            _ => match self.values_unless_price(raw) {
-                Some(part) => Some(Price::Part(part)),
-                None => self.deny(format!("an unless-cost of `{raw}`")),
-            },
+            _ => self.deny(format!("an unless-cost of `{raw}`")),
         }
     }
 

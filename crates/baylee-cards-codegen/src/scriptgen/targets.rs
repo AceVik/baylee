@@ -2265,6 +2265,14 @@ impl Tx<'_> {
     /// "Target activated ability [from a <valid> source]":
     /// `TargetSpec::AbilityOnStack` over `Filter::ActivatedAbilityFrom`.
     pub(super) fn activated_ability_target(&mut self, valid: &str) -> Option<String> {
+        // Beside a planeswalker the printed word is "loyalty ability", and the
+        // filter knows the source of an ability, not which kind it is.
+        if valid
+            .split(',')
+            .any(|alt| alt.trim().starts_with("Planeswalker"))
+        {
+            return self.deny("a target loyalty ability".to_string());
+        }
         let source = self.filter_expr(valid)?;
         let expr = format!("Filter::ActivatedAbilityFrom(&{source})");
         let name = self.body.filter_static("TARGET", &expr);

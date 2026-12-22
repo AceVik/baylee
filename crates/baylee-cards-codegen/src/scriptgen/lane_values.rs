@@ -6,7 +6,7 @@
 //! was read before is read differently.
 
 use super::chains::LineFlags;
-use super::{Params, Tx};
+use super::{Params, Price, Tx};
 
 /// What a line that targets one player hands to its effect.
 const CHOSEN_PLAYER: &str = "TargetSpec::Player(PlayerRel::Chosen)";
@@ -101,8 +101,6 @@ impl Tx<'_> {
             "DamageAll" if p.has("DamageSource") => {
                 self.values_damage_each_by_another(p, target, flags)
             }
-            "DamageAll" => self.values_damage_player_and_theirs(p, target, flags),
-            "EachDamage" => self.values_each_deals_damage(p, target, flags),
             "Proliferate" | "Incubate" => self.values_repeated_action(api, p, target, flags),
             "AddOrRemoveCounter" => self.values_add_or_remove_counter(p, target),
             "Investigate" => self.values_investigate(p, target, flags),
@@ -149,7 +147,7 @@ impl Tx<'_> {
                     format!("Effect::AddCounterSource {{ kind: {kind}, amount: {n} }}")
                 }
                 valid => {
-                    if valid.contains("argeted") {
+                    if names_the_resolution(valid) {
                         return None;
                     }
                     let expr = self.filter_expr(valid)?;
@@ -161,65 +159,6 @@ impl Tx<'_> {
             });
         }
         Some(out)
-    }
-
-    /// The filter of a sentence about "each … target player controls". The
-    /// printed noun may name that player itself (`TargetedPlayerCtrl`) or
-    /// leave it to the line's target; any other word about a controller says
-    /// something else and refuses.
-    fn values_filter_of_chosen_player(&mut self, valid: &str) -> Option<String> {
-        let mut branches = Vec::new();
-        for branch in valid.split(',').map(str::trim) {
-            let (head, rest) = branch.split_once('.').unwrap_or((branch, ""));
-            let kept: Vec<&str> = rest
-                .split('+')
-                .map(str::trim)
-                .filter(|atom| !atom.is_empty() && *atom != "TargetedPlayerCtrl")
-                .collect();
-            if kept
-                .iter()
-                .any(|atom| atom.contains("Ctrl") || atom.contains("Controlled"))
-                || kept.iter().any(|atom| atom.contains("argeted"))
-            {
-                return None;
-            }
-            branches.push(if kept.is_empty() {
-                head.to_string()
-            } else {
-                format!("{head}.{}", kept.join("+"))
-            });
-        }
-        let expr = self.filter_expr(&branches.join(","))?;
-        Some(format!(
-            "Filter::And(&[{expr}, Filter::ControlledBy(PlayerRel::Chosen)])"
-        ))
-    }
-
-    /// "~ deals N damage to target player and each creature that player
-    /// controls."
-    fn values_damage_player_and_theirs(
-        &mut self,
-        p: &mut Params,
-        target: Option<&str>,
-        flags: LineFlags,
-    ) -> Option<Vec<String>> {
-        if !flags.targets_here
-            || !flags.single_target
-            || target != Some(CHOSEN_PLAYER)
-            || p.take("ValidPlayers").as_deref() != Some("Targeted")
-            || p.has("RememberDamaged")
-            || p.has("DivideEvenly")
-        {
-            return None;
-        }
-        let n = self.amount_or_count_ext(&p.take("NumDmg")?)?;
-        p.take("ValidDescription");
-        let filter = self.values_filter_of_chosen_player(&p.take("ValidCards")?)?;
-        let filter = self.body.filter_static("EACH", &filter);
-        Some(vec![
-            format!("Effect::DealDamage {{ amount: {n}, target: {CHOSEN_PLAYER} }}"),
-            format!("Effect::DealDamageEach {{ amount: {n}, filter: &{filter} }}"),
-        ])
     }
 
     /// "It deals damage equal to its power to each other creature", where "it"
@@ -260,7 +199,7 @@ impl Tx<'_> {
                     Some(base) => (base.to_string(), true),
                     None => (valid, false),
                 };
-                if valid.contains("argeted") {
+                if names_the_resolution(&valid) || !can_be_dealt_damage(&valid) {
                     return None;
                 }
                 let expr = self.filter_expr(&valid)?;
@@ -273,52 +212,6 @@ impl Tx<'_> {
         };
         Some(vec![format!(
             "Effect::ForEachTarget {{ effects: &[{one}] }}"
-        )])
-    }
-
-    /// "Each Dragon you control deals damage equal to its power to target
-    /// creature", and "each creature deals damage to itself equal to its
-    /// power".
-    fn values_each_deals_damage(
-        &mut self,
-        p: &mut Params,
-        target: Option<&str>,
-        flags: LineFlags,
-    ) -> Option<Vec<String>> {
-        let damagers = match (p.take("DefinedDamagers"), p.take("ValidCards")) {
-            (Some(raw), None) => raw.strip_prefix("Valid ")?.trim().to_string(),
-            (None, Some(raw)) => raw,
-            _ => return None,
-        };
-        p.take("ValidDescription");
-        p.take("DamageDesc");
-        if damagers.contains("argeted") {
-            return None;
-        }
-        let recipient = match (
-            p.take("EachToItself").as_deref(),
-            p.take("Defined").as_deref(),
-        ) {
-            (Some("True"), None) if !flags.targets_here && target.is_none() => {
-                "TargetSpec::EventObject".to_string()
-            }
-            (None, None) if flags.targets_here && flags.single_target => target?.to_string(),
-            (None, Some("Targeted" | "ParentTarget")) if flags.single_target => target?.to_string(),
-            _ => return None,
-        };
-        let raw = p.take("NumDmg")?;
-        let one = if self.is_power_of(&raw, &["Count$CardPower"]) {
-            format!("Effect::EventObjectDealsDamageEqualToPower {{ target: {recipient} }}")
-        } else {
-            let n = self.plain_num(&raw)?;
-            format!(
-                "Effect::EventObjectDealsDamage {{ amount: Amount::Fixed({n}), target: {recipient} }}"
-            )
-        };
-        let expr = self.filter_expr(&damagers)?;
-        let filter = self.body.filter_static("DAMAGERS", &expr);
-        Some(vec![format!(
-            "Effect::ForEachMatching {{ filter: &{filter}, effects: &[{one}] }}"
         )])
     }
 
@@ -561,7 +454,7 @@ impl Tx<'_> {
         );
         let duration = "Duration::UntilEndOfTurn";
         Some(match api {
-            "DealDamage" => {
+            "DealDamage" if kind == "Filter::CREATURE" => {
                 let n = self.amount_or_count_ext(&p.take("NumDmg")?)?;
                 vec![format!(
                     "Effect::DealDamageEach {{ amount: {n}, filter: &{filter} }}"
@@ -683,10 +576,26 @@ impl Tx<'_> {
         )])
     }
 
+    /// The price of an "unless" line: what the older rules read, and what this
+    /// module adds where they refuse. Only [`Self::unless`] may ask here: the
+    /// marks are no `CostPart`, and only [`Self::unless_wrap`] spells them out.
+    pub(super) fn values_price_of_unless(&mut self, raw: &str) -> Option<Price> {
+        let before = self.unclaimed.borrow().clone();
+        if let Some(price) = self.unless_price(raw) {
+            return Some(price);
+        }
+        let refused = self.unclaimed.replace(before);
+        if let Some(part) = self.values_unless_price(raw) {
+            return Some(Price::Part(part));
+        }
+        self.unclaimed.replace(refused);
+        None
+    }
+
     /// An "unless" price of several like things, or one only an instruction
     /// can say: `Sac<2/Land>`, `Discard<2/Card>`, `Discard<1/Random>` and
     /// `SubCounter<2/OIL>`. [`Self::values_unless_wrap`] spells it out.
-    pub(super) fn values_unless_price(&mut self, raw: &str) -> Option<String> {
+    fn values_unless_price(&mut self, raw: &str) -> Option<String> {
         let (word, inner) = raw.strip_suffix('>')?.split_once('<')?;
         let mut words = inner.split('/').map(str::trim);
         let n: u8 = words.next()?.parse().ok().filter(|&n| n > 0)?;
@@ -845,4 +754,30 @@ impl Tx<'_> {
             "Amount::IfCondition {{ condition: &{condition}, then: &Amount::Fixed({on}), otherwise: &Amount::Fixed({off}) }}"
         ))
     }
+}
+
+/// Whether a filter names what only the resolution knows: its target, what it
+/// remembered, what set it off. An effect that looks at the board without the
+/// resolution would find nothing there and say so to nobody.
+fn names_the_resolution(valid: &str) -> bool {
+    [
+        "argeted",
+        "emembered",
+        "mprinted",
+        "riggered",
+        "hosenCard",
+        "hosenCtrl",
+        "hosenPlayer",
+    ]
+    .iter()
+    .any(|word| valid.contains(word))
+}
+
+/// Whether every noun of a filter is one that damage can be dealt to: the
+/// sweeping effects pass over anything else in silence.
+fn can_be_dealt_damage(valid: &str) -> bool {
+    valid.split(',').all(|branch| {
+        let noun = branch.trim().split('.').next().unwrap_or_default();
+        matches!(noun, "Creature" | "Planeswalker")
+    })
 }
