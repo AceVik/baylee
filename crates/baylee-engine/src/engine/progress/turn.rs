@@ -488,20 +488,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// a face-up card. A face-down card in exile has no printed abilities
     /// (CR 708.2).
     pub(crate) fn object_has_suspend(&self, object: &crate::object::GameObject) -> bool {
-        if object.riders.contains(&crate::object::Rider::Suspend) {
-            return true;
-        }
-        if object.status.contains(crate::object::Status::FACE_DOWN) {
-            return false;
-        }
-        object
-            .card
-            .and_then(|c| self.lookup.card(c.index))
-            .is_some_and(|def| {
-                def.abilities_for_face(0)
-                    .iter()
-                    .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Suspend { .. }))
-            })
+        self.state.has_suspend(object)
     }
 
     fn advance_suspend(&mut self, active: PlayerId) {

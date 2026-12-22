@@ -577,6 +577,10 @@ impl GameState {
             event: crate::event::Departure {
                 sacrificed: false,
                 was_attacking: self.combat.is_attacking(id),
+                // COMPAT(rules_revision 6): below it a blocker that died was
+                // no longer asked whether it had been blocking.
+                was_blocking: self.rules_revision >= 6
+                    && self.combat.blockers.iter().any(|b| b.blocker == id),
                 return_keywords: crate::trigger::return_keyword_counts(self, object),
                 modular_instances: crate::layers::keyword_instances(
                     self,
@@ -1092,6 +1096,7 @@ impl GameState {
                             | crate::object::Rider::ConspirePaid(_)
                             | crate::object::Rider::RepeatedModes(_)
                             | crate::object::Rider::OptionalCostPaid
+                            | crate::object::Rider::CastUsingTeamwork
                             | crate::object::Rider::SpellCostExile(_)
                             | crate::object::Rider::ControlledSubtypeOnCast(_)
                             | crate::object::Rider::BeheldCostPower(_, _, _)

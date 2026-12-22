@@ -2368,15 +2368,30 @@ fn wave6_player_statics_and_conditions() {
         ["static_ability!(Filter::Any, Modifier::ChosenPlayerMaxHandSize(4))"]
     );
 
-    // Refusals: global NoMaxHandSize, player Shroud, unchosen rack.
-    assert!(refused(
+    // Everybody without a maximum hand size.
+    let nobody = read(
         "Name:GlobalHand\nTypes:Artifact\n\
-         S:Mode$ Continuous | Affected$ Player | SetMaxHandSize$ Unlimited"
-    ));
-    assert!(refused(
+         S:Mode$ Continuous | Affected$ Player | SetMaxHandSize$ Unlimited",
+    );
+    assert_eq!(
+        nobody.abilities,
+        [
+            "static_ability!(Filter::Any, Modifier::MaxHandSize { who: PlayerRel::EachPlayer, change: HandSizeChange::Unlimited })"
+        ]
+    );
+
+    // "You have shroud."
+    let shroud = read(
         "Name:PlayerShroud\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud"
-    ));
+         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud",
+    );
+    assert!(
+        shroud.abilities[0].contains("Modifier::PlayerShroud { who: PlayerRel::You }"),
+        "{:?}",
+        shroud.abilities
+    );
+
+    // Refusal: a rack that never had its player chosen.
     assert!(refused(
         "Name:UnchosenRack\nTypes:Artifact\n\
          S:Mode$ Continuous | Affected$ Player.Chosen | SetMaxHandSize$ 4"

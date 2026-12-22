@@ -80,9 +80,9 @@ fn reads_amount(amount: &Amount) -> bool {
         | Amount::LifeTotal(who)
         | Amount::SpellsCastThisTurn(who)
         | Amount::SpellsCastMatchingThisTurn { caster: who, .. } => refers_to_player(*who),
-        Amount::CountOf { filter, .. } | Amount::BasicLandTypesAmong(filter) => {
-            reads_filter(filter)
-        }
+        Amount::CountOf { filter, .. }
+        | Amount::BasicLandTypesAmong(filter)
+        | Amount::SubtypesAmong { filter, .. } => reads_filter(filter),
         Amount::Half { base, .. } => reads_amount(base),
         Amount::Difference { left, right } => reads_amount(left) || reads_amount(right),
         Amount::UntappedLandsAtTurnStart => true,

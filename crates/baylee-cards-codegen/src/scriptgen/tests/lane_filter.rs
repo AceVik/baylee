@@ -197,7 +197,7 @@ fn exactly_so_many_is_at_least_and_at_most() {
 }
 
 #[test]
-fn renowned_is_asked_of_this_card() {
+fn renowned_is_asked_of_this_card_or_of_a_group() {
     let line = |valid: &str| {
         creature(&format!(
             "T:Mode$ Attacks | ValidCard$ Card.Self | IsPresent$ {valid} | Execute$ Gain\n{GAIN}"
@@ -207,7 +207,10 @@ fn renowned_is_asked_of_this_card() {
         &line("Card.Self+IsRenowned"),
         &["condition = Some(Condition::IsRenowned)"],
     );
-    refused(&line("Creature.YouCtrl+IsRenowned"));
+    says(
+        &line("Creature.YouCtrl+IsRenowned"),
+        &["Condition::ControlCount(&CHECK1, 1)", "Filter::Renowned"],
+    );
 }
 
 #[test]

@@ -84,6 +84,7 @@ TapToHelpPay = 橫置永久物協助支付 – 每個支付一點
 DelveToHelpPay = 從你的墳墓場放逐牌協助支付 – 每張支付一點
 CrewWithPower = 搭載 { $power }：橫置任意數量你操控的其他未橫置生物，其總力量須為 { $power } 或更大
 SaddleWithPower = 鞍乘 { $power }：橫置任意數量你操控的其他未橫置生物，其總力量須為 { $power } 或更大
+TapWithPower = 橫置任意數量你操控的未橫置生物，其總力量須為 { $power } 或更大
 CollectEvidenceWithManaValue = 收集證據 { $mv }：從你的墳墓場放逐任意數量的牌，其總魔法力值須為 { $mv } 或更大
 RetargetContext = 目標 { $position } / { $total }：{ $target }。{ $question }
 RetargetOriginal = 上一個目標 { $position } / { $total }：{ $target }

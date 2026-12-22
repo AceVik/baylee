@@ -1167,6 +1167,17 @@ impl Tx<'_> {
                 let Some(valid) = p.take("ValidCard") else {
                     return self.deny("a tap-state trigger with no `ValidCard$`".to_string());
                 };
+                // "Becomes tapped to pay a teamwork cost."
+                if !untap && p.peek("Teamwork") == Some("True") {
+                    p.take("Teamwork");
+                    let filter = if valid == "Card.Self" {
+                        "Filter::This".to_string()
+                    } else {
+                        let expr = self.filter_expr(&valid)?;
+                        self.body.filter_static("TRIGGER", &expr)
+                    };
+                    return Some(format!("Trigger::TappedForTeamwork(&{filter})"));
+                }
                 if valid == "Card.Self" {
                     return Some(if untap {
                         "Trigger::BecomesUntapped(&Filter::This)".to_string()

@@ -1239,8 +1239,8 @@ pub mod prelude {
         PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel,
         ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
         RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
-        SpendRider, StateSubject, StateTransition, TargetChooser, TargetConstraint, TargetReq,
-        TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
+        SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,
+        TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     pub use crate::filter::{
@@ -1250,9 +1250,9 @@ pub mod prelude {
         AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
         CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope,
         DamagedByScope, Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric,
-        GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp,
-        MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
-        ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
+        GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, HandSizeChange, LAYERS,
+        Layer, LifeGainOp, MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement,
+        PtCount, ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
         ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
     };
     pub use crate::static_rule::{StaticRule, TapPower, TapUse};

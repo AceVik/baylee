@@ -220,6 +220,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         self.narrow_to_mana(legal);
+        if let Some(crate::engine::PaymentWindow {
+            suspended: crate::engine::PaymentContinuation::Miracle { wizard, .. },
+            ..
+        }) = &self.mana_window
+        {
+            self.keep_teamwork_untapped(wizard, legal);
+        }
     }
 
     /// The narrowing itself, with no window to ask about.

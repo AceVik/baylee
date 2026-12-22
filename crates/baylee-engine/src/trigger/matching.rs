@@ -1428,7 +1428,8 @@ fn matches(
                 })
         }
         (Trigger::BecomesTapped(filter), GameEvent::ObjectTapped { object, .. })
-        | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { object, .. }) => {
+        | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { object, .. })
+        | (Trigger::TappedForTeamwork(filter), GameEvent::TappedForTeamwork { object, .. }) => {
             let Some(index) = event_groups::index_of_event(event, batch) else {
                 return state
                     .object(*object)

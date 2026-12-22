@@ -68,6 +68,7 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_filter;
+mod lane_filters;
 mod lane_mixed2;
 mod lane_static;
 mod lane_static_rules;
@@ -89,6 +90,7 @@ mod song52;
 mod statics;
 mod support;
 mod targets;
+mod teamwork;
 mod trace;
 mod transform48;
 mod triggers;
@@ -313,6 +315,7 @@ fn parse_face(lines: &[&str]) -> CardScript {
             out.unknown_lines.push(raw_line);
         }
     }
+    teamwork::in_known_words(&mut out);
     out
 }
 

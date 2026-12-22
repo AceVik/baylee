@@ -820,6 +820,71 @@ fn crew_taps_the_strongest_until_the_total_is_reached() {
     );
 }
 
+/// Teamwork is paid with the creatures that have nothing left to do: on an
+/// opponent's turn once blocks are made, on the seat's own turn those that
+/// attack no more, and then only while nothing dangerous looks back. The price
+/// itself is answered whatever the creatures would still do, since the seat
+/// has chosen to pay it.
+#[test]
+fn teamwork_taps_the_creatures_with_nothing_left_to_do() {
+    use baylee_view::{Phase, Step};
+    let (me, other) = (PlayerId::new(0), PlayerId::new(1));
+    let at = |active, phase, step, theirs: i16| {
+        let mut fresh = permanent(obj(1), me, 3);
+        fresh.summoning_sick = true;
+        let mut v = view(
+            0,
+            &[20, 20],
+            vec![
+                fresh,
+                permanent(obj(2), me, 4),
+                permanent(obj(3), other, theirs),
+            ],
+        );
+        (v.active, v.phase, v.step) = (active, phase, step);
+        v
+    };
+    let worth = |v: &PlayerView, total| crate::teamwork::worth_paying(v, me, total);
+    let before = at(me, Phase::FirstMain, Step::Main, 1);
+    assert!(worth(&before, 3), "the creature that cannot attack yet");
+    assert!(!worth(&before, 4), "the other one still attacks");
+    let after = at(me, Phase::SecondMain, Step::Main, 1);
+    assert!(worth(&after, 7));
+    let facing = at(me, Phase::SecondMain, Step::Main, 10);
+    assert!(!worth(&facing, 1), "they are needed as blockers");
+    let attacked = at(other, Phase::Combat, Step::DeclareAttackers, 1);
+    assert!(!worth(&attacked, 1), "blocks are still to be made");
+    let blocked = at(other, Phase::Combat, Step::CombatDamage, 10);
+    assert!(worth(&blocked, 7), "they untap before they are needed");
+
+    let ask = Pending::ChooseCards {
+        player: me,
+        options: vec![obj(1), obj(2)],
+        min: 1,
+        max: 2,
+        prompt: ChoicePrompt::CostTap,
+        total: Some(baylee_engine::choice::CardTotal {
+            of: baylee_engine::choice::Measure::Power,
+            weights: vec![3, 4],
+            at_least: Some(3),
+            at_most: None,
+        }),
+    };
+    let tapped = |v: &PlayerView| agent().act(v, &ask);
+    assert_eq!(
+        tapped(&before),
+        PlayerAction::ChooseObjects {
+            objects: vec![obj(1)]
+        }
+    );
+    assert_eq!(
+        tapped(&facing),
+        PlayerAction::ChooseObjects {
+            objects: vec![obj(2)]
+        }
+    );
+}
+
 /// Every profile holds its blocks to the bounds the blockers question
 /// states, not only to the menace it reads off the view: an attacker the
 /// question bounds to three or more blockers is blocked by three or by none,

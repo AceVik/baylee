@@ -195,6 +195,7 @@ pub(crate) const fn paid_by_the_casting_wizard(part: &CostPart) -> bool {
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => false,
     }
@@ -255,6 +256,7 @@ const fn can_refuse_part_way(part: &CostPart) -> bool {
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => true,
         CostPart::TapSelf

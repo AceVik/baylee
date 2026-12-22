@@ -258,6 +258,7 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::ManaProduced { player, .. }
         | GameEvent::LibrarySearched { player }
         | GameEvent::OtherLibrarySearched { player }
+        | GameEvent::TappedForTeamwork { player, .. }
         | GameEvent::CoinFlipped { player, .. }
         | GameEvent::DiceRolled { player, .. }
         | GameEvent::DiceBatchRolled { player, .. }
@@ -382,9 +383,9 @@ fn graveyard_identity(state: &GameState, seq: u64, id: ObjectId) -> Option<(u32,
 
 pub(super) const fn tap_event_object(event: &GameEvent) -> Option<ObjectId> {
     match *event {
-        GameEvent::ObjectTapped { object, .. } | GameEvent::ObjectUntapped { object, .. } => {
-            Some(object)
-        }
+        GameEvent::ObjectTapped { object, .. }
+        | GameEvent::ObjectUntapped { object, .. }
+        | GameEvent::TappedForTeamwork { object, .. } => Some(object),
         _ => None,
     }
 }
@@ -644,6 +645,7 @@ pub(super) fn event_object_of(event: &GameEvent) -> Option<ObjectId> {
         // The permanent that changed tap state: "that land's controller"
         // of Psychic Venom and "that permanent's controller" of Mesmeric Orb.
         | GameEvent::ObjectTapped { object, .. }
+        | GameEvent::TappedForTeamwork { object, .. }
         | GameEvent::ObjectUntapped { object, .. }
         | GameEvent::PhaseChanged { object, .. }
         // The permanent tapped for mana (CR 106.12a): "its controller" and

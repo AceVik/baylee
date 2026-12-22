@@ -230,6 +230,9 @@ pub enum LifeTotalOperand {
     You,
     /// The lowest life total among that controller's opponents still in the game.
     LowestOpponent,
+    /// The highest life total among those opponents: "if an opponent has more
+    /// life than you". Appended to preserve replay identities.
+    HighestOpponent,
 }
 
 /// A recipient of a historical counter placement (CR 122.6).
@@ -1774,6 +1777,11 @@ pub enum Trigger {
     /// the trigger's event player.
     SpellCastWithHelp(&'static Filter),
     // End of lane mixed2.
+    // Lane filters.
+    /// "Whenever [it] becomes tapped to pay a teamwork cost"
+    /// (`CostPart::Teamwork`): once for each creature tapped that way that
+    /// matches.
+    TappedForTeamwork(&'static Filter),
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

@@ -6322,3 +6322,45 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   alone. `CopyMod::AddCountersOfCopied` is an entry action, no copiable value.
 - An inset "Vengeance" spell on a creature card is a second face with
   `aftermath = true` and `castable_from_hand = false`.
+
+- States of a permanent as filters: `Filter::Goaded` (CR 701.15),
+  `Filter::Renowned` (CR 702.112b), `Filter::Transformed` (a double-faced
+  permanent with its back face up, CR 701.27g) and, for a card in exile,
+  `Filter::Suspended` (CR 702.62b). `Filter::EvenManaValue` counts zero as
+  even; an odd value is its negation. A ban on casting by parity is not
+  expressible with it: X is chosen after the ban is asked (CR 601.3a).
+- `Filter::Blocking` also knows a creature that left while it was blocking,
+  as `Filter::Attacking` does (from rules revision 6 on).
+- `Modifier::PlayerShroud { who }` is a player with shroud (CR 702.18):
+  nobody can target them, their controller included.
+- `Modifier::MaxHandSize { who, change }` with
+  `HandSizeChange::{Unlimited, Set, Plus, Minus}` applies in timestamp order
+  (CR 613.11), never below zero. `Set` takes a `PtCount`, counted when it is
+  asked.
+- `PtCount::Of(&Amount)` and `PtCount::Sum(&, &)` make any amount that needs
+  no resolution a power, a toughness or a hand size.
+- `Amount::YourSpeed` is zero without speed (CR 702.179f);
+  `LifeTotalOperand::HighestOpponent` is the most life among opponents still
+  in the game.
+- "Each opponent sacrifices … Each opponent who can't discards a card" is two
+  instructions on every opponent, the second with
+  `ConstantMinus { constant: 1, subtract: ThisWayBy { SacrificedCount,
+  Recipient } }`. A `RepeatEach` would let one opponent see the other's
+  creature leave first (CR 101.4).
+- Teamwork N is the cost part `Teamwork(n)` as
+  `optional_cost = Some(cost!(Teamwork(n)))`: any number of
+  untapped creatures you control with total power N or more, summoning-sick
+  ones too (no {T} symbol, CR 302.6), and without the crew bonus of
+  `CrewSaddlePowerBonus`. "If this spell was cast using teamwork" is
+  `Condition::OptionalCostPaid`; "choose one; both instead if …" is
+  `entwine = Some(cost!(Teamwork(n)))`. The question is `ChoicePrompt::CostTap`
+  with the power in `Pending::ChooseCards.total`; every reader takes N from
+  there.
+- `Filter::CastUsingTeamwork` is asked of a spell ("whenever you cast a spell
+  using teamwork"); a copy of one was not cast and does not match, though its
+  condition is true (CR 707.10). `Trigger::TappedForTeamwork(&Filter)` is
+  "becomes tapped to pay a teamwork cost", once for each creature, beside its
+  ordinary "becomes tapped".
+- `Amount::SubtypesAmong { kind, filter }` counts the different creature types
+  or planeswalker types among permanents. A changeling has every creature
+  type; a land type on a creature is not one.

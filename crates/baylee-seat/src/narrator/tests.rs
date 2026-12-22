@@ -2377,6 +2377,38 @@ fn optional_exact_tap_menu_rejects_partial_payments() {
     }
 }
 
+/// Teamwork N (CR 601.2b): the reason is the plain tap, so the words take the
+/// total power from the question, also where one creature alone is offered.
+#[test]
+fn a_tap_with_a_total_power_names_the_power() {
+    use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure};
+    for weights in [vec![2, 2, -1], vec![3]] {
+        let (view, log) = board();
+        let options: Vec<_> = (21..).map(id).take(weights.len()).collect();
+        let pending = Pending::ChooseCards {
+            player: ME,
+            min: 1,
+            max: u8::try_from(options.len()).expect("few"),
+            options,
+            prompt: ChoicePrompt::CostTap,
+            total: Some(CardTotal {
+                of: Measure::Power,
+                weights,
+                at_least: Some(3),
+                at_most: None,
+            }),
+        };
+        let request = request(view, pending, log);
+        let wake = Narrator::new(&request.context).wake(&request, &[], None);
+        assert!(
+            wake.text
+                .contains("Choose creatures to tap to pay the cost (total power 3 or more)"),
+            "{}",
+            wake.text
+        );
+    }
+}
+
 #[test]
 fn untap_replacement_refusal_does_not_offer_a_free_untap() {
     let (view, log) = board();

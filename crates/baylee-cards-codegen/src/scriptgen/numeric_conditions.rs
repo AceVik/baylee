@@ -58,6 +58,9 @@ impl Tx<'_> {
             "PlayerCountOpponents$LowestLifeTotal" => {
                 NumericOperand::LifeTotal(LifeTotalOperand::LowestOpponent)
             }
+            "PlayerCountOpponents$HighestLifeTotal" => {
+                NumericOperand::LifeTotal(LifeTotalOperand::HighestOpponent)
+            }
             "PlayerCountPropertyYou$LifeLostLastTurn" => {
                 NumericOperand::PreviousTurnLifeLoss { by_opponent: false }
             }

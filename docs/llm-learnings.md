@@ -9511,3 +9511,36 @@ damage to you this turn" and "exile that card", without a card admitted.
 - **A name twice is not two abilities.** A script lists a granted trigger's
   body under `AddAbility$` too so that it can reach it (Decaying Soil). Read
   literally that is a second, activated ability no one printed.
+
+## 2026-12-22 — Filter words, hand sizes and counted powers, reader only
+
+States of a permanent as filters, a player with shroud, maximum hand sizes as
+numbers and powers from any amount, without a card admitted.
+
+- **A new filter can open a rule nobody asked for.** `cmcEven` was written for
+  "destroy each creature with even mana value" and at once a ban on casting
+  even spells read too. That ban is asked before X is chosen, so it would stop
+  too much or too little. Compare every newly read card with its text, not
+  only the cards the piece was written for.
+- **"Dies" asks a creature that is gone.** Attacking had a memory of its
+  departure and blocking had none, so "a blocking creature dies" never
+  matched. A filter used in a leaves trigger needs its last known answer.
+- **A helper that moves a card behind the engine collects no trigger.** The
+  test failed and the engine was right: the creature had been moved while a
+  player already held priority. Let a card of the test do it.
+- **A loop over the opponents is not "each opponent".** Reading a sacrifice as
+  `RepeatEach` lets the second opponent see what the first one lost.
+
+## 2026-12-22 — Teamwork N, reader only
+
+- **A new cost may be an old one with another price.** Teamwork is the optional
+  additional cost of its face, so its condition, its flash and its "both
+  instead" were there; new were the price itself, two watchers and the words.
+  The reader rewrites the script's own words into the older ones once, on
+  faces with the keyword, and no reader behind it learned a word.
+- **The question carries the number, not its reason.** A new `ChoicePrompt`
+  cannot be sent to older clients. The plain tap with a stated total says all,
+  if client, seats and house AI read the total.
+- **A creature named for a cost can still be a mana source.** Creatures are
+  named before the mana is made (CR 601.2b, 601.2g), so the payment window has
+  to leave out the mana abilities that would tap them.

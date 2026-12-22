@@ -28,6 +28,7 @@ mod options;
 mod permissions;
 mod pricing;
 mod stages;
+mod teamwork;
 mod transformed;
 pub(crate) mod wave10b;
 pub(crate) use cost_parts::{
@@ -37,6 +38,7 @@ pub(crate) use cost_parts::{
 };
 pub(crate) use madness::madness_options;
 use pricing::FrozenReduction;
+pub(crate) use teamwork::teamwork_reachable;
 
 /// The most times a repeatable additional cost is announced: replicate's copies
 /// and multikicker's payments. Ordinary X choices are bounded by
@@ -897,6 +899,7 @@ pub(crate) fn paid_as_an_alternative_cost(part: &CostPart) -> bool {
         | CostPart::BeholdAndExile(_)
         | CostPart::RevealFromHand(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_) => true,
         CostPart::Either(a, b) => {
             a.parts.iter().all(paid_as_an_alternative_cost)
@@ -940,6 +943,7 @@ pub(crate) fn paid_as_a_mandatory_additional_cost(part: &CostPart) -> bool {
         | CostPart::RevealFromHand(_)
         | CostPart::RevealFromHandX(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => true,
         CostPart::Either(a, b) => {
@@ -1984,6 +1988,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             let mut legal = self.compute_legal(wizard.player);
             self.narrow_to_mana(&mut legal);
+            self.keep_teamwork_untapped(&wizard, &mut legal);
             if legal.has_mana_source() {
                 let mut wizard = wizard;
                 if wizard.started.is_some() {

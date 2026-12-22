@@ -2537,6 +2537,26 @@ pub enum Modifier {
     /// preserve replay identities.
     Rule(crate::static_rule::StaticRule),
     // --- end of lane "statics" ---
+    // Lane filters.
+    /// These players have shroud: they can't be the targets of spells or
+    /// abilities, their own and their teammates' included (CR 702.18a). What
+    /// ignores hexproof does not ignore it. Appended to preserve replay
+    /// identities.
+    PlayerShroud {
+        /// Affected players relative to the effect's controller.
+        who: crate::PlayerRel,
+    },
+    /// Changes the maximum hand size of these players. Every such effect
+    /// applies in timestamp order (CR 613.11), one that sets it beside one
+    /// that raises or lowers it: a number added to no maximum leaves none, and
+    /// the total is not below zero (CR 107.1b). Appended to preserve replay
+    /// identities.
+    MaxHandSize {
+        /// Affected players relative to the effect's controller.
+        who: crate::PlayerRel,
+        /// What it does to their maximum.
+        change: HandSizeChange,
+    },
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -2898,6 +2918,29 @@ pub enum PtCount {
     /// Counters of the named kind on the affected object (Clamavus, Toxrill).
     /// Appended to preserve replay identities.
     CountersOnAffected(crate::CounterKind),
+    // Lane filters.
+    /// A number an effect counts too: your devotion to red (Anax), the cards
+    /// you drew this turn (Duelist of the Mind). It is read off the board as
+    /// it is, so the amount must not ask for a power, a toughness or anything
+    /// only a resolution knows. Appended to preserve replay identities.
+    Of(&'static crate::effect::Amount),
+    /// Two counts together: "the number of Elves you control plus the number
+    /// of Elf cards in your graveyard" (Abomination of Llanowar). Appended to
+    /// preserve replay identities.
+    Sum(&'static PtCount, &'static PtCount),
+}
+
+/// What [`Modifier::MaxHandSize`] does to a maximum hand size.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum HandSizeChange {
+    /// "Players have no maximum hand size."
+    Unlimited,
+    /// "Your maximum hand size is two." A count below zero is zero.
+    Set(PtCount),
+    /// "Your maximum hand size is increased by one."
+    Plus(u8),
+    /// "Each opponent's maximum hand size is reduced by two."
+    Minus(u8),
 }
 
 impl Modifier {
@@ -3203,6 +3246,8 @@ impl Modifier {
             | Self::AttacksAloneOnly
             | Self::BoastTwice
             | Self::PlayerHexproof { .. }
+            | Self::PlayerShroud { .. }
+            | Self::MaxHandSize { .. }
             | Self::SpellsHaveFlash(_)
             | Self::SorceriesHaveFlash
             | Self::ManaIsAnyColor

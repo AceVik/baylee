@@ -266,6 +266,10 @@ CrewWithPower = Crew { $power }: tap any number of your other untapped creatures
 # Arguments: power
 SaddleWithPower = Saddle { $power }: tap any number of your other untapped creatures with total power { $power } or more
 
+# A cost paid by tapping creatures with total power $power or more (teamwork N).
+# Arguments: power
+TapWithPower = Tap any number of your untapped creatures with total power { $power } or more
+
 # Collect evidence N (CR 701.59a): exile cards from your graveyard with total mana value $mv or greater.
 # Arguments: mv
 CollectEvidenceWithManaValue = Collect evidence { $mv }: exile any number of cards with total mana value { $mv } or greater from your graveyard

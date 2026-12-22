@@ -1793,6 +1793,8 @@ impl Tx<'_> {
                     expr
                 } else if let Some(expr) = self.lane_mixed2_atom(other) {
                     expr
+                } else if let Some(expr) = self.lane_filters_atom(other) {
+                    expr
                 } else {
                     let (negated, name) = other
                         .strip_prefix("non")

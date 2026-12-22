@@ -89,6 +89,7 @@ TapToHelpPay = Engagez des permanents pour aider à payer – chacun paie pour u
 DelveToHelpPay = Exilez des cartes de votre cimetière pour aider à payer – chacune paie pour un
 CrewWithPower = Pilotage { $power } : engagez n’importe quel nombre de vos autres créatures dégagées de force totale supérieure ou égale à { $power }
 SaddleWithPower = Seller { $power } : engagez n’importe quel nombre de vos autres créatures dégagées de force totale supérieure ou égale à { $power }
+TapWithPower = Engagez n’importe quel nombre de vos créatures dégagées de force totale supérieure ou égale à { $power }
 CollectEvidenceWithManaValue = Collecter des preuves { $mv } : exilez de votre cimetière n’importe quel nombre de cartes de valeur de mana totale supérieure ou égale à { $mv }
 RetargetContext = Cible { $position } sur { $total } : { $target }. { $question }
 RetargetOriginal = Cible précédente { $position } sur { $total } : { $target }

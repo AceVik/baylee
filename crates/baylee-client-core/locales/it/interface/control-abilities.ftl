@@ -89,6 +89,7 @@ TapToHelpPay = TAPpa permanenti per aiutare a pagare – ognuno paga per uno
 DelveToHelpPay = Esilia carte dal tuo cimitero per aiutare a pagare – ognuna paga per uno
 CrewWithPower = Manovrare { $power }: TAPpa un qualsiasi numero di altre creature STAPpate che controlli con forza totale pari o superiore a { $power }
 SaddleWithPower = Sellare { $power }: TAPpa un qualsiasi numero di altre creature STAPpate che controlli con forza totale pari o superiore a { $power }
+TapWithPower = TAPpa un qualsiasi numero di creature STAPpate che controlli con forza totale pari o superiore a { $power }
 CollectEvidenceWithManaValue = Raccogliere prove { $mv }: esilia dal tuo cimitero un qualsiasi numero di carte con valore di mana totale pari o superiore a { $mv }
 RetargetContext = Bersaglio { $position } di { $total }: { $target }. { $question }
 RetargetOriginal = Bersaglio precedente { $position } di { $total }: { $target }

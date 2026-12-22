@@ -34,8 +34,8 @@ pub(crate) use amounts::{
     life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on,
     object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
     object_snow_mana_spent, permanents_sacrificed_for_seats, snow_mana_spent_on,
-    spells_cast_matching_for_seats, tokens_created_this_turn_for_seats, total_counters_among,
-    treasure_mana_spent_on, turn_history_seats,
+    spells_cast_matching_for_seats, subtypes_of_kind, tokens_created_this_turn_for_seats,
+    total_counters_among, treasure_mana_spent_on, turn_history_seats,
 };
 pub use amounts::{amount, amount_with_context, public_linked_exile_cards, tapped_power};
 #[cfg(test)]
@@ -505,7 +505,13 @@ pub(crate) fn matches_projected_with_choices(
                     .band_of(this)
                     .is_some_and(|band| state.combat.band_of(obj.id) == Some(band))
         }
-        Filter::Blocking => state.combat.blockers.iter().any(|b| b.blocker == obj.id),
+        Filter::Blocking => {
+            state.combat.blockers.iter().any(|b| b.blocker == obj.id)
+                || (state
+                    .object(obj.id)
+                    .is_none_or(|live| live.version != obj.version)
+                    && state.journal.was_blocking_on_departure(obj.id, obj.version))
+        }
         Filter::Blocked => {
             state.object(obj.id).is_some_and(|current| {
                 current.version == obj.version && current.zone == Zone::Battlefield
@@ -887,6 +893,15 @@ pub(crate) fn matches_projected_with_choices(
                     .iter()
                     .any(|ability| matches!(ability, baylee_cards_dsl::AbilityDef::Toxic { .. }))
         }
+        Filter::Goaded => crate::combat::goad::is_goaded(state, obj),
+        Filter::Renowned => {
+            obj.zone == Zone::Battlefield
+                && !obj.status.contains(crate::object::Status::PHASED_OUT)
+                && obj.riders.contains(&crate::object::Rider::Renowned)
+        }
+        Filter::Suspended => state.is_suspended(obj),
+        Filter::Transformed => state.is_transformed_permanent(obj),
+        Filter::EvenManaValue => chars.mana_value().is_multiple_of(2),
         Filter::BlockedThisTurn => state
             .per_turn
             .blocks
@@ -1199,6 +1214,9 @@ pub(crate) fn matches_projected_with_choices(
             }
         }
         Filter::Kicked => obj.kicked(),
+        Filter::CastUsingTeamwork => obj
+            .riders
+            .contains(&crate::object::Rider::CastUsingTeamwork),
         Filter::CastFromHand => obj.cast_history.was_from_hand(),
         Filter::WasCast => obj.cast_history.caster().is_some(),
         Filter::WasCastByYou => obj.cast_history.caster() == Some(you),
@@ -1694,6 +1712,7 @@ fn amount_reads_announced_x(amt: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         }
         A::DistinctColorsAmong(f)
         | A::BasicLandTypesAmong(f)
+        | A::SubtypesAmong { filter: f, .. }
         | A::CountOf { filter: f, .. }
         | A::ControlledCount { filter: f, .. }
         | A::DamageThisTurn { by: f, .. }

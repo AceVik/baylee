@@ -1365,7 +1365,9 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesUntapped(_)
+                    | Trigger::TappedForTeamwork(_)
             );
             let text = state.effect_text(fx);
             let context = RuleContext {
@@ -1849,7 +1851,9 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesUntapped(_)
+                    | Trigger::TappedForTeamwork(_)
             );
             let is_phase_out_trigger = matches!(
                 trigger,

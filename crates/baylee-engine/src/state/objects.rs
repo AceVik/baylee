@@ -698,6 +698,61 @@ impl GameState {
                     .is_some_and(CardDef::is_meld_card))
     }
 
+    /// Whether `obj` is a "transformed permanent" (CR 701.27g): a double-faced
+    /// permanent with its back face up. A melded or merged permanent is never
+    /// one, and a copy is one only by what represents it: a copy effect on a
+    /// single-faced card turns no back face up.
+    #[must_use]
+    pub(crate) fn is_transformed_permanent(&self, obj: &crate::object::GameObject) -> bool {
+        use crate::state::CardLookup as _;
+        if obj.zone != Zone::Battlefield
+            || obj.face_index == 0
+            || obj.status.contains(crate::object::Status::FACE_DOWN)
+            || obj.status.contains(crate::object::Status::PHASED_OUT)
+            || obj.riders.iter().any(|rider| {
+                matches!(
+                    rider,
+                    crate::object::Rider::MergedComponent(_) | crate::object::Rider::MergedToken(_)
+                )
+            })
+        {
+            return false;
+        }
+        obj.token.is_some_and(|token| token.back_face.is_some())
+            || obj
+                .card
+                .and_then(|card| self.bases.card(card.index))
+                .is_some_and(CardDef::is_double_faced)
+    }
+
+    /// Whether `obj` has suspend (CR 702.62b): given by an effect, or printed
+    /// on its face-up card. A face-down card in exile has no printed abilities
+    /// (CR 708.2).
+    #[must_use]
+    pub fn has_suspend(&self, obj: &crate::object::GameObject) -> bool {
+        use crate::state::CardLookup as _;
+        obj.riders.contains(&crate::object::Rider::Suspend)
+            || (!obj.status.contains(crate::object::Status::FACE_DOWN)
+                && obj
+                    .card
+                    .and_then(|card| self.bases.card(card.index))
+                    .is_some_and(|def| {
+                        def.abilities_for_face(0)
+                            .iter()
+                            .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Suspend { .. }))
+                    }))
+    }
+
+    /// Whether `obj` is a suspended card (CR 702.62b): in exile, with suspend
+    /// and with a time counter on it.
+    #[must_use]
+    pub fn is_suspended(&self, obj: &crate::object::GameObject) -> bool {
+        obj.zone == Zone::Exile
+            && obj.is_card()
+            && obj.counters.get(baylee_cards_dsl::CounterKind::Time) > 0
+            && self.has_suspend(obj)
+    }
+
     /// Whether `id` is a double-faced card or token, a melded permanent, or a
     /// merged permanent containing any double-faced card or token component
     /// (`CR 712.1`, `CR 712.16`, `CR 727.2`).

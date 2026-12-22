@@ -91,6 +91,7 @@ impl GameState {
             match entry.event {
                 GameEvent::ObjectTapped { object, .. }
                 | GameEvent::ObjectUntapped { object, .. }
+                | GameEvent::TappedForTeamwork { object, .. }
                     if object == id =>
                 {
                     if let Some(observation) = entry.tap_observation {
