@@ -3196,8 +3196,8 @@ mod tests {
         // Cyclical Time.
         //
         // Read on 22.12.2026 at 47, and a pin from here on: Black Tom Cassidy's
-        // life, Foreboding Statue's omen counter and Twitching Doll's nest
-        // counter came with that day's cards, each printed beside the mana.
+        // life and Twitching Doll's nest counter came with that day's cards,
+        // each printed beside the mana. The other 45 were in the pool before.
         assert_eq!(
             gained.len(),
             47,
