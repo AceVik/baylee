@@ -17311,6 +17311,7 @@ impl Tx<'_> {
                     )
                 }
                 "Mana" => self.parley_mana_step(&mut sp, reveal_who)?,
+                "PumpAll" => self.values_parley_pump(&mut sp, reveal_who)?,
                 "GainLife" => {
                     let who = self.player_rel(sp.take("Defined").as_deref())?;
                     let amt = self.parley_valid_amount(&sp.take("LifeAmount")?, reveal_who)?;
@@ -19828,7 +19829,7 @@ impl Tx<'_> {
         false
     }
 
-    fn split_top_level_items(s: &str) -> Vec<&str> {
+    pub(super) fn split_top_level_items(s: &str) -> Vec<&str> {
         let mut out = Vec::new();
         let mut depth = 0usize;
         let mut start = 0usize;

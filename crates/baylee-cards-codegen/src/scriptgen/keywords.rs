@@ -5470,6 +5470,12 @@ impl Tx<'_> {
                 return self
                     .deny("`Overload` beside other spell costs or multiple abilities".to_string());
             }
+            if let Some(several) =
+                super::lane_values::overload_of_several(&self.body.abilities[0], &overload_mana)
+            {
+                self.body.abilities[0] = several;
+                return Some(());
+            }
             let Some((effect_raw, filter_ref)) = parse_single_target_spell(&self.body.abilities[0])
             else {
                 return self.deny("`Overload` on an unsupported spell shape".to_string());
@@ -6341,7 +6347,7 @@ fn is_single_rust_expr(slice_body: &str) -> bool {
     depth == 0 && !slice_body.is_empty()
 }
 
-fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
+pub(super) fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
     if effect_raw == "Effect::TapTarget" {
         return Some(format!("Effect::TapAll {{ filter: {filter_ref} }}"));
     }

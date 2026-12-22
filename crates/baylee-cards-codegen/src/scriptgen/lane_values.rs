@@ -6,10 +6,15 @@
 //! was read before is read differently.
 
 use super::chains::LineFlags;
-use super::{Params, Price, Tx};
+use super::walk::{Straight, walk_card};
+use super::{CardScript, Params, Price, SubtypeCatalogs, TokenLookup, Tx};
 
 /// What a line that targets one player hands to its effect.
 const CHOSEN_PLAYER: &str = "TargetSpec::Player(PlayerRel::Chosen)";
+
+/// The key [`with_same_name_set`] writes on a line it has made out of two;
+/// no script has it.
+const SAME_NAME: &str = "SameNameToo";
 
 /// Marks of the "unless" prices only this module writes and reads; each
 /// begins with [`UNLESS_MARK`].
@@ -33,8 +38,17 @@ impl Tx<'_> {
         if p.has("Radiance") {
             return self.values_radiance(api, p, target, flags);
         }
+        if p.has(SAME_NAME) {
+            return self.values_same_name(api, p, target, flags);
+        }
         if p.has("SharedKeywordsZone") {
             return self.values_shared_keywords(api, p, target, flags);
+        }
+        if Self::values_reads_end_step_itself(api, p, target) {
+            return self.values_reanimated_for_a_turn(p, target, flags);
+        }
+        if api != "Pump" && p.has("ConditionPresent2") {
+            return self.values_second_condition(api, p, target, flags);
         }
         let mut probe = p.clone();
         let statics = self.body.statics.len();
@@ -419,6 +433,241 @@ impl Tx<'_> {
         self.token_effect(p, target, flags.targets_a_player)
     }
 
+    /// "Create two tokens, then put X counters on each of them": what one
+    /// line creates and remembers, the next puts counters on. The older
+    /// reader keeps the sentences about one token that target nothing.
+    pub(super) fn values_remembered_tokens(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        target: Option<&str>,
+        targets_a_player: bool,
+    ) -> Option<Vec<String>> {
+        let (mut line, mut next) = (p.clone(), sub.clone());
+        let statics = self.body.statics.len();
+        let before = self.unclaimed.borrow().clone();
+        if let Some(effects) = self.remembered_token_follow_up(p, sub, target, targets_a_player) {
+            return Some(effects);
+        }
+        self.body.statics.truncate(statics);
+        let refused = self.unclaimed.replace(before);
+        if let Some(effects) =
+            self.values_tokens_then_counters(&mut line, &mut next, target, targets_a_player)
+        {
+            *p = line;
+            *sub = next;
+            return Some(effects);
+        }
+        self.unclaimed.replace(refused);
+        None
+    }
+
+    fn values_tokens_then_counters(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        target: Option<&str>,
+        targets_a_player: bool,
+    ) -> Option<Vec<String>> {
+        if p.take("RememberTokens").as_deref() != Some("True")
+            || !self.sub_is_api(sub.as_deref(), "PutCounter")
+        {
+            return None;
+        }
+        // Two different tokens are two creations, and only the last is
+        // remembered.
+        let created = self.token_effect(p, target, targets_a_player)?;
+        let [create] = created.as_slice() else {
+            return None;
+        };
+        if !create.starts_with("Effect::CreateToken") || !p.exhausted() {
+            return None;
+        }
+        let name = sub.take()?;
+        let body = self.svars.get(name.trim())?.clone();
+        // Nothing after the counters may speak of the tokens again.
+        if self.svars.iter().any(|(key, value)| {
+            *key != name
+                && value.contains("emembered")
+                && !value.starts_with("DB$ Cleanup | ClearRemembered$ True")
+        }) {
+            return None;
+        }
+        let (_, mut np) = Params::parse(&body)?;
+        np.drop_prose();
+        if np.take("Defined").as_deref() != Some("Remembered") {
+            return None;
+        }
+        let kinds = np
+            .take("CounterType")?
+            .split(',')
+            .map(|kind| super::counter_kind(kind.trim()))
+            .collect::<Option<Vec<_>>>()?;
+        let raw = np.take("CounterNum");
+        let amount = self.amount_or_count_ext(raw.as_deref().unwrap_or("1"))?;
+        let who = np.take("ConditionDefined");
+        let present = np.take("ConditionPresent");
+        if !matches!(np.take("ConditionCompare").as_deref(), None | Some("EQ1")) {
+            return None;
+        }
+        let counters = match kinds.as_slice() {
+            [kind] => {
+                format!("Effect::AddCounterCreatedTokens {{ kind: {kind}, amount: {amount} }}")
+            }
+            // "For each of them, put your choice of …": one question a token.
+            many if np.take("CounterTypePerDefined").as_deref() == Some("True") => format!(
+                "Effect::RepeatEachObject {{ zone: ZoneSel::Battlefield, filter: &Filter::Any, only_found: true, then: &[Effect::PutCounterChoice {{ target: TargetSpec::EventObject, choices: &[{}], amount: {amount} }}] }}",
+                many.join(", ")
+            ),
+            _ => return None,
+        };
+        let counters = match (who.as_deref(), present.as_deref()) {
+            (None, None) => counters,
+            (Some("Self"), Some("Card.wasCastFromGraveyard")) if self.on_a_spell => {
+                format!("Effect::IfCastFromGraveyard {{ effects: &[{counters}] }}")
+            }
+            (Some("Self"), Some("Card.wasCast+!wasCastFromYourHand")) if self.on_a_spell => {
+                format!(
+                    "Effect::IfCondition {{ condition: Condition::CastFromOtherThanHand, then: &[{counters}], otherwise: &[] }}"
+                )
+            }
+            _ => return None,
+        };
+        *sub = np.take("SubAbility");
+        np.exhausted().then(|| vec![create.clone(), counters])
+    }
+
+    /// Whether `AtEOT$` stays on the line for
+    /// [`Self::values_reanimated_for_a_turn`].
+    pub(super) fn values_reads_end_step_itself(
+        api: &str,
+        p: &Params,
+        target: Option<&str>,
+    ) -> bool {
+        api == "Pump"
+            && p.peek("AtEOT") == Some("Sacrifice")
+            && target.is_some_and(|t| t.starts_with("TargetSpec::CardInGraveyard("))
+    }
+
+    /// "It gains haste. Sacrifice it at the beginning of the next end step",
+    /// about a card this line has just put onto the battlefield. The delayed
+    /// trigger follows one object, so a line with several targets is refused;
+    /// and haste printed without an end lasts (CR 611.2a).
+    fn values_reanimated_for_a_turn(
+        &mut self,
+        p: &mut Params,
+        target: Option<&str>,
+        flags: LineFlags,
+    ) -> Option<Vec<String>> {
+        if flags.targets_here || !flags.single_target {
+            return self.deny("several creatures sacrificed at the next end step".to_string());
+        }
+        p.take("AtEOT");
+        let mut effects = self.effect_of_rules("Pump", p, target, flags)?;
+        if !self.oracle.contains("until end of turn") && !p.has("Duration") {
+            for effect in &mut effects {
+                *effect = effect.replace("Duration::UntilEndOfTurn", "Duration::Indefinitely");
+            }
+        }
+        effects.push("Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }".to_string());
+        Some(effects)
+    }
+
+    /// Parley's "creatures you control get +1/+1 until end of turn for each
+    /// nonland card revealed this way". The set is fixed as it resolves
+    /// (CR 611.2c), and so is the number.
+    pub(super) fn values_parley_pump(&mut self, p: &mut Params, who: &str) -> Option<String> {
+        let valid = p.take("ValidCards")?;
+        let mut stat = |key: &str| {
+            let raw = p.take(key)?;
+            self.parley_valid_amount(raw.strip_prefix('+')?, who)
+        };
+        let (power, toughness) = (stat("NumAtt")?, stat("NumDef")?);
+        if !p.exhausted() || names_the_resolution(&valid) {
+            return None;
+        }
+        let expr = self.filter_expr(&valid)?;
+        let filter = self.body.filter_static("PUMP", &expr);
+        Some(format!(
+            "Effect::PumpFilter {{ filter: &{filter}, controlled_by: None, power: {power}, toughness: {toughness}, keywords: KeywordSet::EMPTY, duration: Duration::UntilEndOfTurn }}"
+        ))
+    }
+
+    /// "If you control an artifact and an enchantment, …": the second half of
+    /// the condition, around whatever the line says under the first.
+    fn values_second_condition(
+        &mut self,
+        api: &str,
+        p: &mut Params,
+        target: Option<&str>,
+        flags: LineFlags,
+    ) -> Option<Vec<String>> {
+        let valid = p.take("ConditionPresent2")?;
+        if p.entries
+            .iter()
+            .any(|(key, _)| key.starts_with("Condition") && key.ends_with('2'))
+            || !p.has("ConditionPresent")
+            || p.has("ConditionDefined")
+            || names_the_resolution(&valid)
+        {
+            return self.deny("a second condition of its own kind".to_string());
+        }
+        let expr = self.filter_expr(valid.trim())?;
+        let filter = self.body.filter_static("COND", &expr);
+        let effects = self.effect_of_inner(api, p, target, flags)?;
+        Some(vec![format!(
+            "Effect::IfCondition {{ condition: Condition::BattlefieldCount(&{filter}, 1), then: &[{}], otherwise: &[] }}",
+            effects.join(", ")
+        )])
+    }
+
+    /// "Target creature gets +2/-2 or -2/+2": you choose as the ability
+    /// resolves (CR 608.2d), and every branch speaks of the one target the
+    /// line already has.
+    pub(super) fn values_choose_about_target(
+        &mut self,
+        mut p: Params,
+        target: Option<&str>,
+    ) -> Option<Vec<String>> {
+        let target = target.filter(|t| t.starts_with("TargetSpec::Object("))?;
+        if !matches!(p.take("Defined").as_deref(), None | Some("You")) {
+            return None;
+        }
+        let names = p.take("Choices")?;
+        p.take("AILogic");
+        if !p.exhausted() {
+            return None;
+        }
+        let mut choices = Vec::new();
+        for name in names.split(',').map(str::trim) {
+            let body = self.svars.get(name)?.clone();
+            // A branch that asks for a word of its own has its own reader,
+            // which holds the branches to one common ending.
+            if body.starts_with("DB$ ChangeText") {
+                return None;
+            }
+            let mut branch = super::Chain {
+                target: Some(target.to_string()),
+                ..super::Chain::default()
+            };
+            self.chain(&body, &mut branch)?;
+            if branch.target.as_deref() != Some(target) || branch.second_target.is_some() {
+                return None;
+            }
+            choices.push(match branch.effects.as_slice() {
+                [] => return None,
+                [only] => only.clone(),
+                many => format!("Effect::Sequence(&[{}])", many.join(", ")),
+            });
+        }
+        (choices.len() > 1).then(|| {
+            vec![format!(
+                "Effect::ChooseOne {{ choices: &[{}] }}",
+                choices.join(", ")
+            )]
+        })
+    }
+
     /// Radiance (an ability word, CR 207.2c): the line's effect on its target
     /// "and each other creature that shares a color with it". The set is the
     /// target itself and everything of its kind that shares a colour with it,
@@ -491,6 +740,47 @@ impl Tx<'_> {
             }
             _ => return self.deny(format!("`Radiance$` on `{api}`")),
         })
+    }
+
+    /// "Target creature and all other creatures with the same name as that
+    /// creature": one effect on one set, the target among it, so the damage
+    /// is one event and the set is fixed once (CR 611.2c).
+    fn values_same_name(
+        &mut self,
+        api: &str,
+        p: &mut Params,
+        target: Option<&str>,
+        flags: LineFlags,
+    ) -> Option<Vec<String>> {
+        p.take(SAME_NAME);
+        if !flags.targets_here
+            || !flags.single_target
+            || target != Some("TargetSpec::Object(&Filter::CREATURE)")
+        {
+            return self.deny("a same-name set around another target".to_string());
+        }
+        let filter = self.body.filter_static(
+            "SAME_NAME",
+            "Filter::And(&[Filter::CREATURE, Filter::Or(&[Filter::IsRemembered, Filter::SharesNameWithRemembered])])",
+        );
+        let effect = match api {
+            "DealDamage" => {
+                let n = self.amount_or_count_ext(&p.take("NumDmg")?)?;
+                format!("Effect::DealDamageEach {{ amount: {n}, filter: &{filter} }}")
+            }
+            "Pump" => {
+                let power = self.pump_all_side(p.take("NumAtt").as_deref().unwrap_or("0"))?;
+                let toughness = self.pump_all_side(p.take("NumDef").as_deref().unwrap_or("0"))?;
+                p.take("IsCurse");
+                format!(
+                    "Effect::PumpFilter {{ filter: &{filter}, controlled_by: None, power: {power}, toughness: {toughness}, keywords: KeywordSet::EMPTY, duration: Duration::UntilEndOfTurn }}"
+                )
+            }
+            _ => return None,
+        };
+        Some(vec![format!(
+            "Effect::RememberTargetsThen {{ then: &[{effect}] }}"
+        )])
     }
 
     /// "Creatures you control gain first strike until end of turn if a
@@ -677,7 +967,21 @@ impl Tx<'_> {
         if rest.starts_with("AB$ ImmediateTrigger") || rest.starts_with("AB$ Discard") {
             return None;
         }
-        self.draw_cost_effect(cost)
+        // The number is read where the ability resolves, as the rest of it is.
+        let resolving = std::mem::replace(&mut self.in_chain_resolution, true);
+        let draw = self.draw_cost_effect(cost);
+        self.in_chain_resolution = resolving;
+        draw
+    }
+
+    /// The instruction of [`Self::values_trigger_price`] and what doing it
+    /// brings. Nothing here targets, so counters counted are the source's
+    /// own, which are remembered once it is gone (CR 608.2h).
+    pub(super) fn values_instruction_then(done: &str, effects: &str) -> String {
+        format!("Effect::MayDo {{ effects: &[{done}, {effects}] }}").replace(
+            "Amount::TotalCountersOnSubject",
+            "Amount::TotalCountersOnSource",
+        )
     }
 
     /// Amounts the older readers do not know. `base` is the count with its
@@ -784,4 +1088,218 @@ fn can_be_dealt_damage(valid: &str) -> bool {
         let noun = branch.trim().split('.').next().unwrap_or_default();
         matches!(noun, "Creature" | "Planeswalker")
     })
+}
+
+/// A line that remembers its own target (`RememberTargets$`,
+/// `RememberPumped$`) and names it `Remembered` further down says "that
+/// creature" in two ways. This writes the script with one of them, so the
+/// readers of `Targeted` can take it; only a script the readers refused is
+/// asked, and only where nothing else is remembered and nothing after the
+/// line targets again.
+fn with_targets_named(script: &CardScript) -> Option<CardScript> {
+    let flag = |body: &str| {
+        ["RememberTargets$ True", "RememberPumped$ True"]
+            .into_iter()
+            .find(|flag| body.split(" | ").any(|part| part.trim() == *flag))
+    };
+    let bodies = || {
+        let rules = script.rules.iter().map(|(_, body)| body);
+        rules.chain(script.svars.values())
+    };
+    let mut lines = bodies().filter(|body| flag(body).is_some());
+    let line = lines.next()?;
+    if lines.next().is_some() {
+        return None;
+    }
+    let mut after = Vec::new();
+    let mut next = sub_ability(line);
+    while let Some(name) = next {
+        let body = script.svars.get(name)?;
+        if after.contains(&name) || body.contains("ValidTgts$") {
+            return None;
+        }
+        after.push(name);
+        next = sub_ability(body);
+    }
+    let mut out = script.clone();
+    let drop_flag = |body: &str| {
+        body.split(" | ")
+            .filter(|part| flag(part).is_none())
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+    for (_, body) in &mut out.rules {
+        if flag(body).is_some() {
+            *body = drop_flag(body);
+        } else if body.contains("emembered") {
+            return None;
+        }
+    }
+    // The statics an effect grants speak of what that effect remembers.
+    let granted: Vec<&str> = after
+        .iter()
+        .filter_map(|name| script.svars.get(*name))
+        .flat_map(|body| body.split(" | "))
+        .filter_map(|part| part.trim().strip_prefix("StaticAbilities$ "))
+        .flat_map(|names| names.split(','))
+        .map(str::trim)
+        .collect();
+    let mut named = false;
+    for (name, body) in &mut out.svars {
+        if flag(body).is_some() {
+            *body = drop_flag(body);
+        }
+        if !body.contains("emembered") || granted.contains(&name.as_str()) {
+            continue;
+        }
+        if let Some(stat) = body.strip_prefix("Remembered$") {
+            *body = format!("Targeted${stat}");
+            named = true;
+            continue;
+        }
+        if !after.contains(&name.as_str()) {
+            return None;
+        }
+        let parts: Option<Vec<String>> = body
+            .split(" | ")
+            .map(|part| {
+                let (key, value) = part.split_once("$ ")?;
+                if !value.contains("emembered") {
+                    return Some(part.to_string());
+                }
+                let rest = value.strip_prefix("Remembered")?;
+                (rest.is_empty() || rest.starts_with(".sameName")).then(|| {
+                    named = true;
+                    format!("{key}$ Targeted{rest}")
+                })
+            })
+            .collect();
+        *body = parts?.join(" | ");
+    }
+    named.then_some(out)
+}
+
+/// A script the readers refused, with what it says in two ways or on two
+/// lines said once.
+pub(super) fn said_once(script: &CardScript) -> Option<CardScript> {
+    let named = with_targets_named(script);
+    with_same_name_set(named.as_ref().unwrap_or(script)).or(named)
+}
+
+/// "… deals 1 damage to target creature and each other creature with the same
+/// name as that creature" stands on two lines, one for the target and one for
+/// the others. Where both do the same, they are one line with [`SAME_NAME`].
+fn with_same_name_set(script: &CardScript) -> Option<CardScript> {
+    let merge = |body: &str| -> Option<String> {
+        let (api, first) = Params::parse(body)?;
+        if !body
+            .split(" | ")
+            .any(|part| part.trim() == "ValidTgts$ Creature")
+        {
+            return None;
+        }
+        let (all, mut second) = Params::parse(script.svars.get(sub_ability(body)?)?)?;
+        let numbers: &[&str] = match (api.as_str(), all.as_str()) {
+            ("Pump", "PumpAll") => &["NumAtt", "NumDef"],
+            ("DealDamage", "DamageAll") => &["NumDmg"],
+            _ => return None,
+        };
+        second.drop_prose();
+        if !matches!(
+            second.take("ValidCards").as_deref(),
+            Some("Targeted.sameName+Other" | "Targeted.sameName+Other+Creature")
+        ) || numbers
+            .iter()
+            .any(|key| second.take(key).as_deref() != first.peek(key))
+            || (api == "Pump" && (first.has("KW") || first.has("Duration")))
+        {
+            return None;
+        }
+        second.take("ValidDescription");
+        second.take("IsCurse");
+        // Two lines of one damage event end in the line that deals it.
+        let mapped = first.peek("DamageMap") == Some("True");
+        let next = second.take("SubAbility").filter(|name| {
+            !mapped || script.svars.get(name.trim()).map(|s| s.trim()) != Some("DB$ DamageResolve")
+        });
+        if !second.exhausted() || (mapped && next.is_some()) {
+            return None;
+        }
+        let mut parts: Vec<String> = body
+            .split(" | ")
+            .filter(|part| {
+                !part.trim().starts_with("SubAbility$") && part.trim() != "DamageMap$ True"
+            })
+            .map(str::to_string)
+            .collect();
+        parts.push(format!("{SAME_NAME}$ True"));
+        parts.extend(next.map(|name| format!("SubAbility$ {name}")));
+        Some(parts.join(" | "))
+    };
+    let mut out = script.clone();
+    let mut merged = false;
+    let rules = out.rules.iter_mut().map(|(_, body)| body);
+    for body in rules.chain(out.svars.values_mut()) {
+        if let Some(one) = merge(body) {
+            *body = one;
+            merged = true;
+        }
+    }
+    merged.then_some(out)
+}
+
+/// The form [`said_once`] gives a script, where that is the form
+/// [`super::transcode`] reads it in: the reports have to walk the same one.
+pub(super) fn form_that_reads(
+    script: &CardScript,
+    cats: &SubtypeCatalogs,
+    tokens: Option<&TokenLookup>,
+) -> Option<CardScript> {
+    let named = said_once(script)?;
+    let reads = |script: &CardScript| walk_card(script, cats, tokens, &mut Straight).is_some();
+    (!reads(script) && reads(&named)).then_some(named)
+}
+
+fn sub_ability(body: &str) -> Option<&str> {
+    body.split(" | ")
+        .find_map(|part| part.trim().strip_prefix("SubAbility$ "))
+        .map(str::trim)
+}
+
+/// An overloaded spell with more than one instruction about its target: "each"
+/// takes the place of "target" in all of them (CR 702.96a). `None` is a spell
+/// of one instruction, or one that says something else besides.
+pub(super) fn overload_of_several(ability: &str, mana: &str) -> Option<String> {
+    let inner = ability.strip_prefix("spell!(&[")?.strip_suffix(')')?;
+    let (effects, tail) =
+        inner.split_once("], targets = Some(TargetReq::one(TargetSpec::Object(")?;
+    let filter = tail.strip_suffix(")))")?;
+    let several = Tx::split_top_level_items(effects);
+    if several.len() < 2 || filter.contains(", ") {
+        return None;
+    }
+    let each = several
+        .iter()
+        .map(|effect| {
+            // "Can't be blocked" changes no characteristic, so it holds for
+            // whatever fits when blockers are chosen (CR 611.2c), while a
+            // keyword of `PumpFilter` stays with the creatures of now.
+            if let Some(duration) = effect
+                .strip_prefix("Effect::PumpTarget { power: Amount::Fixed(0), toughness: Amount::Fixed(0), keywords: KeywordSet::UNBLOCKABLE, duration: ")
+                .and_then(|rest| rest.strip_suffix(" }"))
+            {
+                return Some(format!(
+                    "Effect::continuous({filter}, Modifier::CantBeBlockedBy(&Filter::Any), {duration})"
+                ));
+            }
+            if ["UNBLOCKABLE", "CANT_", "MUST_"].iter().any(|word| effect.contains(word)) {
+                return None;
+            }
+            super::keywords::map_overload_effect(effect, filter)
+        })
+        .collect::<Option<Vec<_>>>()?
+        .join(", ");
+    Some(format!(
+        "AbilityDef::ModalSpell {{ choose: ModeCount::ONE, modes: &[mode!(&[{effects}], targets = Some(TargetReq::one(TargetSpec::Object({filter})))), mode!(&[{each}], cost_override = Some(mana!(\"{mana}\")))] }}"
+    ))
 }

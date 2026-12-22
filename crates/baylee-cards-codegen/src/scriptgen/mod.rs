@@ -1405,7 +1405,10 @@ pub fn transcode(
     cats: &SubtypeCatalogs,
     tokens: Option<&TokenLookup>,
 ) -> Option<CardBody> {
-    walk::walk_card(script, cats, tokens, &mut walk::Straight)
+    walk::walk_card(script, cats, tokens, &mut walk::Straight).or_else(|| {
+        let named = lane_values::said_once(script)?;
+        walk::walk_card(&named, cats, tokens, &mut walk::Straight)
+    })
 }
 
 #[cfg(test)]
