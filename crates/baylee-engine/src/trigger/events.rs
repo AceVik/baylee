@@ -505,7 +505,9 @@ pub(super) fn event_object_for(
             | Trigger::OneOrMoreDealCombatDamageToPlayer(_)
             | Trigger::DealsCombatDamageToYou(_)
             | Trigger::DealsCombatDamage(_)
-            | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_),
+            | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_)
+            | Trigger::DealsNoncombatDamageToPlayer { .. }
+            | Trigger::DealsCombatDamageToPlayerOrBattle(_),
             GameEvent::DamageDealt {
                 source: damage_source,
                 ..

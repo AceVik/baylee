@@ -68,6 +68,7 @@ mod mana;
 mod mana_from_creatures;
 mod modal_activated;
 mod names;
+mod noncombat_damage;
 mod powerstone;
 mod preparation;
 mod prevention_shields;

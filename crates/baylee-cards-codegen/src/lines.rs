@@ -675,11 +675,13 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::DealsCombatDamageToCreature(_)
         | T::DealsCombatDamageToPlayer(_)
         | T::DealsCombatDamageToPlayerOrPlaneswalker(_)
+        | T::DealsCombatDamageToPlayerOrBattle(_)
         | T::DealsCombatDamage(_)
         | T::DealsCombatDamageToYou(_)
         | T::OneOrMoreDealCombatDamageToPlayer(_)
         | T::DealsCombatDamageToOpponent(_)
         | T::DealsDamageToPlayer { .. }
+        | T::DealsNoncombatDamageToPlayer { .. }
         | T::DealsDamageToObject { .. }
         | T::DealsDamageToOpponent(_)
         | T::DealsDamage(_)
@@ -687,6 +689,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DealtCombatDamage(_) => &["damage"],
         // Living Artifact and Lich, "Whenever you're dealt damage".
         T::PlayerDealtDamage(_) => &["dealt damage"],
+        // Wildfire Elemental, "Whenever an opponent is dealt noncombat damage".
+        T::PlayerDealtNoncombatDamage(_) => &["dealt noncombat damage"],
         T::BecomesTapped(_) => &["tap"],
         T::BecomesUntapped(_) => &["untap"],
         T::AbilityActivated { .. } => &["activates"],
@@ -839,6 +843,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::InstantCastAfterFirst { who: rel }
         | Trigger::FirstNoncreatureSpellCast(rel)
         | Trigger::PlayerDealtDamage(rel)
+        | Trigger::PlayerDealtNoncombatDamage(rel)
         | Trigger::Cycled { by: rel, .. }
         | Trigger::OneOrMoreCardsDiscarded { who: rel, .. }
         | Trigger::SpellCastTargeting { who: rel, .. }
@@ -881,10 +886,12 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsCombatDamageToCreature(filter)
         | Trigger::DealsCombatDamageToPlayer(filter)
         | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter)
+        | Trigger::DealsCombatDamageToPlayerOrBattle(filter)
         | Trigger::DealsCombatDamage(filter)
         | Trigger::OneOrMoreDealCombatDamageToPlayer(filter)
         | Trigger::DealsCombatDamageToOpponent(filter)
         | Trigger::DealsDamageToPlayer { source: filter, .. }
+        | Trigger::DealsNoncombatDamageToPlayer { source: filter, .. }
         | Trigger::DealsDamageToObject { source: filter, .. }
         | Trigger::DealsDamageToOpponent(filter)
         | Trigger::DealsDamage(filter)
