@@ -218,7 +218,7 @@ fn wave29b_amounts_counts_and_chains() {
     );
 
     // 8. `CrackleLike` (`TargetMin$ 0 | TargetMax$ X`, `X = Count$xPaid`) now uses `TargetReq::up_to_x`;
-    //    multi-dealer `EachDamage` MUST remain refused!
+    //    multi-dealer `EachDamage` asks each of them in turn.
     let crackle_like = read(
         "Name:CrackleLike\nManaCost:X X X R R\nTypes:Sorcery\n\
          A:SP$ DealDamage | ValidTgts$ Any | TargetMin$ 0 | TargetMax$ X | NumDmg$ 5\n\
@@ -229,9 +229,18 @@ fn wave29b_amounts_counts_and_chains() {
         "{}",
         crackle_like.abilities[0]
     );
-    let bad_each_damage = "Name:BadStandaloneEachDamage\nManaCost:2 G\nTypes:Sorcery\n\
+    let each_damage = "Name:StandaloneEachDamage\nManaCost:2 G\nTypes:Sorcery\n\
          A:SP$ EachDamage | ValidTgts$ Creature.OppCtrl | DefinedDamagers$ Valid Creature.YouCtrl | NumDmg$ Count$CardPower";
-    assert!(refused(bad_each_damage), "must refuse:\n{bad_each_damage}");
+    assert!(
+        read(each_damage).abilities[0].contains("Effect::ForEachMatching"),
+        "{each_damage}"
+    );
+    // A dealer that is itself the target is not a set of dealers.
+    let bad = each_damage.replace(
+        "Valid Creature.YouCtrl",
+        "Valid Creature.TargetedPlayerCtrl",
+    );
+    assert!(refused(&bad), "must refuse:\n{bad}");
 }
 
 #[test]

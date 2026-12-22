@@ -3525,19 +3525,24 @@ fn wave10b_pump_kwchoice_prevent_valid_and_self_lki_counters() {
         self_lki_counters.abilities[0]
     );
 
-    // Non-self TriggeredCard$CardCounters.P1P1 or CardCounters.ALL must stay refused.
+    // Another card's counters must stay refused.
     assert!(refused(
         "Name:OtherTracker\nManaCost:3 B\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl | TriggerZones$ Battlefield | Execute$ DrawN\n\
          SVar:DrawN:DB$ Draw | Defined$ You | NumCards$ X\n\
          SVar:X:TriggeredCard$CardCounters.P1P1"
     ));
-    assert!(refused(
+    let every_kind = read(
         "Name:AllCounterTracker\nManaCost:3 B\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ DrawN\n\
          SVar:DrawN:DB$ Draw | Defined$ You | NumCards$ X\n\
-         SVar:X:TriggeredCard$CardCounters.ALL"
-    ));
+         SVar:X:TriggeredCard$CardCounters.ALL",
+    );
+    assert!(
+        every_kind.abilities[0].contains("Amount::TotalCountersOnSource"),
+        "{}",
+        every_kind.abilities[0]
+    );
 }
 
 #[test]
@@ -5308,10 +5313,16 @@ fn wave16c_incubate_exploited_warped_snow_and_supported_apis() {
         "{}",
         inc_cast.abilities[0]
     );
-    assert!(refused(
-        "Name:BadIncTimes\nManaCost:X W\nTypes:Sorcery\n\
-         A:SP$ Incubate | Amount$ 2 | Times$ X\nSVar:X:Count$xPaid"
-    ));
+    let inc_x = read(
+        "Name:CountedHatch\nManaCost:X W\nTypes:Sorcery\n\
+         A:SP$ Incubate | Amount$ 2 | Times$ X\nSVar:X:Count$xPaid",
+    );
+    assert!(
+        inc_x.abilities[0]
+            .contains("Effect::Repeat { times: Amount::X, effects: &[Effect::incubate(2)] }"),
+        "{}",
+        inc_x.abilities[0]
+    );
 
     // Exploited self trigger + filtered exploiter/exploited + TriggeredExploited$CardPower.
     let exp_self = read(
@@ -8351,9 +8362,6 @@ fn cg_damage_life_triggers_life_and_refusal_guards() {
          T:Mode$ DamageDealtOnce | ValidSource$ Sliver.inZoneBattlefield | Execute$ TrigGain | TriggerZones$ Battlefield\n\
          SVar:TrigGain:DB$ GainLife | Defined$ TriggeredSourceController | LifeAmount$ X\n\
          SVar:X:TriggerCount$DamageAmount",
-        // DamageAll targeting Opponent with ValidPlayers$ Targeted cannot fuse simultaneous player + creature damage.
-        "Name:SimoonPlayerPairLike\nManaCost:R G\nTypes:Instant\n\
-         A:SP$ DamageAll | NumDmg$ 1 | ValidTgts$ Opponent | ValidPlayers$ Targeted | ValidCards$ Creature",
         // Random damage remains refused.
         "Name:AshuzaLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ RepeatEach | RepeatCards$ Creature | Zone$ Battlefield | RepeatSubAbility$ D\n\

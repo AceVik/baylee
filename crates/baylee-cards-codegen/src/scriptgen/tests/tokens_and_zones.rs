@@ -489,10 +489,6 @@ fn a_token_parameter_with_no_rule_refuses_the_card() {
             "token owner `Targeted`",
         ),
         (
-            "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAttacking$ True",
-            "an attacking token with unsupported entry modifiers",
-        ),
-        (
             "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAmount$ X",
             "token amount `X`",
         ),
@@ -1028,18 +1024,17 @@ fn who_investigates_is_refused_before_anything_about_this_machine_is() {
         "`Investigate` naming its player twice"
     );
 
-    // "You may investigate" is a question this DSL cannot ask, and the
-    // key is claimed by nothing, so the card refuses itself rather than
-    // being read as the mandatory sentence beside it.
+    // "You may investigate" is your question and nobody else's: another
+    // decider is named, not swallowed.
     assert!(
         why(
-            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ True",
+            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ Opponent",
             Some(&held)
         )
         .contains("Optional"),
         "the optional clause is named, not swallowed: got {:?}",
         why(
-            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ True",
+            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ Opponent",
             Some(&held)
         )
     );

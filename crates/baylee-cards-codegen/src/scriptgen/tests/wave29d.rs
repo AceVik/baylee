@@ -543,9 +543,9 @@ fn wave29d_unless_costs_and_choose_number() {
          A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | UnlessCost$ PayEnergy<2>"
     ));
     assert!(refused(
-        "Name:BadUnswitchedRandomDiscard\nManaCost:1 B\nTypes:Enchantment\n\
+        "Name:BadForeignRandomDiscard\nManaCost:1 B\nTypes:Enchantment\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigLose\n\
-         SVar:TrigLose:DB$ LoseLife | Defined$ You | LifeAmount$ 2 | UnlessCost$ Discard<1/Random> | UnlessPayer$ You"
+         SVar:TrigLose:DB$ LoseLife | Defined$ You | LifeAmount$ 2 | UnlessCost$ Discard<1/Random> | UnlessPayer$ Opponent"
     ));
     assert!(refused(
         "Name:BadLimitMinZeroDmg\nManaCost:1 R\nTypes:Sorcery\n\

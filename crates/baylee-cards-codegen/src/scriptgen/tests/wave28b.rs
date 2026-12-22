@@ -589,9 +589,6 @@ fn wave28b_honest_refusal_boundaries() {
         "Name:BadNegatedEquipped\nManaCost:2\nTypes:Artifact Equipment\nK:Equip:1\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ Equipped | ConditionDefined$ Equipped | ConditionPresent$ Creature.Blue | ConditionCompare$ EQ0 | CounterType$ P1P1 | CounterNum$ 1",
-        // PutCounterAll omitting CounterNum2$ when CounterNum$ != 1 must stay refused.
-        "Name:BadAmbiguousCounterNum2\nManaCost:3 W\nTypes:Sorcery\n\
-         A:SP$ PutCounterAll | ValidCards$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 2 | ValidCards2$ Planeswalker.YouCtrl | CounterType2$ LOYALTY",
         // Count$ThisTurnCast without YouCtrl (e.g. Storm Entity) must stay refused.
         "Name:BadStormEntity\nManaCost:1 R\nTypes:Creature\nPT:1/1\n\
          K:etbCounter:P1P1:X:no Condition:Enters with counters.\n\

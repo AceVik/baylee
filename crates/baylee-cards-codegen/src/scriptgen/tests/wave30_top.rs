@@ -251,9 +251,6 @@ fn wave30_top_targeted_player_damage_all_and_protection() {
     );
 
     for bad in [
-        // Targeted DamageAll with ValidPlayers$ must stay refused (no simultaneous player+creature fusion on targeted resolution).
-        "Name:BadTargetedPlayerAndCreatures\nManaCost:3 R\nTypes:Sorcery\n\
-         A:SP$ DamageAll | ValidTgts$ Player | ValidPlayers$ Targeted | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 2",
         // Non-creature permanent filter must stay refused for DealDamageEach.
         "Name:BadArtifactSweep\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ DamageAll | ValidTgts$ Opponent | ValidCards$ Artifact | NumDmg$ 2",

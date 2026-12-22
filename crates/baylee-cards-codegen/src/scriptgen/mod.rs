@@ -67,6 +67,7 @@ mod horse_johan;
 mod imprison;
 mod keywords;
 mod kicker;
+mod lane_values;
 mod linked_steps;
 mod mana;
 mod meld;

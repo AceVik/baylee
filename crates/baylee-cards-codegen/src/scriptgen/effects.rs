@@ -414,7 +414,7 @@ impl Tx<'_> {
     /// three readers. The keys are read by the caller, because the corpus
     /// spells them differently (`TokenAmount$` against `Num$`) and that is
     /// the only difference between the two.
-    fn resolve_fixed_token_list(&self, stem: &str) -> Option<Vec<String>> {
+    pub(super) fn resolve_fixed_token_list(&self, stem: &str) -> Option<Vec<String>> {
         let Some(tokens) = self.tokens else {
             return self.deny("`Token` with no token scripts to read it against".to_string());
         };
@@ -11069,6 +11069,9 @@ impl Tx<'_> {
         if let Some(expr) = self.wave30_top_amount_ext(trimmed, &resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.values_amount_last(&resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
@@ -11100,6 +11103,7 @@ impl Tx<'_> {
             .wave6_count_expr_depth(&resolved, 0)
             .or_else(|| self.wave28b_amount_ext(body, &resolved))
             .or_else(|| self.wave29b_amount_ext(body, &resolved))
+            .or_else(|| self.values_amount_last(&resolved))
         {
             return Some(if neg {
                 format!("Amount::Negated(&{expr})")
@@ -11441,7 +11445,10 @@ impl Tx<'_> {
                 self.wave6_count_expr_depth(&inner, depth + 1)
                     .or_else(|| self.amount_or_count(svar_name.trim()))?
             }
-        } else if let Some(expr) = self.wave6_count_base(base_raw) {
+        } else if let Some(expr) = self
+            .wave6_count_base(base_raw)
+            .or_else(|| self.values_amount(base_raw))
+        {
             expr
         } else if op_raw.is_some() {
             self.amount_or_count(base_raw)?

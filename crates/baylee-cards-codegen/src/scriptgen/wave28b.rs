@@ -2744,6 +2744,9 @@ impl Tx<'_> {
                 "Effect::PlayerMaySacrificeNThen {{ player: PlayerRel::You, \
                  filter: {filter}, count: {count}, effect: &{one_effect} }}"
             ),
+            OptionalTriggerPrice::Instruction(done) => {
+                format!("Effect::MayDo {{ effects: &[{done}, {effects}] }}")
+            }
             OptionalTriggerPrice::DiscardHand => format!(
                 "Effect::MayDo {{ effects: &[Effect::DiscardHand {{ who: PlayerRel::You }}, \
                  {effects}] }}"
