@@ -10,7 +10,7 @@ card!(
     oracle_id = "3ee41993-9d14-43a8-bf92-433c4f3aab01",
     scryfall_id = "1c46caa8-efc0-4b72-b122-61e5d86a5b86",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pack Hunt",
         mana_cost = mana!("{3}{G}"),

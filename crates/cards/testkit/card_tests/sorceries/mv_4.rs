@@ -60,6 +60,7 @@ mod mizzix_s_mastery;
 mod multani_s_decree;
 mod mutilate;
 mod natural_order;
+mod pack_hunt;
 mod past_in_flames;
 mod peer_pressure;
 mod persecute;
