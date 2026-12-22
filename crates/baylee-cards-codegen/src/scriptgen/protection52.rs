@@ -855,7 +855,9 @@ impl Tx<'_> {
             None => false,
             Some("True") => {
                 // Same-timestamp Layer 6 grants would be wiped by `abilities_lost <= lost`.
-                if p.has("AddKeyword")
+                // A keyword is the exception: it stands when it comes second.
+                let loss = Self::lane_lost_beside_keywords(p, filter);
+                if loss.is_none() && p.has("AddKeyword")
                     || p.has("AddAbility")
                     || p.has("AddTrigger")
                     || p.has("AddStaticAbility")
@@ -864,7 +866,9 @@ impl Tx<'_> {
                         "continuous `RemoveAllAbilities$ True` paired with a Layer 6 grant".into(),
                     );
                 }
-                true
+                let last = loss.is_none();
+                out.extend(loss);
+                last
             }
             Some(_) => {
                 return self.deny("unclaimed parameter `Continuous.RemoveAllAbilities`".into());

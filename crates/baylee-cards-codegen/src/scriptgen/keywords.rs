@@ -707,6 +707,13 @@ impl Tx<'_> {
                 ));
             }
         }
+        if let Some(each) = super::lane_static::mana_with_hybrids(raw) {
+            return Some(format!(
+                "Effect::PlayerMayPayManaEachThenElse {{ player: PlayerRel::You, \
+                 each: mana!(\"{each}\"), times: Amount::CountersOnSource(counters::AGE), \
+                 paid: &[], unpaid: &[Effect::SacrificeSelf] }}"
+            ));
+        }
         self.deny(format!("cumulative upkeep `{raw}`"))
     }
 
@@ -905,7 +912,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("disguise `{rest}`"));
         }
-        let Some(mana) = super::printed_mana(rest) else {
+        let Some(mana) = super::lane_static::mana_with_hybrids(rest) else {
             return self.deny(format!("non-mana disguise `{rest}`"));
         };
         self.body.disguise = Some(format!("Some(mana!(\"{mana}\"))"));

@@ -2592,6 +2592,9 @@ impl Tx<'_> {
         if api == "SetState" {
             return self.set_state_turn_face_down_on_enter(p);
         }
+        if api == "PutCounter" {
+            return self.lane_entry_put_counter(p);
+        }
         if api != "ChooseColor" {
             return self.deny(format!("as-enters effect `{api}`"));
         }
@@ -2697,21 +2700,13 @@ impl Tx<'_> {
         } else {
             format!("{base}.{}", kept.join("+"))
         };
-        let expr = self.filter_expr(&valid)?;
-        let filter = self.body.filter_static("CHOICE", &expr);
-        if p.entries
-            .iter()
-            .any(|(key, _)| !matches!(key.as_str(), "AddTypes" | "AddKeywords"))
-        {
-            return self.deny("unsupported copy-on-entry modification".into());
-        }
-        let mods = self.copy_mods(&mut p, false)?;
+        let (target, mods) = self.lane_entry_copy(&mut p, &valid)?;
         if !p.exhausted() {
             let key = p.first_key().unwrap_or_default();
             return self.deny(format!("unclaimed parameter `Clone.{key}`"));
         }
         self.body.abilities.push(format!(
-            "AbilityDef::CopyOnEnter {{ target: TargetSpec::Object(&{filter}), mods: &[{}] }}",
+            "AbilityDef::CopyOnEnter {{ target: {target}, mods: &[{}] }}",
             mods.join(", ")
         ));
         Some(())
