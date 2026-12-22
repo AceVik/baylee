@@ -1503,6 +1503,21 @@ fn set_state_if_cant_body_is_visited() {
 }
 
 #[test]
+fn another_players_instructions_are_visited() {
+    static EFFECTS: &[Effect] = &[Effect::AsPlayer {
+        who: crate::PlayerRel::ControllerOfTarget,
+        effects: &[Effect::ExileSource],
+    }];
+    let mut seen = 0;
+    let mut exiled = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        exiled |= matches!(effect, Effect::ExileSource);
+    });
+    assert_eq!(seen, 2);
+    assert!(exiled);
+}
+
+#[test]
 fn attach_chosen_then_and_relocate_attachment_bodies_are_visited() {
     static EFFECTS: &[Effect] = &[
         Effect::AttachChosenThen {

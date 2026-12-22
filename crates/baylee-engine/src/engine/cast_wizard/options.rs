@@ -1324,6 +1324,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let Some((modes, choose, can_repeat)) = ability.modal_spell() else {
                 continue;
             };
+            let choose = casting::modes_now(&self.state, player, card, face, choose);
             if !(front_additional_ok
                 && (front_timing_ok || plot_only && casting::sorcery_window(&self.state, player)))
             {

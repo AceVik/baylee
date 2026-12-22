@@ -926,6 +926,32 @@ pub(super) fn exec_immediate(
             super::discard::discard_or_ask(state, res, &[(card, you)])
         }
         Effect::Connive { amount } => loot::start(state, res, amount, None),
+        // Lane "effects".
+        Effect::ConniveObject { target, amount } => loot::start_named(state, res, amount, target),
+        Effect::BecomeUnprepared { target } => {
+            super::lane_effects::unprepare(state, res, target);
+            None
+        }
+        Effect::AsPlayer { who, effects } => {
+            super::lane_effects::as_player(state, res, who, effects, op);
+            None
+        }
+        Effect::EndTheTurn => {
+            state.ending = Some(crate::state::Ending::Turn);
+            None
+        }
+        Effect::EndCombatPhase => {
+            super::lane_effects::end_combat_phase(state);
+            None
+        }
+        Effect::PermanentsToOwners { filter } => {
+            super::lane_effects::to_owners(state, res, filter);
+            None
+        }
+        Effect::ReselectAttacked {
+            creatures,
+            players_only,
+        } => super::reselect_attacked::start(state, res, creatures, players_only),
         Effect::Recruit { token } => loot::start(state, res, Amount::Fixed(1), Some(token)),
         Effect::DrawCardsFor { amount, who } => {
             // Every count is read before anybody draws: a draw is a later

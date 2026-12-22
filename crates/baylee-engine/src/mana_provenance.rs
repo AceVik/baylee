@@ -436,6 +436,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::IsAttached
         | Filter::HasKeyword(_)
         | Filter::CmcAtMost(_)
+        | Filter::ManaValueParity { .. }
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
         | Filter::ToughnessAtMost(_)

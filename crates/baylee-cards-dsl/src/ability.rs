@@ -951,6 +951,12 @@ pub enum Condition {
     /// battlefield attacking was never declared (CR 508.4) and does not
     /// count.
     YouWereAttackedThisCombat,
+    /// "If you've scried this turn" (CR 701.22): completed at least one scry,
+    /// an empty library included (CR 701.22d); "scry 0" is none (CR 701.22b).
+    ScriedThisTurn,
+    /// "If you've surveilled this turn" (CR 701.25), as
+    /// [`Self::ScriedThisTurn`].
+    SurveilledThisTurn,
 }
 
 /// Trigger conditions for triggered abilities.
@@ -2949,6 +2955,18 @@ impl ModeCount {
     pub const fn is_one(self) -> bool {
         self.min == 1 && self.max == 1
     }
+}
+
+/// "Choose one. If [condition] as you cast this spell, you may choose both
+/// instead" (*Akroma's Will*), "choose one or more instead" (*Wail of the
+/// Forgotten*). Lane "effects".
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ModesInstead {
+    /// What has to be true as the modes are chosen (CR 601.2b).
+    pub condition: Condition,
+    /// How many modes are chosen then, the printed count included where the
+    /// card says "may".
+    pub choose: ModeCount,
 }
 
 /// One mode of a [`crate::AbilityDef::ModalSpell`].

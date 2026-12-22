@@ -1306,6 +1306,8 @@ pub enum AwaitingOp {
     HalfSpell(Box<super::half_damage::Spells>),
     /// Where the tokens of `Effect::CreateTokenAttacking` attack.
     AttackingTokens(Box<super::attacking_tokens::Tokens>),
+    /// What the creatures of `Effect::ReselectAttacked` attack from now on.
+    ReselectAttacked(Box<super::reselect_attacked::Reselection>),
     /// Which tapped permanents `Effect::UntapChosenPayingEach` pays for.
     UntapPayingEach {
         /// Who chooses and pays.

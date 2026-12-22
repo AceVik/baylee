@@ -1091,6 +1091,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                     return Ok(());
                 }
+                // Which player a creature attacks from now on (CR 508.7).
+                if self.resolution.as_ref().is_some_and(|r| {
+                    matches!(r.awaiting, Some(resolve::AwaitingOp::ReselectAttacked(_)))
+                }) {
+                    let mut res = self.resolution.take().expect("reselection suspended");
+                    match resolve::resume_reselected_player(&mut self.state, &mut res, chosen) {
+                        resolve::Flow::Enter => {
+                            self.resolution = Some(res);
+                            self.awaiting_answer = false;
+                        }
+                        resolve::Flow::Wait(pending) => {
+                            self.resolution = Some(res);
+                            self.pending = pending;
+                            self.awaiting_answer = true;
+                        }
+                        resolve::Flow::Complete => self.finish_resolution(&res),
+                    }
+                    return Ok(());
+                }
                 // Which player a token put onto the battlefield attacking
                 // attacks (CR 508.4).
                 if self.resolution.as_ref().is_some_and(|r| {

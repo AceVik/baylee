@@ -61,6 +61,7 @@ pub fn land_face(name: &'static str) -> FaceDef {
         foretell: None,
         miracle: None,
         entwine: None,
+        modes_instead: None,
         flashback: None,
         flashback_parts: &[],
         beam_me_up: None,

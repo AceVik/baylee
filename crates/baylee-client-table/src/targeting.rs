@@ -684,6 +684,7 @@ fn matches_at(
             return matches(view, view.object(host)?, inner);
         }
         Filter::CmcAtMost(n) => object.mana_value <= *n,
+        Filter::ManaValueParity { odd } => (object.mana_value % 2 == 1) == *odd,
         Filter::CmcAtLeast(n) => object.mana_value >= *n,
         Filter::ManaCostIs(cost) => object.card.is_none_or(|card| {
             baylee_cards::by_index(card.index)

@@ -3747,6 +3747,9 @@ impl Tx<'_> {
                 self.triggered(spec)
             }
             'S' if self.is_ai_only_static(spec) => Some(()),
+            'S' if super::lane_effects::locks_a_parity(spec) => self.deny(
+                "`CantBeCast` by an odd or even mana value, which {X} still settles".to_string(),
+            ),
             'S' if Self::should_bypass_extra_static(spec) => self.static_ability(spec),
             'S' => match self.try_extra_static(spec) {
                 super::saga_ward_convoke::ExtraOutcome::Handled(res) => res,

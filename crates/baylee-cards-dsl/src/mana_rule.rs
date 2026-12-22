@@ -190,6 +190,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::DiscardUpToThenDraw { .. }
             | Effect::Learn
             | Effect::Connive { .. }
+            | Effect::ConniveObject { .. }
             | Effect::Recruit { .. }
             | Effect::LookAtTopPick { .. }
             | Effect::LookAtTopKeepBottomPlay { .. }

@@ -180,6 +180,12 @@ impl GameState {
     /// therefore `snapshot_hash` and simulation RNG seeds) on existing games
     /// that scry with no scry observer in play.
     pub(crate) fn record_player_scried(&mut self, player: PlayerId, count: u8) {
+        if count > 0
+            && self.per_turn.scried_seats.tracked
+            && !self.per_turn.scried_seats.items.contains(&player)
+        {
+            self.per_turn.scried_seats.items.push(player);
+        }
         if count == 0
             || !self.has_trigger_observer(|t| matches!(t, baylee_cards_dsl::Trigger::Scried { .. }))
         {

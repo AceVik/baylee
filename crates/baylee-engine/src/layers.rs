@@ -1043,6 +1043,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BlockedByRemembered
         | Filter::IsAttached
         | Filter::CmcAtMost(_)
+        | Filter::ManaValueParity { .. }
         | Filter::CmcAtMostX
         | Filter::CmcExactlyX
         | Filter::CmcAtMostColorsSpent

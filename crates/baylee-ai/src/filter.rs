@@ -473,6 +473,7 @@ impl HeuristicAgent {
             // has-*any* rather than has-all whatever a filter names.
             Filter::HasKeyword(k) => Some(object.keywords & k.bits() != 0),
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
+            Filter::ManaValueParity { odd } => Some((object.mana_value % 2 == 1) == *odd),
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
             // The printed cost of the face up: no effect here changes a mana
             // cost the view would have to show.

@@ -776,6 +776,7 @@ impl Effect {
                 effects,
                 ..
             }
+            | Effect::AsPlayer { who: _, effects }
             | Effect::ForEachPlayer { players: _, effects } => (effects, NONE),
             Effect::RevealTopByNameThen { otherwise_effects: then, .. }
             | Effect::IfCreaturesDiedAtLeast { n: _, then }
@@ -1123,6 +1124,12 @@ impl Effect {
             | Effect::LookAtTopMayPut { .. }
             | Effect::DiscardUpToThenDraw { .. }
             | Effect::Connive { .. }
+            | Effect::ConniveObject { .. }
+            | Effect::BecomeUnprepared { .. }
+            | Effect::PermanentsToOwners { .. }
+            | Effect::ReselectAttacked { .. }
+            | Effect::EndTheTurn
+            | Effect::EndCombatPhase
             | Effect::Recruit { .. }
             | Effect::SearchLibraryOrGraveyard { .. }
             | Effect::SearchLibraryAndGraveyard { .. }

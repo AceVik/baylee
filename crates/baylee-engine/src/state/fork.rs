@@ -111,6 +111,7 @@ impl GameState {
             resolution_remembered_players: _,
             active_exiler: _,
             discovered,
+            ending: _,
             divided: _,
             synthetic_copies: _,
             commanders,

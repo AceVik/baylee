@@ -1962,6 +1962,9 @@ impl Tx<'_> {
     /// `cmcLE2`, `cmcGE4`, `cmcEQX`, or dynamic Wave 14a `SVar` comparisons
     /// (`Filter::CmcAtMostAmount`, `Filter::CmcEqualsAmount`).
     pub(super) fn cmc_atom(&self, atom: &str) -> Option<String> {
+        if let Some(parity) = Self::lane_effects_parity_atom(atom) {
+            return Some(parity);
+        }
         let (cmp, number) = atom.strip_prefix("cmc")?.split_at_checked(2)?;
         if !number.is_empty() && number.chars().all(|c| c.is_ascii_alphabetic()) {
             let def = self.svars.get(number).map(|s| s.trim());

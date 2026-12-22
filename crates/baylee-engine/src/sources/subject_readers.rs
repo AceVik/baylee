@@ -104,6 +104,8 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::Goad { target }
             | Effect::Suspect { target }
             | Effect::Unsuspect { target }
+            | Effect::ConniveObject { target, .. }
+            | Effect::BecomeUnprepared { target }
             | Effect::AddTempModifier { target, .. }
             | Effect::GainControlEx { target, .. }
             | Effect::PutEachCounterKindFromSource { target }

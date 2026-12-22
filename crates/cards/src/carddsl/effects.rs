@@ -85,7 +85,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::DungeonDrawThree => ch.draw += 3.0,
         Effect::DiscardAnyThenDraw
         | Effect::DiscardUpToThenDraw { .. }
-        | Effect::Connive { .. } => {
+        | Effect::Connive { .. }
+        | Effect::ConniveObject { .. } => {
             ch.draw += 1.0;
             ch.discard += 1.0;
         }

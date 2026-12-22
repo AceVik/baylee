@@ -3791,6 +3791,12 @@ impl Tx<'_> {
             {
                 self.wave11_effect_cant_be_cast(st, subject, duration)
             }
+            "CastWithFlash"
+                if subject == EffectSubject::Unbound
+                    && st.peek("ValidSA") == Some("Activated.Loyalty") =>
+            {
+                self.lane_effects_loyalty_any_time(st, duration)
+            }
             "CastWithFlash" if subject == EffectSubject::Unbound => {
                 Self::wave3_cast_with_flash(st, duration)
             }
@@ -12494,9 +12500,6 @@ impl Tx<'_> {
     ) -> Option<Vec<String>> {
         let who =
             self.wave11_player_of_line(p.take("Defined").as_deref(), target, targets_a_player)?;
-        if who != "PlayerRel::You" {
-            return self.deny("`Amass` for somebody other than you".to_string());
-        }
         let raw_type = p.take("Type")?;
         let subtype = self
             .cats
@@ -12510,10 +12513,17 @@ impl Tx<'_> {
         };
         let raw_num = p.take("Num")?;
         let amount = self.amount_or_count_ext(&raw_num)?;
-        Some(vec![format!(
+        let amass = format!(
             "Effect::Amass {{ token: &generated_tokens::{}, subtype: {subtype}, amount: {amount} }}",
             body.constant
-        )])
+        );
+        if who == "PlayerRel::You" {
+            return Some(vec![amass]);
+        }
+        let Some(effect) = Self::lane_effects_as_player(who, &amount, &amass) else {
+            return self.deny("`Amass` for somebody other than you".to_string());
+        };
+        Some(vec![effect])
     }
 
     /// `DB$/AB$/SP$ BecomeMonarch` (CR 724.1): one player becomes the monarch.
@@ -12595,6 +12605,17 @@ impl Tx<'_> {
             } else {
                 effect
             }]);
+        }
+        if attr == "Prepared" && activate.as_deref() == Some("False") && !optional {
+            let named = self.resolve_suspect_target(
+                defined.as_deref(),
+                target.filter(|_| single_target),
+                targets_here,
+                object_target,
+            )?;
+            return Some(vec![format!(
+                "Effect::BecomeUnprepared {{ target: {named} }}"
+            )]);
         }
         if activate.is_some_and(|v| v != "True") {
             return None;

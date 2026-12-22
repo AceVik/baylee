@@ -149,6 +149,9 @@ pub use effect::{
     StateTransition, TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay,
     TokenDef, TriggerRemember, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
+// Lane "effects".
+pub use ability::ModesInstead;
+pub use effect::ReselectedAttackers;
 pub use filter::{Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind};
 pub use manaread::{
     BranchedMana, Conversion, SimpleMana, mana_branched, mana_bundle, mana_conversion, mana_made,
@@ -878,6 +881,9 @@ pub struct FaceDef {
     pub mutate: Option<ManaCost>,
     /// Entwine cost to choose all modes of this modal spell (CR 702.42).
     pub entwine: Option<crate::cost::Cost>,
+    /// How many modes are chosen instead of the printed count while a
+    /// condition holds.
+    pub modes_instead: Option<crate::ability::ModesInstead>,
     /// Madness (CR 702.35): discard this card into exile instead, then its
     /// owner may cast it for this cost as that triggered ability resolves.
     pub madness: Option<crate::cost::Cost>,
@@ -1027,6 +1033,7 @@ impl FaceDef {
         aftermath: false,
         mutate: None,
         entwine: None,
+        modes_instead: None,
         madness: None,
         bargain: false,
         emerge: None,

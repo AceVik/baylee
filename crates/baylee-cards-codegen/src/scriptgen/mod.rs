@@ -292,12 +292,14 @@ fn parse_face(lines: &[&str]) -> CardScript {
             }
             "Text" => deferred_text_lines.push((line.to_string(), rest.to_string())),
             "K" => out.keywords.push(rest.to_string()),
-            "A" | "T" | "S" | "R" => out
-                .rules
-                .push((prefix.chars().next().unwrap_or('A'), rest.to_string())),
+            "A" | "T" | "S" | "R" => out.rules.push((
+                prefix.chars().next().unwrap_or('A'),
+                lane_effects::bars_apart(rest),
+            )),
             "SVar" => {
                 if let Some((name, body)) = rest.split_once(':') {
-                    out.svars.insert(name.to_string(), body.to_string());
+                    out.svars
+                        .insert(name.to_string(), lane_effects::bars_apart(body));
                 } else {
                     out.unknown_lines.push(line.to_string());
                 }
