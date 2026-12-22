@@ -24,6 +24,7 @@ mod filter_bindings;
 mod first_matching_spell;
 mod flip_omen_set_state_meld;
 mod goal_mem_slice_a;
+mod granted_trigger_body;
 mod greatest_power;
 mod greatest_toughness;
 mod hand_and_draw;
