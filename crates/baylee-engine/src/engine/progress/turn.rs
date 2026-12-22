@@ -70,6 +70,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         if !first_turn {
             self.remember_completed_turn_life_loss();
+            self.remember_completed_turn_noncombat_damage();
             for head in self.active_heads() {
                 self.remember_completed_turn_attackers(head);
             }
@@ -875,6 +876,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 baylee_cards_dsl::CounterKind::Lore,
                 1,
             );
+        }
+    }
+
+    /// Who was dealt noncombat damage in the turn that just ended, where a
+    /// card asks about it (`Condition::NoncombatDamageLastTurn`).
+    fn remember_completed_turn_noncombat_damage(&mut self) {
+        if self.state.per_turn.noncombat_damage_last_turn.0.tracked {
+            self.state.per_turn.noncombat_damage_last_turn.0.items =
+                self.state.per_turn.dealt_noncombat_damage();
         }
     }
 

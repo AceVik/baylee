@@ -1,5 +1,7 @@
 //! Triggers about one thing done at once: a dilemma faced, a creature that
-//! connives, counters put on a permanent, damage dealt at one time.
+//! connives, counters put on a permanent, damage dealt at one time, a number
+//! of attackers, and what a player casts or activates; and what is done to
+//! what set one of them off.
 
 use super::activated::CharmMode;
 use super::{Chain, Params, Tx, counter_kind};
@@ -24,6 +26,52 @@ fn player_of(valid: &str) -> Option<&'static str> {
         "Opponent" | "Player.Opponent" => "PlayerRel::EachOpponent",
         "Player.Other" => "PlayerRel::EachOtherPlayer",
         "Player.EnchantedBy" => "PlayerRel::EnchantedPlayer",
+        _ => return None,
+    })
+}
+
+/// The smallest and the largest number `compare` ("GE2") allows.
+fn number_range(compare: &str) -> Option<(u8, Option<u8>)> {
+    let (operator, number) = compare.split_at_checked(2)?;
+    let n: u8 = number.parse().ok()?;
+    match operator {
+        "GE" => Some((n.max(1), None)),
+        "GT" => Some((n.checked_add(1)?, None)),
+        "EQ" if n > 0 => Some((n, Some(n))),
+        "LE" if n > 0 => Some((1, Some(n))),
+        _ => None,
+    }
+}
+
+/// One alternative of a `ValidSA$`: a spell with what it has to be, or an
+/// activated ability.
+enum CastOrActivated {
+    Spell(String),
+    Ability {
+        loyalty: Option<bool>,
+        mana: Option<bool>,
+    },
+}
+
+fn cast_or_activated(alternative: &str) -> Option<CastOrActivated> {
+    let (base, rest) = alternative.split_once('.').unwrap_or((alternative, ""));
+    Some(match (base, rest) {
+        ("Spell", "") => CastOrActivated::Spell("Card".to_string()),
+        ("Spell", "Permanent" | "Instant" | "Sorcery") => CastOrActivated::Spell(rest.to_string()),
+        ("Spell", rest) if !rest.contains('.') => CastOrActivated::Spell(format!("Card.{rest}")),
+        ("Instant" | "Sorcery", "") => CastOrActivated::Spell(base.to_string()),
+        ("Activated", "") => CastOrActivated::Ability {
+            loyalty: None,
+            mana: None,
+        },
+        ("Activated", "!ManaAbility") => CastOrActivated::Ability {
+            loyalty: None,
+            mana: Some(false),
+        },
+        ("Activated", "Loyalty") => CastOrActivated::Ability {
+            loyalty: Some(true),
+            mana: None,
+        },
         _ => return None,
     })
 }
@@ -53,6 +101,7 @@ impl Tx<'_> {
                 ))
             }
             "CounterPlayerAddedAll" => self.counters_put_trigger(p),
+            "SpellAbilityCast" => self.spell_or_ability_trigger(p),
             // "One or more" of both sides: once for all the damage of a time.
             "DamageAll" => {
                 let source = p.take("ValidSource");
@@ -64,19 +113,267 @@ impl Tx<'_> {
         }
     }
 
-    /// "If you faced a dilemma this turn". The script counts them, so only
-    /// "at least one" and "none" are the clause.
+    /// "If you faced a dilemma this turn", "if an opponent was dealt
+    /// noncombat damage last turn". The script counts them, so only "at
+    /// least one" and "none" are the clause.
     pub(super) fn lane_triggers_condition(&self, var: &str, compare: &str) -> Option<String> {
         let count = self.svars.get(var.trim()).map_or(var, String::as_str);
-        if count.trim() != "Count$YouFaceDilemmaThisTurn" {
-            return None;
-        }
-        let faced = "Condition::FacedDilemmaThisTurn(PlayerRel::You)";
+        let holds = match count.trim() {
+            "Count$YouFaceDilemmaThisTurn" => "Condition::FacedDilemmaThisTurn(PlayerRel::You)",
+            "PlayerCountOpponents$HasPropertywasDealtNonCombatDamageLastTurn" => {
+                "Condition::NoncombatDamageLastTurn(PlayerRel::EachOpponent)"
+            }
+            _ => return None,
+        };
         match compare.trim() {
-            "GE1" | "GT0" => Some(faced.to_string()),
-            "EQ0" | "LT1" => Some(format!("Condition::Not(&{faced})")),
+            "GE1" | "GT0" => Some(holds.to_string()),
+            "EQ0" | "LT1" => Some(format!("Condition::Not(&{holds})")),
             _ => None,
         }
+    }
+
+    /// "Whenever an opponent attacks you with two or more creatures".
+    pub(super) fn attackers_number_trigger(
+        &mut self,
+        attackers: Option<&str>,
+        attacking_player: Option<&str>,
+        attacked: Option<&str>,
+        number: &str,
+    ) -> Option<String> {
+        let Some((min, max)) = number_range(number) else {
+            return self.deny(format!("`ValidAttackersAmount$ {number}`"));
+        };
+        let whose = match attacking_player {
+            None | Some("Player") => None,
+            Some("You") => Some("YouCtrl"),
+            Some("Opponent" | "Player.Opponent") => Some("OppCtrl"),
+            Some("Player.Other") => Some("YouDontCtrl"),
+            Some(other) => return self.deny(format!("`AttackingPlayer$ {other}`")),
+        };
+        let whom = match attacked {
+            None => None,
+            Some("You") => Some("attackingYou"),
+            Some(other) => return self.deny(format!("`AttackedTarget$ {other}`")),
+        };
+        let valid: Vec<String> = attackers
+            .unwrap_or("Creature")
+            .split(',')
+            .map(|alternative| {
+                let mut valid = alternative.trim().to_string();
+                for atom in [whose, whom].into_iter().flatten() {
+                    if !valid.split(['.', '+']).any(|word| word == atom) {
+                        valid.push(if valid.contains('.') { '+' } else { '.' });
+                        valid.push_str(atom);
+                    }
+                }
+                valid
+            })
+            .collect();
+        let filter = self.lane_triggers_filter(&valid.join(","))?;
+        Some(format!(
+            "Trigger::AttackersNumber {{ attackers: {filter}, min: {min}, max: {max:?} }}"
+        ))
+    }
+
+    /// Whose loyalty ability it is, where only `ValidSA$` says so, and how
+    /// many counters had to be removed to activate it. What is left of
+    /// `valid_sa` is the ability's kind.
+    pub(super) fn lane_triggers_loyalty(
+        who: &'static str,
+        valid_sa: &mut Option<String>,
+    ) -> (&'static str, Option<u8>) {
+        let Some(rest) = valid_sa
+            .as_deref()
+            .and_then(|valid| valid.strip_prefix("Activated.Loyalty+"))
+        else {
+            return (who, None);
+        };
+        let answer = match rest {
+            "OppCtrl" if who == "PlayerRel::EachPlayer" => ("PlayerRel::EachOpponent", None),
+            "YouCtrl" if who == "PlayerRel::EachPlayer" => ("PlayerRel::You", None),
+            _ => match rest
+                .strip_prefix("CountersRemovedToPayGE")
+                .and_then(|n| n.parse().ok())
+            {
+                Some(n) if n > 0 => (who, Some(n)),
+                _ => return (who, None),
+            },
+        };
+        *valid_sa = Some("Activated.Loyalty".to_string());
+        answer
+    }
+
+    /// "Whenever you cast a spell that targets an opponent or a creature an
+    /// opponent controls", and any spell cast at permanents that something
+    /// is then done to. Nothing where the older trigger says it all.
+    pub(super) fn spell_cast_at_trigger(
+        &mut self,
+        spell: &str,
+        who: &str,
+        whose: &str,
+        targets: &str,
+        only: bool,
+        p: &Params,
+    ) -> Option<Option<String>> {
+        let mut players = Vec::new();
+        let mut permanents = Vec::new();
+        for alternative in targets.split(',').map(str::trim) {
+            if let Some(player) = player_of(alternative) {
+                players.push(player);
+            } else {
+                permanents.push(alternative);
+            }
+        }
+        let new_player = players.iter().any(|rel| *rel != "PlayerRel::You");
+        if !new_player && !self.names_the_spells_targets(p.peek("Execute")) {
+            return None;
+        }
+        let player = match players[..] {
+            [] => "None".to_string(),
+            [player] => format!("Some({player})"),
+            _ => return Some(self.deny(format!("a spell that targets `{targets}`"))),
+        };
+        let mut kept = Vec::new();
+        for alternative in &permanents {
+            let (noun, rest) = alternative.split_once('.').unwrap_or((alternative, ""));
+            let atoms: Vec<&str> = rest
+                .split('+')
+                .map(str::trim)
+                .filter(|atom| !atom.is_empty() && *atom != "inZoneBattlefield")
+                .collect();
+            if noun.starts_with("inZone")
+                || matches!(noun, "Player" | "Opponent" | "You")
+                || atoms.iter().any(|atom| atom.starts_with("inZone"))
+            {
+                return Some(self.deny(format!("a spell that targets `{targets}`")));
+            }
+            kept.push(if atoms.is_empty() {
+                noun.to_string()
+            } else {
+                format!("{noun}.{}", atoms.join("+"))
+            });
+        }
+        let permanent = if kept.is_empty() {
+            "None".to_string()
+        } else {
+            match self.lane_triggers_filter(&kept.join(",")) {
+                Some(filter) => format!("Some({filter})"),
+                None => return Some(None),
+            }
+        };
+        let spell = if spell == "Card" || (spell.strip_prefix("Card") == Some(whose)) {
+            "&Filter::Any".to_string()
+        } else {
+            match self.filter_expr_in_zone(spell, true) {
+                Some(expr) => format!("&{}", self.body.filter_static("TRIGGER", &expr)),
+                None => return Some(None),
+            }
+        };
+        Some(Some(format!(
+            "Trigger::SpellCastAt {{ who: {who}, spell: {spell}, player: {player}, \
+             permanent: {permanent}, only: {only} }}"
+        )))
+    }
+
+    /// Whether the chain from `execute` does something to the permanents the
+    /// triggering spell targets.
+    fn names_the_spells_targets(&self, execute: Option<&str>) -> bool {
+        let mut next = execute.map(str::to_string);
+        for _ in 0..8 {
+            let Some((_, step)) = self.named_step(next.as_deref()) else {
+                return false;
+            };
+            if step.peek("Defined") == Some("TriggeredSpellAbilityTargets") {
+                return true;
+            }
+            next = step.peek("SubAbility").map(str::to_string);
+        }
+        false
+    }
+
+    /// "Whenever an opponent casts a spell with the chosen name or activates
+    /// an ability of a source with the chosen name".
+    fn spell_or_ability_trigger(&mut self, p: &mut Params) -> Option<String> {
+        let by = p
+            .take("ValidActivatingPlayer")
+            .unwrap_or_else(|| "Player".into());
+        let Some(who) = player_of(&by) else {
+            return self.deny(format!("a spell or an ability of `{by}`"));
+        };
+        let Some(kinds) = p.take("ValidSA") else {
+            return self.deny("a spell or an ability of any kind".to_string());
+        };
+        let of = p.take("ValidCard").filter(|valid| valid != "Card");
+        let mut spells = Vec::new();
+        let mut ability = None;
+        for alternative in kinds.split(',').map(str::trim) {
+            match cast_or_activated(alternative) {
+                Some(CastOrActivated::Spell(valid)) => spells.push(valid),
+                Some(CastOrActivated::Ability { loyalty, mana }) if ability.is_none() => {
+                    ability = Some((loyalty, mana));
+                }
+                _ => return self.deny(format!("`SpellAbilityCast` with `ValidSA$ {kinds}`")),
+            }
+        }
+        let spell = match (&spells[..], of.as_deref()) {
+            ([], _) => "None".to_string(),
+            ([any], Some(valid)) if any == "Card" => {
+                format!("Some({})", self.lane_triggers_cast_filter(valid)?)
+            }
+            ([any], None) if any == "Card" => "Some(&Filter::Any)".to_string(),
+            (_, None) => format!(
+                "Some({})",
+                self.lane_triggers_cast_filter(&spells.join(","))?
+            ),
+            _ => return self.deny(format!("`SpellAbilityCast` with `ValidSA$ {kinds}`")),
+        };
+        let ability = match ability {
+            None => "None".to_string(),
+            Some((loyalty, mana)) => {
+                let source = match of.as_deref() {
+                    None => "&Filter::Any".to_string(),
+                    Some(valid) => self.lane_triggers_filter(valid)?,
+                };
+                format!(
+                    "Some(ActivatedUse {{ source: {source}, loyalty: {loyalty:?}, mana: {mana:?}, \
+                     with_x: false }})"
+                )
+            }
+        };
+        Some(format!(
+            "Trigger::SpellOrAbility {{ who: {who}, spell: {spell}, ability: {ability} }}"
+        ))
+    }
+
+    fn lane_triggers_cast_filter(&mut self, valid: &str) -> Option<String> {
+        let expr = self.filter_expr_in_zone(valid, true)?;
+        Some(format!("&{}", self.body.filter_static("TRIGGER", &expr)))
+    }
+
+    /// "You may choose new targets for that spell", and "change the target to
+    /// enchanted creature if able", of the spell that set the ability off.
+    pub(super) fn triggering_spell_change_targets(
+        &self,
+        p: &mut Params,
+        target: Option<&str>,
+    ) -> Option<Vec<String>> {
+        if target.is_some() || self.trigger_mode.as_deref() != Some("SpellCast") {
+            return None;
+        }
+        if !matches!(p.take("TargetType").as_deref(), None | Some("Spell")) {
+            return None;
+        }
+        let optional = p.take("Optional");
+        let magnet = p.take("DefinedMagnet");
+        Some(vec![match (optional.as_deref(), magnet.as_deref()) {
+            (Some("True"), None) => "Effect::MayDo { effects: &[Effect::WithEventObject(&[\
+                 Effect::ChooseNewTargets])] }"
+                .to_string(),
+            (None, Some("Enchanted")) => "Effect::WithEventObject(&[Effect::ChangeTarget { \
+                 to: &Filter::AttachedToBySource }])"
+                .to_string(),
+            _ => return None,
+        }])
     }
 
     fn lane_triggers_filter(&mut self, valid: &str) -> Option<String> {
@@ -189,22 +486,28 @@ impl Tx<'_> {
         ))
     }
 
-    /// One step whose object is `TriggeredSources`: what dealt the damage,
+    /// One step whose object is `TriggeredSources`, what dealt the damage, or
+    /// `TriggeredSpellAbilityTargets`, the permanents the spell was cast at:
     /// each of them, and then what follows.
-    pub(super) fn lane_triggers_those_sources(
+    pub(super) fn lane_triggers_those(
         &mut self,
         api: &str,
         mut p: Params,
         chain: &mut Chain,
     ) -> Option<()> {
         p.take("Defined");
+        let on_your_turn = match p.take("ConditionPlayerTurn").as_deref() {
+            None => false,
+            Some("True") => true,
+            Some(other) => return self.deny(format!("`ConditionPlayerTurn$ {other}`")),
+        };
         let step = match api {
             "Tap" => "Effect::TapEventObject".to_string(),
             "Goad" => "Effect::Goad { target: TargetSpec::EventObject }".to_string(),
             "PutCounter" => {
                 let code = p.take("CounterType")?;
                 let Some(kind) = counter_kind(&code) else {
-                    return self.deny(format!("`{code}` counters on those sources"));
+                    return self.deny(format!("`{code}` counters on each of those"));
                 };
                 let amount = match p.take("CounterNum") {
                     None => "Amount::Fixed(1)".to_string(),
@@ -215,7 +518,66 @@ impl Tx<'_> {
                      amount: {amount} }}"
                 )
             }
-            other => return self.deny(format!("`{other}` on what dealt the damage")),
+            "Untap" => "Effect::WithEventObject(&[Effect::UntapTarget])".to_string(),
+            "GainControl" => {
+                let duration = match p.take("LoseControl").as_deref() {
+                    None => "Duration::Permanent",
+                    Some("EOT") => "Duration::UntilEndOfTurn",
+                    Some(other) => return self.deny(format!("`LoseControl$ {other}`")),
+                };
+                format!(
+                    "Effect::GainControlEx {{ target: TargetSpec::EventObject, \
+                     to: PlayerRel::You, duration: {duration}, untap: false, \
+                     haste_until_eot: false }}"
+                )
+            }
+            "Pump" => {
+                let mut amount = |key: &str| match p.take(key) {
+                    None => Some("Amount::Fixed(0)".to_string()),
+                    Some(number) => number
+                        .strip_prefix('+')
+                        .and_then(|n| n.parse::<u8>().ok())
+                        .map(|n| format!("Amount::Fixed({n})")),
+                };
+                let (Some(power), Some(toughness)) = (amount("NumAtt"), amount("NumDef")) else {
+                    return self.deny("a `Pump` of each of those by a counted size".to_string());
+                };
+                let keywords = match p.take("KW").as_deref() {
+                    None => "KeywordSet::EMPTY",
+                    Some("Haste") => "KeywordSet::HASTE",
+                    Some(other) => return self.deny(format!("`Pump` with `KW$ {other}`")),
+                };
+                format!(
+                    "Effect::PumpEventObject {{ power: {power}, toughness: {toughness}, \
+                     keywords: {keywords}, duration: Duration::UntilEndOfTurn }}"
+                )
+            }
+            "CopyPermanent" => {
+                // Any of them is the one there is.
+                if p.take("Choices").is_some_and(|which| which != "Card") {
+                    return self.deny("a copy of one of those".to_string());
+                }
+                let mods = match p.take("NonLegendary").as_deref() {
+                    None => "",
+                    Some("True") => "CopyMod::RemoveSupertype(SupertypeSet::LEGENDARY)",
+                    Some(other) => return self.deny(format!("`NonLegendary$ {other}`")),
+                };
+                format!(
+                    "Effect::CreateTokenCopy {{ target: TargetSpec::EventObject, \
+                     controller: PlayerRel::You, amount: Amount::Fixed(1), mods: &[{mods}], \
+                     tapped: false, attacking: false, haste_until_eot: false, \
+                     cleanup: CopyCleanup::None }}"
+                )
+            }
+            other => return self.deny(format!("`{other}` on each of those")),
+        };
+        let step = if on_your_turn {
+            format!(
+                "Effect::IfCondition {{ condition: Condition::YourTurn, then: &[{step}], \
+                 otherwise: &[] }}"
+            )
+        } else {
+            step
         };
         let next = p.take("SubAbility");
         if let Some(key) = p.first_key() {

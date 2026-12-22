@@ -485,6 +485,10 @@ impl Tx<'_> {
             ".YouDontCtrl" => "PlayerRel::EachOtherPlayer",
             _ => unreachable!("player relation was checked above"),
         };
+        if let Some(answer) = self.spell_cast_at_trigger(valid, who, whose, targets_valid, only, p)
+        {
+            return answer;
+        }
         let mut targets_you = false;
         let mut obj_alts = Vec::new();
         for alt in targets_valid.split(',').map(str::trim) {
@@ -668,7 +672,8 @@ impl Tx<'_> {
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
             Some(other) => return self.deny(format!("an `AbilityCast` trigger by `{other}`")),
         };
-        let valid_sa = p.take("ValidSA");
+        let mut valid_sa = p.take("ValidSA");
+        let (who, counters_paid) = Self::lane_triggers_loyalty(who, &mut valid_sa);
         let is_loyalty = valid_sa.as_deref() == Some("Activated.Loyalty");
         let (tap_cost, mana_ability) = match valid_sa.as_deref() {
             None | Some("SpellAbility" | "Activated" | "Activated.Loyalty") => ("None", "None"),
@@ -702,7 +707,12 @@ impl Tx<'_> {
                 format!("&{}", self.body.filter_static("TRIGGER", &expr))
             }
         };
-        if is_loyalty {
+        if let Some(at_least) = counters_paid {
+            Some(format!(
+                "Trigger::LoyaltyCountersPaid {{ who: {who}, filter: {filter}, \
+                 at_least: {at_least} }}"
+            ))
+        } else if is_loyalty {
             Some(format!(
                 "Trigger::LoyaltyAbilityActivated {{ filter: {filter}, who: {who} }}"
             ))
@@ -1254,9 +1264,11 @@ impl Tx<'_> {
             "Firebend" | "Firebends" => self.firebends_trigger(p),
             "UnlockDoor" => self.unlock_door_trigger(p, zone_taken),
             "DayTimeChanges" => Some("Trigger::DayNightChanges".to_string()),
-            "FacesDilemma" | "Connives" | "CounterPlayerAddedAll" | "DamageAll" => {
-                self.lane_triggers_event(mode, p)
-            }
+            "FacesDilemma"
+            | "Connives"
+            | "CounterPlayerAddedAll"
+            | "DamageAll"
+            | "SpellAbilityCast" => self.lane_triggers_event(mode, p),
             other => self.deny(format!("trigger mode `{other}`")),
         }
     }
@@ -2171,9 +2183,12 @@ impl Tx<'_> {
         let attacked_target = p.take("AttackedTarget");
         if let Some(amount_raw) = p.take("ValidAttackersAmount") {
             if attacked_target.is_some() || attacking_player.as_deref() != Some("You") {
-                return self.deny(format!(
-                    "`AttackersDeclared` with `ValidAttackersAmount$ {amount_raw}`"
-                ));
+                return self.attackers_number_trigger(
+                    valid_attackers.as_deref(),
+                    attacking_player.as_deref(),
+                    attacked_target.as_deref(),
+                    &amount_raw,
+                );
             }
             let Some(n) = amount_raw
                 .strip_prefix("GE")
@@ -3452,7 +3467,8 @@ impl Tx<'_> {
                 || super::lane_triggers::binds_damage_source(&trigger);
         self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger)
             || super::lane_triggers::binds_damaged_player(&trigger);
-        self.damage_trigger_finds_sources = trigger.starts_with("Trigger::DamageAtOnce {");
+        self.damage_trigger_finds_sources = trigger.starts_with("Trigger::DamageAtOnce {")
+            || trigger.starts_with("Trigger::SpellCastAt {");
         self.damage_trigger_is_combat =
             trigger.contains("CombatDamage") || trigger.contains("combat: Some(true)");
         self.becomes_target_binds_target =
@@ -3474,7 +3490,8 @@ impl Tx<'_> {
         self.in_resolution_chosen_x =
             matches!(price, Some(OptionalTriggerPrice::ChooseNumberPay { .. }));
         let is_attackers_at_target = trigger.starts_with("Trigger::AttackersDeclaredAtTarget");
-        let is_loyalty_activated = trigger.starts_with("Trigger::LoyaltyAbilityActivated");
+        let is_loyalty_activated = trigger.starts_with("Trigger::LoyaltyAbilityActivated")
+            || trigger.starts_with("Trigger::LoyaltyCountersPaid");
         let saved_trigger_mode = if is_attackers_at_target {
             self.trigger_mode
                 .replace("AttackersDeclaredAtTarget".to_string())
@@ -5491,6 +5508,7 @@ impl Tx<'_> {
             | "FacesDilemma"
             | "Connives"
             | "CounterPlayerAddedAll"
+            | "SpellAbilityCast"
             | "DamageAll" => true,
             "AbilityCast" => !p
                 .peek("ValidCard")

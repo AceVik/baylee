@@ -4757,6 +4757,16 @@ pub(super) fn exec_immediate(
             );
             None
         }
+        Effect::WithEventObject(effects) => {
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Event,
+            );
+            None
+        }
         Effect::CaptureAffected { first, then } => {
             super::remembered::exec_capture_affected(state, res, first, then, op)
         }
@@ -5298,6 +5308,14 @@ fn with_target_group(
                 }
                 (all_targets, all_players)
             }
+            super::subjects::ActiveTargetGroup::Event => (
+                super::subjects::event(state, res)
+                    .filter(|&reference| super::subjects::is_current(state, reference))
+                    .map(|reference| reference.object)
+                    .into_iter()
+                    .collect(),
+                baylee_core::ids::SeatSet::new(),
+            ),
         };
     res.subject
         .target_restore_frames

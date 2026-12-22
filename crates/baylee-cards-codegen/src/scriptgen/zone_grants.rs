@@ -37,6 +37,7 @@ impl PairedMayPlayState {
     pub(super) fn detect(script: &CardScript) -> Self {
         let mut state = Self::default();
         let mut finality_triggers = Vec::new();
+        let mut own_finality = Vec::new();
         let mut animate_death_exile = Vec::new();
         let mut animate_leave_exile = Vec::new();
         let mut move_stack_to_exile = Vec::new();
@@ -52,6 +53,14 @@ impl PairedMayPlayState {
                 {
                     if is_finality_spell_cast_trigger(&p, &script.svars) {
                         finality_triggers.push(idx);
+                    }
+                }
+                ('T', "SpellCast")
+                    if p.peek("ValidSA") == Some("Spell.MayPlaySource")
+                        && p.peek("TriggerZones") == Some("Stack") =>
+                {
+                    if is_finality_spell_cast_trigger(&p, &script.svars) {
+                        own_finality.push(idx);
                     }
                 }
                 ('T', "SpellCast") if p.peek("ValidSA") == Some("Spell.MayPlaySource") => {
@@ -89,6 +98,18 @@ impl PairedMayPlayState {
                     && p.peek("MayPlay") == Some("True")
                     && matches!(p.peek("AffectedZone"), Some("Graveyard" | "Exile"))
                     && !p.has("ReplaceGraveyard")
+            },
+        );
+        state.pair_single_static(
+            script,
+            &own_finality,
+            PairedStaticKind::ZonePlayRider("ZonePlayCastRider::EntryFinality"),
+            |mode, p| {
+                mode == "Continuous"
+                    && p.peek("EffectZone") == Some("Graveyard")
+                    && p.peek("AffectedZone") == Some("Graveyard")
+                    && p.peek("Affected") == Some("Card.Self")
+                    && p.peek("MayPlay") == Some("True")
             },
         );
         state.pair_animate_triggers(script, &animate_death_exile, &animate_leave_exile);
@@ -185,9 +206,21 @@ impl PairedMayPlayState {
 fn is_finality_spell_cast_trigger(p_in: &Params, svars: &BTreeMap<String, String>) -> bool {
     let mut p = p_in.clone();
     p.drop_prose();
-    if p.take("ValidCard").as_deref() != Some("Card.CastSa Spell.MayPlaySource")
-        || p.take("Static").as_deref() != Some("True")
-        || p.take("TriggerZones").as_deref() != Some("Battlefield")
+    // The permanent that grants it to other cards, or the card that is cast
+    // and grants it to itself (Storied Veteran).
+    let (card, ability, zone) = (
+        p.take("ValidCard"),
+        p.take("ValidSA"),
+        p.take("TriggerZones"),
+    );
+    if !matches!(
+        (card.as_deref(), ability.as_deref(), zone.as_deref()),
+        (
+            Some("Card.CastSa Spell.MayPlaySource"),
+            None,
+            Some("Battlefield")
+        ) | (Some("Card"), Some("Spell.MayPlaySource"), Some("Stack"))
+    ) || p.take("Static").as_deref() != Some("True")
     {
         return false;
     }

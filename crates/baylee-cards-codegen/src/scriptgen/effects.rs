@@ -18400,6 +18400,9 @@ impl Tx<'_> {
         match p.take("Defined").as_deref() {
             None if targets_here => {}
             Some("Targeted" | "ParentTarget") if !targets_here => {}
+            Some("TriggeredSpellAbility") if !targets_here => {
+                return self.triggering_spell_change_targets(p, target);
+            }
             _ => return None,
         }
         let target_spec = target?;

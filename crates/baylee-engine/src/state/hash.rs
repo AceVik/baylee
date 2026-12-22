@@ -1115,6 +1115,27 @@ impl GameState {
                 h.u8(player.get());
             }
         }
+        self.hash_noncombat_damage_last_turn(h);
+    }
+
+    /// Whom the last turn's noncombat damage was dealt to, and this turn's,
+    /// which is asked about on the next one.
+    fn hash_noncombat_damage_last_turn(&self, h: &mut Hasher) {
+        let last_turn = &self.per_turn.noncombat_damage_last_turn.0;
+        if !last_turn.tracked {
+            return;
+        }
+        let this_turn = self.per_turn.dealt_noncombat_damage();
+        if last_turn.items.is_empty() && this_turn.is_empty() {
+            return;
+        }
+        h.u16(1021);
+        for seats in [&last_turn.items, &this_turn] {
+            h.usize(seats.len());
+            for player in seats {
+                h.u8(player.get());
+            }
+        }
     }
 
     fn hash_must_block_pairs(&self, h: &mut Hasher, position: &impl Fn(ObjectId) -> u32) {

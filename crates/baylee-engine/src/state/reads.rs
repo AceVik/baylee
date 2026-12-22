@@ -1278,6 +1278,19 @@ pub(crate) fn card_reads_life_lost_last_turn(def: &CardDef) -> bool {
     )
 }
 
+pub(crate) fn card_reads_noncombat_damage_last_turn(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| {
+            matches!(
+                cond,
+                baylee_cards_dsl::Condition::NoncombatDamageLastTurn(_)
+            )
+        },
+        &|_| false,
+    )
+}
+
 pub(crate) fn card_reads_counter_placement_facts(def: &CardDef) -> bool {
     card_reads_pred(
         def,
@@ -2231,6 +2244,8 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
+        | Trigger::AttackersNumber { attackers: f, .. }
+        | Trigger::LoyaltyCountersPaid { filter: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),
@@ -2241,9 +2256,18 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
             to: DealtTo::Permanent(f),
             ..
         } => filter_reads_cast_origin_zone(source, 0) || filter_reads_cast_origin_zone(f, 0),
-        Trigger::SpellCastTargeting { spell, target, .. } => {
+        Trigger::SpellCastTargeting { spell, target, .. }
+        | Trigger::SpellCastAt {
+            spell,
+            permanent: target,
+            ..
+        } => {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
+        }
+        Trigger::SpellOrAbility { spell, ability, .. } => {
+            spell.is_some_and(|sf| filter_reads_cast_origin_zone(sf, 0))
+                || ability.is_some_and(|used| filter_reads_cast_origin_zone(used.source, 0))
         }
         Trigger::BecomesTargetEx { target, source, .. } => {
             target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
@@ -2738,6 +2762,8 @@ fn trigger_reads_fm(
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
+        | Trigger::AttackersNumber { attackers: f, .. }
+        | Trigger::LoyaltyCountersPaid { filter: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),
@@ -2748,9 +2774,18 @@ fn trigger_reads_fm(
             to: DealtTo::Permanent(f),
             ..
         } => filter_reads_fm(source, filter_pred, 0) || filter_reads_fm(f, filter_pred, 0),
-        Trigger::SpellCastTargeting { spell, target, .. } => {
+        Trigger::SpellCastTargeting { spell, target, .. }
+        | Trigger::SpellCastAt {
+            spell,
+            permanent: target,
+            ..
+        } => {
             filter_reads_fm(spell, filter_pred, 0)
                 || target.is_some_and(|tf| filter_reads_fm(tf, filter_pred, 0))
+        }
+        Trigger::SpellOrAbility { spell, ability, .. } => {
+            spell.is_some_and(|sf| filter_reads_fm(sf, filter_pred, 0))
+                || ability.is_some_and(|used| filter_reads_fm(used.source, filter_pred, 0))
         }
         _ => false,
     }

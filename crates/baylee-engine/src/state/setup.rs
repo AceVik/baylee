@@ -567,6 +567,8 @@ impl GameState {
             super::reads::card_reads_first_targeted_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
+        self.per_turn.noncombat_damage_last_turn.0.tracked |=
+            super::reads::card_reads_noncombat_damage_last_turn(def);
         let base = self.card_base(def, entry.card);
         let card = CardRef {
             index: entry.card,
@@ -712,6 +714,8 @@ impl GameState {
             super::reads::card_reads_first_targeted_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
+        self.per_turn.noncombat_damage_last_turn.0.tracked |=
+            super::reads::card_reads_noncombat_damage_last_turn(def);
         Ok(PrintedCard {
             base: self.card_base(def, index),
             cda: printed_pt_cda(def),

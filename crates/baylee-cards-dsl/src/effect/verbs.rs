@@ -765,6 +765,7 @@ impl Effect {
             | Effect::WithSecondTarget(effects)
             | Effect::WithThirdTarget(effects)
             | Effect::WithAllTargets(effects)
+            | Effect::WithEventObject(effects)
             | Effect::ForEachRemembered { filter: _, effects }
             | Effect::AnyPlayerMayPayManaAmount {
                 on_payment: true,

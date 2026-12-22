@@ -947,7 +947,13 @@ impl Tx<'_> {
             "TriggeredActivator" | "TriggeredActivatingPlayer"
                 if matches!(
                     self.trigger_mode.as_deref(),
-                    Some("SpellCast" | "SpellCastOrCopy" | "AbilityCast" | "TapsForMana")
+                    Some(
+                        "SpellCast"
+                            | "SpellCastOrCopy"
+                            | "AbilityCast"
+                            | "SpellAbilityCast"
+                            | "TapsForMana"
+                    )
                 ) =>
             {
                 Some("PlayerRel::EventPlayer")

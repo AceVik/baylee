@@ -511,6 +511,9 @@ pub struct PerTurn {
     /// Who faced a dilemma this turn, once for each (CR 700.17;
     /// `Condition::FacedDilemmaThisTurn`).
     pub dilemmas_faced: PerTurnTagged<PlayerId, 1020>,
+    /// Who was dealt noncombat damage on the turn before this one, once for
+    /// each (`Condition::NoncombatDamageLastTurn`).
+    pub noncombat_damage_last_turn: PerTurnTagged<PlayerId, 1021>,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -1076,6 +1079,7 @@ impl PerTurn {
             targeted_this_turn: PerTurnTracked::default(),
             combat_phases: PerTurnCombatPhases::default(),
             dilemmas_faced: PerTurnTagged::default(),
+            noncombat_damage_last_turn: PerTurnTagged::default(),
         }
     }
 
@@ -1261,6 +1265,23 @@ impl PerTurn {
         self.dilemmas_faced.0.items.clear();
     }
 
+    /// The players dealt noncombat damage this turn, once for each and in
+    /// seat order.
+    pub(crate) fn dealt_noncombat_damage(&self) -> Vec<PlayerId> {
+        let mut seats: Vec<PlayerId> = self
+            .damage_log
+            .iter()
+            .filter(|entry| !entry.combat && entry.amount > 0)
+            .filter_map(|entry| match entry.to {
+                crate::event::DamageTarget::Player(player) => Some(player),
+                crate::event::DamageTarget::Object(_) => None,
+            })
+            .collect();
+        seats.sort_unstable();
+        seats.dedup();
+        seats
+    }
+
     /// Resets all counters (called at every turn start).
     #[allow(clippy::too_many_lines)]
     pub fn reset(&mut self) {
@@ -1352,6 +1373,7 @@ impl PerTurn {
             targeted_this_turn: _,
             combat_phases: _,
             dilemmas_faced: _,
+            noncombat_damage_last_turn: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

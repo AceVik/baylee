@@ -1,10 +1,14 @@
 //! Triggers about one thing a player or several objects did at once: a
-//! keyword action, counters put on a permanent, and damage dealt at one time.
+//! keyword action, counters put on a permanent, damage dealt at one time, a
+//! number of attackers, and what a player casts or activates.
 
 use crate::event::{DamageTarget, GameEvent, JournalEntry};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
-use baylee_cards_dsl::{DealtTo, Filter, KeywordAction, OncePer, PlayerRel, Trigger};
+use baylee_cards_dsl::{
+    AbilityDef, ActivatedUse, CounterKind, DealtTo, Filter, KeywordAction, OncePer, PlayerRel,
+    Trigger,
+};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 /// Whether `event` sets off one of this module's triggers. An event of
@@ -58,6 +62,80 @@ pub(super) fn matches(
         (Trigger::DamageAtOnce { .. }, GameEvent::DamageDealt { .. }) => {
             damage_at_once(trigger, event, batch, state, you, context).is_some()
         }
+        (
+            Trigger::AttackersNumber {
+                attackers,
+                min,
+                max,
+            },
+            GameEvent::BecameAttacker { .. },
+        ) => attackers_number(attackers, event, batch, state, you, context)
+            .is_some_and(|n| n >= u32::from(*min) && max.is_none_or(|max| n <= u32::from(max))),
+        (
+            Trigger::LoyaltyCountersPaid {
+                who,
+                filter,
+                at_least,
+            },
+            GameEvent::AbilityActivated {
+                source,
+                player,
+                loyalty: true,
+                ..
+            },
+        ) => {
+            names(*who, *player, state, you, context)
+                && loyalty_counters_paid(event, *source, batch) >= u32::from(*at_least)
+                && activated_of(filter, *source, state, you, context)
+        }
+        (
+            Trigger::SpellCastAt {
+                who,
+                spell,
+                player: at_player,
+                only,
+                ..
+            },
+            GameEvent::SpellCast { object, player, .. },
+        ) => {
+            names(*who, *player, state, you, context)
+                && state.object(*object).is_some_and(|cast| {
+                    let (objects, players) = targets_of(state, cast);
+                    let aimed_at = at_player.is_some_and(|rel| {
+                        players
+                            .iter()
+                            .any(|&target| names(rel, target, state, you, context))
+                    });
+                    (aimed_at || !permanents_cast_at(trigger, event, state, you, context).is_empty())
+                        && (!only || objects.len() + players.len() == 1)
+                        && crate::eval::matches_with_context(spell, state, cast, you, context)
+                })
+        }
+        (Trigger::SpellOrAbility { who, spell, .. }, GameEvent::SpellCast { object, player, .. }) => {
+            spell.is_some_and(|filter| {
+                names(*who, *player, state, you, context)
+                    && state.object(*object).is_some_and(|cast| {
+                        crate::eval::matches_with_context(filter, state, cast, you, context)
+                    })
+            })
+        }
+        (
+            Trigger::SpellOrAbility { who, ability, .. },
+            GameEvent::AbilityActivated {
+                ability: on_stack,
+                source,
+                player,
+                mana_ability,
+                loyalty,
+                ..
+            },
+        ) => ability.is_some_and(|used: ActivatedUse| {
+            used.loyalty.is_none_or(|wanted| wanted == *loyalty)
+                && used.mana.is_none_or(|wanted| wanted == *mana_ability)
+                && names(*who, *player, state, you, context)
+                && (!used.with_x || on_stack.is_some_and(|it| costs_x(state, it.object)))
+                && activated_of(used.source, *source, state, you, context)
+        }),
         _ => false,
     }
 }
@@ -93,11 +171,15 @@ pub(super) fn amount(
         Trigger::DamageAtOnce { .. } => {
             damage_at_once(trigger, event, batch, state, you, context).map(|(sum, _)| sum)
         }
+        Trigger::AttackersNumber { attackers, .. } => {
+            attackers_number(attackers, event, batch, state, you, context)
+        }
         _ => None,
     }
 }
 
-/// The sources of the damage: "those creatures".
+/// The sources of the damage, or the permanents a spell was cast at: "those
+/// creatures".
 pub(super) fn found(
     trigger: &Trigger,
     event: &GameEvent,
@@ -106,6 +188,10 @@ pub(super) fn found(
     you: PlayerId,
     context: RuleContext,
 ) -> Option<std::sync::Arc<Vec<DamageSourceRef>>> {
+    if let Trigger::SpellCastAt { .. } = trigger {
+        let permanents = permanents_cast_at(trigger, event, state, you, context);
+        return (!permanents.is_empty()).then(|| std::sync::Arc::new(permanents));
+    }
     damage_at_once(trigger, event, batch, state, you, context)
         .map(|(_, sources)| std::sync::Arc::new(sources))
 }
@@ -325,4 +411,158 @@ fn dealt_together(batch: &[JournalEntry], at: usize, combat: bool) -> Vec<usize>
         .find(|&row| !batch[rows[row]].same_damage)
         .unwrap_or(rows.len());
     rows[start..end].to_vec()
+}
+
+/// How many creatures matching `filter` are declared as attackers with the
+/// one `event` is about, or nothing where another of them is the first.
+fn attackers_number(
+    filter: &Filter,
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> Option<u32> {
+    let mut matching = batch.iter().filter(|entry| {
+        matches!(entry.event, GameEvent::BecameAttacker { object, .. } if state
+            .object(object)
+            .is_some_and(|o| crate::eval::matches_with_context(filter, state, o, you, context)))
+    });
+    let first = matching.next()?;
+    std::ptr::eq(&raw const first.event, event)
+        .then(|| u32::try_from(matching.count()).unwrap_or(u32::MAX).saturating_add(1))
+}
+
+/// How many loyalty counters were removed from `source` to activate the
+/// ability `event` is about (CR 606.4). The payment comes before it, and the
+/// batch begins with the activation.
+fn loyalty_counters_paid(event: &GameEvent, source: DamageSourceRef, batch: &[JournalEntry]) -> u32 {
+    let Some(at) = super::event_groups::index_of_event(event, batch) else {
+        return 0;
+    };
+    batch[..at]
+        .iter()
+        .map(|entry| match entry.event {
+            GameEvent::CounterChanged {
+                object,
+                version,
+                kind: CounterKind::Loyalty,
+                old,
+                new,
+                ..
+            } if (object, version) == (source.object, source.version) => {
+                u32::from(old.saturating_sub(new))
+            }
+            _ => 0,
+        })
+        .sum()
+}
+
+/// Whether the activated ability is one of a source matching `filter`, as it
+/// last existed where a cost has moved it.
+fn activated_of(
+    filter: &Filter,
+    source: DamageSourceRef,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> bool {
+    matches!(filter, Filter::Any)
+        || state.source_object(source).is_some_and(|object| {
+            super::activations::source_matches(filter, state, object, you, context)
+        })
+}
+
+/// Whether the ability `on_stack` has {X} in its activation cost, read off
+/// the list it was put on the stack with.
+fn costs_x(state: &GameState, on_stack: ObjectId) -> bool {
+    let Some(object) = state.object(on_stack) else {
+        return false;
+    };
+    let ability = object
+        .own_abilities
+        .as_ref()
+        .zip(object.ability)
+        .and_then(|(list, at)| list.get(at.index as usize));
+    match ability {
+        Some(
+            AbilityDef::Activated { cost, .. }
+            | AbilityDef::ActivatedConditional { cost, .. }
+            | AbilityDef::ModalActivated { cost, .. },
+        ) => cost.mana.with_x(1) != cost.mana,
+        _ => false,
+    }
+}
+
+/// Everything a spell was cast at, each once: the objects and the players of
+/// all its targets.
+fn targets_of(
+    state: &GameState,
+    cast: &crate::object::GameObject,
+) -> (Vec<ObjectId>, Vec<PlayerId>) {
+    let mut objects: Vec<ObjectId> = cast
+        .targets
+        .iter()
+        .chain(cast.second_targets())
+        .chain(
+            cast.extra_target_instances()
+                .iter()
+                .flat_map(|instance| instance.targets.iter()),
+        )
+        .copied()
+        .filter(|&target| state.targets_current_object(cast.id, target))
+        .collect();
+    objects.sort_unstable();
+    objects.dedup();
+    let mut players: Vec<PlayerId> = cast
+        .target_players
+        .iter()
+        .chain(cast.second_target_players().iter())
+        .chain(
+            cast.extra_target_instances()
+                .iter()
+                .flat_map(|instance| instance.players.iter()),
+        )
+        .collect();
+    if cast.target_req.is_some() || cast.second_target_req().is_some() {
+        players.extend(cast.chosen_player);
+    }
+    players.sort_unstable();
+    players.dedup();
+    (objects, players)
+}
+
+/// The permanents that make a [`Trigger::SpellCastAt`] trigger: those the
+/// spell of `event` was cast at.
+fn permanents_cast_at(
+    trigger: &Trigger,
+    event: &GameEvent,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> Vec<DamageSourceRef> {
+    let (
+        Trigger::SpellCastAt {
+            permanent: Some(filter),
+            ..
+        },
+        GameEvent::SpellCast { object, .. },
+    ) = (trigger, event)
+    else {
+        return Vec::new();
+    };
+    let Some(cast) = state.object(*object) else {
+        return Vec::new();
+    };
+    targets_of(state, cast)
+        .0
+        .into_iter()
+        .filter(|&target| {
+            state.object(target).is_some_and(|o| {
+                o.zone == crate::zone::Zone::Battlefield
+                    && crate::eval::matches_with_context(filter, state, o, you, context)
+            })
+        })
+        .filter_map(|target| state.source_identity(target))
+        .collect()
 }

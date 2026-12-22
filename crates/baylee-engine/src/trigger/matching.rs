@@ -427,6 +427,7 @@ pub(super) fn trigger_count_for_source_at(
         | Trigger::AttacksAlone(_)
         | Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
+        | Trigger::AttackersNumber { .. }
         | Trigger::AttackersDeclaredAgainst { .. } => baylee_cards_dsl::TriggerEventKind::Attack,
         _ => baylee_cards_dsl::TriggerEventKind::Any,
     };
@@ -2139,7 +2140,13 @@ fn matches(
             previous.is_some()
         }
         (
-            Trigger::Performs { .. } | Trigger::CountersPut { .. } | Trigger::DamageAtOnce { .. },
+            Trigger::Performs { .. }
+            | Trigger::CountersPut { .. }
+            | Trigger::DamageAtOnce { .. }
+            | Trigger::AttackersNumber { .. }
+            | Trigger::LoyaltyCountersPaid { .. }
+            | Trigger::SpellCastAt { .. }
+            | Trigger::SpellOrAbility { .. },
             _,
         ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
         _ => false,

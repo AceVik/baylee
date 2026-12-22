@@ -402,6 +402,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::AttackersDeclaredAtTarget { .. }
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
+        | Trigger::AttackersNumber { .. }
         | Trigger::AttacksAndIsntBlocked(_)
         | Trigger::AttacksAlone(_)
         | Trigger::Exerted(_)
@@ -440,6 +441,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::InstantCastAfterFirst { .. }
         | Trigger::FirstNoncreatureSpellCast(_)
         | Trigger::SpellCastTargeting { .. }
+        | Trigger::SpellCastAt { .. }
+        | Trigger::SpellOrAbility { .. }
         | Trigger::SpellWarped { .. }
         | Trigger::CommittedCrime { .. }
         | Trigger::Expended { .. } => {
@@ -486,6 +489,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::CycledThis
         | Trigger::Performs { .. }
         | Trigger::CountersPut { .. }
+        | Trigger::LoyaltyCountersPaid { .. }
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }

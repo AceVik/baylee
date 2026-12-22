@@ -656,7 +656,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::InstantCastAfterFirst { .. }
         | T::NthSpellCast { .. }
         | T::FirstNoncreatureSpellCast(_)
-        | T::SpellCastTargeting { .. } => &["cast"],
+        | T::SpellCastTargeting { .. }
+        | T::SpellCastAt { .. } => &["cast"],
         T::BecomesTarget
         | T::EnchantedBecomesTarget
         | T::TargetedByOpponent { .. }
@@ -780,13 +781,17 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::Clashed { .. } => &["clash"],
         T::DrawRevealed(_) => &["reveal"],
         T::DayNightChanges => &["day", "night"],
-        T::LoyaltyAbilityActivated { .. } => &["activate", "loyalty ability"],
+        T::LoyaltyAbilityActivated { .. } | T::LoyaltyCountersPaid { .. } => {
+            &["activate", "loyalty ability"]
+        }
         T::Performs { action, .. } => match action {
             baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
             baylee_cards_dsl::KeywordAction::Connive => &["connives"],
         },
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
+        T::AttackersNumber { .. } => &["attack"],
+        T::SpellOrAbility { .. } => &["cast", "activate"],
     }
 }
 
@@ -857,6 +862,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::Cycled { by: rel, .. }
         | Trigger::OneOrMoreCardsDiscarded { who: rel, .. }
         | Trigger::SpellCastTargeting { who: rel, .. }
+        | Trigger::SpellOrAbility { who: rel, .. }
+        | Trigger::LoyaltyCountersPaid { who: rel, .. }
         | Trigger::Plotted { who: rel, .. }
         | Trigger::GaveGift(rel)
         | Trigger::SpellWarped { who: rel, .. }

@@ -112,6 +112,7 @@ pub(in crate::resolve) enum ActiveTargetGroup {
     Second,
     Third,
     All,
+    Event,
 }
 
 /// Saved outer target bindings pushed on entry to
@@ -1068,6 +1069,7 @@ pub(super) fn names_targets(state: &GameState, res: &Resolution) -> bool {
                             || !announced.second_targets().is_empty()
                             || !announced.third_targets().is_empty()
                     }
+                    Some(ActiveTargetGroup::Event) => true,
                 }
             }))
 }

@@ -198,7 +198,7 @@ pub(super) fn event_found_for(
         .filter(|(_, found)| !found.is_empty())
         .map(|(_, found)| std::sync::Arc::new(found.into_vec()));
     }
-    if let Trigger::DamageAtOnce { .. } = trigger {
+    if let Trigger::DamageAtOnce { .. } | Trigger::SpellCastAt { .. } = trigger {
         return super::lane_triggers::found(trigger, event, batch, state, you, context);
     }
     let Trigger::AttackersDeclaredAtTarget {
@@ -299,7 +299,9 @@ pub(super) fn event_player_for(
             .map(|d| d.controller);
     }
     if let (
-        Trigger::PlayerAttacked(_) | Trigger::AttackersDeclaredAgainst { .. },
+        Trigger::PlayerAttacked(_)
+        | Trigger::AttackersDeclaredAgainst { .. }
+        | Trigger::AttackersNumber { .. },
         GameEvent::BecameAttacker { object, .. },
     ) = (trigger, &entry.event)
     {

@@ -6849,6 +6849,12 @@ pub enum Effect {
     /// the card gone nobody is asked and the rest does not happen. Appended
     /// to preserve replay identities.
     ExileEventCardFromGraveyard,
+    // --- lane "triggers" ---
+    /// Execute `effects` with the event's object as their only target ("you
+    /// may choose new targets for that spell"). Nothing is targeted, and with
+    /// that object gone or a new one (CR 400.7) they have none.
+    WithEventObject(&'static [Effect]),
+    // --- end of lane "triggers" ---
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

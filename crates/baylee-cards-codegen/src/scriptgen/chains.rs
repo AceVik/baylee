@@ -111,8 +111,13 @@ impl Tx<'_> {
         {
             api = "Pump".to_string();
         }
-        if self.damage_trigger_finds_sources && p.peek("Defined") == Some("TriggeredSources") {
-            return self.lane_triggers_those_sources(&api, p, chain);
+        if self.damage_trigger_finds_sources
+            && matches!(
+                p.peek("Defined"),
+                Some("TriggeredSources" | "TriggeredSpellAbilityTargets")
+            )
+        {
+            return self.lane_triggers_those(&api, p, chain);
         }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
