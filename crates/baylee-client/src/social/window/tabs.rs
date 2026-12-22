@@ -5,7 +5,8 @@
 use super::*;
 
 /// The tabs drawn, in order (§3.1): Lobby (everyone online); Table and Team
-/// while seated; Private; Group for a registered account.
+/// while seated (Table also while older tables can be read there); Private;
+/// Group for a registered account.
 pub(crate) fn drawn_tabs(machine: &Social, _game_open: bool) -> Vec<ChatTab> {
     let table = machine.table();
     let seated = table.is_some_and(|t| t.table_conv().is_some());
@@ -15,7 +16,7 @@ pub(crate) fn drawn_tabs(machine: &Social, _game_open: bool) -> Vec<ChatTab> {
         .filter(|tab| match tab {
             ChatTab::All | ChatTab::Log => false,
             ChatTab::Global | ChatTab::Private => true,
-            ChatTab::Table => seated,
+            ChatTab::Table => seated || machine.has_older_tables(),
             ChatTab::Team => team,
             ChatTab::Group => !machine.me().guest,
         })
@@ -114,6 +115,8 @@ pub(crate) fn tab_filter(machine: &Social, ui: &ChatUi, tab: ChatTab) -> TabFilt
 /// there (the composer's target follows).
 pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
     ui.tab = tab;
+    ui.older = None;
+    ui.older_armed = None;
     ui.group_menu = false;
     ui.follow = true;
     if tab.is_chat() {
@@ -145,7 +148,7 @@ pub(super) fn first_unread(
     machine
         .conversations()
         .iter()
-        .filter(|c| c.unread > 0 && filter.admits_conv(&c.id))
+        .filter(|c| c.unread > 0 && filter.admits_conv(&c.id) && machine.is_current(&c.id))
         .filter_map(|c| c.unread_lines().next().map(|l| l.key.clone()))
         .min_by_key(|k| ui.arrivals.chat.get(k).copied().unwrap_or(u64::MAX))
         .map(|k| (tab, k))

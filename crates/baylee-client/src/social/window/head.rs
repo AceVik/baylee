@@ -19,6 +19,8 @@ pub(super) struct Style {
     labels: Labels,
     lobby: bool,
     filter: Filter,
+    /// The Table tab's older tables: whether there are any, and shown.
+    pub(super) older: (bool, bool),
     pub(super) compact: bool,
     pub(super) searching: bool,
     pub(super) presence: Option<ChatPhrase>,
@@ -45,7 +47,8 @@ impl Style {
         let tools = 2.0
             + f32::from(!guest)
             + f32::from(lobby)
-            + if active == ChatTab::Log { 0. } else { 2. };
+            + if active == ChatTab::Log { 0. } else { 2. }
+            + f32::from(active == ChatTab::Table);
         let available = width - resize::HANDLE - 12.0 - tools * (HEAD_BTN + 4.0);
         let mut icons = 0.0;
         let mut names = 0.0;
@@ -84,6 +87,7 @@ impl Style {
             labels,
             lobby,
             filter,
+            older: (false, false),
             compact: false,
             searching: false,
             presence: (!guest).then_some(ChatPhrase::StatusOffline),
@@ -271,7 +275,8 @@ fn append_tools(
     let tool = |commands: &mut Commands, glyph: char, press: ChatPress, tip: String| {
         let marked = (press == ChatPress::Gear && style.filter != Filter::Default)
             || (press == ChatPress::Compact && style.compact)
-            || (press == ChatPress::Search && style.searching);
+            || (press == ChatPress::Search && style.searching)
+            || (matches!(press, ChatPress::Older(_)) && style.older.1);
         let bg = if marked {
             inks.accent.with_alpha(0.14)
         } else {
@@ -306,6 +311,19 @@ fn append_tools(
             ))
             .id()
     };
+    if style.older.0 {
+        let mark = tool(
+            commands,
+            glyph::RECENT,
+            ChatPress::Older(if style.older.1 {
+                OlderPress::Back
+            } else {
+                OlderPress::List
+            }),
+            ChatPhrase::OlderTables.text(lang).to_owned(),
+        );
+        out.push(mark);
+    }
     // The lock is the line under the tabs (owner, 13.10.), not a tool here.
     if active != ChatTab::Log {
         out.push(tool(

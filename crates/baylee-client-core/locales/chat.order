@@ -364,3 +364,16 @@ ChatVerifyKeys
 ChatRateRetry
 JoinFriendTable
 WatchFriendGame
+OlderTables
+OlderTablesKept
+OlderTablesUnkept
+NoOlderTables
+BackToTable
+OlderTableMessages
+TableWithNobody
+DeleteTableChat
+DeleteTableChats
+DeleteForGood
+FoldTableChat
+OpenTableChat
+LargerTableChat

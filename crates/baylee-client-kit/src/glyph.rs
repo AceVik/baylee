@@ -2,6 +2,8 @@
 pub const HOURGLASS: char = '\u{f254}';
 /// Clock from the same cmap: a seat's decision clock beside its plate.
 pub const CLOCK: char = '\u{f017}';
+/// Clock with an arrow turning back: what was before.
+pub const RECENT: char = '\u{f1da}';
 /// Sun: the daily challenge.
 pub const SUN: char = '\u{f185}';
 /// Moon: the weekly challenge.

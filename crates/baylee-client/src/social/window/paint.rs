@@ -50,6 +50,10 @@ pub(super) fn fill(
         );
         style.compact = ui.compact;
         style.searching = ui.history_find.is_some();
+        style.older = (
+            ui.tab == ChatTab::Table && machine.has_older_tables(),
+            older_view(machine, ui).is_some(),
+        );
         style.presence = (!guest).then_some(if !machine.online() {
             ChatPhrase::ChatOffline
         } else if machine.quiet() {
@@ -84,8 +88,12 @@ pub(super) fn fill(
             })
             .collect();
         let shown = shown_group(machine, ui);
+        let older = older_view(machine, ui);
         let key = key_of(&(
             ui.tab == ChatTab::Group,
+            older
+                .as_ref()
+                .map(|view| (view, &ui.older_armed, machine.revision())),
             &groups,
             &shown,
             ui.group_menu,
@@ -94,7 +102,7 @@ pub(super) fn fill(
         if key != drawn.sub_key {
             drawn.sub_key = key;
             commands.entity(sub).despawn_children();
-            if ui.tab == ChatTab::Group {
+            if ui.tab == ChatTab::Group || older.is_some() {
                 commands.entity(sub).insert(Node {
                     display: Display::Flex,
                     height: zpx(SUB_H),
@@ -106,16 +114,19 @@ pub(super) fn fill(
                     border: UiRect::bottom(zpx(1.0)),
                     ..default()
                 });
-                let kids = group_bar(
-                    commands,
-                    fonts,
-                    lang,
-                    machine,
-                    &groups,
-                    shown.as_deref(),
-                    ui.group_menu,
-                    &inks,
-                );
+                let kids = match &older {
+                    Some(view) => older::bar(commands, fonts, lang, machine, ui, view, &inks),
+                    None => group_bar(
+                        commands,
+                        fonts,
+                        lang,
+                        machine,
+                        &groups,
+                        shown.as_deref(),
+                        ui.group_menu,
+                        &inks,
+                    ),
+                };
                 commands.entity(sub).add_children(&kids);
             } else {
                 commands.entity(sub).insert(Node {
@@ -134,6 +145,7 @@ pub(super) fn fill(
             .and_then(|c| c.partner(&machine.me().tag))
             .is_some_and(|t| machine.safety_verified(t));
         let show_note = ui.tab != ChatTab::Log
+            && older_view(machine, ui).is_none()
             && (backup.is_some() || conv.as_ref().is_some_and(|c| !matches!(c, Conv::Global)));
         let key = key_of(&(&conv, to, verified, backup, show_note, lang as u8));
         if key != drawn.note_key {
@@ -222,6 +234,17 @@ pub(super) fn fill(
     }
     // The composer.
     if let Some(composer) = drawn.composer {
+        // An older table is read, not written to.
+        let hidden = older_view(machine, ui).is_some();
+        if drawn.unwritable != hidden {
+            drawn.unwritable = hidden;
+            commands
+                .entity(composer)
+                .entry::<Node>()
+                .and_modify(move |mut node| {
+                    node.display = if hidden { Display::None } else { Display::Flex };
+                });
+        }
         drawn
             .editor
             .sync(commands, composer, fonts, lang, machine, ui, frame);

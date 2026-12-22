@@ -53,6 +53,7 @@ pub(super) fn history_obscured(machine: &Social, ui: &ChatUi) -> bool {
         || ui.sheet.is_some()
         || ui.filters.is_some()
         || ui.vault_open
+        || older_view(machine, ui).is_some()
         || filter::hidden_channel(ui.tab, &machine.prefs().filter(ui.tab)).is_some()
 }
 
@@ -106,7 +107,7 @@ pub(super) fn mark_read(
     let unread: Vec<ConvId> = machine
         .conversations()
         .iter()
-        .filter(|c| c.unread > 0 && filter.admits_conv(&c.id))
+        .filter(|c| c.unread > 0 && filter.admits_conv(&c.id) && machine.is_current(&c.id))
         .map(|c| c.id.clone())
         .collect();
     if !unread.is_empty() {

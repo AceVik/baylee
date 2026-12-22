@@ -40,6 +40,7 @@ use head::{group_bar, head_parts};
 #[cfg(test)]
 pub(crate) use list::{ARRIVE_SECS, Arrive, UnreadDivider};
 use list::{arrive, fill_list, note_the_marker};
+pub(crate) use older::{Older, OlderPress, older_view};
 use paint::fill;
 use peek::peek;
 use place::{LobbyChatPlacing, lobby_panel_place, lobby_room};
@@ -156,6 +157,8 @@ pub(crate) enum ChatPress {
     Send,
     /// A suggestion's row.
     Suggestion(usize),
+    /// The tables sat at before.
+    Older(OlderPress),
     /// The Group tab's name: its dropdown.
     GroupMenu,
     /// A group in the dropdown.
@@ -232,6 +235,8 @@ pub(crate) struct Drawn {
     note_key: u64,
     list_key: u64,
     editor: composer::Mounted,
+    /// The composer is put away: an older table is shown.
+    unwritable: bool,
     /// On the Log tab: how many of the book's lines are drawn, and where
     /// they left the phase headings.
     log_lines: usize,
@@ -249,6 +254,8 @@ pub(crate) struct Drawn {
     /// The tab the list shows and the newest arrival stamp drawn on it: a
     /// row newer than that arrives with a movement.
     shown_tab: Option<ChatTab>,
+    /// What it shows of the older tables, on the Table tab.
+    shown_older: Option<Older>,
     newest: u64,
 }
 
@@ -534,6 +541,7 @@ mod filter;
 pub(super) mod frame;
 mod head;
 pub(crate) mod list;
+mod older;
 mod paint;
 mod peek;
 mod place;

@@ -83,6 +83,16 @@ impl Social {
         })
     }
 
+    /// Whether [`Self::older_tables`] has any, asked on every frame.
+    #[must_use]
+    pub fn has_older_tables(&self) -> bool {
+        self.convs.iter().any(|c| {
+            game_of(&c.id).is_some()
+                && !self.is_current(&c.id)
+                && c.lines.iter().any(says_something)
+        })
+    }
+
     /// The tables sat at before the current one that have something to read,
     /// newest first.
     #[must_use]

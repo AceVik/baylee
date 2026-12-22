@@ -364,6 +364,10 @@ pub struct ChatUi {
     pub search_all: bool,
     /// Explicit, account-bound preview before sending a deck or replay.
     share: Option<share::Selection>,
+    /// What the Table tab shows of the tables before this one.
+    pub(crate) older: Option<window::Older>,
+    /// The delete button pressed once there: its next press deletes.
+    pub(crate) older_armed: Option<Option<String>>,
     /// The group the Group tab shows, by id.
     pub shown_group: Option<String>,
     /// The friends drawer stands.
@@ -422,6 +426,8 @@ impl Default for ChatUi {
             history_find: None,
             search_all: false,
             share: None,
+            older: None,
+            older_armed: None,
             shown_group: None,
             drawer: false,
             sheet: None,
@@ -962,6 +968,10 @@ fn table_context(
     if let Some(machine) = host.machine.as_mut() {
         let effects = machine.on_table(next);
         host.carry_out(effects);
+    }
+    if new_conv != old_conv {
+        ui.older = None;
+        ui.older_armed = None;
     }
     if new_conv.is_some() && new_conv != old_conv {
         ui.open = false;

@@ -23,6 +23,9 @@ pub(super) fn presses(
         ) {
             ui.share = None;
         }
+        if !matches!(press, ChatPress::Older(_)) {
+            ui.older_armed = None;
+        }
         match press {
             ChatPress::Share => {
                 if ui.share.take().is_none()
@@ -152,6 +155,7 @@ pub(super) fn presses(
                 }
                 ui.typing = true;
             }
+            ChatPress::Older(press) => older::press(&mut host, ui, press),
             ChatPress::GroupMenu => ui.group_menu = !ui.group_menu,
             ChatPress::ShowGroup(id) => {
                 ui.shown_group = Some(id);

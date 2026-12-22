@@ -357,6 +357,7 @@ fn machine(guest: bool) -> Social {
         me_seat: Some(0),
         my_team: Some(1),
         watching: false,
+        format: None,
     }));
     social
 }
@@ -3045,3 +3046,5 @@ mod badge {
         assert!(peak > 1.2 && peak < 1.5, "{peak}");
     }
 }
+
+mod older;

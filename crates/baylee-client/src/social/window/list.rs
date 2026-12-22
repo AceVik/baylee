@@ -151,8 +151,15 @@ pub(super) fn fill_list(
     // A chat tab, or All: a line more on the same list is appended, and
     // anything else draws it whole.
     let query = ui.history_find.as_ref().map_or("", |q| q.text().trim());
+    let older = older_view(machine, ui);
+    if older == Some(Older::List) {
+        older_list(
+            commands, fonts, lang, machine, ui, query, drawn, list, lists, &inks,
+        );
+        return;
+    }
     // An empty query must never surface private messages on a public tab.
-    let all = ui.search_all && !query.is_empty();
+    let all = ui.search_all && !query.is_empty() && older.is_none();
     let filter = if all {
         TabFilter::standard(ChatTab::All)
     } else {
@@ -175,7 +182,7 @@ pub(super) fn fill_list(
         with_log.then_some((log_len, log_identity)),
         lang as u8,
         (tab == ChatTab::Group).then(|| shown_group(machine, ui)),
-        machine.table().map(|t| (&t.game, t.playing)),
+        (machine.table().map(|t| (&t.game, t.playing)), &older),
         marker,
     ));
     // Revision also covers in-place changes such as pending -> accepted.
@@ -183,11 +190,15 @@ pub(super) fn fill_list(
     // once the line has a stamp, otherwise it would disappear until the
     // next message. The log can advance without invalidating chat tabs.
     let scan = (base, machine.revision(), ui.arrivals.chat.len());
-    if drawn.shown_tab == Some(tab) && drawn.chat_scan == Some(scan) {
+    let same_list = drawn.shown_tab == Some(tab) && drawn.shown_older == older;
+    if same_list && drawn.chat_scan == Some(scan) {
         return;
     }
     drawn.chat_scan = Some(scan);
-    let mut chat = machine.search_where(&filter, CHAT_ROWS, query);
+    let mut chat = match &older {
+        Some(Older::Table(game)) => machine.table_lines(game, CHAT_ROWS, query),
+        _ => machine.search_where(&filter, CHAT_ROWS, query),
+    };
     chat.retain(|(_, line)| ui.arrivals.chat.contains_key(&line.key));
     let signature: Vec<_> = chat
         .iter()
@@ -212,7 +223,6 @@ pub(super) fn fill_list(
     if key == drawn.list_key {
         return;
     }
-    let same_list = drawn.shown_tab == Some(tab);
     let newest = drawn.newest;
     let stamp_of = |line: &baylee_client_core::social::ChatLine| {
         ui.arrivals.chat.get(&line.key).copied().unwrap_or(0)
@@ -287,6 +297,7 @@ pub(super) fn fill_list(
     drawn.chat_rows.clear();
     drawn.log_lines = 0;
     drawn.shown_tab = Some(tab);
+    drawn.shown_older = older;
     drawn.rows.reset();
     commands.entity(list).despawn_children();
     let mut entries: Vec<(u64, u8, usize, Entity)> = Vec::new();
@@ -374,6 +385,54 @@ pub(super) fn fill_list(
         } else {
             follow.unseen = true;
         }
+    }
+}
+
+/// The older tables' list, drawn again when a table joins or leaves it, or
+/// its delete button is pressed.
+#[allow(clippy::too_many_arguments)] // the list's place and what it shows
+fn older_list(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    machine: &Social,
+    ui: &ChatUi,
+    query: &str,
+    drawn: &mut Drawn,
+    list: Entity,
+    lists: &mut Query<(&mut LogFollow, &mut ScrollPosition), With<LogList>>,
+    inks: &Inks,
+) {
+    let same = drawn.shown_older == Some(Older::List) && drawn.shown_tab == Some(ui.tab);
+    let scan = (
+        key_of(&(query, &ui.older_armed, lang as u8)),
+        machine.revision(),
+        0,
+    );
+    if same && drawn.chat_scan == Some(scan) {
+        return;
+    }
+    drawn.chat_scan = Some(scan);
+    let tables = older::listed(machine, query, lang);
+    let key = key_of(&(&tables, scan.0, machine.prefs().history_days));
+    if same && key == drawn.list_key {
+        return;
+    }
+    drawn.list_key = key;
+    drawn.shown_tab = Some(ui.tab);
+    drawn.shown_older = Some(Older::List);
+    drawn.chat_lines.clear();
+    drawn.chat_rows.clear();
+    drawn.log_lines = 0;
+    drawn.rows.reset();
+    commands.entity(list).despawn_children();
+    let kids = older::list_rows(commands, fonts, lang, machine, ui, &tables, inks);
+    commands.entity(list).add_children(&kids);
+    // The newest table is the first row, so the list opens at its top.
+    if !same && let Ok((mut follow, mut scroll)) = lists.get_mut(list) {
+        follow.stuck = false;
+        follow.unseen = false;
+        scroll.y = 0.0;
     }
 }
 
