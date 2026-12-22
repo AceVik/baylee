@@ -23,6 +23,12 @@ const UNLESS_SACRIFICE: &str = "__VALUES_SACRIFICE__:";
 const UNLESS_HAND: &str = "__VALUES_HAND__:";
 const UNLESS_COUNTERS: &str = "__VALUES_COUNTERS__:";
 
+/// "Sacrifice it" about the object a delayed trigger is about: its own
+/// controller can, and only while that object is theirs (CR 701.21a).
+/// `Effect::SacrificeEvent` is the other sentence, "its controller sacrifices
+/// it", whoever that is by then.
+pub(super) const SACRIFICE_IT: &str = "Effect::SacrificeObject { target: TargetSpec::EventObject }";
+
 impl Tx<'_> {
     /// One effect line as the `Effect` expressions it stands for: the older
     /// rules, and what this module adds where they refuse.
@@ -442,6 +448,7 @@ impl Tx<'_> {
         sub: &mut Option<String>,
         target: Option<&str>,
         targets_a_player: bool,
+        earlier_tokens: bool,
     ) -> Option<Vec<String>> {
         let (mut line, mut next) = (p.clone(), sub.clone());
         let statics = self.body.statics.len();
@@ -451,8 +458,11 @@ impl Tx<'_> {
         }
         self.body.statics.truncate(statics);
         let refused = self.unclaimed.replace(before);
-        if let Some(effects) =
-            self.values_tokens_then_counters(&mut line, &mut next, target, targets_a_player)
+        // The counters go on every token of the resolution, so on those of an
+        // earlier sentence too.
+        if !earlier_tokens
+            && let Some(effects) =
+                self.values_tokens_then_counters(&mut line, &mut next, target, targets_a_player)
         {
             *p = line;
             *sub = next;
@@ -546,6 +556,7 @@ impl Tx<'_> {
     ) -> bool {
         api == "Pump"
             && p.peek("AtEOT") == Some("Sacrifice")
+            && p.peek("Defined") == Some("Targeted")
             && target.is_some_and(|t| t.starts_with("TargetSpec::CardInGraveyard("))
     }
 
@@ -563,14 +574,44 @@ impl Tx<'_> {
             return self.deny("several creatures sacrificed at the next end step".to_string());
         }
         p.take("AtEOT");
+        let lasts = !p.has("Duration") && self.values_gain_without_end(p.peek("KW")?)?;
         let mut effects = self.effect_of_rules("Pump", p, target, flags)?;
-        if !self.oracle.contains("until end of turn") && !p.has("Duration") {
+        if lasts {
             for effect in &mut effects {
                 *effect = effect.replace("Duration::UntilEndOfTurn", "Duration::Indefinitely");
             }
         }
-        effects.push("Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }".to_string());
+        effects.push(format!(
+            "Effect::AtNextEndStep {{ effects: &[{SACRIFICE_IT}] }}"
+        ));
         Some(effects)
+    }
+
+    /// Whether the sentence that gives the first of these keywords names no
+    /// end; `None` where no sentence gives it, or two disagree.
+    fn values_gain_without_end(&self, keywords: &str) -> Option<bool> {
+        let keyword = keywords.split(" & ").next()?.trim().to_ascii_lowercase();
+        let oracle = self.oracle.to_ascii_lowercase();
+        let mut ends = oracle
+            .split(['.', '\n'])
+            .filter(|sentence| sentence.contains("gain") && sentence.contains(&keyword))
+            .map(|sentence| !sentence.contains("until end of turn"));
+        let first = ends.next()?;
+        ends.all(|lasts| lasts == first).then_some(first)
+    }
+
+    /// What a delayed trigger's "sacrifice" of the object it is about says:
+    /// the script writes both sentences alike, the card does not.
+    pub(super) fn values_delayed_sacrifice(&self) -> &'static str {
+        if self
+            .oracle
+            .to_ascii_lowercase()
+            .contains("controller sacrifices")
+        {
+            "Effect::SacrificeEvent"
+        } else {
+            SACRIFICE_IT
+        }
     }
 
     /// Parley's "creatures you control get +1/+1 until end of turn for each
@@ -973,10 +1014,25 @@ impl Tx<'_> {
     /// The instruction of [`Self::values_trigger_price`] and what doing it
     /// brings. Nothing here targets, so counters counted are the source's
     /// own, which are remembered once it is gone (CR 608.2h).
-    pub(super) fn values_instruction_then(done: &str, effects: &str) -> String {
-        format!("Effect::MayDo {{ effects: &[{done}, {effects}] }}").replace(
-            "Amount::TotalCountersOnSubject",
-            "Amount::TotalCountersOnSource",
+    pub(super) fn values_instruction_then(done: &str, effects: &str) -> Option<String> {
+        let subject = "Amount::TotalCountersOnSubject";
+        // In a loop, or in an ability made for later, "it" is something else.
+        if effects.contains(subject)
+            && [
+                "ForEach",
+                "RepeatEach",
+                "ReflexiveTrigger",
+                "Delayed",
+                "targets: Some(",
+            ]
+            .iter()
+            .any(|other| effects.contains(other))
+        {
+            return None;
+        }
+        Some(
+            format!("Effect::MayDo {{ effects: &[{done}, {effects}] }}")
+                .replace(subject, "Amount::TotalCountersOnSource"),
         )
     }
 
@@ -1058,6 +1114,14 @@ impl Tx<'_> {
             "Amount::IfCondition {{ condition: &{condition}, then: &Amount::Fixed({on}), otherwise: &Amount::Fixed({off}) }}"
         ))
     }
+}
+
+/// Whether an effect leaves tokens behind that a later sentence about "those
+/// tokens" would take for its own.
+pub(super) fn makes_tokens(effect: &str) -> bool {
+    ["Token", "Investigate", "Incubate", "Amass", "Populate"]
+        .iter()
+        .any(|word| effect.contains(word))
 }
 
 /// Whether a filter names what only the resolution knows: its target, what it

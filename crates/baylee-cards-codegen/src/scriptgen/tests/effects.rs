@@ -3142,7 +3142,10 @@ fn generalized_delayed_trigger_phase_event_and_observation() {
     assert!(a.contains("Effect::RegisterDelayedTrigger"), "{a}");
     assert!(a.contains("DelayedStep::EndStep"), "{a}");
     assert!(a.contains("remember: TriggerRemember::FirstTarget"), "{a}");
-    assert!(a.contains("Effect::SacrificeEvent"), "{a}");
+    assert!(
+        a.contains("Effect::SacrificeObject { target: TargetSpec::EventObject }"),
+        "{a}"
+    );
 
     let dies_return = "Name:Graceful spark\nTypes:Instant\nManaCost:1 W\n\
          A:SP$ DelayedTrigger | ValidTgts$ Creature | Mode$ ChangesZone | RememberObjects$ Targeted | ValidCard$ Card.IsTriggerRemembered | Origin$ Battlefield | Destination$ Graveyard | ThisTurn$ True | Execute$ Ret\n\
@@ -4709,7 +4712,8 @@ fn wave20b_sacrifice_all_remember_sac_and_mana_reflected() {
          SVar:DS:DB$ SacrificeAll | Defined$ DelayTriggerRemembered",
     );
     assert!(
-        sac_delayed.abilities[0].contains("Effect::SacrificeEvent"),
+        sac_delayed.abilities[0]
+            .contains("Effect::SacrificeObject { target: TargetSpec::EventObject }"),
         "{:?}",
         sac_delayed.abilities
     );

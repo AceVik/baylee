@@ -461,6 +461,13 @@ fn several_created_tokens_get_counters() {
         "2",
         "SubAbility$ DBTap\nSVar:DBTap:DB$ Tap | Defined$ Remembered",
     )));
+    // An earlier sentence's token gets none of the counters.
+    assert!(refused_with_tokens(
+        &song("2", "SubAbility$ DBClean").replace(
+            "A:SP$ Token",
+            "A:SP$ Token | TokenScript$ r_1_1_goblin | SubAbility$ DBMore\nSVar:DBMore:DB$ Token",
+        )
+    ));
 }
 
 #[test]
@@ -500,7 +507,7 @@ fn a_reanimated_creature_is_sacrificed_at_the_next_end_step() {
     };
     let back =
         "ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouCtrl";
-    let sacrifice = "Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }";
+    let sacrifice = "Effect::AtNextEndStep { effects: &[Effect::SacrificeObject { target: TargetSpec::EventObject }] }";
     holds(
         &mockery(back, "It gains haste until end of turn."),
         &[
@@ -521,6 +528,38 @@ fn a_reanimated_creature_is_sacrificed_at_the_next_end_step() {
         "They gain haste until end of turn.",
     ));
     refuses(&mockery("Tap | ValidTgts$ Creature.OppCtrl", ""));
+    // Another sentence's "until end of turn" ends nothing here.
+    holds(
+        &mockery(
+            back,
+            "It gains haste. Creatures you control get +1/+0 until end of turn.",
+        ),
+        &["KeywordSet::HASTE, duration: Duration::Indefinitely"],
+    );
+    // No sentence that gives it, no end to read.
+    refuses(&mockery(back, "It is hasty."));
+    // The creature named must be the one that came back.
+    refuses(&mockery(back, "It gains haste.").replace("Defined$ Targeted", "Defined$ Self"));
+}
+
+#[test]
+fn a_delayed_sacrifice_says_who_does_it() {
+    let watched = |said: &str| {
+        format!(
+            "Name:Snare\nManaCost:2\nTypes:Artifact\n\
+             A:AB$ DelayedTrigger | Cost$ T | Mode$ Phase | Phase$ End of Turn | ValidTgts$ Creature | RememberObjects$ Targeted | Execute$ Gone | SpellDescription$ x\n\
+             SVar:Gone:DB$ SacrificeAll | Defined$ DelayTriggerRemembered\n\
+             Oracle:{said}"
+        )
+    };
+    holds(
+        &watched("Sacrifice that creature at the beginning of the next end step."),
+        &["Effect::SacrificeObject { target: TargetSpec::EventObject }"],
+    );
+    holds(
+        &watched("That creature's controller sacrifices it at the beginning of the next end step."),
+        &["Effect::SacrificeEvent"],
+    );
 }
 
 #[test]

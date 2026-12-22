@@ -232,8 +232,8 @@ impl Tx<'_> {
                 probe.take("Destination");
                 let at_eot = probe.take("AtEOT")?;
                 let (whose, delayed_eff) = match at_eot.as_str() {
-                    "YourSacrifice" => ("Some(PlayerRel::You)", "Effect::SacrificeEvent"),
-                    "Sacrifice" => ("None", "Effect::SacrificeEvent"),
+                    "YourSacrifice" => ("Some(PlayerRel::You)", super::lane_values::SACRIFICE_IT),
+                    "Sacrifice" => ("None", super::lane_values::SACRIFICE_IT),
                     "YourExile" => (
                         "Some(PlayerRel::You)",
                         "Effect::exile(TargetSpec::EventObject)",

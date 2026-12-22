@@ -854,7 +854,7 @@ impl Tx<'_> {
                 {
                     return None;
                 }
-                "Effect::SacrificeEvent"
+                super::lane_values::SACRIFICE_IT
             }
             _ => return None,
         };

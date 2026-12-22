@@ -2755,7 +2755,7 @@ impl Tx<'_> {
                  filter: {filter}, count: {count}, effect: &{one_effect} }}"
             ),
             OptionalTriggerPrice::Instruction(done) => {
-                Self::values_instruction_then(&done, effects)
+                Self::values_instruction_then(&done, effects)?
             }
             OptionalTriggerPrice::DiscardHand => format!(
                 "Effect::MayDo {{ effects: &[Effect::DiscardHand {{ who: PlayerRel::You }}, \
