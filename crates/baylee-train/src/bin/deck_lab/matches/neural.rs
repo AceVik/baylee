@@ -17,6 +17,12 @@ pub(super) struct Details {
     rule_refs_left_out: u64,
 }
 
+impl Details {
+    pub(super) fn same_export(&self, other: &Self) -> bool {
+        self.identity == other.identity && self.catalog == other.catalog
+    }
+}
+
 pub(super) fn details(net: &NetPlayer4) -> Details {
     Details {
         identity: net.model_identity().clone(),
@@ -39,7 +45,12 @@ pub(super) fn load(path: &Path, drift: bool) -> Result<Pilot> {
     Ok(Pilot::Net(Box::new(net)))
 }
 
-pub(super) fn step(net: &mut NetPlayer4, session: &mut Session, seat: u8) -> Result<()> {
+pub(super) fn step(
+    net: &mut NetPlayer4,
+    session: &mut Session,
+    seat: u8,
+    exposure: &mut [super::exposure::Sighting],
+) -> Result<()> {
     let me = PlayerId::new(seat);
     // As in eval4, observe before *every* answer, including the opponent's.
     let observation = if net.uses_announcement_context() {
@@ -51,6 +62,7 @@ pub(super) fn step(net: &mut NetPlayer4, session: &mut Session, seat: u8) -> Res
     } else {
         session.observe_view(me)
     };
+    super::exposure::note(exposure, &observation);
     net.observe(&observation)?;
     if session.needs_pump() {
         session.pump_at_most(1);

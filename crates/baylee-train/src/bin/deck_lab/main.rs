@@ -2,6 +2,7 @@
 mod design;
 mod matches;
 mod recent;
+mod series;
 mod synergy;
 #[cfg(test)]
 mod tests;
@@ -46,6 +47,9 @@ struct Args {
     /// Refine the latest version on this read-only ranked shelf using its recent results.
     #[arg(long)]
     shelf: Option<PathBuf>,
+    /// Explore the next single swap from a completed trial without repeating earlier proposals.
+    #[arg(long, conflicts_with_all = ["shelf","base","reference"])]
+    next: Option<PathBuf>,
     /// Compare a fresh build to this independent existing deck instead of its own draft.
     #[arg(long, conflicts_with_all = ["shelf","base"])]
     reference: Option<PathBuf>,
@@ -55,10 +59,13 @@ struct Args {
     /// Maximum number of one-for-one swaps.
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=3))]
     swaps: u32,
+    /// Also test a random legal alternative for the same single cut at the proposed mana value.
+    #[arg(long, conflicts_with = "reference")]
+    control: bool,
     /// Seed for deck construction and the first table.
     #[arg(long, default_value_t = 1)]
     seed: u64,
-    /// Four games per table. Zero only proposes a list.
+    /// Four games per table, or six with --control. Zero only proposes a list.
     #[arg(long, default_value_t = 0)]
     tables: u32,
     /// Extra independent tables on new opponent decks, only if the first comparison passes.
@@ -92,8 +99,15 @@ fn save(dir: &Path, file_name: &str, design: &Designer<'_>, list: &List) -> Resu
     Ok(back)
 }
 
-fn initial(a: &Args, d: &Designer<'_>) -> Result<(List, Feedback, Vec<Value>)> {
-    if let Some(path) = &a.shelf {
+fn initial(
+    a: &Args,
+    d: &Designer<'_>,
+    series: &mut series::Series,
+) -> Result<(List, Feedback, Vec<Value>)> {
+    if let Some(path) = &a.next {
+        let (list, recent) = series.resume(path, d)?;
+        Ok((list, recent, Vec::new()))
+    } else if let Some(path) = &a.shelf {
         let (rows, recent) = recent::load(path, d.format)?;
         Ok((d.checked(&rows)?, recent, Vec::new()))
     } else if let Some(path) = &a.base {
@@ -138,8 +152,13 @@ fn opponents(a: &Args, d: &Designer<'_>, confirm: bool) -> Result<Vec<Rows>> {
         .collect()
 }
 
-fn run(a: &Args) -> Result<Value> {
+fn validate(a: &Args) -> Result<Format> {
     ensure!(!a.out.try_exists()?, "choose a new research directory");
+    ensure!(!a.control || a.swaps == 1, "--control requires --swaps 1");
+    ensure!(
+        a.next.is_none() || a.swaps == 1,
+        "--next requires --swaps 1"
+    );
     ensure!(
         a.tables > 0 || (a.model.is_none() && a.opponent.is_empty() && a.reference.is_none()),
         "pass --tables to play games"
@@ -148,10 +167,13 @@ fn run(a: &Args) -> Result<Value> {
         a.confirm_tables == 0 || a.model.is_some(),
         "confirmation requires a trained model"
     );
-    let format = a
-        .format
+    a.format
         .parse::<Format>()
-        .map_err(|_| anyhow::anyhow!("unknown format"))?;
+        .map_err(|_| anyhow::anyhow!("unknown format"))
+}
+
+fn run(a: &Args) -> Result<Value> {
+    let format = validate(a)?;
     let facts = facts::load(&a.facts).map_err(anyhow::Error::msg)?;
     let exclusion = a
         .exclude
@@ -178,8 +200,14 @@ fn run(a: &Args) -> Result<Value> {
         pool: &pool,
         cards,
     };
-    let (parent, feedback, drafts) = initial(a, &d)?;
-    let (child, changes) = d.improve(&parent, a.swaps, feedback.early_pressure())?;
+    let mut series = series::Series::default();
+    let (parent, feedback, drafts) = initial(a, &d, &mut series)?;
+    let (child, changes) = d.improve(&parent, a.swaps, feedback.early_pressure(), &series)?;
+    let alternative = if a.control && !changes.is_empty() {
+        Some(d.control(&parent, &child, a.seed)?)
+    } else {
+        None
+    };
     fs::create_dir(&a.out).context("creating a fresh research directory")?;
     let reference = a
         .reference
@@ -193,20 +221,29 @@ fn run(a: &Args) -> Result<Value> {
     let unchanged = baseline.hash() == child.hash();
     let base = save(&a.out, "base.txt", &d, baseline)?;
     let proposal = save(&a.out, "proposal.txt", &d, &child)?;
+    let control = alternative
+        .as_ref()
+        .map(|(list, _)| save(&a.out, "control.txt", &d, list))
+        .transpose()?;
     let mut report = json!({
         "schema":"deck_lab_v1","build":baylee_build::short(),"format":format.as_str(),
         "seed":a.seed,"facts_version":facts.version(),"facts_fetched":facts.fetched,"checked_at":now,
         "normalized_facts_sha256":baylee_train_ops::files::hex(&Sha256::digest(serde_json::to_vec(&facts)?)),
         "exclusion_sha256":exclusion.map(|e|e.sha256),"pool":pool.entries.len(),"learning":model.report(),
         "recent":feedback,"early_pressure":feedback.early_pressure(),"drafts":drafts,
-        "source":if a.base.is_some(){"base"}else if a.shelf.is_some(){"shelf"}else{"build"},
+        "series":series,
+        "source":if a.next.is_some(){"next"}else if a.base.is_some(){"base"}else if a.shelf.is_some(){"shelf"}else{"build"},
         "base":d.describe(baseline),"proposal":d.describe(&child),"swaps":changes,
         "draft_hash":parent.hash(),"comparison_kind":if reference.is_some(){"new_build"}else{"edits"},
         "decision":if unchanged{"keep_no_change"}else{"untested"}
     });
+    if let Some((list, add)) = alternative {
+        report["control"] =
+            json!({"method":"same_cut_and_mana_value","add":add,"list":d.describe(&list)});
+    }
     write_report(&a.out, "proposal.json", &report)?;
     if a.tables > 0 && !unchanged {
-        compare(a, &d, &base, &proposal, &mut report)?;
+        compare(a, &d, &base, &proposal, control.as_ref(), &mut report)?;
     }
     // This file is the only input to carry forward. An exploratory result
     // or a failed confirmation leaves the previous list in place.
@@ -226,6 +263,7 @@ fn compare(
     d: &Designer<'_>,
     base: &Rows,
     proposal: &Rows,
+    control: Option<&Rows>,
     report: &mut Value,
 ) -> Result<()> {
     let opposing = opponents(a, d, false)?;
@@ -233,6 +271,7 @@ fn compare(
         matches::evaluate(
             base,
             proposal,
+            control,
             foes,
             d.format,
             seed,
@@ -262,6 +301,10 @@ fn compare(
             .checked_add(u64::from(a.tables))
             .context("confirmation seed overflow")?;
         let second = play(&fresh, seed, a.confirm_tables)?;
+        ensure!(
+            result.same_pilot(&second),
+            "the export or catalog changed during confirmation"
+        );
         report["decision"] = json!(if second.favored() {
             "confirmed_offline"
         } else {

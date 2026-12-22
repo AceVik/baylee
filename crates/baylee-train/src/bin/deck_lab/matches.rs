@@ -3,7 +3,7 @@
 
 use anyhow::{Context as _, Result, ensure};
 use baylee_account::ranked::Format;
-use baylee_cards::decks::preset_for;
+use baylee_cards::decks::{LoadedDeck, preset_for};
 use baylee_core::preset::{AIProfile, FormatId, HouseRules, SeatController};
 use baylee_engine::choice::Pending;
 use baylee_gamehost::Session;
@@ -11,6 +11,8 @@ use baylee_seat::{deckbuild::check::Rows, ranked::Frozen};
 use serde::Serialize;
 use std::path::Path;
 
+mod alignment;
+mod exposure;
 #[cfg(feature = "onnx")]
 mod neural;
 
@@ -29,6 +31,8 @@ struct Game {
     outcome: Outcome,
     turn: u32,
     decisions: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    changed_names: Vec<exposure::Sighting>,
 }
 
 #[derive(Serialize, Default)]
@@ -61,7 +65,18 @@ struct Table {
     // In each array, index 0 plays first seat and index 1 second seat.
     base_by_seat: [Game; 2],
     challenger_by_seat: [Game; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    control_by_seat: Option<[Game; 2]>,
     delta: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct MatchedAlternative {
+    digest: [u8; 32],
+    aligned_main_slots: Option<usize>,
+    totals: Totals,
+    challenger_minus_control: Option<f64>,
+    lower_95: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -75,9 +90,12 @@ pub(super) struct Report {
     opponent: &'static str,
     base_digest: [u8; 32],
     challenger_digest: [u8; 32],
+    aligned_main_slots: Option<usize>,
     opponent_digests: Vec<[u8; 32]>,
     base: Totals,
     challenger: Totals,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    control: Option<MatchedAlternative>,
     unclean_games: u64,
     paired_mean: Option<f64>,
     lower_95: Option<f64>,
@@ -87,7 +105,25 @@ pub(super) struct Report {
 impl Report {
     /// Advisory only. A house proxy cannot demonstrate a trained player's gain.
     pub(super) fn favored(&self) -> bool {
-        self.pilot == NEURAL && self.lower_95.is_some_and(|lower| lower > 0.0)
+        self.pilot == NEURAL
+            && self.unclean_games == 0
+            && self.lower_95.is_some_and(|lower| lower > 0.0)
+            && self
+                .control
+                .as_ref()
+                .is_none_or(|c| c.lower_95.is_some_and(|lower| lower > 0.0))
+    }
+
+    pub(super) fn same_pilot(&self, other: &Self) -> bool {
+        #[cfg(feature = "onnx")]
+        if self.pilot == NEURAL {
+            return self
+                .model
+                .as_ref()
+                .zip(other.model.as_ref())
+                .is_some_and(|(a, b)| a.same_export(b));
+        }
+        self.pilot == other.pilot
     }
 }
 
@@ -117,14 +153,15 @@ impl Pilot {
 
     fn game(
         &mut self,
-        arms: [&Frozen; 2],
+        arms: [&LoadedDeck; 2],
         seat: u8,
         format: Format,
         seed: u64,
         table: u32,
+        mut changed_names: Vec<exposure::Sighting>,
     ) -> Result<Game> {
         let [a, b] = if seat == 0 { arms } else { [arms[1], arms[0]] };
-        let mut preset = preset_for(seed, &a.loaded, &b.loaded);
+        let mut preset = preset_for(seed, a, b);
         let (kind, life) = match format {
             Format::Standard => (FormatId::Freeform, 20),
             Format::Highlander => (FormatId::Highlander, 20),
@@ -170,11 +207,15 @@ impl Pilot {
                     if !session.needs_pump() {
                         break Outcome::Error("no active seat at a house table".into());
                     }
+                    if !changed_names.is_empty() {
+                        let view = session.observe_view(baylee_core::ids::PlayerId::new(seat));
+                        exposure::note(&mut changed_names, &view);
+                    }
                     session.pump_at_most(1);
                 }
                 #[cfg(feature = "onnx")]
                 Self::Net(net) => {
-                    if let Err(error) = neural::step(net, &mut session, seat) {
+                    if let Err(error) = neural::step(net, &mut session, seat, &mut changed_names) {
                         break Outcome::Error(format!("{error:#}"));
                     }
                 }
@@ -184,6 +225,7 @@ impl Pilot {
             outcome,
             turn: session.state().turn.number,
             decisions: session.decision_seq(),
+            changed_names,
         })
     }
 }
@@ -201,6 +243,71 @@ fn estimate(sum: Option<f64>, tables: u32) -> (Option<f64>, Option<f64>) {
     )
 }
 
+impl Report {
+    fn new(
+        format: Format,
+        neural: bool,
+        base: &Frozen,
+        challenger: &Frozen,
+        aligned_main_slots: Option<usize>,
+        opponents: &[Frozen],
+        alternative: Option<(&Frozen, &mut LoadedDeck)>,
+    ) -> Self {
+        Self {
+            build: baylee_build::short(),
+            format: format.as_str(),
+            rules_revision: HouseRules::ranked().rules_revision,
+            pilot: if neural { NEURAL } else { "house_expert_proxy" },
+            #[cfg(feature = "onnx")]
+            model: None,
+            opponent: "house_expert",
+            base_digest: base.digest,
+            challenger_digest: challenger.digest,
+            aligned_main_slots,
+            opponent_digests: opponents.iter().map(|d| d.digest).collect(),
+            base: Totals::default(),
+            challenger: Totals::default(),
+            control: alternative.map(|(deck, alt)| MatchedAlternative {
+                digest: deck.digest,
+                aligned_main_slots: alignment::align(&base.loaded.main, &mut alt.main),
+                totals: Totals::default(),
+                challenger_minus_control: None,
+                lower_95: None,
+            }),
+            unclean_games: 0,
+            paired_mean: None,
+            lower_95: None,
+            tables: vec![],
+        }
+    }
+
+    fn summarize(&mut self, mut sum: Option<f64>, against_control: Option<f64>, tables: u32) {
+        self.unclean_games =
+            self.base.errors + self.challenger.errors + self.base.caps + self.challenger.caps;
+        if let Some(control) = &mut self.control {
+            self.unclean_games += control.totals.errors + control.totals.caps;
+            if self.unclean_games == 0 {
+                (control.challenger_minus_control, control.lower_95) =
+                    estimate(against_control, tables);
+            } else {
+                sum = None;
+            }
+        }
+        (self.paired_mean, self.lower_95) = estimate(sum, tables);
+    }
+}
+
+fn freeze(format: Format, deck: &Rows) -> Result<Frozen> {
+    Frozen::from_rows(
+        &deck.name,
+        format.as_str(),
+        format,
+        &deck.main,
+        &deck.sideboard,
+        &deck.commanders,
+    )
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "explicitly opt in to catalog drift per comparison"
@@ -208,6 +315,7 @@ fn estimate(sum: Option<f64>, tables: u32) -> (Option<f64>, Option<f64>) {
 pub(super) fn evaluate(
     base: &Rows,
     challenger: &Rows,
+    control: Option<&Rows>,
     opponents: &[Rows],
     format: Format,
     seed: u64,
@@ -223,56 +331,57 @@ pub(super) fn evaluate(
         seed.checked_add(u64::from(tables - 1)).is_some(),
         "table seeds overflow"
     );
-    let freeze = |deck: &Rows| {
-        Frozen::from_rows(
-            &deck.name,
-            format.as_str(),
-            format,
-            &deck.main,
-            &deck.sideboard,
-            &deck.commanders,
-        )
-    };
-    let base = freeze(base)?;
-    let challenger = freeze(challenger)?;
-    let opponents = opponents.iter().map(freeze).collect::<Result<Vec<_>>>()?;
+    let base = freeze(format, base)?;
+    let challenger = freeze(format, challenger)?;
+    let mut trial = challenger.loaded.clone();
+    let aligned_main_slots = alignment::align(&base.loaded.main, &mut trial.main);
+    let control = control.map(|deck| freeze(format, deck)).transpose()?;
+    let mut alternative = control.as_ref().map(|deck| deck.loaded.clone());
+    let opponents = opponents
+        .iter()
+        .map(|deck| freeze(format, deck))
+        .collect::<Result<Vec<_>>>()?;
     let mut pilot = Pilot::load(model, catalog_drift)?;
-    let mut report = Report {
-        build: baylee_build::short(),
-        format: format.as_str(),
-        rules_revision: HouseRules::ranked().rules_revision,
-        pilot: if model.is_some() {
-            NEURAL
-        } else {
-            "house_expert_proxy"
-        },
-        #[cfg(feature = "onnx")]
-        model: None,
-        opponent: "house_expert",
-        base_digest: base.digest,
-        challenger_digest: challenger.digest,
-        opponent_digests: opponents.iter().map(|d| d.digest).collect(),
-        base: Totals::default(),
-        challenger: Totals::default(),
-        unclean_games: 0,
-        paired_mean: None,
-        lower_95: None,
-        tables: vec![],
-    };
+    let mut report = Report::new(
+        format,
+        model.is_some(),
+        &base,
+        &challenger,
+        aligned_main_slots,
+        &opponents,
+        control.as_ref().zip(alternative.as_mut()),
+    );
+    let removed = exposure::excess(&base.loaded, &trial);
+    let added = exposure::excess(&trial, &base.loaded);
+    let other = alternative
+        .as_ref()
+        .map_or_default(|d| exposure::excess(d, &base.loaded));
     let mut sum = Some(0.0);
+    let mut against_control = Some(0.0);
     for i in 0..tables {
         let seed = seed + u64::from(i);
         let opponent_index = i as usize % opponents.len();
         let opponent = &opponents[opponent_index];
-        let mut both = |deck: &Frozen, counts: &mut Totals| -> Result<_> {
-            let play = |seat| pilot.game([deck, opponent], seat, format, seed, i);
-            let [first, second] = [0, 1].map(play);
-            let games = [first?, second?];
-            let [a, b] = games.each_ref().map(|g| counts.score(g));
-            Ok((games, a.zip(b).map(|(a, b)| a.midpoint(b))))
-        };
-        let (base_by_seat, before) = both(&base, &mut report.base)?;
-        let (challenger_by_seat, after) = both(&challenger, &mut report.challenger)?;
+        let mut both =
+            |deck: &LoadedDeck, counts: &mut Totals, names: &[exposure::Sighting]| -> Result<_> {
+                let arms = [deck, &opponent.loaded];
+                let play = |seat| pilot.game(arms, seat, format, seed, i, names.to_vec());
+                let [first, second] = [0, 1].map(play);
+                let games = [first?, second?];
+                let [a, b] = games.each_ref().map(|g| counts.score(g));
+                Ok((games, a.zip(b).map(|(a, b)| a.midpoint(b))))
+            };
+        let (base_by_seat, before) = both(&base.loaded, &mut report.base, &removed)?;
+        let (challenger_by_seat, after) = both(&trial, &mut report.challenger, &added)?;
+        let control_by_seat =
+            if let Some((deck, control)) = alternative.as_ref().zip(report.control.as_mut()) {
+                let (games, score) = both(deck, &mut control.totals, &other)?;
+                let diff = score.zip(after).map(|(c, a)| a - c);
+                against_control = against_control.zip(diff).map(|(total, d)| total + d);
+                Some(games)
+            } else {
+                None
+            };
         let delta = before.zip(after).map(|(b, c)| c - b);
         sum = sum.zip(delta).map(|(total, d)| total + d);
         report.tables.push(Table {
@@ -280,6 +389,7 @@ pub(super) fn evaluate(
             opponent_index,
             base_by_seat,
             challenger_by_seat,
+            control_by_seat,
             delta,
         });
         eprintln!(
@@ -288,13 +398,11 @@ pub(super) fn evaluate(
             tables
         );
     }
-    report.unclean_games =
-        report.base.errors + report.challenger.errors + report.base.caps + report.challenger.caps;
+    report.summarize(sum, against_control, tables);
     #[cfg(feature = "onnx")]
     if let Pilot::Net(net) = pilot {
         report.model = Some(neural::details(&net));
     }
-    (report.paired_mean, report.lower_95) = estimate(sum, tables);
     Ok(report)
 }
 
@@ -317,6 +425,7 @@ mod tests {
         let mut report = evaluate(
             &deck,
             &deck,
+            Some(&deck),
             &[opponent],
             Format::Standard,
             17,
@@ -325,16 +434,28 @@ mod tests {
             false,
         )?;
         assert_eq!(report.tables.len(), 1);
+        assert_eq!(report.aligned_main_slots, Some(60));
         assert_eq!(report.tables[0].seed, 17);
         assert_eq!(report.unclean_games, 0);
         assert_eq!(report.base.wins, 2);
         assert_eq!(report.challenger.wins, 2);
+        let control = report.control.as_ref().unwrap();
+        assert_eq!(control.totals.wins, 2);
+        assert_eq!(control.challenger_minus_control, Some(0.0));
+        assert_eq!(control.aligned_main_slots, Some(60));
+        assert!(report.tables[0].control_by_seat.is_some());
         assert_eq!(report.paired_mean, Some(0.0));
         report.lower_95 = Some(0.8);
         assert!(
             !report.favored(),
             "a proxy cannot authorize a recommendation"
         );
+        report.pilot = NEURAL;
+        assert!(!report.favored(), "must also beat the control");
+        report.control.as_mut().unwrap().lower_95 = Some(0.1);
+        assert!(report.favored());
+        report.unclean_games = 1;
+        assert!(!report.favored());
         Ok(())
     }
 
@@ -346,6 +467,7 @@ mod tests {
                 outcome,
                 turn: 8,
                 decisions: 123,
+                changed_names: vec![],
             });
             assert_eq!(estimate(score, 64), (None, None));
         }
