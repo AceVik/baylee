@@ -9482,3 +9482,24 @@ refused at, and completed Replenish (rules revision 5).
 - For an intervening condition, remove the last matching object in response.
   Check the non-resolution event. The original test checked only where the
   cards ended up and missed a spuriously resolving trigger.
+
+## 2026-12-22 — "When you do" and loops over captured objects
+
+- **A count can stand for one.** The reference creates a reflexive trigger
+  `TriggerAmount$` times and divides by what the line makes, so that "create
+  two …. When you do" comes out at one. The number alone does not say "when"
+  or "whenever": the reader asks the number and the printed words, and refuses
+  where they disagree or the amount is open.
+- **"When you do" needs the deed.** `ReflexiveWhen::Always` fires even where
+  the instruction did nothing. After tokens, remember them
+  (`TriggerRemember::EachCreatedToken` arms nothing when there are none);
+  after a counter, capture the instruction and ask `RememberedCount`. Play it
+  with the source gone.
+- **A loop's current object has two names.** With `UseImprinted$ True` it is
+  `Imprinted` and `Remembered` is still the whole set; without it the two are
+  one word. `EventPlayer` is the controller from before it left, never the
+  owner.
+- **A script can lack a printed word.** Soul of Emancipation's says "nonland
+  permanent" where the card says "other": the reader read it faithfully and
+  the card would be wrong. Compare each new read with the Oracle text, clause
+  by clause.
