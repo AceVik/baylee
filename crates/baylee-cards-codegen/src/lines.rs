@@ -795,6 +795,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
 /// break every legendary creature, which prints its own name instead
 /// ("Whenever Sheoldred enters"); refusing it the sentence that says
 /// "another" costs nothing and separates the pair just as well.
+#[allow(clippy::too_many_lines)] // One flat list of variants per kind of subject.
 fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
     use baylee_cards_dsl::effect::PlayerRel;
     // Only the **subject clause** — everything before the first comma — is

@@ -893,21 +893,7 @@ impl Tx<'_> {
                 });
         };
         if damage == DamageHeard::Noncombat {
-            let player = match target {
-                Some("You") => "PlayerRel::You",
-                Some("Player") => "PlayerRel::EachPlayer",
-                Some("Player.Other") => "PlayerRel::EachOtherPlayer",
-                Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
-                other => {
-                    return self.deny(format!(
-                        "noncombat damage dealt to `{}`",
-                        other.unwrap_or("anything")
-                    ));
-                }
-            };
-            return Some(format!(
-                "Trigger::DealsNoncombatDamageToPlayer {{ source: {filter}, player: {player} }}"
-            ));
+            return self.noncombat_damage_trigger(&filter, target);
         }
         let combat = damage == DamageHeard::Combat;
         match (target, combat) {
@@ -967,6 +953,24 @@ impl Tx<'_> {
                 if combat { " in combat" } else { "" }
             )),
         }
+    }
+
+    fn noncombat_damage_trigger(&mut self, source: &str, target: Option<&str>) -> Option<String> {
+        let player = match target {
+            Some("You") => "PlayerRel::You",
+            Some("Player") => "PlayerRel::EachPlayer",
+            Some("Player.Other") => "PlayerRel::EachOtherPlayer",
+            Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
+            other => {
+                return self.deny(format!(
+                    "noncombat damage dealt to `{}`",
+                    other.unwrap_or("anything")
+                ));
+            }
+        };
+        Some(format!(
+            "Trigger::DealsNoncombatDamageToPlayer {{ source: {source}, player: {player} }}"
+        ))
     }
 
     /// Claims `CombatDamage$` off a damage trigger.
