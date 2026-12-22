@@ -953,6 +953,7 @@ impl Tx<'_> {
             multi_player: false,
             captured_zone: None,
             dest_hand_you: false,
+            target_before_it_moves: false,
         });
         let choice_effs =
             self.wave18b_try_generic_choice_chain(cp_clean, &mut choice_sub, false, chain);

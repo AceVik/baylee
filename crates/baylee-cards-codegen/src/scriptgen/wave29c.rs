@@ -2127,6 +2127,7 @@ impl Tx<'_> {
             multi_player: false,
             captured_zone: None,
             dest_hand_you: false,
+            target_before_it_moves: false,
         };
         let saved_scope = self.capture_scope.replace(scope);
         let mut inner_chain = Chain::default();
