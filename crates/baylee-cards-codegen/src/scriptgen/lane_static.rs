@@ -484,7 +484,7 @@ impl Tx<'_> {
             _ => {
                 // What has the keyword is the creature named by the filter,
                 // not this card, so this card's own types say nothing.
-                let own = std::mem::replace(&mut self.type_line, "Creature".into());
+                let own = std::mem::replace(&mut self.type_line, "Creature");
                 let read = self.keyword(word);
                 self.type_line = own;
                 read
