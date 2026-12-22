@@ -4674,6 +4674,20 @@ Filters:
   each combat if able" is `DefenderIs::PlayerNoOpponentTops`. "Can't attack
   Jaces you control" needs no modifier of its own: it is
   `Modifier::CantBeAttackedBy` on those planeswalkers.
+- `Effect::AttacksWhom { whom, or_planeswalker }` — "… that's tapped and
+  attacking that player [or a planeswalker they control]": said before
+  `CreateTokenAttacking`, `PutOntoBattlefieldAttacking` or `JoinAttack`, and
+  holds for the rest of the resolution. The choice of CR 508.4 is then between
+  what the sentence allows and is not asked when that is one thing; a player who
+  has left is not attacked (CR 508.4a).
+- `Effect::JoinAttack(DefinedObjects)` — the rest of "put it onto the
+  battlefield tapped and attacking" for an effect that has put the card there by
+  itself, as `PeekAndReveal` does: `if_picked: &[Effect::JoinAttack(
+  DefinedObjects::Spec(TargetSpec::EventObject))]`. It never "attacked"
+  (CR 508.3a).
+- `Effect::ReturnExiledGroupLandsTapped` — inside
+  `Effect::AtNextEndStepIfStillExiled`: every card of the group comes back under
+  its owner's control, a land tapped.
 - `Filter::Prepared` — is prepared (CR 723.3a). The client and the house AI read
   it off the prepared spell a view shows.
 - `Filter::NthMatchingSpellThisTurn(n, filter)` — the `n`th spell matching

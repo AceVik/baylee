@@ -84,6 +84,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                 subject: baylee_cards_dsl::DefinedObjects::Spec(target),
                 ..
             }
+            | Effect::JoinAttack(baylee_cards_dsl::DefinedObjects::Spec(target))
             | Effect::DiscardDefined {
                 cards: baylee_cards_dsl::DefinedObjects::Spec(target),
             }

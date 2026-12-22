@@ -855,7 +855,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::GraveyardToBattlefield { .. }
         | Effect::GraveyardToBattlefieldModified { .. }
         | Effect::YourGraveyardToBattlefield { .. }
-        | Effect::PutOntoBattlefieldAttacking { .. } => facts.makes.add(Stuff::BOARD),
+        | Effect::PutOntoBattlefieldAttacking { .. }
+        | Effect::JoinAttack(_) => facts.makes.add(Stuff::BOARD),
         Effect::DeliverGift(kind) => match kind {
             baylee_cards::dsl::GiftKind::Card => facts.makes.add(Stuff::HAND),
             baylee_cards::dsl::GiftKind::Food

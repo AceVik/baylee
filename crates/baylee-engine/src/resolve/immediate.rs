@@ -2696,6 +2696,29 @@ pub(super) fn exec_immediate(
             }
             None
         }
+        Effect::ReturnExiledGroupLandsTapped => {
+            super::delayed_returns::return_exiled(state, res, |card| {
+                card.characteristics()
+                    .types
+                    .contains(baylee_core::types::TypeSet::LAND)
+            });
+            None
+        }
+        Effect::JoinAttack(who) => {
+            let creatures = super::wave15b::resolve_defined_objects(state, res, who)
+                .into_iter()
+                .map(|creature| creature.object)
+                .collect();
+            super::attacking_tokens::start_for_active(state, res, creatures)
+        }
+        Effect::AttacksWhom {
+            whom,
+            or_planeswalker,
+        } => {
+            let player = players_of(whom, state, you, res).first().copied();
+            res.subject.attacks_whom = Some((player, or_planeswalker));
+            None
+        }
         Effect::BecomePrepared | Effect::BecomeTargetPrepared => {
             // COMPAT(rules_revision 1): below it whatever object held the
             // id was prepared, a new incarnation or one off the battlefield.

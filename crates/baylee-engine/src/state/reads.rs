@@ -1869,6 +1869,7 @@ fn effects_match(
                 )
             }
             Effect::PutOntoBattlefieldAttacking { subject, .. }
+            | Effect::JoinAttack(subject)
             | Effect::DiscardDefined { cards: subject } => matches!(
                 subject,
                 baylee_cards_dsl::DefinedObjects::AllInZone { filter, .. }
@@ -3250,6 +3251,7 @@ fn effects_read_fm(
                 amt_reads_fm(amount, filter_pred, 0) || host_hit(host)
             }
             Effect::PutOntoBattlefieldAttacking { subject: cards, .. }
+            | Effect::JoinAttack(cards)
             | Effect::DiscardDefined { cards } => defined_hit(cards),
             Effect::Play { source, filter, .. } => {
                 filter_reads_fm(filter, filter_pred, 0)

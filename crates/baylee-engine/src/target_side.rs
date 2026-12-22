@@ -211,6 +211,7 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::AttachLtbAttachments { .. }
         | Effect::PutOntoBattlefieldAttached { .. }
         | Effect::PutOntoBattlefieldAttacking { .. }
+        | Effect::JoinAttack(_)
         | Effect::CreateTokenAttached { .. }
         | Effect::CreateTokenCopy { .. }
         | Effect::GrantFlashback

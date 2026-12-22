@@ -2,7 +2,7 @@
 //! or battle the sentence describes, a permanent that leaves for somewhere
 //! else than the graveyard, permanents that become tapped together, one
 //! ability printed for two events, and "this ability triggers only once".
-use super::{Params, Tx};
+use super::{Chain, Params, Tx};
 
 /// What a script asks again of the attacked player as the effect happens.
 const STILL_THE_MONARCH: [&str; 2] = [
@@ -404,6 +404,168 @@ impl Tx<'_> {
              modifier: Modifier::CantBeAttackedBy(&Filter::ControlledByActivePlayer), \
              duration: Duration::UntilEndOfTurn }}"
         )])
+    }
+
+    /// "… attacking one of your opponents", "attacking enchanted player".
+    pub(super) fn lane_triggers2_attacking_atom(atom: &str) -> Option<String> {
+        let whom = match atom.strip_prefix("attacking ")? {
+            "Opponent" => "PlayerRel::EachOpponent",
+            "EnchantedPlayer" => "PlayerRel::EnchantedPlayer",
+            "Valid Planeswalker.OppCtrl" => {
+                return Some(
+                    "Filter::AttackingDefender(DefenderIs::PlaneswalkerOf(PlayerRel::EachOpponent))"
+                        .to_string(),
+                );
+            }
+            _ => return None,
+        };
+        Some(format!(
+            "Filter::AttackingDefender(DefenderIs::Player({whom}))"
+        ))
+    }
+
+    /// "… that's tapped and attacking that player": the instruction that says
+    /// whom, and the line without the name it gave.
+    pub(super) fn lane_triggers2_take_attacked(&self, p: &mut Params) -> Option<String> {
+        let (_, said) = p
+            .entries
+            .iter_mut()
+            .find(|(key, _)| matches!(key.as_str(), "TokenAttacking" | "Attacking"))?;
+        if matches!(said.as_str(), "True" | "False") {
+            return None;
+        }
+        let (whom, or_planeswalker) = match said.split_once(" & ") {
+            Some((whom, theirs)) => {
+                let walker = theirs.strip_prefix("Valid Planeswalker.ControlledBy ")?;
+                if walker != whom {
+                    return None;
+                }
+                (whom, true)
+            }
+            None => (said.as_str(), false),
+        };
+        let mode = self.trigger_mode.as_deref();
+        let rel = match whom {
+            "TriggeredDefender" | "DefendingPlayer" if mode == Some("Attacks") => {
+                "PlayerRel::DefendingPlayer"
+            }
+            // The attacked player is that trigger's own player.
+            "TriggeredAttackedTarget" if mode == Some("AttackersDeclaredAtTarget") => {
+                "PlayerRel::EventPlayer"
+            }
+            "TriggeredTarget" | "TriggeredPlayer" => self.player_rel(Some(whom))?,
+            _ => return None,
+        };
+        "True".clone_into(said);
+        Some(format!(
+            "Effect::AttacksWhom {{ whom: {rel}, or_planeswalker: {or_planeswalker} }}"
+        ))
+    }
+
+    /// "You may put a creature card from among them onto the battlefield tapped
+    /// and attacking": the card picked joins the attack as it has entered.
+    pub(super) fn lane_triggers2_dig_attacking(
+        &mut self,
+        mut p: Params,
+        chain: &mut Chain,
+    ) -> Option<()> {
+        if p.take("Attacking").as_deref() != Some("True")
+            || p.peek("DestinationZone") != Some("Battlefield")
+        {
+            return self.deny("`Dig` putting an attacker elsewhere".to_string());
+        }
+        // "Look at the top six cards" is no reveal, whatever the line says.
+        let oracle = self.oracle.to_ascii_lowercase();
+        if oracle.contains("look at the top") && !oracle.contains("reveal the top") {
+            p.take("Reveal");
+        }
+        let from = chain.effects.len();
+        let line = Self::reconstruct_spec("Dig", &p);
+        self.chain(&line, chain)?;
+        let dug = chain.effects.get_mut(from)?;
+        // The narrower look that has no place for what follows the pick.
+        let narrow = "Effect::LookAtTopFind { found: Find::BATTLEFIELD_TAPPED, count: ";
+        if let Some((before, rest)) = dug.split_once(narrow)
+            && let Some((look, after)) = rest.split_once(" }")
+            && let Some((count, look)) = look.split_once(", ")
+            && let Some((filter, random)) = look.split_once(", random: ")
+        {
+            *dug = format!(
+                "{before}Effect::PeekAndReveal {{ library: PlayerRel::You, \
+                 count: Amount::Fixed({count}), reveal_all: false, reveal_chosen: true, {filter}, \
+                 min_pick: 0, max_pick: 1, picked: PeekPickDest::Battlefield {{ tapped: true }}, \
+                 rest: PeekRestDest::BottomOfLibrary {{ random: {random} }}, if_picked: &[] }}{after}"
+            );
+        }
+        let picked = "if_picked: &[";
+        if dug.matches("Effect::PeekAndReveal {").count() != 1
+            || dug.matches(picked).count() != 1
+            || !dug.contains("picked: PeekPickDest::Battlefield { tapped: true }")
+        {
+            return self.deny("`Dig` putting an attacker onto the battlefield".to_string());
+        }
+        let joins = "Effect::JoinAttack(DefinedObjects::Spec(TargetSpec::EventObject))";
+        *dug = dug
+            .replacen(picked, &format!("{picked}{joins}, "), 1)
+            .replacen(&format!("{joins}, ]"), &format!("{joins}]"), 1);
+        Some(())
+    }
+
+    /// "Return those cards … If a land enters this way, it enters tapped": the
+    /// return itself, and whether that sentence stands before it.
+    pub(super) fn lane_triggers2_lands_tapped(
+        &self,
+        api: String,
+        p: Params,
+    ) -> (String, Params, bool) {
+        match self.lane_triggers2_behind_tapped_lands(&api, &p) {
+            Some((api, p)) => (api, p, true),
+            None => (api, p, false),
+        }
+    }
+
+    fn lane_triggers2_behind_tapped_lands(
+        &self,
+        api: &str,
+        p: &Params,
+    ) -> Option<(String, Params)> {
+        let step = |name: Option<String>| {
+            let (api, mut p) = Params::parse(self.svars.get(name?.trim())?)?;
+            p.drop_prose();
+            Some((api, p))
+        };
+        let mut p = p.clone();
+        if api != "Effect"
+            || p.take("RememberObjects").as_deref() != Some("DelayTriggerRemembered")
+            || p.take("ForgetOnMoved").as_deref() != Some("Exile")
+        {
+            return None;
+        }
+        let entry = p.take("ReplacementEffects")?;
+        let back = step(p.take("SubAbility"))?;
+        let (_, mut entry) =
+            Params::parse(&format!("DB$ Entry | {}", self.svars.get(entry.trim())?))?;
+        entry.drop_prose();
+        let tap = step(entry.take("ReplaceWith"))?;
+        let says = |p: &mut Params, said: &[(&str, &str)]| {
+            said.iter()
+                .all(|(key, value)| p.take(key).as_deref() == Some(*value))
+                && p.exhausted()
+        };
+        let (tap_api, mut tap) = tap;
+        (p.exhausted()
+            && says(
+                &mut entry,
+                &[
+                    ("Event", "Moved"),
+                    ("ValidCard", "Land.IsRemembered"),
+                    ("Destination", "Battlefield"),
+                    ("ReplacementResult", "Updated"),
+                ],
+            )
+            && tap_api == "Tap"
+            && says(&mut tap, &[("Defined", "ReplacedCard"), ("ETB", "True")]))
+        .then_some(back)
     }
 
     /// "While you have the most life or are tied for most life".

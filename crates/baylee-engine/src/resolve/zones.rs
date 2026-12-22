@@ -1381,7 +1381,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ReturnExiledGroupToOwners { tapped } => {
-            super::delayed_returns::return_exiled(state, res, tapped);
+            super::delayed_returns::return_exiled(state, res, |_| tapped);
             None
         }
         Effect::ExileLibraryAndShuffleHand { player } => {

@@ -94,6 +94,12 @@ impl Tx<'_> {
                 None
             };
         p.drop_prose();
+        if let Some(whom) = self.lane_triggers2_take_attacked(&mut p) {
+            chain.effects.push(whom);
+        }
+        if api == "Dig" && p.has("Attacking") {
+            return self.lane_triggers2_dig_attacking(p, chain);
+        }
         if api == "Pump" && Self::is_bare_target_only_pump(&p) {
             api = "TargetOnly".to_string();
         }

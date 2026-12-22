@@ -236,6 +236,9 @@ impl Tx<'_> {
             Some("True") => true,
             Some(other) => return self.deny(format!("token `TokenAttacking$ {other}`")),
         };
+        // "A token that's attacking", not tapped: the one effect that says how
+        // each token enters takes its size as well.
+        let has_sized_pt = has_sized_pt || (attacking && !tapped);
         let haste = if p.peek("PumpKeywords") == Some("Haste")
             && matches!(p.peek("PumpDuration"), Some("EOT" | "EndOfTurn"))
         {
@@ -6755,6 +6758,7 @@ impl Tx<'_> {
             return self.deny("a blink return ability with no `$` in it".into());
         };
         rp.drop_prose();
+        let (ret_api, mut rp, lands_tapped) = self.lane_triggers2_lands_tapped(ret_api, rp);
         if ret_api != "ChangeZone"
             || !matches!(
                 rp.take("Defined").as_deref(),
@@ -6793,6 +6797,14 @@ impl Tx<'_> {
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Cleanup.{key}`"));
             }
+        }
+        if lands_tapped {
+            return Some(vec![
+                format!("Effect::exile({blink_target})"),
+                "Effect::AtNextEndStepIfStillExiled { effects: \
+                 &[Effect::ReturnExiledGroupLandsTapped] }"
+                    .to_string(),
+            ]);
         }
         Some(vec![if tapped {
             "Effect::ExileAndReturnTappedAtEndStep".to_string()
@@ -15189,9 +15201,9 @@ impl Tx<'_> {
         }
         let body_effects = self.compile_wave8_scoped_chain(&repeat_sub, scope, None, false)?;
         if change_zone_table
-            && !body_effects
-                .iter()
-                .all(|e| e.starts_with("Effect::CreateToken"))
+            && !body_effects.iter().all(|e| {
+                e.starts_with("Effect::CreateToken") || e.starts_with("Effect::AttacksWhom")
+            })
         {
             return self.deny("`RepeatEach` with `ChangeZoneTable$ True`".to_string());
         }
@@ -15586,6 +15598,10 @@ impl Tx<'_> {
                     )
                 {
                     *v = "TriggeredPlayer".to_string();
+                } else if matches!(k.as_str(), "TokenAttacking" | "Attacking") {
+                    *v = v
+                        .replace("RememberedPlayer", "Remembered")
+                        .replace("Remembered", "TriggeredPlayer");
                 } else if api == "ChooseCard" && k == "Choices" {
                     if v.contains("RememberedPlayerCtrl") {
                         *v = v.replace("RememberedPlayerCtrl", "TriggeredPlayerCtrl");

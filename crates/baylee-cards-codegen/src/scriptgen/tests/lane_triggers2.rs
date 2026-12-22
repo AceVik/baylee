@@ -1,8 +1,15 @@
 //! Trigger wordings ([`super::super::lane_triggers2`]).
-use super::read;
+use super::{cats, parse, read, refusal_reason, tokens, transcode};
 
+#[track_caller]
 fn said(script: &str) -> String {
-    let body = read(script);
+    let (parsed, cats, tokens) = (parse(script), cats(), tokens());
+    let body = transcode(&parsed, &cats, Some(&tokens)).unwrap_or_else(|| {
+        panic!(
+            "should be read in full, refused: {:?}",
+            refusal_reason(&parsed, &cats, Some(&tokens))
+        )
+    });
     format!(
         "{}{}\n{}",
         body.statics,
@@ -21,7 +28,8 @@ fn says(script: &str, needles: &[&str]) {
 
 #[track_caller]
 fn refused(script: &str) {
-    assert!(super::refused(script), "read as\n{}", said(script));
+    let read = transcode(&parse(script), &cats(), Some(&tokens()));
+    assert!(read.is_none(), "read as\n{}", said(script));
 }
 
 /// One creature with a rules line and what it names.
@@ -369,4 +377,114 @@ fn mana_and_a_card_from_the_graveyard_are_one_price() {
             "Effect::ReflexiveTrigger",
         ],
     );
+}
+
+/// "… tapped and attacking that player": who that is depends on the trigger,
+/// and a name no trigger of its kind gives is refused.
+#[test]
+fn a_token_attacks_the_player_the_trigger_names() {
+    const TOKEN: &str = "TokenScript$ r_1_1_goblin | TokenTapped$ True";
+    let on = |trigger: &str, whom: &str| {
+        creature(&format!(
+            "T:{trigger} | TriggerZones$ Battlefield | Execute$ Make\nSVar:Make:DB$ Token | {TOKEN} | TokenAttacking$ {whom}"
+        ))
+    };
+    let attacks = "Mode$ Attacks | ValidCard$ Card.Self";
+    let group = "Mode$ AttackersDeclaredOneTarget | ValidAttackers$ Creature.YouCtrl | AttackedTarget$ Player";
+    says(
+        &on(attacks, "TriggeredDefender"),
+        &[
+            "&[Effect::AttacksWhom { whom: PlayerRel::DefendingPlayer, or_planeswalker: false }, Effect::CreateTokenAttacking",
+        ],
+    );
+    says(
+        &on(group, "TriggeredAttackedTarget"),
+        &["Effect::AttacksWhom { whom: PlayerRel::EventPlayer, or_planeswalker: false }"],
+    );
+    refused(&on(attacks, "TriggeredAttackedTarget"));
+    refused(&on(group, "TriggeredDefender"));
+    refused(&on(attacks, "Remembered"));
+    // One token for each opponent, attacking that one.
+    let each = |whom: &str| {
+        creature(&format!(
+            "T:Mode$ AttackersDeclared | AttackingPlayer$ You | TriggerZones$ Battlefield | Execute$ Each\nSVar:Each:DB$ RepeatEach | RepeatPlayers$ Opponent | ChangeZoneTable$ True | RepeatSubAbility$ Make\nSVar:Make:DB$ Token | {TOKEN} | TokenAttacking$ {whom}"
+        ))
+    };
+    says(
+        &each("Remembered"),
+        &["Effect::AttacksWhom { whom: PlayerRel::EventPlayer, or_planeswalker: false }"],
+    );
+    says(
+        &each("RememberedPlayer & Valid Planeswalker.ControlledBy Remembered"),
+        &["Effect::AttacksWhom { whom: PlayerRel::EventPlayer, or_planeswalker: true }"],
+    );
+    refused(&each("RememberedPlayer & Valid Planeswalker.YouCtrl"));
+}
+
+/// "Look at the top five cards. You may put a creature card from among them
+/// onto the battlefield tapped and attacking."
+#[test]
+fn a_card_found_on_top_joins_the_attack() {
+    let digs = |rest: &str| {
+        creature(&format!(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Look\nSVar:Look:DB$ Dig | DigNum$ 5 | ChangeNum$ 1 | Optional$ True | ChangeValid$ Creature | {rest} | Tapped$ True | Attacking$ True | RestRandomOrder$ True"
+        ))
+    };
+    says(
+        &digs("DestinationZone$ Battlefield"),
+        &[
+            "picked: PeekPickDest::Battlefield { tapped: true }",
+            "if_picked: &[Effect::JoinAttack(DefinedObjects::Spec(TargetSpec::EventObject))]",
+        ],
+    );
+    refused(&digs("DestinationZone$ Hand"));
+    // Only the looker sees the rest, unless the card says "reveal".
+    let shown = digs("Reveal$ True | DestinationZone$ Battlefield");
+    says(&shown, &["reveal_all: true"]);
+    says(
+        &format!("{shown}\nOracle:Look at the top five cards of your library."),
+        &[
+            "reveal_all: false, reveal_chosen: true",
+            "Effect::JoinAttack(",
+        ],
+    );
+}
+
+/// "Creatures attacking one of your opponents have trample."
+#[test]
+fn creatures_attacking_one_of_your_opponents_are_named() {
+    says(
+        &creature(
+            "S:Mode$ Continuous | Affected$ Creature.attacking Opponent | AddKeyword$ Trample",
+        ),
+        &["Filter::AttackingDefender(DefenderIs::Player(PlayerRel::EachOpponent))"],
+    );
+    let valid = |whom: &str| {
+        creature(&format!(
+            "S:Mode$ Continuous | Affected$ Creature.attacking Valid {whom} | AddKeyword$ Trample"
+        ))
+    };
+    says(
+        &valid("Planeswalker.OppCtrl"),
+        &["Filter::AttackingDefender(DefenderIs::PlaneswalkerOf(PlayerRel::EachOpponent))"],
+    );
+    refused(&valid("Planeswalker.YouCtrl"));
+}
+
+/// "Return those cards … If a land enters this way, it enters tapped."
+#[test]
+fn exiled_lands_come_back_tapped() {
+    let surfer = |tapped: &str| {
+        creature(&format!(
+            "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Leave\nSVar:Leave:DB$ ChangeZone | ValidTgts$ Permanent.Other+YouCtrl | Origin$ Battlefield | Destination$ Exile | RememberChanged$ True | SubAbility$ Later\nSVar:Later:DB$ DelayedTrigger | Mode$ Phase | Phase$ End of Turn | Execute$ Land | RememberObjects$ RememberedLKI | SubAbility$ Forget\nSVar:Land:DB$ Effect | RememberObjects$ DelayTriggerRemembered | ReplacementEffects$ Enters | ForgetOnMoved$ Exile | SubAbility$ Back\nSVar:Enters:Event$ Moved | ValidCard$ {tapped}.IsRemembered | Destination$ Battlefield | ReplaceWith$ Tap | ReplacementResult$ Updated\nSVar:Tap:DB$ Tap | Defined$ ReplacedCard | ETB$ True\nSVar:Back:DB$ ChangeZone | Origin$ Exile | Destination$ Battlefield | Defined$ DelayTriggerRememberedLKI\nSVar:Forget:DB$ Cleanup | ClearRemembered$ True"
+        ))
+    };
+    says(
+        &surfer("Land"),
+        &[
+            "&[Effect::exile(TargetSpec::Object(&",
+            "Effect::AtNextEndStepIfStillExiled { effects: &[Effect::ReturnExiledGroupLandsTapped] }",
+        ],
+    );
+    refused(&surfer("Creature"));
 }

@@ -2446,6 +2446,14 @@ impl HeuristicAgent {
         if let Effect::PutOntoBattlefieldAttacking { .. } = effect {
             return Some(450);
         }
+        // Lane "triggers2": whom an attacker attacks is worth nothing by
+        // itself; one more attacker is worth its attack.
+        if let Effect::AttacksWhom { .. } = effect {
+            return Some(0);
+        }
+        if let Effect::JoinAttack(_) = effect {
+            return Some(100);
+        }
         if let Effect::AttachChosen { max, .. } = effect {
             let n = self.count(view, origin, *max, aim, x)?.clamp(0, 4);
             return Some(n.saturating_mul(220));
