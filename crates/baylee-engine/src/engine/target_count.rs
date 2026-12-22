@@ -44,6 +44,51 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         )
     }
 
+    /// The least X that lets this cast name as many of `offered` targets as
+    /// any X does, for a requirement that counts its targets by X; `None`
+    /// where X is not in the count. A house or a seat announcing X reads it
+    /// (`DecisionContext::x_targets`).
+    pub(super) fn wizard_x_for_targets(
+        &self,
+        wizard: &CastWizard,
+        req: TargetReq,
+        offered: u32,
+    ) -> Option<u32> {
+        const MOST: u32 = u8::MAX as u32;
+        let bounds = |x: u32| {
+            settle(
+                req,
+                &self.state,
+                &Announcement {
+                    you: wizard.player,
+                    context: crate::eval::live_context(&self.state, wizard.card),
+                    source_version: None,
+                    x: Some(x),
+                    event_amount: None,
+                    cast: Some(wizard.cast_facts()),
+                },
+            )
+            .bounds(x)
+        };
+        if bounds(0) == bounds(MOST) {
+            return None;
+        }
+        let mut best = (0, 0);
+        for x in 0..=MOST {
+            let (min, max) = bounds(x);
+            if min > offered {
+                break;
+            }
+            if max > best.0 {
+                best = (max, x);
+            }
+            if max >= offered {
+                break;
+            }
+        }
+        Some(best.1)
+    }
+
     /// Whether a target of this cast is counted, and the targets it would
     /// have to choose as announced are not there (CR 601.2c). Asked before a
     /// gift or a bargain is, so that no answer leads to a cast that is then

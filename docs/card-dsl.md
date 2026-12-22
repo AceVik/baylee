@@ -2945,14 +2945,20 @@ Effects:
   the stack (603.3d). `DivisionAmount::Fixed(n)` supplies a printed total;
   `DivisionAmount::XPlus(offset)` supplies X plus the fixed offset, saturating
   on overflow; `XDoubleFrom(threshold)` supplies X, doubled when the announced X reaches
-  the threshold. Each chosen target gets at least one; target-count offers
+  the threshold; `Counted(&amount)` is a total the game counts as the targets
+  are chosen ("damage equal to its power", "X, where X is the number of lands
+  you control"), read off the source as it last was if it is gone, and never
+  again after that. Only an amount known then may stand there
+  (`Amount::known_when_damage_is_divided`), and its requirement is "any number
+  of targets", since the count may be none. Each chosen target gets at least one; target-count offers
   respect the available total, including X = 0. Zero targets ask no question.
   `NumberPrompt::DivideDamage` identifies an exact object or a player. The
   last target takes the remainder. Illegal targets lose their shares without
   redistribution (608.2b); copies preserve all shares, including when a new
   player target replaces an object or vice versa (707.10, 115.7f).
-  The shape lint admits one top-level distribution on a spell or a fixed
-  object-only triggered distribution; unsupported nesting remains rejected.
+  A trigger divides among permanents first and then players, in seat order,
+  as a spell and an activation do. The shape lint admits one top-level
+  distribution; a trigger's total is printed or counted, never an announced X.
 - **`Effect::Discover { mana_value }`** is discover N (Trumpeting
   Carnosaur, CR 701.57a). The cast is offered after the resolution, before
   anyone gets priority. A modal spell cast this way picks its mode, and a

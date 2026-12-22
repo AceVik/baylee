@@ -264,13 +264,12 @@ impl Tx<'_> {
     // =========================================================================
 
     /// Parse `DealDamage | DividedAsYouChoose$` for spells, activated abilities,
-    /// loyalty abilities, choose-one charm modes, and object-only triggers.
+    /// loyalty abilities, choose-one charm modes, and triggers.
     ///
     /// Returns `(effects, target_spec, target_req_expr, second_target_req_expr)`.
     ///
-    /// When `trigger_only` is `true`, strictly requires `TargetSpec::Object(..)`
-    /// because the engine's `ask_trigger_division` reads only `obj.targets` and
-    /// ignores `obj.target_players`.
+    /// `trigger_only` is a trigger, whose second target the engine does not
+    /// ask for beside a division.
     #[allow(clippy::too_many_lines)]
     pub(super) fn wave28a_read_divided_damage(
         &mut self,
@@ -286,9 +285,6 @@ impl Tx<'_> {
             "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent"
         ) {
             return self.deny("a player-only divided target requirement".into());
-        }
-        if trigger_only && !target.starts_with("TargetSpec::Object(") {
-            return self.deny("a triggered damage division targeting players".into());
         }
         let total = self.divided_total(&p.take("NumDmg")?)?;
         if self.divided_total(&p.take("DividedAsYouChoose")?)? != total {
@@ -317,6 +313,9 @@ impl Tx<'_> {
         };
         if min > 1 {
             return self.deny("a damage division requiring more than one minimum target".into());
+        }
+        if min > 0 && total.starts_with("DivisionAmount::Counted(") {
+            return self.deny("a target required of a counted damage that may be none".into());
         }
         if let Some(t) = fixed_total
             && u32::from(min) > t
@@ -411,7 +410,7 @@ impl Tx<'_> {
         Some((effects, target, target_req, second_req))
     }
 
-    /// Lower an object-only triggered `DealDamage | DividedAsYouChoose$` chain
+    /// Lower a triggered `DealDamage | DividedAsYouChoose$` chain
     /// (*Dragonlord Atarka*) directly into `Chain` so `triggers.rs` formats it
     /// cleanly via `target_req_expr`.
     pub(super) fn wave28a_divided_damage_trigger_chain(

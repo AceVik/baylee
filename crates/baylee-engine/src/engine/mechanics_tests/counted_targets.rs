@@ -289,6 +289,11 @@ fn a_spell_counts_with_the_x_it_announced() {
         float_all(&mut engine, me());
         cast(&mut engine);
         assert!(matches!(engine.pending(), Pending::ChooseNumber { .. }));
+        assert_eq!(
+            engine.decision_context().x_targets,
+            Some(2),
+            "twice 2 reaches all three, and a seat is told so"
+        );
         engine
             .apply(me(), PlayerAction::ChooseNumber(x))
             .expect("X is affordable");
@@ -746,6 +751,63 @@ fn a_gift_that_needs_a_second_target_is_offered_with_one() {
     }
 }
 
+/// "Counter target creature spell. If the gift was promised, instead counter
+/// target spell" as one mode of a spell: one of the two is always chosen, so
+/// with no spell on the stack the mode is not offered (CR 601.2c, 700.2a).
+#[test]
+fn a_mode_that_wants_one_target_or_the_other_needs_one() {
+    const A_SPELL: TargetSpec = TargetSpec::Spell(&Filter::Any);
+    static MODES: &[baylee_cards_dsl::SpellMode] = &[
+        mode!(
+            &[Effect::TapTarget],
+            targets = Some(TargetReq::exactly_amount(
+                TargetSpec::Object(&Filter::LAND),
+                &told(&Condition::GiftWasPromised, NONE, ONE)
+            )),
+            second_targets = Some(TargetReq::exactly_amount(
+                A_SPELL,
+                &told(&Condition::GiftWasPromised, ONE, NONE)
+            ))
+        ),
+        mode!(
+            &[Effect::TapTarget],
+            targets = Some(TargetReq::exactly_amount(
+                CREATURES,
+                &told(&Condition::GiftWasPromised, NONE, ONE)
+            )),
+            second_targets = Some(TargetReq::exactly_amount(
+                A_SPELL,
+                &told(&Condition::GiftWasPromised, ONE, NONE)
+            ))
+        ),
+    ];
+    static ABILITIES: &[AbilityDef] = &[AbilityDef::ModalSpell {
+        choose: baylee_cards_dsl::ModeCount::ONE,
+        modes: MODES,
+    }];
+    for bodies in [0, 1] {
+        let mut gift = face("Counted Gift", "{0}", TypeSet::INSTANT);
+        gift.gift = Some(baylee_cards_dsl::GiftKind::Card);
+        let source = card(SOURCE, gift, KeywordSet::EMPTY, ABILITIES);
+        let mut engine = board(
+            7122,
+            source,
+            [
+                Seat::with(&[]).holding(&[SOURCE]),
+                Seat::with(&vec![BODY; bodies]),
+            ],
+        );
+        let source = the(&engine, ZoneLocation::Hand(me()), SOURCE);
+        assert_eq!(
+            engine
+                .apply(me(), PlayerAction::CastSpell { card: source })
+                .is_ok(),
+            bodies == 1,
+            "{bodies} creatures"
+        );
+    }
+}
+
 /// "If this spell was bargained, target creature …": unbargained it has no
 /// target and asks for none, and it cannot be bargained with nothing to
 /// point at.
@@ -842,4 +904,154 @@ fn a_main_phase_adds_a_target_only_while_it_is_yours() {
         cast(&mut engine);
         assert_eq!(asked(&engine), (3, 0, 1, max), "{seat:?} {step:?}");
     }
+}
+
+/// "Up to X target creatures, where X is the number of opponents you attacked
+/// this turn", on a table where nothing else asks: the engine records such a
+/// fact only for a card that reads it.
+#[test]
+fn a_fact_of_the_turn_that_only_a_target_count_reads_is_recorded() {
+    static ABILITIES: &[AbilityDef] = &[free(
+        &[Effect::TapTarget],
+        Some(TargetReq::up_to_amount(
+            TargetSpec::Object(&Filter::CREATURE),
+            &Amount::OpponentsAttackedThisTurn,
+        )),
+    )];
+    let source = card(
+        SOURCE,
+        face("Counted Source", "{0}", TypeSet::ENCHANTMENT),
+        KeywordSet::EMPTY,
+        ABILITIES,
+    );
+    let seat = |n: u8| PlayerId::new(n);
+    let mut engine = bench(
+        7121,
+        vec![source, body()],
+        [
+            Seat::with(&[SOURCE, BODY, BODY, BODY]).at(20),
+            Seat::with(&[]).at(20),
+            Seat::with(&[]).at(20),
+        ],
+    );
+    walk_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == me()),
+    );
+    let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+    engine
+        .apply(
+            me(),
+            PlayerAction::DeclareAttackers {
+                attackers: vec![
+                    (bodies[0], Defender::Player(seat(1))),
+                    (bodies[1], Defender::Player(seat(2))),
+                    (bodies[2], Defender::Player(seat(2))),
+                ],
+            },
+        )
+        .expect("attacks two of them");
+    walk_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == me()),
+    );
+    let source = the(&engine, ZoneLocation::Battlefield, SOURCE);
+    activate(&mut engine, me(), source, 0);
+    assert_eq!(asked(&engine), (3, 0, 0, 2));
+}
+
+/// Wherever a counted requirement or a counted division can stand, the scans
+/// for what a card reads find its amount.
+#[test]
+fn the_scans_for_what_a_card_reads_see_every_counted_requirement() {
+    use crate::state::reads::{
+        card_reads_cast_origin_zone, card_reads_opponents_attacked, card_reads_zone_changes,
+    };
+    use baylee_cards_dsl::{DivisionAmount, ReflexiveWhen, TriggerRemember, ZoneRef, ZoneSel};
+    const ATTACKED: TargetReq = TargetReq::up_to_amount(
+        TargetSpec::Object(&Filter::CREATURE),
+        &Amount::OpponentsAttackedThisTurn,
+    );
+    const ONE: TargetReq = TargetReq::one(TargetSpec::Object(&Filter::CREATURE));
+    static FROM_EXILE: Filter = Filter::CastFromZone(ZoneRef::Exile);
+    static FRESH: Filter = Filter::EnteredCurrentZoneThisTurn(Some(ZoneRef::Battlefield));
+    static CARDS: &[&[AbilityDef]] = &[
+        &[free(&[Effect::TapTarget], Some(ATTACKED))],
+        &[spell!(
+            &[Effect::TapTarget],
+            targets = Some(ONE),
+            second_targets = Some(ATTACKED)
+        )],
+        &[triggered!(
+            Trigger::ETB,
+            &[Effect::TapTarget],
+            targets = Some(ATTACKED)
+        )],
+        &[loyalty!(1, &[Effect::TapTarget], targets = Some(ATTACKED))],
+        &[modal_triggered!(
+            Trigger::ETB,
+            &[
+                mode!(&[Effect::TapTarget], targets = Some(ONE)),
+                mode!(&[Effect::TapTarget], targets = Some(ATTACKED)),
+            ]
+        )],
+        &[triggered!(
+            Trigger::ETB,
+            &[Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::Always,
+                once: true,
+                condition: None,
+                targets: Some(ATTACKED),
+                remember: TriggerRemember::None,
+                effects: &[Effect::TapTarget],
+            }]
+        )],
+    ];
+    static PLAIN: &[AbilityDef] = &[free(&[Effect::TapTarget], Some(ONE))];
+    static ORIGIN: &[AbilityDef] = &[free(
+        &[Effect::TapTarget],
+        Some(TargetReq::up_to_amount(
+            TargetSpec::Object(&Filter::CREATURE),
+            &Amount::CountOf {
+                filter: &FROM_EXILE,
+                zone: ZoneSel::Battlefield,
+            },
+        )),
+    )];
+    static DIVIDED: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        &[Effect::DealDamageDivided {
+            amount: DivisionAmount::Counted(&Amount::CountOf {
+                filter: &FRESH,
+                zone: ZoneSel::Battlefield,
+            }),
+        }],
+        targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 255))
+    )];
+    let of = |abilities| {
+        card(
+            SOURCE,
+            face("Counted Source", "{0}", TypeSet::ENCHANTMENT),
+            KeywordSet::EMPTY,
+            abilities,
+        )
+    };
+    for (n, abilities) in CARDS.iter().enumerate() {
+        assert!(card_reads_opponents_attacked(of(abilities)), "card {n}");
+    }
+    assert!(!card_reads_opponents_attacked(of(PLAIN)));
+    assert!(card_reads_cast_origin_zone(of(ORIGIN)));
+    assert!(!card_reads_cast_origin_zone(of(PLAIN)));
+    assert!(card_reads_zone_changes(of(DIVIDED)));
+    assert!(!card_reads_zone_changes(of(PLAIN)));
+    let kicked = card(
+        SOURCE,
+        baylee_cards_dsl::FaceDef {
+            kicked_targets: Some(ATTACKED),
+            ..face("Counted Source", "{0}", TypeSet::SORCERY)
+        },
+        KeywordSet::EMPTY,
+        PLAIN,
+    );
+    assert!(card_reads_opponents_attacked(kicked));
 }

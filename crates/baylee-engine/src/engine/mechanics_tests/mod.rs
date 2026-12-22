@@ -48,6 +48,7 @@ mod delayed_target_controller;
 mod departed;
 mod destruction_order;
 mod destruction_receipts;
+mod divided_triggers;
 mod draw_memory;
 mod draw_replacements;
 mod effects;

@@ -271,6 +271,12 @@ fn a_division_fault_fires_on_each_bad_shape() {
             amount: baylee_cards_dsl::DivisionAmount::Fixed(2),
         },
     ];
+    const LAST_POWER: &[Effect] = &[Effect::DealDamageDivided {
+        amount: baylee_cards_dsl::DivisionAmount::Counted(&baylee_cards_dsl::Amount::SourcePower),
+    }];
+    const TOO_LATE: &[Effect] = &[Effect::DealDamageDivided {
+        amount: baylee_cards_dsl::DivisionAmount::Counted(&baylee_cards_dsl::Amount::TargetPower),
+    }];
     let targets = |max| {
         Some(TargetReq::up_to(
             TargetSpec::Object(&Filter::CREATURE_OR_PLANESWALKER),
@@ -299,7 +305,22 @@ fn a_division_fault_fires_on_each_bad_shape() {
         }),
         None
     );
+    // Players take a share of a trigger's division as permanents do, and a
+    // counted total is one only the game knows.
+    let any = |min| {
+        Some(TargetReq {
+            min,
+            ..TargetReq::up_to(TargetSpec::AnyTarget, 4)
+        })
+    };
+    assert_eq!(division_fault(&trigger(DIVIDE, any(1))), None);
+    assert_eq!(division_fault(&trigger(LAST_POWER, any(0))), None);
     for (shape, ability) in [
+        (
+            "of an amount no target answers yet",
+            trigger(TOO_LATE, any(0)),
+        ),
+        ("of what may be nothing", trigger(LAST_POWER, any(1))),
         ("no targets", trigger(DIVIDE, None)),
         ("more targets than damage", trigger(DIVIDE, targets(5))),
         ("inside a may", trigger(IN_A_MAY, targets(4))),

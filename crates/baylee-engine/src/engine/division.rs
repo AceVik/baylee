@@ -4,7 +4,7 @@ use super::{CardLookup, Engine, ObjectId, Pending, PlanKind, PlayerId, SmallVec}
 use crate::choice::{NumberPrompt, TargetRef};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
-use baylee_cards_dsl::{Amount, CounterKind, Effect};
+use baylee_cards_dsl::{Amount, CounterKind, DivisionAmount, Effect};
 
 /// What an announced CR 601.2d distribution is dividing across targets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -41,7 +41,7 @@ impl DividedKind {
     }
 }
 
-/// Evaluates an announced counter-distribution [`Amount`], reading departed
+/// Evaluates the counted total of an announced division, reading departed
 /// source LKI (`CR 608.2h`, `CR 603.10a`) for `CountersOnSource` and `SourcePower`.
 pub(crate) fn eval_division_amount(
     amount: &Amount,
@@ -88,7 +88,15 @@ pub(crate) fn effects_divided_spec(
     x: u32,
 ) -> Option<(DividedKind, u32)> {
     effects.iter().find_map(|effect| match effect {
-        Effect::DealDamageDivided { amount } => Some((DividedKind::Damage, amount.total(x))),
+        Effect::DealDamageDivided { amount } => Some((
+            DividedKind::Damage,
+            match amount {
+                DivisionAmount::Counted(amount) => {
+                    eval_division_amount(amount, state, you, context, source_version, x)
+                }
+                announced => announced.total(x)?,
+            },
+        )),
         Effect::PutCountersDivided { kind, amount } => Some((
             DividedKind::Counters(*kind),
             eval_division_amount(amount, state, you, context, source_version, x),
@@ -117,10 +125,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         };
         let (controller, targets) = (obj.controller, obj.targets.clone());
+        let nobody = targets.is_empty() && obj.target_players.is_empty();
         let state = &mut self.state;
         let on_stack = state.zones.list(crate::zone::ZoneLocation::Stack);
         state.divided.retain(|(id, _)| on_stack.contains(id));
-        if targets.is_empty() || total == 0 {
+        if nobody || total == 0 {
             return false;
         }
         self.ask_division(controller, top, kind, targets, Vec::new(), total)
@@ -137,45 +146,44 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         mut shares: Vec<u32>,
         total: u32,
     ) -> bool {
+        // The players it targets come after the objects, in seat order, as
+        // they do for a spell and an activation.
+        let players: Vec<PlayerId> = self
+            .state
+            .object(on_stack)
+            .map_or_default(|obj| obj.target_players.iter().collect());
+        let of = targets.len() + players.len();
         let given: u32 = shares.iter().sum();
         let left = total.saturating_sub(given);
         let asked = shares.len();
-        if asked + 1 >= targets.len() {
+        if asked + 1 >= of {
             shares.push(left);
             self.state.capture_source_references();
-            let division = shares
-                .into_iter()
-                .enumerate()
-                .map(|(index, share)| {
-                    (
-                        TargetRef::Object(
-                            self.state
-                                .recorded_target_reference(
-                                    on_stack,
-                                    false,
-                                    u32::try_from(index).expect("target slot"),
-                                )
-                                .expect("announced target"),
-                        ),
-                        share,
+            let division = (0..targets.len())
+                .map(|index| {
+                    TargetRef::Object(
+                        self.state
+                            .recorded_target_reference(
+                                on_stack,
+                                false,
+                                u32::try_from(index).expect("target slot"),
+                            )
+                            .expect("announced target"),
                     )
                 })
+                .chain(players.into_iter().map(TargetRef::Player))
+                .zip(shares)
                 .collect();
             self.state.divided.push((on_stack, division));
             return false;
         }
-        let after = u32::try_from(targets.len() - asked - 1).unwrap_or(u32::MAX);
+        let after = u32::try_from(of - asked - 1).unwrap_or(u32::MAX);
         let max = left.saturating_sub(after).max(1);
-        let reason = kind.prompt(
-            TargetRef::Object(
-                self.state
-                    .source_identity(targets[asked])
-                    .expect("announced target"),
-            ),
-            asked,
-            targets.len(),
-            left,
+        let target = targets.get(asked).map_or_else(
+            || TargetRef::Player(players[asked - targets.len()]),
+            |&id| TargetRef::Object(self.state.source_identity(id).expect("announced target")),
         );
+        let reason = kind.prompt(target, asked, of, left);
         self.pending_plan = Some(PlanKind::DivideDamage {
             kind,
             on_stack,

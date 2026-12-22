@@ -110,6 +110,22 @@ fn known_when_targets_are_chosen(expr: &str) -> bool {
     })
 }
 
+/// Whether the total of a divided damage may be `expr`: the reader's half of
+/// `Amount::known_when_damage_is_divided`. What the source last was is known
+/// then, and an event has no amount for it.
+pub(super) fn known_when_damage_is_divided(expr: &str) -> bool {
+    matches!(expr, "Amount::SourcePower" | "Amount::SourceToughness")
+        || expr.starts_with("Amount::GreatestPowerAmong(")
+        || (known_when_targets_are_chosen(expr) && !expr.contains("Amount::EventAmount"))
+}
+
+fn reads_x(expr: &str) -> bool {
+    expr.contains("Amount::DoubleX")
+        || expr
+            .match_indices("Amount::X")
+            .any(|(at, path)| !expr[at + path.len()..].starts_with(char::is_alphanumeric))
+}
+
 /// `TargetReq::…` for `spec` when `constraint` holds counted bounds.
 pub(super) fn counted_req(spec: &str, constraint: Option<&str>) -> Option<String> {
     let bounds = constraint?.strip_prefix(COUNTED)?;
@@ -138,6 +154,9 @@ impl Tx<'_> {
         if !(p.has("TargetMin") || p.has("TargetMax"))
             || !policy.up_to_one
             || p.has("DividedAsYouChoose")
+            // Damage to the target and to each creature at once: the engine
+            // pairs those only without a target.
+            || p.has("DamageMap")
         {
             return None;
         }
@@ -210,7 +229,17 @@ impl Tx<'_> {
             });
         }
         let amount = self.amount_or_count_ext(raw)?;
-        known_when_targets_are_chosen(&amount).then_some(Bound {
+        // Only an enters trigger has an X when its targets are chosen; every
+        // other trigger, a delayed or a reflexive one of a spell with an X
+        // among them, would count 0.
+        if reads_x(&amount)
+            && (self.in_delayed || (self.trigger_mode.is_some() && !self.is_etb_self_trigger))
+        {
+            return None;
+        }
+        (known_when_targets_are_chosen(&amount)
+            && !super::several_players::filter_asks_them(&self.body.statics, &amount))
+        .then_some(Bound {
             amount,
             most: u8::MAX,
         })

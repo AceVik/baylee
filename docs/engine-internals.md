@@ -2300,9 +2300,11 @@ one function per kind of announcement (a cast, an activation, a trigger going
 on the stack, the later questions of one already there), each handing
 `eval::target_count` its own facts, X, the event's amount, the gift and the
 bargain. The settled form is an ordinary number, so the questions, their
-answers and `Pending::ChooseTargets` need nothing new. The object on the stack
-keeps the *printed* requirement and nothing evaluates it again: what it counted
-may have been its own cost. An offer has no announcement yet, so
+answers and `Pending::ChooseTargets` need nothing new. Nothing evaluates the
+count again: what it counted may have been its own cost. A spell on the stack
+keeps the *printed* requirement, an activated ability the settled one it was
+asked with, and what reads either later (CR 608.2b's check, a copy's new
+targets) asks what may be targeted, not how many. An offer has no announcement yet, so
 `casting::announced_counts` asks whether any one of them, with the gift or
 without, finds its targets, all instances under the same announcement; and the
 gift and bargain questions are left out where their answer would lead to a cast

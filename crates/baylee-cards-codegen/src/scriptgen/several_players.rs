@@ -33,6 +33,9 @@ const YOURS: &[&str] = &[
     "Effect::GainLife {",
     "Effect::AddMana {",
     "Effect::mana(",
+    // A line that only names its targets.
+    "Effect::PumpTarget { power: Amount::Fixed(0), toughness: Amount::Fixed(0), \
+     keywords: KeywordSet::EMPTY,",
 ];
 
 /// "They each search their library": the search acts on one library, so it is
@@ -74,7 +77,7 @@ fn reaches_each(effect: &str) -> bool {
 
 /// Whether a filter the effect points at asks about the chosen player: each
 /// of several has another answer to it, and the effect takes one.
-fn filter_asks_them(statics: &str, effect: &str) -> bool {
+pub(super) fn filter_asks_them(statics: &str, effect: &str) -> bool {
     statics.lines().any(|line| {
         line.contains("PlayerRel::Chosen")
             && line

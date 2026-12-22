@@ -8,8 +8,11 @@
 //! there. What lies on the stack keeps the printed requirement: how many
 //! targets it has is how many were chosen.
 
-use super::{Amount, PlayerRel, TargetChooser, TargetConstraint, TargetReq, TargetSpec, ZoneSel};
-use crate::Condition;
+use super::{
+    Amount, DivisionAmount, Effect, PlayerRel, TargetChooser, TargetConstraint, TargetReq,
+    TargetSpec, ZoneSel,
+};
+use crate::{AbilityDef, Condition};
 
 impl TargetReq {
     /// Between `min` and `max` targets, both counted when the targets are
@@ -68,6 +71,90 @@ impl TargetReq {
         self.chooser =
             TargetChooser::ConstrainedController(TargetConstraint::CountSettled { min, max });
         self
+    }
+}
+
+impl TargetReq {
+    /// Whether an amount this requirement counts its targets by passes `test`.
+    #[must_use]
+    pub fn counts_by(self, test: impl Fn(&'static Amount) -> bool) -> bool {
+        self.counted_bounds()
+            .is_some_and(|(min, max)| test(min) || test(max))
+    }
+}
+
+impl AbilityDef {
+    /// Whether an amount one of this ability's own requirements counts its
+    /// targets by passes `test`. What its effects ask for is
+    /// [`Effect::counts_targets_by`].
+    ///
+    /// The engine records some facts of a turn only when a card in the game
+    /// reads them. A scan for such readers asks here too, or the count is 0.
+    #[must_use]
+    pub fn counts_targets_by(&self, test: impl Fn(&'static Amount) -> bool) -> bool {
+        let any = |reqs: [Option<TargetReq>; 3]| {
+            reqs.into_iter().flatten().any(|req| req.counts_by(&test))
+        };
+        match self {
+            Self::Spell {
+                targets,
+                second_targets,
+                third_targets,
+                ..
+            }
+            | Self::Activated {
+                targets,
+                second_targets,
+                third_targets,
+                ..
+            }
+            | Self::ActivatedConditional {
+                targets,
+                second_targets,
+                third_targets,
+                ..
+            }
+            | Self::Triggered {
+                targets,
+                second_targets,
+                third_targets,
+                ..
+            }
+            | Self::Loyalty {
+                targets,
+                second_targets,
+                third_targets,
+                ..
+            } => any([*targets, *second_targets, *third_targets]),
+            Self::SagaChapter { targets, .. } => any([*targets, None, None]),
+            Self::ModalSpell { modes, .. }
+            | Self::Modal { modes, .. }
+            | Self::ModalActivated { modes, .. }
+            | Self::ModalTriggered { modes, .. } => modes
+                .iter()
+                .any(|mode| any([mode.targets, mode.second_targets, None])),
+            _ => false,
+        }
+    }
+}
+
+impl Effect {
+    /// Whether an amount this effect settles as targets are chosen passes
+    /// `test`: the number of targets of a trigger it makes, or the total of
+    /// a divided damage. See [`AbilityDef::counts_targets_by`].
+    #[must_use]
+    pub fn counts_targets_by(&self, test: impl Fn(&'static Amount) -> bool) -> bool {
+        match self {
+            Self::DealDamageDivided {
+                amount: DivisionAmount::Counted(total),
+            } => test(total),
+            Self::ReflexiveTrigger { targets, .. }
+            | Self::RegisterDelayedTrigger { targets, .. }
+            | Self::WheneverCombatEventThisTurn { targets, .. } => {
+                targets.is_some_and(|req| req.counts_by(test))
+            }
+            _ => false,
+        }
     }
 }
 

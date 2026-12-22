@@ -180,7 +180,19 @@ impl GameState {
     /// therefore `snapshot_hash` and simulation RNG seeds) on existing games
     /// that scry with no scry observer in play.
     pub(crate) fn record_player_scried(&mut self, player: PlayerId, count: u8) {
-        if count == 0
+        self.record_scry(player, count, count);
+    }
+
+    /// Records a scry of `asked` cards that found an empty library: it still
+    /// happened (CR 701.22d), and no card was looked at.
+    pub(crate) fn record_scry_of_nothing(&mut self, player: PlayerId, asked: u8) {
+        // COMPAT(rules_revision 6): below it the event carried `asked`.
+        let count = if self.rules_revision < 6 { asked } else { 0 };
+        self.record_scry(player, asked, count);
+    }
+
+    fn record_scry(&mut self, player: PlayerId, asked: u8, count: u8) {
+        if asked == 0
             || !self.has_trigger_observer(|t| matches!(t, baylee_cards_dsl::Trigger::Scried { .. }))
         {
             return;

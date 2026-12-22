@@ -25,6 +25,17 @@ pub struct GuessOutcome {
     pub revealed: bool,
 }
 
+/// What asked for the first, second and third target group in force, where a
+/// spell's modes or its halves take turns with their targets. It follows from
+/// the spell and from where its program stands, which are hashed, so it adds
+/// nothing to a hash.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Asked(pub [Option<baylee_cards_dsl::TargetReq>; 3]);
+
+impl std::hash::Hash for Asked {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
+
 /// Per-mode narrowed target bindings for modal spells with 3+ target clauses or
 /// within-mode `second_targets` (`CR 700.2c`, `CR 608.2b–c`).
 #[derive(Clone, Debug, Hash)]
@@ -43,6 +54,8 @@ pub struct ModalTargetStep {
     pub third_targets: smallvec::SmallVec<[baylee_core::ids::ObjectId; 2]>,
     /// Legal player targets of this segment's third target clause, if any.
     pub third_players: baylee_core::ids::SeatSet,
+    /// The requirements those three clauses answered.
+    pub asked: Asked,
 }
 
 /// Per-nesting-level state for [`baylee_cards_dsl::Effect::RepeatProcess`].
@@ -115,6 +128,9 @@ pub struct SubjectContext {
     third_targets: smallvec::SmallVec<[baylee_core::ids::ObjectId; 2]>,
     third_target_players: baylee_core::ids::SeatSet,
     modal_steps: Vec<ModalTargetStep>,
+    /// What the step in force asked for; `None` where the spell's own
+    /// requirements are the ones in force.
+    asked: Option<Asked>,
     followed: Vec<DamageSourceRef>,
     pub(super) reanimation_links: Vec<super::linked_reanimation::PendingLink>,
     /// Exact future/current battlefield incarnations from the latest search.
@@ -311,6 +327,19 @@ impl SubjectContext {
         self
     }
 
+    pub(crate) fn with_asked(mut self, asked: Option<Asked>) -> Self {
+        self.asked = asked;
+        self
+    }
+
+    pub(super) fn set_asked(&mut self, asked: Asked) {
+        self.asked = Some(asked);
+    }
+
+    pub(super) fn asked(&self) -> Option<Asked> {
+        self.asked
+    }
+
     pub(crate) fn modal_steps(&self) -> &[ModalTargetStep] {
         &self.modal_steps
     }
@@ -334,6 +363,7 @@ impl SubjectContext {
             third_targets: smallvec::SmallVec::new(),
             third_target_players: baylee_core::ids::SeatSet::new(),
             modal_steps: Vec::new(),
+            asked: None,
             followed: paid.source_after_cost.into_iter().collect(),
             reanimation_links: Vec::new(),
             found: Vec::new(),

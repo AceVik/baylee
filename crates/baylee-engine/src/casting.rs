@@ -850,6 +850,9 @@ pub fn mode_set_has_legal_targets(
         .all(|modes| {
             let wall_only = crate::eval::target_domain::modes_wall_only(modes, set);
             chosen_modes(modes, set).all(|(_, mode)| {
+                if counts_targets(&[mode.targets, mode.second_targets]) {
+                    return mode_targets_are_reachable(mode, state, player, card, None, wall_only);
+                }
                 requirement_is_reachable_for(mode.targets, state, player, card, None, wall_only)
                     && second_is_reachable(
                         mode.targets,
@@ -888,6 +891,29 @@ pub fn modes_are_the_only_way(def: &baylee_cards_dsl::CardDef, face: usize) -> b
             .iter()
             .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Spell { .. }))
         && !f.types.is_permanent()
+}
+
+/// Both target requirements of one mode, each by itself. Counted ones are
+/// read under one announcement, as a spell's are: a mode that wants one
+/// target or the other never wants neither.
+pub(crate) fn mode_targets_are_reachable(
+    mode: &baylee_cards_dsl::SpellMode,
+    state: &GameState,
+    player: PlayerId,
+    card: ObjectId,
+    face: Option<(&baylee_cards_dsl::CardDef, usize)>,
+    wall_only: bool,
+) -> bool {
+    let both = |reqs: [Option<baylee_cards_dsl::TargetReq>; 2]| {
+        reqs.into_iter()
+            .all(|req| requirement_is_reachable_for(req, state, player, card, face, wall_only))
+    };
+    let reqs = [mode.targets, mode.second_targets];
+    if counts_targets(&reqs) {
+        announced_counts(reqs, state, player, card).any(both)
+    } else {
+        both(reqs)
+    }
 }
 
 fn requirements_are_reachable(

@@ -2555,22 +2555,14 @@ fn modal_matches_target_filter(
     let mut all_guaranteed = true;
     for mode in modes {
         let wall_only = crate::eval::target_domain::walls(mode.targets, mode.second_targets);
-        let reachable = super::requirement_is_reachable_for(
-            mode.targets,
+        if !super::mode_targets_are_reachable(
+            mode,
             state,
             player,
             card,
             Some((def, face_idx)),
             wall_only,
-        ) && super::requirement_is_reachable_for(
-            mode.second_targets,
-            state,
-            player,
-            card,
-            Some((def, face_idx)),
-            wall_only,
-        );
-        if !reachable {
+        ) {
             continue;
         }
         any_mode = true;
@@ -2775,15 +2767,8 @@ fn face_matches_preview_predicate(
                     for mode in modes {
                         let w =
                             crate::eval::target_domain::walls(mode.targets, mode.second_targets);
-                        if !super::requirement_is_reachable_for(
-                            mode.targets,
-                            state,
-                            player,
-                            card,
-                            Some((def, f)),
-                            w,
-                        ) || !super::requirement_is_reachable_for(
-                            mode.second_targets,
+                        if !super::mode_targets_are_reachable(
+                            mode,
                             state,
                             player,
                             card,

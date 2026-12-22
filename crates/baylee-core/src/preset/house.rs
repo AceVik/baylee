@@ -253,6 +253,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   event so that only a search of one's own library triggers Archivist
 ///   of Oghma and Wan Shi Tong, Librarian. Earlier games keep the stubs,
 ///   original event and broader trigger.
+///   "Whenever you scry" hears how many cards were looked at (Celeborn the
+///   Wise), which a small library makes fewer than the scry asked for;
+///   before, it heard the number asked for.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
