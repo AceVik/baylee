@@ -46,8 +46,7 @@ pub(crate) fn window_focused(windows: &Query<&Window>) -> bool {
 }
 
 pub(super) fn history_obscured(machine: &Social, ui: &ChatUi) -> bool {
-    !ui.open
-        || ui.minimised
+    !ui.shown()
         || ui.tab == ChatTab::Log
         || ui.history_find.is_some()
         || ui.sheet.is_some()
@@ -66,7 +65,7 @@ pub(super) fn mark_read(
     lists: Query<&LogFollow, With<Part>>,
     mut previous: Local<Option<u64>>,
 ) {
-    let visible = ui.open && !ui.minimised && ui.tab != ChatTab::Log;
+    let visible = ui.shown() && ui.tab != ChatTab::Log;
     let account = host
         .machine()
         .map(|m| key_of(&(&m.me().gateway, &m.me().tag, &m.me().handle)));
@@ -126,7 +125,7 @@ pub(super) fn panel_follows_the_window(
     mut ui: ResMut<ChatUi>,
     mut was: Local<(bool, Option<ConvId>)>,
 ) {
-    let shown = ui.open && !ui.minimised;
+    let shown = ui.shown();
     let Some(machine) = host.machine() else {
         return;
     };

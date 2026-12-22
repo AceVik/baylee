@@ -12,5 +12,4 @@ DeleteTableChat = このチャットを削除
 DeleteTableChats = すべて削除
 DeleteForGood = 完全に削除しますか？
 FoldTableChat = チャットをたたむ
-OpenTableChat = 卓のチャットを開く
 LargerTableChat = チャットを大きくする

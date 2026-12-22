@@ -13,5 +13,4 @@ DeleteTableChat = Excluir este chat
 DeleteTableChats = Excluir todos
 DeleteForGood = Excluir de vez?
 FoldTableChat = Recolher o chat
-OpenTableChat = Abrir o chat da mesa
 LargerTableChat = Chat maior

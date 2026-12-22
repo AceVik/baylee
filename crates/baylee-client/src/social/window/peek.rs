@@ -45,7 +45,9 @@ pub(super) fn peek(
             log: false,
             ..TabFilter::standard(ChatTab::All)
         };
-        let fresh: Vec<(u64, String)> = machine
+        // What the chat at the foot of the table shows needs no peek.
+        let front = ui.docked.then(|| tab_conv(machine, &ui, ui.tab)).flatten();
+        let fresh: Vec<(u64, bool, String)> = machine
             .lines_where(&filter, 8)
             .into_iter()
             .filter(|(c, l)| {
@@ -62,16 +64,15 @@ pub(super) fn peek(
                 let text = text
                     .split_once(' ')
                     .map_or(text.clone(), |(_, t)| t.trim().to_string());
-                (stamp, text)
+                (stamp, front.as_ref() == Some(c), text)
             })
             .collect();
-        let top = fresh.iter().map(|(s, _)| *s).max().unwrap_or(0);
+        let top = fresh.iter().map(|(s, ..)| *s).max().unwrap_or(0);
         if let Some((_, before)) = *seen
             && !ui.open
             && !duel.log_open
         {
-            for (stamp, text) in fresh.iter().filter(|(s, _)| *s > before) {
-                let _ = stamp;
+            for (_, _, text) in fresh.iter().filter(|(s, front, _)| *s > before && !front) {
                 ui.peek.push((text.clone(), 0.0));
             }
             while ui.peek.len() > 4 {

@@ -60,6 +60,7 @@ pub struct HandZoneKey {
     pub order: crate::hand_order::HandOrder,
     pub groups: Vec<(usize, u16)>,
     pub available_bits: u32,
+    pub taken_bits: u32,
     pub perspective_other: Option<PlayerId>,
     pub perspective_epoch: u32,
     pub lang: Lang,
@@ -578,7 +579,12 @@ pub fn apply_hand_scroll(
     // The same width the rebuild lays the row out in. The two used to
     // differ, and that is what moved the row sideways on every rebuild.
     let available = hand_available(crate::hud::scale::space(window, ui.as_deref()).x);
-    let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
+    let layout = hand_beside(
+        board.hand.len(),
+        available,
+        &duel.hand_groups,
+        duel.chat_dock,
+    );
 
     let hovered_id = duel.hovered;
     let hovered = board.hand.iter().position(|c| Some(c.id) == hovered_id);
@@ -1272,8 +1278,14 @@ const _: () = assert!(baylee_client_core::touch::Touch::SINK < ARMED_RAISE);
 /// in the headroom a raised card crosses.
 ///
 /// Answers the two nodes, frame first, for the overlay to put directly
-/// after the skirt.
-pub(super) fn control_frame(commands: &mut Commands, fonts: &UiFonts, label: &str) -> [Entity; 2] {
+/// after the skirt. The words keep clear of what takes `taken` pixels of the
+/// band's right end.
+pub(super) fn control_frame(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    label: &str,
+    taken: f32,
+) -> [Entity; 2] {
     let frame = commands
         .spawn((
             ControlHandFrame,
@@ -1299,7 +1311,7 @@ pub(super) fn control_frame(commands: &mut Commands, fonts: &UiFonts, label: &st
             Node {
                 position_type: PositionType::Absolute,
                 top: px(LEDGE_H + 3.0),
-                right: px(HAND_BAR_PAD + 4.0),
+                right: px(HAND_BAR_PAD + 4.0 + taken),
                 height: px(tall),
                 padding: UiRect::horizontal(px(8)),
                 column_gap: px(5),

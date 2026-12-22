@@ -17,7 +17,7 @@ enum Labels {
 #[derive(Clone, Copy, Hash)]
 pub(super) struct Style {
     labels: Labels,
-    lobby: bool,
+    frame: Frame,
     filter: Filter,
     /// The Table tab's older tables: whether there are any, and shown.
     pub(super) older: (bool, bool),
@@ -44,11 +44,14 @@ impl Style {
         filter: &TabFilter,
     ) -> Self {
         let lobby = frame == Frame::Lobby;
-        let tools = 2.0
-            + f32::from(!guest)
-            + f32::from(lobby)
-            + if active == ChatTab::Log { 0. } else { 2. }
-            + f32::from(active == ChatTab::Table);
+        let tools = if frame == Frame::Dock {
+            3.0
+        } else {
+            2.0 + f32::from(!guest)
+                + f32::from(lobby)
+                + if active == ChatTab::Log { 0. } else { 2. }
+                + f32::from(active == ChatTab::Table)
+        };
         let available = width - resize::HANDLE - 12.0 - tools * (HEAD_BTN + 4.0);
         let mut icons = 0.0;
         let mut names = 0.0;
@@ -85,7 +88,7 @@ impl Style {
         };
         Self {
             labels,
-            lobby,
+            frame,
             filter,
             older: (false, false),
             compact: false,
@@ -210,7 +213,11 @@ pub(super) fn head_parts(
     active: ChatTab,
     style: Style,
 ) -> Vec<Entity> {
-    let inks = if style.lobby { LOBBY_INKS } else { TABLE_INKS };
+    let inks = if style.frame == Frame::Lobby {
+        LOBBY_INKS
+    } else {
+        TABLE_INKS
+    };
     let mut out = Vec::new();
     for &entry in counts {
         out.push(tab_chip(
@@ -263,6 +270,47 @@ fn presence_dot(commands: &mut Commands, presence: ChatPhrase, inks: &Inks) -> E
         .id()
 }
 
+/// One of the head's tools: a glyph, lit while what it opens stands.
+fn tool(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    inks: &Inks,
+    marked: bool,
+    (glyph, press, tip): (char, ChatPress, String),
+) -> Entity {
+    let bg = if marked {
+        inks.accent.with_alpha(0.14)
+    } else {
+        Color::NONE
+    };
+    commands
+        .spawn((
+            UiButton,
+            press,
+            Node {
+                width: zpx(HEAD_BTN),
+                height: zpx(HEAD_BTN),
+                align_self: AlignSelf::Center,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                margin: UiRect::left(zpx(4.0)),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(bg),
+            Feel::new(bg),
+            super::super::hint_bundle(tip),
+            children![(
+                Text::new(glyph.to_string()),
+                icon_tf(fonts, z(11.5)),
+                TextColor(if marked { inks.accent } else { inks.soft }),
+                Pickable::IGNORE,
+            )],
+        ))
+        .id()
+}
+
 fn append_tools(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -277,39 +325,7 @@ fn append_tools(
             || (press == ChatPress::Compact && style.compact)
             || (press == ChatPress::Search && style.searching)
             || (matches!(press, ChatPress::Older(_)) && style.older.1);
-        let bg = if marked {
-            inks.accent.with_alpha(0.14)
-        } else {
-            Color::NONE
-        };
-        commands
-            .spawn((
-                UiButton,
-                press,
-                Node {
-                    width: zpx(HEAD_BTN),
-                    height: zpx(HEAD_BTN),
-                    align_self: AlignSelf::Center,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    margin: UiRect::left(zpx(4.0)),
-                    flex_shrink: 0.0,
-                    border_radius: BorderRadius::all(Val::Px(
-                        crate::shellkit::tokens::RADIUS_CONTROL,
-                    )),
-                    ..default()
-                },
-                BackgroundColor(bg),
-                Feel::new(bg),
-                super::super::hint_bundle(tip),
-                children![(
-                    Text::new(glyph.to_string()),
-                    icon_tf(fonts, z(11.5)),
-                    TextColor(if marked { inks.accent } else { inks.soft }),
-                    Pickable::IGNORE,
-                )],
-            ))
-            .id()
+        tool(commands, fonts, inks, marked, (glyph, press, tip))
     };
     if style.older.0 {
         let mark = tool(
@@ -324,32 +340,42 @@ fn append_tools(
         );
         out.push(mark);
     }
+    // At the foot of the table two buttons more: larger, and away.
+    if style.frame == Frame::Dock {
+        for (glyph, press, tip) in [
+            (
+                glyph::EXPAND,
+                ChatPress::Larger,
+                ChatPhrase::LargerTableChat,
+            ),
+            (
+                glyph::CHEVRON_DOWN,
+                ChatPress::Fold,
+                ChatPhrase::FoldTableChat,
+            ),
+        ] {
+            out.push(tool(commands, glyph, press, tip.text(lang).to_owned()));
+        }
+        return;
+    }
     // The lock is the line under the tabs (owner, 13.10.), not a tool here.
     if active != ChatTab::Log {
-        out.push(tool(
-            commands,
-            glyph::MAGNIFIER,
-            ChatPress::Search,
-            ChatPhrase::SearchHistory.text(lang).to_owned(),
-        ));
-        out.push(tool(
-            commands,
-            glyph::VIEW_ROWS,
-            ChatPress::Compact,
-            ChatPhrase::CompactChat.text(lang).to_owned(),
-        ));
+        let find = ChatPhrase::SearchHistory;
+        for (glyph, press, tip) in [
+            (glyph::MAGNIFIER, ChatPress::Search, find),
+            (
+                glyph::VIEW_ROWS,
+                ChatPress::Compact,
+                ChatPhrase::CompactChat,
+            ),
+        ] {
+            out.push(tool(commands, glyph, press, tip.text(lang).to_owned()));
+        }
     }
     if let Some(presence) = style.presence {
-        let friend = tool(
-            commands,
-            glyph::FRIENDS,
-            ChatPress::Friends,
-            format!(
-                "{} · {}",
-                ChatPhrase::FriendsTitle.text(lang),
-                presence.text(lang)
-            ),
-        );
+        let title = ChatPhrase::FriendsTitle.text(lang);
+        let tip = format!("{title} · {}", presence.text(lang));
+        let friend = tool(commands, glyph::FRIENDS, ChatPress::Friends, tip);
         let dot = presence_dot(commands, presence, inks);
         commands.entity(friend).add_child(dot);
         out.push(friend);
@@ -368,7 +394,7 @@ fn append_tools(
             ChatPhrase::FilterTitle.fill(lang, &[tab_name(active, lang)])
         },
     ));
-    if style.lobby {
+    if style.frame == Frame::Lobby {
         out.push(tool(
             commands,
             glyph::MINUS,

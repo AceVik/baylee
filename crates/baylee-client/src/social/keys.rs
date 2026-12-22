@@ -123,7 +123,9 @@ fn doors_by_key(
     };
     let ui = &mut *ui;
     ui.older = None;
-    if ui.open && ui.tab.is_chat() {
+    if ui.docked {
+        ui.follow = true;
+    } else if ui.open && ui.tab.is_chat() {
         duel.log_open = false;
         duel.ai_log_open = false;
     } else {

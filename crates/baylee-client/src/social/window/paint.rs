@@ -24,7 +24,10 @@ pub(super) fn fill(
 ) {
     let inks = frame.inks();
     let game_open = duel.is_some();
-    let tabs = drawn_tabs(machine, game_open);
+    let mut tabs = drawn_tabs(machine, game_open);
+    if frame == Frame::Dock {
+        tabs.retain(|tab| dock::carries(*tab));
+    }
     // The head.
     if let Some(head) = drawn.head {
         let counts: Vec<(ChatTab, u32, bool)> = tabs
@@ -145,6 +148,7 @@ pub(super) fn fill(
             .and_then(|c| c.partner(&machine.me().tag))
             .is_some_and(|t| machine.safety_verified(t));
         let show_note = ui.tab != ChatTab::Log
+            && frame != Frame::Dock
             && older_view(machine, ui).is_none()
             && (backup.is_some() || conv.as_ref().is_some_and(|c| !matches!(c, Conv::Global)));
         let key = key_of(&(&conv, to, verified, backup, show_note, lang as u8));

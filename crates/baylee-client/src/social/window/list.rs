@@ -172,13 +172,14 @@ pub(super) fn fill_list(
         .as_ref()
         .filter(|(t, _)| *t == tab && query.is_empty())
         .map(|(_, k)| k);
+    let compact = ui.compact || frame == Frame::Dock;
     let base = key_of(&(
         &machine.me().gateway,
         &machine.me().tag,
         tab,
         &filter,
         hidden,
-        (ui.compact, query, all),
+        (compact, query, all),
         with_log.then_some((log_len, log_identity)),
         lang as u8,
         (tab == ChatTab::Group).then(|| shown_group(machine, ui)),
@@ -228,9 +229,13 @@ pub(super) fn fill_list(
         ui.arrivals.chat.get(&line.key).copied().unwrap_or(0)
     };
     let style = RowStyle {
-        compact: ui.compact,
+        room: match (frame, compact) {
+            (Frame::Dock, _) => rows::Room::Dock,
+            (_, true) => rows::Room::Tight,
+            (_, false) => rows::Room::Full,
+        },
         prefix: all || tab == ChatTab::All,
-        timestamps: filter.timestamps,
+        timestamps: filter.timestamps && frame != Frame::Dock,
     };
     let can_patch = same_list
         && !with_log
@@ -527,8 +532,7 @@ pub(super) fn note_the_marker(
     let focused = super::window_focused(&windows);
     let regained = focused && !*was_focused;
     *was_focused = focused;
-    let now = (ui.open && !ui.minimised && ui.tab != ChatTab::Log)
-        .then(|| (ui.tab, ui.shown_group.clone()));
+    let now = (ui.shown() && ui.tab != ChatTab::Log).then(|| (ui.tab, ui.shown_group.clone()));
     if *shown == now && !regained {
         return;
     }

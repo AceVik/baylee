@@ -42,6 +42,25 @@ pub fn store_is_open() -> bool {
     OPEN.load(Ordering::Acquire)
 }
 
+/// How the player left the chat at the foot of the table. Stored by name.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TableChat {
+    /// It stands beside the hand.
+    #[default]
+    Open,
+    /// Folded away: only its button is there, with a count.
+    Folded,
+}
+
+impl TableChat {
+    /// Whether it stands.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        *self == Self::Open
+    }
+}
+
 /// The lobby chat window's size in unscaled interface pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ChatWindowSize {
@@ -144,6 +163,11 @@ pub struct ClientSettings {
     /// docked on the window's foot, where it always stood.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_window_at: Option<ChatWindowPlace>,
+    /// The chat at the foot of the table (`crate::hud::hand_leaves_room`):
+    /// it stands open until the player folds it away, and stays folded at
+    /// the next table.
+    #[serde(default, skip_serializing_if = "TableChat::is_open")]
+    pub table_chat: TableChat,
     /// Where the stack panel was dragged to on this device (the owner,
     /// 16.12.2026); `None` keeps it in its column under the report button,
     /// where it always stood. Here and not in `Preferences` for
@@ -343,6 +367,7 @@ impl Default for ClientSettings {
             zone_view: baylee_client_core::browser::ViewMode::default(),
             chat_window: None,
             chat_window_at: None,
+            table_chat: TableChat::Open,
             stack_panel_at: None,
             last_username: String::new(),
             gateways: Vec::new(),
@@ -998,6 +1023,7 @@ mod tests {
                 left: 220.0,
                 bottom: 96.0,
             }),
+            table_chat: super::TableChat::Folded,
             stack_panel_at: Some(super::StackPanelPlace {
                 left: 64.0,
                 top: 300.0,
@@ -1104,6 +1130,7 @@ mod tests {
         assert_eq!(read.table, written.table);
         assert_eq!(read.chat_window, written.chat_window);
         assert_eq!(read.chat_window_at, written.chat_window_at);
+        assert_eq!(read.table_chat, written.table_chat);
         assert_eq!(read.stack_panel_at, written.stack_panel_at);
         assert_eq!(read.adventure, written.adventure);
         assert_eq!(read.ranked_opponents, written.ranked_opponents);

@@ -79,6 +79,12 @@ pub(crate) const G_PANEL: i32 = 900;
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Stack(pub(crate) i32);
 
+/// The chat at the foot of the table: over the hand's band and under
+/// everything the game puts in front of it, the end screen first of all.
+fn dock_stack() -> (GlobalZIndex, Stack) {
+    stacked(-G_PANEL)
+}
+
 /// The global index and its [`Stack`] for a surface `offset` over
 /// [`G_PANEL`] at the table.
 pub(crate) fn stacked(offset: i32) -> (GlobalZIndex, Stack) {
@@ -145,6 +151,10 @@ pub(crate) enum ChatPress {
     Lock,
     /// The head's cross.
     Close,
+    /// Folds the chat at the foot of the table away.
+    Fold,
+    /// Opens it as the large window.
+    Larger,
     /// The lobby's minimise.
     Minimise,
     /// The lobby's pill, or its minimised row: open.
@@ -266,9 +276,11 @@ pub(crate) struct Windows {
 }
 
 /// Which frame a window stands in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Frame {
     Table,
+    /// The chat at the foot of the table.
+    Dock,
     Lobby,
 }
 
@@ -279,8 +291,10 @@ impl Frame {
     }
 
     fn row_h(self) -> f32 {
-        let _ = self;
-        LOBBY_ROW_H
+        match self {
+            Self::Dock => dock::HEAD_H,
+            Self::Table | Self::Lobby => LOBBY_ROW_H,
+        }
     }
 
     /// The radius of the window's upper corners: the kit's panel radius in
@@ -289,7 +303,7 @@ impl Frame {
     pub(crate) const fn radius(self) -> f32 {
         match self {
             Self::Lobby => crate::shellkit::tokens::RADIUS_PANEL,
-            Self::Table => 6.0,
+            Self::Table | Self::Dock => 6.0,
         }
     }
 }
@@ -319,6 +333,7 @@ pub(crate) fn install(app: &mut App) {
             (
                 doors,
                 keep_the_tab,
+                dock::stand,
                 stamp_arrivals,
                 note_the_marker,
                 mark_read,
@@ -537,6 +552,7 @@ fn wheel_in_the_lobby(
 }
 
 mod composer;
+mod dock;
 mod filter;
 pub(super) mod frame;
 mod head;

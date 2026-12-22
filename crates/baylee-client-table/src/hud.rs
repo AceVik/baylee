@@ -771,6 +771,43 @@ pub(super) fn grouped_hand_layout(
     layout
 }
 
+/// The hand's row beside something that takes `taken` pixels of the bar's
+/// right end, 0 for nothing: in the middle of the bar for as long as it
+/// ends before that, else against it.
+#[must_use]
+pub fn hand_beside(
+    count: usize,
+    available: f32,
+    groups: &[crate::hand_order::HandGroup],
+    taken: f32,
+) -> HandLayout {
+    let whole = grouped_hand_layout(count, available, groups);
+    let left = available - taken;
+    if whole.lead + whole.content_width <= left
+        || !hand_leaves_room(count, available, groups, taken)
+    {
+        return whole;
+    }
+    let mut beside = grouped_hand_layout(count, left, groups);
+    beside.lead = (left - beside.content_width).max(0.0);
+    beside
+}
+
+/// Whether a hand of `count` cards leaves `taken` pixels of the bar's right
+/// end free with every card of it whole. A hand of fewer than seven is
+/// asked as seven, so that what stands there does not come and go as the
+/// first cards are played.
+#[must_use]
+pub fn hand_leaves_room(
+    count: usize,
+    available: f32,
+    groups: &[crate::hand_order::HandGroup],
+    taken: f32,
+) -> bool {
+    let gaps = groups.len().saturating_sub(1).min(26) as f32 * 20.0;
+    count.max(7) as f32 * HAND_CARD_W + gaps <= available - taken
+}
+
 /// Everything about the zone browser that the drawn panel depends on.
 ///
 /// Its own struct and not a tuple in [`HudRevision`], because it was a tuple

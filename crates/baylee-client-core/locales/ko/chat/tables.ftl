@@ -12,5 +12,4 @@ DeleteTableChat = 이 채팅 삭제
 DeleteTableChats = 모두 삭제
 DeleteForGood = 완전히 삭제할까요?
 FoldTableChat = 채팅 접기
-OpenTableChat = 테이블 채팅 열기
 LargerTableChat = 채팅 크게 보기

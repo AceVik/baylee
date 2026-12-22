@@ -13,5 +13,4 @@ DeleteTableChat = Diesen Chat löschen
 DeleteTableChats = Alle löschen
 DeleteForGood = Endgültig löschen?
 FoldTableChat = Chat einklappen
-OpenTableChat = Tischchat öffnen
 LargerTableChat = Größerer Chat

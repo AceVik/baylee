@@ -98,6 +98,12 @@ pub(super) fn presses(
                 let _ = &mut duel;
                 host.act(Intent::Panel(None));
             }
+            ChatPress::Fold => ui.fold = Some(true),
+            ChatPress::Larger => {
+                let tab = ui.tab;
+                open_on_chat(&mut host, ui, duel.as_deref_mut());
+                select_tab(&mut host, ui, tab);
+            }
             ChatPress::Minimise => {
                 // The same button folds the window and unfolds it again:
                 // a folded head had no other way back but the pill, which

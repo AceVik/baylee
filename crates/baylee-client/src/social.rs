@@ -364,9 +364,18 @@ pub struct ChatUi {
     pub search_all: bool,
     /// Explicit, account-bound preview before sending a deck or replay.
     share: Option<share::Selection>,
+    /// The chat stands at the foot of the table (`window::dock`), which is
+    /// not the open window: a table opens the one and never the other.
+    pub docked: bool,
+    /// It may stand there: a table with a chat, and room beside the hand.
+    pub may_dock: bool,
+    /// Asked to fold it away or to take it out again.
+    pub fold: Option<bool>,
     /// What the Table tab shows of the tables before this one.
     pub(crate) older: Option<window::Older>,
-    /// The delete button pressed once there: its next press deletes.
+    /// The delete button pressed once there (the inner: of one table, or of
+    /// all): its next press deletes.
+    #[allow(clippy::option_option)] // "none armed" and "armed for all" are two states
     pub(crate) older_armed: Option<Option<String>>,
     /// The group the Group tab shows, by id.
     pub shown_group: Option<String>,
@@ -426,6 +435,9 @@ impl Default for ChatUi {
             history_find: None,
             search_all: false,
             share: None,
+            docked: false,
+            may_dock: false,
+            fold: None,
             older: None,
             older_armed: None,
             shown_group: None,
@@ -457,6 +469,13 @@ impl ChatUi {
     #[must_use]
     pub fn holds_keyboard(&self) -> bool {
         self.typing || self.swallow || self.vault_open
+    }
+
+    /// Whether a list is in front of the player: the window, or the chat at
+    /// the foot of the table.
+    #[must_use]
+    pub fn shown(&self) -> bool {
+        self.open && !self.minimised || self.docked
     }
 
     /// The head's minimise button: it folds the open window to its head and,
@@ -1097,6 +1116,7 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
         "device": machine.device_id(),
         "key_home": format!("{:?}", machine.encryption_note().home),
         "open": ui.open,
+        "docked": ui.docked,
         "tab": ui.tab.name(),
         "tabs": tabs,
         "typing": ui.typing,

@@ -37,8 +37,5 @@ DeleteForGood = Delete for good?
 # Folds the chat at the foot of the table away (a tooltip).
 FoldTableChat = Fold the chat away
 
-# The chat button at the table while the chat is folded away (a tooltip).
-OpenTableChat = Open the table chat
-
 # Opens the table's chat as the large window (a tooltip).
 LargerTableChat = Larger chat

@@ -482,6 +482,7 @@ impl Social {
         if !(reading && focused) {
             entry.note_unread(id);
         }
+        self.bump();
         let ctx = NotifyContext {
             reading,
             dnd: self.quiet,

@@ -123,7 +123,15 @@ pub(super) fn sync_lobby_window(
         }
         return;
     };
-    let frame = if at_table { Frame::Table } else { Frame::Lobby };
+    let docked = at_table && ui.docked;
+    let shown = ui.open || docked;
+    let frame = if docked {
+        Frame::Dock
+    } else if at_table {
+        Frame::Table
+    } else {
+        Frame::Lobby
+    };
     let minimised = ui.minimised && !at_table;
     let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
     let window = windows_q
@@ -133,31 +141,53 @@ pub(super) fn sync_lobby_window(
             crate::hud::scale::desktop_space(w, scale.as_deref())
         });
     let drawer_room = slide.as_ref().map_or(0.0, |s| s.room(zoom.0));
-    let avail_window = lobby_room(window, ui.open, drawer_room, zoom.0);
-    let size = lobby_panel_size(
-        sizing
-            .resized
-            .or(settings.as_deref().and_then(|s| s.chat_window)),
-        avail_window,
-        zoom.0,
-    );
+    let avail_window = lobby_room(window, shown, drawer_room, zoom.0);
+    let size = if docked {
+        let size = dock::size();
+        crate::settings::ChatWindowSize {
+            width: size.x,
+            height: size.y,
+        }
+    } else {
+        lobby_panel_size(
+            sizing
+                .resized
+                .or(settings.as_deref().and_then(|s| s.chat_window)),
+            avail_window,
+            zoom.0,
+        )
+    };
     let (unread, urgent) = machine.unread_where(&TabFilter::standard(ChatTab::All));
     // Only the pill shows the count: an open panel is not drawn again for
     // a line arriving (its list is), nor for the drawer moving it aside.
-    let place_tag = u32::from(at_table);
-    let now = if ui.open {
+    // A panel that shuts keeps the place it stood in until it is gone.
+    let place_tag = match (at_table, shown, *shape) {
+        (true, false, Some((.., tag))) if tag > 0 => tag,
+        _ if docked => 2,
+        _ => u32::from(at_table),
+    };
+    let now = if shown {
         (true, minimised, false, 0, place_tag)
     } else {
         (false, false, urgent, unread, place_tag)
     };
-    let full = ui.open && !minimised;
+    let full = shown && !minimised;
     let want_h = if full { zpx(size.height) } else { Val::Auto };
-    let want_w = if ui.open { zpx(size.width) } else { Val::Auto };
+    let want_w = if shown { zpx(size.width) } else { Val::Auto };
     // A window put over the lobby's other panels stands on the solid glass,
     // so no line of theirs shows through its own; on the painting, docked or
     // at a table, it is the reading glass every panel wears.
     let mut floats = false;
-    let (left, right, bottom, radius, border) = if at_table {
+    let (left, right, bottom, radius, border) = if docked {
+        let (right, foot) = dock::corner();
+        (
+            Val::Auto,
+            Val::Px(right),
+            Val::Px(foot),
+            BorderRadius::all(Val::Px(frame.radius())),
+            UiRect::all(zpx(1.0)),
+        )
+    } else if at_table {
         let table_node = logpanel::root_node();
         let base_right = match table_node.right {
             Val::Px(r) => r,
@@ -187,7 +217,7 @@ pub(super) fn sync_lobby_window(
             zoom.0,
         );
         floats = full && !place::docked(place);
-        let left = if ui.open {
+        let left = if shown {
             zpx(place.left)
         } else {
             pill_left(&captions, window.y).unwrap_or(zpx(196.0))
@@ -202,7 +232,7 @@ pub(super) fn sync_lobby_window(
             } else {
                 BorderRadius::top(Val::Px(Frame::Lobby.radius()))
             },
-            if ui.open {
+            if shown {
                 UiRect::all(zpx(1.0))
             } else {
                 UiRect::ZERO
@@ -229,7 +259,7 @@ pub(super) fn sync_lobby_window(
     let root = if let Some((root, ..)) = roots.iter().next() {
         root
     } else {
-        let initial_vis = if ui.open {
+        let initial_vis = if shown {
             Visibility::Visible
         } else {
             Visibility::Hidden
@@ -258,11 +288,13 @@ pub(super) fn sync_lobby_window(
                 crate::shellkit::glass::rim(),
                 elevation(),
                 stacked(0),
+                // At the foot of the table it shares the table's own rung.
+                ZIndex(1),
                 initial_vis,
                 Pop::default(),
             ))
             .id();
-        if at_table && !ui.open {
+        if at_table && !shown {
             *shape = Some(now);
             windows.lobby = Drawn::default();
             return;
@@ -274,7 +306,7 @@ pub(super) fn sync_lobby_window(
         // then becomes the pill (in the lobby) or hides (at the table).
         let was_open = shape.is_some_and(|s| s.0);
         let same_place = shape.is_some_and(|s| s.4 == place_tag);
-        if was_open && !ui.open && same_place {
+        if was_open && !shown && same_place {
             if !pop.closing {
                 *pop = Pop::CLOSING;
             }
@@ -283,7 +315,7 @@ pub(super) fn sync_lobby_window(
                 return;
             }
         }
-        if at_table && !ui.open {
+        if at_table && !shown {
             if *shape != Some(now) {
                 *shape = Some(now);
                 commands.entity(root).despawn_children();
@@ -292,16 +324,16 @@ pub(super) fn sync_lobby_window(
             seen.set_if_neq(Visibility::Hidden);
             return;
         }
-        seen.set_if_neq(if ui.open {
+        seen.set_if_neq(if shown {
             Visibility::Visible
         } else {
             Visibility::Hidden
         });
         let grew = !at_table && shape.is_some_and(|s| !s.0 && unread > s.3);
-        if *shape != Some(now) && (was_open != ui.open || !same_place || grew || shape.is_none()) {
+        if *shape != Some(now) && (was_open != shown || !same_place || grew || shape.is_none()) {
             *pop = Pop::OPENING;
             *transform = opening_transform;
-        } else if pop.closing && ui.open {
+        } else if pop.closing && shown {
             // Opened again while it shrank: it grows back from there.
             *pop = Pop::OPENING;
         }
@@ -343,7 +375,10 @@ pub(super) fn sync_lobby_window(
         commands.entity(root).despawn_children();
         *drawn = Drawn::default();
         drawn.root = Some(root);
-        if !ui.open {
+        commands
+            .entity(root)
+            .insert(if docked { dock_stack() } else { stacked(0) });
+        if !shown {
             let pill = chat_pill(&mut commands, &fonts, lang, unread, urgent);
             commands.entity(root).add_child(pill);
             return;
@@ -356,9 +391,11 @@ pub(super) fn sync_lobby_window(
             }
             drawn.head = Some(ids.head);
         } else {
-            let handle = resize::handle_for(&mut commands, frame);
             commands.entity(root).add_children(&ids.all());
-            commands.entity(root).add_child(handle);
+            if !docked {
+                let handle = resize::handle_for(&mut commands, frame);
+                commands.entity(root).add_child(handle);
+            }
             drawn.head = Some(ids.head);
             drawn.sub = Some(ids.sub);
             drawn.note = Some(ids.note);
@@ -366,7 +403,7 @@ pub(super) fn sync_lobby_window(
             drawn.composer = Some(ids.composer);
         }
     }
-    if !ui.open {
+    if !shown {
         return;
     }
     // A tab press or submit asks to see the end once. Leaving this set
@@ -398,7 +435,8 @@ pub(super) fn sync_lobby_window(
 }
 
 /// What the panel's frame was drawn as: open, minimised, a whisper
-/// waiting, the unread count, whether at a table.
+/// waiting, the unread count, and where: 0 in the lobby, 1 over the table,
+/// 2 at its foot.
 pub(super) type LobbyShape = (bool, bool, bool, u32, u32);
 
 /// The chat window's opening and closing, on [`crate::hud::motion`]'s

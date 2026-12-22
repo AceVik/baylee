@@ -183,7 +183,9 @@ pub(crate) fn open_on_chat(host: &mut SocialHost, ui: &mut ChatUi, duel: Option<
 
 /// The doors at the table (§4.1): the log's scroll and `L` open/close the
 /// standalone game log panel (and shut the chat if it stood open); the
-/// bubble opens the chat window on the last chat tab (or closes it).
+/// bubble folds the chat at the foot of the table and takes it out again,
+/// or opens the window: on what waits unread elsewhere, and where the foot
+/// has no room for the chat.
 pub(super) fn doors(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
@@ -231,6 +233,15 @@ pub(super) fn doors(
                 ui.open = false;
                 ui.typing = false;
                 host.act(Intent::Panel(None));
+            } else if let Some(tab) = host
+                .machine()
+                .filter(|_| ui.may_dock)
+                .and_then(|machine| dock::waiting_elsewhere(machine, ui))
+            {
+                open_on_chat(&mut host, ui, Some(&mut duel));
+                select_tab(&mut host, ui, tab);
+            } else if ui.may_dock {
+                ui.fold = Some(ui.docked);
             } else {
                 open_on_chat(&mut host, ui, Some(&mut duel));
                 ui.typing = true;

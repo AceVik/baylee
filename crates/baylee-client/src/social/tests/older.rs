@@ -12,12 +12,12 @@ use crate::social::window::{self, ChatPress, Older, OlderPress, Part};
 use crate::ui_button::testing;
 
 /// Three games in the order they were played.
-const FIRST: &str = "0199c000-0000-7000-8000-000000000001";
-const SECOND: &str = "0199d000-0000-7000-8000-000000000002";
+pub(super) const FIRST: &str = "0199c000-0000-7000-8000-000000000001";
+pub(super) const SECOND: &str = "0199d000-0000-7000-8000-000000000002";
 const THIRD: &str = "0199e000-0000-7000-8000-000000000003";
 
 /// The window with real presses.
-fn rig() -> Rig {
+pub(super) fn rig() -> Rig {
     let mut rig = Rig::new(true);
     let world = rig.app.world_mut();
     let window = world
@@ -29,7 +29,7 @@ fn rig() -> Rig {
     rig
 }
 
-fn sit(rig: &mut Rig, game: Option<&str>) {
+pub(super) fn sit(rig: &mut Rig, game: Option<&str>) {
     let table = game.map(|game| TableContext {
         game: game.into(),
         playing: true,
@@ -58,7 +58,7 @@ fn sit(rig: &mut Rig, game: Option<&str>) {
 }
 
 /// Bob says `text` at `game`.
-fn hear(rig: &mut Rig, game: &str, text: &str) {
+pub(super) fn hear(rig: &mut Rig, game: &str, text: &str) {
     let bob = Person {
         tag: BOB.into(),
         handle: format!("Bob#{BOB}"),
