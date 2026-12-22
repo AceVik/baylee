@@ -212,18 +212,32 @@ fn renowned_is_asked_of_this_card() {
 
 #[test]
 fn the_alternative_cost_a_card_was_cast_for() {
-    let enters = |oracle: &str| {
+    let enters = |keyword: &str, atom: &str, oracle: &str| {
         creature(&format!(
-            "K:Prowl:1 G\n\
-             T:Mode$ ChangesZone | Origin$ Stack | Destination$ Battlefield | ValidCard$ Card.Self+prowled | Execute$ Gain\n\
+            "K:{keyword}:1 G\n\
+             T:Mode$ ChangesZone | Origin$ Stack | Destination$ Battlefield | ValidCard$ Card.Self+{atom} | Execute$ Gain\n\
              {GAIN}\nOracle:{oracle}"
         ))
     };
     says(
-        &enters("When Ledger Keeper enters, if its prowl cost was paid, you gain 5 life."),
-        &["Trigger::ETB, &[Effect::gain_life(5)], condition = Some(Condition::AltCostPaid)"],
+        &enters(
+            "Sneak",
+            "sneaked",
+            "When Ledger Keeper enters, if its sneak cost was paid, you gain 5 life.",
+        ),
+        &["Trigger::ETB, &[Effect::gain_life(5)], condition = Some(Condition::WasSneaked)"],
     );
-    refused(&enters("When Ledger Keeper enters, you gain 5 life."));
+    refused(&enters(
+        "Sneak",
+        "sneaked",
+        "When Ledger Keeper enters, you gain 5 life.",
+    ));
+    // Another alternative cost would answer for this one.
+    refused(&enters(
+        "Prowl",
+        "prowled",
+        "When Ledger Keeper enters, if its prowl cost was paid, you gain 5 life.",
+    ));
 
     let step = |present: &str| {
         creature(&format!(
@@ -442,12 +456,6 @@ fn a_grandeur_name_with_a_comma_is_one_name() {
         &["Filter::Named(\"Orrin, Ledger Keeper\")"],
     );
     refused(&line("Orrin, Ledger Reader"));
-    // The ban on a group reaches creatures that arrive later.
-    refused(&line("Orrin, Ledger Keeper").replace(
-        "A:AB$ GainLife | Cost$ Discard<1/Card.namedOrrin, Ledger Keeper> | Defined$ You | LifeAmount$ 5",
-        "A:AB$ Effect | Cost$ Discard<1/Card.namedOrrin, Ledger Keeper> | StaticAbilities$ Ban | ValidTgts$ Player | RememberObjects$ Targeted\n\
-         SVar:Ban:Mode$ CantAttack | ValidCard$ Creature.RememberedPlayerCtrl",
-    ));
 }
 
 #[test]

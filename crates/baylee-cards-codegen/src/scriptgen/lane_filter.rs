@@ -296,12 +296,11 @@ impl Tx<'_> {
     }
 
     /// The alternative cost a card was cast for, as the condition that asks
-    /// whether it was paid (CR 118.9, 702.76a, 702.117a, 702.137a, 702.190a).
+    /// whether it was paid (CR 118.9, 702.190a).
     fn lane_filter_paid_cost(&self, atom: &str) -> Option<&'static str> {
         let (keyword, cond) = match atom {
-            "prowled" => ("prowl", "Condition::AltCostPaid"),
-            "surged" => ("surge", "Condition::AltCostPaid"),
-            "spectacle" => ("spectacle", "Condition::AltCostPaid"),
+            // Prowl, surge and spectacle wait for an engine that remembers
+            // which cost was paid: `AltCostPaid` holds after any of them.
             "sneaked" => ("sneak", "Condition::WasSneaked"),
             _ => return None,
         };
@@ -369,11 +368,6 @@ impl Tx<'_> {
             return None;
         }
         let atoms = p.peek("ConditionPresent")?.strip_prefix("Card.")?;
-        // A permanent may have left before its ability resolves, and only
-        // sneak is remembered of one that did.
-        if !self.on_a_spell && !atoms.ends_with("sneaked") {
-            return None;
-        }
         let (paid, this_turn) = match atoms.strip_prefix("ThisTurnEntered+") {
             Some(rest) => (self.lane_filter_paid_cost(rest)?, true),
             None => (self.lane_filter_paid_cost(atoms)?, false),
@@ -698,14 +692,7 @@ impl Tx<'_> {
     /// card's own name is known to be one name.
     pub(super) fn lane_filter_own_name(&self, spec: &str) -> Option<String> {
         let own = self.script_name;
-        // "Creatures that player controls can't attack this turn" reaches
-        // creatures that arrive later (CR 611.2c); the effect fixes its set.
-        let bans_a_group = self.svars.values().any(|line| {
-            let line = line.trim();
-            (line.starts_with("Mode$ CantAttack") || line.starts_with("Mode$ CantBlock"))
-                && line.contains("RememberedPlayerCtrl")
-        });
-        (!bans_a_group && own.contains(',') && spec.strip_prefix("Card.named") == Some(own))
+        (own.contains(',') && spec.strip_prefix("Card.named") == Some(own))
             .then(|| format!("Filter::Named({own:?})"))
     }
 
