@@ -29,7 +29,7 @@ pub(super) fn matches(
                 filter,
             },
             _,
-        ) => performed(event).is_some_and(|(done, player, object)| {
+        ) => performed(event, state).is_some_and(|(done, player, object)| {
             done == *action
                 && names(*who, player, state, you, context)
                 && (matches!(filter, Filter::Any)
@@ -106,19 +106,21 @@ pub(super) fn matches(
                             .iter()
                             .any(|&target| names(rel, target, state, you, context))
                     });
-                    (aimed_at || !permanents_cast_at(trigger, event, state, you, context).is_empty())
+                    (aimed_at
+                        || !permanents_cast_at(trigger, event, state, you, context).is_empty())
                         && (!only || objects.len() + players.len() == 1)
                         && crate::eval::matches_with_context(spell, state, cast, you, context)
                 })
         }
-        (Trigger::SpellOrAbility { who, spell, .. }, GameEvent::SpellCast { object, player, .. }) => {
-            spell.is_some_and(|filter| {
-                names(*who, *player, state, you, context)
-                    && state.object(*object).is_some_and(|cast| {
-                        crate::eval::matches_with_context(filter, state, cast, you, context)
-                    })
-            })
-        }
+        (
+            Trigger::SpellOrAbility { who, spell, .. },
+            GameEvent::SpellCast { object, player, .. },
+        ) => spell.is_some_and(|filter| {
+            names(*who, *player, state, you, context)
+                && state.object(*object).is_some_and(|cast| {
+                    crate::eval::matches_with_context(filter, state, cast, you, context)
+                })
+        }),
         (
             Trigger::SpellOrAbility { who, ability, .. },
             GameEvent::AbilityActivated {
@@ -141,9 +143,19 @@ pub(super) fn matches(
 }
 
 /// What `event` says was done, by whom, and by which permanent.
-pub(super) const fn performed(
+pub(super) fn performed(
     event: &GameEvent,
+    state: &GameState,
 ) -> Option<(KeywordAction, PlayerId, Option<DamageSourceRef>)> {
+    let now = |id: ObjectId| {
+        state.object(id).map(|object| {
+            let here = DamageSourceRef {
+                object: id,
+                version: object.version,
+            };
+            (object.controller, here)
+        })
+    };
     match *event {
         GameEvent::Performed {
             action,
@@ -152,6 +164,28 @@ pub(super) const fn performed(
         } => Some((action, player, object)),
         GameEvent::Connived { object, player } => {
             Some((KeywordAction::Connive, player, Some(object)))
+        }
+        GameEvent::BecameMonarch { player } => Some((KeywordAction::BecomeMonarch, player, None)),
+        GameEvent::RingTempted {
+            player,
+            ring_bearer: Some(bearer),
+            ..
+        } => {
+            let (_, bearer) = now(bearer)?;
+            Some((KeywordAction::ChooseRingBearer, player, Some(bearer)))
+        }
+        GameEvent::Shuffled {
+            player,
+            zone: crate::zone::Zone::Library,
+        } => Some((KeywordAction::Shuffle, player, None)),
+        GameEvent::Transformed { object, .. } => {
+            let (controller, object) = now(object)?;
+            Some((KeywordAction::Transform, controller, Some(object)))
+        }
+        GameEvent::PlayerLost { player, .. } => Some((KeywordAction::LoseGame, player, None)),
+        GameEvent::SpellCopied { object, player } => {
+            let (_, copy) = now(object)?;
+            Some((KeywordAction::CopySpell, player, Some(copy)))
         }
         _ => None,
     }
@@ -173,6 +207,9 @@ pub(super) fn amount(
         }
         Trigger::AttackersNumber { attackers, .. } => {
             attackers_number(attackers, event, batch, state, you, context)
+        }
+        Trigger::CountersPutTogether { .. } | Trigger::CardsMilled { .. } => {
+            super::lane_events::amount(trigger, event, batch, state, you, context)
         }
         _ => None,
     }
@@ -196,7 +233,7 @@ pub(super) fn found(
         .map(|(_, sources)| std::sync::Arc::new(sources))
 }
 
-fn names(
+pub(super) fn names(
     who: PlayerRel,
     player: PlayerId,
     state: &GameState,
@@ -429,14 +466,21 @@ fn attackers_number(
             .is_some_and(|o| crate::eval::matches_with_context(filter, state, o, you, context)))
     });
     let first = matching.next()?;
-    std::ptr::eq(&raw const first.event, event)
-        .then(|| u32::try_from(matching.count()).unwrap_or(u32::MAX).saturating_add(1))
+    std::ptr::eq(&raw const first.event, event).then(|| {
+        u32::try_from(matching.count())
+            .unwrap_or(u32::MAX)
+            .saturating_add(1)
+    })
 }
 
 /// How many loyalty counters were removed from `source` to activate the
 /// ability `event` is about (CR 606.4). The payment comes before it, and the
 /// batch begins with the activation.
-fn loyalty_counters_paid(event: &GameEvent, source: DamageSourceRef, batch: &[JournalEntry]) -> u32 {
+fn loyalty_counters_paid(
+    event: &GameEvent,
+    source: DamageSourceRef,
+    batch: &[JournalEntry],
+) -> u32 {
     let Some(at) = super::event_groups::index_of_event(event, batch) else {
         return 0;
     };

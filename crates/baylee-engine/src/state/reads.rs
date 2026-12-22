@@ -2244,6 +2244,10 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
+        | Trigger::CounterPut { filter: f, .. }
+        | Trigger::CountersPutTogether { filter: f, .. }
+        | Trigger::CardsMilled { filter: f, .. }
+        | Trigger::Crews { crew: f, .. }
         | Trigger::AttackersNumber { attackers: f, .. }
         | Trigger::LoyaltyCountersPaid { filter: f, .. }
         | Trigger::DamageAtOnce {
@@ -2264,6 +2268,9 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         } => {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
+        }
+        Trigger::AttachmentChanges { attachment, to, .. } => {
+            filter_reads_cast_origin_zone(attachment, 0) || filter_reads_cast_origin_zone(to, 0)
         }
         Trigger::SpellOrAbility { spell, ability, .. } => {
             spell.is_some_and(|sf| filter_reads_cast_origin_zone(sf, 0))
@@ -2762,6 +2769,10 @@ fn trigger_reads_fm(
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
+        | Trigger::CounterPut { filter: f, .. }
+        | Trigger::CountersPutTogether { filter: f, .. }
+        | Trigger::CardsMilled { filter: f, .. }
+        | Trigger::Crews { crew: f, .. }
         | Trigger::AttackersNumber { attackers: f, .. }
         | Trigger::LoyaltyCountersPaid { filter: f, .. }
         | Trigger::DamageAtOnce {
@@ -2782,6 +2793,9 @@ fn trigger_reads_fm(
         } => {
             filter_reads_fm(spell, filter_pred, 0)
                 || target.is_some_and(|tf| filter_reads_fm(tf, filter_pred, 0))
+        }
+        Trigger::AttachmentChanges { attachment, to, .. } => {
+            filter_reads_fm(attachment, filter_pred, 0) || filter_reads_fm(to, filter_pred, 0)
         }
         Trigger::SpellOrAbility { spell, ability, .. } => {
             spell.is_some_and(|sf| filter_reads_fm(sf, filter_pred, 0))

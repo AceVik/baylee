@@ -409,6 +409,7 @@ fn move_countered_spell(
     if !state.spell_can_be_countered(target_id) {
         return false;
     }
+    state.note_countered(target_id, you);
     state
         .journal
         .record(GameEvent::SpellCountered { object: target_id });

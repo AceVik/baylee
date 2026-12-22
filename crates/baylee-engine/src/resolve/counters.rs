@@ -246,7 +246,22 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let source = subjects::source(state, res)?;
             if subjects::on_battlefield(state, source) {
                 let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+                let had = state.object(source.object).map(|o| o.counters.get(kind));
                 crate::replacement::put_counters_by(state, res.controller, source.object, kind, n);
+                // CR 702.100b.
+                let evolve = state.object(res.on_stack).is_some_and(|ability| {
+                    ability.riders.iter().any(|rider| {
+                        matches!(
+                            rider,
+                            crate::object::Rider::SyntheticCondition(
+                                baylee_cards_dsl::Condition::EvolveFromEvent
+                            )
+                        )
+                    })
+                });
+                if evolve && state.object(source.object).map(|o| o.counters.get(kind)) > had {
+                    state.note_permanent(baylee_cards_dsl::KeywordAction::Evolve, source);
+                }
             }
             None
         }

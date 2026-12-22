@@ -1213,6 +1213,9 @@ impl Tx<'_> {
             "Drawn" => self.drawn_trigger(p, zoned),
             super::first_draw_reveal::REVEALED_MODE => self.draw_revealed_trigger(p),
             "TurnFaceUp" => self.turn_face_up_trigger(p, zoned),
+            "Transformed" if p.peek("ValidCard") != Some("Card.Self") => {
+                self.lane_events_event(mode, p)
+            }
             "Transformed" => self.transformed_trigger(p),
             "Cycled" => self.cycled_trigger(p, zoned),
             "Discarded" => self.discarded_trigger(p, zoned),
@@ -1223,7 +1226,7 @@ impl Tx<'_> {
             "CounterAddedOnce" => self.counter_added_once_trigger(p),
             "CounterAdded" => self
                 .wave29_modal_mana_counter_added_trigger(p)
-                .or_else(|| self.deny("trigger mode `CounterAdded`".to_string())),
+                .or_else(|| self.counter_put_trigger(p)),
             "CounterRemoved" => Self::wave29_modal_mana_counter_removed_trigger(p, zoned)
                 .or_else(|| self.deny("trigger mode `CounterRemoved`".to_string())),
             "PhaseIn" => self.phase_trigger(p, false),
@@ -1259,6 +1262,7 @@ impl Tx<'_> {
             "AbilityCast" => self.ability_cast_trigger(p, zoned),
             "CommitCrime" => self.commit_crime_trigger(p),
             "ManaExpend" => self.mana_expend_trigger(p),
+            "RingTemptsYou" if p.has("ValidCard") => self.lane_events_event(mode, p),
             "RingTemptsYou" => self.ring_tempts_you_trigger(p),
             "Clashed" => self.clashed_trigger(p),
             "Firebend" | "Firebends" => self.firebends_trigger(p),
@@ -1269,6 +1273,11 @@ impl Tx<'_> {
             | "CounterPlayerAddedAll"
             | "DamageAll"
             | "SpellAbilityCast" => self.lane_triggers_event(mode, p),
+            "Proliferate" | "DungeonCompleted" | "BecomeMonarch" | "LosesGame" | "Shuffled"
+            | "Explores" | "BecomeRenowned" | "Evolved" | "BecomesSaddled" | "SpellCopy"
+            | "Countered" | "Exiled" | "Milled" | "MilledOnce" | "MilledAll"
+            | "CounterAddedAll" | "TokenCreated" | "TokenCreatedOnce" | "Attached"
+            | "Unattached" | "Crewed" | "Saddled" => self.lane_events_event(mode, p),
             other => self.deny(format!("trigger mode `{other}`")),
         }
     }
@@ -3244,20 +3253,21 @@ impl Tx<'_> {
         // (`TriggeredCardController`, `EnchantedController`, `Opponent`) and
         // no effect here can ask them, so they are refused by name rather
         // than quietly asked of the wrong player.
-        let trigger_is_self = trigger == "Trigger::ETB"
-            || trigger == "Trigger::TurnedFaceUp"
-            || trigger == "Trigger::TransformsIntoThis"
-            || trigger == "Trigger::CycledThis"
-            || trigger == "Trigger::DiscardedThisByOpponent"
-            || trigger == "Trigger::BecomesBlocked"
-            || trigger == "Trigger::Mutates"
-            || trigger == "Trigger::PHASES_IN"
-            || trigger == "Trigger::PHASES_OUT"
-            || trigger == "Trigger::EXERTED_THIS"
-            || trigger.starts_with("Trigger::UnlockThisDoor(")
-            || trigger.contains("&Filter::This")
-            || raw_valid_is_self
-            || trigger_self_etb_kicked;
+        let trigger_is_self = !super::lane_events::is_about_another(&trigger)
+            && (trigger == "Trigger::ETB"
+                || trigger == "Trigger::TurnedFaceUp"
+                || trigger == "Trigger::TransformsIntoThis"
+                || trigger == "Trigger::CycledThis"
+                || trigger == "Trigger::DiscardedThisByOpponent"
+                || trigger == "Trigger::BecomesBlocked"
+                || trigger == "Trigger::Mutates"
+                || trigger == "Trigger::PHASES_IN"
+                || trigger == "Trigger::PHASES_OUT"
+                || trigger == "Trigger::EXERTED_THIS"
+                || trigger.starts_with("Trigger::UnlockThisDoor(")
+                || trigger.contains("&Filter::This")
+                || raw_valid_is_self
+                || trigger_self_etb_kicked);
         let optional_flag = match p.take("Optional").as_deref() {
             None => None,
             Some("Yes" | "True") => Some(true),
@@ -3498,6 +3508,12 @@ impl Tx<'_> {
         } else if is_loyalty_activated {
             self.trigger_mode
                 .replace("LoyaltyAbilityActivated".to_string())
+        } else if let Some(words) = self
+            .trigger_mode
+            .as_deref()
+            .and_then(super::lane_events::words_of)
+        {
+            self.trigger_mode.replace(words.to_string())
         } else {
             None
         };
@@ -5509,6 +5525,9 @@ impl Tx<'_> {
             | "Connives"
             | "CounterPlayerAddedAll"
             | "SpellAbilityCast"
+            | "Proliferate"
+            | "DungeonCompleted"
+            | "Milled"
             | "DamageAll" => true,
             "AbilityCast" => !p
                 .peek("ValidCard")

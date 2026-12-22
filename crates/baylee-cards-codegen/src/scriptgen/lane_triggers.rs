@@ -19,7 +19,7 @@ pub(super) fn binds_damage_source(trigger: &str) -> bool {
 }
 
 /// The player of a `ValidPlayer$` or a damage trigger's `ValidTarget$`.
-fn player_of(valid: &str) -> Option<&'static str> {
+pub(super) fn player_of(valid: &str) -> Option<&'static str> {
     Some(match valid {
         "You" | "Player.You" => "PlayerRel::You",
         "Player" => "PlayerRel::EachPlayer",
@@ -345,7 +345,7 @@ impl Tx<'_> {
         ))
     }
 
-    fn lane_triggers_cast_filter(&mut self, valid: &str) -> Option<String> {
+    pub(super) fn lane_triggers_cast_filter(&mut self, valid: &str) -> Option<String> {
         let expr = self.filter_expr_in_zone(valid, true)?;
         Some(format!("&{}", self.body.filter_static("TRIGGER", &expr)))
     }
@@ -376,7 +376,7 @@ impl Tx<'_> {
         }])
     }
 
-    fn lane_triggers_filter(&mut self, valid: &str) -> Option<String> {
+    pub(super) fn lane_triggers_filter(&mut self, valid: &str) -> Option<String> {
         if valid == "Card.Self" {
             return Some("&Filter::This".to_string());
         }

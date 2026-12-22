@@ -11339,6 +11339,8 @@ impl Tx<'_> {
                             | "AttackersDeclaredOneTarget"
                             | "BecomeMonstrous"
                             | "BecomesMonstrous"
+                            | "CounterAddedAll"
+                            | "MilledAll"
                             | "Scry"
                     )
                 ) =>

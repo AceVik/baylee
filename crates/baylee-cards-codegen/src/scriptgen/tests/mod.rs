@@ -7,6 +7,7 @@ mod archon_kismet;
 mod attachments;
 mod blocks_and_conditions;
 mod cast_and_attack;
+mod event_modes;
 mod choices_players;
 mod costs_and_refusals;
 mod costs_hexproof_counters;

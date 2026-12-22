@@ -69,6 +69,7 @@ mod instead;
 mod keywords;
 mod kicker;
 mod lane_filter;
+mod lane_events;
 mod lane_triggers;
 mod linked_steps;
 mod mana;

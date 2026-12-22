@@ -59,6 +59,9 @@ pub(super) fn hits_with_context(
     you: PlayerId,
 ) -> u32 {
     match trigger {
+        Trigger::CounterPut { .. } | Trigger::CardsMilled { .. } => {
+            super::lane_events::hits(trigger, event, batch, state, you, context)
+        }
         Trigger::TargetedByOpponent {
             filter,
             you: counts_you,
@@ -169,6 +172,7 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
         | Trigger::LeavesBattlefield(_)
         | Trigger::LinkedCreatureLeaves
         | Trigger::Sacrificed { .. }
+        | Trigger::AttachmentChanges { apart: true, .. }
         | Trigger::Exploited { .. } => true,
         Trigger::ChangesZoneAll {
             origin,
@@ -2149,6 +2153,14 @@ fn matches(
             | Trigger::SpellOrAbility { .. },
             _,
         ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
+        (
+            Trigger::CounterPut { .. }
+            | Trigger::CountersPutTogether { .. }
+            | Trigger::CardsMilled { .. }
+            | Trigger::AttachmentChanges { .. }
+            | Trigger::Crews { .. },
+            _,
+        ) => super::lane_events::hits(trigger, event, batch, state, you, context) > 0,
         _ => false,
     }
 }

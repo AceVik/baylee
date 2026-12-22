@@ -766,6 +766,10 @@ impl GameLog {
             | GameEvent::PlayerFirebent { .. }
             | GameEvent::CommittedCrime { .. }
             | GameEvent::Performed { .. }
+            // The moves, the board and the ability they set off say it.
+            | GameEvent::Milled { .. }
+            | GameEvent::AttachmentChanged { .. }
+            | GameEvent::Crewed { .. }
             | GameEvent::ManaExpended { .. }
             | GameEvent::Clashed { .. }
             // Its `Revealed` is the line.

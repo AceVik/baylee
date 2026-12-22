@@ -189,6 +189,11 @@ pub(super) fn choose_poison(
         })
         .collect();
     crate::replacement::counter_order::enqueue_batch(state, plans, players);
+    state.note_performed(
+        baylee_cards_dsl::KeywordAction::Proliferate,
+        res.controller,
+        None,
+    );
     None
 }
 

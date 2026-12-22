@@ -131,8 +131,38 @@ fn resolve_explorer(
     Some((creature, present, player))
 }
 
+/// CR 701.44b: a permanent explores once all of it is done, whatever of it
+/// was impossible. What it sets off waits until the resolution is over, so
+/// it is told of here, before the card is put anywhere.
+fn note(
+    state: &mut GameState,
+    res: &Resolution,
+    creature: baylee_core::ids::ObjectId,
+    target: TargetSpec,
+    player: baylee_core::ids::PlayerId,
+) {
+    use baylee_cards_dsl::KeywordAction as Action;
+    let explorer = match target {
+        TargetSpec::ThisObject => super::subjects::source(state, res),
+        TargetSpec::EventObject => super::subjects::event(state, res),
+        _ => super::subjects::target(state, res, creature),
+    };
+    state.note_performed(Action::Explore, player, explorer);
+    let library = state.zones.list(ZoneLocation::Library(player));
+    if let Some(card) = library.last().and_then(|card| state.object(*card)) {
+        let land = card.characteristics().types.contains(TypeSet::LAND);
+        let of_what = if land {
+            Action::ExploreLand
+        } else {
+            Action::ExploreNonland
+        };
+        state.note_performed(of_what, player, explorer);
+    }
+}
+
 fn explore_now(state: &mut GameState, res: &mut Resolution, target: TargetSpec) -> Option<Pending> {
     let (creature, present, player) = resolve_explorer(state, res, target)?;
+    note(state, res, creature, target, player);
     let card = state
         .zones
         .list(ZoneLocation::Library(player))

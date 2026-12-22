@@ -489,6 +489,11 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::CycledThis
         | Trigger::Performs { .. }
         | Trigger::CountersPut { .. }
+        | Trigger::CounterPut { .. }
+        | Trigger::CountersPutTogether { .. }
+        | Trigger::CardsMilled { .. }
+        | Trigger::AttachmentChanges { .. }
+        | Trigger::Crews { .. }
         | Trigger::LoyaltyCountersPaid { .. }
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,

@@ -2479,6 +2479,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 .push((src_ref, tapped_ref));
                         }
                         cost_wizard::pay(&mut self.state, player, part, creature)?;
+                        let saddle = matches!(part, CostPart::Saddle(_));
+                        self.state.note_crewed(creature, subject_before, saddle);
                     }
                 }
                 CostPart::Waterbend(_) | CostPart::WaterbendX => {

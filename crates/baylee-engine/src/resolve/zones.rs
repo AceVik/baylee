@@ -2078,6 +2078,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 if kind == Some(ObjectKind::AbilityOnStack) {
                     counter_ability(state, res, target_id);
                 } else {
+                    state.note_countered(target_id, res.controller);
                     state
                         .journal
                         .record(GameEvent::SpellCountered { object: target_id });
@@ -2100,6 +2101,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             if let Some(&target_id) = res.targets.first()
                 && state.spell_can_be_countered(target_id)
             {
+                state.note_countered(target_id, res.controller);
                 state
                     .journal
                     .record(GameEvent::SpellCountered { object: target_id });
@@ -2121,6 +2123,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             if let Some(&target_id) = res.targets.first()
                 && state.spell_can_be_countered(target_id)
             {
+                state.note_countered(target_id, res.controller);
                 state
                     .journal
                     .record(GameEvent::SpellCountered { object: target_id });

@@ -298,6 +298,14 @@ pub(super) fn event_player_for(
             .filter(|d| d.sacrificed)
             .map(|d| d.controller);
     }
+    if let Trigger::Performs { .. } = trigger {
+        return super::lane_triggers::performed(&entry.event, state).map(|(_, player, _)| player);
+    }
+    if let (Trigger::CardsMilled { once, .. }, GameEvent::Milled { player, .. }) =
+        (trigger, &entry.event)
+    {
+        return (*once != baylee_cards_dsl::MilledOnce::Time).then_some(*player);
+    }
     if let (
         Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAgainst { .. }
@@ -566,9 +574,11 @@ pub(super) fn event_object_for(
             ) => Some(*recipient),
             _ => None,
         },
-        (Trigger::Performs { .. }, event) => super::lane_triggers::performed(event)?
+        (Trigger::Performs { .. }, event) => super::lane_triggers::performed(event, state)?
             .2
             .map(|it| it.object),
+        (Trigger::AttachmentChanges { .. }, GameEvent::AttachmentChanged { host: it, .. })
+        | (Trigger::Crews { .. }, GameEvent::Crewed { vehicle: it, .. }) => Some(it.object),
         (
             Trigger::BlocksOrBecomesBlockedBy(_) | Trigger::BlocksOrBecomesBlockedByOneOrMore(_),
             GameEvent::BecameBlocker {

@@ -787,7 +787,27 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::Performs { action, .. } => match action {
             baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
             baylee_cards_dsl::KeywordAction::Connive => &["connives"],
+            baylee_cards_dsl::KeywordAction::Explore
+            | baylee_cards_dsl::KeywordAction::ExploreLand
+            | baylee_cards_dsl::KeywordAction::ExploreNonland => &["explores"],
+            baylee_cards_dsl::KeywordAction::Proliferate => &["proliferate"],
+            baylee_cards_dsl::KeywordAction::CompleteDungeon => &["a dungeon"],
+            baylee_cards_dsl::KeywordAction::BecomeRenowned => &["renowned"],
+            baylee_cards_dsl::KeywordAction::Evolve => &["evolves"],
+            baylee_cards_dsl::KeywordAction::BecomeSaddled => &["saddled"],
+            baylee_cards_dsl::KeywordAction::CounterSpell => &["counters a"],
+            baylee_cards_dsl::KeywordAction::HaveSpellCountered => &["is countered"],
+            baylee_cards_dsl::KeywordAction::BecomeMonarch => &["the monarch"],
+            baylee_cards_dsl::KeywordAction::ChooseRingBearer => &["ring-bearer"],
+            baylee_cards_dsl::KeywordAction::Shuffle => &["shuffle"],
+            baylee_cards_dsl::KeywordAction::Transform => &["transforms"],
+            baylee_cards_dsl::KeywordAction::LoseGame => &["loses the game"],
+            baylee_cards_dsl::KeywordAction::CopySpell => &["copy", "copies"],
         },
+        T::CounterPut { .. } | T::CountersPutTogether { .. } => &["counter"],
+        T::CardsMilled { .. } => &["mill"],
+        T::AttachmentChanges { .. } => &["attached"],
+        T::Crews { .. } => &["crews", "saddles"],
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
         T::AttackersNumber { .. } => &["attack"],
@@ -922,6 +942,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealtCombatDamage(filter)
         | Trigger::Performs { filter, .. }
         | Trigger::CountersPut { filter, .. }
+        | Trigger::CounterPut { filter, .. }
+        | Trigger::Crews { crew: filter, .. }
         | Trigger::SpellCast(filter)
         | Trigger::SpellCastUsingSourceMana(filter)
         | Trigger::SpellCastOrCopied(filter)

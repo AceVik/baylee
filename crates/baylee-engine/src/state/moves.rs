@@ -839,6 +839,12 @@ impl GameState {
             let controller = object.controller;
             self.per_turn.revolt[usize::from(controller.get())] = true;
         }
+        if from_zone == Zone::Battlefield
+            && to.zone() != Zone::Battlefield
+            && let Some(host) = self.object(id).and_then(|object| object.attached_to)
+        {
+            self.note_attachment(id, Some(host));
+        }
         self.remember_damage_source(id);
         let previous_source = self.source_identity(id);
         if from_zone == Zone::Battlefield && to.zone() != Zone::Battlefield {
@@ -1623,6 +1629,11 @@ impl GameState {
             },
             departure,
         );
+        if to.zone() == Zone::Battlefield
+            && self.object(id).is_some_and(|object| object.attached_to.is_some())
+        {
+            self.note_attachment(id, None);
+        }
         if to.zone() == Zone::Exile
             && let Some((host, host_version, host_acquisition)) = exile_link_source
         {
@@ -2218,6 +2229,7 @@ impl GameState {
                 Cause::Effect,
             );
         }
+        self.note_milled(player, &top);
         top
     }
 

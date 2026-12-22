@@ -1216,7 +1216,7 @@ macro_rules! eternalize {
 pub mod prelude {
     pub use crate::ability::{
         AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
-        ActivatedUse, AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
+        ActivatedUse, AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction, MilledOnce,
         LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TargetSourceKind, Trigger,
         TriggerEventKind, TriggerModes, TriggerZone,
     };

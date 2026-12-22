@@ -866,9 +866,12 @@ fn apply_attachment_sbas(
     }
     for id in unattaching {
         if let Some(obj) = state.object_mut(id) {
-            obj.attached_to = None;
+            let was_on = obj.attached_to.take();
             obj.set_attached_player(None);
             obj.riders.retain(|r| *r != crate::object::Rider::Bestowed);
+            if was_on.is_some() {
+                state.note_attachment(id, was_on);
+            }
         }
         // The same projection input as the attaching side: an Equipment
         // grants through `Filter::AttachedToBySource`, so a host that is

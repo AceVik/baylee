@@ -1871,6 +1871,76 @@ pub enum Trigger {
         /// The activated abilities that count, if any do.
         ability: Option<ActivatedUse>,
     },
+    /// Every single counter put on a permanent, one trigger for each of
+    /// them: "whenever a +1/+1 counter is put on this creature" triggers
+    /// twice for two. A permanent that enters with counters counts (CR
+    /// 122.6). `EventObject` is the permanent.
+    CounterPut {
+        /// Who puts it.
+        by: crate::PlayerRel,
+        /// Of which kind; any where the card names none.
+        kind: Option<crate::CounterKind>,
+        /// The permanent that gets it.
+        filter: &'static Filter,
+    },
+    /// Counters one instruction puts on one or more permanents, one trigger
+    /// for all of them: "whenever one or more +1/+1 counters are put on one
+    /// or more Humans you control". `EventAmount` is how many.
+    CountersPutTogether {
+        /// Who puts them.
+        by: crate::PlayerRel,
+        /// Of which kind; any where the card names none.
+        kind: Option<crate::CounterKind>,
+        /// The permanents that count.
+        filter: &'static Filter,
+    },
+    /// Cards are milled (CR 701.17a). A card counts as it is in the zone it
+    /// came to, where that is a public one (CR 701.17c). `EventAmount` is
+    /// how many of them match.
+    CardsMilled {
+        /// Whose library they come from.
+        who: crate::PlayerRel,
+        /// The cards that count.
+        filter: &'static Filter,
+        /// How often it triggers.
+        once: MilledOnce,
+    },
+    /// An Aura, Equipment or Fortification becomes attached to a permanent,
+    /// also one that enters attached, or becomes unattached from it, also as
+    /// it leaves the battlefield (CR 701.3, 603.10a). `EventObject` is that
+    /// permanent.
+    AttachmentChanges {
+        /// What is attached.
+        attachment: &'static Filter,
+        /// The permanent it is attached to.
+        to: &'static Filter,
+        /// It becomes unattached.
+        apart: bool,
+    },
+    /// A creature crews a Vehicle or saddles a Mount: it is tapped to pay
+    /// for the ability (CR 702.122b, 702.171b). `EventObject` is the Vehicle
+    /// or the Mount.
+    Crews {
+        /// The creature.
+        crew: &'static Filter,
+        /// It crews a Vehicle.
+        vehicles: bool,
+        /// It saddles a Mount.
+        mounts: bool,
+        /// Only "during your main phase".
+        in_your_main_phase: bool,
+    },
+}
+
+/// How often [`Trigger::CardsMilled`] triggers for cards milled at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MilledOnce {
+    /// Once for each card: "whenever a player mills a nonland card".
+    Card,
+    /// Once for each player: "whenever a player mills one or more cards".
+    Player,
+    /// Once, whoever milled them: "whenever one or more cards are milled".
+    Time,
 }
 
 /// The activated abilities [`Trigger::SpellOrAbility`] is about.
@@ -1921,6 +1991,42 @@ pub enum KeywordAction {
     /// its counters, and also when it has left the battlefield in the
     /// meantime, as it was last there (CR 701.50c).
     Connive,
+    /// A creature explores (CR 701.44b), whatever came of it.
+    Explore,
+    /// A creature explores a land card: that is what was revealed.
+    ExploreLand,
+    /// A creature explores a nonland card.
+    ExploreNonland,
+    /// A player proliferates (CR 701.34a), also one who chooses nothing.
+    Proliferate,
+    /// A player completes a dungeon (CR 309.7).
+    CompleteDungeon,
+    /// A creature becomes renowned (CR 702.112b).
+    BecomeRenowned,
+    /// A creature evolves: its evolve ability puts one or more +1/+1
+    /// counters on it (CR 702.100b).
+    Evolve,
+    /// A Mount that is not saddled becomes saddled (CR 702.171b), which it
+    /// does for the first time that turn.
+    BecomeSaddled,
+    /// A spell or ability a player controls counters a spell; the spell is
+    /// the object, as it last was on the stack.
+    CounterSpell,
+    /// A spell a player has cast is countered. A copy was never cast.
+    HaveSpellCountered,
+    /// A player becomes the monarch (CR 725.1).
+    BecomeMonarch,
+    /// A player the Ring tempts chooses their Ring-bearer, who is the object
+    /// (CR 701.54a).
+    ChooseRingBearer,
+    /// A player shuffles their library (CR 701.24a).
+    Shuffle,
+    /// A permanent transforms (CR 701.27a); the object is what it now is.
+    Transform,
+    /// A player loses the game (CR 104.3).
+    LoseGame,
+    /// A player copies a spell (CR 707.10); the copy is the object.
+    CopySpell,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

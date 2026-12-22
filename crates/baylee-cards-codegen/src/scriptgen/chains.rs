@@ -119,6 +119,15 @@ impl Tx<'_> {
         {
             return self.lane_triggers_those(&api, p, chain);
         }
+        if matches!(
+            self.trigger_mode.as_deref(),
+            Some("Attached" | "Unattached" | "Crewed" | "Saddled")
+        ) && matches!(
+            p.peek("Defined"),
+            Some("TriggeredCardLKICopy" | "TriggeredTargetLKICopy" | "TriggeredObjectLKICopy")
+        ) {
+            return self.lane_events_it(&api, p, chain);
+        }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
         if api == "ChangeZoneAll"

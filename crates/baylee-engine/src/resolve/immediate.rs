@@ -2694,6 +2694,7 @@ pub(super) fn exec_immediate(
             {
                 object.riders.push(crate::object::Rider::Saddled);
                 state.invalidate_projections();
+                state.note_permanent(baylee_cards_dsl::KeywordAction::BecomeSaddled, source);
             }
             None
         }
@@ -4106,10 +4107,13 @@ pub(super) fn exec_immediate(
         Effect::DetachSource => {
             let source = subjects::source(state, res)?;
             if subjects::on_battlefield(state, source) {
-                if let Some(object) = state.object_mut(source.object) {
-                    object.attached_to = None;
-                }
+                let was_on = state
+                    .object_mut(source.object)
+                    .and_then(|object| object.attached_to.take());
                 state.invalidate_projections();
+                if was_on.is_some() {
+                    state.note_attachment(source.object, was_on);
+                }
             }
             None
         }
@@ -4623,6 +4627,7 @@ pub(super) fn exec_immediate(
                     if let Some(obj) = state.object_mut(id) {
                         obj.attached_to = None;
                     }
+                    state.note_attachment(id, Some(host));
                 }
                 state.invalidate_projections();
             }
