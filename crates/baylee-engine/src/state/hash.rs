@@ -4059,6 +4059,17 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(617);
         }
+        // Lane mixed2: 680 to 699.
+        F::ToughnessAtMostAmount(amt) => {
+            h.u8(255);
+            h.u16(680);
+            hash_filter_amount(h, amt);
+        }
+        F::ToughnessAtLeastAmount(amt) => {
+            h.u8(255);
+            h.u16(681);
+            hash_filter_amount(h, amt);
+        }
     }
 }
 
@@ -4081,7 +4092,9 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::PowerAtMostAmount(amt)
         | F::PowerAtLeastAmount(amt)
         | F::PowerEqualsAmount(amt)
-        | F::ToughnessEqualsAmount(amt) => amount_filter_depth_exceeds(amt, depth + 1),
+        | F::ToughnessEqualsAmount(amt)
+        | F::ToughnessAtMostAmount(amt)
+        | F::ToughnessAtLeastAmount(amt) => amount_filter_depth_exceeds(amt, depth + 1),
         F::ByGift { ordinary, promised } => {
             filter_amount_depth_exceeds(ordinary, depth)
                 || filter_amount_depth_exceeds(promised, depth)

@@ -2108,7 +2108,9 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => amount_reads_resolution_player_at(amt, depth + 1),
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => amount_reads_resolution_player_at(amt, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => parts
             .iter()
             .any(|f| filter_reads_resolution_player_at(f, depth)),
@@ -2312,7 +2314,9 @@ pub(super) fn matches_in_resolution_with_chars(
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => {
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => {
             let Some(_guard) = eval::DynamicFilterDepthGuard::enter() else {
                 return false;
             };

@@ -94,6 +94,11 @@ impl Tx<'_> {
                 None
             };
         p.drop_prose();
+        if self.outgrown_check.is_some()
+            && p.peek("ConditionCheckSVar") == self.outgrown_check.as_deref()
+        {
+            p.take("ConditionCheckSVar");
+        }
         if api == "Pump" && Self::is_bare_target_only_pump(&p) {
             api = "TargetOnly".to_string();
         }

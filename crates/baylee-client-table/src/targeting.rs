@@ -880,6 +880,14 @@ fn matches_at(
             let target = eval_amount_at(view, amt, depth + 1)?;
             object.toughness.is_some_and(|t| i32::from(t) == target)
         }
+        Filter::ToughnessAtMostAmount(amt) => {
+            let max = eval_amount_at(view, amt, depth + 1)?;
+            object.toughness.is_some_and(|t| i32::from(t) <= max)
+        }
+        Filter::ToughnessAtLeastAmount(amt) => {
+            let min = eval_amount_at(view, amt, depth + 1)?;
+            object.toughness.is_some_and(|t| i32::from(t) >= min)
+        }
         Filter::ControlledBy(rel) => player_rel_matches(view, object.controller, *rel)?,
         Filter::OwnedBy(rel) => player_rel_matches(view, object.owner, *rel)?,
         Filter::AttackingYouOrYourPlaneswalker => attacking_you_or_planeswalker(view, object.id, false)?,

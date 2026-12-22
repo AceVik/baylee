@@ -1609,7 +1609,13 @@ impl Tx<'_> {
             if !Self::only_condition_keys_left(&probe) {
                 return None;
             }
-            let filter_expr = self.filter_expr_in_zone(&stripped, true)?;
+            let mut filter_expr = self.filter_expr_in_zone(&stripped, true)?;
+            // "A creature card put into a graveyard this way": one that went to
+            // exile instead is remembered too, and is none.
+            if origin == "Graveyard" && scope.from_battlefield {
+                filter_expr =
+                    format!("Filter::And(&[{filter_expr}, Filter::InZone(ZoneRef::Graveyard)])");
+            }
             let filter_name = self.body.filter_static("CHOOSE", &filter_expr);
             *p = probe;
             return Some(vec![format!(

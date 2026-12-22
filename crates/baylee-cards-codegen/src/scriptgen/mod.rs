@@ -68,6 +68,7 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_filter;
+mod lane_mixed2;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -715,6 +716,9 @@ struct Tx<'a> {
     /// `Card.Self+kicked <1|2>` on a dual-kicker permanent, carrying the
     /// remapped 0-based Oracle kicker index for `Condition::KickedWith`.
     trigger_self_etb_kicked_with: Option<u8>,
+    /// The `SVar` an effect line repeats as its condition although the trigger
+    /// already asks it (`lane_mixed2_outgrown_entry`).
+    outgrown_check: Option<String>,
     /// Set by `spell_cast_trigger` when a zoneless self-cast trigger carries an
     /// inline cast predicate (`+kicked`, `+wasCastFromYourHandByYou`,
     /// `+!wasCastFromExile`) alongside `Trigger::SpellCast(&Filter::This)`.
@@ -1006,6 +1010,7 @@ impl<'a> Tx<'a> {
             trigger_blocks_creature: false,
             trigger_self_etb_kicked: false,
             trigger_self_etb_kicked_with: None,
+            outgrown_check: None,
             trigger_self_spell_cond: None,
             in_granted_trigger: false,
             on_printed_trigger: false,

@@ -699,6 +699,16 @@ pub enum Filter {
     /// has now, so one that lost them has none. Appended to preserve replay
     /// identities.
     HasToxic,
+    // Lane mixed2.
+    /// Has toughness at most an amount: "all creatures with toughness less than
+    /// or equal to the number of Islands you control" (*Engulf the Shore*). An
+    /// object without a toughness never matches. Appended to preserve replay
+    /// identities.
+    ToughnessAtMostAmount(&'static crate::Amount),
+    /// Has toughness at least an amount; under [`Self::Not`] "with toughness less
+    /// than this creature's toughness" (*Thunderkin Awakener*). An object without
+    /// a toughness never matches. Appended to preserve replay identities.
+    ToughnessAtLeastAmount(&'static crate::Amount),
 }
 
 /// What kind of source produced mana a spell was cast with

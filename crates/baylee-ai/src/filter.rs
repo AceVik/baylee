@@ -627,6 +627,8 @@ impl HeuristicAgent {
         | Filter::PowerAtLeastAmount(_)
         | Filter::PowerEqualsAmount(_)
         | Filter::ToughnessEqualsAmount(_)
+        | Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_)
         | Filter::CmcEqualsChosenNumber
         | Filter::PowerEqualsChosenNumber
         | Filter::ToughnessEqualsChosenNumber

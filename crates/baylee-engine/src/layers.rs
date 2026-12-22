@@ -841,7 +841,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::PowerAtMostAmount(_)
         | Filter::PowerAtLeastAmount(_)
         | Filter::PowerEqualsAmount(_)
-        | Filter::ToughnessEqualsAmount(_) => true,
+        | Filter::ToughnessEqualsAmount(_)
+        | Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_) => true,
         Filter::OfSourceChosenColor | Filter::ChosenColor => matches!(
             modifier,
             Modifier::AddColor(_) | Modifier::SetColor(_) | Modifier::BecomeCopyOf(_)

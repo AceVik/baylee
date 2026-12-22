@@ -2987,6 +2987,10 @@ impl Tx<'_> {
                 }
             }
         }
+        self.outgrown_check = None;
+        let outgrown_cond = (mode == "ChangesZone")
+            .then(|| self.lane_mixed2_outgrown_entry(&mut p))
+            .flatten();
         // `(is_trigger_clause, condition_expr)` preserves exact existing clause
         // order when `NoResolvingCheck$` is absent, while cleanly partitioning
         // trigger-only clauses from genuine intervening-if clauses when
@@ -3070,6 +3074,9 @@ impl Tx<'_> {
             tagged_clauses.push((false, clause));
         }
         if let Some(clause) = self_etb_extra_cond {
+            tagged_clauses.push((false, clause.to_string()));
+        }
+        if let Some(clause) = outgrown_cond {
             tagged_clauses.push((false, clause.to_string()));
         }
         if let Some(clause) = werewolf_cond {

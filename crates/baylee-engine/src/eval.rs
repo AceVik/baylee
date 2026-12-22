@@ -1250,7 +1250,9 @@ pub(crate) fn matches_projected_with_choices(
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => {
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => {
             let Some(_guard) = DynamicFilterDepthGuard::enter() else {
                 return false;
             };
@@ -1344,6 +1346,8 @@ pub(crate) fn match_dynamic_amount_filter(
         Filter::PowerAtLeastAmount(_) => chars.power.is_some_and(|p| i64::from(p) >= bound),
         Filter::PowerEqualsAmount(_) => chars.power.is_some_and(|p| i64::from(p) == bound),
         Filter::ToughnessEqualsAmount(_) => chars.toughness.is_some_and(|t| i64::from(t) == bound),
+        Filter::ToughnessAtMostAmount(_) => chars.toughness.is_some_and(|t| i64::from(t) <= bound),
+        Filter::ToughnessAtLeastAmount(_) => chars.toughness.is_some_and(|t| i64::from(t) >= bound),
         _ => unreachable!("only dynamic amount filters"),
     }
 }
@@ -1614,7 +1618,9 @@ fn reads_announced_x_at(filter: &Filter, depth: u8) -> bool {
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => amount_reads_announced_x(amt, depth + 1),
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => amount_reads_announced_x(amt, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| reads_announced_x_at(f, depth))
         }
@@ -1717,6 +1723,8 @@ pub(crate) fn matches_for_x(
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
         | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt)
             if amount_reads_announced_x(amt, 0) =>
         {
             let chars = obj.characteristics();
@@ -1725,7 +1733,9 @@ pub(crate) fn matches_for_x(
                     Filter::PowerAtMostAmount(_)
                     | Filter::PowerAtLeastAmount(_)
                     | Filter::PowerEqualsAmount(_) => chars.power.is_some(),
-                    Filter::ToughnessEqualsAmount(_) => chars.toughness.is_some(),
+                    Filter::ToughnessEqualsAmount(_)
+                    | Filter::ToughnessAtMostAmount(_)
+                    | Filter::ToughnessAtLeastAmount(_) => chars.toughness.is_some(),
                     _ => true,
                 };
             };

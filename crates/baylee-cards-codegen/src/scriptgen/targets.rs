@@ -1791,6 +1791,8 @@ impl Tx<'_> {
                     expr
                 } else if let Some(expr) = self.lane_filter_atom(other, card_zone) {
                     expr
+                } else if let Some(expr) = self.lane_mixed2_atom(other) {
+                    expr
                 } else {
                     let (negated, name) = other
                         .strip_prefix("non")
