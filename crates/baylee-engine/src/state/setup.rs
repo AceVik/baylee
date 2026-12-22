@@ -546,6 +546,7 @@ impl GameState {
             super::reads::card_reads_first_spell_each_turn(def);
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
+        self.per_turn.track_emerged.0 |= super::reads::card_reads_emerged(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
@@ -690,6 +691,7 @@ impl GameState {
             super::reads::card_reads_first_spell_each_turn(def);
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
+        self.per_turn.track_emerged.0 |= super::reads::card_reads_emerged(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);

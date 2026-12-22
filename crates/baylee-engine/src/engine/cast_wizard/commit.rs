@@ -454,8 +454,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         // Mandatory additional cost parts (e.g. Toxic Deluge's pay X life).
         if wizard.option == Some(CastModeKind::Emerge) {
-            let emerge = face
-                .emerge
+            let emerge = wizard
+                .chosen_emerge()
                 .ok_or(EngineError::IllegalAction("no emerge cost on this spell"))?;
             let victim = wizard
                 .emerge_sacrifice
@@ -1391,6 +1391,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .expect("cast spell")
             .cast_history
             .set_caster(Some(player));
+        if self.state.per_turn.track_emerged.0
+            && let Some(obj) = self.state.object_mut(card)
+        {
+            obj.riders.retain(|r| *r != crate::object::Rider::Emerged);
+            if wizard.option == Some(CastModeKind::Emerge) {
+                obj.riders.push(crate::object::Rider::Emerged);
+            }
+        }
         if self.state.per_turn.track_cast_origin_zone.0
             && let Some(origin) = cast_origin_zone
             && matches!(

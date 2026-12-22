@@ -568,7 +568,14 @@ express at all yet.
   Cast as `CastModeKind::Emerge`: chooses a matching controlled permanent at
   announcement (CR 702.119c), reduces the spell's total generic mana cost by
   that permanent's mana value (CR 601.2f), and sacrifices that permanent when
-  paying the total cost (CR 601.2h).
+  paying the total cost (CR 601.2h). An effect gives a spell emerge at its own
+  mana cost with `Modifier::GrantEmergeCardManaCost` on a continuous effect
+  whose filter names the spells and `Filter::InZone(ZoneRef::Stack)`, the way
+  the other modifiers of a spell being cast are written. It is a way of its
+  own beside a printed emerge, so such a spell has two (`CastModeKind::Emerge`
+  twice, told apart by their cost), and a card without a mana cost gets none
+  (CR 118.6). Printed or given, the way is offered for a card's front face
+  only. The reader writes it for `Emerge:CardManaCost`.
 - `FaceDef.prototype: Option<Prototype>` (`Prototype::new(cost, power, toughness)`) —
   "Prototype [cost] — [P]/[T]" (CR 702.160, CR 719.3). Cast as
   `CastModeKind::Prototype` (`SpellForm::Prototype`), replacing the spell's and
@@ -4645,6 +4652,11 @@ Filters:
 - `Filter::HasToxic` — has toxic, whatever the number (CR 702.164a), read off
   the abilities it has now: a creature that lost its abilities has none. The
   reader writes it for `withToxic`.
+- `Filter::Emerged` — cast for an emerge cost, and since then the same object
+  (CR 400.7d): true of the spell, of its copies and of the permanent it
+  became, false once that left and came back. The fact (`Rider::Emerged`) is
+  written only in a game that holds a card asking for it. The client and the
+  house AI answer unknown.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →

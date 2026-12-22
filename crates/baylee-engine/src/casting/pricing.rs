@@ -356,6 +356,42 @@ pub fn effective_blitz_cost(
     })
 }
 
+/// The emerge abilities `card` has as the spell `face` makes (CR 702.119a),
+/// in the order they are offered: the printed one, then the one an effect
+/// gives it at its mana cost ([`baylee_cards_dsl::Modifier::GrantEmergeCardManaCost`]).
+///
+/// The two are two ways to cast the spell and the player takes either: Elder
+/// Deep-Fiend beside Xeketh emerges for {5}{U}{U} or for {8}. A grant equal to
+/// the printed cost, or a second grant, is the same way again. A face without
+/// a mana cost is given no way to be paid for (CR 118.6).
+#[must_use]
+pub fn effective_emerge_costs(
+    state: &GameState,
+    player: PlayerId,
+    card: ObjectId,
+    face: &baylee_cards_dsl::FaceDef,
+    face_idx: usize,
+) -> SmallVec<[baylee_cards_dsl::Emerge; 1]> {
+    let mut ways: SmallVec<[baylee_cards_dsl::Emerge; 1]> = face.emerge.into_iter().collect();
+    let granted = state.effects.may_change_spell_costs()
+        && has_a_printed_cost(&face.mana_cost)
+        && !collect_stack_modifiers(state, player, card, face_idx, |fx| {
+            matches!(
+                fx.modifier,
+                baylee_cards_dsl::Modifier::GrantEmergeCardManaCost
+            )
+            .then_some(())
+        })
+        .is_empty();
+    if granted {
+        let way = baylee_cards_dsl::Emerge::creature(face.mana_cost);
+        if !ways.contains(&way) {
+            ways.push(way);
+        }
+    }
+    ways
+}
+
 /// Alternative costs granted onto a spell on the stack (`GrantProwl`, `GrantFreerunning`).
 #[must_use]
 pub fn granted_stack_alternatives(

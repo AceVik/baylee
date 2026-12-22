@@ -90,6 +90,8 @@ pub use pricing::{
     reduction_amount, tap_colors, tap_colors_for, tap_to_pay_sources, tap_to_pay_sources_for,
     waterbend_sources,
 };
+// --- lane hand (22.12.2026) ---
+pub use pricing::effective_emerge_costs;
 
 /// Whether `player` can pay all non-mana flashback parts and mandatory
 /// additional costs on `face` to cast `card_id` from the graveyard.
@@ -3119,11 +3121,12 @@ pub(crate) fn can_cast_form_paying(
                 },
             );
         // Emerge (CR 702.119a), the offer's `CastModeKind::Emerge`.
+        let emerges = || effective_emerge_costs(state, player, card, face, 0);
         let any_emerge = front_now
             && front_target_ok
             && !flashback_only
             && !gy_alt_only
-            && face.emerge.is_some_and(|emerge| {
+            && emerges().iter().any(|&emerge| {
                 emerge_candidates(state, player, card, face, emerge)
                     .into_iter()
                     .any(|(_, mv)| {

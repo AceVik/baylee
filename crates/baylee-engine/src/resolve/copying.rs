@@ -223,6 +223,7 @@ fn copied_spell_riders(riders: &[crate::object::Rider]) -> Vec<crate::object::Ri
                     | R::ControlledSubtypeOnCast(_)
                     | R::BeheldCostPower(_, _, _)
                     | R::MayhemPaid
+                    | R::Emerged
             )
         })
         .collect()

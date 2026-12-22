@@ -275,7 +275,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return WizardStep::Continue;
                 }
                 let face = self.wizard_face(&wizard);
-                let Some(emerge) = face.emerge else {
+                let Some(emerge) = wizard.chosen_emerge() else {
                     self.cast_wizard = None;
                     return WizardStep::Yield(Err(EngineError::IllegalAction(
                         "no emerge cost on this spell",

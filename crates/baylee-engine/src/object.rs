@@ -1432,6 +1432,12 @@ pub enum Rider {
     Solved,
     /// A synthetic miracle trigger or its copy (CR 702.94b).
     MiracleTrigger,
+    // --- lane hand (22.12.2026) ---
+    /// The spell was cast for its emerge cost (CR 702.119a), and the
+    /// permanent it becomes emerged ([`baylee_cards_dsl::Filter::Emerged`]).
+    /// Written only while `PerTurn::track_emerged` says a card in the game
+    /// asks, so every other game hashes as before.
+    Emerged,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1611,6 +1617,7 @@ impl Rider {
             | Self::EncoreAbility
             | Self::CastOriginZone(_)
             | Self::MayhemPaid
+            | Self::Emerged
             | Self::UnearthAbility
             | Self::EvokedGrant
             | Self::GrantDeathExileAndGainLife(_)

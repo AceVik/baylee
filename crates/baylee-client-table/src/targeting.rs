@@ -765,6 +765,7 @@ fn matches_at(
         | Filter::ActivatedAbilityFrom(_)
         | Filter::HasRampage
         | Filter::HasToxic
+        | Filter::Emerged
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::BlockedBySource

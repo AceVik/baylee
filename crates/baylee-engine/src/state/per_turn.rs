@@ -454,6 +454,9 @@ pub struct PerTurn {
     /// Whether any card in this game reads `CastFromZone` / `SourceCastFromZone`
     /// for `Exile`, `Library`, or `Command` (`Rider::CastOriginZone`).
     pub track_cast_origin_zone: PerTurnTrackedFlag,
+    /// Whether any card in this game reads `Filter::Emerged`
+    /// (`Rider::Emerged`).
+    pub track_emerged: PerTurnTrackedFlag,
     /// Whether any card in this game reads `Filter::ExiledByYou` or
     /// `AltCastZones::ExiledByYou` (`Rider::ExiledBy`).
     pub track_exilers: PerTurnTrackedFlag,
@@ -1038,6 +1041,7 @@ impl PerTurn {
             cast_spells_this_turn: PerTurnTracked::default(),
             track_mana_types_spent: PerTurnTrackedFlag::default(),
             track_cast_origin_zone: PerTurnTrackedFlag::default(),
+            track_emerged: PerTurnTrackedFlag::default(),
             track_exilers: PerTurnTrackedFlag::default(),
             surveilled_cards: PerTurnTracked::default(),
             surveilled_seats: PerTurnTracked::default(),
@@ -1312,6 +1316,7 @@ impl PerTurn {
             cast_spells_this_turn: _,
             track_mana_types_spent: _,
             track_cast_origin_zone: _,
+            track_emerged: _,
             track_exilers: _,
             surveilled_cards: _,
             surveilled_seats: _,
