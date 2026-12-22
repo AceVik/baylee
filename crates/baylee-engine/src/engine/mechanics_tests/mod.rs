@@ -70,6 +70,7 @@ mod mana_from_creatures;
 mod modal_activated;
 mod names;
 mod noncombat_damage;
+mod once_each_turn_choice;
 mod powerstone;
 mod preparation;
 mod prevention_shields;
