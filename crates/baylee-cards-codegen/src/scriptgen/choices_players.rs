@@ -898,7 +898,6 @@ impl Tx<'_> {
         eq_num: Option<u16>,
     ) -> Option<String> {
         match (bound, eq_num) {
-            (Some(Bound::AtLeast(0)), _) => Some("Condition::Always".to_string()),
             (Some(Bound::AtLeast(n)), _) => Some(format!("Condition::AmountAtLeast({amt}, {n})")),
             (Some(Bound::AtMost(n)), _) => {
                 let next = n.checked_add(1)?;

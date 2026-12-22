@@ -8087,7 +8087,7 @@ fn wave28_effects_special_actions_and_combat_watches() {
     assert!(
         combat_ping.abilities[0].contains("TargetSpec::ObjectOfEventPlayer(")
             && combat_ping.abilities[0].contains(
-                "Effect::EventObjectDealsDamage { amount: Amount::EventAmount, target: TargetSpec::Target }"
+                "Effect::EventObjectDealsDamage { amount: Amount::EventAmount, target: TargetSpec::ObjectOfEventPlayer(&Filter::CREATURE) }"
             ),
         "expected ObjectOfEventPlayer + EventObjectDealsDamage: {}",
         combat_ping.abilities[0]

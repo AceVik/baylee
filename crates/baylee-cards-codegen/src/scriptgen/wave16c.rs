@@ -41,6 +41,9 @@ enum ChosenStep {
     Pass,
 }
 
+/// The objects of a sweep that names only players.
+const NOTHING: &str = "&Filter::Not(&Filter::Any)";
+
 impl Tx<'_> {
     /// True when the permanent chooses a player (`ChooseOpponent` or
     /// `ChooseAnyPlayer`) as it enters the battlefield (`CR 614.12a`).
@@ -725,7 +728,7 @@ impl Tx<'_> {
         };
         let mut exclude_event_object = false;
         let filter_expr = match ep.take("ValidCards") {
-            None => "&Filter::NONE".to_string(),
+            None => NOTHING.to_string(),
             Some(vc) => {
                 let mut cleaned = vc.clone();
                 if cleaned.contains("!IsRemembered") {
@@ -749,7 +752,7 @@ impl Tx<'_> {
             Some("You") => "Some(PlayerRel::You)",
             Some(_) => return None,
         };
-        if filter_expr == "&Filter::NONE" && players_expr == "None" {
+        if filter_expr == NOTHING && players_expr == "None" {
             return None;
         }
         if !ep.exhausted() {
