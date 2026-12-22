@@ -275,13 +275,12 @@ fn parse_face(lines: &[&str]) -> CardScript {
                     out.unknown_lines.push(line.to_string());
                 }
             }
-            "AlternateMode" => {
-                if out.alternate_mode.is_none() {
-                    out.alternate_mode = Some(rest.trim().to_string());
-                } else {
-                    out.unknown_lines.push(line.to_string());
-                }
-            }
+            "AlternateMode" => match out.alternate_mode.as_deref() {
+                None => out.alternate_mode = Some(rest.trim().to_string()),
+                // A few scripts say it twice, and the same thing both times.
+                Some(mode) if mode == rest.trim() => {}
+                Some(_) => out.unknown_lines.push(line.to_string()),
+            },
             "Variant" if rest.starts_with("UniversesWithin:FlavorName:") => {}
             "Loyalty" if rest.trim().parse::<u32>().is_ok() => {
                 out.loyalty = Some(rest.trim().to_string());

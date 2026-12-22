@@ -3141,3 +3141,23 @@ fn reduce_cost_check_svar_turn_history_and_refusals() {
         assert!(refused(bad), "must refuse:\n{bad}");
     }
 }
+
+#[test]
+fn a_header_said_twice_is_said_once() {
+    let twice = |again: &str| {
+        format!(
+            "Name:Front\nManaCost:R\nTypes:Creature Goblin\nPT:1/1\n\
+             AlternateMode:DoubleFaced\n{again}\nALTERNATE\n\
+             Name:Back\nTypes:Creature Goblin\nPT:2/2\nK:Trample\n"
+        )
+    };
+    assert!(
+        parse(&twice("AlternateMode:DoubleFaced"))
+            .unknown_lines
+            .is_empty()
+    );
+    assert_eq!(
+        parse(&twice("AlternateMode:Split")).unknown_lines,
+        ["AlternateMode:Split"]
+    );
+}
