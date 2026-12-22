@@ -166,7 +166,10 @@ the client release.
 4. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`. The tag
    builds nothing: it proves the run, promotes its packages (each x86-64 row
    making its `-v2` archive as it goes), signs and publishes, about 18
-   minutes (§"Build reuse and caches").
+   minutes (§"Build reuse and caches"). Once the release Mac's Android agent
+   is on ([mobile.md](mobile.md#optional-let-the-release-mac-do-it)), the tag
+   must be signed with an SSH key its signers file lists (`git tag -s`, with
+   `gpg.format=ssh`); until then nothing changes.
 
 The packages a tag promotes are kept for 14 days: a tag more than 14 days
 after its version commit needs that run re-run first.
@@ -634,9 +637,10 @@ runs held runners at once that day. It is off
 uploads while it is on.
 
 Desktop CI and landing cover Windows, macOS and Linux. The Android test
-package is signed by hand and added to the published release by
-`android.yml` ([its steps](mobile.md#the-android-package-of-a-release)); no
-tag and no landing waits for it. iOS is not released.
+package is signed by hand, or by the release Mac where its agent is on, and
+added to the published release by `android.yml`
+([its steps](mobile.md#the-android-package-of-a-release)); no tag and no
+landing waits for it. iOS is not released.
 The browser client ships in the server package (§"The server package"), and
 landing runs `cargo dev gate wasm`.
 
