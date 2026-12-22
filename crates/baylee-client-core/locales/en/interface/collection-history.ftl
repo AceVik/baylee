@@ -1,6 +1,8 @@
 ### One thing the interface says.
 # Arguments: rank
 CosmeticRankReward = Rank reward · { $rank }
+# Where a sleeve or playmat came from: given to this one player.
+CosmeticPersonalGift = A personal gift
 # The pill under a two-faced card's preview: hold Shift to turn it over.
 PreviewTurn = Turn over
 

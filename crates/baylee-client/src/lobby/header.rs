@@ -1822,6 +1822,26 @@ fn ancestor_visible(
     }
 }
 
+/// Asks whether a sheet is up, also one spawned earlier in the same frame,
+/// whose inherited visibility is not worked out yet.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct ModalProbe<'w, 's> {
+    scrims: Query<'w, 's, Entity, With<surfaces::ModalScrim>>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    vis: Query<'w, 's, &'static Visibility, Without<ToastLane>>,
+    nodes: Query<'w, 's, &'static Node, (Without<ToastLane>, Without<crate::update::UpdateToast>)>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl ModalProbe<'_, '_> {
+    pub(super) fn up(&self) -> bool {
+        self.scrims
+            .iter()
+            .any(|scrim| ancestor_visible(scrim, &self.parents, &self.vis, &self.nodes))
+    }
+}
+
 /// Whether a visible [`surfaces::ModalScrim`] stands, and if its modal foot has
 /// been laid out, how far that foot's top edge stands above the viewport's
 /// bottom (in UI units).

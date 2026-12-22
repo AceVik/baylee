@@ -282,6 +282,14 @@ impl Book {
         }
         self.owner.is_some()
     }
+    /// The account whose inventory this is, once Central has said who it is.
+    fn account(&self) -> Option<Id> {
+        #[cfg(feature = "dev-control")]
+        if self.dev_owner {
+            return Some([0xde; 16]);
+        }
+        self.owner.as_ref()?.public_id
+    }
     pub(crate) fn visible(&self) -> bool {
         self.screen != Screen::Closed
     }
