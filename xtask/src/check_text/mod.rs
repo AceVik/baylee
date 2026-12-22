@@ -76,7 +76,9 @@ pub(crate) fn check_set_line_matches_the_printing(
 ///
 /// The check is textual on purpose. It reads the printing's own sentence and
 /// then asks whether the card's source says a minimum of none *anywhere* —
-/// `TargetReq::up_to_one`, `up_to`, `x_targets` or a written-out `min: 0`.
+/// `TargetReq::up_to_one`, `up_to`, `up_to_amount`, `x_targets` or a
+/// written-out `min: 0` — or counts its targets between two amounts
+/// (`counted`: "exile target artifact … you may exile up to one other").
 /// That is coarse: a card with two targeted abilities where only one prints
 /// "up to" passes on the other's count. It is still worth having, because the
 /// failure it is written for is a card that says "up to" in its header and
@@ -112,6 +114,8 @@ pub(crate) fn check_target_counts_match_the_printing(
         "up_to_one(",
         "up_to(",
         "up_to_x(",
+        "up_to_amount(",
+        "TargetReq::counted(",
         "up_to_times_kicked(",
         "x_targets(",
         "min: 0",
@@ -349,6 +353,12 @@ pub(crate) fn check_player_targets_match_the_printing(
 /// - "you may play the exiled card without paying its mana cost" —
 ///   `MayPlayLinkedExile` asks with `min: 0` during resolution, including
 ///   each separately playable card linked by a copied hideaway trigger.
+/// - "you may activate abilities of creatures you control as though those
+///   creatures had haste" (Thousand-Year Elixir) —
+///   `ActivatesAsThoughWithHaste`, a permission again.
+/// - "you may exile up to one other target" (Return to Dust) — a count of
+///   targets between two amounts, read by [`a_target_count_has_room`]:
+///   naming the smaller number is the decline.
 ///
 /// A stub claims nothing and a `Partial` card has said in writing that it
 /// diverges, so both are skipped — the same two exemptions the checks above
@@ -502,7 +512,32 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "TaintedPact",
     "revert_cost: Some(",
     "grant_zone_permission: true",
+    "ActivatesAsThoughWithHaste",
 ];
+
+/// Whether a target count of the compiled definition runs between two
+/// different amounts, so that the player decides how many to name. "Exactly N"
+/// is written with the same amount twice and offers nothing.
+fn a_target_count_has_room(compiled: &str) -> bool {
+    let flat = compiled.split_whitespace().collect::<Vec<_>>().join(" ");
+    flat.split("CountBetween { min: ").skip(1).any(|rest| {
+        let mut depth = 0_i32;
+        let end = rest.find(|c: char| {
+            depth += i32::from(matches!(c, '{' | '(' | '['));
+            depth -= i32::from(matches!(c, '}' | ')' | ']'));
+            depth < 0
+        });
+        let bounds = rest[..end.unwrap_or(rest.len())]
+            .trim_end()
+            .trim_end_matches(',');
+        // The two amounts are equal exactly when ", max: " stands in the
+        // middle between two equal halves.
+        const BETWEEN: &str = ", max: ";
+        let half = bounds.len().saturating_sub(BETWEEN.len()) / 2;
+        !(bounds.is_char_boundary(half)
+            && bounds[half..].strip_prefix(BETWEEN) == Some(&bounds[..half]))
+    })
+}
 
 /// See above [`OFFERS_A_CHOICE`] for what it closes. A draft instruction is
 /// followed while the cards are drafted (CR 905.2), so its "you may" is
@@ -549,7 +584,7 @@ pub(crate) fn check_optional_clauses_are_offered(
     }
     // Everything else is a construct that appears in the rendering.
     let compiled = format!("{def:#?}");
-    if OFFERS_A_CHOICE.iter().any(|c| compiled.contains(c)) {
+    if OFFERS_A_CHOICE.iter().any(|c| compiled.contains(c)) || a_target_count_has_room(&compiled) {
         return;
     }
     println!("{slug}: the printing says \"you may\" and the code never asks");
@@ -1175,10 +1210,10 @@ mod printing_tests;
 #[cfg(test)]
 mod tests {
     use super::{
-        check_scope_matches_the_text, keyword_mentioned, total_counters_among_yours,
-        up_to_target_phrase,
+        a_target_count_has_room, check_scope_matches_the_text, keyword_mentioned,
+        total_counters_among_yours, up_to_target_phrase,
     };
-    use baylee_cards::dsl::KeywordSet;
+    use baylee_cards::dsl::{Amount, Condition, Filter, KeywordSet, TargetReq, TargetSpec};
 
     #[test]
     fn total_counter_scope_reads_the_typed_entry_and_static_amounts() {
@@ -1335,6 +1370,27 @@ mod tests {
             KeywordSet::CANT_BLOCK,
             "can't block",
         ));
+    }
+
+    #[test]
+    fn a_count_of_targets_offers_a_choice_only_between_two_amounts() {
+        const ONE: Amount = Amount::Fixed(1);
+        const MAYBE_TWO: Amount = Amount::IfCondition {
+            condition: &Condition::YourTurn,
+            then: &Amount::Fixed(2),
+            otherwise: &ONE,
+        };
+        let spec = TargetSpec::Object(&Filter::CREATURE);
+        for (req, room) in [
+            (TargetReq::counted(spec, &ONE, &MAYBE_TWO), true),
+            (TargetReq::up_to_amount(spec, &MAYBE_TWO), true),
+            (TargetReq::exactly_amount(spec, &MAYBE_TWO), false),
+            (TargetReq::one(spec), false),
+        ] {
+            for compiled in [format!("{req:#?}"), format!("{req:?}")] {
+                assert_eq!(a_target_count_has_room(&compiled), room, "{compiled}");
+            }
+        }
     }
 
     #[test]
