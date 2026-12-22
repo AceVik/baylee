@@ -327,6 +327,8 @@ pub mod pilfering_hawk;
 pub mod port_of_karfell;
 #[path = "khm/priest_of_the_haunted_edge.rs"]
 pub mod priest_of_the_haunted_edge;
+#[path = "khm/provoke_the_trolls.rs"]
+pub mod provoke_the_trolls;
 #[path = "khm/quakebringer.rs"]
 pub mod quakebringer;
 #[path = "khm/raiders_karve.rs"]

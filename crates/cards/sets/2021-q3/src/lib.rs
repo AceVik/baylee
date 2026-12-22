@@ -233,6 +233,8 @@ pub mod devoted_paladin;
 pub mod devour_intellect;
 #[path = "afr/dire_wolf_prowler.rs"]
 pub mod dire_wolf_prowler;
+#[path = "mid/diregraf_horde.rs"]
+pub mod diregraf_horde;
 #[path = "mid/diregraf_rebirth.rs"]
 pub mod diregraf_rebirth;
 #[path = "afr/displacer_beast.rs"]
@@ -311,6 +313,8 @@ pub mod fangblade_brigand;
 pub mod farideh_devil_s_chosen;
 #[path = "afr/farideh_s_fireball.rs"]
 pub mod farideh_s_fireball;
+#[path = "mid/fateful_absence.rs"]
+pub mod fateful_absence;
 #[path = "afr/fates_reversal.rs"]
 pub mod fates_reversal;
 #[path = "afr/feign_death.rs"]
@@ -497,6 +501,8 @@ pub mod klauth_unrivaled_ancient;
 pub mod krydle_of_baldur_s_gate;
 #[path = "mic/kurbis_harvest_celebrant.rs"]
 pub mod kurbis_harvest_celebrant;
+#[path = "mic/kyler_sigardian_emissary.rs"]
+pub mod kyler_sigardian_emissary;
 #[path = "afr/lair_of_the_hydra.rs"]
 pub mod lair_of_the_hydra;
 #[path = "mid/lambholt_harrier.rs"]
@@ -513,6 +519,8 @@ pub mod lier_disciple_of_the_drowned;
 pub mod liesa_forgotten_archangel;
 #[path = "afr/lightfoot_rogue.rs"]
 pub mod lightfoot_rogue;
+#[path = "mid/locked_in_the_cemetery.rs"]
+pub mod locked_in_the_cemetery;
 #[path = "afr/long_rest.rs"]
 pub mod long_rest;
 #[path = "mid/lord_of_the_forsaken.rs"]
@@ -599,6 +607,8 @@ pub mod odric_s_outrider;
 pub mod old_gnawbone;
 #[path = "mid/old_stickfingers.rs"]
 pub mod old_stickfingers;
+#[path = "mid/olivia_s_midnight_ambush.rs"]
+pub mod olivia_s_midnight_ambush;
 #[path = "mid/ominous_roost.rs"]
 pub mod ominous_roost;
 #[path = "mid/organ_hoarder.rs"]
@@ -785,6 +795,8 @@ pub mod sphere_of_annihilation;
 pub mod spiked_pit_trap;
 #[path = "afr/split_the_party.rs"]
 pub mod split_the_party;
+#[path = "afr/spoils_of_the_hunt.rs"]
+pub mod spoils_of_the_hunt;
 #[path = "mic/stalwart_pathlighter.rs"]
 pub mod stalwart_pathlighter;
 #[path = "mid/startle.rs"]

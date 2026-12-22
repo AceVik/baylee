@@ -8514,6 +8514,40 @@ pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 2/2 green Spider with reach.
+pub static SPIDER_2_2_GREEN_REACH: TokenDef = TokenDef {
+    name: "Spider",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIDER],
+    power: Some(2),
+    toughness: Some(2),
+    keywords: KeywordSet::REACH,
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 green Phyrexian Beast with toxic 1.
+pub static PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1: TokenDef = TokenDef {
+    name: "Phyrexian Beast",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::PHYREXIAN, creature::BEAST],
+    power: Some(3),
+    toughness: Some(3),
+    abilities: &[AbilityDef::Toxic { poison: 1 }],
+    ..TokenDef::DEFAULT
+};
+
+/// */* blue Spirit with flying.
+pub static SPIRIT_X_X_BLUE_FLYING: TokenDef = TokenDef {
+    name: "Spirit",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIRIT],
+    keywords: KeywordSet::FLYING,
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -9953,6 +9987,9 @@ pub static ALL: &[&TokenDef] = &[
     &tokens::CHITTERING_HOST,
     &tokens::TITANIA_GAEA_INCARNATE,
     &tokens::RAGNAROK_DIVINE_DELIVERANCE,
+    &SPIDER_2_2_GREEN_REACH,
+    &PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1,
+    &SPIRIT_X_X_BLUE_FLYING,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -10600,6 +10637,9 @@ pub static GENERATED: &[&TokenDef] = &[
     &GIANT_WARRIOR_5_5_WHITE,
     &ELEMENTAL_1_1_RED_AE9C16E05,
     &SPIRIT_X_X_WHITE,
+    &SPIDER_2_2_GREEN_REACH,
+    &PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1,
+    &SPIRIT_X_X_BLUE_FLYING,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

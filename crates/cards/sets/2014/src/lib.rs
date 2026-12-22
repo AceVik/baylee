@@ -791,6 +791,8 @@ pub mod meditation_puzzle;
 pub mod meletis_astronomer;
 #[path = "ktk/mer_ek_nightblade.rs"]
 pub mod mer_ek_nightblade;
+#[path = "pm15/mercurial_pretender.rs"]
+pub mod mercurial_pretender;
 #[path = "m15/meteorite.rs"]
 pub mod meteorite;
 #[path = "m15/military_intelligence.rs"]
@@ -1151,6 +1153,8 @@ pub mod sidisi_brood_tyrant;
 pub mod sidisi_s_pet;
 #[path = "c14/siege_behemoth.rs"]
 pub mod siege_behemoth;
+#[path = "pm15/siege_dragon.rs"]
+pub mod siege_dragon;
 #[path = "ktk/siege_rhino.rs"]
 pub mod siege_rhino;
 #[path = "ktk/siegecraft.rs"]
@@ -1407,6 +1411,8 @@ pub mod war_name_aspirant;
 pub mod war_wing_siren;
 #[path = "bng/warchanter_of_mogis.rs"]
 pub mod warchanter_of_mogis;
+#[path = "m15/warden_of_the_beyond.rs"]
+pub mod warden_of_the_beyond;
 #[path = "ktk/warden_of_the_eye.rs"]
 pub mod warden_of_the_eye;
 #[path = "c14/warmonger_hellkite.rs"]

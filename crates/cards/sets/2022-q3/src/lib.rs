@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "dmu/academy_wall.rs"]
 pub mod academy_wall;
+#[path = "dmc/activated_sleeper.rs"]
+pub mod activated_sleeper;
 #[path = "dmu/aether_channeler.rs"]
 pub mod aether_channeler;
 #[path = "dmu/aggressive_sabotage.rs"]
@@ -127,6 +129,8 @@ pub mod ertai_s_scorn;
 pub mod evolved_sleeper;
 #[path = "dmu/extinguish_the_light.rs"]
 pub mod extinguish_the_light;
+#[path = "dmc/fallaji_wayfarer.rs"]
+pub mod fallaji_wayfarer;
 #[path = "dmu/fires_of_victory.rs"]
 pub mod fires_of_victory;
 #[path = "dmu/floriferous_vinewall.rs"]

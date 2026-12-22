@@ -268,22 +268,83 @@ pub static MODES_PRINTED_INLINE: &[InlineModes] = &[
         face: 0,
         words: &["a Food token", "a Treasure token"],
     },
+    InlineModes {
+        card: baylee_core::generated::index::BOOT_NIPPER,
+        face: 0,
+        words: &["a deathtouch counter", "a lifelink counter"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::FEROCIOUS_TIGORILLA,
+        face: 0,
+        words: &["a trample counter", "a menace counter"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::FLYCATCHER_GIRAFFID,
+        face: 0,
+        words: &["a vigilance counter", "a reach counter"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::HELICA_GLIDER,
+        face: 0,
+        words: &["a flying counter", "a first strike counter"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::WINGFOLD_PTERON,
+        face: 0,
+        words: &["a flying counter", "a hexproof counter"],
+    },
 ];
 
 /// Choices made during resolution, separate from announcement-time modes.
-pub static RESOLUTION_CHOICES_PRINTED_INLINE: &[InlineModes] = &[InlineModes {
-    card: baylee_core::generated::index::DEREVI_EMPYRIAL_TACTICIAN,
-    face: 0,
-    words: &["tap", "untap"],
-}];
+pub static RESOLUTION_CHOICES_PRINTED_INLINE: &[InlineModes] = &[
+    InlineModes {
+        card: baylee_core::generated::index::DEREVI_EMPYRIAL_TACTICIAN,
+        face: 0,
+        words: &["tap", "untap"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::AVATAR_OF_DISCORD,
+        face: 0,
+        words: &["discard two cards", "sacrifice it"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::MAGMATIC_SPRINTER,
+        face: 0,
+        words: &[
+            "remove two oil counters",
+            "return this creature to its owner's hand",
+        ],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::PILLAGING_HORDE,
+        face: 0,
+        words: &["discard a card at random", "sacrifice it"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::PLAGUE_BOILER,
+        face: 0,
+        words: &["Put a plague counter", "remove a plague counter"],
+    },
+];
 
 /// Names for resolution choices whose finite options are implicit in Oracle.
 /// These are rule-defined names, rather than verbatim printed sentence slices.
-static RESOLUTION_CHOICE_NAMES: &[InlineModes] = &[InlineModes {
-    card: baylee_core::generated::index::UNSTABLE_FRONTIER,
-    face: 0,
-    words: &["Plains", "Island", "Swamp", "Mountain", "Forest"],
-}];
+static RESOLUTION_CHOICE_NAMES: &[InlineModes] = &[
+    InlineModes {
+        card: baylee_core::generated::index::UNSTABLE_FRONTIER,
+        face: 0,
+        words: &["Plains", "Island", "Swamp", "Mountain", "Forest"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::GRIMDANCER,
+        face: 0,
+        words: &[
+            "Menace and deathtouch",
+            "Menace and lifelink",
+            "Deathtouch and lifelink",
+        ],
+    },
+];
 
 /// English words for an inline mode or a named resolution choice.
 /// Printed fragments use [`InlineModes`]; implicit options use rule-defined names.

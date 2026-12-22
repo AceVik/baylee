@@ -489,6 +489,8 @@ pub mod giantbaiting;
 pub mod gift_of_the_deity;
 #[path = "eve/gilder_bairn.rs"]
 pub mod gilder_bairn;
+#[path = "mor/gilt_leaf_archdruid.rs"]
+pub mod gilt_leaf_archdruid;
 #[path = "shm/glamer_spinners.rs"]
 pub mod glamer_spinners;
 #[path = "eve/glamerdye.rs"]
@@ -541,6 +543,8 @@ pub mod grixis_battlemage;
 pub mod grixis_charm;
 #[path = "ala/grixis_panorama.rs"]
 pub mod grixis_panorama;
+#[path = "eve/groundling_pouncer.rs"]
+pub mod groundling_pouncer;
 #[path = "ala/guardians_of_akrasa.rs"]
 pub mod guardians_of_akrasa;
 #[path = "ala/gustrider_exuberant.rs"]
@@ -579,6 +583,8 @@ pub mod heritage_druid;
 pub mod hissing_iguanar;
 #[path = "eve/hobgoblin_dragoon.rs"]
 pub mod hobgoblin_dragoon;
+#[path = "shm/hollowborn_barghest.rs"]
+pub mod hollowborn_barghest;
 #[path = "shm/hollowsage.rs"]
 pub mod hollowsage;
 #[path = "eve/hoof_skulkin.rs"]
@@ -661,6 +667,8 @@ pub mod kederekt_leviathan;
 pub mod keeper_of_progenitus;
 #[path = "mor/kindled_fury.rs"]
 pub mod kindled_fury;
+#[path = "mor/kinsbaile_borderguard.rs"]
+pub mod kinsbaile_borderguard;
 #[path = "mor/kinsbaile_cavalier.rs"]
 pub mod kinsbaile_cavalier;
 #[path = "shm/kinscaer_harpoonist.rs"]
@@ -721,6 +729,8 @@ pub mod luminescent_rain;
 pub mod lunk_errant;
 #[path = "shm/lurebound_scarecrow.rs"]
 pub mod lurebound_scarecrow;
+#[path = "ala/lush_growth.rs"]
+pub mod lush_growth;
 #[path = "mor/lys_alana_bowmaster.rs"]
 pub mod lys_alana_bowmaster;
 #[path = "shm/madblind_mountain.rs"]
@@ -1155,6 +1165,8 @@ pub mod shadowfeed;
 pub mod shard_volley;
 #[path = "ala/sharding_sphinx.rs"]
 pub mod sharding_sphinx;
+#[path = "mor/shared_animosity.rs"]
+pub mod shared_animosity;
 #[path = "ala/sharuum_the_hegemon.rs"]
 pub mod sharuum_the_hegemon;
 #[path = "eve/shell_skulkin.rs"]
@@ -1177,6 +1189,8 @@ pub mod sighted_caste_sorcerer;
 pub mod sigil_blessing;
 #[path = "ala/sigil_of_distinction.rs"]
 pub mod sigil_of_distinction;
+#[path = "mor/sigil_tracer.rs"]
+pub mod sigil_tracer;
 #[path = "ala/sigiled_paladin.rs"]
 pub mod sigiled_paladin;
 #[path = "shm/silkbind_faerie.rs"]

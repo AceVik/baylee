@@ -21,6 +21,8 @@ pub mod aang_and_katara;
 pub mod aang_s_defense;
 #[path = "ptla/aang_s_iceberg.rs"]
 pub mod aang_s_iceberg;
+#[path = "tla/aang_s_journey.rs"]
+pub mod aang_s_journey;
 #[path = "tle/aardvark_sloth.rs"]
 pub mod aardvark_sloth;
 #[path = "tla/abandon_attachments.rs"]
@@ -197,6 +199,8 @@ pub mod fire_nation_ambushers;
 pub mod fire_nation_archers;
 #[path = "tla/fire_nation_attacks.rs"]
 pub mod fire_nation_attacks;
+#[path = "tla/fire_nation_cadets.rs"]
+pub mod fire_nation_cadets;
 #[path = "tla/fire_nation_engineer.rs"]
 pub mod fire_nation_engineer;
 #[path = "tle/fire_nation_occupation.rs"]
@@ -603,6 +607,8 @@ pub mod treetop_freedom_fighters;
 pub mod true_ancestry;
 #[path = "tle/tui_and_la_moon_and_ocean.rs"]
 pub mod tui_and_la_moon_and_ocean;
+#[path = "tla/tundra_tank.rs"]
+pub mod tundra_tank;
 #[path = "tle/tundra_wall.rs"]
 pub mod tundra_wall;
 #[path = "tla/turtle_duck.rs"]
