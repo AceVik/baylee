@@ -14,7 +14,9 @@ use baylee_core::types::{SupertypeSet, TypeSet};
 use heck::ToSnakeCase;
 use std::collections::BTreeMap;
 
+mod as_printed;
 mod render;
+pub use as_printed::as_printed;
 pub use render::{render_stub, render_unimplemented};
 
 /// The marker a card file carries while nobody has finished it.
@@ -1128,6 +1130,7 @@ fn transcode_faces(
     cats: &SubtypeCatalogs,
     tokens: Option<&crate::tokengen::TokenLookup>,
 ) -> Option<CardBody> {
+    let script = &*as_printed::faces_as_printed(script, faces);
     let mut body = crate::scriptgen::transcode(script, cats, tokens)?;
     if body.has_partner {
         let has_printed_partner = faces.iter().any(|f| {
