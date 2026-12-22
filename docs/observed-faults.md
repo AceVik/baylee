@@ -4275,3 +4275,11 @@ number (0–2)" without being told it counts cards to draw
 (`ChoicePrompt::Choice`). Both answer correctly; a prompt that names the
 draw is the engine's to add, as a new `ChoicePrompt` at the end, and the
 seats read it like `Choice`.
+
+### 88. A legacy copy shows the sentences of the current definition — KNOWN
+
+In a game below the revision that changed the order of a card's abilities, an
+ability can be shown with another one's sentence (Shadow Guildmage's {R} ping
+reads as its {U} ability below revision 6), because `ability_line` looks a
+sentence up by card and index and knows no revision; only the display is
+wrong.
