@@ -766,6 +766,11 @@ impl Effect {
             | Effect::WithThirdTarget(effects)
             | Effect::WithAllTargets(effects)
             | Effect::WithEventObject(effects)
+            | Effect::PayAnyNumberOfTimes {
+                cost: _,
+                most: _,
+                then: effects,
+            }
             | Effect::ForEachRemembered { filter: _, effects }
             | Effect::AnyPlayerMayPayManaAmount {
                 on_payment: true,

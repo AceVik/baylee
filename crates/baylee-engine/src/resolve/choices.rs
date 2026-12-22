@@ -1078,6 +1078,9 @@ pub(super) fn exec_choice(
                 source: resolving_ability(state, res),
             })
         }
+        Effect::PayAnyNumberOfTimes { cost, most, then } => {
+            super::repeated_payment::offer(state, res, cost, 0, most, then)
+        }
         Effect::MayPayEnergyOr { amount, effect } => {
             if state.players[usize::from(you.get())].energy < amount {
                 return run_nested(state, res, std::slice::from_ref(effect));

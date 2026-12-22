@@ -154,6 +154,7 @@ pub mod proliferate;
 mod repeated_graveyard_choice;
 #[cfg(test)]
 mod repeated_graveyard_tests;
+mod repeated_payment;
 #[cfg(test)]
 mod reveal_search_tests;
 mod set_state;
@@ -3095,6 +3096,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::PlayerMayPayManaOr { .. }
         | Effect::PayManaOrLose { .. }
         | Effect::PlayerMayPayManaThen { .. }
+        | Effect::PayAnyNumberOfTimes { .. }
         | Effect::MayPayEnergyOr { .. }
         | Effect::PlayerMayPayLifeOr { .. }
         | Effect::PlayerMayPayLifeThen { .. }

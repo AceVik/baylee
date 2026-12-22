@@ -1603,6 +1603,21 @@ fn choices_and_players_effect_bodies_are_visited() {
 }
 
 #[test]
+fn what_repeated_payments_buy_is_visited() {
+    const EFFECTS: &[Effect] = &[Effect::PayAnyNumberOfTimes {
+        cost: baylee_core::mana!("{1}"),
+        most: None,
+        then: &[Effect::UntapTarget],
+    }];
+    let mut seen = 0;
+    let mut untapped = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        untapped |= matches!(effect, Effect::UntapTarget);
+    });
+    assert!(untapped);
+}
+
+#[test]
 fn with_event_object_body_is_visited() {
     const EFFECTS: &[Effect] = &[Effect::WithEventObject(&[Effect::UntapTarget])];
     let mut seen = 0;

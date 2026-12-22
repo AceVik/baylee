@@ -123,6 +123,16 @@ pub(super) fn arm_general(
         ReflexiveWhen::Always => {
             matched.push(None);
         }
+        ReflexiveWhen::Number(number) => {
+            let number = super::amount2(&number, state, res.controller, res);
+            if number == 0 {
+                return;
+            }
+            matched.push(Some(RememberedContext {
+                amount: Some(number),
+                ..RememberedContext::default()
+            }));
+        }
         ReflexiveWhen::Event(ev) => {
             for entry in super::this_way::entries(state, res) {
                 if happened(state, ev, res, entry) {
@@ -205,6 +215,11 @@ pub(super) fn arm_general(
         matched.truncate(1);
     }
 
+    // The number goes with whatever else the trigger remembers.
+    let number = match when {
+        ReflexiveWhen::Number(_) => matched[0].and_then(|kept| kept.amount),
+        _ => None,
+    };
     let final_contexts: SmallVec<[RememberedContext; 2]> = if remember == TriggerRemember::None {
         matched.into_iter().map(Option::unwrap_or_default).collect()
     } else {
@@ -241,7 +256,8 @@ pub(super) fn arm_general(
     let attachment_lki = super::source_attachment_lki(state, res.on_stack);
     let timestamp = state.object(res.source).map_or(0, |o| o.timestamp);
 
-    for rem in final_contexts {
+    for mut rem in final_contexts {
+        rem.amount = number.or(rem.amount);
         let event_ref = rem
             .object
             .zip(rem.identity.map(|(v, _)| v))

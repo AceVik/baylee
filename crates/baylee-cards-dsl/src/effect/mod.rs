@@ -239,6 +239,12 @@ pub enum ReflexiveWhen {
     /// Fires when the resolution tapped at least one permanent matching the
     /// filter (`ThisWayEntry::Tapped`).
     Tapped(&'static Filter),
+    // Lane "triggers", appended to preserve replay identities.
+    /// Fires once where the amount is at least one as this instruction
+    /// resolves, and keeps it as [`Amount::EventAmount`]: "roll a d20. When
+    /// you do, … where X is the result", "when you pay this cost one or
+    /// more times, … that many".
+    Number(Amount),
 }
 
 /// Which step of a turn a delayed triggered ability (`Effect::RegisterDelayedTrigger`)
@@ -6854,6 +6860,18 @@ pub enum Effect {
     /// may choose new targets for that spell"). Nothing is targeted, and with
     /// that object gone or a new one (CR 400.7) they have none.
     WithEventObject(&'static [Effect]),
+    /// "You may pay {1}{W} any number of times" / "up to three times": the
+    /// price is offered until it is refused, cannot be paid or was paid
+    /// `most` times. Then `then` is carried out once if it was paid at all,
+    /// with the number of payments as [`Amount::ResolutionChosenNumber`].
+    PayAnyNumberOfTimes {
+        /// The price of one payment.
+        cost: ManaCost,
+        /// "Up to three times".
+        most: Option<u8>,
+        /// What the payments buy together.
+        then: &'static [Effect],
+    },
     // --- end of lane "triggers" ---
 }
 
