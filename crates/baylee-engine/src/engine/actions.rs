@@ -531,6 +531,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         );
                         front.chosen_mode = Some(mode as u8);
                         self.record_modal_trigger_mode(mode);
+                        self.drop_trigger_without_a_mode(mode);
                         return Ok(());
                     }
                     // Its controller said which "instead" applies (CR 616.1e).

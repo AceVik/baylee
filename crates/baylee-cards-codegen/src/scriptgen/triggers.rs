@@ -3356,6 +3356,7 @@ impl Tx<'_> {
             && api == "Charm"
         {
             cp.drop_prose();
+            let up_to_one = Self::lane_effects_up_to_one_mode(&mut cp);
             let restriction = match cp.take("ChoiceRestriction").as_deref() {
                 None => "",
                 Some("ThisTurn") => ", restriction = ModalRestriction::OncePerTurn",
@@ -3393,7 +3394,10 @@ impl Tx<'_> {
                 return self
                     .deny("a modal trigger with an unsupported number of modes".to_string());
             }
-            let modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+            let mut modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+            if up_to_one {
+                modes.push("mode!(&[])".to_string());
+            }
             self.body.abilities.push(format!(
                 "modal_triggered!({trigger}, &[{}]{zone}{once_per_turn}{condition}{restriction})",
                 modes.join(", ")

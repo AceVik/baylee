@@ -304,6 +304,11 @@ pub fn condition_holds_with_context(
                     == 1
             })
         }
+        Condition::YouWereAttackedThisCombat => state
+            .combat
+            .declared_against_players
+            .iter()
+            .any(|&(_, attacked)| attacked == you),
         Condition::FirstCombatPhaseOfTurn => {
             state.turn.phase == crate::turn::Phase::Combat
                 && state.per_turn.combat_phases.begun == 1

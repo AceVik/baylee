@@ -556,7 +556,8 @@ impl GameState {
         self.per_turn.extra_draw_occurred.tracked |= super::reads::card_reads_first_extra_draw(def);
         self.per_turn.attacked_players.tracked |= super::reads::card_reads_attacked_players(def);
         self.per_turn.track_last_combat_attacked.0 |=
-            super::reads::card_reads_last_combat_attacked(def);
+            super::reads::card_reads_last_combat_attacked(def)
+                || super::reads::card_reads_attacked_this_combat(def);
         self.per_turn.energy_removed.tracked |= super::reads::card_reads_energy_removed(def);
         let reads_last_turn_attacked = super::reads::card_reads_last_turn_attacked(def);
         self.per_turn.opponents_attacked.tracked |=
@@ -700,7 +701,8 @@ impl GameState {
         self.per_turn.extra_draw_occurred.tracked |= super::reads::card_reads_first_extra_draw(def);
         self.per_turn.attacked_players.tracked |= super::reads::card_reads_attacked_players(def);
         self.per_turn.track_last_combat_attacked.0 |=
-            super::reads::card_reads_last_combat_attacked(def);
+            super::reads::card_reads_last_combat_attacked(def)
+                || super::reads::card_reads_attacked_this_combat(def);
         self.per_turn.energy_removed.tracked |= super::reads::card_reads_energy_removed(def);
         let reads_last_turn_attacked = super::reads::card_reads_last_turn_attacked(def);
         self.per_turn.opponents_attacked.tracked |=

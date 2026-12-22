@@ -264,6 +264,11 @@ impl Tx<'_> {
                 &name,
                 &mut clauses,
                 &mut claimed,
+            ) && !self.lane_effects_spell_check_svar(
+                probe,
+                &name,
+                &mut clauses,
+                &mut claimed,
             ) {
                 return self
                     .deny("an entry-history activation clause beside another clause".to_string());
@@ -1926,6 +1931,7 @@ impl Tx<'_> {
             },
         };
         self.wave29_top_claim_spell_charm_additional_desc(&mut p, &choices);
+        self.lane_effects_announced_x(&mut p);
         if let Some(key) = p.first_key() {
             self.note(format!("unclaimed parameter `Charm.{key}`"));
             return None;

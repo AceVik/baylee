@@ -6263,3 +6263,9 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   delayed action. `RelatedCardStillExiled` checks the same incarnations at
   triggering and resolution. `ReturnDelayedExileToGraveyard` returns the
   survivors to their owners. A subsequent `ExileSource` is outside the group.
+
+## Effects, modes and choices (lane "effects", 22.12.2026)
+
+- "Cast this spell only … if you've been attacked this step" is `Condition::YouWereAttackedThisCombat`: a creature was declared as an attacker attacking *you* in this combat (`CR 508.6`), so it stays true when that attacker has left combat, and an attack on a planeswalker or a battle you protect does not count.
+- "Choose up to one —" on a trigger is the printed modes and one more, `mode!(&[])`, which a player picks to decline. No mode chosen, no ability on the stack (`CR 603.3c`, from rules revision 6 on; before it the ability went there and did nothing, *Ertai Resurrected*).
+- `Announce$ X` on a modal spell is the X of its mana cost (`CR 601.2b`); nothing else may be announced there.

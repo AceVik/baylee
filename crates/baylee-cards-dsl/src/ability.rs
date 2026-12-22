@@ -943,6 +943,14 @@ pub enum Condition {
     FirstCombatPhaseOfTurn,
     /// A card bound to this delayed ability is still in exile (CR 603.4).
     RelatedCardStillExiled,
+    // Lane "effects", from here on.
+    /// "If you've been attacked this step": during the combat phase now under
+    /// way a creature was declared as an attacker attacking you (CR 508.6),
+    /// not a planeswalker or a battle of yours. It stays true once that
+    /// creature has left combat or the battlefield. A creature put onto the
+    /// battlefield attacking was never declared (CR 508.4) and does not
+    /// count.
+    YouWereAttackedThisCombat,
 }
 
 /// Trigger conditions for triggered abilities.

@@ -1000,6 +1000,16 @@ pub(crate) fn card_reads_opponents_attacked(def: &CardDef) -> bool {
     })
 }
 
+/// Whether `def` asks "if you've been attacked this step": a game with such
+/// a card hashes who was declared as attacked this combat.
+pub(crate) fn card_reads_attacked_this_combat(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| matches!(cond, baylee_cards_dsl::Condition::YouWereAttackedThisCombat),
+        &|_| false,
+    )
+}
+
 /// Whether `def` asks "if it's the first combat phase of the turn"
 /// ([`PerTurnCombatPhases`](super::per_turn::PerTurnCombatPhases)).
 pub(crate) fn card_reads_first_combat_phase(def: &CardDef) -> bool {

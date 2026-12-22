@@ -6680,7 +6680,11 @@ impl Tx<'_> {
                 }
             }
             "Scry" => {
-                if !matches!(p.take("Defined").as_deref(), None | Some("You")) {
+                // "Target player scries" is that player's own library and
+                // choice (CR 701.22a), never the controller's.
+                if (targets_here && targets_a_player)
+                    || !matches!(p.take("Defined").as_deref(), None | Some("You"))
+                {
                     return None;
                 }
                 let raw = p.take("ScryNum").unwrap_or_else(|| "1".to_string());
