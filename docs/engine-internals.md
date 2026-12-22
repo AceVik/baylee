@@ -3598,3 +3598,16 @@ gone). Each mode begins a step that also says which mode it is
 another mode's target, and the question a mode asks names the mode to the
 seats. `AbilityDef::several_trigger_modes` is the one place that says which
 abilities these are. An ability granted by an effect chooses one mode.
+||||||| parent of 6f723830e6 (wip D2)
+## Events that are journaled only for a listener
+
+`GameEvent::Performed`, `Milled`, `AttachmentChanged` and `Crewed` are
+recorded only while a permanent with a trigger for them exists
+(`GameState::has_trigger_observer`), so the journal of every other game is
+what it was. What an existing event already says is not written twice:
+`trigger::lane_triggers::performed` reads "becomes the monarch", "shuffles",
+"transforms", "copies a spell", "loses the game" and "chooses a Ring-bearer"
+from the events those have. An event of a permanent that leaves is recorded
+before it moves, so its last battlefield version is what a filter sees
+(CR 603.10a). `PerTurn::noncombat_damage_last_turn` is kept and hashed only
+where a card asks for it.

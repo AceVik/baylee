@@ -1601,3 +1601,14 @@ fn choices_and_players_effect_bodies_are_visited() {
     assert_eq!(seen, 5 + 12);
     assert_eq!(visited_secret_branches, 12);
 }
+
+#[test]
+fn with_event_object_body_is_visited() {
+    const EFFECTS: &[Effect] = &[Effect::WithEventObject(&[Effect::UntapTarget])];
+    let mut seen = 0;
+    let mut untapped = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        untapped |= matches!(effect, Effect::UntapTarget);
+    });
+    assert!(untapped);
+}

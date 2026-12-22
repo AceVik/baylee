@@ -284,6 +284,39 @@ impl GameState {
         }
     }
 
+    /// Journals what comes apart because `id` is about to leave the
+    /// battlefield: `id` from what it is attached to, and what is attached
+    /// to it.
+    pub(crate) fn note_departing_attachments(&mut self, id: ObjectId) {
+        if !self
+            .has_trigger_observer(|t| matches!(t, Trigger::AttachmentChanges { apart: true, .. }))
+        {
+            return;
+        }
+        let host = self.object(id).and_then(|object| object.attached_to);
+        if host.is_some() {
+            self.note_attachment(id, host);
+        }
+        // phasing: a phased-out attachment comes apart as it phases in.
+        let worn: Vec<ObjectId> = self
+            .zones
+            .list(crate::zone::ZoneLocation::Battlefield)
+            .iter()
+            .copied()
+            .filter(|&worn| {
+                self.object(worn).is_some_and(|attachment| {
+                    attachment.attached_to == Some(id)
+                        && !attachment
+                            .status
+                            .contains(crate::object::Status::PHASED_OUT)
+                })
+            })
+            .collect();
+        for attachment in worn {
+            self.note_attachment(attachment, Some(id));
+        }
+    }
+
     /// Journals that `crew` is tapped for an ability of `vehicle`.
     pub(crate) fn note_crewed(
         &mut self,

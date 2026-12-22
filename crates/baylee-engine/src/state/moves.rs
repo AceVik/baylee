@@ -839,11 +839,8 @@ impl GameState {
             let controller = object.controller;
             self.per_turn.revolt[usize::from(controller.get())] = true;
         }
-        if from_zone == Zone::Battlefield
-            && to.zone() != Zone::Battlefield
-            && let Some(host) = self.object(id).and_then(|object| object.attached_to)
-        {
-            self.note_attachment(id, Some(host));
+        if from_zone == Zone::Battlefield && to.zone() != Zone::Battlefield {
+            self.note_departing_attachments(id);
         }
         self.remember_damage_source(id);
         let previous_source = self.source_identity(id);
@@ -1630,7 +1627,9 @@ impl GameState {
             departure,
         );
         if to.zone() == Zone::Battlefield
-            && self.object(id).is_some_and(|object| object.attached_to.is_some())
+            && self
+                .object(id)
+                .is_some_and(|object| object.attached_to.is_some())
         {
             self.note_attachment(id, None);
         }
