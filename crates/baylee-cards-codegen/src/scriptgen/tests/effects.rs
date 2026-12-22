@@ -1071,9 +1071,9 @@ fn a_comparison_with_the_sources_power_and_a_destroy_at_the_next_end_step() {
         giant.statics
     );
     for refused_card in [
-        // `X` is not the source's power.
+        // `X` is not a number the reader knows.
         "A:AB$ Pump | Cost$ T | ValidTgts$ Creature.toughnessLTX | KW$ Flying\n\
-         SVar:X:Count$Valid Island.YouCtrl",
+         SVar:X:Count$NoSuchNumber",
         // Another delayed sentence, and a delayed one about no target.
         "A:AB$ Pump | Cost$ T | ValidTgts$ Creature | KW$ Haste | AtEOT$ Sacrifice",
         "A:AB$ Pump | Cost$ R | Defined$ Self | NumAtt$ +1 | AtEOT$ Destroy",

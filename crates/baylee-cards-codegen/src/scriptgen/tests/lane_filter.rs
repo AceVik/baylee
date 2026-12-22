@@ -446,8 +446,8 @@ fn an_alternative_cost_for_exactly_one_attacker() {
     says(
         &line("EQ1"),
         &[
-            "Condition::BattlefieldCount(&",
-            "Condition::BattlefieldCountAtMost(&",
+            "zone: ZoneSel::Battlefield",
+            "op: AmountCmp::Equal, right: &Amount::Fixed(1)",
         ],
     );
     refused(&line("NE1"));

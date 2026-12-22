@@ -2052,9 +2052,9 @@ fn cemetery_prowler_first_spell_and_commander_tax_replaced_with_life() {
         keywords: KeywordSet::FLYING,
         commander: CommanderRule::Legendary,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities: LIESA_ABILS,
+        ..CardDef::DEFAULT
     }));
     let entry = |idx: u32| DeckEntry {
         rule_print: None,

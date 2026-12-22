@@ -2244,7 +2244,7 @@ fn wave22d_computed_pt_and_static_refusals() {
 
     for bad in [
         "Name:BadDevotion\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ D | SVarCompare$ GE5\nSVar:D:Count$Devotion.Chosen",
-        "Name:BadSacCardType\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ S | SVarCompare$ GE1\nSVar:S:PlayerCountPropertyYou$SacrificedThisTurn Artifact",
+        "Name:BadSacOpp\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ S | SVarCompare$ GE1\nSVar:S:PlayerCountPropertyYou$SacrificedThisTurn Artifact.OppCtrl",
         "Name:BadOppEq2\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | IsPresent$ Island.OppCtrl | PresentCompare$ EQ2",
         "Name:BadShardTwo\nTypes:Enchantment\nS:Mode$ RaiseCost | Type$ Spell | ForEachShard$ Black | Cost$ Sac<2/Mountain>",
         "Name:BadSelfMixedCost\nManaCost:1 U\nTypes:Sorcery\nS:Mode$ RaiseCost | ValidCard$ Card.Self | Type$ Spell | Cost$ 1 Sac<1/Creature.YouCtrl> | EffectZone$ All\nA:SP$ Draw | NumCards$ 1",

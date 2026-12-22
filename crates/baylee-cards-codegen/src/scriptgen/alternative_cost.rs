@@ -314,6 +314,9 @@ impl Tx<'_> {
                 "`IsPresent$ {valid}`, a count relative to this card"
             ));
         }
+        if let Some(exact) = self.lane_exactly_present(valid, &compare) {
+            return Some(exact);
+        }
         let Some(bound) = count_bound(&compare) else {
             if let Some(exact) = self.lane_filter_exact_count(valid, &compare) {
                 return exact;

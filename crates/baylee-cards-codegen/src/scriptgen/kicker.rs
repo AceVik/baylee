@@ -1052,6 +1052,8 @@ impl Tx<'_> {
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `PutCounter.{key}`"));
         }
+        let mut sub = sub;
+        self.lane_kicked_counters(&mut sub, index.unwrap_or(0))?;
         let modifiers = match sub {
             Some(sub_name) => self.volver_animate_modifiers(&sub_name)?,
             None => Vec::new(),

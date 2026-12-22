@@ -1184,7 +1184,7 @@ fn flashback_reads_its_complete_supported_cost() {
     for script in [
         "Name:X\nTypes:Instant\nK:Flashback:",
         "Name:X\nTypes:Instant\nK:Flashback:T",
-        "Name:X\nTypes:Instant\nK:Flashback:Discard<1/Card>",
+        "Name:X\nTypes:Instant\nK:Flashback:Reveal<1/Card>",
         "Name:X\nTypes:Instant\nK:Flashback:Return<1/CARDNAME>",
         "Name:X\nTypes:Instant\nK:Flashback:1 R:Unexpected",
     ] {
@@ -4151,7 +4151,6 @@ fn wave14a_modular_soulbond_renown_and_refusals() {
     );
 
     for bad in [
-        "Name:ModSun\nManaCost:3\nTypes:Artifact Creature\nPT:0/0\nK:Modular:Sunburst",
         "Name:ModBare\nManaCost:1\nTypes:Artifact Creature\nPT:0/0\nK:Modular",
         "Name:ModSpell\nManaCost:1\nTypes:Instant\nK:Modular:1\nA:SP$ Draw | NumCards$ 1",
         "Name:RenZero\nManaCost:W\nTypes:Creature\nPT:1/1\nK:Renown:0",

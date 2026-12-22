@@ -1458,6 +1458,7 @@ fn apply(
         | Modifier::RaiseCostIfTargetsYouOrPermanent { .. }
         | Modifier::AdjustSpellCostBeyondFirstTarget { .. }
         | Modifier::ReduceCostIfTargetsCheck { .. }
+        | Modifier::Rule(_)
         | Modifier::MayCastFromGraveyardUsingAlt(_)
         | Modifier::GrantsUnearth(_)
         | Modifier::GrantsScavengeManaCost

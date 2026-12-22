@@ -190,8 +190,8 @@ fn ward_refuses_unsupported_and_composite_costs() {
         "K:Ward:Sac<0/Creature>",
         "K:Ward:Sac<1/CARDNAME>",
         "K:Ward:Sac<1/Creature.YouCtrl>",
-        "K:Ward:2 PayLife<2>",
-        "K:Ward:Discard<1/Card>:2",
+        "K:Ward:2 Discard<1/Card>",
+        "K:Ward:Discard<2/Card>:2",
         "K:Ward:Waterbend<0>",
     ] {
         assert!(
@@ -1671,10 +1671,12 @@ fn wave5_characteristic_continuous_and_lose_abilities() {
             .any(|a| a.contains("Modifier::SetColor(ColorSet::EMPTY)"))
     );
 
-    // Same-line RemoveAllAbilities + AddKeyword stays refused (timestamp wipe guard).
+    // Same-line RemoveAllAbilities + a granted ability stays refused
+    // (timestamp wipe guard); a keyword is applied after the loss.
     assert!(refused(
         "Name:WipeAndGrant\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ Creature | RemoveAllAbilities$ True | AddKeyword$ Flying"
+         S:Mode$ Continuous | Affected$ Creature | RemoveAllAbilities$ True | AddKeyword$ Flying | \
+         AddAbility$ Tap\nSVar:Tap:AB$ Draw | Cost$ T | NumCards$ 1"
     ));
     // Mixed card types with BecomeType stay refused (would clear artifact subtypes).
     assert!(refused(
@@ -1731,10 +1733,14 @@ fn wave5_combat_draw_hexproof_ward_legend_and_mana_convert_statics() {
         "Name:ZeroBlocker\nTypes:Creature\nPT:3/3\n\
          S:Mode$ MinMaxBlocker | ValidCard$ Card.Self | Max$ 0"
     ));
-    assert!(refused(
-        "Name:GlobalMirror\nTypes:Artifact\n\
-         S:Mode$ IgnoreLegendRule | ValidCard$ Permanent"
-    ));
+    assert!(
+        read(
+            "Name:GlobalMirror\nTypes:Artifact\n\
+             S:Mode$ IgnoreLegendRule | ValidCard$ Permanent"
+        )
+        .abilities[0]
+            .contains("Modifier::Rule(StaticRule::NoLegendRule)")
+    );
     assert!(refused(
         "Name:PersonalCrawlspace\nTypes:Artifact\n\
          S:Mode$ AttackRestrict | MaxAttackers$ 2 | ValidDefender$ You"
@@ -2361,14 +2367,10 @@ fn wave6_player_statics_and_conditions() {
         ["static_ability!(Filter::Any, Modifier::ChosenPlayerMaxHandSize(4))"]
     );
 
-    // Refusals: global NoMaxHandSize/ExtraLandDrops, player Shroud, unchosen rack.
+    // Refusals: global NoMaxHandSize, player Shroud, unchosen rack.
     assert!(refused(
         "Name:GlobalHand\nTypes:Artifact\n\
          S:Mode$ Continuous | Affected$ Player | SetMaxHandSize$ Unlimited"
-    ));
-    assert!(refused(
-        "Name:GlobalLands\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ Player | AdjustLandPlays$ 1"
     ));
     assert!(refused(
         "Name:PlayerShroud\nTypes:Enchantment\n\
