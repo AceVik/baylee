@@ -30,6 +30,7 @@ mod kicker;
 mod linked_steps;
 mod mana_from_spent;
 mod names;
+mod noncombat_damage;
 mod numeric_conditions;
 mod player_count;
 mod prevention_rules;

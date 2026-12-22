@@ -19,6 +19,17 @@ pub(super) enum RelativePresent {
     Denied,
 }
 
+/// Which damage a damage trigger hears.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DamageHeard {
+    /// No `CombatDamage$`: "deals damage".
+    Any,
+    /// `CombatDamage$ True`: "deals combat damage".
+    Combat,
+    /// `CombatDamage$ False`: "deals noncombat damage".
+    Noncombat,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EmblemKind {
     Static,
@@ -820,14 +831,14 @@ impl Tx<'_> {
     /// 603.2c) and what `Trigger::DealtDamage` does; it is read for a
     /// permanent dealt damage by anything, and refused for a player or with
     /// a source or combat named.
+    ///
+    /// `CombatDamage$ False` is "noncombat damage", its own sentence and
+    /// never "any damage": a recipient whose noncombat trigger the DSL does
+    /// not have is refused, not widened.
     pub(super) fn damage_trigger(&mut self, p: &mut Params, once: bool) -> Option<String> {
         let target = p.take("ValidTarget");
         let source = p.take("ValidSource");
-        let combat = match p.take("CombatDamage").as_deref() {
-            None => false,
-            Some("True") => true,
-            Some(other) => return self.deny(format!("`CombatDamage$ {other}`")),
-        };
+        let damage = self.damage_heard(p)?;
         let filter_of = |this: &mut Self, valid: &str| -> Option<String> {
             if valid == "Card.Self" {
                 return Some("&Filter::This".to_string());
@@ -836,7 +847,7 @@ impl Tx<'_> {
             Some(format!("&{}", this.body.filter_static("TRIGGER", &expr)))
         };
         if once {
-            return self.damage_done_once_trigger(source, target, combat);
+            return self.damage_done_once_trigger(source, target, damage);
         }
         let target = match target.as_deref() {
             Some("Player.You") => Some("You"),
@@ -859,15 +870,46 @@ impl Tx<'_> {
             "&Filter::Any".to_string()
         } else {
             return self
-                .wave29_modal_mana_damage_no_source(p, target, combat)
+                .wave29_modal_mana_damage_no_source(p, target, damage)
                 .or_else(|| {
                     self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string())
                 });
         };
+        if damage == DamageHeard::Noncombat {
+            let player = match target {
+                Some("You") => "PlayerRel::You",
+                Some("Player") => "PlayerRel::EachPlayer",
+                Some("Player.Other") => "PlayerRel::EachOtherPlayer",
+                Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
+                other => {
+                    return self.deny(format!(
+                        "noncombat damage dealt to `{}`",
+                        other.unwrap_or("anything")
+                    ));
+                }
+            };
+            return Some(format!(
+                "Trigger::DealsNoncombatDamageToPlayer {{ source: {filter}, player: {player} }}"
+            ));
+        }
+        let combat = damage == DamageHeard::Combat;
         match (target, combat) {
             (Some("Player"), true) => Some(format!("Trigger::DealsCombatDamageToPlayer({filter})")),
             (Some("Player,Planeswalker" | "Planeswalker,Player"), true) => Some(format!(
                 "Trigger::DealsCombatDamageToPlayerOrPlaneswalker({filter})"
+            )),
+            // The recipient may be either, so no word for "that player" or
+            // "that battle" is read off this trigger.
+            (Some("Player,Battle" | "Battle,Player"), true)
+                if self
+                    .svars
+                    .values()
+                    .any(|body| body.contains("TriggeredTarget")) =>
+            {
+                self.deny("the player or battle that was dealt the damage".to_string())
+            }
+            (Some("Player,Battle" | "Battle,Player"), true) => Some(format!(
+                "Trigger::DealsCombatDamageToPlayerOrBattle({filter})"
             )),
             (Some("You"), true) => Some(format!("Trigger::DealsCombatDamageToYou({filter})")),
             (Some("Creature"), true) => {
@@ -910,11 +952,21 @@ impl Tx<'_> {
         }
     }
 
+    /// Claims `CombatDamage$` off a damage trigger.
+    fn damage_heard(&mut self, p: &mut Params) -> Option<DamageHeard> {
+        match p.take("CombatDamage").as_deref() {
+            None => Some(DamageHeard::Any),
+            Some("True") => Some(DamageHeard::Combat),
+            Some("False") => Some(DamageHeard::Noncombat),
+            Some(other) => self.deny(format!("`CombatDamage$ {other}`")),
+        }
+    }
+
     fn damage_done_once_trigger(
         &mut self,
         source: Option<String>,
         target: Option<String>,
-        combat: bool,
+        damage: DamageHeard,
     ) -> Option<String> {
         let Some(target) = target else {
             return self.deny("a `DamageDoneOnce` trigger with no `ValidTarget$`".to_string());
@@ -925,6 +977,15 @@ impl Tx<'_> {
             "Opponent" | "Player.Opponent" => Some("PlayerRel::EachOpponent"),
             _ => None,
         };
+        if damage == DamageHeard::Noncombat {
+            return match player_rel {
+                Some(who) if source.as_deref().is_none_or(|source| source == "Card") => {
+                    Some(format!("Trigger::PlayerDealtNoncombatDamage({who})"))
+                }
+                _ => self.deny(format!("noncombat damage dealt to `{target}` at once")),
+            };
+        }
+        let combat = damage == DamageHeard::Combat;
         if let Some(source) = source {
             if combat && target == "Player" {
                 let filter = if source == "Card.Self" {
@@ -972,10 +1033,12 @@ impl Tx<'_> {
     /// combat damage" (Noble Purpose) or "whenever [this] deals damage"
     /// (El-Hajjâj): once per damage event or combat-damage step per source.
     pub(super) fn damage_dealt_once_trigger(&mut self, p: &mut Params) -> Option<String> {
-        let combat = match p.take("CombatDamage").as_deref() {
-            None | Some("False") => false,
-            Some("True") => true,
-            Some(other) => return self.deny(format!("`CombatDamage$ {other}`")),
+        let combat = match self.damage_heard(p)? {
+            DamageHeard::Any => false,
+            DamageHeard::Combat => true,
+            DamageHeard::Noncombat => {
+                return self.deny("noncombat damage in a `DamageDealtOnce` trigger".to_string());
+            }
         };
         match p.take("ValidTarget").as_deref() {
             None | Some("Player,Permanent" | "Permanent,Player") => {}

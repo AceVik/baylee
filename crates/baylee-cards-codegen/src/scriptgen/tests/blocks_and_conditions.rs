@@ -399,7 +399,7 @@ fn damage_triggers_read_whose_damage_and_to_whom() {
     ));
     for refused_line in [
         "T:Mode$ DamageDoneOnce | ValidTarget$ You | CombatDamage$ True | Execute$ C",
-        "T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player,Battle | CombatDamage$ True | Execute$ C",
+        "T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player,Battle | Execute$ C",
     ] {
         assert!(
             refused(&format!(
