@@ -421,7 +421,8 @@ text, and Pack Hunt, a stub below it, plays. Their old definitions are in
 `crates/cards/src/legacy`, and all of them ask with questions that exist.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`: Synod Sanctum, Pyrrhic Revival, Storm of Souls and
-sixteen more of the pool) moves them as one event. What they ask as they enter
+sixteen more of the pool) or several targets (Ever After, Relive the
+Past, Gandalf, Shadow's Foe) moves them as one event. What they ask as they enter
 is asked in APNAP order while all of them still wait (CR 101.4), and an Aura
 can't be put on a permanent that enters with it (CR 303.4f). Below it each card
 entered on its own, and the Aura could. The questions are the existing ones.

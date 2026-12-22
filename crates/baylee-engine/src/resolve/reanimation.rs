@@ -305,6 +305,53 @@ fn prepare_source_aura(
     }
 }
 
+/// The first half of a blink: exiles the permanents, `together` as one event,
+/// and returns the cards that are to come back.
+fn exile_to_return(
+    state: &mut GameState,
+    res: &Resolution,
+    spec: MoveAndModifySpec,
+    candidates: SmallVec<[ObjectId; 4]>,
+    together: bool,
+) -> SmallVec<[ObjectId; 4]> {
+    let mut exiled: SmallVec<[ObjectId; 4]> = SmallVec::new();
+    let departures: SmallVec<[_; 4]> = candidates
+        .iter()
+        .map(|&id| together.then(|| state.departure_snapshot(id)).flatten())
+        .collect();
+    for (target_id, departure) in candidates.into_iter().zip(departures) {
+        if state.object(target_id).is_none_or(|o| {
+            o.zone != Zone::Battlefield
+                || o.status.contains(crate::object::Status::PHASED_OUT)
+                || spec
+                    .expected_origin
+                    .is_some_and(|orig| !o.zone.matches_ref(orig))
+        }) {
+            continue;
+        }
+        exiled.extend(state.merged_components(target_id));
+        let owner = state.object(target_id).map_or(res.controller, |o| o.owner);
+        if let Some(obj) = state.object_mut(target_id) {
+            obj.kind = ObjectKind::Card;
+        }
+        let _ = state.move_object_with_departure(
+            target_id,
+            ZoneLocation::Exile(owner),
+            ZonePosition::Top,
+            Cause::Effect,
+            departure,
+        );
+    }
+    exiled
+        .into_iter()
+        .filter(|&id| {
+            state
+                .object(id)
+                .is_some_and(|o| o.zone == Zone::Exile && o.is_card())
+        })
+        .collect()
+}
+
 fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndModifySpec) {
     let live_source = subjects::source(state, res).filter(|r| subjects::on_battlefield(state, *r));
     if spec.attach_source {
@@ -338,53 +385,15 @@ fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndMod
             zone_sel_candidates(state, res, zone, filter)
         }
     };
-    // "All cards" of a zone move as one event: each departure is read before
-    // any of them leaves, and they enter together, so an Aura among them can't
-    // enchant another arrival (CR 303.4f, 614.12).
+    // The cards one instruction moves are one event, all of a zone and several
+    // targets alike: each departure is read before any of them leaves, and
+    // they enter together, so an Aura among them can't enchant another arrival
+    // (CR 303.4f, 614.12).
     // COMPAT(rules_revision 6): below it each card moved on its own, and an
     // Aura could take an earlier arrival as its host.
-    let together = state.rules_revision >= 6
-        && matches!(
-            spec.subject,
-            baylee_cards_dsl::MoveSubject::AllInZone { .. }
-        );
+    let together = state.rules_revision >= 6 && raw_candidates.len() > 1;
     let arriving: SmallVec<[ObjectId; 4]> = if spec.blink {
-        let mut exiled: SmallVec<[ObjectId; 4]> = SmallVec::new();
-        let departures: SmallVec<[_; 4]> = raw_candidates
-            .iter()
-            .map(|&id| together.then(|| state.departure_snapshot(id)).flatten())
-            .collect();
-        for (target_id, departure) in raw_candidates.into_iter().zip(departures) {
-            if state.object(target_id).is_none_or(|o| {
-                o.zone != Zone::Battlefield
-                    || o.status.contains(crate::object::Status::PHASED_OUT)
-                    || spec
-                        .expected_origin
-                        .is_some_and(|orig| !o.zone.matches_ref(orig))
-            }) {
-                continue;
-            }
-            exiled.extend(state.merged_components(target_id));
-            let owner = state.object(target_id).map_or(res.controller, |o| o.owner);
-            if let Some(obj) = state.object_mut(target_id) {
-                obj.kind = ObjectKind::Card;
-            }
-            let _ = state.move_object_with_departure(
-                target_id,
-                ZoneLocation::Exile(owner),
-                ZonePosition::Top,
-                Cause::Effect,
-                departure,
-            );
-        }
-        exiled
-            .into_iter()
-            .filter(|&id| {
-                state
-                    .object(id)
-                    .is_some_and(|o| o.zone == Zone::Exile && o.is_card())
-            })
-            .collect()
+        exile_to_return(state, res, spec, raw_candidates, together)
     } else {
         raw_candidates
             .into_iter()

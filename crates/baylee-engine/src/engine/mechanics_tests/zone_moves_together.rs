@@ -1,5 +1,6 @@
-//! `MoveSubject::AllInZone` moves its cards as one event: of one player or of
-//! several, onto the battlefield, and off it and back.
+//! `Effect::MoveAndModify` moves its cards as one event, all of a zone and
+//! several targets alike: of one player or of several, onto the battlefield,
+//! and off it and back.
 
 use super::*;
 use crate::choice::{ChoicePrompt, TargetPrompt};
@@ -27,8 +28,12 @@ const PARTING: u32 = 99_879;
 const GRIEF: u32 = 99_880;
 
 const fn all_of(zone: ZoneSel, filter: &'static Filter, from: ZoneRef, blink: bool) -> Effect {
+    moved(MoveSubject::AllInZone { zone, filter }, from, blink)
+}
+
+const fn moved(subject: MoveSubject, from: ZoneRef, blink: bool) -> Effect {
     Effect::MoveAndModify {
-        subject: MoveSubject::AllInZone { zone, filter },
+        subject,
         expected_origin: Some(from),
         blink,
         owner_control: true,
@@ -47,6 +52,10 @@ const FROM_HANDS: u32 = 0;
 const BLINK: u32 = 1;
 const COUNTED: u32 = 2;
 const REPLENISH: u32 = 3;
+const RETURN_TWO: u32 = 4;
+const BLINK_TWO: u32 = 5;
+const BURIED: TargetSpec = TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::You);
+const STANDING: TargetSpec = TargetSpec::Object(&Filter::Any);
 static DRIVE: &[AbilityDef] = &[
     // "Each player may put any number of cards from their hand onto the
     // battlefield."
@@ -108,6 +117,24 @@ static DRIVE: &[AbilityDef] = &[
             tapped: false,
         }],
         None,
+    ),
+    // "Return up to two target cards from your graveyard to the battlefield."
+    free(
+        &[moved(
+            MoveSubject::Target(BURIED),
+            ZoneRef::Graveyard,
+            false,
+        )],
+        Some(TargetReq::up_to(BURIED, 2)),
+    ),
+    // "Exile up to two target permanents, then return them."
+    free(
+        &[moved(
+            MoveSubject::Target(STANDING),
+            ZoneRef::Battlefield,
+            true,
+        )],
+        Some(TargetReq::up_to(STANDING, 2)),
     ),
 ];
 static UNTAPPED_LANDS: &[AbilityDef] = &[AbilityDef::Replacement(ReplacementRule::EnterUntapped(
@@ -508,32 +535,118 @@ fn creatures_leave_together_and_return_together() {
     }
 }
 
+/// [`drive`] with these targets, up to the next question.
+fn drive_at(engine: &mut Bench, seat: PlayerId, ability: u32, objects: Vec<ObjectId>) {
+    drive(engine, seat, ability);
+    assert!(
+        matches!(engine.pending(), Pending::ChooseTargets { .. }),
+        "the targets: {:?}",
+        engine.pending()
+    );
+    engine
+        .apply(
+            seat,
+            PlayerAction::ChooseTargets {
+                objects,
+                players: vec![],
+            },
+        )
+        .expect("the targets");
+    walk_until(engine, |e| {
+        !matches!(e.pending(), Pending::Priority { .. }) || e.state().zones.stack_is_empty()
+    });
+}
+
 /// An Aura that leaves with its creature sees it leave (CR 603.10a), though
-/// it stands before it. With nothing else to enchant it stays in exile.
+/// it stands before it, whether all leave or the two are targets. The Aura
+/// enchants a creature that did not leave with it, or stays in exile.
 #[test]
 fn an_aura_sees_its_creature_leave_with_it() {
-    let mut engine = board(RULES_REVISION, me(), [&[OLD], &[]], [&[GRIEF, BEAR], &[]]);
-    let old = the(&engine, ZoneLocation::Battlefield, OLD);
-    let (grief, bear) = (hand(&engine, me(), GRIEF), hand(&engine, me(), BEAR));
-    put_hands_in(&mut engine, me());
-    engine
-        .apply(me(), PlayerAction::ChooseObjects { objects: vec![old] })
-        .expect("the old creature");
-    settle(&mut engine, me());
-    let field = engine.state().zones.list(ZoneLocation::Battlefield);
-    let place = |id| field.iter().position(|&other| other == id);
-    assert!(place(grief) < place(bear), "the Aura stands first");
-    engine
-        .state
-        .object_mut(grief)
-        .expect("the Aura")
-        .attached_to = Some(bear);
-    let before = life(&engine, me());
-    drive(&mut engine, me(), BLINK);
-    settle(&mut engine, me());
-    assert_eq!(life(&engine, me()) - before, 1);
-    assert_eq!(zone(&engine, bear), Zone::Battlefield);
-    assert_eq!(zone(&engine, grief), Zone::Exile);
+    for ability in [BLINK, BLINK_TWO] {
+        let mut engine = board(RULES_REVISION, me(), [&[OLD], &[]], [&[GRIEF, BEAR], &[]]);
+        let old = the(&engine, ZoneLocation::Battlefield, OLD);
+        let (grief, bear) = (hand(&engine, me(), GRIEF), hand(&engine, me(), BEAR));
+        put_hands_in(&mut engine, me());
+        engine
+            .apply(me(), PlayerAction::ChooseObjects { objects: vec![old] })
+            .expect("the old creature");
+        settle(&mut engine, me());
+        let field = engine.state().zones.list(ZoneLocation::Battlefield);
+        let place = |id| field.iter().position(|&other| other == id);
+        assert!(place(grief) < place(bear), "the Aura stands first");
+        engine
+            .state
+            .object_mut(grief)
+            .expect("the Aura")
+            .attached_to = Some(bear);
+        let before = life(&engine, me());
+        let home = if ability == BLINK {
+            drive(&mut engine, me(), BLINK);
+            Zone::Exile
+        } else {
+            drive_at(&mut engine, me(), BLINK_TWO, vec![grief, bear]);
+            let Pending::ChooseCards { options, .. } = engine.pending() else {
+                panic!("the Aura's host, not {:?}", engine.pending());
+            };
+            assert_eq!(options, &vec![old], "not the creature that returns with it");
+            engine
+                .apply(me(), PlayerAction::ChooseObjects { objects: vec![old] })
+                .expect("the old creature");
+            Zone::Battlefield
+        };
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()) - before, 1);
+        assert_eq!(zone(&engine, bear), Zone::Battlefield);
+        assert_eq!(zone(&engine, grief), home);
+    }
+}
+
+/// Two creatures returned by one spell each see the other enter (CR 603.6a).
+#[test]
+fn two_returned_targets_see_each_other_enter() {
+    for revision in [5, RULES_REVISION] {
+        let mut engine = with_graveyard(revision, &[], [WARDEN, BEAR]);
+        let warden = the(&engine, ZoneLocation::Graveyard(me()), WARDEN);
+        let bear = the(&engine, ZoneLocation::Graveyard(me()), BEAR);
+        for targets in [vec![warden, bear], vec![bear, warden]] {
+            let before = life(&engine, me());
+            drive_at(&mut engine, me(), RETURN_TWO, targets);
+            settle(&mut engine, me());
+            assert_eq!(life(&engine, me()) - before, 1, "revision {revision}");
+            for id in [warden, bear] {
+                engine
+                    .state
+                    .move_object(
+                        id,
+                        ZoneLocation::Graveyard(me()),
+                        ZonePosition::Top,
+                        Cause::Effect,
+                    )
+                    .expect("back for the other order");
+            }
+            engine.refresh_offer();
+        }
+    }
+}
+
+/// An Aura returned with a creature by one spell can't enchant it
+/// (CR 303.4f).
+/// `COMPAT(rules_revision 6)`: below it the creature was there already if it
+/// was the first target.
+#[test]
+fn a_returned_aura_cannot_enchant_the_other_target() {
+    for (revision, reaches) in [(5, true), (RULES_REVISION, false)] {
+        let mut engine = with_graveyard(revision, &[OLD], [VEST, BEAR]);
+        let old = the(&engine, ZoneLocation::Battlefield, OLD);
+        let vest = the(&engine, ZoneLocation::Graveyard(me()), VEST);
+        let bear = the(&engine, ZoneLocation::Graveyard(me()), BEAR);
+        drive_at(&mut engine, me(), RETURN_TWO, vec![bear, vest]);
+        let Pending::ChooseCards { options, .. } = engine.pending() else {
+            panic!("the Aura's host, not {:?}", engine.pending());
+        };
+        assert!(options.contains(&old));
+        assert_eq!(options.contains(&bear), reaches, "revision {revision}");
+    }
 }
 
 /// The order of entry is asked where two arrivals of one player have
