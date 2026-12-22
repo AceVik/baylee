@@ -8089,6 +8089,23 @@ impl Tx<'_> {
             && !oracle_lower.contains("copy that spell")
             && !oracle_lower.contains("copy it")
         {
+            if !targets_here
+                && target.is_none()
+                && self.trigger_mode.as_deref() == Some("SpellCast")
+                && p.take("Defined").as_deref() == Some("TriggeredSpellAbility")
+                && p.take("NonLegendary").as_deref() == Some("True")
+                && oracle_lower
+                    .contains("create a token that's a copy of it, except it isn't legendary")
+                && p.exhausted()
+            {
+                return Some(vec![
+                    "Effect::CreateTokenCopy { target: TargetSpec::EventObject, \
+                     controller: PlayerRel::You, amount: Amount::Fixed(1), \
+                     mods: &[CopyMod::RemoveSupertype(SupertypeSet::LEGENDARY)], tapped: false, \
+                     attacking: false, haste_until_eot: false, cleanup: CopyCleanup::None }"
+                        .to_string(),
+                ]);
+            }
             return self.deny(
                 "`CopySpellAbility` on a card whose Oracle creates a token copy directly"
                     .to_string(),

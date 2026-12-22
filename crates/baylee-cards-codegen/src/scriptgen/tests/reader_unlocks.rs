@@ -4363,14 +4363,28 @@ fn wave13c_fix_374_permanent_spell_cast_and_token_copy_guard() {
         echo_mage.abilities[0]
     );
 
-    // #374 CR 111.10/111.13: CopySpellAbility must refuse cast triggers whose
-    // Oracle creates a token copy directly on the battlefield.
-    assert!(refused(
-        "Name:TokenCastDouble\nManaCost:3 U\nTypes:Legendary Creature\nPT:2/2\n\
-         T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ TrigCopy\n\
-         SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | NonLegendary$ True\n\
-         Oracle:When you cast this spell, create a token that's a copy of it, except it isn't legendary."
+    // #374 CR 111.10/111.13: a cast trigger whose Oracle creates a token copy
+    // directly on the battlefield is no copy of a spell. Read is the printed
+    // exception; the same line without it says something no card prints.
+    let cast_double = |sentence: &str| {
+        format!(
+            "Name:TokenCastDouble\nManaCost:3 U\nTypes:Legendary Creature\nPT:2/2\n\
+             T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ TrigCopy\n\
+             SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | NonLegendary$ True\n\
+             Oracle:When you cast this spell, {sentence}."
+        )
+    };
+    let made = read(&cast_double(
+        "create a token that's a copy of it, except it isn't legendary",
     ));
+    assert!(
+        made.abilities[0].contains("Effect::CreateTokenCopy { target: TargetSpec::EventObject,")
+            && made.abilities[0].contains("CopyMod::RemoveSupertype(SupertypeSet::LEGENDARY)")
+            && !made.abilities[0].contains("CopySpellOrAbility"),
+        "{}",
+        made.abilities[0]
+    );
+    assert!(refused(&cast_double("create a token that's a copy of it")));
     // A real spell-copying card that also has another token-copying sentence stays allowed.
     let real_copy = read(
         "Name:DualMirror\nManaCost:2 U R\nTypes:Instant\n\
