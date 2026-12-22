@@ -73,6 +73,7 @@ mod names;
 mod numeric_conditions;
 mod player_count;
 mod prevention;
+mod printed;
 mod protection52;
 mod regeneration;
 mod reveal_top_rest_optional;

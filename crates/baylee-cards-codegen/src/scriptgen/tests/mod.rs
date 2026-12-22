@@ -32,6 +32,7 @@ mod names;
 mod numeric_conditions;
 mod player_count;
 mod prevention_rules;
+mod printed;
 mod promo_defects_w1w2;
 mod reader_unlocks;
 mod reading;
