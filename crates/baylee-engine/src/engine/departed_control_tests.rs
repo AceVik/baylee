@@ -791,7 +791,8 @@ fn a_turn_scheduled_by_a_later_trigger_is_found() {
 /// player", "gain control of target opponent", "you control your
 /// opponents", "you control that player". One clause at a time, so that
 /// "…an opponent controls. That player…" and "…you control: Target
-/// player…" are two.
+/// player…" are two. "Under the control of an opponent" says who controls the
+/// object that enters, and no player is controlled.
 fn controls_a_player(text: &str) -> bool {
     text.split(['.', ';', ':', ',', '\n']).any(|sentence| {
         let words: Vec<String> = sentence
@@ -802,9 +803,11 @@ fn controls_a_player(text: &str) -> bool {
             })
             .chain([String::new(), String::new()])
             .collect();
-        words.windows(4).any(|w| {
+        words.windows(4).enumerate().any(|(at, w)| {
             let rest = if w[1] == "of" { &w[2..] } else { &w[1..3] };
-            matches!(w[0].as_str(), "control" | "controls" | "controlled")
+            let of_an_object = at >= 2 && words[at - 2] == "under";
+            !of_an_object
+                && matches!(w[0].as_str(), "control" | "controls" | "controlled")
                 && matches!(
                     rest[0].as_str(),
                     "target" | "that" | "each" | "your" | "a" | "an" | "all"
@@ -834,6 +837,7 @@ fn the_player_control_reader_reads_the_printed_forms() {
         "You control that player's creatures.",
         "Destroy target nonbasic land an opponent controls. That player may search their library.",
         "Tap an untapped creature you control: Target player mills a card.",
+        "This enchantment enters under the control of an opponent of your choice.",
     ] {
         assert!(!controls_a_player(text), "{text}");
     }
