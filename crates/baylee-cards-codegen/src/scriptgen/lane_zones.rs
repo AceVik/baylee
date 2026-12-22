@@ -348,17 +348,34 @@ impl Tx<'_> {
     }
 
     /// "You may put an instant or sorcery card from your graveyard on the
-    /// bottom of your library. If you do, …"
+    /// bottom of your library. If you do, …", and the same for an exiled card
+    /// an opponent owns.
     fn zones_buried_first(&mut self, p: &mut Params) -> Option<Wrap> {
         self.trigger_mode.as_ref()?;
-        let valid = p
-            .peek("Cost")?
-            .strip_prefix("PutCardToLibFromGrave<1/-1/")?
-            .strip_suffix('>')?
-            .replace(';', ",");
-        if !self.zones_prints(&["from your graveyard on the bottom of your library. if you do, "])
-            || !self.zones_prints(&["you may put a"])
-        {
+        let cost = p.peek("Cost")?.strip_suffix('>')?;
+        let (valid, zone, movement, printed) =
+            if let Some(valid) = cost.strip_prefix("PutCardToLibFromGrave<1/-1/") {
+                (
+                    valid.replace(';', ","),
+                    "ChooseZone::Graveyard(PlayerRel::You)",
+                    "ChooseMove::BottomOfLibrary",
+                    "from your graveyard on the bottom of your library. if you do, ",
+                )
+            } else if cost
+                .strip_prefix("ExiledMoveToGrave<1/")
+                .is_some_and(|rest| rest.split('/').next() == Some("Card.OppOwn"))
+            {
+                (
+                    "Card".to_string(),
+                    "ChooseZone::Exile(PlayerRel::EachOpponent)",
+                    "ChooseMove::Graveyard",
+                    "you may put a card an opponent owns from exile into that player's graveyard. \
+                     if you do, ",
+                )
+            } else {
+                return None;
+            };
+        if !self.zones_prints(&[printed]) || !self.zones_prints(&["you may put a"]) {
             return None;
         }
         let filter = self.filter_expr_in_zone(&valid, true)?;
@@ -368,9 +385,9 @@ impl Tx<'_> {
             whole: true,
             ..Wrap::list(
                 format!(
-                    "Effect::ChooseCard {{ chooser: PlayerRel::You, \
-                     zone: ChooseZone::Graveyard(PlayerRel::You), filter: &{name}, min: 0, \
-                     max: Amount::Fixed(1), movement: ChooseMove::BottomOfLibrary, then: &["
+                    "Effect::ChooseCard {{ chooser: PlayerRel::You, zone: {zone}, \
+                     filter: &{name}, min: 0, max: Amount::Fixed(1), movement: {movement}, \
+                     then: &["
                 ),
                 "] }",
             )

@@ -1817,3 +1817,25 @@ fn a_land_enters_and_another_kind_goes_to_hand() {
     );
     assert_refused_without(&source, &[("GE1.4.5", "GE1.5.5")]);
 }
+
+#[test]
+fn an_exiled_card_put_away_buys_the_effect() {
+    let source = enters(
+        "AB$ ChangeZone | Cost$ ExiledMoveToGrave<1/Card.OppOwn/card an opponent owns> | ValidTgts$ Creature | Origin$ Battlefield | Destination$ Hand",
+        "When this creature enters, you may put a card an opponent owns from exile into that player's graveyard. If you do, return target creature to its owner's hand.",
+    );
+    assert_reads(
+        &source,
+        &[
+            "ChooseZone::Exile(PlayerRel::EachOpponent)",
+            "movement: ChooseMove::Graveyard, then: &[Effect::bounce(",
+        ],
+    );
+    assert_refused_without(
+        &source,
+        &[(
+            "ExiledMoveToGrave<1/Card.OppOwn",
+            "ExiledMoveToGrave<2/Card.OppOwn",
+        )],
+    );
+}
