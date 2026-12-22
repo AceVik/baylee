@@ -180,9 +180,14 @@ fn a_repeated_keyword_offers_each(printed: &str, phrase: &str, content: &str) ->
 ///   check above skips them.
 /// - It reads the **printing**, not the `//! Oracle:` header, so a card whose
 ///   header drifted cannot hide the gap by agreeing with its own code.
+/// - A **token's own ability** targets too ("… tokens with 'Whenever this
+///   token becomes tapped, it deals 1 damage to target player'"). Its
+///   definition stands in the token table and not in the card's file, so a
+///   card that makes one is also asked through its compiled `def`.
 pub(crate) fn check_player_targets_match_the_printing(
     slug: &str,
     content: &str,
+    def: Option<&baylee_cards::dsl::CardDef>,
     payload: &serde_json::Value,
     tally: &mut PrintingTally,
     problems: &mut usize,
@@ -199,14 +204,21 @@ pub(crate) fn check_player_targets_match_the_printing(
         return;
     };
     tally.player_targets += 1;
+    let made = def
+        .filter(|_| content.contains("generated_tokens::"))
+        .map_or_default(|def| format!("{def:?}"));
+    let names = |specs: &[&str]| {
+        specs.iter().any(|spec| {
+            content.contains(&format!("TargetSpec::{spec}"))
+                || made.contains(&format!("spec: {spec}"))
+                || made.contains(&format!("target: Some({spec}"))
+        })
+    };
     if bare.contains("target opponent")
         && !bare.contains("target player")
         && !bare.contains("any target")
     {
-        if ["TargetSpec::AnyOpponent", "TargetSpec::OpponentOrObject"]
-            .iter()
-            .any(|spec| content.contains(spec))
-        {
+        if names(&["AnyOpponent", "OpponentOrObject"]) {
             return;
         }
         println!(
@@ -217,19 +229,16 @@ pub(crate) fn check_player_targets_match_the_printing(
     }
     // `OpponentOrObject` is "target opponent or [filter]" (Huntmaster of
     // the Fells' back face): one instance of the word that may name a player.
-    if [
-        "TargetSpec::AnyPlayer",
-        "TargetSpec::AnyOpponent",
-        "TargetSpec::AnyTarget",
-        "TargetSpec::OpponentOrObject",
-        "TargetSpec::PlayerOrObject",
-        "TargetSpec::PlayerWhoAttackedThisTurn",
-        "TargetSpec::OpponentWithMoreThanActivePlayer",
-        "TargetSpec::OpponentWithMoreThanPlayer",
-    ]
-    .iter()
-    .any(|spec| content.contains(spec))
-    {
+    if names(&[
+        "AnyPlayer",
+        "AnyOpponent",
+        "AnyTarget",
+        "OpponentOrObject",
+        "PlayerOrObject",
+        "PlayerWhoAttackedThisTurn",
+        "OpponentWithMoreThanActivePlayer",
+        "OpponentWithMoreThanPlayer",
+    ]) {
         return;
     }
     println!("{slug}: the printing says \"{phrase}\" and the code names no player to target");
