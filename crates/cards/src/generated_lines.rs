@@ -26236,14 +26236,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    // Metalworker
-    &[FaceLines {
-        sentences: 1,
-        stackable: 0,
-        lines: &[Some(0)],
-        modes: &[],
-        alternatives: &[],
-    }],
+    &[],
     // Metathran Elite
     &[FaceLines {
         sentences: 1,

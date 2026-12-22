@@ -151,7 +151,6 @@ mod r5_enraging_licid;
 mod r5_ensnare;
 mod r5_ferocity;
 mod r5_final_fortune;
-mod r5_foreshadow;
 mod r5_fugitive_druid;
 mod r5_gliding_licid;
 mod r5_grand_abolisher;
@@ -159,7 +158,6 @@ mod r5_haunting_misery;
 mod r5_ivy_seer;
 mod r5_jasmine_seer;
 mod r5_leeching_licid;
-mod r5_metalworker;
 mod r5_mind_maggots;
 mod r5_nightshade_seer;
 mod r5_nurturing_licid;
@@ -421,11 +419,6 @@ static ROWS: &[Row] = &[
         old: &r0_force_of_rage::CARD,
     },
     Row {
-        card: baylee_core::generated::index::FORESHADOW,
-        fixed_in: 6,
-        old: &r5_foreshadow::CARD,
-    },
-    Row {
         card: baylee_core::generated::index::FORUM_FAMILIAR,
         fixed_in: 3,
         old: &r2_forum_familiar::CARD,
@@ -594,11 +587,6 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MESMERIC_FIEND,
         fixed_in: 3,
         old: &r2_mesmeric_fiend::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::METALWORKER,
-        fixed_in: 6,
-        old: &r5_metalworker::CARD,
     },
     Row {
         card: baylee_core::generated::index::MIND_MAGGOTS,
