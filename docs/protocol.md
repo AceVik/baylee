@@ -409,6 +409,14 @@ trigger while its source's controller has taken the action this turn (CR
 countered, leaves it triggering, and the source's next controller has a go of
 their own. Below it the ability triggers every time, asks for its targets and
 does nothing once the action was taken.
+From revision 6 a spell, an activated or a loyalty ability that prints "for
+each opponent, … up to one target … that player controls"
+(`TargetSpec::ObjectOfEachOpponent`: Mass Mutiny, Tempted by the Oriq, Mega
+Flare, Dismantling Wave, Windgrace's Judgment, Bilbo's Burglaring, Elminster's
+Simulacrum, The Theorist, Jace Beleren and Venser, Visionary Traveler) asks
+opponent by opponent, as a trigger with those words always has (CR 601.2c).
+Below it one question ran over the permanents of all opponents and took
+several of one opponent's.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

@@ -752,6 +752,19 @@ fn filter_player_scope(filter: &Filter) -> FilterPlayerScope {
     }
 }
 
+/// Whether the targets of `req` are announced one player after another, up to
+/// one of what each has ("for each opponent, up to one target permanent that
+/// player controls").
+///
+/// `COMPAT(rules_revision 6)`: below it a spell or an activated ability with
+/// [`TargetSpec::ObjectOfEachOpponent`] asked once over every opponent's
+/// permanents together, and took several of one opponent's.
+#[must_use]
+pub fn asks_player_by_player(state: &GameState, req: &baylee_cards_dsl::TargetReq) -> bool {
+    req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+        || (state.rules_revision >= 6 && matches!(req.spec, TargetSpec::ObjectOfEachOpponent(_)))
+}
+
 /// Turn-ordered players that [`baylee_cards_dsl::TargetConstraint::OnePerPlayer`]
 /// iterates for `spec` under `you`.
 #[must_use]

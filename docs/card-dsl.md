@@ -2138,7 +2138,9 @@ on resolution, never a target, Nesting Dovehawk).
 "For each opponent, … up to one target [filter] that player controls" is
 `TargetReq::up_to(TargetSpec::ObjectOfEachOpponent(&FILTER), u8::MAX)` (The
 True Scriptures I): the controller is asked once per opponent, in turn order,
-each question offering only that player's permanents. Triggers only for now.
+each question offering only that player's permanents. A spell, an activated
+and a loyalty ability ask so from rules revision 6 on (`eval::asks_player_by_player`,
+`docs/protocol.md` §"Rules revision"); a trigger always has.
 A spell "with a single target" is `TargetSpec::Spell(&Filter::WithSingleTarget)`
 (CR 115.9a: every instance of "target" and every player counted, Misdirection).
 A spell or ability "that targets a [matching] permanent you control" uses
