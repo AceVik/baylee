@@ -314,6 +314,9 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("ward `{rest}`"));
         }
+        if let Some(effect) = super::lane_static::ward_mana_and_life(rest) {
+            return Some(effect);
+        }
         if allow_generic
             && let Ok(n) = rest.parse::<u32>()
             && (1..=10).contains(&n)
@@ -1239,6 +1242,10 @@ impl Tx<'_> {
     fn cant_sacrifice(&mut self, mut p: Params) -> Option<()> {
         p.drop_prose();
         let zone = self.take_static_effect_zone(&mut p, "CantSacrifice")?;
+        // The default zone written out, as a granted static does.
+        if p.peek("ActiveZones") == Some("Battlefield") {
+            p.take("ActiveZones");
+        }
         if let Some(sec) = p.take("Secondary")
             && sec != "True"
         {
@@ -2087,7 +2094,9 @@ impl Tx<'_> {
             return deny(self);
         };
         let is_unfiltered_card = shape.cleaned == "Card";
-        if let Some(look_who) = may_look {
+        if let Some(look_who) =
+            may_look.filter(|who| is_unfiltered_card || !self.lane_look_already_given(who, &cond))
+        {
             // Only emit unconditional look/reveal when `Affected$` covers any top card.
             if !is_unfiltered_card {
                 return deny(self);

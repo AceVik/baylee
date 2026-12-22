@@ -5145,6 +5145,9 @@ impl Tx<'_> {
             }
             return self.deny(format!("an unless-cost of `{raw}`"));
         }
+        if self.lane_is_twice_x(raw) {
+            return Some(Price::Generic("Amount::DoubleX".to_string()));
+        }
         if raw.starts_with("Waterbend<")
             && let Some(price) = self.wave18b_try_waterbend_unless_price(raw)
         {

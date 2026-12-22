@@ -30,6 +30,7 @@ mod hand_and_draw;
 mod hand_written_sentences;
 mod imprison;
 mod kicker;
+mod lane_static;
 mod linked_steps;
 mod mana_from_spent;
 mod names;

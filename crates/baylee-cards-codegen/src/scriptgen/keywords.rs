@@ -1,5 +1,6 @@
 //! Reading keywords, replacement effects and how a land enters.
 
+use super::lane_static::LaneRead;
 use super::{Bound, Chain, Params, Tx, keyword_const, keyword_enter_modifier, keyword_static};
 
 impl Tx<'_> {
@@ -533,6 +534,9 @@ impl Tx<'_> {
             ));
             return Some(());
         }
+        if self.lane_keyword_line(line) {
+            return Some(());
+        }
         let head = line.split(':').next().unwrap_or(line);
         let head = head.split(' ').next().unwrap_or(head);
         self.deny(format!("keyword `{head}`"))
@@ -706,6 +710,13 @@ impl Tx<'_> {
                      paid: &[], unpaid: &[Effect::SacrificeSelf] }}"
                 ));
             }
+        }
+        if let Some(each) = super::lane_static::mana_with_hybrids(raw) {
+            return Some(format!(
+                "Effect::PlayerMayPayManaEachThenElse {{ player: PlayerRel::You, \
+                 each: mana!(\"{each}\"), times: Amount::CountersOnSource(counters::AGE), \
+                 paid: &[], unpaid: &[Effect::SacrificeSelf] }}"
+            ));
         }
         self.deny(format!("cumulative upkeep `{raw}`"))
     }
@@ -905,7 +916,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("disguise `{rest}`"));
         }
-        let Some(mana) = super::printed_mana(rest) else {
+        let Some(mana) = super::lane_static::mana_with_hybrids(rest) else {
             return self.deny(format!("non-mana disguise `{rest}`"));
         };
         self.body.disguise = Some(format!("Some(mana!(\"{mana}\"))"));
@@ -1444,7 +1455,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("a `Flashback` with extra fields `{rest}`"));
         }
-        let (mana, raw_parts) = self.cost_pieces(rest)?;
+        let (mana, raw_parts) = self.lane_flashback_pieces(rest)?;
         // `cast_wizard` pays `TapN { .. }` (not `TapOther`) for alternative
         // / flashback spell casts (`paid_as_an_alternative_cost`), so promote
         // single-permanent `tapXType<1/...>` from `TapOther` to `TapN { .. }`.
@@ -1657,13 +1668,16 @@ impl Tx<'_> {
             Some(c) => {
                 // Keep 4-field `etbCounter:KIND:amt:Prose...` (with omitted condition
                 // colon slot) refused instead of parsing prose as parameters.
-                if desc_raw.is_none() && !c.contains('$') {
+                if desc_raw.is_none() && super::lane_static::tells_the_whole_entry(c) {
+                    None
+                } else if desc_raw.is_none() && !c.contains('$') {
                     return self.deny("keyword `etbCounter`".to_string());
+                } else {
+                    let Some(cond_expr) = self.etb_counter_condition(c) else {
+                        return self.deny("keyword `etbCounter`".to_string());
+                    };
+                    Some(cond_expr)
                 }
-                let Some(cond_expr) = self.etb_counter_condition(c) else {
-                    return self.deny("keyword `etbCounter`".to_string());
-                };
-                Some(cond_expr)
             }
         };
         let Some(kind) = super::counter_kind(kind_raw.trim()) else {
@@ -2480,8 +2494,13 @@ impl Tx<'_> {
         if self.body.optional_cost.is_some() || self.body.optional_cost_grants_flash {
             return self.deny("a second optional additional cost on one face".to_string());
         }
-        let (mana, _) = self.parse_alt_cost_pieces("MayFlashCost", rest, false, true)?;
-        let cost = crate::body::cost_literal(&mana, &[]);
+        let cost = match self.lane_flash_cost_with_parts(rest) {
+            LaneRead::Mine(cost) => cost?,
+            LaneRead::NotMine => {
+                let (mana, _) = self.parse_alt_cost_pieces("MayFlashCost", rest, false, true)?;
+                crate::body::cost_literal(&mana, &[])
+            }
+        };
         self.body.optional_cost = Some(format!("Some({cost})"));
         self.body.optional_cost_grants_flash = true;
         self.body.notes.push("optional flash cost".to_string());
@@ -3497,6 +3516,7 @@ impl Tx<'_> {
     /// `K:Affinity:<valid>` (CR 702.41a): "This spell costs {1} less to cast
     /// for each [text] you control."
     pub(super) fn affinity(&mut self, rest: &str) -> Option<()> {
+        let rest = super::lane_static::affinity_without_label(rest);
         if rest.contains(':') {
             return self.deny(format!("an `Affinity` with extra fields `{rest}`"));
         }
@@ -3843,6 +3863,11 @@ impl Tx<'_> {
             }
             self.body.abilities.push(expr);
             return Some(());
+        }
+        if event == "ProduceMana"
+            && let LaneRead::Mine(read) = self.lane_tapped_mana_type(&p)
+        {
+            return read;
         }
         if event == "DamageDone" && p.peek("ValidCause") == Some("Spell.IsTargeting Self") {
             return self.bronze_horse_prevention(p);
@@ -5074,12 +5099,10 @@ impl Tx<'_> {
 
     fn modular_keyword(&mut self, rest: &str) -> Option<()> {
         self.require_permanent_keyword("Modular")?;
-        let Ok(n) = rest.trim().parse::<u32>() else {
+        let Some(entry) = super::lane_static::modular_entry(rest) else {
             return self.deny(format!("keyword `Modular:{rest}`"));
         };
-        self.body
-            .enter_modifiers
-            .push(format!("EnterModifier::modular({n})"));
+        self.body.enter_modifiers.push(entry);
         if self
             .body
             .keywords
@@ -5494,7 +5517,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn push_keyword_once(&mut self, bit: &str) {
+    pub(super) fn push_keyword_once(&mut self, bit: &str) {
         if !self.body.keywords.iter().any(|k| k == bit) {
             self.body.keywords.push(bit.to_string());
         }
@@ -5937,7 +5960,9 @@ impl Tx<'_> {
 
     /// `K:Firebending:<N|X>[:<prose>]` (`CR 702.189a`): attack trigger adding N/X `{R}` until end of combat.
     fn firebending_keyword(&mut self, rest: &str) -> Option<()> {
-        self.require_creature_permanent("Firebending")?;
+        if !self.type_line.split_whitespace().any(|w| w == "Vehicle") {
+            self.require_creature_permanent("Firebending")?;
+        }
         let mut fields = rest.split(':');
         let amt_raw = fields.next()?.trim();
         let _prose = fields.next();
