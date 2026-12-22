@@ -1,4 +1,5 @@
 CosmeticRankReward = 排名獎勵 · { $rank }
+CosmeticPersonalGift = 專屬禮物
 PreviewTurn = 翻面
 PreviewRotate = 另一半
 ApplyPrinting = 套用至此列

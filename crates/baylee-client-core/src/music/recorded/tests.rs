@@ -75,6 +75,45 @@ fn every_embedded_file_parses() {
     }
 }
 
+/// Runs `check` for every item on a thread of its own: the files are minutes
+/// long, and one after the other they outlast the whole rest of the suite.
+fn each_at_once<T: Send>(items: impl IntoIterator<Item = T>, check: impl Fn(T) + Sync) {
+    std::thread::scope(|scope| {
+        for item in items {
+            scope.spawn(|| check(item));
+        }
+    });
+}
+
+/// Packet by packet, straight through the decoder: every packet of the file.
+fn decodes_whole(track: Track, frames: usize) {
+    let mut pcm = vec![0.0f32; ogg::MAX_FRAMES * 2];
+    let stream = track.stream();
+    let mut decoder = OpusDecoder::new(RATE, 2).expect("a decoder");
+    let mut decoded = 0usize;
+    let mut peak = 0.0f32;
+    for index in 0..stream.packets() {
+        let packet = stream.packet(index).expect("indexed");
+        let count = decoder
+            .decode_float(packet, &mut pcm, false)
+            .expect("decodes");
+        assert_eq!(Some(count), ogg::duration(packet), "{track:?} {index}");
+        let samples = &pcm[..count * 2];
+        assert!(samples.iter().all(|s| s.is_finite()), "{track:?} {index}");
+        peak = samples.iter().fold(peak, |peak, s| peak.max(s.abs()));
+        decoded += count;
+    }
+    assert_eq!(decoded, stream.decoded, "{track:?}");
+    assert!(frames <= decoded - stream.pre_skip, "{track:?}");
+    assert!(
+        decoded - stream.pre_skip - frames < 960,
+        "{track:?}: only the last packet is trimmed"
+    );
+    // True peaks ≤ −2.4 dBFS were measured on the masters; decoded
+    // sample peaks stay below full scale.
+    assert!(peak > 0.05 && peak < 1.0, "{track:?}: peak {peak}");
+}
+
 /// Every packet of every file decodes, without a panic and to finite
 /// samples, and a voice gives out exactly the playable length: pre-skip
 /// dropped at the head and the last packet trimmed at the final granule.
@@ -82,35 +121,7 @@ fn every_embedded_file_parses() {
 /// bytes never cause one.)
 #[test]
 fn every_file_decodes_whole_and_finite() {
-    let mut pcm = vec![0.0f32; ogg::MAX_FRAMES * 2];
-    for (track, _, frames) in LENGTHS {
-        // Packet by packet, straight through the decoder: every packet of
-        // every file.
-        let stream = track.stream();
-        let mut decoder = OpusDecoder::new(RATE, 2).expect("a decoder");
-        let mut decoded = 0usize;
-        let mut peak = 0.0f32;
-        for index in 0..stream.packets() {
-            let packet = stream.packet(index).expect("indexed");
-            let count = decoder
-                .decode_float(packet, &mut pcm, false)
-                .expect("decodes");
-            assert_eq!(Some(count), ogg::duration(packet), "{track:?} {index}");
-            let samples = &pcm[..count * 2];
-            assert!(samples.iter().all(|s| s.is_finite()), "{track:?} {index}");
-            peak = samples.iter().fold(peak, |peak, s| peak.max(s.abs()));
-            decoded += count;
-        }
-        assert_eq!(decoded, stream.decoded, "{track:?}");
-        assert!(frames <= decoded - stream.pre_skip, "{track:?}");
-        assert!(
-            decoded - stream.pre_skip - frames < 960,
-            "{track:?}: only the last packet is trimmed"
-        );
-        // True peaks ≤ −2.4 dBFS were measured on the masters; decoded
-        // sample peaks stay below full scale.
-        assert!(peak > 0.05 && peak < 1.0, "{track:?}: peak {peak}");
-    }
+    each_at_once(LENGTHS, |(track, _, frames)| decodes_whole(track, frames));
     // A voice gives out exactly the playable length: pre-skip dropped at
     // the head, the last packet trimmed at the final granule (the short
     // files; the long ones run the same code for longer).
@@ -242,10 +253,8 @@ fn a_malformed_buffer_is_an_error() {
 /// music itself does.
 #[test]
 fn a_looping_bed_wraps_without_a_gap_or_a_step() {
-    assert_loop(Scene::FrontDoor, Track::Title);
-    for (scene, track) in REGIONS {
-        assert_loop(scene, track);
-    }
+    let beds = std::iter::once((Scene::FrontDoor, Track::Title)).chain(REGIONS);
+    each_at_once(beds, |(scene, track)| assert_loop(scene, track));
 }
 
 const REGIONS: [(Scene, Track); 12] = [

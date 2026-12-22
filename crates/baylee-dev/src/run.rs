@@ -14,7 +14,12 @@ use std::{
 /// a binary built in one worktree still works on the tree it is started in.
 /// Every task changes into it first, as the scripts did with `cd`.
 pub fn enter_root() -> Result<PathBuf> {
-    let out = Command::new("git")
+    enter_root_by(&mut Command::new("git"))
+}
+
+/// The same, asked of a git the caller has prepared.
+pub fn enter_root_by(git: &mut Command) -> Result<PathBuf> {
+    let out = git
         .args(["rev-parse", "--show-toplevel"])
         .output()
         .context("running git")?;

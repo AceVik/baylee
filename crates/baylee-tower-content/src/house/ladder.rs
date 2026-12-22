@@ -166,9 +166,18 @@ pub fn ladder(content: &Content, seed: &[u8; 32]) -> Result<Ladder, Error> {
 /// # Errors
 /// A run the real machine refuses.
 pub fn candidates(content: &Content, seed: &[u8; 32], count: u8) -> Result<Vec<Ladder>, Error> {
-    (0..count.max(1))
-        .map(|variant| scripted(content, seed, variant))
-        .collect()
+    // Each set draws from a seed of its own, so they run side by side.
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..count.max(1))
+            .map(|variant| scope.spawn(move || scripted(content, seed, variant)))
+            .collect();
+        runs.into_iter()
+            .map(|run| {
+                run.join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    })
 }
 
 fn scripted(content: &Content, seed: &[u8; 32], variant: u8) -> Result<Ladder, Error> {

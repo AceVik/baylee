@@ -370,10 +370,10 @@ pub(super) fn draw(
         true,
     );
     if let Some(source) = collection::source_label(item.source, lang) {
-        let icon_id = if season(item.source).is_some() {
-            glyph::CALENDAR
-        } else {
-            glyph::CROWN
+        let icon_id = match item.source {
+            Source::Personal => '\u{f06b}',
+            _ if season(item.source).is_some() => glyph::CALENDAR,
+            _ => glyph::CROWN,
         };
         metadata(c, info, kit, icon_id, &source, true);
     }

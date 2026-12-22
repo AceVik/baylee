@@ -102,6 +102,10 @@ fn each_recognized_rank_uses_its_real_divisions_and_keeps_future_sources_unlabel
         source_label(master(None), Lang::En).as_deref(),
         Some("Rank reward · Master")
     );
+    assert_eq!(
+        source_label(Source::Personal, Lang::De).as_deref(),
+        Some("Ein persönliches Geschenk")
+    );
     for source in [
         Source::Unknown,
         gold(None),

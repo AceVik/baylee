@@ -1,6 +1,6 @@
 # The run ends when its longest test does, so the long ones start first.
 [[profile.default.overrides]]
-filter = 'test(every_implemented_card_survives_a_game) | test(a_table_of_more_than_two_plays_itself) | test(every_question_this_suite_reaches_gets_an_answer) | test(self_play_acceptance_decks_terminates_without_panics) | test(a_cue_renders_the_same_bytes_twice) | test(streamed_frames_match_collecting_conversion_with_bounded_memory)'
+filter = 'test(every_implemented_card_survives_a_game) | test(a_table_of_more_than_two_plays_itself) | test(every_question_this_suite_reaches_gets_an_answer) | test(self_play_acceptance_decks_terminates_without_panics) | test(a_cue_renders_the_same_bytes_twice) | test(streamed_frames_match_collecting_conversion_with_bounded_memory) | test(every_file_decodes_whole_and_finite) | test(a_looping_bed_wraps_without_a_gap_or_a_step) | test(the_house_ladder_covers_every_stage_and_starter_with_legal_reachable_builds) | test(heuristic_mode_changes_no_game) | test(automatic_stock_recovers_an_ambiguous_publish_then_rolls_over_once) | test(weekly_uses_generated_decks_and_has_verified_combat_and_damage_finishes) | test(a_replay_shows_teammates_hands_only_when_the_producer_did)'
 priority = 100
 
 # The tests that talk to the one PostgreSQL container: the gateway's end-to-end
