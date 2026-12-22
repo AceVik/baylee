@@ -571,7 +571,8 @@ fn extra_statics_panharmonicon_and_disable_triggers() {
              source_filter: &Filter::ControlledByOpponent, event: TriggerEventKind::EntersBattlefield })"
         ]
     );
-    assert!(refused(
+    // What entered decides: see `scriptgen/tests/lane_mixed2.rs`.
+    assert!(!refused(
         "Name:NarrowSuppress\nTypes:Artifact\n\
          S:Mode$ DisableTriggers | ValidCause$ Creature | \
          ValidMode$ ChangesZone,ChangesZoneAll | Destination$ Battlefield"

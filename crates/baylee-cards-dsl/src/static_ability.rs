@@ -3972,6 +3972,11 @@ pub enum ReplacementRule {
         /// New base toughness.
         toughness: i16,
     },
+    // Lane mixed2.
+    /// "Artifacts and creatures entering don't cause abilities to trigger"
+    /// (*Torpor Orb*): what entered decides, not whose ability it is, as in
+    /// [`Self::TriggerSuppress`]. Appended to preserve replay identities.
+    EntryTriggerSuppress(&'static Filter),
 }
 
 /// Event-cause predicate for [`ReplacementRule::TriggerMultiplierMatching`]

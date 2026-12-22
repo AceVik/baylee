@@ -300,6 +300,9 @@ pub(super) fn zone_batch_count(
                 .unwrap_or(current)
         };
         crate::eval::matches_with_context(filter, state, snapshot, you, context)
+            // "One or more creatures enter" is caused by those that may.
+            && !(destination == Some(baylee_cards_dsl::ZoneRef::Battlefield)
+                && super::matching::entry_is_silent(state, &entry.event))
     };
 
     let mut first_idx = None;

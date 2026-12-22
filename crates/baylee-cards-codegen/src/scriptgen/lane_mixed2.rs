@@ -97,6 +97,16 @@ impl Tx<'_> {
         Some(format!("Filter::YouPutCounterOnThisTurn({kind})"))
     }
 
+    /// "Artifacts and creatures entering don't cause abilities to trigger".
+    pub(super) fn lane_mixed2_silent_entries(&mut self, cause: &str) -> Option<()> {
+        let entering = self.filter_expr(cause)?;
+        let entering = self.body.filter_static("SILENT_ENTRY", &entering);
+        self.body.abilities.push(format!(
+            "AbilityDef::Replacement(ReplacementRule::EntryTriggerSuppress(&{entering}))"
+        ));
+        Some(())
+    }
+
     /// "With base power 1", "with power greater than its base power"
     /// (CR 208.4b).
     fn lane_mixed2_base_pt_atom(atom: &str) -> Option<String> {

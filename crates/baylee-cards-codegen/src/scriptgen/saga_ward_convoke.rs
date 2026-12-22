@@ -1084,10 +1084,17 @@ impl Tx<'_> {
         }
         let event = match p.take("ValidMode").as_deref() {
             Some("ChangesZone" | "ChangesZoneAll" | "ChangesZone,ChangesZoneAll") => {
-                if p.take("Destination").as_deref() != Some("Battlefield")
-                    || p.take("ValidCause").as_deref() != Some("Permanent")
-                {
+                if p.take("Destination").as_deref() != Some("Battlefield") {
                     return self.deny("static ability `S: Mode$ DisableTriggers`".to_string());
+                }
+                match p.take("ValidCause").as_deref() {
+                    Some("Permanent") => {}
+                    Some(cause) if p.exhausted() => {
+                        return self.lane_mixed2_silent_entries(cause);
+                    }
+                    _ => {
+                        return self.deny("static ability `S: Mode$ DisableTriggers`".to_string());
+                    }
                 }
                 "TriggerEventKind::EntersBattlefield"
             }

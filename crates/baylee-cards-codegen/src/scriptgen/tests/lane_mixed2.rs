@@ -211,3 +211,28 @@ fn base_power_is_a_quality_of_its_own() {
         )));
     }
 }
+
+#[test]
+fn an_entry_that_causes_no_trigger_is_named_by_what_entered() {
+    let silent = |rest: &str| {
+        creature(&format!(
+            "S:Mode$ DisableTriggers | ValidMode$ ChangesZone,ChangesZoneAll | {rest}"
+        ))
+    };
+    says(
+        &silent("ValidCause$ Creature | Destination$ Battlefield"),
+        &["AbilityDef::Replacement(ReplacementRule::EntryTriggerSuppress(&Filter::CREATURE))"],
+    );
+    says(
+        &silent("ValidCause$ Artifact,Creature | Destination$ Battlefield"),
+        &["ReplacementRule::EntryTriggerSuppress(&Filter::ARTIFACT_OR_CREATURE)"],
+    );
+    // Dying silently is a look back, and one side's abilities are another
+    // sentence.
+    refused(&silent(
+        "ValidCause$ Creature | Origin$ Battlefield | Destination$ Graveyard",
+    ));
+    refused(&silent(
+        "ValidCause$ Creature | Destination$ Battlefield | ValidCard$ Permanent.OppCtrl",
+    ));
+}

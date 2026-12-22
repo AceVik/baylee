@@ -466,8 +466,7 @@ fn an_unearth_ability_was_activated() {
         activate(&mut engine, me(), riser, 0);
         let state = engine.state();
         let ability = state.object(top(&engine)).expect("the unearth ability");
-        let matches =
-            |filter| crate::eval::matches(filter, state, ability, me(), riser);
+        let matches = |filter| crate::eval::matches(filter, state, ability, me(), riser);
         assert_eq!(matches(&ACTIVATED), activated, "rules revision {revision}");
         assert!(matches(&EITHER));
         assert!(!matches(&TRIGGERED));
@@ -857,5 +856,142 @@ fn the_damage_those_creatures_dealt_is_that_of_all_of_them() {
             20 + gained,
             "rules revision {revision}"
         );
+    }
+}
+
+const ORB: u32 = 9770;
+const GREETER: u32 = 9771;
+const OBSERVER: u32 = 9772;
+const PUPIL: u32 = 9773;
+const SHRINE: u32 = 9774;
+const GHOST: u32 = 9775;
+
+/// "Artifacts and creatures entering don't cause abilities to trigger": no
+/// ability at all, printed, of a keyword or in a graveyard, the permanent's
+/// own included; and nothing else is stopped.
+#[test]
+fn what_enters_silently_triggers_nobody() {
+    use baylee_cards_dsl::{ReplacementRule, TriggerZone};
+    static ORB_ABILITIES: &[AbilityDef] = &[AbilityDef::Replacement(
+        ReplacementRule::EntryTriggerSuppress(&Filter::ARTIFACT_OR_CREATURE),
+    )];
+    static GREETER_ABILITIES: &[AbilityDef] = &[
+        triggered!(
+            Trigger::ETB,
+            &[Effect::GainLife {
+                amount: Amount::Fixed(1),
+            }]
+        ),
+        triggered!(
+            Trigger::Dies(&Filter::This),
+            &[Effect::GainLife {
+                amount: Amount::Fixed(1000),
+            }]
+        ),
+    ];
+    static OBSERVER_ABILITIES: &[AbilityDef] = &[
+        triggered!(
+            Trigger::EntersBattlefield(&Filter::Any),
+            &[Effect::GainLife {
+                amount: Amount::Fixed(10),
+            }]
+        ),
+        on_a_creature(&[Effect::destroy(TargetSpec::Object(&Filter::CREATURE))]),
+    ];
+    static GHOST_ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::EntersBattlefield(&Filter::Any),
+        &[Effect::GainLife {
+            amount: Amount::Fixed(100),
+        }],
+        zone = TriggerZone::Graveyard
+    )];
+    let cards = || {
+        vec![
+            card(
+                ORB,
+                face("Orb", "{0}", TypeSet::ARTIFACT),
+                KeywordSet::EMPTY,
+                ORB_ABILITIES,
+            ),
+            card(
+                GREETER,
+                creature_face("Greeter", "{0}", 3, 3),
+                KeywordSet::EMPTY,
+                GREETER_ABILITIES,
+            ),
+            card(
+                OBSERVER,
+                face("Observer", "{0}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                OBSERVER_ABILITIES,
+            ),
+            card(
+                PUPIL,
+                creature_face("Pupil", "{0}", 1, 1),
+                KeywordSet::EVOLVE,
+                &[],
+            ),
+            card(
+                SHRINE,
+                face("Shrine", "{0}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+            card(
+                GHOST,
+                face("Ghost", "{0}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                GHOST_ABILITIES,
+            ),
+        ]
+    };
+    // Life gained by the Greeter, the Shrine and the Orb, and the Pupil's
+    // counters, first without an Orb on the battlefield.
+    for (orb, greeter, shrine, second_orb, counters) in
+        [(false, 111, 110, 0, 1), (true, 0, 110, 0, 0)]
+    {
+        let mut board = vec![OBSERVER, PUPIL];
+        if orb {
+            board.push(ORB);
+        }
+        let mut engine = bench_now(
+            9770,
+            cards(),
+            [
+                Seat::with(&board).holding(&[GREETER, SHRINE, ORB, GHOST]),
+                Seat::default(),
+            ],
+        );
+        to_main(&mut engine, me());
+        let ghost = the(&engine, ZoneLocation::Hand(me()), GHOST);
+        engine
+            .dev_state_mut(me())
+            .expect("dev commands")
+            .move_object(
+                ghost,
+                ZoneLocation::Graveyard(me()),
+                crate::zone::ZonePosition::Top,
+                crate::event::Cause::Effect,
+            )
+            .expect("into the graveyard");
+        engine.refresh_offer();
+        let mut enter = |index| {
+            let before = life(&engine, me());
+            cast(&mut engine, index);
+            settle(&mut engine, me());
+            life(&engine, me()) - before
+        };
+        assert_eq!(enter(GREETER), greeter, "the creature, with an Orb: {orb}");
+        assert_eq!(enter(SHRINE), shrine, "neither artifact nor creature");
+        assert_eq!(enter(ORB), second_orb, "an Orb silences its own entry");
+        let pupil = the(&engine, ZoneLocation::Battlefield, PUPIL);
+        assert_eq!(plus_counters(&engine, pupil), counters, "evolve");
+        let observer = the(&engine, ZoneLocation::Battlefield, OBSERVER);
+        let greeter = the(&engine, ZoneLocation::Battlefield, GREETER);
+        let before = life(&engine, me());
+        activate(&mut engine, me(), observer, 1);
+        choose(&mut engine, greeter);
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), before + 1000, "it dies aloud");
     }
 }

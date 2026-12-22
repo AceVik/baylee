@@ -2324,6 +2324,7 @@ fn replacement_reads_cast_origin_zone(rule: &baylee_cards_dsl::ReplacementRule) 
     match rule {
         ReplacementRule::EnterTapped(f)
         | ReplacementRule::EnterUntapped(f)
+        | ReplacementRule::EntryTriggerSuppress(f)
         | ReplacementRule::EnterWithCountersFromSource { filter: f }
         | ReplacementRule::RedirectGraveyard { filter: f, .. }
         | ReplacementRule::ExileInsteadOfGraveyardWithRider { filter: f, .. }
@@ -2924,6 +2925,7 @@ fn replacement_reads_fm(
     match rule {
         ReplacementRule::EnterTapped(f)
         | ReplacementRule::EnterUntapped(f)
+        | ReplacementRule::EntryTriggerSuppress(f)
         | ReplacementRule::EnterWithCountersFromSource { filter: f } => {
             filter_reads_fm(f, filter_pred, 0)
         }
