@@ -548,6 +548,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
         | Effect::RevealLibrarySearch { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::OptionalBasicLandSearchFor { .. }
         | Effect::SearchLibraryEach { .. } => {
             facts.deeds.add(Deeds::SEARCHES);
@@ -570,6 +571,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         Effect::MayDo { .. }
         | Effect::MayDoFor { .. }
         | Effect::MayDoOnceEachTurn { .. }
+        | Effect::MayDoElse { .. }
         | Effect::RepeatProcess { optional: true, .. }
         | Effect::RepeatProcessFor { .. } => {
             facts.deeds.add(Deeds::ASKS);
@@ -627,6 +629,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ExileAll { .. }
         | Effect::ReturnToHand { .. }
         | Effect::ReturnAllToHand { .. }
+        | Effect::PutAllInLibrary { .. }
         | Effect::PutTargetOnTopOfLibrary
         | Effect::PutTargetOnBottomOfLibrary
         | Effect::RemoveTargetFromCombat { .. }

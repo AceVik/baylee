@@ -21,6 +21,19 @@ pub(crate) fn reads_pair(filter: &Filter) -> bool {
     }
 }
 
+/// What a requirement that restricts a pair asks of each of the two, and the
+/// requirement that takes anything in the same place.
+pub(crate) fn of_pair(spec: &TargetSpec) -> Option<(&'static Filter, TargetSpec)> {
+    let (filter, anything) = match *spec {
+        TargetSpec::Object(filter) => (filter, TargetSpec::Object(&Filter::Any)),
+        TargetSpec::CardInGraveyard(filter, whose) => {
+            (filter, TargetSpec::CardInGraveyard(&Filter::Any, whose))
+        }
+        _ => return None,
+    };
+    reads_pair(filter).then_some((filter, anything))
+}
+
 /// Do not offer a first choice which cannot be completed with a distinct,
 /// legal second creature. Both slots use the same printed restriction.
 pub(super) fn retain_partners(
@@ -29,10 +42,7 @@ pub(super) fn retain_partners(
     context: RuleContext,
     options: &mut Vec<ObjectId>,
 ) {
-    let TargetSpec::Object(filter) = spec else {
-        return;
-    };
-    if context.reference.is_some() || !reads_pair(filter) {
+    if context.reference.is_some() || of_pair(spec).is_none() {
         return;
     }
     let candidates = options.clone();
@@ -58,12 +68,7 @@ pub(super) fn stack_options(
     reference: Option<baylee_core::ids::DamageSourceRef>,
     retargeting: bool,
 ) -> Option<Vec<ObjectId>> {
-    let TargetSpec::Object(filter) = spec else {
-        return None;
-    };
-    if !reads_pair(filter) {
-        return None;
-    }
+    let (filter, anything) = of_pair(spec)?;
     let other = if retargeting {
         None
     } else {
@@ -72,12 +77,8 @@ pub(super) fn stack_options(
         };
         state.damage_source(identity.object, Some(identity.version))
     };
-    let mut options = super::target_options_with_context(
-        &TargetSpec::Object(&Filter::Any),
-        state,
-        stack.controller,
-        context,
-    );
+    let mut options =
+        super::target_options_with_context(&anything, state, stack.controller, context);
     options.retain(|id| {
         state.object(*id).is_some_and(|object| {
             matches(

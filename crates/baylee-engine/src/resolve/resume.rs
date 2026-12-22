@@ -215,6 +215,15 @@ pub(super) fn resume_inner(
         AwaitingOp::SearchLibraryEach(selection) => {
             return each_search::resume(state, res, *selection, chosen);
         }
+        AwaitingOp::SearchRevealed(selection) => {
+            match search_revealed::resume(state, res, *selection, chosen) {
+                search_revealed::Step::Ask(question) => {
+                    return next_choice(state, res, since, question);
+                }
+                search_revealed::Step::TakenOver(flow) => return flow,
+                search_revealed::Step::Found => {}
+            }
+        }
         AwaitingOp::SearchGroup(selection) => {
             if let Some(question) = search_group::resume(state, res, *selection, chosen) {
                 return next_choice(state, res, since, question);
@@ -671,7 +680,13 @@ pub(super) fn resume_inner(
         }
         // Active `PlayCards` offers route through `Engine::answer_effect_play`;
         // this arm is reached only when `decline_for_the_departed` unwinds one.
-        AwaitingOp::InspectHand | AwaitingOp::PlayCards(_) => {}
+        AwaitingOp::InspectHand | AwaitingOp::PlayCards(_) => {
+            if let Some(Effect::PeekAndReveal { library, count, .. }) =
+                res.effects.get(res.pc).copied()
+            {
+                library_finds::remember_looked_at(state, res, library, count);
+            }
+        }
         AwaitingOp::DirectedSearch(selection) => {
             return directed_search::resume(state, res, *selection, chosen);
         }

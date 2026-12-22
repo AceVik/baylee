@@ -82,6 +82,7 @@ mod any_player_payment;
 mod attacking_tokens;
 mod blocked_returns;
 mod half_damage;
+mod library_finds;
 mod life;
 pub(crate) mod linked_counters;
 pub mod loot;
@@ -165,6 +166,7 @@ pub(crate) mod play_cards;
 mod resume;
 mod search;
 mod search_group;
+mod search_revealed;
 mod settle;
 mod shared_land;
 mod upgrade;
@@ -1202,6 +1204,11 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .into_iter()
             .map(|player| this_way::count(state, res, *what, Some(player)))
             .fold(0, u32::saturating_add),
+        Amount::HighestThisWay(what) => players_of(PlayerRel::EachPlayer, state, you, res)
+            .into_iter()
+            .map(|player| this_way::count(state, res, *what, Some(player)))
+            .max()
+            .unwrap_or(0),
         // A target is a new object in a graveyard since the resolution began
         // (its snapshot, CR 400.7): what this resolution put there.
         Amount::TargetsPutIntoGraveyard => {
@@ -3065,6 +3072,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
     let pending = match op {
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
@@ -3145,7 +3153,9 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::MayDo { .. }
         | Effect::MayDoFor { .. }
         | Effect::MayDoOnceEachTurn { .. }
+        | Effect::MayDoElse { .. }
         | Effect::OwnerPutsOnTopOrBottom { .. }
+        | Effect::OwnerPutsSecondFromTopOrBottom { .. }
         | Effect::SoulbondPair { .. }
         | Effect::Clash { .. }
         | Effect::ChooseBasicLandType

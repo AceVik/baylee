@@ -564,6 +564,7 @@ pub(super) fn exec_immediate(
         | Effect::Blink { .. }
         | Effect::ReturnToHand { .. }
         | Effect::ReturnAllToHand { .. }
+        | Effect::PutAllInLibrary { .. }
         | Effect::ReturnAllOwnedToHand { .. }
         | Effect::DestroyAllWithManaValue { .. }
         | Effect::DestroyAll { .. }
@@ -967,6 +968,14 @@ pub(super) fn exec_immediate(
         | Effect::ReflectNextChosenSourceDamage
         | Effect::PreventDamageFromTargetingCausesThisTurn { .. } => {
             life::batch57::exec(state, res, op)
+        }
+        Effect::SuspendCard { target, counters } => {
+            library_finds::suspend(state, res, target, counters);
+            None
+        }
+        Effect::ExileUntilManaValue { library, at_least } => {
+            library_finds::exile_until_mana_value(state, res, library, at_least);
+            None
         }
         Effect::IfKicked { then, otherwise } => {
             let kicked = state
@@ -4458,6 +4467,7 @@ pub(super) fn exec_immediate(
         Effect::GrantSubtype { .. } => None, // M2 (continuous effects)
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
@@ -4532,7 +4542,9 @@ pub(super) fn exec_immediate(
         | Effect::MayDo { .. }
         | Effect::MayDoFor { .. }
         | Effect::MayDoOnceEachTurn { .. }
+        | Effect::MayDoElse { .. }
         | Effect::OwnerPutsOnTopOrBottom { .. }
+        | Effect::OwnerPutsSecondFromTopOrBottom { .. }
         | Effect::MayRemoveCountersSelfCreateTokens { .. }
         | Effect::MayExileTokensCreatedWithThisForCounters { .. }
         | Effect::EachPlayerMayPutFromHandOntoBattlefieldRepeatUntilNone { .. }

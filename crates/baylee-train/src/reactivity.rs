@@ -85,6 +85,7 @@ fn removes_one(effect: &Effect) -> bool {
         | Effect::DestroyAll { .. }
         | Effect::ExileAll { .. }
         | Effect::ReturnAllToHand { .. }
+        | Effect::PutAllInLibrary { .. }
         | Effect::PutCountersDivided {
             kind: baylee_cards_dsl::CounterKind::Minus { .. },
             ..

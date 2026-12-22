@@ -3,6 +3,11 @@ NounCardsToHand =
         [one] carta da mettere nella tua mano
        *[other] carte da mettere nella tua mano
     }
+NounCardsToHandOf =
+    { $count ->
+        [one] carta da mettere nella mano di { $player }
+       *[other] carte da mettere nella mano di { $player }
+    }
 NounCardsToBottom =
     { $count ->
         [one] carta da mettere in fondo al tuo grimorio

@@ -5098,3 +5098,5 @@ PlaneDice
 PlaneDestroy
 PlaneGrant
 PlaneSafe
+SecondFromTopOrBottom
+NounCardsToHandOf

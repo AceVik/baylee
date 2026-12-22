@@ -588,6 +588,16 @@ pub(super) fn exec_choice(
             find,
             optional,
         } => each_search::begin(state, res, filters, find, optional),
+        Effect::SearchAndReveal {
+            library,
+            graveyard,
+            filter,
+            count,
+            distinct,
+            reveal,
+        } => search_revealed::begin(
+            state, res, library, graveyard, filter, count, distinct, reveal,
+        ),
         Effect::SearchLibrary {
             filter,
             finds,
@@ -1451,7 +1461,25 @@ pub(super) fn exec_choice(
                 source: resolving_ability(state, res),
             })
         }
-        Effect::OwnerPutsOnTopOrBottom { target } => {
+        Effect::MayDoElse { then, otherwise } => {
+            let gone = matches!(then, [Effect::AddCounterSource { .. }, ..])
+                && !subjects::source(state, res)
+                    .is_some_and(|source| subjects::on_battlefield(state, source));
+            if gone || !may_clause_possible(state, res, then) {
+                return run_nested(state, res, otherwise);
+            }
+            res.awaiting = Some(AwaitingOp::MayDo {
+                effects: then,
+                once_each_turn: None,
+            });
+            Some(Pending::YesNo {
+                player: you,
+                prompt: YesNoPrompt::MayDo,
+                source: resolving_ability(state, res),
+            })
+        }
+        Effect::OwnerPutsOnTopOrBottom { target }
+        | Effect::OwnerPutsSecondFromTopOrBottom { target } => {
             // The chosen target (or event object inside ForEachRemembered);
             // CR 608.2b has already dropped the ability if a target is gone.
             let card = match target {

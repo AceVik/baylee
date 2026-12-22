@@ -69,6 +69,10 @@ mod keywords;
 mod kicker;
 mod lane_filter;
 mod lane_zones;
+mod lane_zones2;
+mod lane_zones2_among;
+mod lane_zones2_finds;
+mod lane_zones2_search;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -689,6 +693,7 @@ struct Tx<'a> {
     trigger_about_self_attacking: bool,
     /// "That player" while the body of an `ImmediateTrigger` is read.
     lane_filter_reflexive_player: std::cell::Cell<Option<lane_filter::ReflexivePlayer>>,
+    zones2: lane_zones2::State,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -999,6 +1004,7 @@ impl<'a> Tx<'a> {
             trigger_is_self: false,
             trigger_about_self_attacking: false,
             lane_filter_reflexive_player: std::cell::Cell::new(None),
+            zones2: lane_zones2::State::default(),
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,

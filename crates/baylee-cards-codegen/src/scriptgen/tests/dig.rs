@@ -254,10 +254,6 @@ const REFUSED_DIG_SHAPES: &[(&str, &str)] = &[
         "a `Dig` that exiles some of the cards",
     ),
     (
-        "DigNum$ 3 | DestinationZone$ Exile",
-        "a `Dig` that exiles the cards it picks",
-    ),
-    (
         "DigNum$ 2 | ChangeNum$ 1 | DestinationZone$ Graveyard",
         "a `Dig` destination `Graveyard`",
     ),
@@ -563,12 +559,9 @@ fn wave19b_dig_peek_rest_any_and_face_down_exile() {
         "{scout_pw}"
     );
 
-    // Refusals: face-down exile on spell / opponent / without matching static / with look-at Oracle,
+    // Refusals: face-down exile whose Oracle lets somebody look and whose script does not,
     // multi-card `TopOfLibrary`, undefined `DigNum$ X`.
     for bad in [
-        "Name:BadSpellFaceDown\nManaCost:U\nTypes:Sorcery\nA:SP$ Dig | Defined$ You | DigNum$ 2 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True | NoReveal$ True",
-        "Name:BadOppFaceDown\nManaCost:2 B\nTypes:Artifact\nA:AB$ Dig | Cost$ T | ValidTgts$ Opponent | DigNum$ 2 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True",
-        "Name:BadLookFaceDown\nManaCost:2\nTypes:Artifact\nA:AB$ Dig | Cost$ T | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True | WithMayLook$ True",
         "Name:BadOracleLookFaceDown\nManaCost:2\nTypes:Artifact\nA:AB$ Dig | Cost$ T | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True\nOracle:Look at the top card of your library, then exile it face down.",
         "Name:BadMultiTop\nManaCost:1 W\nTypes:Sorcery\nA:SP$ Dig | DigNum$ 4 | ChangeNum$ Any | ChangeValid$ Soldier | DestinationZone$ Library | LibraryPosition$ 0",
         "Name:BadUndefX\nManaCost:1 G\nTypes:Sorcery\nA:SP$ Dig | DigNum$ X | Reveal$ True | ChangeValid$ Creature | DestinationZone2$ Graveyard | Optional$ True",
@@ -1193,9 +1186,9 @@ fn wave23a_refusal_edge_cases() {
         // Planechase / non-Paper `DigZone$ PlanarDeck`.
         "Name:BadPlanarDig\nManaCost:2 U\nTypes:Sorcery\n\
          A:SP$ DigUntil | DigZone$ PlanarDeck | Valid$ Plane | FoundDestination$ Command",
-        // Unmodelled `MinTotalCMC$`, `Attacking$`, `AttachedTo$`.
+        // `MinTotalCMC$` anywhere but in exile, unmodelled `Attacking$`, `AttachedTo$`.
         "Name:BadMinCmc\nManaCost:4 R\nTypes:Sorcery\n\
-         A:SP$ DigUntil | Valid$ Card | MinTotalCMC$ 5 | FoundDestination$ Exile | RevealedDestination$ Exile",
+         A:SP$ DigUntil | Valid$ Card | MinTotalCMC$ 5 | FoundDestination$ Hand | RevealedDestination$ Exile",
         "Name:BadAttackingDig\nManaCost:4 R\nTypes:Sorcery\n\
          A:SP$ DigUntil | Valid$ Creature | FoundDestination$ Battlefield | Attacking$ True | RevealedDestination$ Library | RevealedLibraryPosition$ -1",
         "Name:BadAttachedDig\nManaCost:3 W\nTypes:Sorcery\n\

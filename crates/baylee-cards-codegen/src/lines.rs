@@ -710,6 +710,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         // Fastbond, "Whenever you play a land".
         T::PlaysLand(_) => &["play a land"],
         T::PlaysAnotherLand => &["play another land"],
+        // Prosper, "Whenever you play a card from exile".
+        T::PlaysLandFrom { .. } => &["play a land", "plays a land", "play a card"],
         T::Attacks(_)
         | T::OneOrMoreAttack(_)
         | T::AttackWithAtLeast(_)
@@ -844,6 +846,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::GainsLife(rel)
         | Trigger::LosesLife(rel)
         | Trigger::PlaysLand(rel)
+        | Trigger::PlaysLandFrom { who: rel, .. }
         | Trigger::InstantCastAfterFirst { who: rel }
         | Trigger::FirstNoncreatureSpellCast(rel)
         | Trigger::PlayerDealtDamage(rel)

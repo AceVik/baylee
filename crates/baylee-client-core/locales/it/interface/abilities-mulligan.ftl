@@ -73,6 +73,7 @@ ContinueRemovingCounters =
     }? No interrompe la rimozione.
 UseTheOptionalAbility = Questa abilità è facoltativa. La usi?
 TopOfLibraryOrBottom = La tua carta va nel grimorio. La metti in cima? (No la mette in fondo.)
+SecondFromTopOrBottom = La tua carta va nel grimorio. La metti al secondo posto dalla cima? (No la mette in fondo.)
 ClashPutOnBottom = Metti la carta rivelata in fondo al tuo grimorio? (No la lascia in cima.)
 TakeOneOfType = Metti fino a una carta { $card_type } nella tua mano
 SkipTurnToUntap = Salti questo turno per STAPpare questo permanente?

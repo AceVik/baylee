@@ -1035,7 +1035,7 @@ fn whole_hands_graveyards_and_another_players_library_read_whose() {
         "A:SP$ ChangeZoneAll | ChangeType$ Card | Origin$ Hand,Graveyard | \
          Destination$ Library | Shuffle$ True | Random$ True",
         "A:SP$ ChangeZoneAll | ChangeType$ Creature | Origin$ Battlefield | \
-         Destination$ Library | LibraryPosition$ -1",
+         Destination$ Library | LibraryPosition$ -3",
         "A:SP$ RearrangeTopOfLibrary | Defined$ You | NumCards$ X",
     ] {
         assert!(

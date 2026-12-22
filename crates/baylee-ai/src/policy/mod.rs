@@ -19,6 +19,7 @@ use crate::HeuristicAgent;
 mod full_casts;
 mod library_exile;
 mod mana_effects;
+mod split_finds;
 mod x_exact;
 mod x_targets;
 
@@ -950,6 +951,17 @@ impl HeuristicAgent {
         {
             return Some(answer);
         }
+        if prompt == ChoicePrompt::Generic
+            && max > 0
+            && let Some(answer) = library_exile::take_to_play(view, options, min, max, context)
+        {
+            return Some(answer);
+        }
+        if max > 0
+            && let Some(answer) = split_finds::choose(view, options, min, max, context)
+        {
+            return Some(answer);
+        }
         // Ahead of the skill gate as well: neither draw question is a judgement.
         // A private inspection with a nonzero count is a forced discard, not an
         // acknowledgement; take the best cards for that opponent. Pure inspection
@@ -1465,8 +1477,17 @@ impl HeuristicAgent {
     /// already has, a spell by how far its mana value is out of reach. Zero
     /// for a card whose identity this seat cannot see.
     pub(crate) fn card_value(view: &PlayerView) -> impl Fn(&ObjectId) -> i64 + '_ {
+        Self::card_value_to(view, view.seat)
+    }
+
+    /// As [`Self::card_value`], to `player`, whose lands decide what a card
+    /// is worth in their hand.
+    fn card_value_to(
+        view: &PlayerView,
+        player: baylee_core::ids::PlayerId,
+    ) -> impl Fn(&ObjectId) -> i64 + '_ {
         let lands = view
-            .battlefield_of(view.seat)
+            .battlefield_of(player)
             .filter(|o| o.types.contains(TypeSet::LAND))
             .count();
         move |id: &ObjectId| -> i64 {
@@ -1569,6 +1590,7 @@ impl HeuristicAgent {
             matches!(
                 e,
                 Effect::DestroyAll { .. }
+                    | Effect::PutAllInLibrary { .. }
                     | Effect::ReturnAllToHand {
                         opponents_only: false,
                         ..
@@ -2286,7 +2308,9 @@ impl HeuristicAgent {
             }
             let (filter, opponents_only, check_indest, dmg) = match effect {
                 Effect::DestroyAll { filter, .. } => (*filter, false, true, None),
-                Effect::ExileAll { filter, .. } => (*filter, false, false, None),
+                Effect::ExileAll { filter, .. } | Effect::PutAllInLibrary { filter, .. } => {
+                    (*filter, false, false, None)
+                }
                 Effect::ReturnAllToHand {
                     filter,
                     opponents_only,
@@ -3014,6 +3038,7 @@ fn board_sweeper(effect: &Effect) -> bool {
         effect,
         Effect::DestroyAll { .. }
             | Effect::ExileAll { .. }
+            | Effect::PutAllInLibrary { .. }
             | Effect::ReturnAllToHand { .. }
             | Effect::DealDamageEach { .. }
             | Effect::KeepOneOfEachAndSacrificeRest { .. }

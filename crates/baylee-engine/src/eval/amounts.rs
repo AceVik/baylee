@@ -617,9 +617,10 @@ pub(crate) fn amount_with_event_amount(
         // wrong number. No card does (Kraven's Last Hunt and The Last Ronin
         // name their `when`'s own count, 28.11.2026); one that does needs the
         // resolution's journal kept for its condition instead.
-        Amount::EventAmount | Amount::ThisWay(_) | Amount::ThisWayBy { .. } => {
-            event_amount.unwrap_or(0)
-        }
+        Amount::EventAmount
+        | Amount::ThisWay(_)
+        | Amount::ThisWayBy { .. }
+        | Amount::HighestThisWay(_) => event_amount.unwrap_or(0),
         Amount::EventManaValue => context.event_mana_value.unwrap_or(0),
         // Resolved in resolve.rs, which has the stack object these read.
         Amount::DevotionToManaColor

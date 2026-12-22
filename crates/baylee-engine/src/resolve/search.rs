@@ -635,6 +635,7 @@ pub(super) fn finish_shuffle(state: &mut GameState, res: &Resolution, library: P
             Effect::SearchLibraryBeforeShuffle { .. }
                 | Effect::EachPlayerSearchBeforeShuffle { .. }
                 | Effect::SearchWithManaDifference { .. }
+                | Effect::SearchAndReveal { .. }
         )
     ) {
         state.shuffle_library(library);

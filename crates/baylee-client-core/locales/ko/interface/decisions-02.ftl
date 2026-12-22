@@ -2,6 +2,10 @@ NounCardsToHand =
     { $count ->
        *[other] 손으로 가져올 카드
     }
+NounCardsToHandOf =
+    { $count ->
+       *[other] { $player } 님의 손으로 가져갈 카드
+    }
 NounCardsToBottom =
     { $count ->
        *[other] 내 서고 맨 밑에 놓을 카드

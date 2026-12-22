@@ -66,9 +66,15 @@ fn battlefield_target_library_positions_can_explicitly_preserve_order() {
 
 #[test]
 fn unsupported_library_choices_and_dynamic_target_bounds_remain_refused() {
+    let placed = "Name:Library Placement\nTypes:Instant\n\
+         A:SP$ ChangeZone | Origin$ Battlefield | Destination$ Library | ValidTgts$ Creature | LibraryPosition$ 1 | DestinationAlternative$ Library | LibraryPositionAlternative$ -1 | AlternativeDecider$ TargetedOwner";
+    let abilities = read(placed).abilities.join("");
+    assert!(
+        abilities.contains("Effect::OwnerPutsSecondFromTopOrBottom"),
+        "{abilities}"
+    );
     assert!(refused(
-        "Name:Library Placement\nTypes:Instant\n\
-         A:SP$ ChangeZone | Origin$ Battlefield | Destination$ Library | ValidTgts$ Creature | LibraryPosition$ 1 | DestinationAlternative$ Library | LibraryPositionAlternative$ -1 | AlternativeDecider$ TargetedOwner"
+        &placed.replace("LibraryPosition$ 1", "LibraryPosition$ 2")
     ));
     assert!(refused(
         "Name:Quiet Archive\nTypes:Sorcery\n\

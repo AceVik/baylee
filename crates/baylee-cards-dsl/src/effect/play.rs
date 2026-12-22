@@ -189,6 +189,11 @@ pub enum PlaySource {
         /// Player(s) whose zone is inspected.
         owner: super::PlayerRel,
     },
+    // Lane zones2 (appended to preserve replay identities).
+    /// Cards remembered by the innermost enclosing
+    /// [`super::Effect::CaptureAffected`] that are still where it left them
+    /// (CR 400.7): "from among them".
+    Remembered,
 }
 
 /// How many candidate cards [`super::Effect::Play`] offers to play/cast.
@@ -218,4 +223,9 @@ pub enum PlayCostMode {
     /// being cast, with X = 0 (CR 107.3b, 202.3d), not of the card. Appended
     /// to preserve replay identities.
     WithoutPayingIfManaValueAtMost(u8),
+    // Lane zones2 (appended to preserve replay identities).
+    /// [`Self::WithoutPayingIfManaValueAtMost`] with a counted limit, read
+    /// once as the instruction begins ("with mana value less than or equal
+    /// to the greatest power among attacking creatures you control").
+    WithoutPayingIfManaValueWithin(&'static super::Amount),
 }

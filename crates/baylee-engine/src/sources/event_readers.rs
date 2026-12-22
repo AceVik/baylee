@@ -265,6 +265,12 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::PlayerMayPayManaThen { player, .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { player }
         | Effect::OptionalBasicLandSearchFor { player, .. }
+        | Effect::SearchAndReveal {
+            library: player, ..
+        }
+        | Effect::ExileUntilManaValue {
+            library: player, ..
+        }
         | Effect::LookHandDiscard { player, .. } => reads_player(*player),
         Effect::PreventNextDamageToAttached { amount }
         | Effect::DealDamageToBothTargetInstances { amount }
@@ -316,6 +322,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::Destroy { target, .. }
         | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
         | Effect::OwnerPutsOnTopOrBottom { target, .. }
+        | Effect::OwnerPutsSecondFromTopOrBottom { target, .. }
         | Effect::ExileIfDiesThisTurn { target, .. }
         | Effect::CantBeRegeneratedThisTurn { target, .. }
         | Effect::ReturnToBattlefieldTapped { target, .. }
@@ -328,6 +335,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::GraveyardToBattlefield { target, .. }
         | Effect::GraveyardToBattlefieldModified { target, .. }
         | Effect::Assimilate { target }
+        | Effect::SuspendCard { target, .. }
         | Effect::AttachSelf { target, .. }
         | Effect::ExileLinked { target, .. }
         | Effect::BecomeCopy {
@@ -374,7 +382,9 @@ fn reads_event(effect: &Effect) -> bool {
             max,
             ..
         } => reads_player(*chooser) || reads_filter(filter) || reads_amount(*max),
-        Effect::AddGlobalTempModifier { filter, .. } => reads_filter(filter),
+        Effect::AddGlobalTempModifier { filter, .. } | Effect::PutAllInLibrary { filter, .. } => {
+            reads_filter(filter)
+        }
         Effect::PreventNextDamageWithThen {
             sources,
             recipients,
@@ -691,7 +701,8 @@ fn reads_event(effect: &Effect) -> bool {
                 || match source {
                     baylee_cards_dsl::PlaySource::Subject(spec) => reads_target(*spec),
                     baylee_cards_dsl::PlaySource::Zone { owner, .. } => reads_player(*owner),
-                    baylee_cards_dsl::PlaySource::LinkedExile => false,
+                    baylee_cards_dsl::PlaySource::LinkedExile
+                    | baylee_cards_dsl::PlaySource::Remembered => false,
                 }
         }
         _ => false,

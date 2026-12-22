@@ -311,6 +311,7 @@ fn foreign_library_line(
         ChoicePrompt::SearchLibraryOrGraveyard => Phrase::NounCardsFromLibraryOrGraveyardOf,
         ChoicePrompt::PutBackOnTop => Phrase::NounCardsToTopOf,
         ChoicePrompt::PutOnBottom => Phrase::NounCardsToBottomOf,
+        ChoicePrompt::PutIntoHand => Phrase::NounCardsToHandOf,
         _ => return None,
     };
     let owner = seat_name(lang, statics, library?);

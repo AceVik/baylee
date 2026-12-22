@@ -125,8 +125,8 @@ pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
 
 pub use ability::{
     AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
-    AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, LifeTotalOperand, ModeCount,
-    SpellMode, StepKind, TargetSourceKind, Trigger, TriggerEventKind, TriggerZone,
+    AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, LandOrigin, LifeTotalOperand,
+    ModeCount, SpellMode, StepKind, TargetSourceKind, Trigger, TriggerEventKind, TriggerZone,
 };
 pub use build::prelude;
 pub use build::{
@@ -145,9 +145,10 @@ pub use effect::{
     MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest, PeekRestDest,
     PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, ReflexiveEvent,
     ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound,
-    RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction, SpendRider, StateSubject,
-    StateTransition, TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay,
-    TokenDef, TriggerRemember, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    RevealUntilRest, SearchCount, SearchDest, SearchDistinct, SecretNumberChoice,
+    SourceLeaveAction, SpendRider, StateSubject, StateTransition, TargetChooser, TargetConstraint,
+    TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
+    VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 pub use filter::{Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind};
 pub use manaread::{

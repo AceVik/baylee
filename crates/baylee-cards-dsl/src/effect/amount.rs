@@ -772,6 +772,10 @@ pub enum Amount {
     /// Every counter on the ability's source, regardless of type or target.
     /// Uses the original incarnation's last known information (CR 608.2h).
     TotalCountersOnSource,
+    // Lane zones2 (appended to preserve replay identities).
+    /// The greatest part any one player had in [`Self::ThisWay`]: Windfall's
+    /// "the greatest number of cards a player discarded this way".
+    HighestThisWay(ThisWay),
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

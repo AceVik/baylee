@@ -3563,6 +3563,7 @@ fn effects_read_fm(
             | Effect::SearchLibraryBeforeShuffle { filter, .. }
             | Effect::DoubleCountersFilter { filter, .. }
             | Effect::ReturnAllToHand { filter, .. }
+            | Effect::PutAllInLibrary { filter, .. }
             | Effect::ExileAll { filter, .. }
             | Effect::ExileMostVotedNotControlledByYou { filter }
             | Effect::ChooseYoursThen { filter, .. }
@@ -3630,9 +3631,8 @@ fn effects_read_fm(
             | Effect::GainControlLtbAttached { filter, .. }
             | Effect::CaptureMatching { filter, .. }
             | Effect::GrantRememberedExilePermission { filter, .. }
-            | Effect::SearchLibraryAttachedToEvent { filter, .. } => {
-                filter_reads_fm(filter, filter_pred, 0)
-            }
+            | Effect::SearchLibraryAttachedToEvent { filter, .. }
+            | Effect::SearchAndReveal { filter, .. } => filter_reads_fm(filter, filter_pred, 0),
             Effect::SearchLibraryEach { filters, .. } => {
                 filters.iter().any(|f| filter_reads_fm(f, filter_pred, 0))
             }
@@ -3734,6 +3734,7 @@ fn effects_read_fm(
             | Effect::AtEndOfCombat { about: target, .. }
             | Effect::AtEndOfCombatThisTurn { about: target, .. }
             | Effect::OwnerPutsOnTopOrBottom { target }
+            | Effect::OwnerPutsSecondFromTopOrBottom { target }
             | Effect::ExileIfDiesThisTurn { target }
             | Effect::CantBeRegeneratedThisTurn { target }
             | Effect::ReturnToBattlefieldTapped { target }
@@ -3745,6 +3746,7 @@ fn effects_read_fm(
             | Effect::GraveyardToHand { target }
             | Effect::GraveyardToBattlefield { target, .. }
             | Effect::Assimilate { target }
+            | Effect::SuspendCard { target, .. }
             | Effect::AttachSelf { target }
             | Effect::ExileLinked { target, .. }
             | Effect::SacrificeObject { target }

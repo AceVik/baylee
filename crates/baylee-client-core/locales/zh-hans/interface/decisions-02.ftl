@@ -2,6 +2,10 @@ NounCardsToHand =
     { $count ->
        *[other] 张要置于你手上的牌
     }
+NounCardsToHandOf =
+    { $count ->
+       *[other] 张要置于 { $player } 手上的牌
+    }
 NounCardsToBottom =
     { $count ->
        *[other] 张要置于你牌库底的牌

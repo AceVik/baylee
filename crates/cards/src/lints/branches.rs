@@ -177,6 +177,7 @@ pub(super) fn swept_filters(effect: &Effect) -> Vec<&'static Filter> {
         Effect::DestroyAll { filter, .. }
         | Effect::ExileMostVotedNotControlledByYou { filter }
         | Effect::ReturnAllToHand { filter, .. }
+        | Effect::PutAllInLibrary { filter, .. }
         | Effect::SetPTFilter { filter, .. }
         | Effect::AddCounterFilter { filter, .. }
         | Effect::DoubleCountersFilter { filter, .. }

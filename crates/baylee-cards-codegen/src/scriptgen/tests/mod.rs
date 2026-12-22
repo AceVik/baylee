@@ -34,6 +34,8 @@ mod imprison;
 mod kicker;
 mod lane_filter;
 mod lane_zones;
+mod lane_zones2;
+mod lane_zones2_finds;
 mod linked_steps;
 mod mana_from_spent;
 mod names;
