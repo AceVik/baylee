@@ -140,11 +140,13 @@ mod r4_rowen;
 mod r5_abeyance;
 mod r5_angrath_the_flame_chained;
 mod r5_apprentice_necromancer;
+mod r5_author_of_shadows;
 mod r5_avenging_druid;
 mod r5_bestial_fury;
 mod r5_bone_harvest;
 mod r5_brine_seer;
 mod r5_broken_visage;
+mod r5_carrion_cruiser;
 mod r5_chimeric_coils;
 mod r5_cinder_seer;
 mod r5_come_back_wrong;
@@ -185,16 +187,20 @@ mod r5_rootwater_thief;
 mod r5_sacred_guide;
 mod r5_scalding_salamander;
 mod r5_shadow_guildmage;
+mod r5_sigarda_champion_of_light;
 mod r5_skirk_alarmist;
+mod r5_skyclave_apparition;
 mod r5_sneak_attack;
 mod r5_soldevi_sage;
 mod r5_soulshriek;
 mod r5_stinging_licid;
+mod r5_supernatural_rescue;
 mod r5_temporary_insanity;
 mod r5_tempting_licid;
 mod r5_through_the_breach;
 mod r5_thwart;
 mod r5_tidal_bore;
+mod r5_totentanz_swarm_piper;
 mod r5_transmogrifying_licid;
 mod r5_wan_shi_tong_librarian;
 
@@ -237,6 +243,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ARRESTER_S_ZEAL,
         fixed_in: 3,
         old: &r2_arrester_s_zeal::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::AUTHOR_OF_SHADOWS,
+        fixed_in: 6,
+        old: &r5_author_of_shadows::CARD,
     },
     Row {
         card: baylee_core::generated::index::AVENGING_DRUID,
@@ -297,6 +308,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CAROM,
         fixed_in: 3,
         old: &r2_carom::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CARRION_CRUISER,
+        fixed_in: 6,
+        old: &r5_carrion_cruiser::CARD,
     },
     Row {
         card: baylee_core::generated::index::CHIMERIC_COILS,
@@ -889,6 +905,11 @@ static ROWS: &[Row] = &[
         old: &r5_shadow_guildmage::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SIGARDA_CHAMPION_OF_LIGHT,
+        fixed_in: 6,
+        old: &r5_sigarda_champion_of_light::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SKIRK_ALARMIST,
         fixed_in: 6,
         old: &r5_skirk_alarmist::CARD,
@@ -897,6 +918,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SKY_CRIER,
         fixed_in: 1,
         old: &r0_sky_crier::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SKYCLAVE_APPARITION,
+        fixed_in: 6,
+        old: &r5_skyclave_apparition::CARD,
     },
     Row {
         card: baylee_core::generated::index::SLOBAD_IRON_GOBLIN,
@@ -947,6 +973,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::STUDENT_OF_ELEMENTS,
         fixed_in: 3,
         old: &r2_student_of_elements::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SUPERNATURAL_RESCUE,
+        fixed_in: 6,
+        old: &r5_supernatural_rescue::CARD,
     },
     Row {
         card: baylee_core::generated::index::SWORN_DEFENDER,
@@ -1037,6 +1068,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TIDAL_WAVE,
         fixed_in: 1,
         old: &r0_tidal_wave::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TOTENTANZ_SWARM_PIPER,
+        fixed_in: 6,
+        old: &r5_totentanz_swarm_piper::CARD,
     },
     Row {
         card: baylee_core::generated::index::TOXRILL_THE_CORROSIVE,

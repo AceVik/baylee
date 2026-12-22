@@ -261,6 +261,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   36 cards played in part and Pack Hunt take the reader's full version
 ///   (`docs/set-progress.md`, 22.12.2026); earlier games keep their old
 ///   definitions.
+///   A delayed "sacrifice it" on fourteen cards is done only by the player
+///   who controls the ability, and only while they control the permanent (CR
+///   701.21a); before, whoever controlled it by then sacrificed it. Six
+///   cards got back a word their script leaves out (`docs/protocol.md`
+///   §"Rules revision"). Each keeps its old definition.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

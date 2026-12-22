@@ -6377,13 +6377,22 @@ impl Tx<'_> {
             }
         };
         let affected = sp.take("Affected")?;
-        let Some((cast_only, spell_types, extra_filter)) =
+        let Some((mut cast_only, spell_types, extra_filter)) =
             self.parse_exile_affected(&affected, marker, allow_you_own)
         else {
             return self.deny(format!(
                 "exile play static ability with unsupported `Affected$ {affected}`"
             ));
         };
+        // `MayPlay$` is the script's word for both; the printed sentence says
+        // whether a land face may be played too (CR 305.1).
+        if !cast_only
+            && spell_types.is_none()
+            && desc_lower.contains("may cast")
+            && !desc_lower.contains("may play")
+        {
+            cast_only = true;
+        }
         let free = match sp.take("MayPlayWithoutManaCost").as_deref() {
             None | Some("False") => false,
             Some("True") => true,

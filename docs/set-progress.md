@@ -12,6 +12,19 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## Finished cards that played wrong — 2026-12-22
+
+- **20 cards play as printed from rules revision 6** and keep their old
+  definition below it (`docs/protocol.md` §"Rules revision"): fourteen had an
+  opponent sacrifice a permanent that opponent had taken, six had lost a
+  printed word. Each is played at both revisions.
+- *Sigarda, Champion of Light*, *Carrion Cruiser*, *Totentanz, Swarm Piper* and
+  *Supernatural Rescue* are hand-owned now, because their scripts leave the
+  word out.
+- *Sarkhan's Dragonfire* joins the pool, hand-owned for the same reason.
+- `xtask validate`: 27,925 of 28,366 cards finished, 2,766 of them hand-owned
+  and 25,159 machine-owned; 441 stubs.
+
 ## Held-back cards and three reader lanes — 2026-12-22
 
 - **89 cards held back until now are in**: every card of

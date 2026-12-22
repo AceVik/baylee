@@ -128,6 +128,36 @@ fn dig_remember_changed_exile_with_event_step_and_permission() {
     );
 }
 
+/// The script has one parameter for both permissions, so the sentence decides:
+/// "cast" leaves out the land face of the exiled card, "play" allows it.
+#[test]
+fn the_printed_word_decides_between_casting_and_playing_an_exiled_card() {
+    let script = |sentence: &str| {
+        format!(
+            "Name:Theft Probe\nManaCost:2 B\nTypes:Creature Shade\nPT:2/2\n\
+             T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ DigTop\n\
+             SVar:DigTop:DB$ Dig | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | RememberChanged$ True | SubAbility$ Allow\n\
+             SVar:Allow:DB$ Effect | Duration$ Permanent | RememberObjects$ Remembered | ForgetOnMoved$ Exile | StaticAbilities$ Permit\n\
+             SVar:Permit:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile | Description$ {sentence}"
+        )
+    };
+    for (sentence, permission) in [
+        ("You may cast it from exile.", "ExilePermission::cast("),
+        ("You may play it from exile.", "ExilePermission::play("),
+        (
+            "You may play it from exile. If you may cast it, any mana will do.",
+            "ExilePermission::play(",
+        ),
+    ] {
+        let body = read_w26e(&script(sentence));
+        assert!(
+            body.abilities[0].contains(permission),
+            "{sentence}: {}",
+            body.abilities[0]
+        );
+    }
+}
+
 #[test]
 fn permanent_exile_permission_outlives_the_trigger_source() {
     let script = "Name:Theft Probe\nManaCost:2 B\nTypes:Enchantment\n\

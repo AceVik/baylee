@@ -421,6 +421,19 @@ it, play all of their printed text, and Pack Hunt, Corpse Harvester, Hunter
 Sliver, Mischievous Quanar and Temporary Insanity, stubs below it, play. Their
 old definitions are in `crates/cards/src/legacy`, and all of them ask with
 questions that exist.
+From revision 6 a delayed "sacrifice it" is done only by the player who
+controls the delayed ability, and only while they control the permanent (CR
+701.21a): Angrath, the Flame-Chained, Apprentice Necromancer, Chimeric Coils,
+Come Back Wrong, Deathknell Kami, Fatal Frenzy, Incandescent Soulstoke, Junkyo
+Bell, Krovikan Elementalist, Krovikan Vampire, Skirk Alarmist, Sneak Attack,
+Soulshriek and Through the Breach. Below it whoever controlled the permanent
+by then sacrificed it. Six more cards follow their printed words from revision
+6: Skyclave Apparition takes no token, Supernatural Rescue enchants and
+Totentanz, Swarm Piper strengthens only your own creature, Carrion Cruiser must
+return a card if there is one, Sigarda, Champion of Light puts the rest on the
+bottom in a random order, and Author of Shadows lets you cast the exiled card
+and not play its land face. All twenty keep their old definitions in
+`crates/cards/src/legacy`.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
