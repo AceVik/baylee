@@ -3727,7 +3727,9 @@ impl Tx<'_> {
         self.dice_even_odd = false;
         self.dice_max_rolls = false;
         self.dice_different = false;
-        if self.is_consumed_may_play_companion(rule_idx) {
+        if self.is_consumed_may_play_companion(rule_idx)
+            || self.lane_mixed2_resets_switch(kind, spec)
+        {
             return Some(());
         }
         let prev_idx = self.current_rule_idx.replace(rule_idx);

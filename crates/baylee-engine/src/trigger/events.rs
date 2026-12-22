@@ -318,6 +318,14 @@ pub(super) fn event_player_for(
             _ => None,
         });
     }
+    if let (Trigger::SpellCastWithHelp(_), GameEvent::SpellCast { object, .. }) =
+        (trigger, &entry.event)
+    {
+        return state
+            .object(*object)
+            .and_then(|spell| spell.paid.as_ref())
+            .and_then(|paid| paid.helped_by);
+    }
     event_player_of(&entry.event)
 }
 

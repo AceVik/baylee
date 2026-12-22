@@ -5037,7 +5037,8 @@ fn wave18a_planeswalker_loyalty_modifier_refusals() {
         ),
         (
             "Name:BadCond\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | Condition$ Threshold | NumCards$ 1",
+             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | CheckSVar$ X | SVarCompare$ GE3 | NumCards$ 1\n\
+             SVar:X:Count$LifeYouLostThisTurn",
             "an activation condition on a loyalty ability",
         ),
         (

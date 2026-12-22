@@ -1060,6 +1060,11 @@ impl GameState {
                 h.u8(record.defender.get());
             }
         }
+        // Lane mixed2: 680 to 699.
+        if self.per_turn.attack_powers.tracked && !self.per_turn.attack_powers.items.is_empty() {
+            h.u16(688);
+            self.per_turn.attack_powers.items.hash(h);
+        }
         if self.per_turn.activated_abilities_this_turn.tracked
             && !self.per_turn.activated_abilities_this_turn.items.is_empty()
         {
@@ -1972,6 +1977,11 @@ fn hash_object_situation(
         mana::riders(h, state, paid, position);
         paid.fixed_mana_cost.hash(h);
         paid.mana_spending.hash(h);
+        // Lane mixed2.
+        if let Some(helper) = paid.helped_by {
+            h.u16(690);
+            h.u8(helper.get());
+        }
     }
     // And which creature station tapped: its power is what the counters
     // will be.
@@ -2695,6 +2705,7 @@ fn hash_player(h: &mut Hasher, player: &Player) {
         life,
         // Preset-constant, like team: it cannot distinguish two game states.
         starting_life: _,
+        starting_deck: _,
         poison,
         energy,
         speed,
@@ -4107,6 +4118,12 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(687);
             cmp.hash(h);
         }
+        F::ByOptionalCost { ordinary, paid } => {
+            h.u8(255);
+            h.u16(689);
+            filter_hash(h, ordinary);
+            filter_hash(h, paid);
+        }
     }
 }
 
@@ -4135,6 +4152,9 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         F::ByGift { ordinary, promised } => {
             filter_amount_depth_exceeds(ordinary, depth)
                 || filter_amount_depth_exceeds(promised, depth)
+        }
+        F::ByOptionalCost { ordinary, paid } => {
+            filter_amount_depth_exceeds(ordinary, depth) || filter_amount_depth_exceeds(paid, depth)
         }
         F::And(parts) | F::Or(parts) => parts
             .iter()

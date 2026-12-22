@@ -1391,15 +1391,16 @@ fn cant_attach_and_tap_power_value_statics() {
         ["static_ability!(Filter::This, Modifier::CrewSaddlePowerBonus(2))"]
     );
 
-    // Crew-only and toughness-based TapPowerValue stay refused.
+    // Another act than these, and another value than power or toughness, stay
+    // refused.
     assert!(refused(
-        "Name:CrewOnly\nTypes:Creature\nPT:1/1\n\
-         S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle | ValidCard$ Card.Self | Value$ 2"
+        "Name:TapsForMore\nTypes:Creature\nPT:1/1\n\
+         S:Mode$ TapPowerValue | ValidSA$ Activated.Outlast | ValidCard$ Card.Self | Value$ 2"
     ));
     assert!(refused(
-        "Name:ToughCrew\nTypes:Creature\nPT:0/6\n\
+        "Name:CostlyCrew\nTypes:Creature\nPT:0/6\n\
          S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle,Activated.Saddle+Mount | \
-         ValidCard$ Card.Self | Value$ Toughness"
+         ValidCard$ Card.Self | Value$ CardManaCost"
     ));
 }
 

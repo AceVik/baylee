@@ -1070,9 +1070,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 let mut paying = wizard.clone();
                 paying.optional_cost_paid = true;
-                if !self.announced_cost_payable(&paying) {
+                let halves = self.targets_by_optional_cost(&wizard);
+                let payable = self.announced_cost_payable(&paying);
+                // With a target only one way there is nothing to decide.
+                if !payable || halves.is_some_and(|(ordinary, paid)| !ordinary || !paid) {
                     let mut wizard = wizard;
                     wizard.optional_cost_decided = true;
+                    wizard.optional_cost_paid =
+                        payable && halves.is_some_and(|(ordinary, paid)| !ordinary && paid);
                     wizard.stage = WizardStage::Buyback;
                     self.cast_wizard = Some(wizard);
                     return WizardStep::Continue;

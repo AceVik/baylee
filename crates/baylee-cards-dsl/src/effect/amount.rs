@@ -772,6 +772,12 @@ pub enum Amount {
     /// Every counter on the ability's source, regardless of type or target.
     /// Uses the original incarnation's last known information (CR 608.2h).
     TotalCountersOnSource,
+    // Lane mixed2.
+    /// Number of cards in the named player's starting deck (CR 103.2a): the deck
+    /// without its sideboard, and with the commander that is set aside from it
+    /// later (CR 702.139b, 903.6). A constant of the game.
+    StartingDeckSize(super::PlayerRel),
+    // End of lane mixed2.
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

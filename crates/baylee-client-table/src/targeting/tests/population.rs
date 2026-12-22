@@ -22,6 +22,9 @@ pub(super) fn unreadable_leaf<'f>(
         }
         Filter::ByGift { ordinary, promised } => unreadable_leaf(view, probe, ordinary)
             .or_else(|| unreadable_leaf(view, probe, promised)),
+        Filter::ByOptionalCost { ordinary, paid } => {
+            unreadable_leaf(view, probe, ordinary).or_else(|| unreadable_leaf(view, probe, paid))
+        }
         Filter::Not(f) | Filter::AttachedTo(f) => unreadable_leaf(view, probe, f),
         leaf => matches(view, probe, leaf).is_none().then_some(leaf),
     }

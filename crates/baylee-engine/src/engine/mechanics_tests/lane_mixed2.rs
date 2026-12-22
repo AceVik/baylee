@@ -1275,3 +1275,187 @@ fn a_flashback_cost_may_discard_a_card() {
         crate::zone::Zone::Exile
     );
 }
+
+const RAPTURE: u32 = 9810;
+const VEIL: u32 = 9811;
+
+/// "Exile all but the bottom card of each opponent's library", and "each
+/// player exiles all but the bottom six cards of their library face down".
+#[test]
+fn a_library_keeps_only_its_bottom_cards() {
+    use baylee_cards_dsl::PlayerRel;
+    static OPEN: &[AbilityDef] = &[spell!(&[Effect::ExileAllButBottom {
+        who: PlayerRel::EachOpponent,
+        keep: 1,
+        face_down: false,
+    }])];
+    static HIDDEN: &[AbilityDef] = &[spell!(&[Effect::ExileAllButBottom {
+        who: PlayerRel::EachPlayer,
+        keep: 6,
+        face_down: true,
+    }])];
+    let cards = vec![
+        card(
+            RAPTURE,
+            face("Rapture", "{0}", TypeSet::SORCERY),
+            KeywordSet::EMPTY,
+            OPEN,
+        ),
+        card(
+            VEIL,
+            face("Veil", "{0}", TypeSet::SORCERY),
+            KeywordSet::EMPTY,
+            HIDDEN,
+        ),
+    ];
+    let mut engine = bench_now(
+        9810,
+        cards,
+        [Seat::default().holding(&[RAPTURE, VEIL]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let list = |engine: &Bench, at: ZoneLocation| engine.state().zones.list(at).to_vec();
+    let library = |engine: &Bench, seat| list(engine, ZoneLocation::Library(seat));
+    let exile = |engine: &Bench, seat| list(engine, ZoneLocation::Exile(seat));
+    let hidden = |engine: &Bench, seat| {
+        exile(engine, seat)
+            .into_iter()
+            .filter(|&id| {
+                engine
+                    .state()
+                    .object(id)
+                    .unwrap()
+                    .status
+                    .contains(crate::object::Status::FACE_DOWN)
+            })
+            .count()
+    };
+    let before = [library(&engine, me()), library(&engine, them())];
+    assert!(before.iter().all(|cards| cards.len() > 7));
+
+    cast(&mut engine, VEIL);
+    settle(&mut engine, me());
+    for (seat, before) in [me(), them()].into_iter().zip(&before) {
+        assert_eq!(library(&engine, seat), before[..6], "the bottom of it");
+        assert_eq!(exile(&engine, seat).len(), before.len() - 6);
+        assert_eq!(hidden(&engine, seat), before.len() - 6);
+    }
+    // A library of no more cards than stay loses none.
+    cast(&mut engine, RAPTURE);
+    settle(&mut engine, me());
+    assert_eq!(library(&engine, me()), before[0][..6]);
+    assert_eq!(library(&engine, them()), before[1][..1]);
+    assert_eq!(exile(&engine, them()).len(), before[1].len() - 1);
+    assert_eq!(hidden(&engine, them()), before[1].len() - 6);
+}
+
+const GUARDED: u32 = 9820;
+const BOLT: u32 = 9821;
+
+/// "Ward—Discard a card or pay {2}": either one is enough, the second is only
+/// asked of a player who did not do the first, and neither counters the spell.
+#[test]
+fn a_ward_that_is_a_choice_takes_either_payment() {
+    use baylee_cards_dsl::{CostPart, PlayerRel};
+    static WARD: &[AbilityDef] = &[triggered!(
+        Trigger::Ward,
+        &[Effect::PlayerMayPayCostOr {
+            player: PlayerRel::ControllerOfTarget,
+            cost: &CostPart::Discard(&Filter::Any),
+            effect: &Effect::PlayerMayPayOr {
+                player: PlayerRel::ControllerOfTarget,
+                mana: Amount::Fixed(2),
+                effect: &Effect::CounterTargetSpellOrAbility,
+            },
+        }]
+    )];
+    static KILL: &[AbilityDef] = &[on_a_spell(&[Effect::destroy(TargetSpec::Object(
+        &Filter::CREATURE,
+    ))])];
+    const fn on_a_spell(effects: &'static [Effect]) -> AbilityDef {
+        spell!(
+            effects,
+            targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
+        )
+    }
+    let cards = || {
+        vec![
+            card(
+                GUARDED,
+                creature_face("Guarded", "{0}", 5, 5),
+                KeywordSet::EMPTY,
+                WARD,
+            ),
+            card(
+                BOLT,
+                face("Bolt", "{0}", TypeSet::INSTANT),
+                KeywordSet::EMPTY,
+                KILL,
+            ),
+        ]
+    };
+    for (discards, pays, dies) in [
+        (true, false, true),
+        (false, true, true),
+        (false, false, false),
+    ] {
+        let mut engine = bench_now(
+            9820,
+            cards(),
+            [
+                Seat::default().holding(&[BOLT, BOLT]),
+                Seat::with(&[GUARDED]),
+            ],
+        );
+        to_main(&mut engine, me());
+        engine.dev_state_mut(me()).expect("dev commands").players[0]
+            .mana_pool
+            .add(baylee_core::mana::ManaColor::Red, 2);
+        let guarded = the(&engine, ZoneLocation::Battlefield, GUARDED);
+        let bolt = objects(&engine, ZoneLocation::Hand(me()), BOLT)[0];
+        engine.refresh_offer();
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: bolt })
+            .expect("a free spell is cast");
+        choose(&mut engine, guarded);
+        walk_until(&mut engine, |e| {
+            !matches!(e.pending(), Pending::Priority { .. })
+        });
+        let hand = engine.state().zones.list(ZoneLocation::Hand(me())).len();
+        let Pending::ChooseCards {
+            player,
+            options,
+            min: 0,
+            max: 1,
+            ..
+        } = engine.pending().clone()
+        else {
+            panic!("a card may be discarded: {:?}", engine.pending());
+        };
+        assert_eq!((player, options.len()), (me(), hand));
+        let objects = if discards { vec![options[0]] } else { vec![] };
+        engine
+            .apply(me(), PlayerAction::ChooseObjects { objects })
+            .expect("the first half is answered");
+        if discards {
+            assert!(!matches!(engine.pending(), Pending::YesNo { .. }));
+        } else {
+            assert!(matches!(engine.pending(), Pending::YesNo { player, .. } if *player == me()));
+            engine
+                .apply(me(), PlayerAction::YesNo(pays))
+                .expect("the second half is answered");
+        }
+        settle(&mut engine, me());
+        assert_eq!(
+            objects_of(&engine, GUARDED) == 0,
+            dies,
+            "discards {discards}, pays {pays}"
+        );
+        let left = engine.state().zones.list(ZoneLocation::Hand(me())).len();
+        assert_eq!(left, hand - usize::from(discards));
+    }
+}
+
+fn objects_of(engine: &Bench, index: u32) -> usize {
+    objects(engine, ZoneLocation::Battlefield, index).len()
+}

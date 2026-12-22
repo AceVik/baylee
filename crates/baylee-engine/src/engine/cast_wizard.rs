@@ -2241,14 +2241,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     pub(super) fn wizard_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
         let mut req = self.printed_target_req(wizard)?;
-        if let TargetSpec::Object(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
-            req.spec
+        if let Some(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
+            req.spec.announced_filter()
         {
-            req.spec = TargetSpec::Object(if wizard.gift_recipient.is_some() {
+            req.spec = req.spec.refiltered(if wizard.gift_recipient.is_some() {
                 promised
             } else {
                 ordinary
             });
+        }
+        if let Some((ordinary, paid)) = casting::by_optional_cost(req.spec) {
+            let pays =
+                wizard.optional_cost_paid || wizard.option == Some(CastModeKind::OptionalCost);
+            req.spec = if pays { paid } else { ordinary };
         }
         Some(req)
     }
@@ -2930,12 +2935,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(super) fn wizard_has_assist(&self, wizard: &CastWizard) -> bool {
-        !wizard.masked
-            && wizard.option != Some(CastModeKind::Disguise)
-            && self
-                .wizard_face(wizard)
-                .keywords
-                .contains(baylee_cards_dsl::KeywordSet::ASSIST)
+        let face = if wizard.masked || wizard.option == Some(CastModeKind::Disguise) {
+            &MASKED_FACE
+        } else {
+            self.wizard_face(wizard)
+        };
+        casting::has_assist(
+            &self.state,
+            wizard.card,
+            face,
+            wizard.player,
+            wizard.face_index(),
+        )
     }
 
     pub(super) fn assist_max_generic(

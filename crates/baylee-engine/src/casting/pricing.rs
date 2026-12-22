@@ -270,6 +270,25 @@ pub fn has_improvise_for(
             .contains(baylee_cards_dsl::KeywordSet::IMPROVISE)
 }
 
+/// Whether `card`'s `face` has assist (printed or granted on stack, CR 702.132a).
+#[must_use]
+pub fn has_assist(
+    state: &GameState,
+    card: ObjectId,
+    face: &baylee_cards_dsl::FaceDef,
+    player: PlayerId,
+    face_idx: usize,
+) -> bool {
+    const ASSIST: baylee_cards_dsl::KeywordSet = baylee_cards_dsl::KeywordSet::ASSIST;
+    let granted = || {
+        state.effects.iter().any(|fx| {
+            matches!(fx.modifier, baylee_cards_dsl::Modifier::AddKeyword(words)
+                if words.contains(ASSIST))
+        }) && stack_granted_keywords(state, player, card, face_idx).contains(ASSIST)
+    };
+    face.keywords.contains(ASSIST) || granted()
+}
+
 /// Tap-to-pay sources parameterized directly by `convoke`/`improvise` flags.
 #[must_use]
 pub fn tap_to_pay_sources_for(
@@ -482,7 +501,7 @@ pub fn keyword_reduction(
     } else {
         0
     };
-    let assist = if face.keywords.contains(baylee_cards_dsl::KeywordSet::ASSIST) {
+    let assist = if has_assist(state, card, face, player, face_idx) {
         state
             .players
             .iter()

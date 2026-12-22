@@ -1055,6 +1055,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CmcExactlyX
         | Filter::CmcAtMostColorsSpent
         | Filter::ByGift { .. }
+        | Filter::ByOptionalCost { .. }
         | Filter::CmcAtMostSnowManaSpent
         | Filter::SameManaValueAsSource
         | Filter::WarpedInExile

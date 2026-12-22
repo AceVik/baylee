@@ -104,6 +104,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let held_before = self.state.players[player.get() as usize].mana_pool.clone();
         let mut paid_mana = crate::object::PaidRecord {
             mana_spending: casting::spell_mana_spending(&self.state, player, wizard.card),
+            helped_by: wizard
+                .assist
+                .as_ref()
+                .filter(|_| wizard.assist_paid > 0 && self.state.per_turn.track_helpers.0)
+                .and_then(|assist| assist.assistant),
             ..Default::default()
         };
         // A free cast pays nothing but what is added to it: a kicker, the

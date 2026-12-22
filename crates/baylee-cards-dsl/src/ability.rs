@@ -1762,6 +1762,18 @@ pub enum Trigger {
         /// What the card in the graveyard must match.
         filter: &'static Filter,
     },
+    // Lane mixed2.
+    /// "Whenever you attack with creatures with total power [n] or greater for
+    /// the first time each turn" (*Desert Were-Worm*): once for the declaration
+    /// of attackers (CR 508.3a) whose creatures of this controller have that
+    /// total power as they attack, when none earlier this turn had.
+    FirstAttackWithTotalPower(u32),
+    /// "When you cast that spell, if another player spent mana to cast it"
+    /// (assist, CR 702.132a; *Yume, Chronicler of Valor*): a matching spell was
+    /// cast that another player than its caster spent mana on. That player is
+    /// the trigger's event player.
+    SpellCastWithHelp(&'static Filter),
+    // End of lane mixed2.
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -2901,6 +2913,13 @@ pub enum CopyMod {
     SetTypes(baylee_core::types::TypeSet),
     /// Adds color(s) to the copy's copiable colors ("in addition to its other colors", CR 707.9b).
     AddColor(baylee_core::color::ColorSet),
+    // Lane mixed2.
+    /// "It enters with additional counters on it equal to the same number and
+    /// kinds of counters the copied permanent has on it" (*Dominion
+    /// Saboteur*). An entry action of the permanent that becomes the copy, so
+    /// no copiable value; a copied token takes none.
+    AddCountersOfCopied,
+    // End of lane mixed2.
 }
 
 /// How many modes a modal spell's caster chooses (CR 700.2): the count

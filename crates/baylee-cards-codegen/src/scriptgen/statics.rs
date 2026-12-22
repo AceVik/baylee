@@ -1519,6 +1519,7 @@ impl Tx<'_> {
                 }
                 match word {
                     "Convoke" => bits.push("KeywordSet::CONVOKE"),
+                    "Assist" => bits.push("KeywordSet::ASSIST"),
                     "Improvise" => bits.push("KeywordSet::IMPROVISE"),
                     "Delve" => bits.push("KeywordSet::DELVE"),
                     "Conspire" => bits.push("KeywordSet::CONSPIRE"),
@@ -8650,7 +8651,7 @@ mod wave16b_tests {
         ));
         assert!(stack_statics.abilities[3].contains("Modifier::AddType(TypeSet::ENCHANTMENT)"));
 
-        for unsupported_kw in ["Flash", "Assist", "Replicate:3", "Emerge:CardManaCost"] {
+        for unsupported_kw in ["Flash", "Replicate:3", "Emerge:CardManaCost"] {
             assert!(
                 refused(&format!(
                     "Name:Unsupported Stack Grant\nManaCost:3 U\nTypes:Enchantment\n\

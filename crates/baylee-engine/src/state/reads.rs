@@ -2258,6 +2258,7 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::DiesOrExiled(f)
         | Trigger::SpellCast(f)
         | Trigger::SpellCastUsingSourceMana(f)
+        | Trigger::SpellCastWithHelp(f)
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
         | Trigger::ChangesZoneAll { filter: f, .. } => filter_reads_cast_origin_zone(f, 0),
@@ -2761,6 +2762,7 @@ fn trigger_reads_fm(
         | Trigger::DiesOrExiled(f)
         | Trigger::SpellCast(f)
         | Trigger::SpellCastUsingSourceMana(f)
+        | Trigger::SpellCastWithHelp(f)
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
         | Trigger::ChangesZoneAll { filter: f, .. } => filter_reads_fm(f, filter_pred, 0),
@@ -4394,4 +4396,56 @@ pub(super) fn card_reads_first_surveil_each_turn(def: &baylee_cards_dsl::CardDef
         .flat_map(|f| f.abilities.iter())
         .chain(def.abilities.iter())
         .any(ability_reads)
+}
+
+/// Whether `def` triggers on the first attack of a turn with some total power
+/// (`Trigger::FirstAttackWithTotalPower`), printed or granted.
+pub(crate) fn card_reads_attack_powers(def: &CardDef) -> bool {
+    card_has_trigger(def, |trigger| {
+        matches!(
+            trigger,
+            baylee_cards_dsl::Trigger::FirstAttackWithTotalPower(_)
+        )
+    })
+}
+
+/// Whether `def` triggers on a spell another player helped to pay for
+/// (`Trigger::SpellCastWithHelp`), printed or granted.
+pub(crate) fn card_reads_spell_helpers(def: &CardDef) -> bool {
+    card_has_trigger(def, |trigger| {
+        matches!(trigger, baylee_cards_dsl::Trigger::SpellCastWithHelp(_))
+    })
+}
+
+fn card_has_trigger(def: &CardDef, asked: fn(&baylee_cards_dsl::Trigger) -> bool) -> bool {
+    (0..def.faces.len().max(1)).any(|face| {
+        def.abilities_for_face(face)
+            .iter()
+            .any(|ability| ability_has_trigger(ability, asked, 0))
+    })
+}
+
+fn ability_has_trigger(
+    ability: &baylee_cards_dsl::AbilityDef,
+    asked: fn(&baylee_cards_dsl::Trigger) -> bool,
+    depth: u8,
+) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Modifier};
+    if depth >= 8 {
+        return false;
+    }
+    match ability {
+        AbilityDef::Triggered { trigger, .. } | AbilityDef::ModalTriggered { trigger, .. } => {
+            asked(trigger)
+        }
+        AbilityDef::Static(rule) => match &rule.modifier {
+            Modifier::GrantTriggered { trigger, .. }
+            | Modifier::GrantTriggeredUpToOne { trigger, .. } => asked(trigger),
+            Modifier::GrantTriggeredDefinition(granted) => {
+                ability_has_trigger(granted, asked, depth + 1)
+            }
+            _ => false,
+        },
+        _ => false,
+    }
 }

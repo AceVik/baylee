@@ -295,6 +295,7 @@ pub(crate) fn run_with_context(
         if obj.characteristics().types.contains(TypeSet::PLANESWALKER)
             && obj.counters.get(CounterKind::Loyalty) == 0
             && obj.kind == ObjectKind::Permanent
+            && !crate::static_rules::stays_without_loyalty(state, obj)
         {
             dying.push((id, false));
             continue;

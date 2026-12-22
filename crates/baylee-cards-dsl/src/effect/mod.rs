@@ -6849,6 +6849,28 @@ pub enum Effect {
     /// the card gone nobody is asked and the rest does not happen. Appended
     /// to preserve replay identities.
     ExileEventCardFromGraveyard,
+    // Lane mixed2.
+    /// "Exile all but the bottom card of target player's library", "each
+    /// player exiles all but the bottom six cards of their library face
+    /// down" (CR 406.3): counted for each of those libraries alone.
+    ExileAllButBottom {
+        /// Whose libraries.
+        who: PlayerRel,
+        /// How many cards stay at the bottom.
+        keep: u32,
+        /// Whether nobody may look at what was exiled.
+        face_down: bool,
+    },
+    /// "Activate only if there are twenty-five or more loyalty counters among
+    /// Jaces you control" (CR 602.5b) printed on a loyalty ability: the first of
+    /// its effects says when it may be activated, and does nothing as the ability
+    /// resolves. Every other activated ability has a field for this
+    /// ([`crate::AbilityDef::ActivatedConditional`]).
+    ActivateOnlyIf {
+        /// What has to hold as the ability is activated.
+        condition: crate::Condition,
+    },
+    // End of lane mixed2.
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

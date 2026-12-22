@@ -1,24 +1,28 @@
 //! Effective power used only to pay crew/saddle, with one reusable effect index.
 use crate::{effects, layers::LayerPlan, state::GameState};
-use baylee_cards_dsl::{CostPart, Layer, Modifier};
+use baylee_cards_dsl::{CostPart, Layer, Modifier, TapUse};
 use baylee_core::ids::ObjectId;
 
 pub(crate) struct PowerPayment<'a> {
     state: &'a GameState,
     plan: Option<LayerPlan>,
+    /// What the creatures are tapped for, when the source is the Vehicle or the
+    /// Mount a rule can be about.
+    act: Option<TapUse>,
 }
 
 impl<'a> PowerPayment<'a> {
     pub(crate) fn new(state: &'a GameState, source: ObjectId, part: &CostPart) -> Self {
         use baylee_core::generated::subtypes::{artifact, creature};
-        let subtype = if matches!(part, CostPart::Crew(_)) {
-            artifact::VEHICLE
+        let (subtype, act) = if matches!(part, CostPart::Crew(_)) {
+            (artifact::VEHICLE, TapUse::CrewVehicle)
         } else {
-            creature::MOUNT
+            (creature::MOUNT, TapUse::SaddleMount)
         };
-        let relevant = state
+        let named = state
             .object(source)
-            .is_some_and(|o| o.characteristics().subtypes.contains(subtype))
+            .is_some_and(|o| o.characteristics().subtypes.contains(subtype));
+        let relevant = named
             && state
                 .effects
                 .iter()
@@ -26,6 +30,7 @@ impl<'a> PowerPayment<'a> {
         Self {
             state,
             plan: relevant.then(|| LayerPlan::build(&state.effects)),
+            act: named.then_some(act),
         }
     }
 
@@ -33,7 +38,13 @@ impl<'a> PowerPayment<'a> {
         let Some(object) = self.state.object(id) else {
             return 0;
         };
-        let base = i32::from(object.characteristics().power.unwrap_or(0));
+        let power = i32::from(object.characteristics().power.unwrap_or(0));
+        let (base, by_toughness) = self.act.map_or((power, false), |act| {
+            crate::static_rules::tapped_worth(self.state, object, act, power)
+        });
+        if by_toughness {
+            return base;
+        }
         let Some(plan) = &self.plan else {
             return base;
         };

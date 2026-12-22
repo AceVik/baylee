@@ -1159,7 +1159,10 @@ fn transcode_faces(
             return None;
         }
         if body.back.as_deref().is_some_and(|b| b.aftermath)
-            && script.alternate_mode.as_deref() != Some("Split")
+            && !matches!(
+                script.alternate_mode.as_deref(),
+                Some("Split" | "Vengeance")
+            )
         {
             return None;
         }
@@ -1173,6 +1176,7 @@ fn transcode_faces(
             (script.alternate_mode.as_deref(), card.layout.as_deref()),
             (Some("Split"), Some("split"))
                 | (Some("Adventure"), Some("adventure"))
+                | (Some("Vengeance"), Some("adventure"))
                 | (Some("Omen"), Some("adventure" | "omen"))
                 | (Some("Flip"), Some("flip"))
                 | (Some("Modal"), Some("modal_dfc"))

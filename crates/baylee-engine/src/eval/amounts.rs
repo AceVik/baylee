@@ -491,6 +491,11 @@ pub(crate) fn amount_with_event_amount(
                     count_controlled_by(state, controller, you, filter, context)
                 })
         }
+        Amount::StartingDeckSize(who) => {
+            super::players_for_source(*who, state, you, Some(context.source))
+                .and_then(|p| p.first().copied())
+                .map_or(0, |p| state.players[usize::from(p.get())].starting_deck)
+        }
         Amount::LibrarySize(who) => {
             super::players_for_source(*who, state, you, Some(context.source))
                 .and_then(|p| p.first().copied())

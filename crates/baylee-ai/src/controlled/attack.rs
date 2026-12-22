@@ -272,9 +272,9 @@ impl HeuristicAgent {
                         self.filter_matches(filter, view, a, ZoneRef::Battlefield, Some(o.id))
                             != Some(false)
                     }
-                    Trigger::AttackWithAtLeast(_) | Trigger::AttackWithAtLeastMatching { .. } => {
-                        true
-                    }
+                    Trigger::AttackWithAtLeast(_)
+                    | Trigger::AttackWithAtLeastMatching { .. }
+                    | Trigger::FirstAttackWithTotalPower(_) => true,
                     Trigger::BecomesBlocked
                     | Trigger::BecomesBlockedBy(_)
                     | Trigger::Rampage

@@ -361,3 +361,338 @@ fn a_spell_knows_whether_it_was_cast_from_your_hand() {
     assert_eq!(read(twice).flashback_parts, ["Discard(&Filter::Any)"]);
     refused(&twice.replace("ConditionCompare$ EQ0", "ConditionCompare$ LE4"));
 }
+
+#[test]
+fn a_library_is_exiled_but_for_its_bottom_cards() {
+    let said_of = |who: &str, keep: u32, face_down: bool| {
+        format!("Effect::ExileAllButBottom {{ who: {who}, keep: {keep}, face_down: {face_down} }}")
+    };
+    says(
+        &sorcery(
+            "A:SP$ ChangeZoneAll | ChangeType$ Card.OppOwn+!BottomLibrary | Origin$ Library | Destination$ Exile",
+        ),
+        &[&said_of("PlayerRel::EachOpponent", 1, false)],
+    );
+    let each = "A:SP$ RepeatEach | RepeatPlayers$ Player | RepeatSubAbility$ Each\n\
+         SVar:Each:DB$ Dig | DigNum$ Y | ChangeNum$ All | Defined$ Player.IsRemembered | DestinationZone$ Exile | ExileFaceDown$ True | NoReveal$ True\n\
+         SVar:Y:Count$ValidLibrary Card.RememberedPlayerCtrl/Minus.6";
+    says(
+        &sorcery(each),
+        &[&said_of("PlayerRel::EachPlayer", 6, true)],
+    );
+    // Whose library is counted has to be whose library is exiled.
+    refused(&sorcery(&each.replace("RememberedPlayerCtrl", "YouCtrl")));
+}
+
+/// A permanent with `statics`, one per line.
+fn permanent(types: &str, rest: &str) -> String {
+    format!("Name:Odd Thing\nManaCost:2\nTypes:{types}\nPT:2/2\n{rest}")
+}
+
+#[test]
+fn a_creature_counts_for_what_its_rule_says_when_it_is_tapped() {
+    let taps = |who: &str, uses: &str, value: &str| {
+        permanent(
+            "Creature Pilot",
+            &format!(
+                "S:Mode$ TapPowerValue | ValidCard$ {who} | ValidSA$ {uses} | Value$ {value}\n\
+                 SVar:Y:Count$CardPower/Twice"
+            ),
+        )
+    };
+    let rule = |uses: &str, value: &str| {
+        format!(
+            "Modifier::Rule(StaticRule::TapsWithPower {{ uses: &[{uses}], value: TapPower::{value} }})"
+        )
+    };
+    says(
+        &taps("Card.Self", "Activated.Crew+Vehicle", "3"),
+        &[&format!(
+            "static_ability!(Filter::This, {})",
+            rule("TapUse::CrewVehicle", "More(3)")
+        )],
+    );
+    says(
+        &taps(
+            "Card.Self",
+            "Activated.Crew+Vehicle,Activated.Saddle+Mount",
+            "Toughness",
+        ),
+        &[&rule(
+            "TapUse::CrewVehicle, TapUse::SaddleMount",
+            "Toughness",
+        )],
+    );
+    says(
+        &taps(
+            "Card.Self",
+            "Activated.Station+Spacecraft,Activated.Crew+Vehicle",
+            "Y",
+        ),
+        &[&rule(
+            "TapUse::StationSpacecraft, TapUse::CrewVehicle",
+            "Times(3)",
+        )],
+    );
+    says(
+        &taps(
+            "Creature.powerLTtoughness+YouCtrl",
+            "Activated.Station",
+            "Toughness",
+        ),
+        &[
+            "Filter::YOUR_CREATURE",
+            &rule("TapUse::Station", "ToughnessIfGreater"),
+        ],
+    );
+    // The bonus for both that cards were read with before keeps its modifier.
+    says(
+        &taps(
+            "Card.Self",
+            "Activated.Crew+Vehicle,Activated.Saddle+Mount",
+            "2",
+        ),
+        &["Modifier::CrewSaddlePowerBonus(2)"],
+    );
+    refused(&taps("Card.Self", "Activated.Crew+Artifact", "2"));
+    refused(&taps("Card.Self", "Activated.Crew+Vehicle", "Z"));
+}
+
+#[test]
+fn zero_loyalty_and_negative_power_are_read_by_their_rules() {
+    says(
+        &permanent(
+            "Creature Horror",
+            "S:Mode$ IgnorePlaneswalkerZeroLoyaltyRule | ValidCard$ Planeswalker.YouCtrl",
+        ),
+        &["Modifier::Rule(StaticRule::StaysWithoutLoyalty)"],
+    );
+    let negative = |who: &str| {
+        permanent(
+            "Creature Horror",
+            &format!("S:Mode$ CombatDamageNegatePower | ValidCard$ {who}"),
+        )
+    };
+    says(
+        &negative("Card.Self+powerLT0"),
+        &["static_ability!(Filter::This, Modifier::Rule(StaticRule::NegativePowerDealsDamage))"],
+    );
+    refused(&negative("Card.Self+powerLT1"));
+}
+
+#[test]
+fn a_chosen_creatures_abilities_trigger_once_more_while_the_source_is_tapped() {
+    let script = |more: &str| {
+        permanent(
+            "Creature Advisor",
+            &format!(
+                "A:AB$ Effect | Cost$ 2 T | ValidTgts$ Creature.Other+YouCtrl | StaticAbilities$ Again | Duration$ UntilUntaps | RememberObjects$ Targeted | ExileOnMoved$ Battlefield\n\
+                 SVar:Again:Mode$ Panharmonicon | ValidCard$ Card.IsRemembered{more}"
+            ),
+        )
+    };
+    says(
+        &script(""),
+        &[
+            "Effect::ModifyTargets { modifier: Modifier::Rule(StaticRule::TriggersAgain), duration: Duration::WhileSourceTapped { control: false, power_limited: false } }",
+        ],
+    );
+    refused(&script(" | ValidMode$ Attacks"));
+}
+
+#[test]
+fn a_copy_enters_with_the_counters_of_what_it_copies() {
+    let script = |counters: &str| {
+        permanent(
+            "Creature Shapeshifter",
+            &format!(
+                "K:ETBReplacement:Copy:Become:Optional\n\
+                 SVar:Become:DB$ Clone | Choices$ Artifact.Other,Creature.Other | NonLegendary$ True | SubAbility$ More | RememberCloneOrigin$ True\n\
+                 SVar:More:DB$ PutCounter | Defined$ Self | ETB$ True | {counters} | SubAbility$ Forget\n\
+                 SVar:Forget:DB$ Cleanup | ClearRemembered$ True"
+            ),
+        )
+    };
+    says(
+        &script("CounterType$ EachFromSource | EachFromSource$ Remembered"),
+        &["AbilityDef::CopyOnEnter {", "CopyMod::AddCountersOfCopied]"],
+    );
+    refused(&script(
+        "CounterType$ EachFromSource | EachFromSource$ Self",
+    ));
+}
+
+#[test]
+fn an_ability_costs_less_for_a_big_starting_deck() {
+    let script = |size: &str| {
+        permanent(
+            "Creature Homunculus",
+            &format!(
+                "A:AB$ Draw | Cost$ 3 T | ReduceCost$ X | NumCards$ 1\n\
+                 SVar:X:Count$Compare Size GE200.3.0\n\
+                 SVar:Size:{size}"
+            ),
+        )
+    };
+    says(
+        &script("Count$YourStartingLibrarySize"),
+        &[
+            "Some(CostReduction::If { condition: Condition::AmountAtLeast(Amount::StartingDeckSize(PlayerRel::You), 200), amount: 3 })",
+        ],
+    );
+    refused(&script("Count$YourStartingSideboardSize"));
+}
+
+#[test]
+fn the_first_big_attack_of_a_turn_asks_for_the_total_power() {
+    let script = |check: &str, reset: &str| {
+        permanent(
+            "Creature Dragon",
+            &format!(
+                "T:Mode$ AttackersDeclared | ValidAttackers$ Creature.YouCtrl | Execute$ Go | TriggerZones$ Battlefield | CheckSVar$ Total | SVarCompare$ {check}\n\
+                 SVar:Go:DB$ GainLife | LifeAmount$ 2 | SubAbility$ Off\n\
+                 SVar:Off:DB$ StoreSVar | SVar$ Once | Type$ Number | Expression$ 0\n\
+                 SVar:Total:Count$Valid Creature.attacking$CardPower/Times.Once\n\
+                 T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ On | Static$ True\n\
+                 {reset}\
+                 SVar:On:DB$ StoreSVar | SVar$ Once | Type$ Number | Expression$ 1"
+            ),
+        )
+    };
+    let turn = "T:Mode$ TurnBegin | Execute$ On | Static$ True\n";
+    let good = script("GE7 | NoResolvingCheck$ True", turn);
+    says(
+        &good,
+        &["triggered!(Trigger::FirstAttackWithTotalPower(7), &[Effect::gain_life(2)])"],
+    );
+    // Asked again as it resolves, a number at most, and a switch that no turn
+    // turns on again are other sentences.
+    refused(&script("GE7", turn));
+    refused(&script("LE7 | NoResolvingCheck$ True", turn));
+    refused(&script("GE7 | NoResolvingCheck$ True", ""));
+}
+
+#[test]
+fn a_loyalty_ability_says_when_it_may_be_activated() {
+    let script = |count: &str| {
+        format!(
+            "Name:Test\nManaCost:3 U U\nTypes:Legendary Planeswalker Jace\nLoyalty:5\n\
+             A:AB$ Draw | Cost$ AddCounter<0/LOYALTY> | Planeswalker$ True | CheckSVar$ Y | SVarCompare$ GE9 | NumCards$ 2\n\
+             SVar:Y:{count}"
+        )
+    };
+    says(
+        &script("Count$Valid Planeswalker.YouCtrl$CardCounters.LOYALTY"),
+        &[
+            "loyalty!(0, &[Effect::ActivateOnlyIf { condition: Condition::AmountAtLeast(Amount::",
+            "9) }, Effect::draw(2)])",
+        ],
+    );
+    refused(&script("Count$LifeYouLostThisTurn"));
+}
+
+#[test]
+fn a_spell_somebody_helped_to_pay_for() {
+    let script = |more: &str, who: &str| {
+        permanent(
+            "Creature Druid",
+            &format!(
+                "S:Mode$ Continuous | Affected$ Card.YouCtrl | Condition$ PlayerTurn | AffectedZone$ Stack | AddKeyword$ Assist | CheckSVar$ X | SVarCompare$ EQ0\n\
+                 T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ You | ActivatorThisTurnCast$ EQ1 | ValidSA$ Spell.ManaSpentBy Player.Other{more} | PlayerTurn$ True | Execute$ Each | TriggerZones$ Battlefield\n\
+                 SVar:Each:DB$ Draw | Defined$ You & {who}\n\
+                 SVar:X:Count$ThisTurnCast_Card.YouCtrl"
+            ),
+        )
+    };
+    says(
+        &script("", "TriggeredSpellAbility>ManaSpender.Other"),
+        &[
+            "Modifier::AddKeyword(KeywordSet::ASSIST)",
+            "Filter = Filter::And(&[Filter::ControlledByYou, Filter::FirstMatchingSpellThisTurn(&Filter::ControlledByYou)]);",
+            "Trigger::SpellCastWithHelp(&TRIGGER",
+            "Effect::draw(1), Effect::DrawCardsFor { amount: Amount::Fixed(1), who: PlayerRel::EventPlayer }",
+        ],
+    );
+    // Its caster is nobody this trigger speaks of.
+    refused(&script("", "TriggeredActivator"));
+    refused(&script(
+        ",Spell.Warp",
+        "TriggeredSpellAbility>ManaSpender.Other",
+    ));
+}
+
+#[test]
+fn an_optional_cost_that_replaces_the_target() {
+    let script = |cost: &str, first: &str, second: &str| {
+        format!(
+            "Name:Pact\nManaCost:2 B\nTypes:Sorcery\n\
+             S:Mode$ OptionalCost | EffectZone$ All | ValidCard$ Card.Self | ValidSA$ Spell | Cost$ {cost}\n\
+             A:SP$ {first} | TargetMin$ X | TargetMax$ X | SubAbility$ Two\n\
+             SVar:Two:DB$ {second} | TargetMin$ Y | TargetMax$ Y\n\
+             SVar:X:Count$OptionalGenericCostPaid.0.1\n\
+             SVar:Y:Count$OptionalGenericCostPaid.1.0"
+        )
+    };
+    let small =
+        "ChangeZone | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Creature.cmcLE3";
+    let any = "ChangeZone | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Creature";
+    says(
+        &script("Sac<1/Artifact>", small, any),
+        &[
+            "Filter::ByOptionalCost { ordinary: &TARGET",
+            ", paid: &Filter::CREATURE };",
+            "targets = Some(TargetReq::one(TargetSpec::Object(&PAID",
+        ],
+    );
+    says(
+        &script(
+            "Sac<1/Artifact>",
+            "ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouOwn+cmcLE4",
+            "ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouOwn",
+        ),
+        &[
+            "Filter::ByOptionalCost",
+            "TargetSpec::CardInGraveyard(&PAID",
+            ", PlayerRel::You)",
+        ],
+    );
+    // Paid with mana, the price is not asked about where a target is.
+    refused(&script("2", small, any));
+    // The two do not do the same.
+    refused(&script(
+        "Sac<1/Artifact>",
+        small,
+        "ChangeZone | Origin$ Battlefield | Destination$ Hand | ValidTgts$ Creature",
+    ));
+}
+
+#[test]
+fn a_gift_that_replaces_the_spell_that_is_countered() {
+    says(
+        "Name:Tide\nManaCost:U U\nTypes:Instant\nK:Gift\n\
+         SVar:GiftAbility:DB$ Draw | Defined$ Promised | GiftDescription$ a card\n\
+         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Creature | TargetMin$ X | TargetMax$ X | SubAbility$ Two\n\
+         SVar:Two:DB$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetMin$ Y | TargetMax$ Y\n\
+         SVar:X:Count$PromisedGift.0.1\n\
+         SVar:Y:Count$PromisedGift.1.0",
+        &["Filter::ByGift { ordinary: ", "TargetSpec::Spell(&GIFT"],
+    );
+}
+
+#[test]
+fn an_inset_spell_that_is_cast_from_the_graveyard_only() {
+    let script = |types: &str| {
+        format!(
+            "Name:Death\nManaCost:4 B B\nTypes:Creature God\nPT:6/6\nK:Flying\nAlternateMode:Vengeance\n\
+             ALTERNATE\n\
+             Name:Debt\nManaCost:1 B B\nTypes:{types}\nA:SP$ Draw | NumCards$ 1"
+        )
+    };
+    let body = read(&script("Sorcery Vengeance"));
+    assert!(!body.aftermath, "the creature is cast from the hand");
+    let back = body.back.as_deref().expect("the spell");
+    assert!(back.aftermath);
+    assert_eq!(back.abilities, ["spell!(&[Effect::draw(1)])"]);
+    refused(&script("Sorcery"));
+    refused(&script("Creature Vengeance"));
+}

@@ -457,6 +457,9 @@ fn filter_reaches_other_zones(filter: &Filter) -> bool {
         Filter::ByGift { ordinary, promised } => {
             filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(promised)
         }
+        Filter::ByOptionalCost { ordinary, paid } => {
+            filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(paid)
+        }
         Filter::Not(inner) | Filter::AttachedTo(inner) => filter_reaches_other_zones(inner),
         _ => false,
     }
@@ -556,6 +559,10 @@ fn matches_at(
         Filter::ByGift { ordinary, promised } => {
             matches_at(view, object, ordinary, depth + 1)?
                 || matches_at(view, object, promised, depth + 1)?
+        }
+        Filter::ByOptionalCost { ordinary, paid } => {
+            matches_at(view, object, ordinary, depth + 1)?
+                || matches_at(view, object, paid, depth + 1)?
         }
         Filter::Not(f) => !matches_at(view, object, f, depth + 1)?,
         Filter::HasType(t) => object.types.intersects(*t),

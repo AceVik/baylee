@@ -1166,6 +1166,20 @@ pub(crate) fn matches_projected_with_choices(
                 .any(|commander| obj_subs.intersects(commander.characteristics().subtypes))
         }
         Filter::HasKeyword(k) => chars.keywords.contains(*k),
+        Filter::ByOptionalCost { ordinary, paid } => {
+            // As with a gift: either while it is offered, one once it is cast.
+            match state.object(this).filter(|o| o.zone == Zone::Stack) {
+                Some(spell)
+                    if spell
+                        .riders
+                        .contains(&crate::object::Rider::OptionalCostPaid) =>
+                {
+                    matches(paid)
+                }
+                Some(_) => matches(ordinary),
+                None => matches(ordinary) || matches(paid),
+            }
+        }
         Filter::ByGift { ordinary, promised } => {
             // Offers see either possible announcement. On the stack the choice is fixed.
             if let Some(spell) = state.object(this).filter(|o| o.zone == Zone::Stack) {

@@ -741,6 +741,17 @@ pub enum Filter {
     /// greater than its base power" (*Kutzil, Malamet Exemplar*). Appended to
     /// preserve replay identities.
     PowerAgainstBase(crate::AmountCmp),
+    /// One restriction or the other by whether the spell's own optional cost was
+    /// paid (`FaceDef::optional_cost`, CR 118.8b): "exile target creature with
+    /// mana value 3 or less. If this spell was cast using teamwork, instead
+    /// exile target creature" (*Cruel Alliance*). The cost is announced before
+    /// the target (CR 601.2b, 601.2c). Appended to preserve replay identities.
+    ByOptionalCost {
+        /// Without paying.
+        ordinary: &'static Filter,
+        /// With the cost paid.
+        paid: &'static Filter,
+    },
 }
 
 /// What kind of source produced mana a spell was cast with

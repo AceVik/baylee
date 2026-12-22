@@ -6282,3 +6282,43 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   delayed action. `RelatedCardStillExiled` checks the same incarnations at
   triggering and resolution. `ReturnDelayedExileToGraveyard` returns the
   survivors to their owners. A subsequent `ExileSource` is outside the group.
+- Filters about size: `ToughnessAtMostAmount` and `ToughnessAtLeastAmount`
+  compare with an amount, `BasePower(cmp, n)`, `BaseToughness(cmp, n)` and
+  `PowerAgainstBase(cmp)` with the base value (CR 208.4b: before +X/+Y effects,
+  counters and a switch). An object without the characteristic matches none of
+  them, so "with toughness less than" is `Not(ToughnessAtLeastAmount)` beside a
+  creature filter.
+- `Filter::AbilityFrom(&source)` is an activated or triggered ability on the
+  stack by its source, `Filter::TriggeredAbilityFrom(&source)` a triggered one
+  only. The source is read as it last existed (CR 113.7a); under `Filter::Any`
+  an ability without a source matches too.
+- `Filter::YouPutCounterOnThisTurn(kind)` is "that you've put a counter on this
+  turn": who put it counts, counters it entered with count, and the counter
+  need not be there any more.
+- `Modifier::EntryTriggerSuppress(&entering)` is "[these] entering don't cause
+  abilities to trigger" (*Torpor Orb*): what entered decides, not whose
+  ability it is. A "one or more" trigger leaves those members out. Dying is not
+  covered (*Hushbringer* needs the look back of CR 603.10a).
+- `StaticRule::TapsWithPower { uses, value }` is what a creature is worth when it
+  is tapped for its power: to crew, saddle or station, by its toughness, with N
+  more, or times N. `StaysWithoutLoyalty`, `NegativePowerDealsDamage` and
+  `TriggersAgain` are one rule of the game each.
+- `Effect::ActivateOnlyIf { condition }` stands first in a loyalty ability that
+  says "activate only if …" and does nothing as it resolves. Every other
+  activated ability has a field for its condition.
+- `Trigger::FirstAttackWithTotalPower(n)` counts every attack of the turn, also
+  those before its permanent was there: an earlier one with that power uses the
+  "first time" up.
+- `Trigger::SpellCastWithHelp(&spell)` is "if another player spent mana to cast
+  it" (assist); its event player is who helped. Assist itself may be granted
+  with `Modifier::AddKeyword` to a spell on the stack.
+- A target that an announced cost replaces is one filter with both
+  restrictions: `Filter::ByGift { ordinary, promised }` or
+  `Filter::ByOptionalCost { ordinary, paid }`, in `TargetSpec::Object`, `Spell`
+  or `CardInGraveyard`. The optional cost must have no mana part. Kicker uses
+  `FaceDef::kicked_targets` instead.
+- `Amount::StartingDeckSize(who)` counts the commander and not the sideboard.
+  `Effect::ExileAllButBottom { who, keep, face_down }` counts each library
+  alone. `CopyMod::AddCountersOfCopied` is an entry action, no copiable value.
+- An inset "Vengeance" spell on a creature card is a second face with
+  `aftermath = true` and `castable_from_hand = false`.

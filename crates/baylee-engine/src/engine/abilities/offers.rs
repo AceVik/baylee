@@ -867,14 +867,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         targets,
                         second_targets,
                         third_targets,
-                        ..
+                        effects,
                     } => {
                         // Loyalty abilities: sorcery timing (unless granted
                         // instant timing), once per turn per walker, enough
                         // loyalty for negative costs.
                         let loyalty_timing =
                             sorcery_timing || self.may_activate_loyalty_as_instant(player, id);
-                        if obj.controller != player || !loyalty_timing || self.loyalty_used(id) {
+                        if obj.controller != player
+                            || !loyalty_timing
+                            || self.loyalty_used(id)
+                            || !crate::resolve::lane_mixed2::activation_allowed(
+                                &self.state,
+                                player,
+                                id,
+                                effects,
+                            )
+                        {
                             continue;
                         }
                         let loyalty = obj.counters.get(baylee_cards_dsl::CounterKind::Loyalty);

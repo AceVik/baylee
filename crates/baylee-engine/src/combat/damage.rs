@@ -158,7 +158,7 @@ pub(crate) fn combat_damage_amount(state: &GameState, id: ObjectId) -> i16 {
     } else if use_greater {
         power.max(obj.characteristics().toughness.unwrap_or(0))
     } else {
-        power
+        crate::static_rules::damage_of_power(state, obj, power)
     };
     raw.max(0)
 }

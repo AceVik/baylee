@@ -793,6 +793,9 @@ impl Tx<'_> {
         if tapped {
             mods.push("CopyMod::EnterTapped".to_string());
         }
+        if self.lane_mixed2_copied_counters(p) {
+            mods.push("CopyMod::AddCountersOfCopied".to_string());
+        }
         Some((target, mods))
     }
 

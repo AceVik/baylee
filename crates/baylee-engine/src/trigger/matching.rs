@@ -434,6 +434,7 @@ const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEvent
         | Trigger::OneOrMoreAttack(_)
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
+        | Trigger::FirstAttackWithTotalPower(_)
         | Trigger::AttacksAlone(_)
         | Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
@@ -590,7 +591,7 @@ pub(crate) fn times_triggered_for_dying_victim(
             _ => {}
         }
     }
-    count
+    count + crate::static_rules::triggers_again(state, source_obj, None)
 }
 
 pub(super) fn times_triggered_for_entry(
@@ -666,7 +667,7 @@ pub(super) fn times_triggered_for_entry(
             _ => {}
         }
     }
-    count
+    count + crate::static_rules::triggers_again(state, source_obj, journal_entry)
 }
 
 fn departed_cause_matches(
@@ -1474,6 +1475,15 @@ fn matches(
                     .object(*object)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
         }
+        (Trigger::SpellCastWithHelp(filter), GameEvent::SpellCast { object, .. }) => {
+            state.object(*object).is_some_and(|spell| {
+                spell
+                    .paid
+                    .as_ref()
+                    .is_some_and(|paid| paid.helped_by.is_some())
+                    && eval::matches_with_context(filter, state, spell, you, context)
+            })
+        }
         (Trigger::SpellCastUsingSourceMana(filter), GameEvent::SpellCast { object, .. }) => {
             state.object(*object).is_some_and(|spell| {
                 eval::matches_with_context(filter, state, spell, you, context)
@@ -1585,6 +1595,10 @@ fn matches(
         }
         (Trigger::AttackWithAtLeastMatching { n, filter }, GameEvent::BecameAttacker { .. }) => {
             event_groups::attack_threshold(event, batch, state, you, *n, Some((filter, context)))
+        }
+        (Trigger::FirstAttackWithTotalPower(least), GameEvent::BecameAttacker { .. }) => {
+            event_groups::attack_threshold(event, batch, state, you, 1, None)
+                && state.first_attack_of_power(you, *least)
         }
         (Trigger::Attacks(filter), GameEvent::BecameAttacker { object, .. }) => state
             .object(*object)

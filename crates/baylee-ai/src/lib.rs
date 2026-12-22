@@ -29,6 +29,7 @@ mod growth;
 mod held;
 pub mod intelligence;
 mod land;
+mod lane_mixed2;
 pub mod mana;
 pub mod noted;
 mod optional;
@@ -654,7 +655,7 @@ impl HeuristicAgent {
                             }
                         )
                     })
-                    && let Some(id) = tapped_power_choice(view, &options)
+                    && let Some(id) = self.tapped_power_choice(view, &options, context)
                 {
                     return PlayerAction::ChooseObjects { objects: vec![id] };
                 }
@@ -2273,18 +2274,6 @@ fn enlist_choice(view: &PlayerView, options: &[ObjectId]) -> Vec<ObjectId> {
         Some((id, power, _)) if power > 0 || has_payoff => vec![id],
         _ => Vec::new(),
     }
-}
-
-fn tapped_power_choice(view: &PlayerView, options: &[ObjectId]) -> Option<ObjectId> {
-    options
-        .iter()
-        .copied()
-        .filter_map(|id| {
-            let o = view.object(id)?;
-            Some((id, o.power.unwrap_or(0), o.summoning_sick, o.mana_value))
-        })
-        .max_by_key(|&(_, power, sick, mv)| (power, sick, std::cmp::Reverse(mv)))
-        .map(|(id, _, _, _)| id)
 }
 
 #[cfg(test)]

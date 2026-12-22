@@ -729,6 +729,13 @@ impl Tx<'_> {
             chain.effects.extend(effects);
             return Some(());
         }
+        if api == "RepeatEach"
+            && chain.target.is_none()
+            && let Some(effect) = self.lane_mixed2_each_exiles_all_but(&p)
+        {
+            chain.effects.push(effect);
+            return self.chain_sub_ability(sub, chain);
+        }
         if api == "RepeatEach" {
             if let Some(effects) = self.choices_join_forces(&p, sub.as_deref(), chain) {
                 chain.effects.extend(effects);
@@ -791,6 +798,9 @@ impl Tx<'_> {
             && p.take("Expression").as_deref() == Some("0")
             && p.exhausted()
         {
+            return self.chain_sub_ability(sub, chain);
+        }
+        if api == "StoreSVar" && self.lane_mixed2_sets_switch(&p, "0") {
             return self.chain_sub_ability(sub, chain);
         }
         if api == "Vote" {

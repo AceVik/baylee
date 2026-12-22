@@ -25,6 +25,7 @@ mod attachments;
 mod battle_defeat;
 mod behold;
 mod bird_entry;
+pub(crate) mod lane_mixed2;
 mod names;
 pub(crate) mod wave4_combat;
 pub use names::resume_name;
@@ -1252,6 +1253,9 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .map_or(0, |controller| {
                 eval::count_controlled_by(state, *controller, you, filter, res.rule_context())
             }),
+        Amount::StartingDeckSize(who) => players_of(*who, state, you, res)
+            .first()
+            .map_or(0, |p| state.players[usize::from(p.get())].starting_deck),
         Amount::LibrarySize(who) => players_of(*who, state, you, res).first().map_or(0, |p| {
             u32::try_from(state.zones.list(ZoneLocation::Library(*p)).len()).unwrap_or(u32::MAX)
         }),
@@ -1803,6 +1807,9 @@ pub(super) fn amount_for_player(
             .get(usize::from(player.get()))
             .copied()
             .unwrap_or(0),
+        Amount::StartingDeckSize(PlayerRel::Recipient) => {
+            state.players[usize::from(player.get())].starting_deck
+        }
         Amount::LibrarySize(PlayerRel::Recipient) => {
             u32::try_from(state.zones.list(ZoneLocation::Library(player)).len()).unwrap_or(u32::MAX)
         }
@@ -2158,6 +2165,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::EventManaSpentToCast
         | A::TargetManaSpentToCast => true,
         A::LibrarySize(r)
+        | A::StartingDeckSize(r)
         | A::HandSize(r)
         | A::LifeTotal(r)
         | A::StartingLifeTotal(r)

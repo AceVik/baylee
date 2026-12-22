@@ -498,7 +498,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             && casting::has_a_printed_cost(&face.mana_cost)
             && (face.kicked_targets.is_none()
                 || casting::ordinary_targets_reachable(&self.state, def, player, card));
-        let normal_route_ok = normal_route_base_ok && afford_normal(&min_normal_cost.with_x(0));
+        let has_targets =
+            |pays| casting::announced_targets_reachable(&self.state, def, player, card, pays);
+        let normal_route_ok =
+            normal_route_base_ok && afford_normal(&min_normal_cost.with_x(0)) && has_targets(false);
         if normal_route_ok {
             // Keep the ordinary cast first beside alternative graveyard costs.
             // The final pass assigns indices after every option is assembled.
@@ -584,7 +587,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let flash_option = optional_flash_options
                 .iter()
                 .find(|choice| choice.mana_ready);
-            if normal_optional || flash_option.is_some() {
+            if (normal_optional || flash_option.is_some()) && has_targets(true) {
                 let insert_at = usize::from(
                     options
                         .first()

@@ -3559,6 +3559,7 @@ impl Tx<'_> {
             return Some(fx);
         }
         match mode {
+            "Panharmonicon" => self.lane_mixed2_triggers_again(st, subject, duration),
             "CantBlockBy" => self.effect_cant_block_by(st, subject, duration),
             "MustAttack" => {
                 if let Some(az) = st.peek("AffectedZone")

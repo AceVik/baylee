@@ -1255,7 +1255,7 @@ pub mod prelude {
         ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
         ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
     };
-    pub use crate::static_rule::StaticRule;
+    pub use crate::static_rule::{StaticRule, TapPower, TapUse};
     pub use crate::{
         ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CommanderRule, CopyLimit, Coverage,
         EMBALM_MODS, ETERNALIZE_MODS, Emerge, EnterModifier, Escape, FaceDef, GiftKind, KeywordSet,

@@ -1798,6 +1798,9 @@ pub struct PaidRecord {
     /// (`CR 702.167a–c`), moved onto `Rider::CraftMaterial` as the ability goes
     /// on the stack.
     pub crafted_materials: Vec<baylee_core::ids::DamageSourceRef>,
+    /// Another player who spent mana on this spell (assist, CR 702.132a), kept
+    /// only while a card asks for them (`Trigger::SpellCastWithHelp`).
+    pub helped_by: Option<PlayerId>,
 }
 
 impl PaidRecord {
@@ -1827,6 +1830,7 @@ impl std::hash::Hash for PaidRecord {
             tapped,
             ninjutsu_defender,
             crafted_materials,
+            helped_by,
         } = self;
         discarded.hash(h);
         source_after_cost.hash(h);
@@ -1849,6 +1853,9 @@ impl std::hash::Hash for PaidRecord {
         }
         if !crafted_materials.is_empty() {
             crafted_materials.hash(h);
+        }
+        if let Some(helper) = helped_by {
+            (690_u16, helper).hash(h);
         }
     }
 }

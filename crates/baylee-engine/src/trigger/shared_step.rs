@@ -124,6 +124,7 @@ fn reads_effects(effects: &'static [Effect]) -> bool {
             | Effect::DiscardHand { who }
             | Effect::DiscardRandom { who, .. }
             | Effect::ExileTop { who, .. }
+            | Effect::ExileAllButBottom { who, .. }
             | Effect::ReturnChosenToHand { who, .. }
             | Effect::UntapChosenPayingEach { who, .. }
             | Effect::ChangeController {

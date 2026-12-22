@@ -402,6 +402,33 @@ pub struct TargetReq {
     pub distinct_mana_values: bool,
 }
 
+impl TargetSpec {
+    /// The filter of a target whose restriction a cost announced before it can
+    /// replace (`Filter::ByGift`, `Filter::ByOptionalCost`): a permanent, a
+    /// spell, or a card in a graveyard. Any other kind has none here.
+    #[must_use]
+    pub const fn announced_filter(self) -> Option<&'static Filter> {
+        match self {
+            Self::Object(filter) | Self::Spell(filter) | Self::CardInGraveyard(filter, _) => {
+                Some(filter)
+            }
+            _ => None,
+        }
+    }
+
+    /// This kind of target under another filter; unchanged where
+    /// [`Self::announced_filter`] is none.
+    #[must_use]
+    pub const fn refiltered(self, filter: &'static Filter) -> Self {
+        match self {
+            Self::Object(_) => Self::Object(filter),
+            Self::Spell(_) => Self::Spell(filter),
+            Self::CardInGraveyard(_, whose) => Self::CardInGraveyard(filter, whose),
+            other => other,
+        }
+    }
+}
+
 impl TargetReq {
     /// Have an opponent chosen by the controller choose these activation targets.
     #[must_use]

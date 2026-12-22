@@ -79,6 +79,7 @@ fn reads_amount(value: Amount) -> bool {
         }
         Amount::Players(who)
         | Amount::LibrarySize(who)
+        | Amount::StartingDeckSize(who)
         | Amount::LifeTotal(who)
         | Amount::StartingLifeTotal(who)
         | Amount::LifeGainedThisTurn(who)
@@ -560,6 +561,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::TapAllOf { who, .. }
         | Effect::LoseUnspentMana { who, .. }
         | Effect::ExileTopToPlay { who, .. }
+        | Effect::ExileAllButBottom { who, .. }
         | Effect::ExileTopMayCast { who, .. } => reads_player(*who),
         Effect::ExileTopWithPermission { who, count, .. }
         | Effect::ManifestTop { who, count }

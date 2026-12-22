@@ -725,6 +725,10 @@ struct Tx<'a> {
     /// The `SVar` an effect line repeats as its condition although the trigger
     /// already asks it (`lane_mixed2_outgrown_entry`).
     outgrown_check: Option<String>,
+    /// The switch with which the card remembers that something happened "for the
+    /// first time each turn", when a trigger of this reader asks that by itself
+    /// (`lane_mixed2_find_switch`).
+    first_time_switch: Option<String>,
     /// Set by `spell_cast_trigger` when a zoneless self-cast trigger carries an
     /// inline cast predicate (`+kicked`, `+wasCastFromYourHandByYou`,
     /// `+!wasCastFromExile`) alongside `Trigger::SpellCast(&Filter::This)`.
@@ -1021,6 +1025,7 @@ impl<'a> Tx<'a> {
             trigger_self_etb_kicked: false,
             trigger_self_etb_kicked_with: None,
             outgrown_check: None,
+            first_time_switch: None,
             trigger_self_spell_cond: None,
             in_granted_trigger: false,
             on_printed_trigger: false,
@@ -1368,6 +1373,13 @@ pub(super) fn finalize_two_face_bodies(
         {
             return Some("Room split card with incompatible split/DFC mechanic".to_string());
         }
+    }
+    // "(Cast only from your graveyard. Then exile it.)" is what aftermath says.
+    if mode == "Vengeance" {
+        if front.aftermath || back.aftermath {
+            return Some("`Aftermath` beside a Vengeance face".to_string());
+        }
+        back.aftermath = true;
     }
     if back.copies.is_some() {
         return Some("a number of copies printed on a card's second face".to_string());
