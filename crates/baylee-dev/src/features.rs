@@ -16,6 +16,7 @@
 //! | `baylee-gamehost` | `simulation`, and `foresight` switched off |
 //! | `baylee-cards` | `mutate` |
 //! | `baylee-train` | `llm-collector` |
+//! | `baylee-dev` | `android-agent` (macOS only) |
 //!
 //! plus one default switched off, `baylee-train` without `play`, which is how
 //! `xtask` links it (`onnx` is trainer-only and in no gate: it downloads ONNX
@@ -61,7 +62,7 @@ const CLIENT_PACKAGES: [&str; 6] = [
 /// The checks that only have to pass, in the order they run. Each one's
 /// shape is the check its feature earns:
 ///
-/// Android and iOS are coming soon and have no feature-gate checks yet.
+/// The Android and iOS clients are coming soon and have no feature-gate checks yet.
 ///
 /// - `dev-dylink` gates no source at all (`["bevy/dynamic_linking"]`), so the
 ///   only thing it can break is the feature graph, which `cargo tree` answers
@@ -277,6 +278,36 @@ const LINUX_CHECKS: &[(&str, &[&str])] = &[(
     ],
 )];
 
+/// The release Mac's Android agent (`docs/mobile.md`) uses the login Keychain
+/// and launchd, so it builds on macOS only. Its tests use neither.
+const MACOS_CHECKS: &[(&str, &[&str])] = &[
+    (
+        "android-agent-clippy",
+        &[
+            "clippy",
+            "-p",
+            "baylee-dev",
+            "--features",
+            "android-agent",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    ),
+    (
+        "android-agent-tests",
+        &[
+            "test",
+            "-p",
+            "baylee-dev",
+            "--features",
+            "android-agent",
+            "mobile_release",
+        ],
+    ),
+];
+
 /// The gateway's seated dev table: `main.rs` carries both
 /// `cfg(feature = "dev-table")` and its negation, so the default gate compiles
 /// the refusal and never the thing refused. Needs PostgreSQL.
@@ -333,13 +364,27 @@ pub fn run() -> i32 {
     for (label, args) in CHECKS {
         quiet_step(&mut steps, label, &mut cargo_with(*args));
     }
-    if cfg!(target_os = "linux") {
-        for (label, args) in LINUX_CHECKS {
-            quiet_step(&mut steps, label, &mut cargo_with(*args));
-        }
-    } else {
-        for (label, _) in LINUX_CHECKS {
-            println!("STEP {label} SKIPPED - Linux only (it reads process groups through /proc)");
+    let only_there = [
+        (
+            "Linux",
+            cfg!(target_os = "linux"),
+            LINUX_CHECKS,
+            "it reads process groups through /proc",
+        ),
+        (
+            "macOS",
+            cfg!(target_os = "macos"),
+            MACOS_CHECKS,
+            "it uses the Keychain and launchd",
+        ),
+    ];
+    for (system, here, checks, why) in only_there {
+        for (label, args) in checks {
+            if here {
+                quiet_step(&mut steps, label, &mut cargo_with(*args));
+            } else {
+                println!("STEP {label} SKIPPED - {system} only ({why})");
+            }
         }
     }
     crate::shipping::check(&mut steps);
