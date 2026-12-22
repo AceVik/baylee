@@ -9640,7 +9640,7 @@ pub static UNCOMMON: [CardIndex; 8857] = [
 ];
 
 /// Cards whose reference printing is rare.
-pub static RARE: [CardIndex; 7815] = [
+pub static RARE: [CardIndex; 7816] = [
     CardIndex::new(5),
     CardIndex::new(7),
     CardIndex::new(8),
@@ -13945,6 +13945,7 @@ pub static RARE: [CardIndex; 7815] = [
     CardIndex::new(18001),
     CardIndex::new(18003),
     CardIndex::new(18005),
+    CardIndex::new(18007),
     CardIndex::new(18008),
     CardIndex::new(18014),
     CardIndex::new(18017),
@@ -133917,6 +133918,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(18006),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(18007),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,

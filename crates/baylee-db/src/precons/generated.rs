@@ -228,6 +228,7 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "M19/primal-fury", text: include_str!("../../../../data/decks/precon/M19/primal-fury.txt") },
     Precon { key: "M19/red-white-deck", text: include_str!("../../../../data/decks/precon/M19/red-white-deck.txt") },
     Precon { key: "M19/saproling-swarm", text: include_str!("../../../../data/decks/precon/M19/saproling-swarm.txt") },
+    Precon { key: "M19/sarkhan", text: include_str!("../../../../data/decks/precon/M19/sarkhan.txt") },
     Precon { key: "M19/strength-in-numbers", text: include_str!("../../../../data/decks/precon/M19/strength-in-numbers.txt") },
     Precon { key: "M19/vivien", text: include_str!("../../../../data/decks/precon/M19/vivien.txt") },
     Precon { key: "M19/white-deck", text: include_str!("../../../../data/decks/precon/M19/white-deck.txt") },
