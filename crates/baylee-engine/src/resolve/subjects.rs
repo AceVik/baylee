@@ -314,6 +314,10 @@ impl SubjectContext {
         self
     }
 
+    pub(crate) fn set_modal_steps(&mut self, steps: Vec<ModalTargetStep>) {
+        self.modal_steps = steps;
+    }
+
     pub(crate) fn modal_steps(&self) -> &[ModalTargetStep] {
         &self.modal_steps
     }

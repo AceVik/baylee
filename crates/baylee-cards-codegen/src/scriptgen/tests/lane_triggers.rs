@@ -223,3 +223,151 @@ fn a_card_from_anywhere_but_the_battlefield_is_buried() {
         "ChangesZone | Origin$ Library,Hand,Exile,Command,Stack | Destination$ Graveyard | ValidCard$ Artifact.YouOwn",
     ));
 }
+
+/// A trigger that chooses among three modes as `charm` says, and `after` the
+/// lines of its variables. The second mode has a target.
+fn chooses(trigger: &str, charm: &str, after: &str) -> String {
+    format!(
+        "Name:Test Schemer\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n\
+         T:Mode$ {trigger} | TriggerZones$ Battlefield | Execute$ Pick\n\
+         SVar:Pick:DB$ Charm | Choices$ Gain,Hurt,Card{charm}\n\
+         SVar:Gain:DB$ GainLife | Defined$ You | LifeAmount$ 5\n\
+         SVar:Hurt:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ 2\n\
+         SVar:Card:DB$ Draw\n{after}"
+    )
+}
+
+const TAPS: &str = "Taps | ValidCard$ Card.Self";
+const ENTERS: &str = "ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield";
+
+#[test]
+fn a_trigger_that_chooses_several_modes_says_how_many() {
+    for (charm, choose) in [
+        (" | CharmNum$ 2", "&TriggerModes::exactly(Amount::Fixed(2))"),
+        (
+            " | CharmNum$ 1 | MinCharmNum$ 0",
+            "&TriggerModes::up_to(Amount::Fixed(1))",
+        ),
+        (
+            " | CharmNum$ 3 | MinCharmNum$ 1",
+            "&TriggerModes::one_to(Amount::Fixed(3))",
+        ),
+        (
+            " | CharmNum$ 2 | Optional$ True",
+            "&TriggerModes { min: None, max: Amount::Fixed(2), optional: true, different_players: false }",
+        ),
+    ] {
+        says(
+            &chooses(TAPS, charm, ""),
+            &[
+                &format!("choose = {choose}"),
+                "modal_triggered!(Trigger::BecomesTapped(&Filter::This)",
+            ],
+        );
+    }
+    // "Choose one" stays the ability it was.
+    let one = said(&chooses(TAPS, " | CharmNum$ 1 | MinCharmNum$ 1", ""));
+    assert!(!one.contains("choose ="), "{one}");
+}
+
+#[test]
+fn the_most_modes_may_be_counted_as_they_are_chosen() {
+    says(
+        &chooses(
+            TAPS,
+            " | CharmNum$ X | MinCharmNum$ 1",
+            "SVar:X:Count$Compare Y EQ0.3.1\nSVar:Y:Count$ValidHand Card.YouOwn\n",
+        ),
+        &[
+            "TriggerModes::one_to(Amount::IfCondition { condition: &",
+            "then: &Amount::Fixed(3), otherwise: &Amount::Fixed(1) }",
+        ],
+    );
+    let x = "SVar:X:Count$xPaid\n";
+    let up_to_x = " | CharmNum$ X | MinCharmNum$ 0";
+    says(
+        &chooses(ENTERS, up_to_x, x),
+        &["choose = &TriggerModes::up_to(Amount::X)"],
+    );
+    refused(&chooses(TAPS, up_to_x, x));
+}
+
+#[test]
+fn several_modes_of_a_trigger_are_refused_where_they_say_more() {
+    refused(&chooses(TAPS, " | CharmNum$ 0", ""));
+    refused(&chooses(TAPS, " | CharmNum$ 2 | MinCharmNum$ 2", ""));
+    refused(&chooses(TAPS, " | CharmNum$ 2 | CanRepeatModes$ True", ""));
+    refused(&chooses(TAPS, " | CharmNum$ 2 | Random$ True", ""));
+    // A mode for each opponent, with nothing that keeps them apart.
+    refused(&chooses(
+        TAPS,
+        " | CharmNum$ X | MinCharmNum$ 0",
+        "SVar:X:PlayerCountOpponents$Amount\n",
+    ));
+}
+
+#[test]
+fn the_words_beside_the_choice_say_what_its_numbers_say_or_refuse_the_card() {
+    let counted = "SVar:X:Count$Compare Y EQ0.2.1\nSVar:Y:Count$ValidHand Card.YouOwn\n";
+    let both = " | AdditionalDescription$ . If you have no cards in hand, choose both instead.";
+    let may = " | AdditionalDescription$ . If you have no cards in hand, you may choose both.";
+    let some =
+        " | AdditionalDescription$ . If you have no cards in hand, choose one or more instead.";
+    says(
+        &chooses(TAPS, &format!(" | CharmNum$ X{both}"), counted),
+        &["choose = &TriggerModes::exactly(Amount::IfCondition"],
+    );
+    for words in [may, some] {
+        says(
+            &chooses(
+                TAPS,
+                &format!(" | CharmNum$ X | MinCharmNum$ 1{words}"),
+                counted,
+            ),
+            &["choose = &TriggerModes::one_to(Amount::IfCondition"],
+        );
+        // It may be both and need not be.
+        refused(&chooses(TAPS, &format!(" | CharmNum$ X{words}"), counted));
+    }
+    refused(&chooses(
+        TAPS,
+        &format!(" | CharmNum$ X | MinCharmNum$ 1{both}"),
+        counted,
+    ));
+    // No number changes with it, or it says something else.
+    refused(&chooses(TAPS, &format!(" | CharmNum$ 2{both}"), ""));
+    refused(&chooses(
+        TAPS,
+        &format!(" | CharmNum$ X{both} You lose 2 life."),
+        counted,
+    ));
+    refused(&chooses(
+        TAPS,
+        " | CharmNum$ 2 | AdditionalDescription$ . Each mode must target a different player.",
+        "",
+    ));
+}
+
+#[test]
+fn modes_that_target_different_players_say_so_once() {
+    let script = |second: &str| {
+        format!(
+            "Name:Test Envoy\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n\
+             T:Mode$ {ENTERS} | TriggerZones$ Battlefield | Execute$ Pick\n\
+             SVar:Pick:DB$ Charm | MinCharmNum$ 1 | CharmNum$ 2 | Choices$ Cards,Other | \
+             AdditionalDescription$ . Each mode must target a different player.\n\
+             SVar:Cards:DB$ Draw | ValidTgts$ Player | TargetUnique$ True | NumCards$ 2\n\
+             SVar:Other:{second}\n\
+             Oracle:When this enters, choose one or both. Each mode must target a different player."
+        )
+    };
+    says(
+        &script("DB$ Scry | ScryNum$ 3 | ValidTgts$ Player | TargetUnique$ True"),
+        &[
+            "min: Some(1), max: Amount::Fixed(2), optional: false, different_players: true",
+            // The player it targets looks at their own library.
+            "Effect::ScryFor { player: PlayerRel::Chosen, amount: Amount::Fixed(3) }",
+        ],
+    );
+    refused(&script("DB$ Draw | NumCards$ 1"));
+}

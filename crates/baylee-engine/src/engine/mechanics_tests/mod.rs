@@ -85,6 +85,7 @@ mod regeneration_prohibitions;
 mod replacements_and_prevention;
 mod runtime_fixes_w1w2;
 mod sagas_and_reflexive_triggers;
+mod several_modes;
 mod spells_cast_by_one_player;
 mod stated_restrictions;
 mod storm;

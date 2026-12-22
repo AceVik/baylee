@@ -73,7 +73,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             },
             crate::copiable_abilities::AbilityDefs::from,
         );
-        crate::object::ability_target_req(abilities, loc.index, obj.mode_index)
+        crate::object::ability_target_req(abilities, loc.index, obj.announced_modes())
     }
 
     /// Whether the triggered ability `on_stack` prints "this ability still
@@ -196,7 +196,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             },
             crate::copiable_abilities::AbilityDefs::from,
         );
-        crate::object::ability_second_target_req(abilities, loc.index, obj.mode_index)
+        crate::object::ability_second_target_req(abilities, loc.index, obj.announced_modes())
     }
 
     pub(in crate::engine) fn stack_third_target_req(
@@ -221,7 +221,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             },
             crate::copiable_abilities::AbilityDefs::from,
         );
-        crate::object::ability_third_target_req(abilities, loc.index, obj.mode_index)
+        crate::object::ability_third_target_req(abilities, loc.index, obj.announced_modes())
     }
 
     /// CR 608.2b, asked of the top of the stack as it begins to resolve.
@@ -948,10 +948,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             );
             let runtime_body = loc.index == baylee_core::ids::AbilityRef::SYNTHETIC
                 || crate::choice::granted_slot(loc.index).is_some();
+            let mut several = self.several_modes_program(obj);
             let body = if runtime_body {
                 // Synthetic keyword trigger (prowess, ward): effects live
                 // in the side map, resolved below.
                 Vec::new()
+            } else if let Some(several) = &mut several {
+                std::mem::take(&mut several.program)
             } else {
                 match abilities.get(loc.index as usize) {
                     // `ActivatedConditional` belongs here beside `Activated`:
@@ -1152,6 +1155,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 this_way_from: None,
                 coin_stake: None,
             };
+            if let Some(several) = several {
+                several.bind(&mut res);
+            }
             #[cfg(any(test, feature = "test-support"))]
             crate::ability_log::resolving(&self.state, &self.lookup, top);
             match abilities.get(loc.index as usize) {
@@ -1401,7 +1407,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// the spell's second instance of the word, and from there on they are
     /// the ones "target" means (`Resolution::retarget_left`).
     #[allow(clippy::type_complexity)]
-    fn build_multi_modal_steps<'a>(
+    pub(in crate::engine) fn build_multi_modal_steps<'a>(
         state: &crate::state::GameState,
         obj: &GameObject,
         chosen: impl Iterator<Item = &'a baylee_cards_dsl::SpellMode>,

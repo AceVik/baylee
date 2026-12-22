@@ -1,6 +1,7 @@
 //! Triggers about one thing done at once: a dilemma faced, a creature that
 //! connives, counters put on a permanent, damage dealt at one time.
 
+use super::activated::CharmMode;
 use super::{Chain, Params, Tx, counter_kind};
 
 /// Whether `trigger` binds "that player" to the player dealt the damage.
@@ -224,5 +225,210 @@ impl Tx<'_> {
             return self.deny(format!("`SubAbility$ {next}` names no SVar"));
         };
         self.chain(&body, chain)
+    }
+}
+
+/// Whether `spec` is a target that can only be a player.
+pub(super) fn is_player_target(spec: &str) -> bool {
+    matches!(spec, "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent")
+        || spec.starts_with("TargetSpec::Player(")
+}
+
+/// Whether the words beside a modal trigger's choice say no more than its
+/// numbers do: `min` of them at least, `either` one number or another, all
+/// with `different_players` as their targets.
+fn restates_the_choice(
+    words: &str,
+    min: Option<u8>,
+    either: bool,
+    different_players: bool,
+) -> bool {
+    let words = words.trim().trim_start_matches("or more").trim();
+    let words = words.trim_start_matches('.').trim().trim_end_matches('.');
+    if words == "Each mode must target a different player" {
+        return different_players;
+    }
+    let Some((_, choice)) = words
+        .strip_prefix("If ")
+        .and_then(|words| words.rsplit_once(", "))
+    else {
+        return false;
+    };
+    either
+        && match choice.trim_end_matches(" instead") {
+            "choose both" => min.is_none(),
+            "you may choose both" | "choose one or more" => min == Some(1),
+            _ => false,
+        }
+}
+
+/// How many modes a triggered ability chooses, where it is not simply one.
+pub(super) struct SeveralModes {
+    /// `TriggerModes::min`.
+    min: Option<u8>,
+    /// `TriggerModes::max`, an `Amount`.
+    max: String,
+    /// The most it can be, as far as the script says: no more than the modes.
+    most: usize,
+    optional: bool,
+    pub(super) different_players: bool,
+}
+
+/// What a modal trigger chooses.
+pub(super) enum Choice {
+    One,
+    Several(SeveralModes),
+}
+
+impl Tx<'_> {
+    /// Claims `CharmNum$`, `MinCharmNum$` and `Optional$` of a modal trigger
+    /// (CR 603.3c).
+    pub(super) fn several_trigger_modes(
+        &mut self,
+        cp: &mut Params,
+        choices: &str,
+        trigger: &str,
+    ) -> Option<Choice> {
+        let count = choices.split(',').count();
+        let max = cp.take("CharmNum");
+        let min = match cp.take("MinCharmNum") {
+            None => None,
+            Some(min) => match min.parse::<u8>() {
+                Ok(min @ (0 | 1)) => Some(min),
+                _ => return self.deny(format!("a modal trigger choosing at least `{min}`")),
+            },
+        };
+        let optional = match cp.take("Optional").as_deref() {
+            None => false,
+            Some("True") => true,
+            Some(other) => return self.deny(format!("a modal trigger with `Optional$ {other}`")),
+        };
+        let raw = max.as_deref().unwrap_or("1").trim().to_string();
+        if raw == "1" && !optional && min != Some(0) {
+            return Some(Choice::One);
+        }
+        // Said of the whole choice in words only; the script marks a mode's
+        // target (`TargetUnique$`), and not on every card.
+        let different_players = self
+            .oracle
+            .contains("Each mode must target a different player");
+        let (max, most) = if let Ok(max) = raw.parse::<usize>() {
+            (format!("Amount::Fixed({max})"), max)
+        } else {
+            (
+                self.modes_amount(&raw, count, trigger, different_players)?,
+                count,
+            )
+        };
+        if raw == "0" || count > 8 {
+            return self.deny(format!("a modal trigger choosing `{raw}` of {count} modes"));
+        }
+        // What the script says of the choice in words is what its numbers
+        // say, or it stays unclaimed.
+        if cp.peek("AdditionalDescription").is_some_and(|words| {
+            let either = max.starts_with("Amount::IfCondition");
+            restates_the_choice(words, min, either, different_players)
+        }) {
+            cp.take("AdditionalDescription");
+        }
+        Some(Choice::Several(SeveralModes {
+            min,
+            max,
+            most: most.min(count),
+            optional,
+            different_players,
+        }))
+    }
+
+    /// The most modes that may be chosen, counted as they are chosen.
+    fn modes_amount(
+        &mut self,
+        raw: &str,
+        count: usize,
+        trigger: &str,
+        different_players: bool,
+    ) -> Option<String> {
+        let def = self
+            .svars
+            .get(raw)
+            .map_or(raw, String::as_str)
+            .trim()
+            .to_string();
+        // One mode for each opponent at most, which their different targets
+        // see to.
+        if def == "PlayerCountOpponents$Amount" {
+            if !different_players {
+                return self.deny("a mode for each opponent".to_string());
+            }
+            return Some(format!("Amount::Fixed({count})"));
+        }
+        // The X of the spell, which only its own entering knows (CR 107.3m).
+        if def == "Count$xPaid" {
+            if trigger != "Trigger::ETB" {
+                return self.deny(format!("a modal trigger choosing `{def}` modes"));
+            }
+            return Some("Amount::X".to_string());
+        }
+        let Some(rest) = def.strip_prefix("Count$") else {
+            return self.deny(format!("a modal trigger choosing `{def}` modes"));
+        };
+        // Two numbers and what decides between them.
+        if let Some((head, otherwise)) = rest.rsplit_once('.')
+            && let Some((head, then)) = head.rsplit_once('.')
+            && let (Ok(then), Ok(otherwise)) = (then.parse::<u32>(), otherwise.parse::<u32>())
+        {
+            let condition = if let Some(compare) = head.strip_prefix("Compare ") {
+                let (var, cmp) = compare.rsplit_once(' ')?;
+                self.svar_condition_clause(var.trim(), cmp.trim())
+                    .filter(|condition| !condition.contains("Condition::XAtLeast"))
+            } else if head == "Kicked" {
+                Some("Condition::AmountAtLeast(Amount::TimesKicked, 1)".to_string())
+            } else {
+                Self::named_condition(head).map(str::to_string)
+            };
+            let Some(condition) = condition else {
+                return self.deny(format!("a modal trigger choosing `{def}` modes"));
+            };
+            return Some(format!(
+                "Amount::IfCondition {{ condition: &{condition}, then: &Amount::Fixed({then}), \
+                 otherwise: &Amount::Fixed({otherwise}) }}"
+            ));
+        }
+        self.amount_or_count(&def)
+    }
+
+    /// The `choose` of a modal trigger, once its modes are read. The engine
+    /// asks for three instances of "target" at most, and takes each mode to
+    /// have one.
+    pub(super) fn several_modes_choice(
+        &self,
+        several: &SeveralModes,
+        modes: &[CharmMode],
+    ) -> Option<String> {
+        if modes.iter().any(|(_, _, second, _)| *second) {
+            return self.deny("a mode with two targets among several modes".to_string());
+        }
+        let targeting = modes.iter().filter(|(_, target, _, _)| target.is_some());
+        if targeting.count().min(several.most) > 3 {
+            return self.deny("more than three modes with a target chosen at once".to_string());
+        }
+        if several.different_players
+            && !modes
+                .iter()
+                .all(|(_, target, _, _)| target.as_deref().is_some_and(is_player_target))
+        {
+            return self.deny("modes that target different players and something else".to_string());
+        }
+        let max = &several.max;
+        let choose = match (several.min, several.optional, several.different_players) {
+            (Some(0), false, false) => format!("&TriggerModes::up_to({max})"),
+            (Some(1), false, false) => format!("&TriggerModes::one_to({max})"),
+            (None, false, false) => format!("&TriggerModes::exactly({max})"),
+            (min, optional, different_players) => format!(
+                "&TriggerModes {{ min: {min:?}, max: {max}, optional: {optional}, \
+                 different_players: {different_players} }}"
+            ),
+        };
+        Some(format!(", choose = {choose}"))
     }
 }

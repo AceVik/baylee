@@ -2663,6 +2663,7 @@ mod plot;
 pub mod progress;
 #[cfg(not(feature = "test-support"))]
 mod progress;
+mod several_modes;
 // Lookahead in copies of the game (`Engine::fork_for`); feature `fork`: the
 // house's bounded search at a host, and training and evaluation.
 #[cfg(any(test, feature = "fork"))]

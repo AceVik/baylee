@@ -54,20 +54,28 @@ fn copy_ability(
         && loc.index != baylee_core::ids::AbilityRef::SYNTHETIC
         && crate::choice::granted_slot(loc.index).is_none()
     {
-        copy.target_req = copy
-            .own_abilities
-            .as_ref()
-            .and_then(|list| crate::object::ability_target_req(list, loc.index, copy.mode_index));
+        copy.target_req = copy.own_abilities.as_ref().and_then(|list| {
+            crate::object::ability_target_req(list, loc.index, copy.announced_modes())
+        });
     }
     if copy.second_target_req().is_none()
         && loc.index != baylee_core::ids::AbilityRef::SYNTHETIC
         && crate::choice::granted_slot(loc.index).is_none()
         && let Some(second_req) = copy.own_abilities.as_ref().and_then(|list| {
-            crate::object::ability_second_target_req(list, loc.index, copy.mode_index)
+            crate::object::ability_second_target_req(list, loc.index, copy.announced_modes())
         })
     {
         let existing = smallvec::SmallVec::from_slice(copy.second_targets());
         copy.set_second(existing, Some(second_req));
+    }
+    if copy.modes != 0
+        && copy.third_target_req().is_none()
+        && let Some(third_req) = copy.own_abilities.as_ref().and_then(|list| {
+            crate::object::ability_third_target_req(list, loc.index, copy.announced_modes())
+        })
+    {
+        let existing = smallvec::SmallVec::from_slice(copy.third_targets());
+        copy.set_third(existing, Some(third_req));
     }
     let timestamp = state.next_timestamp();
     let id = state.arena.insert_with(|id| {

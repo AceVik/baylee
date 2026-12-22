@@ -509,15 +509,24 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }) => {
                         // Refused with the plan back in its slot, for the
                         // reason the position is checked above.
-                        let CastModeKind::Mode(mode) = kind else {
-                            self.pending_plan = Some(PlanKind::ModalTrigger {
-                                source,
-                                ability_index,
-                            });
-                            return Err(EngineError::IllegalAction(
-                                "no trigger awaiting this mode",
-                            ));
+                        let mode = match kind {
+                            CastModeKind::Mode(mode) => mode,
+                            // Several modes, or none of them.
+                            CastModeKind::Modes(set) => usize::from(set),
+                            _ => {
+                                self.pending_plan = Some(PlanKind::ModalTrigger {
+                                    source,
+                                    ability_index,
+                                });
+                                return Err(EngineError::IllegalAction(
+                                    "no trigger awaiting this mode",
+                                ));
+                            }
                         };
+                        if kind == CastModeKind::Modes(0) {
+                            self.no_mode_chosen();
+                            return Ok(());
+                        }
                         // A broken loop empties the queue (`on_loop_detected`),
                         // this trigger with it, and the question then asks
                         // about nothing. Refusing the answer would leave it
@@ -531,7 +540,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         );
                         front.chosen_mode = Some(mode as u8);
                         let chooser = front.controller;
-                        self.record_modal_trigger_mode(mode);
+                        if let CastModeKind::Modes(set) = kind {
+                            for mode in (0..8).filter(|mode| set & (1 << mode) != 0) {
+                                self.record_modal_trigger_mode(mode);
+                            }
+                        } else {
+                            self.record_modal_trigger_mode(mode);
+                        }
                         self.state.note_dilemma(chooser);
                         return Ok(());
                     }

@@ -3576,3 +3576,18 @@ sentence is dealt together (`resolve::damage_together`), so "deals 2 damage to
 each creature and each player" (one event, CR 120.3) stays one event where it
 is written as two instructions, and damage a later instruction deals is
 another. The mark is in no state hash.
+
+## Several modes of a triggered ability
+
+An ability with `TriggerModes` other than `ONE` keeps a set of modes, bit `i`
+for mode `i`, where the others keep one mode's index: in
+`PendingTrigger::chosen_mode` while it waits, and on the stack in
+`GameObject::modes` with `mode_index` empty, as a modal spell keeps its set.
+`GameObject::announced_modes` hands on whichever there is, and
+`trigger_modes::clause` finds the n-th instance of "target" among the chosen
+modes, in printed order (CR 700.2c); `ability_target_req` and its two
+companions ask it, so nothing else has to know. `engine/several_modes.rs`
+offers the sets and carries the modes out, each with its own targets
+(`Resolution::subject` modal steps, CR 608.2b for a mode whose target is
+gone). `AbilityDef::several_trigger_modes` is the one place that says which
+abilities these are. An ability granted by an effect chooses one mode.

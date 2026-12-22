@@ -1,6 +1,7 @@
 //! Reading triggered abilities, delayed ones, and what happens as a
 //! permanent enters.
 
+use super::lane_triggers::Choice;
 use super::{
     BlockHalf, BlockRole, Bound, Chain, Params, Tx, activated::OptionalTriggerPrice, color_word,
     count_bound, counter_kind, keyword_const, pump_amount,
@@ -3393,10 +3394,7 @@ impl Tx<'_> {
             let Some(choices) = cp.take("Choices") else {
                 return self.deny("a modal trigger with no `Choices$`".to_string());
             };
-            match cp.take("CharmNum").as_deref() {
-                None | Some("1") => {}
-                Some(n) => return self.deny(format!("a modal trigger choosing `{n}`")),
-            }
+            let several = self.several_trigger_modes(&mut cp, &choices, &trigger)?;
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Charm.{key}`"));
             }
@@ -3407,7 +3405,12 @@ impl Tx<'_> {
                 trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
             self.trigger_changes_zone_to_graveyard_or_exile =
                 trigger.starts_with("Trigger::DiesOrExiled(");
-            let parsed = self.read_charm_modes(&choices);
+            let parsed = match &several {
+                Choice::One => self.read_charm_modes(&choices),
+                Choice::Several(several) => {
+                    self.read_several_modes(&choices, several.different_players)
+                }
+            };
             self.trigger_is_self = false;
             self.is_etb_self_trigger = false;
             self.trigger_self_etb_kicked = false;
@@ -3419,9 +3422,13 @@ impl Tx<'_> {
                 return self
                     .deny("a modal trigger with an unsupported number of modes".to_string());
             }
+            let choose = match several {
+                Choice::One => String::new(),
+                Choice::Several(several) => self.several_modes_choice(&several, &parsed)?,
+            };
             let modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
             self.body.abilities.push(format!(
-                "modal_triggered!({trigger}, &[{}]{zone}{once_per_turn}{condition}{restriction})",
+                "modal_triggered!({trigger}, &[{}]{zone}{once_per_turn}{condition}{restriction}{choose})",
                 modes.join(", ")
             ));
             return Some(());

@@ -2212,6 +2212,8 @@ pub enum AbilityDef {
         /// `trigger.rs` that could not carry a condition is exactly how
         /// the omission would be found again, one card at a time.
         condition: Option<Condition>,
+        /// How many of the modes are chosen.
+        choose: &'static TriggerModes,
     },
     /// Unearth (CR 702.84a): `[cost]: Return this card from your graveyard to
     /// the battlefield. It gains haste. Exile it at the beginning of the next
@@ -2464,6 +2466,7 @@ impl core::hash::Hash for AbilityDef {
                 restriction,
                 once_per_turn,
                 condition,
+                choose,
             } => {
                 trigger.hash(state);
                 zone.hash(state);
@@ -2472,6 +2475,9 @@ impl core::hash::Hash for AbilityDef {
                 condition.hash(state);
                 if *restriction != crate::ModalRestriction::None {
                     restriction.hash(state);
+                }
+                if **choose != TriggerModes::ONE {
+                    choose.hash(state);
                 }
             }
             Self::Unearth { cost } | Self::Encore { cost } => cost.hash(state),
@@ -2853,6 +2859,19 @@ impl AbilityDef {
             _ => None,
         }
     }
+
+    /// The modes of a triggered ability that chooses several of them, or
+    /// none: its choice is a set of modes and not one mode's index. A
+    /// triggered ability that simply chooses one is no such ability.
+    #[must_use]
+    pub fn several_trigger_modes(&self) -> Option<(&'static [SpellMode], &'static TriggerModes)> {
+        match *self {
+            Self::ModalTriggered { modes, choose, .. } if *choose != TriggerModes::ONE => {
+                Some((modes, choose))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// A modification applied after a clone copies its target.
@@ -3028,6 +3047,64 @@ impl ModeCount {
     #[must_use]
     pub const fn is_one(self) -> bool {
         self.min == 1 && self.max == 1
+    }
+}
+
+/// How many modes the controller of a [`crate::AbilityDef::ModalTriggered`]
+/// chooses as the ability is put on the stack (CR 603.3c, 700.2b). The same
+/// mode is never chosen twice (CR 700.2d), and an ability no mode is chosen
+/// for is removed from the stack.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct TriggerModes {
+    /// The fewest modes that may be chosen: 0 for "choose up to", `None`
+    /// where exactly `max` are.
+    pub min: Option<u8>,
+    /// The most, counted as the modes are chosen; never more than are
+    /// printed.
+    pub max: crate::Amount,
+    /// "You may choose two": that many, or none.
+    pub optional: bool,
+    /// "Each mode must target a different player."
+    pub different_players: bool,
+}
+
+impl TriggerModes {
+    /// "Choose one —".
+    pub const ONE: Self = Self {
+        min: Some(1),
+        max: crate::Amount::Fixed(1),
+        optional: false,
+        different_players: false,
+    };
+
+    /// "Choose up to `max` —".
+    #[must_use]
+    pub const fn up_to(max: crate::Amount) -> Self {
+        Self {
+            min: Some(0),
+            max,
+            ..Self::ONE
+        }
+    }
+
+    /// "Choose one or more —", and "choose one or both —".
+    #[must_use]
+    pub const fn one_to(max: crate::Amount) -> Self {
+        Self {
+            min: Some(1),
+            max,
+            ..Self::ONE
+        }
+    }
+
+    /// "Choose two —".
+    #[must_use]
+    pub const fn exactly(max: crate::Amount) -> Self {
+        Self {
+            min: None,
+            max,
+            ..Self::ONE
+        }
     }
 }
 
@@ -3308,6 +3385,7 @@ mod tests {
                 zone: TriggerZone::Battlefield,
                 once_per_turn: false,
                 condition: None,
+                choose: &TriggerModes::ONE,
             },
             AbilityDef::Unearth {
                 cost: crate::cost::Cost::FREE,

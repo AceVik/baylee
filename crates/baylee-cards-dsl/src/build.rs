@@ -340,6 +340,8 @@ pub struct ModalTriggeredParts {
     pub once_per_turn: bool,
     /// The intervening-`if` clause, if the card prints one (CR 603.4).
     pub condition: Option<Condition>,
+    /// How many of the modes are chosen.
+    pub choose: &'static crate::TriggerModes,
 }
 
 impl ModalTriggeredParts {
@@ -355,6 +357,7 @@ impl ModalTriggeredParts {
             restriction: crate::ModalRestriction::None,
             once_per_turn: false,
             condition: None,
+            choose: &crate::TriggerModes::ONE,
         }
     }
 
@@ -368,6 +371,7 @@ impl ModalTriggeredParts {
             restriction: self.restriction,
             once_per_turn: self.once_per_turn,
             condition: self.condition,
+            choose: self.choose,
         }
     }
 }
@@ -1214,7 +1218,7 @@ pub mod prelude {
         AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
         AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
         LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TargetSourceKind, Trigger,
-        TriggerEventKind, TriggerZone,
+        TriggerEventKind, TriggerModes, TriggerZone,
     };
     pub use crate::build::{
         ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts,
