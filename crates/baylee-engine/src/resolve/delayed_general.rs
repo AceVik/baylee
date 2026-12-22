@@ -496,6 +496,29 @@ fn register_at_step(
     }
 }
 
+/// The chosen name a delayed trigger is made with: one named in this
+/// resolution, else the one chosen earlier for the ability's source (Medomai's
+/// Prophecy names in chapter II and listens from chapter III on). It is fixed
+/// here because the trigger outlives its source (CR 603.7), and read from the
+/// source as it last existed if that has already left (CR 113.7a). Only a
+/// trigger that asks for the name takes the source's, so every other context
+/// hashes as it did.
+fn chosen_name(
+    state: &GameState,
+    res: &Resolution,
+    trigger: &baylee_cards_dsl::Trigger,
+) -> Option<baylee_core::ids::NameRef> {
+    if let Some((_, name)) = res.subject.named {
+        return Some(name);
+    }
+    if !crate::state::trigger_reads_chosen_name(trigger) {
+        return None;
+    }
+    state
+        .damage_source(res.source, super::source_version(state, res))
+        .and_then(crate::eval::chosen_name)
+}
+
 #[allow(clippy::too_many_arguments)] // Direct unpack of Effect::RegisterDelayedTrigger fields.
 fn register_on_trigger(
     state: &mut GameState,
@@ -507,11 +530,12 @@ fn register_on_trigger(
     after: u64,
     build_spec: &impl Fn(Option<RememberedContext>) -> DelayedAction,
 ) {
+    let resolved_name = chosen_name(state, res, trigger);
     if watch == TriggerRemember::None {
         let context = RuleContext {
             source: res.source,
             text: res.text,
-            resolved_name: res.subject.named.map(|(_, name)| name),
+            resolved_name,
             resolved_subtype: res.subject.chosen_subtype,
             reference: res.event_object,
             event_mana_value: None,
@@ -562,7 +586,7 @@ fn register_on_trigger(
         let context = RuleContext {
             source: w_obj,
             text: res.text,
-            resolved_name: res.subject.named.map(|(_, name)| name),
+            resolved_name,
             resolved_subtype: res.subject.chosen_subtype,
             reference: res.event_object,
             event_mana_value: None,

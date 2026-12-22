@@ -2398,7 +2398,9 @@ supertypes; `SupertypeSet::BASIC` expresses "other than a basic land card
 name" without excluding nonbasic lands. Without a local choice, the filter
 reads names remembered by the source's current rules acquisition. `remember`
 controls persistence for later abilities, not whether this resolution can use
-its choice.
+its choice. A delayed trigger that asks for the name is made with it, the
+source's own if none was chosen in this resolution, so it still hears the name
+after the source has left (Medomai's Prophecy).
 
 `ChosenNameCantActivate` is Pithing Needle's "activated abilities of sources
 with the chosen name can't be activated unless they're mana abilities",

@@ -68,7 +68,7 @@ pub use per_turn::{
 use reads::printed_pt_cda;
 pub(crate) use reads::{
     filter_reaches_other_zones, filter_reads_board_state, filter_reads_reference,
-    modifier_reads_combat,
+    modifier_reads_combat, trigger_reads_chosen_name,
 };
 
 /// Registry seam: the engine resolves card definitions through this trait

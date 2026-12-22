@@ -45,7 +45,7 @@ fn chapter_done(e: &mut Engine<RegistryLookup>) {
 fn before_chapter_three(hand: &[CardIndex]) -> Engine<RegistryLookup> {
     let mut hand = hand.to_vec();
     hand.push(prophecy());
-    let mut e = kit::game_now(SEED, &[], &[], &hand, &[index::SHOCK]);
+    let mut e = kit::game_now(SEED, &[], &[], &hand, &[index::SHOCK, index::DEMYSTIFY]);
     kit::float(&mut e, P0, &[(ManaColor::Blue, 2)]);
     cast_with_floating(&mut e, P0, prophecy());
     walk(&mut e, |_| false);
@@ -87,6 +87,31 @@ fn chapter_three_draws_two_for_the_first_spell_with_the_chosen_name() {
     assert_eq!(cast(&mut e, P1, index::SHOCK), 0, "not my spell");
     assert_eq!(cast(&mut e, P0, index::SHOCK), 2);
     assert_eq!(cast(&mut e, P0, index::SHOCK), 0, "the second one");
+}
+
+/// The chosen name outlives the Saga: the delayed trigger was made with it
+/// (CR 603.7), and a chapter III whose Saga is already gone reads the name it
+/// last had (CR 113.7a).
+#[test]
+fn the_first_named_spell_draws_two_after_the_saga_was_destroyed() {
+    for in_response in [false, true] {
+        let mut e = before_chapter_three(&[index::LIGHTNING_BOLT, index::SHOCK]);
+        let saga = kit::obj(&e, P0, prophecy());
+        if in_response {
+            pass_until(&mut e, |e| {
+                e.state().turn.phase == Phase::FirstMain && !stack_is_empty(e)
+            });
+        } else {
+            chapter_done(&mut e);
+        }
+        kit::pass_once(&mut e);
+        kit::float(&mut e, P1, &[(ManaColor::White, 1)]);
+        kit::cast_at(&mut e, P1, index::DEMYSTIFY, &[saga], &[]);
+        chapter_done(&mut e);
+        assert_eq!(kit::zone_of(&e, saga), Zone::Graveyard);
+        assert_eq!(cast(&mut e, P0, index::LIGHTNING_BOLT), 0, "another name");
+        assert_eq!(cast(&mut e, P0, index::SHOCK), 2, "{in_response}");
+    }
 }
 
 #[test]
