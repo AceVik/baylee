@@ -123,11 +123,32 @@ pub(crate) fn check_target_counts_match_the_printing(
     ]
     .iter()
     .any(|way| content.contains(way))
+        || a_repeated_keyword_offers_each(&printed, &phrase, content)
     {
         return;
     }
     println!("{slug}: the printing says \"{phrase}\" and the code says exactly one");
     *problems += 1;
+}
+
+/// Whether `phrase` only sums up a keyword printed more than once.
+///
+/// "Soulshift 4, soulshift 4 (… return up to two target Spirit cards …)": each
+/// instance triggers separately (CR 702.46b), so the card is two triggers with
+/// one declinable target each, and never one trigger with two. The sentence
+/// has to stand in the reminder alone, and the code has to make as many offers
+/// of one target as the reminder counts.
+fn a_repeated_keyword_offers_each(printed: &str, phrase: &str, content: &str) -> bool {
+    let told = phrase
+        .split_whitespace()
+        .nth(2)
+        .and_then(|word| ["two", "three", "four"].iter().position(|w| *w == word))
+        .map(|at| at + 2);
+    let offers = content
+        .matches("Effect::MayDo")
+        .count()
+        .min(content.matches("TargetReq::one(").count());
+    up_to_target_phrase(&strip_reminders(printed)).is_none() && told.is_some_and(|n| offers == n)
 }
 
 /// A card whose printing names a **player** as a target has to be able to
@@ -1106,6 +1127,9 @@ pub(crate) fn check_scope_matches_the_text(
 pub(crate) fn strip_reminders(text: &str) -> String {
     lines::without_reminder(text)
 }
+
+#[cfg(test)]
+mod printing_tests;
 
 #[cfg(test)]
 mod tests {
