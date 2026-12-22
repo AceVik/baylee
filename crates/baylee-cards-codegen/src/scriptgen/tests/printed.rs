@@ -62,3 +62,38 @@ fn counters_you_put_are_not_counters_anybody_puts() {
     let anyones = by("one or more time counters are put on a permanent you control");
     assert!(anyones.contains("by: PlayerRel::EachPlayer,"), "{anyones}");
 }
+
+#[test]
+fn an_ability_that_only_offers_asks_when_it_resolves() {
+    let boast = |prose: &str| {
+        let body = read(&format!(
+            "Name:Boast Fixture\nManaCost:2 R\nTypes:Creature Human Berserker\nPT:3/3\n\
+             A:AB$ Animate | Cost$ 1 | Power$ X | Boast$ True | SpellDescription$ {prose}\n\
+             SVar:X:Count$Valid Creature.Other+YouCtrl$GreatestCardPower"
+        ));
+        body.abilities[0].clone()
+    };
+    let offered = boast(
+        "You may change CARDNAME's base power to the greatest power among other creatures you \
+         control until end of turn. (Activate only once each turn.)",
+    );
+    assert!(
+        offered.contains("&[Effect::MayDo { effects: &[Effect::SetDynamicPT {"),
+        "{offered}"
+    );
+    let certain = boast(
+        "CARDNAME's base power becomes the greatest power among other creatures you control until \
+         end of turn.",
+    );
+    assert!(!certain.contains("MayDo"), "{certain}");
+}
+
+#[test]
+fn a_permission_is_not_an_offer() {
+    let flash = read(
+        "Name:Zone Fixture\nManaCost:no cost\nTypes:Land\n\
+         A:AB$ Effect | Cost$ 1 T | StaticAbilities$ STFlash | SpellDescription$ You may cast spells this turn as though they had flash.\n\
+         SVar:STFlash:Mode$ CastWithFlash | ValidCard$ Card | ValidSA$ Spell | Caster$ You | EffectZone$ Command | Description$ You may cast spells this turn as though they had flash.",
+    );
+    assert!(!flash.abilities[0].contains("MayDo"), "{flash:?}");
+}

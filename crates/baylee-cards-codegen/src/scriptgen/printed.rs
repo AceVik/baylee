@@ -5,9 +5,9 @@
 //! here takes one such clause from the printed sentence it belongs to, and
 //! only where that sentence is the only one it can be.
 
-use super::Tx;
 use super::atoms::hybrid_pair;
 use super::constants::cost_parts;
+use super::{Chain, Tx};
 
 /// One mana token of a `Cost$` as the card prints it.
 fn mana_symbol(token: &str) -> Option<String> {
@@ -55,6 +55,39 @@ impl Tx<'_> {
     /// The sentences of the `Oracle:` line, one per printed paragraph.
     fn printed_lines(&self) -> impl Iterator<Item = &str> {
         self.oracle.split("\\n").map(str::trim)
+    }
+
+    /// Whether an activated ability is one sentence and that sentence an
+    /// offer: "You may …", with no price, no alternative and no second step
+    /// hanging on the answer. "You may cast" and its like are permissions,
+    /// which nobody takes or leaves as the ability resolves.
+    pub(super) fn prose_only_offers(prose: &str) -> bool {
+        let prose = prose.to_ascii_lowercase();
+        let sentence = prose.split(" (").next().unwrap_or_default().trim();
+        let Some(offered) = sentence.strip_prefix("you may ") else {
+            return false;
+        };
+        !["activate ", "attack ", "cast ", "look ", "play ", "spend "]
+            .iter()
+            .any(|permitted| offered.starts_with(permitted))
+            && sentence.trim_end_matches('.').split(". ").count() == 1
+            && ![" pay ", " unless ", " instead", ", then ", " or "]
+                .iter()
+                .any(|word| sentence.contains(word))
+    }
+
+    /// Makes a chain's effects one decision, unless one of them already asks.
+    pub(super) fn offer(chain: &mut Chain) {
+        let asks = chain.target_up_to.is_some()
+            || chain.effects.iter().any(|effect| {
+                ["May", "optional: true", "min: 0", "min_pick: 0", "Copy"]
+                    .iter()
+                    .any(|asked| effect.contains(asked))
+            });
+        if !asks {
+            let effects = chain.effects.join(", ");
+            chain.effects = vec![format!("Effect::MayDo {{ effects: &[{effects}] }}")];
+        }
     }
 
     /// Whether the card's one trigger on placed counters is about counters

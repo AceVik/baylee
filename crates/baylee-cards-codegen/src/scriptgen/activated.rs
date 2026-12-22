@@ -1005,6 +1005,10 @@ impl Tx<'_> {
                 None,
             )
         };
+        let mut chain = chain;
+        if is_activated && Self::prose_only_offers(&line_prose) {
+            Self::offer(&mut chain);
+        }
         Some(ExtractedAbilitySpec {
             cost,
             alternate_cost,
