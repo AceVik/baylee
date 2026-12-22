@@ -47,13 +47,16 @@ stubs) and 28,093 after (27,647 finished and 446 stubs).
   Wilds, and Bilbo, Unexpected Adventurer (`docs/generated-held-back.md`).
 - Three more precons are offered: M11 Breath of Fire and Red Deck A, M21
   Chandra, Flame's Catalyst.
-- **Still short of the rules**, in the engine and not in one card:
-  - Medomai's Prophecy forgets the chosen name when the Saga leaves the
-    battlefield between chapter III and the named spell, and then draws nothing.
+- **Closed in the engine after the review**, with a test each:
+  - Medomai's Prophecy keeps the chosen name when the Saga leaves before the
+    named spell: the delayed trigger is made with it.
   - An ability that says "do this only once each turn" does not trigger again
-    after it was done (CR 603.2h). The engine still puts it on the stack, where
-    it does nothing. Krile Baldesion, Riveteers Ascendancy and The Sensational
-    She-Hulk therefore ask for a target they will not use.
+    for the player who has done it (CR 603.2h, rules revision 6), and a new
+    controller of the permanent has it to do.
+  - Calix, Guided by Fate asks nothing while there is no enchantment to copy,
+    and keeps the turn's go.
+  - A creature of negative power can have the greatest power (CR 107.1b, rules
+    revision 6), for the six new cards that compare with it and for Topple.
 
 ## The seven Esika cards' sentences — 2026-12-19
 

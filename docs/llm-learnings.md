@@ -25,8 +25,14 @@ cards, readers and review stays valid.
   only shows for a card from another player's graveyard (Bilbo, Unexpected
   Adventurer).
 - A delayed trigger that names a choice of its source needs that choice after
-  the source has left. Medomai's Prophecy draws nothing if the Saga is
-  destroyed after chapter III. Test a Saga's last chapter with the Saga gone.
+  the source has left, so it is made with the choice in it. Medomai's Prophecy
+  drew nothing once the Saga was destroyed after chapter III, or in response to
+  it. Test a Saga's last chapter with the Saga gone.
+- "You may" with nothing to do it to is not asked (CR 608.2d). For "do this
+  only once each turn" the question also spent the turn's go: play the card
+  once with no candidate and again when there is one.
+- A test that asserts "only this one is offered" needs something else in the
+  same zone that must not be.
 - A linked worktree has its own `data/scryfall-cache`. `xtask batch` stopped at
   a card that has nothing to do with the batch ("no cached printing") until the
   payloads missing there were copied from the main checkout.
