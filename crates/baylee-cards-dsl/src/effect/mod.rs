@@ -20,6 +20,7 @@ mod mana;
 mod play;
 mod search;
 mod state;
+mod target_count;
 mod targets;
 mod verbs;
 

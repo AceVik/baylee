@@ -97,6 +97,55 @@ fn read(duel: &Duel) -> (Vec<Line>, Vec<crate::choices::ChoiceOption>) {
     (lines, rows)
 }
 
+/// "Any number of target players" has no card to point at: the drawer lists
+/// every seat, a press on a row ticks it and another press takes it back.
+#[test]
+fn several_target_players_are_ticked_from_the_list() {
+    let view = ViewBuilder::new(3).build();
+    let seats: Vec<_> = (0..3).map(PlayerId::new).collect();
+    let mut duel = Duel {
+        interaction: Some(Interaction::new(
+            Pending::ChooseTargets {
+                player: view.seat,
+                options: vec![],
+                player_options: seats.clone(),
+                min: 0,
+                max: 3,
+                reason: TargetPrompt::Targets,
+            },
+            view.seat,
+        )),
+        view: Some(view),
+        ..Duel::default()
+    };
+    let press = |duel: &mut Duel, row: usize| {
+        let (_, rows) = read(duel);
+        assert_eq!(rows.len(), 3, "one row for each seat");
+        crate::input::pick_choice(duel, rows[row].index);
+        let ticked: Vec<bool> = read(duel).1.iter().map(|row| row.chosen).collect();
+        let players: Vec<_> = duel
+            .interaction
+            .as_ref()
+            .unwrap()
+            .selected_players()
+            .collect();
+        (ticked, players)
+    };
+    press(&mut duel, 2);
+    assert_eq!(
+        press(&mut duel, 1),
+        (vec![false, true, true], vec![seats[2], seats[1]])
+    );
+    assert_eq!(
+        press(&mut duel, 2),
+        (vec![false, true, false], vec![seats[1]])
+    );
+    assert!(
+        duel.outbox.is_empty(),
+        "nothing is sent before it is confirmed"
+    );
+}
+
 /// QA 06.12.2026, #21: two Optimistic Scavengers, one attacking as a
 /// 3/2 and one a 1/1 at home, read the same in the target list. Each now
 /// says what tells it apart; a name that is not repeated stays bare.

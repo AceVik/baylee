@@ -129,6 +129,9 @@ impl Tx<'_> {
                     || (is_obj_spec && Self::is_valid_superset(cv, valid))
             })
             || (is_obj_spec && matches!(def, "Count$Valid Card" | "Count$Valid Permanent"))
+            || (spec.starts_with("TargetSpec::CardInFirstTargetsGraveyard(")
+                && valid == "Card"
+                && def == "Count$ValidGraveyard Card.OwnedBy TargetedPlayer")
             || (api == "ChangeZone"
                 && p.peek("Origin") == Some("Graveyard")
                 && def.strip_prefix("Count$ValidGraveyard ").is_some_and(|cv| {

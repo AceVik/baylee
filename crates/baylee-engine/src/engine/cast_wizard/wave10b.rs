@@ -166,6 +166,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     fn req_has_legal_targets(&self, wizard: &CastWizard, req: TargetReq) -> bool {
+        let req = self.settle_wizard_count(wizard, req);
         let (min, max) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
         if min == 0 || max == 0 {
             return true;
