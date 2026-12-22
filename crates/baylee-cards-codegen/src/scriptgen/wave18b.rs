@@ -377,16 +377,19 @@ impl Tx<'_> {
             let open = trimmed.strip_suffix(')')?;
             return Some(format!("{open}, condition = Some({cond_inner}))"));
         }
+        if let Some(guarded) = super::lane_static::guarded_attack_multiplier(trimmed, cond_inner) {
+            return Some(guarded);
+        }
         if trimmed.starts_with("AbilityDef::Replacement(ReplacementRule::TriggerMultiplier") {
             if let Some(prefix) = trimmed.strip_suffix(", condition: None })") {
-                return Some(format!("{prefix}, condition: Some(&{cond_inner}) }})"));
+                return Some(format!("{prefix}, condition: Some({cond_inner}) }})"));
             }
-            if let Some(pos) = trimmed.rfind(", condition: Some(&") {
+            if let Some(pos) = trimmed.rfind(", condition: Some(") {
                 let prefix = &trimmed[..pos];
-                let existing = &trimmed[pos + ", condition: Some(&".len()..];
+                let existing = &trimmed[pos + ", condition: Some(".len()..];
                 let existing = existing.strip_suffix(") })")?;
                 return Some(format!(
-                    "{prefix}, condition: Some(&Condition::All(&[{cond_inner}, {existing}])) }})"
+                    "{prefix}, condition: Some(Condition::All(&[{cond_inner}, {existing}])) }})"
                 ));
             }
         }

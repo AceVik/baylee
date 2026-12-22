@@ -558,8 +558,8 @@ fn a_permanent_that_enters_with_counters_says_so_on_its_face() {
 ///
 /// Both counter-tests are cards the corpus really prints: Hooded Hydra
 /// means the announced X, and Sautekh Immortal means "for each creature
-/// that died this turn" — and writes that meaning in a field a reader
-/// counting colons would have taken for a condition.
+/// that died this turn" — and writes that meaning in the field where a
+/// condition would stand. Words there that do set a condition are refused.
 #[test]
 fn an_x_on_the_way_in_is_read_only_where_the_spell_paid_it() {
     let body = read("Name:X\nTypes:Creature\nK:etbCounter:P1P1:X\nSVar:X:Count$xPaid");
@@ -581,7 +581,7 @@ fn an_x_on_the_way_in_is_read_only_where_the_spell_paid_it() {
         refused(
             "Name:X\nTypes:Creature\n\
              K:etbCounter:P1P1:X:Elite Troops \u{2014} CARDNAME enters with a +1/+1 counter \
-             on it for each creature that died this turn.\n\
+             on it if you cast it for each creature that died this turn.\n\
              SVar:X:Count$ThisTurnEntered_Graveyard_from_Battlefield_Creature"
         ),
         "the description is not a condition, and reading past it would \

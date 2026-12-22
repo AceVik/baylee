@@ -547,6 +547,7 @@ fn modifier_reads_crime(modifier: &baylee_cards_dsl::Modifier) -> bool {
         Modifier::PreventDamageRemovingCounters {
             then: Some(rider), ..
         } => effects_read_crime(rider.instruction()),
+        Modifier::Rule(rule) => rule.filter().is_some_and(|f| filter_reads_crime(f, 0)),
         _ => false,
     }
 }
@@ -851,6 +852,7 @@ fn modifier_reads_expend(modifier: &baylee_cards_dsl::Modifier) -> bool {
         Modifier::PreventDamageRemovingCounters {
             then: Some(rider), ..
         } => effects_read_expend(rider.instruction()),
+        Modifier::Rule(rule) => rule.filter().is_some_and(|f| filter_reads_expend(f, 0)),
         _ => false,
     }
 }
@@ -1718,6 +1720,9 @@ fn modifier_matches(
         Modifier::PreventDamageRemovingCounters {
             then: Some(rider), ..
         } => effects_match(rider.instruction(), cond_pred, amt_pred),
+        Modifier::Rule(rule) => rule
+            .filter()
+            .is_some_and(|f| filter_matches(f, cond_pred, amt_pred, 0)),
         _ => false,
     }
 }
@@ -2307,6 +2312,9 @@ fn modifier_reads_cast_origin_zone(modifier: &baylee_cards_dsl::Modifier) -> boo
             spell_filter: filter,
             ..
         } => filter_reads_cast_origin_zone(filter, 0),
+        Modifier::Rule(rule) => rule
+            .filter()
+            .is_some_and(|f| filter_reads_cast_origin_zone(f, 0)),
         _ => false,
     }
 }
@@ -2904,6 +2912,9 @@ fn modifier_reads_fm(
         | Modifier::CastCostIncreaseUnlessTargets { filter, .. } => {
             filter_reads_fm(filter, filter_pred, 0)
         }
+        Modifier::Rule(rule) => rule
+            .filter()
+            .is_some_and(|f| filter_reads_fm(f, filter_pred, 0)),
         _ => false,
     }
 }

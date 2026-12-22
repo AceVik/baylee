@@ -246,7 +246,7 @@ impl Tx<'_> {
         })
     }
 
-    fn alt_present_clause(&self, p: &mut Params, valid: &str) -> Option<String> {
+    fn alt_present_clause(&mut self, p: &mut Params, valid: &str) -> Option<String> {
         if p.take("NoResolvingCheck").is_some() {
             return self.deny("`NoResolvingCheck$`, a clause checked once".to_string());
         }
@@ -313,6 +313,9 @@ impl Tx<'_> {
             return self.deny(format!(
                 "`IsPresent$ {valid}`, a count relative to this card"
             ));
+        }
+        if let Some(exact) = self.lane_exactly_present(valid, &compare) {
+            return Some(exact);
         }
         let Some(bound) = count_bound(&compare) else {
             return self.deny(format!("`PresentCompare$ {compare}`"));

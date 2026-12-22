@@ -6,8 +6,8 @@ use super::*;
 use crate::choice::{ArrangePlace, YesNoPrompt};
 use crate::event::Cause;
 use baylee_cards_dsl::{
-    ActivationZone, Amount, Duration, Filter, Find, Modifier, MoveSubject, PlayerRel, TargetReq,
-    TargetSpec, Trigger, ZoneRef, static_ability, triggered,
+    ActivationZone, Amount, Duration, Filter, Find, Modifier, MoveSubject, PlayerRel, StaticRule,
+    TargetReq, TargetSpec, Trigger, ZoneRef, static_ability, triggered,
 };
 
 const DRIVER: u32 = 99_770;
@@ -137,9 +137,9 @@ static COUNTS: &[AbilityDef] = &[triggered!(
 /// "Your opponents can't search libraries."
 static SEALS: &[AbilityDef] = &[static_ability!(
     Filter::Any,
-    Modifier::CantSearchLibraries {
+    Modifier::Rule(StaticRule::CantSearchLibraries {
         who: PlayerRel::EachOpponent,
-    }
+    })
 )];
 /// "Spells and abilities your opponents control can't cause their controller
 /// to search their library."

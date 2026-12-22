@@ -186,7 +186,8 @@ fn extract_uniform_other(valid: &str) -> Option<(String, bool)> {
 }
 
 fn has_unmodelled_turn_atom(valid: &str) -> bool {
-    valid.contains(['$', '/', ';'])
+    valid.contains(['$', '/'])
+        || super::lane_static::semicolon_outside_a_name(valid)
         || valid.split(',').any(|alt| {
             let (base, atoms) = split_valid_alt(alt);
             base.is_empty()

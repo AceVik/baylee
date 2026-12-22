@@ -5347,7 +5347,7 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
     for expected in [
         "Modifier::LifeTotalCantChange { who: PlayerRel::EachPlayer }",
         "Modifier::CantLoseLife { who: PlayerRel::EachOpponent }",
-        "Modifier::CantSearchLibraries { who: PlayerRel::EachOpponent }",
+        "Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachOpponent })",
         "Modifier::PlayersCantPlay(&Filter::LAND)",
     ] {
         assert!(
@@ -5365,7 +5365,7 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
     );
     assert!(
         doubt.abilities.join("").contains(
-            "Modifier::CantSearchLibraries { who: PlayerRel::EachPlayer }, Duration::UntilEndOfTurn"
+            "Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachPlayer }), Duration::UntilEndOfTurn"
         ),
         "{:?}",
         doubt.abilities

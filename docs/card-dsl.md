@@ -626,6 +626,25 @@ express at all yet.
   stack (CR 702.102b, CR 709.4d), choosing targets for the left half then the
   right half, and resolving the left half's instructions followed by the right
   half's instructions (CR 702.102d).
+- `CardDef.copies: CopyLimit`: how many copies one deck can have, where the
+  card prints it. `CopyLimit::Any` is "A deck can have any number of cards
+  named …", `CopyLimit::UpTo(7)` is "up to seven", and the default
+  `CopyLimit::Format` leaves it to the format. It is a fact for deck
+  construction (`baylee_cards::formats::copy_limit`), not an ability: a game
+  never reads it.
+- `Modifier::Rule(StaticRule)` is a static ability that changes one rule of the
+  game for what it names and no characteristic (CR 604.1, 613.11): the legend
+  rule off, blocking despite shadow or as though with reach against some
+  attackers, what an Equipment can't be attached to, more lands or no search
+  for the players named, abilities as though with haste, "can't be beamed up".
+  The static ability's filter says which permanents, `Filter::Any` stands
+  where the rule names players itself. `StaticRule` holds the list and
+  `baylee-engine/src/static_rules.rs` one question per rule, asked by the code
+  that applies the ordinary rule. A new one is a variant at the end with a bit
+  of its own, its question, and its arm in `scriptgen/lane_static_rules.rs`.
+- `FaceDef.beam_me_up: Option<ManaCost>` is a printed "Beam me up {cost}": the
+  card may be cast from its owner's graveyard for that mana and a creature
+  returned to hand, and the spell is exiled when it leaves the stack.
 - `AbilityDef::Unearth { cost }` (`unearth!`), `AbilityDef::Encore { cost }`
   (`encore!`), `embalm!`, and `eternalize!` — sorcery-speed graveyard activated
   abilities (CR 702.84a, CR 702.141a, CR 702.128a, CR 702.129a).
@@ -2382,7 +2401,8 @@ Modal/sequence: `Sequence(&[..])`.
 `CantLoseLife`, `PreventDamageToIt`, `PreventDamageFromIt`, `RedirectDamageToYou(&from)`,
 `CountersPreventDamage(kind)`,
 `OpponentsCantSearch` (Ashiok: only an opponent's own search of their own
-library), `CantSearchLibraries { who }` ("players can't search libraries"),
+library; "players can't search libraries" is
+`Rule(StaticRule::CantSearchLibraries { who })`),
 `NoMaxHandSize`, `GainControl`, `DoesNotUntap`,
 `MayChooseNotToUntap`, `SkipUntapStep { who }`, `UntapAtMost { who, of, count }`,
 `AttacksDespiteDefender`, `AttacksAsThoughHaste`,

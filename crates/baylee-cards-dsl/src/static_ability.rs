@@ -759,7 +759,7 @@ pub enum Modifier {
     /// controller to search their library" (Ashiok, Dream Render): each
     /// opponent's own search of their own library, by an effect of theirs.
     /// A player whom somebody else's effect has search is not stopped; "can't
-    /// search libraries" is [`Self::CantSearchLibraries`].
+    /// search libraries" is [`crate::StaticRule::CantSearchLibraries`].
     OpponentsCantSearch,
     /// Opponents search only the top N cards of any library they search.
     OpponentsSearchTop(u8),
@@ -2534,14 +2534,12 @@ pub enum Modifier {
     /// Opponents of the effect's controller cannot activate abilities of
     /// matching permanents, including abilities any player can activate.
     OpponentsCantActivate,
-    // Lane "zones", 22.12.2026.
-    /// "Players can't search libraries", "your opponents can't search
-    /// libraries" (Mindlock Orb, Stranglehold): whose library it is and whose
-    /// effect asks for the search do not matter.
-    CantSearchLibraries {
-        /// Who can't, relative to the effect's controller.
-        who: crate::effect::PlayerRel,
-    },
+    // --- lane "statics" ---
+    /// One rule of the game that the ability changes for what its filter names,
+    /// or for the players the rule names itself (CR 604.1, 613.11). Appended to
+    /// preserve replay identities.
+    Rule(crate::static_rule::StaticRule),
+    // --- end of lane "statics" ---
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -3194,7 +3192,6 @@ impl Modifier {
             | Self::CountersPreventDamage(_)
             | Self::OpponentsSearchTop(_)
             | Self::OpponentsCantSearch
-            | Self::CantSearchLibraries { .. }
             | Self::NoMaxHandSize
             | Self::ChosenPlayerMaxHandSize(_)
             | Self::SkipUntapStep { .. }
@@ -3310,7 +3307,9 @@ impl Modifier {
             | Self::CommanderTaxReplacedWithLife { .. }
             | Self::RaiseCostIfTargetsYouOrPermanent { .. }
             | Self::AdjustSpellCostBeyondFirstTarget { .. }
-            | Self::ReduceCostIfTargetsCheck { .. } => Layer::Text,
+            | Self::ReduceCostIfTargetsCheck { .. }
+            // Lane "statics": a rule of the game is in no layer.
+            | Self::Rule(_) => Layer::Text,
         }
     }
 }
@@ -4544,9 +4543,6 @@ mod tests {
             Modifier::MayRedirectDamageToYou,
             Modifier::CountersPreventDamage(crate::CounterKind::P1P1),
             Modifier::OpponentsCantSearch,
-            Modifier::CantSearchLibraries {
-                who: crate::PlayerRel::EachPlayer,
-            },
             Modifier::OpponentsSearchTop(4),
             Modifier::NoMaxHandSize,
             Modifier::ChosenPlayerMaxHandSize(4),
@@ -4898,6 +4894,7 @@ mod tests {
                 reduction: baylee_core::mana::ManaCost::parse("{3}"),
                 check: TargetCostCheck::TargetControllerGraveyardAtLeast(8),
             },
+            Modifier::Rule(crate::StaticRule::NoLegendRule),
         ] {
             assert_eq!(
                 modifier.layer(),

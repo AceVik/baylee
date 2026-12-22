@@ -19,7 +19,10 @@ fn continuous_player_rel(modifier: Modifier) -> Option<crate::dsl::effect::Playe
         | Modifier::SpellCastLimitPerTurn { who, .. }
         | Modifier::MatchingSpellCastLimitPerTurn { who, .. }
         | Modifier::LifeTotalCantChange { who }
-        | Modifier::CantSearchLibraries { who }
+        | Modifier::Rule(
+            crate::dsl::StaticRule::CantSearchLibraries { who }
+            | crate::dsl::StaticRule::ExtraLandPlays { who, .. },
+        )
         | Modifier::PlayerProtectionFromEverything { who }
         | Modifier::CantLoseLife { who }
         | Modifier::NoLossForZeroLife { who }

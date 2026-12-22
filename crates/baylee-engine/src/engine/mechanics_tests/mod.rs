@@ -92,6 +92,7 @@ mod runtime_fixes_w1w2;
 mod sagas_and_reflexive_triggers;
 mod several_player_targets;
 mod spells_cast_by_one_player;
+mod static_rules;
 mod storm;
 mod tokens;
 mod transforms;
@@ -232,9 +233,9 @@ pub(super) fn card(
         keywords,
         commander: CommanderRule::NotEligible,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }))
 }
 

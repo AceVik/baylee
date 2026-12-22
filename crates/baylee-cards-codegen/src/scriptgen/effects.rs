@@ -3647,7 +3647,7 @@ impl Tx<'_> {
                 let who = self.effect_static_player(Some(&st.take("ValidPlayer")?), subject)?;
                 st.exhausted().then_some(())?;
                 Some(vec![format!(
-                    "Effect::continuous(&Filter::Any, Modifier::CantSearchLibraries {{ who: {who} }}, {duration})"
+                    "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
                 )])
             }
             "IgnoreLegendRule" if subject == EffectSubject::Unbound => {
@@ -4374,7 +4374,7 @@ impl Tx<'_> {
             let who = self.effect_static_player(Some(&affected), subject)?;
             st.exhausted().then_some(())?;
             return Some(vec![format!(
-                "Effect::continuous(&Filter::Any, Modifier::CantSearchLibraries {{ who: {who} }}, {duration})"
+                "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
             )]);
         }
         if let Some(player_who) = match (subject, affected.as_str()) {

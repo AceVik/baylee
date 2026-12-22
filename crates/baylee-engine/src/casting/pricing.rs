@@ -3878,7 +3878,7 @@ mod tests {
             partner: baylee_cards_dsl::PartnerKind::None,
             coverage: Coverage::Implemented,
             abilities: ABILITIES,
-            fuse: false,
+            ..CardDef::DEFAULT
         };
 
         let seat = || SeatSpec {

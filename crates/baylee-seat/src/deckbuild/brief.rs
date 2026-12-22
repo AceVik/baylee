@@ -15,17 +15,20 @@ pub fn shape_rules(format: Format) -> &'static str {
     match format {
         Format::Standard => {
             "Standard: at least 60 cards in the main deck (60 is usual), at most 4 copies of \
-             any card but basic lands, the card legal in Standard; no sideboard; 20 life."
+             any card but basic lands and cards whose text says how many a deck can have, the \
+             card legal in Standard; no sideboard; 20 life."
         }
         Format::Highlander => {
-            "Baylee Highlander: exactly 100 cards, one copy of each card but basic lands, the \
-             card legal in Vintage; no commander and no sideboard; 20 life."
+            "Baylee Highlander: exactly 100 cards, one copy of each card but basic lands and \
+             cards whose text says how many a deck can have, the card legal in Vintage; no \
+             commander and no sideboard; 20 life."
         }
         Format::Commander => {
             "Commander: one commander (a legendary creature, or a card that says it can be \
              your commander), or two that may lead together (partners), and with it exactly \
-             100 cards; one copy of each card but basic lands; every card inside the \
-             commanders' colour identity; no sideboard; 40 life."
+             100 cards; one copy of each card but basic lands and cards whose text says how \
+             many a deck can have; every card inside the commanders' colour identity; no \
+             sideboard; 40 life."
         }
     }
 }

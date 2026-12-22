@@ -364,7 +364,6 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::CountersPreventDamage(_)
         | Modifier::OpponentsSearchTop(_)
         | Modifier::OpponentsCantSearch
-        | Modifier::CantSearchLibraries { .. }
         | Modifier::NoMaxHandSize
             | Modifier::ChosenPlayerMaxHandSize(_)
         | Modifier::SkipUntapStep { .. }
@@ -495,7 +494,9 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::CommanderTaxReplacedWithLife { .. }
         | Modifier::RaiseCostIfTargetsYouOrPermanent { .. }
         | Modifier::AdjustSpellCostBeyondFirstTarget { .. }
-        | Modifier::ReduceCostIfTargetsCheck { .. } => false,
+        | Modifier::ReduceCostIfTargetsCheck { .. }
+        // Lane "statics": a rule reads whatever matches when it is asked.
+        | Modifier::Rule(_) => false,
     }
 }
 
@@ -578,6 +579,10 @@ pub struct EffectTable {
     next_id: u32,
     /// Derived monotone hints; absent bits prove the corresponding scan unnecessary.
     hints: RuleHints,
+    /// Which kinds of [`Modifier::Rule`] this game has had
+    /// (`StaticRule::bit`). A derived cache like the hints beside it: it only
+    /// ever grows, and no hash reads it.
+    rules: u64,
     /// Derived cache: uncapped counter kinds skip the limit scan entirely.
     counter_limit_kinds: Vec<baylee_cards_dsl::CounterKind>,
     /// Bumped on every add/remove — the projection cache key.
@@ -627,6 +632,11 @@ impl RuleHints {
 }
 
 impl EffectTable {
+    /// Whether any static ability in this game has changed a rule of the kinds
+    /// in `bits` (`StaticRule::bit`).
+    pub(crate) const fn may_have_rules(&self, bits: u64) -> bool {
+        self.rules & bits != 0
+    }
     pub(crate) const fn may_continue_song(&self) -> bool {
         self.hints.contains(RuleHints::SONG)
     }
@@ -1081,6 +1091,9 @@ impl EffectTable {
                 Modifier::DamageFromColoredSourcesIsColorless(_)
             ),
         );
+        if let Modifier::Rule(rule) = fx.modifier {
+            self.rules |= rule.bit();
+        }
         self.effects.push(fx);
         self.generation += 1;
         id
@@ -1319,6 +1332,7 @@ impl EffectTable {
             hints: _,
             generation,
             grants: _,
+            rules: _,
         } = self;
         (effects, parked, *next_id, *generation)
     }
@@ -2311,9 +2325,6 @@ mod tests {
             Modifier::RedirectDamageToYou(&Filter::CREATURE),
             Modifier::CountersPreventDamage(baylee_cards_dsl::CounterKind::P1P1),
             Modifier::OpponentsCantSearch,
-            Modifier::CantSearchLibraries {
-                who: PlayerRel::EachPlayer,
-            },
             Modifier::OpponentsSearchTop(4),
             Modifier::NoMaxHandSize,
             Modifier::ChosenPlayerMaxHandSize(4),
@@ -2818,6 +2829,7 @@ mod tests {
             },
             Modifier::CantAttackUnlessGreaterPowerAttacks,
             Modifier::CantBlockUnlessGreaterPowerBlocks,
+            Modifier::Rule(baylee_cards_dsl::StaticRule::NoLegendRule),
         ]
     }
 
@@ -2856,7 +2868,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            340,
+            341,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -2999,7 +3011,7 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (94, 251));
+        assert_eq!((locking, all.len() - locking), (94, 252));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

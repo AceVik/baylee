@@ -78,16 +78,13 @@ pub(crate) fn forbidden(
     library: PlayerId,
     searcher: PlayerId,
 ) -> bool {
-    state.effects.iter().any(|fx| match fx.modifier {
-        baylee_cards_dsl::Modifier::OpponentsCantSearch => {
-            searcher == cause && library == cause && state.is_opponent(fx.controller, cause)
-        }
-        baylee_cards_dsl::Modifier::CantSearchLibraries { who } => {
-            crate::eval::players_for_source(who, state, fx.controller, fx.source)
-                .is_some_and(|players| players.contains(&searcher))
-        }
-        _ => false,
-    })
+    crate::static_rules::cant_search_libraries(state, searcher)
+        || (searcher == cause
+            && library == cause
+            && state.effects.iter().any(|fx| {
+                matches!(fx.modifier, baylee_cards_dsl::Modifier::OpponentsCantSearch)
+                    && state.is_opponent(fx.controller, cause)
+            }))
 }
 
 /// Whether the search `res` asks of `searcher` can happen at all.

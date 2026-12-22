@@ -1450,6 +1450,7 @@ fn apply(
         | Modifier::RaiseCostIfTargetsYouOrPermanent { .. }
         | Modifier::AdjustSpellCostBeyondFirstTarget { .. }
         | Modifier::ReduceCostIfTargetsCheck { .. }
+        | Modifier::Rule(_)
         | Modifier::MayCastFromGraveyardUsingAlt(_)
         | Modifier::GrantsUnearth(_)
         | Modifier::GrantsScavengeManaCost
@@ -1579,7 +1580,6 @@ fn apply(
         | Modifier::CountersPreventDamage(_)
         | Modifier::OpponentsSearchTop(_)
         | Modifier::OpponentsCantSearch
-        | Modifier::CantSearchLibraries { .. }
         | Modifier::NoMaxHandSize
             | Modifier::ChosenPlayerMaxHandSize(_)
         | Modifier::ProtectionFrom(_)
