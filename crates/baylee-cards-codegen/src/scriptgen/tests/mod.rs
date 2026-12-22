@@ -36,6 +36,7 @@ mod kicker;
 mod lane_filter;
 mod lane_static;
 mod lane_values;
+mod lane_zones;
 mod linked_steps;
 mod mana_from_spent;
 mod names;

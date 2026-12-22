@@ -437,7 +437,7 @@ impl Tx<'_> {
 
     /// Derive the [`CaptureScope`] guaranteed by a `first` step.
     #[allow(clippy::too_many_lines)]
-    fn compute_capture_scope(
+    pub(super) fn compute_capture_scope(
         api: &str,
         p: &Params,
         target: Option<&str>,
@@ -1275,7 +1275,7 @@ impl Tx<'_> {
     /// Walk `then` sub-abilities inside an open `CaptureAffected` scope until
     /// `Cleanup | ClearRemembered$ True` (returning `(true, after_cleanup)`) or
     /// end-of-chain (returning `(false, None)`).
-    fn wave27c_walk_capture_then(
+    pub(super) fn wave27c_walk_capture_then(
         &mut self,
         start_svar: &str,
         then_chain: &mut Chain,
@@ -1421,7 +1421,7 @@ impl Tx<'_> {
     /// True if any unvisited `SVar` on this card references `Remembered` or
     /// `IsRemembered` (excluding `AI*` hints and `Remembered$Amount`-only `SVars`
     /// that were read as numeric amounts).
-    fn wave27c_has_unvisited_remembered(&self, visited: &BTreeSet<String>) -> bool {
+    pub(super) fn wave27c_has_unvisited_remembered(&self, visited: &BTreeSet<String>) -> bool {
         self.svars.iter().any(|(name, body)| {
             if visited.contains(name) || name.starts_with("AI") {
                 return false;

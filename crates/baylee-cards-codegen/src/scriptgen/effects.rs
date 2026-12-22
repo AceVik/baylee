@@ -8499,7 +8499,7 @@ impl Tx<'_> {
         saw_any.then(|| alts.join(","))
     }
 
-    fn is_permanent_card_filter(valid: &str) -> bool {
+    pub(super) fn is_permanent_card_filter(valid: &str) -> bool {
         let mut any = false;
         for alt in valid.split(',').map(str::trim) {
             if alt.is_empty() {

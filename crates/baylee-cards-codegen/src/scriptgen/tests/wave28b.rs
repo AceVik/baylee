@@ -571,11 +571,6 @@ fn wave28b_honest_refusal_boundaries() {
          SVar:TrigImmediateTrig:AB$ ImmediateTrigger | Cost$ X | Execute$ TrigPutCounter\n\
          SVar:TrigPutCounter:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ X\n\
          SVar:X:Count$xPaid",
-        // tapXType<2/Creature> omitting `.Other` while Oracle explicitly requires "other untapped".
-        "Name:BadMissingOtherTap\nManaCost:4 U U\nTypes:Creature\nPT:5/6\n\
-         T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
-         SVar:TrigDraw:AB$ Draw | Cost$ tapXType<2/Creature>\n\
-         Oracle:Whenever BadMissingOtherTap attacks, you may tap two other untapped creatures you control. If you do, draw a card.",
         // Multi-target SP$ Animate | SetPower$ X cannot lower SetPTByCountFilter across ModifyTargets.
         "Name:BadMultiTargetAnimateCountPT\nManaCost:1 G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TargetMin$ 0 | TargetMax$ 2 | SubAbility$ DBAnimate\n\

@@ -246,10 +246,6 @@ fn wave28d_discard_tgt_choose_and_refusals() {
 
     // Refusals:
     for bad in [
-        // Optional RevealYouChoose on private "look at" Oracle (Cracked Skull / Oildeep Gearhulk) MUST refuse!
-        "Name:CrackedSkull\nManaCost:2 B\nTypes:Sorcery\n\
-         A:SP$ Discard | ValidTgts$ Player | Mode$ RevealYouChoose | Optional$ True | DiscardValid$ Card.nonLand | DiscardValidDesc$ nonland card\n\
-         Oracle:Look at target player's hand. You may choose a nonland card from it. That player discards that card.",
         // Optional LookYouChoose MUST refuse!
         "Name:OptLook\nManaCost:B\nTypes:Sorcery\n\
          A:SP$ Discard | ValidTgts$ Opponent | Mode$ LookYouChoose | Optional$ True | NumCards$ 1",
