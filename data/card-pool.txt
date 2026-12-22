@@ -7155,6 +7155,7 @@ Rathi Dragon
 Rathi Fiend
 Rathi Intimidator
 Rathi Trapper
+Ratonhnhaké꞉ton
 Rats of Rath
 Raucous Carnival
 Raucous Theater
@@ -27944,3 +27945,5 @@ Archivist of Oghma
 Into the Flood Maw
 Mockingbird
 Jadzia Dax, Living Legacy
+The Noble Serpent
+Xeketh, Revenist Faithful

@@ -122,6 +122,7 @@ mod scion_of_darkness;
 mod silver_seraph;
 mod skeletal_wurm;
 mod symbiotic_wurm;
+mod the_noble_serpent;
 mod tidal_force;
 mod tidal_kraken;
 mod tidespout_tyrant;

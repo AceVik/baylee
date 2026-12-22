@@ -2169,6 +2169,8 @@ mod auto_pay_tests;
 #[cfg(test)]
 mod controlled_turn_tests;
 #[cfg(test)]
+mod granted_emerge_tests;
+#[cfg(test)]
 mod granted_flash_tests;
 #[cfg(test)]
 mod mana_ai_tests;

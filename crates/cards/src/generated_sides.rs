@@ -9539,7 +9539,7 @@ pub static UNCOMMON: [CardIndex; 8777] = [
 ];
 
 /// Cards whose reference printing is rare.
-pub static RARE: [CardIndex; 7667] = [
+pub static RARE: [CardIndex; 7668] = [
     CardIndex::new(5),
     CardIndex::new(7),
     CardIndex::new(8),
@@ -15937,6 +15937,7 @@ pub static RARE: [CardIndex; 7667] = [
     CardIndex::new(28498),
     CardIndex::new(28503),
     CardIndex::new(28510),
+    CardIndex::new(28518),
     CardIndex::new(28519),
     CardIndex::new(28521),
     CardIndex::new(28523),
@@ -17210,7 +17211,7 @@ pub static RARE: [CardIndex; 7667] = [
 ];
 
 /// Cards whose reference printing is mythic rare.
-pub static MYTHIC: [CardIndex; 1361] = [
+pub static MYTHIC: [CardIndex; 1363] = [
     CardIndex::new(6),
     CardIndex::new(10),
     CardIndex::new(14),
@@ -18567,6 +18568,8 @@ pub static MYTHIC: [CardIndex; 1361] = [
     CardIndex::new(34219),
     CardIndex::new(34220),
     CardIndex::new(34221),
+    CardIndex::new(34223),
+    CardIndex::new(34224),
     CardIndex::new(34225),
     CardIndex::new(34226),
     CardIndex::new(34228),
@@ -185327,6 +185330,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(28518),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(28519),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -214987,6 +214997,20 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(34221),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(34223),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(34224),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,

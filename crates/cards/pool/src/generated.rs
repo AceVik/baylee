@@ -49168,6 +49168,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_1999::eviscerator::CARD,
     ),
     (
+        "71112e61-a9af-47a9-9798-5bace5b2886c",
+        &baylee_cards_2027_q1::the_noble_serpent::CARD,
+    ),
+    (
         "7116da4a-96c1-4183-b123-29c6b70ef543",
         &baylee_cards_2012::geist_trappers::CARD,
     ),
@@ -71176,6 +71180,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2012::sentinel_spider::CARD,
     ),
     (
+        "a37f8381-83a4-4b6b-8176-c90f6a61da74",
+        &baylee_cards_2024_q3::ratonhnhake_ton::CARD,
+    ),
+    (
         "a3805bb3-544c-4142-a6df-c60fa38d625a",
         &baylee_cards_2020::chain_to_memory::CARD,
     ),
@@ -76834,6 +76842,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "b08d4381-1a75-4c59-9551-b3133f7495a3",
         &baylee_cards_2003::spectral_sliver::CARD,
+    ),
+    (
+        "b08dc5e4-04fc-48ae-a5f8-7d6cbad00a74",
+        &baylee_cards_2027_q1::xeketh_revenist_faithful::CARD,
     ),
     (
         "b090f1e5-1f7e-4492-9928-c5911a8ef95b",
@@ -140674,7 +140686,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2024_q3::phantom_blade::CARD),
     Some(&baylee_cards_2024_q3::poison_blade_mentor::CARD),
-    None,
+    Some(&baylee_cards_2024_q3::ratonhnhake_ton::CARD),
     Some(&baylee_cards_2024_q3::raven_clan_war_axe::CARD),
     Some(&baylee_cards_2024_q3::restart_sequence::CARD),
     Some(&baylee_cards_2024_q3::rooftop_bypass::CARD),
@@ -146379,8 +146391,8 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2019::princess_irulan_corrino::CARD),
     Some(&baylee_cards_2019::reverend_mother_jessica::CARD),
     None,
-    None,
-    None,
+    Some(&baylee_cards_2027_q1::the_noble_serpent::CARD),
+    Some(&baylee_cards_2027_q1::xeketh_revenist_faithful::CARD),
     Some(&baylee_cards_2027_q1::abyssal_lotus::CARD),
     Some(&baylee_cards_2027_q1::calmwater_mentor::CARD),
     None,
@@ -146399,7 +146411,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x5a65ddff1fe283eb;
+pub const POOL_HASH: u64 = 0xd962b60e2a75c29d;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))
