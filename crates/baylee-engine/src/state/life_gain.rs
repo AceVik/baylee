@@ -172,8 +172,8 @@ impl GameState {
             })
     }
 
-    /// What becomes of `player` gaining `amount` after everything they own
-    /// has left the battlefield, taking its replacements with it: whether it
+    /// What becomes of `player` gaining `amount` once everything they own has
+    /// gone back into their library, taking its replacements with it: whether it
     /// is a gain in every order, and how many cards are drawn at most where
     /// they are drawn instead.
     pub(crate) fn gain_once_theirs_is_gone(&self, player: PlayerId, amount: i32) -> (bool, usize) {
@@ -181,9 +181,10 @@ impl GameState {
             .life_gain_replacements_for(player, &[])
             .into_iter()
             .filter(|r| {
-                r.source
-                    .and_then(|source| self.object(source))
-                    .is_none_or(|source| source.owner != player)
+                self.effects
+                    .iter()
+                    .find(|fx| fx.id == r.effect_id)
+                    .is_none_or(|fx| crate::effects::outlasts_starting_over(self, fx, player))
             })
             .map(|r| r.kind)
             .collect();

@@ -10,7 +10,7 @@ impl Tx<'_> {
         &mut self,
         api: &str,
         p: &Params,
-    ) -> Option<(String, Option<String>)> {
+    ) -> Option<(Vec<String>, Option<String>)> {
         if api != "RepeatEach" {
             return None;
         }
@@ -27,7 +27,7 @@ impl Tx<'_> {
         each.drop_prose();
         if p.take("RepeatPlayers").as_deref() == Some("Player") {
             let effect = self.each_players_share(&inner, &mut each)?;
-            return p.exhausted().then_some((effect, next));
+            return p.exhausted().then_some((vec![effect], next));
         }
         let cards = p.take("DefinedCards")?;
         let kind = cards.strip_prefix("DirectRemembered")?;
@@ -63,10 +63,27 @@ impl Tx<'_> {
         } else {
             next
         };
-        Some((
-            format!("Effect::ForEachRemembered {{ filter: {filter}, effects: &[{effect}] }}"),
-            next,
-        ))
+        let mut effects = vec![format!(
+            "Effect::ForEachRemembered {{ filter: {filter}, effects: &[{effect}] }}"
+        )];
+        if shuffles {
+            effects.push("Effect::ShuffleSearched".to_string());
+        }
+        Some((effects, next))
+    }
+
+    /// "[Three] or more creatures attacked this turn" counts everybody's, "you
+    /// attacked with [three] or more creatures this turn" only yours. The
+    /// scripts count the same for both.
+    pub(super) fn lane_faults_attackers(&self, least: impl std::fmt::Display) -> String {
+        if self.zones_prints(&["creatures attacked this turn"]) {
+            format!(
+                "Condition::AmountAtLeast(Amount::CreaturesAttackedThisTurn {{ \
+                 filter: &Filter::Any, controller: PlayerRel::EachPlayer }}, {least})"
+            )
+        } else {
+            format!("Condition::AttackedWithAtLeast({least})")
+        }
     }
 
     /// "Its controller creates a [token]": the turn's own player, who had it
@@ -89,8 +106,8 @@ impl Tx<'_> {
         ))
     }
 
-    /// "Then each player who searched their library this way shuffles": the
-    /// search itself ends with it. The step after the shuffle goes on.
+    /// "Then each player who searched their library this way shuffles"
+    /// (`Effect::ShuffleSearched`). The step after the shuffle goes on.
     #[allow(clippy::option_option)] // is it that step, and what follows it
     fn after_their_shuffle(&self, name: &str) -> Option<Option<String>> {
         let (api, mut p) = Params::parse(self.svars.get(name)?)?;
@@ -152,7 +169,7 @@ impl Tx<'_> {
 }
 
 /// "Its controller may search their library for a basic land card, put it
-/// onto the battlefield tapped", whose shuffle belongs to the search.
+/// onto the battlefield tapped", with one shuffle after all of them.
 fn its_controllers_basic_land(p: &mut Params) -> Option<String> {
     for (key, value) in [
         ("Origin", "Library"),

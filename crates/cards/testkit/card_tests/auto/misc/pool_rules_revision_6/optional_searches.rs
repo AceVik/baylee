@@ -1,6 +1,7 @@
 //! "You may search your library": who declines has not searched, so nobody
 //! sees the library and it is not shuffled. Below rules revision 6 these cards
-//! searched and shuffled without asking.
+//! searched and shuffled without asking. "Search your library", with no "may",
+//! is no offer; two cards asked all the same.
 
 use super::kit::{AFTER, Answers, BEFORE, cast, play_out, use_it, walk};
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
@@ -235,5 +236,31 @@ fn a_search_a_card_offers_is_asked_for_first() {
         } else {
             assert_eq!(before, outcome(&[], true), "before");
         }
+    });
+}
+
+/// Cards that say "search your library and/or graveyard" and offer nothing.
+const ORDERED: &[Case] = &[
+    (index::CAPTAIN_KIRK_BOLDLY_GOING, Way::Cast, &[P0]),
+    (index::TALE_OF_MOMO, Way::Cast, &[P0]),
+];
+
+/// Nobody is asked by the rules of revision 6; before, a player could decline.
+#[test]
+fn a_search_a_card_orders_is_not_asked_for() {
+    let card = |case: &Case| case.0;
+    walk(ORDERED, card, |&(card, way, players)| {
+        let after = Outcome {
+            asked: vec![],
+            searched: players.to_vec(),
+            shuffled: players.to_vec(),
+        };
+        assert_eq!(played(AFTER, card, way, false), after, "after");
+        let before = Outcome {
+            asked: players.to_vec(),
+            searched: vec![],
+            shuffled: vec![],
+        };
+        assert_eq!(played(BEFORE, card, way, false), before, "before");
     });
 }

@@ -422,6 +422,15 @@ fn a_trigger_asks_for_a_price_of_several_parts() {
         ),
         &["cost: cost!(PayLife(2)), paid: &[Effect::ExileEventCardFromGraveyard, "],
     );
+    // What it buys copies the creature as it died and not the card in exile.
+    says(
+        &body(
+            "T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.Other+YouCtrl | TriggerZones$ Battlefield | Execute$ Pay\nSVar:Pay:AB$ CopyPermanent | Cost$ PayLife<2> ExileAnyGrave<1/Card.TriggeredNewCard> | Defined$ TriggeredCardLKICopy | SetPower$ 1 | SetToughness$ 1\nOracle:Whenever another creature you control dies, you may pay 2 life and exile it. If you do, create a token that's a copy of that creature, except it's 1/1.",
+        ),
+        &[
+            "paid: &[Effect::ExileEventCardFromGraveyard, Effect::CreateTokenCopyOfDeparted { amount: Amount::Fixed(1), mods: &[CopyMod::SetPT(1, 1)] }]",
+        ],
+    );
     refused(&entering("SubCounter<X/P1P1>"));
 }
 
@@ -503,7 +512,7 @@ fn what_follows_for_each_destroyed_this_way() {
         ),
         &[
             "then: &[Effect::ForEachRemembered { filter: &",
-            "effects: &[Effect::OptionalBasicLandSearchFor { player: PlayerRel::EventPlayer }] }] }",
+            "effects: &[Effect::OptionalBasicLandSearchFor { player: PlayerRel::EventPlayer }] }, Effect::ShuffleSearched] }",
         ],
     );
     let tempest = |amount: &str| {
@@ -1049,4 +1058,72 @@ fn what_it_wore_as_an_effect_asks() {
         )),
         &[zone],
     );
+}
+
+/// The scripts count the attackers the same way for both sentences.
+#[test]
+fn creatures_attacked_or_you_attacked_with_them() {
+    let at_your_end_step = |sentence: &str| {
+        body(&format!(
+            "T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | CheckSVar$ X | SVarCompare$ GE3 | TriggerZones$ Battlefield | Execute$ Gain\nSVar:Gain:DB$ GainLife | LifeAmount$ 2\nSVar:X:Count$AttackersDeclared\nOracle:At the beginning of your end step, if {sentence} this turn, you gain 2 life."
+        ))
+    };
+    says(
+        &at_your_end_step("three or more creatures attacked"),
+        &[
+            "Condition::AmountAtLeast(Amount::CreaturesAttackedThisTurn { filter: &Filter::Any, controller: PlayerRel::EachPlayer }, 3)",
+        ],
+    );
+    says(
+        &at_your_end_step("you attacked with three or more creatures"),
+        &["Condition::AttackedWithAtLeast(3)"],
+    );
+}
+
+/// "Search your library and/or graveyard" is no offer, though its script
+/// marks it like one: only the search of the library may find nothing.
+#[test]
+fn only_a_card_that_says_may_offers_the_search() {
+    let search = |sentence: &str| {
+        spell(&format!(
+            "A:SP$ ChangeZone | Origin$ Library | OriginAlternative$ Graveyard | Destination$ Hand | ChangeType$ Creature.Goblin+YouOwn | Optional$ True\nOracle:{sentence} your library and/or graveyard for a Goblin creature card, reveal it, and put it into your hand. If you search your library this way, shuffle."
+        ))
+    };
+    let told = said(&search("Search"));
+    assert!(
+        told.contains("spell!(&[Effect::SearchLibraryOrGraveyard {") && !told.contains("MayDo"),
+        "{told}"
+    );
+    says(
+        &search("You may search"),
+        &["Effect::MayDo { effects: &[Effect::SearchLibraryOrGraveyard {"],
+    );
+}
+
+/// "A copy of that creature" and "copies of it" are what died, wherever the
+/// card is and whether there is one.
+#[test]
+fn a_copy_of_what_died_is_no_copy_of_its_card() {
+    let dying = |whom: &str, said: &str| {
+        body(&format!(
+            "T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ {whom} | Execute$ Copy\nSVar:Copy:DB$ CopyPermanent | Defined$ TriggeredCardLKICopy | NumCopies$ 2 | AddTypes$ Artifact\nOracle:{said}, except they're artifacts in addition to their other types."
+        ))
+    };
+    for script in [
+        dying(
+            "Creature.Other+YouCtrl",
+            "Whenever another creature you control dies, create two tokens that are copies of that creature",
+        ),
+        dying(
+            "Card.Self",
+            "When this creature dies, create two tokens that are copies of it",
+        ),
+    ] {
+        says(
+            &script,
+            &[
+                "Effect::CreateTokenCopyOfDeparted { amount: Amount::Fixed(2), mods: &[CopyMod::AddType(TypeSet::ARTIFACT)] }",
+            ],
+        );
+    }
 }

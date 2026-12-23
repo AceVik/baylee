@@ -5,8 +5,8 @@
 use super::*;
 use crate::event::Cause;
 use baylee_cards_dsl::{
-    Amount, CopyCleanup, CopyMod, Filter, PlayerRel, TargetSlot, TargetSpec, TokenDef, Trigger,
-    TriggerZone, ZoneRef, triggered,
+    Amount, CopyCleanup, CopyMod, Filter, PlayerRel, PriceTogether, TargetSlot, TargetSpec,
+    TokenDef, Trigger, TriggerZone, ZoneRef, cost, triggered,
 };
 
 const VOID: u32 = 99_730;
@@ -18,6 +18,8 @@ const DRIVER: u32 = 99_735;
 const KEEPER: u32 = 99_736;
 const CHILL: u32 = 99_737;
 const MOURNER: u32 = 99_738;
+const BURIER: u32 = 99_739;
+const HEIR: u32 = 99_729;
 
 static EXILE_IT: &[Effect] = &[Effect::ExileEventCardFromGraveyard];
 static VOIDS: &[AbilityDef] = &[triggered!(
@@ -84,6 +86,34 @@ static MOURNERS: &[AbilityDef] = &[triggered!(
         }],
     }]
 )];
+/// "You may pay 2 life and exile it. If you do, create a token that's a copy
+/// of that creature."
+static BURIERS: &[AbilityDef] = &[triggered!(
+    Trigger::Dies(&ANOTHER_CARD_OF_YOURS),
+    &[Effect::PlayerMayPayTogether(&PriceTogether {
+        player: PlayerRel::You,
+        cost: cost!(PayLife(2)),
+        paid: &[
+            Effect::ExileEventCardFromGraveyard,
+            Effect::CreateTokenCopyOfDeparted {
+                amount: Amount::Fixed(1),
+                mods: &[CopyMod::SetPT(1, 1)],
+            },
+        ],
+        unpaid: &[],
+    })]
+)];
+/// "Whenever another creature you control dies, create a token that's a copy
+/// of that creature", tokens included; nothing is exiled.
+static HEIRS: &[AbilityDef] = &[triggered!(
+    Trigger::Dies(&ANOTHER_CREATURE_OF_YOURS),
+    &[Effect::CreateTokenCopyOfDeparted {
+        amount: Amount::Fixed(1),
+        mods: &[CopyMod::SetPT(3, 3)],
+    }]
+)];
+static ANOTHER_CREATURE_OF_YOURS: Filter =
+    Filter::And(&[Filter::CREATURE, Filter::ControlledByYou, Filter::Another]);
 static CHILLS: &[AbilityDef] = &[triggered!(
     Trigger::PutIntoGraveyard {
         origin: Some(ZoneRef::Library),
@@ -156,6 +186,8 @@ fn board(seed: u64, battlefield: &[u32]) -> Bench {
         plain(SHEPHERD, creature_face("Shepherd", "{0}", 4, 4), SHEPHERDS),
         plain(KEEPER, creature_face("Keeper", "{0}", 4, 4), KEEPERS),
         plain(MOURNER, creature_face("Mourner", "{0}", 4, 4), MOURNERS),
+        plain(BURIER, creature_face("Burier", "{0}", 4, 4), BURIERS),
+        plain(HEIR, creature_face("Heir", "{0}", 4, 4), HEIRS),
         plain(CHILL, creature_face("Chill", "{0}", 1, 1), CHILLS),
         plain(BEAR, creature_face("Bear", "{0}", 2, 2), &[]),
         plain(MIMIC, creature_face("Mimic", "{0}", 3, 3), MIMICS),
@@ -336,11 +368,13 @@ fn token_sizes(engine: &Bench) -> Vec<(String, Option<i16>, Option<i16>)> {
 
 /// "A copy of that creature" is what died: a copy of a Bear makes a Bear,
 /// though the card in exile is itself again. A card that left the graveyard
-/// before is not exiled, and there is no token.
+/// before is not exiled, and there is no token; the price is not asked for
+/// then. Where nothing is exiled the token does not wait for the card.
 #[test]
 fn what_died_is_copied_as_it_was() {
-    for gone in [false, true] {
-        let mut engine = board(737, &[MOURNER, BEAR, MIMIC, DRIVER]);
+    let watchers = [MOURNER, BURIER, HEIR];
+    for (watcher, gone) in watchers.into_iter().flat_map(|w| [(w, false), (w, true)]) {
+        let mut engine = board(737, &[watcher, BEAR, MIMIC, DRIVER]);
         let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
         let mimic = the(&engine, ZoneLocation::Battlefield, MIMIC);
         activate(&mut engine, me(), mimic, 0);
@@ -351,12 +385,43 @@ fn what_died_is_copied_as_it_was() {
         with_a_trigger_waiting(&mut engine);
         if gone {
             move_to(&mut engine, mimic, ZoneLocation::Hand(me()));
+        } else if watcher == BURIER {
+            walk_until(&mut engine, |e| {
+                matches!(e.pending(), Pending::YesNo { .. })
+            });
+            engine
+                .apply(me(), PlayerAction::YesNo(true))
+                .expect("the price");
         }
         settle(&mut engine, me());
-        let token = ("Bear".to_string(), Some(1), Some(1));
-        let expected = if gone { vec![] } else { vec![token] };
-        assert_eq!(token_sizes(&engine), expected, "gone: {gone}");
+        let size = if watcher == HEIR { Some(3) } else { Some(1) };
+        let token = ("Bear".to_string(), size, size);
+        let nothing = gone && watcher != HEIR;
+        let expected = if nothing { vec![] } else { vec![token] };
+        assert_eq!(token_sizes(&engine), expected, "{watcher} gone: {gone}");
+        let paid = if watcher == BURIER && !gone { 2 } else { 0 };
+        assert_eq!(life(&engine, me()), 20 - paid, "{watcher} gone: {gone}");
     }
+}
+
+/// A token that died is gone by the time it is copied.
+#[test]
+fn a_token_that_died_is_copied() {
+    let mut engine = board(738, &[HEIR, DRIVER]);
+    use_driver(&mut engine, MAKE_SOLDIER);
+    settle(&mut engine, me());
+    let soldier = *engine
+        .state()
+        .zones
+        .list(ZoneLocation::Battlefield)
+        .iter()
+        .find(|id| engine.state().object(**id).is_some_and(|o| !o.is_card()))
+        .expect("the token");
+    use_driver(&mut engine, DESTROY_ONE);
+    aim(&mut engine, soldier);
+    settle(&mut engine, me());
+    let copy = ("Soldier".to_string(), Some(3), Some(3));
+    assert_eq!(token_sizes(&engine), [copy]);
 }
 
 /// After the exile the event's object is the card in exile ("a copy of that

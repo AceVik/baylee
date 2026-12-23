@@ -185,6 +185,7 @@ mod r5_cabal_shrine;
 mod r5_cabaretti_confluence;
 mod r5_cadaverous_bloom;
 mod r5_calming_licid;
+mod r5_captain_kirk_boldly_going;
 mod r5_carrion_cruiser;
 mod r5_cephalid_shrine;
 mod r5_chandra_flameshaper;
@@ -193,6 +194,7 @@ mod r5_charmed_griffin;
 mod r5_chatterfang_squirrel_general;
 mod r5_chimeric_coils;
 mod r5_chrome_dome;
+mod r5_chronozoa;
 mod r5_cinder_seer;
 mod r5_city_of_solitude;
 mod r5_cleansing_wildfire;
@@ -245,11 +247,13 @@ mod r5_feldon_of_the_third_path;
 mod r5_felhide_spiritbinder;
 mod r5_ferocity;
 mod r5_final_fortune;
+mod r5_firecat_blitz;
 mod r5_firewake_sliver;
 mod r5_flagstones_of_trokair;
 mod r5_flame_of_anor;
 mod r5_flamekin_harbinger;
 mod r5_flameshadow_conjuring;
+mod r5_flash_of_insight;
 mod r5_footsteps_of_the_goryo;
 mod r5_forbidden_crypt;
 mod r5_forging_the_anchor;
@@ -258,6 +262,7 @@ mod r5_gaea_s_blessing;
 mod r5_gallifrey_stands;
 mod r5_garruk_s_warsteed;
 mod r5_general_tazri;
+mod r5_genestealer_patriarch;
 mod r5_geomancer_s_gambit;
 mod r5_ghost_quarter;
 mod r5_gideon_s_resolve;
@@ -385,6 +390,7 @@ mod r5_quash;
 mod r5_quicksilver_dragon;
 mod r5_ranger_captain_of_eos;
 mod r5_rapid_decay;
+mod r5_ratadrabik_of_urborg;
 mod r5_raven_clan_war_axe;
 mod r5_recantation;
 mod r5_recruiter_of_the_guard;
@@ -449,6 +455,7 @@ mod r5_storm_cauldron;
 mod r5_streambed_aquitects;
 mod r5_sun_blessed_mount;
 mod r5_supernatural_rescue;
+mod r5_tale_of_momo;
 mod r5_teferi_s_puzzle_box;
 mod r5_teferi_s_wavecaster;
 mod r5_temper;
@@ -475,6 +482,7 @@ mod r5_turf_wound;
 mod r5_upwelling;
 mod r5_urge_to_feed;
 mod r5_uugguu_the_omniplasm;
+mod r5_vaultborn_tyrant;
 mod r5_venser_fervent_forger;
 mod r5_veteran_explorer;
 mod r5_vile_requiem;
@@ -760,6 +768,11 @@ static ROWS: &[Row] = &[
         old: &r5_calming_licid::CARD,
     },
     Row {
+        card: baylee_core::generated::index::CAPTAIN_KIRK_BOLDLY_GOING,
+        fixed_in: 6,
+        old: &r5_captain_kirk_boldly_going::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CAROM,
         fixed_in: 3,
         old: &r2_carom::CARD,
@@ -803,6 +816,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CHROME_DOME,
         fixed_in: 6,
         old: &r5_chrome_dome::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CHRONOZOA,
+        fixed_in: 6,
+        old: &r5_chronozoa::CARD,
     },
     Row {
         card: baylee_core::generated::index::CINDER_SEER,
@@ -1155,6 +1173,11 @@ static ROWS: &[Row] = &[
         old: &r2_fire_of_orthanc::CARD,
     },
     Row {
+        card: baylee_core::generated::index::FIRECAT_BLITZ,
+        fixed_in: 6,
+        old: &r5_firecat_blitz::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::FIREWAKE_SLIVER,
         fixed_in: 6,
         old: &r5_firewake_sliver::CARD,
@@ -1188,6 +1211,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::FLASH_OF_DEFIANCE,
         fixed_in: 3,
         old: &r2_flash_of_defiance::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::FLASH_OF_INSIGHT,
+        fixed_in: 6,
+        old: &r5_flash_of_insight::CARD,
     },
     Row {
         card: baylee_core::generated::index::FLUMPH,
@@ -1248,6 +1276,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::GENERAL_TAZRI,
         fixed_in: 6,
         old: &r5_general_tazri::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::GENESTEALER_PATRIARCH,
+        fixed_in: 6,
+        old: &r5_genestealer_patriarch::CARD,
     },
     Row {
         card: baylee_core::generated::index::GEOMANCER_S_GAMBIT,
@@ -2085,6 +2118,11 @@ static ROWS: &[Row] = &[
         old: &r5_rapid_decay::CARD,
     },
     Row {
+        card: baylee_core::generated::index::RATADRABIK_OF_URBORG,
+        fixed_in: 6,
+        old: &r5_ratadrabik_of_urborg::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RAVEN_CLAN_WAR_AXE,
         fixed_in: 6,
         old: &r5_raven_clan_war_axe::CARD,
@@ -2525,6 +2563,11 @@ static ROWS: &[Row] = &[
         old: &r2_tail_swipe::CARD,
     },
     Row {
+        card: baylee_core::generated::index::TALE_OF_MOMO,
+        fixed_in: 6,
+        old: &r5_tale_of_momo::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::TAYAM_LUMINOUS_ENIGMA,
         fixed_in: 3,
         old: &r2_tayam_luminous_enigma::CARD,
@@ -2723,6 +2766,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::UUGGUU_THE_OMNIPLASM,
         fixed_in: 6,
         old: &r5_uugguu_the_omniplasm::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::VAULTBORN_TYRANT,
+        fixed_in: 6,
+        old: &r5_vaultborn_tyrant::CARD,
     },
     Row {
         card: baylee_core::generated::index::VEDALKEN_ENGINEER,

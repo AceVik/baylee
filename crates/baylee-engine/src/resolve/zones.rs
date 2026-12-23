@@ -1897,6 +1897,21 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             }
             None
         }
+        Effect::ShuffleSearched => {
+            let searched = |player: PlayerId| {
+                super::this_way::entries(state, res).iter().any(|entry| {
+                    matches!(entry.event, GameEvent::LibrarySearched { player: who } if who == player)
+                })
+            };
+            let players: Vec<PlayerId> = players_of(PlayerRel::EachPlayer, state, you, res)
+                .into_iter()
+                .filter(|&player| searched(player))
+                .collect();
+            for player in players {
+                state.shuffle_library(player);
+            }
+            None
+        }
         Effect::RandomGraveyardToHand { filter } => {
             let options: Vec<_> = state
                 .zones

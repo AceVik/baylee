@@ -88,6 +88,30 @@ static DRAW_TWICE: &[AbilityDef] = &[AbilityDef::Replacement(
         count: 2,
     },
 )];
+const SKULL: u32 = 99_760;
+const WITHER: u32 = 99_761;
+const LESSON: u32 = 99_762;
+const SWELL: u32 = 99_763;
+const SPEAKER: u32 = 99_764;
+/// "Players can't gain life this turn", and what else a spell can say about a
+/// gain for the turn.
+static SKULLS: &[AbilityDef] = &[spell!(&[NO_GAIN])];
+static WITHERS: &[AbilityDef] = &[spell!(&[for_the_turn(Modifier::LifeGainNoLifeInstead {
+    who: PlayerRel::EachPlayer,
+})])];
+static LESSONS: &[AbilityDef] = &[spell!(&[for_the_turn(Modifier::LifeGainDrawsInstead {
+    who: PlayerRel::EachPlayer,
+})])];
+static SWELLS: &[AbilityDef] = &[spell!(&[for_the_turn(Modifier::ModifyLifeGain {
+    who: PlayerRel::EachPlayer,
+    op: LifeGainOp::Multiply(2),
+})])];
+/// The first of them as the ability of a permanent.
+static SPEAKERS: &[AbilityDef] = &[free(&[NO_GAIN], None)];
+const NO_GAIN: Effect = for_the_turn(Modifier::PlayersCantGainLife(PlayerRel::EachPlayer));
+const fn for_the_turn(says: Modifier) -> Effect {
+    Effect::continuous(&Filter::Any, says, Duration::UntilEndOfTurn)
+}
 /// "You lose 25 life", "each player gains 3 life", taking an artifact, and
 /// drawing a card.
 static DOORS: &[AbilityDef] = &[
@@ -151,12 +175,12 @@ fn board(mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
             abilities,
         )
     };
-    let chant = |index, name| {
+    let chant = |index, name, abilities| {
         card(
             index,
             face(name, "{0}", TypeSet::INSTANT),
             KeywordSet::EMPTY,
-            NOTHING,
+            abilities,
         )
     };
     let mut engine = bench(
@@ -175,8 +199,13 @@ fn board(mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
             artifact(DROUGHT, "Drought", DROUGHTS),
             artifact(TWICE, "Twice", DRAW_TWICE),
             artifact(LICH, "Lich", LICHES),
-            chant(CHANT, "Chant"),
-            chant(HYMN, "Hymn"),
+            artifact(SPEAKER, "Speaker", SPEAKERS),
+            chant(CHANT, "Chant", NOTHING),
+            chant(HYMN, "Hymn", NOTHING),
+            chant(SKULL, "Skull", SKULLS),
+            chant(WITHER, "Wither", WITHERS),
+            chant(LESSON, "Lesson", LESSONS),
+            chant(SWELL, "Swell", SWELLS),
         ],
         [Seat::with(mine).holding(hand), Seat::with(theirs)],
     );
@@ -276,10 +305,15 @@ fn starting_over_ends_my_own_rules_about_life() {
 /// I have a Door and what else is `mine`, and have taken the Mirror of an
 /// opponent who has `others` too.
 fn borrowed(mine: &[u32], others: &[u32]) -> Bench {
+    borrowed_holding(mine, others, &[])
+}
+
+/// [`borrowed`] with these cards in my hand.
+fn borrowed_holding(mine: &[u32], others: &[u32], hand: &[u32]) -> Bench {
     let mut engine = board(
         &[&[DOOR], mine].concat(),
         &[&[MIRROR], others].concat(),
-        &[],
+        hand,
     );
     door(&mut engine, TAKE);
     let mirror = the(&engine, ZoneLocation::Battlefield, MIRROR);
@@ -327,6 +361,8 @@ fn a_borrowed_mirror_does_not_run_for_ever() {
         (&[], &[ECHOES], false, Some(45)),
         (&[ECHOES], &[], false, Some(20)),
         (&[LICH], &[], false, Some(20)),
+        (&[DROUGHT], &[], false, Some(20)),
+        (&[DROUGHT], &[DROUGHT], false, None),
     ] {
         let mut engine = borrowed(mine, others);
         if poisoned {
@@ -334,6 +370,39 @@ fn a_borrowed_mirror_does_not_run_for_ever() {
         }
         assert_eq!(after(&mut engine, RUIN), left, "{mine:?} {others:?}");
     }
+}
+
+/// What a spell of mine said for the turn has not gone back with its card, so
+/// a rise it forbids does not come and I lose, the same as by a permanent of
+/// an opponent.
+#[test]
+fn what_my_spell_said_for_the_turn_outlasts_starting_over() {
+    for (spell, left) in [
+        (SKULL, None),
+        (WITHER, None),
+        (LESSON, None),
+        (SWELL, Some(45)),
+        (CHANT, Some(20)),
+    ] {
+        let mut engine = borrowed_holding(&[], &[], &[spell]);
+        let card = the(&engine, ZoneLocation::Hand(me()), spell);
+        engine
+            .apply(me(), PlayerAction::CastSpell { card })
+            .expect("a spell for nothing");
+        settle(&mut engine, me());
+        assert_eq!(after(&mut engine, RUIN), left, "{spell}");
+    }
+}
+
+/// The same said by an ability of a permanent of mine, which has gone back.
+#[test]
+fn what_my_ability_said_for_the_turn_outlasts_starting_over() {
+    let mut engine = borrowed(&[SPEAKER], &[]);
+    assert_eq!(life(&engine, me()), 20);
+    let speaker = the(&engine, ZoneLocation::Battlefield, SPEAKER);
+    activate(&mut engine, me(), speaker, 0);
+    settle(&mut engine, me());
+    assert_eq!(after(&mut engine, RUIN), None);
 }
 
 /// Two changes of the rise are applied in the order I say, and I am above 0

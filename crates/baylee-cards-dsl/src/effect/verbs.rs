@@ -1469,6 +1469,7 @@ impl Effect {
             | Effect::ReturnToHand { .. }
             | Effect::ReturnAllToHand { .. }
             | Effect::PutAllInLibrary { .. }
+            | Effect::ShuffleSearched
             | Effect::DestroyAllWithManaValue { .. }
         | Effect::DestroyAll { .. }
             | Effect::ExileAll { .. }

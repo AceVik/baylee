@@ -663,6 +663,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.deeds.add(Deeds::SHUFFLES);
         }
         Effect::ShuffleLibrary { .. }
+        | Effect::ShuffleSearched
         | Effect::ShuffleIntoLibrary { .. }
         | Effect::ShuffleGraveyardIntoLibrary
         | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
