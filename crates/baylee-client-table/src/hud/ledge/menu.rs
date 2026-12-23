@@ -356,6 +356,8 @@ pub fn sync_menu(
     mut panel: Query<(Entity, Option<&Children>, &Visibility, &mut MenuZoom), With<MenuPanel>>,
     host: Option<Res<crate::InstalledHost>>,
     behind: Option<Res<crate::outside::Behind>>,
+    pointers: Option<Res<bevy::picking::events::PointerState>>,
+    parents: Query<&ChildOf>,
 ) {
     let Ok((panel, standing, seen, mut fold)) = panel.single_mut() else {
         // No panel yet: the overlay has not built its root. The gate is left
@@ -415,6 +417,18 @@ pub fn sync_menu(
     // empty until something happened to change.
     let drawn = standing.is_some_and(|kids| !kids.is_empty());
     if *revision == next && showing == next.open && (drawn || !next.open) {
+        return;
+    }
+    // A row under a pointer that is down stays until it is up: a press whose
+    // row was drawn anew in between is no click, and priority passes from
+    // seat to seat, which changes the draw offer, just while somebody means
+    // to concede. What changed is drawn after the release.
+    let on_a_row = |hit: &Entity| parents.iter_ancestors(*hit).any(|above| above == panel);
+    let held = pointers.is_some_and(|state| {
+        let mut buttons = state.pointer_buttons.values();
+        buttons.any(|button| button.pressing.keys().any(on_a_row))
+    });
+    if next.open && showing && drawn && held {
         return;
     }
     // Which way the panel is going. A change of direction restarts the
