@@ -2053,6 +2053,25 @@ fn hash_defender(h: &mut Hasher, defender: Defender, locate: impl Fn(ObjectId) -
     }
 }
 
+/// The cards exiled for the price, which the ability may name.
+fn exiled_situation(
+    h: &mut Hasher,
+    state: &GameState,
+    paid: &crate::object::PaidRecord,
+    position: &impl Fn(ObjectId) -> u32,
+) {
+    if paid.exiled.is_empty() {
+        return;
+    }
+    // Lane statics.
+    h.u16(989);
+    h.usize(paid.exiled.len());
+    for card in &paid.exiled {
+        h.u32(position(card.object));
+        hash_damage_source(h, state, card.object, card.version);
+    }
+}
+
 /// Hashes one object as a *situation*: everything a player could observe
 /// about it, with object references reduced to canonical positions.
 ///
@@ -2149,15 +2168,7 @@ fn hash_object_situation(
         mana::riders(h, state, paid, position);
         paid.fixed_mana_cost.hash(h);
         paid.mana_spending.hash(h);
-        // Lane statics.
-        if !paid.exiled.is_empty() {
-            h.u16(989);
-            h.usize(paid.exiled.len());
-            for card in &paid.exiled {
-                h.u32(position(card.object));
-                hash_damage_source(h, state, card.object, card.version);
-            }
-        }
+        exiled_situation(h, state, paid, position);
         // Lane mixed2.
         if let Some(helper) = paid.helped_by {
             h.u16(690);
