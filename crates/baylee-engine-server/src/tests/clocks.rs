@@ -483,10 +483,11 @@ fn a_duel_with_nobody_at_it_ends_once_its_players_are_given_up() {
     sit_both(&mut gone);
     detach(&mut gone, 0);
     detach(&mut gone, 1);
-    for mut runner in [gone, begin(&two_humans_window(60, 30))] {
-        leave(&mut runner, 0);
+    let mut never = begin(&two_humans_window(60, 30));
+    for runner in [&mut gone, &mut never] {
+        leave(runner, 0);
         assert!(!runner.finished(), "the other player may come back");
-        leave(&mut runner, 1);
+        leave(runner, 1);
         assert!(runner.finished());
     }
     let mut alone = begin(&duel_window(60, 30));

@@ -50,16 +50,17 @@ fn historical_sheets_keep_multiplicities_and_one_off_commons() {
             assert_eq!(places(sheet(set, at)), 121);
         }
     }
-    let weight = |set: &str, card| {
+    // Of one card: its places on the sheet, and in how many pictures.
+    let holds = |set: &str, card| {
         let groups = sheet(set, 0).groups.iter();
-        groups
-            .filter(|g| g.cards.contains(&card))
-            .map(|g| g.weight)
-            .sum::<u64>()
+        let each = groups.map(|g| (g.weight, g.cards.iter().filter(|&&id| id == card).count()));
+        each.fold((0, 0), |(places, pictures), (weight, copies)| {
+            (places + weight * copies as u64, pictures + copies)
+        })
     };
-    assert_eq!(weight("DRK", MAZE_OF_ITH), 1);
-    assert_eq!(weight("FEM", DELIF_S_CONE), 1);
-    assert_eq!(weight("FEM", HIGH_TIDE), 3);
+    assert_eq!(holds("DRK", MAZE_OF_ITH), (1, 1));
+    assert_eq!(holds("FEM", DELIF_S_CONE), (1, 1));
+    assert_eq!(holds("FEM", HIGH_TIDE), (3, 3));
 }
 
 #[test]
@@ -306,7 +307,7 @@ fn two_pictures_of_a_card_meet_as_often_as_in_a_real_pack() {
                 pack.iter().collect::<BTreeSet<_>>().len() < pack.len()
             })
             .count();
-        let share = twice as f64 / 40.;
+        let share = f64::from(u32::try_from(twice).unwrap()) / 40.;
         assert!((share - percent).abs() < 3., "{code}: {share} %");
     }
 }

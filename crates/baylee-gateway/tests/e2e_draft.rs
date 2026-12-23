@@ -229,8 +229,18 @@ async fn one_player_drafts_real_boosters_with_the_house_and_plays_every_round_to
     request(port, &ada, &json!({"Act":{"id":id,"action":"AutoBuild"}}));
     for round in 1..=3 {
         let table = lose(port, &ada, &id, round).await;
-        assert_eq!(table.rows.last().map(|row| row.seat), Some(0));
-        assert_eq!(table.rows[0].wins, 1);
+        // Whoever has beaten Ada shares the first place, and the house chairs
+        // still to come have not played: they stand below her.
+        let places: Vec<_> = table
+            .rows
+            .iter()
+            .map(|row| (usize::from(row.place), row.wins, row.losses))
+            .collect();
+        let mut expected = vec![(1, 1, 0); round];
+        expected.push((round + 1, 0, u8::try_from(round).unwrap()));
+        expected.resize(4, (round + 2, 0, 0));
+        assert_eq!(places, expected);
+        assert_eq!(table.rows[round].seat, 0);
     }
     let end = request(port, &ada, &Value::Null).current.unwrap();
     assert!(end.done, "{end:?}");
