@@ -214,6 +214,7 @@ mod glacial_wall;
 mod gliding_licid;
 mod glissa_sunslayer;
 mod glissa_the_traitor;
+mod glittering_lion;
 mod glorfindel_dauntless_rescuer;
 mod glowrider;
 mod gluntch_the_bestower;

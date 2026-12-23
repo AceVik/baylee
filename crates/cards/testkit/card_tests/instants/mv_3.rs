@@ -126,6 +126,7 @@ mod restrain;
 mod rethink;
 mod reverse_damage;
 mod reviving_dose;
+mod rhystic_lightning;
 mod ritual_of_rejuvenation;
 mod rush_of_inspiration;
 mod rushing_river;

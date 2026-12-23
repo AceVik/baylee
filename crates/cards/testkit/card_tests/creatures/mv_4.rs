@@ -536,6 +536,7 @@ mod wolverine_pack;
 mod wonder;
 mod world_shaper;
 mod worldheart_phoenix;
+mod wormfang_crab;
 mod wu_elite_cavalry;
 mod xeketh_revenist_faithful;
 mod xiahou_dun_the_one_eyed;

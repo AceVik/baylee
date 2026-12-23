@@ -48,6 +48,7 @@ mod natural_spring;
 mod ordered_migration;
 mod overrun;
 mod planar_despair;
+mod psychic_transfer;
 mod reign_of_terror;
 mod restock;
 mod rhystic_syphon;

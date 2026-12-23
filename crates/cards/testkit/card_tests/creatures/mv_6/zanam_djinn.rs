@@ -1,0 +1,32 @@
+//! Zanam Djinn: smaller while its color leads or ties, and only then.
+
+use super::*;
+use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::index;
+use kit::{P0, P1};
+
+fn card() -> CardIndex {
+    card_index("049fc248-4e46-43de-986d-fa023a3e8792")
+}
+
+/// "This creature gets -2/-2 as long as blue is the most common color among all permanents or is
+/// tied for most common."
+#[test]
+fn smaller_while_its_color_leads_or_ties() {
+    let (other, bolt) = (index::GRIZZLY_BEARS, index::LIGHTNING_BOLT);
+    let mut e = kit::game_now(SEED, &[card()], &[other, other], &[bolt, bolt], &[]);
+    let djinn = kit::obj(&e, P0, card());
+    assert_eq!(
+        pt(&e, djinn),
+        (5, 6),
+        "two of another color, one of its own"
+    );
+
+    kit::float(&mut e, P0, &[(ManaColor::Red, 2)]);
+    let first = kit::obj(&e, P1, other);
+    kit::cast_at(&mut e, P0, bolt, &[first], &[]);
+    assert_eq!(pt(&e, djinn), (3, 4), "tied, one each");
+    let second = kit::obj(&e, P1, other);
+    kit::cast_at(&mut e, P0, bolt, &[second], &[]);
+    assert_eq!(pt(&e, djinn), (3, 4), "alone, it leads");
+}

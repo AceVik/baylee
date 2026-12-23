@@ -20,6 +20,7 @@ mod rite_of_the_dragoncaller;
 mod ritual_of_subdual;
 mod storm_of_saruman;
 mod territorial_dispute;
+mod transcendence;
 mod true_conviction;
 mod wild_evocation;
 mod yawgmoth_s_bargain;

@@ -30,6 +30,7 @@ mod conservator;
 mod cumber_stone;
 mod cursed_rack;
 mod cyclopean_tomb;
+mod darksteel_reactor;
 mod demonmail_hauberk;
 mod diamond_kaleidoscope;
 mod dingus_egg;

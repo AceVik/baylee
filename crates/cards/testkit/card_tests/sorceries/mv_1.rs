@@ -70,6 +70,7 @@ mod reckless_abandon;
 mod reckless_charge;
 mod reconstruction;
 mod restless_dreams;
+mod retraced_image;
 mod return_to_battle;
 mod rite_of_flame;
 mod rolling_earthquake;

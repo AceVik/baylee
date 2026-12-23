@@ -124,6 +124,7 @@ mod illness_in_the_ranks;
 mod inheritance;
 mod land_tax;
 mod legion_s_landing;
+mod lurking_jackals;
 mod mass_hysteria;
 mod mirri_s_guile;
 mod molten_vortex;

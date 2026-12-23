@@ -1,7 +1,7 @@
 //! Extortion — {3}{B}{B} — Sorcery
 //! Oracle: Look at target player's hand and choose up to two cards from it. That player discards those cards.
 //! Set: MMQ #135 — Mercadian Masques | Scryfall ID: a66742db-4750-49ce-ad05-b825af7222c4 | Oracle ID: 8841fdb9-0565-4ef5-814c-293c14242741
-// PARTIAL
+// IMPLEMENTED — written by hand from the Oracle text.
 
 use baylee_cards_dsl::prelude::*;
 
@@ -11,16 +11,30 @@ card!(
     oracle_id = "8841fdb9-0565-4ef5-814c-293c14242741",
     scryfall_id = "a66742db-4750-49ce-ad05-b825af7222c4",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Partial(
-        "LookAtChosenHand reveals the targeted player's hand privately to you; choosing up to two cards from it to discard is not supported",
-    ),
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Extortion",
         mana_cost = mana!("{3}{B}{B}"),
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(
-        &[Effect::LookAtChosenHand],
-        targets = Some(TargetReq::one(TargetSpec::AnyPlayer)),
-    )],
+        &[
+            Effect::LookAtChosenHand,
+            Effect::ChooseCardEx {
+                chooser: PlayerRel::You,
+                zone: ChooseZone::Hand(PlayerRel::Chosen),
+                filter: &Filter::Any,
+                min: 0,
+                max: Amount::Fixed(2),
+                reveal_chosen: false,
+                movement: ChooseMove::None,
+                not_chosen_movement: ChooseMove::None,
+                then: &[Effect::DiscardDefined {
+                    cards: DefinedObjects::Found
+                }],
+                for_unchosen: &[]
+            }
+        ],
+        targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
+    ),],
 );
