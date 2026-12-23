@@ -39,3 +39,19 @@ fn up_to_two_chosen_cards_are_discarded() {
         );
     }
 }
+
+/// Until rules revision 5 the hand was looked at and nothing was discarded
+/// (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_only_looks() {
+    let hand = [forest(), gray_ogre()];
+    let mut e = kit::game_at(5, SEED, &[], &[], &[card()], &hand);
+    kit::float(&mut e, P0, &[(ManaColor::Black, 5)]);
+    cast_with_floating(&mut e, P0, card());
+    kit::aim_player(&mut e, P1);
+    let (_, seen) = kit::card_choice(&mut e);
+    assert_eq!(seen.len(), 2);
+    kit::choose(&mut e, &[]);
+    kit::settle(&mut e);
+    assert_eq!(kit::cards_in_hand(&e, P1), 2);
+}

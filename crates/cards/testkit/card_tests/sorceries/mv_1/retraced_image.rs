@@ -32,3 +32,10 @@ fn only_a_name_on_the_battlefield_comes_into_play() {
         assert_eq!(e.state().object(bear).unwrap().controller, P0);
     }
 }
+
+/// Until rules revision 5 the card was a stub, and a game below 6 plays it as
+/// one (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_plays_the_stub() {
+    assert!(kit::silent_at(5, card()));
+}

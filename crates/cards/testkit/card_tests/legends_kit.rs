@@ -727,3 +727,37 @@ pub fn top_of(e: &Engine<RegistryLookup>, seat: PlayerId, n: usize) -> Vec<Objec
     let library = e.state().zones.list(ZoneLocation::Library(seat));
     library.iter().rev().take(n).copied().collect()
 }
+
+/// Whether `card` is cast at `revision` and then says nothing: no question but
+/// its X (answered 0), nobody's life or hand changes, nothing comes but itself,
+/// and it offers no ability. What a card that was a stub until then does in an
+/// old game.
+#[track_caller]
+pub fn silent_at(revision: u16, card: CardIndex) -> bool {
+    let mut e = game_at(revision, SEED, &[gray_ogre()], &[gray_ogre()], &[card], &[]);
+    let spell = in_hand(&e, P0, card).expect("the card is in hand");
+    let seen =
+        |e: &Engine<RegistryLookup>| [P0, P1].map(|seat| (life(e, seat), cards_in_hand(e, seat)));
+    let permanents = |e: &Engine<RegistryLookup>| {
+        let all = e.state().zones.list(ZoneLocation::Battlefield).iter();
+        all.filter(|id| **id != spell).copied().collect::<Vec<_>>()
+    };
+    let mut before = seen(&e);
+    before[0].1 -= 1;
+    let board = permanents(&e);
+    float(&mut e, P0, &ManaColor::ALL.map(|color| (color, 10)));
+    cast_with_floating(&mut e, P0, card);
+    if let Pending::ChooseNumber { player, .. } = *e.pending() {
+        e.apply(player, PlayerAction::ChooseNumber(0)).unwrap();
+    }
+    if !matches!(e.pending(), Pending::Priority { .. }) {
+        return false;
+    }
+    settle(&mut e);
+    let Pending::Priority { legal, .. } = e.pending() else {
+        return false;
+    };
+    seen(&e) == before
+        && permanents(&e) == board
+        && legal.abilities.iter().all(|(source, _)| *source != spell)
+}

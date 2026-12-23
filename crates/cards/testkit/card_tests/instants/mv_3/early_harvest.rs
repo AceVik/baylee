@@ -36,3 +36,27 @@ fn it_untaps_the_target_players_basic_lands() {
         }
     }
 }
+
+/// Until rules revision 5 only its caster could be the target
+/// (`COMPAT(rules_revision 6)`): a game below 6 asks for no player.
+#[test]
+fn a_game_at_revision_five_untaps_the_casters_lands() {
+    let mut e = kit::game_at(5, SEED, &[forest()], &[forest()], &[card()], &[]);
+    let lands = [P0, P1].map(|seat| kit::obj(&e, seat, forest()));
+    for land in lands {
+        let state = e.dev_state_mut(P0).unwrap();
+        let object = state.object_mut(land).unwrap();
+        object.status.insert(Status::TAPPED);
+    }
+    e.refresh_offer();
+    kit::float(&mut e, P0, &[(ManaColor::Green, 3)]);
+    cast_with_floating(&mut e, P0, card());
+    if matches!(
+        e.pending(),
+        Pending::ChoosePlayer { .. } | Pending::ChooseTargets { .. }
+    ) {
+        kit::aim_player(&mut e, P0);
+    }
+    kit::settle(&mut e);
+    assert_eq!(lands.map(|land| kit::tapped(&e, land)), [false, true]);
+}

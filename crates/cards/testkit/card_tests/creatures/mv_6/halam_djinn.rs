@@ -30,3 +30,10 @@ fn smaller_while_its_color_leads_or_ties() {
     kit::cast_at(&mut e, P0, bolt, &[second], &[]);
     assert_eq!(pt(&e, djinn), (4, 3), "alone, it leads");
 }
+
+/// Until rules revision 5 the card was a stub, and a game below 6 plays it as
+/// one (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_plays_the_stub() {
+    assert!(kit::silent_at(5, card()));
+}

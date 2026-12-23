@@ -186,8 +186,10 @@ mod r5_depthshaker_titan;
 mod r5_determined_iteration;
 mod r5_discordant_dirge;
 mod r5_dominion_infiltration;
+mod r5_draco;
 mod r5_dream_cache;
 mod r5_dusk_legion_sergeant;
+mod r5_early_harvest;
 mod r5_earth_king_s_lieutenant;
 mod r5_electroduplicate;
 mod r5_emperor_of_bones;
@@ -197,6 +199,7 @@ mod r5_enraging_licid;
 mod r5_enslaved_horror;
 mod r5_ensnare;
 mod r5_exhume;
+mod r5_extortion;
 mod r5_falling_timber;
 mod r5_fatal_frenzy;
 mod r5_feldon_of_the_third_path;
@@ -205,6 +208,7 @@ mod r5_ferocity;
 mod r5_final_fortune;
 mod r5_firewake_sliver;
 mod r5_flagstones_of_trokair;
+mod r5_flame_burst;
 mod r5_flamekin_harbinger;
 mod r5_flameshadow_conjuring;
 mod r5_footsteps_of_the_goryo;
@@ -216,9 +220,13 @@ mod r5_geomancer_s_gambit;
 mod r5_ghost_quarter;
 mod r5_gisa_and_geralf;
 mod r5_gliding_licid;
+mod r5_glittering_lion;
+mod r5_glittering_lynx;
+mod r5_goham_djinn;
 mod r5_grand_abolisher;
 mod r5_guidelight_pathmaker;
 mod r5_hakim_loreweaver;
+mod r5_halam_djinn;
 mod r5_hate_mirage;
 mod r5_haunting_misery;
 mod r5_hazoret_s_favor;
@@ -245,6 +253,7 @@ mod r5_johan;
 mod r5_joraga_bard;
 mod r5_jungle_wayfinder;
 mod r5_junkyo_bell;
+mod r5_kamahl_s_summons;
 mod r5_kami_of_industry;
 mod r5_kazuul_warlord;
 mod r5_killer_instinct;
@@ -253,6 +262,8 @@ mod r5_krovikan_elementalist;
 mod r5_krovikan_vampire;
 mod r5_leeching_licid;
 mod r5_lowland_oaf;
+mod r5_lurking_jackals;
+mod r5_magnigoth_treefolk;
 mod r5_martha_jones;
 mod r5_mind_maggots;
 mod r5_minion_reflector;
@@ -281,21 +292,28 @@ mod r5_planebound_accomplice;
 mod r5_port_inspector;
 mod r5_price_of_freedom;
 mod r5_primeval_titan;
+mod r5_prismatic_boon;
 mod r5_prophecy;
 mod r5_psionic_sliver;
+mod r5_psychic_transfer;
 mod r5_purphoros_bronze_blooded;
 mod r5_ranger_captain_of_eos;
 mod r5_rapid_decay;
 mod r5_recantation;
 mod r5_recruiter_of_the_guard;
 mod r5_redeem;
+mod r5_reins_of_power;
 mod r5_repopulate;
 mod r5_reprocess;
+mod r5_retraced_image;
 mod r5_reviving_vapors;
 mod r5_reward_the_faithful;
+mod r5_rhystic_lightning;
 mod r5_rionya_fire_dancer;
+mod r5_rising_waters;
 mod r5_rivaz_of_the_claw;
 mod r5_rootwater_thief;
+mod r5_ruham_djinn;
 mod r5_rumbling_crescendo;
 mod r5_sacred_guide;
 mod r5_saheeli_rai;
@@ -304,6 +322,7 @@ mod r5_sandworm;
 mod r5_scalding_salamander;
 mod r5_scouting_trek;
 mod r5_seascape_aerialist;
+mod r5_selfless_exorcist;
 mod r5_serene_sunset;
 mod r5_serra_avatar;
 mod r5_serra_s_liturgy;
@@ -313,6 +332,7 @@ mod r5_sift_through_sands;
 mod r5_sigarda_champion_of_light;
 mod r5_skeletal_swarming;
 mod r5_skirk_alarmist;
+mod r5_skittish_valesk;
 mod r5_skyclave_apparition;
 mod r5_slave_of_bolas;
 mod r5_sneak_attack;
@@ -324,7 +344,9 @@ mod r5_spellseeker;
 mod r5_stinging_licid;
 mod r5_storm_cauldron;
 mod r5_streambed_aquitects;
+mod r5_sulam_djinn;
 mod r5_supernatural_rescue;
+mod r5_tangle_wire;
 mod r5_teferi_s_puzzle_box;
 mod r5_tempestra_dame_of_games;
 mod r5_temporary_insanity;
@@ -333,10 +355,13 @@ mod r5_tempting_wurm;
 mod r5_through_the_breach;
 mod r5_thwart;
 mod r5_tidal_bore;
+mod r5_time_stretch;
 mod r5_tomb_tyrant;
 mod r5_torch_courier;
 mod r5_totentanz_swarm_piper;
+mod r5_transcendence;
 mod r5_transmogrifying_licid;
+mod r5_traveler_s_cloak;
 mod r5_urge_to_feed;
 mod r5_uugguu_the_omniplasm;
 mod r5_venser_fervent_forger;
@@ -349,7 +374,9 @@ mod r5_wan_shi_tong_librarian;
 mod r5_wheel_and_deal;
 mod r5_white_orchid_phantom;
 mod r5_white_plume_adventurer;
+mod r5_wormfang_crab;
 mod r5_yavimaya_granger;
+mod r5_zanam_djinn;
 mod r5_zuberi_golden_feather;
 
 /// One card's definition below the revision that changed it.
@@ -653,6 +680,11 @@ static ROWS: &[Row] = &[
         old: &r5_courier_of_comestibles::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DRACO,
+        fixed_in: 6,
+        old: &r5_draco::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::D_7_BATTLE_CRUISER,
         fixed_in: 1,
         old: &r0_d_7_battle_cruiser::CARD,
@@ -738,6 +770,11 @@ static ROWS: &[Row] = &[
         old: &r5_dusk_legion_sergeant::CARD,
     },
     Row {
+        card: baylee_core::generated::index::EARLY_HARVEST,
+        fixed_in: 6,
+        old: &r5_early_harvest::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::EARTH_KING_S_LIEUTENANT,
         fixed_in: 6,
         old: &r5_earth_king_s_lieutenant::CARD,
@@ -791,6 +828,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::EXHUME,
         fixed_in: 6,
         old: &r5_exhume::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::EXTORTION,
+        fixed_in: 6,
+        old: &r5_extortion::CARD,
     },
     Row {
         card: baylee_core::generated::index::FALLING_TIMBER,
@@ -851,6 +893,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::FLAMESHADOW_CONJURING,
         fixed_in: 6,
         old: &r5_flameshadow_conjuring::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::FLAME_BURST,
+        fixed_in: 6,
+        old: &r5_flame_burst::CARD,
     },
     Row {
         card: baylee_core::generated::index::FLAMING_TYRANNOSAURUS,
@@ -928,9 +975,24 @@ static ROWS: &[Row] = &[
         old: &r5_gliding_licid::CARD,
     },
     Row {
+        card: baylee_core::generated::index::GLITTERING_LION,
+        fixed_in: 6,
+        old: &r5_glittering_lion::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::GLITTERING_LYNX,
+        fixed_in: 6,
+        old: &r5_glittering_lynx::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::GOBLIN_LOCKSMITH,
         fixed_in: 3,
         old: &r2_goblin_locksmith::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::GOHAM_DJINN,
+        fixed_in: 6,
+        old: &r5_goham_djinn::CARD,
     },
     Row {
         card: baylee_core::generated::index::GRAND_ABOLISHER,
@@ -966,6 +1028,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::HAKIM_LOREWEAVER,
         fixed_in: 6,
         old: &r5_hakim_loreweaver::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::HALAM_DJINN,
+        fixed_in: 6,
+        old: &r5_halam_djinn::CARD,
     },
     Row {
         card: baylee_core::generated::index::HAND_TO_HAND,
@@ -1138,6 +1205,11 @@ static ROWS: &[Row] = &[
         old: &r5_junkyo_bell::CARD,
     },
     Row {
+        card: baylee_core::generated::index::KAMAHL_S_SUMMONS,
+        fixed_in: 6,
+        old: &r5_kamahl_s_summons::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::KAMI_OF_INDUSTRY,
         fixed_in: 6,
         old: &r5_kami_of_industry::CARD,
@@ -1178,6 +1250,11 @@ static ROWS: &[Row] = &[
         old: &r5_krovikan_vampire::CARD,
     },
     Row {
+        card: baylee_core::generated::index::LURKING_JACKALS,
+        fixed_in: 6,
+        old: &r5_lurking_jackals::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::L_RELL_FIERCE_VISIONARY,
         fixed_in: 1,
         old: &r0_l_rell_fierce_visionary::CARD,
@@ -1216,6 +1293,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MAGMATIC_CHASM,
         fixed_in: 3,
         old: &r2_magmatic_chasm::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MAGNIGOTH_TREEFOLK,
+        fixed_in: 6,
+        old: &r5_magnigoth_treefolk::CARD,
     },
     Row {
         card: baylee_core::generated::index::MANGARA_S_BLESSING,
@@ -1443,6 +1525,11 @@ static ROWS: &[Row] = &[
         old: &r0_princess_irulan_corrino::CARD,
     },
     Row {
+        card: baylee_core::generated::index::PRISMATIC_BOON,
+        fixed_in: 6,
+        old: &r5_prismatic_boon::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::PROPHECY,
         fixed_in: 6,
         old: &r5_prophecy::CARD,
@@ -1451,6 +1538,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::PSIONIC_SLIVER,
         fixed_in: 6,
         old: &r5_psionic_sliver::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::PSYCHIC_TRANSFER,
+        fixed_in: 6,
+        old: &r5_psychic_transfer::CARD,
     },
     Row {
         card: baylee_core::generated::index::PURPHOROS_BRONZE_BLOODED,
@@ -1503,6 +1595,11 @@ static ROWS: &[Row] = &[
         old: &r5_redeem::CARD,
     },
     Row {
+        card: baylee_core::generated::index::REINS_OF_POWER,
+        fixed_in: 6,
+        old: &r5_reins_of_power::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RELENTLESS_ASSAULT,
         fixed_in: 1,
         old: &r0_relentless_assault::CARD,
@@ -1533,6 +1630,11 @@ static ROWS: &[Row] = &[
         old: &r5_reprocess::CARD,
     },
     Row {
+        card: baylee_core::generated::index::RETRACED_IMAGE,
+        fixed_in: 6,
+        old: &r5_retraced_image::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::REVIVING_VAPORS,
         fixed_in: 6,
         old: &r5_reviving_vapors::CARD,
@@ -1548,9 +1650,19 @@ static ROWS: &[Row] = &[
         old: &r0_rhox::CARD,
     },
     Row {
+        card: baylee_core::generated::index::RHYSTIC_LIGHTNING,
+        fixed_in: 6,
+        old: &r5_rhystic_lightning::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RIONYA_FIRE_DANCER,
         fixed_in: 6,
         old: &r5_rionya_fire_dancer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::RISING_WATERS,
+        fixed_in: 6,
+        old: &r5_rising_waters::CARD,
     },
     Row {
         card: baylee_core::generated::index::RIVAZ_OF_THE_CLAW,
@@ -1566,6 +1678,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ROWEN,
         fixed_in: 5,
         old: &r4_rowen::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::RUHAM_DJINN,
+        fixed_in: 6,
+        old: &r5_ruham_djinn::CARD,
     },
     Row {
         card: baylee_core::generated::index::RUMBLING_CRESCENDO,
@@ -1638,6 +1755,11 @@ static ROWS: &[Row] = &[
         old: &r2_seismic_stomp::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SELFLESS_EXORCIST,
+        fixed_in: 6,
+        old: &r5_selfless_exorcist::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SERENE_SUNSET,
         fixed_in: 6,
         old: &r5_serene_sunset::CARD,
@@ -1681,6 +1803,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SKIRK_ALARMIST,
         fixed_in: 6,
         old: &r5_skirk_alarmist::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SKITTISH_VALESK,
+        fixed_in: 6,
+        old: &r5_skittish_valesk::CARD,
     },
     Row {
         card: baylee_core::generated::index::SKY_CRIER,
@@ -1773,6 +1900,11 @@ static ROWS: &[Row] = &[
         old: &r2_student_of_elements::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SULAM_DJINN,
+        fixed_in: 6,
+        old: &r5_sulam_djinn::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SUPERNATURAL_RESCUE,
         fixed_in: 6,
         old: &r5_supernatural_rescue::CARD,
@@ -1791,6 +1923,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TAIL_SWIPE,
         fixed_in: 3,
         old: &r2_tail_swipe::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TANGLE_WIRE,
+        fixed_in: 6,
+        old: &r5_tangle_wire::CARD,
     },
     Row {
         card: baylee_core::generated::index::TAYAM_LUMINOUS_ENIGMA,
@@ -1883,6 +2020,11 @@ static ROWS: &[Row] = &[
         old: &r0_tidal_wave::CARD,
     },
     Row {
+        card: baylee_core::generated::index::TIME_STRETCH,
+        fixed_in: 6,
+        old: &r5_time_stretch::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::TOMB_TYRANT,
         fixed_in: 6,
         old: &r5_tomb_tyrant::CARD,
@@ -1903,9 +2045,19 @@ static ROWS: &[Row] = &[
         old: &r0_toxrill_the_corrosive::CARD,
     },
     Row {
+        card: baylee_core::generated::index::TRANSCENDENCE,
+        fixed_in: 6,
+        old: &r5_transcendence::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::TRANSMOGRIFYING_LICID,
         fixed_in: 6,
         old: &r5_transmogrifying_licid::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TRAVELER_S_CLOAK,
+        fixed_in: 6,
+        old: &r5_traveler_s_cloak::CARD,
     },
     Row {
         card: baylee_core::generated::index::UNDERGROWTH,
@@ -2003,6 +2155,11 @@ static ROWS: &[Row] = &[
         old: &r5_white_plume_adventurer::CARD,
     },
     Row {
+        card: baylee_core::generated::index::WORMFANG_CRAB,
+        fixed_in: 6,
+        old: &r5_wormfang_crab::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::YAVIMAYA_GRANGER,
         fixed_in: 6,
         old: &r5_yavimaya_granger::CARD,
@@ -2011,6 +2168,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::YOUR_TEMPLE_IS_UNDER_ATTACK,
         fixed_in: 1,
         old: &r0_your_temple_is_under_attack::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ZANAM_DJINN,
+        fixed_in: 6,
+        old: &r5_zanam_djinn::CARD,
     },
     Row {
         card: baylee_core::generated::index::ZUBERI_GOLDEN_FEATHER,

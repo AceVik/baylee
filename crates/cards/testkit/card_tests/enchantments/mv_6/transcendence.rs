@@ -56,3 +56,10 @@ fn twenty_life_loses_the_game() {
     let other = baylee_engine::win::Victor::Player(P1);
     assert_eq!(result.winner, Some(other), "14 and six more are 20");
 }
+
+/// Until rules revision 5 the card was a stub, and a game below 6 plays it as
+/// one (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_plays_the_stub() {
+    assert!(kit::silent_at(5, card()));
+}

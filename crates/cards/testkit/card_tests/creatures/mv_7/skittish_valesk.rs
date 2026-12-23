@@ -55,3 +55,10 @@ fn a_lost_flip_turns_it_face_down_and_the_morph_cost_up_again() {
     }
     assert!(won_seen && lost_seen);
 }
+
+/// Until rules revision 5 the card was a stub, and a game below 6 plays it as
+/// one (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_plays_the_stub() {
+    assert!(kit::silent_at(5, card()));
+}
