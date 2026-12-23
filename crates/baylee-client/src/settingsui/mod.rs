@@ -27,7 +27,7 @@ use baylee_client_core::prefs::Preferences;
 use baylee_client_core::settings_map::{self, Builds, Scope, Section};
 use bevy::prelude::*;
 
-use crate::lobby::{List, LobbyState, Metrics, Press, Scrollable, SettingsPress};
+use crate::lobby::{FrontPress, List, LobbyState, Metrics, Press, Scrollable, SettingsPress};
 use crate::shellkit::Frame;
 use crate::shellkit::controls::{self, Kit};
 use crate::shellkit::focus::Current;
@@ -268,28 +268,47 @@ fn nav(commands: &mut Commands, view: &View, kit: Kit, side: bool) -> Entity {
         ));
         commands.entity(holder).add_child(entry);
     }
-    // The build at the sidebar's foot, where it has the height (a phone's
-    // sidebar is the sections and no more).
     if side && kit.m.frame != Frame::Phone {
-        let foot = commands
-            .spawn((
-                Text::new(baylee_build::short()),
-                crate::hud::tf(kit.fonts, kit.m.small),
-                TextColor(tokens::MUTED),
-                Node {
-                    margin: UiRect::top(Val::Auto),
-                    padding: UiRect::all(kit.m.px(8.0)),
-                    // Its two lines, never squeezed into one line's height
-                    // (the second then lay outside its own box).
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(holder).add_child(foot);
+        about_and_build(commands, kit, holder);
     }
     panel
+}
+
+/// The build at the sidebar's foot, where it has the height (a phone's
+/// sidebar is the sections and no more), and over it what Baylee is, who made
+/// it and under which licences.
+fn about_and_build(commands: &mut Commands, kit: Kit, holder: Entity) {
+    let lang = kit.lang();
+    let about = controls::button_compact(
+        commands,
+        kit,
+        Some('\u{f05a}'),
+        Phrase::FrontAbout.text(lang),
+        controls::Weight::Secondary,
+        controls::Live::Yes,
+        (Press::Front(FrontPress::About(true)), stop("about")),
+    );
+    commands
+        .entity(about)
+        .entry::<Node>()
+        .and_modify(|mut node| node.margin = UiRect::top(Val::Auto));
+    commands.entity(holder).add_child(about);
+    let foot = commands
+        .spawn((
+            Text::new(baylee_build::short()),
+            crate::hud::tf(kit.fonts, kit.m.small),
+            TextColor(tokens::MUTED),
+            Node {
+                padding: UiRect::all(kit.m.px(8.0)),
+                // Its two lines, never squeezed into one line's height
+                // (the second then lay outside its own box).
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(holder).add_child(foot);
 }
 
 /// The nav's own panel: a column beside the rows, or a wrapping row.
