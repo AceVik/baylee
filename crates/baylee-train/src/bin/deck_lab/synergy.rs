@@ -22,12 +22,14 @@ const RIDGE: f64 = 8.0;
 type List = BTreeMap<CardIndex, f64>;
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 struct Corpus {
     held_out_every: u64,
     decks: Vec<Entry>,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 struct Entry {
     id: String,
     #[cfg(test)]
@@ -133,25 +135,42 @@ impl Registered {
     }
 }
 
-/// Read only checked training lists, without weighting copies or folding
-/// commanders into the pool of cards drawn from the library.
 #[cfg(test)]
-pub(crate) fn visit_training_mains(
-    mut visit: impl FnMut(&str, u64, &BTreeMap<CardIndex, u32>),
-) -> Result<()> {
+pub(crate) struct TrainingMain {
+    pub format: String,
+    pub family: u64,
+    pub main: BTreeMap<CardIndex, u32>,
+    pub leaders: Vec<CardIndex>,
+    pub deck_hash: String,
+}
+
+/// Check the split across the complete manifest before reading any list.
+/// The returned manifest contains only the verified training registrations.
+#[cfg(test)]
+pub(crate) fn training_mains() -> Result<(Vec<TrainingMain>, Vec<u8>)> {
     let root = repo_root();
     let raw = fs::read(root.join("data/decks/manifest.v4.json"))?;
-    let corpus: Corpus = serde_json::from_slice(&raw)?;
+    training_only(serde_json::from_slice(&raw)?, &root)
+}
+
+#[cfg(test)]
+fn training_only(mut corpus: Corpus, root: &Path) -> Result<(Vec<TrainingMain>, Vec<u8>)> {
     corpus.check()?;
-    for deck in corpus
+    corpus
         .decks
-        .iter()
-        .filter(|d| d.split == "train" && d.holdout_tier == "train_active")
-    {
-        let counts = corpus.verified(&root, deck)?.main_counts()?;
-        visit(&deck.format, deck.similarity_group_id, &counts);
+        .retain(|d| d.split == "train" && d.holdout_tier == "train_active");
+    let mut lists = Vec::with_capacity(corpus.decks.len());
+    for deck in &corpus.decks {
+        let registered = corpus.verified(root, deck)?;
+        lists.push(TrainingMain {
+            format: deck.format.clone(),
+            family: deck.similarity_group_id,
+            leaders: registered.leaders.clone(),
+            main: registered.main_counts()?,
+            deck_hash: deck.deck_hash.clone(),
+        });
     }
-    Ok(())
+    Ok((lists, serde_json::to_vec(&corpus)?))
 }
 
 #[derive(Default)]
@@ -378,6 +397,39 @@ mod tests {
             *count <= 2
         });
         Ok(corpus)
+    }
+
+    #[test]
+    fn screen_checks_families_before_reading_only_training_files() -> Result<()> {
+        let mut corpus = fixture()?;
+        for deck in corpus.decks.iter_mut().filter(|d| d.split != "train") {
+            deck.path = PathBuf::from("nonexistent").join(&deck.id);
+        }
+        let (lists, bytes) = training_only(corpus, &repo_root())?;
+        let subset: Corpus = serde_json::from_slice(&bytes)?;
+        subset.check()?;
+        assert_eq!(lists.len(), 2);
+        assert_eq!(lists.len(), subset.decks.len());
+        for (list, deck) in lists.iter().zip(&subset.decks) {
+            assert_eq!(deck.split, "train");
+            assert_eq!(deck.holdout_tier, "train_active");
+            assert_eq!(list.deck_hash, deck.deck_hash);
+        }
+        let mut cross = fixture()?;
+        let family = cross
+            .decks
+            .iter()
+            .find(|d| d.split == "train")
+            .unwrap()
+            .similarity_group_id;
+        cross
+            .decks
+            .iter_mut()
+            .find(|d| d.split == "test")
+            .unwrap()
+            .similarity_group_id = family;
+        assert!(training_only(cross, &repo_root()).is_err());
+        Ok(())
     }
 
     #[test]
