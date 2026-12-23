@@ -96,6 +96,7 @@ mod mist_dragon;
 mod mistform_mutant;
 mod moss_kami;
 mod muldrotha_the_gravetide;
+mod mutalith_vortex_beast;
 mod necrosavant;
 mod needleshot_gourna;
 mod nefashu;

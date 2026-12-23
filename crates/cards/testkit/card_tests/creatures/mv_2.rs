@@ -4,6 +4,7 @@
 use super::*;
 
 mod abyssal_gatekeeper;
+mod academy_loremaster;
 mod acidic_sliver;
 mod acridian;
 mod advance_scout;

@@ -461,6 +461,7 @@ mod serendib_efreet;
 mod serpent_warrior;
 mod servant_of_volrath;
 mod seton_krosan_protector;
+mod shakedown_heavy;
 mod shieldmage_advocate;
 mod shimmering_efreet;
 mod shivan_emissary;

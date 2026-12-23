@@ -17,7 +17,6 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::ChooseABackground,
-    partner = PartnerKind::ChooseABackground,
     coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shadowheart, Dark Justiciar",

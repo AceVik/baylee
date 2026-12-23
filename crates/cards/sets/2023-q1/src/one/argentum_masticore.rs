@@ -30,7 +30,10 @@ card!(
     abilities = &[
         static_ability!(
             Filter::This,
-            Modifier::ProtectionFrom(&Filter::Multicolored)
+            Modifier::ProtectionFrom(&Filter::And(&[
+                Filter::Not(&Filter::IsColorless),
+                Filter::Not(&Filter::Monocolored)
+            ]))
         ),
         triggered!(
             Trigger::StepBegin {

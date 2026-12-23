@@ -221,6 +221,7 @@ mod vitalizing_cascade;
 mod volcanic_geyser;
 mod whiteout;
 mod wicked_reward;
+mod wild_magic_surge;
 mod wild_might;
 mod wildwood_rebirth;
 mod winnow;
