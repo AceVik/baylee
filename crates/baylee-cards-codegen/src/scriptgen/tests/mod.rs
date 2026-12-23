@@ -53,6 +53,7 @@ mod lane_zones;
 mod lane_zones_b;
 mod lane_zones2;
 mod lane_zones2_finds;
+mod lane_zones2_kept;
 mod linked_steps;
 mod mana_from_spent;
 mod name_spelling;

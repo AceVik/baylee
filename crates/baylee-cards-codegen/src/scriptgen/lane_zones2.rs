@@ -169,8 +169,13 @@ impl Tx<'_> {
                 if let Some(effects) = self.zones2_exile_from_top(&mut p, &mut sub, aim) {
                     effects
                 } else if aim.is_nobody() {
-                    (p, sub) = (kept, after);
-                    self.zones2_exile_among(&mut p, &mut sub)?
+                    (p, sub) = (kept.clone(), after.clone());
+                    if let Some(effects) = self.zones2_exile_among(&mut p, &mut sub) {
+                        effects
+                    } else {
+                        (p, sub) = (kept, after);
+                        self.zones2_kept_playable_while(&mut p, &mut sub)?
+                    }
                 } else {
                     return None;
                 }
@@ -182,6 +187,13 @@ impl Tx<'_> {
             "Sacrifice" if aim.is_nobody() => self.zones2_sacrifice_self_then(&mut p, &mut sub)?,
             "Discard" if p.peek("Mode") == Some("Hand") => {
                 self.zones2_discard_hands_then_draw(&mut p, &mut sub, aim)?
+            }
+            "DigUntil"
+                if aim.is_nobody()
+                    && p.peek("ImprintFound") == Some("True")
+                    && p.peek("FoundDestination") == Some("Battlefield") =>
+            {
+                self.zones2_found_for_each_opponent(&mut p, &mut sub)?
             }
             "DigUntil" => self.zones2_reveal_until(&mut p, &mut sub, aim)?,
             "RepeatEach" => self.zones2_each_exiles_all_but(&mut p)?,

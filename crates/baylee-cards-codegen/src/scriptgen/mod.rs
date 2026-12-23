@@ -99,6 +99,7 @@ mod lane_zones_later;
 mod lane_zones2;
 mod lane_zones2_among;
 mod lane_zones2_finds;
+mod lane_zones2_kept;
 mod lane_zones2_search;
 mod linked_steps;
 mod mana;

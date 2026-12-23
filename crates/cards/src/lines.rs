@@ -622,6 +622,38 @@ pub fn grant_home(abilities: &'static [AbilityDef], grant: &Modifier) -> Option<
                 |ability| matches!(ability, AbilityDef::Static(rule) if &rule.modifier == grant),
             )
         })
+        .or_else(|| {
+            let Modifier::GrantActivatedDefinition(given) = grant else {
+                return None;
+            };
+            abilities
+                .iter()
+                .position(|ability| ability_given(ability) == Some(*given))
+        })
+}
+
+/// The activated ability `ability` gives to the one card it found ("That card
+/// gains '…'", [`Effect::ModifyEvent`]). `None` for one that gives nothing.
+#[must_use]
+pub fn ability_given(ability: &'static AbilityDef) -> Option<&'static AbilityDef> {
+    let (AbilityDef::Spell { effects, .. }
+    | AbilityDef::Triggered { effects, .. }
+    | AbilityDef::Activated { effects, .. }
+    | AbilityDef::ActivatedConditional { effects, .. }) = ability
+    else {
+        return None;
+    };
+    let mut given = None;
+    Effect::walk(effects, &mut 0, &mut |effect| {
+        if let Effect::ModifyEvent {
+            modifier: Modifier::GrantActivatedDefinition(definition),
+            ..
+        } = effect
+        {
+            given.get_or_insert(*definition);
+        }
+    });
+    given
 }
 
 /// The sentence of `card`'s `face` that gives a permanent ward, for the ward
@@ -1247,7 +1279,8 @@ mod tests {
     /// Stitcher, Concealing Curtains, Azusa's Many Journeys, Polukranos
     /// Reborn, and Tetzin, Gnome Champion.
     /// Card package 1 adds Aetherblade Agent, Invasion of Kamigawa and
-    /// Jennifer Walters.
+    /// Jennifer Walters. The cards added for 0.5.0 bring Magik, Illyana
+    /// Rasputin (Darkchild's upkeep trigger and ability).
     #[test]
     fn the_back_of_a_card_is_a_rarity() {
         let named: Vec<&str> = crate::generated::BY_INDEX
@@ -1521,6 +1554,7 @@ mod tests {
         "King T'Challa",
         "Monica Rambeau",
         "Tony Stark",
+        "Magik, Illyana Rasputin",
     ];
 
     /// The table is indexed by `CardIndex`, so a row that is not the card

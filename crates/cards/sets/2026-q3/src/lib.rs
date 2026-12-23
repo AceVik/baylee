@@ -147,6 +147,8 @@ pub mod fili_the_pathfinder;
 pub mod front_porch_sentries;
 #[path = "hob/galion_elvenking_s_butler.rs"]
 pub mod galion_elvenking_s_butler;
+#[path = "hob/gandalf_goblins_bane.rs"]
+pub mod gandalf_goblins_bane;
 #[path = "hoc/gandalf_party_guest.rs"]
 pub mod gandalf_party_guest;
 #[path = "hoc/gandalf_shadow_s_foe.rs"]

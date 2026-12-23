@@ -173,6 +173,8 @@ pub mod black_widow_double_agent;
 pub mod black_widow_intel_expert;
 #[path = "msc/black_widow_natasha_romanoff.rs"]
 pub mod black_widow_natasha_romanoff;
+#[path = "msh/black_widow_super_spy.rs"]
+pub mod black_widow_super_spy;
 #[path = "sos/blazing_firesinger.rs"]
 pub mod blazing_firesinger;
 #[path = "psos/blech_loafing_pest.rs"]
@@ -287,6 +289,8 @@ pub mod construct_a_cosmic_cube;
 pub mod contract_hero;
 #[path = "msc/cosmic_crucible.rs"]
 pub mod cosmic_crucible;
+#[path = "msh/cosmic_cube.rs"]
+pub mod cosmic_cube;
 #[path = "sos/cost_of_brilliance.rs"]
 pub mod cost_of_brilliance;
 #[path = "msc/council_of_reeds.rs"]
@@ -563,6 +567,8 @@ pub mod h_e_r_b_i_e_lovable_robot;
 pub mod h_e_r_b_i_e_scout_unit;
 #[path = "msc/hammerhead_maggia_boss.rs"]
 pub mod hammerhead_maggia_boss;
+#[path = "msc/happy_hogan_bodyguard.rs"]
+pub mod happy_hogan_bodyguard;
 #[path = "msc/happy_hogan_dauntless_driver.rs"]
 pub mod happy_hogan_dauntless_driver;
 #[path = "psos/hardened_academic.rs"]
@@ -737,6 +743,8 @@ pub mod k_un_lun_warrior;
 pub mod ka_zar_of_the_savage_land;
 #[path = "msc/kang_dynasty.rs"]
 pub mod kang_dynasty;
+#[path = "msc/kang_prime.rs"]
+pub mod kang_prime;
 #[path = "msh/kang_temporal_tyrant.rs"]
 pub mod kang_temporal_tyrant;
 #[path = "msc/karolina_dean_runaway.rs"]
@@ -757,6 +765,8 @@ pub mod kingpin_s_enforcers;
 pub mod kingpin_wilson_fisk;
 #[path = "sos/kirol_history_buff.rs"]
 pub mod kirol_history_buff;
+#[path = "msc/klaw_master_of_sound.rs"]
+pub mod klaw_master_of_sound;
 #[path = "msh/klaw_sonic_subjugator.rs"]
 pub mod klaw_sonic_subjugator;
 #[path = "msh/knight_of_wundagore.rs"]
@@ -1135,6 +1145,8 @@ pub mod sadistic_slash;
 pub mod sanar_unfinished_genius;
 #[path = "msh/savage_land_dinosaur.rs"]
 pub mod savage_land_dinosaur;
+#[path = "msc/scarlet_witch_chaotic_avenger.rs"]
+pub mod scarlet_witch_chaotic_avenger;
 #[path = "msc/scarlet_witch_wanda_maximoff.rs"]
 pub mod scarlet_witch_wanda_maximoff;
 #[path = "sos/scathing_shadelock.rs"]
@@ -1419,6 +1431,8 @@ pub mod transcendent_archaic;
 pub mod traumatic_critique;
 #[path = "msc/tri_sentinel_act_of_vengeance.rs"]
 pub mod tri_sentinel_act_of_vengeance;
+#[path = "msh/trickster_s_stratagem.rs"]
+pub mod trickster_s_stratagem;
 #[path = "msh/truck_toss.rs"]
 pub mod truck_toss;
 #[path = "soc/turbulent_fen.rs"]

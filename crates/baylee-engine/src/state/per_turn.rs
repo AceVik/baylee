@@ -1066,6 +1066,11 @@ impl PlayPermission {
             | PlayLifetime::AnyColorControlledSource(source) => {
                 self.player == player && state.controls_exactly(player, source)
             }
+            PlayLifetime::Turns(baylee_cards_dsl::PlayWindow::WhileExiledIf(condition))
+            | PlayLifetime::AnyColorTurns(baylee_cards_dsl::PlayWindow::WhileExiledIf(condition)) => {
+                self.player == player
+                    && crate::eval::condition_holds(state, player, card, *condition)
+            }
             PlayLifetime::Turns(_)
             | PlayLifetime::AnyColorTurns(_)
             | PlayLifetime::WhileExiled

@@ -129,6 +129,7 @@ mod library_costs;
 mod library_place;
 mod lane_zones2;
 mod lane_zones2_finds;
+mod lane_zones2_kept;
 mod lane_zones2_pair;
 mod lane_zones2_search;
 mod lane_zones2_tuck;
