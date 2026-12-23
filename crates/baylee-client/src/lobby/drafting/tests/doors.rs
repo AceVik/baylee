@@ -137,6 +137,40 @@ fn a_new_pod_is_locked_where_the_gateway_has_doors() {
     }
 }
 
+/// The button in the waiting pod is the one that opens the list of friends,
+/// and it stands there for whoever has such a list.
+#[test]
+fn whoever_has_friends_can_open_their_list_from_the_pod() {
+    use crate::social::{OsEntropy, SocialHost, drawer::DrawerPress};
+    use baylee_client_core::social::{ChatPrefs, Me, Social};
+    for guest in [false, true] {
+        let pod = Pod::default();
+        let mut app = desk_at(Some(&pod));
+        read(&mut app);
+        let me = Me {
+            tag: "AB12".into(),
+            handle: "Alice#AB12".into(),
+            guest,
+            gateway: "https://example.test".into(),
+        };
+        let mut host = SocialHost::default();
+        let prefs = ChatPrefs::default();
+        host.machine = Some(Social::start(me, None, None, prefs, 1_000, &mut OsEntropy).0);
+        app.insert_resource(host);
+        press(&mut app, Press::Draft(Action::Tab(Tab::Baylee)));
+        press(&mut app, Press::Draft(Action::AllSets));
+        press(&mut app, Press::Draft(Action::Create));
+        for _ in 0..3 {
+            app.update();
+        }
+        let mut doors = app.world_mut().query::<&DrawerPress>();
+        let opens = doors
+            .iter(app.world())
+            .any(|press| *press == DrawerPress::Toggle);
+        assert_eq!(opens, !guest);
+    }
+}
+
 #[test]
 fn an_accepted_invite_opens_the_page_and_the_locked_pod() {
     let (mut app, pod) = locked();

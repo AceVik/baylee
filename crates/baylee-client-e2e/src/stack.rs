@@ -66,7 +66,7 @@ impl Client {
             s.flag("/account/gateway_authenticated")
                 && !s.flag("/account/entrance_active")
                 && !s.flag("/account/journey_active")
-                && s.control("Play(PlayHouse)").is_some()
+                && s.control("Play(CreateTable)").is_some()
         })?;
         Ok(())
     }

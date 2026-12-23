@@ -108,13 +108,14 @@ pub(super) fn draw(c: &mut Commands, panel: Entity, page: Page, table: &DraftTab
 #[derive(Component)]
 pub(super) struct InvitesFriends;
 
-/// A gateway without chat has no list of friends to open.
+/// A gateway without chat has no list of friends to open, and a guest has
+/// nobody on it.
 pub(super) fn friends_need_the_chat(
     host: Option<Res<crate::social::SocialHost>>,
     buttons: Query<Entity, With<InvitesFriends>>,
     mut commands: Commands,
 ) {
-    if host.is_some_and(|host| host.machine().is_some()) {
+    if host.is_some_and(|host| host.machine().is_some_and(|chat| !chat.me().guest)) {
         return;
     }
     for button in &buttons {
