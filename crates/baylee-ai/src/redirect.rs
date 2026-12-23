@@ -62,7 +62,8 @@ fn kind(effects: &[Effect]) -> Option<Kind> {
         Effect::ChangeTarget { .. } | Effect::ChooseNewTargets => Some(Kind::Redirect),
         Effect::CopyTargetSpell { .. }
         | Effect::CopyThisSpell { .. }
-        | Effect::CopySpellOrAbility { .. } => Some(Kind::Copy),
+        | Effect::CopySpellOrAbility { .. }
+        | Effect::CopyForEachItCouldTarget { .. } => Some(Kind::Copy),
         _ => {
             let (then, otherwise) = effect.branches();
             kind(then).or_else(|| kind(otherwise))

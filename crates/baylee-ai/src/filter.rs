@@ -651,6 +651,7 @@ impl HeuristicAgent {
         | Filter::HasToxic
         | Filter::Emerged
         | Filter::HasDealtDamage
+        | Filter::TargetsOnePermanentOrPlayer
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::SpellTargetingAffected

@@ -63,6 +63,7 @@ impl Tx<'_> {
     /// spellings cannot drift.
     #[allow(clippy::too_many_lines)]
     pub(super) fn spell_cast_trigger(&mut self, p: &mut Params, zoned: bool) -> Option<String> {
+        self.values_only_this_is_targeted = false;
         if zoned && p.peek("ValidSA") == Some("Spell.ManaSpentBy Player.Other") {
             return self.lane_mixed2_helped_spell_trigger(p);
         }
@@ -557,6 +558,8 @@ impl Tx<'_> {
                 format!("Some(&{filter})")
             }
         };
+        self.values_only_this_is_targeted =
+            only && !targets_you && target_opt == "Some(&Filter::This)";
         let spell_ref = match (valid, whose) {
             ("Card", _) | ("Card.YouCtrl", ".YouCtrl") | ("Card.OppCtrl", ".OppCtrl") => {
                 "&Filter::Any".to_string()
@@ -3248,6 +3251,9 @@ impl Tx<'_> {
         }
         if let Some(clause) = self.lane_triggers2_attacked_player_if(&mode, &p) {
             tagged_clauses.push((true, clause.to_string()));
+        }
+        if let Some(clause) = self.values_could_target_if(&mut p) {
+            tagged_clauses.push((true, clause));
         }
         if no_resolving_check && !tagged_clauses.iter().any(|(is_trig, _)| *is_trig) {
             return self.deny("`NoResolvingCheck$ True` with no trigger condition".to_string());
@@ -8421,20 +8427,21 @@ impl Tx<'_> {
             let step_sub = sp.take("SubAbility");
             match s_api.as_str() {
                 "Goad" if sp.take("Defined").as_deref() == Some("Remembered") => {
-                    let permanent = match sp.take("Duration").as_deref() {
-                        None => false,
-                        Some("Permanent") => true,
+                    let lasts = match sp.take("Duration").as_deref() {
+                        None => None,
+                        Some("Permanent") => Some("Duration::Indefinitely"),
+                        Some("AsLongAsInPlay") => Some("Duration::WhileSourceOnBattlefield"),
                         Some(_) => return None,
                     };
                     if !sp.exhausted() {
                         return None;
                     }
-                    per_token_ops.push(if permanent {
-                        "Effect::AddTempModifier { target: TargetSpec::EventObject, \
-                         modifier: Modifier::Goaded, duration: Duration::Indefinitely }"
-                            .to_string()
-                    } else {
-                        "Effect::Goad { target: TargetSpec::EventObject }".to_string()
+                    per_token_ops.push(match lasts {
+                        Some(duration) => format!(
+                            "Effect::AddTempModifier {{ target: TargetSpec::EventObject, \
+                             modifier: Modifier::Goaded, duration: {duration} }}"
+                        ),
+                        None => "Effect::Goad { target: TargetSpec::EventObject }".to_string(),
                     });
                     saw_remembered_op = true;
                 }

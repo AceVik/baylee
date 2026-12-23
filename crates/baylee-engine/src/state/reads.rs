@@ -486,6 +486,7 @@ fn condition_reads_crime_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> bo
         }
         Condition::ControlCount(f, _)
         | Condition::ControlCountExceptEvent(f, _)
+        | Condition::EventSpellCouldTarget(f)
         | Condition::ControlCountAtMost(f, _)
         | Condition::BattlefieldCount(f, _)
         | Condition::BattlefieldCountAtMost(f, _)
@@ -795,6 +796,7 @@ fn condition_reads_expend_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> b
         }
         Condition::ControlCount(f, _)
         | Condition::ControlCountExceptEvent(f, _)
+        | Condition::EventSpellCouldTarget(f)
         | Condition::ControlCountAtMost(f, _)
         | Condition::BattlefieldCount(f, _)
         | Condition::BattlefieldCountAtMost(f, _)
@@ -1756,6 +1758,7 @@ fn cond_matches(
         }
         Condition::ControlCount(f, _)
         | Condition::ControlCountExceptEvent(f, _)
+        | Condition::EventSpellCouldTarget(f)
         | Condition::ControlCountAtMost(f, _)
         | Condition::BattlefieldCount(f, _)
         | Condition::BattlefieldCountAtMost(f, _)
@@ -2399,6 +2402,7 @@ fn cond_reads_cast_origin_zone(cond: &baylee_cards_dsl::Condition, depth: u8) ->
         }
         Condition::ControlCount(f, _)
         | Condition::ControlCountExceptEvent(f, _)
+        | Condition::EventSpellCouldTarget(f)
         | Condition::ControlCountAtMost(f, _)
         | Condition::BattlefieldCount(f, _)
         | Condition::BattlefieldCountAtMost(f, _)

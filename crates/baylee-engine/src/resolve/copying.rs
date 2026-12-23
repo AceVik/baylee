@@ -35,21 +35,17 @@ pub(super) fn copy_target_ability(
     retarget::start_copy(state, res, copy)
 }
 
-/// Exact ability snapshot shared by targeted copies and delayed mana copies.
-fn copy_ability(
-    state: &mut GameState,
+/// A spell or ability as it was announced, with what its targets have to be:
+/// an ability pushed from its definition carries no requirement of its own.
+pub(super) fn announced(
+    state: &GameState,
     original: baylee_core::ids::DamageSourceRef,
-    you: PlayerId,
-) -> Option<ObjectId> {
-    state.capture_source_references();
-    let mut copy = state
-        .source_object(original)
-        .filter(|object| object.kind == ObjectKind::AbilityOnStack)?
-        .clone();
-    let loc = copy.ability?;
-    if !copy.riders.contains(&crate::object::Rider::AbilityCopy) {
-        copy.riders.push(crate::object::Rider::AbilityCopy);
+) -> Option<GameObject> {
+    let mut copy = state.source_object(original)?.clone();
+    if copy.kind != ObjectKind::AbilityOnStack {
+        return Some(copy);
     }
+    let loc = copy.ability?;
     if copy.target_req().is_none()
         && loc.index != baylee_core::ids::AbilityRef::SYNTHETIC
         && crate::choice::granted_slot(loc.index).is_none()
@@ -76,6 +72,58 @@ fn copy_ability(
     {
         let existing = smallvec::SmallVec::from_slice(copy.third_targets());
         copy.set_third(existing, Some(third_req));
+    }
+    Some(copy)
+}
+
+/// A copy of a spell or of an ability, whichever `original` is.
+pub(super) fn copy_either(
+    state: &mut GameState,
+    original: baylee_core::ids::DamageSourceRef,
+    you: PlayerId,
+    text: crate::text_changes::TextChangeMap,
+) -> Option<ObjectId> {
+    if state.source_object(original)?.kind == ObjectKind::AbilityOnStack {
+        copy_ability(state, original, you)
+    } else {
+        copy_spell(state, original, you, &[], text)
+    }
+}
+
+/// What an effect that copies something on the stack copies.
+pub(super) fn original_on_stack(
+    state: &GameState,
+    res: &Resolution,
+    target: baylee_cards_dsl::TargetSpec,
+) -> Option<baylee_core::ids::DamageSourceRef> {
+    use baylee_cards_dsl::TargetSpec;
+    match target {
+        TargetSpec::ThisObject => {
+            super::subjects::source(state, res).or_else(|| state.source_identity(res.on_stack))
+        }
+        TargetSpec::EventObject => event_spell_or_ability(state, res),
+        _ => {
+            let &id = res.targets.first()?;
+            state
+                .object(id)
+                .filter(|o| o.zone == crate::zone::Zone::Stack)
+                .and_then(|_| state.source_identity(id))
+        }
+    }
+}
+
+/// Exact ability snapshot shared by targeted copies and delayed mana copies.
+fn copy_ability(
+    state: &mut GameState,
+    original: baylee_core::ids::DamageSourceRef,
+    you: PlayerId,
+) -> Option<ObjectId> {
+    state.capture_source_references();
+    let mut copy =
+        announced(state, original).filter(|object| object.kind == ObjectKind::AbilityOnStack)?;
+    let loc = copy.ability?;
+    if !copy.riders.contains(&crate::object::Rider::AbilityCopy) {
+        copy.riders.push(crate::object::Rider::AbilityCopy);
     }
     let timestamp = state.next_timestamp();
     let id = state.arena.insert_with(|id| {
@@ -527,7 +575,7 @@ pub(super) fn copy_spell_or_ability(
     mods: &'static [baylee_cards_dsl::CopyMod],
     may_choose_new_targets: bool,
 ) -> Option<Pending> {
-    use baylee_cards_dsl::{Amount, Effect, TargetSpec};
+    use baylee_cards_dsl::{Amount, Effect};
     let count = super::amount2(&amount, state, res.controller, res);
     if count == 0 {
         return None;
@@ -538,19 +586,7 @@ pub(super) fn copy_spell_or_ability(
     if state.has_left(player) {
         return None;
     }
-    let original = match target {
-        TargetSpec::ThisObject => {
-            super::subjects::source(state, res).or_else(|| state.source_identity(res.on_stack))?
-        }
-        TargetSpec::EventObject => event_spell_or_ability(state, res)?,
-        _ => {
-            let &id = res.targets.first()?;
-            state
-                .object(id)
-                .filter(|o| o.zone == crate::zone::Zone::Stack)
-                .and_then(|_| state.source_identity(id))?
-        }
-    };
+    let original = original_on_stack(state, res, target)?;
     let is_ability = state.source_object(original)?.kind == ObjectKind::AbilityOnStack;
     if !may_choose_new_targets {
         for _ in 0..count {

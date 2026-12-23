@@ -655,6 +655,13 @@ impl Tx<'_> {
                     .collect(),
             );
         }
+        if both && !p.has("TokenAttacking") {
+            p.take("TokenOwner");
+            if p.take("TokenTapped").as_deref() != Some("True") {
+                return None;
+            }
+            return self.values_tapped_tokens_for(p, "PlayerRel::YouAndTargetOpponent");
+        }
         if both || !(p.has("TokenTapped") || p.has("TokenAttacking")) {
             return None;
         }
@@ -670,6 +677,56 @@ impl Tx<'_> {
         p.entries
             .push(("TokenToughness".to_string(), toughness.to_string()));
         self.token_effect(p, target, flags.targets_a_player)
+    }
+
+    /// "Target opponent creates a tapped Treasure token", "each player creates
+    /// a tapped 2/2 black Bird creature token". A creature token's printed
+    /// size is named for the one effect that takes a player and "tapped"; any
+    /// other token is made by the one player it goes to.
+    pub(super) fn values_tapped_tokens_for(
+        &mut self,
+        p: &mut Params,
+        owner: &str,
+    ) -> Option<Vec<String>> {
+        p.take("LockTokenScript");
+        let Some(stem) = p.take("TokenScript") else {
+            return self.deny("a `Token` effect naming no `TokenScript$`".to_string());
+        };
+        let raw = p.take("TokenAmount");
+        let amount = self.resolve_token_amount(raw.as_deref())?;
+        let mut effects = Vec::new();
+        for (stem, token) in stem
+            .split(',')
+            .map(str::trim)
+            .zip(self.resolve_fixed_token_list(&stem)?)
+        {
+            let body = self.tokens?.body(stem, self.cats)?;
+            if let (Some(power), Some(toughness)) = body.printed_pt()
+                && !body.has_characteristic_pt()
+                && power >= 0
+                && toughness >= 0
+            {
+                effects.push(format!(
+                    "Effect::CreateTokenSized {{ token: {token}, amount: {amount}, power: Amount::Fixed({power}), toughness: Amount::Fixed({toughness}), who: {owner}, tapped: true, attacking: false, haste_until_eot: false, cleanup: CopyCleanup::None }}"
+                ));
+                continue;
+            }
+            let one = format!(
+                "Effect::CreateTokenModified {{ token: {token}, amount: {amount}, tapped: true, haste: false }}"
+            );
+            let who = if owner == "PlayerRel::YouAndTargetOpponent" {
+                effects.push(one.clone());
+                "PlayerRel::Chosen"
+            } else {
+                owner
+            };
+            let Some(theirs) = Self::lane_effects_as_player(who, &amount, &one) else {
+                return self
+                    .deny("a modified token created under another player's control".to_string());
+            };
+            effects.push(theirs);
+        }
+        Some(effects)
     }
 
     /// "Create two tokens, then put X counters on each of them": what one
@@ -3036,6 +3093,71 @@ impl Tx<'_> {
     }
 }
 
+impl Tx<'_> {
+    /// "Spend this mana only to cast an Equipment spell or activate an equip
+    /// ability", "only to turn permanents face up": a restriction that names
+    /// a kind of payment and not only a spell or a source.
+    pub(super) fn values_only_payments(
+        &self,
+        valid: &str,
+    ) -> Option<super::mana::SpendRestriction> {
+        let mut kinds: Vec<&str> = Vec::new();
+        let mut spells: Vec<String> = Vec::new();
+        let mut creatures = false;
+        let mut named = false;
+        for alt in valid.split(',').map(str::trim) {
+            let kind = match alt {
+                "Spell.isCastFaceDown" => "PaymentKind::FaceDownSpell",
+                "Spell.Disturb" => "PaymentKind::DisturbSpell",
+                "Activated.Equip" => "PaymentKind::Ability(ActivatedAbilityKind::Equip)",
+                "Activated.PowerUp" => "PaymentKind::Ability(ActivatedAbilityKind::PowerUp)",
+                "Activated.ClassLevelUp" => {
+                    "PaymentKind::Ability(ActivatedAbilityKind::ClassLevel)"
+                }
+                "Static.isTurnFaceUp" => "PaymentKind::TurningFaceUp",
+                "Static.isTurnFaceUp+Creature" => {
+                    creatures = true;
+                    "PaymentKind::TurningFaceUp"
+                }
+                "Static.Unlock" => "PaymentKind::UnlockingDoor",
+                "Static.Foretelling" => "PaymentKind::Foretelling",
+                spell => {
+                    let spell = spell
+                        .strip_prefix("Spell.")
+                        .filter(|rest| !rest.is_empty())?;
+                    spells.push(super::mana::normalize_spend_valid(spell));
+                    continue;
+                }
+            };
+            named = true;
+            kinds.push(kind);
+        }
+        // What is turned face up is the one thing here a filter says more of.
+        let others = kinds.iter().any(|kind| {
+            !matches!(
+                *kind,
+                "PaymentKind::TurningFaceUp"
+                    | "PaymentKind::FaceDownSpell"
+                    | "PaymentKind::DisturbSpell"
+            )
+        });
+        if !named || (creatures && others) {
+            return None;
+        }
+        let filter = if spells.is_empty() {
+            "Filter::Any".to_string()
+        } else {
+            kinds.insert(0, "PaymentKind::MatchingSpell");
+            self.parse_spend_side(false, &spells)?
+        };
+        Some((
+            filter,
+            Some(format!("ManaUse::Only(&[{}])", kinds.join(", ")).into()),
+            creatures.then(|| "Filter::CREATURE".to_string()),
+        ))
+    }
+}
+
 /// A condition that spells its number out (`ConditionCheckSVar$
 /// TriggeredSpellAbility$CardManaCostLKI`) says the same with a name for it,
 /// which is how the readers of conditions look a number up.
@@ -3071,4 +3193,141 @@ fn with_checks_named(script: &CardScript) -> Option<CardScript> {
     }
     out.svars.extend(named);
     Some(out)
+}
+
+impl Tx<'_> {
+    /// "Choose target instant or sorcery spell that targets only a single
+    /// permanent or player" (Radiate), "target spell or ability" that does.
+    pub(super) fn values_spell_with_one_target(
+        &mut self,
+        valid: &str,
+        p: &mut Params,
+    ) -> Option<String> {
+        const ONE: &str = "Filter::TargetsOnePermanentOrPlayer";
+        if p.peek("TargetValidTargeting") != Some("Permanent.inRealZoneBattlefield,Player") {
+            return self.deny("a copy for each target of a spell that targets …".to_string());
+        }
+        let spec = match (p.peek("TargetType")?, valid) {
+            ("SpellAbility.numTargets EQ1", "Card") => {
+                format!("TargetSpec::SpellOrAbility(&{ONE})")
+            }
+            ("Spell.numTargets EQ1", _) => {
+                let spell = self.filter_expr_in_zone(valid, true)?;
+                let full = format!("Filter::And(&[{spell}, {ONE}])");
+                let name = self.body.filter_static("TARGET", &full);
+                format!("TargetSpec::Spell(&{name})")
+            }
+            _ => return None,
+        };
+        p.take("TargetValidTargeting");
+        Some(spec)
+    }
+
+    /// The permanents `CopyForEachCanTarget$` and `CanTargetOtherCondition$`
+    /// name, without the players among them, and whether there are any. The
+    /// filter is read for `copier`, so "they control" is spelled as "you
+    /// control" there.
+    fn values_others_to_target(&mut self, each: &str, copier: &str) -> Option<(String, bool)> {
+        let mut players = false;
+        let mut kinds: Vec<String> = Vec::new();
+        for alt in each.split(',').map(str::trim) {
+            if alt == "Player" {
+                players = true;
+                continue;
+            }
+            let (noun, atoms) = alt.split_once('.').unwrap_or((alt, ""));
+            let mut kept: Vec<&str> = Vec::new();
+            for atom in atoms.split('+').filter(|atom| !atom.is_empty()) {
+                match atom {
+                    // Only a permanent is meant anyway.
+                    "inZoneBattlefield" | "inRealZoneBattlefield" => {}
+                    "YouCtrl" if copier == "You" => kept.push("YouCtrl"),
+                    "ControlledBy TriggeredActivator" if copier == "TriggeredActivator" => {
+                        kept.push("YouCtrl");
+                    }
+                    // Said about somebody else than who copies.
+                    _ if atom.contains("Ctrl") || atom.contains("Control") => return None,
+                    _ => kept.push(atom),
+                }
+            }
+            if self.values_only_this_is_targeted {
+                kept.push("Other");
+            }
+            kinds.push(if kept.is_empty() {
+                noun.to_string()
+            } else {
+                format!("{noun}.{}", kept.join("+"))
+            });
+        }
+        if kinds.is_empty() {
+            return None;
+        }
+        let expr = self.filter_expr(&kinds.join(","))?;
+        Some((self.body.filter_static("COPIED_FOR", &expr), players))
+    }
+
+    /// "If you control one or more other creatures that spell could target"
+    /// (Beamsplitter Mage).
+    pub(super) fn values_could_target_if(&mut self, p: &mut Params) -> Option<String> {
+        if self.trigger_mode.as_deref() != Some("SpellCast") || !self.values_only_this_is_targeted {
+            return None;
+        }
+        let each = p.peek("CanTargetOtherCondition")?.to_string();
+        let (others, players) = self.values_others_to_target(&each, "You")?;
+        if players {
+            return None;
+        }
+        p.take("CanTargetOtherCondition");
+        Some(format!("Condition::EventSpellCouldTarget(&{others})"))
+    }
+
+    /// `CopySpellAbility | CopyForEachCanTarget$`: "copy that spell for each
+    /// other creature you control that the spell could target. Each copy
+    /// targets a different one of those creatures" (Zada, Hedron Grinder).
+    pub(super) fn values_copy_for_each(
+        &mut self,
+        p: &mut Params,
+        target: Option<&str>,
+        targets_here: bool,
+    ) -> Option<Vec<String>> {
+        let each = p.take("CopyForEachCanTarget")?;
+        let copier = p.take("Controller").unwrap_or_else(|| "You".to_string());
+        let controller = match copier.as_str() {
+            "You" => "PlayerRel::You",
+            // "That player copies that spell": who cast it.
+            "TriggeredActivator" | "TriggeredSpellAbilityController"
+                if self.trigger_mode.as_deref() == Some("SpellCast") =>
+            {
+                "PlayerRel::EventPlayer"
+            }
+            _ => return None,
+        };
+        let one = match p.take("ChooseOnlyOne").as_deref() {
+            None | Some("False") => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        let kind = p.take("TargetType");
+        let copied = match (kind.as_deref(), p.take("Defined").as_deref()) {
+            (Some("Spell.numTargets EQ1" | "SpellAbility.numTargets EQ1"), None)
+                if targets_here =>
+            {
+                target?.to_string()
+            }
+            (None, Some("TriggeredSpellAbility"))
+                if self.trigger_mode.as_deref() == Some("SpellCast")
+                    && !targets_here
+                    && target.is_none() =>
+            {
+                "TargetSpec::EventObject".to_string()
+            }
+            _ => return None,
+        };
+        let (others, players) = self.values_others_to_target(&each, &copier)?;
+        let not_its_target = !self.values_only_this_is_targeted || targets_here;
+        Some(vec![format!(
+            "Effect::CopyForEachItCouldTarget {{ target: {copied}, controller: {controller}, \
+             others: &{others}, players: {players}, not_its_target: {not_its_target}, one: {one} }}"
+        )])
+    }
 }

@@ -131,13 +131,37 @@ fn begin(
     copy: bool,
     players_only: bool,
 ) -> Option<Pending> {
+    let was = held(state, spell)?;
+    if was.is_empty() || (change_to.is_some() && was.len() != 1) {
+        return None;
+    }
+    if players_only && was.first() != Some(&(0, Aim::Player(res.controller))) {
+        return None;
+    }
+    ask(
+        state,
+        res,
+        Retarget {
+            spell,
+            change_to,
+            was,
+            now: Vec::new(),
+            copy,
+            players_only,
+        },
+    )
+}
+
+/// What a spell or ability on the stack targets, in order, each with the
+/// instance of the word "target" it was chosen for.
+fn held(state: &mut GameState, spell: ObjectId) -> Option<Vec<(u8, Aim)>> {
     state.capture_source_references();
     let state_ref = &*state;
     let obj = state_ref.object(spell).filter(|o| o.zone == Zone::Stack)?;
     let first_players = obj
         .target_req()
         .map_or_else(SeatSet::new, |req| eval::targeted_players(obj, &req.spec));
-    let was: Vec<(u8, Aim)> = obj
+    let held = obj
         .targets
         .iter()
         .enumerate()
@@ -207,24 +231,64 @@ fn begin(
                 }),
         )
         .collect();
-    if was.is_empty() || (change_to.is_some() && was.len() != 1) {
-        return None;
+    Some(held)
+}
+
+/// Aims every target of a copy at one thing: "each copy targets a different
+/// one of those creatures" (CR 707.10d).
+pub(super) fn aim_copy(state: &mut GameState, copy: ObjectId, aim: Aim) {
+    let Some(was) = held(state, copy) else {
+        return;
+    };
+    let retarget = Retarget {
+        spell: copy,
+        change_to: None,
+        now: vec![Some(aim); was.len()],
+        was,
+        copy: true,
+        players_only: false,
+    };
+    write(state, &retarget);
+}
+
+/// The objects and the players a spell or ability is aimed at.
+pub(crate) fn aims_of(obj: &crate::object::GameObject) -> (Vec<ObjectId>, Vec<PlayerId>) {
+    let objects = obj
+        .targets
+        .iter()
+        .chain(obj.second_targets())
+        .chain(
+            obj.extra_target_instances()
+                .iter()
+                .flat_map(|inst| inst.targets.iter()),
+        )
+        .copied()
+        .collect();
+    (objects, targeted_players(obj))
+}
+
+/// The requirement of every instance of the word "target" that something was
+/// chosen for.
+pub(super) fn requirements_in_use(obj: &crate::object::GameObject) -> Vec<TargetReq> {
+    let first_players = obj
+        .target_req
+        .map_or_else(SeatSet::new, |req| eval::targeted_players(obj, &req.spec));
+    let mut groups = Vec::new();
+    if !obj.targets.is_empty() || !first_players.is_empty() {
+        groups.push(0);
     }
-    if players_only && was.first() != Some(&(0, Aim::Player(res.controller))) {
-        return None;
+    if !obj.second_targets().is_empty() || !obj.second_target_players().is_empty() {
+        groups.push(1);
     }
-    ask(
-        state,
-        res,
-        Retarget {
-            spell,
-            change_to,
-            was,
-            now: Vec::new(),
-            copy,
-            players_only,
-        },
-    )
+    for (group, inst) in (2_u8..).zip(obj.extra_target_instances()) {
+        if !inst.targets.is_empty() || !inst.players.is_empty() {
+            groups.push(group);
+        }
+    }
+    groups
+        .into_iter()
+        .filter_map(|group| requirement(obj, group))
+        .collect()
 }
 
 /// Records the answer about one target and asks about the next.

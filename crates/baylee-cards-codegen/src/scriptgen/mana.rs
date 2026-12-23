@@ -6,7 +6,11 @@ use super::{
     object_cost, plain_number, stat_atom,
 };
 
-type SpendRestriction = (String, Option<&'static str>, Option<String>);
+pub(super) type SpendRestriction = (
+    String,
+    Option<std::borrow::Cow<'static, str>>,
+    Option<String>,
+);
 
 enum ManaSpendRider {
     None,
@@ -184,7 +188,7 @@ impl Tx<'_> {
             effects
                 .into_iter()
                 .map(|only| {
-                    let mut expr = match uses {
+                    let mut expr = match &uses {
                         None => format!("{only}.restricted(&{name}, {rider})"),
                         Some(uses) => format!("{only}.restricted_for(&{name}, {rider}, {uses})"),
                     };
@@ -2582,29 +2586,36 @@ impl Tx<'_> {
             "CantCastNonArtifactSpells" => {
                 return Some((
                     "Filter::ARTIFACT".to_string(),
-                    Some("ManaUse::NonSpellPaymentsOrMatchingSpells"),
+                    Some("ManaUse::NonSpellPaymentsOrMatchingSpells".into()),
                     None,
                 ));
             }
             "CumulativeUpkeep" => {
                 return Some((
                     "Filter::Any".to_string(),
-                    Some("ManaUse::CumulativeUpkeep"),
+                    Some("ManaUse::CumulativeUpkeep".into()),
                     None,
                 ));
             }
             "Activated" => {
-                return Some(("Filter::Any".to_string(), Some("ManaUse::Abilities"), None));
+                return Some((
+                    "Filter::Any".to_string(),
+                    Some("ManaUse::Abilities".into()),
+                    None,
+                ));
             }
             "Spell" => return Some(("Filter::Any".to_string(), None, None)),
             "nonSpell" => {
                 return Some((
                     "Filter::Not(&Filter::Any)".to_string(),
-                    Some("ManaUse::NonSpellPaymentsOrMatchingSpells"),
+                    Some("ManaUse::NonSpellPaymentsOrMatchingSpells".into()),
                     None,
                 ));
             }
             _ => {}
+        }
+        if let Some(only) = self.values_only_payments(trimmed) {
+            return Some(only);
         }
         let mut spell_any = false;
         let mut act_any = false;
@@ -2639,15 +2650,17 @@ impl Tx<'_> {
         let saved = self.unclaimed.take();
         let out = if has_act && !has_spell {
             self.parse_spend_side(act_any, &act_parts)
-                .map(|expr| (expr, Some("ManaUse::Abilities"), None))
+                .map(|expr| (expr, Some("ManaUse::Abilities".into()), None))
         } else if has_spell && has_act {
             let se = self.parse_spend_side(spell_any, &spell_parts);
             let ae = self.parse_spend_side(act_any, &act_parts);
             match (se, ae) {
                 (Some(se), Some(ae)) if se == ae => {
-                    Some((se, Some("ManaUse::SpellsOrAbilities"), None))
+                    Some((se, Some("ManaUse::SpellsOrAbilities".into()), None))
                 }
-                (Some(se), Some(ae)) => Some((se, Some("ManaUse::SpellsOrAbilities"), Some(ae))),
+                (Some(se), Some(ae)) => {
+                    Some((se, Some("ManaUse::SpellsOrAbilities".into()), Some(ae)))
+                }
                 _ => None,
             }
         } else {
@@ -2660,7 +2673,7 @@ impl Tx<'_> {
         out
     }
 
-    fn parse_spend_side(&self, any: bool, parts: &[String]) -> Option<String> {
+    pub(super) fn parse_spend_side(&self, any: bool, parts: &[String]) -> Option<String> {
         let filter = if parts.is_empty() {
             "Filter::Any".to_string()
         } else {
@@ -3369,7 +3382,7 @@ fn dynamic_filter_scalar_atom(def: &str) -> Option<String> {
     )
 }
 
-fn normalize_spend_valid(raw: &str) -> String {
+pub(super) fn normalize_spend_valid(raw: &str) -> String {
     let s = raw.trim();
     if s.starts_with("wasCast") || s.starts_with("!wasCast") {
         return format!("Card.{s}");

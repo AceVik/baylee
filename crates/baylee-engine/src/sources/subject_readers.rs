@@ -48,6 +48,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             Effect::ChooseLandwalk { target, .. }
             | Effect::CreateTokenCopy { target, .. }
             | Effect::CopySpellOrAbility { target, .. }
+            | Effect::CopyForEachItCouldTarget { target, .. }
             | Effect::RedirectNextChosenSourceDamageToTarget { target }
             | Effect::PreventDamageFromTargetingCausesThisTurn { target }
             | Effect::GrantSpecialActionUntilEndOfTurn {

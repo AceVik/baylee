@@ -414,6 +414,25 @@ pub(super) fn exec_immediate(
             mods,
             may_choose_new_targets,
         ),
+        Effect::CopyForEachItCouldTarget {
+            target,
+            controller,
+            others,
+            players,
+            not_its_target,
+            one,
+        } => super::copy_each::start(
+            state,
+            res,
+            &super::copy_each::Asked {
+                target,
+                controller,
+                others,
+                players,
+                not_its_target,
+                one,
+            },
+        ),
         Effect::ControlPlayerPlayCard { player } => {
             let player = players_of(player, state, you, res).first().copied()?;
             let options = state.zones.list(ZoneLocation::Hand(player)).clone();

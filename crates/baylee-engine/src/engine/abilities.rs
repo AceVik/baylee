@@ -55,8 +55,16 @@ pub struct ActivationPrice {
     /// Exact incarnation of the permanent that granted this ability, when
     /// its cost or effect names that permanent rather than its recipient.
     pub grantor: Option<baylee_core::ids::DamageSourceRef>,
+    /// The kinds the ability is of, which some mana pays for alone. Read off
+    /// the ability again wherever a price is determined, so no hash needs it.
+    pub kinds: casting::AbilityKinds,
 }
 impl ActivationPrice {
+    /// What the mana of this price is spent on: an ability of `source`.
+    pub(super) const fn spend(&self, source: baylee_core::ids::ObjectId) -> casting::SpendFor {
+        casting::SpendFor::AbilityOf(source, self.kinds)
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub(super) fn new(cost: &Cost, allowance: casting::SourceAllowance) -> Self {
         Self {
@@ -65,6 +73,7 @@ impl ActivationPrice {
             imposed: 0,
             allowance,
             grantor: None,
+            kinds: casting::AbilityKinds::default(),
         }
     }
 

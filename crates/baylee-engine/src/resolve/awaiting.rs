@@ -1990,6 +1990,10 @@ pub enum AwaitingOp {
         /// Whether only what leaves the hand is remembered.
         from_hand: bool,
     },
+    // Lane "values", 23.12.2026.
+    /// The order of the copies of `Effect::CopyForEachItCouldTarget`, or
+    /// which one there is.
+    CopyEach(Box<super::copy_each::CopyEach>),
 }
 
 /// Work to resume after an optional life payment.
@@ -2872,6 +2876,9 @@ impl AwaitingOp {
             } => {
                 crate::state::structural_fingerprint(&(255_u8, 868_u16, player, buried, from_hand))
                     .max(1)
+            }
+            Self::CopyEach(copies) => {
+                crate::state::structural_fingerprint(&(255_u8, 948_u16, copies)).max(1)
             }
             _ => 0,
         }

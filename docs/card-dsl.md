@@ -4378,6 +4378,17 @@ The offer and payment share this admission rule. An unrelated payment excludes
 mana reserved for an instructed cast; eligible land mana abilities can still
 consume the reserved mana while producing the chosen spell's payment.
 
+`ManaUse::Only(&[PaymentKind, …])` lists the payments a restriction names when
+they are more than spells and sources: an ability of one kind
+(`PaymentKind::Ability(ActivatedAbilityKind::Equip)`; a power-up ability, a
+Class level), turning a permanent face up, unlocking a door, foretelling, a
+spell cast face down or for its disturb cost, and
+`PaymentKind::MatchingSpell` for the spells of the restriction's own filter.
+`for_abilities_matching` narrows the source of the ability or the permanent
+turned up. A seat is told of a source and not of its abilities, so
+`LegalActions::restricted_taps` names a source only where such mana pays for
+everything that source still owes.
+
 `cargo xtask codegen --subtypes` regenerates only the append-only subtype table;
 `--check` verifies it without writing. It can be used independently of a corpus
 checkout and does not rewrite card implementations. The Scryfall catalog reader

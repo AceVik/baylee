@@ -1247,14 +1247,14 @@ pub mod prelude {
         DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil, FaceDownSpec,
         Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound,
         ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource,
-        MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest,
-        PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel,
-        PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject,
-        RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice,
-        SkippedPart, SourceLeaveAction, SpendRider, StateSubject, StateTransition, SubtypeKind,
-        TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef,
-        TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome,
-        ZoneSel,
+        MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PaymentKind,
+        PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter,
+        PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount,
+        RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest,
+        SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject,
+        StateTransition, SubtypeKind, TargetChooser, TargetConstraint, TargetReq, TargetSlot,
+        TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind,
+        VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{

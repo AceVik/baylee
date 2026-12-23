@@ -196,6 +196,7 @@ pub fn condition_holds_with_context(
         | Condition::TargetSpellWouldDestroy(_)
         | Condition::EvolveFromEvent
         | Condition::EventManaSpentAboveStats
+        | Condition::EventSpellCouldTarget(_)
         | Condition::RememberedMatches(_)
         | Condition::RelatedCardStillExiled
         | Condition::YouAreRememberedPlayer => false,
@@ -1311,6 +1312,7 @@ pub(crate) fn condition_reads_event(condition: Condition) -> bool {
         | Condition::SoulbondEventCanPair
         | Condition::EvolveFromEvent
         | Condition::EventManaSpentAboveStats
+        | Condition::EventSpellCouldTarget(_)
         | Condition::ObjectMatches {
             what: &baylee_cards_dsl::TargetSpec::EventObject,
             ..
@@ -1520,6 +1522,12 @@ pub(crate) fn condition_with_event_amount(
         Condition::EventManaSpentAboveStats => {
             increment_holds(state, context.source, source_version, event)
         }
+        Condition::EventSpellCouldTarget(filter) => event.is_some_and(|spell| {
+            crate::resolve::permanents_it_could_target(state, spell)
+                .into_iter()
+                .filter_map(|id| state.object(id))
+                .any(|object| matches_with_context(filter, state, object, you, context))
+        }),
         Condition::TributeWasNotPaid => tribute_was_not_paid(state, context.source, source_version),
         Condition::OptionalCostPaid => state
             .damage_source(context.source, source_version)

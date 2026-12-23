@@ -440,6 +440,17 @@ pub(crate) fn matches_projected_with_choices(
                 + extra_count
                 == 1
         }
+        Filter::TargetsOnePermanentOrPlayer => {
+            let (objects, players) = crate::resolve::aims_of(obj);
+            let first = objects.first();
+            objects.iter().all(|id| Some(id) == first)
+                && usize::from(first.is_some()) + players.len() == 1
+                && first.is_none_or(|id| {
+                    state
+                        .object(*id)
+                        .is_some_and(|target| target.zone == Zone::Battlefield)
+                })
+        }
         Filter::HasManaAbility => {
             (chars.has_mana_ability && chars.abilities_lost.is_none() && !chars.rules_text_lost)
                 || !crate::casting::intrinsic_mana_colors(state, obj.id).is_empty()

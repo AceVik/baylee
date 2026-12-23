@@ -4374,6 +4374,8 @@ impl Tx<'_> {
                         self.wave29d_counter_target_valid_targeting(valid, p)
                     } else if api == "Counter" {
                         self.counter_or_stack_target(valid, p.peek("TargetType"), true)
+                    } else if api == "CopySpellAbility" && p.has("CopyForEachCanTarget") {
+                        self.values_spell_with_one_target(valid, p)
                     } else if api == "CopySpellAbility"
                         && !p.has("TargetType")
                         && !p.has("Defined")
@@ -8412,6 +8414,9 @@ impl Tx<'_> {
                 "`CopySpellAbility` on a card whose Oracle creates a token copy directly"
                     .to_string(),
             );
+        }
+        if p.has("CopyForEachCanTarget") {
+            return self.values_copy_for_each(p, target, targets_here);
         }
         if let Some(effs) = self.wave29c_copy_spell_ability_special(p, target, targets_here) {
             return Some(effs);

@@ -854,6 +854,12 @@ pub enum Filter {
     /// new object (CR 400.7). Recorded only while a card in the game asks.
     /// Appended to preserve replay identities.
     HasDealtDamage,
+    // --- lane "values" (23.12.2026) ---
+    /// A spell or ability that targets only a single permanent or player,
+    /// however often it says "target" (*Radiate*): neither one that targets a
+    /// card in a graveyard nor one that targets another spell. Appended to
+    /// preserve replay identities.
+    TargetsOnePermanentOrPlayer,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

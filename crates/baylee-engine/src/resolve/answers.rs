@@ -1835,13 +1835,22 @@ pub(super) fn resume_targets_inner(
     objects: &[ObjectId],
     players: &[PlayerId],
 ) -> Flow {
-    if !matches!(res.awaiting, Some(AwaitingOp::NewTargets(_))) {
+    if !matches!(
+        res.awaiting,
+        Some(AwaitingOp::NewTargets(_) | AwaitingOp::CopyEach(_))
+    ) {
         return resume(state, res, objects);
     }
-    let Some(AwaitingOp::NewTargets(retarget)) = res.awaiting.take() else {
-        unreachable!("matched just above")
+    let next = match res.awaiting.take() {
+        Some(AwaitingOp::NewTargets(change)) => {
+            retarget::answer(state, res, *change, objects, players)
+        }
+        Some(AwaitingOp::CopyEach(copies)) => {
+            copy_each::answer(state, res, *copies, objects, players)
+        }
+        _ => unreachable!("matched just above"),
     };
-    if let Some(pending) = retarget::answer(state, res, *retarget, objects, players) {
+    if let Some(pending) = next {
         return Flow::Wait(pending);
     }
     advance_program(res);

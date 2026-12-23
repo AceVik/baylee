@@ -330,7 +330,7 @@ impl Tx<'_> {
              Filter::Or(&[Filter::InZone(ZoneRef::Hand), \
              Filter::And(&[Filter::InZone(ZoneRef::Stack), Filter::CastFromHand])])]))"
                 .to_string(),
-            Some("ManaUse::NonSpellPaymentsOrMatchingSpells"),
+            Some("ManaUse::NonSpellPaymentsOrMatchingSpells".into()),
             None,
         )
     }

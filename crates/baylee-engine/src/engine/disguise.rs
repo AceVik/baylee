@@ -103,11 +103,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.turn_face_up_parts_payable(o.controller, id, parts)
                         && self.can_pay_mana(
                             o.controller,
-                            super::casting::SpendFor::OtherFrom(
+                            super::casting::SpendFor::Special(
                                 baylee_core::ids::DamageSourceRef {
                                     object: id,
                                     version: o.version,
                                 },
+                                super::casting::PaidAction::TurnFaceUp,
                             ),
                             &mana.with_x(0),
                         )
@@ -203,7 +204,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if super::casting::pay_mana_for(
             &mut self.state,
             player,
-            super::casting::SpendFor::OtherFrom(origin),
+            super::casting::SpendFor::Special(origin, super::casting::PaidAction::TurnFaceUp),
             &cost,
         )
         .is_none()

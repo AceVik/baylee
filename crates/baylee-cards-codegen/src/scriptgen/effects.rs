@@ -330,7 +330,10 @@ impl Tx<'_> {
         if attacking && (!tapped || haste) {
             return self.deny("an attacking token with unsupported entry modifiers".to_string());
         }
-        if owner != "PlayerRel::You" && (tapped || attacking || haste) {
+        if owner != "PlayerRel::You" && tapped && !attacking && !haste {
+            return self.values_tapped_tokens_for(p, owner);
+        }
+        if owner != "PlayerRel::You" && (attacking || haste) {
             return self
                 .deny("a modified token created under another player's control".to_string());
         }

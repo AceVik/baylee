@@ -1620,6 +1620,7 @@ impl Effect {
             | Effect::BecomeCopyUntilYourNextTurn { .. }
             | Effect::BecomeCopyWhile { .. }
             | Effect::CopySpellOrAbility { .. }
+            | Effect::CopyForEachItCouldTarget { .. }
             | Effect::RollDice { .. }
             | Effect::RollDiceEx { .. }
             | Effect::GrantProtectionFromChosenColorUntilEot { .. }

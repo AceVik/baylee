@@ -226,6 +226,53 @@ fn tokens_with_entry_words_of_their_own() {
             "who: PlayerRel::Chosen, tapped: true",
         ],
     );
+    // A token without a size is made by the one player it goes to.
+    let clue = "TokenTapped$ True | TokenScript$ c_a_clue_draw";
+    holds_with_tokens(
+        &sorcery(
+            "Sleepy Hint",
+            &format!("A:SP$ Token | ValidTgts$ Opponent | TokenOwner$ Targeted | {clue}"),
+        ),
+        &["Effect::AsPlayer { who: PlayerRel::Chosen, effects: &[Effect::CreateTokenModified {"],
+    );
+    holds_with_tokens(
+        &sorcery(
+            "Shared Hint",
+            &format!("A:SP$ Token | ValidTgts$ Opponent | TokenOwner$ TargetedAndYou | {clue}"),
+        ),
+        &[
+            "tapped: true, haste: false }, Effect::AsPlayer { who: PlayerRel::Chosen, effects: &[Effect::CreateTokenModified {",
+        ],
+    );
+    // Not one player's instruction.
+    assert!(refused_with_tokens(&sorcery(
+        "Common Hint",
+        &format!("A:SP$ Token | TokenOwner$ Player | {clue}"),
+    )));
+    let watched = |lasts: &str| {
+        enters(
+            "Loud Herald",
+            &format!(
+                "SVar:Go:DB$ Token | TokenScript$ r_1_1_goblin | TokenTapped$ True | TokenOwner$ Player | RememberTokens$ True | SubAbility$ Goad\n\
+                 SVar:Goad:DB$ Goad | Defined$ Remembered | Duration$ {lasts} | SubAbility$ Done\n\
+                 SVar:Done:DB$ Cleanup | ClearRemembered$ True"
+            ),
+        )
+    };
+    for (lasts, duration) in [
+        ("Permanent", "Duration::Indefinitely"),
+        ("AsLongAsInPlay", "Duration::WhileSourceOnBattlefield"),
+    ] {
+        holds_with_tokens(
+            &watched(lasts),
+            &[
+                "who: PlayerRel::EachPlayer, tapped: true",
+                "only_found: true",
+                &format!("modifier: Modifier::Goaded, duration: {duration}"),
+            ],
+        );
+    }
+    assert!(refused_with_tokens(&watched("UntilTheCowsComeHome")));
     assert!(refused_with_tokens(&sorcery(
         "Angry Gift",
         "A:SP$ Token | ValidTgts$ Player | TokenOwner$ ThisTargetedPlayer | TokenAttacking$ True | TokenScript$ r_1_1_goblin",
@@ -2308,4 +2355,68 @@ fn what_becomes_attached() {
     assert!(refused_with_tokens(&bramble("Creature")));
     // Compared with the Aura itself.
     refuses(&brood("TargetRelativeToSource$ Permanent.nonLand+cmcLEX"));
+}
+
+/// "Spend this mana only to cast an Equipment spell or activate an equip
+/// ability": kinds of payments, beside or instead of spells.
+#[test]
+fn mana_for_kinds_of_payments() {
+    let source = |only: &str| {
+        gadget(
+            "Narrow Spring",
+            &format!("A:AB$ Mana | Cost$ T | Produced$ R | RestrictValid$ {only}"),
+        )
+    };
+    for (only, parts) in [
+        (
+            "Spell.Clue,Activated.Equip",
+            &[
+                "ManaUse::Only(&[PaymentKind::MatchingSpell, PaymentKind::Ability(ActivatedAbilityKind::Equip)])",
+                "artifact::CLUE",
+            ][..],
+        ),
+        (
+            "Activated.PowerUp",
+            &[
+                ".restricted_for(&Filter::Any, SpendRider::None, ManaUse::Only(&[PaymentKind::Ability(ActivatedAbilityKind::PowerUp)]))",
+            ],
+        ),
+        (
+            "Spell.Instant,Spell.Sorcery,Activated.ClassLevelUp",
+            &["PaymentKind::MatchingSpell, PaymentKind::Ability(ActivatedAbilityKind::ClassLevel)"],
+        ),
+        (
+            "Spell.isCastFaceDown,Static.isTurnFaceUp+Creature",
+            &[
+                "ManaUse::Only(&[PaymentKind::FaceDownSpell, PaymentKind::TurningFaceUp])).for_abilities_matching(&Filter::CREATURE)",
+            ],
+        ),
+        (
+            "Spell.Enchantment,Static.Unlock,Static.isTurnFaceUp",
+            &[
+                "restricted_for(&Filter::ENCHANTMENT",
+                "[PaymentKind::MatchingSpell, PaymentKind::UnlockingDoor, PaymentKind::TurningFaceUp]",
+            ],
+        ),
+        (
+            "Static.Foretelling,Spell.Instant,Spell.Sorcery",
+            &["[PaymentKind::MatchingSpell, PaymentKind::Foretelling]"],
+        ),
+        (
+            "Spell.Disturb,Spell.Instant,Spell.Sorcery",
+            &["[PaymentKind::MatchingSpell, PaymentKind::DisturbSpell]"],
+        ),
+    ] {
+        holds(&source(only), parts);
+    }
+    for bad in [
+        // Of what is turned up and whose ability is activated, only one can
+        // be narrowed.
+        "Activated.Equip,Static.isTurnFaceUp+Creature",
+        "Static.ManifestUp+Creature,Static.MorphUp",
+        "Static.Foretelling,Spell.withForetell",
+        "CostContainsX",
+    ] {
+        refuses(&source(bad));
+    }
 }

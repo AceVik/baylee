@@ -986,6 +986,13 @@ pub enum Condition {
     /// battlefield attacking was never declared (CR 508.4) and does not
     /// count.
     YouWereAttackedThisCombat,
+    // --- lane "values" (23.12.2026) ---
+    /// "If you control one or more other creatures that spell could target"
+    /// (Beamsplitter Mage): the triggering spell could target a permanent
+    /// matching the filter, as
+    /// [`Effect::CopyForEachItCouldTarget`](crate::Effect::CopyForEachItCouldTarget)
+    /// asks it. Appended to preserve replay identities.
+    EventSpellCouldTarget(&'static Filter),
 }
 
 /// Trigger conditions for triggered abilities.

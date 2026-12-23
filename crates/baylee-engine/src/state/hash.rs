@@ -4438,6 +4438,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(1102);
         }
+        F::TargetsOnePermanentOrPlayer => {
+            h.u8(255);
+            h.u16(949);
+        }
     }
 }
 
@@ -4573,6 +4577,7 @@ fn condition_filter_depth_exceeds(cond: &baylee_cards_dsl::Condition, depth: u8)
         }
         C::ControlCount(f, _)
         | C::ControlCountExceptEvent(f, _)
+        | C::EventSpellCouldTarget(f)
         | C::ControlCountAtMost(f, _)
         | C::BattlefieldCount(f, _)
         | C::BattlefieldCountAtMost(f, _)

@@ -2707,9 +2707,24 @@ pub enum ActivatedAbilityKind {
     /// Cycling and typecycling abilities (CR 702.29a, 702.29e).
     Cycling,
     // --- end of lane "statics" ---
+    // --- lane "values" ---
+    /// A Class's level abilities (CR 716.2a).
+    ClassLevel,
+    // --- end of lane "values" ---
 }
 
 impl ActivatedAbilityKind {
+    /// Every kind there is, in the order they are declared.
+    pub const ALL: [Self; 7] = [
+        Self::Boast,
+        Self::Ninjutsu,
+        Self::PowerUp,
+        Self::Equip,
+        Self::Crew,
+        Self::Cycling,
+        Self::ClassLevel,
+    ];
+
     /// Whether `ability` is one of this kind, read off what the keyword stands
     /// for: a definition holds no keyword's name.
     #[must_use]
@@ -2762,6 +2777,7 @@ impl ActivatedAbilityKind {
                 .any(|part| matches!(part, CostPart::Crew(_))),
             Self::Cycling => ability.is_cycling(),
             Self::PowerUp => reduction == POWER_UP,
+            Self::ClassLevel => matches!(effects, [Effect::SetClassLevel(_)]),
         }
     }
 }

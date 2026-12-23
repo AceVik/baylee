@@ -1057,6 +1057,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::CastForBlitz
         | Filter::Emerged
         | Filter::HasDealtDamage
+        | Filter::TargetsOnePermanentOrPlayer
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)
         | Filter::AttackingDefender(_)

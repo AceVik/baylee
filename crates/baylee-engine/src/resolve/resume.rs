@@ -1571,7 +1571,7 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
-        AwaitingOp::NewTargets(_) => {
+        AwaitingOp::NewTargets(_) | AwaitingOp::CopyEach(_) => {
             unreachable!("a change of targets resumes via resume_targets")
         }
         AwaitingOp::SearchTakeover { agent, library, .. } => {

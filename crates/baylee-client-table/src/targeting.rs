@@ -758,6 +758,9 @@ fn matches_at(
         // face-down bail above is what keeps the two apart.
         Filter::IsToken => object.status.contains(baylee_view::ObjectStatus::TOKEN) || (object.token.is_some() && !object.status.contains(baylee_view::ObjectStatus::MELDED_CARD)),
         Filter::WithSingleTarget => object.stack_item.is_some() && object.targets.len() == 1,
+        Filter::TargetsOnePermanentOrPlayer => {
+            return targets_one_permanent_or_player(view, object);
+        }
         Filter::TargetsPermanentYouControl => {
             return targets_permanent_you_control(view, object);
         }
@@ -1169,6 +1172,22 @@ fn matches_at(
             | baylee_cards_dsl::ZoneRef::Hand => return None,
         },
     })
+}
+
+/// Whether everything it targets is one permanent or one player ("targets
+/// only a single permanent or player").
+fn targets_one_permanent_or_player(view: &PlayerView, object: &PublicObject) -> Option<bool> {
+    let Some(first) = object.targets.first() else {
+        return Some(false);
+    };
+    if object.targets.iter().any(|target| target != first) {
+        return Some(false);
+    }
+    let baylee_core::ids::TargetRef::Object(reference) = first else {
+        return Some(true);
+    };
+    let target = view.target_object(*reference)?;
+    Some(target.is_current && target.zone == baylee_view::LogZone::Battlefield)
 }
 
 /// Read exact target incarnations, never a later permanent at the same handle.

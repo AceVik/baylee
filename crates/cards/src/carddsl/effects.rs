@@ -437,6 +437,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::CopyResolvingSpell { .. }
         | Effect::CopyThisSpell { .. }
         | Effect::CopySpellOrAbility { .. }
+        | Effect::CopyForEachItCouldTarget { .. }
         | Effect::ChangeController { .. }
         | Effect::GainControlAll { .. }
         | Effect::ExchangeControl

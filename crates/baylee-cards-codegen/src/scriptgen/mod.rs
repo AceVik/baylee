@@ -645,6 +645,10 @@ struct Tx<'a> {
     /// `None` on every other kind of line: what "that player" means is the
     /// trigger's to say.
     trigger_mode: Option<String>,
+    /// Whether the `SpellCast` line being read watches for a spell that
+    /// targets only this permanent: "each other creature" is another than
+    /// this one then, whatever the spell targets by the time it is copied.
+    values_only_this_is_targeted: bool,
     /// Which side of a block the `T:` line being read puts its source on,
     /// and the half it read ([`Tx::block_trigger`]); `None` on every other
     /// line.
@@ -1047,6 +1051,7 @@ impl<'a> Tx<'a> {
             has_x: false,
             on_a_spell: false,
             trigger_mode: None,
+            values_only_this_is_targeted: false,
             block_line: None,
             block_line_one_or_more: false,
             block_half: None,

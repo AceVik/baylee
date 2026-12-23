@@ -685,6 +685,12 @@ fn reads_event(effect: &Effect) -> bool {
             amount,
             ..
         } => reads_target(*target) || reads_player(*controller) || reads_amount(*amount),
+        Effect::CopyForEachItCouldTarget {
+            target,
+            controller,
+            others,
+            ..
+        } => reads_target(*target) || reads_player(*controller) || reads_filter(others),
         Effect::SearchLibraryOf { library, .. } => reads_player(*library),
         Effect::PumpFilter {
             controlled_by,

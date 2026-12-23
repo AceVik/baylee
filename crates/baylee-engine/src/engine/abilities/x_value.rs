@@ -222,11 +222,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             } else {
                 0
             };
-            let upper =
-                casting::spendable_units(&self.state, player, casting::SpendFor::Ability(source))
-                    .saturating_add(self.state.granted_colorless_capacity(player))
-                    .saturating_add(credit)
-                    .saturating_add(wb_cap);
+            let what = casting::SpendFor::AbilityOf(source, self.ability_kinds(source, index));
+            let upper = casting::spendable_units(&self.state, player, what)
+                .saturating_add(self.state.granted_colorless_capacity(player))
+                .saturating_add(credit)
+                .saturating_add(wb_cap);
             let additional_life =
                 i32::try_from(self.mana_activation_life(source, index)).map_err(|_| {
                     EngineError::IllegalAction("activation life exceeds available life")

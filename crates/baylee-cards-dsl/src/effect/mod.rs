@@ -7330,6 +7330,32 @@ pub enum Effect {
         mods: &'static [crate::ability::CopyMod],
     },
     // --- end of lane "values", bundle 3 ---
+    // --- lane "values", bundle 4 ---
+    /// "Copy that spell for each other creature you control that the spell
+    /// could target. Each copy targets a different one of those creatures"
+    /// (Zada, Hedron Grinder; CR 707.10d). What it could target is asked of
+    /// the original and its controller, for each instance of the word
+    /// "target". Whoever controls the copies says in which order they are put
+    /// on the stack.
+    CopyForEachItCouldTarget {
+        /// The spell or ability to copy (`Spell`, `AbilityOnStack` or
+        /// `SpellOrAbility` for the first target, or `EventObject`).
+        target: TargetSpec,
+        /// Who copies it and controls the copies.
+        controller: PlayerRel,
+        /// The permanents that get a copy, read for `controller`.
+        others: &'static Filter,
+        /// Each player gets one too (Radiate).
+        players: bool,
+        /// Leaves out what the original targets now ("each other Golem"),
+        /// which `others` says itself where it means this permanent.
+        not_its_target: bool,
+        /// Only one of them, chosen by `controller`: "choose one of those
+        /// creatures. Copy that spell. The copy targets the chosen creature"
+        /// (CR 707.10e).
+        one: bool,
+    },
+    // --- end of lane "values", bundle 4 ---
 }
 
 /// The creatures of an [`Effect::ReselectAttacked`].
