@@ -39,6 +39,7 @@ impl RawPolicy {
             "expected complete exact duel catalog"
         );
         player.set_strict_raw();
+        player.prepare_duel_graphs()?;
         Ok(Self { player, depth })
     }
 }

@@ -61,6 +61,7 @@ mod memory;
 mod memory_tests;
 pub use memory::MemoryReset4;
 mod menu;
+mod owned;
 pub use identity::{ModelIdentity, inspect_model_identity};
 pub use menu::{MenuStats4, PayableMenu4, planned_cast};
 mod policy;
@@ -1024,18 +1025,13 @@ impl NetPlayer4 {
             Backend::Lockstep(seat) => return seat.run(row),
             Backend::Owned(sessions) => sessions,
         };
-        let depth = depth_graph(k_val);
-        let session = match sessions.entry(depth) {
-            std::collections::btree_map::Entry::Occupied(loaded) => loaded.into_mut(),
-            std::collections::btree_map::Entry::Vacant(slot) => {
-                let path = self.model_dir.join(format!("model.k{depth}.onnx"));
-                identity::verify_depth_graph(&path, depth, &self.model_identity)?;
-                let session = load_session(&path)?;
-                abi::validate(&session, self.encoder_version)?;
-                identity::verify_depth_graph(&path, depth, &self.model_identity)?;
-                slot.insert(session)
-            }
-        };
+        let session = owned::session(
+            sessions,
+            &self.model_dir,
+            &self.model_identity,
+            self.encoder_version,
+            depth_graph(k_val),
+        )?;
         inference::run_rows(session, &[&row], self.d_model)?
             .pop()
             .context("the graph answered no row")

@@ -2071,8 +2071,11 @@ The first authorized observation supplies starting life in each format.
 For a strict raw diagnostic, call `RawPolicy::load` with an independently
 pinned E10 or E11 `ModelIdentity` and a fixed depth from 1 to 8. This
 loads a dedicated player with the exact catalog and greedy raw selection.
-Keep the files immutable throughout play. The runtime verifies additional
-depth graphs when needed. Use `Duel::bind_raw` on a fresh host. It reseeds
+Keep the files immutable throughout play. Before any deal, load both the
+observation and decision sessions. `RawPolicy::load` reuses the already
+checked default graph at its depth and verifies additional graphs through
+the inference loader. No observations or decisions run during this check.
+Use `Duel::bind_raw` on a fresh host. It reseeds
 the player with `policy_seed` on the public table ID suffixed by `/network`
 and the physical seat, then initializes it and holds it for the game.
 Before every decision `RawDuel::step` feeds the passive seat view to
