@@ -1211,6 +1211,7 @@ impl Effect {
             | Effect::Proliferate
             | Effect::LoseGame
             | Effect::PlayersLoseGame { .. }
+            | Effect::ReflexiveAbility { .. }
             | Effect::WinGame
             | Effect::DrawGame
             | Effect::ExchangeBlockersOfTargetAttackers
