@@ -613,6 +613,7 @@ impl SpellMode {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
         }
     }
 }
@@ -1224,7 +1225,10 @@ pub mod prelude {
         ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts,
         SpellParts, StaticParts, TriggeredParts,
     };
-    pub use crate::cost::{AltCondition, AlternativeCost, Cost, CostPart, CostReduction};
+    pub use crate::cost::{
+        AltCondition, AlternativeCost, Cost, CostDeed, CostFrom, CostPart, CostReduction, CostTo,
+        MoveCost,
+    };
     /// The ids assigned to the counters that carry no rule of their own.
     ///
     /// The *module*, for [`index`]'s reason one import down: a card writes
@@ -1244,29 +1248,35 @@ pub mod prelude {
         ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource,
         MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest,
         PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel,
-        ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
-        RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
-        SpendRider, StateSubject, StateTransition, TargetChooser, TargetConstraint, TargetReq,
-        TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
-        VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+        PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject,
+        RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice,
+        SourceLeaveAction, SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser,
+        TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
+        TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    };
+    // Lane "zones", 22.12.2026.
+    pub use crate::effect::{
+        AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour,
     };
     pub use crate::effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
     pub use crate::filter::{
-        Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+        DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };
     pub use crate::static_ability::{
         AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
         CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope,
-        DamagedByScope, Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric,
-        GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp,
-        MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
-        ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
-        ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
+        DamagedByScope, DestructionInstead, DrawInstead, Duration, EntryInsteadZone,
+        EntryPredicate, EquipTargetMetric, GraveyardAltKind, GraveyardExileRider,
+        GraveyardRedirectDest, HandSizeChange, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier,
+        MultiDrawReplacementKind, NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric,
+        StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
+        ZonePlayManaSpending,
     };
+    pub use crate::static_rule::{Activations, StaticRule, TapPower, TapUse};
     pub use crate::{
-        ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CommanderRule, Coverage,
-        EMBALM_MODS, ETERNALIZE_MODS, Emerge, EnterModifier, Escape, FaceDef, GiftKind, KeywordSet,
-        PartnerKind, Prototype,
+        ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CardPhrase, CommanderRule,
+        CopyLimit, Coverage, DeckRule, EMBALM_MODS, ETERNALIZE_MODS, Emerge, EnterModifier, Escape,
+        FaceDef, GiftKind, KeywordSet, PartnerKind, Prototype,
     };
     pub use crate::{SpecialActionCost, SpecialActionEffect, SpecialActionTiming, TextWordKind};
     pub use crate::{

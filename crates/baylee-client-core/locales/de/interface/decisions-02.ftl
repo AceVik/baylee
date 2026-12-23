@@ -273,6 +273,7 @@ CastImpending = Drohendes Unheil
 CastAwaken = Erwachen
 CastBeamMeUp = Beam mich hoch
 CastMayhem = Chaos
+CastHarmonize = Harmonisieren
 CastDash = Sturmangriff
 CastBlitz = Blitzangriff
 CastWarp = Warp

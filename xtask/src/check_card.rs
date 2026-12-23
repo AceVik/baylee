@@ -484,7 +484,8 @@ pub(crate) fn check_type_line_matches_the_printing(
         return;
     }
     for (at, (line, face)) in printed_lines.iter().zip(def.faces).enumerate() {
-        if printed_subtypes(line).is_none() {
+        let line = baylee_cards_codegen::scryfall::current_type_line(line);
+        if printed_subtypes(&line).is_none() {
             continue;
         }
         tally.type_lines += 1;

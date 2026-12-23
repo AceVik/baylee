@@ -10,13 +10,19 @@ pub mod ability;
 pub mod build;
 pub mod cost;
 pub mod counters;
+pub mod deck_rule;
 pub mod effect;
 pub mod filter;
+mod lane_filters;
 pub mod mana_rule;
 pub mod manaread;
+pub mod parts;
+mod per_player;
 pub mod special;
 pub mod static_ability;
+pub mod static_rule;
 pub mod text;
+pub use parts::Parts;
 pub use special::{SpecialActionCost, SpecialActionEffect, SpecialActionTiming};
 pub use text::TextWordKind;
 
@@ -134,7 +140,10 @@ pub use build::{
     ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts, SpellParts,
     StaticParts, TriggeredParts,
 };
-pub use cost::{AltCondition, AlternativeCost, Cost, CostPart, CostReduction};
+pub use cost::{
+    AltCondition, AlternativeCost, Cost, CostDeed, CostFrom, CostPart, CostReduction, CostTo,
+    MoveCost,
+};
 pub use effect::{
     Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
     CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
@@ -144,16 +153,21 @@ pub use effect::{
     LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound, ManaValueCmp,
     ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource, MoveSubject,
     MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest, PeekRestDest,
-    PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, ReflexiveEvent,
-    ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound,
-    RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction, SpendRider, StateSubject,
-    StateTransition, TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay,
-    TokenDef, TriggerRemember, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, PriceTogether,
+    ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
+    RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
+    SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,
+    TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed,
+    VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+};
+// Lane "zones", 22.12.2026.
+pub use effect::{AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour};
+pub use filter::{
+    DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
 };
 // Lane "effects".
 pub use ability::ModesInstead;
 pub use effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
-pub use filter::{Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind};
 pub use manaread::{
     BranchedMana, Conversion, SimpleMana, mana_branched, mana_bundle, mana_conversion, mana_made,
     mana_of_each_color, mana_offer, mana_shape, mana_with_riders, mana_written, simple_mana,
@@ -166,18 +180,23 @@ pub use baylee_core::ids::{CardIndex, SubtypeId};
 pub use baylee_core::mana;
 pub use baylee_core::mana::{ManaColor, ManaCost};
 pub use baylee_core::types::{SupertypeSet, TypeSet};
+pub use deck_rule::{CardPhrase, DeckRule};
 pub use static_ability::{
     AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
     CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope, DamagedByScope,
-    Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric, GraveyardAltKind,
-    GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier,
-    MultiDrawReplacementKind, NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric,
-    StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
-    ZonePlayManaSpending,
+    DestructionInstead, DrawInstead, Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric,
+    GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, HandSizeChange, LAYERS, Layer,
+    LifeGainOp, MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
+    ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
+    ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
+};
+pub use static_rule::{
+    Activations, StaticRule, TapPower, TapUse, cant_be_copied, cost_or_instead, harmonize_cost,
+    is_compleated, sacrificed_after_flash,
 };
 
 /// A compiled card definition: zero-cost, `'static`, registry-resident.
-#[derive(Debug)]
+#[derive(Debug, crate::Parts)]
 pub struct CardDef {
     /// Rules identity, assigned once over the whole card corpus and never
     /// reused (`docs/card-identity.md`). Not a position: most indices name a
@@ -204,6 +223,12 @@ pub struct CardDef {
     /// Fuse (CR 702.102a–d): whether both halves of this split spell card may
     /// be cast together from a player's hand as a fused split spell.
     pub fuse: bool,
+    /// How many copies one deck may hold, where the card prints a number of
+    /// its own. Deck construction only: `baylee_cards::formats` reads it.
+    pub copies: CopyLimit,
+    /// What a deck led by this card can hold that its format would refuse.
+    /// Deck construction only, as [`Self::copies`] is.
+    pub deck_rules: &'static [DeckRule],
 }
 
 impl CardDef {
@@ -377,8 +402,8 @@ impl CardDef {
     }
 
     /// Whether this is a double-faced card under CR 712.1 (transforming DFC,
-    /// modal DFC, or meld card). Split, Adventure, Omen, Flip, and Prepare
-    /// cards are single-faced physical cards.
+    /// modal DFC, or meld card). Split, Adventure, Omen, Vengeance, Flip, and
+    /// Prepare cards are single-faced physical cards.
     #[must_use]
     pub fn is_double_faced(&self) -> bool {
         self.is_meld_card()
@@ -387,6 +412,7 @@ impl CardDef {
                 && !self.is_flip_card()
                 && !self.is_omen_card()
                 && !self.faces[1].adventure
+                && !self.faces[1].aftermath
                 && !self.is_prepare_card())
     }
 
@@ -593,6 +619,8 @@ impl CardDef {
         coverage: Coverage::Unimplemented,
         abilities: &[],
         fuse: false,
+        copies: CopyLimit::Format,
+        deck_rules: &[],
     };
 }
 
@@ -616,7 +644,7 @@ pub enum UseBeyondMana {
 }
 
 /// Prototype's alternative characteristics (CR 702.160, CR 719.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub struct Prototype {
     /// Mana cost, which also determines color and mana value.
     pub cost: ManaCost,
@@ -642,7 +670,7 @@ impl Prototype {
 /// a permanent matching `from` rather than paying the printed mana cost,
 /// reducing the spell's total generic mana cost by the sacrificed permanent's
 /// mana value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub struct Emerge {
     /// Base emerge mana cost.
     pub cost: ManaCost,
@@ -670,7 +698,7 @@ impl Emerge {
 
 /// Escape's cost (CR 702.138a): "Escape—[mana], Exile [N] other cards from
 /// your graveyard." Every printed escape cost is that shape.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::Parts)]
 pub struct Escape {
     /// The mana part, paid rather than the mana cost.
     pub cost: ManaCost,
@@ -681,7 +709,7 @@ pub struct Escape {
 /// "As an additional cost to cast this spell, behold a [filter] or pay [cost]"
 /// (CR 701.60a): choose a permanent you control matching `filter` or reveal a
 /// card in your hand matching `filter`, or pay `cost`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub struct BeholdOrPay {
     /// What permanent or hand card satisfies the behold option.
     pub filter: &'static Filter,
@@ -690,7 +718,7 @@ pub struct BeholdOrPay {
 }
 
 /// One face of a card.
-#[derive(Debug)]
+#[derive(Debug, crate::Parts)]
 #[allow(clippy::struct_excessive_bools)] // card faces accumulate boolean rule markers
 pub struct FaceDef {
     /// Secondary copiable cost and size when cast prototyped (CR 719).
@@ -875,7 +903,8 @@ pub struct FaceDef {
     /// Jump-start (CR 702.133a): cast from owner's graveyard by discarding a card in addition to
     /// its other costs, and exile it instead of putting it anywhere else when leaving the stack.
     pub jump_start: bool,
-    /// Aftermath (CR 702.127a): this split-card half can only be cast from its owner's graveyard,
+    /// Aftermath (CR 702.127a), and the inset Vengeance spell of a creature card, which says the
+    /// same without the keyword: this half can only be cast from its owner's graveyard,
     /// and is exiled instead of put anywhere else when leaving the stack.
     pub aftermath: bool,
     /// Mutate cost to cast this creature spell merging with a non-Human creature you own (CR 702.140).
@@ -1092,7 +1121,9 @@ pub const fn casualty_creature_filter(min_power: u8) -> &'static Filter {
 
 /// Gift promised to a chosen opponent as an optional additional spell cost
 /// (`CR 702.174a–i`).
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Copy, Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize, crate::Parts,
+)]
 pub enum GiftKind {
     /// "Gift a card" — the chosen player draws a card (`CR 702.174e`).
     Card,
@@ -1112,7 +1143,7 @@ pub enum GiftKind {
 }
 
 /// As-it-enters-the-battlefield modifiers (CR 614.1c/d).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum EnterModifier {
     /// Choose and remember an inclusive bounded number before entry.
     ChooseNumber {
@@ -1557,7 +1588,7 @@ impl EnterModifier {
 /// Parameterized keywords (equip {2}, crew N, kicker, ward {2}, …) are NOT
 /// bits — their costs remain typed data. Presence markers may mirror those
 /// definitions when another rule asks whether an object has that ability.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug, crate::Parts)]
 pub struct KeywordSet(u128);
 
 macro_rules! keywords {
@@ -1901,7 +1932,7 @@ mod printed_keyword_tests {
 }
 
 /// Commander eligibility, derived from oracle data at codegen time.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CommanderRule {
     /// Cannot be a commander.
     NotEligible,
@@ -1911,8 +1942,24 @@ pub enum CommanderRule {
     ExplicitlyAllowed,
 }
 
+/// How many copies of a card one deck may hold.
+///
+/// A format counts copies by its own rule: four, or one where every card
+/// stands alone. A card that prints a number of its own is asked first, in
+/// every format, because a card's text overrides the rule it contradicts
+/// (CR 101.1).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum CopyLimit {
+    /// The card says nothing, so the format's own number stands.
+    Format,
+    /// "A deck can have up to seven cards named …": this many.
+    UpTo(u8),
+    /// "A deck can have any number of cards named …".
+    Any,
+}
+
 /// Partner-family membership (CR 702.124).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PartnerKind {
     /// No partner ability.
     None,
@@ -1940,10 +1987,17 @@ pub enum PartnerKind {
     FriendsForever,
     /// "Doctor's companion".
     DoctorsCompanion,
+    /// "Partner—Survivors" (CR 702.124i: only with another of the same words,
+    /// as [`Self::FriendsForever`] is). Appended to preserve definition hashes.
+    Survivors,
+    /// "Partner—Father & son".
+    FatherAndSon,
+    /// "Partner—Character select".
+    CharacterSelect,
 }
 
 /// Implementation coverage of a card (shown in the deckbuilder).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum Coverage {
     /// Rules-complete, tested: every printed sentence is said and the card
     /// is played in its own card test.

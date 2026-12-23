@@ -718,21 +718,31 @@ pub(super) struct PerOpponent {
     min_per_player: u32,
     /// Seat currently being prompted (recorded into `groups` on answer).
     current: Option<PlayerId>,
-    /// Player group bound to each target in `gathered` (populated for `OnePerPlayer`).
+    /// Player group bound to each target in `gathered` (populated where
+    /// `use_zone_group` is set).
     groups: SmallVec<[PlayerId; 4]>,
-    /// When `true`, filter candidates via `eval::same_controller_group`
-    /// (`TargetConstraint::OnePerPlayer`); when `false`, filter by battlefield
-    /// `o.controller` (`TargetSpec::ObjectOfEachOpponent`).
+    /// When `true`, filter candidates via `eval::same_controller_group` and
+    /// record each answer's player; when `false`, filter by battlefield
+    /// `o.controller` and record nobody
+    /// ([`Self::for_each_opponent`] below rules revision 6).
     use_zone_group: bool,
     /// Who answers each prompt.
     chooser: PlayerId,
 }
 
 impl PerOpponent {
+    /// A trigger's "for each opponent, up to one target creature that player
+    /// controls". The player each target was chosen for stays with it, so
+    /// it is illegal once somebody else controls it (CR 608.2b) and a copy's
+    /// new target is that player's too (CR 707.10c, 115.7d).
+    ///
+    /// `COMPAT(rules_revision 6)`: below it (`revision`) a trigger recorded
+    /// no player for its targets.
     fn for_each_opponent(
         spec: baylee_cards_dsl::TargetSpec,
         remaining: Vec<PlayerId>,
         chooser: PlayerId,
+        revision: u16,
     ) -> Self {
         Self {
             spec,
@@ -741,7 +751,7 @@ impl PerOpponent {
             min_per_player: 0,
             current: None,
             groups: SmallVec::new(),
-            use_zone_group: false,
+            use_zone_group: revision >= 6,
             chooser,
         }
     }
@@ -1558,6 +1568,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                 resolve::AwaitingOp::TakeTop { looked, .. }
                 | resolve::AwaitingOp::RestTop { looked, .. },
             ) => looked,
+            Some(resolve::AwaitingOp::PickEach(picking)) => picking.looked(),
             _ => &[],
         }
     }
@@ -2337,7 +2348,9 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
     /// [`EngineError`] on mismatched/illegal actions.
     pub fn apply(&mut self, player: PlayerId, action: PlayerAction) -> Result<(), EngineError> {
         let checkpoint = checkpoint::Checkpoint::capture(self);
-        let result = self.take_answer(player, action);
+        let result = self
+            .take_answer(player, action)
+            .and_then(|()| self.draw_random_targets());
         let result = self
             .state
             .numeric_failure
@@ -2617,6 +2630,7 @@ pub(crate) mod disguise;
 pub(crate) mod division;
 mod room;
 mod storied;
+mod target_count;
 mod targeting;
 pub use decision::{DecisionContext, ability_effects};
 pub use decision_note::DecisionNote;
@@ -2627,6 +2641,7 @@ mod announcement_context;
 mod buyback_tests;
 mod cancel_cast;
 pub(crate) mod cast_wizard;
+mod chance;
 #[cfg(feature = "test-support")]
 pub mod checkpoint;
 #[cfg(not(feature = "test-support"))]
@@ -2634,6 +2649,7 @@ mod checkpoint;
 #[cfg(test)]
 mod checkpoint_tests;
 mod constrained_mana;
+pub(crate) mod cost_deeds;
 pub(crate) mod cost_wizard;
 mod crime;
 mod dilemma;
@@ -2663,6 +2679,7 @@ mod plot;
 pub mod progress;
 #[cfg(not(feature = "test-support"))]
 mod progress;
+mod random_targets;
 mod several_modes;
 // Lookahead in copies of the game (`Engine::fork_for`); feature `fork`: the
 // house's bounded search at a host, and training and evaluation.

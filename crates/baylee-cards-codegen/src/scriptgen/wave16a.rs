@@ -181,6 +181,7 @@ fn is_player_damage_trigger(trigger: &str) -> bool {
         || trigger.starts_with("Trigger::DealsNoncombatDamageToPlayer ")
         || trigger.starts_with("Trigger::DealsDamageToOpponent(")
         || trigger.starts_with("Trigger::OneOrMoreDealCombatDamageToPlayer(")
+        || trigger.starts_with("Trigger::GroupDealsCombatDamageToPlayer(")
         || trigger.starts_with("Trigger::DealsCombatDamageToYou(")
         || trigger.starts_with("Trigger::DealsCombatDamage(")
         || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrPlaneswalker(")
@@ -993,7 +994,7 @@ impl Tx<'_> {
                     let target_spec = match valid.trim() {
                         "Any" => "TargetSpec::AnyTarget".to_string(),
                         "Player" => "TargetSpec::AnyPlayer".to_string(),
-                        "Opponent" | "Player.Opponent" => "TargetSpec::Opponent".to_string(),
+                        "Opponent" | "Player.Opponent" => "TargetSpec::AnyOpponent".to_string(),
                         other => {
                             let filter_expr = self.filter_expr(other)?;
                             let f_ref = self.wave16a_filter_ref(&filter_expr);
@@ -1044,6 +1045,10 @@ impl Tx<'_> {
                 let amount = self.amount_or_count_ext(raw_dmg.trim())?;
                 let event_source = match p.take("DamageSource").as_deref() {
                     None => false,
+                    // Said by an effect's trigger on the damage of its own source.
+                    Some("EffectSource") if trigger.is_some_and(|t| t.contains("Filter::This")) => {
+                        true
+                    }
                     Some("TriggeredSource" | "TriggeredSourceLKICopy") => {
                         // Guard against scripts like Kediss where Forge wrote `ValidTarget$ Player`
                         // while Oracle specifies "deals combat damage to an opponent".

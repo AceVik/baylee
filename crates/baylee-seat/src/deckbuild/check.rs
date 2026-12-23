@@ -305,7 +305,7 @@ fn word(problem: Problem, format: Format) -> String {
             limit,
         } => format!(
             "«{}» is in the deck {have} times, and at most {limit} copies may be (basic lands \
-             aside)",
+             and cards that print a number of their own aside)",
             card(n)
         ),
         Problem::SideboardTooBig { have, limit } => {

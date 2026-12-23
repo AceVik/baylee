@@ -793,6 +793,7 @@ pub(super) fn resume_yes_no_inner(
         .or_else(|| resume_may_exile_graveyard(state, res, answer))
         .or_else(|| super::wave4_combat::resume_myriad_yes_no(state, res, answer))
         .or_else(|| super::set_state::resume_optional_turn_face_up(state, res, answer))
+        .or_else(|| super::ask_players::resume(state, res, answer))
     {
         return flow;
     }
@@ -1226,6 +1227,10 @@ pub(super) fn resume_yes_no_inner(
         }
         res.pc += 1;
         return run(state, res);
+    }
+    if let Some(AwaitingOp::ConfirmPriceTogether { player, price }) = res.awaiting {
+        res.awaiting = None;
+        return super::price_together::answer(state, res, player, price, answer);
     }
     if let Some(AwaitingOp::ConfirmCountedCost {
         on_payment,
@@ -1861,6 +1866,18 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
     }
     if matches!(res.awaiting, Some(AwaitingOp::MutatePosition)) {
         return mutate::resume(state, res, index);
+    }
+    if let Some(AwaitingOp::SkipDraw { source }) = res.awaiting {
+        res.awaiting = None;
+        let flow = match state.draw_mode_answered(source, index, res.mana_ability) {
+            Some((player, next)) => {
+                res.awaiting = Some(AwaitingOp::SkipDraw { source: next });
+                Flow::Wait(state.draw_offer_question(player, next))
+            }
+            None => run(state, res),
+        };
+        subjects::flush(state, res);
+        return flow;
     }
     if matches!(res.awaiting, Some(AwaitingOp::MoveCounter { .. })) {
         let flow = counter_move::resume(state, res, index);

@@ -13,7 +13,7 @@ use crate::reports::Report;
 use crate::wake::{
     Reach, ReachFrom, Way, reachable, reachable_abilities, reachable_foretell, reachable_suspend,
 };
-use baylee_cards_dsl::AbilityDef;
+use baylee_cards_dsl::{AbilityDef, CostDeed, CostFrom, CostTo};
 use baylee_client_core::manaplan::{self, Tap};
 use baylee_core::ids::{AbilityRef, CardIndex, Defender, ObjectId, PlayerId, SubtypeId};
 use baylee_core::mana::{ManaColor, ManaCost, ManaPayment};
@@ -27,6 +27,7 @@ use serde_json::Value;
 use std::fmt::Write as _;
 
 mod builder;
+mod offered_search;
 mod payment;
 mod plan;
 
@@ -1383,6 +1384,9 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
             CostPart::Sacrifice(filter) => describe_permanent_cost("sacrifice", filter, count),
             CostPart::TapSelf => "tap this permanent".into(),
             CostPart::TapOther(filter) => describe_permanent_cost("tap an untapped", filter, count),
+            CostPart::Teamwork(total) => {
+                format!("tap any number of untapped creatures with total power {total} or more")
+            }
             CostPart::TapN { filter, count: n } => {
                 describe_permanent_cost("tap", filter, (*n as usize) * count)
             }
@@ -1391,6 +1395,35 @@ fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
             }
             CostPart::ExileFromGraveyard(filter) => {
                 describe_card_cost("exile", filter, count, Some("from your graveyard"))
+            }
+            CostPart::MoveCard(moved) => {
+                let from = match moved.from {
+                    CostFrom::YourGraveyard => "from your graveyard",
+                    CostFrom::AnyGraveyard => "from a graveyard",
+                    CostFrom::YourHand => "from your hand",
+                    CostFrom::Exile => "from exile",
+                    CostFrom::ExiledWithThis => "exiled with this permanent",
+                };
+                let (verb, to) = match moved.to {
+                    CostTo::LibraryTop => ("put", " on top of your library"),
+                    CostTo::LibraryBottom => ("put", " on the bottom of your library"),
+                    CostTo::Graveyard => ("put", " into its owner's graveyard"),
+                    CostTo::Exile => ("exile", ""),
+                };
+                describe_card_cost(verb, moved.filter, count, Some(&format!("{from}{to}")))
+            }
+            CostPart::Do(deed) => match deed {
+                CostDeed::Mill(1) => "mill a card".into(),
+                CostDeed::Mill(n) => format!("mill {n} cards"),
+                CostDeed::UnattachSelf | CostDeed::UnattachGrantor => {
+                    "unattach the Equipment".into()
+                }
+                CostDeed::OthersGainLife(n) => {
+                    format!("have each other player gain {n} life")
+                }
+            },
+            CostPart::PutSelfOnLibraryBottom => {
+                "put this card on the bottom of your library".into()
             }
             CostPart::ExileFromHand(filter) => {
                 describe_card_cost("exile", filter, count, Some("from your hand"))
@@ -1746,7 +1779,7 @@ fn yes_no_words(
             "choose a number for another kind of counter".into(),
             "stop removing counters".into(),
         ),
-        YesNoPrompt::MayDo => may_do_words(),
+        YesNoPrompt::MayDo => offered_search::words(source).unwrap_or_else(may_do_words),
         YesNoPrompt::TopOfLibrary { card } => (
             format!(
                 "Put {} on the top of its owner's library? (No puts it on the bottom.)",
@@ -2358,7 +2391,14 @@ fn mode_label(
         baylee_cards::oracle::sentence(card.index, face, line?.line)
     };
     let cost = spoken_cost(&option.cost);
+    let harmonize = card
+        .and_then(|c| baylee_cards::by_index(c.index))
+        .and_then(|def| baylee_cards_dsl::harmonize_cost(def.abilities));
     match option.kind {
+        CastModeKind::Permission(Some(_)) if harmonize == Some(option.cost) => format!(
+            "Cast it from your graveyard for its harmonize cost {cost}; you may tap one creature \
+             to pay generic mana up to its power, and it is exiled afterwards"
+        ),
         CastModeKind::Permission(source) => source.map_or_else(
             || "Use an unrestricted casting permission".to_string(),
             |source| format!("Use the casting permission from {source:?}"),
@@ -2366,11 +2406,17 @@ fn mode_label(
         CastModeKind::Normal => format!("Cast it normally for {cost}"),
         CastModeKind::Kicked => format!("Cast it kicked for {cost}"),
         CastModeKind::OptionalCost => {
-            let grants_flash = card
+            let face = card
                 .and_then(|c| baylee_cards::by_index(c.index))
-                .and_then(|def| def.faces.get(face))
-                .is_some_and(|f| f.optional_cost_grants_flash);
-            if grants_flash {
+                .and_then(|def| def.faces.get(face));
+            let grants_flash = face.is_some_and(|f| f.optional_cost_grants_flash);
+            let teamwork = face
+                .and_then(|f| f.optional_cost)
+                .and_then(|optional| optional.teamwork());
+            if let Some(total) = teamwork {
+                let timing = if grants_flash { " with flash" } else { "" };
+                format!("Cast it{timing} {}", using_teamwork(total, &cost))
+            } else if grants_flash {
                 format!("Cast it with flash by paying its optional additional cost for {cost}")
             } else {
                 format!("Cast it with its optional additional cost for {cost}")
@@ -2670,6 +2716,15 @@ fn entry_life_words(amount: u16) -> (String, String, String) {
     )
 }
 
+/// The price of a spell cast using teamwork, in full: the mana does not say
+/// that creatures are tapped too.
+fn using_teamwork(total: u8, cost: &str) -> String {
+    format!(
+        "using teamwork for {cost} and tapping any number of untapped creatures you control \
+         with total power {total} or more"
+    )
+}
+
 /// A set of modes in the card's own words. The set is a bitmask, and it was
 /// written out as a count: Journey of Discovery's two modes read "Choose 3
 /// modes". An entwined cast says so, because its price is what the set is for.
@@ -2719,19 +2774,21 @@ fn modes_label(
                 .map_or_else(|| format!("mode {}", mode + 1), |w| format!("\"{w}\""))
         })
         .collect();
-    let entwined = card
+    let entwine = card
         .and_then(|c| baylee_cards::by_index(c.index))
         .and_then(|def| def.faces.get(face))
-        .is_some_and(|f| f.entwine.is_some());
+        .and_then(|f| f.entwine);
     if !casts {
         return format!("Choose these modes: {}", words.join(" and "));
     }
-    let head = if entwined {
-        "Cast it with entwine"
-    } else {
-        "Cast it with these modes"
+    let way = match entwine {
+        Some(price) => match price.teamwork() {
+            Some(total) => using_teamwork(total, cost),
+            None => format!("with entwine for {cost}"),
+        },
+        None => format!("with these modes for {cost}"),
     };
-    format!("{head} for {cost}: {}", words.join(" and "))
+    format!("Cast it {way}: {}", words.join(" and "))
 }
 
 fn repeated_modes_label(

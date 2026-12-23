@@ -8,6 +8,10 @@ pub(super) fn needs_entry(state: &GameState, id: ObjectId) -> bool {
     // move open whenever replacement ordering could need a decision. Intrinsic
     // counters alone keep their synchronous path when arithmetic is unambiguous.
     super::has_pre_counter_choice(super::modifiers(state, id))
+        || state
+            .object(id)
+            .is_some_and(|object| compleated_minus(object) > 0)
+        || super::scoped::any(state)
         || super::modifiers(state, id).iter().any(|m| {
             matches!(
                 m,
@@ -35,6 +39,47 @@ pub(super) fn needs_entry(state: &GameState, id: ObjectId) -> bool {
                 baylee_cards_dsl::ReplacementRule::EnterWithCountersFromSource { .. }
             )
         })
+}
+
+/// How many loyalty counters fewer a compleated planeswalker enters with: two
+/// for each Phyrexian mana symbol of its cost paid with life (CR 702.150a).
+fn compleated_minus(object: &crate::object::GameObject) -> u16 {
+    object
+        .riders
+        .iter()
+        .filter_map(|rider| match rider {
+            Rider::CompleatedWithLife(symbols) => Some(u16::from(*symbols) * 2),
+            _ => None,
+        })
+        .sum()
+}
+
+fn less_loyalty(counters: &mut [(CounterKind, u16)], minus: u16) {
+    for (_, amount) in counters
+        .iter_mut()
+        .filter(|(kind, _)| *kind == CounterKind::Loyalty)
+    {
+        *amount = amount.saturating_sub(minus);
+    }
+}
+
+/// Compleated beside other effects that change the number of counters: the
+/// permanent's controller says which applies first (CR 616.1), and one order is
+/// never worse for them. After what adds and doubles, before what halves. What
+/// is still to be taken off at the end is given back.
+fn take_compleated(
+    plan: &mut crate::replacement::counter_order::CounterPlacementPlan,
+    minus: u16,
+) -> u16 {
+    let halved = plan
+        .modifiers
+        .iter()
+        .any(|step| step.op == baylee_cards_dsl::CounterReplaceOp::HalveFloor);
+    if halved {
+        less_loyalty(&mut plan.counters, minus);
+        return 0;
+    }
+    minus
 }
 
 pub(super) fn question(state: &mut GameState, entry: &mut Attempt) -> Option<Pending> {
@@ -211,6 +256,9 @@ fn collect_granted_entry_counters(
             _ => {}
         }
     }
+    for (kind, count) in super::scoped::counters_for(state, prospective) {
+        entry.counters.push((None, kind, count));
+    }
 }
 
 fn prepare(state: &mut GameState, entry: &mut Attempt) {
@@ -285,6 +333,11 @@ fn prepare(state: &mut GameState, entry: &mut Attempt) {
         entry.counters.push((None, CounterKind::Defense, defense));
     }
     entry.counter_caps = prospective_caps(state, &prospective);
+    let compleated = if from_stack {
+        compleated_minus(&prospective)
+    } else {
+        0
+    };
     // `counter_order::build_plan` stamps `plan.recipient` with the post-move
     // battlefield incarnation version checked by `counters::commit`.
     prospective.version = entered_version;
@@ -312,7 +365,7 @@ fn prepare(state: &mut GameState, entry: &mut Attempt) {
         groups.push((entry.controller, Vec::new()));
     }
     for (by, counters) in groups {
-        if let Some(plan) = crate::replacement::counter_order::build_plan(
+        if let Some(mut plan) = crate::replacement::counter_order::build_plan(
             state,
             by,
             &prospective,
@@ -321,6 +374,9 @@ fn prepare(state: &mut GameState, entry: &mut Attempt) {
             None,
             true,
         ) {
+            if by == entry.controller && compleated > 0 {
+                entry.compleated_minus = take_compleated(&mut plan, compleated);
+            }
             entry.counter_plans.push(plan);
         }
     }
@@ -369,7 +425,11 @@ pub(super) fn commit(state: &mut GameState, entry: Attempt) {
         return;
     }
     let recipient = crate::replacement::counter_order::counter_recipient(state, entry.object);
+    let mut compleated = entry.compleated_minus;
     for mut plan in entry.counter_plans {
+        if plan.by == entry.controller {
+            less_loyalty(&mut plan.counters, std::mem::take(&mut compleated));
+        }
         for (kind, amount) in &mut plan.counters {
             if let Some(maximum) = entry
                 .counter_caps

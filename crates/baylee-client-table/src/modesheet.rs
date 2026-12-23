@@ -103,10 +103,20 @@ impl ModeSheet {
         self.printed.map_or(0, |(face, _)| face)
     }
 
-    /// What mode `mode` adds to the price, as its row draws it.
+    /// What mode `mode` adds to the price, as its row draws it. The first
+    /// mode of an escalate spell adds nothing (CR 702.120a), so its cost
+    /// stands on a row only beside another ticked one.
     #[must_use]
     pub fn extra(&self, mode: usize) -> Option<String> {
-        mode_extra(self.printed?.1, mode)
+        let modes = self.printed?.1;
+        let alone = u8::try_from(mode)
+            .ok()
+            .and_then(|m| 1_u8.checked_shl(u32::from(m)))
+            .is_none_or(|bit| self.ticks.set & !bit == 0);
+        if alone && modes.get(mode)?.escalate {
+            return None;
+        }
+        mode_extra(modes, mode)
     }
 
     /// The row the cursor stands on, kept inside the list.

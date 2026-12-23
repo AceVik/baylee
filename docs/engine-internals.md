@@ -926,6 +926,32 @@ they are recorded. The trigger scan uses that controller for filters such as
 Wake Thrasher's and for effects such as Mesmeric Orb's. A controller change
 later in the resolution does not change who observed an earlier tap or untap.
 
+### Which rules about triggering an event is asked about
+
+Triggers are collected once a whole resolution has finished, and several
+instructions can have run by then. *Eureka* puts a creature onto the
+battlefield, and *Torpor Orb* after it: the creature's ability had triggered
+(CR 603.2, 603.6a). `GameState::note_trigger_rules` therefore keeps the rules
+about triggering (`ReplacementRule::EntryTriggerSuppress`, `TriggerSuppress`,
+`TriggerMultiplier`, `TriggerMultiplierMatching`) as they stand between two
+instructions, before the state-based actions included, and an event is asked
+under the ones noted next after it (`trigger/rules_then.rs`). What arrived or
+left in the same instruction counts as it is right after the event. The notes
+are forgotten with the scan. Rules revision 6; below it the rules that stand at
+the scan decide.
+
+### Records kept only for a card that reads them
+
+Some records are kept only in a game with a card that asks for them: base power
+and toughness, who exiled a card, the first spell of a turn. Setup asks every
+definition (`state/reads.rs`), and a place the question misses makes the card
+play as though its condition were never true, without an error. A new question
+goes through `baylee_cards_dsl::parts`: `def.any_part(…)` visits every filter,
+amount, condition, modifier, trigger, effect and ability wherever it stands, by
+a derive (`crate::Parts`) that each type of the DSL carries. A new variant or
+field is searched without a line for it, and a field of a type without the
+derive does not compile. `card_reads_base_pt` is the example.
+
 ### The order of a player's triggers
 
 CR 603.3b is a two-part process: first the triggered abilities whose trigger
@@ -1425,7 +1451,13 @@ the original announcement remains available to later copies.
 Retargeting compares exact pairs, including when an old illegal target and a
 newly chosen returned incarnation share one arena id. Fixed divided damage keeps
 its shares paired to those identities; even division recomputes over the legal
-resolution targets. New-target events and Ward use the same distinction.
+resolution targets. Shares belong to one group of targets, the first unless the
+division stands inside `Effect::WithSecondTarget` (`engine::division`,
+`StackDivision`), and move only when a target of that group is changed.
+Retargeting has no card to ask, so it tells the group from the requirements:
+the second one where the first names a single target and the second several.
+`lints::shapes` keeps that the same answer: it lets only a trigger with at most
+one first target divide among its second ones. New-target events and Ward use the same distinction.
 Historical target projections carry their own entitled identity and do not
 link a target arrow to a newer object. Integration acceptance is tracked in
 `docs/set-progress.md`.
@@ -2079,6 +2111,17 @@ op tells its check from its first entry. A died or returned permanent is
 matched on `ltb_characteristics` (CR 608.2h); damage is the source's own,
 after prevention.
 
+An effect that comes back to itself (a capture, a repetition, a change of
+target group, two piles) runs its instructions spliced into the program with
+itself behind them, and keeps a frame until it is reached again. It knows the
+frame by `Resolution::instructions_left`: how many instructions follow, those
+of the programs around a branch included. A branch (`run_nested_with`) runs as
+a program of its own, so counting from its own end alone gave the inner of two
+such effects the outer one's frame. Games below rules revision 6 still count that
+way until a branch has taken a frame once in the resolution (`frame_taken`),
+which is as far as any recorded game went; without that end the outer effect
+would begin again for ever.
+
 Each-player instructions (`DealDamage` to players, `LoseLife`, `GainLifeFor`,
 `DrawCardsFor`) read their amount once per player through
 `resolve::amount_for_player`, every player's before anything happens, with
@@ -2293,6 +2336,33 @@ the first target for an activation, whose answer re-enters `start_activation`
 the way every other plan does. The offer asks both: a spell whose second
 instance has nothing legal to name is not castable (CR 601.2c), which
 `casting::face_has_a_legal_target` and the activation offer both check.
+
+**A number of targets that is a count** (`TargetReq::counted`) is settled where
+a requirement is obtained for asking, never later: `engine::target_count` has
+one function per kind of announcement (a cast, an activation, a trigger going
+on the stack, the later questions of one already there), each handing
+`eval::target_count` its own facts, X, the event's amount, the gift and the
+bargain. The settled form is an ordinary number, so the questions, their
+answers and `Pending::ChooseTargets` need nothing new. Nothing evaluates the
+count again: what it counted may have been its own cost. A spell on the stack
+keeps the *printed* requirement, an activated ability the settled one it was
+asked with, and what reads either later (CR 608.2b's check, a copy's new
+targets) asks what may be targeted, not how many. An offer has no announcement yet, so
+`casting::announced_counts` asks whether any one of them, with the gift or
+without, finds its targets, all instances under the same announcement; and the
+gift and bargain questions are left out where their answer would lead to a cast
+without its targets (`Engine::counted_targets_missing`).
+
+**Several target players** ("any number of target players each …") are asked
+as `Pending::ChooseTargets` with `player_options` and their bounds, and kept in
+`GameObject::target_players`; only "target player", one exactly, is
+`Pending::ChoosePlayer` and `chosen_player` (`eval::asks_for_one_player`).
+`PlayerRel::Chosen` answers with all of them, in turn order and without those
+who left (CR 608.2b), while the target group in force is such a requirement
+(`resolve::several_players`), and with one player everywhere else: an "any
+target" requirement and `WithAllTargets` mix players and permanents, and their
+readers take the one seat. A resolution that names only players has no object to
+stand for "this" either, so its source stays the subject.
 
 Because one question is one instance, **an answer that names one thing twice
 is refused at the door**, before anything moves — and not only for targets.

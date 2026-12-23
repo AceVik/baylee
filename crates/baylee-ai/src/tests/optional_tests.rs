@@ -567,3 +567,84 @@ fn graft_never_buffs_opponent_and_endure_favors_evasive_attackers_over_vanilla()
         PlayerAction::YesNo(false)
     );
 }
+
+/// "Each player may …", asked by an opponent's card: a new hand for a small
+/// one, life rather than a card only while there is enough of it, and a fair
+/// trade only where others pay for it too.
+#[test]
+fn an_offer_to_every_player_is_taken_for_this_seats_own_gain() {
+    const ASK: &[Effect] = &[Effect::AskPlayers {
+        players: PlayerRel::EachPlayer,
+        needs: baylee_cards_dsl::AskNeeds::Nothing,
+    }];
+    static WHEEL: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[
+            Effect::DiscardHand {
+                who: PlayerRel::RememberedPlayer,
+            },
+            Effect::DrawCardsFor {
+                amount: Amount::Fixed(5),
+                who: PlayerRel::RememberedPlayer,
+            },
+        ],
+    }];
+    static TOLL: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[
+            Effect::DiscardForPlayers {
+                who: PlayerRel::RememberedPlayer,
+                count: 1,
+            },
+            Effect::LoseLife {
+                amount: Amount::Fixed(3),
+                target: PlayerRel::UnrememberedPlayer,
+            },
+        ],
+    }];
+    static TRADE: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[
+            Effect::DrawCardsFor {
+                amount: Amount::Fixed(1),
+                who: PlayerRel::RememberedPlayer,
+            },
+            Effect::DrawCards {
+                amount: Amount::Players(PlayerRel::RememberedPlayer),
+            },
+        ],
+    }];
+    static QUEST: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[Effect::PlayersSearch {
+            players: PlayerRel::RememberedPlayer,
+            filter: &baylee_cards_dsl::Filter::LAND,
+            count: Amount::Fixed(1),
+            find: &baylee_cards_dsl::Find::BATTLEFIELD,
+            shuffle: baylee_cards_dsl::SearchShuffle::Searched,
+        }],
+    }];
+    let ask = |effects: &'static [Effect], lives: &[i32], hand: u32, library: u32| {
+        let mut v = view(0, lives, vec![creature(7, THEM, 1, 1)]);
+        v.seats[0].hand_count = hand;
+        v.seats[0].library_count = library;
+        let answer = agent().act_with_context(
+            &v,
+            &may(None),
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects,
+                ..Default::default()
+            },
+        );
+        answer == PlayerAction::YesNo(true)
+    };
+    assert!(ask(&WHEEL, &[20, 20], 2, 40), "five cards for two");
+    assert!(!ask(&WHEEL, &[20, 20], 6, 40), "five cards for six");
+    assert!(!ask(&WHEEL, &[20, 20], 2, 5), "the last five cards");
+    assert!(!ask(&TOLL, &[20, 20], 2, 40), "a card for three life");
+    assert!(ask(&TOLL, &[3, 20], 2, 40), "or the game");
+    assert!(ask(&QUEST, &[20, 20], 2, 40), "a land for nothing");
+    assert!(!ask(&TRADE, &[20, 20], 2, 40), "a card each in a duel");
+    assert!(ask(&TRADE, &[20, 20, 20, 20], 2, 40), "a card each of four");
+}

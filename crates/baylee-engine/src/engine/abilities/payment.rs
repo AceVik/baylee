@@ -255,6 +255,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             mode_index,
         } = completion;
         paid.fixed_mana_cost = fixed_mana_cost;
+        let activated = granted.as_ref().map(|grant| grant.definition).or_else(|| {
+            let (_, list) = self.activating_abilities.as_ref()?;
+            list.abilities.get(ability_index as usize).copied()
+        });
+        self.state
+            .note_activation(player, activated.as_ref(), cycling);
         // The life the Phyrexian symbols were paid with, beside the rest of
         // the cost (CR 601.2h; CR 119.4 was asked above).
         if activation_life > 0 {
@@ -345,10 +351,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 let bit = 1_u64 << (ability_index % 64);
                 if let Some(crate::object::Rider::OncePerPermanentUsedMask { mask, .. }) =
                     object.riders.iter_mut().find(|r| {
+                        // One mask per use: an ability allowed again fills the next.
                         matches!(
                             r,
-                            crate::object::Rider::OncePerPermanentUsedMask { word: w, .. }
-                                if *w == word
+                            crate::object::Rider::OncePerPermanentUsedMask { word: w, mask }
+                                if *w == word && mask & bit == 0
                         )
                     })
                 {
@@ -448,6 +455,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
             }
         } else {
+            self.note_keyword_activation(player, source, ability_index, granted.as_ref());
             let ability = if let Some(granted) = granted {
                 self.push_granted_ability(player, source, targets, &granted, cost.grantor)
             } else {
@@ -455,7 +463,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             };
             if let Some(obj) = self.state.object_mut(ability) {
                 obj.mode_index = mode_index;
-                obj.target_req = first;
+                obj.set_target_req(first);
             }
             if granted.is_some() && mode_index.is_some() {
                 self.synthetic_fx.insert(ability, effects);

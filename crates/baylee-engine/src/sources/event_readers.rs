@@ -18,6 +18,7 @@ fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
         F::And(parts) | F::Or(parts) => parts.iter().any(reads_filter),
         F::Not(inner)
         | F::AttachedTo(inner)
+        | F::HasAttached(inner)
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
         | F::GreatestPowerOfItsController(inner)
@@ -25,6 +26,7 @@ fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)
         | F::ControllerControls(inner)
+        | F::SharesNameWithPermanent(inner)
         | F::TargetsYouControl(inner) => reads_filter(inner),
         _ => false,
     }
@@ -74,12 +76,18 @@ fn reads_attach_host(value: baylee_cards_dsl::AttachHost) -> bool {
 }
 fn reads_amount(value: Amount) -> bool {
     match value {
-        Amount::EventLastToughness | Amount::EventPower | Amount::EventManaSpentToCast => true,
+        Amount::EventLastToughness
+        | Amount::EventPower
+        | Amount::EventManaSpentToCast
+        | Amount::EventColors
+        | Amount::EventManaSymbols(_)
+        | Amount::EventCounters(_) => true,
         Amount::Sum { left, right } | Amount::Difference { left, right } => {
             reads_amount(*left) || reads_amount(*right)
         }
         Amount::Players(who)
         | Amount::LibrarySize(who)
+        | Amount::StartingDeckSize(who)
         | Amount::LifeTotal(who)
         | Amount::StartingLifeTotal(who)
         | Amount::LifeGainedThisTurn(who)
@@ -89,6 +97,7 @@ fn reads_amount(value: Amount) -> bool {
         | Amount::DistinctCardTypesCastThisTurn(who)
         | Amount::DistinctSacrificedCardTypesThisTurn(who)
         | Amount::EnergyRemovedThisTurn(who)
+        | Amount::TimesDoneThisTurn(who, _)
         | Amount::CountOf {
             zone:
                 baylee_cards_dsl::ZoneSel::GraveyardOf(who)
@@ -154,6 +163,10 @@ fn reads_amount(value: Amount) -> bool {
         _ => false,
     }
 }
+fn reads_slot(slot: baylee_cards_dsl::TargetSlot) -> bool {
+    slot == baylee_cards_dsl::TargetSlot::EventObject
+}
+
 // Effect fields form a flat vocabulary; each event-relative argument must be read.
 #[allow(clippy::too_many_lines)]
 fn reads_event(effect: &Effect) -> bool {
@@ -173,7 +186,8 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::IfEventPowerAtLeast { .. }
         | Effect::MoveCounterToEvent { .. }
         | Effect::ExileEventFromGraveyardWithCounters { .. }
-        | Effect::ExileEventCardFromGraveyard => true,
+        | Effect::ExileEventCardFromGraveyard
+        | Effect::CreateTokenCopyOfDeparted { .. } => true,
         Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
             reads_target(*source)
                 || matches!(to, baylee_cards_dsl::DamageRedirectTo::Target(target) if reads_target(*target))
@@ -190,6 +204,14 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::PutCounterChoice { amount, target, .. } => {
             reads_amount(*amount) || reads_target(*target)
         }
+        Effect::Fight { fighter, foe } => reads_slot(*fighter) || reads_slot(*foe),
+        Effect::DamageEqualToPower { dealer, to } => reads_slot(*dealer) || reads_slot(*to),
+        Effect::DealDamageToAttackedBy {
+            attacker, amount, ..
+        } => reads_slot(*attacker) || reads_amount(*amount),
+        Effect::DealDamageExcessToController {
+            dealer, to, amount, ..
+        } => reads_slot(*dealer) || reads_slot(*to) || reads_amount(*amount),
         Effect::DamagePermanentAndController {
             target,
             permanent_amount,
@@ -201,6 +223,12 @@ fn reads_event(effect: &Effect) -> bool {
         }
         Effect::PayManaToPreventDamage { player, amount, .. }
         | Effect::ScryFor { player, amount, .. }
+        | Effect::PlayerScries { player, amount }
+        | Effect::PlayersSearch {
+            players: player,
+            count: amount,
+            ..
+        }
         | Effect::CreateTokensFor { player, amount, .. }
         | Effect::AddManaChoiceFor {
             who: player,
@@ -262,10 +290,12 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::BottomCardFromHand { player, .. }
         | Effect::PlayerMayPayCostThen { player, .. }
         | Effect::PlayerMayPayCostOr { player, .. }
+        | Effect::PlayerMayPayTogether(baylee_cards_dsl::PriceTogether { player, .. })
         | Effect::PlayerMayPayManaOr { player, .. }
         | Effect::PlayerMayPayManaThen { player, .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { player }
         | Effect::OptionalBasicLandSearchFor { player, .. }
+        | Effect::ExileNamed { whose: player, .. }
         | Effect::LookHandDiscard { player, .. } => reads_player(*player),
         Effect::PreventNextDamageToAttached { amount }
         | Effect::DealDamageToBothTargetInstances { amount }
@@ -329,9 +359,15 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::GraveyardToBattlefield { target, .. }
         | Effect::GraveyardToBattlefieldModified { target, .. }
         | Effect::Assimilate { target }
+        | Effect::GainSuspend { card: target }
+        | Effect::InsteadOfGraveyard { spell: target, .. }
+        | Effect::PutInLibrary { card: target, .. }
         | Effect::AttachSelf { target, .. }
         | Effect::ExileLinked { target, .. }
         | Effect::BecomeCopy {
+            original: target, ..
+        }
+        | Effect::BecomeCopyUntilYourNextTurn {
             original: target, ..
         }
         | Effect::ExileWithPermission { target, .. }
@@ -381,15 +417,21 @@ fn reads_event(effect: &Effect) -> bool {
             max,
             ..
         } => reads_player(*chooser) || reads_filter(filter) || reads_amount(*max),
-        Effect::AddGlobalTempModifier { filter, .. } => reads_filter(filter),
+        Effect::AddGlobalTempModifier { filter, .. } | Effect::PlayRemembered { filter, .. } => {
+            reads_filter(filter)
+        }
         Effect::PreventNextDamageWithThen {
             sources,
             recipients,
             ..
         } => reads_target(*sources) || reads_target(*recipients),
+        Effect::CountersInExile { card, amount, .. } => {
+            reads_target(*card) || reads_amount(*amount)
+        }
         Effect::GainControlEx { target, to, .. } => reads_target(*target) || reads_player(*to),
         Effect::GainControlAllEx { filter, to, .. } => reads_filter(filter) || reads_player(*to),
         Effect::LookAtTopPick { count, .. }
+        | Effect::EntersWith { amount: count, .. }
         | Effect::SearchLibraryUpTo { count, .. }
         | Effect::FlipCoins { count, .. }
         | Effect::RollDice { count, .. }
@@ -403,6 +445,13 @@ fn reads_event(effect: &Effect) -> bool {
             sub_modifier,
             ..
         } => reads_amount(*count) || reads_amount(*add_modifier) || reads_amount(*sub_modifier),
+        Effect::PickEach { from, picks, .. } => {
+            (match from {
+                baylee_cards_dsl::PickFrom::RevealedTop(count)
+                | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => reads_amount(*count),
+                baylee_cards_dsl::PickFrom::Zone(zone) => reads_choose_zone(*zone),
+            }) || picks.iter().any(|pick| reads_filter(pick.filter))
+        }
         Effect::ChooseCard {
             chooser,
             zone,
@@ -443,9 +492,11 @@ fn reads_event(effect: &Effect) -> bool {
         Effect::CreateTokenAttached { amount, host, .. } => {
             reads_amount(*amount) || reads_attach_host(*host)
         }
+        Effect::AttacksWhom { whom, .. } => reads_player(*whom),
         Effect::PutOntoBattlefieldAttacking {
             subject: defined, ..
         }
+        | Effect::JoinAttack(defined)
         | Effect::DiscardDefined { cards: defined } => reads_defined_objects(*defined),
         Effect::SearchLibraryDistinctNames { filter, count, .. } => {
             reads_filter(filter) || reads_amount(*count)
@@ -567,8 +618,10 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::TapAllOf { who, .. }
         | Effect::LoseUnspentMana { who, .. }
         | Effect::ExileTopToPlay { who, .. }
+        | Effect::ExileAllButBottom { who, .. }
         | Effect::ExileTopMayCast { who, .. } => reads_player(*who),
         Effect::ExileTopWithPermission { who, count, .. }
+        | Effect::ExileTopFaceDown { who, count, .. }
         | Effect::ManifestTop { who, count }
         | Effect::PlotTop { who, count }
         | Effect::DiscardRandom { who, count, .. } => reads_player(*who) || reads_amount(*count),

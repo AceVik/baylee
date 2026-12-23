@@ -87,7 +87,7 @@ fn icingdeath_frost_tongue_taps_only_a_creature_controlled_by_the_defending_play
     assert_eq!(pt(&engine, returned), (2, 2));
 
     let ability = engine.state().object(trigger).unwrap();
-    let spec = ability.target_req.unwrap().spec;
+    let spec = ability.target_req().unwrap().spec;
     let (objects, players) =
         baylee_engine::eval::stack_retarget_options(engine.state(), ability, &spec);
     assert_eq!(objects.len(), 2);

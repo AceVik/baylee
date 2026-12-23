@@ -10,7 +10,7 @@ card!(
     index = index::COGWORK_ASSEMBLER,
     oracle_id = "01cebebb-050c-4b69-8a13-c569183a3cc3",
     scryfall_id = "e4bfde3f-f7d3-4902-b3cd-23f3fa53eff4",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cogwork Assembler",
         mana_cost = mana!("{3}"),
@@ -21,16 +21,29 @@ card!(
     ),],
     abilities = &[activated!(
         cost!("{7}"),
-        &[Effect::CreateTokenCopy {
-            target: TargetSpec::Object(&Filter::ARTIFACT),
-            controller: PlayerRel::You,
-            amount: Amount::Fixed(1),
-            mods: &[],
-            tapped: false,
-            attacking: false,
-            haste_until_eot: true,
-            cleanup: CopyCleanup::ExileAtNextEndStep
-        }],
+        &[Effect::Sequence(&[
+            Effect::CreateTokenCopy {
+                target: TargetSpec::Object(&Filter::ARTIFACT),
+                controller: PlayerRel::You,
+                amount: Amount::Fixed(1),
+                mods: &[],
+                tapped: false,
+                attacking: false,
+                haste_until_eot: false,
+                cleanup: CopyCleanup::ExileAtNextEndStep
+            },
+            Effect::RepeatEachObject {
+                zone: ZoneSel::Battlefield,
+                filter: &Filter::Any,
+                only_found: true,
+                then: &[Effect::PumpEventObject {
+                    power: Amount::Fixed(0),
+                    toughness: Amount::Fixed(0),
+                    keywords: KeywordSet::HASTE,
+                    duration: Duration::Indefinitely
+                }]
+            }
+        ])],
         target = Some(TargetSpec::Object(&Filter::ARTIFACT))
     ),],
 );

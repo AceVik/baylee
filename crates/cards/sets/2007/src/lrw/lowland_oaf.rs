@@ -7,6 +7,7 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TARGET1: Filter = Filter::And(&[
+    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::GOBLIN),
     Filter::ControlledByYou,
 ]);
@@ -16,7 +17,7 @@ card!(
     oracle_id = "c14f973e-b2b0-4d22-87f6-c37f7eb92864",
     scryfall_id = "cdaa7f6a-9639-4bee-aa12-20054d7975d5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lowland Oaf",
         mana_cost = mana!("{3}{R}"),
@@ -35,7 +36,9 @@ card!(
                 duration: Duration::UntilEndOfTurn
             },
             Effect::AtNextEndStep {
-                effects: &[Effect::SacrificeEvent]
+                effects: &[Effect::SacrificeObject {
+                    target: TargetSpec::EventObject
+                }]
             }
         ],
         target = Some(TargetSpec::Object(&TARGET1))

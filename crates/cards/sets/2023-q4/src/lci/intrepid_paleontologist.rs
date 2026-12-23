@@ -37,6 +37,7 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
+                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::DINOSAUR),
                 Filter::OwnedByYou
             ]),

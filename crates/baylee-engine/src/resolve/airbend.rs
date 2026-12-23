@@ -29,6 +29,9 @@ const CAST_FOR_TWO: Modifier = Modifier::ZonePlayGrant(ZonePlayGrant {
 pub(super) fn airbend(state: &mut GameState, res: &Resolution, what: MoveSubject) {
     let leaving: Vec<ObjectId> = match what {
         MoveSubject::Target(target) => zones::moving_objects(state, res, target).into_vec(),
+        MoveSubject::SourceAndTargets(target) => {
+            super::reanimation::source_and_targets(state, res, target).into_vec()
+        }
         // Permanents: nothing airbends every spell on the stack.
         MoveSubject::AllInZone { zone, filter } => {
             debug_assert_eq!(zone, ZoneSel::Battlefield);

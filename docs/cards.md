@@ -27,6 +27,9 @@ and `docs/card-identity.md` (indices and who may write what).
   `codegen` check the Oracle ID against Scryfall printing metadata. The local
   cache stores IDs whose printings list `paper` in `games` and refreshes daily
   when an admission command needs it.
+- Before large batches, fill the payload cache once with
+  `scryfall-cache --names <names.txt>` (`docs/dev/commands.md`); a batch with 50
+  or more missing payloads takes them from the bulk feed by itself.
 - Before a stub, codegen tries `landgen.rs` (printed land text) and `scriptgen.rs` (only `K:`, `A:`/`T:`, `S:` (partly), linked `SVar:`; names, costs, types, P/T come from Scryfall).
 - CR 305.6 mana is an ability: every land with basic land types carries `landgen::intrinsic_mana_ability` (`stubgen::transcode_card` re-adds it after scriptgen); `casting::intrinsic_mana` covers one basic type, `None` for two.
 - One unread clause (effect, parameter, computed `SVar`, data keyword) keeps the card `Coverage::Unimplemented`. Fully read is `Coverage::Generated` (playable, untested), or `Implemented` once a card test named after it exists (`card_tests/**/<slug>.rs`, `layout::tested_slugs`; a module root counts only with a `#[test]` of its own) or a test names its oracle id: codegen decides by that, so the next run after a test lands promotes the card (`docs/card-dsl.md` §"Coverage").
@@ -41,10 +44,20 @@ and `docs/card-identity.md` (indices and who may write what).
   that have such a part. "refused at `Key$ value`" is where the reader stopped
   without a word, a good guess and no proof; "refused after `Key`" means it
   looked for more before it gave up, so any parameter of the line may be at
-  fault: these are places and not gaps, and have a table of their own. The
+  fault: these are places and not gaps, and have a table of their own. Such a
+  line is read again with one parameter left out or made plain at a time; one
+  that gets the reader further is named with its value. The
   checks that join lines or faces (`Overload`, paired lines, linked exile)
   see only what was read: a refusal there behind an unread line is not
   judged, and a pass says nothing about the unread line.
+- `oracle-check --names <file>` (also `--dump <file>`, `--pool Generated`)
+  holds each printed ability against its own part of the definition and
+  reports the words nothing there answers: whose permanents, "other",
+  types and subtypes, "may", "up to", "tapped", durations, colours and
+  keywords of tokens, and choices that need label rows; with `--all` numbers
+  and targets too, which are mostly false alarms. Run it over a batch before
+  admission. It never fails and is no proof: it finds a definition that says
+  less than the card, not an engine that plays it wrong.
 - Refusal causes come from `scriptgen::refusal_reason` (xtask `refusal_cause`). Name a refused value by its `SVar` definition, not letter. Only a rule reading a key claims it; never pad `PROSE_KEYS` or keep a per-rule key table.
 - DSL facts: `Effect::AddMana` takes `Amount`/`combination` (`mana_dynamic`, `mana_choice_dynamic`, `mana_combination`). `.restricted(filter, rider)` is "Spend this mana only…"; a rider without "only" is `.when_spent(filter, rider)`: ordinary mana (CR 106.6) whose rider fires once per unit spent on a matching spell (106.6a). `DB$ Sacrifice` is `SacrificeSelf`; with `UnlessCost$`, `Effect::PlayerMayPayCostOr` (one `CostPart`; naming none declines). `cost_expr` (scriptgen) turns cost spellings (`Sac`, `tapXType`, …) into `CostPart`s; check it before blaming `cost_wizard`. `ChangeTypeDesc$` is claimed via `Params::claim_label` beside `ChangeType$`. Library search: `Optional$` = up to, `Mandatory$ True` = must, neither = refused.
 - In a trigger `Amount::X` is `x.unwrap_or(0)`; `Tx::has_x` is per rules line. `S: Mode$ Continuous` becomes one `static_ability!` per layer.

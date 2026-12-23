@@ -475,17 +475,27 @@ pub struct PerTurn {
     /// Whether any card in this game reads `CastFromZone` / `SourceCastFromZone`
     /// for `Exile`, `Library`, or `Command` (`Rider::CastOriginZone`).
     pub track_cast_origin_zone: PerTurnTrackedFlag,
+    /// Whether any card in this game reads `Filter::Emerged`
+    /// (`Rider::Emerged`).
+    pub track_emerged: PerTurnTrackedFlag,
+    /// Whether any card in this game reads `Filter::HasDealtDamage`
+    /// (`Rider::HasDealtDamage`).
+    pub track_has_dealt_damage: PerTurnTrackedFlag,
     /// Whether any card in this game reads `Filter::ExiledByYou` or
     /// `AltCastZones::ExiledByYou` (`Rider::ExiledBy`).
     pub track_exilers: PerTurnTrackedFlag,
+    /// Whether a card asks which other player spent mana on a spell
+    /// (`PaidRecord::helped_by`).
+    pub track_helpers: PerTurnTrackedFlag,
+    /// Whether a card asks for base power or toughness, so projections keep
+    /// them (`Characteristics::base_pt`).
+    pub track_base_pt: PerTurnTrackedFlag,
     /// Graveyard card incarnations put there while surveilling this turn,
     /// paired with the surveilling player (`Filter::SurveilledByYouThisTurn`).
     pub surveilled_cards: PerTurnTracked<(baylee_core::ids::DamageSourceRef, PlayerId)>,
     /// Seats that have already surveilled one or more cards this turn
     /// (`Trigger::Surveilled { first_this_turn: true, .. }`).
     pub surveilled_seats: PerTurnTracked<PlayerId>,
-    /// Seats that have scried this turn (`Condition::ScriedThisTurn`).
-    pub scried_seats: PerTurnTracked<PlayerId>,
     /// Per-player count of cards foretold via the foretell special action this
     /// turn (`Modifier::ForetellActionCostsLess { first_each_turn_only: true, .. }`).
     pub cards_foretold: PerTurnTracked<(PlayerId, u32)>,
@@ -504,8 +514,15 @@ pub struct PerTurn {
     /// Distinct `(attacker, defender)` pairs attacked directly this turn
     /// (`Amount::OpponentsAttackedThisTurn`).
     pub opponents_attacked: PerTurnTracked<OpponentAttackedRecord>,
+    /// The total power of each declaration of attackers this turn, by the player
+    /// whose creatures they were (`Trigger::FirstAttackWithTotalPower`).
+    pub attack_powers: PerTurnTracked<(PlayerId, i32)>,
     /// Activated abilities activated this turn (`Modifier::FirstActivatedAbilityEachTurnCostLess`).
     pub activated_abilities_this_turn: PerTurnTracked<ActivatedAbilityRecord>,
+    /// Who activated an ability of which keyword this turn, each pair once: the
+    /// "first equip ability you activate each turn"
+    /// (`StaticRule::AlternativeActivationCost`).
+    pub keyword_activations: PerTurnTracked<KeywordActivated>,
     /// Permanents targeted by spells or abilities this turn (`Trigger::BecomesTargetEx` `first_time_each_turn`).
     pub targeted_this_turn: PerTurnTracked<TargetedRecord>,
     /// Combat phases begun this turn (`Condition::FirstCombatPhaseOfTurn`).
@@ -513,6 +530,8 @@ pub struct PerTurn {
     /// Who faced a dilemma this turn, once for each (CR 700.17;
     /// `Condition::FacedDilemmaThisTurn`).
     pub dilemmas_faced: PerTurnTagged<PlayerId, 1020>,
+    /// What players did this turn (`Amount::TimesDoneThisTurn`).
+    pub deeds: PerTurnTracked<(PlayerId, baylee_cards_dsl::TurnDeed)>,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -633,6 +652,36 @@ pub struct ActivatedAbilityRecord {
     /// Activation-time frozen snapshots of object targets chosen across all
     /// target slots (`targets`, `second_targets`, `third_targets`).
     pub target_snapshots: Vec<std::sync::Arc<crate::object::GameObject>>,
+}
+
+/// A player and a keyword one of whose abilities they activated this turn
+/// ([`PerTurn::keyword_activations`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct KeywordActivated {
+    /// Who activated it.
+    pub player: PlayerId,
+    /// The keyword.
+    pub kind: baylee_cards_dsl::ActivatedAbilityKind,
+}
+
+impl std::hash::Hash for KeywordActivated {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (980_u16, self.player, self.kind).hash(state);
+    }
+}
+
+impl PerTurn {
+    /// Whether `player` has activated an ability of this keyword this turn.
+    #[must_use]
+    pub fn keyword_activated(
+        &self,
+        player: PlayerId,
+        kind: baylee_cards_dsl::ActivatedAbilityKind,
+    ) -> bool {
+        self.keyword_activations
+            .items
+            .contains(&KeywordActivated { player, kind })
+    }
 }
 
 /// One targeting event recorded this turn ([`PerTurn::targeted_this_turn`]).
@@ -840,6 +889,10 @@ pub enum PlayLifetime {
     AnyColorWhileExiled,
     /// Battlefield-source permission that also grants `ManaSpending::ANY_COLOR` (CR 609.4b).
     AnyColorSourceOnBattlefield(baylee_core::ids::DamageSourceRef),
+    /// Active only while its player controls the exact source permanent.
+    ControlledSource(baylee_core::ids::DamageSourceRef),
+    /// The same, and mana may be spent as though it were of any color.
+    AnyColorControlledSource(baylee_core::ids::DamageSourceRef),
 }
 
 impl PlayLifetime {
@@ -857,6 +910,8 @@ impl PlayLifetime {
             (W::WhileExiled, true) => Self::AnyColorWhileExiled,
             (W::WhileSourceOnBattlefield, false) => Self::SourceOnBattlefield(source?),
             (W::WhileSourceOnBattlefield, true) => Self::AnyColorSourceOnBattlefield(source?),
+            (W::WhileYouControlSource, false) => Self::ControlledSource(source?),
+            (W::WhileYouControlSource, true) => Self::AnyColorControlledSource(source?),
             (w, false) => Self::Turns(w),
             (w, true) => Self::AnyColorTurns(w),
         })
@@ -870,6 +925,7 @@ impl PlayLifetime {
             Self::AnyColorTurns(_)
                 | Self::AnyColorWhileExiled
                 | Self::AnyColorSourceOnBattlefield(_)
+                | Self::AnyColorControlledSource(_)
         )
     }
 
@@ -881,6 +937,25 @@ impl PlayLifetime {
             Self::Turns(baylee_cards_dsl::PlayWindow::UntilYourNextUpkeep)
                 | Self::AnyColorTurns(baylee_cards_dsl::PlayWindow::UntilYourNextUpkeep)
         )
+    }
+
+    /// Whether this lifetime expires when the benefiting player's end step begins.
+    #[must_use]
+    pub const fn expires_at_end_step(self) -> bool {
+        matches!(
+            self,
+            Self::Turns(baylee_cards_dsl::PlayWindow::UntilYourNextEndStep)
+                | Self::AnyColorTurns(baylee_cards_dsl::PlayWindow::UntilYourNextEndStep)
+        )
+    }
+
+    /// The permanent its player must control, if it names one.
+    #[must_use]
+    pub const fn controlled_source(self) -> Option<baylee_core::ids::DamageSourceRef> {
+        match self {
+            Self::ControlledSource(source) | Self::AnyColorControlledSource(source) => Some(source),
+            _ => None,
+        }
     }
 
     /// Whether this lifetime expires in the cleanup step.
@@ -898,7 +973,10 @@ impl PlayLifetime {
     pub fn depends_on_departed_source(self, source_id: ObjectId) -> bool {
         matches!(
             self,
-            Self::SourceOnBattlefield(src) | Self::AnyColorSourceOnBattlefield(src)
+            Self::SourceOnBattlefield(src)
+            | Self::AnyColorSourceOnBattlefield(src)
+            | Self::ControlledSource(src)
+            | Self::AnyColorControlledSource(src)
                 if src.object == source_id
         )
     }
@@ -980,6 +1058,10 @@ impl PlayPermission {
                             && o.version == source.version
                             && !o.status.contains(crate::object::Status::PHASED_OUT)
                     })
+            }
+            PlayLifetime::ControlledSource(source)
+            | PlayLifetime::AnyColorControlledSource(source) => {
+                self.player == player && state.controls_exactly(player, source)
             }
             PlayLifetime::Turns(_)
             | PlayLifetime::AnyColorTurns(_)
@@ -1064,10 +1146,13 @@ impl PerTurn {
             cast_spells_this_turn: PerTurnTracked::default(),
             track_mana_types_spent: PerTurnTrackedFlag::default(),
             track_cast_origin_zone: PerTurnTrackedFlag::default(),
+            track_emerged: PerTurnTrackedFlag::default(),
+            track_has_dealt_damage: PerTurnTrackedFlag::default(),
             track_exilers: PerTurnTrackedFlag::default(),
+            track_helpers: PerTurnTrackedFlag::default(),
+            track_base_pt: PerTurnTrackedFlag::default(),
             surveilled_cards: PerTurnTracked::default(),
             surveilled_seats: PerTurnTracked::default(),
-            scried_seats: PerTurnTracked::default(),
             cards_foretold: PerTurnTracked::default(),
             discard_history: PerTurnTracked::default(),
             extra_draw_occurred: PerTurnExtraDraws::default(),
@@ -1075,10 +1160,13 @@ impl PerTurn {
             track_last_combat_attacked: PerTurnTrackedFlag::default(),
             energy_removed: PerTurnTracked::default(),
             opponents_attacked: PerTurnTracked::default(),
+            attack_powers: PerTurnTracked::default(),
             activated_abilities_this_turn: PerTurnTracked::default(),
+            keyword_activations: PerTurnTracked::default(),
             targeted_this_turn: PerTurnTracked::default(),
             combat_phases: PerTurnCombatPhases::default(),
             dilemmas_faced: PerTurnTagged::default(),
+            deeds: PerTurnTracked::default(),
         }
     }
 
@@ -1252,17 +1340,19 @@ impl PerTurn {
         self.cast_spells_this_turn.items.clear();
         self.surveilled_cards.items.clear();
         self.surveilled_seats.items.clear();
-        self.scried_seats.items.clear();
         self.cards_foretold.items.clear();
         self.discard_history.items.clear();
         self.extra_draw_occurred.seats.clear();
         self.attacked_players.items.clear();
         self.energy_removed.items.clear();
         self.opponents_attacked.items.clear();
+        self.attack_powers.items.clear();
         self.activated_abilities_this_turn.items.clear();
+        self.keyword_activations.items.clear();
         self.targeted_this_turn.items.clear();
         self.combat_phases.begun = 0;
         self.dilemmas_faced.0.items.clear();
+        self.deeds.items.clear();
     }
 
     /// Resets all counters (called at every turn start).
@@ -1342,10 +1432,13 @@ impl PerTurn {
             cast_spells_this_turn: _,
             track_mana_types_spent: _,
             track_cast_origin_zone: _,
+            track_emerged: _,
+            track_has_dealt_damage: _,
             track_exilers: _,
+            track_helpers: _,
+            track_base_pt: _,
             surveilled_cards: _,
             surveilled_seats: _,
-            scried_seats: _,
             cards_foretold: _,
             discard_history: _,
             extra_draw_occurred: _,
@@ -1353,10 +1446,13 @@ impl PerTurn {
             track_last_combat_attacked: _,
             energy_removed: _,
             opponents_attacked: _,
+            attack_powers: _,
             activated_abilities_this_turn: _,
+            keyword_activations: _,
             targeted_this_turn: _,
             combat_phases: _,
             dilemmas_faced: _,
+            deeds: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

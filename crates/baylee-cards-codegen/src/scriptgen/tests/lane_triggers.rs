@@ -249,8 +249,8 @@ fn a_trigger_that_chooses_several_modes_says_how_many() {
     for (charm, choose) in [
         (" | CharmNum$ 2", "&TriggerModes::exactly(Amount::Fixed(2))"),
         (
-            " | CharmNum$ 1 | MinCharmNum$ 0",
-            "&TriggerModes::up_to(Amount::Fixed(1))",
+            " | CharmNum$ 3 | MinCharmNum$ 0",
+            "&TriggerModes::up_to(Amount::Fixed(3))",
         ),
         (
             " | CharmNum$ 3 | MinCharmNum$ 1",
@@ -272,6 +272,10 @@ fn a_trigger_that_chooses_several_modes_says_how_many() {
     // "Choose one" stays the ability it was.
     let one = said(&chooses(TAPS, " | CharmNum$ 1 | MinCharmNum$ 1", ""));
     assert!(!one.contains("choose ="), "{one}");
+    // "Choose up to one" is one mode more that does nothing.
+    let up_to_one = said(&chooses(TAPS, " | CharmNum$ 1 | MinCharmNum$ 0", ""));
+    assert!(!up_to_one.contains("choose ="), "{up_to_one}");
+    assert!(up_to_one.contains("mode!(&[])"), "{up_to_one}");
 }
 
 #[test]

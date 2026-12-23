@@ -299,8 +299,11 @@ impl Tx<'_> {
     /// whether it was paid (CR 118.9, 702.190a).
     fn lane_filter_paid_cost(&self, atom: &str) -> Option<&'static str> {
         let (keyword, cond) = match atom {
-            // Prowl, surge and spectacle wait for an engine that remembers
-            // which cost was paid: `AltCostPaid` holds after any of them.
+            // `AltCostPaid` holds for the card's own alternative cost, and the
+            // sentence has to name which one that is.
+            "prowled" => ("prowl", "Condition::AltCostPaid"),
+            "surged" => ("surge", "Condition::AltCostPaid"),
+            "spectacle" => ("spectacle", "Condition::AltCostPaid"),
             "sneaked" => ("sneak", "Condition::WasSneaked"),
             _ => return None,
         };
@@ -372,6 +375,11 @@ impl Tx<'_> {
             Some(rest) => (self.lane_filter_paid_cost(rest)?, true),
             None => (self.lane_filter_paid_cost(atoms)?, false),
         };
+        // A permanent that left before its ability resolves has forgotten which
+        // cost it was cast for; the spell itself is still there.
+        if paid == "Condition::AltCostPaid" && !self.on_a_spell {
+            return None;
+        }
         let positive = match p.peek("PresentCompare") {
             None | Some("GE1" | "EQ1") => true,
             Some("EQ0") => false,
@@ -562,6 +570,10 @@ impl Tx<'_> {
         let mut filters = Vec::new();
         for kind in kinds.split('&') {
             let expr = self.filter_expr_in_zone(kind.trim(), true)?;
+            // A card without a quality has to be found (CR 701.23d).
+            if expr == "Filter::Any" {
+                return None;
+            }
             filters.push(format!("&{}", self.body.filter_static("SEARCH", &expr)));
         }
         if filters.len() < 2 {

@@ -1347,13 +1347,13 @@ impl Tx<'_> {
         let your_end = "DelayedTriggerWhen::AtStep { step: DelayedStep::EndStep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }";
         let your_upkeep = "DelayedTriggerWhen::AtStep { step: DelayedStep::Upkeep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }";
         match raw {
-            "Sacrifice" => Some((next_end, "Effect::SacrificeEvent")),
+            "Sacrifice" => Some((next_end, super::lane_values::SACRIFICE_IT)),
             "Exile" => Some((next_end, "Effect::exile(TargetSpec::EventObject)")),
             "Hand" => Some((
                 next_end,
                 "Effect::ReturnToHand { target: TargetSpec::EventObject }",
             )),
-            "YourSacrifice" => Some((your_end, "Effect::SacrificeEvent")),
+            "YourSacrifice" => Some((your_end, super::lane_values::SACRIFICE_IT)),
             "YourExile" => Some((your_end, "Effect::exile(TargetSpec::EventObject)")),
             "YourExileUpkeep" => Some((your_upkeep, "Effect::exile(TargetSpec::EventObject)")),
             _ => None,
@@ -2419,7 +2419,8 @@ impl Tx<'_> {
             Some("UntilTheEndOfYourNextTurn") => "PlayWindow::ThroughYourNextTurn",
             Some("UntilYourNextTurn") => "PlayWindow::UntilYourNextTurn",
             Some("UntilYourNextUpkeep") => "PlayWindow::UntilYourNextUpkeep",
-            Some("AsLongAsControl") => "PlayWindow::WhileSourceOnBattlefield",
+            Some("AsLongAsControl") => "PlayWindow::WhileYouControlSource",
+            Some("UntilYourNextEndStep") => "PlayWindow::UntilYourNextEndStep",
             _ => return None,
         };
         let gift_cond = if ep.peek("ConditionPresent") == Some("Card.Self+PromisedGift") {
@@ -2450,7 +2451,7 @@ impl Tx<'_> {
             return None;
         }
         let cast_only = match stp.take("Affected").as_deref() {
-            Some("Card.IsRemembered") => false,
+            Some("Card.IsRemembered") => self.zones_only_casts(),
             Some("Card.IsRemembered+nonLand" | "Card.nonLand+IsRemembered") => true,
             _ => return None,
         };

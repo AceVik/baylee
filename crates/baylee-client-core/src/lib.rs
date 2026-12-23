@@ -63,6 +63,8 @@ pub mod cardrail;
 pub mod cardsearch;
 pub mod caretspot;
 pub mod challenges;
+/// Words for the options of a choice made while something resolves or enters.
+pub mod choicewords;
 pub mod combat;
 pub mod combat_auto;
 pub mod commanderdamage;

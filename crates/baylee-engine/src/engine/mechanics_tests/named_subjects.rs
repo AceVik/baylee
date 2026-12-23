@@ -19,8 +19,8 @@ use super::*;
 use crate::object::Rider;
 use crate::zone::ZonePosition;
 use baylee_cards_dsl::{
-    Amount, Condition, CounterKind, Filter, PlayerRel, TargetSpec, TokenDef, Trigger, spell,
-    triggered,
+    Amount, Condition, CounterKind, Filter, PlayerRel, TargetSpec, TokenDef, Trigger, TurnDeed,
+    spell, triggered,
 };
 use baylee_core::generated::subtypes::creature;
 
@@ -108,7 +108,10 @@ static TOOL_ABILITIES: &[AbilityDef] = &[
     free(&[Effect::PermanentsToOwners { filter: &NONTOKEN }], None),
     free(
         &[Effect::IfCondition {
-            condition: Condition::Any(&[Condition::ScriedThisTurn, Condition::SurveilledThisTurn]),
+            condition: Condition::AmountAtLeast(
+                Amount::TimesDoneThisTurn(PlayerRel::You, &[TurnDeed::Scry, TurnDeed::Surveil]),
+                1,
+            ),
             then: &[Effect::gain_life(10)],
             otherwise: &[Effect::gain_life(1)],
         }],

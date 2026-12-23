@@ -105,6 +105,7 @@ mod tests {
             departure: Some(Box::new(Departure {
                 sacrificed: false,
                 was_attacking: false,
+                was_blocking: false,
                 return_keywords: [0, 0],
                 modular_instances: 0,
                 version,

@@ -8,6 +8,7 @@ use crate::prevention::{Shield, ShieldKind, ShieldOrigin, Shielded};
 use baylee_cards_dsl::Filter;
 use baylee_core::types::TypeSet;
 
+mod aimed;
 mod attached_shield;
 pub(super) mod batch57;
 #[cfg(test)]
@@ -40,6 +41,26 @@ pub(super) fn set_totals(
     None
 }
 
+/// A life total another one is set to, which may be below zero (CR 107.1b
+/// makes the exception); `None` for every other amount.
+fn life_of(
+    amount: &Amount,
+    state: &GameState,
+    you: PlayerId,
+    res: &Resolution,
+    player: PlayerId,
+) -> Option<i32> {
+    match *amount {
+        Amount::LifeTotal(PlayerRel::Recipient) => {
+            Some(state.players[usize::from(player.get())].life)
+        }
+        Amount::LifeTotal(who) => super::players_of(who, state, you, res)
+            .first()
+            .map(|p| state.players[usize::from(p.get())].life),
+        _ => None,
+    }
+}
+
 /// Executes one life/damage effect.
 #[allow(clippy::too_many_lines)] // the family is one flat table
 pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
@@ -57,6 +78,8 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         | Effect::DealDamageWithoutPrevention { .. }
         | Effect::DealDamageToBothTargetInstances { .. }
         | Effect::DamagePermanentAndController { .. }
+        | Effect::DealDamageToAttackedBy { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamageToMatchingTargets { .. }
         | Effect::DealDamageToAttached { .. }
         | Effect::DealDamageDivided { .. }
@@ -106,8 +129,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let mut changes: Vec<(PlayerId, i32)> = super::players_of(who, state, you, res)
                 .into_iter()
                 .map(|player| {
-                    let target = i32::try_from(amount_for_player(&amount, state, you, res, player))
-                        .unwrap_or(i32::MAX);
+                    let target = life_of(&amount, state, you, res, player).unwrap_or_else(|| {
+                        i32::try_from(amount_for_player(&amount, state, you, res, player))
+                            .unwrap_or(i32::MAX)
+                    });
                     let current = state.players[usize::from(player.get())].life;
                     (player, target.saturating_sub(current))
                 })
@@ -842,6 +867,15 @@ fn sacrifice_blocked_event(
 
 fn start(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let mut assignments = assignments(state, res, op);
+    if matches!(op, Effect::Fight { .. }) {
+        // "A creature that fought this way": both did, whatever their power,
+        // or neither (CR 701.14b).
+        for fought in &assignments {
+            if let DamageTarget::Object(fought) = fought.recipient {
+                res.subject.note_captured_ids(&[fought]);
+            }
+        }
+    }
     if let Some(held) = &mut res.subject.held_damage {
         held.append(&mut assignments);
         return None;
@@ -1373,8 +1407,8 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
         }
         Effect::Fight { fighter, foe } => {
             let (Some(a), Some(b)) = (
-                fighting(state, slot_object(res, fighter)),
-                fighting(state, slot_object(res, foe)),
+                fighting(state, slot_object(state, res, fighter)),
+                fighting(state, slot_object(state, res, foe)),
             ) else {
                 return Vec::new();
             };
@@ -1396,10 +1430,10 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
             ]
         }
         Effect::DamageEqualToPower { dealer, to } => {
-            let Some(source) = fighting(state, slot_object(res, dealer)) else {
+            let Some(source) = fighting(state, slot_object(state, res, dealer)) else {
                 return Vec::new();
             };
-            slot_object(res, to)
+            slot_object(state, res, to)
                 .filter(|id| {
                     state
                         .object(*id)
@@ -1417,6 +1451,17 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
                 })
                 .collect()
         }
+        Effect::DealDamageToAttackedBy {
+            attacker,
+            by_attacker,
+            amount,
+        } => aimed::to_attacked(state, res, attacker, by_attacker, &amount),
+        Effect::DealDamageExcessToController {
+            dealer,
+            to,
+            amount,
+            only_with_trample,
+        } => aimed::excess_to_controller(state, res, dealer, to, &amount, only_with_trample),
         Effect::EventObjectDealsDamageEqualToPower { target } => {
             let Some(source) = res.event_object else {
                 return Vec::new();
@@ -1826,9 +1871,12 @@ pub(super) fn recipients(
 /// Empty when the slot's target was dropped by CR 608.2b's re-check, and when
 /// a "choose up to one" was answered with none — the two are the same fact to
 /// every effect that reads it: there is nothing on that side.
-fn slot_object(res: &Resolution, slot: TargetSlot) -> Option<ObjectId> {
+fn slot_object(state: &GameState, res: &Resolution, slot: TargetSlot) -> Option<ObjectId> {
     match slot {
         TargetSlot::This => Some(res.source),
+        TargetSlot::Attached | TargetSlot::EventObject => super::subjects::slot(state, res, slot)
+            .filter(|r| super::subjects::on_battlefield(state, *r))
+            .map(|r| r.object),
         other => res.slot_targets(other).first().copied(),
     }
 }

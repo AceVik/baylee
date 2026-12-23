@@ -545,11 +545,6 @@ fn wave28b_honest_refusal_boundaries() {
          T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ TrigDraw\n\
          SVar:TrigDraw:DB$ Draw | NumCards$ X\n\
          SVar:X:Count$xPaid",
-        // CounterAddedOnce does not populate event_amount.
-        "Name:BadCounterAmount\nManaCost:2 G\nTypes:Enchantment\n\
-         T:Mode$ CounterAddedOnce | ValidCard$ Creature.YouCtrl | CounterType$ P1P1 | TriggerZones$ Battlefield | Execute$ TrigDmg\n\
-         SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Opponent | NumDmg$ X\n\
-         SVar:X:TriggerCount$Amount",
         // Non-combat DamageDealtOnce does not bind event_object = damage_source.
         "Name:BadNonCombatDamageSource\nManaCost:2 W\nTypes:Enchantment\n\
          T:Mode$ DamageDealtOnce | ValidSource$ Creature.OppCtrl | TriggerZones$ Battlefield | Execute$ TrigPut\n\
@@ -571,11 +566,6 @@ fn wave28b_honest_refusal_boundaries() {
          SVar:TrigImmediateTrig:AB$ ImmediateTrigger | Cost$ X | Execute$ TrigPutCounter\n\
          SVar:TrigPutCounter:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ X\n\
          SVar:X:Count$xPaid",
-        // tapXType<2/Creature> omitting `.Other` while Oracle explicitly requires "other untapped".
-        "Name:BadMissingOtherTap\nManaCost:4 U U\nTypes:Creature\nPT:5/6\n\
-         T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
-         SVar:TrigDraw:AB$ Draw | Cost$ tapXType<2/Creature>\n\
-         Oracle:Whenever BadMissingOtherTap attacks, you may tap two other untapped creatures you control. If you do, draw a card.",
         // Multi-target SP$ Animate | SetPower$ X cannot lower SetPTByCountFilter across ModifyTargets.
         "Name:BadMultiTargetAnimateCountPT\nManaCost:1 G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TargetMin$ 0 | TargetMax$ 2 | SubAbility$ DBAnimate\n\
@@ -589,9 +579,6 @@ fn wave28b_honest_refusal_boundaries() {
         "Name:BadNegatedEquipped\nManaCost:2\nTypes:Artifact Equipment\nK:Equip:1\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ Equipped | ConditionDefined$ Equipped | ConditionPresent$ Creature.Blue | ConditionCompare$ EQ0 | CounterType$ P1P1 | CounterNum$ 1",
-        // PutCounterAll omitting CounterNum2$ when CounterNum$ != 1 must stay refused.
-        "Name:BadAmbiguousCounterNum2\nManaCost:3 W\nTypes:Sorcery\n\
-         A:SP$ PutCounterAll | ValidCards$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 2 | ValidCards2$ Planeswalker.YouCtrl | CounterType2$ LOYALTY",
         // Count$ThisTurnCast without YouCtrl (e.g. Storm Entity) must stay refused.
         "Name:BadStormEntity\nManaCost:1 R\nTypes:Creature\nPT:1/1\n\
          K:etbCounter:P1P1:X:no Condition:Enters with counters.\n\

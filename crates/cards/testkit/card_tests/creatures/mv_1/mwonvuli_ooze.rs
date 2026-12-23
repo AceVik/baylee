@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_cards_dsl::counters;
+use baylee_core::preset::{HouseRules, RULES_REVISION};
 
 const P0: PlayerId = PlayerId::new(0);
 const P1: PlayerId = PlayerId::new(1);
@@ -121,4 +122,41 @@ fn mwonvuli_ooze_is_sacrificed_when_its_first_upkeep_goes_unpaid() {
 
     assert!(in_graveyard(&e, P0, mwonvuli_ooze()).is_some());
     assert!(on_battlefield(&e, P0, mwonvuli_ooze()).is_none());
+}
+
+/// Mwonvuli Ooze — "power and toughness are each equal to 1 plus twice the
+/// number of age counters on it": 1/1 in the hand, 3/3 behind its first
+/// upkeep's counter and 5/5 behind the second's, on the battlefield as the
+/// price is asked. Below rules revision 6 it stayed a 1/1.
+#[test]
+fn mwonvuli_ooze_grows_by_two_for_each_age_counter() {
+    for revision in [5, RULES_REVISION] {
+        let mut e = Duel::new(SEED, forest())
+            .battlefield(
+                0,
+                &[mwonvuli_ooze(), forest(), forest(), forest(), forest()],
+            )
+            .hand(0, &[mwonvuli_ooze()])
+            .house_rules(HouseRules {
+                rules_revision: revision,
+                ..HouseRules::default()
+            })
+            .start();
+        keep_mulligans(&mut e);
+        let ooze = on_battlefield(&e, P0, mwonvuli_ooze()).expect("the Ooze is out");
+        let held = in_hand(&e, P0, mwonvuli_ooze()).expect("the second one is held");
+        let grown = |counters: i16| match revision {
+            RULES_REVISION => (1 + 2 * counters, 1 + 2 * counters),
+            _ => (1, 1),
+        };
+
+        assert_eq!(upkeep_price(&mut e, 1), 2);
+        assert_eq!(pt(&e, ooze), grown(1), "revision {revision}");
+        pay_with_forests(&mut e, 2);
+        reach_their_main_phase(&mut e, P1);
+        assert_eq!(pt(&e, ooze), grown(1), "revision {revision}");
+        assert_eq!(upkeep_price(&mut e, 3), 4);
+        assert_eq!(pt(&e, ooze), grown(2), "revision {revision}");
+        assert_eq!(pt(&e, held), (1, 1), "no age counter in the hand");
+    }
 }

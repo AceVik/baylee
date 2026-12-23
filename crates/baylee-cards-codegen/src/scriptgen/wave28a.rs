@@ -129,6 +129,9 @@ impl Tx<'_> {
                     || (is_obj_spec && Self::is_valid_superset(cv, valid))
             })
             || (is_obj_spec && matches!(def, "Count$Valid Card" | "Count$Valid Permanent"))
+            || (spec.starts_with("TargetSpec::CardInFirstTargetsGraveyard(")
+                && valid == "Card"
+                && def == "Count$ValidGraveyard Card.OwnedBy TargetedPlayer")
             || (api == "ChangeZone"
                 && p.peek("Origin") == Some("Graveyard")
                 && def.strip_prefix("Count$ValidGraveyard ").is_some_and(|cv| {
@@ -261,13 +264,12 @@ impl Tx<'_> {
     // =========================================================================
 
     /// Parse `DealDamage | DividedAsYouChoose$` for spells, activated abilities,
-    /// loyalty abilities, choose-one charm modes, and object-only triggers.
+    /// loyalty abilities, choose-one charm modes, and triggers.
     ///
     /// Returns `(effects, target_spec, target_req_expr, second_target_req_expr)`.
     ///
-    /// When `trigger_only` is `true`, strictly requires `TargetSpec::Object(..)`
-    /// because the engine's `ask_trigger_division` reads only `obj.targets` and
-    /// ignores `obj.target_players`.
+    /// `trigger_only` is a trigger, whose second target the engine does not
+    /// ask for beside a division.
     #[allow(clippy::too_many_lines)]
     pub(super) fn wave28a_read_divided_damage(
         &mut self,
@@ -283,9 +285,6 @@ impl Tx<'_> {
             "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent"
         ) {
             return self.deny("a player-only divided target requirement".into());
-        }
-        if trigger_only && !target.starts_with("TargetSpec::Object(") {
-            return self.deny("a triggered damage division targeting players".into());
         }
         let total = self.divided_total(&p.take("NumDmg")?)?;
         if self.divided_total(&p.take("DividedAsYouChoose")?)? != total {
@@ -307,13 +306,16 @@ impl Tx<'_> {
                 .get(min_raw.trim())
                 .is_some_and(|s| s.trim() == "Count$xPaid")
         {
-            return self.deny("fixed divided damage requires a bounded X target count".into());
+            return self.lane_targets_x_shares(p, target, &total);
         }
         let Ok(min) = min_raw.trim().parse::<u8>() else {
             return self.deny(format!("divided damage with `TargetMin$ {min_raw}`"));
         };
         if min > 1 {
             return self.deny("a damage division requiring more than one minimum target".into());
+        }
+        if min > 0 && total.starts_with("DivisionAmount::Counted(") {
+            return self.deny("a target required of a counted damage that may be none".into());
         }
         if let Some(t) = fixed_total
             && u32::from(min) > t
@@ -408,7 +410,7 @@ impl Tx<'_> {
         Some((effects, target, target_req, second_req))
     }
 
-    /// Lower an object-only triggered `DealDamage | DividedAsYouChoose$` chain
+    /// Lower a triggered `DealDamage | DividedAsYouChoose$` chain
     /// (*Dragonlord Atarka*) directly into `Chain` so `triggers.rs` formats it
     /// cleanly via `target_req_expr`.
     pub(super) fn wave28a_divided_damage_trigger_chain(
@@ -1565,13 +1567,14 @@ impl Tx<'_> {
                 "None",
                 "Effect::ReturnToHand { target: TargetSpec::EventObject }",
             ),
-            "Sacrifice" | "SacrificeCtrl" => ("None", "Effect::SacrificeEvent"),
+            "Sacrifice" => ("None", super::lane_values::SACRIFICE_IT),
+            "SacrificeCtrl" => ("None", "Effect::SacrificeEvent"),
             "Exile" => ("None", "Effect::exile(TargetSpec::EventObject)"),
             "YourHand" => (
                 "Some(PlayerRel::You)",
                 "Effect::ReturnToHand { target: TargetSpec::EventObject }",
             ),
-            "YourSacrifice" => ("Some(PlayerRel::You)", "Effect::SacrificeEvent"),
+            "YourSacrifice" => ("Some(PlayerRel::You)", super::lane_values::SACRIFICE_IT),
             "YourExile" => (
                 "Some(PlayerRel::You)",
                 "Effect::exile(TargetSpec::EventObject)",

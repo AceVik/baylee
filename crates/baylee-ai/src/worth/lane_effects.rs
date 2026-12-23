@@ -200,6 +200,17 @@ impl HeuristicAgent {
             MoveSubject::Target(target) => {
                 Some(Self::named(view, target, evaluation).map_or(0, |o| self.bounce(view, o)))
             }
+            MoveSubject::SourceAndTargets(target) => {
+                let source = evaluation.origin.object;
+                let named = Self::named(view, target, evaluation);
+                Some(
+                    source
+                        .into_iter()
+                        .chain(named)
+                        .map(|o| self.bounce(view, o))
+                        .sum(),
+                )
+            }
             MoveSubject::AllInZone { filter, .. } => {
                 let source = Some(evaluation.origin.id);
                 view.battlefield.iter().try_fold(0, |sum, o| {

@@ -57,6 +57,7 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
                 "mayhem",
                 "optional_cost",
                 "meld_partner",
+                "modes_instead",
             ]
             .contains(&field.as_str())
         {
@@ -101,6 +102,14 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
             .unwrap();
             continue;
         }
+        if label == "TokenDef" && field.as_str() == "mana_cost" {
+            writeln!(
+                present_only,
+                "if !self.{field}.is_empty() {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
+            )
+            .unwrap();
+            continue;
+        }
         // The same for a target requirement: `count_is_times_kicked`, written
         // always, moved every targeted ability and every card holding one
         // (23,636 of the 96,964 roots of the d67bfbbf export first differ
@@ -108,6 +117,16 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
         // Every `TargetReq` field added from now on belongs here;
         // `a_plain_target_requirement_keeps_its_6_children` fails until it is.
         if label == "TargetReq" && ["count_is_times_kicked"].contains(&field.as_str()) {
+            writeln!(
+                present_only,
+                "if self.{field} {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
+            )
+            .unwrap();
+            continue;
+        }
+        // And for the mode of a spell: `escalate`, written always, would move
+        // every modal card for the few that ask for more with each mode.
+        if label == "SpellMode" && field == "escalate" {
             writeln!(
                 present_only,
                 "if self.{field} {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
@@ -154,8 +173,10 @@ fn main() {
         ("lib.rs", ""),
         ("ability.rs", "ability::"),
         ("cost.rs", "cost::"),
+        ("deck_rule.rs", "deck_rule::"),
         ("filter.rs", "filter::"),
         ("static_ability.rs", "static_ability::"),
+        ("static_rule.rs", "static_rule::"),
         ("special.rs", "special::"),
         ("text.rs", "text::"),
         ("effect/mod.rs", "effect::"),

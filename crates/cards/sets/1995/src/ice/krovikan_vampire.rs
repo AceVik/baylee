@@ -34,7 +34,9 @@ card!(
                     watch: TargetSpec::ThisObject,
                     when: DelayedObservation::YouLoseControl,
                     about: TargetSpec::EventObject,
-                    effects: &[Effect::SacrificeEvent],
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject,
+                    }],
                 },
             ],
         }],

@@ -489,8 +489,8 @@ fn a_token_parameter_with_no_rule_refuses_the_card() {
             "token owner `Targeted`",
         ),
         (
-            "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAttacking$ True",
-            "an attacking token with unsupported entry modifiers",
+            "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAttacking$ Targeted",
+            "token `TokenAttacking$ Targeted`",
         ),
         (
             "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAmount$ X",
@@ -558,8 +558,8 @@ fn a_permanent_that_enters_with_counters_says_so_on_its_face() {
 ///
 /// Both counter-tests are cards the corpus really prints: Hooded Hydra
 /// means the announced X, and Sautekh Immortal means "for each creature
-/// that died this turn" — and writes that meaning in a field a reader
-/// counting colons would have taken for a condition.
+/// that died this turn" — and writes that meaning in the field where a
+/// condition would stand. Words there that do set a condition are refused.
 #[test]
 fn an_x_on_the_way_in_is_read_only_where_the_spell_paid_it() {
     let body = read("Name:X\nTypes:Creature\nK:etbCounter:P1P1:X\nSVar:X:Count$xPaid");
@@ -581,7 +581,7 @@ fn an_x_on_the_way_in_is_read_only_where_the_spell_paid_it() {
         refused(
             "Name:X\nTypes:Creature\n\
              K:etbCounter:P1P1:X:Elite Troops \u{2014} CARDNAME enters with a +1/+1 counter \
-             on it for each creature that died this turn.\n\
+             on it if you cast it for each creature that died this turn.\n\
              SVar:X:Count$ThisTurnEntered_Graveyard_from_Battlefield_Creature"
         ),
         "the description is not a condition, and reading past it would \
@@ -1028,18 +1028,17 @@ fn who_investigates_is_refused_before_anything_about_this_machine_is() {
         "`Investigate` naming its player twice"
     );
 
-    // "You may investigate" is a question this DSL cannot ask, and the
-    // key is claimed by nothing, so the card refuses itself rather than
-    // being read as the mandatory sentence beside it.
+    // "You may investigate" is your question and nobody else's: another
+    // decider is named, not swallowed.
     assert!(
         why(
-            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ True",
+            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ Opponent",
             Some(&held)
         )
         .contains("Optional"),
         "the optional clause is named, not swallowed: got {:?}",
         why(
-            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ True",
+            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ Opponent",
             Some(&held)
         )
     );
@@ -2548,7 +2547,7 @@ fn wave20_attach_player_and_distinct_mana_targets() {
     );
 
     // Honest refusals: optional self-attach to event player, Permanent,Player on Destroy,
-    // invalid/single-target TargetsWithDifferentCMC, mismatched counter upper bound, and Scheming Symmetry.
+    // invalid/single-target TargetsWithDifferentCMC.
     for bad in [
         "Name:BadOptionalPlayerAttach\nManaCost:1 W\nTypes:Enchantment Aura\nK:Enchant:Player\n\
          T:Mode$ AttackersDeclared | AttackedTarget$ You | TriggerZones$ Battlefield | Execute$ TrigAttach\n\
@@ -2559,14 +2558,6 @@ fn wave20_attach_player_and_distinct_mana_targets() {
          A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouOwn | TargetsWithDifferentCMC$ True",
         "Name:BadDistinctCmcMaybe\nManaCost:2 B\nTypes:Sorcery\n\
          A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | TargetMin$ 0 | TargetMax$ 2 | ValidTgts$ Creature.YouOwn | TargetsWithDifferentCMC$ Maybe",
-        "Name:BadSupersetMax\nManaCost:X B B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | TargetMin$ 0 | TargetMax$ Y | ValidTgts$ Creature.YouOwn+cmcLEX | TargetsWithDifferentCMC$ True\n\
-         SVar:X:Count$xPaid\nSVar:Y:Count$ValidGraveyard Artifact.YouOwn",
-        "Name:BadCounterMax\nManaCost:3 W\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | ValidTgts$ Creature.counters_GE1_M1M1 | TargetMin$ 0 | TargetMax$ MaxTargets | Origin$ Battlefield | Destination$ Exile\n\
-         SVar:MaxTargets:Count$Valid Creature.counters_GE2_M1M1",
-        "Name:SchemingSymmetryLike\nManaCost:B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | ValidTgts$ Player | TargetMin$ 2 | TargetMax$ 2 | Origin$ Library | Destination$ Library | ChangeType$ Card | ChangeNum$ 1",
     ] {
         assert!(
             refused(bad),
@@ -3087,10 +3078,13 @@ SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
     );
     assert!(
         reanim_cond.abilities[0].contains("Effect::CaptureAffected")
-            && reanim_cond.abilities[0].contains("Effect::ForEachRemembered")
-            && reanim_cond.abilities[0].contains("Effect::AddCounter"),
-        "{:?}",
-        reanim_cond.abilities
+            && reanim_cond.abilities[0].contains(
+                "Effect::AddCounterFilter { filter: &REANIMATE_COND1, kind: CounterKind::P1P1"
+            )
+            && reanim_cond.statics.contains(
+                "Filter::And(&[Filter::IsRemembered, Filter::HasSubtype(subtypes::creature::GOBLIN)])"
+            ),
+        "{reanim_cond:?}"
     );
 
     // 7. `DestinationAlternative$` shapes: flashback search, kicked reanimate, landfall alt, dies top/bottom, hand top/bottom.
@@ -3129,8 +3123,9 @@ T:Mode$ ChangesZone | TriggerZones$ Battlefield | Origin$ Any | Destination$ Bat
 SVar:TrigRet:DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | DestinationAlternative$ Battlefield | DestAltSVar$ TriggeredCard$Valid Forest | ValidTgts$ Permanent.nonLand+YouOwn",
     );
     assert!(
-        landfall_alt.abilities[0].contains("Effect::IfObjectMatches")
-            && landfall_alt.abilities[0].contains("Effect::ChooseOne"),
+        landfall_alt.abilities[0].contains(
+            "Condition::ObjectMatches { what: &TargetSpec::EventObject, filter: &DEST_ALT2 }"
+        ) && landfall_alt.abilities[0].contains("Effect::ChooseOne"),
         "{:?}",
         landfall_alt.abilities
     );

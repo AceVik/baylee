@@ -56,6 +56,8 @@ impl GameState {
                     id: PlayerId::new(i as u8),
                     life: s.starting_life.unwrap_or(default_life),
                     starting_life: s.starting_life.unwrap_or(default_life),
+                    starting_deck: u32::try_from(s.deck.len() + s.commanders.len())
+                        .unwrap_or(u32::MAX),
                     poison: 0,
                     energy: 0,
                     speed: 0,
@@ -115,6 +117,7 @@ impl GameState {
             discard_answers: Vec::new(),
             discards_on_top: Vec::new(),
             extra_turns: std::collections::VecDeque::new(),
+            game_facts: super::game_facts::GameFacts::default(),
             turn_controls: Vec::new(),
             resume_after: None,
             skip_followups: Vec::new(),
@@ -135,12 +138,14 @@ impl GameState {
             ltb_combat: Vec::new(),
             ltb_attachments: Vec::new(),
             ceased: Vec::new(),
+            trigger_rules: crate::trigger::rules_then::TriggerRules::default(),
             reflexive: Vec::new(),
             resolution_chosen_color: None,
             resolution_chosen_number: None,
             resolution_remembered: None,
             resolution_remembered_players: None,
             active_exiler: None,
+            linked_returns: Vec::new(),
             discovered: Vec::new(),
             ending: None,
             divided: Vec::new(),
@@ -153,6 +158,7 @@ impl GameState {
             day_night: None,
             previous_turn: None,
             last_turn_attacked_players: super::per_turn::PerTurnTracked::default(),
+            first_spells: super::per_turn::PerTurnTracked::default(),
             starting_player,
             ability_fires: rustc_hash::FxHashMap::default(),
             modal_modes_used: std::collections::BTreeMap::new(),
@@ -166,6 +172,7 @@ impl GameState {
             effect_text_overrides: Vec::new(),
             copy_snapshots: Vec::new(),
             temporary_copy_origins: Vec::new(),
+            lasting_copies: Vec::new(),
             face_down_copied_bases: Vec::new(),
             numeric_failure: None,
             constrained_payments: Vec::new(),
@@ -178,6 +185,7 @@ impl GameState {
             damage_sources: Vec::new(),
             source_memory: crate::sources::SourceMemory::default(),
             characteristics_generation: u64::MAX,
+            projected_mana: 0,
             projection_ids: Vec::new(),
             projected_cross_zone: false,
             printed_pt_cda: Vec::new(),
@@ -431,6 +439,7 @@ impl GameState {
             abilities_lost: None,
             front_mana_value: None,
             x_on_stack: 0,
+            base_pt: None,
         });
         Arc::make_mut(&mut self.bases)
             .bare
@@ -464,7 +473,7 @@ impl GameState {
             size.map_or((token.power, token.toughness), |(p, t)| (Some(p), Some(t)));
         let base = Arc::new(Characteristics {
             name,
-            mana_cost: baylee_core::mana::ManaCost::ZERO,
+            mana_cost: token.mana_cost,
             colors: token.colors,
             types: token.types,
             supertypes: token.supertypes,
@@ -483,6 +492,7 @@ impl GameState {
             abilities_lost: None,
             front_mana_value: None,
             x_on_stack: 0,
+            base_pt: None,
         });
         Arc::make_mut(&mut self.bases)
             .tokens
@@ -513,6 +523,8 @@ impl GameState {
                 super::reads::card_reads_life_lost_last_turn(def);
             self.per_turn.counter_placement_facts.tracked |=
                 super::reads::card_reads_counter_placement_facts(def);
+            self.game_facts.ask_for(def);
+            self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
             for face in 0..def.faces.len() {
                 for ability in def.abilities_for_face(face) {
                     if let baylee_cards_dsl::AbilityDef::Prepared { card, .. } = ability
@@ -544,7 +556,8 @@ impl GameState {
         self.per_turn.cards_discarded.tracked |= super::reads::card_reads_discard_count(def);
         self.per_turn.sacrificed_permanents.tracked |=
             super::reads::card_reads_sacrificed_permanents(def);
-        self.per_turn.zone_changes.tracked |= super::reads::card_reads_zone_changes(def);
+        self.per_turn.zone_changes.tracked |=
+            super::reads::card_reads_zone_changes(def, self.rules_revision);
         self.per_turn.combat_phases.tracked |= super::reads::card_reads_first_combat_phase(def);
         self.per_turn.spells_cast_log.tracked |= super::reads::card_reads_spells_cast_log(def);
         self.per_turn.counter_placers.tracked |= super::reads::card_reads_counter_placers(def);
@@ -552,13 +565,15 @@ impl GameState {
             super::reads::card_reads_first_spell_each_turn(def);
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
+        self.per_turn.track_emerged.0 |= super::reads::card_reads_emerged(def);
+        self.per_turn.track_has_dealt_damage.0 |= super::reads::card_reads_has_dealt_damage(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
+        self.per_turn.track_helpers.0 |= super::reads::card_reads_spell_helpers(def);
+        self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
         self.per_turn.surveilled_seats.tracked |=
-            super::reads::card_reads_first_surveil_each_turn(def)
-                || super::reads::card_reads_surveil_by_turn(def);
-        self.per_turn.scried_seats.tracked |= super::reads::card_reads_scry_by_turn(def);
+            super::reads::card_reads_first_surveil_each_turn(def);
         self.per_turn.cards_foretold.tracked |= super::reads::card_reads_foretold_count(def);
         self.per_turn.discard_history.tracked |= super::reads::card_reads_first_discard_batch(def);
         self.per_turn.extra_draw_occurred.tracked |= super::reads::card_reads_first_extra_draw(def);
@@ -570,12 +585,17 @@ impl GameState {
         let reads_last_turn_attacked = super::reads::card_reads_last_turn_attacked(def);
         self.per_turn.opponents_attacked.tracked |=
             super::reads::card_reads_opponents_attacked(def) || reads_last_turn_attacked;
+        self.per_turn.attack_powers.tracked |= super::reads::card_reads_attack_powers(def);
         self.per_turn.activated_abilities_this_turn.tracked |=
             super::reads::card_reads_first_activated_each_turn(def);
+        self.per_turn.keyword_activations.tracked |=
+            super::reads::card_reads_first_keyword_activation(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
+        self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
+        self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
         let base = self.card_base(def, entry.card);
         let card = CardRef {
             index: entry.card,
@@ -691,7 +711,8 @@ impl GameState {
         self.per_turn.cards_discarded.tracked |= super::reads::card_reads_discard_count(def);
         self.per_turn.sacrificed_permanents.tracked |=
             super::reads::card_reads_sacrificed_permanents(def);
-        self.per_turn.zone_changes.tracked |= super::reads::card_reads_zone_changes(def);
+        self.per_turn.zone_changes.tracked |=
+            super::reads::card_reads_zone_changes(def, self.rules_revision);
         self.per_turn.combat_phases.tracked |= super::reads::card_reads_first_combat_phase(def);
         self.per_turn.spells_cast_log.tracked |= super::reads::card_reads_spells_cast_log(def);
         self.per_turn.counter_placers.tracked |= super::reads::card_reads_counter_placers(def);
@@ -699,13 +720,15 @@ impl GameState {
             super::reads::card_reads_first_spell_each_turn(def);
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
+        self.per_turn.track_emerged.0 |= super::reads::card_reads_emerged(def);
+        self.per_turn.track_has_dealt_damage.0 |= super::reads::card_reads_has_dealt_damage(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
+        self.per_turn.track_helpers.0 |= super::reads::card_reads_spell_helpers(def);
+        self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
         self.per_turn.surveilled_seats.tracked |=
-            super::reads::card_reads_first_surveil_each_turn(def)
-                || super::reads::card_reads_surveil_by_turn(def);
-        self.per_turn.scried_seats.tracked |= super::reads::card_reads_scry_by_turn(def);
+            super::reads::card_reads_first_surveil_each_turn(def);
         self.per_turn.cards_foretold.tracked |= super::reads::card_reads_foretold_count(def);
         self.per_turn.discard_history.tracked |= super::reads::card_reads_first_discard_batch(def);
         self.per_turn.extra_draw_occurred.tracked |= super::reads::card_reads_first_extra_draw(def);
@@ -717,12 +740,17 @@ impl GameState {
         let reads_last_turn_attacked = super::reads::card_reads_last_turn_attacked(def);
         self.per_turn.opponents_attacked.tracked |=
             super::reads::card_reads_opponents_attacked(def) || reads_last_turn_attacked;
+        self.per_turn.attack_powers.tracked |= super::reads::card_reads_attack_powers(def);
         self.per_turn.activated_abilities_this_turn.tracked |=
             super::reads::card_reads_first_activated_each_turn(def);
+        self.per_turn.keyword_activations.tracked |=
+            super::reads::card_reads_first_keyword_activation(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
+        self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
+        self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
         Ok(PrintedCard {
             base: self.card_base(def, index),
             cda: printed_pt_cda(def),

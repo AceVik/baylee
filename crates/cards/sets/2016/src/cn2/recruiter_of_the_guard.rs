@@ -25,10 +25,12 @@ card!(
     coverage = Coverage::Implemented,
     abilities = &[triggered!(
         Trigger::ETB,
-        &[Effect::SearchLibrary {
-            filter: &TOUGH_CREATURE,
-            finds: &[Find::HAND],
-            optional: true,
+        &[Effect::MayDo {
+            effects: &[Effect::SearchLibrary {
+                filter: &TOUGH_CREATURE,
+                finds: &[Find::HAND],
+                optional: false,
+            }],
         }]
     )],
 );

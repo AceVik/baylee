@@ -145,6 +145,10 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
             f(source);
             f(object);
         }
+        GameEvent::TappedForTeamwork { object, spell, .. } => {
+            f(object);
+            f(spell);
+        }
         GameEvent::BecameBlocker { object, attacker } => {
             f(object);
             f(attacker);

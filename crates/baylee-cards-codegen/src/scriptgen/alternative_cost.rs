@@ -1,5 +1,6 @@
 //! Reading `S: Mode$ AlternativeCost` onto `FaceDef::alternative_costs`.
 
+use super::lane_static::LaneRead;
 use super::{Bound, Params, Tx, count_bound};
 
 impl Tx<'_> {
@@ -24,6 +25,9 @@ impl Tx<'_> {
             && p.peek("ValidCard") != Some("Card.Self")
         {
             return self.battlefield_alternative_cost(p);
+        }
+        if let LaneRead::Mine(read) = self.lane_activation_instead(&p) {
+            return read;
         }
         match p.take("ValidSA").as_deref() {
             Some("Spell.Self") => {
@@ -71,6 +75,8 @@ impl Tx<'_> {
                 || part.starts_with("ReturnToHand(")
                 || part.starts_with("TapN {")
                 || part.starts_with("RemoveAnyCounter {")
+                || part.starts_with("Do(CostDeed::OthersGainLife(")
+                || part.starts_with("Do(CostDeed::Mill(")
                 || part == "Forage"
         };
         if (mana.is_empty() && parts.is_empty()) || !parts.iter().all(paid) {
@@ -314,10 +320,10 @@ impl Tx<'_> {
                 "`IsPresent$ {valid}`, a count relative to this card"
             ));
         }
+        if let Some(exact) = self.lane_exactly_present(valid, &compare) {
+            return Some(exact);
+        }
         let Some(bound) = count_bound(&compare) else {
-            if let Some(exact) = self.lane_filter_exact_count(valid, &compare) {
-                return exact;
-            }
             return self.deny(format!("`PresentCompare$ {compare}`"));
         };
         self.battlefield_count_condition(valid, bound)
@@ -346,6 +352,9 @@ impl Tx<'_> {
                 ))
             }
         };
+        if let Some(cond) = self.lane_triggers2_first_spell(trimmed, compare) {
+            return Some(cond);
+        }
         if let Some(cond) = self.alt_svar_known(&def, compare) {
             return Some(cond);
         }

@@ -25,6 +25,7 @@
 //! attacks, which is one of the assignments its controller could have chosen.
 
 mod attack;
+mod attack_caps;
 mod block;
 mod damage;
 mod defenders;
@@ -32,8 +33,8 @@ mod exchange;
 pub mod goad;
 use crate::object::Status;
 pub(crate) use defenders::{
-    active_damage_recipient, defending_player_for_incarnation, historical_defending_player,
-    recheck_defenders, remember_attack,
+    active_damage_recipient, attacked_player_or_planeswalker, defending_player_for_incarnation,
+    historical_defending_player, recheck_defenders, remember_attack,
 };
 pub(crate) use exchange::exchange_blockers;
 pub use goad::GoadEntry;
@@ -710,6 +711,7 @@ fn landwalk_removed(state: &GameState, object: &crate::object::GameObject, times
             removal.modifier,
             baylee_cards_dsl::Modifier::LoseAllLandwalk
                 | baylee_cards_dsl::Modifier::LoseAllAbilities
+                | baylee_cards_dsl::Modifier::LoseAllOtherAbilities
                 | baylee_cards_dsl::Modifier::LoseKeywords
         ) && removal.timestamp >= timestamp
             && crate::effects::applies_to(state, removal, object)
@@ -728,6 +730,7 @@ fn bands_with_other_removed(
                 removal.modifier,
                 baylee_cards_dsl::Modifier::LoseAllBandsWithOther
                     | baylee_cards_dsl::Modifier::LoseAllAbilities
+                    | baylee_cards_dsl::Modifier::LoseAllOtherAbilities
             ) && removal.timestamp >= timestamp
                 && crate::effects::applies_to(state, removal, object)
         })

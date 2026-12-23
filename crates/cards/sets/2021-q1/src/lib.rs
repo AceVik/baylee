@@ -25,6 +25,8 @@ pub mod arachnoform;
 pub mod arctic_treeline;
 #[path = "khm/armed_and_armored.rs"]
 pub mod armed_and_armored;
+#[path = "khm/arni_brokenbrow.rs"]
+pub mod arni_brokenbrow;
 #[path = "khm/arni_slays_the_troll.rs"]
 pub mod arni_slays_the_troll;
 #[path = "khm/ascendant_spirit.rs"]
@@ -71,6 +73,8 @@ pub mod blizzard_brawl;
 pub mod bloodline_pretender;
 #[path = "khm/bloodsky_berserker.rs"]
 pub mod bloodsky_berserker;
+#[path = "khc/bounty_of_skemfar.rs"]
+pub mod bounty_of_skemfar;
 #[path = "khm/breakneck_berserker.rs"]
 pub mod breakneck_berserker;
 #[path = "khm/bretagard_stronghold.rs"]
@@ -279,6 +283,8 @@ pub mod karfell_kennel_master;
 pub mod kaya_s_onslaught;
 #[path = "khm/king_harald_s_revenge.rs"]
 pub mod king_harald_s_revenge;
+#[path = "khm/king_narfi_s_betrayal.rs"]
+pub mod king_narfi_s_betrayal;
 #[path = "khm/koll_the_forgemaster.rs"]
 pub mod koll_the_forgemaster;
 #[path = "khm/kolvori_god_of_kinship.rs"]
@@ -291,6 +297,8 @@ pub mod koma_s_faithful;
 pub mod lathril_blade_of_the_elves;
 #[path = "khm/littjara_glade_warden.rs"]
 pub mod littjara_glade_warden;
+#[path = "khm/littjara_kinseekers.rs"]
+pub mod littjara_kinseekers;
 #[path = "khm/littjara_mirrorlake.rs"]
 pub mod littjara_mirrorlake;
 #[path = "khm/magda_brazen_outlaw.rs"]
@@ -323,6 +331,8 @@ pub mod pilfering_hawk;
 pub mod port_of_karfell;
 #[path = "khm/priest_of_the_haunted_edge.rs"]
 pub mod priest_of_the_haunted_edge;
+#[path = "khm/provoke_the_trolls.rs"]
+pub mod provoke_the_trolls;
 #[path = "khm/quakebringer.rs"]
 pub mod quakebringer;
 #[path = "khm/raiders_karve.rs"]
@@ -445,6 +455,8 @@ pub mod surtland_frostpyre;
 pub mod tergrid_s_shadow;
 #[path = "khm/the_bloodsky_massacre.rs"]
 pub mod the_bloodsky_massacre;
+#[path = "khm/the_three_seasons.rs"]
+pub mod the_three_seasons;
 #[path = "khm/the_world_tree.rs"]
 pub mod the_world_tree;
 #[path = "khm/thornmantle_striker.rs"]

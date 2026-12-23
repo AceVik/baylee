@@ -125,7 +125,7 @@ fn settle_stack(engine: &mut Bench, seat: PlayerId) {
     panic!("failed to settle stack");
 }
 
-fn bench_with_sideboard(
+pub(super) fn bench_with_sideboard(
     seed: u64,
     format: FormatId,
     cards: Vec<&'static CardDef>,
@@ -1356,9 +1356,9 @@ fn wave17a_learn_lesson_wish_rummage_and_commander() {
         keywords: KeywordSet::EMPTY,
         commander: CommanderRule::Legendary,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities: &[],
+        ..CardDef::DEFAULT
     }));
 
     // --- Part A: Non-Commander game with [Lesson, Non-Lesson] in sideboard ---

@@ -630,6 +630,11 @@ fn finish_or_suspend(state: &mut GameState, mut entry: Attempt) -> Option<Pendin
     if let Some((question, pending)) = keyword_entry_question(state, &mut entry) {
         return Some(ask(state, entry, question, pending));
     }
+    if !entry.is_cancelled()
+        && let Some((question, pending)) = super::attacking::question(state, &mut entry)
+    {
+        return Some(ask(state, entry, question, pending));
+    }
     if let Some(pending) = super::counters::question(state, &mut entry) {
         return Some(ask(state, entry, Question::Counters, pending));
     }
@@ -654,7 +659,9 @@ pub fn answer(state: &mut GameState, action: &PlayerAction) {
     if answer_graveyard(state, &question, action) {
         return;
     }
-    if super::tapping::answer(state, &question, action) {
+    if super::tapping::answer(state, &question, action)
+        || super::attacking::answer(state, &question, action)
+    {
         return;
     }
     if super::forms::answer(state, &question, action) {
@@ -937,10 +944,13 @@ pub fn answer(state: &mut GameState, action: &PlayerAction) {
         }
         _ => unreachable!("entry answer shape was validated"),
     }
-    if let Some(index) = state.entries.aura_host_index.take() {
-        state.entries.ready.insert(index, entry);
-    } else {
-        state.entries.pending.push_front(entry);
+    match state.entries.aura_host_index.take() {
+        // A place past the end is one an old game kept for an Aura whose
+        // player left (`Entries::forget_aura_place`); it is not this entry's.
+        Some(index) if index <= state.entries.ready.len() => {
+            state.entries.ready.insert(index, entry);
+        }
+        _ => state.entries.pending.push_front(entry),
     }
 }
 
@@ -1139,6 +1149,7 @@ fn finish_ready(state: &mut GameState) -> Option<Pending> {
     state.entries.order_prepared = false;
     state.entries.putter = None;
     state.entries.chosen_entry = None;
+    state.entries.forget_aura_place(state.rules_revision);
     None
 }
 

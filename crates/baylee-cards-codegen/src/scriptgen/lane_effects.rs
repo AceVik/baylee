@@ -10,8 +10,6 @@ const YOU_WERE_ATTACKED: &str = "PlayerCountPropertyYou$HasPropertyBeenAttackedT
 
 /// "Mana value of the chosen quality", after "choose odd or even".
 const CHOSEN_PARITY: &str = "cmcChosenEvenOdd";
-const SCRIED: &str = "Count$YouScryThisTurn";
-const SURVEILLED: &str = "Count$YouSurveilThisTurn";
 
 /// The range of a second or third target that is there only if the spell's
 /// kicker or its optional cost was paid. No printed range is none at all.
@@ -1479,41 +1477,6 @@ impl Tx<'_> {
         let of_a_name = self.body.filter_static("NAMESAKES", &filter);
         Some(format!("Condition::ControlSameName(&{of_a_name}, {least})"))
     }
-
-    /// "If you've scried or surveilled this turn", the count of both.
-    pub(super) fn lane_effects_looked_ahead_condition(
-        &self,
-        raw: &str,
-        cmp: &str,
-    ) -> Option<String> {
-        if !matches!(cmp.trim(), "GE1" | "GT0") {
-            return None;
-        }
-        let (scried, surveilled) = ("Condition::ScriedThisTurn", "Condition::SurveilledThisTurn");
-        match raw.trim().split_once("/Plus.") {
-            None if raw.trim() == SCRIED => Some(scried.to_string()),
-            None if raw.trim() == SURVEILLED => Some(surveilled.to_string()),
-            Some((SCRIED, other))
-                if self.svars.get(other.trim()).map(|raw| raw.trim()) == Some(SURVEILLED) =>
-            {
-                Some(format!("Condition::Any(&[{scried}, {surveilled}])"))
-            }
-            _ => None,
-        }
-    }
-}
-
-/// "Can't cast spells with even mana values" (*Void Winnower*). A player may
-/// begin a spell with {X} in its cost as long as some X makes it legal (CR
-/// 601.3a), and then no other X may be chosen. Nothing asks for an X with a
-/// gap in it, so the line is not read.
-pub(super) fn locks_a_parity(spec: &str) -> bool {
-    Params::parse(spec).is_some_and(|(mode, line)| {
-        mode == "CantBeCast"
-            && line
-                .peek("ValidCard")
-                .is_some_and(|valid| valid.contains("cmcEven") || valid.contains("cmcOdd"))
-    })
 }
 
 /// A script line now and then forgets a space beside the bar between two

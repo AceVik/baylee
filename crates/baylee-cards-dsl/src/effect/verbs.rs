@@ -660,6 +660,13 @@ impl Effect {
     pub fn branches(&self) -> (&'static [Effect], &'static [Effect]) {
         const NONE: &[Effect] = &[];
         match self {
+            Effect::PlayerMayPayTogether(crate::effect::PriceTogether {
+                player: _,
+                objects: _,
+                life: _,
+                paid,
+                unpaid,
+            }) => (paid, unpaid),
             Effect::SacrificeNOrElse { filter: _, count: _, otherwise }
             | Effect::PlayerMayPayOneOfCostsOr {
                 player: _,
@@ -779,7 +786,8 @@ impl Effect {
                 ..
             }
             | Effect::AsPlayer { who: _, effects }
-            | Effect::ForEachPlayer { players: _, effects } => (effects, NONE),
+            | Effect::ForEachPlayer { players: _, effects }
+            | Effect::EntersWith { filter: _, kind: _, amount: _, effects } => (effects, NONE),
             Effect::RevealTopByNameThen { otherwise_effects: then, .. }
             | Effect::IfCreaturesDiedAtLeast { n: _, then }
             | Effect::MayExileFromYourGraveyardThen {
@@ -1167,6 +1175,8 @@ impl Effect {
             | Effect::ExileTargetsCreateTokens { .. }
             | Effect::DealDamageToBothTargetInstances { .. }
             | Effect::DamagePermanentAndController { .. }
+            | Effect::DealDamageToAttackedBy { .. }
+            | Effect::DealDamageExcessToController { .. }
             | Effect::DealDamage { .. }
             | Effect::GrantorDealsDamage { .. }
             | Effect::DealDamageWithoutPreventionOrRedirection { .. }
@@ -1234,6 +1244,8 @@ impl Effect {
             | Effect::SkipNextTurn
             | Effect::TakeExtraTurn
             | Effect::ExileSource
+            | Effect::ExileSourceHaunting
+            | Effect::Ascend
             | Effect::ExileSourceThenCastTransformed { .. }
             | Effect::TapTarget
             | Effect::TapEventObject
@@ -1256,6 +1268,7 @@ impl Effect {
             | Effect::ExileTopMayCast { .. }
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
+            | Effect::ExileTopFaceDown { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::ExileAndCastCopies { .. }
@@ -1301,12 +1314,18 @@ impl Effect {
             | Effect::DealHalfOfSpellDamage { .. }
             | Effect::MoveTargetAuraToAnother { .. }
             | Effect::ExchangeLifeTotals { .. }
+            | Effect::TargetPlayersExchangeLifeTotals
             | Effect::GainControlAll { .. }
             | Effect::DestroyAurasOnTargets
             | Effect::ReturnPerBlockedDeath { .. }
             | Effect::ReturnFromGraveyardOf { .. }
             | Effect::DestroyRandom { .. }
             | Effect::RevealTopPutOntoBattlefield { .. }
+            | Effect::PickEach { .. }
+            | Effect::AskPlayers { .. }
+            | Effect::PlayerScries { .. }
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
+            | Effect::PlayersSearch { .. }
             | Effect::ChoosePlayerFrom { .. }
             | Effect::ChoosePlayerAtRandom { .. }
             | Effect::CantBeBlockedByPlayerThisTurn { .. }
@@ -1374,6 +1393,9 @@ impl Effect {
             | Effect::BecomeTargetPrepared
             | Effect::BecomeSaddled
             | Effect::BecomePrepared
+            | Effect::AttacksWhom { .. }
+            | Effect::JoinAttack(_)
+            | Effect::ReturnExiledGroupLandsTapped
             | Effect::GainLifeDoubleX
             | Effect::SearchLibrary { .. }
             | Effect::SearchLibraryBeforeShuffle { .. }
@@ -1503,7 +1525,20 @@ impl Effect {
             | Effect::ExileSourceWithCounters { .. }
             | Effect::ExileEventFromGraveyardWithCounters { .. }
             | Effect::ExileEventCardFromGraveyard
+            | Effect::ExileAllButBottom { .. }
+            | Effect::ActivateOnlyIf { .. }
             | Effect::ExileTargetsWithCounters { .. }
+            | Effect::CountersInExile { .. }
+            | Effect::GainSuspend { .. }
+            | Effect::PlayRemembered { .. }
+            | Effect::InsteadOfGraveyard { .. }
+            | Effect::PutInLibrary { .. }
+            | Effect::WishFromOutside { .. }
+            | Effect::LinkRemembered
+            | Effect::HoldRemembered(_)
+            | Effect::RevealTwoFromOutside { .. }
+            | Effect::NameOf { .. }
+            | Effect::ExileNamed { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard
             | Effect::EachPlayerGraveyardToBattlefield { .. }
@@ -1556,11 +1591,13 @@ impl Effect {
             | Effect::ExileChosenFromHandWithSourceAndCast(_)
             | Effect::MayPlayLinkedExile
             | Effect::MayCopyCastLinkedExile
+            | Effect::CastParadigmCopy
             | Effect::ReturnLinkedExile { .. }
             | Effect::SacrificeObject { .. }
             | Effect::AtNextUpkeepPrinted { .. }
             | Effect::PayManaOrLose { .. }
             | Effect::CreateEmblem { .. }
+            | Effect::Paradigm
             | Effect::BecomeMonarch(_)
             | Effect::TakeInitiative(_)
             | Effect::IncreaseSpeed
@@ -1585,8 +1622,10 @@ impl Effect {
             | Effect::TapTargetSlot(_)
             | Effect::UntapTargetSlot(_)
             | Effect::CreateTokenCopy { .. }
+            | Effect::CreateTokenCopyOfDeparted { .. }
             | Effect::ChooseAndCreateTokenCopy { .. }
             | Effect::BecomeCopy { .. }
+            | Effect::BecomeCopyUntilYourNextTurn { .. }
             | Effect::CopySpellOrAbility { .. }
             | Effect::RollDice { .. }
             | Effect::RollDiceEx { .. }

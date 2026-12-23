@@ -228,6 +228,7 @@ CastImpending = 임박
 CastAwaken = 각성
 CastBeamMeUp = 전송
 CastMayhem = 대혼란
+CastHarmonize = 조화
 CastDash = 질주
 CastBlitz = 전격
 CastWarp = 왜곡

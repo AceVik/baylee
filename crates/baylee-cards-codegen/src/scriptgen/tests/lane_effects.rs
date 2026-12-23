@@ -61,17 +61,23 @@ fn choosing_up_to_one_mode_on_a_trigger_is_its_own_choice() {
         &creature(&format!(
             "{enters}\nSVar:Pick:DB$ Charm | Choices$ Gain,Draw | MinCharmNum$ 0\n{modes}"
         )),
-        &["mode!(&[Effect::draw(1)])], choose = &TriggerModes::up_to(Amount::Fixed(1)))"],
+        &["mode!(&[Effect::draw(1)]), mode!(&[])])"],
     );
     // "Choose one" has no such way out.
     let one = said(&creature(&format!(
         "{enters}\nSVar:Pick:DB$ Charm | Choices$ Gain,Draw\n{modes}"
     )));
-    assert!(!one.contains("choose ="), "{one}");
-    // "That hasn't been chosen" would count the way out as a choice.
-    refused(&creature(&format!(
+    assert!(!one.contains("mode!(&[])"), "{one}");
+    // "That hasn't been chosen" would count the way out as a choice, so there
+    // it is a number of its own.
+    let once_each = said(&creature(&format!(
         "{enters}\nSVar:Pick:DB$ Charm | Choices$ Gain,Draw | MinCharmNum$ 0 | ChoiceRestriction$ ThisGame\n{modes}"
     )));
+    assert!(
+        once_each.contains("choose = &TriggerModes::up_to(Amount::Fixed(1))")
+            && !once_each.contains("mode!(&[])"),
+        "{once_each}"
+    );
 }
 
 #[test]
@@ -278,11 +284,15 @@ fn having_looked_ahead_this_turn_is_a_scry_or_a_surveil() {
     };
     says(
         &back("Count$YouScryThisTurn/Plus.Y"),
-        &["Condition::Any(&[Condition::ScriedThisTurn, Condition::SurveilledThisTurn])"],
+        &[
+            "Condition::AmountAtLeast(Amount::TimesDoneThisTurn(PlayerRel::You, &[TurnDeed::Scry, TurnDeed::Surveil]), 1)",
+        ],
     );
     says(
         &back("Count$YouSurveilThisTurn"),
-        &["Condition::SurveilledThisTurn"],
+        &[
+            "Condition::AmountAtLeast(Amount::TimesDoneThisTurn(PlayerRel::You, &[TurnDeed::Surveil]), 1)",
+        ],
     );
 }
 
@@ -541,39 +551,17 @@ fn airbending_targets_everything_else_and_the_event_permanent() {
 }
 
 #[test]
-fn the_controller_of_the_target_investigates_or_manifests_dread() {
-    let tokens = super::tokens();
-    let investigates = |script: &str| {
-        super::transcode(&super::parse(script), &super::cats(), Some(&tokens))
-            .map(|body| body.abilities.join("\n"))
-    };
-    let after = |line: &str| {
-        instant(
-            "W",
-            &format!(
-                "A:SP$ Destroy | ValidTgts$ Creature | SubAbility$ Next\nSVar:Next:DB$ {line}"
-            ),
-        )
-    };
-    let clue = investigates(&after("Investigate | Num$ 1 | Defined$ TargetedController"));
-    assert!(
-        clue.as_ref().is_some_and(|said| said.contains(
-            "Effect::AsPlayer { who: PlayerRel::ControllerOfTarget, effects: &[Effect::CreateToken"
-        )),
-        "{clue:?}"
-    );
+fn the_controller_of_the_target_manifests_dread() {
     says(
-        &after("ManifestDread | DefinedPlayer$ TargetedController"),
+        &instant(
+            "W",
+            "A:SP$ Destroy | ValidTgts$ Creature | SubAbility$ Next\n\
+             SVar:Next:DB$ ManifestDread | DefinedPlayer$ TargetedController",
+        ),
         &[
             "Effect::AsPlayer { who: PlayerRel::ControllerOfTarget, effects: &[Effect::ManifestDread] }",
         ],
     );
-    // Whose cards are counted would change with the player.
-    let counted = format!(
-        "{}\nSVar:X:Count$Valid Creature.YouCtrl",
-        after("Investigate | Num$ X | Defined$ TargetedController")
-    );
-    assert_eq!(investigates(&counted), None);
 }
 
 #[test]

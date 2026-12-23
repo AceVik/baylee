@@ -228,6 +228,7 @@ CastImpending = 降臨
 CastAwaken = 覺醒
 CastBeamMeUp = 傳送上艦
 CastMayhem = 混亂
+CastHarmonize = 調和
 CastDash = 疾襲
 CastBlitz = 突擊
 CastWarp = 扭曲

@@ -184,13 +184,19 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
     let AbilityDef::Triggered { trigger, .. } = ability else {
         return None;
     };
-    let wakes = match trigger {
+    let wakes = match trigger.events().first()? {
         Trigger::EntersBattlefield(_) | Trigger::EntersBattlefieldFromGraveyardOrCast(_) => {
             Stuff::BOARD
         }
         Trigger::Draws(PlayerRel::You) => Stuff::HAND,
-        Trigger::GainsLife(PlayerRel::You) => Stuff::LIFE,
-        Trigger::CountersPlaced { .. } | Trigger::CountersPut { .. } => Stuff::COUNTERS,
+        Trigger::GainsLife(PlayerRel::You)
+        | Trigger::LifeFirstTimeEachTurn {
+            who: PlayerRel::You,
+            loses: false,
+        } => Stuff::LIFE,
+        Trigger::CountersPlaced { .. }
+        | Trigger::CountersPut { .. }
+        | Trigger::CountersPutTogether { .. } => Stuff::COUNTERS,
         // A card's own way there is told in the graveyard, not from here.
         Trigger::PutIntoGraveyard { filter, .. } if !matches!(filter, Filter::This) => {
             Stuff::GRAVEYARD
@@ -308,7 +314,7 @@ pub fn of_ability(ability: &AbilityDef, reading: &Reading<'_>) -> Facts {
 fn read_list(effects: &[Effect], certain: bool, reading: &Reading<'_>, facts: &mut Facts) {
     for effect in effects {
         read_one(effect, certain, reading, facts);
-        let certain = certain && matches!(effect, Effect::Sequence(_));
+        let certain = certain && matches!(effect, Effect::Sequence(_) | Effect::EntersWith { .. });
         let (then, otherwise) = effect.branches();
         read_list(then, certain, reading, facts);
         read_list(otherwise, certain, reading, facts);
@@ -321,7 +327,7 @@ const fn counted(amount: Amount) -> Stuff {
         Amount::CountersOnSource(..)
         | Amount::TotalCountersOnSource
         | Amount::DistinctCounterKindsOnSource => Stuff::OWN_COUNTERS,
-        Amount::CountersOnYou(..) => Stuff::COUNTERS,
+        Amount::CountersOnYou(..) | Amount::EventCounters(..) => Stuff::COUNTERS,
         Amount::TotalCountersAmong { exclude_source, .. } => Stuff(
             Stuff::BOARD.0
                 | Stuff::COUNTERS.0
@@ -335,6 +341,7 @@ const fn counted(amount: Amount) -> Stuff {
         | Amount::ControlledCount { .. }
         | Amount::DistinctColorsAmong(..)
         | Amount::BasicLandTypesAmong(..)
+        | Amount::SubtypesAmong { .. }
         | Amount::DevotionToManaColor
         | Amount::EnteredThisTurn { .. }
         | Amount::TokensCreatedThisTurn { .. }
@@ -503,7 +510,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         }),
         Effect::LoseHalfLife { .. }
         | Effect::SetLifeTotal { .. }
-        | Effect::ExchangeLifeTotals { .. } => {
+        | Effect::ExchangeLifeTotals { .. }
+        | Effect::TargetPlayersExchangeLifeTotals => {
             facts.reads.add(Stuff::LIFE);
         }
 
@@ -517,6 +525,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.makes.add(Stuff::HAND);
         }
         Effect::Scry { .. }
+        | Effect::PlayerScries { .. }
         | Effect::ScryFor { .. }
         | Effect::LookAtTopFind { .. }
         | Effect::LookAtTopExileFaceDown { .. }
@@ -531,6 +540,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ExileTopToPlay { .. }
         | Effect::ExileTopMayCast { .. }
         | Effect::ExileTopWithPermission { .. }
+        | Effect::ExileTopFaceDown { .. }
         | Effect::PlotTop { .. }
         | Effect::RevealTop { .. }
         | Effect::NextDrawLooksAtTop { .. } => facts.deeds.add(Deeds::LOOKS),
@@ -542,6 +552,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SearchLibraryFor { .. }
         | Effect::SearchLibraryOf { .. }
         | Effect::SearchLibraryUpTo { .. }
+        | Effect::PlayersSearch { .. }
+        | Effect::ExileNamed { .. }
         | Effect::SearchLibraryDistinctNames { .. }
         | Effect::SearchLibraryOrGraveyard { .. }
         | Effect::SearchLibraryAndGraveyard { .. }
@@ -558,6 +570,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ShuffleGraveyardIntoLibrary
         | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
         | Effect::ShuffleTargetsIntoOwnersLibraries
+        | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
         | Effect::ShuffleTargetsIntoYourLibrary => facts.deeds.add(Deeds::SHUFFLES),
         Effect::Mill { amount, target } => {
             facts.reads.add(counted(amount));
@@ -569,6 +582,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         // What the player is asked as it resolves.
         Effect::MayDo { .. }
         | Effect::MayDoFor { .. }
+        | Effect::AskPlayers { .. }
         | Effect::MayDoOnceEachTurn { .. }
         | Effect::RepeatProcess { optional: true, .. }
         | Effect::RepeatProcessFor { .. } => {
@@ -610,6 +624,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::PlayerMayPayThenElse { .. }
         | Effect::PlayerMayPayCostOr { .. }
         | Effect::PlayerMayPayCostThen { .. }
+        | Effect::PlayerMayPayTogether(_)
         | Effect::PayManaOrLose { .. } => {
             facts.deeds.add(Deeds::ASKS);
             facts.reads.add(Stuff::MANA);
@@ -633,6 +648,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::RemoveTargetFromCombat { .. }
         | Effect::DealDamageEach { .. }
         | Effect::DealDamageDivided { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::ExileLinked { .. }
         | Effect::ExileWithPermission { .. }
         | Effect::Plot { .. }
@@ -644,6 +660,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::CounterTargetAbility => facts.deeds.add(Deeds::REMOVES),
         Effect::SacrificeSelf
         | Effect::ExileSource
+        | Effect::ExileSourceHaunting
         | Effect::ExileWarped
         | Effect::ExileSelfReturnAsFace { .. }
         | Effect::ExileSourceWithCounters { .. }
@@ -709,7 +726,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             choices, amount, ..
         } => {
             facts.reads.add(counted(amount));
-            if choices.len() > 1 {
+            // None written: the kinds the object has, which may be several.
+            if choices.len() != 1 {
                 facts.deeds.add(Deeds::ASKS);
             }
             facts.deeds.add(Deeds::PUMPS);
@@ -850,6 +868,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::CreateTokenCopyOfSource { .. }
         | Effect::CreateTokenCopyOfTarget { .. }
         | Effect::CreateTokenCopy { .. }
+        | Effect::CreateTokenCopyOfDeparted { .. }
         | Effect::ChooseAndCreateTokenCopy { .. }
         | Effect::CreateTokenThenCounters { .. }
         | Effect::Populate
@@ -861,7 +880,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::GraveyardToBattlefield { .. }
         | Effect::GraveyardToBattlefieldModified { .. }
         | Effect::YourGraveyardToBattlefield { .. }
-        | Effect::PutOntoBattlefieldAttacking { .. } => facts.makes.add(Stuff::BOARD),
+        | Effect::PutOntoBattlefieldAttacking { .. }
+        | Effect::JoinAttack(_) => facts.makes.add(Stuff::BOARD),
         Effect::DeliverGift(kind) => match kind {
             baylee_cards::dsl::GiftKind::Card => facts.makes.add(Stuff::HAND),
             baylee_cards::dsl::GiftKind::Food
@@ -937,6 +957,21 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         } => {
             facts.deeds.add(Deeds::ASKS);
             for mv in [movement, not_chosen_movement] {
+                match mv {
+                    baylee_cards::dsl::ChooseMove::Hand => facts.makes.add(Stuff::HAND),
+                    baylee_cards::dsl::ChooseMove::Battlefield { .. } => {
+                        facts.makes.add(Stuff::BOARD);
+                    }
+                    baylee_cards::dsl::ChooseMove::Graveyard => {
+                        facts.makes.add(Stuff::GRAVEYARD);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Effect::PickEach { picks, rest, .. } => {
+            facts.deeds.add(Deeds::ASKS);
+            for mv in picks.iter().map(|pick| pick.to).chain([rest]) {
                 match mv {
                     baylee_cards::dsl::ChooseMove::Hand => facts.makes.add(Stuff::HAND),
                     baylee_cards::dsl::ChooseMove::Battlefield { .. } => {

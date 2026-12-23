@@ -46,6 +46,7 @@ pub mod event;
 pub mod extensions;
 /// `GameState`: the complete, cloneable, hashable world.
 pub mod state;
+mod static_rules;
 pub mod target_side;
 
 /// Phases, steps, and turn bookkeeping.

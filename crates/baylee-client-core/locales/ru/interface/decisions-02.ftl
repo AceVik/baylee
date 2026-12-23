@@ -363,6 +363,7 @@ CastImpending = Грядущее
 CastAwaken = Пробуждение
 CastBeamMeUp = Телепортация
 CastMayhem = Хаос
+CastHarmonize = Гармонизация
 CastDash = Рывок
 CastBlitz = Блиц
 CastWarp = Варп

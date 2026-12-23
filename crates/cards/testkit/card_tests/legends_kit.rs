@@ -520,3 +520,265 @@ pub fn must_be_blocked(
     }
     block(e, &[(blocker, attacker)]);
 }
+
+/// Whether `card`, on player 0's battlefield at rules revision `revision` with
+/// ten mana of every colour floating, offers no ability at all: how a card
+/// that gained its activation in a later revision is played below it.
+#[track_caller]
+pub fn offers_no_ability_at(revision: u16, card: CardIndex) -> bool {
+    let mut e = game_at(revision, SEED, &[card], &[gray_ogre()], &[], &[]);
+    let body = obj(&e, P0, card);
+    float(&mut e, P0, &ManaColor::ALL.map(|color| (color, 10)));
+    let Pending::Priority { legal, .. } = e.pending() else {
+        panic!("priority expected, got {:?}", e.pending())
+    };
+    legal.abilities.iter().all(|(source, _)| *source != body)
+}
+
+/// Passes until a yes/no question is asked and returns the player it asks.
+#[track_caller]
+pub fn until_asked(e: &mut Engine<RegistryLookup>) -> PlayerId {
+    pass_until(e, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    let Pending::YesNo { player, .. } = e.pending() else {
+        unreachable!()
+    };
+    *player
+}
+
+/// The number of cards in `seat`'s hand.
+pub fn cards_in_hand(e: &Engine<RegistryLookup>, seat: PlayerId) -> usize {
+    e.state().zones.list(ZoneLocation::Hand(seat)).len()
+}
+
+/// Lets the stack empty, answering what is asked on the way: yes, the
+/// highest number, the first way or player offered (a target player only where
+/// one is owed), and those of `pick` that a card or
+/// target question offers.
+#[track_caller]
+pub fn resolve_with(e: &mut Engine<RegistryLookup>, pick: &[ObjectId]) {
+    let picked = |options: &[ObjectId], max: usize| -> Vec<ObjectId> {
+        pick.iter()
+            .copied()
+            .filter(|p| options.contains(p))
+            .take(max)
+            .collect()
+    };
+    for _ in 0..60 {
+        let (player, action) = match e.pending().clone() {
+            Pending::Priority { .. } if stack_is_empty(e) => return,
+            Pending::Priority { player, .. } => (player, PlayerAction::PassPriority),
+            Pending::YesNo { player, .. } => (player, PlayerAction::YesNo(true)),
+            Pending::ChooseNumber { player, max, .. } => (player, PlayerAction::ChooseNumber(max)),
+            Pending::ChooseCastMode {
+                player, options, ..
+            } => (
+                player,
+                PlayerAction::ChooseMode(usize::try_from(options[0].index).unwrap()),
+            ),
+            Pending::ChooseTargets {
+                player,
+                options,
+                player_options,
+                min,
+                max,
+                ..
+            } => {
+                let objects = picked(&options, usize::try_from(max).unwrap());
+                let short = usize::try_from(min).unwrap().saturating_sub(objects.len());
+                let players = player_options.into_iter().take(short).collect();
+                (player, PlayerAction::ChooseTargets { objects, players })
+            }
+            Pending::ChooseCards {
+                player,
+                options,
+                max,
+                ..
+            } => (
+                player,
+                PlayerAction::ChooseObjects {
+                    objects: picked(&options, usize::from(max)),
+                },
+            ),
+            Pending::ChoosePlayer { player, options } => {
+                (player, PlayerAction::ChoosePlayer(options[0]))
+            }
+            other => panic!("resolve_with does not know {other:?}"),
+        };
+        e.apply(player, action).expect("the answer was offered");
+    }
+    panic!("still asking: {:?}", e.pending());
+}
+
+/// On until `pred` holds, saying yes to every yes/no question and taking the
+/// first cards wherever cards are asked for. Returns how many cards were
+/// discarded at a cleanup step on the way.
+#[track_caller]
+pub fn walk_paying(
+    e: &mut Engine<RegistryLookup>,
+    pred: impl Fn(&Engine<RegistryLookup>) -> bool,
+) -> usize {
+    let asks = |e: &Engine<RegistryLookup>| {
+        matches!(
+            e.pending(),
+            Pending::YesNo { .. } | Pending::ChooseCards { .. } | Pending::DiscardChoice { .. }
+        )
+    };
+    let mut discarded = 0;
+    for _ in 0..60 {
+        pass_until(e, |e| pred(e) || asks(e));
+        if pred(e) {
+            return discarded;
+        }
+        let (player, action) = match e.pending().clone() {
+            Pending::YesNo { player, .. } => (player, PlayerAction::YesNo(true)),
+            Pending::ChooseCards {
+                player,
+                options,
+                min,
+                ..
+            } => {
+                let objects = options.into_iter().take(usize::from(min.max(1))).collect();
+                (player, PlayerAction::ChooseObjects { objects })
+            }
+            Pending::DiscardChoice { player, count } => {
+                if e.state().turn.step == Step::Cleanup {
+                    discarded += usize::from(count);
+                }
+                let hand = e.state().zones.list(ZoneLocation::Hand(player));
+                let objects = hand.iter().copied().take(usize::from(count)).collect();
+                (player, PlayerAction::ChooseObjects { objects })
+            }
+            _ => unreachable!(),
+        };
+        e.apply(player, action).expect("the answer was offered");
+    }
+    panic!("still asking: {:?}", e.pending());
+}
+
+/// Whether `seat` holds priority in their own first main phase with nothing
+/// on the stack.
+pub fn in_own_main(e: &Engine<RegistryLookup>, seat: PlayerId) -> bool {
+    e.state().turn.active == seat
+        && e.state().turn.phase == Phase::FirstMain
+        && stack_is_empty(e)
+        && matches!(e.pending(), Pending::Priority { player, .. } if *player == seat)
+}
+
+/// On to `seat`'s next own first main phase, past the other seat's turn.
+#[track_caller]
+pub fn next_main(e: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    pass_until(e, |e| e.state().turn.active != seat);
+    pass_until(e, |e| {
+        e.state().turn.active == seat
+            && e.state().turn.phase == Phase::FirstMain
+            && stack_is_empty(e)
+    });
+}
+
+/// Sets how many counters of `kind` the object has, as a board is built.
+#[track_caller]
+pub fn set_counters(
+    e: &mut Engine<RegistryLookup>,
+    id: ObjectId,
+    kind: baylee_cards_dsl::CounterKind,
+    n: u16,
+) {
+    let state = e.dev_state_mut(P0).expect("the harness may set up");
+    state
+        .object_mut(id)
+        .expect("object exists")
+        .counters
+        .set(kind, n);
+    e.refresh_offer();
+}
+
+/// Puts a card of `seat`'s hand into their graveyard, as a board is built.
+#[track_caller]
+pub fn into_graveyard(e: &mut Engine<RegistryLookup>, seat: PlayerId, card: CardIndex) -> ObjectId {
+    let id = in_hand(e, seat, card).expect("the card is in hand");
+    let state = e.dev_state_mut(seat).expect("the harness may set up");
+    state
+        .move_object(
+            id,
+            baylee_engine::zone::ZoneLocation::Graveyard(seat),
+            baylee_engine::zone::ZonePosition::Top,
+            baylee_engine::event::Cause::Setup,
+        )
+        .expect("a hand card may be moved");
+    e.refresh_offer();
+    id
+}
+
+/// Whether the permanent is prepared.
+pub fn is_prepared(e: &Engine<RegistryLookup>, id: ObjectId) -> bool {
+    e.state()
+        .object(id)
+        .expect("object exists")
+        .riders
+        .contains(&baylee_engine::object::Rider::Prepared)
+}
+
+/// Casts the copy a prepared permanent offers; its questions come next.
+#[track_caller]
+pub fn cast_prepared(e: &mut Engine<RegistryLookup>, seat: PlayerId, source: ObjectId) {
+    e.apply(
+        seat,
+        PlayerAction::ActivateAbility {
+            source,
+            ability_index: baylee_engine::choice::PREPARED_CAST,
+        },
+    )
+    .expect("the prepared spell is offered");
+}
+
+/// Passes to the next question about cards: who is asked and what is offered.
+#[track_caller]
+pub fn card_choice(e: &mut Engine<RegistryLookup>) -> (PlayerId, Vec<ObjectId>) {
+    pass_until(e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    let Pending::ChooseCards {
+        player, options, ..
+    } = e.pending().clone()
+    else {
+        unreachable!()
+    };
+    (player, options)
+}
+
+/// Answers the pending question about cards with these.
+#[track_caller]
+pub fn choose(e: &mut Engine<RegistryLookup>, objects: &[ObjectId]) {
+    let Pending::ChooseCards { player, .. } = e.pending().clone() else {
+        panic!("a choice of cards was expected, got {:?}", e.pending());
+    };
+    e.apply(
+        player,
+        PlayerAction::ChooseObjects {
+            objects: objects.to_vec(),
+        },
+    )
+    .expect("the cards came out of the offer");
+}
+
+/// Passes to the question for an order, gives this one and returns who was
+/// asked.
+#[track_caller]
+pub fn arrange(e: &mut Engine<RegistryLookup>, order: &[ObjectId]) -> PlayerId {
+    pass_until(e, |e| matches!(e.pending(), Pending::Arrange { .. }));
+    let Pending::Arrange { player, .. } = e.pending().clone() else {
+        unreachable!()
+    };
+    e.apply(
+        player,
+        PlayerAction::Arrange {
+            piles: vec![order.to_vec()],
+        },
+    )
+    .expect("an order of the cards asked about");
+    player
+}
+
+/// The top `n` cards of a library, the top one first.
+pub fn top_of(e: &Engine<RegistryLookup>, seat: PlayerId, n: usize) -> Vec<ObjectId> {
+    let library = e.state().zones.list(ZoneLocation::Library(seat));
+    library.iter().rev().take(n).copied().collect()
+}

@@ -4,6 +4,7 @@
 use crate::{
     BTreeSet, Path, PathBuf, Pool, fs, render_token_ledger, scriptgen, tokengen, write_or_check,
 };
+use anyhow::Context as _;
 
 /// The card-script reference, as a directory on this machine.
 ///
@@ -213,6 +214,26 @@ pub(crate) fn tokens_the_pool_reaches_for(
     out
 }
 
+/// A token named after a card with its rules box written, from the cached
+/// printing every other table takes a card's English text from.
+fn in_the_cards_words(
+    root: &Path,
+    token: tokengen::TokenBody,
+) -> anyhow::Result<tokengen::TokenBody> {
+    let Some(card) = token.card.clone() else {
+        return Ok(token);
+    };
+    let payload = crate::printings::cached_printing(root, &card)
+        .with_context(|| format!("{card}: a token is named after it and its text is not cached"))?;
+    let english = crate::check_text::face_texts(&payload)
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    token
+        .say(&english)
+        .with_context(|| format!("{card}: its English text does not fit the token's abilities"))
+}
+
 /// Which id every token there is was assigned → `generated_tokens.rs`.
 ///
 /// Written **before** the cards, because a card that creates a token names the
@@ -228,6 +249,9 @@ pub(crate) fn token_ledger(
 ) -> anyhow::Result<()> {
     let bodies = if let (Some(scripts), Some(tokens)) = (pool.scripts, pool.tokens) {
         tokens_the_pool_reaches_for(pool, scripts, tokens)
+            .into_iter()
+            .map(|token| in_the_cards_words(root, token))
+            .collect::<anyhow::Result<Vec<_>>>()?
     } else {
         println!("note: token scripts not found beside the card scripts, skipping");
         Vec::new()

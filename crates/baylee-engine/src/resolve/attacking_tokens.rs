@@ -69,6 +69,10 @@ pub(super) fn start(
     if tokens.is_empty() || !enters_attacking(state, res.controller) {
         return None;
     }
+    let tokens = not_yet_attacking(state, tokens);
+    if tokens.is_empty() {
+        return None;
+    }
     ask(
         state,
         res,
@@ -79,6 +83,13 @@ pub(super) fn start(
             unhashed: state.rules_revision < 6,
         },
     )
+}
+
+/// Leaves out what a replacement of its entry already put into combat
+/// (`ReplacementRule::EnterTappedAttacking`).
+fn not_yet_attacking(state: &GameState, mut creatures: Vec<ObjectId>) -> Vec<ObjectId> {
+    creatures.retain(|id| !state.combat.attackers().iter().any(|a| a.creature == *id));
+    creatures
 }
 
 /// Start combat-entry defender selection (CR 508.4, CR 506.3b) for any
@@ -95,7 +106,7 @@ pub(super) fn start_for_active(
     if creatures.is_empty() || state.has_left(active) || !enters_attacking(state, active) {
         return None;
     }
-    let eligible: Vec<ObjectId> = creatures
+    let eligible: Vec<ObjectId> = not_yet_attacking(state, creatures)
         .into_iter()
         .filter(|&id| {
             state.object(id).is_some_and(|o| {
@@ -148,7 +159,7 @@ pub(super) fn resume_walker(
     let you = state.turn.active;
     let player = tokens.player.take();
     let defender = match chosen.first() {
-        Some(&object) => crate::combat::defender_options(state, you).into_iter()
+        Some(&object) => named_options(state, res, you).into_iter()
             .find(|defender| matches!(defender, Defender::Planeswalker(id) | Defender::Battle(id) if *id == object))
             .unwrap_or(Defender::Battle(object)),
         None => Defender::Player(player.unwrap_or(you)),
@@ -157,13 +168,31 @@ pub(super) fn resume_walker(
     ask(state, res, tokens)
 }
 
+/// What a creature `you` control may be put onto the battlefield attacking:
+/// everything it could attack, unless the effect says whom (CR 508.4).
+fn named_options(state: &GameState, res: &Resolution, you: PlayerId) -> Vec<Defender> {
+    let mut options = crate::combat::defender_options(state, you);
+    if let Some((whom, or_planeswalker)) = res.subject.attacks_whom {
+        options.retain(|defender| match defender {
+            Defender::Player(player) => Some(*player) == whom,
+            Defender::Planeswalker(walker) => {
+                or_planeswalker
+                    && whom.is_some()
+                    && state.object(*walker).map(|o| o.controller) == whom
+            }
+            Defender::Battle(_) => false,
+        });
+    }
+    options
+}
+
 fn ask(state: &mut GameState, res: &mut Resolution, mut tokens: Tokens) -> Option<Pending> {
     while tokens.placed.len() < tokens.created.len() {
         let you = state
             .object(tokens.created[tokens.placed.len()])
             .filter(|o| state.is_active_player(o.controller))
             .map_or(state.turn.active, |o| o.controller);
-        let options = crate::combat::defender_options(state, you);
+        let options = named_options(state, res, you);
         let players: Vec<PlayerId> = options
             .iter()
             .filter_map(|d| match d {

@@ -124,8 +124,8 @@
 // SetState (`if_cant`) adds one walker-tested body.
 // AttachChosenThen (`then_if_attached`) and RelocateAttachment (`then_if_moved`) add 2 bodies.
 // Each conditional or turn-bound end step adds one effects slice.
-// AsPlayer (`effects`) adds one walker-tested body.
-const NESTING_FIELDS: usize = 150;
+// AsPlayer (`effects`) adds one walker-tested body, EntersWith (`effects`) another.
+const NESTING_FIELDS: usize = 151;
 
 /// How many variants contain those fields.
 ///
@@ -227,10 +227,10 @@ const NESTING_FIELDS: usize = 150;
 /// `ExtraTurnWithEndStep` and `AtNextEndStepIfStillExiled` bring it to 129
 /// (`turn_bound_and_conditional_end_step_bodies_are_visited`).
 /// `AsPlayer` brings it to 130 (`another_players_instructions_are_visited`).
-/// `ChooseCardType` and `WithRememberedObjects` bring it to 132
+/// `ChooseCardType` and `WithRememberedObjects` bring it to 132, `EntersWith` to 133
 /// (`a_choice_among_card_types_is_visited`,
 /// `capture_affected_for_each_remembered_and_with_all_targets_are_visited`).
-const CARRYING_VARIANTS: usize = 132;
+const CARRYING_VARIANTS: usize = 133;
 
 /// The floor under the reader itself.
 ///

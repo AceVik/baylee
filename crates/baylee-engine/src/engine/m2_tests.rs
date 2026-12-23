@@ -110,9 +110,9 @@ fn def(index: u32, face: FaceDef, abilities: &'static [AbilityDef]) -> CardDef {
         keywords: KeywordSet::EMPTY,
         commander: CommanderRule::NotEligible,
         partner: PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }
 }
 

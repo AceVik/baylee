@@ -170,10 +170,17 @@ fn any_color_is_colorless_and_a_short_list_is_not() {
 /// 557 of the 1365 show a color somewhere for it to read, measured
 /// 2026-09-09; the rest are colorless cards and lands, which the sweep
 /// visits and has nothing to say about.
+///
+/// A card may print that its colors stay out of its identity: Fallaji Wayfarer
+/// is all colors and goes into any deck that has green.
 #[test]
 fn no_card_hides_a_color_it_prints() {
     let mut wrong = Vec::new();
     for def in crate::all() {
+        let printed = crate::oracle::face(def.index, 0).unwrap_or_default();
+        if printed.contains("doesn't affect its color identity") {
+            continue;
+        }
         let gap = identity_gap(def);
         if !gap.is_empty() {
             wrong.push(format!("{} is missing {gap:?}", def.name()));

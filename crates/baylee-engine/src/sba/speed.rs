@@ -25,5 +25,8 @@ pub(super) fn start(state: &mut GameState, lookup: &impl CardLookup) -> bool {
     for player in &started {
         state.players[usize::from(player.get())].speed = 1;
     }
+    if !started.is_empty() {
+        state.board_state_changed();
+    }
     !started.is_empty()
 }

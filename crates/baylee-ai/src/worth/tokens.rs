@@ -87,6 +87,10 @@ fn apply(copy: &mut PublicObject, modifier: &CopyMod) -> Option<()> {
                 .difference(SubtypeSet::ALL_CREATURE)
                 .union(SubtypeSet::from_slice(types));
         }
+        CopyMod::SetSubtypes(types) => {
+            copy.keywords &= !KeywordSet::CHANGELING.bits();
+            copy.subtypes = SubtypeSet::from_slice(types);
+        }
         CopyMod::AddKeyword(keywords) => copy.keywords |= keywords.bits(),
         CopyMod::AddType(types) => copy.types = copy.types.union(types),
         CopyMod::RemoveType(types) => copy.types = copy.types.difference(types),

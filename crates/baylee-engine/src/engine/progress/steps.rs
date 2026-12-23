@@ -76,13 +76,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // for an instant in the opponent's end step — and it silently
         // propped up any test that spent mana in a later step than it made
         // it in.
+        let special = self.state.effects.may_change_player_or_sba_rules();
         for player in &mut self.state.players {
             if self.state.turn.step == Step::CombatEnd
                 || self.state.ending.is_some() && self.state.turn.phase == Phase::Combat
             {
                 player.mana_pool.expire_combat_retention();
             }
-            player.mana_pool.empty_at_step_end();
+            if !special {
+                player.mana_pool.empty_at_step_end();
+            }
+        }
+        if special {
+            self.state.lose_unspent_mana_at_step_end();
         }
         // CR 702.57b: a card revealed in hand to pay a forecast cost remains
         // revealed until it leaves the hand or until that step or phase ends.
@@ -394,6 +400,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 });
             }
         }
+        // "Until your next end step" ends as that end step begins.
+        if next_step == Step::End {
+            for active in self.active_heads() {
+                self.state.play_permissions.retain(|permission| {
+                    permission.player != active || !permission.window.expires_at_end_step()
+                });
+            }
+        }
         if next_step == Step::CombatBegin {
             // A combat phase begins with its beginning of combat step
             // (CR 506.1); a skipped one never reaches it.
@@ -609,17 +623,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // let the next pass register the printed ones from the reverted list.
         // Without it a Mirror that spent a turn as a Karmic Guide would still
         // have protection from black as an artifact on the next.
-        if !reverted.is_empty() {
-            self.state.effects.remove_where(|fx| {
-                matches!(
-                    fx.duration,
-                    baylee_cards_dsl::Duration::WhileSourceOnBattlefield
-                ) && fx.source.is_some_and(|s| reverted.contains(&s))
-            });
-            self.state
-                .replacement_rules
-                .retain(|r| !reverted.contains(&r.source));
-        }
+        crate::copiable_abilities::temporary::drop_copied_statics(&mut self.state, &reverted);
         self.state.invalidate_projections();
         // What a player who has left controls by default is exiled as the
         // last effect giving it to somebody else ends (CR 800.4c), which for

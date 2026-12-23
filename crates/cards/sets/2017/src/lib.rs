@@ -63,6 +63,8 @@ pub mod airdrop_aeronauts;
 pub mod ajani_s_aid;
 #[path = "aer/ajani_s_comrade.rs"]
 pub mod ajani_s_comrade;
+#[path = "aer/ajani_unyielding.rs"]
+pub mod ajani_unyielding;
 #[path = "aer/ajani_valiant_protector.rs"]
 pub mod ajani_valiant_protector;
 #[path = "aer/alley_evasion.rs"]
@@ -145,6 +147,8 @@ pub mod belligerent_brontodon;
 pub mod bellowing_aegisaur;
 #[path = "hou/beneath_the_sands.rs"]
 pub mod beneath_the_sands;
+#[path = "akh/benefaction_of_rhonas.rs"]
+pub mod benefaction_of_rhonas;
 #[path = "akh/binding_mummy.rs"]
 pub mod binding_mummy;
 #[path = "pxln/bishop_of_rebirth.rs"]
@@ -577,6 +581,8 @@ pub mod frontline_rebel;
 pub mod galecaster_colossus;
 #[path = "akh/galestrike.rs"]
 pub mod galestrike;
+#[path = "akh/gate_to_the_afterlife.rs"]
+pub mod gate_to_the_afterlife;
 #[path = "aer/ghirapur_osprey.rs"]
 pub mod ghirapur_osprey;
 #[path = "akh/gideon_martial_paragon.rs"]
@@ -911,6 +917,8 @@ pub mod luxa_river_shrine;
 pub mod magmaroth;
 #[path = "c17/magus_of_the_mind.rs"]
 pub mod magus_of_the_mind;
+#[path = "hou/majestic_myriarch.rs"]
+pub mod majestic_myriarch;
 #[path = "xln/makeshift_munitions.rs"]
 pub mod makeshift_munitions;
 #[path = "akh/manglehorn.rs"]
@@ -1053,6 +1061,8 @@ pub mod paladin_of_the_bloodstained;
 pub mod path_of_ancestry;
 #[path = "akh/pathmaker_initiate.rs"]
 pub mod pathmaker_initiate;
+#[path = "c17/patron_of_the_vein.rs"]
+pub mod patron_of_the_vein;
 #[path = "aer/peacewalker_colossus.rs"]
 pub mod peacewalker_colossus;
 #[path = "aer/peema_aether_seer.rs"]
@@ -1139,6 +1149,8 @@ pub mod rampaging_ferocidon;
 pub mod rampaging_hippo;
 #[path = "hou/ramunap_excavator.rs"]
 pub mod ramunap_excavator;
+#[path = "hou/ramunap_hydra.rs"]
+pub mod ramunap_hydra;
 #[path = "hou/ramunap_ruins.rs"]
 pub mod ramunap_ruins;
 #[path = "xln/ranging_raptors.rs"]
@@ -1345,6 +1357,8 @@ pub mod silkweaver_elite;
 pub mod sinuous_striker;
 #[path = "xln/siren_lookout.rs"]
 pub mod siren_lookout;
+#[path = "xln/siren_s_ruse.rs"]
+pub mod siren_s_ruse;
 #[path = "akh/sixth_sense.rs"]
 pub mod sixth_sense;
 #[path = "xln/skittering_heartstopper.rs"]
@@ -1485,6 +1499,8 @@ pub mod tenacious_hunter;
 pub mod territorial_hammerskull;
 #[path = "c17/territorial_hellkite.rs"]
 pub mod territorial_hellkite;
+#[path = "aer/tezzeret_master_of_metal.rs"]
+pub mod tezzeret_master_of_metal;
 #[path = "aer/tezzeret_s_betrayal.rs"]
 pub mod tezzeret_s_betrayal;
 #[path = "aer/tezzeret_s_simulacrum.rs"]

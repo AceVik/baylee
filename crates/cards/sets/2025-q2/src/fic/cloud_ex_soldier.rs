@@ -14,7 +14,12 @@ static TARGET1: Filter = Filter::And(&[
     Filter::ControlledByYou,
 ]);
 
-static COUNT2: Filter = Filter::And(&[Filter::CREATURE, Filter::Attacking, Filter::Equipped]);
+static COUNT2: Filter = Filter::And(&[
+    Filter::CREATURE,
+    Filter::Attacking,
+    Filter::Equipped,
+    Filter::ControlledByYou,
+]);
 
 static COND3: Filter = Filter::And(&[Filter::CREATURE, Filter::PowerAtLeast(7)]);
 
@@ -25,7 +30,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cloud, Ex-SOLDIER",
         mana_cost = mana!("{2}{R}{G}{W}"),

@@ -27,7 +27,7 @@ pub(super) fn as_player(
     effects: &'static [Effect],
     op: Effect,
 ) {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     if let Some(frame) = res
         .subject
         .acting_frames

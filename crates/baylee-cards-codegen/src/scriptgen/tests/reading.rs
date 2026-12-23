@@ -137,12 +137,6 @@ fn an_as_enters_colour_choice_is_read_together_with_what_taps_for_it() {
         "{:?}",
         artifact.abilities
     );
-    // Vesuvan Doppelganger's colour and granted trigger are refused.
-    assert!(refused(
-        "Name:X\nTypes:Creature Shapeshifter\nPT:0/0\n\
-         K:ETBReplacement:Copy:CC:Optional\n\
-         SVar:CC:DB$ Clone | Choices$ Creature.Other | SetColor$ Blue"
-    ));
     // "As this enters, choose a color" is its controller's choice, and a
     // card handing it to somebody else is a different sentence.
     assert!(refused(
@@ -3135,9 +3129,29 @@ fn reduce_cost_check_svar_turn_history_and_refusals() {
         "Name:BadGyCtrl\nManaCost:2 R W\nTypes:Instant\nS:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 2 | EffectZone$ All | CheckSVar$ X\nA:SP$ Draw | NumCards$ 1\nSVar:X:Count$LeftGraveyardThisTurn Card.YouCtrl",
         "Name:BadSacOpp\nManaCost:4 R\nTypes:Sorcery\nS:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 2 | EffectZone$ All | CheckSVar$ X\nA:SP$ Draw | NumCards$ 1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Artifact.OppCtrl",
         "Name:BadSacSelf\nManaCost:4 R\nTypes:Sorcery\nS:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 2 | EffectZone$ All | CheckSVar$ X\nA:SP$ Draw | NumCards$ 1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Permanent.Self",
-        "Name:BadContinuousArtifactSac\nManaCost:1 R\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ X | SVarCompare$ GE1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Artifact",
+        "Name:BadContinuousSacOpp\nManaCost:1 R\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ X | SVarCompare$ GE1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Artifact.OppCtrl",
         "Name:BadHandGrant\nManaCost:U\nTypes:Enchantment\nS:Mode$ Continuous | AffectedZone$ Hand | Affected$ Card.OppOwn | AddKeyword$ Flying",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
     }
+}
+
+#[test]
+fn a_header_said_twice_is_said_once() {
+    let twice = |again: &str| {
+        format!(
+            "Name:Front\nManaCost:R\nTypes:Creature Goblin\nPT:1/1\n\
+             AlternateMode:DoubleFaced\n{again}\nALTERNATE\n\
+             Name:Back\nTypes:Creature Goblin\nPT:2/2\nK:Trample\n"
+        )
+    };
+    assert!(
+        parse(&twice("AlternateMode:DoubleFaced"))
+            .unknown_lines
+            .is_empty()
+    );
+    assert_eq!(
+        parse(&twice("AlternateMode:Split")).unknown_lines,
+        ["AlternateMode:Split"]
+    );
 }

@@ -662,6 +662,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 continue;
             }
             self.state.capture_entry_history();
+            self.state.note_trigger_rules();
             // 0c. An Aura's return finishes once the card it returned has
             //     entered: its as-it-enters choices made (a Clone's copy) and
             //     its statics registered at 0a, so the attachment asks the
@@ -1039,7 +1040,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             let max_free = rules.max_free_requirement_score(id, &defenders);
             if max_free > 0 {
-                allowed.retain(|&d| rules.requirement_score(id, d) >= max_free);
+                if !rules.caps_a_defender() {
+                    allowed.retain(|&d| rules.requirement_score(id, d) >= max_free);
+                }
                 scored_required.push((id, max_free));
             }
             if allowed.len() < defenders.len() {
@@ -1057,6 +1060,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let (required, minimum) =
             rules.required_plan_with_pool(&scored_required, attacker, &defenders);
+        rules.seat_the_required_first(&required, &defenders, &mut limits);
         let minimum_required = Some(minimum);
         let alone = attackers
             .iter()

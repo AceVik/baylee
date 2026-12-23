@@ -20,6 +20,7 @@
 //! card moved, to the hand, the rest on the bottom of the library in an
 //! order the player chooses, the cards seen only by the player digging.
 
+use super::copy_haste::CopyHaste;
 use super::{Chain, Params, Tx, counter_kind};
 
 /// Where the cards the line moves first go (`DestinationZone$`).
@@ -2849,6 +2850,7 @@ impl Tx<'_> {
         {
             return None;
         }
+        Self::zones_drop_repeated_affected(ep);
         let raw_dur = ep.take("Duration");
         let (window, use_linked) = match raw_dur.as_deref() {
             None => (
@@ -2860,6 +2862,10 @@ impl Tx<'_> {
             Some("UntilHostLeavesPlay") if !self.on_a_spell => {
                 ("PlayWindow::WhileSourceOnBattlefield", prefer_linked_legacy)
             }
+            Some("AsLongAsControl") if !self.on_a_spell => {
+                ("PlayWindow::WhileYouControlSource", false)
+            }
+            Some("UntilYourNextEndStep") => ("PlayWindow::UntilYourNextEndStep", false),
             Some("Permanent") => ("PlayWindow::WhileExiled", false),
             _ => return None,
         };
@@ -2892,7 +2898,7 @@ impl Tx<'_> {
             return None;
         }
         let cast_only = match stripped.as_str() {
-            "Card" => false,
+            "Card" => self.zones_only_casts(),
             "Card.nonLand" => true,
             _ => return None,
         };
@@ -3561,11 +3567,13 @@ impl Tx<'_> {
         };
         let tapped = take_bool(sp, "TokenTapped")?;
         let attacking = take_bool(sp, "TokenAttacking")?;
-        let haste_until_eot = match sp.take("AddKeywords").as_deref() {
-            None => false,
-            Some("Haste") => true,
+        // "Except it has haste" is part of the copy (CR 707.9a).
+        let mods = match sp.take("AddKeywords").as_deref() {
+            None => "",
+            Some("Haste") => "CopyMod::AddKeyword(KeywordSet::HASTE)",
             Some(_) => return None,
         };
+        let haste_until_eot = CopyHaste::take(sp)?;
         let eff_cleanup = match sp.take("AtEOT").as_deref() {
             None => cleanup,
             Some("Sacrifice") if cleanup == "CopyCleanup::None" => {
@@ -3577,11 +3585,11 @@ impl Tx<'_> {
         if !sp.exhausted() {
             return None;
         }
-        Some(format!(
+        Some(haste_until_eot.on(&format!(
             "Effect::CreateTokenCopy {{ target: TargetSpec::EventObject, \
-             controller: {controller}, amount: {amount}, mods: &[], tapped: {tapped}, \
+             controller: {controller}, amount: {amount}, mods: &[{mods}], tapped: {tapped}, \
              attacking: {attacking}, haste_until_eot: {haste_until_eot}, cleanup: {eff_cleanup} }}"
-        ))
+        )))
     }
 
     fn delegate_event_object_step(
@@ -3611,7 +3619,9 @@ impl Tx<'_> {
                     *v = "TriggeredPlayer".to_string();
                     uses_event_player = true;
                 }
-            } else if k == "UnlessPayer" && (v == ctrl_tag || v == owner_tag) {
+            } else if (k == "UnlessPayer" && (v == ctrl_tag || v == owner_tag))
+                || (k == "TokenOwner" && v == ctrl_tag)
+            {
                 *v = "TriggeredPlayer".to_string();
                 uses_event_player = true;
             }
@@ -3920,8 +3930,27 @@ impl Tx<'_> {
         }
 
         // General `RepeatSubAbility$` chain.
+        let body_effs =
+            self.compile_per_object_body(&repeat_sub, use_imprinted, change_zone_table, chain)?;
+        Some(format!(
+            "Effect::RepeatEachObject {{ zone: {zone_sel}, filter: {filter_ref}, \
+             only_found: {only_found}, then: &[{}] }}",
+            body_effs.join(", ")
+        ))
+    }
+
+    /// The `RepeatSubAbility$` chain of a loop over objects, with the current
+    /// one bound as `EventObject`: named `Imprinted` where the loop says
+    /// `UseImprinted$ True` and `Remembered` where it does not.
+    pub(super) fn compile_per_object_body(
+        &mut self,
+        first: &str,
+        use_imprinted: bool,
+        change_zone_table: bool,
+        chain: &Chain,
+    ) -> Option<Vec<String>> {
         let mut body_effs = Vec::new();
-        let mut cursor = Some(repeat_sub.trim().to_string());
+        let mut cursor = Some(first.trim().to_string());
         let mut steps = 0usize;
         let mut dummy_chain = Chain::default();
         while let Some(name) = cursor.take() {
@@ -3965,11 +3994,7 @@ impl Tx<'_> {
         {
             return None;
         }
-        Some(format!(
-            "Effect::RepeatEachObject {{ zone: {zone_sel}, filter: {filter_ref}, \
-             only_found: {only_found}, then: &[{}] }}",
-            body_effs.join(", ")
-        ))
+        Some(body_effs)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -4558,6 +4583,8 @@ impl Tx<'_> {
             None => "PlayWindow::ThisTurn",
             Some("UntilTheEndOfYourNextTurn") => "PlayWindow::ThroughYourNextTurn",
             Some("UntilYourNextTurn") => "PlayWindow::UntilYourNextTurn",
+            Some("AsLongAsControl") if !self.on_a_spell => "PlayWindow::WhileYouControlSource",
+            Some("UntilYourNextEndStep") => "PlayWindow::UntilYourNextEndStep",
             _ => return None,
         };
         let stat_name = ep.take("StaticAbilities")?;
@@ -4576,7 +4603,7 @@ impl Tx<'_> {
         let affected = st.take("Affected")?;
         let stripped = Self::strip_filter_attr(&affected, "IsRemembered")?;
         let cast_only = match stripped.as_str() {
-            "Card" => false,
+            "Card" => self.zones_only_casts(),
             "Card.nonLand" => true,
             _ => return None,
         };
@@ -5974,8 +6001,10 @@ impl super::Tx<'_> {
             let trailing = self.wave29c_consume_remember_cleanup(after)?;
             *p = probe;
             *sub = trailing;
+            // `RevealTop` would make the revealed card the event's object, and
+            // "that creature" is the attacker.
             return Some(vec![format!(
-                "Effect::CaptureAffected {{                  first: &[Effect::RevealTop {{ player: PlayerRel::You, count: Amount::Fixed(1),                  filter: &Filter::Any, if_matches: &[], otherwise: &[] }}],                  then: &[Effect::IfCondition {{                  condition: Condition::RememberedMatches({f_ref}),                  then: &[Effect::RemoveFromCombat {{ target: TargetSpec::EventObject }}],                  otherwise: &[] }},                  Effect::ChooseCardEx {{ chooser: PlayerRel::You,                  zone: ChooseZone::Remembered, filter: &Filter::InZone(ZoneRef::Library),                  min: 0, max: Amount::Fixed(0), reveal_chosen: false,                  movement: ChooseMove::None, not_chosen_movement: ChooseMove::BottomOfLibrary,                  then: &[], for_unchosen: &[] }}] }}"
+                "Effect::CaptureAffected {{                  first: &[Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed(1),                  reveal_all: true, reveal_chosen: false, filter: &Filter::Any,                  min_pick: 0, max_pick: 0, picked: PeekPickDest::StayOnTop,                  rest: PeekRestDest::StayInOrder, if_picked: &[] }}],                  then: &[Effect::IfCondition {{                  condition: Condition::RememberedMatches({f_ref}),                  then: &[Effect::RemoveEventObjectFromCombat {{ unblock: false }}],                  otherwise: &[] }},                  Effect::ChooseCardEx {{ chooser: PlayerRel::You,                  zone: ChooseZone::Remembered, filter: &Filter::InZone(ZoneRef::Library),                  min: 0, max: Amount::Fixed(0), reveal_chosen: false,                  movement: ChooseMove::None, not_chosen_movement: ChooseMove::BottomOfLibrary,                  then: &[], for_unchosen: &[] }}] }}"
             )]);
         }
 

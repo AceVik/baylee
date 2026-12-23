@@ -17,14 +17,15 @@ use super::*;
 /// would be wrong.
 #[must_use]
 pub fn land_drops_allowed(state: &GameState, player: PlayerId) -> u8 {
+    let by_rule = 1u8.saturating_add(crate::static_rules::extra_land_plays(state, player));
     if !state.effects.may_grant_graveyard_or_top_play() {
-        return 1;
+        return by_rule;
     }
     state
         .effects
         .iter()
         .filter(|fx| fx.controller == player)
-        .fold(1u8, |total, fx| match fx.modifier {
+        .fold(by_rule, |total, fx| match fx.modifier {
             baylee_cards_dsl::Modifier::ExtraLandDrops(n) => total.saturating_add(n),
             _ => total,
         })
@@ -358,6 +359,11 @@ pub(crate) fn beam_return_options(
 ) -> Vec<ObjectId> {
     use crate::state::CardLookup;
     let mut opts = crate::engine::cost_wizard::options(state, player, card, &BEAM_RETURN);
+    opts.retain(|cand| {
+        !state.object(*cand).is_some_and(|o| {
+            crate::static_rules::holds(state, o, baylee_cards_dsl::StaticRule::CantBeBeamedUp)
+        })
+    });
     let Some(obj) = state.object(card) else {
         return opts;
     };
@@ -570,7 +576,14 @@ pub fn play_permission(
 /// Whether a continuous effect forbids playing `obj` as a land ("Players
 /// can't play cards originally printed in the Arabian Nights expansion",
 /// CR 101.2 / 305.2b).
-pub(crate) fn land_play_is_forbidden(state: &GameState, obj: &crate::object::GameObject) -> bool {
+pub(crate) fn land_play_is_forbidden(
+    state: &GameState,
+    player: PlayerId,
+    obj: &crate::object::GameObject,
+) -> bool {
+    if crate::static_rules::cant_play_land(state, player, obj) {
+        return true;
+    }
     if obj.zone == crate::zone::Zone::Hand
         && obj
             .riders
@@ -601,7 +614,7 @@ pub fn land_card_open(state: &GameState, player: PlayerId, card: ObjectId) -> bo
     let Some(obj) = state.object(card) else {
         return false;
     };
-    if land_play_is_forbidden(state, obj) {
+    if land_play_is_forbidden(state, player, obj) {
         return false;
     }
     if state

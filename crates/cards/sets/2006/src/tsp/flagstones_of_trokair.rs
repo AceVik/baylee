@@ -24,10 +24,12 @@ card!(
         mana_ability!(&[Effect::mana(ManaColor::White, 1)]),
         triggered!(
             Trigger::Dies(&Filter::This),
-            &[Effect::SearchLibrary {
-                filter: &PLAINS,
-                finds: &[Find::BATTLEFIELD_TAPPED],
-                optional: true,
+            &[Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &PLAINS,
+                    finds: &[Find::BATTLEFIELD_TAPPED],
+                    optional: false,
+                }],
             }],
         ),
     ],

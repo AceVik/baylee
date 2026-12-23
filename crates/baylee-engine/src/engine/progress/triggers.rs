@@ -29,8 +29,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 obj.mode_index = Some(mode);
             }
             if let (Some(abilities), Some(loc)) = (&obj.own_abilities, obj.ability) {
-                obj.target_req =
-                    crate::object::ability_target_req(abilities, loc.index, Some(mode));
+                obj.set_target_req(crate::object::ability_target_req(
+                    abilities,
+                    loc.index,
+                    Some(mode),
+                ));
             }
         }
     }
@@ -107,7 +110,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ),
                 1,
             );
+            if self.triggers_only_once(t)
+                && let Some(source) = self
+                    .state
+                    .object_mut(t.source)
+                    .filter(|source| source.version == version)
+            {
+                crate::trigger::take_its_go(source, t.fire_key());
+            }
         }
+    }
+
+    /// Whether `t` is of an ability that prints "this ability triggers only
+    /// once".
+    pub(in crate::engine) fn triggers_only_once(&self, t: &crate::trigger::PendingTrigger) -> bool {
+        self.trigger_abilities(t)
+            .get(t.ability_index as usize)
+            .is_some_and(crate::trigger::only_once)
     }
 
     /// The Aura's graveyard incarnation a departure trigger of its host
@@ -368,7 +387,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::SyntheticCondition(condition));
             }
-            object.target_req = bound;
+            object.set_target_req(bound);
         }
     }
 
@@ -471,6 +490,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             || req.count_is_times_kicked
             || req.distinct_mana_values
             || req.constraint().is_some()
+            || req.counted_bounds().is_some()
             || !matches!(
                 req.spec,
                 TargetSpec::Object(_)
@@ -535,7 +555,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// "If no mode is chosen, the ability is removed from the stack"
     /// (CR 603.3c): the mode without effect or target a player declines
     /// "choose up to one" with is no mode. The ability has triggered all the
-    /// same. Whether it was.
+    /// same. Answers whether it was.
     pub(in crate::engine) fn drop_trigger_without_a_mode(&mut self, mode: usize) -> bool {
         // COMPAT(rules_revision 6): below it the ability went on the stack
         // and resolved without effect.
@@ -550,9 +570,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .and_then(|(modes, _)| modes.get(mode))
             .is_some_and(|mode| mode.effects.is_empty() && mode.targets.is_none());
         if declined {
-            self.record_trigger_fired(&t);
-            self.cleanup_check_acted();
-            self.trigger_queue.pop_front();
+            self.no_mode_chosen(t.source, t.ability_index);
         }
         declined
     }
@@ -599,6 +617,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         first_obj: Option<ObjectId>,
         first_player: Option<PlayerId>,
     ) -> bool {
+        let second_req = self.settle_trigger_count(t, second_req);
         if second_req.min == 0 {
             return true;
         }
@@ -677,6 +696,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             event_mana_value: None,
         };
         let req_satisfied = |req: baylee_cards_dsl::TargetReq| {
+            let req = self.settle_trigger_count(t, req);
             if req.min == 0 {
                 return true;
             }
@@ -1036,6 +1056,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .retain(|(id, _)| !gone.contains(id));
         }
         self.state.ceased.clear();
+        self.state.trigger_rules.forget();
         self.state.damage_deaths.clear();
         self.state.ltb_mana_values.clear();
         self.state.ltb_trigger_grants.clear();
@@ -1339,6 +1360,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.trigger_scan_seq = self.state.journal.last_seq();
             crate::resolve::linked_reanimation::prune(&mut self.state);
             self.state.ceased.clear();
+            self.state.trigger_rules.forget();
             self.state.damage_deaths.clear();
             self.state.ltb_mana_values.clear();
             self.state.ltb_trigger_grants.clear();
@@ -1450,6 +1472,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     _ => None,
                 });
             if let Some(req) = req {
+                let req = self.settle_trigger_count(&t, req);
                 if matches!(req.spec, baylee_cards_dsl::TargetSpec::EventObject) {
                     let targets: SmallVec<[ObjectId; 2]> = t.event_object.into_iter().collect();
                     self.trigger_queue.pop_front();
@@ -1488,6 +1511,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     t.ability_index,
                     t.chosen_mode,
                 );
+                let [second_req, third_req] = [second_req, third_req]
+                    .map(|later| later.map(|later| self.settle_trigger_count(&t, later)));
                 if let Some(second_req) = second_req
                     && second_req.min > 0
                 {
@@ -1555,6 +1580,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         })
                         .expect("event-player target chooser requires a captured event player"),
                     baylee_cards_dsl::TargetChooser::Controller
+                    | baylee_cards_dsl::TargetChooser::AtRandom
                     | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => t.controller,
                     baylee_cards_dsl::TargetChooser::Opponent => {
                         panic!("opponent chooser requires an activation announcement")
@@ -1729,6 +1755,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             req.spec,
                             opponents,
                             t.controller,
+                            self.state.rules_revision,
                         );
                         let (source, ability_index, mode) =
                             (t.source, t.ability_index, t.chosen_mode);
@@ -1787,6 +1814,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if t.synthetic_effects.is_some()
                 && let Some(req) = t.synthetic_target
             {
+                let req = self.settle_trigger_count(&t, req);
                 let spec = req.spec;
                 // "For each opponent, … up to one target creature that player
                 // controls": one question per opponent, as the printed path
@@ -1798,6 +1826,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         self.bound_trigger_target(&t, spec),
                         self.opponents_in_turn_order(t.controller),
                         t.controller,
+                        self.state.rules_revision,
                     );
                     let plan_t = t.clone();
                     let gathered = self.ask_next_opponent_with_context(
@@ -1938,13 +1967,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     );
                     continue;
                 }
+                let (min, max) = req.bounds(0);
+                let mut max = max.min(u32::try_from(offered).unwrap_or(u32::MAX));
+                if let Some(total) = self.synthetic_division(&t) {
+                    // Each target gets at least 1 (CR 601.2d).
+                    max = max.min(total);
+                    if max < min {
+                        continue;
+                    }
+                    if max == 0 {
+                        self.push_synthetic_trigger_with_targets(
+                            &t,
+                            SmallVec::new(),
+                            baylee_core::ids::SeatSet::new(),
+                        );
+                        continue;
+                    }
+                }
                 let plan_t = t.clone();
                 self.pending_plan = Some(PlanKind::SyntheticTriggerTarget {
                     trigger: plan_t,
                     per_opponent: None,
                 });
-                let (min, max) = req.bounds(0);
-                let max = max.min(u32::try_from(offered).unwrap_or(u32::MAX));
                 self.pending = Pending::ChooseTargets {
                     player: t.controller,
                     options,
@@ -2170,6 +2214,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(req) = trigger.synthetic_target else {
             return;
         };
+        let req = self.settle_trigger_count(&trigger, req);
         let (mut options, player_options) =
             self.trigger_target_options(&trigger, req.spec, self.trigger_wall_only(&trigger));
         options.retain(|id| eval::same_controller_group(&self.state, *id) == Some(chosen));

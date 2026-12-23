@@ -39,10 +39,20 @@ pub(super) enum OptionalTriggerPrice {
         count: u8,
         filter: String,
     },
+    /// Mana and a card exiled from the graveyard, paid together: asked for
+    /// only while there is such a card, and once the mana is paid the card is
+    /// exiled.
+    ManaAndGraveyardCard {
+        mana: String,
+        filter: String,
+    },
     ManaAndLife {
         mana: String,
         life: u32,
     },
+    /// An instruction the player may follow, and the rest with it:
+    /// `Cost$ Draw<2/You>`.
+    Instruction(String),
     ChooseNumberPay {
         pay_kind: &'static str,
         prompt: &'static str,
@@ -798,7 +808,7 @@ impl Tx<'_> {
         let is_planeswalker = kind == ActivationKind::Loyalty;
         let mut cost = probe.take("Cost");
         if is_activated && allow_oracle_tap && !is_planeswalker {
-            cost = self.infer_single_ability_tap(cost);
+            cost = self.with_printed_tap(self.infer_single_ability_tap(cost));
         }
         let alternate_cost = probe.take("AlternateCost");
         if !is_activated && alternate_cost.is_some() {
@@ -807,7 +817,7 @@ impl Tx<'_> {
         let (mut limit, mut limit_keys) = self.take_activation_limit(&mut probe, is_activated)?;
         let x_min_param = self.take_x_min_param(&mut probe, is_activated, is_planeswalker)?;
         let activator = self.parse_activator(probe.take("Activator").as_deref(), is_activated)?;
-        let mut activation_zone = probe.take("ActivationZone");
+        let mut activation_zone = Self::zones_activation_zone(&mut probe);
         if !is_activated && let Some(zone) = activation_zone.as_deref() {
             return self.deny(format!("a spell in `ActivationZone$ {zone}`"));
         }
@@ -915,6 +925,10 @@ impl Tx<'_> {
             ),
             (activator != ActivatorRestriction::Default, "Activator$"),
             (zone_handled, "ActivationZone$"),
+            (
+                activation_zone.as_deref() == Some("Graveyard,Exile"),
+                "AdditionalActivationZone$",
+            ),
             (sorcery_speed, "SorcerySpeed$"),
             (instant_speed, "InstantSpeed$"),
             (life_total_read, "LifeTotal$"),
@@ -1020,6 +1034,10 @@ impl Tx<'_> {
                 None,
             )
         };
+        let mut chain = chain;
+        if is_activated && Self::prose_only_offers(&line_prose) {
+            Self::offer(&mut chain);
+        }
         Some(ExtractedAbilitySpec {
             cost,
             alternate_cost,
@@ -1120,6 +1138,12 @@ impl Tx<'_> {
             }
             (Some("Hand"), ActivatorRestriction::Default) => {
                 Some((true, ", zone = ActivationZone::Hand"))
+            }
+            (Some("Exile"), ActivatorRestriction::Default) => {
+                Some((true, ", zone = ActivationZone::Exile"))
+            }
+            (Some("Graveyard,Exile"), ActivatorRestriction::Default) => {
+                Some((true, ", zone = ActivationZone::GraveyardOrExile"))
             }
             (Some("Command"), ActivatorRestriction::Default) => {
                 Some((true, ", zone = ActivationZone::Command"))
@@ -1245,8 +1269,10 @@ impl Tx<'_> {
         let second_targets = Self::second_target_req_expr(&spec.chain)
             .map_or_default(|req| format!(", second_targets = Some({req})"));
         let zone = spec.zone_suffix;
-        let mana_ability =
-            spec.chain.could_add_mana && !spec.chain.moves_library && spec.chain.target.is_none();
+        let mana_ability = spec.chain.could_add_mana
+            && !spec.chain.moves_library
+            && !Self::lane_faults_cost_moves_library(&cost)
+            && spec.chain.target.is_none();
         self.reject_free_counter_x_loop(&cost, mana_ability, x_min)?;
         let timing = self.activated_timing_suffix(spec, mana_ability)?;
         if spec.chain.has_times_kicked_target() {
@@ -1370,9 +1396,7 @@ impl Tx<'_> {
         if spec.instant_speed {
             return self.deny("`InstantSpeed$` on a loyalty ability".to_string());
         }
-        if !spec.condition.is_empty() {
-            return self.deny("an activation condition on a loyalty ability".to_string());
-        }
+        let only_if = self.lane_mixed2_loyalty_condition(&spec.condition)?;
         if !spec.cost_reduction.is_empty() {
             return self.deny("`ReduceCost$` on a loyalty ability".to_string());
         }
@@ -1386,7 +1410,7 @@ impl Tx<'_> {
             return self.deny("a loyalty ability with no `Cost$`".to_string());
         };
         let delta = self.parse_loyalty_cost(raw_cost)?;
-        let effects = format!("&[{}]", spec.chain.effects.join(", "));
+        let effects = format!("&[{only_if}{}]", spec.chain.effects.join(", "));
         let targets = self.resolve_spec_target_suffix(spec)?;
         let second_targets = Self::second_target_req_expr(&spec.chain)
             .map_or_default(|req| format!(", second_targets = Some({req})"));
@@ -1612,7 +1636,9 @@ impl Tx<'_> {
                 || part.starts_with("ExileFromHand(")
                 || part.starts_with("ExileFromGraveyard(")
                 || part.starts_with("ExileFromGraveyardX(")
+                || part.starts_with("MoveCard(")
                 || part.starts_with("ExileTopOfLibrary(")
+                || part.starts_with("Do(")
                 || part.starts_with("Discard(")
                 || part.starts_with("DiscardX(")
                 || part.starts_with("TapOther(")
@@ -1666,6 +1692,10 @@ impl Tx<'_> {
             format!("TargetReq::one({t})")
         };
         let req = match chain.target_constraint {
+            constraint if let Some(counted) = super::target_count::counted_req(t, constraint) => {
+                counted
+            }
+            Some(super::lane_zones::AT_RANDOM) => format!("{base}.chosen_at_random()"),
             Some(constraint) => format!("{base}.with_constraint({constraint})"),
             None => base,
         };
@@ -2047,6 +2077,7 @@ impl Tx<'_> {
             _ => format!("ModeCount {{ min: {min}, max: {max} }}"),
         };
         let mut modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+        self.lane_escalate_modes(&mut modes, max > 1 && !can_repeat_modes && !has_spree)?;
         if together {
             modes = modes
                 .iter()
@@ -2188,7 +2219,7 @@ impl Tx<'_> {
         };
         let x_min_param = self.take_x_min_param(&mut p, true, false)?;
         let activator = self.parse_activator(p.take("Activator").as_deref(), true)?;
-        let activation_zone = p.take("ActivationZone");
+        let activation_zone = Self::zones_activation_zone(&mut p);
         let cost_reduction = self.take_reduce_cost(
             &mut p,
             true,
@@ -2735,8 +2766,8 @@ impl Tx<'_> {
             );
         }
         self.wave16a_trigger_svar_condition(&raw, cmp)
-            .or_else(|| self.lane_effects_looked_ahead_condition(&raw, cmp))
             .or_else(|| self.lane_effects_namesakes_condition(&raw, cmp))
+            .or_else(|| self.lane_triggers2_history_condition(&raw, cmp))
     }
 
     /// Unified `CheckSVar$` + `SVarCompare$` entry point across activated,
@@ -2783,6 +2814,7 @@ impl Tx<'_> {
             "Count$LifeYouLostThisTurn" | "PlayerCountPropertyYou$LifeLostThisTurn" => {
                 "Amount::LifeLostThisTurn(PlayerRel::You)"
             }
+            "Count$YourStartingLibrarySize" => "Amount::StartingDeckSize(PlayerRel::You)",
             "PlayerCountPropertyYou$SacrificedThisTurn Permanent"
             | "Count$SacrificedThisTurn Permanent" => {
                 "Amount::PermanentsSacrificedThisTurn { who: PlayerRel::You, filter: &Filter::Any }"
@@ -2871,6 +2903,9 @@ impl Tx<'_> {
     #[allow(clippy::too_many_lines)]
     pub(super) fn svar_condition(&mut self, var: &str, cmp: &str) -> Option<String> {
         if let Some(cond) = self.choices_svar_condition(var, cmp) {
+            return Some(cond);
+        }
+        if let Some(cond) = self.lane_triggers2_first_spell(var, cmp) {
             return Some(cond);
         }
         let raw = self.svars.get(var.trim())?.trim().to_string();
@@ -3439,7 +3474,8 @@ impl Tx<'_> {
         {
             return None;
         }
-        super::atoms::static_wave14_amount(trimmed, self.svars)
+        self.lane_triggers2_history_amount(trimmed)
+            .or_else(|| super::atoms::static_wave14_amount(trimmed, self.svars))
     }
 
     fn amount_bound_condition(
@@ -3586,6 +3622,9 @@ impl Tx<'_> {
         let respelled = self.lane_filter_respell_present(p, valid);
         let valid = respelled.as_deref().unwrap_or(valid);
         if let Some(read) = self.lane_filter_present(p, valid) {
+            return read;
+        }
+        if let Some(read) = self.lane_filters_present(p, valid) {
             return read;
         }
         if p.peek("PresentZone") == Some("Graveyard")
@@ -4188,7 +4227,7 @@ impl Tx<'_> {
                     Price::Generic(m) => OptionalTriggerPrice::Generic(m),
                     Price::Printed(c) => OptionalTriggerPrice::Printed(c),
                     Price::Part(p) => OptionalTriggerPrice::CostPart(p),
-                    Price::RepeatedMana { .. } => return None,
+                    Price::RepeatedMana { .. } | Price::Together(_) => return None,
                 },
             ));
         }
@@ -4212,6 +4251,12 @@ impl Tx<'_> {
                 rest,
                 OptionalTriggerPrice::CostPart("Sacrifice(&Filter::This)".to_string()),
             ));
+        }
+        if let Some(done) = self.values_trigger_price(cost, &rest) {
+            return Some((rest, OptionalTriggerPrice::Instruction(done)));
+        }
+        if let Some(part) = self.values_exile_from_hand_price(cost) {
+            return Some((rest, OptionalTriggerPrice::CostPart(part)));
         }
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let parsed = if cost == "Forage" {

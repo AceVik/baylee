@@ -49,8 +49,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// have all been settled and the object is where they were settled.
     pub(super) fn stack_target_req(&self, on_stack: ObjectId) -> Option<TargetReq> {
         let obj = self.state.object(on_stack)?;
-        if obj.target_req.is_some() || obj.kind != ObjectKind::AbilityOnStack {
-            return obj.target_req;
+        if obj.target_req().is_some() || obj.kind != ObjectKind::AbilityOnStack {
+            return obj.target_req();
         }
         let loc = obj.ability?;
         if loc.index == AbilityRef::SYNTHETIC || crate::choice::granted_slot(loc.index).is_some() {
@@ -61,7 +61,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // for all of them meant CR 608.2b never re-checked a synthetic
             // target. Eden's reflexive ability returned a card that had been
             // exiled in response, from exile to hand.
-            return obj.target_req;
+            return obj.target_req();
         }
         let abilities = obj.own_abilities.as_ref().map_or_else(
             || {
@@ -110,14 +110,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// The damage or counters a triggered ability on the stack divides as its
     /// controller chooses (`CR 601.2d`), read off the list it was put on the
-    /// stack with.
+    /// stack with. A reflexive or delayed trigger has that list beside it.
     pub(in crate::engine) fn stack_divided_spec(
         &self,
         on_stack: ObjectId,
-    ) -> Option<(crate::engine::division::DividedKind, u32)> {
+    ) -> Option<crate::engine::division::StackDivision> {
         let obj = self.state.object(on_stack)?;
         let loc = obj.ability?;
-        if obj.kind != ObjectKind::AbilityOnStack || loc.index == AbilityRef::SYNTHETIC {
+        if obj.kind != ObjectKind::AbilityOnStack {
             return None;
         }
         let abilities = obj.own_abilities.as_ref().map_or_else(
@@ -130,8 +130,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             },
             crate::copiable_abilities::AbilityDefs::from,
         );
-        let AbilityDef::Triggered { effects, .. } = abilities.get(loc.index as usize)? else {
-            return None;
+        let runtime = loc.index == AbilityRef::SYNTHETIC;
+        let effects = if runtime {
+            *self.synthetic_fx.get(&on_stack)?
+        } else {
+            let AbilityDef::Triggered { effects, .. } = abilities.get(loc.index as usize)? else {
+                return None;
+            };
+            *effects
         };
         let source_version = obj.riders.iter().find_map(|r| match *r {
             crate::object::Rider::AbilitySourceVersion(v) => Some(v),
@@ -139,7 +145,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         let context = crate::text_changes::RuleContext {
             source: loc.source,
-            text: if obj.own_abilities.is_some() {
+            text: if obj.own_abilities.is_some() && !runtime {
                 abilities.base_text(loc.index as usize)
             } else {
                 crate::text_changes::TextChangeMap::IDENTITY
@@ -149,7 +155,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             reference: obj.event_object,
             event_mana_value: None,
         };
-        crate::engine::division::effects_divided_spec(
+        crate::engine::division::StackDivision::of(
             effects,
             &self.state,
             obj.controller,
@@ -160,7 +166,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(in crate::engine) fn stack_divided_amount(&self, on_stack: ObjectId) -> Option<u32> {
-        self.stack_divided_spec(on_stack).map(|(_, total)| total)
+        self.stack_divided_spec(on_stack)
+            .map(|division| division.total)
     }
 
     /// What the top of the stack may target with its **second** instance of
@@ -406,8 +413,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let (legal_objects, legal_players) =
             eval::stack_target_options_relative(&self.state, obj, &req.spec, reference);
         let group_u8 = u8::from(!players);
-        let one_per_player =
-            req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer);
+        let one_per_player = req.constraint()
+            == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+            || self
+                .state
+                .recorded_one_per_player_group(obj.id, group_u8, 0)
+                .is_some();
         let mut seen_groups: SmallVec<[PlayerId; 4]> = SmallVec::new();
         let mut objects: SmallVec<[ObjectId; 2]> = chosen
             .iter()
@@ -493,8 +504,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let group = u32::try_from(group_idx).expect("extra target group");
         let group_u8 = u8::try_from(2 + group_idx).expect("extra target group");
-        let one_per_player =
-            req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer);
+        let one_per_player = req.constraint()
+            == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+            || self
+                .state
+                .recorded_one_per_player_group(obj.id, group_u8, 0)
+                .is_some();
         let (legal_objects, legal_players) =
             eval::stack_target_options_relative(&self.state, obj, &req.spec, reference);
         let mut seen_groups: SmallVec<[PlayerId; 4]> = SmallVec::new();
@@ -822,11 +837,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .riders
                         .retain(|r| *r != crate::object::Rider::Mutating);
                     resolution_object.targets.clear();
-                    resolution_object.target_req = None;
+                    resolution_object.set_target_req(None);
                     if let Some(obj) = self.state.object_mut(top) {
                         obj.riders.retain(|r| *r != crate::object::Rider::Mutating);
                         obj.targets.clear();
-                        obj.target_req = None;
+                        obj.set_target_req(None);
                     }
                 } else if resolution_object
                     .riders
@@ -840,11 +855,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .riders
                         .retain(|r| *r != crate::object::Rider::Bestowed);
                     resolution_object.targets.clear();
-                    resolution_object.target_req = None;
+                    resolution_object.set_target_req(None);
                     if let Some(obj) = self.state.object_mut(top) {
                         obj.riders.retain(|r| *r != crate::object::Rider::Bestowed);
                         obj.targets.clear();
-                        obj.target_req = None;
+                        obj.set_target_req(None);
                         obj.cache.clear();
                     }
                     self.state.invalidate_projections();
@@ -1394,22 +1409,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         Vec<crate::resolve::ModalTargetStep>,
     ) {
         let first_players = eval::first_target_players(obj);
-        let mut clause_stream: Vec<(SmallVec<[ObjectId; 2]>, SeatSet)> =
+        let mut clause_stream: Vec<(SmallVec<[ObjectId; 2]>, SeatSet, Option<TargetReq>)> =
             Vec::with_capacity(2 + obj.extra_target_instances().len());
-        clause_stream.push((obj.targets.clone(), first_players));
+        clause_stream.push((obj.targets.clone(), first_players, obj.target_req()));
         clause_stream.push((
             SmallVec::from_slice(obj.second_targets()),
             obj.second_target_players(),
+            obj.second_target_req(),
         ));
         for inst in obj.extra_target_instances() {
-            clause_stream.push((inst.targets.clone(), inst.players));
+            clause_stream.push((inst.targets.clone(), inst.players, inst.req));
         }
         let mut cursor = 0_usize;
         let mut take_clause = || {
             let item = clause_stream
                 .get(cursor)
                 .cloned()
-                .unwrap_or_else(|| (SmallVec::new(), SeatSet::new()));
+                .unwrap_or_else(|| (SmallVec::new(), SeatSet::new(), None));
             cursor += 1;
             item
         };
@@ -1425,15 +1441,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if clauses > 0 || apart {
                 let says = Self::mode_says(state, obj, clauses, clauses_before);
                 clauses_before += clauses;
-                let (targets, target_players) = if mode.targets.is_some() {
+                let (targets, target_players, asked_first) = if mode.targets.is_some() {
                     take_clause()
                 } else {
-                    (SmallVec::new(), SeatSet::new())
+                    (SmallVec::new(), SeatSet::new(), None)
                 };
-                let (second_objs, second_players) = if mode.second_targets.is_some() {
+                let (second_objs, second_players, asked_second) = if mode.second_targets.is_some() {
                     take_clause()
                 } else {
-                    (SmallVec::new(), SeatSet::new())
+                    (SmallVec::new(), SeatSet::new(), None)
                 };
                 let step = crate::resolve::ModalTargetStep {
                     mode: apart.then(|| (u8::try_from(index).unwrap_or(u8::MAX), says)),
@@ -1444,6 +1460,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     second_players,
                     third_targets: SmallVec::new(),
                     third_players: SeatSet::new(),
+                    asked: crate::resolve::Asked([asked_first, asked_second, None]),
                 };
                 if initial.is_none() {
                     initial = Some(step);
@@ -1772,6 +1789,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // every record from before the revision played it.
         if self.state.rules_revision >= 1 && !res.mana_ability {
             self.state.commander_redirect.clear();
+        }
+        if !res.mana_ability {
+            self.state.linked_returns.clear();
         }
         #[cfg(any(test, feature = "test-support"))]
         if res.mana_ability {

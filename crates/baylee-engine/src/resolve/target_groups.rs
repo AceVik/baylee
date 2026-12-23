@@ -91,7 +91,9 @@ pub(super) fn destroy(
     let mut references = Vec::new();
     for slot in slots {
         match slot {
-            TargetSlot::This => references.extend(subjects::source(state, res)),
+            TargetSlot::This | TargetSlot::Attached | TargetSlot::EventObject => {
+                references.extend(subjects::slot(state, res, *slot));
+            }
             other => {
                 references.extend(
                     res.slot_targets(*other)

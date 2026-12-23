@@ -228,6 +228,7 @@ CastImpending = 到来
 CastAwaken = 覚醒
 CastBeamMeUp = ビーム・ミー・アップ
 CastMayhem = 大騒ぎ
+CastHarmonize = 調和
 CastDash = 疾駆
 CastBlitz = 電撃
 CastWarp = ワープ

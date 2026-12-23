@@ -1318,6 +1318,9 @@ impl Tx<'_> {
         ) {
             return Some("Amount::StartingLifeTotal(PlayerRel::You)".to_string());
         }
+        if def == "Count$YourStartingLibrarySize" {
+            return Some("Amount::StartingDeckSize(PlayerRel::You)".to_string());
+        }
         if def == "Count$LifeYouGainedThisTurn" {
             return Some("Amount::LifeGainedThisTurn(PlayerRel::You)".to_string());
         }
@@ -1601,6 +1604,11 @@ impl Tx<'_> {
             let expr = self.filter_expr(basic_valid)?;
             let name = self.body.filter_static("COUNT", &expr);
             return Some(format!("Amount::BasicLandTypesAmong(&{name})"));
+        }
+        if let Some((valid, kind)) = super::lane_filters::subtypes_among(valid) {
+            let expr = self.filter_expr(valid)?;
+            let name = self.body.filter_static("COUNT", &expr);
+            return Some(super::lane_filters::subtype_count(kind, &name));
         }
         if let Some(mv_valid) = valid.strip_suffix("$GreatestCardManaCost")
             && !mv_valid.contains('/')
@@ -2200,7 +2208,8 @@ impl Tx<'_> {
                         "ChangesZoneAll"
                             | "DiscardedAll"
                             | "AttackersDeclared"
-                            | "AttackersDeclaredOneTarget",
+                            | "AttackersDeclaredOneTarget"
+                            | "CounterAddedAll",
                     )
                 ))
         {
@@ -2373,6 +2382,12 @@ impl Tx<'_> {
         {
             let expr = self.filter_expr(sub)?;
             return Some(format!("Amount::BasicLandTypesAmong(&{expr})"));
+        }
+        if let Some((sub, kind)) = super::lane_filters::subtypes_among(valid)
+            && !has_dynamic_stat(sub)
+        {
+            let expr = self.filter_expr(sub)?;
+            return Some(super::lane_filters::subtype_count(kind, &expr));
         }
         if valid.contains('$') || valid.contains('/') || has_dynamic_stat(valid) {
             return None;
@@ -2721,6 +2736,8 @@ impl Tx<'_> {
                 parts.push(self.sub_counter_cost(n, kind, token)?);
             } else if let Some((kind, body)) = object_cost(token) {
                 parts.extend(self.object_cost_part(kind, body, token)?);
+            } else if let Some(read) = self.lane_faults_library_cost(token) {
+                parts.extend(read?);
             } else if token.starts_with("Blight<") {
                 parts.push(self.parse_blight_cost_token(token)?);
             } else if token.starts_with("Reveal<") {
@@ -3144,7 +3161,8 @@ impl Tx<'_> {
         let multi_parts = (matches!(
             kind,
             "Sac" | "Discard" | "ExileFromGrave" | "Return" | "Exile"
-        ) || (self.in_alternative_cost && kind == "ExileFromHand"))
+        ) || (self.in_alternative_cost && kind == "ExileFromHand")
+            || (self.trigger_mode.is_some() && kind == "tapXType"))
             && n.parse::<usize>()
                 .is_ok_and(|count| (2..=15).contains(&count))
             && !is_self_name;

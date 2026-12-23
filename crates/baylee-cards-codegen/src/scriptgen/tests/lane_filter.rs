@@ -197,7 +197,7 @@ fn exactly_so_many_is_at_least_and_at_most() {
 }
 
 #[test]
-fn renowned_is_asked_of_this_card() {
+fn renowned_is_asked_of_this_card_or_of_a_group() {
     let line = |valid: &str| {
         creature(&format!(
             "T:Mode$ Attacks | ValidCard$ Card.Self | IsPresent$ {valid} | Execute$ Gain\n{GAIN}"
@@ -207,7 +207,10 @@ fn renowned_is_asked_of_this_card() {
         &line("Card.Self+IsRenowned"),
         &["condition = Some(Condition::IsRenowned)"],
     );
-    refused(&line("Creature.YouCtrl+IsRenowned"));
+    says(
+        &line("Creature.YouCtrl+IsRenowned"),
+        &["Condition::ControlCount(&CHECK1, 1)", "Filter::Renowned"],
+    );
 }
 
 #[test]
@@ -232,12 +235,22 @@ fn the_alternative_cost_a_card_was_cast_for() {
         "sneaked",
         "When Ledger Keeper enters, you gain 5 life.",
     ));
-    // Another alternative cost would answer for this one.
-    refused(&enters(
-        "Prowl",
-        "prowled",
-        "When Ledger Keeper enters, if its prowl cost was paid, you gain 5 life.",
-    ));
+    says(
+        &enters(
+            "Prowl",
+            "prowled",
+            "When Ledger Keeper enters, if its prowl cost was paid, you gain 5 life.",
+        ),
+        &["Trigger::ETB, &[Effect::gain_life(5)], condition = Some(Condition::AltCostPaid)"],
+    );
+    says(
+        &sorcery(
+            "K:Prowl:1 G\n\
+             A:SP$ GainLife | Defined$ You | LifeAmount$ 5 | ConditionPresent$ Card.prowled\n\
+             Oracle:If this spell's prowl cost was paid, you gain 5 life.",
+        ),
+        &["Condition::AltCostPaid"],
+    );
 
     let step = |present: &str| {
         creature(&format!(
@@ -303,6 +316,10 @@ fn one_search_finds_a_card_of_each_kind() {
     );
     // Two of each kind is another sentence.
     refused(&line(" | ChangeNum$ 2 | Destination$ Hand"));
+    // A card of no kind has to be found, and this search may find none.
+    refused(&sorcery(
+        "A:SP$ ChangeZone | Origin$ Library | Destination$ Hand | ChangeType$ EACH Card & Card.Blue",
+    ));
 }
 
 #[test]
@@ -484,22 +501,24 @@ fn a_spell_cast_only_if_you_control_enough() {
 
 #[test]
 fn an_alternative_cost_for_exactly_one_attacker() {
-    let line = |compare: &str| {
+    let line = |compare: &str, printed: &str| {
         format!(
             "Name:Even Pit\nManaCost:2 W\nTypes:Instant Trap\n\
              S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | Cost$ W | IsPresent$ Creature.attacking | PresentCompare$ {compare}\n\
              A:SP$ Destroy | ValidTgts$ Creature.attacking\n\
-             Oracle:If exactly one creature is attacking, you may pay {{W}} rather than pay this spell's mana cost.\\nDestroy target attacking creature."
+             Oracle:If {printed} is attacking, you may pay {{W}} rather than pay this spell's mana cost.\\nDestroy target attacking creature."
         )
     };
     says(
-        &line("EQ1"),
+        &line("EQ1", "exactly one creature"),
         &[
-            "Condition::BattlefieldCount(&",
-            "Condition::BattlefieldCountAtMost(&",
+            "Condition::AmountCompare {",
+            "zone: ZoneSel::Battlefield",
+            "op: AmountCmp::Equal, right: &Amount::Fixed(1)",
         ],
     );
-    refused(&line("NE1"));
+    refused(&line("NE1", "exactly one creature"));
+    refused(&line("EQ1", "a creature"));
 }
 
 #[test]
@@ -586,15 +605,6 @@ fn a_condition_that_names_the_target_inside_its_filter() {
         &["Condition::ObjectMatches", "Filter::ATTACKING_CREATURE"],
     );
     refused(&line("NotDefinedChosen"));
-}
-
-#[test]
-fn a_card_of_each_kind_from_the_hand_is_one_move() {
-    for optional in ["", " | Optional$ True"] {
-        refused(&sorcery(&format!(
-            "A:SP$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ EACH Artifact & Land{optional}"
-        )));
-    }
 }
 
 #[test]

@@ -27,16 +27,29 @@ card!(
         &[Effect::FlipUntilLose {
             max_flips: None,
             per_win: &[],
-            after: &[Effect::CreateTokenCopy {
-                target: TargetSpec::EventObject,
-                controller: PlayerRel::You,
-                amount: Amount::CoinsWonThisResolution,
-                mods: &[],
-                tapped: false,
-                attacking: false,
-                haste_until_eot: true,
-                cleanup: CopyCleanup::ExileAtNextEndStep
-            }]
+            after: &[Effect::Sequence(&[
+                Effect::CreateTokenCopy {
+                    target: TargetSpec::EventObject,
+                    controller: PlayerRel::You,
+                    amount: Amount::CoinsWonThisResolution,
+                    mods: &[],
+                    tapped: false,
+                    attacking: false,
+                    haste_until_eot: false,
+                    cleanup: CopyCleanup::ExileAtNextEndStep
+                },
+                Effect::RepeatEachObject {
+                    zone: ZoneSel::Battlefield,
+                    filter: &Filter::Any,
+                    only_found: true,
+                    then: &[Effect::PumpEventObject {
+                        power: Amount::Fixed(0),
+                        toughness: Amount::Fixed(0),
+                        keywords: KeywordSet::HASTE,
+                        duration: Duration::Indefinitely
+                    }]
+                }
+            ])]
         }]
     ),],
 );

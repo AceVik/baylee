@@ -616,7 +616,7 @@ fn an_unless_cost_wraps_the_line_whatever_it_says() {
     for (line, reason) in [
         (
             "DB$ Sacrifice | UnlessPayer$ Player | UnlessCost$ Mill<1> | UnlessSwitched$ True",
-            "cost `Mill`",
+            "an unless-cost paid by `Player`",
         ),
         (
             "DB$ Sacrifice | UnlessCost$ 2",
@@ -2091,6 +2091,18 @@ fn wave21d_computed_pt_counts_graveyard_self_grant_and_honest_refusals() {
         ]
     );
 
+    let devotion = read(
+        "Name:DevotionPt\nTypes:Creature\nPT:*/*\n\
+         S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
+         SVar:X:Count$Devotion.White",
+    );
+    assert!(
+        devotion.abilities[0].contains("PtCount::Of(&Amount::Devotion {"),
+        "{} {:?}",
+        devotion.statics,
+        devotion.abilities
+    );
+
     for bad in [
         "Name:BadGyGreatestMv\nTypes:Creature\nPT:*/*\n\
          S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
@@ -2106,9 +2118,6 @@ fn wave21d_computed_pt_counts_graveyard_self_grant_and_honest_refusals() {
          SVar:X:Count$CardCounters.P1P1",
         "Name:BadOptionalCostMode\nTypes:Enchantment\n\
          S:Mode$ OptionalCost | Cost$ 1",
-        "Name:BadDevotionPt\nTypes:Creature\nPT:*/*\n\
-         S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
-         SVar:X:Count$Devotion.White",
         "Name:BadGyInnerKey\nTypes:Creature\nPT:2/1\n\
          S:Mode$ Continuous | EffectZone$ Graveyard | AffectedZone$ Graveyard | Affected$ Card.Self | AddStaticAbility$ SpeedCast\n\
          SVar:SpeedCast:Mode$ Continuous | Affected$ Card.Self | AffectedZone$ Graveyard | EffectZone$ Graveyard | MayPlay$ True | MayPlayWithoutManaCost$ True",
@@ -2244,7 +2253,7 @@ fn wave22d_computed_pt_and_static_refusals() {
 
     for bad in [
         "Name:BadDevotion\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ D | SVarCompare$ GE5\nSVar:D:Count$Devotion.Chosen",
-        "Name:BadSacCardType\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ S | SVarCompare$ GE1\nSVar:S:PlayerCountPropertyYou$SacrificedThisTurn Artifact",
+        "Name:BadSacOpp\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ S | SVarCompare$ GE1\nSVar:S:PlayerCountPropertyYou$SacrificedThisTurn Artifact.OppCtrl",
         "Name:BadOppEq2\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | IsPresent$ Island.OppCtrl | PresentCompare$ EQ2",
         "Name:BadShardTwo\nTypes:Enchantment\nS:Mode$ RaiseCost | Type$ Spell | ForEachShard$ Black | Cost$ Sac<2/Mountain>",
         "Name:BadSelfMixedCost\nManaCost:1 U\nTypes:Sorcery\nS:Mode$ RaiseCost | ValidCard$ Card.Self | Type$ Spell | Cost$ 1 Sac<1/Creature.YouCtrl> | EffectZone$ All\nA:SP$ Draw | NumCards$ 1",

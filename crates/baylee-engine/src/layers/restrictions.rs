@@ -24,7 +24,9 @@ const RULES: KeywordSet = KeywordSet::CANT_ATTACK
 /// gone with the object's abilities, and so is what the object gains for
 /// good (Surge Engine: "loses defender and gains 'This creature can't be
 /// blocked.'"); a rule a permanent states about itself ends with the turn or
-/// with something it names.
+/// with something it names. A sentence gained for a turn (Ogre Marauder) is
+/// written `Modifier::GrantStatic`, whose effect is a static ability of the
+/// object that gained it.
 pub(super) fn stated(
     state: &GameState,
     fx: &ContinuousEffect,

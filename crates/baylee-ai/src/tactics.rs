@@ -1,7 +1,7 @@
 //! Effect-based choices, shared by targeting, planeswalkers and deck analysis.
 //! Unknown effects retain the general policy; new cards need no name table.
 
-use baylee_cards_dsl::{AbilityDef, Amount, CounterKind, Effect, KeywordSet};
+use baylee_cards_dsl::{AbilityDef, Amount, CounterKind, DivisionAmount, Effect, KeywordSet};
 use baylee_core::ids::{CardIndex, ObjectId, PlayerId, SubtypeId};
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::PlayerAction;
@@ -403,6 +403,7 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
                 permanent_amount: n,
                 ..
             }
+            | Effect::DealDamageExcessToController { amount: n, .. }
             | Effect::GrantorDealsDamage { amount: n, .. }
             | Effect::DealDamageEvenly { amount: n, .. }
             | Effect::DealDamageWithCappedLifeGain { amount: n }
@@ -410,7 +411,10 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
                 m.damage = u32::try_from(amount(*n, x)).unwrap_or(0);
             }
             Effect::DealDamageDivided { amount: n } => {
-                m.damage = n.total(x);
+                m.damage = match n {
+                    DivisionAmount::Counted(n) => u32::try_from(amount(**n, x)).unwrap_or(0),
+                    announced => announced.total(x).unwrap_or(0),
+                };
             }
             Effect::DrawCards { amount: n } | Effect::DrawCardsFor { amount: n, .. } => {
                 m.draw = u32::try_from(amount(*n, x)).unwrap_or(0);
@@ -422,7 +426,10 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
                 m.value = i64::from(m.draw.saturating_sub(u32::from(*discard))) * 400;
             }
             Effect::PutFromHandOnTop { count } => m.value = -i64::from(*count) * 250,
-            Effect::Scry { .. } | Effect::ScryFor { .. } | Effect::Surveil { .. } => m.value = 140,
+            Effect::Scry { .. }
+            | Effect::PlayerScries { .. }
+            | Effect::ScryFor { .. }
+            | Effect::Surveil { .. } => m.value = 140,
             Effect::CreateToken { .. }
             | Effect::CreateTokenN { .. }
             | Effect::CreateTokenModified { .. }
@@ -441,6 +448,7 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
             | Effect::ExileLibraryAndShuffleHand { .. } => m.value = 10_000,
             Effect::SearchLibrary { .. }
             | Effect::SearchLibraryUpTo { .. }
+            | Effect::PlayersSearch { .. }
             | Effect::LookAtTopPick { .. }
             | Effect::LookAtTopPickThenReorder { .. }
             | Effect::RevealTopAndSort { .. }
@@ -824,6 +832,10 @@ impl HeuristicAgent {
             min,
             max,
         };
+        // Who exchanges life totals is one choice of two players.
+        if let Some(action) = self.life_exchange_targets(view, offer, context) {
+            return Some(action);
+        }
         // A redirect's and a copy's questions are answered by the spell they
         // turn or copy, and never by their own effect — see `redirect`.
         if let Some(action) = self.stack_targets(view, offer, context) {
@@ -876,7 +888,15 @@ impl HeuristicAgent {
             });
         }
         if let Some(total) = context.effects.iter().find_map(|e| match e {
-            Effect::DealDamageDivided { amount } => Some(amount.total(context.x)),
+            Effect::DealDamageDivided { amount } => Some(match amount {
+                // Any number of targets, and never more than there is
+                // damage: where the view cannot count it, the number offered
+                // is the least it can be.
+                DivisionAmount::Counted(amount) => self
+                    .counted_damage(view, **amount, context)
+                    .map_or(offer.max, |n| n.max(offer.max)),
+                announced => announced.total(context.x).unwrap_or(offer.max),
+            }),
             _ => None,
         }) {
             return Some(self.divided_targets(view, offer, total));
@@ -885,6 +905,28 @@ impl HeuristicAgent {
             return Some(action);
         }
         self.rank(view, offer, context, self.sided_meaning(context), &[])
+    }
+
+    /// A counted total of divided damage, where the view shows it.
+    fn counted_damage(
+        &self,
+        view: &PlayerView,
+        amount: Amount,
+        context: &DecisionContext<'_>,
+    ) -> Option<u32> {
+        let origin = crate::worth::Origin::of(view, context.source?);
+        if let Amount::CountersOnSource(kind) = amount {
+            let kind = crate::worth::counter_view(kind);
+            let counters = origin.object?.counters.iter();
+            return Some(
+                counters
+                    .filter(|c| c.kind == kind)
+                    .map(|c| u32::from(c.count))
+                    .sum(),
+            );
+        }
+        let n = self.count(view, origin, amount, crate::worth::Aim::Nothing, context.x)?;
+        u32::try_from(n).ok()
     }
 
     fn divided_counter_targets(

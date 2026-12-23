@@ -406,11 +406,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }) else {
                     return Err(EngineError::IllegalAction("no such cast mode"));
                 };
+                if let Some(PlanKind::SkipDraw { source }) = self.pending_plan {
+                    self.pending_plan = None;
+                    let defer_miracle = self.defer_miracle_reveal();
+                    if let Some((next_player, next)) =
+                        self.state.draw_mode_answered(source, index, defer_miracle)
+                    {
+                        self.ask_draw_skip(next_player, next);
+                    }
+                    return Ok(());
+                }
                 if self.resolution.as_ref().is_some_and(|res| {
                     matches!(
                         res.awaiting,
                         Some(
                             resolve::AwaitingOp::Dungeon { .. }
+                                | resolve::AwaitingOp::SkipDraw { .. }
                                 | resolve::AwaitingOp::MutatePosition
                                 | resolve::AwaitingOp::ChooseEffect { .. }
                                 | resolve::AwaitingOp::ChooseEffectRestricted { .. }
@@ -544,13 +555,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             for mode in (0..8).filter(|mode| set & (1 << mode) != 0) {
                                 self.record_modal_trigger_mode(mode);
                             }
+                            self.state.note_dilemma(chooser);
                         } else {
                             self.record_modal_trigger_mode(mode);
-                            if self.drop_trigger_without_a_mode(mode) {
-                                return Ok(());
+                            // Declining is no mode chosen (CR 700.17).
+                            if !self.drop_trigger_without_a_mode(mode) {
+                                self.state.note_dilemma(chooser);
                             }
                         }
-                        self.state.note_dilemma(chooser);
                         return Ok(());
                     }
                     // Its controller said which "instead" applies (CR 616.1e).
@@ -1358,6 +1370,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // wizard back at `Kicker`, which asked the kicker question
                 // again, over an unchanged board, forever: a self-play game
                 // stalled on turn 34 casting one Spirit Water Revival.
+                if let Some(wizard) = self.cast_wizard.as_deref()
+                    && wizard.stage == cast_wizard::WizardStage::Convoke
+                    && !self.convoke_leaves_teamwork(wizard, &objects)
+                {
+                    return Err(EngineError::IllegalAction(
+                        "the teamwork cost needs some of these creatures",
+                    ));
+                }
                 if let Some(mut wizard) = self.cast_wizard.take() {
                     if wizard.stage == cast_wizard::WizardStage::Convoke {
                         wizard.convoke_taps = objects.into_iter().collect();
@@ -1949,9 +1969,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             &trigger,
                             targets,
                             players.iter().copied().collect(),
-                        ) && !target_groups.is_empty()
-                        {
-                            self.state.bind_one_per_player_groups(id, 0, &target_groups);
+                        ) {
+                            if !target_groups.is_empty() {
+                                self.state.bind_one_per_player_groups(id, 0, &target_groups);
+                            }
+                            self.ask_trigger_division();
                         }
                     }
                     PlanKind::ChooseOpponent { .. } | PlanKind::EntryLookAtOpponentHand => {

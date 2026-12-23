@@ -17,6 +17,7 @@ impl Tx<'_> {
         trigger.starts_with("Trigger::DealsDamageToPlayer {")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayer(")
             || trigger.starts_with("Trigger::OneOrMoreDealCombatDamageToPlayer(")
+            || trigger.starts_with("Trigger::GroupDealsCombatDamageToPlayer(")
             || trigger.starts_with("Trigger::DealsCombatDamageToYou(")
             || trigger.starts_with("Trigger::DealsCombatDamage(")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrPlaneswalker(")
@@ -1399,9 +1400,11 @@ impl Tx<'_> {
         }
         if api == "PutCounter"
             && matches!(p.peek("RememberCards"), None | Some("True"))
-            && single_target
             && !targets_a_player
-            && target.is_some_and(|t| t.starts_with("TargetSpec::Object("))
+            && target.is_some_and(|t| {
+                (single_target && t.starts_with("TargetSpec::Object("))
+                    || (targets_here && t.starts_with("TargetSpec::ObjectOfEachOpponent("))
+            })
             && sub.is_some()
             && let Some(fx) = self.wave28b_put_counter_while_counter_remains(p, sub)
         {
@@ -2557,6 +2560,19 @@ impl Tx<'_> {
         if !mana.is_empty()
             && !mana.contains("{X}")
             && let [only] = cost_parts.as_slice()
+            && let Some(filter) = only
+                .strip_prefix("ExileFromGraveyard(")
+                .and_then(|s| s.strip_suffix(')'))
+        {
+            let filter = filter.to_string();
+            return Some((
+                rest_without_cost(),
+                OptionalTriggerPrice::ManaAndGraveyardCard { mana, filter },
+            ));
+        }
+        if !mana.is_empty()
+            && !mana.contains("{X}")
+            && let [only] = cost_parts.as_slice()
             && let Some(life) = only
                 .strip_prefix("PayLife(")
                 .and_then(|s| s.strip_suffix(')'))
@@ -2754,6 +2770,9 @@ impl Tx<'_> {
                 "Effect::PlayerMaySacrificeNThen {{ player: PlayerRel::You, \
                  filter: {filter}, count: {count}, effect: &{one_effect} }}"
             ),
+            OptionalTriggerPrice::Instruction(done) => {
+                Self::values_instruction_then(&done, effects)?
+            }
             OptionalTriggerPrice::DiscardHand => format!(
                 "Effect::MayDo {{ effects: &[Effect::DiscardHand {{ who: PlayerRel::You }}, \
                  {effects}] }}"
@@ -2786,6 +2805,9 @@ impl Tx<'_> {
                 "Effect::MayExileFromYourGraveyardThen {{ count: {count}, \
                  filter: {filter}, then: &[{effects}] }}"
             ),
+            OptionalTriggerPrice::ManaAndGraveyardCard { mana, filter } => {
+                Self::lane_triggers2_mana_and_graveyard_card(&mana, &filter, effects)
+            }
             OptionalTriggerPrice::ManaAndLife { mana, life } => format!(
                 "Effect::PlayerMayPayManaAndLifeEachThenElse {{ player: PlayerRel::You, \
                  mana: mana!(\"{mana}\"), life: {life}, times: Amount::Fixed(1), \

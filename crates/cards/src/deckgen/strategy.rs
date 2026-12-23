@@ -12,6 +12,7 @@ use baylee_core::types::{SupertypeSet, TypeSet};
 
 use super::profile::CardProfile;
 use crate::carddsl::encode_card_face;
+use crate::formats::{Shape, copy_limit};
 
 /// Formats a [`ColorSet`] into canonical `WUBRG` order (or `"C"` when empty).
 #[must_use]
@@ -228,12 +229,13 @@ fn inspect_def_mechanics(
 
 /// Finds a functionally matched working replacement for a card in an adapted
 /// deck, matching card type, colour identity, mana value, and `CardDsl` roles
-/// while never substituting a basic land for a non-land card.
+/// while never substituting a basic land for a non-land card. A card the deck
+/// already holds as often as `shape` allows it is no replacement.
 #[must_use]
 pub fn find_functional_replacement(
     orig_name: &str,
     deck_colors: ColorSet,
-    copy_limit: u32,
+    shape: Shape,
     current_counts: &BTreeMap<CardIndex, u32>,
     working_pool: &[CardIndex],
 ) -> Option<(CardIndex, &'static str)> {
@@ -283,7 +285,7 @@ pub fn find_functional_replacement(
             continue;
         }
         let cur = current_counts.get(&cand).copied().unwrap_or(0);
-        if !is_basic && cur >= copy_limit {
+        if copy_limit(shape, cand).is_some_and(|limit| cur as usize >= limit) {
             continue;
         }
         let type_penalty: u32 = if target_is_land {

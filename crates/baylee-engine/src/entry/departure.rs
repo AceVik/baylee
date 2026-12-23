@@ -62,6 +62,7 @@ pub(crate) fn refresh_after_departure(state: &mut GameState) {
     state.entries.pending = pending;
     state.entries.order_prepared = false;
     state.entries.chosen_entry = None;
+    state.entries.forget_aura_place(state.rules_revision);
     // Appended sacrifices already belong to the replaced event, even if the
     // Equilibrium itself just left. `after_entry` skips departed payers.
 }

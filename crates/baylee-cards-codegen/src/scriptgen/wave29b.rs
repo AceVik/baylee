@@ -58,7 +58,7 @@ impl Tx<'_> {
 
     fn wave29b_filter_ref(&mut self, expr: &str) -> String {
         match expr {
-            "Filter::Any" | "Filter::PERMANENT" => "&Filter::Any".to_string(),
+            "Filter::Any" => "&Filter::Any".to_string(),
             "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
             "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
             "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
@@ -228,6 +228,11 @@ impl Tx<'_> {
         let def = def.trim();
         if matches!(def, "ParentTargeted$CardPower" | "Targeted$CardPower") {
             return Some("Amount::EventPower".to_string());
+        }
+        // "… deals damage equal to its loyalty": of the target that deals it.
+        if let Some(code) = def.strip_prefix("ParentTargeted$CardCounters.") {
+            let kind = super::counter_kind(code)?;
+            return Some(format!("Amount::EventCounters({kind})"));
         }
         if let Some(var) = def.strip_prefix("SVar$") {
             let inner = self.svars.get(var.trim())?.trim().to_string();

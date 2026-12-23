@@ -129,6 +129,8 @@ impl HeuristicAgent {
                     limits,
                     defenders,
                 );
+                let obeyed =
+                    crate::attack_caps::keep(self, view, obeyed, required, limits, defenders);
                 Some(PlayerAction::DeclareAttackers {
                     attackers: crate::combat::enforce_co_attackers(
                         self,

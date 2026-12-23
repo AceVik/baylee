@@ -28,6 +28,12 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                     || matches!(original, TargetSpec::ThisObject)
                     || subject_filter.is_some_and(|f| implicit_source && matches!(f, Filter::This))
             }
+            Effect::BecomeCopyUntilYourNextTurn {
+                subject, original, ..
+            } => {
+                matches!(subject, baylee_cards_dsl::TargetSlot::This)
+                    || matches!(original, TargetSpec::ThisObject)
+            }
             Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
                 matches!(source, TargetSpec::ThisObject)
                     || matches!(to, baylee_cards_dsl::DamageRedirectTo::ThisObject)
@@ -50,6 +56,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::RedirectNextFromChosenSource { target, .. }
             | Effect::Destroy { target, .. }
             | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
+            | Effect::PutInLibrary { card: target, .. }
             | Effect::OwnerPutsOnTopOrBottom { target, .. }
             | Effect::ExileIfDiesThisTurn { target, .. }
             | Effect::CantBeRegeneratedThisTurn { target, .. }
@@ -84,6 +91,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                 subject: baylee_cards_dsl::DefinedObjects::Spec(target),
                 ..
             }
+            | Effect::JoinAttack(baylee_cards_dsl::DefinedObjects::Spec(target))
             | Effect::DiscardDefined {
                 cards: baylee_cards_dsl::DefinedObjects::Spec(target),
             }
@@ -163,6 +171,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             }
             Effect::CreateContinuousEffect { filter, .. }
             | Effect::AddGlobalTempModifier { filter, .. }
+            | Effect::PlayRemembered { filter, .. }
             | Effect::GainControlAllEx { filter, .. }
             | Effect::BecomeChosenCreatureType { filter, .. }
             | Effect::GrantProtectionFromChosenColorUntilEot { filter }
@@ -193,6 +202,12 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                     },
                 ..
             }
+            // The source is one of the two that move.
+            | Effect::MoveAndModify {
+                subject: baylee_cards_dsl::MoveSubject::SourceAndTargets(_),
+                ..
+            }
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
             | Effect::DiscardDefined {
                 cards:
                     baylee_cards_dsl::DefinedObjects::AllInZone {
@@ -249,6 +264,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::ReflectNextChosenSourceDamage
             | Effect::MustBlockSourceIfAbleThisCombat
             | Effect::ExileSource
+            | Effect::ExileSourceHaunting
             | Effect::ExileSourceWithCounters { .. }
             | Effect::ExileSourceThenCastTransformed { .. }
             | Effect::TakklemaggotDeath
@@ -354,6 +370,7 @@ pub(super) fn moves_subject(effects: &'static [Effect]) -> bool {
             effect,
             Effect::TakklemaggotDeath
                 | Effect::ExileSource
+                | Effect::ExileSourceHaunting
                 | Effect::ExileSourceWithCounters { .. }
                 | Effect::MeldWithNamed { .. }
                 | Effect::MeldPair { .. }
@@ -383,6 +400,10 @@ pub(super) fn moves_subject(effects: &'static [Effect]) -> bool {
                 }
                 | Effect::PutOnBottomOfLibraryFromGraveyard {
                     target: TargetSpec::ThisObject
+                }
+                | Effect::PutInLibrary {
+                    card: TargetSpec::ThisObject,
+                    ..
                 }
                 | Effect::MoveAndModify {
                     subject: baylee_cards_dsl::MoveSubject::Target(TargetSpec::ThisObject),

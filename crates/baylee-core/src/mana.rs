@@ -9,6 +9,7 @@ use core::str::FromStr;
 use serde::{Deserialize, Serialize};
 mod component;
 mod transfer;
+mod unspent;
 
 /// The mana decision a resolving operation has opened a payment window for.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
