@@ -10,12 +10,16 @@ ways into the game. Made on 23.12.2026.
 | `lit.webp` (2720 x 462 with alpha, q88) | `lit.png` | Rows 1074 to 1535 of job 73adf43d. The alpha is drawn from `places.json` and is 0 inside every polygon of the figure mask |
 | `wing-left.webp`, `wing-right.webp` (572 x 1536 each, q88) | `wing-left.png`, `wing-right.png` | The outer strips of job 28495db0, scaled to 1536 high and blended over the master's outer 140 px |
 | `beam.webp` (2720 x 68, q86) | `beam.png` | The carved moulding at the top of job f9ef31b0 |
+| `close.webp` (2720 x 1536, q88) | `close.png` | Job 99c2e9e9: the same table from close, for Play's step |
+| `close-lit.webp` (2720 x 500, q86) | `close-lit.png` | Rows 330 to 829 of job 309740a0 |
+| `close-wing-left.webp`, `close-wing-right.webp` (572 x 1536 each, q86) | `close-wing-left.png`, `close-wing-right.png` | The outer strips of job ad338866, blended over the close view's outer 140 px |
 
 `figure-mask.svg` holds every figure of the painting as polygons in master
 percent, and `places.json` the six places, their plates and their light. Both
 were drawn and measured by hand. `lobby/home/tests.rs` in `baylee-client-core`
 checks that no rectangle of ours meets a figure. If the painting changes, both
-change with it.
+change with it. In the close view nobody sits lower than 28.5 % of the height;
+`lobby/home/step/tests.rs` keeps everything of ours below that.
 
 ## Provenance
 
@@ -42,6 +46,17 @@ blank". 28495db0 painted "more of the room, no people" at the sides of
 3fb37991 on a 21:9 canvas. f9ef31b0 is "a flat frontal texture-like view of a
 long old tavern bar counter top … far edge ends in a thin carved leaf
 moulding … Completely empty … No text, no letters, no symbols, no logos".
+
+The close view is an edit of 3fb37991: "the viewer has stepped up to the table
+and looks down on it more steeply. … Along the far edge of the table … stand
+only three things: … the carved wooden deck box with its fan of playing cards,
+… three sealed card packs wrapped in plain parchment paper …, a small polished
+brass table bell. Each of the three has a blank bright brass nameplate … The
+upper third of the picture shows the tavern room behind the table in soft focus
+… no face in sharp detail. No text, no letters, no numbers, no symbols
+anywhere." 309740a0 changes "only the light on the three things", and ad338866
+continues the table and the room at both sides on a 21:9 canvas, "no people and
+no faces in the new parts".
 
 The still inside the finished master was compared with the original: identical
 inside the feather.

@@ -10,7 +10,7 @@ only place that does.
 
 | Object | Place | Press leads to |
 | --- | --- | --- |
-| The deck box | Play | the tables' page (`Hub::Tables`) |
+| The deck box | Play | Play's step (below) |
 | The shield | Ranked | the Ranked page |
 | The map | Adventure | the world, or asks a silent one again |
 | The guest book | Profile | the player's page; for a guest the way to sign in |
@@ -26,6 +26,20 @@ version, signing in, connecting). Why a place cannot be entered now is said by
 a slip of paper beside it while the pointer or the keys are on it. A place
 this gateway does not have (the Tower without a delegation, the Adventure
 without a world) is not named, not lit and cannot be pressed.
+
+**Play's step.** Behind Play one steps up to the same table and sees it from
+close (`Hub::Tables` with `StepPage::Step`, `View::Close`). Three things stand
+on it: the deck box is a table of one's own (the form that opens one, or the
+way back to a table one sits at), the packs are a draft, the bell is a game
+against the house with today's choice of deck and strength (`StepPage::House`).
+Under them lies a sheet of paper with the open tables: friends' tables first,
+then the fullest. Each line names the table, its format, how many sit there,
+and at most one more thing (a friend, a password), and the whole line is the
+press. It is there whenever this player may join a table now. Its last line
+leads to the page of all tables (`StepPage::All`) with its filters, sorting and
+watching. `lobby::home::step` in the core says what lies where and what the
+lines are, `home/sheet.rs` draws them. Smaller windows have no step: there
+`Hub::Tables` is the page of all tables.
 
 **Its parts.** `baylee_client_core::lobby::home` decides what lies where, which
 windows are covered, what the words are and how the light moves, and is tested
@@ -52,8 +66,8 @@ the beam needs no platform test.
 
 **Pages.** A page comes up over the home, which stays behind it, moved in
 towards the object that was pressed and without its words. Escape leads back
-from the tables and the decks, and the focus stands again on the place the
-page was opened from.
+one step at a time, from a page of Play's to the step and from there to the
+home, and the focus stands again on the thing the page was opened from.
 
 **Without a connection** Play stays, and the book offers to connect; places
 that need the gateway or Baylee Central say so on their slips. The beam names

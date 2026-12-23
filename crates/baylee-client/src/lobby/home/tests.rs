@@ -185,6 +185,11 @@ fn every_slip_lies_on_the_table() {
                         tables: 99,
                         ..Says::default()
                     };
+                    // Only a game wants a host for it.
+                    let game = place.view() == View::Close || place == Thing::Place(Place::Play);
+                    if stand == Stand::Barred(Why::NoHost) && !game {
+                        continue;
+                    }
                     let rim = match place.view() {
                         View::Home => TABLE,
                         View::Close => step::ROOM_ENDS,

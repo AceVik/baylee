@@ -9,6 +9,7 @@ use crate::lobby::home;
 use crate::lobby::play::StepPage;
 use crate::shellkit::focus::Stop;
 use baylee_client_core::lobby::home::{Page, Place, Says, Stand, Why};
+use bevy::input_focus::InputFocus;
 use bevy::window::PrimaryWindow;
 
 /// Everything on the table, and somebody to play.
@@ -307,6 +308,12 @@ fn the_keys_walk_the_step() {
     press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
     app.update();
     assert_eq!(focused_id(&app), Some("table"));
+    // The stop the keys are on, and its place among its like.
+    let on = |app: &App| {
+        let at = app.world().resource::<InputFocus>().get();
+        at.and_then(|at| app.world().get::<Stop>(at))
+            .map(|stop| (stop.id, stop.item))
+    };
     let there = stops_of(&mut app, &orders::STEP);
     assert_eq!(
         there[..6],
@@ -314,19 +321,19 @@ fn the_keys_walk_the_step() {
     );
     assert!(there.contains(&"back"), "{there:?}");
     for (code, key, to) in [
-        (KeyCode::ArrowRight, Key::ArrowRight, "draft"),
-        (KeyCode::ArrowRight, Key::ArrowRight, "house"),
-        (KeyCode::ArrowDown, Key::ArrowDown, "open"),
-        (KeyCode::ArrowDown, Key::ArrowDown, "open"),
-        (KeyCode::ArrowDown, Key::ArrowDown, "all"),
-        (KeyCode::ArrowUp, Key::ArrowUp, "open"),
-        (KeyCode::ArrowUp, Key::ArrowUp, "open"),
-        (KeyCode::ArrowUp, Key::ArrowUp, "table"),
-        (KeyCode::ArrowUp, Key::ArrowUp, "back"),
-        (KeyCode::ArrowDown, Key::ArrowDown, "table"),
+        (KeyCode::ArrowRight, Key::ArrowRight, ("draft", 0)),
+        (KeyCode::ArrowRight, Key::ArrowRight, ("house", 0)),
+        (KeyCode::ArrowDown, Key::ArrowDown, ("open", 0)),
+        (KeyCode::ArrowDown, Key::ArrowDown, ("open", 1)),
+        (KeyCode::ArrowDown, Key::ArrowDown, ("all", 0)),
+        (KeyCode::ArrowUp, Key::ArrowUp, ("open", 1)),
+        (KeyCode::ArrowUp, Key::ArrowUp, ("open", 0)),
+        (KeyCode::ArrowUp, Key::ArrowUp, ("table", 0)),
+        (KeyCode::ArrowUp, Key::ArrowUp, ("back", 0)),
+        (KeyCode::ArrowDown, Key::ArrowDown, ("table", 0)),
     ] {
         press_key(&mut app, code, key, &[]);
-        assert_eq!(focused_id(&app), Some(to), "{code:?}");
+        assert_eq!(on(&app), Some(to), "{code:?}");
     }
 }
 
