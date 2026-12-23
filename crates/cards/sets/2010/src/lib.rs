@@ -63,6 +63,8 @@ pub mod arbor_elf;
 pub mod arc_runner;
 #[path = "wwk/archon_of_redemption.rs"]
 pub mod archon_of_redemption;
+#[path = "som/argent_sphinx.rs"]
+pub mod argent_sphinx;
 #[path = "som/argentum_armor.rs"]
 pub mod argentum_armor;
 #[path = "m11/armored_cancrix.rs"]
@@ -335,6 +337,8 @@ pub mod dryad_s_favor;
 pub mod earth_servant;
 #[path = "som/echo_circlet.rs"]
 pub mod echo_circlet;
+#[path = "roe/echo_mage.rs"]
+pub mod echo_mage;
 #[path = "roe/eel_umbra.rs"]
 pub mod eel_umbra;
 #[path = "roe/eland_umbra.rs"]
@@ -343,6 +347,8 @@ pub mod eland_umbra;
 pub mod eldrazi_conscription;
 #[path = "roe/eldrazi_temple.rs"]
 pub mod eldrazi_temple;
+#[path = "m11/elixir_of_immortality.rs"]
+pub mod elixir_of_immortality;
 #[path = "som/elspeth_tirel.rs"]
 pub mod elspeth_tirel;
 #[path = "m11/ember_hauler.rs"]
@@ -353,6 +359,8 @@ pub mod embersmith;
 pub mod emerge_unscathed;
 #[path = "roe/emrakul_s_hatcher.rs"]
 pub mod emrakul_s_hatcher;
+#[path = "p10/emrakul_the_aeons_torn.rs"]
+pub mod emrakul_the_aeons_torn;
 #[path = "roe/enatu_golem.rs"]
 pub mod enatu_golem;
 #[path = "roe/enclave_cryptologist.rs"]
@@ -429,6 +437,8 @@ pub mod garruk_s_packleader;
 pub mod gelatinous_genesis;
 #[path = "som/genesis_wave.rs"]
 pub mod genesis_wave;
+#[path = "som/geth_lord_of_the_vault.rs"]
+pub mod geth_lord_of_the_vault;
 #[path = "som/ghalma_s_warden.rs"]
 pub mod ghalma_s_warden;
 #[path = "roe/gigantomancer.rs"]
@@ -491,6 +501,8 @@ pub mod groundswell;
 pub mod growth_spasm;
 #[path = "roe/guard_duty.rs"]
 pub mod guard_duty;
+#[path = "roe/guard_gomazoa.rs"]
+pub mod guard_gomazoa;
 #[path = "wwk/guardian_zendikon.rs"]
 pub mod guardian_zendikon;
 #[path = "proe/guul_draz_assassin.rs"]
@@ -541,6 +553,8 @@ pub mod horizon_drake;
 pub mod horizon_spellbomb;
 #[path = "m11/hornet_sting.rs"]
 pub mod hornet_sting;
+#[path = "m11/hunters_feast.rs"]
+pub mod hunters_feast;
 #[path = "roe/hyena_umbra.rs"]
 pub mod hyena_umbra;
 #[path = "som/ichor_rats.rs"]
@@ -627,6 +641,8 @@ pub mod kor_line_slinger;
 pub mod kor_spiritdancer;
 #[path = "som/koth_of_the_hammer.rs"]
 pub mod koth_of_the_hammer;
+#[path = "roe/kozilek_butcher_of_truth.rs"]
+pub mod kozilek_butcher_of_truth;
 #[path = "roe/kozilek_s_predator.rs"]
 pub mod kozilek_s_predator;
 #[path = "som/kuldotha_forgemaster.rs"]
@@ -643,6 +659,8 @@ pub mod last_kiss;
 pub mod lavaclaw_reaches;
 #[path = "roe/lavafume_invoker.rs"]
 pub mod lavafume_invoker;
+#[path = "roe/lay_bare.rs"]
+pub mod lay_bare;
 #[path = "roe/leaf_arrow.rs"]
 pub mod leaf_arrow;
 #[path = "wwk/leatherback_baloth.rs"]
@@ -759,6 +777,8 @@ pub mod mysteries_of_the_deep;
 pub mod mystifying_maze;
 #[path = "wwk/nature_s_claim.rs"]
 pub mod nature_s_claim;
+#[path = "roe/near_death_experience.rs"]
+pub mod near_death_experience;
 #[path = "som/necrogen_censer.rs"]
 pub mod necrogen_censer;
 #[path = "som/necrogen_scudder.rs"]
@@ -893,6 +913,8 @@ pub mod quest_for_the_goblin_lord;
 pub mod quest_for_the_nihil_stone;
 #[path = "wwk/quest_for_ula_s_temple.rs"]
 pub mod quest_for_ula_s_temple;
+#[path = "som/quicksilver_gargantuan.rs"]
+pub mod quicksilver_gargantuan;
 #[path = "roe/rage_nimbus.rs"]
 pub mod rage_nimbus;
 #[path = "wwk/raging_ravine.rs"]
@@ -923,6 +945,8 @@ pub mod reinforced_bulwark;
 pub mod relic_putrescence;
 #[path = "roe/renegade_doppelganger.rs"]
 pub mod renegade_doppelganger;
+#[path = "roe/repay_in_kind.rs"]
+pub mod repay_in_kind;
 #[path = "roe/repel_the_darkness.rs"]
 pub mod repel_the_darkness;
 #[path = "wwk/rest_for_the_weary.rs"]
@@ -1113,6 +1137,8 @@ pub mod sylvok_replica;
 pub mod tainted_strike;
 #[path = "roe/tajuru_preserver.rs"]
 pub mod tajuru_preserver;
+#[path = "wwk/talus_paladin.rs"]
+pub mod talus_paladin;
 #[path = "som/tangle_angler.rs"]
 pub mod tangle_angler;
 #[path = "wwk/tectonic_edge.rs"]
@@ -1185,6 +1211,8 @@ pub mod turn_to_slag;
 pub mod twisted_image;
 #[path = "roe/ulamog_s_crusher.rs"]
 pub mod ulamog_s_crusher;
+#[path = "roe/ulamog_the_infinite_gyre.rs"]
+pub mod ulamog_the_infinite_gyre;
 #[path = "roe/umbra_mystic.rs"]
 pub mod umbra_mystic;
 #[path = "roe/unified_will.rs"]

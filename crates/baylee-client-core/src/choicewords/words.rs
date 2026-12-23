@@ -17,6 +17,7 @@ use baylee_cards_dsl::{
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::generated::subtypes;
 use baylee_core::ids::SubtypeId;
+use baylee_core::types::TypeSet;
 
 use crate::i18n::{Lang, Phrase};
 use crate::interaction::{cost_words, counter_label_counted, sacrifice_words};
@@ -365,9 +366,15 @@ fn pump(
     gained: KeywordSet,
     said: &mut Vec<String>,
 ) -> Option<()> {
+    // A count is the X of the card's own sentence. It has one X, so a size
+    // that counts two things is not said.
+    let counts = |amount: Amount| matches!(amount, Amount::CountOf { .. });
     let signed = |amount| match amount {
         Amount::Fixed(n) => Some(format!("+{n}")),
         Amount::NegXFixed(n) => Some(format!("-{n}")),
+        _ if power != toughness => None,
+        Amount::Negated(n) if counts(*n) => Some("-X".to_owned()),
+        _ if counts(amount) => Some("+X".to_owned()),
         _ => None,
     };
     let (power, toughness) = (signed(power)?, signed(toughness)?);
@@ -399,6 +406,12 @@ fn modifier_words(lang: Lang, modifier: &'static Modifier, said: &mut Vec<String
             Phrase::OptionBaseToughness.fill(lang, &[&toughness.to_string()])
         }
         Modifier::SetLandType(subtype) => subtype_name(lang, *subtype)?,
+        // A creature type says that it is a creature.
+        Modifier::BecomeTypes {
+            types: TypeSet::CREATURE,
+            subtypes: [subtype],
+        } => subtype_name(lang, *subtype)?,
+        Modifier::SetColor(colors) => color(*colors)?.text(lang).to_lowercase(),
         Modifier::GrantTriggered {
             trigger: Trigger::Rampage,
             effects:
@@ -465,6 +478,19 @@ fn protection(from: &Filter) -> Option<Phrase> {
     ]
     .into_iter()
     .find_map(|(color, name)| (*colors == ColorSet::from_slice(&[color])).then_some(name))
+}
+
+/// The name of the one colour in `colors`.
+fn color(colors: ColorSet) -> Option<Phrase> {
+    [
+        (Color::White, Phrase::ColorWhite),
+        (Color::Blue, Phrase::ColorBlue),
+        (Color::Black, Phrase::ColorBlack),
+        (Color::Red, Phrase::ColorRed),
+        (Color::Green, Phrase::ColorGreen),
+    ]
+    .into_iter()
+    .find_map(|(color, name)| (colors == ColorSet::from_slice(&[color])).then_some(name))
 }
 
 fn destroyed(filter: &Filter) -> Option<Phrase> {

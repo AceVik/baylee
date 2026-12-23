@@ -303,6 +303,12 @@ pub(crate) enum Cmd {
         /// in the pool or not yet.
         #[arg(long)]
         dump: Option<PathBuf>,
+        /// Also rank every blocker of the refused scripts, not only the first
+        /// one each: the cards that have it anywhere, and those with no other
+        /// known blocker (an estimate). With `--samples`, each card shows its
+        /// own.
+        #[arg(long)]
+        blockers: bool,
     },
     /// Admit fully readable cards and verify their generated sources and tables.
     Batch {
@@ -483,6 +489,39 @@ pub(crate) enum Cmd {
         /// Exact card name.
         #[arg(long)]
         name: String,
+        /// Path to the card-script reference cardsfolder.
+        #[arg(long, default_value = "../mtg/card-scripts")]
+        scripts: PathBuf,
+        /// Directory for cached Scryfall responses.
+        #[arg(long, default_value = "data/scryfall-cache")]
+        cache: PathBuf,
+        /// Also name every blocker of a refused script and where it sits.
+        #[arg(long)]
+        blockers: bool,
+    },
+    /// Report words of the printed text that no part of a definition answers.
+    ///
+    /// A reading aid before admission and after it: whose permanents, "other",
+    /// colours and keywords of tokens, numbers, durations. It never fails.
+    OracleCheck {
+        /// The cards named in this file, one name a line. A card of the pool is
+        /// read from its own file, any other by the script reader.
+        #[arg(long)]
+        names: Option<PathBuf>,
+        /// Definitions as `transcode-report --dump` writes them; with `--names`
+        /// only those of the named cards.
+        #[arg(long)]
+        dump: Option<PathBuf>,
+        /// Every card of the pool with this coverage, such as `Generated`.
+        #[arg(long)]
+        pool: Vec<String>,
+        /// Print at most this many findings for each kind of gap.
+        #[arg(long)]
+        samples: Option<usize>,
+        /// Show the findings on numbers and on targets too, which are mostly
+        /// false alarms.
+        #[arg(long)]
+        all: bool,
         /// Path to the card-script reference cardsfolder.
         #[arg(long, default_value = "../mtg/card-scripts")]
         scripts: PathBuf,

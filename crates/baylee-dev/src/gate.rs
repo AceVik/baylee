@@ -49,6 +49,17 @@ impl Scope {
 /// (`crates/baylee-build/build.rs`).
 const UNSTAMPED: (&str, &str) = ("BAYLEE_BUILD_STAMP", "none");
 
+/// Links the `test` step's programs for a fixed address. A program that holds
+/// the card pool carries 144 MB of tables full of pointers; at a random
+/// address the kernel copies and rewrites all of them at every start, and
+/// nextest starts one process per test. 2,808 card tests took 39 to 45 s on 24
+/// threads and take 4 s so (22.12.2026). Tests only, never `.cargo/config.toml`:
+/// a shipped program keeps its random address, which is a defence.
+const FIXED_ADDRESS: [&str; 2] = [
+    "--config",
+    r#"target.'cfg(target_os = "linux")'.rustflags=["-Clink-arg=-no-pie"]"#,
+];
+
 /// The benches the gate and CI run once, in criterion's test mode (nextest
 /// would measure them in full): every `[[bench]]` but `fork`, which needs
 /// the engine's `fork` feature that no test build turns on. A new bench
@@ -96,6 +107,7 @@ pub fn full(scope: Scope) -> Result<i32> {
         "--examples",
         "--no-fail-fast",
     ]);
+    test.args(FIXED_ADDRESS);
     test.args(test_filter(scope));
     test.env(UNSTAMPED.0, UNSTAMPED.1);
     steps.run("test", &mut test);

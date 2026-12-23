@@ -1942,6 +1942,9 @@ pub enum AwaitingOp {
         Box<super::proliferate::Selection>,
         baylee_core::ids::SeatSet,
     ),
+    // Lane "zones", 22.12.2026.
+    /// One pick of `Effect::PickEach`.
+    PickEach(Box<super::pick_each::Picking>),
 }
 
 /// Work to resume after an optional life payment.
@@ -2798,6 +2801,9 @@ impl AwaitingOp {
             }
             Self::RemoveCountersChoice(plan) => {
                 crate::state::structural_fingerprint(&(255_u8, 600_u16, plan)).max(1)
+            }
+            Self::PickEach(picking) => {
+                crate::state::structural_fingerprint(&(255_u8, 860_u16, picking)).max(1)
             }
             _ => 0,
         }

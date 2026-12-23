@@ -1711,6 +1711,57 @@ pub enum Trigger {
     DrawRevealed(&'static Filter),
     /// A player searches their own library (CR 701.23).
     SearchesOwnLibrary(crate::effect::PlayerRel),
+    /// A matching source deals positive **noncombat** damage to a player the
+    /// relation names, once per damage event (CR 603.2c): "whenever a source
+    /// you control deals noncombat damage to an opponent" (*Chandra's
+    /// Incinerator*), and with `Filter::Any` "whenever an opponent is dealt
+    /// noncombat damage" (*Chandra's Spitfire*). Only attackers and blockers in
+    /// the combat damage step deal combat damage (CR 120.2a); what a spell or
+    /// ability deals is noncombat damage, during combat too (CR 120.2b). The
+    /// source, the player and the amount ride on the trigger as on
+    /// [`Self::DealsDamageToPlayer`], whose noncombat half this is. Appended
+    /// to preserve replay identities.
+    DealsNoncombatDamageToPlayer {
+        /// Source filter, evaluated with the triggering ability's controller.
+        source: &'static Filter,
+        /// Recipient relative to the triggering ability's controller.
+        player: crate::PlayerRel,
+    },
+    /// A player the relation names is dealt noncombat damage, whatever dealt
+    /// it (*Wildfire Elemental*): the noncombat half of
+    /// [`Self::PlayerDealtDamage`], once for every such damage event and for
+    /// its own amount. Appended to preserve replay identities.
+    PlayerDealtNoncombatDamage(crate::effect::PlayerRel),
+    /// A source matching the filter deals combat damage to a player or
+    /// battle (*Deeproot Wayfinder*): the battle's sibling of
+    /// [`Self::DealsCombatDamageToPlayerOrPlaneswalker`]. Appended to
+    /// preserve replay identities.
+    DealsCombatDamageToPlayerOrBattle(&'static Filter),
+    /// "Whenever a [filter] card is put into a graveyard from anywhere"
+    /// (`origin: None`; *Vulturous Zombie*, *Compost*) or from one zone, once
+    /// for each card. A token is not a card and is not seen, unless the
+    /// filter is [`Filter::This`]: a token that is a copy of the card has the
+    /// ability itself and triggers before it ceases to exist (CR 111.7).
+    ///
+    /// Never a leaves-the-battlefield ability, "even if an object is put into
+    /// that zone from the battlefield" (CR 603.6c): the card is read as it is
+    /// in the graveyard, and the source is asked as it is right after the
+    /// event (CR 603.10). A permanent destroyed together with the card does
+    /// not see it, and a card whose ability works in the graveyard sees the
+    /// cards put there together with it. "When this is put into a graveyard
+    /// from anywhere" (*Serra Avatar*) is
+    /// `PutIntoGraveyard { origin: None, filter: &Filter::This }` with
+    /// `zone = TriggerZone::Graveyard` (CR 113.6k).
+    ///
+    /// Whose graveyard it is says the filter: a card is always in its owner's
+    /// (CR 400.3). `EventObject` is the card in the graveyard. Appended to
+    /// preserve replay identities.
+    PutIntoGraveyard {
+        /// The zone it comes from, any when `None`.
+        origin: Option<crate::ZoneRef>,
+        /// What the card in the graveyard must match.
+        filter: &'static Filter,
+    },
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

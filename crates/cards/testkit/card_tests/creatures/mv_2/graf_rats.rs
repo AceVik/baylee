@@ -10,7 +10,10 @@ use kit::{P0, P1};
 fn with_the_scavengers_it_becomes_chittering_host_at_combat() {
     let mut e = kit::game_now(
         SEED,
-        &[index::GRAF_RATS, index::MIDNIGHT_SCAVENGERS],
+        &[
+            card_index("852edc00-9d98-427c-9869-7d0c8c121118"),
+            index::MIDNIGHT_SCAVENGERS,
+        ],
         &[],
         &[],
         &[],

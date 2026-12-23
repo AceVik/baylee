@@ -171,7 +171,8 @@ fn remembered_token_imprint_counter_and_eot_pump_sacrifice() {
         emperor.abilities[1]
     );
     assert!(
-        emperor.abilities[1].contains("Effect::SacrificeEvent"),
+        emperor.abilities[1]
+            .contains("Effect::SacrificeObject { target: TargetSpec::EventObject }"),
         "{}",
         emperor.abilities[1]
     );

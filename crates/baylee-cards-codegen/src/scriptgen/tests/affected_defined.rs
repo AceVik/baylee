@@ -216,20 +216,23 @@ fn wave28_optional_decider_triggers() {
         "{:?}",
         curse.abilities
     );
-    // Modified token under another player's control stays refused.
-    assert!(
-        transcode(
-            &parse(
-                "Name:BadTappedCurse\nManaCost:2 B\nTypes:Enchantment Aura Curse\nK:Enchant:Player\n\
+    // Tapped, that player's token says so; attacking under a player who is
+    // not you is a sentence with no effect of its own.
+    let tapped = "Name:TappedCurse\nManaCost:2 B\nTypes:Enchantment Aura Curse\nK:Enchant:Player\n\
                  T:Mode$ AttackersDeclared | Execute$ TrigToken | TriggerZones$ Battlefield | \
                  AttackedTarget$ Player.EnchantedBy | OptionalDecider$ TriggeredAttackingPlayer\n\
-                 SVar:TrigToken:DB$ Token | TokenOwner$ TriggeredAttackingPlayer | TokenTapped$ True | TokenScript$ b_2_2_zombie",
-            ),
-            &rich_cats,
-            Some(&tok_lookup),
-        )
-        .is_none()
+                 SVar:TrigToken:DB$ Token | TokenOwner$ TriggeredAttackingPlayer | TokenTapped$ True | TokenScript$ b_2_2_zombie";
+    let curse = transcode(&parse(tapped), &rich_cats, Some(&tok_lookup)).expect("tapped token");
+    assert!(
+        curse
+            .abilities
+            .iter()
+            .any(|a| a.contains("who: PlayerRel::EventPlayer, tapped: true, attacking: false")),
+        "{:?}",
+        curse.abilities
     );
+    let attacking = tapped.replace("TokenTapped$ True", "TokenAttacking$ True");
+    assert!(transcode(&parse(&attacking), &rich_cats, Some(&tok_lookup)).is_none());
 }
 
 #[test]
@@ -295,11 +298,6 @@ fn wave28_oath_triggers_and_refusals() {
          T:Mode$ Phase | Phase$ Upkeep | OptionalDecider$ TriggeredPlayer | Execute$ D\n\
          SVar:D:DB$ DealDamage | TargetingPlayer$ TriggeredPlayer | \
          ValidTgts$ Player.OpponentToActive+hasMoreLifeThanActive | NumDmg$ 1",
-        // Per-card Any -> Graveyard trigger without a DSL Trigger variant stays refused.
-        "Name:BadAnyToGy\nManaCost:1 G\nTypes:Enchantment\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.Black+!token+OppOwn | \
-         TriggerZones$ Battlefield | OptionalDecider$ You | Execute$ D\n\
-         SVar:D:DB$ Draw | Defined$ You | NumCards$ 1",
         // Filter atoms without DSL variants (`sharesNameWith TriggeredCard`, `Affected$ You` Shroud).
         "Name:BadSharesName\nManaCost:1 W W\nTypes:Enchantment\n\
          T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Player | Execute$ G\n\

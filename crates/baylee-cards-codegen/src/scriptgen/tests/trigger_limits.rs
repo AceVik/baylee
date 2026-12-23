@@ -10,16 +10,75 @@ fn trigger_limits_require_the_right_event_or_resolution_history() {
     assert!(ability.contains("Trigger::GainsLife(PlayerRel::You)"));
     assert!(ability.contains("once_per_turn = true"));
 
-    for (fields, refusal) in [
-        ("FirstTime$ True", "LifeGained.FirstTime"),
+    let script = life_gain.replace(" | Execute$", " | FirstTime$ True | Execute$");
+    let reason = refusal_reason(&parse(&script), &cats(), None);
+    assert!(reason.is_some_and(|reason| reason.contains("LifeGained.FirstTime")));
+}
+
+const DO_IT_ONCE: &str = "Name:Patient Observer\nTypes:Enchantment\n\
+    T:Mode$ LifeGained | TriggerZones$ Battlefield | ValidPlayer$ You | OptionalDecider$ You | \
+    ResolvedLimit$ 1 | Execute$ Record\n\
+    SVar:Record:DB$ PutCounterAll | ValidCards$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 1";
+
+#[test]
+fn doing_it_only_once_each_turn_is_the_once_each_turn_choice() {
+    let ability = &read(DO_IT_ONCE).abilities[0];
+    assert!(
+        ability.contains(
+            "&[Effect::MayDoOnceEachTurn { effects: &[Effect::AddCounterFilter { \
+             filter: &Filter::YOUR_CREATURE, kind: CounterKind::P1P1, amount: Amount::Fixed(1) }] }]"
+        ),
+        "{ability}"
+    );
+    assert!(!ability.contains("once_per_turn"), "{ability}");
+}
+
+/// The limit is on one plain "you may" of the controller's: without the
+/// "may", with another limit, another decider, a price or a second question
+/// beside it, on a trigger that is not the card's own line, or on two
+/// triggers of one sentence, it is refused and never dropped.
+#[test]
+fn any_other_once_each_turn_limit_is_refused() {
+    let unclaimed = "LifeGained.ResolvedLimit";
+    let not_plain = "`ResolvedLimit$ 1` on a choice that is not one plain \"you may\"";
+    let with = |from: &str, to: &str| DO_IT_ONCE.replace(from, to);
+    let line = DO_IT_ONCE.lines().nth(2).unwrap();
+    for (script, reason) in [
+        (with("OptionalDecider$ You | ", ""), unclaimed),
         (
-            "OptionalDecider$ You | ResolvedLimit$ 1",
-            "LifeGained.ResolvedLimit",
+            with("ResolvedLimit$ 1", "ResolvedLimit$ 1 | ActivationLimit$ 1"),
+            unclaimed,
+        ),
+        (with("ResolvedLimit$ 1", "ResolvedLimit$ 2"), unclaimed),
+        (
+            with("DB$ PutCounterAll", "AB$ PutCounterAll | Cost$ 1"),
+            not_plain,
+        ),
+        (
+            with(
+                "DB$ PutCounterAll | ValidCards$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 1",
+                "DB$ ChangeZone | Origin$ Library | Destination$ Hand | ChangeType$ Land | \
+                 ChangeNum$ 1 | Optional$ True",
+            ),
+            not_plain,
+        ),
+        (
+            with(
+                line,
+                &format!("{line}\n{}", line.replace("LifeGained", "LifeLost")),
+            ),
+            "LifeLost.ResolvedLimit",
+        ),
+        (
+            DO_IT_ONCE.replace(
+                line,
+                "S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddTrigger$ Heard",
+            ) + &format!("\nSVar:Heard:{}", line.trim_start_matches("T:")),
+            unclaimed,
         ),
     ] {
-        let script = life_gain.replace(" | Execute$", &format!(" | {fields} | Execute$"));
-        let reason = refusal_reason(&parse(&script), &cats(), None);
-        assert!(reason.is_some_and(|reason| reason.contains(refusal)));
+        let refusal = refusal_reason(&parse(&script), &cats(), None).expect("refused");
+        assert!(refusal.contains(reason), "{script}\n{refusal}");
     }
 }
 

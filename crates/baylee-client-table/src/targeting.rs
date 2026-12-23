@@ -909,6 +909,7 @@ fn matches_at(
         | Filter::CanTransform
         | Filter::Flipped
         | Filter::HasRampage
+        | Filter::HasToxic
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::BlockedBySource
@@ -937,6 +938,7 @@ fn matches_at(
         | Filter::DealtDamageBySourceThisTurn
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
+        | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::CouldHaveAttackedThisTurn

@@ -1,6 +1,7 @@
 //! Reading what a script points at: filters, targets, players, and the
 //! sources a prevention names.
 
+use super::trace::{self, Reader};
 use super::{Params, Tx, color_atom, color_const, counter_kind, named_atom};
 
 /// CR 700.12: Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.
@@ -1023,6 +1024,17 @@ impl Tx<'_> {
                 "Filter::Not(&Filter::AttachedToBySource)".to_string()
             }
             "Attached" => "Filter::AttachedToSource".to_string(),
+            // "A creature with the greatest power among creatures on the
+            // battlefield", ties included. The comparison is among creatures,
+            // so what it is asked of has to be one too: a permanent that only
+            // prints a power (an uncrewed Vehicle) never qualifies. The
+            // clause is added where the base did not say it already.
+            "greatestPower" if !card_zone => {
+                if !clauses.iter().any(|clause| clause == "Filter::CREATURE") {
+                    clauses.push("Filter::CREATURE".to_string());
+                }
+                super::atoms::GREATEST_POWER_ON_BATTLEFIELD.to_string()
+            }
             "PairedWith" if !card_zone => "Filter::PairedWithSource".to_string(),
             "equipped" => "Filter::Equipped".to_string(),
             "!equipped" => "Filter::Not(&Filter::Equipped)".to_string(),
@@ -1451,6 +1463,8 @@ impl Tx<'_> {
             }
             "withRampage" => "Filter::HasRampage".to_string(),
             "!withRampage" => "Filter::Not(&Filter::HasRampage)".to_string(),
+            "withToxic" => "Filter::HasToxic".to_string(),
+            "!withToxic" | "withoutToxic" => "Filter::Not(&Filter::HasToxic)".to_string(),
             "ThisTurnEntered" if !card_zone => "Filter::EnteredThisTurn".to_string(),
             "!ThisTurnEntered" if !card_zone => "Filter::Not(&Filter::EnteredThisTurn)".to_string(),
             "ThisTurnEntered" if card_zone => {
@@ -1775,6 +1789,8 @@ impl Tx<'_> {
                     expr
                 } else if let Some(expr) = self.wave29a_filter_atom(other, card_zone) {
                     expr
+                } else if let Some(expr) = self.lane_filter_atom(other, card_zone) {
+                    expr
                 } else {
                     let (negated, name) = other
                         .strip_prefix("non")
@@ -1829,8 +1845,14 @@ impl Tx<'_> {
     /// (`card_zone == false`, where every object is already a permanent) from
     /// card zones such as graveyards and libraries (`card_zone == true`, where
     /// `"Permanent"` means a permanent card under CR 110.4a).
-    #[allow(clippy::too_many_lines)]
     pub(super) fn filter_expr_in_zone(&self, valid: &str, card_zone: bool) -> Option<String> {
+        trace::reading(Reader::Filter, valid, || {
+            self.filter_expr_in_zone_inner(valid, card_zone)
+        })
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn filter_expr_in_zone_inner(&self, valid: &str, card_zone: bool) -> Option<String> {
         let raw_alts: Vec<&str> = valid.split(',').collect();
         let mut alternatives = Vec::new();
         for &alt in &raw_alts {
@@ -2011,6 +2033,10 @@ impl Tx<'_> {
     /// nothing else, so a counterspell built out of one offers permanents
     /// as targets and counters nothing.
     pub(super) fn target_spec(&mut self, valid: &str, api: &str) -> Option<String> {
+        trace::reading(Reader::Target, valid, || self.target_spec_inner(valid, api))
+    }
+
+    fn target_spec_inner(&mut self, valid: &str, api: &str) -> Option<String> {
         // "Target player" and "target opponent" are both a *choice*, and
         // they are different choices: `Player(PlayerRel::Opponent)` would be
         // every opponent and no choice at all. When the corpus script writes
@@ -2077,6 +2103,9 @@ impl Tx<'_> {
             || valid.contains("!TriggeredAttacker")
         {
             return None;
+        }
+        if let Some(spec) = self.lane_filter_damaged_players_target(valid, api) {
+            return Some(spec);
         }
         if api != "Counter"
             && let Some(event_ctrl_atom) = match self.trigger_mode.as_deref() {
@@ -2243,6 +2272,14 @@ impl Tx<'_> {
     /// "Target activated ability [from a <valid> source]":
     /// `TargetSpec::AbilityOnStack` over `Filter::ActivatedAbilityFrom`.
     pub(super) fn activated_ability_target(&mut self, valid: &str) -> Option<String> {
+        // Beside a planeswalker the printed word is "loyalty ability", and the
+        // filter knows the source of an ability, not which kind it is.
+        if valid
+            .split(',')
+            .any(|alt| alt.trim().starts_with("Planeswalker"))
+        {
+            return self.deny("a target loyalty ability".to_string());
+        }
         let source = self.filter_expr(valid)?;
         let expr = format!("Filter::ActivatedAbilityFrom(&{source})");
         let name = self.body.filter_static("TARGET", &expr);
@@ -2928,7 +2965,7 @@ enum AtomParse {
 
 /// Removes `needle` from a dot/plus-delimited filter alternative, returning
 /// `Some(cleaned)` only when `needle` appeared as a non-base atom.
-fn strip_atom_from_alt(alt: &str, needle: &str) -> Option<String> {
+pub(super) fn strip_atom_from_alt(alt: &str, needle: &str) -> Option<String> {
     let mut parts = alt
         .split('.')
         .flat_map(|s| s.split('+'))

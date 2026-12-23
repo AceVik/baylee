@@ -38,6 +38,7 @@ mod giant;
 mod merged;
 mod moves;
 mod objects;
+mod once_each_turn;
 pub(crate) mod per_turn;
 mod player_counters;
 mod players;
@@ -977,7 +978,8 @@ pub struct GameState {
     /// Five clauses share it because each is one ability's count of one
     /// thing it does in a turn: "this ability triggers only once each turn"
     /// (Jin-Gitaxias), "activate only once each turn" (Wall of Roots), "do
-    /// this only once each turn" (The Reaper, King No More: set by the yes),
+    /// this only once each turn" (The Reaper, King No More: one bit for each
+    /// player who said yes, CR 603.2h, `once_each_turn_taken`),
     /// "if this is the first time this ability has resolved this turn"
     /// (Omnath, Locus of Creation: its resolutions) and "if this ability has
     /// been activated four or more times this turn" (Dragon Whelp: its

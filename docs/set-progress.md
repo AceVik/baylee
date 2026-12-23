@@ -12,6 +12,76 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## The second bundle of the reader lanes — 2026-12-23
+
+- **277 cards enter**, read by the lanes for zones, statics, values and tools,
+  four of them `Implemented` with their tests of the day before. A review
+  compared each definition with its Oracle text clause by clause, and `xtask
+  oracle-check` asked once more for every printed word no part of a definition
+  answers.
+- **26 cards that read in full are held back** by the reviews and by that
+  check, with their cause (`docs/generated-held-back.md`). Disembowel, Molder,
+  Repeal and Reroute, held back the day before, are in: the client previews
+  the targets of an X now.
+- **27 stubs and 10 cards played in part are complete** from rules revision 6
+  (`docs/protocol.md` names them). Each is played in its own test.
+- Cards that one instruction moves enter together from rules revision 6, all
+  of a zone and several targets alike. Eleven of the new cards and Michelangelo,
+  Improviser needed it.
+- The reader takes 28,377 of 34,484 scripts in full, 28,027 before.
+- `xtask validate`: 28,228 of 28,642 cards finished, 2,751 of them hand-owned
+  and 25,477 machine-owned; 414 stubs.
+- 38 more precons are offered (439), six more of them in training.
+
+## Held-back cards and three reader lanes — 2026-12-22
+
+- **89 cards held back until now are in**: every card of
+  `data/held-back.tsv` whose cause was fixed. Disembowel, Molder, Repeal and
+  Reroute read in full too and stay out, because the client's target preview
+  shows nothing for them. Chittering Host, Titania, Gaea Incarnate and
+  Ragnarok, Divine Deliverance are shared tokens now, as every other melded
+  face is.
+- **240 cards enter as `Generated`**, read by three new lanes of the reader
+  (`scriptgen/lane_static.rs`, `lane_filter.rs`, `lane_values.rs`) and by
+  package 3: 94, 74, 65 and 7. A review compared each definition with its
+  Oracle text clause by clause.
+- **35 cards that read in full are held back** by that review, 31 for an
+  engine gap and 4 because the script says less than the card prints
+  (`docs/generated-held-back.md`).
+- **4 stubs and 2 cards played in part are complete** from rules revision 6:
+  Corpse Harvester, Hunter Sliver, Mischievous Quanar, Temporary Insanity,
+  Hakim, Loreweaver and Mwonvuli Ooze. Each is played in its own test.
+- The reader takes 28,027 of 34,484 scripts in full, 27,735 before.
+- `xtask validate`: 27,924 of 28,365 cards finished, 2,761 of them hand-owned
+  and 25,163 machine-owned; 441 stubs.
+- 21 more precons are offered.
+
+## Cards played in part, finished by the reader — 2026-12-22
+
+The reader now reads cards that were written by hand with a clause missing.
+Its version replaced them from rules revision 6 (Card-Forge d5ae75d13e3).
+
+- **36 cards played in part are complete**: Abeyance, Avenging Druid,
+  Bestial Fury, Bone Harvest, Brine Seer, Broken Visage, Cinder Seer, Coral
+  Fighters, Corrupting Licid, Dream Cache, Enraging Licid, Ensnare,
+  Ferocity, Fugitive Druid, Gliding Licid, Haunting Misery, Ivy Seer,
+  Jasmine Seer, Leeching Licid, Mind Maggots, Nightshade Seer, Nurturing
+  Licid, Prophecy, Rapid Decay, Repopulate, Reprocess, Rootwater Thief,
+  Sacred Guide, Scalding Salamander, Shadow Guildmage, Soldevi Sage,
+  Stinging Licid, Tempting Licid, Thwart, Tidal Bore and Transmogrifying
+  Licid.
+- **1 stub is complete**: Pack Hunt.
+- Each plays the clause that was missing in its own test, and all 37 are
+  `Implemented`.
+- **Two were taken back** after their tests failed: Foreshadow and
+  Metalworker (`docs/generated-held-back.md`).
+- `xtask validate`, before and after: 27,590 and 27,591 of 28,036 finished,
+  2,796 and 2,760 of them hand-owned, 24,794 and 24,831 machine-owned; 446
+  and 445 stubs.
+- Eight more precons are offered: Aerodoom, Breakdown Enhanced, Replicator
+  Enhanced, The Spikes, Radiant's Revenge Enhanced, and the decks of Janosch
+  Kühn (1997), Brian Hacker (1998) and Jakub Šlemr (1999).
+
 ## The seven Esika cards' sentences — 2026-12-19
 
 The reader learned the sentences seven hand-written cards were refused at and

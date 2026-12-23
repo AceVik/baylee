@@ -3575,7 +3575,9 @@ impl Tx<'_> {
                     *v = "TriggeredPlayer".to_string();
                     uses_event_player = true;
                 }
-            } else if k == "UnlessPayer" && (v == ctrl_tag || v == owner_tag) {
+            } else if (k == "UnlessPayer" && (v == ctrl_tag || v == owner_tag))
+                || (k == "TokenOwner" && v == ctrl_tag)
+            {
                 *v = "TriggeredPlayer".to_string();
                 uses_event_player = true;
             }
@@ -3884,8 +3886,27 @@ impl Tx<'_> {
         }
 
         // General `RepeatSubAbility$` chain.
+        let body_effs =
+            self.compile_per_object_body(&repeat_sub, use_imprinted, change_zone_table, chain)?;
+        Some(format!(
+            "Effect::RepeatEachObject {{ zone: {zone_sel}, filter: {filter_ref}, \
+             only_found: {only_found}, then: &[{}] }}",
+            body_effs.join(", ")
+        ))
+    }
+
+    /// The `RepeatSubAbility$` chain of a loop over objects, with the current
+    /// one bound as `EventObject`: named `Imprinted` where the loop says
+    /// `UseImprinted$ True` and `Remembered` where it does not.
+    pub(super) fn compile_per_object_body(
+        &mut self,
+        first: &str,
+        use_imprinted: bool,
+        change_zone_table: bool,
+        chain: &Chain,
+    ) -> Option<Vec<String>> {
         let mut body_effs = Vec::new();
-        let mut cursor = Some(repeat_sub.trim().to_string());
+        let mut cursor = Some(first.trim().to_string());
         let mut steps = 0usize;
         let mut dummy_chain = Chain::default();
         while let Some(name) = cursor.take() {
@@ -3929,11 +3950,7 @@ impl Tx<'_> {
         {
             return None;
         }
-        Some(format!(
-            "Effect::RepeatEachObject {{ zone: {zone_sel}, filter: {filter_ref}, \
-             only_found: {only_found}, then: &[{}] }}",
-            body_effs.join(", ")
-        ))
+        Some(body_effs)
     }
 
     #[allow(clippy::too_many_lines)]

@@ -1,5 +1,6 @@
 //! Reading static abilities and the modifiers they apply.
 
+use super::lane_static::{self, LaneRead};
 use super::{
     Bound, Chain, Params, Tx, animation::supertype_const, card_type_const, count_bound,
     counter_kind, keyword_const,
@@ -177,7 +178,10 @@ impl Tx<'_> {
         {
             p.take("AddSVar");
         }
-        let condition = self.static_conditions(p, "a `doesn't untap` with `CheckSVar`")?;
+        let condition = match lane_static::untold_story(p) {
+            Some(untold) => untold,
+            None => self.static_conditions(p, "a `doesn't untap` with `CheckSVar`")?,
+        };
         if !p.exhausted() {
             self.note(format!(
                 "a `doesn't untap` with `{}`",
@@ -292,6 +296,9 @@ impl Tx<'_> {
         // `EffectZone$ Battlefield` is the default written out; any other
         // zone means the source works from somewhere else, which is a
         // different rule than the one below.
+        if let LaneRead::Mine(read) = self.lane_continuous(&p) {
+            return read;
+        }
         let exile_self_play = p.peek("EffectZone") == Some("Exile")
             && p.peek("AffectedZone") == Some("Exile")
             && p.peek("Affected") == Some("Card.Self")
@@ -871,6 +878,7 @@ impl Tx<'_> {
         Self::wave29_top_static_svar_condition(&raw, cmp)
             .or_else(|| self.wave29_effects_svar_condition(&raw, cmp))
             .or_else(|| Self::wave30_static_svar_condition(&raw, cmp))
+            .or_else(|| self.lane_sacrificed_condition(&raw, cmp))
     }
 
     pub(super) fn static_conditions(
@@ -1296,7 +1304,7 @@ impl Tx<'_> {
 
     /// `S: Mode$ Continuous | EffectZone$ Exile | AffectedZone$ Exile | Affected$ Card.Self | MayPlay$ True`
     /// (*Eternal Scourge*, *Misthollow Griffin*, *Squee, the Immortal* — normal cost or `RaiseCost$`).
-    fn exile_self_may_play(&mut self, mut p: Params) -> Option<()> {
+    pub(super) fn exile_self_may_play(&mut self, mut p: Params) -> Option<()> {
         p.take("EffectZone");
         p.take("AffectedZone");
         p.take("Affected");
@@ -1931,6 +1939,14 @@ impl Tx<'_> {
             let count = self.pt_count_expr(&count, depth + 1)?;
             return Some(format!(
                 "PtCount::Complement {{ from: {from}, count: &{count} }}"
+            ));
+        }
+        if let Some((offset, var)) = Self::lane_constant_plus(raw)
+            && let Some(count) = self.svars.get(var).cloned()
+        {
+            let base = self.pt_count_expr(&count, depth + 1)?;
+            return Some(format!(
+                "PtCount::Plus {{ base: &{base}, offset: {offset} }}"
             ));
         }
         if let Some((lhs, rhs)) = raw.rsplit_once("/Plus.")
@@ -2645,6 +2661,9 @@ impl Tx<'_> {
                         "Modifier::ModifyPTByCount(PtCount::GreatestManaValueAmong(&Filter::AttachedToBySource))",
                     ));
                     emitted_pt = true;
+                } else if let Some(modifier) = Self::lane_tripled_counters(trimmed) {
+                    out.push(Self::static_expr(filter, &modifier));
+                    emitted_pt = true;
                 } else if let Some(total) = self.counter_total_pt(trimmed) {
                     out.push(Self::static_expr(
                         filter,
@@ -3157,6 +3176,9 @@ impl Tx<'_> {
                         .iter()
                         .any(|m| m == "EnterModifier::ChooseTwoBasicLandTypes")
                         .then(|| "Modifier::SetLandTypeToSecondChosen".to_string())?
+                } else if raw.contains('&') {
+                    out.extend(self.lane_several_land_types(&raw, filter)?);
+                    return Some(());
                 } else {
                     let path = self.basic_land_type(raw.trim())?;
                     format!("Modifier::SetLandType({path})")
@@ -3266,15 +3288,17 @@ impl Tx<'_> {
         out: &mut Vec<String>,
         self_granted: &mut bool,
     ) -> Option<()> {
-        let abilities = p.take("AddAbility");
         let triggers = p.take("AddTrigger");
+        let abilities = p
+            .take("AddAbility")
+            .and_then(|raw| self.without_trigger_bodies(&raw, triggers.as_deref()));
         let statics = p.take("AddStaticAbility");
         if abilities.is_none() && triggers.is_none() && statics.is_none() {
             return Some(());
         }
         if let Some(svars_raw) = p.take("AddSVar") {
             for name in svars_raw
-                .split('&')
+                .split(['&', ','])
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
@@ -3313,6 +3337,29 @@ impl Tx<'_> {
             self.grant_static_list(&raw, filter, out)?;
         }
         Some(())
+    }
+
+    /// The abilities an `AddAbility$` grants beside `AddTrigger$`. A name that
+    /// is the body one of those triggers executes stands there so that the
+    /// script can reach it; the card has the trigger and no such activated
+    /// ability (Decaying Soil).
+    fn without_trigger_bodies(&self, abilities: &str, triggers: Option<&str>) -> Option<String> {
+        let names = |raw: &str| -> Vec<String> {
+            raw.split('&')
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty())
+                .collect()
+        };
+        let bodies: Vec<String> = names(triggers.unwrap_or_default())
+            .iter()
+            .filter_map(|trigger| Params::parse(self.svars.get(trigger)?))
+            .filter_map(|(_, params)| params.peek("Execute").map(str::to_string))
+            .collect();
+        let granted: Vec<String> = names(abilities)
+            .into_iter()
+            .filter(|name| !bodies.contains(name))
+            .collect();
+        (!granted.is_empty()).then(|| granted.join(" & "))
     }
 
     fn grant_activated_list(
@@ -3394,7 +3441,16 @@ impl Tx<'_> {
         filter: &str,
         out: &mut Vec<String>,
     ) -> Option<()> {
-        for name in raw.split(" & ").map(str::trim).filter(|s| !s.is_empty()) {
+        let names: Vec<&str> = raw
+            .split(" & ")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if let LaneRead::Mine(pair) = self.lane_granted_block_pair(&names) {
+            out.push(Self::static_expr(filter, &pair?));
+            return Some(());
+        }
+        for name in names {
             let modifier = self.build_grant_triggered_modifier(name, "AddTrigger$")?;
             out.push(Self::static_expr(filter, &modifier));
         }
@@ -5959,6 +6015,7 @@ impl Tx<'_> {
         Some(Params {
             entries,
             opponents_only_lure: false,
+            line: p.line,
         })
     }
 
@@ -5975,6 +6032,9 @@ impl Tx<'_> {
             && p.peek("PresentPlayer").is_none()
             && p.peek("PresentDefined").is_none()
         {
+            if let Some(arrivals) = self.lane_filter_take_arrivals(p, &valid) {
+                return arrivals.map(Some).ok_or(());
+            }
             if Self::is_relative_you_ctrl_present(&valid) {
                 p.take("IsPresent");
                 p.take("PresentZone");
@@ -5997,6 +6057,9 @@ impl Tx<'_> {
                     self.note(format!("`{cmp_label} {compare}`"));
                     return Err(());
                 };
+                return Ok(Some(clause));
+            }
+            if let Some(clause) = self.lane_exact_count_clause(p, &valid) {
                 return Ok(Some(clause));
             }
         }
@@ -6174,7 +6237,9 @@ impl Tx<'_> {
             if effect_zone.is_some() {
                 return self.deny("linked-exile `GainsAbilitiesOf$` outside battlefield".into());
             }
-            let Some(stripped) = strip_imprinted_linked_exile(raw_donor) else {
+            let Some(stripped) = strip_imprinted_linked_exile(raw_donor)
+                .or_else(|| Self::lane_donor_exiled_with_this(raw_donor))
+            else {
                 return self.deny(
                     "linked-exile `GainsAbilitiesOf$` requires an `ExileTargetsWithSource` producer"
                         .into(),
@@ -6215,6 +6280,7 @@ impl Tx<'_> {
         let Some(raw_zones) = p.take("AffectedZone") else {
             return self.deny("`MayPlay` static with no `AffectedZone$`".into());
         };
+        self.lane_link_exile_producer(&affected);
         let has_linked_exile_producer = self.body.abilities.iter().any(|a| {
             a.contains("ReplacementRule::ExileInsteadOfGraveyard")
                 || a.contains("ExileTargetsWithSource")
@@ -6623,7 +6689,7 @@ impl Tx<'_> {
     /// Non-P/T characteristic-defining abilities on `Card.Self` (or omitted
     /// `Affected$`): unconditional Layer 4/5 color/type CDAs, conditional
     /// self-Flash CDAs, and kicked stack Split Second.
-    fn non_pt_cda_static(&mut self, mut p: Params) -> Option<()> {
+    pub(super) fn non_pt_cda_static(&mut self, mut p: Params) -> Option<()> {
         p.take("CharacteristicDefining");
         p.take("Affected");
         if p.peek("AddKeyword").map(str::trim) == Some("Split second") {
@@ -6768,6 +6834,10 @@ impl Tx<'_> {
             }
             return Some(true);
         }
+        if let Some(modifier) = lane_static::granted_absorb(trimmed) {
+            out.push(Self::static_expr(filter, &modifier));
+            return Some(true);
+        }
         self.try_granted_activated_keyword(trimmed, word, filter, allows_equip, bits, out)
     }
 
@@ -6780,6 +6850,15 @@ impl Tx<'_> {
         out: &mut Vec<String>,
     ) -> Option<bool> {
         let mut mods = Vec::new();
+        if let LaneRead::Mine(read) = self.lane_granted_trigger(trimmed, filter) {
+            let Some((granted_bits, granted)) = read else {
+                self.note(format!("static ability granting keyword `{word}`"));
+                return None;
+            };
+            bits.extend(granted_bits);
+            out.extend(granted.iter().map(|m| Self::static_expr(filter, m)));
+            return Some(true);
+        }
         let Some(handled) = self.push_granted_triggered_keyword_modifiers(trimmed, bits, &mut mods)
         else {
             self.note(format!("static ability granting keyword `{word}`"));
@@ -7281,7 +7360,9 @@ impl Tx<'_> {
     }
 }
 
-fn granted_damage_prevention_modifiers(trimmed: &str) -> Option<&'static [&'static str]> {
+pub(super) fn granted_damage_prevention_modifiers(
+    trimmed: &str,
+) -> Option<&'static [&'static str]> {
     Some(match trimmed {
         "Prevent all combat damage that would be dealt to CARDNAME." => {
             &["Modifier::PreventDamageToIt"]

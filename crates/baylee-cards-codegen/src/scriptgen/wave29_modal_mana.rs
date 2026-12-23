@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use super::CardScript;
-use super::triggers::RelativePresent;
+use super::triggers::{DamageHeard, RelativePresent};
 use super::{Bound, Chain, Params, Price, Tx, Unless, count_bound, counter_kind, keyword_const};
 
 /// Paired `ChangesZone` GY-or-Cast-from-GY triggers on a face:
@@ -385,9 +385,11 @@ impl Tx<'_> {
         &self,
         p: &Params,
         target: Option<&str>,
-        combat: bool,
+        damage: DamageHeard,
     ) -> Option<String> {
-        if combat || !matches!(target, Some("Card.Self" | "Creature.Self")) || p.has("DamageAmount")
+        if damage != DamageHeard::Any
+            || !matches!(target, Some("Card.Self" | "Creature.Self"))
+            || p.has("DamageAmount")
         {
             return None;
         }
@@ -402,6 +404,11 @@ impl Tx<'_> {
     }
 
     fn svar_chain_mentions_triggered_source(&self, start: &str) -> bool {
+        self.svar_chain_mentions(start, "TriggeredSource")
+    }
+
+    /// Whether the ability in this svar, or one it leads to, names `word`.
+    pub(super) fn svar_chain_mentions(&self, start: &str, word: &str) -> bool {
         let mut visited = HashSet::new();
         let mut stack = vec![start.trim().to_string()];
         while let Some(name) = stack.pop() {
@@ -411,7 +418,7 @@ impl Tx<'_> {
             let Some(body) = self.svars.get(&name) else {
                 continue;
             };
-            if body.contains("TriggeredSource") {
+            if body.contains(word) {
                 return true;
             }
             if let Some((_, params)) = Params::parse(body) {

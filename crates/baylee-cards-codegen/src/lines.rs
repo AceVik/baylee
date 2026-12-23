@@ -638,6 +638,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         }
         T::LeavesBattlefield(_) | T::LinkedCreatureLeaves => &["leave"],
         T::LeavesGraveyard(_) => &["leaves your graveyard", "leave your graveyard"],
+        // "From anywhere" or "from your library": what tells it from a dies
+        // trigger on the same card (Worldspine Wurm).
+        T::PutIntoGraveyard { .. } => &["graveyard from"],
         T::PhasesIn(_) => &["phases in", "phase in"],
         T::PhasesOut(_) | T::PhasesOutOrLeavesBattlefield(_) => &["phases out", "phase out"],
         T::Dies(_) | T::DiesNotSacrificed(_) | T::DiesAfterDamageByThis(_) => &[
@@ -676,11 +679,13 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::DealsCombatDamageToCreature(_)
         | T::DealsCombatDamageToPlayer(_)
         | T::DealsCombatDamageToPlayerOrPlaneswalker(_)
+        | T::DealsCombatDamageToPlayerOrBattle(_)
         | T::DealsCombatDamage(_)
         | T::DealsCombatDamageToYou(_)
         | T::OneOrMoreDealCombatDamageToPlayer(_)
         | T::DealsCombatDamageToOpponent(_)
         | T::DealsDamageToPlayer { .. }
+        | T::DealsNoncombatDamageToPlayer { .. }
         | T::DealsDamageToObject { .. }
         | T::DealsDamageToOpponent(_)
         | T::DealsDamage(_)
@@ -688,6 +693,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DealtCombatDamage(_) => &["damage"],
         // Living Artifact and Lich, "Whenever you're dealt damage".
         T::PlayerDealtDamage(_) => &["dealt damage"],
+        // Wildfire Elemental, "Whenever an opponent is dealt noncombat damage".
+        T::PlayerDealtNoncombatDamage(_) => &["dealt noncombat damage"],
         T::BecomesTapped(_) => &["tap"],
         T::BecomesUntapped(_) => &["untap"],
         T::AbilityActivated { .. } => &["activates"],
@@ -792,6 +799,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
 /// break every legendary creature, which prints its own name instead
 /// ("Whenever Sheoldred enters"); refusing it the sentence that says
 /// "another" costs nothing and separates the pair just as well.
+#[allow(clippy::too_many_lines)] // One flat list of variants per kind of subject.
 fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
     use baylee_cards_dsl::effect::PlayerRel;
     // Only the **subject clause** — everything before the first comma — is
@@ -840,6 +848,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::InstantCastAfterFirst { who: rel }
         | Trigger::FirstNoncreatureSpellCast(rel)
         | Trigger::PlayerDealtDamage(rel)
+        | Trigger::PlayerDealtNoncombatDamage(rel)
         | Trigger::Cycled { by: rel, .. }
         | Trigger::OneOrMoreCardsDiscarded { who: rel, .. }
         | Trigger::SpellCastTargeting { who: rel, .. }
@@ -863,6 +872,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         Trigger::EntersBattlefield(filter)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(filter)
         | Trigger::LeavesBattlefield(filter)
+        | Trigger::PutIntoGraveyard { filter, .. }
         | Trigger::Dies(filter)
         | Trigger::DiesNotSacrificed(filter)
         | Trigger::Attacks(filter)
@@ -882,10 +892,12 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsCombatDamageToCreature(filter)
         | Trigger::DealsCombatDamageToPlayer(filter)
         | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter)
+        | Trigger::DealsCombatDamageToPlayerOrBattle(filter)
         | Trigger::DealsCombatDamage(filter)
         | Trigger::OneOrMoreDealCombatDamageToPlayer(filter)
         | Trigger::DealsCombatDamageToOpponent(filter)
         | Trigger::DealsDamageToPlayer { source: filter, .. }
+        | Trigger::DealsNoncombatDamageToPlayer { source: filter, .. }
         | Trigger::DealsDamageToObject { source: filter, .. }
         | Trigger::DealsDamageToOpponent(filter)
         | Trigger::DealsDamage(filter)

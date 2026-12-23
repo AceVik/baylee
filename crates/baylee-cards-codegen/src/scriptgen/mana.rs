@@ -1,5 +1,6 @@
 //! Reading mana, amounts and costs.
 
+use super::trace::{self, Reader};
 use super::{
     Params, Tx, cost_parts, counter_kind, hybrid_pair, keyword_atom, mana_color_const, named_atom,
     object_cost, plain_number, stat_atom,
@@ -2446,6 +2447,10 @@ impl Tx<'_> {
     }
 
     pub(super) fn amount_or_count(&mut self, raw: &str) -> Option<String> {
+        trace::reading(Reader::Amount, raw, || self.amount_or_count_inner(raw))
+    }
+
+    fn amount_or_count_inner(&mut self, raw: &str) -> Option<String> {
         if let Some(expr) = self.resolution_chosen_amount(raw) {
             return Some(expr);
         }
@@ -2645,6 +2650,10 @@ impl Tx<'_> {
     /// [`CostPart`], and re-reading that syntax beside this one would be two
     /// places for `Return<1/Plains>` to mean two things.
     pub(super) fn cost_pieces(&mut self, raw: &str) -> Option<(String, Vec<String>)> {
+        trace::reading(Reader::Cost, raw, || self.cost_pieces_inner(raw))
+    }
+
+    fn cost_pieces_inner(&mut self, raw: &str) -> Option<(String, Vec<String>)> {
         let mut mana = String::new();
         let mut parts: Vec<String> = Vec::new();
         for token in cost_parts(raw) {
@@ -3167,7 +3176,9 @@ impl Tx<'_> {
             return Some(vec!["DiscardRandom".to_string(); part_count]);
         }
         let spec = normalize_object_cost_spec(spec, variant, controlled);
-        let expr = if variant == "ExileFromHand" || discard_x || exile_grave_x {
+        let expr = if let Some(own) = self.lane_filter_own_name(&spec) {
+            own
+        } else if variant == "ExileFromHand" || discard_x || exile_grave_x {
             self.filter_expr_in_zone(&spec, true)?
         } else {
             self.filter_expr(&spec)?

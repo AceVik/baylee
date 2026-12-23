@@ -62,6 +62,19 @@ fn runic_palette_has_many_foils_and_native_metadata_rejects_forged_prints() {
     );
 }
 
+/// A run owns and plays one copy of a card, whatever the card says about
+/// decks. One that prints a number of its own needs a rule for the shop, the
+/// collection and the formation before it is published.
+#[test]
+fn no_published_card_prints_its_own_number_of_copies() {
+    use baylee_cards::formats::{Shape, copy_limit};
+    for content in [standard().unwrap(), expeditions().unwrap()] {
+        for card in content.catalog.cards.iter().filter(|card| !card.basic_land) {
+            assert_eq!(copy_limit(Shape::Commander, card.card), Some(1));
+        }
+    }
+}
+
 #[test]
 fn fifty_build_arounds_pass_native_admission_with_real_mana_bases() {
     let content = expeditions().unwrap();
@@ -395,7 +408,11 @@ fn every_development_house_is_a_legal_build_of_its_starter() {
 #[test]
 fn the_house_ladder_covers_every_stage_and_starter_with_legal_reachable_builds() {
     let content = runic().unwrap();
-    let ladder = ladder(&content, &[42; 32]).unwrap();
+    // A different private seed gives different builds somewhere (below).
+    let (ladder, other) = std::thread::scope(|scope| {
+        let other = scope.spawn(|| super::ladder(&content, &[43; 32]).unwrap());
+        (ladder(&content, &[42; 32]).unwrap(), other.join().unwrap())
+    });
     check_ladder(&ladder, &content).unwrap();
     // Equipment tiers rise with the gold the stages pay, also where a cell
     // leaves relics in its bag (`PICKS`).
@@ -414,8 +431,6 @@ fn the_house_ladder_covers_every_stage_and_starter_with_legal_reachable_builds()
             .unwrap();
     }
     assert!(ladder.build(13, 1).is_none() && ladder.build(1, 51).is_none());
-    // A different private seed gives different builds somewhere.
-    let other = super::ladder(&content, &[43; 32]).unwrap();
     assert!((1..=12).any(|stage| {
         (1..=50).any(|archetype| {
             ladder.build(stage, archetype).unwrap().active

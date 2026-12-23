@@ -2294,6 +2294,31 @@ the way every other plan does. The offer asks both: a spell whose second
 instance has nothing legal to name is not castable (CR 601.2c), which
 `casting::face_has_a_legal_target` and the activation offer both check.
 
+**A number of targets that is a count** (`TargetReq::counted`) is settled where
+a requirement is obtained for asking, never later: `engine::target_count` has
+one function per kind of announcement (a cast, an activation, a trigger going
+on the stack, the later questions of one already there), each handing
+`eval::target_count` its own facts, X, the event's amount, the gift and the
+bargain. The settled form is an ordinary number, so the questions, their
+answers and `Pending::ChooseTargets` need nothing new. The object on the stack
+keeps the *printed* requirement and nothing evaluates it again: what it counted
+may have been its own cost. An offer has no announcement yet, so
+`casting::announced_counts` asks whether any one of them, with the gift or
+without, finds its targets, all instances under the same announcement; and the
+gift and bargain questions are left out where their answer would lead to a cast
+without its targets (`Engine::counted_targets_missing`).
+
+**Several target players** ("any number of target players each …") are asked
+as `Pending::ChooseTargets` with `player_options` and their bounds, and kept in
+`GameObject::target_players`; only "target player", one exactly, is
+`Pending::ChoosePlayer` and `chosen_player` (`eval::asks_for_one_player`).
+`PlayerRel::Chosen` answers with all of them, in turn order and without those
+who left (CR 608.2b), while the target group in force is such a requirement
+(`resolve::several_players`), and with one player everywhere else: an "any
+target" requirement and `WithAllTargets` mix players and permanents, and their
+readers take the one seat. A resolution that names only players has no object to
+stand for "this" either, so its source stays the subject.
+
 Because one question is one instance, **an answer that names one thing twice
 is refused at the door**, before anything moves — and not only for targets.
 Every door taking a list asks `names_one_twice` in `actions.rs`: the target
@@ -3495,6 +3520,18 @@ owner's graveyard, with the owner as controller. Permanent-only trigger
 multipliers do not apply. The source's zone-change version travels through
 the pending trigger and stack rider; both the intervening condition and a
 `ThisObject` return reject a different incarnation, even at the same object id.
+
+A graveyard source is asked as it was at the event's journal row, except for
+`Trigger::PutIntoGraveyard`: cards milled, discarded or destroyed by one
+instruction are one event with a row each, and what exists right after the
+event is asked (CR 603.10), so the source is read at the last row of that move
+(`event_groups::last_seq_of_move`: the rows out of the same zone for the same
+cause with nothing in between). A card with "whenever a land card is put into a
+graveyard from anywhere" that is milled with a land sees it, whichever row
+comes first. Every older graveyard trigger keeps its own row, because reading
+them this way would change recorded games. A token in a graveyard, or one that
+ceased to exist since, is asked for its own `PutIntoGraveyard` of
+`Filter::This` alone (CR 111.7).
 
 Graveyard vectors store bottom first. `GraveyardCardsAbove` counts matching
 cards after the source; tokens and spell copies are not cards. When a

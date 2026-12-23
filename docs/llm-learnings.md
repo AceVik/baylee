@@ -13,6 +13,20 @@ and transcripts) record how things were done until the owner's rule of
 over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
 cards, readers and review stays valid.
 
+## 2026-12-22 — The reader's version of 37 cards
+
+- A script read in full is not a card that plays. Two of 39 read cleanly
+  and played wrong at the very clause that had been missing (Metalworker,
+  Foreshadow). Only a test that presses that clause showed it.
+- "It has the shape of a finished card" proves nothing if that card's test
+  does not press the ability. Metalworker matches Sacellum Godspeaker, whose
+  reveal makes no mana either.
+- A test at the default house rules plays rules revision 0, so it plays the
+  legacy copy. Pass the current revision, or the new definition is never
+  played.
+- A finished card moves lists elsewhere: the house AI's counter gate and
+  activation census both changed.
+
 ## 2026-12-22 — The cards that were held back
 
 - **A clause-by-clause comparison is not a game.** All 95 definitions had been
@@ -9509,3 +9523,93 @@ refused at, and completed Replenish (rules revision 5).
 - For an intervening condition, remove the last matching object in response.
   Check the non-resolution event. The original test checked only where the
   cards ended up and missed a spuriously resolving trigger.
+
+## 2026-12-22 — "When you do" and loops over captured objects
+
+- **A count can stand for one.** The reference creates a reflexive trigger
+  `TriggerAmount$` times and divides by what the line makes, so that "create
+  two …. When you do" comes out at one. The number alone does not say "when"
+  or "whenever": the reader asks the number and the printed words, and refuses
+  where they disagree or the amount is open.
+- **"When you do" needs the deed.** `ReflexiveWhen::Always` fires even where
+  the instruction did nothing. After tokens, remember them
+  (`TriggerRemember::EachCreatedToken` arms nothing when there are none);
+  after a counter, capture the instruction and ask `RememberedCount`. Play it
+  with the source gone.
+- **A loop's current object has two names.** With `UseImprinted$ True` it is
+  `Imprinted` and `Remembered` is still the whole set; without it the two are
+  one word. `EventPlayer` is the controller from before it left, never the
+  owner.
+- **A script can lack a printed word.** Soul of Emancipation's says "nonland
+  permanent" where the card says "other": the reader read it faithfully and
+  the card would be wrong. Compare each new read with the Oracle text, clause
+  by clause.
+
+## 2026-12-22 — Three reader lanes merged into one
+
+- **Two lanes read one sentence, and the first asked wins.** "If exactly one
+  creature is attacking" and "for each counter on this" had a reader in two
+  lanes each. No conflict marker shows it: the dump before and after each
+  merge does. Compare the corpus after every merge, and the reviewed
+  definitions one by one.
+- **A second reader can open an older one.** The filter lane let pumps ask an
+  older rule that counts the subject's counters; the values lane's own test
+  then found the wrong amount. Ask the narrower reader first.
+- **Write the name of an effect in full.** `PlayerMaySacrificeN{outcome}` hid
+  both names from the test that checks the reader's words against the DSL.
+- **A review holds what the reader takes.** 35 of the cards read in full play
+  wrong in the engine or in the script. A row in `data/held-back.tsv` keeps
+  the next batch from offering them.
+
+## 2026-12-22 — Four sentences for old sets, engine and reader only
+
+"Do this only once each turn", "put into a graveyard from anywhere", "dealt
+damage to you this turn" and "exile that card", without a card admitted.
+
+- **"Do this only once each turn" counts what was done.** The ability triggers
+  until its action was taken, not until it triggered once: a "no", a countered
+  ability and a new controller each leave the action to take (CR 603.2h). A
+  test that only says "yes" cannot tell the two readings apart.
+- **A token leaves by two ways.** A destroyed token and one a state-based
+  action puts into the graveyard reach the trigger collection in different
+  states, and the mutation "a token there has no trigger" survived until the
+  test killed the token both ways.
+- **Freeze the incarnation the event made, not the one there is now.** One
+  instruction can mill a land and return it. The trigger is collected after
+  both, and "that card" is then the one that was milled, which no longer
+  exists; the version is counted back from the moves made since.
+- **After an exile the event's object is the card in exile.** So "a copy of
+  that card" (Myrkul) reads, and "a copy of that creature" (Nightmare Shepherd,
+  Brenard) does not: they differ when a copy of another creature died. Which
+  noun is printed decides (`docs/observed-faults.md` 91).
+- **Three pinned refusals were only old limits.** Two said "no such trigger
+  yet" and one "only this creature exiles itself". A new trigger should make
+  such a test fail; read what it protects, then replace it with what is still
+  refused.
+- **A name twice is not two abilities.** A script lists a granted trigger's
+  body under `AddAbility$` too so that it can reach it (Decaying Soil). Read
+  literally that is a second, activated ability no one printed.
+
+## 2026-12-23 — The second bundle: entering together, and what a check can't see
+
+- **"Together" has more than one door.** `MoveAndModify` with a whole zone,
+  the same with several targets and `GraveyardToBattlefield` each moved their
+  cards in a loop of their own. After fixing one, search every `move_object`
+  onto the battlefield for a loop around it.
+- **A question that seems idle may decide a timestamp.** The order of entry
+  was left out where no arrival had a choice, and that was wrong for two
+  static abilities (CR 613.7) and for an Aura that has to choose its host.
+  Name every case that can matter before a question goes, each with a test.
+- **A third card hid the missing question.** The test for the order of two
+  static abilities had a tapland beside them, and only the tapland made the
+  engine ask. Test a rule with nothing on the board that it does not need.
+- **An expectation about old behaviour is a claim too.** "Below revision 6 a
+  copy could take the other card" was written into the protocol from reading
+  the code. The test at revision 5 said no: earlier arrivals of an event were
+  left out for copies already, and only an Aura could take one.
+- **"Another" needs an answer even after the first card has moved.** Blood for
+  Bones reads as two returns, and the first card has left the graveyard by
+  then, unless it could not enter the battlefield (Grafdigger's Cage).
+- **A new way to say a count has to be taught to `validate`.** It compares
+  "up to X target" with the source and knew no `up_to_amount`, so 14 right
+  cards came out as wrong ones.

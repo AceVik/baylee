@@ -1,6 +1,7 @@
 //! What the reader supports, and why it refuses a script it does not.
 
-use super::{BTreeMap, CardScript, Params, SubtypeCatalogs, TokenLookup, Tx, cost_parts};
+use super::walk::{FirstReason, faces, unknown_line_reason, walk_card};
+use super::{BTreeMap, CardScript, Params, SubtypeCatalogs, TokenLookup, cost_parts};
 
 /// Whether the script says nothing beyond what Scryfall supplies anyway: no
 /// keyword, no ability and no line kind the parser does not model.
@@ -20,80 +21,6 @@ pub fn is_vanilla(script: &CardScript) -> bool {
         && script.alternate.is_none()
 }
 
-fn refusal_reason_face(
-    script: &CardScript,
-    cats: &SubtypeCatalogs,
-    tokens: Option<&TokenLookup>,
-    allow_vanilla: bool,
-    room_door: Option<u8>,
-) -> Option<String> {
-    if script.keywords.iter().any(|word| word == "Mayhem") && !script.is_land {
-        return Some("costless Mayhem without a land type line".to_string());
-    }
-    if script.has_commander_text
-        && !script.oracle.trim().is_empty()
-        && !script
-            .oracle
-            .to_ascii_lowercase()
-            .contains("can be your commander")
-    {
-        return Some("commander `Text:` without matching `Oracle:` line".to_string());
-    }
-    let mut tx = Tx::new(script, cats, tokens);
-    tx.room_door = room_door;
-    for line in script
-        .keywords
-        .iter()
-        .filter(|line| line.starts_with("Kicker:"))
-    {
-        if tx.keyword(line).is_none() {
-            return tx.unclaimed.into_inner();
-        }
-    }
-    for (kind, spec) in &script.rules {
-        if *kind == 'S'
-            && super::is_optional_cost_static(spec)
-            && tx
-                .lower_optional_cost_static(spec, script.is_land)
-                .is_none()
-        {
-            return tx.unclaimed.into_inner();
-        }
-    }
-    for line in script
-        .keywords
-        .iter()
-        .filter(|line| !line.starts_with("Kicker:"))
-    {
-        if tx.keyword(line).is_none() {
-            return tx.unclaimed.into_inner();
-        }
-    }
-    for (kind, spec) in &script.rules {
-        if *kind == 'S' && super::is_optional_cost_static(spec) {
-            continue;
-        }
-        if tx.rule(*kind, spec).is_none() {
-            return tx.unclaimed.into_inner();
-        }
-    }
-    if tx.block_halves_paired().is_none() {
-        return tx.unclaimed.into_inner();
-    }
-    if tx.commander_tax_pair_complete().is_none() {
-        return tx.unclaimed.into_inner();
-    }
-    // [`transcode`]'s last refusal, mirrored. A script that is read in full
-    // and yields nothing is a card whose rules text this transcoder has no
-    // rule for at all — usually a vanilla body, and never a defect — but it
-    // is a *reason*, and leaving it out filed every one of them under "no
-    // reason recorded".
-    if !(tx.body.has_own_rules() || allow_vanilla && super::is_vanilla_face(script)) {
-        return Some("a script that reads as an empty card".to_string());
-    }
-    None
-}
-
 /// Reads a script and, when it is refused over a parameter, names it.
 ///
 /// `None` means the transcoder has nothing to say about this script: it was
@@ -111,91 +38,20 @@ pub fn refusal_reason(
     if !script.unknown_lines.is_empty() {
         return None;
     }
-    if script.alternate_mode.is_none() && script.alternate.is_none() {
-        if script.is_room {
-            return Some("single-face Room card".to_string());
-        }
-        return refusal_reason_face(script, cats, tokens, false, None);
-    }
-    let Some(mode) = script.alternate_mode.as_deref() else {
-        return Some("ALTERNATE face without AlternateMode".to_string());
-    };
-    if mode == "Meld" {
-        if script
-            .meld_pair
-            .as_deref()
-            .is_none_or(|s| s.trim().is_empty())
-        {
-            return Some("`AlternateMode:Meld` without `MeldPair:`".to_string());
-        }
-        let Some(back) = script.alternate.as_deref() else {
-            return refusal_reason_face(script, cats, tokens, false, None);
-        };
-        if back.alternate_mode.is_some() || back.alternate.is_some() {
-            return Some("more than two faces".to_string());
-        }
-        if let Some(line) = back.unknown_lines.first() {
-            let head = line.split(':').next().unwrap_or(line);
-            return Some(format!("unmodelled line kind `{head}:`"));
-        }
-        if let Some(why) = refusal_reason_face(back, cats, tokens, true, None) {
-            return Some(why);
-        }
-        return refusal_reason_face(script, cats, tokens, false, None);
-    }
-    if !matches!(
-        mode,
-        "Split" | "Adventure" | "Omen" | "Flip" | "Modal" | "DoubleFaced" | "Prepare"
-    ) {
-        return Some(format!("unsupported alternate mode `{mode}`"));
-    }
-    let Some(back) = script.alternate.as_deref() else {
-        return Some("alternate mode without an ALTERNATE face".to_string());
-    };
-    if mode == "Omen" && !back.type_line.split_whitespace().any(|w| w == "Omen") {
-        return Some("Omen alternate face without Omen subtype".to_string());
-    }
-    let is_room = script.is_room || back.is_room;
-    if is_room && (mode != "Split" || !script.is_room || !back.is_room) {
-        return Some("Room card without two Room split halves".to_string());
-    }
-    if back.alternate_mode.is_some() || back.alternate.is_some() {
-        return Some("more than two faces".to_string());
-    }
-    if back.copy_face_from.is_some() {
-        return Some("unresolved `CopyFaceFrom` face".to_string());
-    }
-    if let Some(line) = back.unknown_lines.first() {
-        let head = line.split(':').next().unwrap_or(line);
-        return Some(format!("unmodelled line kind `{head}:`"));
-    }
-    let (front_door, back_door) = if is_room {
-        (Some(0), Some(1))
-    } else {
-        (None, None)
-    };
-    if let Some(why) = refusal_reason_face(script, cats, tokens, true, front_door) {
-        return Some(why);
-    }
-    if let Some(why) = refusal_reason_face(back, cats, tokens, true, back_door) {
-        return Some(why);
-    }
-    if let Some(mut front_body) =
-        super::transcode_face(script, cats, tokens, String::new(), true, front_door)
+    if faces(script).is_ok()
+        && let Some(line) = script
+            .alternate
+            .as_ref()
+            .and_then(|back| back.unknown_lines.first())
     {
-        let statics = std::mem::take(&mut front_body.statics);
-        if let Some(mut back_body) =
-            super::transcode_face(back, cats, tokens, statics, true, back_door)
-            && let Some(why) =
-                super::finalize_two_face_bodies(mode, script, back, &front_body, &mut back_body)
-        {
-            return Some(why);
-        }
+        return Some(unknown_line_reason(line));
     }
-    if super::is_vanilla_face(script) && super::is_vanilla_face(back) {
-        return Some("a script that reads as an empty card".to_string());
+    if super::lane_values::form_that_reads(script, cats, tokens).is_some() {
+        return None;
     }
-    None
+    let mut walk = FirstReason::default();
+    walk_card(script, cats, tokens, &mut walk);
+    walk.0
 }
 
 /// The reference's name for the Clue token, which CR 701.16a makes the whole
@@ -256,6 +112,7 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "Counter",
     "PutCounter",
     "PutCounterAll",
+    "AddOrRemoveCounter",
     "RemoveCounter",
     "RemoveCounterAll",
     "Proliferate",

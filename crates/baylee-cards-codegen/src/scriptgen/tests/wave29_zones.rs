@@ -287,7 +287,8 @@ fn change_zone_at_eot_and_reanimate_haste_at_eot() {
         footsteps.abilities[0]
     );
     assert!(
-        footsteps.abilities[0].contains("Effect::SacrificeEvent"),
+        footsteps.abilities[0]
+            .contains("Effect::SacrificeObject { target: TargetSpec::EventObject }"),
         "{}",
         footsteps.abilities[0]
     );

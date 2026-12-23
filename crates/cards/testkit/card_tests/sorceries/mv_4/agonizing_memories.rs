@@ -99,3 +99,49 @@ fn agonizing_memories_on_oneself_shows_oneself_and_not_the_opponent() {
     assert!(options.contains(&elves));
     assert!(!options.contains(&their_bears));
 }
+
+/// "Look at target player's hand and choose two cards from it. Put them on top
+/// of that player's library in any order." Played in full from rules
+/// revision 6: the caster chooses, and the card named last is uppermost.
+#[test]
+fn agonizing_memories_puts_two_chosen_cards_on_top() {
+    for bears_on_top in [false, true] {
+        let mut engine = lk::game_now(
+            SEED,
+            &[],
+            &[],
+            &[agonizing_memories()],
+            &[index::GRIZZLY_BEARS, index::HILL_GIANT, sol_ring()],
+        );
+        let [bears, giant, ring] = [index::GRIZZLY_BEARS, index::HILL_GIANT, sol_ring()]
+            .map(|card| in_hand(&engine, P1, card).unwrap());
+        let library = library_size(&engine, P1);
+        lk::float(&mut engine, P0, &[(ManaColor::Black, 4)]);
+        cast_with_floating(&mut engine, P0, agonizing_memories());
+        engine.apply(P0, PlayerAction::ChoosePlayer(P1)).unwrap();
+        lk::card_choice(&mut engine);
+        if matches!(engine.pending(), Pending::ChooseCards { max: 0, .. }) {
+            lk::choose(&mut engine, &[]);
+            lk::card_choice(&mut engine);
+        }
+        assert!(matches!(
+            engine.pending(),
+            Pending::ChooseCards {
+                player: P0,
+                min: 2,
+                max: 2,
+                ..
+            }
+        ));
+        let [upper, lower] = if bears_on_top {
+            [bears, giant]
+        } else {
+            [giant, bears]
+        };
+        lk::choose(&mut engine, &[lower, upper]);
+        lk::settle(&mut engine);
+        assert_eq!(lk::top_of(&engine, P1, 2), [upper, lower]);
+        assert_eq!(library_size(&engine, P1), library + 2);
+        assert_eq!(lk::zone_of(&engine, ring), Zone::Hand);
+    }
+}

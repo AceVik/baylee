@@ -2384,6 +2384,18 @@ impl HeuristicAgent {
             };
             return Some(base.saturating_add(rest_hand_bonus).saturating_add(bonus));
         }
+        if let Effect::PickEach { from, picks, .. } = effect {
+            let shown = match from {
+                baylee_cards_dsl::PickFrom::RevealedTop(count)
+                | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => {
+                    self.count(view, origin, *count, aim, x)?.max(0)
+                }
+                baylee_cards_dsl::PickFrom::Zone(_) => i64::try_from(picks.len()).unwrap_or(0),
+            };
+            // A card for some picks, as often as the kinds are common.
+            let kept = i64::try_from(picks.len()).unwrap_or(0).min(shown);
+            return Some(kept * 260);
+        }
         if let Effect::ChooseNumberEx {
             chooser,
             min,
@@ -3636,7 +3648,10 @@ impl HeuristicAgent {
                     .map(|o| self.prevent(view, o, false))
                     .sum()
             }
+            // The card that just died is spent either way; what the exile
+            // buys ("if you do, …") carries the worth.
             Effect::AddMana { .. }
+            | Effect::ExileEventCardFromGraveyard
             | Effect::ChooseColor
             | Effect::NoteActivationMana
             | Effect::ExileChosenFromHandWithSourceAndCast(_) => 0,

@@ -43,6 +43,7 @@ mod animation;
 mod archon_kismet;
 mod atoms;
 mod attachments;
+mod captured_loop;
 mod chains;
 mod choices_players;
 mod constants;
@@ -52,6 +53,7 @@ mod counters;
 mod copy;
 mod creature_type;
 mod damage_pair;
+mod diagnose;
 mod dig;
 mod divided_damage;
 mod effects;
@@ -66,6 +68,11 @@ mod horse_johan;
 mod imprison;
 mod keywords;
 mod kicker;
+mod lane_filter;
+mod lane_static;
+mod lane_static_rules;
+mod lane_values;
+mod lane_zones;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -75,17 +82,22 @@ mod player_count;
 mod prevention;
 mod printed;
 mod protection52;
+mod put_into_graveyard;
 mod regeneration;
 mod reveal_top_rest_optional;
 mod riftstone_portal;
 mod saga_ward_convoke;
 mod set_state;
+mod several_players;
 mod song52;
 mod statics;
 mod support;
+mod target_count;
 mod targets;
+mod trace;
 mod transform48;
 mod triggers;
+mod walk;
 mod wall52;
 mod wave16a;
 mod wave16b;
@@ -129,6 +141,7 @@ mod wave30a;
 mod wave30b;
 mod wave30c;
 mod wave30d;
+mod when_you_do;
 mod zone_grants;
 mod zones;
 
@@ -142,8 +155,12 @@ use constants::{
     keyword_enter_modifier, keyword_static, on_the_battlefield,
 };
 pub use constants::{keyword_const_of, keyword_enter_modifier_of, keyword_static_of};
+pub use diagnose::{
+    Blocker, Diagnosis, Evidence, Unjudged, diagnose, leaves_the_parameter_open, shared_wording,
+};
 use support::{CLUE_TOKEN_SCRIPT, asks_for_an_object, generic_mana, object_cost, printed_mana};
 pub use support::{SUPPORTED_APIS, apis_used, is_supported_api, is_vanilla, refusal_reason};
+use trace::Reader;
 
 /// One parsed card script.
 #[derive(Clone, Debug, Default)]
@@ -269,13 +286,12 @@ fn parse_face(lines: &[&str]) -> CardScript {
                     out.unknown_lines.push(line.to_string());
                 }
             }
-            "AlternateMode" => {
-                if out.alternate_mode.is_none() {
-                    out.alternate_mode = Some(rest.trim().to_string());
-                } else {
-                    out.unknown_lines.push(line.to_string());
-                }
-            }
+            "AlternateMode" => match out.alternate_mode.as_deref() {
+                None => out.alternate_mode = Some(rest.trim().to_string()),
+                // A few scripts say it twice, and the same thing both times.
+                Some(mode) if mode == rest.trim() => {}
+                Some(_) => out.unknown_lines.push(line.to_string()),
+            },
             "Variant" if rest.starts_with("UniversesWithin:FlavorName:") => {}
             "Loyalty" if rest.trim().parse::<u32>().is_ok() => {
                 out.loyalty = Some(rest.trim().to_string());
@@ -354,6 +370,8 @@ const PROSE_KEYS: &[&str] = &[
 struct Params {
     entries: Vec<(String, String)>,
     opponents_only_lure: bool,
+    /// What a diagnosis calls this line ([`trace::line`]); zero in a read.
+    line: usize,
 }
 
 impl Params {
@@ -386,27 +404,29 @@ impl Params {
             Self {
                 entries,
                 opponents_only_lure,
+                line: trace::line(spec),
             },
         ))
     }
 
     fn take(&mut self, key: &str) -> Option<String> {
-        let i = self.entries.iter().position(|(k, _)| k == key)?;
-        Some(self.entries.remove(i).1)
+        let at = self.entries.iter().position(|(k, _)| k == key);
+        let value = at.map(|i| self.entries.remove(i).1);
+        trace::key(self.line, key, value.as_deref(), self.entries.len());
+        value
     }
 
     /// Whether a parameter is present, without claiming it.
     fn has(&self, key: &str) -> bool {
-        self.entries.iter().any(|(k, _)| k == key)
+        self.peek(key).is_some()
     }
 
     /// A parameter's value, without claiming it: for a rule that has to
     /// know one key before it can read another.
     fn peek(&self, key: &str) -> Option<&str> {
-        self.entries
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_str())
+        let (_, value) = self.entries.iter().find(|(k, _)| k == key)?;
+        trace::key(self.line, key, Some(value), self.entries.len());
+        Some(value)
     }
 
     /// Claims a label that only restates the filter standing beside it.
@@ -436,17 +456,19 @@ impl Params {
 
     /// The first parameter still unclaimed, for reporting.
     fn first_key(&self) -> Option<&str> {
-        self.entries.first().map(|(k, _)| k.as_str())
+        let key = self.entries.first().map(|(k, _)| k.as_str());
+        trace::unclaimed(self.line, key, self.entries.len());
+        key
     }
 
     /// True when every parameter has been claimed.
     fn exhausted(&self) -> bool {
-        self.entries.is_empty()
+        self.first_key().is_none()
     }
 }
 
 /// A chain of effects and its independently announced target instances.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)]
 struct Chain {
     effects: Vec<String>,
@@ -542,7 +564,7 @@ struct ScriptFlags {
     has_x_kicker: bool,
     has_flash: bool,
     has_delve: bool,
-    has_named_card_static: bool,
+    has_linked_named_card: bool,
     is_split_front: bool,
     is_double_faced_front: bool,
 }
@@ -602,8 +624,10 @@ struct Tx<'a> {
     has_resolution_chosen_color: bool,
     /// An earlier effect in this resolution chain chose a card name.
     has_resolution_chosen_name: bool,
-    /// Whether the script declares a static ability reading `NamedCard`.
-    has_named_card_static: bool,
+    /// Whether another ability than the one that names the card reads
+    /// `NamedCard`: a static, a printed trigger, or a trigger another ability
+    /// registers (Medomai's Prophecy). The source then keeps the name.
+    has_linked_named_card: bool,
     /// Whether the activated ability being read sacrifices `CARDNAME` in its cost.
     cost_sacrifices_self: bool,
     /// Whether the activated ability being read sacrifices another object in its cost.
@@ -669,6 +693,11 @@ struct Tx<'a> {
     dual_kicker_remap: Option<[u8; 2]>,
     /// Whether the triggered ability being read triggers on `Card.Self`.
     trigger_is_self: bool,
+    /// Whether the `T:` line being read is "whenever this attacks", whose
+    /// source is the attacker a defending player is asked of.
+    trigger_about_self_attacking: bool,
+    /// "That player" while the body of an `ImmediateTrigger` is read.
+    lane_filter_reflexive_player: std::cell::Cell<Option<lane_filter::ReflexivePlayer>>,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -703,6 +732,10 @@ struct Tx<'a> {
     /// True while lowering a granted trigger inside `S:Mode$ Continuous | AddTrigger$`,
     /// whose battlefield zone is inherited from the granting static.
     in_granted_trigger: bool,
+    /// Set for the trigger about to be read when it is one of the card's own
+    /// `T:` lines; [`Tx::triggered`] takes it, so a granted, a delayed or an
+    /// emblem's trigger read on the way never sees it.
+    on_printed_trigger: bool,
     /// While splitting a line whose numeric parameter references a
     /// `Count$Kicked.<A>.<B>` `SVar` into `Effect::IfKicked { then, otherwise }`,
     /// holds `Some(true)` for the kicked arm and `Some(false)` for the
@@ -800,6 +833,16 @@ struct Tx<'a> {
     wave30a_allow_clear_imprinted: bool,
     /// True while inspecting optional trigger prices for `Trigger::Dies(&Filter::This)`.
     is_dies_self_trigger: bool,
+    /// The same for a card's own way to the graveyard from anywhere or from a
+    /// library (`Trigger::PutIntoGraveyard` of `Filter::This`).
+    is_own_burial_trigger: bool,
+    /// True while reading the body of a trigger whose controller may decline
+    /// all of it.
+    trigger_is_may: bool,
+    /// Set in a trigger's body once `Effect::ExileEventCardFromGraveyard` was
+    /// read: the event's object is the card in exile from there on, not the
+    /// creature that died. With `true` the script calls it `Remembered`.
+    exiled_the_event_card: Option<bool>,
     /// True while parsing an activated ability's `Cost$` whose `{X}` is
     /// defined by `SVar:X:Imprinted$CardManaCost` on `ChooseZone::LinkedExile`.
     pub(super) allow_defined_cost_x: bool,
@@ -890,10 +933,11 @@ impl<'a> Tx<'a> {
             has_x_kicker: Self::wave29b_script_has_x_kicker(script),
             has_flash: script.keywords.iter().any(|k| k.trim() == "Flash"),
             has_delve: script.keywords.iter().any(|kw| kw == "Delve"),
-            has_named_card_static: script
+            has_linked_named_card: script
                 .rules
                 .iter()
-                .any(|(k, s)| *k == 'S' && s.contains("NamedCard")),
+                .any(|(k, s)| matches!(k, 'S' | 'T') && s.contains("NamedCard"))
+                || names::a_later_trigger_reads_the_name(script),
             is_split_front: script.alternate_mode.as_deref() == Some("Split"),
             is_double_faced_front: script.alternate_mode.as_deref() == Some("DoubleFaced"),
         }
@@ -927,7 +971,7 @@ impl<'a> Tx<'a> {
             has_resolution_chosen_number: false,
             has_resolution_chosen_color: false,
             has_resolution_chosen_name: false,
-            has_named_card_static: f.has_named_card_static,
+            has_linked_named_card: f.has_linked_named_card,
             cost_sacrifices_self: false,
             cost_sacrifices_other: false,
             cost_discards_single_for_cost: false,
@@ -962,6 +1006,8 @@ impl<'a> Tx<'a> {
             has_delve: f.has_delve,
             dual_kicker_remap: None,
             trigger_is_self: false,
+            trigger_about_self_attacking: false,
+            lane_filter_reflexive_player: std::cell::Cell::new(None),
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,
@@ -972,6 +1018,7 @@ impl<'a> Tx<'a> {
             trigger_self_etb_kicked_with: None,
             trigger_self_spell_cond: None,
             in_granted_trigger: false,
+            on_printed_trigger: false,
             kicked_branch: None,
             kicked_branch_used: std::cell::Cell::new(false),
             counter_on_source: false,
@@ -1002,6 +1049,9 @@ impl<'a> Tx<'a> {
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,
             is_dies_self_trigger: false,
+            is_own_burial_trigger: false,
+            trigger_is_may: false,
+            exiled_the_event_card: None,
             allow_defined_cost_x: false,
             in_chosen_player: false,
             in_secret_remembered_player: false,
@@ -1098,6 +1148,10 @@ impl<'a> Tx<'a> {
     /// kicked/unkicked branch (refusing a 0 arm so non-pump effects never emit
     /// vacuous zero-amount instructions).
     pub(super) fn amount_num(&self, raw: &str) -> Option<String> {
+        trace::reading(Reader::Amount, raw, || self.amount_num_inner(raw))
+    }
+
+    fn amount_num_inner(&self, raw: &str) -> Option<String> {
         if let Some(kicked) = self.kicked_branch {
             let trimmed = raw.trim().trim_start_matches('+');
             if let Some((a, b)) = self.kicked_pair(trimmed) {
@@ -1139,6 +1193,7 @@ impl Tx<'_> {
     /// the refusal points are `&self` readers, and threading `&mut` through
     /// them to carry a message would put the report in the way of the rules.
     fn note(&self, what: String) {
+        trace::note(&what);
         let mut slot = self.unclaimed.borrow_mut();
         if slot.is_none() {
             *slot = Some(what);
@@ -1266,117 +1321,6 @@ pub(super) fn is_optional_cost_static(spec: &str) -> bool {
     Params::parse(spec).is_some_and(|(mode, _)| mode == "OptionalCost")
 }
 
-fn transcode_face(
-    script: &CardScript,
-    cats: &SubtypeCatalogs,
-    tokens: Option<&TokenLookup>,
-    statics: String,
-    allow_vanilla: bool,
-    room_door: Option<u8>,
-) -> Option<CardBody> {
-    transcode_face_with_meld(
-        script,
-        cats,
-        tokens,
-        statics,
-        allow_vanilla,
-        room_door,
-        None,
-    )
-}
-
-fn transcode_face_with_meld(
-    script: &CardScript,
-    cats: &SubtypeCatalogs,
-    tokens: Option<&TokenLookup>,
-    statics: String,
-    allow_vanilla: bool,
-    room_door: Option<u8>,
-    melded_face: Option<(String, String)>,
-) -> Option<CardBody> {
-    if !script.unknown_lines.is_empty() {
-        return None;
-    }
-    // Costless Mayhem is supported only as a land-play permission.
-    if script.keywords.iter().any(|word| word == "Mayhem") && !script.is_land {
-        return None;
-    }
-    if script.has_commander_text
-        && !script.oracle.trim().is_empty()
-        && !script
-            .oracle
-            .to_ascii_lowercase()
-            .contains("can be your commander")
-    {
-        return None;
-    }
-    let mut tx = Tx::new(script, cats, tokens);
-    tx.room_door = room_door;
-    tx.melded_face = melded_face;
-    tx.body.statics = statics;
-    if song52::song_candidate(script) {
-        tx.song_whole_card(script)?;
-        return Some(tx.body);
-    }
-    // Read `K:Kicker:` lines before other keywords so `dual_kicker_remap` is
-    // already established when `K:ETBReplacement:` references `kicked 1`/`2`.
-    for line in script
-        .keywords
-        .iter()
-        .filter(|line| line.starts_with("Kicker:"))
-    {
-        tx.keyword(line)?;
-    }
-    // Read `S: Mode$ OptionalCost` before non-Kicker keywords and rules so
-    // `self.body.optional_cost` (and any cost filter static) is established
-    // before `K:etbCounter` / `A:` / `T:` lines check `Condition::OptionalCostPaid`
-    // or Tarkir `Count$Presence_<Subtype>.1.0`.
-    for (kind, spec) in &script.rules {
-        if *kind == 'S' && is_optional_cost_static(spec) {
-            tx.lower_optional_cost_static(spec, script.is_land)?;
-        }
-    }
-    for line in script
-        .keywords
-        .iter()
-        .filter(|line| !line.starts_with("Kicker:"))
-    {
-        tx.keyword(line)?;
-    }
-    if !tx.wave29_effects_try_idle_last_turn_rules(&script.rules) {
-        for (idx, (kind, spec)) in script.rules.iter().enumerate() {
-            if *kind == 'S' && is_optional_cost_static(spec) {
-                continue;
-            }
-            tx.rule_with_index(idx, *kind, spec)?;
-        }
-    }
-    tx.paired_may_play_all_consumed()?;
-    tx.paired_gy_etb_all_consumed()?;
-    tx.wave30_apply_extra_spell_conditions()?;
-    if tx
-        .body
-        .abilities
-        .iter()
-        .any(|a| a.contains("AltCastZones::LinkedExile"))
-        && tx.body.abilities.iter().any(|a| {
-            a.contains("Effect::ExileTop {")
-                || a.contains("Effect::ExileGraveyard {")
-                || a.contains("Effect::exile(")
-        })
-    {
-        return tx.deny("linked-exile `MayPlay` beside an unlinked exile producer".to_string());
-    }
-    tx.block_halves_paired()?;
-    tx.commander_tax_pair_complete()?;
-    tx.align_dual_kicker_order();
-    tx.apply_overload()?;
-    if !(tx.body.has_own_rules() || allow_vanilla && is_vanilla_face(script)) {
-        return None;
-    }
-    Some(tx.body)
-}
-
 /// Whether a face's `Types:` line names only instant/sorcery card types (plus
 /// optional supertypes), matching `CardDef::is_split_spell_card`.
 pub(super) fn is_pure_spell_face(type_line: &str) -> bool {
@@ -1419,6 +1363,13 @@ pub(super) fn finalize_two_face_bodies(
         {
             return Some("Room split card with incompatible split/DFC mechanic".to_string());
         }
+    }
+    if back.copies.is_some() {
+        return Some("a number of copies printed on a card's second face".to_string());
+    }
+    // The engine reads the cost of the card in the graveyard, its front face.
+    if back.beam_me_up.is_some() {
+        return Some("`Beam me up` on a card's second face".to_string());
     }
     if front.fuse {
         if mode != "Split" || front.aftermath || back.aftermath || back.fuse {
@@ -1463,98 +1414,10 @@ pub fn transcode(
     cats: &SubtypeCatalogs,
     tokens: Option<&TokenLookup>,
 ) -> Option<CardBody> {
-    if script.alternate_mode.is_none() && script.alternate.is_none() {
-        if script.is_room {
-            return None;
-        }
-        let mut body = transcode_face(script, cats, tokens, String::new(), false, None)?;
-        body.prune_unused_statics();
-        body.notes.push("transcoded from the card's rules".into());
-        return Some(body);
-    }
-    let mode = script.alternate_mode.as_deref()?;
-    if mode == "Meld" {
-        let partner = script.meld_pair.as_ref()?.trim();
-        if partner.is_empty() {
-            return None;
-        }
-        if let Some(melded_script) = script.alternate.as_deref() {
-            if melded_script.alternate_mode.is_some()
-                || melded_script.alternate.is_some()
-                || !melded_script.unknown_lines.is_empty()
-            {
-                return None;
-            }
-            let melded_statics = meld::build_melded_token_static(melded_script, cats, tokens)?;
-            let mut front = transcode_face_with_meld(
-                script,
-                cats,
-                tokens,
-                melded_statics,
-                false,
-                None,
-                Some((
-                    melded_script.script_name.trim().to_string(),
-                    meld::MELDED_STATIC.to_string(),
-                )),
-            )?;
-            front.meld_partner = Some(partner.to_string());
-            front.prune_unused_statics();
-            front.notes.push("transcoded from the card's rules".into());
-            return Some(front);
-        }
-        let mut front = transcode_face(script, cats, tokens, String::new(), false, None)?;
-        front.meld_partner = Some(partner.to_string());
-        front.prune_unused_statics();
-        front.notes.push("transcoded from the card's rules".into());
-        return Some(front);
-    }
-    if !matches!(
-        mode,
-        "Split" | "Adventure" | "Omen" | "Flip" | "Modal" | "DoubleFaced" | "Prepare"
-    ) {
-        return None;
-    }
-    let back_script = script.alternate.as_deref()?;
-    if mode == "Omen"
-        && !back_script
-            .type_line
-            .split_whitespace()
-            .any(|w| w == "Omen")
-    {
-        return None;
-    }
-    let is_room = script.is_room || back_script.is_room;
-    if (is_room && (mode != "Split" || !script.is_room || !back_script.is_room))
-        || back_script.copy_face_from.is_some()
-        || back_script.alternate_mode.is_some()
-        || back_script.alternate.is_some()
-    {
-        return None;
-    }
-    let (front_door, back_door) = if is_room {
-        (Some(0), Some(1))
-    } else {
-        (None, None)
-    };
-    let mut front = transcode_face(script, cats, tokens, String::new(), true, front_door)?;
-    let statics = std::mem::take(&mut front.statics);
-    let mut back = transcode_face(back_script, cats, tokens, statics, true, back_door)?;
-    front.statics = std::mem::take(&mut back.statics);
-    if finalize_two_face_bodies(mode, script, back_script, &front, &mut back).is_some() {
-        return None;
-    }
-    if !front.has_own_rules() && !back.has_own_rules() {
-        return None;
-    }
-    front.back_is_adventure = mode == "Adventure";
-    front.back_is_flip = mode == "Flip";
-    front.back_is_omen = mode == "Omen";
-    front.back_is_prepare = mode == "Prepare";
-    front.back = Some(Box::new(back));
-    front.prune_unused_statics();
-    front.notes.push("transcoded from the card's rules".into());
-    Some(front)
+    walk::walk_card(script, cats, tokens, &mut walk::Straight).or_else(|| {
+        let named = lane_values::said_once(script)?;
+        walk::walk_card(&named, cats, tokens, &mut walk::Straight)
+    })
 }
 
 #[cfg(test)]

@@ -331,6 +331,41 @@ fn an_option_is_said_in_the_players_language() {
         ["First strike", "Lifelink"],
         "two instructions that give one keyword are read once"
     );
+    assert_eq!(
+        said("Mercurial Transformation", Lang::En, 0..2),
+        [
+            "Frog, blue, base power and toughness 1/1",
+            "Octopus, blue, base power and toughness 4/4"
+        ]
+    );
+    assert_eq!(said("Shaper Parasite", Lang::En, 0..2), ["+2/-2", "-2/+2"]);
+}
+
+/// The X of an option is the one its card counts. A size that counts two
+/// things has no single X, and a row that said one would be wrong.
+#[test]
+fn a_counted_size_is_the_x_of_the_card() {
+    use baylee_cards_dsl::{Amount, Duration, Effect, Filter, KeywordSet, ZoneSel};
+    const fn count(filter: &'static Filter) -> Amount {
+        Amount::CountOf {
+            filter,
+            zone: ZoneSel::Battlefield,
+        }
+    }
+    static TORN: &[Effect] = &[Effect::PumpTarget {
+        power: count(&Filter::CREATURE),
+        toughness: count(&Filter::LAND),
+        keywords: KeywordSet::EMPTY,
+        duration: Duration::UntilEndOfTurn,
+    }];
+    for lang in Lang::SUPPORTED {
+        assert_eq!(
+            said("Liliana of the Dark Realms", lang, 0..2),
+            ["+X/+X", "-X/-X"]
+        );
+    }
+    let torn = Options::Effects(TORN, Onto::Target);
+    assert_eq!(torn.words(Lang::En, &[0], None), None);
 }
 
 /// The words a card prints for an option are part of its sentence. Urborg

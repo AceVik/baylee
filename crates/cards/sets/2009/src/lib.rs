@@ -107,6 +107,8 @@ pub mod blood_seeker;
 pub mod blood_tribute;
 #[path = "arb/bloodbraid_elf.rs"]
 pub mod bloodbraid_elf;
+#[path = "zen/bloodchief_ascension.rs"]
+pub mod bloodchief_ascension;
 #[path = "zen/bloodghast.rs"]
 pub mod bloodghast;
 #[path = "con_/bloodhall_ooze.rs"]
@@ -151,6 +153,8 @@ pub mod captured_sunlight;
 pub mod caravan_hurda;
 #[path = "zen/carnage_altar.rs"]
 pub mod carnage_altar;
+#[path = "zen/celestial_mantle.rs"]
+pub mod celestial_mantle;
 #[path = "con_/celestial_purge.rs"]
 pub mod celestial_purge;
 #[path = "m10/cemetery_reaper.rs"]
@@ -175,6 +179,8 @@ pub mod cliffrunner_behemoth;
 pub mod cloven_casting;
 #[path = "arb/colossal_might.rs"]
 pub mod colossal_might;
+#[path = "con_/conflux.rs"]
+pub mod conflux;
 #[path = "zen/conqueror_s_pledge.rs"]
 pub mod conqueror_s_pledge;
 #[path = "con_/constricting_tendrils.rs"]
@@ -311,6 +317,8 @@ pub mod explorer_s_scope;
 pub mod extractor_demon;
 #[path = "con_/faerie_mechanist.rs"]
 pub mod faerie_mechanist;
+#[path = "zen/feast_of_blood.rs"]
+pub mod feast_of_blood;
 #[path = "zen/felidar_sovereign.rs"]
 pub mod felidar_sovereign;
 #[path = "arb/fieldmist_borderpost.rs"]
@@ -353,6 +361,8 @@ pub mod giant_ambush_beetle;
 pub mod giant_scorpion;
 #[path = "zen/gigantiform.rs"]
 pub mod gigantiform;
+#[path = "con_/giltspire_avenger.rs"]
+pub mod giltspire_avenger;
 #[path = "m10/glacial_fortress.rs"]
 pub mod glacial_fortress;
 #[path = "arb/glassdust_hulk.rs"]
@@ -523,6 +533,8 @@ pub mod kazuul_warlord;
 pub mod kederekt_parasite;
 #[path = "m10/kelinore_bat.rs"]
 pub mod kelinore_bat;
+#[path = "zen/khalni_gem.rs"]
+pub mod khalni_gem;
 #[path = "zen/khalni_heart_expedition.rs"]
 pub mod khalni_heart_expedition;
 #[path = "purl/kirk_enterprising_captain.rs"]
@@ -757,6 +769,8 @@ pub mod pestilent_kathari;
 pub mod pillarfield_ox;
 #[path = "zen/piranha_marsh.rs"]
 pub mod piranha_marsh;
+#[path = "zen/pitfall_trap.rs"]
+pub mod pitfall_trap;
 #[path = "m10/planar_cleansing.rs"]
 pub mod planar_cleansing;
 #[path = "zen/plated_geopede.rs"]
@@ -769,12 +783,16 @@ pub mod predatory_urge;
 pub mod primal_bellow;
 #[path = "m10/prized_unicorn.rs"]
 pub mod prized_unicorn;
+#[path = "con_/progenitus.rs"]
+pub mod progenitus;
 #[path = "zen/punishing_fire.rs"]
 pub mod punishing_fire;
 #[path = "arb/putrid_leech.rs"]
 pub mod putrid_leech;
 #[path = "arb/qasali_pridemage.rs"]
 pub mod qasali_pridemage;
+#[path = "zen/quest_for_ancient_secrets.rs"]
+pub mod quest_for_ancient_secrets;
 #[path = "zen/quest_for_pure_flame.rs"]
 pub mod quest_for_pure_flame;
 #[path = "zen/quest_for_the_gemblades.rs"]
@@ -827,6 +845,8 @@ pub mod runeflare_trap;
 pub mod rupture_spire;
 #[path = "con_/sacellum_archers.rs"]
 pub mod sacellum_archers;
+#[path = "zen/sadistic_sacrament.rs"]
+pub mod sadistic_sacrament;
 #[path = "m10/safe_passage.rs"]
 pub mod safe_passage;
 #[path = "arb/sages_of_the_anima.rs"]
@@ -879,6 +899,8 @@ pub mod serpent_of_the_endless_sea;
 pub mod sewn_eye_drake;
 #[path = "con_/shambling_remains.rs"]
 pub mod shambling_remains;
+#[path = "con_/shard_convergence.rs"]
+pub mod shard_convergence;
 #[path = "zen/shatterskull_giant.rs"]
 pub mod shatterskull_giant;
 #[path = "zen/shepherd_of_the_lost.rs"]

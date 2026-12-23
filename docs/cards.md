@@ -32,6 +32,29 @@ and `docs/card-identity.md` (indices and who may write what).
 - One unread clause (effect, parameter, computed `SVar`, data keyword) keeps the card `Coverage::Unimplemented`. Fully read is `Coverage::Generated` (playable, untested), or `Implemented` once a card test named after it exists (`card_tests/**/<slug>.rs`, `layout::tested_slugs`; a module root counts only with a `#[test]` of its own) or a test names its oracle id: codegen decides by that, so the next run after a test lands promotes the card (`docs/card-dsl.md` §"Coverage").
 - `tokengen.rs` reads token scripts into `TokenDef` (abilities via scriptgen), refusing fields `TokenDef` lacks and token-making tokens. `generated_tokens::ALL` position is the art key; `tokenledger::assign` refuses same-named tokens with different abilities.
 - The ceiling is our DSL. Rank corpus-wide to grow it, `--stubs` to finish cards; say which. Scripts count under their first refusal: judge a fix by its cause reaching zero and, separately, cards finished. Patch the top blocker out and re-measure first. A blocker is a sentence the DSL can't say; grep for existing machinery.
+- `transcode-report --blockers` (all causes with `--causes 0`, narrowed with
+  `--names`) and `explain --name "<card>" --blockers` show every known blocker
+  of a refused script, not only the first: per cause the cards that have it
+  anywhere and those with no other known blocker, the second an estimate. A
+  line stops at its first gap; what is linked below it, or needs an unread
+  line, is listed as not judged, and `(n)` counts the cards of the estimate
+  that have such a part. "refused at `Key$ value`" is where the reader stopped
+  without a word, a good guess and no proof; "refused after `Key`" means it
+  looked for more before it gave up, so any parameter of the line may be at
+  fault: these are places and not gaps, and have a table of their own. Such a
+  line is read again with one parameter left out or made plain at a time; one
+  that gets the reader further is named with its value. The
+  checks that join lines or faces (`Overload`, paired lines, linked exile)
+  see only what was read: a refusal there behind an unread line is not
+  judged, and a pass says nothing about the unread line.
+- `oracle-check --names <file>` (also `--dump <file>`, `--pool Generated`)
+  holds each printed ability against its own part of the definition and
+  reports the words nothing there answers: whose permanents, "other",
+  types and subtypes, "may", "up to", "tapped", durations, colours and
+  keywords of tokens, and choices that need label rows; with `--all` numbers
+  and targets too, which are mostly false alarms. Run it over a batch before
+  admission. It never fails and is no proof: it finds a definition that says
+  less than the card, not an engine that plays it wrong.
 - Refusal causes come from `scriptgen::refusal_reason` (xtask `refusal_cause`). Name a refused value by its `SVar` definition, not letter. Only a rule reading a key claims it; never pad `PROSE_KEYS` or keep a per-rule key table.
 - DSL facts: `Effect::AddMana` takes `Amount`/`combination` (`mana_dynamic`, `mana_choice_dynamic`, `mana_combination`). `.restricted(filter, rider)` is "Spend this mana only…"; a rider without "only" is `.when_spent(filter, rider)`: ordinary mana (CR 106.6) whose rider fires once per unit spent on a matching spell (106.6a). `DB$ Sacrifice` is `SacrificeSelf`; with `UnlessCost$`, `Effect::PlayerMayPayCostOr` (one `CostPart`; naming none declines). `cost_expr` (scriptgen) turns cost spellings (`Sac`, `tapXType`, …) into `CostPart`s; check it before blaming `cost_wizard`. `ChangeTypeDesc$` is claimed via `Params::claim_label` beside `ChangeType$`. Library search: `Optional$` = up to, `Mandatory$ True` = must, neither = refused.
 - In a trigger `Amount::X` is `x.unwrap_or(0)`; `Tx::has_x` is per rules line. `S: Mode$ Continuous` becomes one `static_ability!` per layer.

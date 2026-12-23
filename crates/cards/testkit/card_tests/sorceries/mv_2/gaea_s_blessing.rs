@@ -238,3 +238,39 @@ fn gaea_s_blessing_may_name_no_cards_and_still_draws() {
         "the draw happened"
     );
 }
+/// "When this card is put into your graveyard from your library, shuffle your
+/// graveyard into your library." Played from rules revision 6: Millstone puts
+/// it there with another card, and both go back with the Ogre.
+#[test]
+fn gaea_s_blessing_milled_shuffles_the_graveyard_back() {
+    use baylee_core::generated::index;
+    for revision in [5, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[index::MILLSTONE],
+            &[],
+            &[gaea_s_blessing(), hill_giant()],
+            &[],
+        );
+        let giant = lk::into_graveyard(&mut e, P0, hill_giant());
+        let blessing = lk::put_on_top(&mut e, P0, gaea_s_blessing());
+        let library = library_size(&e, P0);
+        lk::float(&mut e, P0, &[(ManaColor::Colorless, 2)]);
+        activate(&mut e, P0, index::MILLSTONE, 0);
+        if matches!(e.pending(), Pending::ChooseTargets { .. }) {
+            lk::aim(&mut e, &[], &[P0]);
+        } else {
+            e.apply(P0, PlayerAction::ChoosePlayer(P0)).unwrap();
+        }
+        lk::settle(&mut e);
+        let (home, size) = if revision > 5 {
+            (Zone::Library, library + 1)
+        } else {
+            (Zone::Graveyard, library - 2)
+        };
+        assert_eq!(lk::zone_of(&e, blessing), home, "revision {revision}");
+        assert_eq!(lk::zone_of(&e, giant), home);
+        assert_eq!(library_size(&e, P0), size);
+    }
+}

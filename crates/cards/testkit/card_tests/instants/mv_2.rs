@@ -8,6 +8,7 @@ mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
 mod jaded_response;
+mod reroute;
 mod unexpectedly_absent;
 
 mod abeyance;
@@ -159,7 +160,6 @@ mod redeem;
 mod remedy;
 mod remove_soul;
 mod repopulate;
-mod reroute;
 mod resuscitate;
 mod reverse_polarity;
 mod revitalize;

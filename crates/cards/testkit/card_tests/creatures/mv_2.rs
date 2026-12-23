@@ -181,6 +181,7 @@ mod hibernation_sliver;
 mod hipparion;
 mod hulking_goblin;
 mod humble_budoka;
+mod hunter_sliver;
 mod icatian_lieutenant;
 mod imaginary_pet;
 mod instigator;

@@ -3142,7 +3142,10 @@ fn generalized_delayed_trigger_phase_event_and_observation() {
     assert!(a.contains("Effect::RegisterDelayedTrigger"), "{a}");
     assert!(a.contains("DelayedStep::EndStep"), "{a}");
     assert!(a.contains("remember: TriggerRemember::FirstTarget"), "{a}");
-    assert!(a.contains("Effect::SacrificeEvent"), "{a}");
+    assert!(
+        a.contains("Effect::SacrificeObject { target: TargetSpec::EventObject }"),
+        "{a}"
+    );
 
     let dies_return = "Name:Graceful spark\nTypes:Instant\nManaCost:1 W\n\
          A:SP$ DelayedTrigger | ValidTgts$ Creature | Mode$ ChangesZone | RememberObjects$ Targeted | ValidCard$ Card.IsTriggerRemembered | Origin$ Battlefield | Destination$ Graveyard | ThisTurn$ True | Execute$ Ret\n\
@@ -3239,9 +3242,9 @@ fn wave5_effect_choose_one_phase_conditions_and_event_zones() {
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ Ex\n\
          SVar:Ex:DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Exile\n";
     assert!(read(self_die_exile).abilities[0].contains("Effect::ExileSource"));
-    assert!(refused(
-        &self_die_exile.replace("ValidCard$ Card.Self", "ValidCard$ Creature.Other")
-    ));
+    // Another creature is the event's card and not this one.
+    let another = self_die_exile.replace("ValidCard$ Card.Self", "ValidCard$ Creature.Other");
+    assert!(read(&another).abilities[0].contains("Effect::ExileEventCardFromGraveyard"));
 }
 
 #[test]
@@ -4709,7 +4712,8 @@ fn wave20b_sacrifice_all_remember_sac_and_mana_reflected() {
          SVar:DS:DB$ SacrificeAll | Defined$ DelayTriggerRemembered",
     );
     assert!(
-        sac_delayed.abilities[0].contains("Effect::SacrificeEvent"),
+        sac_delayed.abilities[0]
+            .contains("Effect::SacrificeObject { target: TargetSpec::EventObject }"),
         "{:?}",
         sac_delayed.abilities
     );
@@ -5624,7 +5628,6 @@ fn wave22b_hand_exile_targetmin_and_zone_all() {
         "Name:BadOppHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | DefinedPlayer$ Opponent | ChangeType$ Card | ChangeNum$ 1 | Hidden$ True",
         "Name:BadTwoHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | ChangeType$ Card | ChangeNum$ 2 | Hidden$ True",
         "Name:BadFaceDownHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | ChangeType$ Card | ChangeNum$ 1 | Hidden$ True | ExileFaceDown$ True",
-        "Name:BadMaxMismatch\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | ValidTgts$ Creature.YouOwn | TgtZone$ Graveyard | TargetMin$ 0 | TargetMax$ X | Origin$ Graveyard | Destination$ Exile\nSVar:X:Count$ValidGraveyard Artifact.YouOwn",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }

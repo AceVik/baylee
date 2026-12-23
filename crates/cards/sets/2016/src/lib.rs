@@ -259,6 +259,8 @@ pub mod cliffhaven_vampire;
 pub mod clip_wings;
 #[path = "kld/cloudblazer.rs"]
 pub mod cloudblazer;
+#[path = "c16/coastal_breach.rs"]
+pub mod coastal_breach;
 #[path = "emn/coax_from_the_blind_eternities.rs"]
 pub mod coax_from_the_blind_eternities;
 #[path = "kld/cogworker_s_puzzleknot.rs"]
@@ -335,6 +337,8 @@ pub mod cultivator_s_caravan;
 pub mod curio_vendor;
 #[path = "emn/curious_homunculus.rs"]
 pub mod curious_homunculus;
+#[path = "c16/curtains_call.rs"]
+pub mod curtains_call;
 #[path = "cn2/custodi_soulcaller.rs"]
 pub mod custodi_soulcaller;
 #[path = "ogw/cyclone_sire.rs"]
@@ -405,6 +409,8 @@ pub mod displace;
 pub mod dissension_in_the_ranks;
 #[path = "emn/distemper_of_the_blood.rs"]
 pub mod distemper_of_the_blood;
+#[path = "emn/distended_mindbender.rs"]
+pub mod distended_mindbender;
 #[path = "emn/docent_of_perfection.rs"]
 pub mod docent_of_perfection;
 #[path = "cn2/domesticated_hydra.rs"]
@@ -639,6 +645,8 @@ pub mod general_tazri;
 pub mod geralf_s_masterpiece;
 #[path = "kld/ghirapur_guide.rs"]
 pub mod ghirapur_guide;
+#[path = "kld/ghirapur_orrery.rs"]
+pub mod ghirapur_orrery;
 #[path = "soi/ghoulcaller_s_accomplice.rs"]
 pub mod ghoulcaller_s_accomplice;
 #[path = "soi/ghoulsteed.rs"]
@@ -927,6 +935,8 @@ pub mod loam_larva;
 pub mod lone_rider;
 #[path = "kld/long_finned_skywhale.rs"]
 pub mod long_finned_skywhale;
+#[path = "emn/long_road_home.rs"]
+pub mod long_road_home;
 #[path = "kld/longtusk_cub.rs"]
 pub mod longtusk_cub;
 #[path = "kld/lost_legacy.rs"]
@@ -1095,6 +1105,8 @@ pub mod oath_of_liliana;
 pub mod oblivion_strike;
 #[path = "soi/obsessive_skinner.rs"]
 pub mod obsessive_skinner;
+#[path = "psoi/odric_lunarch_marshal.rs"]
+pub mod odric_lunarch_marshal;
 #[path = "psoi/olivia_mobilized_for_war.rs"]
 pub mod olivia_mobilized_for_war;
 #[path = "soi/olivia_s_bloodsworn.rs"]
@@ -1209,6 +1221,8 @@ pub mod reality_hemorrhage;
 pub mod reality_smasher;
 #[path = "soi/reaper_of_flight_moonsilver.rs"]
 pub mod reaper_of_flight_moonsilver;
+#[path = "ogw/reaver_drone.rs"]
+pub mod reaver_drone;
 #[path = "kld/reckless_fireweaver.rs"]
 pub mod reckless_fireweaver;
 #[path = "cn2/recruiter_of_the_guard.rs"]
@@ -1299,6 +1313,8 @@ pub mod searing_light;
 pub mod second_harvest;
 #[path = "ogw/seed_guardian.rs"]
 pub mod seed_guardian;
+#[path = "c16/seeds_of_renewal.rs"]
+pub mod seeds_of_renewal;
 #[path = "ogw/seer_s_lantern.rs"]
 pub mod seer_s_lantern;
 #[path = "kld/select_for_inspection.rs"]
@@ -1483,6 +1499,8 @@ pub mod structural_distortion;
 pub mod stunt_double;
 #[path = "emn/subjugator_angel.rs"]
 pub mod subjugator_angel;
+#[path = "c16/sublime_exhalation.rs"]
+pub mod sublime_exhalation;
 #[path = "ogw/submerged_boneyard.rs"]
 pub mod submerged_boneyard;
 #[path = "cn2/subterranean_tremors.rs"]

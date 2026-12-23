@@ -21,6 +21,10 @@ pub mod academy_ruins;
 pub mod adarkar_valkyrie;
 #[path = "csp/adarkar_windform.rs"]
 pub mod adarkar_windform;
+#[path = "tsp/aether_web.rs"]
+pub mod aether_web;
+#[path = "tsp/aetherflame_wall.rs"]
+pub mod aetherflame_wall;
 #[path = "dis/aethermage_s_touch.rs"]
 pub mod aethermage_s_touch;
 #[path = "gpt/agent_of_masks.rs"]
@@ -61,6 +65,8 @@ pub mod assembly_worker;
 pub mod aurochs_herd;
 #[path = "dis/aurora_eidolon.rs"]
 pub mod aurora_eidolon;
+#[path = "pdis/avatar_of_discord.rs"]
+pub mod avatar_of_discord;
 #[path = "dis/azorius_chancery.rs"]
 pub mod azorius_chancery;
 #[path = "dis/azorius_first_wing.rs"]
@@ -97,6 +103,8 @@ pub mod bioplasm;
 pub mod blazing_blade_askari;
 #[path = "dis/blessing_of_the_nephilim.rs"]
 pub mod blessing_of_the_nephilim;
+#[path = "csp/blizzard_specter.rs"]
+pub mod blizzard_specter;
 #[path = "dis/blood_crypt.rs"]
 pub mod blood_crypt;
 #[path = "gpt/bloodscale_prowler.rs"]
@@ -199,6 +207,8 @@ pub mod crime;
 pub mod crookclaw_transmuter;
 #[path = "csp/cryoclasm.rs"]
 pub mod cryoclasm;
+#[path = "dis/crypt_champion.rs"]
+pub mod crypt_champion;
 #[path = "gpt/cryptwailing.rs"]
 pub mod cryptwailing;
 #[path = "gpt/crystal_seer.rs"]
@@ -285,6 +295,8 @@ pub mod durkwood_baloth;
 pub mod duskrider_peregrine;
 #[path = "gpt/earth_surge.rs"]
 pub mod earth_surge;
+#[path = "csp/earthen_goo.rs"]
+pub mod earthen_goo;
 #[path = "gpt/electrolyze.rs"]
 pub mod electrolyze;
 #[path = "tsp/empty_the_warrens.rs"]
@@ -399,10 +411,14 @@ pub mod ghost_quarter;
 pub mod ghost_warden;
 #[path = "tsp/ghostflame_sliver.rs"]
 pub mod ghostflame_sliver;
+#[path = "gpt/ghostway.rs"]
+pub mod ghostway;
 #[path = "gpt/giant_solifuge.rs"]
 pub mod giant_solifuge;
 #[path = "gpt/gigadrowse.rs"]
 pub mod gigadrowse;
+#[path = "csp/glacial_plating.rs"]
+pub mod glacial_plating;
 #[path = "tsp/glass_asp.rs"]
 pub mod glass_asp;
 #[path = "gpt/glint_eye_nephilim.rs"]
@@ -519,6 +535,8 @@ pub mod izzet_signet;
 pub mod jagged_poppet;
 #[path = "tsp/jaya_ballard_task_mage.rs"]
 pub mod jaya_ballard_task_mage;
+#[path = "csp/jotun_owl_keeper.rs"]
+pub mod jotun_owl_keeper;
 #[path = "tsp/kaervek_the_merciless.rs"]
 pub mod kaervek_the_merciless;
 #[path = "csp/karplusan_strider.rs"]
@@ -545,6 +563,8 @@ pub mod krosan_grip;
 pub mod krovikan_mist;
 #[path = "csp/krovikan_scoundrel.rs"]
 pub mod krovikan_scoundrel;
+#[path = "csp/krovikan_whispers.rs"]
+pub mod krovikan_whispers;
 #[path = "dis/leafdrake_roost.rs"]
 pub mod leafdrake_roost;
 #[path = "gpt/leap_of_flame.rs"]
@@ -567,6 +587,8 @@ pub mod lightning_serpent;
 pub mod lionheart_maverick;
 #[path = "tsp/living_end.rs"]
 pub mod living_end;
+#[path = "dis/loaming_shaman.rs"]
+pub mod loaming_shaman;
 #[path = "tsp/looter_il_kor.rs"]
 pub mod looter_il_kor;
 #[path = "ptsp/lotus_bloom.rs"]
@@ -807,6 +829,8 @@ pub mod repeal;
 pub mod restless_bones;
 #[path = "tsp/restore_balance.rs"]
 pub mod restore_balance;
+#[path = "tsp/return_to_dust.rs"]
+pub mod return_to_dust;
 #[path = "gpt/revenant_patriarch.rs"]
 pub mod revenant_patriarch;
 #[path = "tsp/rift_bolt.rs"]
@@ -949,6 +973,8 @@ pub mod soul_spike;
 pub mod souls_of_the_faultless;
 #[path = "csp/sound_the_call.rs"]
 pub mod sound_the_call;
+#[path = "tsp/spectral_force.rs"]
+pub mod spectral_force;
 #[path = "tsp/spell_burst.rs"]
 pub mod spell_burst;
 #[path = "dis/spell_snare.rs"]
@@ -1027,6 +1053,16 @@ pub mod sudden_spoiling;
 pub mod sulfurous_blast;
 #[path = "csp/sunscour.rs"]
 pub mod sunscour;
+#[path = "csp/surging_aether.rs"]
+pub mod surging_aether;
+#[path = "csp/surging_dementia.rs"]
+pub mod surging_dementia;
+#[path = "pal06/surging_flame.rs"]
+pub mod surging_flame;
+#[path = "csp/surging_might.rs"]
+pub mod surging_might;
+#[path = "csp/surging_sentinels.rs"]
+pub mod surging_sentinels;
 #[path = "csp/survivor_of_the_unseen.rs"]
 pub mod survivor_of_the_unseen;
 #[path = "tsp/swarmyard.rs"]

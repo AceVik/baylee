@@ -1,0 +1,16 @@
+# 240 cards read by the reader lanes, 22.12.2026.
+# Wholly readable: Page, Loose Leaf, and Evendo Brushrazer, which sacrifices
+# a land for its mana. Black Tom Cassidy and Twitching Doll do something else
+# beside the mana, so their lines stay among the unread ones.
+note	Reader lanes of 22.12.2026
+playable_eligible	+4
+playable_readable	+2
+colors	+1
+routes	+1
+promises	+1
+creatures	+4
+creature_promises	+1
+costly_lines	+1
+unparsed	+2
+costly	+1
+unreadable	+2

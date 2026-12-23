@@ -521,6 +521,35 @@ pub fn must_be_blocked(
     block(e, &[(blocker, attacker)]);
 }
 
+/// Whether `card`, on player 0's battlefield at rules revision `revision` with
+/// ten mana of every colour floating, offers no ability at all: how a card
+/// that gained its activation in a later revision is played below it.
+#[track_caller]
+pub fn offers_no_ability_at(revision: u16, card: CardIndex) -> bool {
+    let mut e = game_at(revision, SEED, &[card], &[gray_ogre()], &[], &[]);
+    let body = obj(&e, P0, card);
+    float(&mut e, P0, &ManaColor::ALL.map(|color| (color, 10)));
+    let Pending::Priority { legal, .. } = e.pending() else {
+        panic!("priority expected, got {:?}", e.pending())
+    };
+    legal.abilities.iter().all(|(source, _)| *source != body)
+}
+
+/// Passes until a yes/no question is asked and returns the player it asks.
+#[track_caller]
+pub fn until_asked(e: &mut Engine<RegistryLookup>) -> PlayerId {
+    pass_until(e, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    let Pending::YesNo { player, .. } = e.pending() else {
+        unreachable!()
+    };
+    *player
+}
+
+/// The number of cards in `seat`'s hand.
+pub fn cards_in_hand(e: &Engine<RegistryLookup>, seat: PlayerId) -> usize {
+    e.state().zones.list(ZoneLocation::Hand(seat)).len()
+}
+
 /// Lets the stack empty, answering what is asked on the way: yes, the
 /// highest number, the first way or player offered (a target player only where
 /// one is owed), and those of `pick` that a card or
@@ -645,4 +674,56 @@ pub fn cast_prepared(e: &mut Engine<RegistryLookup>, seat: PlayerId, source: Obj
         },
     )
     .expect("the prepared spell is offered");
+}
+
+/// Passes to the next question about cards: who is asked and what is offered.
+#[track_caller]
+pub fn card_choice(e: &mut Engine<RegistryLookup>) -> (PlayerId, Vec<ObjectId>) {
+    pass_until(e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    let Pending::ChooseCards {
+        player, options, ..
+    } = e.pending().clone()
+    else {
+        unreachable!()
+    };
+    (player, options)
+}
+
+/// Answers the pending question about cards with these.
+#[track_caller]
+pub fn choose(e: &mut Engine<RegistryLookup>, objects: &[ObjectId]) {
+    let Pending::ChooseCards { player, .. } = e.pending().clone() else {
+        panic!("a choice of cards was expected, got {:?}", e.pending());
+    };
+    e.apply(
+        player,
+        PlayerAction::ChooseObjects {
+            objects: objects.to_vec(),
+        },
+    )
+    .expect("the cards came out of the offer");
+}
+
+/// Passes to the question for an order, gives this one and returns who was
+/// asked.
+#[track_caller]
+pub fn arrange(e: &mut Engine<RegistryLookup>, order: &[ObjectId]) -> PlayerId {
+    pass_until(e, |e| matches!(e.pending(), Pending::Arrange { .. }));
+    let Pending::Arrange { player, .. } = e.pending().clone() else {
+        unreachable!()
+    };
+    e.apply(
+        player,
+        PlayerAction::Arrange {
+            piles: vec![order.to_vec()],
+        },
+    )
+    .expect("an order of the cards asked about");
+    player
+}
+
+/// The top `n` cards of a library, the top one first.
+pub fn top_of(e: &Engine<RegistryLookup>, seat: PlayerId, n: usize) -> Vec<ObjectId> {
+    let library = e.state().zones.list(ZoneLocation::Library(seat));
+    library.iter().rev().take(n).copied().collect()
 }

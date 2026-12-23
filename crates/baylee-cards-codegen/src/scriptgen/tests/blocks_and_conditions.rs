@@ -399,7 +399,7 @@ fn damage_triggers_read_whose_damage_and_to_whom() {
     ));
     for refused_line in [
         "T:Mode$ DamageDoneOnce | ValidTarget$ You | CombatDamage$ True | Execute$ C",
-        "T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player,Battle | CombatDamage$ True | Execute$ C",
+        "T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player,Battle | Execute$ C",
     ] {
         assert!(
             refused(&format!(
@@ -718,15 +718,16 @@ fn counts_bounds_and_an_unblockable_target() {
          ValidPlayers$ Player | ValidDescription$ each creature and each player.\n",
     );
     assert_eq!(body.abilities.len(), 1, "{:?}", body.abilities);
-    // Somebody's permanents, but not yours: still refused.
+    // Two permanents may be two opponents' ones, so only "an opponent
+    // controls one" is read: still refused.
     assert!(refused(
         "Name:X\nTypes:Enchantment\nT:Mode$ Phase | Phase$ Upkeep | \
-         IsPresent$ Creature.OppCtrl | Execute$ S\nSVar:S:DB$ Sacrifice\n"
+         IsPresent$ Creature.OppCtrl | PresentCompare$ GE2 | Execute$ S\nSVar:S:DB$ Sacrifice\n"
     ));
-    // An exact count above zero is two bounds.
+    // An exact count above zero is two bounds; anything but it is neither.
     assert!(refused(
         "Name:X\nTypes:Enchantment\nT:Mode$ Phase | Phase$ Upkeep | \
-         IsPresent$ Creature | PresentCompare$ EQ2 | Execute$ S\nSVar:S:DB$ Sacrifice\n"
+         IsPresent$ Creature | PresentCompare$ NE2 | Execute$ S\nSVar:S:DB$ Sacrifice\n"
     ));
 
     let body = read(
@@ -1287,9 +1288,9 @@ fn a_clause_that_counts_needs_the_filter_to_say_whose() {
         theirs_none.abilities
     );
 
-    // A trigger's `Other+YouCtrl` count uses `BattlefieldCount` (which preserves
-    // `context.source` so `Filter::Another` excludes the source itself), while
-    // an activated ability still refuses relative `Other` counts.
+    // An `Other+YouCtrl` count uses `BattlefieldCount` (which preserves
+    // `context.source` so `Filter::Another` excludes the source itself), on a
+    // trigger and on an activated ability alike.
     let another = read(&script.replace("Creature.YouCtrl", "Creature.Other+YouCtrl"));
     assert!(
         another.abilities[0].contains("Condition::BattlefieldCount(")
@@ -1303,10 +1304,13 @@ fn a_clause_that_counts_needs_the_filter_to_say_whose() {
         "Name:X\nManaCost:G\nTypes:Creature Elf\nPT:1/1\n\
          A:AB$ Draw | Cost$ T | NumCards$ 1 | IsPresent$ Creature.Other+YouCtrl\n",
     );
-    assert!(transcode(&another_activated, &cats(), None).is_none());
-    assert_eq!(
-        refusal_reason(&another_activated, &cats(), None).as_deref(),
-        Some("`IsPresent$ Creature.Other+YouCtrl`, a count relative to this card")
+    let another_activated = transcode(&another_activated, &cats(), None).expect("read");
+    assert!(
+        another_activated.abilities[0].contains("Condition::BattlefieldCount(")
+            && another_activated.statics.contains("Filter::Another"),
+        "{:?}\n{}",
+        another_activated.abilities,
+        another_activated.statics
     );
 }
 
@@ -1325,8 +1329,8 @@ fn the_rest_of_the_condition_family_refuses_by_name() {
             "a second `IsPresent2$` clause with `ResolvingCheck$`",
         ),
         ("PresentPlayer$ You | ", "`PresentPlayer$ You`"),
-        ("PresentZone$ Graveyard | ", "`PresentZone$ Graveyard`"),
-        ("PresentCompare$ EQ2 | ", "`PresentCompare$ EQ2`"),
+        ("PresentZone$ Stack | ", "`PresentZone$ Stack`"),
+        ("PresentCompare$ NE2 | ", "`PresentCompare$ NE2`"),
         (
             "PresentDefined$ Remembered | ",
             "`PresentDefined$ Remembered`",
@@ -2240,7 +2244,7 @@ fn wave22d_computed_pt_and_static_refusals() {
 
     for bad in [
         "Name:BadDevotion\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ D | SVarCompare$ GE5\nSVar:D:Count$Devotion.Chosen",
-        "Name:BadSacCardType\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ S | SVarCompare$ GE1\nSVar:S:PlayerCountPropertyYou$SacrificedThisTurn Artifact",
+        "Name:BadSacOpp\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ S | SVarCompare$ GE1\nSVar:S:PlayerCountPropertyYou$SacrificedThisTurn Artifact.OppCtrl",
         "Name:BadOppEq2\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | IsPresent$ Island.OppCtrl | PresentCompare$ EQ2",
         "Name:BadShardTwo\nTypes:Enchantment\nS:Mode$ RaiseCost | Type$ Spell | ForEachShard$ Black | Cost$ Sac<2/Mountain>",
         "Name:BadSelfMixedCost\nManaCost:1 U\nTypes:Sorcery\nS:Mode$ RaiseCost | ValidCard$ Card.Self | Type$ Spell | Cost$ 1 Sac<1/Creature.YouCtrl> | EffectZone$ All\nA:SP$ Draw | NumCards$ 1",

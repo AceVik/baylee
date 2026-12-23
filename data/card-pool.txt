@@ -27946,12 +27946,8 @@ Mockingbird
 Jadzia Dax, Living Legacy
 Night Dealings
 Forked-Branch Garami
-Disembowel
-Reroute
 Mimeofacture
-Repeal
 Cytoshape
-Molder
 Maelstrom Djinn
 Diviner's Wand
 Wilt-Leaf Liege
@@ -28037,3 +28033,520 @@ Construct a Cosmic Cube
 Rikala, Homarid King
 Overflow Submatrix
 Padishah Emperor Shaddam IV
+Aang's Journey
+Ace, Fearless Rebel
+Activated Sleeper
+Ajani Unyielding
+Altar of the Goyf
+Arbiter of Knollridge
+Arcbound Wanderer
+Arctic Nishoba
+Aurora Champion
+Auton Soldier
+Avatar of Discord
+Baru, Fist of Krosa
+Black Tom Cassidy
+Bleeding Effect
+Bloodroot Apothecary
+Body Double
+Bond of Passion
+Boot Nipper
+Brightflame
+Bull-Rush Bruiser
+Calamity of the Titans
+Calamity, Galloping Inferno
+Captain Howler, Sea Scourge
+Case of the Locked Hothouse
+Cayth, Famed Mechanist
+Celestial Mantle
+Chameleon, Master of Disguise
+Chandra's Ignition
+Claim the Kingdom
+Cleansing Beam
+Coastal Breach
+Colossal Clone Master
+Conflux
+Consul's Lieutenant
+Copycrook
+Cosmic Larva
+Creative Technique
+Curse of Shallow Graves
+Curtains' Call
+Dáin Ironfoot
+Dark Impostor
+Deep Freeze
+Deluge of Doom
+Devil's Play
+Diregraf Horde
+Dog Walker
+Dokuchi Silencer
+Dreamshackle Geist
+Dual Casting
+Dust Animus
+Earthen Goo
+Eastfarthing Farmer
+Ebony Owl Netsuke
+Echo Mage
+Ekthi, Contaminator Priest
+Ellyn Harbreeze, Busybody
+Engineered Explosives
+Evendo Brushrazer
+Everdawn Champion
+Excavation Technique
+Exert Influence
+Expansion Algorithm
+Ezri Dax, Newly Joined
+Faebloom Trick
+Faerie Snoop
+Fallaji Wayfarer
+Fateful Absence
+Fear of the Dark
+Feast of Blood
+Ferocious Tigorilla
+Fetid Gargantua
+Fire Nation Cadets
+Flycatcher Giraffid
+Forum Filibuster
+Fumiko the Lowblood
+Futurist Operative
+Gadget Technician
+Garruk, Unleashed
+Gather the Townsfolk
+Gavel of the Righteous
+Gem of Becoming
+Getaway Car
+Giant Beaver
+Gift of Estates
+Gilt-Leaf Archdruid
+Gisa, the Hellraiser
+Glacial Plating
+Granite Witness
+Gravitic Punch
+Grimdancer
+Groundling Pouncer
+Gruff Triplets
+Guard Gomazoa
+Hancock, Ghoulish Mayor
+Hazel's Brewmaster
+Healing Technique
+Helica Glider
+Hollowborn Barghest
+Hullbreaker Horror
+Incarnation Technique
+Incite Hysteria
+Infantry Shield
+Inquisitorial Rosette
+Invasion of Amonkhet // Lazotep Convert
+Invert // Invent
+Jackdaw Savior
+Jötun Owl Keeper
+Junk Winder
+Kappa Tech-Wrecker
+Karai, Future of the Foot
+Kinsbaile Borderguard
+Kitsune Mystic // Autumn-Tail, Kitsune Sage
+Korlash, Heir to Blackblade
+Krovikan Whispers
+Kyler, Sigardian Emissary
+Leave No Trace
+Leonardo, Leader in Blue
+Locked in the Cemetery
+Lockjaw, Slobbering Teleporter
+Lotuslight Dancers
+Lush Growth
+Magmatic Sprinter
+Majestic Myriarch
+Mercurial Pretender
+Mirko, Obsessive Theorist
+Molten Exhale
+Moonshae Pixie // Pixie Dust
+Near-Death Experience
+Nibelheim Aflame
+Nick Valentine, Private Eye
+Nicol Bolas, the Ravager // Nicol Bolas, the Arisen
+Nightveil Specter
+Nova Flame
+Oath of the Grey Host
+Odric, Lunarch Marshal
+Olivia's Midnight Ambush
+Omarthis, Ghostfire Initiate
+Oni Possession
+Origin of Thor
+Oriss, Samite Guardian
+Ovika, Enigma Goliath
+Owen Grady, Raptor Trainer
+Page, Loose Leaf
+Parhelion II
+Patchwork Crawler
+Pawpatch Recruit
+Phyrexian Swarmlord
+Pick Up the Pace
+Pillaging Horde
+Pitfall Trap
+Plague Boiler
+Primeval Force
+Progenitor Exarch
+Progenitus
+Prossh, Skyraider of Kher
+Provoke the Trolls
+Pulse of the Tangle
+Quicksilver Gargantuan
+Rakdos, Patron of Chaos
+Rakish Scoundrel
+Rally the Righteous
+Ramunap Hydra
+Ravager Wurm
+Reaver Drone
+Reluctant Role Model
+Repay in Kind
+Replication Technique
+Riftburst Hellion
+Roilmage's Trick
+Rootha, Mercurial Artist
+Sakashima the Impostor
+Sanguine Savior
+Sautekh Immortal
+Sawblade Slinger
+Scab-Clan Berserker
+Seeds of Renewal
+Seraph of the Sword
+Shadowborn Demon
+Shady Informant
+Shard Convergence
+Shared Animosity
+Showstopping Surprise
+Sickle Dancer
+Siege Dragon
+Sigil Tracer
+Sigiled Sword of Valeron
+Skitterskin
+Skoa, Embermage
+Sorin of House Markov // Sorin, Ravenous Neonate
+Soul Snare
+Spectral Force
+Spider-Man No More
+Splitskin Doll
+Spoils of the Hunt
+Squee, the Immortal
+Stasis Field
+Stensia Uprising
+Steward of the Harvest
+Sublime Exhalation
+Subterranean Schooner
+Surge of Zeal
+Surging Aether
+Surging Dementia
+Surging Flame
+Surging Might
+Surging Sentinels
+Swordsworn Cavalier
+Talus Paladin
+Tegwyll's Scouring
+Territory Forge
+Tezzeret, Master of Metal
+Thalisse, Reverent Medium
+Thassa's Intervention
+Theater of Horrors
+Thrilling Discovery
+Torgaar, Famine Incarnate
+Tromell, Seymour's Butler
+Tundra Tank
+Turncoat Kunoichi
+Turtle Van
+Twice Upon a Time // Unlikely Meeting
+Twitching Doll
+Ulamog, the Defiler
+Undercover Crocodelf
+Unwilling Vessel
+Ursine Monstrosity
+Urza, Chief Artificer
+Uyo, Silent Prophet
+Viral Spawning
+Voq, Torchbearer
+Waltz of Rage
+Warden of the Beyond
+Webweaver Changeling
+Well Rested
+Wingfold Pteron
+Wisecrack
+Wojek Embermage
+Wojek Siren
+Wolf Strike
+Zurgo, Thunder's Decree
+Adversary by Algorithm
+Adéwalé, Breaker of Chains
+Aether Web
+Aetherflame Wall
+Agility Bobblehead
+Agonizing Remorse
+Ardent Dustspeaker
+Argent Sphinx
+Ashcoat of the Shadow Swarm
+Awaken the Erstwhile
+Balduvian Atrocity
+Banishing Slash
+Bebop, Skull & Crossbones
+Benefaction of Rhonas
+Bile Blight
+Blizzard Specter
+Bloodchief Ascension
+Boarding Action
+Bombur, Gentle Dreamer
+Bonny Pall, Clearcutter
+Bounty of Skemfar
+Brave the Wilds
+Brothers Yamazaki
+Cartographer's Survey
+Cauldron's Gift
+Centaur Vinecrasher
+Cerulean Sphinx
+Champion of Stray Souls
+Chaos Warp
+Cid, Timeless Artificer
+Clash of Elements
+Congregation at Dawn
+Corpses of the Lost
+Cosmic Rebirth
+Council of Reeds
+Court of Cunning
+Cracked Skull
+Creeping Chill
+Crypt Champion
+Curious Herd
+Dakkon, Shadow Slayer
+Dark Deal
+Departed Deckhand
+Descendant of Soramaro
+Dewdrop Cure
+Distended Mindbender
+Dragon Hunter
+Drake Familiar
+Dread
+Dread Tiller
+Dreadhound
+Dream Strix
+Dreams of Steel and Oil
+Druidic Ritual
+Dunerider Outlaw
+Duskmantle Guildmage
+Duskmantle Seer
+Dust Elemental
+Ebondeath, Dracolich
+Echoing Decay
+Eddymurk Crab
+Elixir of Immortality
+Emrakul, the Aeons Torn
+Endurance Bobblehead
+Energize
+Erebos's Intervention
+Ethereal Forager
+Explosive Getaway
+Fall of the Thran
+Fallaji Archaeologist
+Federation Resupply
+Fiend of the Shadows
+Final Frontier
+Flensing Raptor
+Floodpits Drowner
+Fold into Aether
+Frenetic Sliver
+Froghemoth
+Gate Colossus
+Gate Smasher
+Gate to the Afterlife
+Geth, Lord of the Vault
+Ghirapur Orrery
+Ghostway
+Giltspire Avenger
+Gix, Yawgmoth Praetor
+Gleaming Splendor
+Goblin Brawler
+Gore Vassal
+Grasping Tentacles
+Grolnok, the Omnivore
+Grow from the Ashes
+Hare Apparent
+Heroic Feast
+Heroic Return
+Hexgold Slash
+Hit It!
+Homer, the Hermit
+Homing Lightning
+Hostility
+Huddle Up
+Hunters' Feast
+Illicit Masquerade
+Imperial Edict
+In the Presence of Ages
+Into the Fire
+Into the Wilds
+Invoke the Ancients
+Iwamori of the Open Fist
+Izzet Staticaster
+Jace, Memory Adept
+Jet, Rebel Leader
+Kastral, the Windcrested
+Kazandu Stomper
+Khalni Gem
+King Narfi's Betrayal
+Koth, Fire of Resistance
+Kozilek, Butcher of Truth
+Lay Bare
+Lazav, Dimir Mastermind
+Legion's Initiative
+Living Twister
+Loaming Shaman
+Loathsome Troll
+Long River's Pull
+Long Road Home
+Lord Xander, the Collector
+Lymph Sliver
+Macabre Mockery
+Marooned
+Maze's Mantle
+Measure of Wickedness
+Memory Leak
+Michelangelo, Improviser
+Midnight Arsonist
+Mind Raker
+Mind Spiral
+Mindlock Orb
+Mirror Gallery
+Mirror Shield
+Mogis's Marauder
+Moss-Pit Skeleton
+Munda, Ambush Leader
+Murk Strider
+Nahiri, the Lithomancer
+Narcomoeba
+Nazgûl
+Necrogen Rotpriest
+Never Happened
+Nightmare Incursion
+Nightsnare
+Nissa of Shadowed Boughs
+O-Naginata
+Oildeep Gearhulk
+Okiba Salvage
+Old One Eye
+Otherworldly Escort
+Otherworldly Journey
+Otterball Antics
+Outlaws' Fury
+Patron of the Vein
+Pattern Buffer Preservation
+Peerless Recycling
+Pendant of Prosperity
+Persistent Petitioners
+Phabine, Boss's Confidant
+Planar Engineering
+Porcelain Zealot
+Priest of Forgotten Gods
+Prismabasher
+Profane Memento
+Pulse of the Fields
+Pulse of the Forge
+Pure Energy
+Purity
+Quest for Ancient Secrets
+Quillmane Baku
+Rat Colony
+Ravenous Gigamole
+Reckoner Shakedown
+Reclaim the Wastes
+Recommission
+Recursive Recruitment
+Relentless Pursuit
+Relentless Rats
+Retaliate
+Retrieve the Esper
+Return to Dust
+Rites of Flourishing
+Riveteers Confluence
+Rot Hulk
+Ruin Processor
+Rush of Dread
+Sadistic Sacrament
+Salvation Swan
+Sandstalker Moloch
+Satsuki, the Living Lore
+Say Its Name
+Sazacap's Brew
+Scheming Symmetry
+Sequence Engine
+Seven Dwarves
+Shadowborn Apostle
+Shang-Chi, Master of Kung Fu
+Siren's Ruse
+Skola Grovedancer
+Skrelv's Hive
+Skullwinder
+Skyclave Aerialist // Skyclave Invader
+Slaughter Singer
+Slime Against Humanity
+Slogurk, the Overslime
+Snarl Song
+Soulcipher Board // Cipherbound Spirit
+Spear of Heliod
+Stillness in Motion
+Stonespeaker Crystal
+Stray from History
+Stream of Thought
+Summon: Esper Valigarmanda
+Super-Adaptoid
+Swift Warkite
+Tamiyo, the Moon Sage
+Tariel, Reckoner of Souls
+Tasigur, the Golden Fang
+Teleportal
+Tempest Hawk
+Templar Knight
+The Haunt of Hightower
+The Three Seasons
+There's Coffee in that Nebula
+Thousand-Year Elixir
+Thraben Charm
+Tidal Terror
+Tinybones Joins Up
+Transporter Malfunction
+Treacherous Urge
+Turn to Mist
+Turtle Tracks
+Tyvar, Jubilant Brawler
+Ulamog's Reclaimer
+Ulamog, the Infinite Gyre
+Undead Alchemist
+Unification
+Unlucky Cabbage Merchant
+Unyielding Gatekeeper
+Valley Rally
+Vicious Rumors
+Vigor
+Vigor Mortis
+Vindictive Triumph
+Vitality Hunter
+Void Stalker
+Voidpouncer
+Vulturous Zombie
+Walker of Secret Ways
+Wasteland Strangler
+Wear Down
+Wei Assassins
+What Must Be Done
+Wight
+Windcrag Siege
+Winter Soldier, Reborn Avenger
+Woodvine Elemental
+Worldspine Wurm
+Yuma, Proud Protector
+Theorix Metamage // Omit Variables
+Void Extrapolator // Omit Variables
+Disembowel
+Molder
+Repeal
+Reroute
+Reciprocate
+Stolen by the Fae
+Liliana of the Dark Realms
+Mercurial Transformation
+Shaper Parasite

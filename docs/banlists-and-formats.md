@@ -4,10 +4,20 @@
 are one pure predicate, `baylee_cards::formats::check` (constructed: at least
 60 cards and 4 copies; Highlander: 100 singletons; Commander: one or two leaders
 that may lead together, 100 singletons with them, every card inside their
-colour identity as the registry records it, back faces included; basic
-lands exempt from every copy limit), and the whole question is one pure function
-beside it, `formats::validate` (§"Built: the check"). The trained AI's deck
-generator calls `check`; the deck builder and the gateway call `validate`.
+colour identity as the registry records it, back faces included), and the whole
+question is one pure function beside it, `formats::validate` (§"Built: the
+check"). The trained AI's deck generator calls `check`; the deck builder and the
+gateway call `validate`.
+
+How many copies of a card a deck may hold is `formats::copy_limit(shape, card)`:
+the shape's number, none for a basic land, and for a card that prints its own
+("A deck can have any number of cards named …", "up to seven") that number
+in every shape, the singleton ones included (`CardDef::copies`, CR 101.1).
+Everything that counts copies against a format asks it. A *Restricted* verdict
+of a format or a list still means one copy. The Tower and Adventure count what
+a player owns, not what a format allows, so they have limits of their own and
+do not ask; a test beside each keeps cards that print a number out of their
+fixed catalogues until those rules say what such a card means there.
 
 Legality lives entirely in the gateway; the engine enforces game rules only and
 has no format, list or legality code. The deck builder shows the same verdict
@@ -134,9 +144,8 @@ The 15 November 2026 ruling is recorded by card identity in
 Vintage catalog supplies paper legality and category exclusions for ante,
 Conspiracy, stickers and Attractions. A Vintage restriction alone allows
 the normal singleton in Europe. The builder still needs catalog verdicts
-to mark a deck legal. The compiled pool currently has no playable exceptions
-that allow extra copies by card text. Add their copy limits when introducing
-those cards into the pool.
+to mark a deck legal. A card that allows extra copies by its text brings its
+limit with it (`CardDef::copies`); the compiled pool has none yet.
 
 `cargo tools highlander` checks the [current council list](https://europeanhighlander.eu/rules/)
 against the snapshot. A change to a ban, category or trial requires review.
@@ -215,7 +224,7 @@ it.
 | Problem | Comes from |
 | --- | --- |
 | `too_few`, `wrong_size`, `sideboard_too_big` | `formats::limits_of` supplies size and sideboard limits. Copies count across both zones (CR 100.4a). Commander has no sideboard ([CR 903.5f](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)). |
-| `too_many_copies` | the shape's limit, per card over every row and printing, basics aside |
+| `too_many_copies` | `formats::copy_limit`, per card over every row and printing: the shape's number, or the one the card prints; none for basics |
 | `leaders`, `not_a_leader`, `cannot_lead_together`, `leaders_not_taken` | commander eligibility, by `decks::leader_of` |
 | `outside_identity` | every face of the card, a modal double-faced card's back included |
 | `banned`, `restricted`, `not_legal` | the format's verdict in the table; restricted means one copy |

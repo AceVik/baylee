@@ -1,5 +1,6 @@
 //! Reading keywords, replacement effects and how a land enters.
 
+use super::lane_static::LaneRead;
 use super::{Bound, Chain, Params, Tx, keyword_const, keyword_enter_modifier, keyword_static};
 
 impl Tx<'_> {
@@ -68,9 +69,6 @@ impl Tx<'_> {
         }
         if let Some(rest) = line.strip_prefix("Evoke:") {
             return self.evoke(rest);
-        }
-        if let Some(rest) = line.strip_prefix("Chapter:") {
-            return self.chapter(rest);
         }
         if let Some(rest) = line.strip_prefix("Ward:") {
             return match self.try_extra_ward(rest) {
@@ -536,6 +534,9 @@ impl Tx<'_> {
             ));
             return Some(());
         }
+        if self.lane_keyword_line(line) {
+            return Some(());
+        }
         let head = line.split(':').next().unwrap_or(line);
         let head = head.split(' ').next().unwrap_or(head);
         self.deny(format!("keyword `{head}`"))
@@ -709,6 +710,13 @@ impl Tx<'_> {
                      paid: &[], unpaid: &[Effect::SacrificeSelf] }}"
                 ));
             }
+        }
+        if let Some(each) = super::lane_static::mana_with_hybrids(raw) {
+            return Some(format!(
+                "Effect::PlayerMayPayManaEachThenElse {{ player: PlayerRel::You, \
+                 each: mana!(\"{each}\"), times: Amount::CountersOnSource(counters::AGE), \
+                 paid: &[], unpaid: &[Effect::SacrificeSelf] }}"
+            ));
         }
         self.deny(format!("cumulative upkeep `{raw}`"))
     }
@@ -908,7 +916,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("disguise `{rest}`"));
         }
-        let Some(mana) = super::printed_mana(rest) else {
+        let Some(mana) = super::lane_static::mana_with_hybrids(rest) else {
             return self.deny(format!("non-mana disguise `{rest}`"));
         };
         self.body.disguise = Some(format!("Some(mana!(\"{mana}\"))"));
@@ -966,11 +974,12 @@ impl Tx<'_> {
         Some(())
     }
 
-    /// `K:Chapter:<max>:<svar1>,<svar2>,...` (CR 715): Saga chapter triggers.
+    /// The abilities of `K:Chapter:<max>:<svar1>,<svar2>,...` (CR 715): each
+    /// `SVar` with the chapters that name it.
     ///
     /// Consecutive or non-adjacent chapters naming the same `SVar` share one
     /// multi-chapter `chapters!(&[...], ...)` ability (CR 715.2c).
-    pub(super) fn chapter(&mut self, rest: &str) -> Option<()> {
+    pub(super) fn chapter_groups<'l>(&self, rest: &'l str) -> Option<Vec<(&'l str, Vec<u8>)>> {
         let Some((max_raw, list)) = rest.split_once(':') else {
             return self.deny(format!("chapter `{rest}`"));
         };
@@ -989,66 +998,55 @@ impl Tx<'_> {
             return self.deny(format!("chapter count mismatch `{rest}`"));
         }
         let mut groups: Vec<(&str, Vec<u8>)> = Vec::new();
-        for (idx, name) in names.iter().enumerate() {
-            let Ok(chapter) = u8::try_from(idx + 1) else {
-                return self.deny(format!("chapter `{rest}`"));
-            };
-            if let Some((_, chapters)) = groups.iter_mut().find(|(seen, _)| *seen == *name) {
+        for (name, chapter) in names.into_iter().zip(1..=max) {
+            if let Some((_, chapters)) = groups.iter_mut().find(|(seen, _)| *seen == name) {
                 chapters.push(chapter);
             } else {
                 groups.push((name, vec![chapter]));
             }
         }
-        let prev_has_x = self.has_x;
-        let prev_spell = self.on_a_spell;
-        let prev_self = self.trigger_is_self;
-        self.has_x = false;
-        self.on_a_spell = false;
-        self.trigger_is_self = true;
-        let mut emitted = Vec::with_capacity(groups.len());
-        let ok = (|| {
-            for (name, chapters) in groups {
-                let Some(body) = self.svars.get(name).cloned() else {
-                    return self.deny(format!("chapter SVar `{name}` missing"));
-                };
-                let (chain, effects) = self.wave28b_read_chapter_chain(&body, name)?;
-                let targets = Self::target_req_expr(&chain)
-                    .map_or_default(|req| format!(", targets = Some({req})"));
-                let second_targets = Self::second_target_req_expr(&chain)
-                    .map_or_default(|req| format!(", second_targets = Some({req})"));
-                // How a division is announced is asked of a triggered
-                // ability (CR 603.3d), the form several chapters share.
-                let divides =
-                    effects.contains("DamageDivided {") || effects.contains("CountersDivided {");
-                match chapters.as_slice() {
-                    [chapter] if !divides => {
-                        if !second_targets.is_empty() && *chapter >= 16 {
-                            return self.deny(format!("unsupported chapter `{name}`"));
-                        }
-                        emitted.push(format!(
-                            "chapter!({chapter}, &[{effects}]{targets}{second_targets})"
-                        ));
-                    }
-                    many => {
-                        let nums = many
-                            .iter()
-                            .map(u8::to_string)
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        emitted.push(format!(
-                            "chapters!(&[{nums}], &[{effects}]{targets}{second_targets})"
-                        ));
-                    }
+        Some(groups)
+    }
+
+    /// Swaps what a rules line says about `X`, about being a spell and about
+    /// triggering on its own card, and returns what it said before. The
+    /// abilities of a Saga are read with `(false, false, true)`.
+    pub(super) fn swap_line_context(&mut self, to: (bool, bool, bool)) -> (bool, bool, bool) {
+        let from = (self.has_x, self.on_a_spell, self.trigger_is_self);
+        (self.has_x, self.on_a_spell, self.trigger_is_self) = to;
+        from
+    }
+
+    /// Reads one ability of a Saga, for the chapters that share it. It is
+    /// returned and not added to the body, where the next one would see it.
+    pub(super) fn chapter_group(&mut self, name: &str, chapters: &[u8]) -> Option<String> {
+        let Some(body) = self.svars.get(name).cloned() else {
+            return self.deny(format!("chapter SVar `{name}` missing"));
+        };
+        let (chain, effects) = self.wave28b_read_chapter_chain(&body, name)?;
+        let targets =
+            Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
+        let second_targets = Self::second_target_req_expr(&chain)
+            .map_or_default(|req| format!(", second_targets = Some({req})"));
+        // How a division is announced is asked of a triggered ability
+        // (CR 603.3d), the form several chapters share.
+        let divides = effects.contains("DamageDivided {") || effects.contains("CountersDivided {");
+        Some(match chapters {
+            [chapter] if !divides => {
+                if !second_targets.is_empty() && *chapter >= 16 {
+                    return self.deny(format!("unsupported chapter `{name}`"));
                 }
+                format!("chapter!({chapter}, &[{effects}]{targets}{second_targets})")
             }
-            Some(())
-        })();
-        self.has_x = prev_has_x;
-        self.on_a_spell = prev_spell;
-        self.trigger_is_self = prev_self;
-        ok?;
-        self.body.abilities.extend(emitted);
-        Some(())
+            many => {
+                let nums = many
+                    .iter()
+                    .map(u8::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("chapters!(&[{nums}], &[{effects}]{targets}{second_targets})")
+            }
+        })
     }
 
     /// `K:Equip:<cost>[:<valid>:<desc>][:<mod>...]` (CR 702.6a).
@@ -1457,7 +1455,7 @@ impl Tx<'_> {
         if rest.contains(':') {
             return self.deny(format!("a `Flashback` with extra fields `{rest}`"));
         }
-        let (mana, raw_parts) = self.cost_pieces(rest)?;
+        let (mana, raw_parts) = self.lane_flashback_pieces(rest)?;
         // `cast_wizard` pays `TapN { .. }` (not `TapOther`) for alternative
         // / flashback spell casts (`paid_as_an_alternative_cost`), so promote
         // single-permanent `tapXType<1/...>` from `TapOther` to `TapN { .. }`.
@@ -1670,13 +1668,16 @@ impl Tx<'_> {
             Some(c) => {
                 // Keep 4-field `etbCounter:KIND:amt:Prose...` (with omitted condition
                 // colon slot) refused instead of parsing prose as parameters.
-                if desc_raw.is_none() && !c.contains('$') {
+                if desc_raw.is_none() && super::lane_static::tells_the_whole_entry(c) {
+                    None
+                } else if desc_raw.is_none() && !c.contains('$') {
                     return self.deny("keyword `etbCounter`".to_string());
+                } else {
+                    let Some(cond_expr) = self.etb_counter_condition(c) else {
+                        return self.deny("keyword `etbCounter`".to_string());
+                    };
+                    Some(cond_expr)
                 }
-                let Some(cond_expr) = self.etb_counter_condition(c) else {
-                    return self.deny("keyword `etbCounter`".to_string());
-                };
-                Some(cond_expr)
             }
         };
         let Some(kind) = super::counter_kind(kind_raw.trim()) else {
@@ -2493,8 +2494,13 @@ impl Tx<'_> {
         if self.body.optional_cost.is_some() || self.body.optional_cost_grants_flash {
             return self.deny("a second optional additional cost on one face".to_string());
         }
-        let (mana, _) = self.parse_alt_cost_pieces("MayFlashCost", rest, false, true)?;
-        let cost = crate::body::cost_literal(&mana, &[]);
+        let cost = match self.lane_flash_cost_with_parts(rest) {
+            LaneRead::Mine(cost) => cost?,
+            LaneRead::NotMine => {
+                let (mana, _) = self.parse_alt_cost_pieces("MayFlashCost", rest, false, true)?;
+                crate::body::cost_literal(&mana, &[])
+            }
+        };
         self.body.optional_cost = Some(format!("Some({cost})"));
         self.body.optional_cost_grants_flash = true;
         self.body.notes.push("optional flash cost".to_string());
@@ -3510,6 +3516,7 @@ impl Tx<'_> {
     /// `K:Affinity:<valid>` (CR 702.41a): "This spell costs {1} less to cast
     /// for each [text] you control."
     pub(super) fn affinity(&mut self, rest: &str) -> Option<()> {
+        let rest = super::lane_static::affinity_without_label(rest);
         if rest.contains(':') {
             return self.deny(format!("an `Affinity` with extra fields `{rest}`"));
         }
@@ -3758,7 +3765,10 @@ impl Tx<'_> {
                     }
                 }
             }
-            'T' => self.triggered(spec),
+            'T' => {
+                self.on_printed_trigger = true;
+                self.triggered(spec)
+            }
             'S' if self.is_ai_only_static(spec) => Some(()),
             'S' if Self::should_bypass_extra_static(spec) => self.static_ability(spec),
             'S' => match self.try_extra_static(spec) {
@@ -3853,6 +3863,11 @@ impl Tx<'_> {
             }
             self.body.abilities.push(expr);
             return Some(());
+        }
+        if event == "ProduceMana"
+            && let LaneRead::Mine(read) = self.lane_tapped_mana_type(&p)
+        {
+            return read;
         }
         if event == "DamageDone" && p.peek("ValidCause") == Some("Spell.IsTargeting Self") {
             return self.bronze_horse_prevention(p);
@@ -5084,12 +5099,10 @@ impl Tx<'_> {
 
     fn modular_keyword(&mut self, rest: &str) -> Option<()> {
         self.require_permanent_keyword("Modular")?;
-        let Ok(n) = rest.trim().parse::<u32>() else {
+        let Some(entry) = super::lane_static::modular_entry(rest) else {
             return self.deny(format!("keyword `Modular:{rest}`"));
         };
-        self.body
-            .enter_modifiers
-            .push(format!("EnterModifier::modular({n})"));
+        self.body.enter_modifiers.push(entry);
         if self
             .body
             .keywords
@@ -5413,24 +5426,8 @@ impl Tx<'_> {
         {
             return self.deny("unsupported `ClassLevelGained` execution chain".to_string());
         }
-        let targets = chain.target.as_deref().map_or_default(|t| {
-            if let Some(max) = chain.target_up_to {
-                if max == 1 {
-                    format!(", targets = Some(TargetReq::up_to_one({t}))")
-                } else {
-                    format!(", targets = Some(TargetReq::up_to({t}, {max}))")
-                }
-            } else if let Some(n) = chain.target_exact {
-                format!(", targets = Some(TargetReq::exactly({t}, {n}))")
-            } else if let Some((min, max)) = chain.target_range {
-                format!(
-                    ", targets = Some({})",
-                    Self::wave28a_format_range_req(t, min, max)
-                )
-            } else {
-                format!(", targets = Some(TargetReq::one({t}))")
-            }
-        });
+        let targets =
+            Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
         self.body.abilities.push(format!(
             "triggered!(Trigger::ClassLevelGained({level}), &[{}]{targets})",
             chain.effects.join(", ")
@@ -5473,6 +5470,12 @@ impl Tx<'_> {
                 return self
                     .deny("`Overload` beside other spell costs or multiple abilities".to_string());
             }
+            if let Some(several) =
+                super::lane_values::overload_of_several(&self.body.abilities[0], &overload_mana)
+            {
+                self.body.abilities[0] = several;
+                return Some(());
+            }
             let Some((effect_raw, filter_ref)) = parse_single_target_spell(&self.body.abilities[0])
             else {
                 return self.deny("`Overload` on an unsupported spell shape".to_string());
@@ -5504,7 +5507,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn push_keyword_once(&mut self, bit: &str) {
+    pub(super) fn push_keyword_once(&mut self, bit: &str) {
         if !self.body.keywords.iter().any(|k| k == bit) {
             self.body.keywords.push(bit.to_string());
         }
@@ -5947,7 +5950,9 @@ impl Tx<'_> {
 
     /// `K:Firebending:<N|X>[:<prose>]` (`CR 702.189a`): attack trigger adding N/X `{R}` until end of combat.
     fn firebending_keyword(&mut self, rest: &str) -> Option<()> {
-        self.require_creature_permanent("Firebending")?;
+        if !self.type_line.split_whitespace().any(|w| w == "Vehicle") {
+            self.require_creature_permanent("Firebending")?;
+        }
         let mut fields = rest.split(':');
         let amt_raw = fields.next()?.trim();
         let _prose = fields.next();
@@ -6342,7 +6347,7 @@ fn is_single_rust_expr(slice_body: &str) -> bool {
     depth == 0 && !slice_body.is_empty()
 }
 
-fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
+pub(super) fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
     if effect_raw == "Effect::TapTarget" {
         return Some(format!("Effect::TapAll {{ filter: {filter_ref} }}"));
     }

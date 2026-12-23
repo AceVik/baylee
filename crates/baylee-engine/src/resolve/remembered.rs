@@ -282,8 +282,25 @@ fn harvest_captured(
             }
         }
     } else {
+        let awaited: Vec<ObjectId> = res
+            .subject
+            .awaited_entries
+            .extract_if(.., |id| explicit_ids.contains(id))
+            .collect();
         for &id in explicit_ids {
-            push_unique(&mut ids, id);
+            let entered = || {
+                state.journal.entries().iter().any(|e| {
+                    e.seq > since_seq
+                        && matches!(
+                            e.event,
+                            GameEvent::ZoneChanged { object, to: Zone::Battlefield, .. }
+                                if object == id
+                        )
+                })
+            };
+            if !awaited.contains(&id) || entered() {
+                push_unique(&mut ids, id);
+            }
         }
     }
 

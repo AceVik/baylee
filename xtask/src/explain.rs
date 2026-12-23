@@ -1,7 +1,7 @@
 //! `explain` and `pool-dump`.
 
 use crate::{
-    BTreeMap, Path, fs, refusal_cause, scriptgen, scripts_root, scryfall, stubgen, tokengen,
+    BTreeMap, Path, fs, named_refusal_cause, scriptgen, scripts_root, scryfall, stubgen, tokengen,
 };
 
 pub(crate) fn pool_dump(out: &Path) -> anyhow::Result<()> {
@@ -24,6 +24,7 @@ pub(crate) fn explain(
     name: &str,
     scripts_dir: &Path,
     cache: &Path,
+    blockers: bool,
 ) -> anyhow::Result<()> {
     let cache = root.join(cache);
     let agent = ureq::Agent::new_with_defaults();
@@ -72,8 +73,12 @@ pub(crate) fn explain(
             } else {
                 println!(
                     "refused: {}",
-                    refusal_cause(&parsed, &cats, tokens.as_ref())
+                    named_refusal_cause(&parsed, &cats, tokens.as_ref())
                 );
+                if blockers {
+                    let diagnosis = scriptgen::diagnose(&parsed, &cats, tokens.as_ref());
+                    print!("{}", crate::blockers::Tree(&diagnosis));
+                }
             }
         } else {
             println!("card-script reference: no script found for {name:?}");

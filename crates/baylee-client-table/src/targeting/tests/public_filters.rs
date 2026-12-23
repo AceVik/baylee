@@ -24,6 +24,7 @@ fn source_damage_history_stays_unknown_even_with_marked_damage() {
         for filter in [
             &Filter::DealtDamageToSourceThisTurn,
             &Filter::DealtDamageBySourceThisTurn,
+            &Filter::DealtDamageToPlayerThisTurn(baylee_cards_dsl::effect::PlayerRel::You),
         ] {
             assert_eq!(matches(&view, &object, filter), None);
             assert_eq!(matches(&view, &object, &Filter::Not(filter)), None);

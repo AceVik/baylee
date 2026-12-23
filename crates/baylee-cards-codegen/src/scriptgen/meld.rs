@@ -1,7 +1,7 @@
 //! Lowering Forge `MeldPair:` / `AlternateMode:Meld` cards and `AB$ Meld` /
 //! `DB$ Meld` effects (`CR 701.42`).
 
-use super::{CardScript, Params, SubtypeCatalogs, TokenLookup, Tx, card_type_const, color_word};
+use super::{CardBody, CardScript, Params, SubtypeCatalogs, Tx, card_type_const, color_word};
 use std::fmt::Write as _;
 
 /// Name of the file-local melded-back `TokenDef` static emitted above a
@@ -14,9 +14,8 @@ pub(super) const MELDED_STATIC: &str = "MELDED_FACE";
 pub(super) fn build_melded_token_static(
     melded: &CardScript,
     cats: &SubtypeCatalogs,
-    tokens: Option<&TokenLookup>,
+    body: CardBody,
 ) -> Option<String> {
-    let body = super::transcode_face(melded, cats, tokens, String::new(), true, None)?;
     if melded.script_name.trim().is_empty() || has_unsupported_melded_fields(&body) {
         return None;
     }
@@ -250,6 +249,8 @@ fn has_unsupported_melded_fields(body: &crate::body::CardBody) -> bool {
         squad,
         offspring,
         fuse,
+        beam_me_up,
+        copies,
         behold_or_pay,
         mutate,
         plot,
@@ -318,6 +319,8 @@ fn has_unsupported_melded_fields(body: &crate::body::CardBody) -> bool {
         escape,
         squad,
         offspring,
+        beam_me_up,
+        copies,
         behold_or_pay,
         mutate,
         plot,

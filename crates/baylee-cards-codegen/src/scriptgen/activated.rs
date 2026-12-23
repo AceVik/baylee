@@ -1,5 +1,6 @@
 //! Reading activated abilities, spells, charms and their conditions.
 
+use super::trace::{self, Reader};
 use super::{
     Bound, Chain, Params, Price, Tx, asks_for_an_object, cost_parts, count_bound, counter_kind,
     hybrid_pair, on_the_battlefield, printed_mana,
@@ -26,6 +27,10 @@ pub(super) enum OptionalTriggerPrice {
     ExileSelfFromGraveyard {
         reflexive: bool,
     },
+    /// The same cost on a card's own way to the graveyard from anywhere or
+    /// from a library: `MayDo { &[ExileEventCardFromGraveyard, {effects}] }`,
+    /// which does not ask once the card has left the graveyard.
+    ExileEventCard,
     /// `Cost$ Sac<1/OriginalHost>` on a granted `AddTrigger$` `ImmediateTrigger`
     /// (*Spare Dagger*, *Sunfire Torch*): emits `MayDo { &[SacrificeGrantor] },
     /// ReflexiveTrigger { SacrificedGrantor }`.
@@ -38,6 +43,9 @@ pub(super) enum OptionalTriggerPrice {
         mana: String,
         life: u32,
     },
+    /// An instruction the player may follow, and the rest with it:
+    /// `Cost$ Draw<2/You>`.
+    Instruction(String),
     ChooseNumberPay {
         pay_kind: &'static str,
         prompt: &'static str,
@@ -847,7 +855,7 @@ impl Tx<'_> {
         let had_defined_player = probe.has("CheckDefinedPlayer");
         let mut condition = self.condition_with_prose(&mut probe, &line_prose)?;
         let present_read = !condition.is_empty();
-        if !is_activated && present_read {
+        if !is_activated && present_read && !self.lane_filter_cast_only_if() {
             return self.deny("`IsPresent$` on a spell line".to_string());
         }
         let life_total_read = had_life_total && !probe.has("LifeTotal");
@@ -1655,6 +1663,9 @@ impl Tx<'_> {
             format!("TargetReq::one({t})")
         };
         let req = match chain.target_constraint {
+            constraint if let Some(counted) = super::target_count::counted_req(t, constraint) => {
+                counted
+            }
             Some(constraint) => format!("{base}.with_constraint({constraint})"),
             None => base,
         };
@@ -2251,7 +2262,9 @@ impl Tx<'_> {
         let in_hand = activation_zone == Some("Hand");
         let prev_grave = std::mem::replace(&mut self.in_graveyard_activation, in_graveyard);
         let prev_hand = std::mem::replace(&mut self.in_hand_activation, in_hand);
-        let res = self.parse_activated_cost_inner(raw, in_graveyard, in_hand);
+        let res = trace::reading(Reader::Cost, raw, || {
+            self.parse_activated_cost_inner(raw, in_graveyard, in_hand)
+        });
         self.in_graveyard_activation = prev_grave;
         self.in_hand_activation = prev_hand;
         res
@@ -3442,6 +3455,12 @@ impl Tx<'_> {
     }
 
     fn condition_with_prose(&mut self, p: &mut Params, line_prose: &str) -> Option<String> {
+        trace::reading(Reader::Condition, "", || {
+            self.condition_inner(p, line_prose)
+        })
+    }
+
+    fn condition_inner(&mut self, p: &mut Params, line_prose: &str) -> Option<String> {
         if let Some(cond_raw) = p.peek("Condition")
             && !p.has("IsPresent")
             && let Some(cond) = Self::named_condition(cond_raw)
@@ -3459,7 +3478,9 @@ impl Tx<'_> {
                 Some(Bound::AtMost(n)) => {
                     Some(format!(", condition = Some(Condition::LifeAtMost({n}))"))
                 }
-                _ => self.deny(format!("`LifeAmount$ {life_amount}`")),
+                _ => Self::lane_filter_exact_life(&life_amount)
+                    .map(|cond| format!(", condition = Some({cond})"))
+                    .or_else(|| self.deny(format!("`LifeAmount$ {life_amount}`"))),
             };
         }
         if let Some(player_raw) = p.peek("CheckDefinedPlayer")
@@ -3484,6 +3505,7 @@ impl Tx<'_> {
         self.present_clause_with_prose(p, valid, "")
     }
 
+    #[allow(clippy::too_many_lines)]
     fn present_clause_with_prose(
         &mut self,
         p: &mut Params,
@@ -3495,6 +3517,11 @@ impl Tx<'_> {
         }
         if p.take("IsPresent2").is_some() {
             return self.deny("a second `IsPresent2$` clause".to_string());
+        }
+        let respelled = self.lane_filter_respell_present(p, valid);
+        let valid = respelled.as_deref().unwrap_or(valid);
+        if let Some(read) = self.lane_filter_present(p, valid) {
+            return read;
         }
         if p.peek("PresentZone") == Some("Graveyard")
             && (p.peek("PresentPlayer") == Some("You")
@@ -4120,6 +4147,9 @@ impl Tx<'_> {
                 rest,
                 OptionalTriggerPrice::CostPart("Sacrifice(&Filter::This)".to_string()),
             ));
+        }
+        if let Some(done) = self.values_trigger_price(cost, &rest) {
+            return Some((rest, OptionalTriggerPrice::Instruction(done)));
         }
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let parsed = if cost == "Forage" {

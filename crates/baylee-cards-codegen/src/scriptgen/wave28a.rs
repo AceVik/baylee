@@ -129,6 +129,9 @@ impl Tx<'_> {
                     || (is_obj_spec && Self::is_valid_superset(cv, valid))
             })
             || (is_obj_spec && matches!(def, "Count$Valid Card" | "Count$Valid Permanent"))
+            || (spec.starts_with("TargetSpec::CardInFirstTargetsGraveyard(")
+                && valid == "Card"
+                && def == "Count$ValidGraveyard Card.OwnedBy TargetedPlayer")
             || (api == "ChangeZone"
                 && p.peek("Origin") == Some("Graveyard")
                 && def.strip_prefix("Count$ValidGraveyard ").is_some_and(|cv| {
@@ -1565,13 +1568,14 @@ impl Tx<'_> {
                 "None",
                 "Effect::ReturnToHand { target: TargetSpec::EventObject }",
             ),
-            "Sacrifice" | "SacrificeCtrl" => ("None", "Effect::SacrificeEvent"),
+            "Sacrifice" => ("None", super::lane_values::SACRIFICE_IT),
+            "SacrificeCtrl" => ("None", "Effect::SacrificeEvent"),
             "Exile" => ("None", "Effect::exile(TargetSpec::EventObject)"),
             "YourHand" => (
                 "Some(PlayerRel::You)",
                 "Effect::ReturnToHand { target: TargetSpec::EventObject }",
             ),
-            "YourSacrifice" => ("Some(PlayerRel::You)", "Effect::SacrificeEvent"),
+            "YourSacrifice" => ("Some(PlayerRel::You)", super::lane_values::SACRIFICE_IT),
             "YourExile" => (
                 "Some(PlayerRel::You)",
                 "Effect::exile(TargetSpec::EventObject)",

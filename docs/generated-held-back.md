@@ -17,6 +17,7 @@ never a reason to edit a card by hand.
 - Eladamri, Lord of Leaves Avatar: a Vanguard card. It prints `{G}{G}` in its mana trigger while Scryfall carries an empty `color_identity`, tripping `lints::tests::faces::no_card_hides_a_color_it_prints`, and no deck holds a Vanguard.
 - Bolshack Dragon: its creature type `Armored` is in no Scryfall catalog, so it has no constant. A type of our own would join every "choose a creature type" list and move old replays.
 - Omenpath to Naya: its land type `Omenpath` is in no Scryfall catalog, so it has no constant.
+- Found by the reviews of 22.12.2026: the script says less than the card prints. Blink's token has no colour (printed black), Qala, Ajani's Pridemate leaves out "you control", Vault 12: The Necropolis "creature" in its third chapter, and Soul of Emancipation "other".
 
 ## Engine gaps
 
@@ -27,8 +28,25 @@ never a reason to edit a card by hand.
 - Sekki, Seasons' Guide: `DamageRider::is_valid_op` refuses `Effect::RemoveCounters`, which its prevention rider removes the counters with.
 - **Hydra Trainer** allows exert as an attack cost before the linked targeted trigger is put on the stack. The generated body waits until an attack trigger resolves to ask about exerting (CR 508.1g, 607.2h, 701.43d).
 - **Last March of the Ents** permits any number of creature cards from hand. The generated choice rejects selections larger than 255 in games that can legally hold more eligible cards (CR 107.1c).
-- **Pack Hunt** (`3ee41993-9d14-43a8-bf92-433c4f3aab01`) stays a stub. Its search must reveal and put the finds into hand before shuffling. A found commander still needs its owner's choice to move it to the command zone instead of their hand (CR 903.9b).
+- **Metalworker** stays played in part, and **Sacellum Godspeaker**, though `Implemented`, has the same fault: the reveal makes no mana. `Amount::ThisWay` counts the journal after the `StackObjectResolved` of the resolving object, and a mana ability never has one (`resolve/this_way.rs`, `entries`), so the count is 0 (CR 605.3b). The fix gives a mana ability a start of its own to count from, behind a rules revision.
+- **Foreshadow** stays played in part: naming the right half of a split card ("Ice" for Fire // Ice) does not match, because the object keeps its left half's name off the stack (CR 709.4a gives it both). `Filter::NamedBySource` has the gap for every card that uses it (Predict, Cabal Therapy and others already in the pool); `resolve/names.rs` (`matches_name`) already compares Rooms by both names.
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
+- Found by the reviews of 22.12.2026. These cards read in full and do not play as printed yet:
+  - "Each creature deals damage" is one damage event per dealer inside `ForEachMatching` instead of one for all: Moonlight Hunt, Sarkhan the Mad, Solar Blaze, The Akroan War, Case of the Gateway Express, Bartz and Boko, The Bears of Littjara.
+  - Damage to a player or creature and to others at once is dealt as two events: Chandra's Flame Wave, Chandra, Bold Pyromancer, Chandra, Flame's Fury.
+  - `AltCostPaid` is true after any alternative cost, not only after the one the card names: Latchkey Faerie, Morsel Theft, Earwig Squad (prowl), Reckless Bushwhacker, Tyrant of Valakut (surge), Rafter Demon, Rix Maadi Reveler (spectacle).
+  - Last known information is missing: Denry Klin, Editor in Chief (its counters), Breathkeeper Seraph (its pair), Earthbender Ascension and Wishing Well (the counters of a departed source in a "when you do" ability).
+  - Several mana replacements on one tap apply in list order, where the controller chooses (CR 616.1): Reality Twist, Naked Singularity.
+  - `ObjectOfFirstTargetsPlayer` is never bound for a second target, so nothing can be chosen: Searing Blaze, Soul of Shandalar.
+  - "Destroyed this way" also counts what came back or replaced the destruction: Descent of the Dragons, Rampage of the Clans.
+  - Verdant Command counters every activated ability of a planeswalker, not only loyalty abilities. Sundering Archaic's converge counts 0, because the walk that records the colours spent does not read a trigger's target filter. Ember Gale misses a creature that arrives later in the turn (CR 611.2c).
+- Found by the reviews of the second bundle of 22.12.2026. The script says less than the card prints: Compleat Devotion leaves out "you control", Admiral Brass, Unsinkable "creature". The reader says something else than the card: Covetous Urge and Psychic Intrusion let a player play the exiled card where only casting is printed, Hired Giant makes every other player search where each of them may, Splash Portal asks for the creature type only after the blink, Blood for Bones does not leave the first card out of "another creature card", and Sandman, Shifting Scoundrel and Slimefoot and Squee return two cards in two events instead of one.
+- Found by the same reviews. These cards read in full and do not play as printed yet:
+  - Players decide and act one after the other, so a later one sees what an earlier one did (CR 101.4): The Death of Gwen Stacy, Raphael's Technique, Ruin Grinder, Variable Chaser // Arc of Fortune.
+  - "Opponents attacked this turn" is recorded only when a card asks, and the target requirements are not among those asked: Galvanizing Tenor, Martok, Hero of the Empire.
+  - The scry event carries the number asked for, not the number of cards looked at: Elrond, Master of Healing, Elvish Mariner.
+  - "Each other" in a static power count is asked about the source: Heroes' Podium. `SharesAColorWith` and `SharesCreatureTypeWith` skip the candidate itself: Konda's Banner.
+  - Myrkul, Lord of Bones keeps the subtypes of types its copy no longer has. Decaying Soil's granted trigger sees the creature that switched it on. Wildfire Howl's gift deals its damage as two events. Inferno Hellion's intervening "if" also asks that it is still on the battlefield. A "when you do" inside Shaun & Rebecca, Agents' mana ability never triggers. Worlds Within Worlds also counts what came back while it exiled. Cadric, Soul Kindler's token loses haste at end of turn.
 
 ## Identity clashes
 

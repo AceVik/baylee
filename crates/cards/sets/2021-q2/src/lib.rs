@@ -37,6 +37,8 @@ pub mod aeve_progenitor_ooze;
 pub mod ageless_guardian;
 #[path = "c21/alibou_ancient_witness.rs"]
 pub mod alibou_ancient_witness;
+#[path = "mh2/altar_of_the_goyf.rs"]
+pub mod altar_of_the_goyf;
 #[path = "c21/angel_of_the_ruins.rs"]
 pub mod angel_of_the_ruins;
 #[path = "stx/arcane_subtraction.rs"]
@@ -63,6 +65,8 @@ pub mod archon_of_cruelty;
 pub mod archway_commons;
 #[path = "mh2/arcus_acolyte.rs"]
 pub mod arcus_acolyte;
+#[path = "stx/ardent_dustspeaker.rs"]
+pub mod ardent_dustspeaker;
 #[path = "stx/arrogant_poet.rs"]
 pub mod arrogant_poet;
 #[path = "c21/audacious_reshapers.rs"]
@@ -199,6 +203,8 @@ pub mod crackle_with_power;
 pub mod cram_session;
 #[path = "stx/creative_outburst.rs"]
 pub mod creative_outburst;
+#[path = "c21/creative_technique.rs"]
+pub mod creative_technique;
 #[path = "stx/crushing_disappointment.rs"]
 pub mod crushing_disappointment;
 #[path = "pstx/culling_ritual.rs"]
@@ -217,6 +223,8 @@ pub mod cursed_mirror;
 pub mod daemogoth_titan;
 #[path = "stx/daemogoth_woe_eater.rs"]
 pub mod daemogoth_woe_eater;
+#[path = "pmh2/dakkon_shadow_slayer.rs"]
+pub mod dakkon_shadow_slayer;
 #[path = "pmh2/damn.rs"]
 pub mod damn;
 #[path = "mh2/darkmoss_bridge.rs"]
@@ -257,6 +265,8 @@ pub mod dragon_s_rage_channeler;
 pub mod dragonsguard_elite;
 #[path = "pstx/dramatic_finale.rs"]
 pub mod dramatic_finale;
+#[path = "pstx/dream_strix.rs"]
+pub mod dream_strix;
 #[path = "pmh2/dress_down.rs"]
 pub mod dress_down;
 #[path = "mh2/drey_keeper.rs"]
@@ -301,6 +311,8 @@ pub mod ethersworn_sphinx;
 pub mod eureka_moment;
 #[path = "stx/excavated_wall.rs"]
 pub mod excavated_wall;
+#[path = "c21/excavation_technique.rs"]
+pub mod excavation_technique;
 #[path = "stx/exhilarating_elocution.rs"]
 pub mod exhilarating_elocution;
 #[path = "stx/expanded_anatomy.rs"]
@@ -435,6 +447,8 @@ pub mod harmonic_prodigy;
 pub mod harness_infinity;
 #[path = "mh2/healer_s_flock.rs"]
 pub mod healer_s_flock;
+#[path = "c21/healing_technique.rs"]
+pub mod healing_technique;
 #[path = "stx/heated_debate.rs"]
 pub mod heated_debate;
 #[path = "mh2/hell_mongrel.rs"]
@@ -455,6 +469,8 @@ pub mod ignoble_hierarch;
 pub mod illuminate_history;
 #[path = "stx/illustrious_historian.rs"]
 pub mod illustrious_historian;
+#[path = "c21/incarnation_technique.rs"]
+pub mod incarnation_technique;
 #[path = "pmh2/inevitable_betrayal.rs"]
 pub mod inevitable_betrayal;
 #[path = "c21/inferno_project.rs"]
@@ -475,6 +491,8 @@ pub mod introduction_to_prophecy;
 pub mod jade_avenger;
 #[path = "mh2/jewel_eyed_cobra.rs"]
 pub mod jewel_eyed_cobra;
+#[path = "mh2/junk_winder.rs"]
+pub mod junk_winder;
 #[path = "pmh2/kaldra_compleat.rs"]
 pub mod kaldra_compleat;
 #[path = "mh2/kaleidoscorch.rs"]
@@ -557,6 +575,8 @@ pub mod mavinda_students_advocate;
 pub mod mental_journey;
 #[path = "stx/mentor_s_guidance.rs"]
 pub mod mentor_s_guidance;
+#[path = "stx/mercurial_transformation.rs"]
+pub mod mercurial_transformation;
 #[path = "mh2/mine_collapse.rs"]
 pub mod mine_collapse;
 #[path = "mh2/mistvault_bridge.rs"]
@@ -707,6 +727,8 @@ pub mod reinterpret;
 pub mod reject;
 #[path = "stx/relic_sloth.rs"]
 pub mod relic_sloth;
+#[path = "c21/replication_technique.rs"]
+pub mod replication_technique;
 #[path = "stx/resculpt.rs"]
 pub mod resculpt;
 #[path = "pmh2/resurgent_belief.rs"]
@@ -727,6 +749,8 @@ pub mod rise_of_extus;
 pub mod rishadan_dockhand;
 #[path = "mh2/road.rs"]
 pub mod road;
+#[path = "stx/rootha_mercurial_artist.rs"]
+pub mod rootha_mercurial_artist;
 #[path = "c21/rousing_refrain.rs"]
 pub mod rousing_refrain;
 #[path = "pstx/rowan_scholar_of_sparks.rs"]
@@ -759,6 +783,8 @@ pub mod secret_rendezvous;
 pub mod sedgemoor_witch;
 #[path = "pstx/selfless_glyphweaver.rs"]
 pub mod selfless_glyphweaver;
+#[path = "c21/sequence_engine.rs"]
+pub mod sequence_engine;
 #[path = "stx/serpentine_curve.rs"]
 pub mod serpentine_curve;
 #[path = "pmh2/serra_s_emissary.rs"]
@@ -919,6 +945,8 @@ pub mod thornglint_bridge;
 pub mod thought_monitor;
 #[path = "mh2/thraben_watcher.rs"]
 pub mod thraben_watcher;
+#[path = "stx/thrilling_discovery.rs"]
+pub mod thrilling_discovery;
 #[path = "stx/thunderous_orator.rs"]
 pub mod thunderous_orator;
 #[path = "mh2/tide_shaper.rs"]

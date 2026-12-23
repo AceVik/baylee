@@ -1,6 +1,7 @@
 //! Script spellings to DSL constants: costs, counters, colours, card types
 //! and keywords.
 
+use super::trace::{self, Reader};
 use super::{BTreeMap, amount};
 
 /// A `Cost$` value split into its parts.
@@ -97,6 +98,10 @@ pub(super) fn on_the_battlefield(expr: &str) -> String {
 /// CR 122.1a is one rule over an open-ended set of pairs: the corpus prints
 /// eleven of them and a table of names would go silent on the twelfth.
 pub(super) fn counter_kind(code: &str) -> Option<String> {
+    trace::reading(Reader::Counter, code, || counter_kind_inner(code))
+}
+
+fn counter_kind_inner(code: &str) -> Option<String> {
     if let Some(pt) = pt_counter(code) {
         return Some(pt);
     }
