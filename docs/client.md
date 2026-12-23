@@ -8106,7 +8106,8 @@ Which taps the header stands for is the whole of the judgement, and it is
 union over its taps rather than a list of abilities, and a colour offered
 twice is one pip. It goes to a tap that costs the tap and nothing more, since
 a disc shows no price: Mana Confluence under a Chromatic Lantern pours through
-the grant, and Havenwood Battleground's `{G}` never sacrifices it. Then to the
+the grant, and Havenwood Battleground's `{G}` never sacrifices it. A priced tap
+beside any other is a row, two priced ones are two. Then to the
 tap a player can foresee — an `Offer` carries whether what one press pours is
 a number at all, and a pip promises one mana of the colour pressed — and then
 to the tap that will not stop to ask. Harabaz
