@@ -207,7 +207,7 @@ fn a_late_highlander_rating_keeps_the_local_milestone_and_toolbar_in_place() {
             .find(|id| {
                 world
                     .get::<Text>(*id)
-                    .is_some_and(|t| t.0 == "Baylee Highlander")
+                    .is_some_and(|t| t.0 == "European Highlander")
             })
             .unwrap();
         let area = bounds(world, label);

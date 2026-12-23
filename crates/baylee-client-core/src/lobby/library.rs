@@ -13,7 +13,7 @@ pub struct HouseDeck {
     /// Display name.
     pub name: String,
     /// Format, as published by the server.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "super::format_key")]
     pub format: String,
     /// `preconstructed` for a retail product, `house` for a deck published to
     /// be played with; empty from a gateway that does not say.

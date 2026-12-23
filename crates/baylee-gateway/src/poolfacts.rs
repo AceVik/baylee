@@ -23,9 +23,13 @@ use axum::extract::{Query, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
+use baylee_cards::formats::{EUROPEAN_BANS, HIGHLANDER, highlander_verdict};
+use baylee_cardtext::Legality;
 use baylee_catalog::{CardLine, Catalog, PoolFacts, PoolFactsBody, PoolRecords};
+use baylee_core::ids::CardIndex;
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -120,14 +124,30 @@ fn assemble(records: &PoolRecords) -> PoolFactsBody {
             if legalities.is_none() && printed.is_none() {
                 return None;
             }
+            let mut legalities = legalities.cloned().unwrap_or_default();
+            add_highlander(card.index, &mut legalities);
             Some(CardLine {
                 index: card.index,
-                legalities: legalities.cloned().unwrap_or_default(),
+                legalities,
                 printed: printed.cloned().unwrap_or_default(),
             })
         })
         .collect();
     PoolFactsBody::assemble(records.sets.clone(), lines)
+}
+
+/// Adds European Highlander's verdict, which no feed has: Vintage's paper
+/// cards, with the council's bans. In the table and not left to its readers,
+/// so a client and a runner of any age hold the list this gateway holds.
+fn add_highlander(card: u32, legalities: &mut BTreeMap<String, String>) {
+    let Some(vintage) = legalities.get("vintage").and_then(|w| Legality::of(w)) else {
+        return;
+    };
+    let banned = EUROPEAN_BANS.contains(&CardIndex::new(card));
+    legalities.insert(
+        HIGHLANDER.to_owned(),
+        highlander_verdict(vintage, banned).word().to_owned(),
+    );
 }
 
 /// The first 16 hex digits of the SHA-256 of `bytes`.
@@ -307,6 +327,43 @@ mod tests {
         let body: PoolFactsBody = serde_json::from_slice(&held.body).expect("reading it back");
         assert!(body.cards.is_empty());
         sandbox.close().await;
+    }
+
+    /// The council's word stands in the table beside the feed's, and only
+    /// where the feed says what Vintage takes.
+    #[test]
+    fn the_table_holds_the_councils_verdicts() {
+        let oracle = |name: &str| {
+            let index = baylee_cards::decks::by_name(name).expect("in the pool");
+            let def = baylee_cards::by_index(index).expect("in the registry");
+            (index.get(), def.oracle_id.to_owned())
+        };
+        let mut records = PoolRecords::default();
+        for (name, format, word) in [
+            ("Mind Stone", "vintage", "legal"),
+            ("Sol Ring", "vintage", "restricted"),
+            ("Ponder", "vintage", "restricted"),
+            ("Contract from Below", "vintage", "banned"),
+            ("Skullclamp", "vintage", "legal"),
+            ("Opt", "modern", "legal"),
+        ] {
+            records.verdicts.insert(
+                oracle(name).1,
+                [(format.to_owned(), word.to_owned())].into(),
+            );
+        }
+        let table = PoolFacts::from(assemble(&records));
+        let said = |name: &str| {
+            table
+                .of(oracle(name).0)
+                .and_then(|card| card.legality(HIGHLANDER))
+        };
+        assert_eq!(said("Mind Stone"), Some(Legality::Legal));
+        assert_eq!(said("Sol Ring"), Some(Legality::Banned));
+        assert_eq!(said("Ponder"), Some(Legality::Legal));
+        assert_eq!(said("Contract from Below"), Some(Legality::Banned));
+        assert_eq!(said("Skullclamp"), Some(Legality::Legal), "on trial");
+        assert_eq!(said("Opt"), None, "no word of Vintage's");
     }
 
     #[test]

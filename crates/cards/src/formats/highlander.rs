@@ -1,22 +1,58 @@
-//! Highlander formats share the catalog's paper-card coverage. Only the
-//! Ranked variant inherits Vintage restrictions. European Highlander has
-//! its own council and an independent ban list.
+//! European Highlander, the one Highlander this game plays: at least a
+//! hundred cards, one of each but basic lands and cards that say otherwise,
+//! no sideboard, and the council's own bans over Vintage's paper cards
+//! (owner, 23.12.2026; until 0.5.0 Ranked had a Highlander of its own).
+//!
+//! Its key is `highlander`, which ranked records and ratings carry.
+//! `euhighlander` is what the deck builder stored while there were two, and
+//! means the same ([`canonical_format`]).
+//!
+//! A gateway follows the council's page and sends each card's verdict in the
+//! pool's table under `highlander`. [`EUROPEAN_BANS`] is what this build was
+//! compiled with: where a gateway starts from, and the word where none says
+//! better.
 
 use baylee_cardtext::{Legality, PoolFacts};
 use baylee_core::{generated::index, ids::CardIndex};
 
-/// Baylee Ranked's format key.
+/// European Highlander's key.
 pub const HIGHLANDER: &str = "highlander";
-/// European Highlander, for deck construction outside Ranked.
+/// Its second name, in decks and lists stored before 0.5.0.
 pub const EUROPEAN_HIGHLANDER: &str = "euhighlander";
 
-/// Which catalog column supplies a format's paper legality.
+/// The one key a stored format goes by: [`HIGHLANDER`] for both of its names,
+/// and every other as it is written.
+#[must_use]
+pub fn canonical_format(format: &str) -> &str {
+    if format.eq_ignore_ascii_case(HIGHLANDER) || format.eq_ignore_ascii_case(EUROPEAN_HIGHLANDER) {
+        HIGHLANDER
+    } else {
+        format
+    }
+}
+
+/// Which catalog column supplies a format's paper cards.
 #[must_use]
 pub fn catalog_key(format: &str) -> &str {
-    if format.eq_ignore_ascii_case(HIGHLANDER) || format.eq_ignore_ascii_case(EUROPEAN_HIGHLANDER) {
+    if canonical_format(format) == HIGHLANDER {
         "vintage"
     } else {
         format
+    }
+}
+
+/// The council's verdict on a card, from Vintage's and whether the council
+/// bans it. Vintage keeps ante, conspiracies, stickers and Attractions out,
+/// which the council does as categories; a card Vintage restricts is an
+/// ordinary singleton.
+#[must_use]
+pub const fn highlander_verdict(vintage: Legality, banned: bool) -> Legality {
+    if banned {
+        return Legality::Banned;
+    }
+    match vintage {
+        Legality::Restricted => Legality::Legal,
+        other => other,
     }
 }
 
@@ -25,24 +61,27 @@ pub fn catalog_key(format: &str) -> &str {
 /// never make any other card legal.
 #[must_use]
 pub fn card_legality(card: CardIndex, format: &str, facts: Option<&PoolFacts>) -> Option<Legality> {
-    let european = format.eq_ignore_ascii_case(EUROPEAN_HIGHLANDER);
-    if european && EUROPEAN_BANS.contains(&card) {
-        return Some(Legality::Banned);
+    let said = |format: &str| facts?.of(card.get())?.legality(format);
+    if canonical_format(format) != HIGHLANDER {
+        return said(format);
     }
-    let verdict = facts?.of(card.get())?.legality(catalog_key(format))?;
-    // Vintage excludes ante, conspiracies, stickers and Attractions too.
-    // Its restricted cards are otherwise ordinary singletons in Europe.
-    Some(match verdict {
-        Legality::Restricted if european => Legality::Legal,
-        other => other,
-    })
+    if facts.is_some_and(|facts| facts.knows_format(HIGHLANDER)) {
+        return said(HIGHLANDER);
+    }
+    let banned = EUROPEAN_BANS.contains(&card);
+    match said("vintage") {
+        Some(vintage) => Some(highlander_verdict(vintage, banned)),
+        None => banned.then_some(Legality::Banned),
+    }
 }
 
-/// Named bans for the deck cache to fingerprint. Use [`card_legality`]
-/// for a verdict that also accounts for category restrictions.
-/// Effective 2026-11-15. <https://europeanhighlander.eu/rules/>
-/// The two starred trial cards (Top and Skullclamp) are legal until the
-/// council's February 2027 review. Identities cover every printing.
+/// The day the council's ruling took force that this build was compiled with.
+pub const EUROPEAN_BANS_SINCE: &str = "2026-11-15";
+
+/// The council's named bans as of [`EUROPEAN_BANS_SINCE`]
+/// (<https://europeanhighlander.eu/rules/>). Use [`card_legality`] for a
+/// verdict: it reads a gateway's newer list and accounts for the categories.
+/// Identities cover every printing.
 pub const EUROPEAN_BANS: &[CardIndex] = &[
     index::ANCESTRAL_RECALL,
     index::BLACK_LOTUS,
@@ -77,4 +116,26 @@ pub const EUROPEAN_BANS: &[CardIndex] = &[
     index::JIHAD,
     index::PRADESH_GYPSIES,
     index::STONE_THROWING_DEVILS,
+];
+
+/// Those of [`EUROPEAN_BANS`] the council lists under dexterity and subgames.
+pub const EUROPEAN_DEXTERITY: &[CardIndex] =
+    &[index::CHAOS_ORB, index::FALLING_STAR, index::SHAHRAZAD];
+
+/// Those of [`EUROPEAN_BANS`] taken out of every format for what they depict.
+pub const EUROPEAN_POLICY: &[CardIndex] = &[
+    index::CLEANSE,
+    index::CRUSADE,
+    index::IMPRISON,
+    index::INVOKE_PREJUDICE,
+    index::JIHAD,
+    index::PRADESH_GYPSIES,
+    index::STONE_THROWING_DEVILS,
+];
+
+/// The cards the council allows on trial, with the first day and the day of
+/// its next review. They are legal until the council says otherwise.
+pub const EUROPEAN_TRIALS: &[(CardIndex, &str, &str)] = &[
+    (index::SENSEI_S_DIVINING_TOP, "2026-11-15", "2027-02-15"),
+    (index::SKULLCLAMP, "2026-11-15", "2027-02-15"),
 ];

@@ -323,13 +323,9 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         let fmt_head = caption(commands, kit, Phrase::CheckFormat.text(lang));
         let fmt_wrap = wrapped(commands, kit, &chips);
         let mut format_items = vec![fmt_head, fmt_wrap];
-        let note = match chosen {
-            baylee_cards::formats::HIGHLANDER => Some(Phrase::CheckBayleeHighlander),
-            baylee_cards::formats::EUROPEAN_HIGHLANDER => Some(Phrase::CheckEuropeanHighlander),
-            _ => None,
-        };
-        if let Some(note) = note {
-            format_items.push(surfaces::prose(commands, kit, note.text(lang), false));
+        if chosen == baylee_cards::formats::HIGHLANDER {
+            let note = Phrase::CheckEuropeanHighlander.text(lang);
+            format_items.push(surfaces::prose(commands, kit, note, false));
         }
         body.push(section_card(commands, kit, &format_items));
 

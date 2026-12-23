@@ -30,7 +30,7 @@ contact production or run a release.
 ## European Highlander check
 
 `cargo tools highlander` compares the checked-in
-[European Highlander bans](banlists-and-formats.md#european-highlander-in-the-deck-builder)
+[European Highlander bans](banlists-and-formats.md#european-highlander)
 with the [council rules](https://europeanhighlander.eu/rules/). It reads
 only that HTTPS page and the local snapshot. Missing entries, an unexpected
 page layout, a changed ruling or an expired trial fail the check. Review the

@@ -435,8 +435,12 @@ pub(crate) async fn create_deck(
     let commanders = body.commander_names();
     let format = body
         .format
-        .clone()
-        .unwrap_or_else(|| baylee_cards::decks::format_of(&commanders).to_string());
+        .as_deref()
+        .map_or_else(
+            || baylee_cards::decks::format_of(&commanders),
+            baylee_cards::formats::canonical_format,
+        )
+        .to_owned();
     let id = store::create_deck(
         &state.db,
         store::NewDeck {
@@ -496,7 +500,10 @@ pub(crate) async fn update_deck(
     }
     check_pictures(&state, &account_id, &body).await?;
     let commanders = body.commander_names();
-    let format = body.format.clone().unwrap_or_else(|| deck.format.clone());
+    let format = body.format.as_deref().map_or_else(
+        || deck.format.clone(),
+        |format| baylee_cards::formats::canonical_format(format).to_owned(),
+    );
     let description = match body.description {
         // An empty string is somebody clearing the field; leaving it out is
         // somebody saving a deck without touching it.

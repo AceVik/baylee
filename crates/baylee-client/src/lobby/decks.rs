@@ -217,9 +217,13 @@ pub(crate) enum DecksPress {
 
 /// All play modes / formats selectable in the Decks format dropdown:
 /// `(wire_id, icon, label)`.
-pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 10] = [
+pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 9] = [
     ("commander", '\u{f521}', Phrase::PlayFormatCommander),
-    ("highlander", '\u{f3ed}', Phrase::PlayFormatBayleeHighlander),
+    (
+        "highlander",
+        '\u{f3ed}',
+        Phrase::PlayFormatEuropeanHighlander,
+    ),
     ("standard", '\u{f005}', Phrase::PlayFormatStandard),
     ("pioneer", '\u{f14e}', Phrase::PlayFormatPioneer),
     ("modern", '\u{f0e7}', Phrase::PlayFormatModern),
@@ -227,11 +231,6 @@ pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 10] = [
     ("vintage", '\u{f51f}', Phrase::PlayFormatVintage),
     ("pauper", '\u{f51e}', Phrase::PlayFormatPauper),
     ("freeform", '\u{f534}', Phrase::FormatFreeform),
-    (
-        "euhighlander",
-        '\u{f3ed}',
-        Phrase::PlayFormatEuropeanHighlander,
-    ),
 ];
 
 /// Returns the localized name and icon for a format index (`None` = Alle Formate).
@@ -464,7 +463,7 @@ fn tile_art(
             width,
             look.identity,
             look.crowned,
-            matches!(look.format, "highlander" | "euhighlander"),
+            look.format == baylee_cards::formats::HIGHLANDER,
         )
     };
     (picture, credit)

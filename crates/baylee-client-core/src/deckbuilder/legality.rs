@@ -20,7 +20,7 @@ use baylee_cardtext::{ListBody, ListRow, ListRules, Problem, Report, Standing};
 use baylee_core::ids::CardIndex;
 use std::sync::Arc;
 
-pub use baylee_cards::formats::{EUROPEAN_HIGHLANDER, HIGHLANDER};
+pub use baylee_cards::formats::HIGHLANDER;
 
 /// The list a deck is being held to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,33 +95,33 @@ impl DeckBuilder {
 
     /// Chooses the format. It is saved with the deck, so it is an edit.
     pub fn set_format(&mut self, format: &str) {
+        let format = formats::canonical_format(format);
         if self.format != format {
             self.format = format.to_string();
             self.touch();
         }
     }
 
-    /// Takes the format a stored deck says. Not an edit.
+    /// Takes the format a stored deck says. Not an edit, also where the
+    /// deck still says it by its second name.
     pub fn keep_format(&mut self, format: &str) {
-        self.format = format.to_string();
+        self.format = formats::canonical_format(format).to_string();
         self.recheck();
     }
 
     /// The formats a deck can be held to, in the order a picker offers them:
     /// none, then the ones a player reaches for first, then the rest. The
     /// gateway's table names them; without one, the shapes this build knows.
-    /// Both Highlander rulesets remain available without a catalog. Their
-    /// shapes and the European council's named bans can be checked locally.
+    /// European Highlander remains available without a catalog: its shape
+    /// and the council's named bans can be checked locally.
     #[must_use]
     pub fn format_choices(&self) -> Vec<String> {
         let mut keys: Vec<String> = match self.pool_facts.as_deref() {
             Some(table) if !table.is_empty() => table.formats().to_vec(),
             _ => SHAPES.iter().map(|(key, _)| (*key).to_string()).collect(),
         };
-        for highlander in [HIGHLANDER, EUROPEAN_HIGHLANDER] {
-            if !keys.iter().any(|key| key == highlander) {
-                keys.push(highlander.to_string());
-            }
+        if !keys.iter().any(|key| key == HIGHLANDER) {
+            keys.push(HIGHLANDER.to_string());
         }
         keys.sort_by_key(|key| crate::filterdialog::format_rank(key));
         keys.insert(0, FREEFORM.to_string());

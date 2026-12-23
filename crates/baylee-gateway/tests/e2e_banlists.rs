@@ -159,13 +159,25 @@ async fn a_list_is_read_and_written_by_its_owner_alone() {
     let (status, body) = http(gw.port, "GET", "/banlists", Some(&alice), "");
     assert_eq!(status, 200, "{body}");
     let listed: Value = serde_json::from_str(&body).expect("lists");
+    let own = listed["lists"]
+        .as_array()
+        .and_then(|lists| lists.iter().find(|list| list["mine"] == true))
+        .expect("alice's list");
     assert_eq!(
-        listed["lists"][0]["indices"],
+        own["indices"],
         json!([written["entries"][0]["index"]]),
         "{body}"
     );
     let (_, theirs) = http(gw.port, "GET", "/banlists", Some(&bob), "");
-    assert!(!theirs.contains("indices"), "{theirs}");
+    let theirs: Value = serde_json::from_str(&theirs).expect("lists");
+    assert!(
+        theirs["lists"]
+            .as_array()
+            .expect("lists")
+            .iter()
+            .all(|list| list["builtin"] == true),
+        "{theirs}"
+    );
     assert!(
         written.get("indices").is_none(),
         "one list says it per entry: {written}"
@@ -220,11 +232,12 @@ async fn an_official_list_follows_the_feed_and_is_copied_whole() {
 
     let (status, body) = http(gw.port, "GET", "/banlists", Some(&alice), "");
     assert_eq!(status, 200);
-    assert_eq!(
-        serde_json::from_str::<Value>(&body).expect("lists")["lists"],
-        json!([]),
-        "an empty catalog has no official lists"
-    );
+    let lists: Value = serde_json::from_str(&body).expect("lists");
+    let official = lists["lists"].as_array().expect("lists");
+    assert_eq!(official.len(), 1, "an empty catalog has no list: {body}");
+    assert_eq!(official[0]["format"], "highlander", "the council's own");
+    let named = official[0]["cards"].as_u64().expect("a count");
+    assert!(named > 20, "{body}");
 
     let catalog = Catalog::connect(&gw.database_url())
         .await
@@ -259,7 +272,16 @@ async fn an_official_list_follows_the_feed_and_is_copied_whole() {
     assert_eq!(status, 200, "{body}");
     let lists: Value = serde_json::from_str(&body).expect("lists");
     let official: Vec<&Value> = lists["lists"].as_array().expect("lists").iter().collect();
-    assert_eq!(official.len(), 2, "{body}");
+    assert_eq!(official.len(), 3, "{body}");
+    let council = official
+        .iter()
+        .find(|list| list["format"] == "highlander")
+        .expect("the council's list");
+    let banned = council["indices"].as_array().expect("its cards");
+    let index = |name: &str| json!(baylee_cards::decks::by_name(name).unwrap().get());
+    assert!(banned.contains(&index("Sol Ring")), "{body}");
+    assert!(!banned.contains(&index("Mind Stone")), "{body}");
+    assert!(!banned.contains(&index("Skullclamp")), "allowed on trial");
     assert!(official.iter().all(|list| list["builtin"] == true));
     assert!(official.iter().all(|list| list["mine"] == false));
     let modern = official

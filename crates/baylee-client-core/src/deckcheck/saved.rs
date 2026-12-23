@@ -163,14 +163,20 @@ mod tests {
 
     #[test]
     fn saves_flag_duplicates_and_council_bans_without_guessing_catalog_legality() {
-        let main = ["99 Island".to_string(), "1 Sol Ring".to_string()];
+        let main = ["99 Island".to_string(), "1 Mind Stone".to_string()];
         let check = |format, side: &[String]| saved_legality(format, &main, side, &[], None);
         assert_eq!(check("highlander", &[]).standing, "unknown");
-        assert!(check("highlander", &["1 Sol Ring".into()]).illegal());
-        assert!(check("euhighlander", &[]).illegal());
+        assert!(check("highlander", &["1 Mind Stone".into()]).illegal());
         assert_eq!(
-            check("euhighlander", &["200000 Island".into()]).standing,
+            check("highlander", &["200000 Island".into()]).standing,
             "unknown"
         );
+        let ring = ["99 Island".to_string(), "1 Sol Ring".to_string()];
+        for name in ["highlander", "euhighlander"] {
+            assert!(
+                saved_legality(name, &ring, &[], &[], None).illegal(),
+                "{name}: a ban the council names needs no catalog"
+            );
+        }
     }
 }

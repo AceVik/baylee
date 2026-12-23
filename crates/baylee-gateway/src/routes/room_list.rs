@@ -333,7 +333,10 @@ pub(crate) async fn choose(
         Some(list_id) => Some(readable_by(&state, list_id, &account).await?),
         None => None,
     };
-    let format = match (&chosen, body.format) {
+    let format = body
+        .format
+        .map(|format| formats::canonical_format(&format).to_owned());
+    let format = match (&chosen, format) {
         (Some(list), Some(format)) => {
             let own = &list.body.row.format;
             if own != FREEFORM && *own != format {

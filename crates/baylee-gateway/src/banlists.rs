@@ -4,7 +4,8 @@
 //! The official lists are not kept by hand. Each is a `builtin` row of the
 //! store, brought in step with `card_legalities` whenever the catalog's stamp
 //! moved ([`keep_official`]), so copying one, picking one and freezing one are
-//! the same as for a list a player made. Without a catalog there are none.
+//! the same as for a list a player made. European Highlander's comes from its
+//! council and stands without a catalog too; every other needs one.
 //!
 //! A list is read by its owner alone until a host picks it for a room; then
 //! the room holds its own copy ([`crate::lobby::RoomList`]) and whoever sits
@@ -14,10 +15,11 @@
 use crate::{ErrorBody, HeaderMap, Json, Path, Shared, State, StatusCode, authed, db_down, err};
 use axum::Router;
 use axum::routing::get;
+use baylee_cards::formats::{EUROPEAN_BANS, HIGHLANDER, canonical_format};
 use baylee_cardtext::{ListBody, ListEntry, ListRow, ListStatus, MAX_LIST_NAME_CHARS};
 use baylee_db::banlists::{self, Banlist, Changed, Created, Edit, Entry};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 use uuid::Uuid;
 
@@ -25,23 +27,28 @@ use uuid::Uuid;
 #[derive(Default)]
 pub(crate) struct OfficialLists {
     /// A burst of requests after an ingest waits here and writes once.
-    synced: tokio::sync::Mutex<Option<i64>>,
+    synced: tokio::sync::Mutex<Option<Stamp>>,
 }
+
+/// The catalog's stamp, `None` on a gateway without a catalog.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Stamp(Option<i64>);
 
 /// Brings the official lists in step with the catalog when its stamp moved.
 /// A catalog that cannot be read leaves them as they stand and says so in the
 /// log: they are read, and a stale list is one ingest behind and not wrong.
 pub(crate) async fn keep_official(state: &Shared) {
-    let Some(catalog) = state.catalog.as_ref() else {
-        return;
-    };
     let mut synced = state.official_lists.synced.lock().await;
-    let stamp = match catalog.data_version().await {
-        Ok(stamp) => stamp,
-        Err(e) => {
-            tracing::warn!(%e, "the official ban lists stay as they are");
-            return;
-        }
+    let catalog = state.catalog.as_ref();
+    let stamp = match catalog {
+        None => Stamp(None),
+        Some(catalog) => match catalog.data_version().await {
+            Ok(stamp) => Stamp(Some(stamp)),
+            Err(e) => {
+                tracing::warn!(%e, "the official ban lists stay as they are");
+                return;
+            }
+        },
     };
     if *synced == Some(stamp) {
         return;
@@ -54,8 +61,17 @@ pub(crate) async fn keep_official(state: &Shared) {
 
 /// The pool's cards only: a deck here holds no other, and a card outside the
 /// pool stays out of what this gateway serves of the feed (`docs/legal.md` §3).
-async fn write_official(state: &Shared, catalog: &baylee_catalog::Catalog) -> anyhow::Result<()> {
-    for (format, cards) in catalog.official_lists().await? {
+async fn write_official(
+    state: &Shared,
+    catalog: Option<&baylee_catalog::Catalog>,
+) -> anyhow::Result<()> {
+    let mut lists = match catalog {
+        Some(catalog) => catalog.official_lists().await?,
+        None => BTreeMap::new(),
+    };
+    let vintage = lists.get("vintage").map_or(&[][..], Vec::as_slice);
+    lists.insert(HIGHLANDER.to_owned(), highlander_list(vintage));
+    for (format, cards) in lists {
         let entries: Vec<Entry> = cards
             .into_iter()
             .filter(|(oracle_id, _)| baylee_cards::by_oracle_id(oracle_id).is_some())
@@ -69,6 +85,25 @@ async fn write_official(state: &Shared, catalog: &baylee_catalog::Catalog) -> an
         banlists::sync_official(&state.db, &format, &entries).await?;
     }
     Ok(())
+}
+
+/// European Highlander's list: the cards the council names, and those of its
+/// categories (ante, conspiracies, stickers and Attractions), which are the
+/// cards Vintage bans.
+fn highlander_list(vintage: &[(String, ListStatus)]) -> Vec<(String, ListStatus)> {
+    let named = EUROPEAN_BANS
+        .iter()
+        .filter_map(|card| baylee_cards::by_index(*card))
+        .map(|def| def.oracle_id.to_owned());
+    let categories = vintage
+        .iter()
+        .filter(|(_, status)| *status == ListStatus::Banned)
+        .map(|(oracle_id, _)| oracle_id.clone());
+    let banned: BTreeSet<String> = named.chain(categories).collect();
+    banned
+        .into_iter()
+        .map(|oracle_id| (oracle_id, ListStatus::Banned))
+        .collect()
 }
 
 /// The card an oracle id names: its registry index where this build compiles
@@ -98,7 +133,7 @@ fn row_of(list: &Banlist, account: Option<Uuid>) -> ListRow {
     ListRow {
         id: list.id.to_string(),
         name: list.name.clone(),
-        format: list.format.clone(),
+        format: canonical_format(&list.format).to_owned(),
         builtin: list.builtin,
         mine: account.is_some() && list.owner == account,
         version: list.version,
@@ -196,8 +231,9 @@ pub(crate) struct BanlistsBody {
 /// @route GET /banlists
 /// @scope public
 /// @summary The ban lists the caller may use
-/// @description Every official list (one a format, following the card feed;
-/// none without a catalog) and the caller's own. No list of anyone else's.
+/// @description Every official list (one a format, following the card feed,
+/// and European Highlander's, following its council; without a catalog that
+/// one alone) and the caller's own. No list of anyone else's.
 /// For a signed-in session, a guest's included.
 /// @tag Decks
 /// @security bearer

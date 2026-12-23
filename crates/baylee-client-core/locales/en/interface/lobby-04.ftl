@@ -120,9 +120,7 @@ RoomListTitle = What this table holds a deck to
 
 # A format the Decks screen filters by.
 PlayFormatHighlander = Highlander
-PlayFormatBayleeHighlander = Baylee Highlander
 PlayFormatEuropeanHighlander = European Highlander
-CheckBayleeHighlander = Ranked · 100 cards · Sideboard up to 15 · Vintage pool
 CheckEuropeanHighlander = 100+ cards · No sideboard · European Highlander ban list
 
 ## A friend invite from a link (docs/client.md §"Taking up an invite from a link")

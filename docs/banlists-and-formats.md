@@ -123,7 +123,7 @@ colours circled on Cryptic Spires against the commanders’ identity.
 | Ranked format | Deck shape | Catalog key | Starting life |
 | --- | --- | --- | --- |
 | Standard | At least 60 main, up to 15 sideboard, four copies outside basic lands | `standard` | 20 |
-| Baylee Highlander | Exactly 100 main, up to 15 sideboard, one copy outside basic lands over both zones | `vintage` | 20 |
+| European Highlander | At least 100 main, no sideboard, one copy outside basic lands | `highlander`, made of `vintage` and the council's bans | 20 |
 | Commander | Ordinary Commander, 100 including the leaders, singleton, no sideboard, commander identity including circled colors | `commander` | 40 |
 
 ### Paper ban list check
@@ -147,8 +147,7 @@ best-of-one restriction on Leyline of Resonance and count Lutri's
 Commander ban only for the companion role, which Baylee does not offer.
 Rotation and other `not_legal` verdicts are separate from bans.
 
-Baylee Highlander uses its existing singleton shape with Vintage paper-card
-legality. The catalog has no separate Baylee Highlander verdict. Open decks
+Highlander is European Highlander ([below](#european-highlander)). Open decks
 and saved variants call `formats::validate` with the `highlander` key.
 It can already flag a wrong size or duplicate before the catalog arrives.
 The host still makes the admission decision. Commander
@@ -168,27 +167,55 @@ reports counts by Oracle identity and commander role. Main and sideboard
 counts are merged, so moving a copy between those zones leaves the rating
 pool intact. A ranked registration admits up to 250 copies across all zones.
 
-## European Highlander in the deck builder
+## European Highlander
+
+The one Highlander here, for Ranked, tables and the deck builder (owner,
+23.12.2026). Until 0.5.0 there were two: Ranked had "Baylee Highlander"
+(exactly 100 cards, up to 15 in the sideboard, Vintage's own list), and the
+council's rules stood in the deck builder alone.
 
 The [European Highlander council](https://europeanhighlander.eu/rules/)
 requires at least 100 cards, singleton with exceptions for basic lands and
-explicit card text, and no sideboard, companions or wishboard. Its deck key
-is `euhighlander` and it has no Ranked queue. Search with `f:euhighlander`,
-`banned:euhighlander` or the short key `euhl`. The existing `highlander`
-key keeps the Baylee Ranked rules above.
+explicit card text, and no sideboard, companions or wishboard. It plays
+Vintage's paper cards with bans of its own: a card Vintage only restricts is
+an ordinary singleton, and ante, Conspiracy, stickers and Attractions are out
+as categories.
 
-The 15 November 2026 ruling is recorded by card identity in
-`crates/cards/src/formats/highlander.rs`. Named bans work offline. The
-Vintage catalog supplies paper legality and category exclusions for ante,
-Conspiracy, stickers and Attractions. A Vintage restriction alone allows
-the normal singleton in Europe. The builder still needs catalog verdicts
-to mark a deck legal. A card that allows extra copies by its text brings its
-limit with it (`CardDef::copies`); the compiled pool has none yet.
+**Two names, one format.** The key is `highlander`, which ranked ratings,
+records and registrations carry; they stay as they are, and so does a
+registration's digest. `euhighlander` is what the deck builder stored before
+0.5.0 and means the same (`formats::canonical_format`). A stored deck keeps
+its word until its player saves it again; every reader takes both, so such a
+deck can be queued as it is. A search takes `f:highlander`,
+`f:euhighlander`, `f:euhl` and `f:"European Highlander"`.
 
-`cargo tools highlander` checks the [current council list](https://europeanhighlander.eu/rules/)
-against the snapshot. A change to a ban, category or trial requires review.
-Skullclamp and Sensei's Divining Top are provisionally legal through the
-next review on 15 February 2027. See [the tool and schedule](dev-tools.md#european-highlander-check).
+**A deck that no longer fits is kept.** Nothing edits or deletes it. The deck
+builder, the shelf and Ranked name each reason: a banned card, a sideboard.
+Ranked refuses it at registration and asks again at the start, where the
+refusal names no card, because the other player may read it. A match that has
+begun is played as it was registered, also when another engine takes it over.
+
+**Where the verdict comes from.** No feed carries this format. The gateway
+adds a column `highlander` to the pool's table (`GET /pool/facts`): Vintage's
+verdict with the council's bans (`formats::highlander_verdict`). A client, the
+seat runner and the gateway's own checks read that column, so one list is in
+force everywhere (`formats::card_legality`). Where no gateway says better
+(offline, or a gateway before 0.5.0) the list this build was compiled with
+stands: `EUROPEAN_BANS` in `crates/cards/src/formats/highlander.rs`, the
+council's ruling of 15 November 2026. A named ban is reported without a
+catalog too; a card is called legal only with one. Skullclamp and Sensei's
+Divining Top are allowed on trial through the council's next review on 15
+February 2027.
+
+The gateway also keeps it as an official list (`builtin`, format
+`highlander`) that a table can hold decks to and a player can copy.
+
+`cargo tools highlander` checks the current council list against the
+snapshot. See [the tool and schedule](dev-tools.md#european-highlander-check).
+
+`Shape::Highlander`, exactly 100 cards, stays what the trained AI's deck
+generator makes and what Gladiator asks; European Highlander's own size is in
+`Shape::limits_for`.
 
 ## Built: the data and the filter keys
 

@@ -84,7 +84,7 @@ impl DeckBuilder {
             self.list = None;
         }
         self.restore_rows(&variant.cards, &variant.sideboard, &variant.commanders);
-        self.format.clone_from(&variant.format);
+        baylee_cards::formats::canonical_format(&variant.format).clone_into(&mut self.format);
         self.touch();
     }
 

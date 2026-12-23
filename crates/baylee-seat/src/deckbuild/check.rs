@@ -81,17 +81,6 @@ pub struct Checker<'a> {
     excluded: BTreeSet<CardIndex>,
 }
 
-/// The catalog's key a ranked format is checked under
-/// (`docs/banlists-and-formats.md` §"Ranked duels").
-#[must_use]
-pub const fn catalog_key(format: Format) -> &'static str {
-    match format {
-        Format::Standard => "standard",
-        Format::Highlander => "vintage",
-        Format::Commander => "commander",
-    }
-}
-
 /// A card's name, for a sentence.
 #[must_use]
 pub fn name_of(card: CardIndex) -> String {
@@ -139,12 +128,11 @@ impl<'a> Checker<'a> {
         self.facts
     }
 
-    /// What the host's catalog says about `card` in `format`.
+    /// What the host's table says about `card` in `format`: the verdict the
+    /// host itself reads, European Highlander's own list included.
     #[must_use]
     pub fn verdict(&self, format: Format, card: CardIndex) -> Option<Legality> {
-        self.table
-            .of(card.get())
-            .and_then(|facts| facts.legality(catalog_key(format)))
+        formats::card_legality(card, format.as_str(), Some(&self.table))
     }
 
     /// Whether a deck of `format` may hold `card` at `now`, as far as the
@@ -250,7 +238,7 @@ impl<'a> Checker<'a> {
 
     /// Every fault `admit` finds in `deck`, by card, in words.
     fn worded(&self, format: Format, deck: &baylee_cards::decks::LoadedDeck) -> Vec<String> {
-        let key = catalog_key(format);
+        let key = formats::english_name(format.as_str());
         let report = formats::validate_loaded(
             deck,
             Rules {
@@ -285,7 +273,7 @@ impl<'a> Checker<'a> {
 /// `problem` in a sentence, its card named.
 fn word(problem: Problem, format: Format) -> String {
     let card = |n: u32| name_of(CardIndex::new(n));
-    let key = catalog_key(format);
+    let key = formats::english_name(format.as_str());
     match problem {
         Problem::UnknownCard { card: n } => format!("card #{n} is no card this build knows"),
         Problem::TooFew { have, need } => {

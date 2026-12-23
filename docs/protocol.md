@@ -1182,7 +1182,11 @@ GET /pool/facts?have=<version>   304 with no body while that is the table
   not the catalog's stamp, because the stamp goes back when a catalog is
   restored and two gateways on two catalogs can hold the same one.
 - `formats` are Scryfall's keys, sorted, as the catalog stores them. They follow
-  the feed: a new format needs no release of anything.
+  the feed: a new format needs no release of anything. From 0.5.0 on
+  `highlander` is among them where `vintage` is: European Highlander, which no
+  feed has, with the council's list as this gateway holds it
+  (`docs/banlists-and-formats.md` §"European Highlander"). A reader without
+  that column takes Vintage's verdict and the bans it was built with.
 - `sets` are the sets the pool was printed in, newest first.
 - `verdicts` are the distinct verdict strings, one letter per format in
   `formats` order: `l` legal, `b` banned, `r` restricted, `n` not legal, `-`
@@ -6249,7 +6253,9 @@ read from that one answer; a list with none leaves the key out.
 **An official list** (`builtin`) is one row per format the feed names, brought in
 step with `card_legalities` when the catalog's stamp moves: the pool's cards it bans
 or restricts, read by whoever asks, written by nobody. `PUT` answers `403`,
-and `DELETE` `404`, because it is nobody's. Without a catalog there are none.
+and `DELETE` `404`, because it is nobody's. European Highlander's (`highlander`)
+follows its council instead of the feed: the pool's cards the council bans, and
+those of the categories it bans. Without a catalog it is the only one.
 
 **An own list** is its owner's alone. A list that is not the caller's and one that
 does not exist answer alike, `404 no such list`, on every route, so an id proves

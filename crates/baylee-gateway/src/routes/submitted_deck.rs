@@ -75,9 +75,10 @@ pub(super) async fn chosen(
         account_id: owner.to_owned(),
         kind: SUBMITTED.into(),
         name: body.name,
-        format: body
-            .format
-            .unwrap_or_else(|| baylee_cards::decks::format_of(commanders).into()),
+        format: body.format.map_or_else(
+            || baylee_cards::decks::format_of(commanders).into(),
+            |format| baylee_cards::formats::canonical_format(&format).to_owned(),
+        ),
         origin: None,
         description: None,
         version: 1,

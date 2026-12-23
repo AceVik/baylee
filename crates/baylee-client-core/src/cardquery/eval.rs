@@ -248,13 +248,13 @@ impl<'a> Surface<'a> {
 fn format_key(word: &str) -> &str {
     if word.eq_ignore_ascii_case("edh") {
         "commander"
-    } else if word.eq_ignore_ascii_case("european highlander") || word.eq_ignore_ascii_case("euhl")
+    } else if ["european highlander", "euhl", "baylee highlander"]
+        .iter()
+        .any(|name| word.eq_ignore_ascii_case(name))
     {
-        formats::EUROPEAN_HIGHLANDER
-    } else if word.eq_ignore_ascii_case("baylee highlander") {
         formats::HIGHLANDER
     } else {
-        word
+        formats::canonical_format(word)
     }
 }
 

@@ -19,9 +19,10 @@ pub fn shape_rules(format: Format) -> &'static str {
              card legal in Standard; no sideboard; 20 life."
         }
         Format::Highlander => {
-            "Baylee Highlander: exactly 100 cards, one copy of each card but basic lands and \
-             cards whose text says how many a deck can have, the card legal in Vintage; no \
-             commander and no sideboard; 20 life."
+            "European Highlander: at least 100 cards (100 is usual), one copy of each card but \
+             basic lands and cards whose text says how many a deck can have, the card legal in \
+             Vintage (restricted ones too) and not on the European Highlander council's ban \
+             list; no commander and no sideboard; 20 life."
         }
         Format::Commander => {
             "Commander: one commander (a legendary creature, or a card that says it can be \

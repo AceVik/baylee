@@ -1610,14 +1610,15 @@ baylee-seat deck improve (the options of build) [--most 6] [--recent 20] [--game
   2. `baylee_cards::ranked::registration` (counts, sizes, commanders);
   3. the facts' blocked cards in force now;
   4. `baylee_cards::ranked::admit` against the table (the format's shape,
-     every card's verdict under its catalog key `standard`, `vintage` or
-     `commander`, rules-complete coverage, Highlander's singleton over deck
-     and sideboard, circled colours inside the commanders' identity);
+     every card's verdict under its key `standard`, `highlander` (European
+     Highlander: `docs/banlists-and-formats.md`) or `commander`,
+     rules-complete coverage, circled colours inside the commanders'
+     identity);
   5. `ranked::Frozen::from_rows`, which is how the runner freezes what it
      offers.
 
-  `admit` answers one sentence for every fault. The model is told each fault
-  on its own instead, by card (`«Counterspell» is banned in standard`,
+  `admit` answers one sentence for the first few faults. The model is told each fault
+  on its own instead, by card (`«Counterspell» is banned in Standard`,
   `«Made Up Card» is no card this build knows`,
   `«X» is a real card, but not one this build plays`), worded from the same
   checks. A deck passes only when every step does, and the tests hold the

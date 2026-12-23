@@ -189,8 +189,9 @@ pub struct PoolFactsBody {
     /// catalog's stamp: a restored catalog goes back to an older stamp, and
     /// two gateways on two catalogs may hold the same one.
     pub version: String,
-    /// @description Scryfall's format keys, sorted; a `verdicts` string has a
-    /// letter for each, in this order.
+    /// @description Scryfall's format keys and `highlander` (European
+    /// Highlander), sorted; a `verdicts` string has a letter for each, in
+    /// this order.
     /// @internal
     /// The formats the catalog stores, sorted, as they arrived: the list
     /// follows the feed, so a new format needs no release.

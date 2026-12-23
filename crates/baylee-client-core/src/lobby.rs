@@ -320,6 +320,15 @@ impl DeckLegality {
     }
 }
 
+/// Reads a format's key as the client compares it: a deck stored as
+/// `euhighlander` plays `highlander`, wherever its row comes from. The stored
+/// deck keeps its word until its player saves it again.
+pub(crate) fn format_key<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    let said = String::deserialize(from)?;
+    let key = baylee_cards::formats::canonical_format(&said);
+    Ok(if key == said { said } else { key.to_owned() })
+}
+
 /// What a table holds a deck to, as the listing says (`rules`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct TableRules {
@@ -361,8 +370,9 @@ pub struct DeckSummary {
     /// The name the owner gave it.
     pub name: String,
     /// What the deck plays, in the store's spelling (`commander`,
-    /// `freeform`, …).
-    #[serde(default)]
+    /// `freeform`, …), and one key where the store has had two
+    /// ([`format_key`]).
+    #[serde(default, deserialize_with = "format_key")]
     pub format: String,
     /// Number of stored *lines* ("4 Llanowar Elves" is one), not cards.
     #[serde(default)]
@@ -549,7 +559,7 @@ pub struct GameSeat {
     #[serde(default)]
     pub deck: String,
     /// Deck format alongside its chosen name.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "format_key")]
     pub format: String,
     /// Whether the chair is settled enough for the game to start.
     #[serde(default)]
