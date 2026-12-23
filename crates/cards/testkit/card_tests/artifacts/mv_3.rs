@@ -74,6 +74,7 @@ mod mana_prism;
 mod manalith;
 mod matzalantli_the_great_door;
 mod memory_crystal;
+mod mimic_vat;
 mod mindstorm_crown;
 mod misers_cage;
 mod mistvein_borderpost;

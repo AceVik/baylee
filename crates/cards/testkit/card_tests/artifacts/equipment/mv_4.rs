@@ -6,4 +6,5 @@ use super::*;
 mod grappling_hook;
 mod hammer_of_nazahn;
 mod manaforce_mace;
+mod moonsilver_spear;
 mod nightmare_lash;

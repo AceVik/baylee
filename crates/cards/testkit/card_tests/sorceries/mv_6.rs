@@ -356,6 +356,7 @@ mod slice_and_dice;
 mod solar_tide;
 mod spectral_procession;
 mod stolen_grain;
+mod sudden_disappearance;
 mod thassa_s_bounty;
 mod their_name_is_death;
 mod time_spiral;

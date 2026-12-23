@@ -42,6 +42,7 @@ mod eternal_flame;
 mod eureka;
 mod evincar_s_justice;
 mod explosive_vegetation;
+mod feral_contest;
 mod final_strike;
 mod flameshot;
 mod flashfires;

@@ -63,6 +63,7 @@ mod forbid;
 mod force_void;
 mod foxfire;
 mod frantic_purification;
+mod fulgent_distraction;
 mod grim_reminder;
 mod harrow;
 mod hero_s_downfall;

@@ -74,6 +74,7 @@ mod ertai_s_trickery;
 mod ethereal_haze;
 mod explosive_growth;
 mod fade_from_memory;
+mod faith_s_shield;
 mod false_orders;
 mod fatal_blow;
 mod fatal_push;

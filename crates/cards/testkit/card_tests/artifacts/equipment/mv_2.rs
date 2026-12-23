@@ -65,6 +65,7 @@ mod viridian_claw;
 mod vorrac_battlehorns;
 mod vulshok_morningstar;
 mod warmonger_s_chariot;
+mod wooden_stake;
 
 // ---------------------------------------------------------------------------
 // The rig the generated Equipment share (this directory's and `mv_3`'s).

@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod diluvian_primordial;
 mod iridescent_angel;
 mod murktide_regent;
 mod resolute_archangel;
@@ -484,6 +485,7 @@ mod shaleskin_bruiser;
 mod shauku_endbringer;
 mod shivan_hellkite;
 mod shrouded_serpent;
+mod silent_blade_oni;
 mod silent_sentinel;
 mod simic_sky_swallower;
 mod skyshroud_behemoth;
@@ -512,6 +514,7 @@ mod vagrant_plowbeasts;
 mod veldrane_of_sengir;
 mod velukan_dragon;
 mod venerable_lammasu;
+mod vish_kal_blood_arbiter;
 mod vizzerdrix;
 mod whiptail_wurm;
 mod windbrisk_raptor;
