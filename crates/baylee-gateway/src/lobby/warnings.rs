@@ -8,12 +8,180 @@ use crate::store::Deck;
 use baylee_cards::decks::LoadedDeck;
 use baylee_cards::formats::{self, FREEFORM, PoolFacts, Rules};
 use baylee_cardtext::{DeckWarning, HiddenViolation, Problem};
+use baylee_core::preset::RoomSetup;
+use parking_lot::Mutex;
 use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 
+/// How many formats' answers a deck keeps: a few megabytes at the largest
+/// table a room may hold.
+const KEPT: usize = 4;
+
+/// A deck and what was found against it, by the format it was asked about: a
+/// host may go back and forth between two, and each asks every deck of the
+/// table. Shared, so that it can be asked beside the lobby ([`Ahead`]) and
+/// answered from here under its lock.
+#[derive(Debug)]
+struct Verdicts {
+    deck: Arc<LoadedDeck>,
+    formats: Mutex<Vec<Verdict>>,
+    giants: Mutex<Vec<giant::Alone>>,
+}
+
+#[derive(Debug)]
+struct Verdict {
+    format: String,
+    catalog: Option<Weak<PoolFacts>>,
+    warning: Option<DeckWarning>,
+}
+
+impl Verdicts {
+    /// What is against the deck in `format`.
+    fn against(&self, format: &str, facts: Option<&Arc<PoolFacts>>) -> Option<DeckWarning> {
+        let kept = self.formats.lock();
+        let known =
+            |one: &&Verdict| one.format == format && same_catalog(one.catalog.as_ref(), facts);
+        if let Some(verdict) = kept.iter().find(known) {
+            return verdict.warning.clone();
+        }
+        drop(kept);
+        #[cfg(test)]
+        VALIDATED.with(|count| count.set(count.get() + 1));
+        let report = formats::validate_loaded(
+            &self.deck,
+            Rules {
+                format,
+                facts: facts.map(AsRef::as_ref),
+                list: None,
+            },
+        );
+        let warning = DeckWarning::from_report(format, report);
+        let mut kept = self.formats.lock();
+        kept.retain(|one| one.format != format);
+        keep(
+            &mut kept,
+            Verdict {
+                format: format.to_owned(),
+                catalog: facts.map(Arc::downgrade),
+                warning: warning.clone(),
+            },
+        );
+        warning
+    }
+
+    /// What a Two-Headed Giant table has against the deck alone.
+    fn alone(&self, format: &str, sixty: bool) -> giant::Alone {
+        let kept = self.giants.lock();
+        if let Some(alone) = kept.iter().find(|alone| alone.is_for(format, sixty)) {
+            return alone.clone();
+        }
+        drop(kept);
+        let alone = giant::Alone::of(&self.deck, format, sixty);
+        keep(&mut self.giants.lock(), alone.clone());
+        alone
+    }
+
+    /// Asks all that a table with these terms asks of the deck.
+    fn judge(&self, terms: &Terms, declared: &str, facts: Option<&Arc<PoolFacts>>) {
+        let format = seat_format(terms.table_format(), declared, terms.giant);
+        self.against(format, facts);
+        if terms.giant {
+            self.alone(format, terms.sixty);
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a deck was held to a format's or a list's rules here.
+    pub(crate) static VALIDATED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn keep<T>(kept: &mut Vec<T>, one: T) {
+    if kept.len() >= KEPT {
+        kept.remove(0);
+    }
+    kept.push(one);
+}
+
+/// Whether an answer was given by this snapshot of the catalog.
+fn same_catalog(by: Option<&Weak<PoolFacts>>, facts: Option<&Arc<PoolFacts>>) -> bool {
+    by.map(Weak::as_ptr) == facts.map(Arc::as_ptr)
+}
+
+/// What decides which format's rules the decks of a table are read by.
+#[derive(Clone, Debug)]
+pub(crate) struct Terms {
+    /// The format the table says it plays.
+    pub(crate) format: Option<String>,
+    /// The format of the host's own deck, for a table that goes by it.
+    pub(crate) host_format: Option<String>,
+    by_host: bool,
+    giant: bool,
+    sixty: bool,
+}
+
+impl Terms {
+    /// The same table under another setup.
+    pub(crate) fn set_up(&mut self, setup: &RoomSetup) {
+        self.by_host = setup.format.is_host();
+        self.giant = setup.two_headed_giant;
+        self.sixty = setup.starting_life == 60;
+    }
+
+    fn table_format(&self) -> Option<&str> {
+        let host = self.host_format.as_deref().filter(|_| self.by_host);
+        table_format(self.format.as_deref(), host, self.giant, self.sixty)
+    }
+}
+
+/// The one format every deck of a table is read by, if there is one: what the
+/// host said, else what the host's own deck plays where the table goes by it.
+fn table_format<'a>(
+    format: Option<&'a str>,
+    host: Option<&'a str>,
+    giant: bool,
+    sixty: bool,
+) -> Option<&'a str> {
+    let format = format.or_else(|| host.filter(|&format| format != FREEFORM));
+    if giant {
+        if sixty {
+            return Some("commander");
+        }
+        if format == Some("commander") {
+            return Some(FREEFORM);
+        }
+    }
+    format
+}
+
+/// A waiting table's decks, taken under the lobby's lock to be judged beside
+/// it ([`LobbyGame::ahead`]): a change of the format or the list asks up to
+/// 96 of them, and no other room waits for that. What was worked out stays
+/// with each deck, so the change itself only looks it up; a deck that came
+/// meanwhile is judged there and then.
+pub(crate) struct Ahead {
+    /// The table's terms, for the caller to change to what they will be.
+    pub(crate) terms: Terms,
+    decks: Vec<(Arc<Verdicts>, String)>,
+}
+
+impl Ahead {
+    pub(crate) fn judge(&self, facts: Option<&Arc<PoolFacts>>) {
+        for (deck, declared) in &self.decks {
+            deck.judge(&self.terms, declared, facts);
+        }
+    }
+
+    /// The decks themselves, for a list to be held against them.
+    pub(crate) fn decks(&self) -> impl Iterator<Item = &Arc<LoadedDeck>> {
+        self.decks.iter().map(|(deck, _)| &deck.deck)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Review {
-    deck: Arc<LoadedDeck>,
+    deck: Arc<Verdicts>,
     /// Only the deck's own format or a format its player submitted or
     /// confirmed may name cards to other players.
     confirmed: Option<(String, bool)>,
@@ -42,7 +210,7 @@ impl LobbySeat {
         let set = self
             .pool
             .iter()
-            .filter_map(|one| Some((Some(&one.deck), one.review.as_deref()?)));
+            .filter_map(|one| Some((Some(&*one.deck), one.review.as_deref()?)));
         one.chain(set)
     }
 
@@ -50,12 +218,12 @@ impl LobbySeat {
     /// (`held` answers what it finds) and remembers it. Strict list failures
     /// are private even when the owner edits a list after a deck was
     /// submitted. Keep them out of the shared report.
-    pub(crate) fn mark_list(&mut self, held: impl Fn(&LoadedDeck) -> Vec<Problem>) {
+    pub(crate) fn mark_list(&mut self, held: impl Fn(&Arc<LoadedDeck>) -> Vec<Problem>) {
         self.off_list = false;
         let one = self.review.iter_mut().filter(|_| self.deck.is_some());
         let set = self.pool.iter_mut().filter_map(|one| one.review.as_mut());
         for review in one.chain(set) {
-            review.list_problems = held(&review.deck);
+            review.list_problems = held(&review.deck.deck);
             self.off_list |= !review.list_problems.is_empty();
         }
     }
@@ -85,7 +253,11 @@ impl Review {
     pub(super) fn of(deck: Arc<LoadedDeck>) -> Box<Self> {
         Box::new(Self {
             unified: giant::Unified::of(&deck),
-            deck,
+            deck: Arc::new(Verdicts {
+                deck,
+                formats: Mutex::default(),
+                giants: Mutex::default(),
+            }),
             confirmed: None,
             checked_format: String::new(),
             catalog: None,
@@ -97,7 +269,12 @@ impl Review {
 
     /// The deck as it was read.
     pub(super) fn loaded(&self) -> &Arc<LoadedDeck> {
-        &self.deck
+        &self.deck.deck
+    }
+
+    /// [`Verdicts::judge`] for a deck that has no chair yet.
+    pub(super) fn judge(&self, terms: &Terms, declared: &str, facts: Option<&Arc<PoolFacts>>) {
+        self.deck.judge(terms, declared, facts);
     }
 
     /// The cards a Two-Headed Giant partner may not bring too.
@@ -116,51 +293,61 @@ impl Review {
     /// Checks the deck against `format` where it was not yet, or where the
     /// catalog moved on since.
     fn check(&mut self, format: &str, facts: Option<&Arc<PoolFacts>>) {
-        let unchanged = match (&self.catalog, facts) {
-            (Some(previous), Some(now)) => std::ptr::eq(previous.as_ptr(), Arc::as_ptr(now)),
-            (None, None) => true,
-            _ => false,
-        };
-        if self.checked_format == format && unchanged {
+        if self.checked_format == format && same_catalog(self.catalog.as_ref(), facts) {
             return;
         }
-        let report = formats::validate_loaded(
-            &self.deck,
-            Rules {
-                format,
-                facts: facts.map(AsRef::as_ref),
-                list: None,
-            },
-        );
         format.clone_into(&mut self.checked_format);
         self.catalog = facts.map(Arc::downgrade);
-        self.warning = DeckWarning::from_report(format, report);
+        self.warning = self.deck.against(format, facts);
     }
 }
 
 impl LobbyGame {
+    /// What the host's own deck plays.
+    fn host_format(&self) -> Option<&str> {
+        self.seats
+            .iter()
+            .find(|s| s.account_id.is_some() && s.account_id == self.host)?
+            .deck
+            .as_ref()
+            .map(|d| d.format.as_str())
+    }
+
     fn warning_format(&self) -> Option<&str> {
-        let format = self.format.as_deref().or_else(|| {
-            if !self.setup.format.is_host() {
-                return None;
-            }
-            self.seats
-                .iter()
-                .find(|s| s.account_id.is_some() && s.account_id == self.host)?
-                .deck
-                .as_ref()
-                .map(|d| d.format.as_str())
-                .filter(|&f| f != FREEFORM)
+        table_format(
+            self.format.as_deref(),
+            self.host_format().filter(|_| self.setup.format.is_host()),
+            self.setup.two_headed_giant,
+            self.setup.starting_life == 60,
+        )
+    }
+
+    /// What decides the rules the table's decks are read by, as it stands.
+    pub(crate) fn terms(&self) -> Terms {
+        let mut terms = Terms {
+            format: self.format.clone(),
+            host_format: self.host_format().map(str::to_owned),
+            by_host: false,
+            giant: false,
+            sixty: false,
+        };
+        terms.set_up(&self.setup);
+        terms
+    }
+
+    /// The table's decks, to be judged before it changes; none where
+    /// [`Self::review_decks`] asks nothing.
+    pub(crate) fn ahead(&self) -> Ahead {
+        let asked = self.state == LobbyState::Waiting && self.public_in_lobby();
+        let seats = self.seats.iter().filter(|_| asked);
+        let decks = seats.flat_map(LobbySeat::reviewed).map(|(deck, review)| {
+            let declared = deck.map_or("commander", |deck| deck.format.as_str());
+            (Arc::clone(&review.deck), declared.to_owned())
         });
-        if self.setup.two_headed_giant {
-            if self.setup.starting_life == 60 {
-                return Some("commander");
-            }
-            if format == Some("commander") {
-                return Some(FREEFORM);
-            }
+        Ahead {
+            terms: self.terms(),
+            decks: decks.collect(),
         }
-        format
     }
 
     /// Refresh the room when a deck, format or readiness changes. `confirmed`
@@ -189,7 +376,7 @@ impl LobbyGame {
                 }
                 review.check(format, facts);
                 if giant && review.alone(format, sixty).is_none() {
-                    review.alone = Some(giant::Alone::of(&review.deck, format, sixty));
+                    review.alone = Some(review.deck.alone(format, sixty));
                 }
             };
             for (deck, review) in one {

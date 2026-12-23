@@ -29,6 +29,7 @@ AiDecksAgain =
 AiDecksRemember = Für diese KI merken
 AiDecksRemembered = Dieselben Decks wie beim letzten Mal
 AiDecksOneHere = Dieser Server nimmt nur ein Deck je KI an. Wählst du mehrere, wird sofort eines ausgelost.
+AiDecksOnlyYours = Eine KI kann die Decks dieses Servers nicht spielen. Wähle aus deinen eigenen.
 # Arguments: deck
 AiDecksDrawnNow = Jetzt ausgelost: { $deck }. Dieser Server nimmt nur ein Deck je KI an.
 AiDecksLoading = Weitere Decks werden geladen…

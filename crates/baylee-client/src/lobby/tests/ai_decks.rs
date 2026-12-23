@@ -57,6 +57,10 @@ fn own(app: &App, name: &str) -> usize {
     decks.iter().position(|deck| deck.name == name).unwrap()
 }
 
+fn deck_id(app: &App, name: &str) -> String {
+    state(app).lobby.decks()[own(app, name)].id.clone()
+}
+
 fn pick_own(app: &mut App, name: &str) {
     let at = own(app, name);
     tap_ai(app, Pick::Pick(Shelf::Mine, at));
@@ -167,16 +171,24 @@ fn a_full_choice_takes_no_more_and_gives_one_back() {
     let filler: Vec<String> = (2..most).map(|n| format!("gone-{n}")).collect();
     pick_own(&mut app, "Forests");
     pick_own(&mut app, "Islands");
+    let swamps = ai(Pick::Pick(Shelf::Mine, own(&app, "Swamps")));
+    assert!(presses(&mut app).contains(&swamps), "there is room for it");
     app.world_mut()
         .resource_mut::<LobbyState>()
         .ai_decks
         .choose_for_test(&filler);
     settled(&mut app);
-    let swamps = ai(Pick::Pick(Shelf::Mine, own(&app, "Swamps")));
     let islands = ai(Pick::Pick(Shelf::Mine, own(&app, "Islands")));
     let live = presses(&mut app);
     assert!(!live.contains(&swamps), "no thirteenth deck");
     assert!(live.contains(&islands), "one chosen can be put back");
+    pick_own(&mut app, "Islands");
+    pick_own(&mut app, "Swamps");
+    let chosen = state(&app).ai_decks.chosen_for_test();
+    assert_eq!(
+        (chosen.len(), chosen.last()),
+        (most, Some(&deck_id(&app, "Swamps")))
+    );
 }
 
 #[test]
@@ -241,9 +253,10 @@ fn a_house_deck_an_ai_may_play_says_that_its_sideboard_stays_out() {
 fn hosted(app: &mut App, reading: Reading) {
     stocked(app);
     let mut lobby = app.world_mut().resource_mut::<LobbyState>();
-    let decks = ["one", "two"].map(|name| DeckSummary {
-        id: name.into(),
-        name: name.into(),
+    signed_in_as(&mut lobby, "Host#0001");
+    let decks = both().map(|id| DeckSummary {
+        name: name_of(&id).into(),
+        id,
         ..Default::default()
     });
     lobby.lobby.apply(LobbyEvent::Decks(decks.to_vec()));
@@ -284,8 +297,26 @@ fn hosted(app: &mut App, reading: Reading) {
     assert!(!lobby.lobby.busy());
 }
 
+/// The list a table that moved is asked for, unchanged.
+fn relisted(state: &mut LobbyState) {
+    let games = state.lobby.games().to_vec();
+    state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+    assert!(!state.lobby.busy());
+}
+
+fn signed_in_as(state: &mut LobbyState, handle: &str) {
+    state.lobby.set_me(baylee_client_core::lobby::strips::Me {
+        handle: handle.into(),
+        guest: false,
+    });
+}
+
 fn both() -> [String; 2] {
     ["one".to_owned(), "two".to_owned()]
+}
+
+fn name_of(id: &str) -> &'static str {
+    if id == "one" { "Lanterns" } else { "Rivers" }
 }
 
 /// The one deck a chair is given the way every server knows.
@@ -305,11 +336,32 @@ fn the_old_way(request: Option<LobbyRequest>) -> String {
 #[test]
 fn an_older_server_gets_one_deck_drawn_here_and_the_chair_says_so() {
     let mut app = headless();
+    sized(&mut app, 1400.0);
     hosted(&mut app, Reading::Unsupported);
+    let said = |app: &mut App, id: &str| {
+        let words = Phrase::AiDecksDrawnNow.fill(Lang::En, &[name_of(id)]);
+        labels(app).contains(&words)
+    };
+    settled(&mut app);
+    assert!(both().iter().all(|id| !said(&mut app, id)));
     let mut lobby = app.world_mut().resource_mut::<LobbyState>();
     assert_eq!(lobby.lobby.several_decks(), Support::No);
     let id = the_old_way(aidecks::chosen(&mut lobby, 1, &both()));
-    assert_eq!(lobby.ai_decks.drawn("old", 1), Some(id.as_str()));
+    lobby.lobby.apply(LobbyEvent::Moved);
+    relisted(&mut lobby);
+    assert_eq!(aidecks::next(&mut lobby), None);
+    settled(&mut app);
+    assert!(said(&mut app, &id), "{:?}", labels(&mut app));
+
+    // Drawn, and not the first of them each time.
+    let mut lobby = app.world_mut().resource_mut::<LobbyState>();
+    let mut drawn = std::collections::BTreeSet::new();
+    for _ in 0..64 {
+        drawn.insert(the_old_way(aidecks::chosen(&mut lobby, 1, &both())));
+        lobby.lobby.apply(LobbyEvent::Failed("no".into()));
+        assert_eq!(aidecks::next(&mut lobby), None);
+    }
+    assert_eq!(drawn, both().into());
 }
 
 /// An older server has no way to take a chair's deck back, so the sheet
@@ -344,7 +396,104 @@ fn a_server_that_turns_out_to_be_older_is_given_one_of_the_decks_after_all() {
         .lobby
         .apply(LobbyEvent::ChairDecks(Reading::Unsupported));
     let id = the_old_way(aidecks::next(&mut lobby));
-    assert_eq!(lobby.ai_decks.drawn("old", 1), Some(id.as_str()));
+    assert_eq!(lobby.ai_decks.drawn("old", 1), Some(name_of(&id)));
+    // Refused that one too, it is not asked again: the player reads why and
+    // the chair says nothing of a deck it has not.
+    lobby
+        .lobby
+        .apply(LobbyEvent::Failed("not that deck".into()));
+    for _ in 0..3 {
+        assert_eq!(aidecks::next(&mut lobby), None);
+    }
+    assert!(!lobby.lobby.busy());
+    assert_eq!(lobby.lobby.status(), "not that deck");
+    assert_eq!(lobby.ai_decks.drawn("old", 1), None);
+}
+
+/// The picker is done when the table has the decks. Refused, it stays open
+/// with the choice and says why.
+#[test]
+fn a_refused_choice_stays_in_the_open_picker_with_the_reason() {
+    let mut app = headless();
+    sized(&mut app, 1400.0);
+    hosted(&mut app, Reading::Table(TableDecks::default()));
+    settled(&mut app);
+    tap_ai(&mut app, Pick::Open(1, true));
+    let answer = |app: &mut App, answer: LobbyEvent| {
+        let mut lobby = app.world_mut().resource_mut::<LobbyState>();
+        let decks = lobby.ai_decks.chosen_for_test().to_vec();
+        assert_eq!(decks, both());
+        let sent = aidecks::chosen(&mut lobby, 1, &decks);
+        assert!(matches!(sent, Some(LobbyRequest::SetChairDecks { .. })));
+        assert_eq!(lobby.room_deck_seat, Some(1), "open until it is answered");
+        lobby.lobby.apply(answer);
+        if lobby.lobby.busy() {
+            relisted(&mut lobby);
+        }
+        // What the chair has now is read again; the test answers.
+        let read = aidecks::next(&mut lobby);
+        assert!(matches!(read, Some(LobbyRequest::LoadChairDecks { .. })));
+        let table = Reading::Table(TableDecks::default());
+        lobby.lobby.apply(LobbyEvent::ChairDecks(table));
+        settled(app);
+        labels(app)
+    };
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .ai_decks
+        .choose_for_test(&both());
+    let said = answer(&mut app, LobbyEvent::Failed("not these decks".into()));
+    assert!(
+        said.iter().any(|label| label.contains("not these decks")),
+        "{said:?}"
+    );
+    assert_eq!(state(&app).room_deck_seat, Some(1));
+    answer(&mut app, LobbyEvent::Moved);
+    assert_eq!(state(&app).room_deck_seat, None);
+}
+
+/// Decks of the server's shelf that were chosen before it was known that it
+/// cannot give them to an AI: nothing is sent without them unasked.
+#[test]
+fn a_shared_deck_an_older_server_cannot_give_an_ai_is_named_and_not_dropped() {
+    let mut app = headless();
+    hosted(&mut app, Reading::Unread);
+    let mut lobby = app.world_mut().resource_mut::<LobbyState>();
+    let decks = ["one".to_owned(), "shelf".to_owned()];
+    let sent = aidecks::chosen(&mut lobby, 1, &decks);
+    assert!(matches!(sent, Some(LobbyRequest::SetChairDecks { .. })));
+    lobby
+        .lobby
+        .apply(LobbyEvent::ChairDecks(Reading::Unsupported));
+    assert_eq!(aidecks::next(&mut lobby), None);
+    let why = Phrase::AiDecksOnlyYours.text(lobby.lobby.lang());
+    assert_eq!(lobby.lobby.status(), why);
+    assert_eq!(lobby.ai_decks.chosen_for_test(), ["one"], "the rest stands");
+    assert!(!lobby.lobby.busy());
+}
+
+/// Two people of one device and one server have two memories, and before the
+/// server has said who is signed in there is none.
+#[test]
+fn what_an_ai_played_is_remembered_for_the_account_and_not_for_the_device() {
+    let mut app = headless();
+    hosted(&mut app, Reading::Table(TableDecks::default()));
+    let mut lobby = app.world_mut().resource_mut::<LobbyState>();
+    assert_eq!(aidecks::next(&mut lobby), None);
+    assert!(aidecks::chosen(&mut lobby, 1, &both()).is_some());
+    lobby.lobby.apply(LobbyEvent::Moved);
+    let _ = aidecks::next(&mut lobby);
+    let kept = |lobby: &LobbyState| {
+        let game = &lobby.lobby.games()[0];
+        aidecks::last_several(lobby, game, &game.seats[1])
+    };
+    assert_eq!(kept(&lobby), both());
+    signed_in_as(&mut lobby, "Other#0002");
+    assert!(kept(&lobby).is_empty());
+    signed_in_as(&mut lobby, "");
+    assert!(kept(&lobby).is_empty());
+    signed_in_as(&mut lobby, "Host#0001");
+    assert_eq!(kept(&lobby), both());
 }
 
 /// Only what a table took comes along to the next one: a set its list

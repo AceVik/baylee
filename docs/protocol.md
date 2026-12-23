@@ -6428,6 +6428,9 @@ given to one of them.
 - **What is sent replaces what was there.** Two decks or more are a set; one
   is a fixed deck; an empty list gives the chair back what it plays by
   itself: the deck its seat bridge brought or uploaded, else the house's.
+  A bridge's deck may be another player's, so it is not held to the list
+  here, where the answer would tell the host its cards: the chair is marked
+  `off_list`, and the start refuses it.
 - **Whose decks:** the host's own, one of `GET /decks/shared` played as it
   stands (never copied into the account), or one the host's private library
   lends (`submitted_deck`, "Playing a private library deck" above). Only the
@@ -6440,9 +6443,11 @@ given to one of them.
   the room and not in its way: a table that changed meanwhile does not start
   (`409`, `the room is no longer ready`). A list changed later marks
   the chair `off_list` when any deck of the set breaks it. The decks of one
-  room hold at most 2 MiB of text together (`413`), one body 1 MiB, and an
-  account names decks at most thirty times a minute (`429`), as it starts
-  tables and asks for rematches.
+  room, those its bridges brought included, hold at most 2 MiB of text
+  together (`413`), one body 1 MiB, and an account names decks at most thirty
+  times a minute (`429`), as it starts tables, asks for rematches and picks a
+  list or a format. A rematch plays each deck as it is saved now, and one
+  that grew past the room's 2 MiB as it was.
 - **A deck that breaks its own format** is accepted here as it is on a chair
   of its own, and the listing warns of it. `illegal` names those of the
   shared shelf, with the `legality` a row of `GET /decks` has and for the
@@ -6473,7 +6478,9 @@ given to one of them.
   together. A deck a bridge brings itself, or one it uploads, replaces the
   set only where it would replace a single deck: never one the host chose.
 - **An older gateway** answers both with a `404` that has no body. A client
-  then draws one deck itself, sends that one, and says that it did.
+  then draws one deck itself, sends that one, and says that it did. It holds
+  that for the room it is in and asks again when the room changes: a proxy
+  can answer the same for a newer gateway.
 
 ### Lab tables
 

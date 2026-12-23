@@ -5,6 +5,7 @@
 #![allow(clippy::missing_docs_in_private_items)]
 
 use crate::common;
+use crate::e2e_banlists::{id_of, new_list, oracle_of, write_cards};
 use crate::e2e_rematch::{concede, opening, rematch_when_over};
 
 use baylee_protocol::{chair_redeem_path, chair_ticket_path};
@@ -147,6 +148,11 @@ async fn a_chairs_decks_are_the_hosts_to_choose_and_the_tables_to_read() {
         assert_eq!(status, wanted, "seat {seat}, {ids:?}: {body}");
     }
     let path = format!("/lobby/games/{game}/chairs/1/decks");
+    // Nobody's body is read before it is known whose it is.
+    for body in ["{\"decks\":[{},{}", "{\"decks\":7}"] {
+        assert_eq!(http(port, "POST", &path, None, body).0, 401, "{body}");
+        assert_eq!(http(port, "POST", &path, Some(&host), body).0, 400);
+    }
     for body in [
         json!({ "decks": [{}] }),
         json!({ "decks": [{ "deck_id": elves, "submitted_deck": { "name": "x", "cards": [] } }] }),
@@ -221,6 +227,21 @@ async fn a_bridge_learns_its_deck_from_the_start_and_not_before() {
     assert_eq!(chair(port, &host, &game, 1)["deck"], "swamps");
     let own = read(port, &seat_token, &status_path);
     assert_eq!(own["deck"]["cards"], json!(["60 Swamp"]));
+
+    // A list the host writes is no question about the deck it brought: that
+    // is taken back all the same, and the answer names none of its cards.
+    let list = new_list(port, &host, "No swamps", "freeform");
+    let swamp = oracle_of("Swamp");
+    write_cards(port, &host, id_of(&list), &[(swamp, "banned")]);
+    let strict = json!({ "list_id": id_of(&list) });
+    let list_path = format!("/lobby/games/{game}/list");
+    assert_eq!(give(port, &host, &game, 1, &[&elves, &goblins]).0, 200);
+    assert_eq!(post(port, &host, &list_path, &strict).0, 200);
+    assert_eq!(chair(port, &host, &game, 1)["off_list"], false);
+    let (status, body) = give(port, &host, &game, 1, &[]);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(chair(port, &host, &game, 1)["off_list"], true);
+    assert_eq!(post(port, &host, &list_path, &json!({})).0, 200);
     assert_eq!(give(port, &host, &game, 1, &[&elves, &goblins]).0, 200);
 
     let ready = format!("/lobby/games/{game}/chair/ready");
@@ -294,20 +315,28 @@ async fn a_start_without_an_engine_takes_the_draw_back() {
     let mut tables = Vec::new();
     for name in ["undealone", "undealtwo"] {
         let host = login(port, name, name);
-        let (game, _) = room(port, &host, 2);
+        let (game, _) = room(port, &host, 3);
         house(port, &host, &game, 1);
         let elves = deck(port, &host, "Elves", "60 Forest");
         let goblins = deck(port, &host, "Goblins", "60 Mountain");
-        assert_eq!(give(port, &host, &game, 1, &[&elves, &goblins]).0, 200);
-        tables.push((host, game));
+        for seat in [1, 2] {
+            assert_eq!(give(port, &host, &game, seat, &[&elves, &goblins]).0, 200);
+        }
+        let bridge = bridge(port, &host, &game, 2);
+        tables.push((host, game, bridge));
     }
-    let start = |(host, game): &(String, String)| {
+    let start = |(host, game, _): &(String, String, String)| {
         let path = format!("/lobby/games/{game}/start");
         http(port, "POST", &path, Some(host), "")
     };
     let (status, body) = start(&tables[0]);
     assert_eq!(status, 503, "{body}");
-    let (host, game) = &tables[0];
+    let (host, game, bridge) = &tables[0];
+    // The one reader of a dealt deck's cards has none to read again.
+    let told = read(port, bridge, &format!("/lobby/games/{game}/chair"));
+    assert_eq!(told["state"], "waiting");
+    assert_eq!(told["deck"]["name"], "Elves / Goblins");
+    assert_eq!(told["deck"]["cards"], json!([]), "the draw is told");
     let set = read(port, host, &format!("/lobby/games/{game}/decks"));
     assert_eq!(set["chairs"][0]["decks"].as_array().unwrap().len(), 2);
     let row = chair(port, host, game, 1);
@@ -325,9 +354,36 @@ async fn a_start_without_an_engine_takes_the_draw_back() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(start(&tables[1]).0, 429);
     // Naming decks is counted as well.
-    let (host, game) = &tables[1];
+    let (host, game, _) = &tables[1];
     let answers: Vec<u16> = (0..31).map(|_| give(port, host, game, 1, &[]).0).collect();
     assert_eq!((answers[0], answers[30]), (200, 429));
+    // And so is a change of the rules, which asks every deck of the table.
+    let list = format!("/lobby/games/{game}/list");
+    let answers: Vec<u16> = (0..31)
+        .map(|n| {
+            let format = json!({ "format": if n % 2 == 0 { "modern" } else { "legacy" } });
+            post(port, host, &list, &format).0
+        })
+        .collect();
+    assert_eq!((answers[0], answers[29], answers[30]), (200, 200, 429));
+}
+
+/// A seat bridge with a deck of its own in chair `seat`, ready: its token.
+fn bridge(port: u16, host: &str, game: &str, seat: u32) -> String {
+    let (status, body) = post(port, host, &chair_ticket_path(game, seat), &json!({}));
+    assert_eq!(status, 200, "{body}");
+    let ticket = json_field(&body, "ticket").to_string();
+    let bring = json!({
+        "display_name": "LLM-test",
+        "deck": { "name": "swamps", "cards": ["60 Swamp"] },
+    });
+    let (status, body) = post(port, &ticket, &chair_redeem_path(game, seat), &bring);
+    assert_eq!(status, 200, "{body}");
+    let seat_token = json_field(&body, "seat_token").to_string();
+    let ready = format!("/lobby/games/{game}/chair/ready");
+    let (status, body) = post(port, &seat_token, &ready, &json!({ "ready": true }));
+    assert_eq!(status, 204, "{body}");
+    seat_token
 }
 
 /// Two-Headed Giant with a list: any deck of a chair may meet any of its
