@@ -58,7 +58,7 @@ const STATE_VERSION: u32 = 1;
 
 /// How much of the open conversation the player has before them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Shown {
+pub enum InView {
     /// Nothing: it is not drawn, or something stands over it (a search, a
     /// sheet, the settings).
     Covered,
@@ -266,7 +266,7 @@ pub struct Social {
     card_candidates: Vec<CardRef>,
     active: Option<ConvId>,
     panel_open: bool,
-    shown: Shown,
+    in_view: InView,
     focused: bool,
     /// The player owes the table a decision.
     deciding: bool,
@@ -396,7 +396,7 @@ impl Social {
             card_candidates: Vec::new(),
             active: None,
             panel_open: false,
-            shown: Shown::default(),
+            in_view: InView::default(),
             focused: true,
             deciding: false,
             revision: 1,
@@ -649,12 +649,12 @@ impl Social {
 
     /// Whether `conv` is the chat that stands open on the screen.
     fn in_front(&self, conv: &ConvId) -> bool {
-        self.panel_open && self.shown != Shown::Covered && self.active.as_ref() == Some(conv)
+        self.panel_open && self.in_view != InView::Covered && self.active.as_ref() == Some(conv)
     }
 
     /// Whether what arrives in `conv` now is read as it arrives.
     fn being_read(&self, conv: &ConvId) -> bool {
-        self.focused && self.shown == Shown::Read && self.in_front(conv)
+        self.focused && self.in_view == InView::Read && self.in_front(conv)
     }
 
     /// Raises a notice of `kind`, as loud as the player set it. Do not
@@ -1460,8 +1460,8 @@ impl Social {
     }
 
     /// Says how much of the open conversation the player has before them.
-    pub fn set_shown(&mut self, shown: Shown) {
-        self.shown = shown;
+    pub fn set_in_view(&mut self, in_view: InView) {
+        self.in_view = in_view;
     }
 
     /// Unread lines of the conversations `filter` admits that are not

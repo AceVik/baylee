@@ -4,7 +4,7 @@
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 use crate::outside::OuterKeys;
-use baylee_client_core::social::Shown;
+use baylee_client_core::social::InView;
 
 /// Stamps what arrived, in the order it arrived (§5, the All tab).
 pub(super) fn stamp_arrivals(
@@ -109,14 +109,14 @@ pub(super) fn mark_read(
     let shown = if covered(machine, &ui)
         || stood_over(&ui, outer.as_deref().copied().unwrap_or_default())
     {
-        Shown::Covered
+        InView::Covered
     } else if !ui.follow && lists.iter().any(|f| !f.stuck) {
-        Shown::Standing
+        InView::Standing
     } else {
-        Shown::Read
+        InView::Read
     };
-    machine.set_shown(shown);
-    if shown != Shown::Read || !window_focused(&windows) {
+    machine.set_in_view(shown);
+    if shown != InView::Read || !window_focused(&windows) {
         return;
     }
     let filter = tab_filter(machine, &ui, ui.tab);

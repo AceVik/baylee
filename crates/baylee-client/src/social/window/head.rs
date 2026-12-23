@@ -34,6 +34,7 @@ enum Filter {
 }
 
 impl Style {
+    #[allow(clippy::too_many_arguments)] // the row's width and what stands in it
     pub(super) fn new(
         width: f32,
         frame: Frame,

@@ -12,8 +12,8 @@ use baylee_seal::{Recipient, RestKind, at_rest_open};
 use super::fakegw::{Client, Gateway};
 use crate::social::convs::Body;
 use crate::social::{
-    ChatLine, ChatPhrase, ChatPrefs, Effect, HttpTag, Intent, LineKey, LineKind, LineState, Method,
-    RosterSeat, Shown, TableContext, disk, sealing, vault,
+    ChatLine, ChatPhrase, ChatPrefs, Effect, HttpTag, InView, Intent, LineKey, LineKind, LineState,
+    Method, RosterSeat, TableContext, disk, sealing, vault,
 };
 
 const ALICE: &str = "af03";
@@ -1909,7 +1909,7 @@ fn searching_or_reading_history_keeps_new_messages_unread_despite_own_echoes() {
     bob.deliver(&mut gw);
     let conv = only_key(&bob, DM_AB).conv;
     bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
-    bob.social.set_shown(Shown::Covered);
+    bob.social.set_in_view(InView::Covered);
     alice.say(&mut gw, "/w Bob unread");
     bob.deliver(&mut gw);
     bob.say(&mut gw, "/w Alice my reply");
@@ -1926,7 +1926,7 @@ fn searching_or_reading_history_keeps_new_messages_unread_despite_own_echoes() {
             .text,
         "unread"
     );
-    bob.social.set_shown(Shown::Read);
+    bob.social.set_in_view(InView::Read);
     bob.act(&mut gw, Intent::MarkRead(conv));
     assert_eq!(bob.social.unread_total(), 0);
 }
@@ -1946,14 +1946,14 @@ fn an_open_chat_raises_no_card_until_something_stands_over_it() {
     };
     let before = cards(&bob);
     for (n, (shown, unread, raised)) in [
-        (Shown::Read, 0, 0),
-        (Shown::Standing, 1, 0),
-        (Shown::Covered, 2, 1),
+        (InView::Read, 0, 0),
+        (InView::Standing, 1, 0),
+        (InView::Covered, 2, 1),
     ]
     .into_iter()
     .enumerate()
     {
-        bob.social.set_shown(shown);
+        bob.social.set_in_view(shown);
         alice.say(&mut gw, &format!("/w Bob line {n}"));
         bob.deliver(&mut gw);
         assert_eq!(bob.conv(DM_AB).unwrap().unread, unread, "{shown:?}");
@@ -1961,7 +1961,7 @@ fn an_open_chat_raises_no_card_until_something_stands_over_it() {
     }
     let about = crate::notices::About::Chat(conv);
     assert!(!bob.social.settled(&about));
-    bob.social.set_shown(Shown::Standing);
+    bob.social.set_in_view(InView::Standing);
     assert!(bob.social.settled(&about), "its card goes, it is open");
     assert_eq!(bob.conv(DM_AB).unwrap().unread, 2, "still to be read");
 }
