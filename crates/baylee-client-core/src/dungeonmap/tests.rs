@@ -1,6 +1,7 @@
 use super::*;
+use crate::annotations::Bounds;
 use crate::test_support::{ViewBuilder, token};
-use RoomState::{Ahead, Chosen, Closed, Here, Offered};
+use RoomState::{Ahead, Chosen, Closed, Here, Next, Offered, Walked};
 use baylee_core::mana::ManaCost;
 
 fn counts(dungeon: Dungeon) -> Vec<(usize, usize)> {
@@ -32,37 +33,68 @@ fn cross(a: [Vec2; 2], b: [Vec2; 2]) -> bool {
     side(a, b[0]) * side(a, b[1]) < -1e-3 && side(b, a[0]) * side(b, a[1]) < -1e-3
 }
 
-/// Acceptance C5.1: at every window, no box over another or past the paper,
-/// no way through a room or another way, and every way runs to the right.
+fn holds(outer: Bounds, inner: Bounds) -> bool {
+    inner.min.cmpge(outer.min - 0.01).all() && inner.max.cmple(outer.max + 0.01).all()
+}
+
+/// Every window a map is laid out for: its size, and a finger's target in it.
+const WINDOWS: [(Vec2, Option<f32>); 8] = [
+    (Vec2::new(1280.0, 720.0), None),
+    (Vec2::new(1440.0, 900.0), None),
+    (Vec2::new(1920.0, 1080.0), None),
+    (Vec2::new(1024.0, 768.0), None),
+    (Vec2::new(844.0, 390.0), Some(44.0)),
+    (Vec2::new(915.0, 412.0), Some(44.0)),
+    (Vec2::new(640.0, 360.0), Some(44.0)),
+    // A table squeezed into a phone's window of 844 by 390.
+    (Vec2::new(1558.0, 720.0), Some(83.0)),
+];
+
+/// Design 2.9.1: in every window the rooms stand clear of one another, of the
+/// title and of the words, on the glass and on the paper; no way through a
+/// room or across another, and every way runs to the right.
 #[test]
 fn no_map_crosses_a_line_or_covers_a_room() {
-    for (inner, scale) in [
-        (1112.0, Scale::TABLE),
-        (840.0, Scale::TABLE),
-        (796.0, Scale::PHONE),
-        (640.0, Scale::PHONE),
-    ] {
+    for (window, finger) in WINDOWS {
         for dungeon in Dungeon::EVERY {
-            let chart = Chart::of(dungeon, inner, scale);
-            let what = format!("{} on {inner}", dungeon.name());
-            assert!(chart.size.x <= inner + 0.01, "{what} is too wide");
-            for (index, room) in chart.rooms.iter().enumerate() {
+            let paper = Paper::of(dungeon, window, finger);
+            let what = format!("{} at {window}", dungeon.name());
+            let glass = Bounds {
+                min: -paper.sheet.min,
+                max: window - paper.sheet.min,
+            };
+            let least = finger.unwrap_or(44.0);
+            let under = |room: u8| {
+                let mut tile = paper.frame(room);
+                tile.max.y += paper.name * 1.1;
+                tile
+            };
+            for index in (0_u8..).take(paper.rooms.len()) {
+                let room = paper.frame(index);
+                assert!(holds(glass, under(index)), "{what}: room {index} is off");
                 assert!(
-                    room.min.cmpge(Vec2::splat(-0.01)).all()
-                        && room.max.cmple(chart.size + 0.01).all(),
-                    "{what}: room {index} is off the paper"
+                    (room.max - room.min).cmpge(Vec2::splat(least)).all(),
+                    "{what}: a finger misses room {index}"
                 );
-                let size = room.max - room.min;
-                assert!(size.y >= 44.0, "{what}: a finger misses room {index}");
-                assert!(size.x <= WIDE + 0.01);
-                if inner > 790.0 {
-                    assert!(size.x >= NARROW, "{what}: {} px for a name", size.x);
-                }
-                for other in &chart.rooms[index + 1..] {
-                    assert!(!room.overlaps(*other), "{what}: two rooms overlap");
+                assert!(under(index).max.y < paper.strip.min.y, "{what}: {index}");
+                // The cartouche's drawing ends in thin scrolls: a room may
+                // come under its lowest fifth, never under the banner.
+                let mut banner = paper.cartouche;
+                banner.max.y -= (banner.max.y - banner.min.y) * 0.2;
+                assert!(!room.overlaps(banner), "{what}: the title covers {index}");
+                for other in (index + 1..).take(paper.rooms.len() - usize::from(index) - 1) {
+                    assert!(
+                        !under(index).overlaps(under(other)),
+                        "{what}: rooms {index} and {other} overlap"
+                    );
                 }
             }
-            let pieces: Vec<_> = chart
+            assert!(
+                paper.name_wide >= 58.0 * paper.unit,
+                "{what}: no room for a name"
+            );
+            assert!(holds(glass, paper.strip), "{what}: the words are off");
+            let pieces: Vec<_> = paper
                 .ways
                 .iter()
                 .flat_map(|way| way.points.windows(2).map(|p| [p[0], p[1]]))
@@ -72,8 +104,9 @@ fn no_map_crosses_a_line_or_covers_a_room() {
                 for other in &pieces[index + 1..] {
                     assert!(!cross(*piece, *other), "{what}: two ways cross");
                 }
-                for room in &chart.rooms {
+                for room in (0_u8..).take(paper.rooms.len()) {
                     let middle = (piece[0] + piece[1]) * 0.5;
+                    let room = paper.frame(room);
                     let inside = middle.cmpgt(room.min).all() && middle.cmplt(room.max).all();
                     assert!(!inside, "{what}: a way runs through a room");
                 }
@@ -82,33 +115,66 @@ fn no_map_crosses_a_line_or_covers_a_room() {
     }
 }
 
+/// Every room of every dungeon has its scene in the atlas, and no dungeon
+/// shows one scene twice.
+#[test]
+fn every_room_has_a_scene_of_its_own() {
+    for dungeon in Dungeon::EVERY {
+        let mut cells: Vec<_> = (0_u8..)
+            .take(dungeon.rooms().len())
+            .map(|room| Kind::of(dungeon, room).cell())
+            .collect();
+        assert!(cells.iter().all(|[x, y]| *x < ATLAS[0] && *y < ATLAS[1]));
+        cells.sort_unstable();
+        cells.dedup();
+        assert_eq!(cells.len(), dungeon.rooms().len(), "{}", dungeon.name());
+    }
+    assert_eq!(Kind::Throne.cell(), [5, 3]);
+}
+
+/// Of a walk nobody watched, only the rooms no route goes round are known.
+#[test]
+fn only_what_every_route_passes_is_certain() {
+    assert_eq!(certain(Dungeon::LostMine, 0, 4), [0, 4]);
+    assert_eq!(certain(Dungeon::LostMine, 0, 3), [0, 1, 3]);
+    assert_eq!(certain(Dungeon::MadMage, 0, 8), [0, 1, 4, 7, 8]);
+    assert_eq!(certain(Dungeon::Tomb, 0, 0), [0]);
+}
+
 #[test]
 fn a_map_says_what_is_ahead_and_what_is_closed() {
     let mut shown = Shown {
         dungeon: Dungeon::LostMine,
         here: Some(1),
+        route: vec![0, 1],
+        others: Vec::new(),
         offered: Vec::new(),
         chosen: None,
     };
     let states = |shown: &Shown| (0..7).map(|room| shown.room(room)).collect::<Vec<_>>();
     assert_eq!(
         states(&shown),
-        [Closed, Here, Closed, Ahead, Ahead, Closed, Ahead]
+        [Walked, Here, Closed, Next, Next, Closed, Ahead]
     );
     assert_eq!(
         [shown.way(1, 3), shown.way(3, 6), shown.way(0, 1)],
-        [WayState::Open, WayState::Ahead, WayState::Closed]
+        [WayState::Open, WayState::Ahead, WayState::Walked]
     );
+    assert_eq!(shown.way(0, 2), WayState::Closed);
+    // Nobody stands in a mist.
+    shown.others = vec![2];
+    assert_eq!(shown.room(2), Walked);
+    shown.others.clear();
     shown.offered = vec![3, 4];
     assert_eq!(
         states(&shown),
-        [Closed, Here, Closed, Offered, Offered, Closed, Ahead]
+        [Walked, Here, Closed, Offered, Offered, Closed, Ahead]
     );
     // The answer closes what it gives up.
     shown.chosen = Some(4);
     assert_eq!(
         states(&shown),
-        [Closed, Here, Closed, Offered, Chosen, Closed, Ahead]
+        [Walked, Here, Closed, Offered, Chosen, Closed, Ahead]
     );
     assert_eq!(
         [shown.way(1, 3), shown.way(1, 4), shown.way(3, 6)],
@@ -150,6 +216,9 @@ fn the_engines_question_is_asked_on_the_map() {
         [None, Some(1)].map(|chosen| Shown::asked(&dungeons, chosen, None).dungeon),
         [Dungeon::LostMine, Dungeon::MadMage]
     );
+    // Nobody is in it yet: the entrance is the next room, the rest is mist.
+    let door = Shown::asked(&dungeons, None, None);
+    assert_eq!([door.room(0), door.room(1)], [Next, Ahead]);
     // Any other choice, and a room no such dungeon has, are no map's.
     assert_eq!(Question::of(&[option(0, CastModeKind::Normal)]), None);
     assert_eq!(Question::of(&[option(0, go(Dungeon::Tomb, 9))]), None);
@@ -206,4 +275,28 @@ fn a_marker_walks_only_when_it_has_moved() {
     // Another dungeon is entered, not walked to.
     told(&mut walks, "Tomb of Annihilation");
     assert!(walks.is_empty());
+}
+
+/// The route is what was watched; joined in the middle, it is what is
+/// certain, and it grows from there.
+#[test]
+fn a_route_is_remembered_and_never_made_up() {
+    let mut view = ViewBuilder::new(2).build();
+    let mut walks = Walks::default();
+    let mut route = |walks: &mut Walks, name: &str| {
+        in_a_dungeon(&mut view, 0, name);
+        walks.read(&view);
+        walks.route(&travellers(&view)[0])
+    };
+    let mine = |room: &str| format!("Lost Mine of Phandelver — {room}");
+    assert_eq!(route(&mut walks, &mine("Dark Pool")), [0, 4], "joined late");
+    let watched = &mut Walks::default();
+    assert_eq!(route(watched, &mine("Cave Entrance")), [0]);
+    assert_eq!(route(watched, &mine("Mine Tunnels")), [0, 2]);
+    assert_eq!(route(watched, &mine("Dark Pool")), [0, 2, 4]);
+    assert_eq!(route(watched, &mine("Dark Pool")), [0, 2, 4]);
+    // A replay turned back tells it afresh.
+    assert_eq!(route(watched, &mine("Goblin Lair")), [0, 1]);
+    // A view left out in between hides which way was taken.
+    assert_eq!(route(&mut Walks::default(), &mine("Cave Entrance")), [0]);
 }

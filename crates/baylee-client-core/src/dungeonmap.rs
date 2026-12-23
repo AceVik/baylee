@@ -8,14 +8,14 @@
 //! it holds the graph and nothing of the card's picture.
 //!
 //! The view tells the room a player is in and not the rooms they walked
-//! through, so a map says where the marker stands, what can still be reached
-//! from there and what cannot. It never claims a room was entered.
+//! through. The client remembers the route it watched ([`Walks`]); of one it
+//! did not, it claims only the rooms every way to the present one passes
+//! ([`certain`]).
 //!
-//! The table's half (`hud::dungeonmap` in the client) spawns what is measured
-//! here; a question about the next room or the dungeon to enter is answered
-//! on the same map.
+//! The table's half (`hud::dungeonmap` in the client) spawns what is laid out
+//! here ([`Paper`]); a question about the next room or the dungeon to enter
+//! is answered on the same map.
 
-use crate::annotations::Bounds;
 use crate::i18n::{Lang, Phrase};
 use baylee_core::dungeon::Dungeon;
 use baylee_core::ids::{ObjectId, PlayerId};
@@ -24,43 +24,11 @@ use baylee_engine::choice::{CastModeDesc, CastModeKind, Pending};
 use baylee_view::PlayerView;
 use glam::Vec2;
 
-/// The measures of a map: a table's, and a phone's, whose rooms are pressed
-/// with a finger and have less paper to stand on.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Scale {
-    /// Between two columns, and between two rooms of one.
-    pub gap: Vec2,
-    /// A room's height.
-    pub height: f32,
-}
+mod kind;
+mod paper;
 
-impl Scale {
-    /// At the table.
-    pub const TABLE: Self = Self {
-        gap: Vec2::new(28.0, 12.0),
-        height: 52.0,
-    };
-    /// On a phone: every room is still a finger tall.
-    pub const PHONE: Self = Self {
-        gap: Vec2::new(16.0, 8.0),
-        height: 44.0,
-    };
-
-    /// A phone's, where a finger is `tall` in the layout's own pixels: a
-    /// table squeezed into a phone's window has more of them to a finger.
-    #[must_use]
-    pub const fn finger(tall: f32) -> Self {
-        Self {
-            height: tall,
-            ..Self::PHONE
-        }
-    }
-}
-
-/// The width a room's name reads in on two lines.
-pub const NARROW: f32 = 96.0;
-/// The widest a room is drawn.
-pub const WIDE: f32 = 168.0;
+pub use kind::{ATLAS, Kind};
+pub use paper::Paper;
 
 /// What stands in a column: a room, or the slot a way passes through.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -98,101 +66,15 @@ pub fn columns(dungeon: Dungeon) -> Vec<Vec<Cell>> {
     columns
 }
 
-/// One way, drawn as straight lines through `points`.
+/// One way, a corridor straight from point to point.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Way {
     /// The room it leaves.
     pub from: u8,
     /// The room it enters.
     pub to: u8,
-    /// Its ends and the slots it passes, left to right.
+    /// The middles of its two rooms and of the slots it passes between them.
     pub points: Vec<Vec2>,
-}
-
-/// A map measured out: where every room and way stands, from its top left.
-#[derive(Clone, PartialEq, Debug)]
-pub struct Chart {
-    /// Which dungeon.
-    pub dungeon: Dungeon,
-    /// How much paper it takes.
-    pub size: Vec2,
-    /// Every room's box, by its graph index.
-    pub rooms: Vec<Bounds>,
-    /// Every way.
-    pub ways: Vec<Way>,
-}
-
-/// How wide a map of `dungeon` is with every room `room` wide.
-#[must_use]
-#[allow(clippy::cast_precision_loss)] // a handful of columns
-pub fn width(dungeon: Dungeon, scale: Scale, room: f32) -> f32 {
-    let columns = columns(dungeon).len() as f32;
-    columns.mul_add(room, (columns - 1.0) * scale.gap.x)
-}
-
-impl Chart {
-    /// Measures `dungeon` out on paper `inner` wide. Rooms share the width
-    /// and are never wider than [`WIDE`]; where [`NARROW`] ones do not fit
-    /// they are narrower rather than past the paper's edge.
-    #[must_use]
-    #[allow(clippy::cast_precision_loss)] // a handful of columns and rows
-    pub fn of(dungeon: Dungeon, inner: f32, scale: Scale) -> Self {
-        let columns = columns(dungeon);
-        let across = columns.len() as f32;
-        let wide = ((inner - (across - 1.0) * scale.gap.x) / across).clamp(1.0, WIDE);
-        let room = Vec2::new(wide, scale.height);
-        let step = room + scale.gap;
-        let tallest = columns.iter().map(Vec::len).max().unwrap_or(0) as f32;
-        let size = Vec2::new(across, tallest) * step - scale.gap;
-        let mut rooms = vec![
-            Bounds {
-                min: Vec2::ZERO,
-                max: Vec2::ZERO
-            };
-            dungeon.rooms().len()
-        ];
-        let mut slots = Vec::new();
-        for (column, cells) in columns.iter().enumerate() {
-            let tall = (cells.len() as f32).mul_add(step.y, -scale.gap.y);
-            for (row, cell) in cells.iter().enumerate() {
-                let min = Vec2::new(
-                    column as f32 * step.x,
-                    (row as f32).mul_add(step.y, (size.y - tall) * 0.5),
-                );
-                match *cell {
-                    Cell::Room(index) => {
-                        rooms[usize::from(index)] = Bounds {
-                            min,
-                            max: min + room,
-                        }
-                    }
-                    Cell::Way(from, to) => slots.push(((from, to), min + room * 0.5)),
-                }
-            }
-        }
-        let mut ways = Vec::new();
-        for from in (0_u8..).take(rooms.len()) {
-            for &to in dungeon.next(from) {
-                let (left, right) = (rooms[usize::from(from)], rooms[usize::from(to)]);
-                let mut points = vec![Vec2::new(left.max.x, f32::midpoint(left.min.y, left.max.y))];
-                for (_, middle) in slots.iter().filter(|(way, _)| *way == (from, to)) {
-                    let half = Vec2::new(room.x * 0.5, 0.0);
-                    points.extend([*middle - half, *middle + half]);
-                }
-                points.push(Vec2::new(
-                    right.min.x,
-                    f32::midpoint(right.min.y, right.max.y),
-                ));
-                ways.push(Way { from, to, points });
-            }
-        }
-        Self {
-            dungeon,
-            size,
-            rooms,
-            ways,
-        }
-    }
 }
 
 /// Whether room `to` can still be entered from room `from`.
@@ -202,6 +84,26 @@ pub fn reaches(dungeon: Dungeon, from: u8, to: u8) -> bool {
         .next(from)
         .iter()
         .any(|&next| next == to || reaches(dungeon, next, to))
+}
+
+/// The rooms every route from room `from` to room `to` passes, both ends
+/// with them: what is known of a walk nobody watched.
+#[must_use]
+pub fn certain(dungeon: Dungeon, from: u8, to: u8) -> Vec<u8> {
+    fn around(dungeon: Dungeon, from: u8, to: u8, shut: u8) -> bool {
+        from == to
+            || dungeon
+                .next(from)
+                .iter()
+                .any(|&next| next != shut && around(dungeon, next, to, shut))
+    }
+    (from..=to)
+        .filter(|&room| {
+            room == from
+                || room == to
+                || (reaches(dungeon, from, room) && !around(dungeon, from, to, room))
+        })
+        .collect()
 }
 
 /// A player in a dungeon.
@@ -345,9 +247,13 @@ pub fn walk(at: Option<usize>, count: usize, forward: bool) -> Option<usize> {
 /// How a room is drawn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RoomState {
-    /// The marker is in it.
+    /// The shown player is in it.
     Here,
-    /// It can still be entered.
+    /// They came through it, or somebody else stands in it.
+    Walked,
+    /// It is one step away.
+    Next,
+    /// It can still be entered, farther on: it lies in thin mist.
     Ahead,
     /// It cannot any more.
     Closed,
@@ -360,7 +266,9 @@ pub enum RoomState {
 /// How a way is drawn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WayState {
-    /// It leaves the marker's room.
+    /// The shown player went along it.
+    Walked,
+    /// It leaves the room they are in.
     Open,
     /// It can still be walked.
     Ahead,
@@ -373,8 +281,12 @@ pub enum WayState {
 pub struct Shown {
     /// Which.
     pub dungeon: Dungeon,
-    /// Where the marker stands; nowhere on a dungeon not entered yet.
+    /// The room the shown player is in; none in a dungeon not entered yet.
     pub here: Option<u8>,
+    /// The rooms they are known to have come through, that one the last.
+    pub route: Vec<u8>,
+    /// The rooms others stand in.
+    pub others: Vec<u8>,
     /// The rooms the question offers, in its order.
     pub offered: Vec<u8>,
     /// The offered room that is the answer so far.
@@ -382,39 +294,52 @@ pub struct Shown {
 }
 
 impl Shown {
-    /// `traveller`'s map with nothing asked.
+    /// `whose` map with nothing asked: everybody's in `travellers` who is in
+    /// a dungeon of that name stands on it.
     #[must_use]
-    pub const fn walked(traveller: &Traveller) -> Self {
+    pub fn walked(whose: &Traveller, travellers: &[Traveller], walks: &Walks) -> Self {
         Self {
-            dungeon: traveller.dungeon,
-            here: Some(traveller.room),
+            dungeon: whose.dungeon,
+            here: Some(whose.room),
+            route: walks.route(whose),
+            others: travellers
+                .iter()
+                .filter(|at| at.player != whose.player && at.dungeon == whose.dungeon)
+                .map(|at| at.room)
+                .collect(),
             offered: Vec::new(),
             chosen: None,
         }
     }
 
-    /// The map `question` is answered on, with answer `chosen` taken so far.
-    /// Asked for a dungeon, it is the taken one's, and the first one's until
-    /// one is taken.
+    /// The map `question` is answered on, with answer `chosen` taken so far;
+    /// `now` is the asked player's own, where they are in a dungeon. Asked
+    /// for a dungeon, it is the taken one's, and the first one's until one is
+    /// taken.
     #[must_use]
-    pub fn asked(question: &Question, chosen: Option<usize>, here: Option<Traveller>) -> Self {
-        match question {
-            Question::Enter(dungeons) => Self {
-                dungeon: chosen
+    pub fn asked(question: &Question, chosen: Option<usize>, now: Option<Self>) -> Self {
+        let (dungeon, offered) = match question {
+            Question::Enter(dungeons) => (
+                chosen
                     .and_then(|index| dungeons.get(index))
                     .or(dungeons.first())
                     .copied()
                     .unwrap_or(Dungeon::LostMine),
+                Vec::new(),
+            ),
+            Question::Go(dungeon, rooms) => (*dungeon, rooms.clone()),
+        };
+        Self {
+            chosen: chosen.and_then(|index| offered.get(index)).copied(),
+            offered,
+            ..now.filter(|now| now.dungeon == dungeon).unwrap_or(Self {
+                dungeon,
                 here: None,
+                route: Vec::new(),
+                others: Vec::new(),
                 offered: Vec::new(),
                 chosen: None,
-            },
-            Question::Go(dungeon, rooms) => Self {
-                dungeon: *dungeon,
-                here: here.filter(|at| at.dungeon == *dungeon).map(|at| at.room),
-                offered: rooms.clone(),
-                chosen: chosen.and_then(|index| rooms.get(index)).copied(),
-            },
+            })
         }
     }
 
@@ -429,6 +354,14 @@ impl Shown {
             RoomState::Chosen
         } else if self.offered.contains(&room) {
             RoomState::Offered
+        } else if self.route.contains(&room) || self.others.contains(&room) {
+            RoomState::Walked
+        } else if self.offered.is_empty()
+            && self
+                .here
+                .map_or(room == 0, |here| self.dungeon.next(here).contains(&room))
+        {
+            RoomState::Next
         } else if self
             .chosen
             .or(self.here)
@@ -443,6 +376,9 @@ impl Shown {
     /// How the way between two rooms is drawn.
     #[must_use]
     pub fn way(&self, from: u8, to: u8) -> WayState {
+        if self.route.windows(2).any(|step| step == [from, to]) {
+            return WayState::Walked;
+        }
         if self.here == Some(from) && self.chosen.is_none_or(|chosen| chosen == to) {
             return WayState::Open;
         }
@@ -487,7 +423,7 @@ impl Shown {
 }
 
 /// How long the marker walks to the next room, in seconds.
-pub const WALK: f32 = 0.3;
+pub const WALK: f32 = 0.6;
 /// How long the new room stands lit where nothing may move, in seconds.
 pub const LIT: f32 = 1.2;
 
@@ -518,6 +454,8 @@ impl Walk {
 pub struct Walks {
     last: Vec<Traveller>,
     walks: Vec<Walk>,
+    /// Every route watched, by the dungeon it leads through.
+    routes: Vec<(ObjectId, Vec<u8>)>,
 }
 
 impl Walks {
@@ -525,11 +463,14 @@ impl Walks {
     /// walked nowhere, and neither has one who entered another dungeon.
     pub fn read(&mut self, view: &PlayerView) {
         let now = travellers(view);
+        self.routes
+            .retain(|(dungeon, _)| now.iter().any(|at| at.object == *dungeon));
         for at in &now {
+            self.follow(at);
             let Some(was) = self.last.iter().find(|was| was.player == at.player) else {
                 continue;
             };
-            if was.dungeon == at.dungeon && reaches(at.dungeon, was.room, at.room) {
+            if was.object == at.object && reaches(at.dungeon, was.room, at.room) {
                 self.walks.retain(|walk| walk.player != at.player);
                 self.walks.push(Walk {
                     player: at.player,
@@ -539,6 +480,36 @@ impl Walks {
             }
         }
         self.last = now;
+    }
+
+    /// Writes `at`'s step into the route it is on. A route that does not lead
+    /// here (a first view, a replay turned back) is told afresh.
+    fn follow(&mut self, at: &Traveller) {
+        let known = self.routes.iter_mut().find(|(of, _)| *of == at.object);
+        let Some((_, route)) = known else {
+            self.routes
+                .push((at.object, certain(at.dungeon, 0, at.room)));
+            return;
+        };
+        match route.last() {
+            Some(&last) if last == at.room => {}
+            Some(&last) if reaches(at.dungeon, last, at.room) => {
+                route.extend(certain(at.dungeon, last, at.room).into_iter().skip(1));
+            }
+            _ => *route = certain(at.dungeon, 0, at.room),
+        }
+    }
+
+    /// The rooms `at` is known to have come through, their own the last.
+    #[must_use]
+    pub fn route(&self, at: &Traveller) -> Vec<u8> {
+        self.routes
+            .iter()
+            .find(|(of, route)| *of == at.object && route.last() == Some(&at.room))
+            .map_or_else(
+                || certain(at.dungeon, 0, at.room),
+                |(_, route)| route.clone(),
+            )
     }
 
     /// Moves every marker `dt` seconds on and drops the ones long arrived.
