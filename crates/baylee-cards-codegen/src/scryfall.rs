@@ -4,8 +4,11 @@
 //! reproducible and CI needs no network.
 
 mod defense_cache;
+mod names;
+mod pace;
 mod paper;
 pub use defense_cache::migrate_defense_cache;
+pub use names::{NamesReport, fill_names, listed_names};
 pub use paper::paper_oracle_ids;
 
 use crate::catalog::{SubtypeCatalogs, module_name};
@@ -15,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::SystemTime;
 
 /// A printed type line in today's words.
 ///
@@ -36,8 +39,6 @@ pub fn current_type_line(line: &str) -> std::borrow::Cow<'_, str> {
 const API: &str = "https://api.scryfall.com";
 /// Scryfall asks every client to identify itself.
 const USER_AGENT: &str = "baylee-codegen/0.1 (non-commercial fan project)";
-const RATE_LIMIT_PAUSE: Duration = Duration::from_millis(200);
-const RATE_LIMIT_BACKOFF: Duration = Duration::from_mins(1);
 const MAX_ATTEMPTS: u32 = 4;
 
 /// Why a single Scryfall request failed.
@@ -346,26 +347,48 @@ impl ScryfallCard {
     }
 }
 
+/// Asks the API for one document, at the pace its route allows
+/// ([`pace::pause_before`]). A 429 is waited out as long as it says
+/// ([`pace::wait_after_refusal`]) and asked again, [`MAX_ATTEMPTS`] times.
 fn get_json<T: for<'de> Deserialize<'de>>(agent: &ureq::Agent, url: &str) -> Result<T, FetchError> {
     for attempt in 1..=MAX_ATTEMPTS {
-        std::thread::sleep(RATE_LIMIT_PAUSE);
-        let result = agent
+        std::thread::sleep(pace::pause_before(url));
+        // A refusal has to arrive as an answer: as an error it has no headers.
+        let mut resp = agent
             .get(url)
+            .config()
+            .http_status_as_error(false)
+            .build()
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json")
-            .call();
-        let mut resp = match result {
-            Ok(resp) => resp,
-            Err(ureq::Error::StatusCode(404)) => return Err(FetchError::NotFound),
-            Err(ureq::Error::StatusCode(429)) => {
-                eprintln!(
-                    "scryfall: rate limited, backing off 60s (attempt {attempt}/{MAX_ATTEMPTS})"
-                );
-                std::thread::sleep(RATE_LIMIT_BACKOFF);
-                continue;
-            }
-            Err(e) => return Err(FetchError::Other(e.to_string())),
-        };
+            .call()
+            .map_err(|e| FetchError::Other(e.to_string()))?;
+        let status = resp.status();
+        if status.as_u16() == 404 {
+            return Err(FetchError::NotFound);
+        }
+        if status.as_u16() == 429 {
+            let retry_after = resp
+                .headers()
+                .get("retry-after")
+                .and_then(|value| value.to_str().ok());
+            let wait =
+                pace::wait_after_refusal(retry_after, SystemTime::now()).map_err(|wait| {
+                    FetchError::Other(format!(
+                        "rate limited for {}s; run again after that",
+                        wait.as_secs()
+                    ))
+                })?;
+            eprintln!(
+                "scryfall: rate limited, backing off {}s (attempt {attempt}/{MAX_ATTEMPTS})",
+                wait.as_secs()
+            );
+            std::thread::sleep(wait);
+            continue;
+        }
+        if !status.is_success() {
+            return Err(FetchError::Other(format!("http status: {status}")));
+        }
         return resp
             .body_mut()
             .read_json::<T>()
@@ -404,31 +427,28 @@ pub fn fetch_named(
         let text = fs::read_to_string(&file).map_err(CodegenError::io(&file))?;
         return Ok(serde_json::from_str(&text)?);
     }
-    let exact = format!("{API}/cards/named?exact={}", url_encode(name));
-    let card = match get_json::<ScryfallCard>(agent, &exact) {
-        Ok(card) => card,
-        Err(FetchError::NotFound) => {
-            let fuzzy = format!("{API}/cards/named?fuzzy={}", url_encode(name));
-            get_json::<ScryfallCard>(agent, &fuzzy).map_err(|e| match e {
-                FetchError::NotFound => CodegenError::CardNotFound(name.to_string()),
-                FetchError::Other(message) => CodegenError::Http {
-                    url: fuzzy.clone(),
-                    message,
-                },
-            })?
-        }
-        Err(FetchError::Other(message)) => {
-            return Err(CodegenError::Http {
-                url: exact.clone(),
-                message,
-            });
-        }
+    let card = match ask_named("exact", name, agent) {
+        Err(CodegenError::CardNotFound(_)) => ask_named("fuzzy", name, agent)?,
+        answer => answer?,
     };
-    fs::create_dir_all(cache_dir).map_err(CodegenError::io(cache_dir))?;
-    let tmp: PathBuf = file.with_extension("part");
-    fs::write(&tmp, serde_json::to_string_pretty(&card)?).map_err(CodegenError::io(&tmp))?;
-    fs::rename(&tmp, &file).map_err(CodegenError::io(&file))?;
+    write_payload(&card, name, cache_dir)?;
     Ok(card)
+}
+
+/// Fetches a card by its exact name into the cache, held or not, and leaves a
+/// name Scryfall does not know at that.
+fn fetch_exact(name: &str, agent: &ureq::Agent, cache_dir: &Path) -> Result<(), CodegenError> {
+    let card = ask_named("exact", name, agent)?;
+    write_payload(&card, name, cache_dir)
+}
+
+/// One `/cards/named` request; `how` is `exact` or `fuzzy`.
+fn ask_named(how: &str, name: &str, agent: &ureq::Agent) -> Result<ScryfallCard, CodegenError> {
+    let url = format!("{API}/cards/named?{how}={}", url_encode(name));
+    get_json(agent, &url).map_err(|e| match e {
+        FetchError::NotFound => CodegenError::CardNotFound(name.to_string()),
+        FetchError::Other(message) => CodegenError::Http { url, message },
+    })
 }
 
 /// Fetches one *printing* by its Scryfall id, using the JSON cache.
@@ -729,11 +749,13 @@ pub fn write_schema_stamp(cache_dir: &Path) {
 
 /// Fills the cache from one bulk download instead of one request per card.
 ///
-/// The cold cache is the expensive case and it was expensive for a reason
-/// worth naming: 1365 requests at a 200 ms pause is four and a half minutes
-/// at best, and hosted runners share an IP, so four concurrent CI runs earned
-/// thirteen 60-second backoffs — 13 of 28 minutes spent asleep. Scryfall asks
-/// in its own guidelines that bulk data be used for exactly this.
+/// The cold cache is the expensive case: Scryfall allows two named lookups a
+/// second, so 1365 of them are eleven minutes at best, and hosted runners
+/// share an IP, so four concurrent CI runs earned thirteen 60-second backoffs
+/// — 13 of 28 minutes spent asleep. Scryfall asks in its own guidelines that
+/// bulk data be used for exactly this. Every command that asks for a list of
+/// names calls this first; fewer than [`BULK_THRESHOLD`] missing names are
+/// left to the per-card path.
 ///
 /// Cards are matched on **`oracle_id`**, taken from the ledger, and never on
 /// the name. A name is ambiguous in the feed — three cards in this pool share
@@ -752,6 +774,19 @@ pub fn fill_from_bulk(
     cache_dir: &Path,
     refetch: bool,
 ) -> usize {
+    bulk_fill(names, agent, cache_dir, refetch).unwrap_or_else(|error| {
+        eprintln!("scryfall: no bulk download ({error}), fetching the rest one by one");
+        0
+    })
+}
+
+/// [`fill_from_bulk`] for a caller that has to know when the download failed.
+fn bulk_fill(
+    names: &[String],
+    agent: &ureq::Agent,
+    cache_dir: &Path,
+    refetch: bool,
+) -> Result<usize, CodegenError> {
     // `refetch` is for a change to *this* struct rather than to Scryfall's
     // rows: the cache holds whatever `ScryfallCard` declares, so a new field
     // leaves every held file without it and a run that fills only what is
@@ -759,71 +794,23 @@ pub fn fill_from_bulk(
     // are replaced one at a time as the stream arrives, so a download that
     // dies halfway leaves a cache that is older than it should be rather
     // than one that is empty.
-    let missing: Vec<&String> = names
-        .iter()
-        .filter(|n| refetch || !cache_dir.join(format!("{}.json", slug(n))).exists())
-        .collect();
-    if missing.len() < BULK_THRESHOLD {
-        return 0;
-    }
-
-    // Name → oracle id, out of the compiled ledger, in two tiers. The pool
-    // names a two-faced card by its **front face** ("Sheoldred") where the
-    // ledger follows Scryfall and writes the whole name ("Sheoldred // The
-    // True Scriptures"), so the whole name alone misses those cards and the
-    // first draft of this silently left three of them to the API. Both tiers
-    // are exact rather than merely likely: the ledger's 33 694 rows carry
-    // 33 694 distinct names, its 874 multi-part names have 874 distinct front
-    // faces, and no front face is also a whole name. The ledger is
-    // append-only, so that is a test rather than a measurement written down
-    // once — `a_pool_name_reaches_exactly_one_ledger_row`, because a collision
-    // in either tier would hand a card another card's payload in silence.
-    let mut by_name: HashMap<&str, &str> = HashMap::with_capacity(baylee_cards_index::ROWS.len());
-    let mut by_front: HashMap<&str, &str> = HashMap::new();
-    for row in &baylee_cards_index::ROWS {
-        by_name.insert(row.name, row.oracle_id);
-        if let Some(front) = row.name.split_once(" // ").map(|(front, _)| front) {
-            by_front.insert(front, row.oracle_id);
-        }
-    }
-    let mut wanted: HashMap<&str, &str> = HashMap::with_capacity(missing.len());
-    for name in &missing {
-        let key = name.as_str();
-        if let Some(oracle_id) = by_name.get(key).or_else(|| by_front.get(key)) {
-            wanted.insert(oracle_id, key);
-        }
-    }
-    if wanted.is_empty() {
-        return 0;
-    }
-    eprintln!(
-        "scryfall: {} payloads {}, one {BULK_FEED} download instead of {} requests",
-        missing.len(),
-        if refetch { "to rewrite" } else { "missing" },
-        missing.len()
-    );
-
-    if let Err(message) = fs::create_dir_all(cache_dir) {
-        eprintln!("scryfall: cannot create {}: {message}", cache_dir.display());
-        return 0;
-    }
-    let url = match bulk_uri(agent, BULK_FEED) {
-        Ok(url) => url,
-        Err(message) => {
-            eprintln!("scryfall: bulk listing unavailable ({message}), fetching one by one");
-            return 0;
-        }
+    let Some(wanted) = names::choose_for_bulk(names, cache_dir, refetch) else {
+        return Ok(0);
     };
-    match stream_bulk(&url, agent, &wanted, cache_dir) {
-        Ok(written) => {
-            eprintln!("scryfall: {written} payloads written from the bulk feed");
-            written
-        }
-        Err(message) => {
-            eprintln!("scryfall: bulk download failed ({message}), fetching the rest one by one");
-            0
-        }
-    }
+    eprintln!(
+        "scryfall: {} payloads {}, one {BULK_FEED} download instead of a request each",
+        wanted.len(),
+        if refetch { "to rewrite" } else { "missing" },
+    );
+    fs::create_dir_all(cache_dir).map_err(CodegenError::io(cache_dir))?;
+    let url = bulk_uri(agent, BULK_FEED).map_err(|message| CodegenError::Http {
+        url: format!("{API}/bulk-data"),
+        message,
+    })?;
+    let written = stream_bulk(&url, agent, &wanted, cache_dir)
+        .map_err(|message| CodegenError::Http { url, message })?;
+    eprintln!("scryfall: {written} payloads written from the bulk feed");
+    Ok(written)
 }
 
 /// Resolves a bulk feed to its current download URL.
@@ -848,7 +835,7 @@ fn bulk_uri(agent: &ureq::Agent, kind: &str) -> Result<String, String> {
 fn stream_bulk(
     url: &str,
     agent: &ureq::Agent,
-    wanted: &std::collections::HashMap<&str, &str>,
+    wanted: &HashMap<&str, &str>,
     cache_dir: &Path,
 ) -> Result<usize, String> {
     use std::io::{BufRead as _, BufReader};
@@ -900,14 +887,15 @@ fn peek_oracle_id(line: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
-/// Writes one payload the way [`fetch_named`] writes it — `.part` first, so a
-/// reader never sees a half-written file under the name it looks a card up by.
-fn write_payload(card: &ScryfallCard, name: &str, cache_dir: &Path) -> Result<(), String> {
+/// Files one payload under `name`, through a `.part` file of this process: a
+/// reader never sees half a payload under the name it looks a card up by, and
+/// two runs filling one cache never write into each other's.
+fn write_payload(card: &ScryfallCard, name: &str, cache_dir: &Path) -> Result<(), CodegenError> {
     let file = cache_dir.join(format!("{}.json", slug(name)));
-    let tmp = file.with_extension("part");
-    let text = serde_json::to_string_pretty(card).map_err(|e| e.to_string())?;
-    fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &file).map_err(|e| e.to_string())
+    let tmp = file.with_extension(format!("{}.part", std::process::id()));
+    fs::create_dir_all(cache_dir).map_err(CodegenError::io(cache_dir))?;
+    fs::write(&tmp, serde_json::to_string_pretty(card)?).map_err(CodegenError::io(&tmp))?;
+    fs::rename(&tmp, &file).map_err(CodegenError::io(&file))
 }
 
 #[cfg(test)]

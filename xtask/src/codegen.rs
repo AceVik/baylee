@@ -66,17 +66,10 @@ fn cards(
     let scoped = matches!(pass, CardPass::Batch(_));
     let renderer = CardRenderer::new(root, pool, &ledger, agent, cache, check, scoped)?;
 
-    // Fill a cold cache in one download before asking for anything card by
-    // card. `fetch_named` below reads a cached file with no request at all, so
-    // this decides whether the next loop makes 1365 requests or none — and on
-    // a hosted runner, where an IP is shared, 1365 requests is where the rate
-    // limiter's 60-second backoffs come from. It writes what it can and
-    // returns; whatever the feed did not carry is fetched one at a time below,
-    // which is what makes the pair self-healing.
+    fill_payloads(pass, pool.names, &found, agent, cache, check);
     let batch = if let CardPass::Batch(selection) = pass {
         Some(selection)
     } else {
-        refresh_payload_cache(pool.names, agent, cache);
         None
     };
     let selected = batch
@@ -187,6 +180,45 @@ fn cards(
         write_index_tree(root, check, &ledger, changed)?;
     }
     Ok(())
+}
+
+/// Fills a cold cache in one download before the pass asks for anything card
+/// by card.
+///
+/// `fetch_named` reads a cached file with no request at all, so this decides
+/// whether the pass makes 1365 requests or none, and that many requests is
+/// where the rate limiter's 60-second backoffs come from. It writes what it
+/// can and returns; whatever the feed did not carry is fetched one at a time
+/// afterwards, which is what makes the pair self-healing.
+///
+/// A batch fills only what it lacks: its selection cannot speak for the schema
+/// of the whole cache, as [`refresh_payload_cache`] does for the pool.
+fn fill_payloads(
+    pass: CardPass<'_>,
+    names: &[String],
+    files: &BTreeMap<String, PathBuf>,
+    agent: &ureq::Agent,
+    cache: &Path,
+    check: bool,
+) {
+    match pass {
+        CardPass::Full | CardPass::Registry => refresh_payload_cache(names, agent, cache),
+        CardPass::Batch(selection) if !check => {
+            scryfall::fill_from_bulk(&unwritten(selection, files), agent, cache, false);
+        }
+        // A check reads the pinned printings and fetches nothing.
+        CardPass::Batch(_) => {}
+    }
+}
+
+/// The selected cards with no file yet: the ones a batch reads by name. A
+/// card with a file is read from the printing its header pins.
+fn unwritten(selection: &[String], files: &BTreeMap<String, PathBuf>) -> Vec<String> {
+    selection
+        .iter()
+        .filter(|name| !files.contains_key(&front_face_slug(name)))
+        .cloned()
+        .collect()
 }
 
 fn registered_card_rows(ledger: &ledger::IndexLedger) -> BTreeMap<String, &ledger::LedgerEntry> {
@@ -1062,6 +1094,23 @@ mod tested_tests {
         let text = r#"card_index("c97361b5-af16-4a7b-af85-a429dbaf4ad2") "x" "C97361B5-af16-4a7b-af85-a429dbaf4ad2" "c97361b5-af16-4a7b-af85-a429dbaf4ad""#;
         let ids: Vec<String> = quoted_ids(text).collect();
         assert_eq!(ids, ["c97361b5-af16-4a7b-af85-a429dbaf4ad2"]);
+    }
+}
+
+#[cfg(test)]
+mod unwritten_tests {
+    use super::unwritten;
+    use std::{collections::BTreeMap, path::PathBuf};
+
+    /// A batch fetches by name only what has no card file yet, and a
+    /// two-faced card's file is named after its front face.
+    #[test]
+    fn a_card_with_a_file_is_not_fetched_by_name() {
+        let selection = ["Fire // Ice", "Sol Ring", "Wear // Tear"].map(str::to_owned);
+        let files = BTreeMap::from(
+            ["fire", "sol_ring"].map(|slug| (slug.to_owned(), PathBuf::from("card.rs"))),
+        );
+        assert_eq!(unwritten(&selection, &files), ["Wear // Tear"]);
     }
 }
 
