@@ -209,6 +209,7 @@ mod r5_insidious_dreams;
 mod r5_ivy_seer;
 mod r5_jasmine_seer;
 mod r5_junkyo_bell;
+mod r5_kalitas_bloodchief_of_ghet;
 mod r5_kamahl_s_druidic_vow;
 mod r5_kami_of_industry;
 mod r5_killer_instinct;
@@ -891,6 +892,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::JUNKYO_BELL,
         fixed_in: 6,
         old: &r5_junkyo_bell::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::KALITAS_BLOODCHIEF_OF_GHET,
+        fixed_in: 6,
+        old: &r5_kalitas_bloodchief_of_ghet::CARD,
     },
     Row {
         card: baylee_core::generated::index::KAMAHL_S_DRUIDIC_VOW,

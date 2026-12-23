@@ -9311,10 +9311,10 @@ main of 09.12.2026:
   sacrificed to make mana is gone by the time the spell is cast; the fact
   is captured as the mana is made, like `from_treasure`. Hashing it would
   have moved the hash of every recorded game in which a creature made
-  mana; it is hashed from rules revision 3 only (`COMPAT(rules_revision
-  3)`), kept and read at every revision, and an engine test holds that the
-  hash ignores it at 0 and 2 and not at 3. 61 of 61 live records replayed
-  exactly (`BAYLEE_REPLAY_DIR`, `tests/replay_dir.rs`).
+  mana; it is hashed from rules revision 3 only
+  (`COMPAT(rules_revision 3)`), kept and read at every revision, and an engine
+  test holds that the hash ignores it at 0 and 2 and not at 3. 61 of 61 live
+  records replayed exactly (`BAYLEE_REPLAY_DIR`, `tests/replay_dir.rs`).
 - **Completing a held stub raises the rules revision.** Revision 2 had
   shipped with 0.4.1, so Arcane Denial's stub went to
   `crates/cards/src/legacy` with `fixed_in` 3 and `RULES_REVISION` became 3.
@@ -9580,6 +9580,13 @@ refused at, and completed Replenish (rules revision 5).
 - **"Card" in a condition leaves tokens out, no other word does.** "If a
   creature card is put into a graveyard this way" and "if a Goblin is
   sacrificed this way" are the same `Card.<type>` in the script (CR 111.6).
+- **"A Dinosaur card" need not be a creature.** The script says
+  `Creature.Dinosaur` for *Priest of the Wakening Sun*'s reveal, and Crib Swap
+  is a Dinosaur card in a hand (CR 308.2, 702.73a). The printed noun decides.
+- **"Dies this way" is not "is destroyed this way".** `RememberLKI$` on a
+  `Destroy` remembers the creature that was exiled instead as well (Rest in
+  Peace), and Kalitas, Bloodchief of Ghet made a Vampire of it. Play such a card
+  once with Rest in Peace on the table.
 - **Read the sentence without its reminder text.** "(… cards in their
   graveyards is a crime.)" made every player exile a card for *Lazav, Familiar
   Stranger*.

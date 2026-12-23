@@ -458,12 +458,15 @@ the graveyard for a named card when they enter (Ajani's Aid, Ashiok's
 Forerunner, Chandra's Firemaw, Domri's Nodorog, Elspeth's Devotee, Ethereal
 Elk, Garruk's Warsteed, Gideon's Resolve, Goldmane Griffin, Niambi, Faithful
 Healer, Raven Clan War Axe, Rowan's Stalwarts, Sorin's Guide, Sun-Blessed
-Mount, Teferi's Wavecaster, Visage of Bolas, Yanling's Harbinger). Redcap Melee
-costs a land for a nonred token as well, and Timeless Witness, a stub below it,
-plays. Astor, Bearer of Blades, Forging the Anchor and Kamahl's Druidic Vow look
-at the top cards of the library from revision 6 and show the table only those
-the player takes; below it they revealed every card they looked at. All 66 of
-these cards keep their old definitions in `crates/cards/src/legacy`.
+Mount, Teferi's Wavecaster, Visage of Bolas, Yanling's Harbinger). Priest of
+the Wakening Sun also takes any Dinosaur card, a kindred card too, and not
+creature cards only. Redcap Melee costs a land for a nonred token as well, and
+Timeless Witness, a stub below it, plays. Astor, Bearer of Blades, Forging the
+Anchor and Kamahl's Druidic Vow look at the top cards of the library from
+revision 6 and show the table only those the player takes; below it they
+revealed every card they looked at. Kalitas, Bloodchief of Ghet makes a token
+only of a creature that died, and not of one exiled instead (CR 700.4). All 67
+of these cards keep their old definitions in `crates/cards/src/legacy`.
 From revision 6 a spell, an activated or a loyalty ability that prints "for
 each opponent, … up to one target … that player controls"
 (`TargetSpec::ObjectOfEachOpponent`: Mass Mutiny, Tempted by the Oriq, Mega
@@ -480,7 +483,9 @@ Souls) or several targets (such as Ever After and Relive the Past, with
 What they ask as they enter is asked in APNAP order while all of them still
 wait (CR 101.4), and an Aura can't be put on a permanent that enters with it
 (CR 303.4f). Below it each card entered on its own, and the Aura could. The
-questions are the existing ones.
+questions are the existing ones. A card that can't enter keeps nothing of what
+the instruction says of the permanent it would have become ("It gains
+flying"); below revision 6 that waited for whatever the card became next.
 Also from revision 6, `ChoicePrompt::EntryOrder` is asked where the order of a
 player's arrivals can matter and nowhere else: at least two of them have a
 choice, a replacement or another reason to wait, or the timestamps of two of

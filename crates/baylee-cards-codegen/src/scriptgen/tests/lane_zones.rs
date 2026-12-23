@@ -230,6 +230,96 @@ fn a_card_you_may_exile_from_your_hand_is_asked_for_once() {
     assert_eq!(text(&source).matches("Effect::MayDo {").count(), 1);
 }
 
+/// "You may … . If you do" is the payment's own question. "You may … unless
+/// you pay" is a decision beside the payment, and the reader keeps both.
+#[test]
+fn a_payment_is_the_question_only_where_it_brings_the_effect() {
+    let upkeep = |switched: &str, sentence: &str| {
+        text(&format!(
+            "Name:Ferryman\nManaCost:2 W\nTypes:Creature Wizard\nPT:2/2\n\
+             T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ Do | OptionalDecider$ You | TriggerDescription$ {sentence}\n\
+             SVar:Do:DB$ GainLife | LifeAmount$ 2 | UnlessCost$ PayLife<1> | UnlessPayer$ You{switched}\n\
+             Oracle:{sentence}"
+        ))
+    };
+    for (got, asked) in [
+        (
+            upkeep(
+                " | UnlessSwitched$ True",
+                "At the beginning of your upkeep, you may pay 1 life. If you do, you gain 2 life.",
+            ),
+            0,
+        ),
+        (
+            upkeep(
+                "",
+                "At the beginning of your upkeep, you may gain 2 life unless you pay 1 life.",
+            ),
+            1,
+        ),
+    ] {
+        assert!(got.contains("Effect::PlayerMayPay"), "{got}");
+        assert_eq!(got.matches("Effect::MayDo {").count(), asked, "{got}");
+    }
+}
+
+/// "A Goblin card" is any card of that kind, a kindred instant too; the script
+/// says `Creature.Goblin` for it.
+#[test]
+fn a_card_of_a_kind_is_revealed_whether_it_is_a_creature_or_not() {
+    for (noun, creature) in [("Goblin card", false), ("Goblin creature card", true)] {
+        let got = text(&format!(
+            "Name:Ferryman\nManaCost:2 W\nTypes:Creature Wizard\nPT:2/2\n\
+             T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ Do | OptionalDecider$ You | TriggerDescription$ At the beginning of your upkeep, you may reveal a {noun} from your hand. If you do, you gain 2 life.\n\
+             SVar:Do:DB$ GainLife | LifeAmount$ 2 | UnlessCost$ Reveal<1/Creature.Goblin> | UnlessPayer$ You | UnlessSwitched$ True\n\
+             Oracle:At the beginning of your upkeep, you may reveal a {noun} from your hand. If you do, you gain 2 life."
+        ));
+        assert!(got.contains("creature::GOBLIN"), "{got}");
+        assert_eq!(got.contains("Filter::CREATURE"), creature, "{noun}: {got}");
+    }
+}
+
+/// A creature exiled instead of dying was destroyed all the same, and the
+/// script remembers it either way. The printed verb decides.
+#[test]
+fn a_creature_that_dies_this_way_is_asked_whether_it_died() {
+    let purge = |condition: &str, sentence: &str| {
+        text(&format!(
+            "Name:Purge\nManaCost:B R\nTypes:Sorcery\n\
+             A:SP$ Destroy | ValidTgts$ Creature | RememberLKI$ True | SubAbility$ Hurt | SpellDescription$ Destroy target creature. {sentence}\n\
+             SVar:Hurt:DB$ DealDamage | Defined$ RememberedController | NumDmg$ Z | {condition} | SubAbility$ Forget\n\
+             SVar:Forget:DB$ Cleanup | ClearRemembered$ True\n\
+             SVar:Y:Remembered$Amount\n\
+             SVar:Z:RememberedLKI$CardPower\n\
+             Oracle:Destroy target creature. {sentence}"
+        ))
+    };
+    let died = "Amount::ThisWay(ThisWay::Died(&Filter::CREATURE))";
+    let counted = "ConditionCheckSVar$ Y";
+    let got = purge(
+        counted,
+        "If that creature dies this way, Purge deals damage equal to its power to its controller.",
+    );
+    assert!(
+        got.contains(died) && !got.contains("RememberedCount"),
+        "{got}"
+    );
+    let got = purge(
+        counted,
+        "If that creature is destroyed this way, Purge deals damage equal to its power to its controller.",
+    );
+    assert!(
+        !got.contains("Died") && got.contains("RememberedCount"),
+        "{got}"
+    );
+    // A condition of its own stands inside the question.
+    let got = purge(
+        "ConditionDefined$ RememberedLKI | ConditionPresent$ Creature.White",
+        "If a white creature dies this way, Purge deals damage equal to its power to its controller.",
+    );
+    assert!(got.contains(died) && got.contains("Color::White"), "{got}");
+}
+
 /// "If a creature card is put into a graveyard this way" leaves a token out;
 /// "if a nonred permanent is dealt damage this way", "if a Goblin is sacrificed
 /// this way" and "if you do" count it. The script writes the same condition for

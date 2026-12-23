@@ -2411,12 +2411,22 @@ impl Tx<'_> {
 
     /// `T:Mode$ TurnFaceUp` — "when this permanent is turned face up"
     /// (`Trigger::TurnedFaceUp`, CR 708.8). Only `ValidCard$ Card.Self` maps to
-    /// [`baylee_cards_dsl::Trigger::TurnedFaceUp`]; triggers watching other
-    /// permanents have no DSL variant and stay refused.
+    /// [`baylee_cards_dsl::Trigger::TurnedFaceUp`]; triggers that watch other
+    /// permanents carry a filter (`Trigger::TurnedFaceUpMatching`).
+    ///
+    /// Scripts since 12.2026 add `inZoneBattlefield` to that filter. The engine
+    /// turns only permanents face up, and a permanent is on the battlefield
+    /// (CR 110.1), so the word says nothing new and both spellings are read
+    /// alike.
     fn turn_face_up_trigger(&mut self, p: &mut Params, zoned: bool) -> Option<String> {
         let Some(valid) = p.take("ValidCard") else {
             return self.deny("a `TurnFaceUp` trigger with no `ValidCard$`".to_string());
         };
+        let valid = valid
+            .split(',')
+            .map(super::cost_modifiers::strip_in_zone_battlefield)
+            .collect::<Vec<_>>()
+            .join(",");
         if valid != "Card.Self" {
             return self
                 .wave18c_turn_face_up_matching(p, zoned, &valid)
@@ -3748,18 +3758,25 @@ impl Tx<'_> {
         // a bare `TapOrUntap` already wraps its toggle in `MayDo`.
         // An `OptionalDecider$ You` beside a line that asks you by itself is
         // that one decision as well (Isochron Scepter's imprint).
+        // Where the effect happens unless you pay (`PlayerMayPay…Or`), "you may"
+        // is a decision of its own.
+        let pays_to_have_it = |e: &str| {
+            e.strip_prefix("Effect::PlayerMayPay")
+                .and_then(|rest| rest.split_once(" {"))
+                .is_some_and(|(kind, _)| kind.contains("Then"))
+        };
         let asks_already = ((may_from_prose
             || optional_flag == Some(true)
             || trigger.starts_with("Trigger::PutIntoGraveyard "))
-            && chain.effects.iter().all(|e| {
-                e.starts_with("Effect::MayDo {") || e.starts_with("Effect::PlayerMayPay")
-            }))
+            && chain
+                .effects
+                .iter()
+                .all(|e| e.starts_with("Effect::MayDo {") || pays_to_have_it(e)))
             || (may
                 && may_decider.is_none()
                 && chain.effects.iter().all(|e| {
                     e.starts_with("Effect::MayDo {")
-                        || (e.starts_with("Effect::PlayerMayPay")
-                            && e.contains("player: PlayerRel::You,"))
+                        || (pays_to_have_it(e) && e.contains("player: PlayerRel::You,"))
                 }))
             || (chain.effects.len() == 1
                 && chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }");

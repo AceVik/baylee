@@ -1,7 +1,8 @@
 //! Sanctum of All as rules revision 5 holds it: its "you may" was asked twice,
-//! one question inside the other. Fixed in revision 6 (`COMPAT(rules_revision
-//! 6)`). A verbatim copy of the definition from before the fix, so a record
-//! from before it replays with the hashes it holds. Never edit.
+//! one question inside the other. Fixed in revision 6
+//! (`COMPAT(rules_revision 6)`). A verbatim copy of the definition from before
+//! the fix, so a record from before it replays with the hashes it holds. Never
+//! edit.
 
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
