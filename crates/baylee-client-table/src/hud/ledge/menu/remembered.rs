@@ -2,7 +2,9 @@
 //! yes, no, a target and "pass" (`baylee_client_core::recall`), and the
 //! order of simultaneous triggers (`triggerorder::memory`). Each line says
 //! what is answered and for how long, and is changed or forgotten here
-//! without answering the question that stands.
+//! without answering the question that stands. What this deck's searches
+//! found (`crate::searched`) is listed and forgotten here too; it answers
+//! nothing.
 //!
 //! It opens from the game menu, from the note that says the memory has just
 //! answered (`hud::recallnote`) and from the stack panel. A page is short:
@@ -15,6 +17,7 @@ use crate::hud::Hint;
 use crate::recall::{ListAt, TableNames};
 use baylee_client_core::recall::{self, Answer, Entry, Kept, Seen, Session, Span, words};
 use baylee_client_core::triggerorder::{TriggerKey, memory::TriggerMemory};
+use baylee_core::ids::CardIndex;
 use bevy::prelude::*;
 
 /// Lines on one page.
@@ -32,6 +35,14 @@ enum Line {
     },
     /// Of two triggers waiting together, which goes first.
     Pair(TriggerKey, TriggerKey),
+    /// What a card found for this deck.
+    Found {
+        by: CardIndex,
+        /// The card's name.
+        name: String,
+        /// The cards it found, and how often.
+        finds: String,
+    },
 }
 
 /// What the page is drawn from.
@@ -56,7 +67,31 @@ pub(super) fn count(duel: &Duel, prefs: Option<&crate::prefs::Prefs>) -> usize {
     let none = Kept::default();
     let kept = prefs.map_or(&none, |p| &p.all().recall);
     let turn = duel.view.as_ref().map_or(0, |view| view.turn);
-    duel.recall.session.listed(kept, turn).len() + prefs.map_or(0, |p| p.all().trigger_order.len())
+    duel.recall.session.listed(kept, turn).len()
+        + prefs.map_or(0, |p| p.all().trigger_order.len())
+        + duel.searches.searchers().len()
+}
+
+/// The searches of this deck, a line for each card that searched.
+fn searches(duel: &Duel, texts: Option<&CardTexts>) -> Vec<Line> {
+    let name = |card: CardIndex| {
+        crate::searched::name(card, texts).unwrap_or_else(|| format!("#{}", card.get()))
+    };
+    duel.searches
+        .searchers()
+        .into_iter()
+        .map(|by| Line::Found {
+            by,
+            name: name(by),
+            finds: duel
+                .searches
+                .often(by)
+                .into_iter()
+                .map(|find| format!("{} {}×", name(find.card), find.times))
+                .collect::<Vec<_>>()
+                .join(" · "),
+        })
+        .collect()
 }
 
 impl Page {
@@ -73,22 +108,34 @@ impl Page {
         let session = &duel.recall.session;
         let answers = session.listed(kept, turn);
         let pairs = prefs.map(|p| &p.all().trigger_order);
-        let total = answers.len() + pairs.map_or(0, TriggerMemory::len);
+        // During a search its own list is what the page was opened for.
+        let mut searches = searches(duel, texts);
+        let searching = duel.searching();
+        searches
+            .sort_by_key(|line| !matches!(line, Line::Found { by, .. } if Some(*by) == searching));
+        let (first, last) = if searching.is_some() {
+            (searches, Vec::new())
+        } else {
+            (Vec::new(), searches)
+        };
+        let total = answers.len() + pairs.map_or(0, TriggerMemory::len) + first.len() + last.len();
         let cut = Cut::of(total, at.page, PER_PAGE);
         let names = TableNames { duel, lang, texts };
-        let lines = answers
+        let answers = answers.into_iter().map(|entry| Line::Answer {
+            says: words::entry(entry, recall::asks_for_target(entry.subject), lang, &names),
+            spans: spans(entry, session),
+            entry: entry.clone(),
+        });
+        let lines = first
             .into_iter()
-            .map(|entry| Line::Answer {
-                says: words::entry(entry, recall::asks_for_target(entry.subject), lang, &names),
-                spans: spans(entry, session),
-                entry: entry.clone(),
-            })
+            .chain(answers)
             .chain(
                 pairs
                     .into_iter()
                     .flat_map(TriggerMemory::pairs_newest_first)
                     .map(|(first, then)| Line::Pair(first, then)),
             )
+            .chain(last)
             .skip(cut.start)
             .take(cut.end - cut.start)
             .collect();
@@ -189,7 +236,11 @@ pub(super) fn show(
     }
     if page.lines.is_empty() {
         caption(commands, panel, fonts, Phrase::RecallEmpty.text(lang));
-    } else {
+    } else if page
+        .lines
+        .iter()
+        .any(|line| !matches!(line, Line::Found { .. }))
+    {
         caption(commands, panel, fonts, Phrase::RecallHow.text(lang));
     }
     if page.cut.count > 1 {
@@ -215,6 +266,9 @@ pub(super) fn show(
             }
             Line::Pair(first, then) => {
                 pair_line(commands, body, fonts, lang, (*first, *then), texts);
+            }
+            Line::Found { by, name, finds } => {
+                found_line(commands, body, fonts, lang, *by, (name, finds));
             }
         }
     }
@@ -256,6 +310,7 @@ pub(super) fn show(
 /// it and stays.
 fn forget_all(mut on: Pressed<'_>) {
     on.duel.recall.list = Some(ListAt::default());
+    on.duel.forget_searches();
     if let Some(prefs) = on.prefs.as_deref_mut()
         && !prefs.all().trigger_order.is_empty()
     {
@@ -368,6 +423,31 @@ fn pair_line(
             }
         });
     }
+}
+
+/// What a card found for this deck, forgotten alone or with every other
+/// search of the deck.
+fn found_line(
+    commands: &mut Commands,
+    body: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    by: CardIndex,
+    (name, finds): (&str, &str),
+) {
+    let title = Phrase::OftenSearchedWith.fill(lang, &[name]);
+    words_in(commands, body, fonts, &title, 13.0, palette::CANDLE);
+    words_in(commands, body, fonts, finds, 12.0, palette::DIALOG_INK);
+    let marks = row(commands, body);
+    let forget = Phrase::SeatKeyForget.text(lang);
+    chip(commands, marks, fonts, forget, false, move |on| {
+        on.duel.forget_searches_of(by);
+    });
+    let marks = row(commands, body);
+    let all = Phrase::ForgetDeckSearches.text(lang);
+    chip(commands, marks, fonts, all, false, |on| {
+        on.duel.forget_searches();
+    });
 }
 
 /// An ability: its card's name, and its own sentence under it.
@@ -532,7 +612,7 @@ mod tests {
             .iter()
             .filter_map(|line| match line {
                 Line::Answer { entry, .. } => Some(entry.subject),
-                Line::Pair(..) => None,
+                Line::Pair(..) | Line::Found { .. } => None,
             })
             .collect();
         assert_eq!(subjects, [key(names[2]), key(names[1]), key(names[0])]);
@@ -542,6 +622,41 @@ mod tests {
             panic!("an answer first");
         };
         assert_eq!(says, "No target", "Hagra Diabolist asks for one");
+    }
+
+    /// A search's finds are a line of their own, after the answers; both
+    /// are counted, and "forget all" takes them too.
+    #[test]
+    fn what_a_card_found_is_listed_after_the_answers() {
+        use baylee_client_core::searched::Memory;
+        use baylee_core::generated::index;
+        let mut memory = Memory::default();
+        let found = [index::ISLAND, index::PLAINS, index::ISLAND];
+        memory.count("deck", index::FLOODED_STRAND, &found);
+        memory.count("another deck", index::DEMONIC_TUTOR, &found);
+        let mut duel = Duel {
+            view: Some(ViewBuilder::new(2).build()),
+            searches: crate::searched::Searches::of("deck".into(), memory),
+            ..Duel::default()
+        };
+        let entry = Entry {
+            answer: Some(Answer::No),
+            ..Entry::empty(key("Soul Warden"), Span::Game)
+        };
+        duel.recall.session.learn(&mut Kept::default(), 1, entry);
+        assert_eq!(count(&duel, None), 2);
+        let page = Page::read(&duel, None, ListAt::default(), Lang::En, None);
+        assert!(matches!(page.lines[0], Line::Answer { .. }));
+        assert_eq!(
+            page.lines[1],
+            Line::Found {
+                by: index::FLOODED_STRAND,
+                name: "Flooded Strand".into(),
+                finds: "Island 2× · Plains 1×".into(),
+            }
+        );
+        duel.forget_searches();
+        assert_eq!(count(&duel, None), 1);
     }
 
     #[test]

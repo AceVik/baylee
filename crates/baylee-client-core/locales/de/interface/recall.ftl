@@ -56,3 +56,5 @@ RecallEmpty = Noch nichts. Drücke „Merken“ neben einer Antwort, dann steht 
 RecallHow = Diese Antworten gibt der Client für dich und fragt, wenn sich etwas geändert hat.
 RecallForgetAll = Alles vergessen
 RecallForgetSure = Wirklich alles vergessen?
+OftenSearchedWith = Oft gesucht mit { $card }
+ForgetDeckSearches = Alle Suchen dieses Decks vergessen

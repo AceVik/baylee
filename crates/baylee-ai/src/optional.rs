@@ -7,7 +7,7 @@
 //! over the battlefield at most.
 
 use baylee_cards_dsl::{
-    AbilityDef, Condition, Effect, KeywordSet, PlayerRel, ReplacementRule, StepKind,
+    AbilityDef, Condition, CostPart, Effect, KeywordSet, PlayerRel, ReplacementRule, StepKind,
 };
 use baylee_core::ids::{AbilityRef, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
@@ -239,7 +239,8 @@ fn first_may(effects: &[Effect], searches: bool) -> Option<Result<&'static [Effe
             Some(Ok(*effects))
         }
         Effect::MayDoFor { .. } => Some(Err(())),
-        // What the price itself costs is chosen with the next question.
+        // The cards of the price are chosen with the next question, its life
+        // is weighed before ([`joint_life`]).
         Effect::PlayerMayPayTogether(price) => {
             Some(if price.player == baylee_cards_dsl::PlayerRel::You {
                 Ok(price.paid)
@@ -310,6 +311,32 @@ fn searches_for(player: PlayerRel, effects: &[Effect]) -> bool {
         effects,
         [Effect::SearchLibraryOf { library, owner_searches: true, .. }] if *library == player
     )
+}
+
+/// The life a "you may" takes as part of a price of several parts
+/// (`Effect::PlayerMayPayTogether`). Its cards are asked for with the next
+/// question and may still be too dear there; the life goes with the yes.
+fn joint_life(effects: &[Effect]) -> i32 {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::PlayerMayPayTogether(price) => Some(
+                price
+                    .cost
+                    .parts
+                    .iter()
+                    .map(|part| match part {
+                        CostPart::PayLife(life) => i32::from(*life),
+                        _ => 0,
+                    })
+                    .sum(),
+            ),
+            other => {
+                let (then, otherwise) = other.branches();
+                Some(joint_life(then).max(joint_life(otherwise))).filter(|life| *life > 0)
+            }
+        })
+        .unwrap_or(0)
 }
 
 /// What a no does, where the card says "if you don't".
@@ -492,6 +519,15 @@ impl HeuristicAgent {
         let hostile = |seat| self.hostile(seat, view.seat);
         if let Some(taken) = self.known_offer(view, source, context) {
             return taken;
+        }
+        // As dear as life asked for by name (`YesNoPrompt::PayManaAndLife`).
+        let life = joint_life(context.effects);
+        if life > 0
+            && view
+                .seat(view.seat)
+                .is_none_or(|seat| i64::from(seat.life) <= i64::from(life) + 5)
+        {
+            return false;
         }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,

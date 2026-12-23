@@ -52,3 +52,5 @@ RecallEmpty = 아직 없습니다. 답 옆의 '기억하기'를 누르면 여기
 RecallHow = Client가 이 답을 대신하고, 무언가 달라지면 묻습니다.
 RecallForgetAll = 모두 삭제
 RecallForgetSure = 정말 모두 삭제할까요?
+OftenSearchedWith = { $card }(으)로 자주 찾은 카드
+ForgetDeckSearches = 이 덱의 검색 기록 모두 지우기

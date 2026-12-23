@@ -244,6 +244,15 @@ fn ask_for_mana(
     chosen: Vec<Vec<ObjectId>>,
 ) -> Pending {
     let cost = price.cost.mana;
+    // The life leaves with the mana, and nothing asks for it later: the
+    // question names both. The cards of the price are already named.
+    let prompt = match life(&price.cost) {
+        0 => YesNoPrompt::PayMana { cost },
+        life => YesNoPrompt::PayManaAndLife {
+            cost,
+            life: life.unsigned_abs(),
+        },
+    };
     res.awaiting = Some(AwaitingOp::PlayerMayPay {
         player,
         cost,
@@ -251,7 +260,7 @@ fn ask_for_mana(
     });
     Pending::YesNo {
         player,
-        prompt: YesNoPrompt::PayMana { cost },
+        prompt,
         source: super::resolving_ability(state, res),
     }
 }

@@ -18,6 +18,11 @@ impl Table {
     /// One press of the confirm key, and everything this client sends for
     /// it. A question left over is one the player would be asked again.
     fn confirm(&mut self) {
+        self.confirm_at(None);
+    }
+
+    /// [`Self::confirm`] for a deed aimed at `target`.
+    fn confirm_at(&mut self, target: Option<ObjectId>) {
         baylee_client::input::fire_armed(&mut self.duel);
         for _ in 0..40 {
             baylee_client::advance_mana_run(&mut self.duel);
@@ -28,7 +33,13 @@ impl Table {
                 match self.engine.pending().clone() {
                     Pending::YesNo { prompt, .. } => panic!("asked again: {prompt:?}"),
                     pending @ Pending::ChooseTargets { .. } => {
-                        let answer = fallback(self.view(), &pending).expect("an answer");
+                        let answer = target.map_or_else(
+                            || fallback(self.view(), &pending).expect("an answer"),
+                            |target| PlayerAction::ChooseTargets {
+                                objects: vec![target],
+                                players: Vec::new(),
+                            },
+                        );
                         self.apply(answer);
                         continue;
                     }
@@ -256,7 +267,13 @@ fn the_switch_knows_the_life_total() {
 impl Table {
     /// Taps `name` by hand, its mana left floating.
     fn float(&mut self, name: &str) {
-        let source = self.mine(name)[0];
+        let source = self
+            .view()
+            .battlefield
+            .iter()
+            .find(|o| o.controller == ME && o.name.as_ref() == name && !o.status.is_tapped())
+            .expect("an untapped one")
+            .id;
         self.apply(PlayerAction::ActivateManaAbility { source });
     }
 
@@ -334,6 +351,192 @@ fn a_tax_that_does_not_apply_is_not_asked_for() {
     table.click(souleater);
     table.confirm();
     assert_eq!((table.stack_len(), table.life()), (1, 20));
+}
+
+/// Kopala makes an ability aimed at a Merfolk of its controller cost `{2}`
+/// more. The engine counts that before the symbols where no other target is
+/// legal, here with a Blinding Souleater that has shroud: with `{W}{G}`
+/// floating both went into the `{2}` and it took 2 life without a word.
+#[test]
+fn a_target_that_raises_the_price_never_takes_life_unasked() {
+    let kopala = "Kopala, Warden of Waves";
+    let aimed = |shroud: bool, lands: &[&str], by_life: bool, at: &str| {
+        let mut theirs = vec![kopala];
+        if !shroud {
+            theirs.push("Grizzly Bears");
+        }
+        let mut table = Table::open(
+            "Forest",
+            &[],
+            &[
+                "Blinding Souleater",
+                "Lightning Greaves",
+                "Plains",
+                "Forest",
+                "Forest",
+            ],
+            &theirs,
+        );
+        let souleater = table.mine("Blinding Souleater")[0];
+        if shroud {
+            let greaves = table.mine("Lightning Greaves")[0];
+            let equip = table
+                .duel
+                .interaction
+                .as_ref()
+                .and_then(Interaction::legal_actions)
+                .and_then(|legal| {
+                    legal
+                        .abilities
+                        .iter()
+                        .find(|(source, _)| *source == greaves)
+                })
+                .expect("equip is offered")
+                .1;
+            table.apply(PlayerAction::ActivateAbility {
+                source: greaves,
+                ability_index: equip,
+            });
+            table.resolve(&mut |_, pending| {
+                matches!(pending, Pending::ChooseTargets { .. }).then(|| {
+                    PlayerAction::ChooseTargets {
+                        objects: vec![souleater],
+                        players: Vec::new(),
+                    }
+                })
+            });
+        }
+        for land in lands {
+            table.float(land);
+        }
+        let target = table
+            .view()
+            .battlefield
+            .iter()
+            .find(|o| o.name.as_ref() == at)
+            .expect("the target")
+            .id;
+        table.click(souleater);
+        if by_life {
+            assert!(table.duel.switch_life(0));
+        }
+        table.confirm_at(Some(target));
+        table
+    };
+
+    let mut table = aimed(true, &["Plains", "Forest"], false, kopala);
+    assert_eq!((table.stack_len(), table.life()), (0, 20), "never unasked");
+    table.unclear();
+
+    let table = aimed(true, &["Plains", "Forest"], true, kopala);
+    assert_eq!((table.stack_len(), table.life()), (1, 18), "life chosen");
+
+    let table = aimed(true, &["Plains", "Forest", "Forest"], false, kopala);
+    assert_eq!((table.stack_len(), table.life()), (1, 20), "all in mana");
+
+    // With another target to choose the raise comes after the symbols, and
+    // the same mana still pays for that one.
+    let table = aimed(false, &["Plains", "Forest"], false, "Grizzly Bears");
+    assert_eq!((table.stack_len(), table.life()), (1, 20), "no Merfolk");
+}
+
+/// Anointed Peacekeeper taxes the abilities of the card it names and no
+/// other's.
+#[test]
+fn a_tax_on_a_named_card_is_that_cards_alone() {
+    for (named, tax) in [("Immolating Souleater", 2), ("Grizzly Bears", 0)] {
+        let mut table = Table::open(
+            "Forest",
+            &["Anointed Peacekeeper"],
+            &[
+                "Immolating Souleater",
+                "Plains",
+                "Plains",
+                "Plains",
+                "Mountain",
+                "Forest",
+            ],
+            &[],
+        );
+        for source in table.mine("Plains") {
+            table.apply(PlayerAction::ActivateManaAbility { source });
+        }
+        let peacekeeper = table.card("Anointed Peacekeeper");
+        table.apply(PlayerAction::CastSpell { card: peacekeeper });
+        table.resolve(&mut |_, pending| {
+            matches!(pending, Pending::ChooseCardName { .. }).then(|| {
+                PlayerAction::ChooseCardName {
+                    card: baylee_cards::decks::by_name(named).expect("a card"),
+                    face: 0,
+                }
+            })
+        });
+        table.float("Mountain");
+        table.float("Forest");
+        let souleater = table.mine("Immolating Souleater")[0];
+        table.click(souleater);
+        let price = table.duel.draft_cost().expect("a price");
+        assert_eq!(price.generic_total(), tax, "{named} is named");
+        if tax == 0 {
+            table.confirm();
+            assert_eq!((table.stack_len(), table.life()), (1, 20));
+        } else {
+            table.refused();
+        }
+    }
+}
+
+/// A Copy Enchantment that is a Suppression Field taxes as the first does.
+#[test]
+fn a_copy_of_a_tax_taxes_too() {
+    let mut table = Table::open(
+        "Forest",
+        &["Copy Enchantment"],
+        &[
+            "Immolating Souleater",
+            "Island",
+            "Island",
+            "Island",
+            "Mountain",
+            "Forest",
+            "Forest",
+            "Forest",
+        ],
+        &["Suppression Field"],
+    );
+    for source in table.mine("Island") {
+        table.apply(PlayerAction::ActivateManaAbility { source });
+    }
+    let field = table
+        .view()
+        .battlefield
+        .iter()
+        .find(|o| o.name.as_ref() == "Suppression Field")
+        .expect("the field")
+        .id;
+    let copy = table.card("Copy Enchantment");
+    table.apply(PlayerAction::CastSpell { card: copy });
+    table.resolve(&mut |_, pending| match pending {
+        Pending::YesNo { .. } => Some(PlayerAction::YesNo(true)),
+        Pending::ChooseTargets { .. } => Some(PlayerAction::ChooseTargets {
+            objects: vec![field],
+            players: Vec::new(),
+        }),
+        Pending::ChooseCards { .. } => Some(PlayerAction::ChooseObjects {
+            objects: vec![field],
+        }),
+        _ => None,
+    });
+    assert_eq!(table.mine("Suppression Field").len(), 1);
+    // Four mana pay the two taxes and leave the symbol to life.
+    for land in ["Mountain", "Forest", "Forest", "Forest"] {
+        table.float(land);
+    }
+    let souleater = table.mine("Immolating Souleater")[0];
+    table.click(souleater);
+    let price = table.duel.draft_cost().expect("a price");
+    assert_eq!(price.generic_total(), 4);
+    table.refused();
 }
 
 /// Training Grounds takes `{2}` off Bonded Herdbeast's `{4}{R/P}`: the price

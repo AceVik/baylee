@@ -58,3 +58,5 @@ RecallEmpty = Пока ничего. Нажмите «Запомнить» ря�
 RecallHow = Клиент даёт эти ответы за вас и спрашивает, если что-то изменилось.
 RecallForgetAll = Забыть всё
 RecallForgetSure = Точно забыть всё?
+OftenSearchedWith = Часто ищете с помощью { $card }
+ForgetDeckSearches = Забыть все поиски этой колоды

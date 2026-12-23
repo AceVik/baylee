@@ -134,6 +134,7 @@ pub mod recall;
 pub mod records;
 pub mod replay;
 pub mod rowbar;
+pub mod searched;
 pub mod settings;
 pub mod sheen;
 pub mod shellkit;
@@ -580,6 +581,8 @@ pub struct Duel {
     /// What the client remembers of the player's answers, and the runs of
     /// equal triggers being answered.
     pub recall: recall::Recall,
+    /// What this seat found in its own library, by deck and searching card.
+    pub searches: searched::Searches,
     /// The one-shot automatic combat instruction the player gave, if any.
     pub combat_auto: Option<baylee_client_core::combat_auto::CombatAuto>,
     /// "Keep all remaining" on a copy's new-target questions (report 10).
@@ -1510,6 +1513,7 @@ fn poll_host(
                     journey.fail(reason.clone());
                 }
                 duel.recall.refused();
+                duel.searches.refused();
                 duel.last_error = Some(Refusal::Verbatim(reason.clone()));
                 reports.write(DuelReport::Failed(reason));
             }

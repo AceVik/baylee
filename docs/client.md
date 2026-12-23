@@ -2745,6 +2745,35 @@ stack panel) shows everything that holds at this table, passes and the taught or
 of triggers included: the span can be changed, an entry forgotten, all of them
 forgotten after a second press. Settings › Gameplay shows what the account keeps.
 
+### What a search found before stands first
+
+A player searches their library with the same card for the same few cards. The
+client counts what each card found, by deck (`client-core::searched`), and the next
+search with it lists those first, the most often found on top and of equals the
+latest, under "Often searched with Flooded Strand" and with a quiet "3×" each. One
+card stands for all its copies; the others, and everything else, stand below as
+ever. Nothing is picked for the player, and the filter works on both parts.
+
+- **Which searches count.** Every search of the player's own library that this seat
+  answers: a spell, an ability, a trigger, and the search another player's card gives
+  them. The searching card is read off the top of the stack, which names a fetch land
+  after its sacrifice; where the view names no card, nothing is counted. A find counts
+  once the cards have left the library on view, so a refused answer does not, and an
+  empty one never does. Somebody else's library is neither counted nor marked.
+- **Which deck.** The deck's own id with the account, as one digest, and only while the
+  client is certain which deck it plays (`Lobby::certain_deck`): not in a chair handed
+  back after a restart, not where two decks share the name and neither is picked.
+  A deck's variants are one deck, and a copy is a new one. An AI playing a lent deck
+  teaches nothing: only this seat's own answers do.
+- **What it may say.** Only cards the engine offers in this search are listed, so it
+  tells nothing about what a library no longer holds, or about its order.
+- **Where it is kept.** On this device alone, in `searched-cards.json` beside the
+  settings (`table::searched`), never with the preferences, which travel. The file
+  holds no names and no times, at most 256 searching cards with 24 finds each, and one
+  that cannot be read is put aside.
+- **Forgetting it.** "Forget…" in the heading opens the list above, where one card's
+  finds, or all of this deck's, are forgotten.
+
 ### The stack panel draws it
 
 `hud::spawn_stack_panel` is where that stops being theory. Each entry is a
@@ -7516,8 +7545,14 @@ never paid unless the player chose it.**
   `{2}{R/P}`: priced as printed, the red that floats went into the tax and the
   symbol into the life total. So the engine's word counts where it gives one,
   an ability offered with nothing floating costs its symbols alone, and one
-  offered with mana floating costs what it prints and every tax in sight. A
-  price that has risen by the time of Pay puts the deed down.
+  offered with mana floating costs what it prints and every tax in sight that
+  may mean it: a tax on a named card is that card's alone, and copies, merged
+  permanents and granted taxes count like printed ones. A price that has risen
+  by the time of Pay puts the deed down. Kopala, Warden of Waves raises the
+  price by the target, which is chosen after the symbols; the engine counts
+  the raise before them only where every legal target brings it. There
+  `phyrexian::settle` does not send the ability if the raised price would take
+  a symbol another way than chosen (`phyrexian::raises_by_target`).
 - **A symbol nobody settled is never sent** (`Duel::refuses_unsettled`, asked
   by `Duel::submit`): whatever road a cast or an activation took, it goes out
   only right after `phyrexian::settle` let it. The shelf says that the price

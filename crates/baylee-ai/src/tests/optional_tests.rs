@@ -29,6 +29,37 @@ fn sanctuary() -> AbilityRef {
     AbilityRef::new(baylee_cards::decks::by_name("Island Sanctuary").unwrap(), 0)
 }
 
+/// "You may pay 3 life. If you do, draw a card", asked as a bare "may": no
+/// later question names the life, so it is weighed with the yes.
+#[test]
+fn a_may_that_takes_life_is_weighed_by_the_life_left() {
+    static DRAWS: [Effect; 1] = [Effect::PlayerMayPayTogether(
+        &baylee_cards_dsl::PriceTogether {
+            player: PlayerRel::You,
+            cost: baylee_cards_dsl::cost!(PayLife(3)),
+            paid: &[Effect::DrawCards {
+                amount: Amount::Fixed(1),
+            }],
+            unpaid: &[],
+        },
+    )];
+    let pays = |life| {
+        let board = view(0, &[life, 20], vec![creature(1, ME, 2, 2)]);
+        agent().act_with_context(
+            &board,
+            &may(None),
+            &DecisionContext {
+                source: Some(obj(1)),
+                effects: &DRAWS,
+                ..Default::default()
+            },
+        ) == PlayerAction::YesNo(true)
+    };
+    assert!(pays(20));
+    assert!(pays(9));
+    assert!(!pays(8), "five life are kept, as for mana and life");
+}
+
 #[test]
 fn island_sanctuary_draws_unless_the_ground_threatens_the_seats_life() {
     // A lone bear against twenty life: the card is worth more.

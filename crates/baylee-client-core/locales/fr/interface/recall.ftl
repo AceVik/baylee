@@ -60,3 +60,5 @@ RecallEmpty = Rien encore. Appuyez sur « Retenir » à côté d'une réponse et
 RecallHow = Le client donne ces réponses pour vous et demande quand quelque chose a changé.
 RecallForgetAll = Tout oublier
 RecallForgetSure = Vraiment tout oublier ?
+OftenSearchedWith = Souvent cherchées avec { $card }
+ForgetDeckSearches = Oublier toutes les recherches de ce deck

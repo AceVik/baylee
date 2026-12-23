@@ -27,6 +27,7 @@ mod cavern;
 mod grants;
 mod netpay;
 mod phyrexian;
+mod searches;
 
 const ME: PlayerId = PlayerId::new(0);
 

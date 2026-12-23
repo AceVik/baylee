@@ -196,6 +196,9 @@ pub struct BrowseRow {
     /// The mana symbols it brings to a price counted in them, while one is
     /// being paid ([`Interaction::symbols_of`]); the badge says them too.
     pub symbols: Option<(Color, u32)>,
+    /// How often this card was found before by the card that searches now
+    /// ([`Browser::remember`]). These rows stand first, whatever the sort.
+    pub often: Option<u16>,
 }
 
 /// How the pending question stands towards one row.
@@ -831,6 +834,9 @@ pub struct Browser {
     /// Ids and not a count, because a reveal that ends and another that
     /// begins in the same frame is two reveals and the same length.
     looking_seen: Vec<ObjectId>,
+    /// The cards of this search that were found often before, in the order
+    /// they stand in ([`crate::searched::offered`]).
+    often: Vec<(ObjectId, u16)>,
 }
 
 impl Browser {
@@ -1626,6 +1632,7 @@ impl Browser {
                 token: false,
                 time: None,
                 symbols: None,
+                often: None,
             })
             .collect()
     }
@@ -1778,6 +1785,7 @@ impl Browser {
                     token: object.token.is_some(),
                     time: crate::suspended::time_of(object),
                     symbols: mine.and_then(|it| it.symbols_of(object.id)),
+                    often: None,
                 });
             }
         }
@@ -1813,6 +1821,7 @@ impl Browser {
                     token: false,
                     time: None,
                     symbols: None,
+                    often: None,
                 });
             }
             out.extend(Self::trigger_rows(view, it));
@@ -1841,7 +1850,38 @@ impl Browser {
             return out;
         }
         self.arrange(&mut out);
+        self.lift_the_often(&mut out);
         out
+    }
+
+    /// Names the cards that stand first in this search, and how often each
+    /// was found before. Empty for every other question.
+    pub fn remember(&mut self, often: Vec<(ObjectId, u16)>) {
+        self.often = often;
+    }
+
+    /// What [`Self::remember`] was told last.
+    #[must_use]
+    pub fn often(&self) -> &[(ObjectId, u16)] {
+        &self.often
+    }
+
+    /// Puts the cards found often before ahead of the list, in their own
+    /// order. Only a card the question offers is one: what was remembered for
+    /// the last search says nothing about this one.
+    fn lift_the_often(&self, rows: &mut [BrowseRow]) {
+        if self.often.is_empty() {
+            return;
+        }
+        let place = |row: &BrowseRow| {
+            self.often
+                .iter()
+                .position(|(id, _)| *id == row.id && row.standing.selectable)
+        };
+        for row in rows.iter_mut() {
+            row.often = place(row).map(|at| self.often[at].1);
+        }
+        rows.sort_by_key(|row| place(row).unwrap_or(usize::MAX));
     }
 
     /// The zone tab's count, before the text filter. During a library search,

@@ -128,3 +128,50 @@ fn cycling_the_sort_key_starts_it_the_right_way_up() {
     assert_eq!(b.sort(), SortKey::Name);
     assert!(!b.descending(), "descending carried into a new key");
 }
+
+/// What a card found before stands first in its next search, in the order it
+/// was given, whatever the sort; the filter works on both parts, and a card
+/// the question does not offer is not lifted.
+#[test]
+fn the_cards_found_often_stand_first() {
+    let shown: Vec<_> = [(4, "Tundra"), (5, "Island"), (6, "Plains"), (7, "Mox Ruby")]
+        .into_iter()
+        .map(|(slot, name)| printed(slot, 0, name, 3))
+        .collect();
+    let options: Vec<ObjectId> = shown[..3].iter().map(|card| card.id).collect();
+    let mut view = ViewBuilder::new(2).build();
+    view.looking_at = shown;
+    let search = Interaction::new(
+        Pending::ChooseCards {
+            player: me(),
+            options,
+            min: 0,
+            max: 1,
+            prompt: ChoicePrompt::SearchLibrary,
+            total: None,
+        },
+        me(),
+    );
+    let mut b = Browser::new();
+    b.follow(&view, Some(&search));
+    let rows = |b: &Browser| -> Vec<(String, Option<u16>)> {
+        b.rows(&view, Some(&search), Names::projected())
+            .into_iter()
+            .map(|row| (row.name, row.often))
+            .collect()
+    };
+    let plain = rows(&b);
+    b.remember(vec![(obj(7), 9), (obj(4), 3), (obj(6), 1)]);
+    let first = [
+        ("Tundra".to_owned(), Some(3)),
+        ("Plains".to_owned(), Some(1)),
+    ];
+    assert_eq!(rows(&b)[..2], first, "{plain:?}");
+    assert_eq!(rows(&b).len(), plain.len(), "no card is listed twice");
+    b.reverse();
+    assert_eq!(rows(&b)[..2], first);
+    b.set_filter("pla");
+    assert_eq!(rows(&b), [("Plains".to_owned(), Some(1))]);
+    b.set_filter("isl");
+    assert_eq!(rows(&b), [("Island".to_owned(), None)]);
+}

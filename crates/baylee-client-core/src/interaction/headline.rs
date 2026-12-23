@@ -314,6 +314,11 @@ impl Prompt {
                 let question = Phrase::UseTheOptionalAbility.text(lang);
                 format!("{question} ({})", counters.join(", "))
             }
+            Self::MayPay { cost } => format!(
+                "{} ({})",
+                Phrase::UseTheOptionalAbility.text(lang),
+                super::whole_price(lang, cost)
+            ),
             Self::YesNo { question, whose } => yes_no_line(lang, *question, *whose, statics, &name),
             Self::GameOver => Phrase::TheGameIsOver.text(lang).to_string(),
         }

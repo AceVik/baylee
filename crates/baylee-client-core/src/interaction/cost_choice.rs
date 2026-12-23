@@ -1,9 +1,10 @@
 //! An additional cost can use the engine's binary answer without making
 //! players infer from the printed text what "yes" and "no" will spend.
 
-use baylee_cards_dsl::{AbilityDef, Cost, CostPart, CounterKind, Filter, ManaCost};
+use baylee_cards_dsl::{AbilityDef, Cost, CostPart, CounterKind, Effect, Filter, ManaCost};
 use baylee_core::ids::AbilityRef;
 use baylee_engine::choice::{Pending, YesNoPrompt};
+use baylee_engine::engine::ability_effects;
 
 use crate::{Lang, Phrase};
 
@@ -279,10 +280,122 @@ pub fn nonmana_price(lang: Lang, parts: &'static [CostPart]) -> String {
     lines.join(" · ")
 }
 
+/// The price a bare "you may" of `source` agrees to, where life is part of it
+/// (`Effect::PlayerMayPayTogether`): the cards such a price takes are asked
+/// for next, the life never is. `None` where the ability offers anything else
+/// beside it, since the question does not tell which "may" it is.
+#[must_use]
+pub fn may_cost_life(source: AbilityRef) -> Option<&'static Cost> {
+    let ability = baylee_cards::by_index(source.card)?
+        .abilities
+        .get(usize::try_from(source.index).ok()?)?;
+    let mut price = None;
+    let mut offers = 0_usize;
+    Effect::walk(
+        ability_effects(ability, None),
+        &mut 0,
+        &mut |effect| match effect {
+            Effect::PlayerMayPayTogether(together) => {
+                price = Some(&together.cost);
+                offers += 1;
+            }
+            Effect::MayDo { .. }
+            | Effect::MayDoFor { .. }
+            | Effect::MayDoOnceEachTurn { .. }
+            | Effect::OptionalBasicLandSearchFor { .. }
+            | Effect::RepeatProcess { optional: true, .. }
+            | Effect::RepeatProcessFor { .. } => offers += 1,
+            _ => {}
+        },
+    );
+    price.filter(|cost| {
+        offers == 1
+            && cost
+                .parts
+                .iter()
+                .any(|part| matches!(part, CostPart::PayLife(_)))
+    })
+}
+
+/// A whole price in words, equal parts beside each other counted: "3×
+/// Sacrifice a creature, pay 3 life".
+#[must_use]
+pub fn whole_price(lang: Lang, cost: &'static Cost) -> String {
+    let mana = (cost.mana != ManaCost::ZERO).then(|| Label::Mana(cost.mana).text(lang));
+    let parts = cost.parts.chunk_by(|a, b| a == b).map(|equal| {
+        let one = nonmana_price(lang, &equal[..1]);
+        match equal.len() {
+            1 => one,
+            n => format!("{n}× {one}"),
+        }
+    });
+    mana.into_iter().chain(parts).collect::<Vec<_>>().join(", ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_core::generated::index;
     use baylee_core::ids::PlayerId;
+
+    /// Tresserhorn's Lord, Returned: "sacrifice it unless you sacrifice three
+    /// other creatures and pay 3 life" is one yes, and only the creatures are
+    /// asked for after it.
+    #[test]
+    fn an_optional_price_names_the_life_before_the_yes() {
+        let asked = |card, index| {
+            crate::interaction::Interaction::new(
+                Pending::YesNo {
+                    player: PlayerId::new(0),
+                    prompt: YesNoPrompt::MayDo,
+                    source: Some(AbilityRef { card, index }),
+                },
+                PlayerId::new(0),
+            )
+            .prompt()
+            .headline(Lang::En, crate::interaction::Turn::Mine, None, false)
+        };
+        let lord = asked(index::TRESSERHORN_S_LORD_RETURNED, 0);
+        assert!(
+            lord.ends_with("(3× Sacrifice a creature, pay 3 life)"),
+            "{lord}"
+        );
+        // A "may" that costs no life reads as it did.
+        assert_eq!(
+            asked(index::SOLEMN_SIMULACRUM, 1),
+            Phrase::UseTheOptionalAbility.text(Lang::En)
+        );
+        // Mundungu's price is all mana and life, and asked for as both.
+        let both = crate::interaction::Interaction::new(
+            Pending::YesNo {
+                player: PlayerId::new(0),
+                prompt: YesNoPrompt::PayManaAndLife {
+                    cost: ManaCost::from_symbol_generic(1),
+                    life: 1,
+                },
+                source: Some(AbilityRef {
+                    card: index::MUNDUNGU,
+                    index: 0,
+                }),
+            },
+            PlayerId::new(0),
+        );
+        assert_eq!(
+            both.prompt()
+                .headline(Lang::En, crate::interaction::Turn::Mine, None, false),
+            "Pay {1} and 1 life?"
+        );
+        let price = may_cost_life(AbilityRef {
+            card: index::TRESSERHORN_S_LORD_RETURNED,
+            index: 0,
+        })
+        .expect("three creatures and 3 life");
+        for lang in Lang::ALL {
+            let said = whole_price(lang, price);
+            let life = Phrase::BuybackPriceLife.fill(lang, &["3"]);
+            assert!(said.starts_with("3× ") && said.ends_with(&life), "{said}");
+        }
+    }
 
     #[test]
     fn preview_preserves_filtered_sacrifices_discards_and_unknown_components() {
