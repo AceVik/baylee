@@ -87,20 +87,50 @@ static DAMAGE: &[AbilityDef] = at_the_end![
         to: DealtTo::Anything,
         combat: None,
         sources: 2,
+        each: 1,
     } => 1,
     Condition::DamageDealtThisTurn {
         by: &Filter::ARTIFACT,
         to: DealtTo::Permanent(&Filter::CREATURE),
         combat: None,
         sources: 1,
+        each: 1,
     } => 10,
     Condition::DamageDealtThisTurn {
         by: &Filter::CREATURE,
         to: DealtTo::Player(PlayerRel::EachPlayer),
         combat: Some(true),
         sources: 1,
+        each: 1,
     } => 100,
 ];
+static ONE_BIG_SOURCE: &[AbilityDef] = at_the_end![
+    Condition::DamageDealtThisTurn {
+        by: &Filter::ControlledByYou,
+        to: DealtTo::Anything,
+        combat: None,
+        sources: 1,
+        each: 5,
+    } => 1,
+];
+
+#[test]
+fn what_one_source_dealt_in_all_is_added_up_and_two_sources_are_not() {
+    for (used, paid) in [(&[0, 1][..], 0), (&[0, 0], 1)] {
+        let mut engine = bench_now(
+            99_789,
+            vec![enchantment(ONE_BIG_SOURCE), device()],
+            [Seat::with(&[WATCH, DEVICE, DEVICE]), Seat::default()],
+        );
+        to_main(&mut engine, me());
+        let devices = objects(&engine, ZoneLocation::Battlefield, DEVICE);
+        for &index in used {
+            sting(&mut engine, devices[index], &[], &[them()]);
+        }
+        to_main(&mut engine, them());
+        assert_eq!(life(&engine, me()), 20 + paid, "{used:?}");
+    }
+}
 
 #[test]
 fn damage_is_counted_by_its_different_sources_and_by_what_was_dealt_it() {

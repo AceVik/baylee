@@ -648,8 +648,11 @@ impl Tx<'_> {
         {
             let raw_present = p.peek("ConditionPresent")?.trim().to_string();
             let rest = raw_present.strip_prefix("Spell.")?;
-            let filter_spec = format!("Card.{rest}");
-            let filter_expr = self.filter_expr_in_zone(&filter_spec, true)?;
+            let filter_expr = if let Some(spent) = rest.strip_prefix("ManaSpent ") {
+                super::lane_triggers::mana_spent_filter(spent)?
+            } else {
+                self.filter_expr_in_zone(&format!("Card.{rest}"), true)?
+            };
             let filter_ref = format!("&{}", self.body.filter_static("COND", &filter_expr));
             p.take("ConditionDefined");
             p.take("ConditionPresent");

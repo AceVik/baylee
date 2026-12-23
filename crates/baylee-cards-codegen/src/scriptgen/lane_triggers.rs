@@ -13,6 +13,44 @@ pub(super) fn binds_damaged_player(trigger: &str) -> bool {
         && trigger.contains("once: OncePer::Recipient")
 }
 
+/// "If no permanents left the battlefield this turn", "if a source you
+/// controlled dealt 5 or more damage this turn", written as a flag.
+pub(super) fn turn_so_far_flag(p: &mut Params) -> Option<String> {
+    if p.peek("Revolt") == Some("None") {
+        p.take("Revolt");
+        return Some(
+            "Condition::Not(&Condition::AmountAtLeast(Amount::LeftZoneThisTurn { \
+             filter: &Filter::Any, from: ZoneRef::Battlefield, \
+             owner_or_ctrl: PlayerRel::EachPlayer }, 1))"
+                .to_string(),
+        );
+    }
+    let each: u8 = p
+        .peek("CheckDefinedPlayer")?
+        .strip_prefix("You.damageDoneSingleSource GE")?
+        .trim()
+        .parse()
+        .ok()
+        .filter(|&each| each > 0)?;
+    p.take("CheckDefinedPlayer");
+    Some(format!(
+        "Condition::DamageDealtThisTurn {{ by: &Filter::ControlledByYou, to: DealtTo::Anything, \
+         combat: None, sources: 1, each: {each} }}"
+    ))
+}
+
+/// "If at least four mana was spent to cast it" and "if no mana was spent to
+/// cast it" of a spell on the stack; behind it nobody knows the payment.
+pub(super) fn mana_spent_filter(compared: &str) -> Option<String> {
+    let at_least = |n: u8| format!("Filter::ManaFromSpentAtLeast(SpentManaSource::Any, {n})");
+    let (cmp, bound) = compared.trim().split_at_checked(2)?;
+    match (cmp, bound.trim().parse::<u8>().ok()?) {
+        ("GE", n) if n >= 1 => Some(at_least(n)),
+        ("EQ", 0) => Some(format!("Filter::Not(&{})", at_least(1))),
+        _ => None,
+    }
+}
+
 /// Whether `trigger` binds "it" to the one source of the damage.
 pub(super) fn binds_damage_source(trigger: &str) -> bool {
     trigger.starts_with("Trigger::DamageAtOnce {") && trigger.contains("once: OncePer::Source")
@@ -256,7 +294,7 @@ impl Tx<'_> {
             let to = self.dealt_to(to.trim())?;
             return Some(format!(
                 "Condition::DamageDealtThisTurn {{ by: {by}, to: {to}, combat: None, \
-                 sources: {sources} }}"
+                 sources: {sources}, each: 1 }}"
             ));
         }
         if let Some(rest) = count
@@ -270,7 +308,8 @@ impl Tx<'_> {
             let by = self.damage_source_filter(by)?;
             return Some(format!(
                 "Condition::DamageDealtThisTurn {{ by: {by}, \
-                 to: DealtTo::Player(PlayerRel::EachPlayer), combat: Some(true), sources: 1 }}"
+                 to: DealtTo::Player(PlayerRel::EachPlayer), combat: Some(true), \
+                 sources: 1, each: 1 }}"
             ));
         }
         if let Some(valid) = count.strip_prefix("PlayerCountPlayers$LowestValid ") {

@@ -951,9 +951,10 @@ pub enum Condition {
     /// With no turn before this one it is false.
     NoncombatDamageLastTurn(crate::PlayerRel),
     /// "If a player was dealt combat damage by a Zombie this turn", "if
-    /// three or more sources you controlled dealt damage this turn": as many
-    /// different sources as `sources` says did. Each is what it was as it
-    /// dealt the damage.
+    /// three or more sources you controlled dealt damage this turn", "if a
+    /// source you controlled dealt 5 or more damage this turn": as many
+    /// different sources as `sources` says did, each of them `each` or more
+    /// in all. Each is what it was as it dealt the damage.
     DamageDealtThisTurn {
         /// What the source must match.
         by: &'static Filter,
@@ -963,6 +964,8 @@ pub enum Condition {
         combat: Option<bool>,
         /// How many different sources, one at least.
         sources: u8,
+        /// How much damage each of them dealt, one at least.
+        each: u8,
     },
     /// "If that player controls more lands than each other player".
     ControlsMoreThanEachOther {

@@ -351,7 +351,11 @@ pub fn condition_holds_with_context(
             to,
             combat,
             sources,
-        } => super::turn_facts::damage_was_dealt(state, you, context, by, to, combat, sources),
+            each,
+        } => {
+            let least = (sources, each);
+            super::turn_facts::damage_was_dealt(state, you, context, by, to, combat, least)
+        }
         Condition::ControlsMoreThanEachOther { who, filter } => {
             super::turn_facts::controls_more_than_each_other(state, you, context, who, filter)
         }

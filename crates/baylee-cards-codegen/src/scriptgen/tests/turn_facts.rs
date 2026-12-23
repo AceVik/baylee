@@ -49,20 +49,47 @@ fn damage_dealt_this_turn_names_its_sources_and_what_was_dealt_it() {
         ),
         &[
             "Condition::DamageDealtThisTurn { by: &",
-            "to: DealtTo::Anything, combat: None, sources: 2 }",
+            "to: DealtTo::Anything, combat: None, sources: 2, each: 1 }",
         ],
     );
     says(
         &damage("", "Card.Self Creature.Other"),
         &[
             "Condition::DamageDealtThisTurn { by: &Filter::This, to: DealtTo::Permanent(&",
-            "sources: 1 }",
+            "sources: 1, each: 1 }",
         ],
     );
     // None at all is another question, and who controls what was dealt the
     // damage is not known any more.
     refused(&damage(" | SVarCompare$ EQ0", "Card.Self Creature.Other"));
     refused(&damage("", "Card.Self Creature.OppCtrl"));
+}
+
+/// The two that are written as a flag of the trigger.
+#[test]
+fn one_source_s_damage_and_permanents_that_left_are_flags() {
+    let line = |flag: &str| {
+        format!(
+            "Name:Ledger Keeper\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n\
+             T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | {flag} | \
+             TriggerZones$ Battlefield | Execute$ Do\nSVar:Do:DB$ GainLife | LifeAmount$ 5"
+        )
+    };
+    says(
+        &line("CheckDefinedPlayer$ You.damageDoneSingleSource GE5"),
+        &[
+            "Condition::DamageDealtThisTurn { by: &Filter::ControlledByYou, \
+             to: DealtTo::Anything, combat: None, sources: 1, each: 5 }",
+        ],
+    );
+    says(
+        &line("Revolt$ None"),
+        &[
+            "Condition::Not(&Condition::AmountAtLeast(Amount::LeftZoneThisTurn {",
+            "owner_or_ctrl: PlayerRel::EachPlayer }, 1))",
+        ],
+    );
+    refused(&line("CheckDefinedPlayer$ You.damageDoneSingleSource LE5"));
 }
 
 #[test]
@@ -78,7 +105,7 @@ fn a_player_dealt_combat_damage_by_a_kind_of_creature() {
     };
     says(
         &by("Goblin GE1"),
-        &["to: DealtTo::Player(PlayerRel::EachPlayer), combat: Some(true), sources: 1 }"],
+        &["to: DealtTo::Player(PlayerRel::EachPlayer), combat: Some(true), sources: 1, each: 1 }"],
     );
     refused(&by("Goblin GE2"));
 }

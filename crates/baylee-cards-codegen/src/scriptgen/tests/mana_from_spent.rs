@@ -149,3 +149,28 @@ fn the_amount_of_mana_spent_joins_the_filter_too() {
         assert!(refused(&script("Card", spent)), "{spent}");
     }
 }
+
+/// "Counter target spell if no mana was spent to cast it" (*Nix*).
+#[test]
+fn a_target_spell_is_asked_about_its_payment() {
+    let script = |spent: &str| {
+        format!(
+            "Name:Probe Snap\nManaCost:U\nTypes:Instant\n\
+             A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | ConditionDefined$ Targeted | \
+             ConditionPresent$ Spell.ManaSpent {spent}"
+        )
+    };
+    let body = read(&script("EQ0"));
+    assert!(
+        body.statics
+            .contains("Filter::Not(&Filter::ManaFromSpentAtLeast(SpentManaSource::Any, 1))"),
+        "{}",
+        body.statics
+    );
+    assert!(
+        body.abilities[0].contains("Effect::IfTargetMatches { filter: &COND"),
+        "{:?}",
+        body.abilities
+    );
+    assert!(refused(&script("LE3")));
+}

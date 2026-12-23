@@ -15,10 +15,10 @@ pub(super) fn damage_was_dealt(
     by: &Filter,
     to: DealtTo,
     combat: Option<bool>,
-    sources: u8,
+    (sources, each): (u8, u8),
 ) -> bool {
     let this = state.source_identity(context.source);
-    let mut found: smallvec::SmallVec<[DamageSourceRef; 4]> = smallvec::SmallVec::new();
+    let mut found: smallvec::SmallVec<[(DamageSourceRef, u32); 4]> = smallvec::SmallVec::new();
     state.per_turn.damage_log.iter().any(|entry| {
         let counts = entry.amount > 0
             && combat.is_none_or(|combat| combat == entry.combat)
@@ -34,10 +34,15 @@ pub(super) fn damage_was_dealt(
                 context,
             )
             && was_dealt_to(state, you, context, to, entry);
-        if counts && !found.contains(&entry.source) {
-            found.push(entry.source);
+        if !counts {
+            return false;
         }
-        counts && found.len() >= usize::from(sources.max(1))
+        match found.iter_mut().find(|(source, _)| *source == entry.source) {
+            Some((_, dealt)) => *dealt = dealt.saturating_add(entry.amount),
+            None => found.push((entry.source, entry.amount)),
+        }
+        let enough = found.iter().filter(|(_, dealt)| *dealt >= u32::from(each));
+        enough.count() >= usize::from(sources.max(1))
     })
 }
 

@@ -300,19 +300,12 @@ impl Tx<'_> {
             .into_iter()
             .find(|key| p.has(key))?;
         let compared = p.peek(key)?.trim().strip_prefix("Spell.ManaSpent ")?.trim();
-        let (cmp, bound) = compared.split_at_checked(2)?;
-        let at_least = |n: u8| format!("Filter::ManaFromSpentAtLeast(SpentManaSource::Any, {n})");
-        let filter = match (cmp, bound.parse::<u8>().ok()) {
-            ("GE", Some(n)) if n >= 1 => at_least(n),
-            ("EQ", Some(0)) => format!("Filter::Not(&{})", at_least(1)),
-            ("LT", None)
-                if key == "ValidSAonCard"
-                    && self.svars.get(bound).map(|s| s.trim()) == Some("Count$CardManaCost") =>
-            {
-                "Filter::ManaSpentBelowManaValue".to_string()
-            }
-            _ => return None,
-        };
+        let filter = super::lane_triggers::mana_spent_filter(compared).or_else(|| {
+            let bound = compared.strip_prefix("LT")?;
+            let is_its_mana_value = key == "ValidSAonCard"
+                && self.svars.get(bound).map(|s| s.trim()) == Some("Count$CardManaCost");
+            is_its_mana_value.then(|| "Filter::ManaSpentBelowManaValue".to_string())
+        })?;
         p.take(key);
         Some(filter)
     }
@@ -3256,6 +3249,9 @@ impl Tx<'_> {
         if let Some(clause) = Self::take_check_defined_player(&mut p) {
             tagged_clauses.push((true, clause.to_string()));
         }
+        if let Some(clause) = super::lane_triggers::turn_so_far_flag(&mut p) {
+            tagged_clauses.push((true, clause));
+        }
         if let Some(bool_clauses) = Self::take_trigger_bool_conditions(&mut p) {
             for clause in bool_clauses {
                 tagged_clauses.push((true, clause.to_string()));
@@ -4985,6 +4981,9 @@ impl Tx<'_> {
         }
         if let Some(clause) = Self::take_check_defined_player(p) {
             clauses.push(clause.to_string());
+        }
+        if let Some(clause) = super::lane_triggers::turn_so_far_flag(p) {
+            clauses.push(clause);
         }
         if let Some(bool_clauses) = Self::take_trigger_bool_conditions(p) {
             for clause in bool_clauses {
