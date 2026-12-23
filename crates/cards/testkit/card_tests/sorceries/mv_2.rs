@@ -56,6 +56,7 @@ mod manipulate_fate;
 mod martyr_s_cry;
 mod mind_burst;
 mod mob_justice;
+mod molten_collapse;
 mod monstrous_growth;
 mod morgue_theft;
 mod morningtide;

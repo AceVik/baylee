@@ -24,6 +24,7 @@ mod council_s_judgment;
 mod crippling_fatigue;
 mod cruel_bargain;
 mod cruel_tutor;
+mod curse_of_the_werefox;
 mod death_s_duet;
 mod deconstruct;
 mod deep_reconnaissance;

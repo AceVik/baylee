@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod back_for_more;
 mod banishing_stroke;
 mod betrayal_of_flesh;
 mod cauldron_dance;

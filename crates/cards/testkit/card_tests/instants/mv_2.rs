@@ -230,3 +230,4 @@ mod word_of_command;
 mod words_of_wisdom;
 mod worldly_counsel;
 mod zealous_strike;
+mod zoyowa_s_justice;

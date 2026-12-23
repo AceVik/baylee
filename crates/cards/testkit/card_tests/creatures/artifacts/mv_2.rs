@@ -317,6 +317,7 @@ mod corridor_monitor;
 mod darklit_gargoyle;
 mod diversion_unit;
 mod doom_s_servo_guards;
+mod eager_construct;
 mod escaped_experiment;
 mod field_creeper;
 mod friendly_teddy;

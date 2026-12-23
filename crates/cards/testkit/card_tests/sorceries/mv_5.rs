@@ -62,4 +62,5 @@ mod traumatize;
 mod urborg_uprising;
 mod void;
 mod wave_of_reckoning;
+mod will_of_the_sultai;
 mod winds_of_rath;
