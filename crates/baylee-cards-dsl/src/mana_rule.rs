@@ -333,6 +333,7 @@ fn moves_library(effect: &Effect) -> bool {
                 || then.iter().any(moves_library)
                 || for_unchosen.iter().any(moves_library)
         }
+        Effect::MoveRemembered(to) => choose_move_touches_library(crate::ChooseZone::Found, *to),
         Effect::PickEach { from, picks, rest } => {
             let zone = match from {
                 crate::PickFrom::Zone(zone) => *zone,

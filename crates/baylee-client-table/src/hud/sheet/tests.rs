@@ -38,6 +38,43 @@ fn a_single_armed_ability_keeps_its_printed_sentence_on_the_sheet() {
     );
 }
 
+/// "{3}{B}: Put this card from exile onto the battlefield" is pressed on the
+/// card in its exile pile.
+#[test]
+fn an_ability_of_a_card_in_exile_is_lit_and_pressed_there() {
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    use baylee_engine::choice::{LegalActions, Pending};
+    let card = baylee_cards::decks::by_name("Maskwood Nexus").unwrap();
+    let mut object = printed(1, 0, "Maskwood Nexus", 1);
+    object.card.as_mut().unwrap().index = card;
+    object.rules = Some(baylee_view::RulesFace { card, face: 0 });
+    let id = object.id;
+    let mut view = ViewBuilder::new(2).build();
+    view.exile[0].push(object);
+    let mut duel = Duel::default();
+    duel.receive_view(view);
+    duel.receive_choice(Pending::Priority {
+        player: baylee_core::ids::PlayerId::new(0),
+        legal: Box::new(LegalActions {
+            abilities: vec![(id, 1)],
+            ..Default::default()
+        }),
+    });
+    let mut lit = std::collections::HashSet::new();
+    crate::reach::activatable_into(&duel, &mut lit);
+    duel.activatable = lit;
+    assert_eq!(duel.reach_of(id), Some(crate::Reach::Offered));
+    crate::input::activate_card(&mut duel, id);
+    assert!(
+        duel.armed.as_ref().is_some_and(|armed| armed.object == id)
+            || duel.ability_menu == Some(id),
+        "the press asks about the ability"
+    );
+    let opening = ability_opening(&duel, Lang::En, &crate::cardtext::CardTexts::default())
+        .expect("its sheet opens");
+    assert_eq!(opening.rows.len(), 1);
+}
+
 #[test]
 fn personal_incarnation_keeps_full_oracle_in_its_dialog_and_a_short_confirmation() {
     use baylee_client_core::test_support::ViewBuilder;

@@ -796,6 +796,16 @@ pub enum GameEvent {
         /// The player who searched.
         player: PlayerId,
     },
+    /// A player answered "each player may …" (`Effect::AskPlayers`), told to
+    /// everybody before the next player is asked (CR 101.4b).
+    Answered {
+        /// Who answered.
+        player: PlayerId,
+        /// What asks.
+        source: ObjectId,
+        /// Whether they do it.
+        yes: bool,
+    },
 }
 
 /// Where in a library a card was put.

@@ -794,6 +794,18 @@ impl Writer<'_> {
             LogEvent::VotedOption {
                 player,
                 source,
+                option: option @ (LogEvent::SAID_YES | LogEvent::SAID_NO),
+            } => {
+                let (you, other) = if *option == LogEvent::SAID_YES {
+                    (Phrase::LogSaidYesYou, Phrase::LogSaidYes)
+                } else {
+                    (Phrase::LogSaidNoYou, Phrase::LogSaidNo)
+                };
+                self.about(*player, you, other, vec![self.object(source)])
+            }
+            LogEvent::VotedOption {
+                player,
+                source,
                 option,
             } => {
                 let label = match source {

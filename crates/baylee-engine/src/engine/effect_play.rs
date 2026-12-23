@@ -128,7 +128,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .iter()
                 .copied()
                 .filter(|&card| {
-                    self.effect_play_options(player, card, cost_mode, cast_only)
+                    let refused = offer.refused.of(card);
+                    self.effect_play_options(player, card, cost_mode, cast_only, &refused)
                         .is_ok_and(|modes| !modes.is_empty())
                 })
                 .collect();
@@ -406,6 +407,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let cost_mode = offer.cost;
         let cast_only = offer.flags.cast_only || copy;
         let exile_instead = offer.flags.exile_instead_of_graveyard;
+        let refused = original.map_or_else(Vec::new, |card| offer.refused.of(card.object));
         if original.is_none() {
             offer.cards.clear();
         }
@@ -450,7 +452,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         if let Some(target) = target {
             if self
-                .start_effect_play_card(player, target.object, cost_mode, cast_only, exile_instead)
+                .start_effect_play_card(
+                    player,
+                    target.object,
+                    cost_mode,
+                    cast_only,
+                    exile_instead,
+                    &refused,
+                )
                 .is_err()
             {
                 self.finish_nested_cast();
@@ -594,7 +603,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .is_none_or(|o| o.version != attempt.target.version);
             offer.cards.retain(|r| *r != attempt.original);
             if played {
-                crate::resolve::play_cards::played(&mut parent.resolution, attempt.target.object);
+                crate::resolve::play_cards::played(
+                    &self.state,
+                    &mut parent.resolution,
+                    attempt.target.object,
+                );
                 if let Some(rem) = offer.remaining_plays.as_mut() {
                     *rem = rem.saturating_sub(1);
                 }

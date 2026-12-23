@@ -194,9 +194,7 @@ pub(super) fn exile_top_with_permission(
     permission: baylee_cards_dsl::ExilePermission,
     face_down: bool,
 ) -> Option<Pending> {
-    let n =
-        crate::eval::amount_with_context(count, state, res.controller, res.rule_context(), res.x)
-            as usize;
+    let n = super::instructed_count(count, state, res.controller, res) as usize;
     for player in players_of(who, state, res.controller, res) {
         for _ in 0..n {
             let Some(&card) = state.zones.list(ZoneLocation::Library(player)).last() else {

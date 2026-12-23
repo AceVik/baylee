@@ -571,6 +571,10 @@ pub(super) fn exec_immediate(
             by_name::name_of(state, res, card);
             None
         }
+        Effect::NameOfRemembered => {
+            by_name::name_of_remembered(state, res);
+            None
+        }
         Effect::ExileNamed {
             whose,
             most,
@@ -1517,6 +1521,7 @@ pub(super) fn exec_immediate(
             let n = amount2(&count, state, you, res);
             super::reveal_put::start(state, res, n, picks)
         }
+        Effect::MoveRemembered(to) => super::move_remembered::start(state, res, to, op),
         Effect::PickEach { from, picks, rest } => {
             super::pick_each::start(state, res, from, picks, rest, op)
         }
@@ -5328,6 +5333,7 @@ pub(super) fn resume_ripple_reveal(state: &mut GameState, res: &mut Resolution, 
                 exile_instead_of_graveyard: false,
             },
             optional: true,
+            refused: super::play_cards::RefusedFaces::default(),
         };
         if let Some(pending) = super::play_cards::continue_play(state, res, offer) {
             return Flow::Wait(pending);
@@ -5609,6 +5615,16 @@ pub(super) fn resolution_condition(
                     version,
                 })
             }),
+        // "Until this creature leaves the battlefield" and "shuffle it into
+        // its owner's library" are about the permanent the ability came from.
+        // One that left and came back is another (CR 400.7, 610.3b).
+        // COMPAT(rules_revision 6): its card on the battlefield was enough.
+        Condition::SourceInZone(baylee_cards_dsl::ZoneRef::Battlefield)
+            if state.rules_revision >= 6 && source_version(state, res).is_some() =>
+        {
+            super::subjects::source(state, res)
+                .is_some_and(|source| super::subjects::on_battlefield(state, source))
+        }
         Condition::AmountAtLeast(amount, minimum) => {
             amount2(&amount, state, res.controller, res) >= minimum
         }

@@ -1018,7 +1018,10 @@ impl Tx<'_> {
     /// controller chose, and the chain keeps that nobody does.
     fn zones_at_random(&mut self, api: &str, p: &mut Params, chain: &mut Chain) -> Option<()> {
         p.take("TargetsAtRandom");
-        if chain.target.is_some()
+        // What is drawn is an ability's first requirement: a spell's targets
+        // are chosen by the wizard its caster walks through.
+        if self.on_a_spell
+            || chain.target.is_some()
             || !p.has("ValidTgts")
             || !self.zones_prints(&["chosen at random"])
         {
@@ -1048,7 +1051,19 @@ impl Tx<'_> {
             .chain([&self.body.statics])
             .map(|text| text.matches(".chosen_at_random()").count())
             .sum();
-        read >= printed
+        let elsewhere = self.body.abilities.iter().any(|text| {
+            text.contains(".chosen_at_random()")
+                && (text.starts_with("spell!")
+                    || ["second_targets = Some(", "third_targets = Some("]
+                        .iter()
+                        .filter_map(|group| text.split_once(group))
+                        .any(|(_, rest)| {
+                            rest.split(" = ")
+                                .next()
+                                .is_some_and(|own| own.contains(".chosen_at_random()"))
+                        }))
+        });
+        read >= printed && !elsewhere
     }
 
     fn zones_play_remembered_line(&mut self, p: &mut Params, chain: &mut Chain) -> Option<()> {
@@ -3391,10 +3406,27 @@ impl Tx<'_> {
         Some(match (terms.owners, by_opponents) {
             (false, _) => vec![play(&priced)],
             (true, false) => vec![play(&format!("{priced}.to_owners(PlayerRel::EachPlayer)"))],
-            (true, true) => vec![
-                play(&format!("{}.to_owners(PlayerRel::You)", terms.grant)),
-                play(&format!("{priced}.to_owners(PlayerRel::EachOpponent)")),
-            ],
+            // Whoever owns it may play it, a teammate for no more than you.
+            (true, true) => {
+                if terms.filter != "&Filter::Any" {
+                    return None;
+                }
+                const THEIRS: &str = "Filter::OwnedBy(PlayerRel::EachOpponent)";
+                let grants = [
+                    (format!("&Filter::Not(&{THEIRS})"), &terms.grant),
+                    (format!("&{THEIRS}"), &priced),
+                ];
+                grants
+                    .into_iter()
+                    .map(|(filter, grant)| {
+                        play(&format!("{grant}.to_owners(PlayerRel::EachPlayer)")).replacen(
+                            "&Filter::Any",
+                            &filter,
+                            1,
+                        )
+                    })
+                    .collect()
+            }
         })
     }
 

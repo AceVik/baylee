@@ -127,3 +127,48 @@ fn every_seat_and_a_spectator_are_told_each_ballot_as_it_is_cast() {
         .expect("a ballot");
     assert!(seen_by(&engine, me).ballots.is_empty(), "the vote is over");
 }
+
+/// "Each player may …" (CR 101.4b): each answer is a line of every seat's log
+/// as it is given, and the line says what was answered and not a vote option.
+#[test]
+fn every_seat_is_told_who_said_yes_and_who_said_no() {
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let mut preset = mixed_print_preset();
+    preset.seats[0].starting_battlefield =
+        vec![entry(card("6ad8011d-3471-4369-9d68-b264cc027487"))];
+    let mut engine = Engine::new(&preset, Registry).expect("game starts");
+    settle(&mut engine, None);
+    let mut log = GameLog::new(engine.state());
+    let source = engine.state().zones.list(ZoneLocation::Battlefield)[0];
+    for (player, yes, option) in [
+        (me, true, LogEvent::SAID_YES),
+        (them, false, LogEvent::SAID_NO),
+    ] {
+        let from = log.len();
+        engine
+            .dev_state_mut(me)
+            .expect("dev commands")
+            .journal
+            .record(baylee_engine::event::GameEvent::Answered {
+                player,
+                source,
+                yes,
+            });
+        log.consume(engine.state());
+        for seat in [me, them] {
+            let told: Vec<LogEvent> = log
+                .told(seat, from, log.len())
+                .into_iter()
+                .map(|line| line.event)
+                .collect();
+            assert!(
+                matches!(
+                    told[..],
+                    [LogEvent::VotedOption { player: who, source: LogObject::Known { id, .. }, option: said }]
+                        if (who, id, said) == (player, source, option)
+                ),
+                "seat {seat:?}: {told:?}"
+            );
+        }
+    }
+}

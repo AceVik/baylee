@@ -178,6 +178,17 @@ pub(super) fn note_captured_empty(res: &mut Resolution) {
     }
 }
 
+/// A choice among cards took none, for want of a card or of a will: the
+/// capture around it remembers none.
+///
+/// `COMPAT(rules_revision 6)`: it fell back to what else the journal told since
+/// the capture began, a whole revealed hand or the cards not chosen.
+pub(super) fn note_none_chosen(state: &GameState, res: &mut Resolution) {
+    if state.rules_revision >= 6 {
+        note_captured_empty(res);
+    }
+}
+
 /// What an [`Effect::CaptureAffected`] around a lone [`Effect::Play`] has
 /// written down: the cards played, and that nothing else counts.
 ///
@@ -220,7 +231,7 @@ pub(super) fn note_played(res: &mut Resolution, card: ObjectId) {
     }
 }
 
-fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
+pub(super) fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
     state.resolution_remembered = res
         .subject
         .remembered_objects

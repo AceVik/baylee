@@ -18,6 +18,20 @@ pub(super) fn name_of(state: &GameState, res: &mut Resolution, card: TargetSpec)
         .map(|card| card.characteristics().name);
 }
 
+/// Notes the name of the card the enclosing capture remembers. Where it
+/// remembers none the quality is undefined: the search that follows looks
+/// through the zones, finds nothing and shuffles (CR 701.23c).
+pub(super) fn name_of_remembered(state: &GameState, res: &mut Resolution) {
+    let card = res.subject.remembered().and_then(<[_]>::first).copied();
+    res.subject.named = None;
+    res.subject.called = card.map(|card| {
+        state
+            .object(card.reference.object)
+            .filter(|object| object.version == card.reference.version)
+            .map_or(card.lki.name, |object| object.characteristics().name)
+    });
+}
+
 /// Whether a card in a graveyard, a hand or a library has the name. A split
 /// card has the names of both halves there (CR 709.4a), and an object here
 /// only the first.
@@ -47,6 +61,9 @@ pub(super) fn search(
     all: bool,
     from_hand: bool,
 ) -> Option<Pending> {
+    // What the search does not exile is not "exiled this way", whatever else
+    // changes zones meanwhile.
+    remembered::note_captured_empty(res);
     let you = res.controller;
     let player = players_of(whose, state, you, res).first().copied()?;
     if state.has_left(player) {

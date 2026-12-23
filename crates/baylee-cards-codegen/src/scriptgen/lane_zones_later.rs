@@ -7,7 +7,7 @@
 //! line, and leave nothing on it unread.
 
 use super::lane_zones::{Line, captured, spec_of};
-use super::{Chain, Params, Tx};
+use super::{CardScript, Chain, Params, Tx};
 
 /// "Third from the top", by how many cards lie above.
 const PLACES: [&str; 7] = [
@@ -19,6 +19,41 @@ const PLACES: [&str; 7] = [
     "sixth from the top",
     "seventh from the top",
 ];
+
+/// "Search your library for a Goblin permanent card", where the script names
+/// the type alone: an instant or a sorcery can be a Goblin too, and is not
+/// what the card says.
+pub(super) fn finds_permanent_cards(script: &mut CardScript) {
+    let oracle = script.oracle.to_ascii_lowercase();
+    if !oracle.contains(" permanent card") {
+        return;
+    }
+    let lines = script.rules.iter_mut().map(|(_, line)| line);
+    for line in lines.chain(script.svars.values_mut()) {
+        let Some(at) = line
+            .find("ChangeType$ ")
+            .filter(|_| line.contains("Origin$ Library"))
+        else {
+            continue;
+        };
+        let start = at + "ChangeType$ ".len();
+        let end = line[start..]
+            .find(" |")
+            .map_or(line.len(), |len| start + len);
+        let valid = line[start..end].trim();
+        let (kind, rest) = valid.split_once('.').unwrap_or((valid, ""));
+        let printed = format!(
+            "search your library for a {} permanent card",
+            kind.to_ascii_lowercase()
+        );
+        if kind == "Permanent" || valid.contains(',') || !oracle.contains(&printed) {
+            continue;
+        }
+        let join = if rest.is_empty() { "" } else { "+" };
+        let permanent = format!("Permanent.{kind}{join}{rest}");
+        line.replace_range(start..end, &permanent);
+    }
+}
 
 /// A tempting offer's searches shuffle together, once all are done.
 pub(super) const ALL_SHUFFLE_LAST: &str =

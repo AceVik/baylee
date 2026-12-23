@@ -449,6 +449,7 @@ pub(super) fn choose_card_start(
     }
     let max_n = amount2(&max, state, you, res);
     if max_n == 0 {
+        super::remembered::note_none_chosen(state, res);
         return None;
     }
     let options: Vec<ObjectId> = match zone {
@@ -481,6 +482,7 @@ pub(super) fn choose_card_start(
         }
     };
     if options.is_empty() {
+        super::remembered::note_none_chosen(state, res);
         return None;
     }
     let avail = u8::try_from(options.len()).unwrap_or(u8::MAX);
@@ -512,6 +514,7 @@ pub(super) fn choose_card_finish(
     chosen: &[ObjectId],
 ) -> Option<Pending> {
     if chosen.is_empty() {
+        super::remembered::note_none_chosen(state, res);
         return None;
     }
     let you = res.controller;

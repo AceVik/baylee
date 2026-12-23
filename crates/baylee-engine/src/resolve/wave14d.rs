@@ -178,7 +178,9 @@ fn must_attack_seats(
 ) -> Modifier {
     match modifier {
         Modifier::MustAttackPlayer(who)
-            if crate::eval::players_for_source(who, state, you, Some(res.source)).is_none() =>
+            // COMPAT(rules_revision 6): such a requirement bound nobody.
+            if state.rules_revision >= 6
+                && crate::eval::players_for_source(who, state, you, Some(res.source)).is_none() =>
         {
             Modifier::MustAttackSeats(players_of(who, state, you, res).into_iter().collect())
         }

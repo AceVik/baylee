@@ -1974,6 +1974,16 @@ pub enum AwaitingOp {
         /// Whether only what leaves the hand is remembered.
         from_hand: bool,
     },
+    /// A commander's owner answers before the cards one instruction moves
+    /// leave together (`Effect::MoveRemembered`).
+    MoveTogether {
+        /// The cards, as the objects they were then.
+        cards: Vec<baylee_core::ids::DamageSourceRef>,
+        /// Where they go.
+        to: baylee_cards_dsl::ChooseMove,
+        /// The instruction that moves them.
+        op: Effect,
+    },
 }
 
 /// Work to resume after an optional life payment.
@@ -2833,6 +2843,9 @@ impl AwaitingOp {
             }
             Self::PickEach(picking) => {
                 crate::state::structural_fingerprint(&(255_u8, 860_u16, picking)).max(1)
+            }
+            Self::MoveTogether { cards, to, op } => {
+                crate::state::structural_fingerprint(&(255_u8, 874_u16, cards, to, op)).max(1)
             }
             Self::AskPlayers { asked, left } => {
                 crate::state::structural_fingerprint(&(255_u8, 861_u16, asked, left)).max(1)

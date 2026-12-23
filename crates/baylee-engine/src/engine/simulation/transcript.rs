@@ -179,6 +179,7 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
         | GameEvent::BecameMonstrous { object, .. }
         | GameEvent::ClassLevelChanged { object, .. }
         | GameEvent::VotedOption { source: object, .. }
+        | GameEvent::Answered { source: object, .. }
         | GameEvent::FoundFaceDown { object, .. }
         | GameEvent::PlayerFirebent { source: object, .. } => f(object),
         GameEvent::RingTempted { ring_bearer, .. } => {

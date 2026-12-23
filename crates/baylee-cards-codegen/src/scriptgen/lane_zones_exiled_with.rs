@@ -24,23 +24,23 @@ fn first_field(fields: &str) -> Option<&str> {
     None
 }
 
-/// One card of a hand, chosen and exiled.
-fn hand_choice(chooser: &str, whose: &str, filter: &str, min: u8) -> String {
+/// One card of a hand, chosen and moved as `to` says.
+fn hand_choice(chooser: &str, whose: &str, filter: &str, min: u8, to: &str) -> String {
     format!(
         "Effect::ChooseCardEx {{ chooser: {chooser}, zone: ChooseZone::Hand({whose}), \
          filter: &{filter}, min: {min}, max: Amount::Fixed(1), reveal_chosen: false, \
-         movement: ChooseMove::Exile, not_chosen_movement: ChooseMove::None, then: &[], \
+         movement: ChooseMove::{to}, not_chosen_movement: ChooseMove::None, then: &[], \
          for_unchosen: &[] }}"
     )
 }
 
 /// An exile from a hand that lasts until the source leaves the battlefield,
 /// and that a source already gone does not do (CR 610.3b).
-fn held(exile: &str) -> String {
+fn held(exile: &str, then: &str) -> String {
     format!(
         "Effect::IfCondition {{ condition: Condition::SourceInZone(ZoneRef::Battlefield), \
          then: &[{}], otherwise: &[] }}",
-        captured(exile, "Effect::HoldRemembered(ZoneRef::Hand)")
+        captured(exile, then)
     )
 }
 
@@ -148,10 +148,15 @@ impl Tx<'_> {
                 "PlayerRel::EventPlayer",
                 "Filter::Any",
                 1,
+                "None",
             );
-            effects.push(held(&format!(
-                "Effect::RepeatEach {{ domain: RepeatDomain::EachOpponent, effects: &[{choice}] }}"
-            )));
+            effects.push(held(
+                &format!(
+                    "Effect::RepeatEach {{ domain: RepeatDomain::EachOpponent, \
+                     effects: &[{choice}] }}"
+                ),
+                "Effect::MoveRemembered(ChooseMove::Exile), Effect::HoldRemembered(ZoneRef::Hand)",
+            ));
             return Some(effects);
         }
         if !line.one_target
@@ -181,12 +186,16 @@ impl Tx<'_> {
         }
         let filter = self.filter_expr_in_zone(&valid, true)?;
         let name = self.body.filter_static("CHOOSE", &filter);
-        effects.push(held(&hand_choice(
-            "PlayerRel::You",
-            "PlayerRel::Chosen",
-            &name,
-            u8::from(!may),
-        )));
+        effects.push(held(
+            &hand_choice(
+                "PlayerRel::You",
+                "PlayerRel::Chosen",
+                &name,
+                u8::from(!may),
+                "Exile",
+            ),
+            "Effect::HoldRemembered(ZoneRef::Hand)",
+        ));
         Some(effects)
     }
 
@@ -210,6 +219,13 @@ impl Tx<'_> {
             return None;
         }
         *exile = exile.replacen(OPEN, "Effect::ExileTopFaceDown {", 1);
+        // The script has one word for both, and only one pays {C} (CR 609.4b,
+        // 118.14).
+        let any_color = self.zones_prints(&["as though it were mana of any color"]);
+        if any_color && !self.zones_prints(&["mana of any type"]) {
+            let exile = &mut chain.effects[start];
+            *exile = exile.replace(".spend_mana_as_any_type()", ".spend_mana_as_any_color()");
+        }
         Some(())
     }
 
@@ -308,13 +324,20 @@ impl Tx<'_> {
         let chosen = format!(
             "Effect::ChooseCard {{ chooser: {who}, zone: ChooseZone::Graveyard({who}), \
              filter: &Filter::Any, min: {}, max: Amount::Fixed(1), \
-             movement: ChooseMove::ExileLinked, then: &[] }}",
-            u8::from(must)
+             movement: ChooseMove::{}, then: &[] }}",
+            u8::from(must),
+            if everybody.is_some() {
+                "None"
+            } else {
+                "ExileLinked"
+            }
         );
         Some(vec![match everybody {
-            Some(domain) => {
-                format!("Effect::RepeatEach {{ domain: {domain}, effects: &[{chosen}] }}")
-            }
+            // All of them choose, and then the cards leave at once (CR 101.4).
+            Some(domain) => captured(
+                &format!("Effect::RepeatEach {{ domain: {domain}, effects: &[{chosen}] }}"),
+                "Effect::MoveRemembered(ChooseMove::ExileLinked)",
+            ),
             None => chosen,
         }])
     }

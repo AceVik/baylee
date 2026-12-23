@@ -47,11 +47,12 @@ fn attack(engine: &mut Bench, ox: ObjectId, at: Option<PlayerId>) -> bool {
         .is_ok()
 }
 
-#[test]
-fn a_creature_attacks_that_player_until_the_end_of_the_next_turn() {
+/// The ox has to attack the third player, where the rules know that player.
+fn aimed(revision: u16, seed: u64) -> (Bench, ObjectId) {
     let third = PlayerId::new(2);
-    let mut engine = bench_now(
-        851,
+    let mut engine = bench_at(
+        revision,
+        seed,
         vec![
             card(
                 DRIVER,
@@ -73,6 +74,22 @@ fn a_creature_attacks_that_player_until_the_end_of_the_next_turn() {
             .expect("a legal target");
     }
     settle(&mut engine, me());
+    (engine, ox)
+}
+
+/// Before rules revision 6 the player was lost, and nobody had to be attacked.
+#[test]
+fn older_games_ask_for_no_attack() {
+    let (mut engine, ox) = aimed(5, 852);
+    let turn = engine.state().turn.number;
+    to_my_attack(&mut engine, turn - 1);
+    assert!(attack(&mut engine, ox, None));
+}
+
+#[test]
+fn a_creature_attacks_that_player_until_the_end_of_the_next_turn() {
+    let third = PlayerId::new(2);
+    let (mut engine, ox) = aimed(baylee_core::preset::RULES_REVISION, 851);
     for _ in 0..2 {
         let turn = engine.state().turn.number;
         to_my_attack(&mut engine, turn - 1);

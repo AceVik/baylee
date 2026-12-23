@@ -4,8 +4,8 @@
 use super::*;
 use crate::zone::Zone;
 use baylee_cards_dsl::{
-    Amount, ChooseMove, ChooseZone, Condition, Filter, PlayerRel, TargetReq, TargetSpec, ZoneRef,
-    cost,
+    Amount, ChooseMove, ChooseZone, Condition, Filter, PlayerRel, RepeatDomain, TargetReq,
+    TargetSpec, ZoneRef, cost,
 };
 
 const DRIVER: u32 = 99_781;
@@ -21,6 +21,9 @@ const TAKE: u32 = 3;
 const HOLD: u32 = 4;
 const SWEEP: u32 = 5;
 const PRICE: u32 = 6;
+const BLINK: u32 = 7;
+const EACH_FROM_GRAVEYARD: u32 = 8;
+const EACH_FROM_HAND: u32 = 9;
 static DRIVE: &[AbilityDef] = &[
     free(
         &[Effect::Destroy {
@@ -97,28 +100,79 @@ static DRIVE: &[AbilityDef] = &[
         &[Effect::gain_life(1)],
         None,
     ),
+    // "Exile it, then return it to the battlefield under its owner's control."
+    free(
+        &[Effect::Blink {
+            target: PERMANENT,
+            owner_control: true,
+        }],
+        Some(TargetReq::exactly(PERMANENT, 1)),
+    ),
+    // "Each opponent exiles a card from their graveyard."
+    free(
+        &[Effect::CaptureAffected {
+            first: &[Effect::RepeatEach {
+                domain: RepeatDomain::EachOpponent,
+                effects: &[chosen_by_each(ChooseZone::Graveyard(
+                    PlayerRel::EventPlayer,
+                ))],
+            }],
+            then: &[Effect::MoveRemembered(ChooseMove::ExileLinked)],
+        }],
+        None,
+    ),
+    // "Each opponent exiles a card from their hand until this artifact leaves
+    // the battlefield."
+    free(
+        &[Effect::CaptureAffected {
+            first: &[Effect::RepeatEach {
+                domain: RepeatDomain::EachOpponent,
+                effects: &[chosen_by_each(ChooseZone::Hand(PlayerRel::EventPlayer))],
+            }],
+            then: &[
+                Effect::MoveRemembered(ChooseMove::Exile),
+                Effect::HoldRemembered(ZoneRef::Hand),
+            ],
+        }],
+        None,
+    ),
 ];
+
+const fn chosen_by_each(zone: ChooseZone) -> Effect {
+    Effect::ChooseCard {
+        chooser: PlayerRel::EventPlayer,
+        zone,
+        filter: &Filter::Any,
+        min: 1,
+        max: Amount::Fixed(1),
+        movement: ChooseMove::None,
+        then: &[],
+    }
+}
 
 fn table(seed: u64) -> Bench {
     table_at(baylee_core::preset::RULES_REVISION, seed)
 }
 
 fn table_at(revision: u16, seed: u64) -> Bench {
+    seated(
+        revision,
+        seed,
+        [
+            Seat::with(&[DRIVER, DRIVER]),
+            Seat::with(&[BEAR, OGRE]).holding(&[BEAR, OGRE]),
+        ],
+    )
+}
+
+fn seated<const N: usize>(revision: u16, seed: u64, seats: [Seat; N]) -> Bench {
     let plain = |index, face, abilities| card(index, face, KeywordSet::EMPTY, abilities);
     let cards = vec![
         plain(DRIVER, face("Driver", "{0}", TypeSet::ARTIFACT), DRIVE),
         plain(BEAR, creature_face("Bear", "{0}", 2, 2), &[]),
         plain(OGRE, creature_face("Ogre", "{0}", 3, 3), &[]),
     ];
-    let mut engine = bench_at(
-        revision,
-        seed,
-        cards,
-        [
-            Seat::with(&[DRIVER, DRIVER]),
-            Seat::with(&[BEAR, OGRE]).holding(&[BEAR, OGRE]),
-        ],
-    );
+    let mut engine = bench_at(revision, seed, cards, seats);
     to_main(&mut engine, me());
     engine
 }
@@ -329,4 +383,120 @@ fn a_card_exiled_as_the_price_is_exiled_with_the_source() {
         let expected = if revision == 5 { vec![] } else { vec![price] };
         assert_eq!(offered(&mut engine, first), expected, "revision {revision}");
     }
+}
+
+/// An artifact that left and came back in response is another one: the one the
+/// ability came from is gone, and no card is exiled (CR 610.3b).
+#[test]
+fn a_source_that_came_back_exiles_no_card() {
+    for (revision, asked) in [(baylee_core::preset::RULES_REVISION, false), (5, true)] {
+        let mut engine = table_at(revision, 815);
+        let artifacts = objects(&engine, ZoneLocation::Battlefield, DRIVER);
+        hold(&mut engine, artifacts[0]);
+        aim(&mut engine, artifacts[1], BLINK, artifacts[0]);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseCards { .. }) || e.state().zones.stack_is_empty()
+        });
+        assert_eq!(
+            matches!(engine.pending(), Pending::ChooseCards { .. }),
+            asked,
+            "revision {revision}"
+        );
+    }
+}
+
+/// The next question is this player's, about these cards.
+fn asked(engine: &mut Bench, seat: u8) -> Vec<ObjectId> {
+    walk_until(engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
+    let Pending::ChooseCards {
+        player, options, ..
+    } = engine.pending().clone()
+    else {
+        unreachable!()
+    };
+    assert_eq!(player, PlayerId::new(seat));
+    options
+}
+
+fn choose(engine: &mut Bench, seat: u8, card: ObjectId) {
+    engine
+        .apply(
+            PlayerId::new(seat),
+            PlayerAction::ChooseObjects {
+                objects: vec![card],
+            },
+        )
+        .expect("one of the cards offered");
+}
+
+fn zone(engine: &Bench, card: ObjectId) -> Zone {
+    engine.state().object(card).expect("the card").zone
+}
+
+/// Every opponent chooses before a card moves, and the cards move as one
+/// (CR 101.4).
+#[test]
+fn all_choose_and_then_the_cards_go_together() {
+    let now = baylee_core::preset::RULES_REVISION;
+    let mut engine = seated(
+        now,
+        816,
+        [
+            Seat::with(&[DRIVER, DRIVER]),
+            Seat::with(&[BEAR]),
+            Seat::with(&[OGRE]),
+        ],
+    );
+    let driver = objects(&engine, ZoneLocation::Battlefield, DRIVER)[0];
+    let cards = [BEAR, OGRE].map(|card| the(&engine, ZoneLocation::Battlefield, card));
+    for card in cards {
+        aim(&mut engine, driver, DESTROY, card);
+        settle(&mut engine, me());
+    }
+    activate(&mut engine, me(), driver, EACH_FROM_GRAVEYARD);
+    assert_eq!(asked(&mut engine, 1), [cards[0]]);
+    choose(&mut engine, 1, cards[0]);
+    assert_eq!(asked(&mut engine, 2), [cards[1]]);
+    assert_eq!(zone(&engine, cards[0]), Zone::Graveyard, "not before all");
+    choose(&mut engine, 2, cards[1]);
+    settle(&mut engine, me());
+    assert_eq!(cards.map(|card| zone(&engine, card)), [Zone::Exile; 2]);
+    let mut linked = offered(&mut engine, driver);
+    linked.sort_unstable();
+    let mut both = cards.to_vec();
+    both.sort_unstable();
+    assert_eq!(linked, both, "both are exiled with the artifact");
+}
+
+/// Cards of several hands, held by one artifact and given back as it leaves.
+#[test]
+fn cards_of_all_hands_are_held_together() {
+    let now = baylee_core::preset::RULES_REVISION;
+    let mut engine = seated(
+        now,
+        817,
+        [
+            Seat::with(&[DRIVER, DRIVER]),
+            Seat::default().holding(&[BEAR, OGRE]),
+            Seat::default().holding(&[BEAR, OGRE]),
+        ],
+    );
+    let [first, second] = objects(&engine, ZoneLocation::Battlefield, DRIVER)[..] else {
+        panic!("two artifacts are on the battlefield");
+    };
+    activate(&mut engine, me(), first, EACH_FROM_HAND);
+    let mut held = Vec::new();
+    for seat in [1, 2] {
+        let options = asked(&mut engine, seat);
+        assert!(held.iter().all(|&card| zone(&engine, card) == Zone::Hand));
+        held.push(options[0]);
+        choose(&mut engine, seat, options[0]);
+    }
+    settle(&mut engine, me());
+    assert!(held.iter().all(|&card| zone(&engine, card) == Zone::Exile));
+    aim(&mut engine, second, DESTROY, first);
+    settle(&mut engine, me());
+    assert!(held.iter().all(|&card| zone(&engine, card) == Zone::Hand));
 }

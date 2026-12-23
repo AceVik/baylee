@@ -39,6 +39,8 @@ const ONE_OF_TWO: u32 = 0;
 const FOR_LIFE: u32 = 1;
 const OWNERS_PAY_MORE: u32 = 2;
 const GEMS_ONLY: u32 = 3;
+const OPPONENTS_PAY_MORE: u32 = 4;
+const THEIRS: Filter = Filter::OwnedBy(PlayerRel::EachOpponent);
 static DRIVE: &[AbilityDef] = &[
     exile_then!(
         2,
@@ -75,6 +77,36 @@ static DRIVE: &[AbilityDef] = &[
         Duration::UntilEndOfTurn,
         None
     ),
+    // "Its owner may play it. A spell cast by an opponent this way costs {2}
+    // more to cast."
+    free(
+        &[Effect::CaptureAffected {
+            first: &[Effect::Exile { target: NONTOKEN }],
+            then: &[
+                Effect::PlayRemembered {
+                    filter: &Filter::Not(&THEIRS),
+                    grant: ZonePlayGrant::exiled()
+                        .with_lands()
+                        .to_owners(PlayerRel::EachPlayer),
+                    duration: Duration::Indefinitely,
+                    limit: None,
+                },
+                Effect::PlayRemembered {
+                    filter: &THEIRS,
+                    grant: ZonePlayGrant::exiled()
+                        .with_lands()
+                        .priced(AltCastPrice::NormalPlus(Cost {
+                            mana: baylee_core::mana!("{2}"),
+                            parts: &[],
+                        }))
+                        .to_owners(PlayerRel::EachPlayer),
+                    duration: Duration::Indefinitely,
+                    limit: None,
+                },
+            ],
+        }],
+        Some(TargetReq::exactly(NONTOKEN, 2)),
+    ),
 ];
 
 fn cards() -> Vec<&'static CardDef> {
@@ -90,7 +122,21 @@ fn cards() -> Vec<&'static CardDef> {
 
 /// The first seat's main phase, the driver used on the other seat's cards.
 fn after(seed: u64, ability: u32, theirs: &[u32], exiled: &[u32]) -> (Bench, Vec<ObjectId>) {
-    let mut engine = bench_now(seed, cards(), [Seat::with(&[DRIVER]), Seat::with(theirs)]);
+    after_at(
+        seed,
+        [Seat::with(&[DRIVER]), Seat::with(theirs)],
+        ability,
+        exiled,
+    )
+}
+
+fn after_at<const N: usize>(
+    seed: u64,
+    seats: [Seat; N],
+    ability: u32,
+    exiled: &[u32],
+) -> (Bench, Vec<ObjectId>) {
+    let mut engine = bench_now(seed, cards(), seats);
     to_main(&mut engine, me());
     let targets: Vec<ObjectId> = exiled
         .iter()
@@ -218,4 +264,29 @@ fn life_equal_to_its_mana_value_is_the_price() {
     poor.apply(me(), PlayerAction::CastSpell { card: dear[0] })
         .expect_err("two life do not pay three");
     assert_eq!(zone(&poor, dear[0]), Zone::Exile);
+}
+
+/// Whoever owns the card may play it: a teammate at its own price, an
+/// opponent for {2} more.
+#[test]
+fn a_teammate_plays_it_for_no_more() {
+    let mate = them();
+    let foe = PlayerId::new(2);
+    let (mut engine, both) = after_at(
+        787,
+        [
+            Seat::with(&[DRIVER]).on(1),
+            Seat::with(&[ROCK]).on(1),
+            Seat::with(&[GEM, forest(), forest()]).on(2),
+        ],
+        OPPONENTS_PAY_MORE,
+        &[ROCK, GEM],
+    );
+    assert_eq!(open(&engine, me(), &both), [false, false]);
+    to_main(&mut engine, mate);
+    assert_eq!(open(&engine, mate, &both), [true, false]);
+    to_main(&mut engine, foe);
+    assert_eq!(open(&engine, foe, &both), [false, false], "no mana yet");
+    float_all(&mut engine, foe);
+    assert_eq!(open(&engine, foe, &both), [false, true]);
 }

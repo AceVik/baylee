@@ -1448,16 +1448,18 @@ pub enum Rider {
 pub enum LinkUntil {
     /// "until this creature leaves the battlefield": the host.
     HostLeaves,
-    /// The same event, for a card exiled from a hand: it goes back there.
-    HostLeavesToHand,
-    /// The same event, for a card exiled from a graveyard.
-    HostLeavesToGraveyard,
     /// "until an opponent becomes the monarch": an opponent of `of`, the
     /// player who controlled the exiling ability.
     OpponentBecomesMonarch {
         /// The exiling ability's controller.
         of: PlayerId,
     },
+    // Lane "zones", 23.12.2026.
+    /// [`Self::HostLeaves`] for a card exiled from a hand: it goes back
+    /// there.
+    HostLeavesToHand,
+    /// [`Self::HostLeaves`] for a card exiled from a graveyard.
+    HostLeavesToGraveyard,
 }
 
 impl Rider {

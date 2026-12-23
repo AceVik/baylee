@@ -317,6 +317,7 @@ fn parse_face(lines: &[&str]) -> CardScript {
             out.unknown_lines.push(raw_line);
         }
     }
+    lane_zones_later::finds_permanent_cards(&mut out);
     out
 }
 

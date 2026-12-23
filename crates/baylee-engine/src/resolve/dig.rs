@@ -192,7 +192,11 @@ pub(super) fn finish_with_destination(
             crate::entry::put_counters(state, res.controller, card, kind, count);
         }
     }
-    res.subject.note_captured_ids(&placed_ids);
+    if placed_ids.is_empty() {
+        super::remembered::note_none_chosen(state, res);
+    } else {
+        res.subject.note_captured_ids(&placed_ids);
+    }
     match destination {
         RestDestination::Move(destination) => {
             for card in remaining {

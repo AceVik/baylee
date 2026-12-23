@@ -402,7 +402,8 @@ pub(super) fn exec_search_library_attached_to_event(
 ) -> Option<Pending> {
     let you = res.controller;
     if !super::search::allowed(state, res, you, you) {
-        if !optional {
+        // COMPAT(rules_revision 6): who can't search did not shuffle either.
+        if !optional && state.rules_revision >= 6 {
             super::search::finish_shuffle(state, res, you);
         }
         return None;

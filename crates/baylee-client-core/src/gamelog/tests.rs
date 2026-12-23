@@ -278,6 +278,29 @@ fn a_vote_says_who_voted_for_what() {
     assert_eq!(voted(Lang::De, BO), "Bo hat für Blitzschlag gestimmt");
 }
 
+/// "Each player may …" (CR 101.4b): who said yes and who said no, and no
+/// word of a vote.
+#[test]
+fn an_answer_says_who_does_it_and_who_does_not() {
+    let said = |lang, player, option| {
+        say(
+            lang,
+            LogEvent::VotedOption {
+                player,
+                source: bolt(3),
+                option,
+            },
+        )
+    };
+    let (yes, no) = (LogEvent::SAID_YES, LogEvent::SAID_NO);
+    assert_eq!(said(Lang::En, ME, yes), "You said yes to Lightning Bolt");
+    assert_eq!(said(Lang::En, BO, yes), "Bo said yes to Lightning Bolt");
+    assert_eq!(said(Lang::En, ME, no), "You said no to Lightning Bolt");
+    assert_eq!(said(Lang::En, BO, no), "Bo said no to Lightning Bolt");
+    assert_eq!(said(Lang::De, BO, yes), "Bo hat Ja zu Blitzschlag gesagt");
+    assert_eq!(said(Lang::De, BO, no), "Bo hat Nein zu Blitzschlag gesagt");
+}
+
 // ---- the book ----------------------------------------------------------
 
 /// Tails that follow each other are appended in order, each once.
@@ -1004,6 +1027,16 @@ fn every_line_about(player: PlayerId) -> Vec<LogEvent> {
             player,
             source: card.clone(),
             option: 0,
+        },
+        LogEvent::VotedOption {
+            player,
+            source: card.clone(),
+            option: LogEvent::SAID_YES,
+        },
+        LogEvent::VotedOption {
+            player,
+            source: card.clone(),
+            option: LogEvent::SAID_NO,
         },
         LogEvent::ClassLevel {
             object: token(4, "Druid Class"),

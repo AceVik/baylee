@@ -86,6 +86,22 @@ LogVotedYou = { $you_subject } voted for { $object }
 # Arguments: player, object
 LogVoted = { $player } voted for { $object }
 
+# The reading seat does what a card lets each player do. `$object` is the card.
+# Arguments: player, object, unused_2, unused_3, unused_4, unused_5, unused_6, you_subject
+LogSaidYesYou = { $you_subject } said yes to { $object }
+
+# Another seat does what a card lets each player do.
+# Arguments: player, object
+LogSaidYes = { $player } said yes to { $object }
+
+# The reading seat does not do what a card lets each player do.
+# Arguments: player, object, unused_2, unused_3, unused_4, unused_5, unused_6, you_subject
+LogSaidNoYou = { $you_subject } said no to { $object }
+
+# Another seat does not do what a card lets each player do.
+# Arguments: player, object
+LogSaidNo = { $player } said no to { $object }
+
 # The reading seat revealed cards. `$cards` is the list.
 # Arguments: player, cards, unused_2, unused_3, unused_4, unused_5, unused_6, you_subject
 LogRevealedYou = { $you_subject } revealed { $cards }

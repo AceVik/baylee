@@ -561,13 +561,15 @@ pub enum LogEvent {
         /// Its new Class level.
         level: u8,
     },
-    /// A player voted for a named option on `source` (`CR 701.38a–d`).
+    /// A player voted for a named option on `source` (`CR 701.38a–d`), or
+    /// answered what `source` lets each player do (CR 101.4b): the answers
+    /// are [`Self::SAID_YES`] and [`Self::SAID_NO`], which no vote reaches.
     VotedOption {
         /// The voting seat.
         player: PlayerId,
         /// The spell or permanent holding the vote options.
         source: LogObject,
-        /// Zero-based index into `Effect::Vote::options`.
+        /// Zero-based index into `Effect::Vote::options`, or an answer.
         option: u8,
     },
     /// A player took the initiative (CR 725.1–725.3).
@@ -578,6 +580,12 @@ pub enum LogEvent {
 }
 
 impl LogEvent {
+    /// The option of [`Self::VotedOption`] for a player who does what a card
+    /// lets each player do.
+    pub const SAID_YES: u8 = u8::MAX - 1;
+    /// The option of [`Self::VotedOption`] for a player who does not.
+    pub const SAID_NO: u8 = u8::MAX;
+
     /// Every object the line names, in a fixed order.
     pub fn objects(&self) -> impl Iterator<Item = &LogObject> {
         let mut out: Vec<&LogObject> = Vec::new();

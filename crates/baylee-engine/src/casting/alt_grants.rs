@@ -180,7 +180,13 @@ fn effect_allows_player(
             .is_some_and(|ps| ps.contains(&player))
 }
 
-fn projected_face_spell(obj: &GameObject, def: &'static CardDef, face: usize) -> GameObject {
+/// The object as it would be with this face cast, for what asks about the
+/// spell and not about the card.
+pub(crate) fn projected_face_spell(
+    obj: &GameObject,
+    def: &'static CardDef,
+    face: usize,
+) -> GameObject {
     let mut projected = obj.clone();
     if face != 0 || def.faces.len() > 1 {
         projected.base = Arc::new(Characteristics::from_face(def, face, obj.base.name));

@@ -434,6 +434,17 @@ pub(super) fn resolve_find(
 /// (Coiling Oracle), so a card put onto the battlefield from the library
 /// becomes a permanent the same way whichever sentence put it there.
 pub(super) fn put_found(state: &mut GameState, player: PlayerId, card: ObjectId, dest: SearchDest) {
+    // CR 304.4, 307.4: an instant or a sorcery stays where it is.
+    // COMPAT(rules_revision 6): below it a card of a kind they can have
+    // ("a Dragon card") was put onto the battlefield.
+    if dest == SearchDest::Battlefield
+        && state.rules_revision >= 6
+        && state
+            .object(card)
+            .is_some_and(|o| o.characteristics().types.is_instant_or_sorcery())
+    {
+        return;
+    }
     let to = match dest {
         SearchDest::Exile | SearchDest::ExileFaceDown => {
             ZoneLocation::Exile(state.object(card).map_or(player, |o| o.owner))

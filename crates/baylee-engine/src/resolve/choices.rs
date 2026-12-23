@@ -705,8 +705,7 @@ pub(super) fn exec_choice(
         }
         Effect::ScryFor { player, amount } => {
             let player = players_of(player, state, you, res).first().copied()?;
-            let n = eval::amount_with_context(&amount, state, player, res.rule_context(), res.x)
-                as usize;
+            let n = super::instructed_count(&amount, state, player, res) as usize;
             let looked: Vec<ObjectId> = state
                 .zones
                 .list(ZoneLocation::Library(player))
@@ -735,7 +734,7 @@ pub(super) fn exec_choice(
             super::ask_players::scry(state, res, you, raw)
         }
         Effect::Surveil { amount } => {
-            let raw = eval::amount_with_context(&amount, state, you, res.rule_context(), res.x);
+            let raw = super::instructed_count(&amount, state, you, res);
             if raw == 0 {
                 return None;
             }

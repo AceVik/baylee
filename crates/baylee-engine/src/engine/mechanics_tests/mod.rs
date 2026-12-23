@@ -42,6 +42,7 @@ mod control;
 mod cost_reductions_and_kicker;
 mod costs;
 mod costs_hexproof_counters;
+mod counted_by_event;
 mod counted_targets;
 mod counter_payment;
 mod counter_removal;
@@ -92,6 +93,7 @@ mod noncombat_damage;
 mod once_each_turn_choice;
 mod outside;
 mod pick_each;
+mod play_faces;
 mod play_receipts;
 mod play_remembered;
 mod powerstone;
@@ -295,6 +297,7 @@ pub(super) struct Seat {
     pub battlefield: Vec<u32>,
     pub hand: Vec<u32>,
     pub life: Option<i32>,
+    pub team: Option<u8>,
 }
 
 impl Seat {
@@ -309,6 +312,12 @@ impl Seat {
     /// And these cards in hand.
     pub(super) fn holding(mut self, hand: &[u32]) -> Self {
         self.hand = hand.to_vec();
+        self
+    }
+
+    /// And this side of the table.
+    pub(super) const fn on(mut self, team: u8) -> Self {
+        self.team = Some(team);
         self
     }
 
@@ -371,7 +380,7 @@ pub(super) fn bench_at<const N: usize>(
         starting_hand: Some(s.hand.into_iter().map(entry).collect()),
         starting_battlefield: s.battlefield.into_iter().map(entry).collect(),
         emblems: vec![],
-        team: None,
+        team: s.team,
     };
     let preset = GamePreset {
         rules: baylee_core::card_metadata::RulesMetadata::default(),
@@ -546,4 +555,5 @@ pub(super) fn float_all(engine: &mut Bench, seat: PlayerId) {
 }
 
 mod goal_mem_slice_a;
+mod if_you_do;
 mod mech_engine_gaps_w29;

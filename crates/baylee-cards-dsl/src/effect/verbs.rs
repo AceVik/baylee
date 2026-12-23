@@ -1503,6 +1503,8 @@ impl Effect {
             | Effect::HoldRemembered(_)
             | Effect::RevealTwoFromOutside { .. }
             | Effect::NameOf { .. }
+            | Effect::NameOfRemembered
+            | Effect::MoveRemembered(_)
             | Effect::ExileNamed { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard

@@ -2101,7 +2101,12 @@ choice of another player), `NameOf { card }` and `ExileNamed { whose, most,
 all, from_hand }` ("search its controller's graveyard, hand, and library for
 any number of cards with the same name as that creature and exile them": the
 name is read before the creature moves, and one question covers the three
-zones).
+zones; `NameOfRemembered` is the name of the card the capture around it
+remembers, and without one the zones are searched and the library shuffled
+all the same, CR 701.23c), `MoveRemembered(ChooseMove)` ("each opponent
+exiles a card from their graveyard": the players choose in the `first` of a
+capture, with `ChooseMove::None`, and then all the cards move as one, CR
+101.4).
 Playing from elsewhere: "you may play that card this turn" is a permission
 for one object (`PlayPermission` in the engine's `PerTurn`, keyed on the
 object's version, so it ends with the turn or as the card moves): a land is
@@ -4660,7 +4665,8 @@ The verbs that go with it:
   after another for a sentence that names both cards.
 - `Effect::AskPlayers { players, needs }` — "each player may …": the players
   are asked one after another in turn order, and only then does anything
-  happen (CR 101.4). It stands as the `first` of a `CaptureAffected`; what
+  happen (CR 101.4). Each answer is a line of the game log before the next
+  player is asked (CR 101.4b, `GameEvent::Answered`). It stands as the `first` of a `CaptureAffected`; what
   follows acts on `PlayerRel::RememberedPlayer` (who said yes),
   `RememberedOpponent` (those of them who are your opponents) or
   `UnrememberedPlayer` (everybody else, also those who were not asked). A

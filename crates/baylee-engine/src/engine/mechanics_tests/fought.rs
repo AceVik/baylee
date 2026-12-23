@@ -63,6 +63,10 @@ static DRIVE: &[AbilityDef] = &[
 ];
 
 fn table(seed: u64) -> Bench {
+    table_at(baylee_core::preset::RULES_REVISION, seed)
+}
+
+fn table_at(revision: u16, seed: u64) -> Bench {
     let plain = |index, face, abilities| card(index, face, KeywordSet::EMPTY, abilities);
     let cards = vec![
         plain(DRIVER, face("Driver", "{0}", TypeSet::ARTIFACT), DRIVE),
@@ -70,7 +74,8 @@ fn table(seed: u64) -> Bench {
         plain(OGRE, creature_face("Ogre", "{0}", 4, 4), &[]),
         plain(BEAR, creature_face("Bear", "{0}", 2, 2), &[]),
     ];
-    let mut engine = bench_now(
+    let mut engine = bench_at(
+        revision,
         seed,
         cards,
         [Seat::with(&[DRIVER, WALL, BEAR]), Seat::with(&[OGRE])],
@@ -122,4 +127,19 @@ fn a_creature_without_a_foe_did_not_fight() {
     aim(&mut engine, DESTROY, &[WALL]);
     settle(&mut engine, me());
     assert_eq!(life(&engine, me()), before);
+}
+
+/// Before rules revision 6 only the creature that was dealt damage was
+/// remembered, and records from then play as they did.
+#[test]
+fn older_games_remember_who_was_dealt_damage() {
+    let mut engine = table_at(5, 833);
+    let before = life(&engine, me());
+    aim(&mut engine, FIGHT, &[WALL, OGRE]);
+    settle(&mut engine, me());
+    for (dies, gained) in [(OGRE, 0), (WALL, 1)] {
+        aim(&mut engine, DESTROY, &[dies]);
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), before + gained, "after {dies}");
+    }
 }

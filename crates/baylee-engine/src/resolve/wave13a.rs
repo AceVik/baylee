@@ -320,11 +320,13 @@ pub(super) fn choose_card_ex(
             .find(|&p| !state.has_left(p))
     else {
         clear_found_and_event(res);
+        super::remembered::note_none_chosen(state, res);
         return None;
     };
     let candidates = collect_choose_zone_candidates(state, res, zone, filter, ask_player);
     if candidates.is_empty() {
         clear_found_and_event(res);
+        super::remembered::note_none_chosen(state, res);
         return None;
     }
     let max_n = amount2(&max, state, you, res);
@@ -426,7 +428,9 @@ fn finish_choose_card_ex_moves(
     valid_unchosen: &[ObjectId],
     spec: &ChooseCardExState,
 ) -> Option<Pending> {
-    if !valid_chosen.is_empty() {
+    if valid_chosen.is_empty() {
+        super::remembered::note_none_chosen(state, res);
+    } else {
         res.subject.note_captured_ids(valid_chosen);
     }
     let mut arrange_batches: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();

@@ -1,7 +1,8 @@
 //! "Each player may …": the players named decide one after another in turn
 //! order and only then does anything happen ([`Effect::AskPlayers`],
-//! CR 101.4). The answers stay inside the resolution until then: the players
-//! asked later may know them, and nothing the views carry can say it yet.
+//! CR 101.4). A player knows the answers given before theirs (CR 101.4b):
+//! each is journaled as [`GameEvent::Answered`] before the next question,
+//! and every seat reads it as a line of the game log.
 //!
 //! [`Effect::AskPlayers`]: baylee_cards_dsl::Effect::AskPlayers
 
@@ -12,6 +13,7 @@ use super::{
     AwaitingOp, Flow, Resolution, look_question, players_of, resolving_ability, run, search,
 };
 use crate::choice::{ArrangePlace, Pending, YesNoPrompt};
+use crate::event::GameEvent;
 use crate::state::GameState;
 use crate::zone::ZoneLocation;
 
@@ -58,6 +60,11 @@ pub(super) fn resume(state: &mut GameState, res: &mut Resolution, answer: bool) 
     let Some(AwaitingOp::AskPlayers { asked, left }) = res.awaiting.take() else {
         unreachable!("just matched")
     };
+    state.journal.record(GameEvent::Answered {
+        player: asked,
+        source: res.source,
+        yes: answer,
+    });
     if answer {
         res.subject.note_captured_players(&[asked]);
     }

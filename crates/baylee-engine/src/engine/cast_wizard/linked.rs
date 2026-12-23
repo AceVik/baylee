@@ -150,6 +150,32 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         card: ObjectId,
         cost_mode: baylee_cards_dsl::PlayCostMode,
         cast_only: bool,
+        refused: &[usize],
+    ) -> Result<Vec<CastModeDesc>, EngineError> {
+        let mut options = self.options_at_cost(player, card, cost_mode, cast_only)?;
+        if !refused.is_empty() {
+            options.retain(|option| !refused.contains(&Self::face_of(option.kind)));
+            for (index, option) in options.iter_mut().enumerate() {
+                option.index = u32::try_from(index).expect("bounded cast options");
+            }
+        }
+        Ok(options)
+    }
+
+    /// The face an option puts onto the stack or the battlefield.
+    fn face_of(option: CastModeKind) -> usize {
+        match option {
+            CastModeKind::Face(face) | CastModeKind::PlayLandFace(face) => face,
+            _ => 0,
+        }
+    }
+
+    fn options_at_cost(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+        cost_mode: baylee_cards_dsl::PlayCostMode,
+        cast_only: bool,
     ) -> Result<Vec<CastModeDesc>, EngineError> {
         match cost_mode {
             baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost => {
@@ -197,8 +223,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         cost_mode: baylee_cards_dsl::PlayCostMode,
         cast_only: bool,
         exile_instead_of_graveyard: bool,
+        refused: &[usize],
     ) -> Result<(), EngineError> {
-        let options = self.effect_play_options(player, card, cost_mode, cast_only)?;
+        let options = self.effect_play_options(player, card, cost_mode, cast_only, refused)?;
         let (option, stage) = match options.as_slice() {
             [] => return Err(EngineError::IllegalAction("no legal play")),
             [only] => (Some(only.kind), WizardStage::XValue),

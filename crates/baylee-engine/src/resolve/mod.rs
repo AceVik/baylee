@@ -94,6 +94,7 @@ pub mod loot;
 mod mana;
 pub(crate) mod mana_life_payment;
 mod milling;
+mod move_remembered;
 mod reanimation;
 mod reflexive;
 pub(crate) mod remembered;
@@ -851,6 +852,23 @@ fn sacrificed_value(lki: crate::object::SacrificedLki, amount: &Amount) -> u32 {
         Amount::SacrificedToughness => u32::try_from(lki.toughness).unwrap_or(0),
         _ => lki.mana_value,
     }
+}
+
+/// How many cards an instruction looks at or exiles: the amount this
+/// resolution knows, what it was triggered by included.
+///
+/// `COMPAT(rules_revision 6)`: the event's own numbers ("equal to its mana
+/// value") were zero here, and the source was read as it is now.
+pub(super) fn instructed_count(
+    amount: &Amount,
+    state: &GameState,
+    you: PlayerId,
+    res: &Resolution,
+) -> u32 {
+    if state.rules_revision < 6 {
+        return eval::amount_with_context(amount, state, you, res.rule_context(), res.x);
+    }
+    amount2(amount, state, you, res)
 }
 
 #[allow(clippy::too_many_lines)] // one arm per resolution-only amount
@@ -3289,6 +3307,13 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
         // destroyed in response to its upkeep trigger returned everything
         // exiled with it while the list was matched whole.
         [Effect::SacrificeSelf, ..] => zones::can_sacrifice_self(state, res),
+        // "You may exile it. If you do, …", with the card gone from where it
+        // was. COMPAT(rules_revision 6): below it the rest happened all the
+        // same.
+        [
+            Effect::ExileSource | Effect::ExileSourceWithCounters { .. },
+            ..,
+        ] => state.rules_revision < 6 || subjects::moving_source(state, res).is_some(),
         [Effect::SacrificeGrantor, ..] => zones::can_sacrifice_grantor(state, res),
         [
             Effect::RemoveAllCountersSelf { .. } | Effect::ExertSource,

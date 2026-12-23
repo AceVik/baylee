@@ -2,6 +2,7 @@
 //! suspend given to a card, abilities that work in exile, targets nobody
 //! chooses.
 use super::lane_zones::{assert_reads, assert_refused_without, attacks, dies, enters, spell, with};
+use super::refused;
 
 const DONE: (&str, &str) = ("Done", "DB$ Cleanup | ClearRemembered$ True");
 
@@ -13,6 +14,28 @@ fn a_target_chosen_at_random_is_nobodys_choice() {
     );
     assert_reads(&source, &["Effect::destroy(", ".chosen_at_random()"]);
     assert_refused_without(&source, &[(" chosen at random.", ".")]);
+    // The caster chooses a spell's targets, and only the first group of an
+    // ability is drawn.
+    assert!(refused(&spell(
+        "Destroy | ValidTgts$ Creature.OppCtrl | TargetsAtRandom$ True",
+        "Destroy target creature an opponent controls chosen at random.",
+    )));
+    let second = with(
+        &enters(
+            "DB$ Tap | ValidTgts$ Artifact | SubAbility$ Then",
+            "When this creature enters, tap target artifact. Destroy target creature an opponent controls chosen at random.",
+        ),
+        &[(
+            "Then",
+            "DB$ Destroy | ValidTgts$ Creature.OppCtrl | TargetsAtRandom$ True",
+        )],
+    );
+    assert!(refused(&second));
+    assert!(!refused(
+        &second
+            .replace(" | TargetsAtRandom$ True", "")
+            .replace(" chosen at random", "")
+    ));
 }
 
 #[test]
@@ -197,8 +220,10 @@ fn the_owner_may_play_the_exiled_card_for_more() {
     assert_reads(
         &opponents,
         &[
-            ".with_lands().to_owners(PlayerRel::You)",
-            "NormalPlus(Cost { mana: mana!(\"{3}\"), parts: &[] })).to_owners(PlayerRel::EachOpponent)",
+            "filter: &Filter::Not(&Filter::OwnedBy(PlayerRel::EachOpponent)), grant: ",
+            ".with_lands().to_owners(PlayerRel::EachPlayer)",
+            "filter: &Filter::OwnedBy(PlayerRel::EachOpponent), grant: ",
+            "NormalPlus(Cost { mana: mana!(\"{3}\"), parts: &[] })).to_owners(PlayerRel::EachPlayer)",
         ],
     );
     assert_refused_without(
@@ -526,7 +551,8 @@ fn cards_exiled_by_everybody_are_exiled_with_it() {
         &[
             "Effect::RepeatEach { domain: RepeatDomain::EachOpponent, effects: &[Effect::ChooseCard { chooser: PlayerRel::EventPlayer, zone: ChooseZone::Graveyard(PlayerRel::EventPlayer), filter: &Filter::Any, min: 1,",
             "Effect::ChooseCard { chooser: PlayerRel::You, zone: ChooseZone::Graveyard(PlayerRel::You), filter: &Filter::Any, min: 0,",
-            "movement: ChooseMove::ExileLinked",
+            "then: &[Effect::MoveRemembered(ChooseMove::ExileLinked)]",
+            "movement: ChooseMove::ExileLinked, then: &[] }",
             "zone: ZoneSel::LinkedExile",
         ],
     );
@@ -843,6 +869,40 @@ fn the_name_is_the_one_it_had_and_a_condition_stands_around_the_search() {
     );
 }
 
+/// "If the exiled card is a Wizard card": a token that was exiled is no card
+/// (CR 111.6).
+#[test]
+fn a_token_that_was_exiled_names_nothing() {
+    let steps: Vec<_> = searches(
+        "TargetedController",
+        "Remembered.sameName",
+        "",
+        " | SubAbility$ Done",
+    )
+    .into_iter()
+    .map(|(name, step)| {
+        let gated = "DB$ ChangeZone | ConditionDefined$ Remembered | ConditionPresent$ Wizard | ConditionCompare$ GE1 |";
+        (name, step.replacen("DB$ ChangeZone |", gated, 1))
+    })
+    .collect();
+    let mut svars = borrowed(&steps);
+    svars.push(DONE);
+    let source = with(
+        &spell(
+            "ChangeZone | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Enchantment | RememberChanged$ True | SubAbility$ Yard",
+            "Exile target enchantment. If the exiled card is a Wizard card, search its controller's graveyard, hand, and library for any number of cards with the same name as that card and exile them. Then that player shuffles.",
+        ),
+        &svars,
+    );
+    assert_reads(
+        &source,
+        &[
+            "Filter::And(&[Filter::Not(&Filter::IsToken), Filter::HasSubtype(",
+            "effects: &[Effect::NameOfRemembered, Effect::ExileNamed {",
+        ],
+    );
+}
+
 #[test]
 fn a_card_chosen_from_a_hand_names_the_others() {
     let steps = searches("Targeted", "Remembered.sameName", "", " | SubAbility$ Done");
@@ -864,7 +924,7 @@ fn a_card_chosen_from_a_hand_names_the_others() {
         ),
         &[
             "movement: ChooseMove::None, then: &[] }",
-            "Effect::ForEachRemembered { filter: &Filter::Any, effects: &[Effect::NameOf { card: TargetSpec::EventObject }, Effect::ExileNamed { whose: PlayerRel::Chosen, most: None, all: true, from_hand: false }] }",
+            "then: &[Effect::NameOfRemembered, Effect::ExileNamed { whose: PlayerRel::Chosen, most: None, all: true, from_hand: false }] }",
         ],
     );
 }
@@ -980,6 +1040,8 @@ fn a_card_of_a_hand_is_held_while_the_creature_is_there() {
         &[
             "Effect::CaptureAffected { first: &[Effect::RepeatEach { domain: RepeatDomain::EachOpponent",
             "chooser: PlayerRel::EventPlayer, zone: ChooseZone::Hand(PlayerRel::EventPlayer)",
+            "movement: ChooseMove::None, not_chosen_movement: ChooseMove::None",
+            "then: &[Effect::MoveRemembered(ChooseMove::Exile), Effect::HoldRemembered(ZoneRef::Hand)]",
         ],
     );
     assert_refused_without(each, &[(" until Moth leaves the battlefield", "")]);
@@ -1015,6 +1077,19 @@ fn a_card_looked_at_is_exiled_face_down_to_be_played() {
         ],
     );
     assert_refused_without(source, &[(" | WithMayLook$ True", "")]);
+    // The card says which mana it is, and the script does not.
+    let words = |kind: &str| {
+        source
+            .replace("MayPlay$ True", "MayPlay$ True | MayPlayIgnoreType$ True")
+            .replace(
+                "remains exiled.",
+                &format!(
+                    "remains exiled, and you may spend mana as though it were mana of any {kind} to cast that spell."
+                ),
+            )
+    };
+    assert_reads(&words("type"), &[".spend_mana_as_any_type()"]);
+    assert_reads(&words("color"), &[".spend_mana_as_any_color()"]);
 }
 
 #[test]
@@ -1049,7 +1124,7 @@ fn an_offer_to_search_is_answered_by_one_more_search() {
     assert_reads(
         &source,
         &[
-            "Effect::SearchLibraryBeforeShuffle {",
+            "Effect::SearchLibraryBeforeShuffle { filter: &Filter::LAND,",
             "first: &[Effect::AskPlayers { players: PlayerRel::EachOpponent, needs: AskNeeds::Search }]",
             "count: Amount::Players(PlayerRel::RememberedPlayer), find: &Find::BATTLEFIELD",
             "otherwise: &[Effect::ShuffleLibrary { who: PlayerRel::You }]",
@@ -1112,4 +1187,33 @@ fn a_permission_that_names_its_cards_twice_is_read_once() {
             "| Affected$ Creature.IsRemembered | AffectedZone$ Exile | SubAbility",
         )],
     );
+}
+
+/// An instant can be a Goblin and is no permanent card: the word is on the
+/// card and not in the script.
+#[test]
+fn a_permanent_card_of_a_type_is_no_instant() {
+    let source = |valid: &str, oracle: &str| {
+        spell(
+            &format!(
+                "ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ {valid} | ChangeNum$ 1"
+            ),
+            oracle,
+        )
+    };
+    let any = "Search your library for a Goblin card, put it onto the battlefield, then shuffle.";
+    let permanent = any.replace("Goblin card", "Goblin permanent card");
+    assert_reads(
+        &source("Goblin", any),
+        &["static SEARCH1: Filter = Filter::HasSubtype(subtypes::creature::GOBLIN);"],
+    );
+    for valid in ["Goblin", "Goblin.YouCtrl", "Permanent.Goblin"] {
+        assert_reads(
+            &source(valid, &permanent),
+            &[
+                "Filter::HasType(TypeSet::ARTIFACT.union(TypeSet::BATTLE)",
+                "Filter::HasSubtype(subtypes::creature::GOBLIN)",
+            ],
+        );
+    }
 }

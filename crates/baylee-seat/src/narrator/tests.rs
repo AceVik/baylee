@@ -2471,6 +2471,7 @@ mod central_reports_1208;
 pub(crate) mod controlled;
 mod either_cost;
 mod event_object;
+mod exile_abilities;
 mod foretell;
 mod hybrid_colors;
 mod land_triggers;

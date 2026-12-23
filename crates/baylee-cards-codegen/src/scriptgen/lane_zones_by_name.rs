@@ -362,17 +362,30 @@ impl Tx<'_> {
             }
             let filter = self.filter_expr_in_zone(kinds, true)?;
             gate = Vec::new();
-            self.body.filter_static("WHICH", &filter)
+            // A token that was exiled is no card (CR 111.6).
+            let filter = format!("Filter::And(&[Filter::Not(&Filter::IsToken), {filter}])");
+            Some(self.body.filter_static("WHICH", &filter))
         } else {
-            "Filter::Any".to_string()
+            None
         };
         let search = self.zones_search_and_count(&mut by, whose)?;
+        if which.is_none() && gate.is_empty() {
+            chain
+                .effects
+                .extend(["Effect::NameOfRemembered".to_string(), search]);
+            return Some((by.steps, by.next));
+        }
         let effect = self.zones_gated(
             &gate,
-            format!(
-                "Effect::ForEachRemembered {{ filter: &{which}, effects: &[\
-                 Effect::NameOf {{ card: TargetSpec::EventObject }}, {search}] }}"
-            ),
+            match which {
+                Some(which) => format!(
+                    "Effect::ForEachRemembered {{ filter: &{which}, effects: &[\
+                     Effect::NameOfRemembered, {search}] }}"
+                ),
+                // Without a card the zones are searched and the library is
+                // shuffled all the same (CR 701.23c).
+                None => format!("Effect::NameOfRemembered, {search}"),
+            },
         )?;
         chain.effects.push(effect);
         Some((by.steps, by.next))

@@ -10082,6 +10082,14 @@ impl Tx<'_> {
         p.claim_label("ChangeTypeDesc", "ChangeType");
         p.take("Shuffle");
         p.take("NoShuffle");
+        // Lane "zones": a card in a library has no controller (CR 109.4).
+        if let Some(kind) = p
+            .peek("ChangeType")
+            .and_then(|k| k.strip_suffix(".YouCtrl"))
+        {
+            let kind = kind.to_string();
+            super::lane_zones::set(p, "ChangeType", &kind);
+        }
         let mut effects = self.search_library(p, &destination, target, targets_here)?;
         if effects.len() != 1 || !effects[0].starts_with("Effect::SearchLibrary {") {
             return None;

@@ -7395,6 +7395,10 @@ voter knows every vote before theirs, and nothing about a vote is hidden:
 - `LogEvent::Voted { player, object }` is written to every seat's log as the
   ballot is cast, not when the vote is counted. `object` is a `LogObject`
   with the ordinary visibility of what was voted for.
+- "Each player may …" (CR 101.4b) uses `LogEvent::VotedOption` with the
+  options `LogEvent::SAID_YES` and `LogEvent::SAID_NO`, which no vote reaches:
+  each answer is written before the next player is asked. It is no vote, so
+  `ballots` stays empty.
 - `PlayerView::ballots` (and `SpectatorView::ballots`) is the vote in
   progress: every `Ballot { voter, choice }` cast so far, in the order cast,
   the same in every seat's view and a spectator's. It is empty outside a

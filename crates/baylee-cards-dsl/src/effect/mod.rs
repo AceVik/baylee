@@ -6877,8 +6877,8 @@ pub enum Effect {
     /// did not ([`PlayerRel::UnrememberedPlayer`]) at once; anywhere else the
     /// answers would be lost, which a lint of the pool refuses.
     ///
-    /// A later player may know the earlier answers, and is not shown them
-    /// yet: no public event says "chose to" without calling it a vote.
+    /// Each answer is told to everybody before the next player is asked, who
+    /// knows the choices made before their own (CR 101.4b).
     AskPlayers {
         /// Who is asked.
         players: PlayerRel,
@@ -7067,6 +7067,16 @@ pub enum Effect {
         /// Characteristic exceptions applied in Layer 1 (CR 707.9b).
         mods: &'static [crate::ability::CopyMod],
     },
+    /// "… with the same name as the chosen card": [`Self::NameOf`] of the
+    /// card the enclosing [`Self::CaptureAffected`] remembers. Without one
+    /// the quality is undefined, and [`Self::ExileNamed`] searches, finds
+    /// nothing and shuffles (CR 701.23c).
+    NameOfRemembered,
+    /// The cards the enclosing [`Self::CaptureAffected`] remembers change
+    /// zones as one event: "each opponent exiles a card from their
+    /// graveyard", chosen in turn order and moved at once (CR 101.4). What
+    /// moved stays remembered.
+    MoveRemembered(ChooseMove),
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

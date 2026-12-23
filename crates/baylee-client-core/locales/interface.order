@@ -1874,6 +1874,10 @@ LogCardsChosenReturnYou
 LogCardsChosenReturn
 LogVotedYou
 LogVoted
+LogSaidYesYou
+LogSaidYes
+LogSaidNoYou
+LogSaidNo
 LogRevealedYou
 LogRevealed
 LogShuffledYou

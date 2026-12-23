@@ -37,6 +37,8 @@ const EXILE_ALL: u32 = 3;
 const EXILE_ONE: u32 = 4;
 const EXILE_AND_PAY: u32 = 5;
 const FROM_HAND: u32 = 6;
+const NO_INSTANT: u32 = 7;
+const COUNTED: u32 = 8;
 static DRIVE: &[AbilityDef] = &[
     free(
         &[Effect::Destroy {
@@ -103,7 +105,52 @@ static DRIVE: &[AbilityDef] = &[
         }],
         Some(TargetReq::one(TargetSpec::AnyPlayer)),
     ),
+    // The same of an instant card.
+    free(
+        &[Effect::CaptureAffected {
+            first: &[AN_INSTANT],
+            then: &[
+                Effect::NameOfRemembered,
+                Effect::ExileNamed {
+                    whose: PlayerRel::Chosen,
+                    most: None,
+                    all: true,
+                    from_hand: false,
+                },
+            ],
+        }],
+        Some(TargetReq::one(TargetSpec::AnyPlayer)),
+    ),
+    // "Target player reveals their hand. You choose an instant card from it",
+    // and one life for each card chosen this way.
+    free(
+        &[Effect::CaptureAffected {
+            first: &[
+                Effect::RevealHand {
+                    who: PlayerRel::Chosen,
+                },
+                AN_INSTANT,
+            ],
+            then: &[Effect::GainLife {
+                amount: Amount::RememberedCount,
+            }],
+        }],
+        Some(TargetReq::one(TargetSpec::AnyPlayer)),
+    ),
 ];
+
+const AN_INSTANT: Effect = Effect::ChooseCardEx {
+    chooser: PlayerRel::You,
+    zone: ChooseZone::Hand(PlayerRel::Chosen),
+    filter: &Filter::INSTANT,
+    min: 1,
+    max: Amount::Fixed(1),
+    reveal_chosen: false,
+    movement: ChooseMove::None,
+    not_chosen_movement: ChooseMove::None,
+    then: &[],
+    for_unchosen: &[],
+};
 
 fn cards() -> Vec<&'static CardDef> {
     let plain = |index, face, abilities| card(index, face, KeywordSet::EMPTY, abilities);
@@ -125,7 +172,12 @@ fn cards() -> Vec<&'static CardDef> {
 }
 
 fn table(seed: u64, board: &[u32], hand: &[u32]) -> Bench {
-    let mut engine = bench_now(
+    table_at(baylee_core::preset::RULES_REVISION, seed, board, hand)
+}
+
+fn table_at(revision: u16, seed: u64, board: &[u32], hand: &[u32]) -> Bench {
+    let mut engine = bench_at(
+        revision,
         seed,
         cards(),
         [Seat::with(&[DRIVER]), Seat::with(board).holding(hand)],
@@ -295,4 +347,46 @@ fn a_split_card_is_found_by_its_second_name() {
     aim(&mut engine, EXILE_ANY, vec![ice], vec![]);
     let (_, options, ..) = question(&mut engine).expect("the split card is found");
     assert_eq!(options, vec![halves]);
+}
+
+/// The buried card alone goes, and it did not leave a hand: nothing is drawn.
+#[test]
+fn a_card_from_elsewhere_is_not_one_from_the_hand() {
+    let (mut engine, [target, buried, ..]) = everywhere(847);
+    let library = ZoneLocation::Library(them());
+    let before = engine.state().zones.list(library).len();
+    aim(&mut engine, EXILE_AND_PAY, vec![target], vec![]);
+    question(&mut engine).expect("the cards are asked for");
+    answer(&mut engine, &[buried]);
+    assert!(exiled(&engine, target) && exiled(&engine, buried));
+    assert_eq!(engine.state().zones.list(library).len(), before);
+}
+
+/// Without a chosen card the quality is undefined: the zones are searched,
+/// nothing is found, and the library is shuffled (CR 701.23c).
+#[test]
+fn without_a_name_the_library_is_shuffled_all_the_same() {
+    let mut engine = table(848, &[], &[BEAR, ROCK]);
+    let library = ZoneLocation::Library(them());
+    let before = engine.state().zones.list(library).clone();
+    aim(&mut engine, NO_INSTANT, vec![], vec![them()]);
+    assert_eq!(question(&mut engine), None);
+    let after = engine.state().zones.list(library).clone();
+    assert_eq!(after.len(), before.len());
+    assert_ne!(after, before, "the library was shuffled");
+    let hand = engine.state().zones.list(ZoneLocation::Hand(them())).len();
+    assert_eq!(hand, 2);
+}
+
+/// Where nothing could be chosen nothing was, whatever the hand showed. The
+/// older rules took the revealed hand for it.
+#[test]
+fn a_revealed_hand_is_no_choice() {
+    for (revision, gained) in [(baylee_core::preset::RULES_REVISION, 0), (5, 2)] {
+        let mut engine = table_at(revision, 849, &[], &[BEAR, ROCK]);
+        let before = life(&engine, me());
+        aim(&mut engine, COUNTED, vec![], vec![them()]);
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), before + gained, "revision {revision}");
+    }
 }

@@ -3704,6 +3704,8 @@ impl HeuristicAgent {
             | Effect::LinkRemembered
             | Effect::HoldRemembered(_)
             | Effect::NameOf { .. }
+            | Effect::NameOfRemembered
+            | Effect::MoveRemembered(_)
             | Effect::ExileChosenFromHandWithSourceAndCast(_) => 0,
             _ => return None,
         })

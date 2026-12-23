@@ -618,6 +618,7 @@ pub(super) fn event_object_of(event: &GameEvent) -> Option<ObjectId> {
         | GameEvent::RoomFullyUnlocked { object, .. }
         | GameEvent::ClassLevelChanged { object, .. }
         | GameEvent::VotedOption { source: object, .. }
+        | GameEvent::Answered { source: object, .. }
         | GameEvent::PlayerFirebent { source: object, .. }
         | GameEvent::RingTempted {
             ring_bearer: Some(object),

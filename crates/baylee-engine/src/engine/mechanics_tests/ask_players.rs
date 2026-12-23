@@ -4,10 +4,11 @@
 
 use super::*;
 use crate::choice::{ArrangePlace, YesNoPrompt};
-use crate::event::Cause;
+use crate::event::{Cause, GameEvent};
 use baylee_cards_dsl::{
     ActivationZone, Amount, AskNeeds, Duration, Filter, Find, Modifier, MoveSubject, PlayerRel,
-    SearchShuffle, StaticRule, TargetReq, TargetSpec, Trigger, ZoneRef, static_ability, triggered,
+    SearchShuffle, StaticRule, TargetReq, TargetSpec, Trigger, ZoneRef, spell, static_ability,
+    triggered,
 };
 
 const DRIVER: u32 = 99_770;
@@ -16,6 +17,7 @@ const RETURNER: u32 = 99_772;
 const COUNTING: u32 = 99_773;
 const SEALED: u32 = 99_774;
 const OWN_SEALED: u32 = 99_775;
+const DOUBT: u32 = 99_776;
 
 const WHEEL: u32 = 0;
 const TOLL: u32 = 1;
@@ -192,6 +194,14 @@ static SEALS: &[AbilityDef] = &[static_ability!(
         who: PlayerRel::EachOpponent,
     })
 )];
+/// "Players can't search libraries this turn", from an instant.
+static DOUBTS: &[AbilityDef] = &[spell!(&[Effect::continuous(
+    &Filter::Any,
+    Modifier::Rule(StaticRule::CantSearchLibraries {
+        who: PlayerRel::EachPlayer,
+    }),
+    Duration::UntilEndOfTurn,
+)])];
 /// "Spells and abilities your opponents control can't cause their controller
 /// to search their library."
 static OWN_SEALS: &[AbilityDef] = &[static_ability!(Filter::Any, Modifier::OpponentsCantSearch)];
@@ -217,6 +227,7 @@ fn cards() -> Vec<&'static CardDef> {
             face("Own Sealed", "{1}", TypeSet::ARTIFACT),
             OWN_SEALS,
         ),
+        plain(DOUBT, face("Doubt", "{0}", TypeSet::INSTANT), DOUBTS),
     ]
 }
 
@@ -313,6 +324,77 @@ fn each_player_decides_before_anybody_discards_and_draws() {
         seats().map(|seat| life(&engine, seat)),
         [lives[0] + 2, lives[1], lives[2] - 5]
     );
+}
+
+/// CR 101.4b: whoever is asked next already reads what the others answered.
+#[test]
+fn each_answer_is_told_before_the_next_player_is_asked() {
+    let mut engine = table(786, [1, 1, 1]);
+    use_driver(&mut engine, WHEEL);
+    let source = the(&engine, ZoneLocation::Battlefield, DRIVER);
+    let mut told = Vec::new();
+    for (seat, yes) in seats().into_iter().zip([true, false, true]) {
+        assert!(matches!(engine.pending(), Pending::YesNo { player, .. } if *player == seat));
+        assert_eq!(answers(&engine), told, "before {seat:?} answers");
+        answer(&mut engine, yes);
+        told.push((seat, source, yes));
+    }
+    assert_eq!(answers(&engine), told);
+}
+
+/// Every answer in the journal: who, to what, and whether it was a yes.
+fn answers(engine: &Bench) -> Vec<(PlayerId, ObjectId, bool)> {
+    let entries = engine.state().journal.entries().iter();
+    entries
+        .filter_map(|entry| match entry.event {
+            GameEvent::Answered {
+                player,
+                source,
+                yes,
+            } => Some((player, source, yes)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// "Players can't search libraries this turn": nobody can for the rest of
+/// this turn, the player who said so included, and everybody can in the next.
+#[test]
+fn a_ban_on_searching_for_a_turn_ends_with_it() {
+    let mut engine = bench(
+        787,
+        cards(),
+        [
+            Seat::with(&[DRIVER]).holding(&[DOUBT]),
+            Seat::default(),
+            Seat::default(),
+        ],
+    );
+    to_main(&mut engine, me());
+    let doubt = the(&engine, ZoneLocation::Hand(me()), DOUBT);
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: doubt })
+        .expect("the instant is cast");
+    settle(&mut engine, me());
+    let before = life(&engine, me());
+    let turn = engine.state().turn.number;
+    let driver = the(&engine, ZoneLocation::Battlefield, DRIVER);
+    activate(&mut engine, me(), driver, QUEST);
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), before, "nobody was asked");
+    walk_until(&mut engine, |e| {
+        e.state().turn.number > turn
+            && matches!(e.pending(), Pending::Priority { player, .. } if *player == me())
+    });
+    use_driver(&mut engine, QUEST);
+    for _ in seats() {
+        answer(&mut engine, true);
+    }
+    for _ in seats() {
+        search_in_vain(&mut engine);
+    }
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), before + 3);
 }
 
 /// CR 101.4: the order starts with the active player, not with the player

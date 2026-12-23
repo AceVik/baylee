@@ -98,6 +98,7 @@ pub(super) fn ask_for_two(
         })
         .collect();
     if options.is_empty() {
+        super::remembered::note_captured_empty(res);
         return None;
     }
     res.awaiting = Some(AwaitingOp::TwoFromOutside { filter, first });

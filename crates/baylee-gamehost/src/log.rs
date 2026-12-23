@@ -959,6 +959,25 @@ impl GameLog {
                     vec![sees],
                 );
             }
+            GameEvent::Answered {
+                player,
+                source,
+                yes,
+            } => {
+                let (source, sees) = self.refer(state, *source);
+                self.push(
+                    LogEvent::VotedOption {
+                        player: *player,
+                        source,
+                        option: if *yes {
+                            LogEvent::SAID_YES
+                        } else {
+                            LogEvent::SAID_NO
+                        },
+                    },
+                    vec![sees],
+                );
+            }
             GameEvent::CoinFlipped { player, won } => self.push(
                 LogEvent::CoinFlipped {
                     player: *player,
