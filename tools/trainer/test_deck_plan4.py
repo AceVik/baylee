@@ -7,6 +7,7 @@ from pathlib import Path
 
 import torch
 from torch.nn import functional as F
+from torch.nn.utils.rnn import pad_sequence
 
 import model5
 from deck_plan4 import DeckPlanProjection
@@ -78,9 +79,56 @@ class DeckPlanTests(unittest.TestCase):
         frame = {"entities": [None, [0.] * 4, None]}
         self.assertTrue(self._check_entity_frame(frame, {(0.,) * 4}, identity, zero))
 
+    @torch.enable_grad()
+    def _check_padded_batch(self, frames):
+        sizes = [len(rows) for rows in frames]
+        xs = [torch.tensor([row if row is not None else [float("nan")] * 4 for row in rows],
+                           dtype=torch.float64) for rows in frames]
+        masks = [torch.tensor([row is not None for row in rows]) for rows in frames]
+        x = pad_sequence(xs, batch_first=True, padding_value=float("nan")).requires_grad_()
+        # Deliberately mark padding as known. The board mask must override it.
+        known = pad_sequence(masks, batch_first=True, padding_value=True)
+        lengths = torch.tensor(sizes) + RECURRENT_SLOTS
+        pad = torch.arange(max(sizes) + RECURRENT_SLOTS) >= lengths[:, None]
+        visible = known & ~pad[:, RECURRENT_SLOTS:]
+        board = torch.randn(*pad.shape, 7, dtype=x.dtype)
+        upstream = torch.randn_like(board)
+        layer = DeckPlanProjection(7).double()
+        with torch.no_grad():
+            self.assertTrue(torch.equal(layer((board, pad), x, known)[0], board))
+            layer.weight.normal_()
+        out, mask = layer((board, pad), x, known)
+        self.assertIs(mask, pad)
+        dx, dw = torch.autograd.grad(out, (x, layer.weight), upstream)
+        for value in (out, dx, dw):
+            self.assertTrue(torch.isfinite(value).all())
+        self.assertTrue(torch.equal(out[:, :RECURRENT_SLOTS], board[:, :RECURRENT_SLOTS]))
+        self.assertTrue(torch.equal(out[:, RECURRENT_SLOTS:][~visible],
+                                    board[:, RECURRENT_SLOTS:][~visible]))
+        self.assertEqual(torch.count_nonzero(dx[~visible]).item(), 0)
+        signal = upstream[:, RECURRENT_SLOTS:][visible]
+        torch.testing.assert_close(dw[:, -1], signal.sum(0))
+        torch.testing.assert_close(dw[:, :4], signal.T @ x.detach()[visible])
+        torch.testing.assert_close(dx[visible], signal @ layer.weight.detach()[:, :4])
+
+        summed = torch.zeros_like(dw)
+        for i, size in enumerate(sizes):
+            pos = (slice(i, i + 1), slice(0, RECURRENT_SLOTS + size))
+            features = xs[i].unsqueeze(0).requires_grad_()
+            single, _ = layer((board[pos], pad[pos]), features, masks[i].unsqueeze(0))
+            grad, weight_grad = torch.autograd.grad(single, (features, layer.weight), upstream[pos])
+            torch.testing.assert_close(single, out[pos])
+            torch.testing.assert_close(grad[0], dx[i, :size])
+            summed += weight_grad
+        torch.testing.assert_close(dw, summed)
+
+    def test_padding_preserves_outputs_and_gradients(self):
+        self._check_padded_batch([[None], [[0.] * 4, None], [None, [1., 2., 3., 4.], None]])
+
     def _check_trace(self, path, probe, registered, identity, zero):
         self.assertEqual(probe["trace"]["file"], path.name)
         seen = eligible = 0
+        batch = []
         with path.open() as trace:
             self.assertEqual(json.loads(next(trace))["schema"], "deck_plan_trace_v1")
             for line in trace:
@@ -91,6 +139,12 @@ class DeckPlanTests(unittest.TestCase):
                             self.assertEqual(frame, probe["first_entity_match"])
                         eligible += 1
                 seen += 1
+                batch.append(frame["entities"])
+                if len(batch) == 16:
+                    self._check_padded_batch(batch)
+                    batch.clear()
+        if batch:
+            self._check_padded_batch(batch)
         self.assertEqual(seen, probe["neural_decisions"])
         self.assertEqual(eligible, probe["with_entity_input"])
 
