@@ -49,6 +49,17 @@ fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option
     words_with(object, lang, detail, true)
 }
 
+/// What the rules made of a permanent beside its characteristics: suspected, and
+/// the marks it carries.
+fn designations(object: &baylee_view::PublicObject, lang: Lang) -> impl Iterator<Item = String> {
+    object
+        .suspected
+        .then_some(Phrase::HudSuspected)
+        .into_iter()
+        .chain(object.marks.iter().map(mark_name))
+        .map(move |name| name.text(lang).to_string())
+}
+
 /// A mark the rules put on a permanent, in a word.
 const fn mark_name(mark: baylee_view::PermanentMark) -> Phrase {
     use baylee_view::PermanentMark;
@@ -77,15 +88,7 @@ fn words_with(
     if object.status.has_no_abilities() {
         parts.push(Phrase::NoAbilities.text(lang).to_string());
     }
-    if object.suspected {
-        parts.push(Phrase::HudSuspected.text(lang).to_string());
-    }
-    parts.extend(
-        object
-            .marks
-            .iter()
-            .map(|mark| mark_name(mark).text(lang).to_string()),
-    );
+    parts.extend(designations(object, lang));
     // Card types its print no longer says (report 01a27b3afa14): a creature
     // card Vraska, the Silencer brought back as a Treasure artifact stood in
     // the artifacts' row with a creature's print and nothing to say why.
