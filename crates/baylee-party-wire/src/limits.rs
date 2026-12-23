@@ -64,6 +64,13 @@ pub const TABLE_FRAME_BYTES: usize = 4 * 1024 * 1024;
 /// hung up on, comes back, and gets the table as it is by then.
 pub const WAITING_BYTES: usize = 2 * TABLE_FRAME_BYTES;
 
+/// How many connections a person opens in [`OPENINGS_IN`], one replacing the other.
+/// Past it they are closed without an answer.
+pub const OPENINGS: u32 = 20;
+
+/// The time [`OPENINGS`] counts over.
+pub const OPENINGS_IN: Duration = Duration::from_secs(20);
+
 /// How often a connection is asked whether somebody is still there.
 pub const ASK_ALIVE: Duration = Duration::from_secs(10);
 

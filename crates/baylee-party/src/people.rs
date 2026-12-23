@@ -2,10 +2,12 @@
 
 use baylee_party_trust::pass::{self, Mark};
 use baylee_party_wire::door::{Pass, Turned};
-use baylee_party_wire::limits::PEOPLE;
+use baylee_party_wire::limits::{OPENINGS, OPENINGS_IN, PEOPLE};
 use baylee_party_wire::room::Person;
 use baylee_party_wire::text;
 use baylee_protocol::names;
+use baylee_protocol::seatrate::Allowance;
+use std::time::Instant;
 
 struct Member {
     id: u32,
@@ -14,6 +16,7 @@ struct Member {
     /// The room connections they have: one, or two while a new one replaces
     /// the old.
     here: bool,
+    openings: Allowance,
 }
 
 /// Everybody who was let in and not removed, the host first.
@@ -38,6 +41,7 @@ impl People {
             name,
             mark: Mark::of(&pass),
             here: false,
+            openings: Allowance::every(Instant::now(), OPENINGS_IN / OPENINGS, OPENINGS),
         });
         Ok((self.last, Pass(pass)))
     }
@@ -78,6 +82,13 @@ impl People {
                 found
             }
         })
+    }
+
+    /// Whether they may open another connection already. Each one of a seat has
+    /// the engine describe the whole table, which everybody there waits for.
+    pub fn may_open(&mut self, id: u32, now: Instant) -> bool {
+        self.find_mut(id)
+            .is_some_and(|member| member.openings.admit(now))
     }
 
     pub fn remove(&mut self, id: u32) -> bool {

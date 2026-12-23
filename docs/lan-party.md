@@ -172,13 +172,19 @@ this game.
 
 `baylee_party_wire::limits` has the numbers, with a reason each. What a client
 notices: one message of the exchange is at most 512 bytes, a request 300 KiB, a
-player's frame 64 KiB; 60 requests in ten seconds; 16 people, 8 chairs a table,
+player's frame 64 KiB; 60 requests in ten seconds; 20 connections in twenty
+seconds; 16 people, 8 chairs a table,
 8 tables.
 
 Guessing: five wrong codes and an address waits a minute, ten tries a minute
 from everybody together, twenty wrong ones and the party locks until the host
 unlocks it. A guest with the wrong code hangs up without a word, so the host
 counts every `Answer` it gave that no proof followed.
+
+Whoever does not read is cut off: at most 8 MiB wait for one connection, and once it
+is over the rest has five seconds. A client that comes back too often is closed
+without an answer and tries again a second later. A connection is read at 256 KiB a
+second after a burst of 2 MiB, whatever its frames are made of.
 
 ## Finding a party
 

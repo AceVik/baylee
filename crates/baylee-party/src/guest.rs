@@ -5,6 +5,7 @@
 //! readers its bytes reach are TLS and the two fixed forms of
 //! `baylee_party_wire::{door, opening}`.
 
+use crate::metered::Metered;
 use crate::party::{Entry, Event, Trying};
 use crate::queue::Queue;
 use crate::strangers::Stranger;
@@ -16,7 +17,7 @@ use baylee_party_wire::limits::{
 use baylee_party_wire::opening::{self, Opening, Reply};
 use baylee_party_wire::room::Request;
 use baylee_party_wire::table::{Message as TableMessage, ToTable};
-use baylee_protocol::seatrate::{Allowance, BURST, KIB_BURST, KIB_RATE, RATE};
+use baylee_protocol::seatrate::{Allowance, BURST, RATE};
 use futures_util::{Sink, SinkExt as _, Stream, StreamExt as _};
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
@@ -34,6 +35,10 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 /// How long a guest has to take the last words and hang up.
 const PARTING: Duration = Duration::from_secs(1);
+
+/// How long what still waits for them may take once nothing more comes. Without
+/// an end to it whoever reads nothing would stay for good.
+const LAST_WORDS: Duration = Duration::from_secs(5);
 
 type Tls = TlsStream<TcpStream>;
 
@@ -58,7 +63,7 @@ async fn enter(
     from: IpAddr,
     acceptor: TlsAcceptor,
     events: &mpsc::Sender<Event>,
-) -> Option<(WebSocketStream<Tls>, Entry)> {
+) -> Option<(WebSocketStream<Metered<Tls>>, Entry)> {
     let mut stream = acceptor.accept(stream).await.ok()?;
     match Line::agreed(stream.get_ref().1.alpn_protocol()) {
         Some(Line::Door) => {
@@ -87,9 +92,10 @@ async fn enter(
                 .max_message_size(Some(most))
                 .max_frame_size(Some(most))
                 .read_buffer_size(8 * 1024);
-            let socket = tokio_tungstenite::accept_async_with_config(stream, Some(config))
-                .await
-                .ok()?;
+            let socket =
+                tokio_tungstenite::accept_async_with_config(Metered::new(stream), Some(config))
+                    .await
+                    .ok()?;
             Some((socket, entry))
         }
         None => None,
@@ -161,13 +167,22 @@ async fn hear(stream: &mut Tls) -> Option<FromGuest> {
 }
 
 /// One guest's room or seat until either side ends it.
-async fn attend(socket: WebSocketStream<Tls>, entry: &Entry, events: &mpsc::Sender<Event>) {
+async fn attend(
+    socket: WebSocketStream<Metered<Tls>>,
+    entry: &Entry,
+    events: &mpsc::Sender<Event>,
+) {
     let (mut sink, mut stream) = socket.split();
+    let overdue = async {
+        entry.queue.ended().await;
+        tokio::time::sleep(LAST_WORDS).await;
+    };
     // Both at once: a guest who does not read can still be heard, and the
     // other way round.
     let why = tokio::select! {
         why = hear_all(&mut stream, entry, events) => why,
         _ = say_all(&mut sink, &entry.queue, entry.seat.is_some()) => None,
+        () = overdue => None,
     };
     let parting = async {
         let _ = sink.send(Message::Close(why)).await;
@@ -196,7 +211,6 @@ async fn hear_all(
     let opened = Instant::now();
     let mut asks = Allowance::every(opened, ASKS_IN / ASKS, ASKS);
     let mut frames = Allowance::new(opened, RATE, BURST);
-    let mut volume = Allowance::new(opened, KIB_RATE, KIB_BURST);
     loop {
         let message = match timeout(SILENCE, stream.next()).await {
             Err(_) => return Some(hung_up("silent")),
@@ -204,10 +218,7 @@ async fn hear_all(
             Ok(Some(Ok(message))) => message,
         };
         let now = Instant::now();
-        let within = if entry.seat.is_some() {
-            // Frames of every kind, as at a gateway's seat.
-            frames.admit(now) && (0..message.len() / 1024).all(|_| volume.admit(now))
-        } else if matches!(message, Message::Text(_)) {
+        let within = if matches!(message, Message::Text(_)) {
             asks.admit(now)
         } else {
             // Asking whether somebody is there is no request, but not free.

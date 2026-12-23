@@ -276,8 +276,12 @@ impl<E: Engines> Party<E> {
                 }
             }
             Event::Open { opening, reply } => {
-                // An entry nobody takes says so itself when it is dropped.
-                let _ = reply.send(self.open(&opening));
+                let person = self.people.by_pass(&opening.pass);
+                let now = Instant::now();
+                if person.is_none_or(|person| self.people.may_open(person, now)) {
+                    // An entry nobody takes says so itself when it is dropped.
+                    let _ = reply.send(self.open(person, opening.place));
+                }
             }
             Event::Asked {
                 connection,
@@ -405,9 +409,9 @@ impl<E: Engines> Party<E> {
 
     // ---- Connections ----------------------------------------------------
 
-    fn open(&mut self, opening: &Opening) -> Result<Entry, Reply> {
-        let person = self.people.by_pass(&opening.pass).ok_or(Reply::Unknown)?;
-        let at = match opening.place {
+    fn open(&mut self, person: Option<u32>, place: Place) -> Result<Entry, Reply> {
+        let person = person.ok_or(Reply::Unknown)?;
+        let at = match place {
             Place::Room => At::Room,
             Place::Seat(table) => {
                 let seat = self.tables.seat(table, person).ok_or(Reply::NoSeat)?;

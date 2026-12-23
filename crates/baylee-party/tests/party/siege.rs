@@ -1,24 +1,27 @@
 //! What somebody on the network can try, against the program as it runs.
 
-use crate::common::{Host, PATIENCE, next_frame, next_tell, soon};
+use crate::common::{Guest, Host, PATIENCE, next_frame, next_tell, soon};
 use baylee_party_guest::{Outside, look, prove};
 use baylee_party_trust::host::HostKey;
 use baylee_party_trust::tls;
 use baylee_party_wire::door::{FromGuest, FromHost, HEAD, Standing, length};
 use baylee_party_wire::host::Order;
-use baylee_party_wire::limits::{ASKS, STRANGERS_PER_ADDRESS, WRONG_PER_ADDRESS};
-use baylee_party_wire::opening::{LENGTH, Opening, Place};
-use baylee_party_wire::room::Request;
+use baylee_party_wire::limits::{ASKS, OPENINGS, STRANGERS_PER_ADDRESS, WRONG_PER_ADDRESS};
+use baylee_party_wire::opening::{LENGTH, Opening, Place, Reply};
+use baylee_party_wire::room::{Ask, Request};
+use baylee_party_wire::table::ToTable;
+use baylee_protocol::seatrate::KIB_RATE;
 use futures_util::SinkExt as _;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
 use tokio_rustls::client::TlsStream;
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 use tokio_tungstenite::tungstenite::Message as Frame;
+use uuid::Uuid;
 
 async fn tls_to(
     address: SocketAddr,
@@ -41,6 +44,17 @@ async fn hung_up(stream: &mut (impl tokio::io::AsyncRead + Unpin)) -> Vec<u8> {
             Ok(read) => all.extend_from_slice(&some[..read]),
         }
     }
+}
+
+/// A table being played, the host on the first chair and the guest on the second.
+async fn a_game(host: &mut Host, alva: &mut Guest, mira: &mut Guest) -> Uuid {
+    host.order(Order::OpenTable { chairs: 2 }).await.unwrap();
+    alva.see("a table", |party| party.tables.len() == 1).await;
+    let table = alva.party.tables[0].id;
+    alva.sit_with_a_deck(table, 0).await;
+    mira.sit_with_a_deck(table, 1).await;
+    host.order(Order::Start { table }).await.unwrap();
+    table
 }
 
 /// The party still takes people: whatever was tried did nothing to it.
@@ -259,12 +273,7 @@ async fn a_player_who_does_not_read_is_cut_off_and_the_table_goes_on() {
     let mut host = Host::new().await;
     let mut alva = host.themselves().await;
     let mut mira = host.guest("Mira").await;
-    host.order(Order::OpenTable { chairs: 2 }).await.unwrap();
-    alva.see("a table", |party| party.tables.len() == 1).await;
-    let table = alva.party.tables[0].id;
-    alva.sit_with_a_deck(table, 0).await;
-    mira.sit_with_a_deck(table, 1).await;
-    host.order(Order::Start { table }).await.unwrap();
+    let table = a_game(&mut host, &mut alva, &mut mira).await;
     let mut deaf = mira.seat(table).await.unwrap();
     for _ in 0..4 {
         deaf.send(Frame::binary(b"flood".to_vec())).await.unwrap();
@@ -286,4 +295,100 @@ async fn a_player_who_does_not_read_is_cut_off_and_the_table_goes_on() {
     assert_eq!(next_frame(&mut seat).await, None);
     mira.seat(table).await.unwrap();
     assert!(timeout(PATIENCE, alva.seat(table)).await.unwrap().is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_reads_nothing_cannot_stay_by_asking_for_more() {
+    let mut host = Host::new().await;
+    let mut alva = host.themselves().await;
+    let mut mira = host.guest("Mira").await;
+    let table = a_game(&mut host, &mut alva, &mut mira).await;
+    let mut deaf = mira.seat(table).await.unwrap();
+    // More than the way to them holds, so that writing it never ends.
+    for _ in 0..4 {
+        deaf.send(Frame::binary(b"flood".to_vec())).await.unwrap();
+    }
+    // They are never silent, and never read a byte.
+    soon("being hung up on", async {
+        while deaf.send(Frame::Ping(Vec::new().into())).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    })
+    .await;
+    let mut seat = mira.seat(table).await.unwrap();
+    seat.send(Frame::binary(b"back".to_vec())).await.unwrap();
+    assert_eq!(next_frame(&mut seat).await.unwrap(), b"back");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guest_who_comes_again_and_again_does_not_keep_the_table_busy() {
+    let mut host = Host::new().await;
+    let mut alva = host.themselves().await;
+    let mut mira = host.guest("Mira").await;
+    let table = a_game(&mut host, &mut alva, &mut mira).await;
+    let started = Instant::now();
+    let mut refused = 0;
+    for _ in 0..5 * OPENINGS {
+        refused += u32::from(mira.seat(table).await.is_err());
+    }
+    let since = u32::try_from(started.elapsed().as_secs()).unwrap();
+    let attached = host.told.lock().unwrap()[0]
+        .iter()
+        .filter(|said| matches!(said, ToTable::Attached { seat: 1 }))
+        .count();
+    assert!(attached <= (OPENINGS + since + 1) as usize, "{attached}");
+    assert!(refused > 0);
+    // Nobody else waits for it, and they are welcome a moment later.
+    assert!(alva.seat(table).await.is_ok());
+    soon("coming back", async {
+        while Box::pin(mira.seat(table)).await.is_err() {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_in_endless_pieces_is_read_at_a_players_pace() {
+    let host = Host::new().await;
+    let mut alva = host.themselves().await;
+    let mira = host.guest("Mira").await;
+    let mut stream = tls_to(host.address, tls::to_the_party(mira.inside.host)).await;
+    let room = Opening {
+        pass: mira.inside.pass,
+        place: Place::Room,
+    };
+    stream.write_all(&room.write()).await.unwrap();
+    assert_eq!(stream.read_u8().await.unwrap(), Reply::Come.write());
+    let hello = b"GET / HTTP/1.1\r\nHost: party.invalid\r\nConnection: Upgrade\r\n\
+        Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+        Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    stream.write_all(hello).await.unwrap();
+    let mut welcome = Vec::new();
+    while !welcome.ends_with(b"\r\n\r\n") {
+        welcome.push(stream.read_u8().await.unwrap());
+    }
+    assert!(welcome.starts_with(b"HTTP/1.1 101 "));
+    // The first piece of a text, then empty ones, masked with nothing.
+    stream.write_all(&[1, 128, 0, 0, 0, 0]).await.unwrap();
+    let empty = [0, 128, 0, 0, 0, 0].repeat(4096);
+    let flood = async |stream: &mut TlsStream<TcpStream>, time| {
+        let (started, mut sent) = (Instant::now(), 0);
+        while started.elapsed() < time {
+            // Never refused: they are read, only later.
+            stream.write_all(&empty).await.unwrap();
+            sent += empty.len();
+        }
+        sent
+    };
+    // The burst, and all that the way between them holds.
+    flood(&mut stream, Duration::from_secs(4)).await;
+    let sent = flood(&mut stream, Duration::from_secs(4)).await;
+    // Twice the pace, for a reader that catches up after a pause.
+    assert!(sent <= 2 * 4 * KIB_RATE as usize * 1024, "{sent}");
+    let ready = alva.ask(Ask::Ready {
+        table: Uuid::nil(),
+        ready: true,
+    });
+    assert!(ready.await.is_err());
 }

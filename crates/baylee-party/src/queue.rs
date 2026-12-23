@@ -25,6 +25,8 @@ struct Message {
 struct Inner {
     waiting: Mutex<Waiting>,
     changed: Notify,
+    /// Told once, when it ends.
+    over: Notify,
     limit: usize,
 }
 
@@ -37,6 +39,7 @@ impl Queue {
         Self(Arc::new(Inner {
             waiting: Mutex::default(),
             changed: Notify::new(),
+            over: Notify::new(),
             limit,
         }))
     }
@@ -73,6 +76,9 @@ impl Queue {
         }
         drop(waiting);
         self.0.changed.notify_one();
+        if !fits {
+            self.0.over.notify_one();
+        }
         fits
     }
 
@@ -80,6 +86,15 @@ impl Queue {
     pub fn finish(&self) {
         self.waiting().ended = true;
         self.0.changed.notify_one();
+        self.0.over.notify_one();
+    }
+
+    /// Waits until nothing more comes, which whoever is stuck writing does not
+    /// notice. One task waits.
+    pub async fn ended(&self) {
+        while !self.waiting().ended {
+            self.0.over.notified().await;
+        }
     }
 
     /// The next message; `None` when the queue has ended. Safe to cancel.
@@ -131,6 +146,28 @@ mod tests {
         assert!(!queue.put(vec![0]));
         assert_eq!(queue.waiting().bytes, 0);
         assert_eq!(queue.next().await, None);
+    }
+
+    #[tokio::test]
+    async fn its_end_is_heard_by_one_who_does_not_read_it() {
+        for end in [
+            |queue: &Queue| queue.finish(),
+            |queue: &Queue| {
+                queue.put(vec![0; 101]);
+            },
+        ] {
+            let queue = Queue::new(100);
+            queue.put(vec![7]);
+            let waiter = tokio::spawn({
+                let queue = queue.clone();
+                async move { queue.ended().await }
+            });
+            tokio::task::yield_now().await;
+            assert!(!waiter.is_finished());
+            end(&queue);
+            waiter.await.unwrap();
+            queue.ended().await;
+        }
     }
 
     #[tokio::test]
