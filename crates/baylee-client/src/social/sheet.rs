@@ -152,9 +152,14 @@ fn first_run(host: Res<SocialHost>, mut ui: ResMut<ChatUi>) {
     if machine.encryption_note().seen || ui.sheet.is_some() {
         return;
     }
-    // The chat at the foot of a table opens by itself: there the notice
-    // waits for the first press into its field.
-    if (ui.open || ui.docked && ui.typing) && ui.tab.is_chat() {
+    // In the waiting room and at the foot of a table the chat stands by
+    // itself: there the notice waits for the first press into its field.
+    let asked = if ui.docked || ui.room.is_some() {
+        ui.typing
+    } else {
+        ui.open
+    };
+    if asked && ui.tab.is_chat() {
         ui.sheet = Some(Sheet::Encryption(None));
     }
 }

@@ -99,6 +99,9 @@ fn replacements_commute(replacements: &[LifeGainReplacement]) -> bool {
         LifeGainReplacementKind::Modify(LifeGainOp::Add(_)) => replacements
             .iter()
             .all(|r| matches!(r.kind, LifeGainReplacementKind::Modify(LifeGainOp::Add(_)))),
+        LifeGainReplacementKind::Modify(LifeGainOp::Lose) => replacements
+            .iter()
+            .all(|r| r.kind == LifeGainReplacementKind::Modify(LifeGainOp::Lose)),
     }
 }
 
@@ -162,9 +165,51 @@ impl GameState {
                     r.kind,
                     LifeGainReplacementKind::NoLife
                         | LifeGainReplacementKind::DrawCards
-                        | LifeGainReplacementKind::Modify(LifeGainOp::Multiply(0))
+                        | LifeGainReplacementKind::Modify(
+                            LifeGainOp::Multiply(0) | LifeGainOp::Lose
+                        )
                 )
             })
+    }
+
+    /// What becomes of `player` gaining `amount` after everything they own
+    /// has left the battlefield, taking its replacements with it: whether it
+    /// is a gain in every order, and how many cards are drawn at most where
+    /// they are drawn instead.
+    pub(crate) fn gain_once_theirs_is_gone(&self, player: PlayerId, amount: i32) -> (bool, usize) {
+        let kinds: Vec<LifeGainReplacementKind> = self
+            .life_gain_replacements_for(player, &[])
+            .into_iter()
+            .filter(|r| {
+                r.source
+                    .and_then(|source| self.object(source))
+                    .is_none_or(|source| source.owner != player)
+            })
+            .map(|r| r.kind)
+            .collect();
+        let arrives = kinds.iter().all(|kind| {
+            matches!(
+                kind,
+                LifeGainReplacementKind::Modify(LifeGainOp::Multiply(1..) | LifeGainOp::Add(_))
+            )
+        });
+        if !kinds.contains(&LifeGainReplacementKind::DrawCards) {
+            return (arrives, 0);
+        }
+        // The most comes of adding first.
+        let mut most = amount;
+        for adding in [true, false] {
+            for kind in &kinds {
+                if let LifeGainReplacementKind::Modify(
+                    op @ (LifeGainOp::Multiply(1..) | LifeGainOp::Add(_)),
+                ) = kind
+                    && matches!(op, LifeGainOp::Add(_)) == adding
+                {
+                    most = op.apply(most);
+                }
+            }
+        }
+        (arrives, usize::try_from(most).unwrap_or(0))
     }
 
     /// Applies an uncontested replacement chain, or queues a gain that must
@@ -293,6 +338,10 @@ impl GameState {
                     self.life_gains_to_offer.pop_front();
                     self.draw_cards(gain.player, usize::try_from(gain.amount).unwrap_or(0));
                 }
+                LifeGainReplacementKind::Modify(LifeGainOp::Lose) => {
+                    self.life_gains_to_offer.pop_front();
+                    self.change_life(gain.player, -gain.amount, gain.cause);
+                }
                 LifeGainReplacementKind::Modify(op) => {
                     let next_amount = op.apply(gain.amount);
                     if next_amount <= 0 {
@@ -322,6 +371,10 @@ impl GameState {
                 LifeGainReplacementKind::NoLife => return,
                 LifeGainReplacementKind::DrawCards => {
                     self.draw_cards(player, usize::try_from(amount).unwrap_or(0));
+                    return;
+                }
+                LifeGainReplacementKind::Modify(LifeGainOp::Lose) => {
+                    self.change_life(player, -amount, cause);
                     return;
                 }
                 LifeGainReplacementKind::Modify(op) => {

@@ -486,8 +486,8 @@ pub struct Offer {
     /// False for a price (Mana Confluence's life, Gemstone Mine's counter, a
     /// land sacrificed) and for mana that does something when it is spent
     /// (Path of Ancestry's scry). A pip is a disc and says neither, so such
-    /// a tap leaves the pips to a plain one of the same colour ([`pours`])
-    /// and is never folded into them ([`stands_for`]).
+    /// a tap makes none beside another ([`pours`]) and is never folded into
+    /// another's ([`stands_for`]).
     pub plain: bool,
 }
 
@@ -543,11 +543,11 @@ pub fn stands_for(pips: &[Pour], offer: &Offer) -> bool {
 /// down.
 ///
 /// **A pip that costs what it shows**, first: the tap. A tap with a price
-/// ([`Offer::plain`]) makes no pip once a plain one makes any of its colours,
-/// however much more it would pour; Havenwood Battleground's `{G}` is not
-/// the one that sacrifices the land for two. It keeps its written row, where
-/// the price stands. All of it and not colour by colour, so that no tap is
-/// half a pip and half a row.
+/// ([`Offer::plain`]) makes no pip beside another tap, however much more it
+/// would pour; Havenwood Battleground's `{G}` is not the one that sacrifices
+/// the land for two. It keeps its written row, where the price stands, and
+/// so does each of two taps that both have one. Where it is the permanent's
+/// only tap for mana it has the pips.
 ///
 /// **A pip a player can foresee**, next. A pip is a promise of that colour
 /// and says nothing about how much, so the tap behind it had better be one
@@ -579,15 +579,8 @@ pub fn pours(id: ObjectId, offers: &[Offer]) -> Vec<Pour> {
             matches!(offer.tap, Tap::Ability(_)),
         )
     }
-    let plainly = |color: &ManaColor| {
-        offers
-            .iter()
-            .any(|offer| offer.plain && offer.colors.contains(color))
-    };
-    let offers: Vec<&Offer> = offers
-        .iter()
-        .filter(|offer| offer.plain || !offer.colors.iter().any(plainly))
-        .collect();
+    let alone = offers.len() == 1;
+    let offers: Vec<&Offer> = offers.iter().filter(|offer| offer.plain || alone).collect();
     let has_fixed = offers.iter().any(|offer| offer.amount.is_some());
     ManaColor::ALL
         .into_iter()
@@ -3287,19 +3280,16 @@ mod tests {
             }
         }
 
-        // Alone it is the bubble it always was, and beside a tap of another
-        // colour it keeps its pips.
+        // Alone it is the bubble it always was; beside a tap of another
+        // colour, or a second price, it is a row that says what it costs.
         let alone = offer(Tap::Ability(0), &every, 1, false);
         assert!(stands_for(&pours(id, std::slice::from_ref(&alone)), &alone));
         let colorless = offer(Tap::Ability(1), &[ManaColor::Colorless], 1, true);
         let pips = pours(id, &[colorless.clone(), alone.clone()]);
-        assert_eq!(pips.len(), 6);
-        assert!(stands_for(&pips, &alone) && stands_for(&pips, &colorless));
-
-        // Two prices are not known to be one.
-        let other = offer(Tap::Ability(1), &every, 1, false);
-        let pips = pours(id, &[alone, other.clone()]);
-        assert!(!stands_for(&pips, &other));
+        assert_eq!(pips.len(), 1, "{pips:?}");
+        assert!(!stands_for(&pips, &alone) && stands_for(&pips, &colorless));
+        let other = offer(Tap::Ability(1), green, 1, false);
+        assert!(pours(id, &[alone, other]).is_empty(), "two rows");
     }
 
     /// A Harabaz Druid: "`{T}`: Add X mana of any one color, where X is the

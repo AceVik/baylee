@@ -185,7 +185,10 @@ pub(super) fn toolbar(commands: &mut Commands, holder: Entity, env: &Env) {
         stop("search"),
     ));
     let mut first = vec![search];
-    if deck.adventure() && !compact(env) {
+    if deck.drafted() {
+        let left = Phrase::DraftSideboard.text_count(lang, deck.left_over());
+        first.push(words(commands, kit, &left, m.small, tokens::MUTED));
+    } else if deck.adventure() && !compact(env) {
         first.push(words(
             commands,
             kit,

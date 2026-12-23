@@ -72,6 +72,7 @@ pub const fn needs_an_answer(part: &CostPart) -> bool {
             | CostPart::ReturnUnblockedAttacker
             | CostPart::ExileFromGraveyard(_)
             | CostPart::MoveCard(_)
+            | CostPart::UntapOther(_)
             | CostPart::ExileFromGraveyardX(_)
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::CraftMaterials { .. }
@@ -82,6 +83,7 @@ pub const fn needs_an_answer(part: &CostPart) -> bool {
             | CostPart::RevealFromHand(_)
             | CostPart::RevealFromHandX(_)
             | CostPart::CollectEvidence(_)
+            | CostPart::ExileForSymbols { .. }
             | CostPart::Teamwork(_)
             | CostPart::Waterbend(_)
             | CostPart::WaterbendX
@@ -392,6 +394,7 @@ pub(crate) fn options_with_context(
         | CostPart::SacrificeAll(_)
         | CostPart::ExilePermanent(_)
         | CostPart::ReturnToHand(_)
+        | CostPart::UntapOther(_)
         | CostPart::PutCounterOnOther { .. } => (ZoneLocation::Battlefield, true, false),
         CostPart::TapN { .. } | CostPart::TapOther(_) | CostPart::TapX(_) => {
             (ZoneLocation::Battlefield, true, true)
@@ -399,9 +402,9 @@ pub(crate) fn options_with_context(
         CostPart::Discard(_) | CostPart::DiscardX(_) | CostPart::ExileFromHand(_) => {
             (ZoneLocation::Hand(player), false, false)
         }
-        CostPart::ExileFromGraveyard(_) | CostPart::ExileFromGraveyardX(_) => {
-            (ZoneLocation::Graveyard(player), false, false)
-        }
+        CostPart::ExileFromGraveyard(_)
+        | CostPart::ExileFromGraveyardX(_)
+        | CostPart::ExileForSymbols { .. } => (ZoneLocation::Graveyard(player), false, false),
         // Where its cards are is read from the part itself below.
         CostPart::MoveCard(_) => (ZoneLocation::Hand(player), false, false),
         _ => return Vec::new(),
@@ -420,6 +423,8 @@ pub(crate) fn options_with_context(
     | CostPart::ExileFromGraveyard(filter)
     | CostPart::MoveCard(baylee_cards_dsl::MoveCost { filter, .. })
     | CostPart::ExileFromGraveyardX(filter)
+    | CostPart::ExileForSymbols { filter, .. }
+    | CostPart::UntapOther(filter)
     | CostPart::PutCounterOnOther { filter, .. }) = part
     else {
         return Vec::new();
@@ -439,6 +444,11 @@ pub(crate) fn options_with_context(
         part,
         CostPart::Sacrifice(_) | CostPart::SacrificeX(_) | CostPart::SacrificeAll(_)
     );
+    let is_untap = matches!(part, CostPart::UntapOther(_));
+    let counter = match part {
+        CostPart::PutCounterOnOther { kind, .. } => Some(*kind),
+        _ => None,
+    };
     listed
         .iter()
         .filter(|id| {
@@ -446,11 +456,22 @@ pub(crate) fn options_with_context(
                 (!controlled || o.controller == player)
                     && (!untapped || !o.status.contains(Status::TAPPED))
                     && (!is_sacrifice || state.can_be_sacrificed(**id, None))
+                    && (!is_untap || can_untap(state, o))
                     && eval::matches_with_context(filter, state, o, player, context)
+            }) && counter.is_none_or(|kind| {
+                crate::replacement::can_be_put_as_a_cost(state, player, **id, kind)
             })
         })
         .copied()
         .collect()
+}
+
+/// Whether untapping `object` pays for something: it is tapped, and nothing
+/// says it can't become untapped (CR 118.3). A stun counter would be removed
+/// instead (CR 122.1d), which pays: a cost is paid whatever replaces what it
+/// does (CR 118.11).
+fn can_untap(state: &GameState, object: &crate::object::GameObject) -> bool {
+    object.status.contains(Status::TAPPED) && !crate::effects::cant_become_untapped(state, object)
 }
 
 /// The cards a [`CostPart::MoveCard`] may name, before its filter.
@@ -477,6 +498,15 @@ fn cards_in(
         CostFrom::YourHand => state.zones.list(ZoneLocation::Hand(player)).clone(),
         CostFrom::AnyGraveyard => everyone(ZoneLocation::Graveyard),
         CostFrom::Exile => everyone(ZoneLocation::Exile),
+        CostFrom::YourSpells => {
+            let mut spells = state.zones.list(ZoneLocation::Stack).clone();
+            spells.retain(|id| {
+                state.object(*id).is_some_and(|o| {
+                    o.kind == crate::object::ObjectKind::Spell && o.controller == player
+                })
+            });
+            spells
+        }
         CostFrom::ExiledWithThis => {
             eval::linked_exile_cards(state, player, context, None, &baylee_cards_dsl::Filter::Any)
         }
@@ -566,31 +596,37 @@ const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
                 | CostPart::Teamwork(_)
                 | CostPart::Waterbend(_)
                 | CostPart::WaterbendX
-        ) | (
-            CostPart::SacrificeSelf,
-            CostPart::Sacrifice(_)
-                | CostPart::SacrificeX(_)
-                | CostPart::SacrificeAll(_)
-                | CostPart::Forage
-        ) | (
-            CostPart::ReturnSelfToHand,
-            CostPart::ReturnToHand(_) | CostPart::ReturnUnblockedAttacker
-        ) | (
-            CostPart::DiscardSelf,
-            CostPart::Discard(_)
-                | CostPart::DiscardX(_)
-                | CostPart::RevealFromHand(_)
-                | CostPart::RevealFromHandX(_)
-        ) | (
-            CostPart::ExileSelf,
-            CostPart::ExileFromGraveyard(_)
-                | CostPart::ExileFromGraveyardX(_)
-                | CostPart::ExilePermanent(_)
-                | CostPart::Forage
-                | CostPart::CraftMaterials { .. }
-                | CostPart::CollectEvidence(_)
-                | CostPart::BeholdAndExile(_)
-        ) | (CostPart::PutSelfOnLibraryBottom, CostPart::MoveCard(_))
+        ) | (CostPart::UntapSelf, CostPart::UntapOther(_))
+            | (
+                CostPart::SacrificeSelf,
+                CostPart::Sacrifice(_)
+                    | CostPart::SacrificeX(_)
+                    | CostPart::SacrificeAll(_)
+                    | CostPart::Forage
+            )
+            | (
+                CostPart::ReturnSelfToHand,
+                CostPart::ReturnToHand(_) | CostPart::ReturnUnblockedAttacker
+            )
+            | (
+                CostPart::DiscardSelf,
+                CostPart::Discard(_)
+                    | CostPart::DiscardX(_)
+                    | CostPart::RevealFromHand(_)
+                    | CostPart::RevealFromHandX(_)
+            )
+            | (
+                CostPart::ExileSelf,
+                CostPart::ExileFromGraveyard(_)
+                    | CostPart::ExileFromGraveyardX(_)
+                    | CostPart::ExilePermanent(_)
+                    | CostPart::Forage
+                    | CostPart::CraftMaterials { .. }
+                    | CostPart::CollectEvidence(_)
+                    | CostPart::ExileForSymbols { .. }
+                    | CostPart::BeholdAndExile(_)
+            )
+            | (CostPart::PutSelfOnLibraryBottom, CostPart::MoveCard(_))
     )
 }
 
@@ -611,6 +647,7 @@ pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::CraftMaterials { .. }
+        | CostPart::ExileForSymbols { .. }
         | CostPart::ExilePermanent(_) => ChoicePrompt::CostExile,
         CostPart::RemoveAnyCounter { .. } | CostPart::RemoveAnyCounterX { .. } => {
             ChoicePrompt::CostRemoveCounter
@@ -625,6 +662,7 @@ pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
         CostPart::CollectEvidence(mana_value) => ChoicePrompt::CollectEvidence {
             mana_value: *mana_value,
         },
+        CostPart::UntapOther(_) => ChoicePrompt::Untap,
         CostPart::PutCounterOnOther { .. }
         | CostPart::RevealFromHand(_)
         | CostPart::RevealFromHandX(_) => ChoicePrompt::Generic,
@@ -634,6 +672,7 @@ pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
 
 pub(crate) mod counter_remove;
 mod power;
+pub(crate) mod symbols;
 pub(crate) use power::PowerPayment;
 
 /// Pays one asking part with the object the player named.
@@ -717,6 +756,12 @@ pub(crate) fn pay(
         state.record_tap_event(chosen, true, Cause::Cost);
         return Ok(());
     }
+    if matches!(part, CostPart::UntapOther(_)) {
+        if state.set_tapped(chosen, false) {
+            state.record_tap_event(chosen, false, Cause::Cost);
+        }
+        return Ok(());
+    }
     if matches!(
         part,
         CostPart::Sacrifice(_) | CostPart::SacrificeX(_) | CostPart::SacrificeAll(_)
@@ -771,7 +816,8 @@ pub(crate) fn pay(
         | CostPart::ExilePermanent(_)
         | CostPart::Forage
         | CostPart::CraftMaterials { .. }
-        | CostPart::CollectEvidence(_) => ZoneLocation::Exile(owner),
+        | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. } => ZoneLocation::Exile(owner),
         _ => ZoneLocation::Graveyard(owner),
     };
     if let CostPart::MoveCard(moved) = part {
@@ -781,6 +827,12 @@ pub(crate) fn pay(
             CostTo::Graveyard => (ZoneLocation::Graveyard(owner), ZonePosition::Top),
             CostTo::Exile => (ZoneLocation::Exile(owner), ZonePosition::Top),
         };
+        if moved.from == CostFrom::YourSpells
+            && let Some(spell) = state.object_mut(chosen)
+            && spell.is_card()
+        {
+            spell.kind = crate::object::ObjectKind::Card;
+        }
         state.move_object(chosen, to, position, Cause::Cost)?;
         return Ok(());
     }

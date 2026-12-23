@@ -246,6 +246,14 @@ impl CounterPlacementPlan {
         }
     }
 
+    /// Whether a rule here says that no counter of `kind` can be put.
+    pub(super) fn forbids(&self, kind: CounterKind) -> bool {
+        self.modifiers.iter().any(|step| {
+            step.op == baylee_cards_dsl::CounterReplaceOp::Sub(u16::MAX)
+                && step.applies_to(kind, 1, self.by_effect)
+        })
+    }
+
     fn apply_mod_step(&mut self, index: usize) {
         use baylee_cards_dsl::CounterReplaceOp as Op;
         let step = self.modifiers.remove(index);

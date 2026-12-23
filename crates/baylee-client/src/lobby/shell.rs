@@ -830,7 +830,10 @@ pub(super) fn ui(
                 retained_header.as_ref(),
                 retained_ranked.as_ref(),
             );
-            if kit.m.frame != crate::shellkit::Frame::Phone && !state.covered {
+            if kit.m.frame != crate::shellkit::Frame::Phone
+                && !state.covered
+                && !state.draft.fills(&state)
+            {
                 let ver = super::front::door::version_line(&mut commands, &state, kit);
                 let info = super::front::door::info_line(&mut commands, &state, kit);
                 commands.entity(root).add_children(&[ver, info]);

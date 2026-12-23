@@ -1462,6 +1462,7 @@ mod tests {
             summoning_sick: false,
             activatable: false,
             commander: false,
+            ring_bearer: false,
             individual: None,
             proposed: None,
             section: Section::Centre,

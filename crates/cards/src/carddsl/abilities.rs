@@ -25,7 +25,8 @@ fn encode_target_req(req: Option<&TargetReq>) -> [f32; 8] {
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::Player(_)
-        | TargetSpec::PlayerWhoAttackedThisTurn => {
+        | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent => {
             player = 1.0;
         }
         TargetSpec::OpponentOrObject(_) | TargetSpec::PlayerOrObject(_) => {
@@ -316,7 +317,7 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::Crew(_)
             | CostPart::Saddle(_)
             | CostPart::Teamwork(_) => dst[0] = 1.0,
-            CostPart::UntapSelf => dst[1] = 1.0,
+            CostPart::UntapSelf | CostPart::UntapOther(_) => dst[1] = 1.0,
             CostPart::SacrificeSelf | CostPart::SacrificeGrantor | CostPart::ReturnSelfToHand => {
                 dst[2] = 1.0;
             }
@@ -346,6 +347,7 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::CraftMaterials { .. }
             | CostPart::ExileTopOfLibrary(_)
             | CostPart::CollectEvidence(_)
+            | CostPart::ExileForSymbols { .. }
             | CostPart::BeholdAndExile(_) => dst[6] = 1.0,
             CostPart::Behold(_)
             | CostPart::RevealFromHand(_)
@@ -370,6 +372,7 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
                 CostDeed::OthersGainLife(n) => {
                     dst[4] = dst[4].max(unit(f32::from(*n), 20.0));
                 }
+                CostDeed::PayLife(_) => dst[4] = dst[4].max(0.5),
             },
             CostPart::Waterbend(n) => {
                 dst[0] = (dst[0] + unit(f32::from(*n), 6.0)).clamp(0.0, 1.0);
@@ -421,6 +424,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::AttackWithAtLeastMatching { .. }
         | Trigger::AttackWithExactly(_)
         | Trigger::FirstAttackWithTotalPower(_)
+        | Trigger::AttackersNumber { .. }
         | Trigger::AttacksAndIsntBlocked(_)
         | Trigger::AttacksAlone(_)
         | Trigger::Exerted(_)
@@ -436,6 +440,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Rampage => dst[4] = 1.0,
         Trigger::DealsCombatDamage(_)
         | Trigger::DealsCombatDamageToPlayer(_)
+        | Trigger::DealsCombatDamageToPlayerWithout { .. }
         | Trigger::DealsCombatDamageToYou(_)
         | Trigger::OneOrMoreDealCombatDamageToPlayer(_)
         | Trigger::GroupDealsCombatDamageToPlayer(_)
@@ -445,6 +450,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::DealsCombatDamageToCreature(_) => dst[5] = 1.0,
         Trigger::DealsDamage(_)
         | Trigger::DealsDamageOfExactly { .. }
+        | Trigger::DealsExactDamageToPlayer { .. }
         | Trigger::DealsDamageToOpponent(_)
         | Trigger::DealsDamageToPlayer { .. }
         | Trigger::DealsNoncombatDamageToPlayer { .. }
@@ -463,6 +469,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::InstantCastAfterFirst { .. }
         | Trigger::FirstNoncreatureSpellCast(_)
         | Trigger::SpellCastTargeting { .. }
+        | Trigger::SpellCastAt { .. }
+        | Trigger::SpellOrAbility { .. }
         | Trigger::SpellWarped { .. }
         | Trigger::CommittedCrime { .. }
         | Trigger::Expended { .. } => {
@@ -473,6 +481,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::PlaysAnotherLand
         | Trigger::GainsLife(_)
         | Trigger::LosesLife(_)
+        | Trigger::LosesExactLifeTo { .. }
         | Trigger::LifeFirstTimeEachTurn { .. }
         | Trigger::Draws(_)
         | Trigger::DrawsExceptFirst(_)
@@ -511,6 +520,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::CycledThis
         | Trigger::Performs { .. }
         | Trigger::CountersPut { .. }
+        | Trigger::LoyaltyAbilityActivatedFor { .. }
+        | Trigger::WhenYouDo
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }
@@ -630,6 +641,9 @@ fn encode_static_into(sa: &StaticAbility, ch: &mut EffectChannels) {
             baylee_cards_dsl::LifeGainOp::Add(extra) => {
                 ch.life_gain += (*extra as f32).min(3.0);
             }
+            baylee_cards_dsl::LifeGainOp::Lose => {
+                ch.damage_any += 1.0;
+            }
         },
         Modifier::PreventDamageRemovingCounters { then, .. } => {
             ch.pump_pt += 0.5;
@@ -681,6 +695,7 @@ fn encode_replacement_into(rule: &ReplacementRule, ch: &mut EffectChannels) {
             ch.reanimate += 0.5;
         }
         ReplacementRule::DoubleTokenCreation { .. }
+        | ReplacementRule::MayCreateTokensInstead { .. }
         | ReplacementRule::MultiplyTypedTokens { .. }
         | ReplacementRule::OpponentsExtraDrawsCreateToken(_) => {
             ch.tokens_create += 2.0;

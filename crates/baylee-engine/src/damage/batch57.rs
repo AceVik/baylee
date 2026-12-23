@@ -536,6 +536,28 @@ pub(super) fn damage_recipients_match(
             }),
             DamageTarget::Player(_) => false,
         },
+        DamageRecipients::PlayersOrPermanents(who, filter) => match recipient {
+            DamageTarget::Player(player) => {
+                super::candidates::effect_affects_player(effect, who, state, player)
+            }
+            DamageTarget::Object(target) => state.object(target).is_some_and(|object| {
+                let source = effect.source.unwrap_or(object.id);
+                crate::eval::matches_with_context(
+                    filter,
+                    state,
+                    object,
+                    effect.controller,
+                    crate::text_changes::RuleContext {
+                        source,
+                        text: state.effect_text(effect),
+                        resolved_name: None,
+                        resolved_subtype: state.object(source).and_then(|o| o.chosen_subtype),
+                        reference: None,
+                        event_mana_value: None,
+                    },
+                )
+            }),
+        },
         DamageRecipients::PlayersOrTheirPermanents(who) => {
             let player = match recipient {
                 DamageTarget::Player(player) => player,

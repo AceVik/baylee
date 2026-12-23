@@ -32,8 +32,7 @@ card!(
         },
         &[Effect::PlayerMayPayTogether(&PriceTogether {
             player: PlayerRel::You,
-            objects: Some((&CostPart::TapOther(&COST1), 2)),
-            life: 0,
+            cost: cost!(TapOther(&COST1), TapOther(&COST1)),
             paid: &[Effect::draw(1)],
             unpaid: &[Effect::SacrificeFilter {
                 who: PlayerRel::You,

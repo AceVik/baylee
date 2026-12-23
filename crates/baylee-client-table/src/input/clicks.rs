@@ -87,6 +87,9 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
             let number = duel.reveals.current().map(|r| r.number);
             duel.reveal_fold.toggle(number);
         }
+        MenuAction::ShowDungeon(player) => super::dungeon::show(duel, Some(player)),
+        MenuAction::CloseDungeon => super::dungeon::show(duel, None),
+        MenuAction::ReadRoom(room) => duel.dungeons.read = Some(room),
         MenuAction::ToggleAiLog => duel.ai_log_open = !duel.ai_log_open,
         MenuAction::Remembered => {
             show_game_menu(duel, true, Some(crate::recall::ListAt::default()));
@@ -181,9 +184,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // says.
         MenuAction::CancelCast => duel.cancel_cast(),
         MenuAction::DeclinePayment => decline_payment(duel),
-        MenuAction::UnstagePayment => {
-            duel.unstage_all();
-        }
+        MenuAction::UnstagePayment | MenuAction::PayLife(_) => correct_the_draft(duel, action),
         MenuAction::HoldForStack => {
             if duel.can_hold_for_stack()
                 && let Some(action) = duel.hold_action(false)
@@ -203,6 +204,16 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
 pub(super) fn decline_payment(duel: &mut Duel) {
     if duel.paying() && duel.mana_run.is_none() {
         duel.submit(PlayerAction::PassPriority);
+    }
+}
+
+/// The pay row's own corrections of the draft: the reset, and a Phyrexian
+/// symbol's switch. Neither sends anything.
+fn correct_the_draft(duel: &mut Duel, action: MenuAction) {
+    if let MenuAction::PayLife(symbol) = action {
+        duel.switch_life(u32::from(symbol));
+    } else {
+        duel.unstage_all();
     }
 }
 

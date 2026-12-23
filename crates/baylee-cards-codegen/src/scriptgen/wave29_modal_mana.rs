@@ -744,6 +744,7 @@ impl Tx<'_> {
                 "Effect::PlayerMayPayManaEachThenElse {{ player: {payer}, each: mana!(\"{each}\"), times: {times}, paid: &[{paid_list}], unpaid: &[{unpaid_list}] }}"
             )),
             Price::Together(price) => Some(price.effect(payer, &paid_list, &unpaid_list)),
+            Price::ItsManaCost => self.deny("the source's own mana cost, paid or not".to_string()),
             Price::Part(part) => match super::lane_faults::Together::of_one(&part) {
                 Some(price) => Some(price.effect(payer, &paid_list, &unpaid_list)),
                 None => self.deny(format!(

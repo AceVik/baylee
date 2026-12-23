@@ -710,4 +710,22 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
         &token::CAT_1_1_WHITE_A767DE235,
         &["{T}: Put a loyalty counter on each planeswalker you control."],
     ),
+    // The City on the Edge of Forever.
+    (
+        &token::HUMAN_0_1_WHITE_A98EA4067,
+        &["Permanents can't phase in."],
+    ),
+    // Zagorka, Mother of Sanctum.
+    (
+        &token::SANCTUM_A20C146E5,
+        &["{T}: Add one mana of any color."],
+    ),
+    // Selenia, the Cursed Heart. The compiled Aura spell precedes the rule.
+    (
+        &token::SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339,
+        &[
+            "Enchant player",
+            "If enchanted player would lose life, they lose twice that much life instead.",
+        ],
+    ),
 ];

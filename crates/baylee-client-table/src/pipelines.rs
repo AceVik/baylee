@@ -9,10 +9,10 @@
 //! frame, so this lets them arrive one after the other. What waits for a
 //! finished scene (`arrival`) waits for them too.
 //!
-//! Shaders that others import are never held back: a missing import does not
-//! say its name. One may still look like the end of a pipeline, because it is
-//! a program of its own elsewhere (the finish of the rank paintings), so what
-//! a shader imports is let go as soon as that shader arrives.
+//! A shader that only others import has no entry point and is not held back,
+//! because a missing import does not say its name. One that has both (the
+//! finish of the rank emblems) is held, and found by handing over what is held,
+//! one a frame, for as long as a pipeline waits for an import.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -34,8 +34,6 @@ struct Stock {
     held: HashSet<Id>,
     /// The one a pipeline waits for, to be handed over next.
     due: Option<Id>,
-    /// Kept although others import them, to be handed over at once.
-    imported: Vec<Id>,
 }
 
 impl Stock {
@@ -44,17 +42,27 @@ impl Stock {
         self.arrived.drain(..)
     }
 
-    /// Lets go of what another shader imports.
-    fn release(&mut self, imported: impl Fn(Id) -> bool) {
-        self.arrived.retain(|id| !imported(*id));
-        self.imported
-            .extend(self.held.extract_if(|id| imported(*id)));
-    }
-
-    /// One at a time: the next is chosen once this one is gone.
-    fn choose(&mut self, mut missing: impl Iterator<Item = Id>) {
-        if self.due.is_none() {
-            self.due = missing.find(|id| self.held.remove(id));
+    /// One at a time: the next is chosen once this one is gone. `missing` is
+    /// what each waiting pipeline lacks, `None` for an import, which has no
+    /// name: it may be any of those held, so they go in turn.
+    fn choose(&mut self, missing: impl Iterator<Item = Option<Id>>) {
+        if self.due.is_some() {
+            return;
+        }
+        let mut unnamed = false;
+        for lacks in missing {
+            match lacks {
+                Some(id) if self.held.remove(&id) => {
+                    self.due = Some(id);
+                    return;
+                }
+                Some(_) => {}
+                None => unnamed = true,
+            }
+        }
+        if unnamed && let Some(id) = self.held.iter().min().copied() {
+            self.held.remove(&id);
+            self.due = Some(id);
         }
     }
 }
@@ -68,7 +76,7 @@ impl Shelf {
     }
 }
 
-/// Whether a shader of ours can be the end of a pipeline.
+/// Whether a shader is one of ours that a pipeline can end in.
 fn ours(shader: &Shader) -> bool {
     shader.path.starts_with("embedded://baylee_")
         && matches!(&shader.source, Source::Wesl(source) if source.contains("@fragment"))
@@ -79,37 +87,20 @@ fn arrive(
     shaders: Res<Assets<Shader>>,
     mut events: MessageReader<AssetEvent<Shader>>,
 ) {
-    let mut came = false;
     for event in events.read() {
         if let AssetEvent::Added { id } = event
-            && let Some(shader) = shaders.get(*id)
+            && shaders.get(*id).is_some_and(ours)
         {
-            came = true;
-            if ours(shader) {
-                shelf.stock().arrived.push(*id);
-            }
+            shelf.stock().arrived.push(*id);
         }
-    }
-    if came {
-        let imports: HashSet<_> = shaders.iter().flat_map(|(_, s)| &s.imports).collect();
-        shelf.stock().release(|id| {
-            shaders
-                .get(id)
-                .is_some_and(|shader| imports.contains(&shader.import_path))
-        });
     }
 }
 
 /// The renderer takes a shader up when it is told that it changed.
 fn hand_over(shelf: Res<Shelf>, mut events: MessageWriter<AssetEvent<Shader>>) {
-    let mut stock = shelf.stock();
-    let Stock { due, imported, .. } = &mut *stock;
-    events.write_batch(
-        due.take()
-            .into_iter()
-            .chain(imported.drain(..))
-            .map(|id| AssetEvent::Modified { id }),
-    );
+    if let Some(id) = shelf.stock().due.take() {
+        events.write(AssetEvent::Modified { id });
+    }
 }
 
 /// Render world, before any pipeline is made.
@@ -127,11 +118,14 @@ fn choose(shelf: Res<Shelf>, cache: Res<PipelineCache>) {
     shelf
         .stock()
         .choose(cache.pipelines().filter_map(|pipeline| {
-            let CachedPipelineState::Err(ShaderCacheError::ShaderNotLoaded(id)) = &pipeline.state
-            else {
+            let CachedPipelineState::Err(error) = &pipeline.state else {
                 return None;
             };
-            Some(*id)
+            match error {
+                ShaderCacheError::ShaderNotLoaded(id) => Some(Some(*id)),
+                ShaderCacheError::ShaderImportNotYetAvailable => Some(None),
+                _ => None,
+            }
         }));
 }
 
@@ -176,62 +170,6 @@ mod tests {
             .collect()
     }
 
-    /// The finish of the rank paintings is a program of its own in the gallery
-    /// and an import here. Held back, no pipeline would ever name it.
-    #[test]
-    fn what_another_shader_imports_is_not_kept() {
-        let shelf = Shelf::default();
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Shader>();
-        main_world(&mut app, shelf.clone());
-        let add = |app: &mut App, source: &'static str, path: &'static str| {
-            app.world_mut()
-                .resource_mut::<Assets<Shader>>()
-                .add(Shader::from_wesl(source, path))
-        };
-        let finish = "@fragment fn fs() {} fn shine() -> f32 { return 1.0; }";
-        let surface = "import baylee_client_table::rank_art::finish::shine;
-            @fragment fn fragment() { let x = shine(); }";
-
-        // Both in one frame: it is never taken from the renderer.
-        let together = [
-            add(
-                &mut app,
-                finish,
-                "embedded://baylee_client_table/rank_art/finish.wesl",
-            ),
-            add(
-                &mut app,
-                surface,
-                "embedded://baylee_client_table/rank_art/surface.wesl",
-            ),
-        ];
-        app.update();
-        let held: Vec<_> = shelf.stock().hold().collect();
-        assert_eq!(held, [together[1].id()], "only the end of the pipeline");
-        assert!(told(&mut app).is_empty());
-
-        // The import first: it comes back with the shader that asks for it.
-        let other = "import baylee_client_table::ranks::polish::shine;
-            @fragment fn fragment() { let x = shine(); }";
-        let first = add(
-            &mut app,
-            finish,
-            "embedded://baylee_client_table/ranks/polish.wesl",
-        );
-        app.update();
-        let held: Vec<_> = shelf.stock().hold().collect();
-        assert_eq!(held, [first.id()], "nobody has asked for it yet");
-        let _asks = add(
-            &mut app,
-            other,
-            "embedded://baylee_client_table/ranks/crown.wesl",
-        );
-        app.update();
-        assert_eq!(told(&mut app), [first.id()]);
-    }
-
     /// The table's pipelines all become due in one frame; their shaders come
     /// one a frame, and only those that were kept back.
     #[test]
@@ -270,15 +208,62 @@ mod tests {
         let mut missing = kept.clone();
         for _ in 0..kept.len() {
             let asked = missing.iter().copied().chain([imported.id(), bevys.id()]);
-            shelf.stock().choose(asked);
+            shelf.stock().choose(asked.map(Some));
             app.update();
             let now = told(&mut app);
             assert_eq!(now.len(), 1, "one a frame");
             missing.retain(|id| *id != now[0]);
         }
         assert!(missing.is_empty(), "and each of them once");
-        shelf.stock().choose(kept.iter().copied());
+        shelf.stock().choose(kept.iter().copied().map(Some));
         app.update();
         assert!(told(&mut app).is_empty());
+    }
+
+    /// The finish of the rank emblems has an entry point of its own, so it is
+    /// held, and others import it. No pipeline asks for it by name: the
+    /// emblem's waited for ever, and with it the cover before a game.
+    #[test]
+    fn a_held_shader_that_others_import_is_handed_over_too() {
+        let shelf = Shelf::default();
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Shader>();
+        main_world(&mut app, shelf.clone());
+        let mut shaders = app.world_mut().resource_mut::<Assets<Shader>>();
+        // Held on to: Bevy drops a shader nobody has a handle of.
+        let others = [
+            "embedded://baylee_client_table/shaders/felt.wesl",
+            "embedded://baylee_client_table/shaders/mat.wesl",
+            "embedded://baylee_client_table/shaders/sky.wesl",
+        ]
+        .map(|path| shaders.add(Shader::from_wesl("@fragment fn fragment() {}", path)));
+        let finish = shaders.add(Shader::from_wesl(
+            include_str!("../../../art/baylee/ranks/finish.wgsl"),
+            "embedded://baylee_client_table/rank_art/finish.wesl",
+        ));
+        app.update();
+        assert_eq!(shelf.stock().hold().count(), others.len() + 1);
+        told(&mut app);
+
+        shelf
+            .stock()
+            .choose([None, Some(others[2].id())].into_iter());
+        app.update();
+        assert_eq!(
+            told(&mut app),
+            [others[2].id()],
+            "one with a name goes first"
+        );
+
+        let mut given = Vec::new();
+        while !given.contains(&finish.id()) {
+            shelf.stock().choose([None].into_iter());
+            app.update();
+            let now = told(&mut app);
+            assert_eq!(now.len(), 1, "the emblem's pipeline waits for ever");
+            given.extend(now);
+        }
+        assert!(given.len() <= others.len(), "and nothing goes twice");
     }
 }

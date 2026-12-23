@@ -24,7 +24,8 @@ impl DrawerRevision {
             .is_some_and(|i| i.is_combat() || matches!(i.pending(), Pending::ChooseTargets { .. }));
         let touch = input == InputClass::Touch;
         let inspectable = !self.previews.is_empty();
-        let fitted = touch && (card_list || inspectable || self.compact.is_some());
+        let fitted =
+            touch && (card_list || inspectable || self.compact.is_some() || self.map.is_some());
         self.phone = TableFrame::of(space.x, space.y) == TableFrame::Phone
             || (card_list && window.height() < 500.)
             || fitted;
@@ -36,7 +37,7 @@ impl DrawerRevision {
         } else {
             Controls::default()
         };
-        if !self.rows.is_empty() && (card_list || (touch && inspectable)) {
+        if self.map.is_some() || (!self.rows.is_empty() && (card_list || (touch && inspectable))) {
             let usable = crate::hud::scale::SafeEdges::content_size(
                 crate::hud::scale::space(window, ui),
                 safe.margin(window, scale),

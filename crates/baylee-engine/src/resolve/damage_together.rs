@@ -207,7 +207,7 @@ fn reads_an_outcome(amount: &Amount, depth: u8) -> bool {
                 | ThisWay::ExcessDamage
                 | ThisWay::DamagePrevented
         ),
-        Amount::ThisWayBy { .. } => true,
+        Amount::ThisWayBy { .. } | Amount::PlayersThisWay(_) => true,
         Amount::Half { base, .. }
         | Amount::Divided { base, .. }
         | Amount::Times { base, .. }

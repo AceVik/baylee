@@ -50,11 +50,15 @@ impl HeaderPress {
                 }
             }
             HeaderPress::TowerBadges => open_tower_badges(cx),
-            HeaderPress::CopyHandle => {
-                if let Some(handle) = copyable_handle(cx.state) {
-                    cx.state.clipboard_out = Some(handle.to_owned());
-                }
+            HeaderPress::YourAccount => {
                 cx.state.header_menu = None;
+                if !cx.state.settings.is_open() {
+                    cx.state.settings = SettingsPane::Open;
+                }
+                crate::settingsui::show(
+                    cx.state,
+                    baylee_client_core::settings_map::Section::Account,
+                );
             }
             #[cfg(not(target_arch = "wasm32"))]
             HeaderPress::PlayerProfile => {

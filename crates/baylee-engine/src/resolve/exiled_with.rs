@@ -4,6 +4,7 @@
 //! [`Effect::LinkRemembered`]: baylee_cards_dsl::Effect::LinkRemembered
 
 use super::{GameState, Resolution, subjects};
+use crate::event::GameEvent;
 use crate::object::{LinkUntil, Rider};
 use crate::zone::Zone;
 use baylee_core::ids::{DamageSourceRef, ObjectId};
@@ -13,7 +14,7 @@ use baylee_core::ids::{DamageSourceRef, ObjectId};
 ///
 /// [`Effect::ExileTargetsWithSource`]: baylee_cards_dsl::Effect::ExileTargetsWithSource
 pub(super) fn link_remembered(state: &mut GameState, res: &Resolution) {
-    bind(state, res, None);
+    bind(state, res, |_, _| None);
 }
 
 /// The same bond, and the cards go back to `from` as the source leaves the
@@ -28,10 +29,39 @@ pub(super) fn hold_remembered(
         baylee_cards_dsl::ZoneRef::Graveyard => LinkUntil::HostLeavesToGraveyard,
         _ => LinkUntil::HostLeaves,
     };
-    bind(state, res, Some(back));
+    bind(state, res, |_, _| Some(back));
 }
 
-fn bind(state: &mut GameState, res: &Resolution, until: Option<LinkUntil>) {
+/// The same, each card going back to the zone it was exiled from.
+pub(super) fn hold_remembered_where_found(state: &mut GameState, res: &Resolution) {
+    bind(state, res, |state, card| {
+        let from = state
+            .journal
+            .entries()
+            .iter()
+            .rev()
+            .find_map(|entry| match entry.event {
+                GameEvent::ZoneChanged {
+                    object,
+                    from,
+                    to: Zone::Exile,
+                    ..
+                } if object == card => Some(from),
+                _ => None,
+            })?;
+        Some(match from {
+            Zone::Hand => LinkUntil::HostLeavesToHand,
+            Zone::Graveyard => LinkUntil::HostLeavesToGraveyard,
+            _ => LinkUntil::HostLeaves,
+        })
+    });
+}
+
+fn bind(
+    state: &mut GameState,
+    res: &Resolution,
+    until: impl Fn(&GameState, ObjectId) -> Option<LinkUntil>,
+) {
     let Some(source) = state
         .recorded_ability_source(res.on_stack)
         .or_else(|| subjects::source(state, res))
@@ -69,6 +99,7 @@ fn bind(state: &mut GameState, res: &Resolution, until: Option<LinkUntil>) {
         },
     ];
     for card in exiled {
+        let until = until(state, card);
         if let Some(card) = state.object_mut(card) {
             for bond in bonds {
                 if !card.riders.contains(&bond) {

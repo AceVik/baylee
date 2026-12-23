@@ -1222,6 +1222,11 @@ impl GameState {
                     version,
                 });
             }
+            if let (DelayedWhen::PlayerLoses { .. }, DelayedAction::GeneralTrigger(spec)) =
+                (delayed.when, &delayed.action)
+            {
+                out.extend(spec.related_objects.iter().copied());
+            }
             delayed_references(&delayed.action, &mut out);
         }
         out
@@ -1381,7 +1386,8 @@ pub(crate) fn delayed_references(action: &DelayedAction, out: &mut BTreeSet<Dama
             out.insert(affected);
         }
         DelayedAction::DrawStepLifeLoss { source, .. }
-        | DelayedAction::PrintedTrigger { source, .. } => {
+        | DelayedAction::PrintedTrigger { source, .. }
+        | DelayedAction::RulesForTurn { source, .. } => {
             out.insert(source);
         }
         DelayedAction::ReturnExiledGroup {

@@ -211,6 +211,10 @@ pub struct LobbyState {
     /// What the import and export dialogs asked of the clipboard and the
     /// file system this frame, for `buildui::transfer::act` to carry out.
     pub(crate) transfer_asks: Vec<crate::buildui::transfer::Ask>,
+    /// The system's file dialog: what is asked of it, and its answer.
+    pub(crate) files: crate::filepick::Desk,
+    /// The account page: what was read of the account, the picture being cut.
+    pub(crate) account: crate::account::Desk,
     /// The assistant over the builder's search and the Create-table form
     /// (`assistant`).
     pub(crate) assist: assistant::Assist,
@@ -219,6 +223,8 @@ pub struct LobbyState {
     /// Shared search/filter/sort state for the reusable `DeckPicker` widget.
     pub(crate) deck_picker: deck_picker::State,
     pub(crate) room_deck_seat: Option<u32>,
+    /// The chair whose deck's warnings the player keeps in view or put away.
+    room_reasons: room::reasons::Held,
     /// The seat whose optional starting-position editor is expanded.
     pub(crate) room_setup_seat: Option<u8>,
     starts: room::presets::State,
@@ -267,6 +273,9 @@ pub struct LobbyState {
     /// Unread social items (chat messages + incoming friend/table/group requests)
     /// routed into the header notification bell.
     pub(crate) social_unread: usize,
+    /// The place the waiting room's page keeps for the table's chat
+    /// (`social::window::RoomChat`), while there is one.
+    pub(crate) room_chat: Option<crate::social::window::RoomChat>,
     /// What social keeps standing in the bell while it is true (unread
     /// messages, friend requests, table and group invitations), each with
     /// its mark.
@@ -326,6 +335,9 @@ pub struct LobbyState {
     /// The guest book on the painted home.
     pub(crate) book: home::Opened,
     draft: drafting::Desk,
+    /// A pretended gateway for the draft, in tests and in the harness.
+    #[cfg(any(test, feature = "dev-control"))]
+    draft_fixture: Option<drafting::fixture::Pod>,
     planes: Option<planes::Practice>,
     /// The Replays tab, and a replay being opened.
     pub(crate) replays: replays::ReplaysUi,
@@ -463,6 +475,16 @@ impl LobbyState {
         self.central.as_ref().and_then(|state| state.handle.clone())
     }
 
+    /// The settings screen, open at `section`.
+    #[cfg(test)]
+    pub(crate) fn open_settings_for_test(
+        &mut self,
+        section: baylee_client_core::settings_map::Section,
+    ) {
+        self.settings = SettingsPane::Open;
+        crate::settingsui::show(self, section);
+    }
+
     /// Whether there is no other gateway to go to: a page plays at the one that
     /// served it.
     #[cfg_attr(not(target_arch = "wasm32"), allow(clippy::unused_self))]
@@ -528,6 +550,7 @@ impl LobbyState {
     ) -> bool {
         if section == baylee_client_core::settings_map::Section::Account
             && self.lobby.token().is_none()
+            && !self.central_ready()
         {
             return false;
         }
@@ -723,11 +746,14 @@ impl LobbyState {
             drafts: crate::buildui::draft::Drafts::default(),
             deck_saves: baylee_client_core::deckbuilder::saves::SaveLine::default(),
             transfer_asks: Vec::new(),
+            files: crate::filepick::Desk::default(),
+            account: crate::account::Desk::default(),
             assist: assistant::Assist::default(),
             commander_pick: None,
             hub: Hub::Play,
             deck_picker: deck_picker::State::default(),
             room_deck_seat: None,
+            room_reasons: None,
             room_setup_seat: None,
             starts: room::presets::State::default(),
             team_batch: None,
@@ -754,6 +780,7 @@ impl LobbyState {
             retry_feed: false,
             bell: client_core::lobby::strips::Bell::default(),
             social_unread: 0,
+            room_chat: None,
             social_notices: Vec::new(),
             update_notice: None,
             ranked_found: None,
@@ -779,6 +806,8 @@ impl LobbyState {
             play: play::PlayUi::default(),
             book: home::Opened::default(),
             draft: drafting::Desk::default(),
+            #[cfg(any(test, feature = "dev-control"))]
+            draft_fixture: None,
             planes: None,
             replays: replays::ReplaysUi::default(),
             challenges: challenges::Ui::default(),
@@ -1302,10 +1331,10 @@ mod build_press;
 pub(crate) mod card_fill;
 mod challenges;
 mod clicks;
-mod confirm;
+pub(crate) mod confirm;
 pub(crate) mod decks;
 pub(crate) mod decksave;
-mod drafting;
+pub(crate) mod drafting;
 pub(crate) mod echoes;
 mod editing;
 mod end_screen;
@@ -1317,7 +1346,7 @@ mod planes;
 #[cfg(target_arch = "wasm32")]
 mod websign;
 pub(crate) use focusing::Primary;
-mod header;
+pub(crate) mod header;
 pub(crate) use header::Notice;
 pub(crate) mod front;
 #[cfg(not(target_arch = "wasm32"))]
@@ -1365,7 +1394,8 @@ pub(crate) mod shortcuts;
 mod source;
 /// Profile pictures come from the website's origin (`portraits`).
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-pub(crate) use source::{CENTRAL_WEBSITE_URL, central_website_url};
+pub(crate) use source::CENTRAL_WEBSITE_URL;
+pub(crate) use source::{central_website_url, open_address};
 mod systems;
 pub(crate) mod table_settings;
 pub(crate) mod thumbnails;

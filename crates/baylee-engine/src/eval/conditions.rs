@@ -923,6 +923,7 @@ pub fn condition_holds_with_context(
         Condition::IsSolved => state
             .object(source)
             .is_some_and(|object| object_is_solved(state, object)),
+        Condition::IsHarnessed => state.object(source).is_some_and(object_is_harnessed),
         Condition::ChosenMode(mode) => state.object(source).is_some_and(|object| {
             object
                 .riders
@@ -993,6 +994,12 @@ pub fn condition_holds_with_context(
                 seats
                     .iter()
                     .any(|p| state.per_turn.dilemmas_faced.0.items.contains(p))
+            })
+        }
+        Condition::NoncombatDamageLastTurn(who) => {
+            super::players_for_source(who, state, you, Some(source)).is_some_and(|seats| {
+                let dealt = &state.per_turn.noncombat_damage_last_turn.0.items;
+                seats.iter().any(|p| dealt.contains(p))
             })
         }
         Condition::CommittedCrimeThisTurn(who) => {
@@ -1286,6 +1293,9 @@ pub(crate) fn intervening_if_for_event(
         Some(Condition::IsSolved) => state
             .damage_source(source, version)
             .is_some_and(|object| object.riders.contains(&crate::object::Rider::Solved)),
+        Some(Condition::IsHarnessed) => state
+            .damage_source(source, version)
+            .is_some_and(|object| object.riders.contains(&crate::object::Rider::Harnessed)),
         Some(Condition::ChosenMode(mode)) => {
             state.damage_source(source, version).is_some_and(|object| {
                 object
@@ -1551,6 +1561,9 @@ pub(crate) fn condition_with_event_amount(
         Condition::IsSolved => state
             .damage_source(context.source, source_version)
             .is_some_and(|object| object.riders.contains(&crate::object::Rider::Solved)),
+        Condition::IsHarnessed => state
+            .damage_source(context.source, source_version)
+            .is_some_and(|object| object.riders.contains(&crate::object::Rider::Harnessed)),
         Condition::ControlledSubtypeOnCast(sub) => state
             .damage_source(context.source, source_version)
             .is_some_and(|object| {
@@ -1947,6 +1960,12 @@ fn object_is_suspected(_state: &GameState, object: &crate::object::GameObject) -
     object.zone == Zone::Battlefield
         && !object.status.contains(crate::object::Status::PHASED_OUT)
         && object.riders.contains(&crate::object::Rider::Suspected)
+}
+
+fn object_is_harnessed(object: &crate::object::GameObject) -> bool {
+    object.zone == Zone::Battlefield
+        && !object.status.contains(crate::object::Status::PHASED_OUT)
+        && object.riders.contains(&crate::object::Rider::Harnessed)
 }
 
 fn object_is_solved(_state: &GameState, object: &crate::object::GameObject) -> bool {

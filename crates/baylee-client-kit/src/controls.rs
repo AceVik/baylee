@@ -21,7 +21,7 @@ use bevy::ui::{BackgroundGradient, ColorStop, InterpolationColorSpace, LinearGra
 mod compact;
 pub use compact::{
     attach_tooltip, button_compact, button_compact_squared, button_compact_wide,
-    button_compact_with, segmented_compact, segmented_icons_compact,
+    button_compact_with, segmented_compact, segmented_icons_compact, tooltip_sheet,
 };
 
 /// Fonts, sizing and the active interface language.
@@ -114,6 +114,16 @@ pub struct Tooltip(pub Entity);
 /// Rich previews are also available from keyboard focus while the action is enabled.
 #[derive(Component)]
 pub struct FocusTooltip;
+
+/// What the player ordered for one tooltip. It outranks the pointer, the
+/// focus and the finger until the owner takes it off again.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TooltipHold {
+    /// It stays, also with the pointer and the focus elsewhere.
+    Open,
+    /// It is put away, although one of them still rests on its owner.
+    Shut,
+}
 
 fn cleanup_tooltip(
     mut world: bevy::ecs::world::DeferredWorld,
@@ -710,7 +720,7 @@ pub fn show_tooltips(
         &Tooltip,
         Option<&PickingInteraction>,
         Has<Disabled>,
-        Has<FocusTooltip>,
+        (Has<FocusTooltip>, Option<&TooltipHold>),
         Option<&ComputedNode>,
         Option<&UiGlobalTransform>,
     )>,
@@ -740,15 +750,16 @@ pub fn show_tooltips(
         .filter(|&(scrim, _)| tooltip_owner_visible(scrim, &parents, &owner_vis, &owner_nodes))
         .map(|(_, z)| z.0)
         .max();
-    for (owner, tip, interaction, is_disabled, focus_tip, computed, transform) in &owners {
+    for (owner, tip, interaction, is_disabled, (focus_tip, hold), computed, transform) in &owners {
         let by_pick = interaction.is_some_and(|i| *i != PickingInteraction::None);
         let by_hover = !by_pick && hovered_has_ancestor(owner, hovers.as_deref(), &parents);
         let keyboard_tip = focus_tip && focus_visible.as_ref().is_none_or(|visible| visible.0);
         let by_focus = (is_disabled || keyboard_tip) && focused == Some(owner);
         let above_modal = modal_floor
             .is_none_or(|floor| effective_global_z(owner, &parents, &global_zs) >= floor);
-        let requested = match touch.as_deref() {
-            Some(t) if t.active => t.owner == Some(owner),
+        let requested = match (hold, touch.as_deref()) {
+            (Some(hold), _) => *hold == TooltipHold::Open,
+            (None, Some(t)) if t.active => t.owner == Some(owner),
             _ => by_pick || by_hover || by_focus,
         };
         let active = above_modal
@@ -1782,7 +1793,8 @@ pub fn slider_with_readout(
         .spawn((
             Node {
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(12.0),
+                // The knob stands half over the track's end.
+                column_gap: kit.m.px(20.0),
                 ..width
             },
             Pickable::IGNORE,
@@ -1796,7 +1808,7 @@ pub fn slider_with_readout(
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
+            BackgroundColor(tokens::DISABLED.with_alpha(0.25)),
             Pickable::IGNORE,
         ))
         .id();

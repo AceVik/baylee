@@ -8,24 +8,23 @@
 
 use super::submitted_deck::{SubmittedDeck, chosen};
 use super::{LobbyListing, hydrate_rules, loaded_deck, room_list, tables::owned};
-use crate::lobby::{LobbyState, pool, pool::Pooled};
+use crate::lobby::pool::{self, MAX_ROOM_TEXT, Pooled};
+use crate::lobby::{LobbyState, warnings::Terms};
 use crate::{
     Deck, Deserialize, ErrorBody, HeaderMap, Json, Path, Serialize, Shared, State, StatusCode,
     authed, db_down, err, listing, store,
 };
+use axum::body::Bytes;
 use baylee_cards::formats::FREEFORM;
 use baylee_catalog::PoolFacts;
+use serde::Deserializer;
+use serde::de::{IgnoredAny, SeqAccess, Visitor};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Weak};
 
 /// The largest body [`set`] reads: a full set of large decks lent by a
 /// private library.
 pub(crate) const MAX_BODY: usize = 1024 * 1024;
-
-/// The most deck text the chairs of one room may hold together, in bytes.
-/// They are kept in memory while the room stands and in its row while the
-/// game runs. A Commander deck with a printing on every row is about 10 KB.
-const MAX_ROOM_TEXT: usize = 2 * 1024 * 1024;
 
 /// One deck of a set: exactly one of the two.
 ///
@@ -57,7 +56,34 @@ pub(crate) struct NamedDeck {
 pub(crate) struct ChairDecksBody {
     /// @description At most 12, each a different deck.
     /// @openapi maxItems: 12
+    #[serde(deserialize_with = "one_too_many_at_most")]
     decks: Vec<NamedDeck>,
+}
+
+/// Reads no more decks than it takes to refuse a body for having too many: an
+/// empty one is three bytes of text and seventy times that in memory.
+fn one_too_many_at_most<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<NamedDeck>, D::Error> {
+    struct Few;
+    impl<'de> Visitor<'de> for Few {
+        type Value = Vec<NamedDeck>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a list of decks")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut decks = Vec::new();
+            while decks.len() <= baylee_protocol::decksets::MAX {
+                match seq.next_element()? {
+                    Some(deck) => decks.push(deck),
+                    None => return Ok(decks),
+                }
+            }
+            while seq.next_element::<IgnoredAny>()?.is_some() {}
+            Ok(decks)
+        }
+    }
+    from.deserialize_seq(Few)
 }
 
 /// Gives a chair without a person the decks it draws from.
@@ -79,7 +105,8 @@ pub(crate) struct ChairDecksBody {
 /// @insert `SessionRefusals`
 /// @path-param id: String "The room's game id"
 /// @path-param seat: usize "The chair, counted from 0"
-/// @return 400: `$ErrorBody` "More than 12 decks, one named twice or in two ways, or one that does not read"
+/// @body `$ChairDecksBody`
+/// @return 400: `$ErrorBody` "More than 12 decks, one named twice, in two ways or in none (`choose one deck source`, as for a body that is not one), or one that does not read"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), the caller is not the host (`only the host arranges seats`), or a deck is someone else's (`not your deck`)"
 /// @return 404: `$ErrorBody` "No such room (`no such game`), chair (`no such seat`) or deck (`no such deck`)"
 /// @return 409: `$ErrorBody` "The game has started, a ranked, lab, Tower, Adventure or challenge table (`this table's decks are fixed`), someone sits in the chair, the room's list or the chair's bridge changed meanwhile (`the table's list changed`, `the chair changed`), or a deck holds a card blocked here or does not keep to the room's list"
@@ -90,28 +117,32 @@ pub(crate) async fn set(
     State(state): State<Shared>,
     headers: HeaderMap,
     Path((id, seat)): Path<(String, usize)>,
-    Json(body): Json<ChairDecksBody>,
+    body: Bytes,
 ) -> Result<Json<LobbyListing>, (StatusCode, Json<ErrorBody>)> {
     let account_id = authed(&state, &headers).await?;
-    if body.decks.len() > baylee_protocol::decksets::MAX {
-        return Err(err(StatusCode::BAD_REQUEST, "too many decks for one chair"));
-    }
     if !state.chair_limiter.allow(&format!("decks:{account_id}")) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
     }
+    // Read only now: a stranger's megabyte stays the bytes it came as.
+    let body: ChairDecksBody = serde_json::from_slice(&body)
+        .map_err(|_| err(StatusCode::BAD_REQUEST, "choose one deck source"))?;
+    if body.decks.len() > baylee_protocol::decksets::MAX {
+        return Err(err(StatusCode::BAD_REQUEST, "too many decks for one chair"));
+    }
     // Asked before a deck is read, so that a caller with nothing to arrange
     // costs no more than this; and again below, where it counts.
-    let brought = may_arrange(&state, &id, seat, &account_id)?;
+    let (brought, terms) = may_arrange(&state, &id, seat, &account_id)?;
     let taken_back = body.decks.is_empty();
     let mut decks = named(&state, &account_id, body.decks).await?;
-    // Nothing from the host is the deck the chair's bridge came with, held
-    // to all that the host's own are.
+    // Nothing from the host is the deck the chair's bridge came with. It may
+    // be another player's, so nothing is asked of it here that the host could
+    // read an answer to: the listing marks the chair as it does after a new
+    // list, and its own ready and the start hold the deck to everything.
     if let Some(deck) = brought.clone().filter(|_| taken_back) {
-        let cards = loaded_deck(&deck)?;
-        state
-            .blocks
-            .check_loaded(&cards, time::OffsetDateTime::now_utc())?;
-        decks.push(Pooled::read(*deck, cards));
+        decks.push(match loaded_deck(&deck) {
+            Ok(cards) => Pooled::read(*deck, cards),
+            Err(_) => Pooled::from(*deck),
+        });
     }
     let guard = if decks.is_empty() {
         None
@@ -119,7 +150,10 @@ pub(crate) async fn set(
         room_list::guard(&state, &id).await?
     };
     let facts = room_list::review_facts(&state, guard.as_ref()).await;
-    if let Some(guard) = &guard {
+    for one in &decks {
+        one.judge(&terms, facts.as_ref());
+    }
+    if let Some(guard) = guard.as_ref().filter(|_| !taken_back) {
         for one in &decks {
             match one.loaded() {
                 Some(cards) => guard.admit_read(&one.deck, cards)?,
@@ -146,6 +180,9 @@ pub(crate) async fn set(
         if taken_back && chair.brought != brought {
             return Err(err(StatusCode::CONFLICT, "the chair changed"));
         }
+        let own = brought
+            .as_ref()
+            .is_none_or(|deck| deck.account_id == account_id);
         chair.give_set(decks);
         chair.mcp_offer = None;
         // An agent may replace the deck it uploaded, and none of the host's.
@@ -154,7 +191,12 @@ pub(crate) async fn set(
         if let Some(delegate) = chair.delegate.as_mut().filter(|delegate| delegate.mcp) {
             delegate.ready = false;
         }
-        game.review_decks(facts.as_ref(), Some(seat));
+        if let Some(guard) = guard.as_ref().filter(|_| taken_back) {
+            guard.mark_alone(chair);
+        }
+        // Only whoever chose a deck says that its cards may be named.
+        let confirmed = (!taken_back || own).then_some(seat);
+        game.review_decks(facts.as_ref(), confirmed);
     }
     state.lobby_moved();
     Ok(Json(listing(&state, &account_id).await))
@@ -173,7 +215,12 @@ fn holds(
         .filter(|chair| chair.seat != seat)
         .map(crate::lobby::LobbySeat::deck_text);
     let given = decks.iter().map(|one| pool::text_of(&one.deck));
-    if others.chain(given).sum::<usize>() > MAX_ROOM_TEXT {
+    let brought = game
+        .seats
+        .get(seat)
+        .and_then(|chair| chair.brought.as_deref());
+    let stays = brought.map(pool::text_of);
+    if others.chain(given).chain(stays).sum::<usize>() > MAX_ROOM_TEXT {
         return Err(err(
             StatusCode::PAYLOAD_TOO_LARGE,
             "the decks of this table are too long together",
@@ -215,18 +262,25 @@ fn arranged(
     Ok(())
 }
 
-/// [`arranged`] for a caller that holds no lobby lock, and the deck the
-/// chair's bridge brought.
+/// The deck a chair's bridge brought, and the table's terms for one that
+/// comes.
+type Arranged = (Option<Box<Deck>>, Terms);
+
+/// [`arranged`] for a caller that holds no lobby lock.
 fn may_arrange(
     state: &Shared,
     id: &str,
     seat: usize,
     account: &str,
-) -> Result<Option<Box<Deck>>, (StatusCode, Json<ErrorBody>)> {
+) -> Result<Arranged, (StatusCode, Json<ErrorBody>)> {
     let lobby = state.lobby.lock();
     arranged(&lobby, id, seat, account)?;
-    let chair = lobby.games.get(id).and_then(|game| game.seats.get(seat));
-    Ok(chair.and_then(|chair| chair.brought.clone()))
+    let game = lobby
+        .games
+        .get(id)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+    let brought = game.seats.get(seat).and_then(|chair| chair.brought.clone());
+    Ok((brought, game.terms()))
 }
 
 /// The decks a body names, each read and checked like a single one.
@@ -568,6 +622,24 @@ mod tests {
         assert_eq!(asked(&|game| game.state = LobbyState::Playing), fixed);
     }
 
+    /// A megabyte of empty decks is a third of a million of them.
+    #[test]
+    fn a_body_is_read_no_further_than_one_deck_too_many() {
+        let body = |decks: &str| {
+            serde_json::from_str::<ChairDecksBody>(&format!("{{\"decks\":[{decks}]}}"))
+        };
+        let many = vec!["{}"; 300_000].join(",");
+        let read = body(&many).expect("read to its end");
+        assert_eq!(read.decks.len(), baylee_protocol::decksets::MAX + 1);
+        assert!(read.decks.capacity() < 64);
+        assert_eq!(body("{},{}").ok().map(|body| body.decks.len()), Some(2));
+        assert!(body("{},7").is_err());
+        assert!(
+            body(&format!("{many},]")).is_err(),
+            "what is left is still read"
+        );
+    }
+
     /// The room's own bound: the chair asked about counts with what it is
     /// given and not with what it had.
     #[test]
@@ -594,13 +666,19 @@ mod tests {
         game.seats = vec![LobbySeat::open(0), LobbySeat::open(1)];
         game.seats[0].give_set(vec![deck(MAX_ROOM_TEXT / 4), deck(MAX_ROOM_TEXT / 4)]);
         game.seats[1].give_deck("had".into(), deck(MAX_ROOM_TEXT));
-        let half = || Pooled::from(deck(MAX_ROOM_TEXT / 2));
-        assert!(holds(&game, 1, &[half()]).is_ok());
-        assert_eq!(
-            holds(&game, 1, &[half(), deck(1).into()])
-                .err()
-                .map(|(status, _)| status),
-            Some(StatusCode::PAYLOAD_TOO_LARGE)
-        );
+        // Beside the names and formats, which count as well.
+        let half = || Pooled::from(deck(MAX_ROOM_TEXT / 2 - 100));
+        let too_long = |game: &LobbyGame, decks: &[Pooled]| {
+            holds(game, 1, decks).err().map(|(status, _)| status)
+        };
+        assert_eq!(too_long(&game, &[half()]), None);
+        let refused = Some(StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(too_long(&game, &[half(), deck(100).into()]), refused);
+        let mut told = deck(0);
+        told.description = Some("x".repeat(100));
+        assert_eq!(too_long(&game, &[half(), told.into()]), refused);
+        // What the chair's bridge brought stays beside what it is given.
+        game.seats[1].brought = Some(Box::new(deck(100)));
+        assert_eq!(too_long(&game, &[half()]), refused);
     }
 }

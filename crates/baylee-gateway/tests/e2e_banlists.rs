@@ -17,7 +17,7 @@ use common::{attach_agent, http, json_field, login, spawn_gateway};
 use serde_json::{Value, json};
 
 /// A fixture card's oracle id from the registry linked by the gateway.
-fn oracle_of(name: &str) -> &'static str {
+pub(crate) fn oracle_of(name: &str) -> &'static str {
     let index = baylee_cards::decks::by_name(name).expect("the fixture card has a pool index");
     baylee_cards::by_index(index)
         .expect("the fixture card is in the registry")
@@ -52,19 +52,19 @@ fn make_deck(port: u16, token: &str, name: &str, rows: &[&str], format: &str) ->
     json_field(&body, "deck_id").to_string()
 }
 
-fn new_list(port: u16, token: &str, name: &str, format: &str) -> Value {
+pub(crate) fn new_list(port: u16, token: &str, name: &str, format: &str) -> Value {
     let body = json!({"name": name, "format": format}).to_string();
     let (status, body) = http(port, "POST", "/banlists", Some(token), &body);
     assert_eq!(status, 200, "new list: {body}");
     serde_json::from_str(&body).expect("a list")
 }
 
-fn id_of(list: &Value) -> &str {
+pub(crate) fn id_of(list: &Value) -> &str {
     list["id"].as_str().expect("an id")
 }
 
 /// Writes the cards of a list.
-fn write_cards(port: u16, token: &str, id: &str, entries: &[(&str, &str)]) -> Value {
+pub(crate) fn write_cards(port: u16, token: &str, id: &str, entries: &[(&str, &str)]) -> Value {
     let entries: Vec<Value> = entries
         .iter()
         .map(|(oracle_id, status)| json!({"oracle_id": oracle_id, "status": status}))

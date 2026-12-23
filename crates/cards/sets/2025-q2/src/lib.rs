@@ -111,6 +111,8 @@ pub mod barrensteppe_siege;
 pub mod barret_avalanche_leader;
 #[path = "fin/barret_wallace.rs"]
 pub mod barret_wallace;
+#[path = "fin/bartz_and_boko.rs"]
+pub mod bartz_and_boko;
 #[path = "fin/battle_menu.rs"]
 pub mod battle_menu;
 #[path = "tdm/bearer_of_glory.rs"]
@@ -527,6 +529,8 @@ pub mod judgment_bolt;
 pub mod jumbo_cactuar;
 #[path = "fin/kain_traitorous_dragoon.rs"]
 pub mod kain_traitorous_dragoon;
+#[path = "tdm/karakyk_guardian.rs"]
+pub mod karakyk_guardian;
 #[path = "tdm/kheru_goldkeeper.rs"]
 pub mod kheru_goldkeeper;
 #[path = "fic/kimahri_valiant_guardian.rs"]
@@ -551,6 +555,8 @@ pub mod kotis_the_fangkeeper;
 pub mod krile_baldesion;
 #[path = "tdm/krotiq_nestguard.rs"]
 pub mod krotiq_nestguard;
+#[path = "tdm/krumar_initiate.rs"]
+pub mod krumar_initiate;
 #[path = "fin/kuja_genome_sorcerer.rs"]
 pub mod kuja_genome_sorcerer;
 #[path = "ptdm/lasyd_prowler.rs"]
@@ -905,6 +911,8 @@ pub mod static_snare;
 pub mod steward_of_the_harvest;
 #[path = "ptdm/stillness_in_motion.rs"]
 pub mod stillness_in_motion;
+#[path = "fin/stiltzkin_moogle_merchant.rs"]
+pub mod stiltzkin_moogle_merchant;
 #[path = "tdm/stormbeacon_blade.rs"]
 pub mod stormbeacon_blade;
 #[path = "tdm/stormplain_detainment.rs"]
@@ -1067,6 +1075,8 @@ pub mod ultima_weapon;
 pub mod ultimate_magic_holy;
 #[path = "fin/ultimecia_temporal_threat.rs"]
 pub mod ultimecia_temporal_threat;
+#[path = "fin/ultimecia_time_sorceress.rs"]
+pub mod ultimecia_time_sorceress;
 #[path = "fic/umaro_raging_yeti.rs"]
 pub mod umaro_raging_yeti;
 #[path = "tdm/unburied_earthcarver.rs"]
@@ -1143,6 +1153,8 @@ pub mod white_auracite;
 pub mod white_mage_s_staff;
 #[path = "tdm/wild_ride.rs"]
 pub mod wild_ride;
+#[path = "tdc/will_of_the_jeskai.rs"]
+pub mod will_of_the_jeskai;
 #[path = "tdc/will_of_the_mardu.rs"]
 pub mod will_of_the_mardu;
 #[path = "tdc/will_of_the_temur.rs"]

@@ -461,6 +461,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::Saddle(_)
                 | CostPart::ExileFromGraveyard(_)
                 | CostPart::MoveCard(_)
+                | CostPart::UntapOther(_)
                 | CostPart::RemoveCounterSelf { .. }
                 | CostPart::RemoveCounterSelfX { .. }
                 | CostPart::PutCounterSelf { .. }
@@ -473,6 +474,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::RevealFromHandX(_)
                 | CostPart::ExileFromGraveyardX(_)
                 | CostPart::CraftMaterials { .. }
+                | CostPart::ExileForSymbols { .. }
                 | CostPart::Either(_, _)
                 | CostPart::Waterbend(_)
                 | CostPart::WaterbendX
@@ -681,6 +683,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::ExileFromGraveyard(_)
                 | CostPart::MoveCard(_)
+                | CostPart::UntapOther(_)
                 | CostPart::ExileFromHand(_)
                 | CostPart::Discard(_)
                 | CostPart::Behold(_)
@@ -882,6 +885,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::PayAttachedManaCost
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::CraftMaterials { .. }
+                | CostPart::ExileForSymbols { .. }
                 | CostPart::Either(_, _)
                 | CostPart::SacrificeGrantor => {}
             }

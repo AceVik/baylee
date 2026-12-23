@@ -84,12 +84,15 @@ impl DeckBuilder {
         Some(builder)
     }
 
-    /// Whether this is an isolated Adventure loadout, with no sideboard.
+    /// Whether this is an isolated single list with no sideboard zone: an
+    /// Adventure loadout, or the deck of a draft ([`Self::drafted`]).
     #[must_use]
     pub const fn adventure(&self) -> bool {
         matches!(
             self.limited,
-            Some(Collection::Adventure { .. } | Collection::Expedition { .. })
+            Some(
+                Collection::Adventure { .. } | Collection::Expedition { .. } | Collection::Draft(_)
+            )
         )
     }
 

@@ -266,7 +266,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   701.21a); before, whoever controlled it by then sacrificed it. The
 ///   tokens of four cards end themselves by an ability of their own. Six
 ///   cards got back a word their script leaves out, 24 ask their "you may"
-///   once instead of twice, Redcap Melee counts a token as a permanent, and
+///   once instead of twice, Redcap Melee counts a token as a permanent, three
+///   show the table only the cards their player takes from a look at the
+///   library, Kalitas, Bloodchief of Ghet asks whether the creature died, and
 ///   Timeless Witness is complete (`docs/protocol.md` §"Rules revision").
 ///   Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
@@ -276,7 +278,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   on its own. The order of entry is asked where it can matter: two arrivals
 ///   of the player have something to settle, or their timestamps decide
 ///   between two static abilities (CR 613.7m). Before, one arrival with a
-///   choice was enough, and static abilities alone never were.
+///   choice was enough, and static abilities alone never were. What a return
+///   says of a card that then can't enter is over; before, it waited for the
+///   next permanent that card became.
 ///   A filter that compares a creature with the greatest power or toughness
 ///   among creatures (Topple) uses a negative one as it is (CR 107.1b), so a
 ///   lone -1/3 has the greatest power. Before, the greatest was never below 0
@@ -356,6 +360,31 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   target (Cosmium Confluence: "this creature" of one mode is not the land
 ///   another mode targets), and a branch inside a mode keeps that mode's.
 ///   Before, a mode without a target saw the last one's.
+///   A cost that puts a counter where none can be put cannot be paid
+///   (CR 118.3). Before, it was paid with nothing.
+///   "Sacrifice this" is only ever the permanent the ability came from
+///   (CR 400.7), and asks nothing. Before, the card that came back was
+///   offered for sacrifice too.
+///   What is destroyed at once, by state-based actions or as several targets
+///   of one instruction, is judged as it was before any of it went (CR 608.2f,
+///   704.3), and a permanent's controller chooses among several replacements
+///   of its destruction, umbra armor among them (CR 616.1). Before, the
+///   targets went one by one and the order of the replacements was fixed.
+///   "Destroyed this way" and what is remembered of an instruction are what
+///   it did itself: neither what a permanent that left had held in exile nor
+///   the Aura that was destroyed in its creature's place. Before, both counted.
+///   "Sacrifice them at the beginning of the next end step", said of tokens
+///   (Kiki-Jiki, encore), is one ability on the stack about all of them
+///   (CR 603.7). Before, the tokens went as the step began.
+///   "Each creature that dealt damage to it" asks about the creature that died,
+///   though its card is back before the ability resolves (CR 400.7). Before,
+///   nothing had dealt damage to the one that came back.
+///   What replaces the mana of a tap (CR 106.12b) sees all the ability makes,
+///   once each, in the player's order (CR 616.1). Before, each type was
+///   replaced as it came, in the order the effects began, and a cost could be
+///   refused for what the lands' own words say they make.
+///   What the state asks a player (these, the order of counters) is asked
+///   again from the board another player left behind. Before, it stood.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

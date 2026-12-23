@@ -2123,6 +2123,22 @@ struct ClauseTargets {
     players: Vec<PlayerId>,
 }
 
+/// The most of `objs` that one player controls.
+fn most_under_one_controller(state: &GameState, objs: &[ObjectId]) -> u32 {
+    let mut counts: smallvec::SmallVec<[(PlayerId, u32); 4]> = smallvec::SmallVec::new();
+    for &id in objs {
+        let Some(p) = crate::eval::same_controller_group(state, id) else {
+            continue;
+        };
+        if let Some((_, c)) = counts.iter_mut().find(|(q, _)| *q == p) {
+            *c = c.saturating_add(1);
+        } else {
+            counts.push((p, 1));
+        }
+    }
+    counts.into_iter().map(|(_, c)| c).max().unwrap_or(0)
+}
+
 fn clause_preview_targets(
     state: &GameState,
     player: PlayerId,
@@ -2132,7 +2148,7 @@ fn clause_preview_targets(
     req: baylee_cards_dsl::TargetReq,
     wall_only: bool,
 ) -> ClauseTargets {
-    let objs = crate::eval::spell_target_options_for(
+    let mut objs = crate::eval::spell_target_options_for(
         &req.spec,
         state,
         player,
@@ -2141,6 +2157,7 @@ fn clause_preview_targets(
         None,
         wall_only,
     );
+    crate::eval::related::retain(state, req, u32::from(req.min), &mut objs);
     let pls = crate::eval::target_player_options_from(
         state,
         &req.spec,
@@ -2171,18 +2188,7 @@ fn clause_preview_targets(
             )
         }
         Some(baylee_cards_dsl::TargetConstraint::SameController) => {
-            let mut counts: smallvec::SmallVec<[(PlayerId, u32); 4]> = smallvec::SmallVec::new();
-            for &id in &objs {
-                let Some(p) = crate::eval::same_controller_group(state, id) else {
-                    continue;
-                };
-                if let Some((_, c)) = counts.iter_mut().find(|(q, _)| *q == p) {
-                    *c = c.saturating_add(1);
-                } else {
-                    counts.push((p, 1));
-                }
-            }
-            let best = counts.into_iter().map(|(_, c)| c).max().unwrap_or(0);
+            let best = most_under_one_controller(state, &objs);
             let min_c = if req.count_is_x {
                 0
             } else {
@@ -2202,8 +2208,9 @@ fn clause_preview_targets(
         | Some(
             baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups
             | baylee_cards_dsl::TargetConstraint::CountBetween { .. }
+            | baylee_cards_dsl::TargetConstraint::CountSettled { .. }
             | baylee_cards_dsl::TargetConstraint::TotalAtMost { .. }
-            | baylee_cards_dsl::TargetConstraint::CountSettled { .. },
+            | baylee_cards_dsl::TargetConstraint::Related(_),
         ) => {
             let avail = u32::try_from(objs.len() + pls.len()).unwrap_or(u32::MAX);
             if req.counted_bounds().is_some() {

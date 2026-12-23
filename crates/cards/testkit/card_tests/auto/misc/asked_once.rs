@@ -47,6 +47,36 @@ fn questions(e: &mut Game, answer: bool) -> usize {
     panic!("still asking: {:?}", e.pending());
 }
 
+/// Yes to the search and no to searching the library too: what follows is the
+/// choice among the cards of the graveyard.
+#[track_caller]
+fn only_the_graveyard(e: &mut Game) {
+    pass_until(e, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    lk::yes_no(e, true);
+    lk::yes_no(e, false);
+    assert!(
+        matches!(
+            e.pending(),
+            Pending::ChooseCards {
+                prompt: ChoicePrompt::FromGraveyard,
+                ..
+            }
+        ),
+        "{:?}",
+        e.pending()
+    );
+}
+
+/// Gives a card another name.
+fn rename(e: &mut Game, card: ObjectId, name: &str) {
+    let state = e.dev_state_mut(P0).expect("the harness may set up");
+    let name = state.names.intern(name);
+    state.object_mut(card).expect("the card").base_mut().name = name;
+    state.invalidate_projections();
+    state.refresh_characteristics();
+    e.refresh_offer();
+}
+
 /// Passes to player 0's next upkeep, until its trigger is on the stack or asks.
 #[track_caller]
 fn to_the_next_upkeep(e: &mut Game) {
@@ -61,86 +91,89 @@ fn to_the_next_upkeep(e: &mut Game) {
 /// "When this … enters, you may search your library and/or graveyard for a card
 /// named …, reveal it, and put it into your hand." (Runeforge Champion: a Rune
 /// card.) The second question is another decision, whether to search the library
-/// as well. The card lies in the graveyard; the one Teferi's Wavecaster looks
-/// for is not in the pool, so that search finds nothing.
+/// as well. The card lies in the graveyard. The one Teferi's Wavecaster looks for
+/// is not in the pool, so another card has its name.
 #[test]
 fn a_search_for_a_companion_card_is_offered_once() {
+    let wavecaster = card_index("b3f6e68e-9490-4719-8d2e-d1ec22a96132");
     let cards = [
         (
             card_index("b3779fbe-7701-433b-afad-bebd6096a3c8"),
-            Some(index::AJANI_VALIANT_PROTECTOR),
+            index::AJANI_VALIANT_PROTECTOR,
         ),
         (
             card_index("06d2a96c-4f4d-4a4a-ac48-6f0fbc9d0afd"),
-            Some(index::ASHIOK_SCULPTOR_OF_FEARS),
+            index::ASHIOK_SCULPTOR_OF_FEARS,
         ),
         (
             card_index("53b17c51-a216-484f-80df-3904284df0ea"),
-            Some(index::CHANDRA_FLAME_S_CATALYST),
+            index::CHANDRA_FLAME_S_CATALYST,
         ),
         (
             card_index("3992209a-0a28-449d-8ba5-f75e861a79b4"),
-            Some(index::DOMRI_CITY_SMASHER),
+            index::DOMRI_CITY_SMASHER,
         ),
         (
             card_index("cacbdbcf-b5d2-40b3-bd8a-93636a248d3c"),
-            Some(index::ELSPETH_UNDAUNTED_HERO),
+            index::ELSPETH_UNDAUNTED_HERO,
         ),
         (
             card_index("82d643ef-8380-4fdc-a88d-ed205324dbd9"),
-            Some(index::VIVIEN_NATURE_S_AVENGER),
+            index::VIVIEN_NATURE_S_AVENGER,
         ),
         (
             card_index("d4911e00-eed1-4c8c-8779-8a3f9406ead7"),
-            Some(index::GARRUK_SAVAGE_HERALD),
+            index::GARRUK_SAVAGE_HERALD,
         ),
         (
             card_index("71c5718f-580d-4993-8492-81b7a557d10c"),
-            Some(index::GIDEON_MARTIAL_PARAGON),
+            index::GIDEON_MARTIAL_PARAGON,
         ),
         (
             card_index("e32573e8-91a8-438b-966f-1c6d098d54ae"),
-            Some(index::AJANI_INSPIRING_LEADER),
+            index::AJANI_INSPIRING_LEADER,
         ),
         (
             card_index("0c107664-a9fc-4684-8a1b-fa750401a6dd"),
-            Some(index::TEFERI_TIMEBENDER),
+            index::TEFERI_TIMEBENDER,
         ),
         (
             card_index("d306de95-a80e-4e85-b7d2-36c6ea769b15"),
-            Some(index::EIVOR_BATTLE_READY),
+            index::EIVOR_BATTLE_READY,
         ),
         (
             card_index("9171248e-045e-4ed4-aa06-eea3ae3d8df0"),
-            Some(index::ROWAN_FEARLESS_SPARKMAGE),
+            index::ROWAN_FEARLESS_SPARKMAGE,
         ),
         (
             card_index("2705a288-3b9d-4452-a320-28b86331aa09"),
-            Some(index::RUNE_OF_MIGHT),
+            index::RUNE_OF_MIGHT,
         ),
         (
             card_index("36f5f161-b25e-48e4-b8f9-e6c36dfefe5b"),
-            Some(index::SORIN_VAMPIRE_LORD),
+            index::SORIN_VAMPIRE_LORD,
         ),
         (
             card_index("139b0fd5-8aa7-4b36-ab5d-cbf398381c6d"),
-            Some(index::HUATLI_DINOSAUR_KNIGHT),
+            index::HUATLI_DINOSAUR_KNIGHT,
         ),
-        (card_index("b3f6e68e-9490-4719-8d2e-d1ec22a96132"), None),
+        (wavecaster, index::GRIZZLY_BEARS),
         (
             card_index("21bb3c03-c1c0-40ec-8df4-8d0054c3742b"),
-            Some(index::NICOL_BOLAS_THE_DECEIVER),
+            index::NICOL_BOLAS_THE_DECEIVER,
         ),
         (
             card_index("c4bf4397-22e5-458d-b9d1-3f3a0a27e9e5"),
-            Some(index::MU_YANLING_CELESTIAL_WIND),
+            index::MU_YANLING_CELESTIAL_WIND,
         ),
     ];
     for (card, companion) in cards {
         let entered = |revision: u16| {
-            let hand: Vec<CardIndex> = std::iter::once(card).chain(companion).collect();
-            let mut e = game(revision, &[], &hand, &[]);
-            let wanted = companion.map(|card| lk::into_graveyard(&mut e, P0, card));
+            let mut e = game(revision, &[], &[card, companion], &[]);
+            let wanted = lk::into_graveyard(&mut e, P0, companion);
+            if card == wavecaster {
+                rename(&mut e, wanted, "Teferi, Timeless Voyager");
+            }
             cast_with_floating(&mut e, P0, card);
             (e, wanted)
         };
@@ -148,17 +181,17 @@ fn a_search_for_a_companion_card_is_offered_once() {
         for (revision, times) in [(BEFORE, 3), (FIXED, 2)] {
             let (mut e, wanted) = entered(revision);
             assert_eq!(questions(&mut e, true), times, "{name} at {revision}");
-            lk::resolve_with(&mut e, wanted.as_slice());
-            if let Some(wanted) = wanted {
-                assert_eq!(lk::zone_of(&e, wanted), Zone::Hand, "{name} at {revision}");
-            }
+            lk::resolve_with(&mut e, &[wanted]);
+            assert_eq!(lk::zone_of(&e, wanted), Zone::Hand, "{name} at {revision}");
         }
+        let (mut e, wanted) = entered(FIXED);
+        only_the_graveyard(&mut e);
+        lk::resolve_with(&mut e, &[wanted]);
+        assert_eq!(lk::zone_of(&e, wanted), Zone::Hand, "{name}, no library");
         let (mut e, wanted) = entered(FIXED);
         assert_eq!(questions(&mut e, false), 1, "{name}, declined");
         assert!(stack_is_empty(&e), "{name}: {:?}", e.pending());
-        if let Some(wanted) = wanted {
-            assert_eq!(lk::zone_of(&e, wanted), Zone::Graveyard, "{name}, declined");
-        }
+        assert_eq!(lk::zone_of(&e, wanted), Zone::Graveyard, "{name}, declined");
     }
 }
 
@@ -168,7 +201,7 @@ fn a_search_for_a_companion_card_is_offered_once() {
 #[test]
 fn sanctum_of_all_offers_its_search_once() {
     let sanctum = card_index("63f60dfc-2bc4-411f-ae53-504156fe0102");
-    for (revision, times) in [(BEFORE, 3), (FIXED, 2)] {
+    let upkeep = |revision: u16| {
         let mut e = game(
             revision,
             &[],
@@ -178,10 +211,21 @@ fn sanctum_of_all_offers_its_search_once() {
         let shrine = lk::into_graveyard(&mut e, P0, index::SANCTUM_OF_TRANQUIL_LIGHT);
         lk::cast_at(&mut e, P0, sanctum, &[], &[]);
         to_the_next_upkeep(&mut e);
+        (e, shrine)
+    };
+    for (revision, times) in [(BEFORE, 3), (FIXED, 2)] {
+        let (mut e, shrine) = upkeep(revision);
         assert_eq!(questions(&mut e, true), times, "at {revision}");
         lk::resolve_with(&mut e, &[shrine]);
         assert_eq!(lk::zone_of(&e, shrine), Zone::Battlefield);
     }
+    let (mut e, shrine) = upkeep(FIXED);
+    only_the_graveyard(&mut e);
+    lk::resolve_with(&mut e, &[shrine]);
+    assert_eq!(lk::zone_of(&e, shrine), Zone::Battlefield, "no library");
+    let (mut e, shrine) = upkeep(FIXED);
+    assert_eq!(questions(&mut e, false), 1);
+    assert_eq!(lk::zone_of(&e, shrine), Zone::Graveyard, "declined");
 }
 
 /// "At the beginning of your upkeep, you may have this creature become a copy
@@ -210,7 +254,8 @@ fn cryptoplasm_offers_its_copy_once() {
 
 /// "At the beginning of your upkeep, you may reveal a Dinosaur card from your
 /// hand. If you do, you gain 2 life." The card is the whole question: choosing
-/// none declines.
+/// none declines. Crib Swap is every creature type and no creature (CR 702.73a);
+/// below revision 6 the Priest took creature cards only.
 #[test]
 fn priest_of_the_wakening_sun_asks_only_which_card_to_reveal() {
     let priest = card_index("cc11efa2-27ca-4745-8178-31576539512a");
@@ -232,6 +277,15 @@ fn priest_of_the_wakening_sun_asks_only_which_card_to_reveal() {
     assert_eq!(questions(&mut e, false), 0);
     lk::resolve_with(&mut e, &[]);
     assert_eq!(lk::life(&e, P0), 20);
+    for (revision, life) in [(BEFORE, 20), (FIXED, 22)] {
+        let mut e = game(revision, &[], &[priest, index::CRIB_SWAP], &[]);
+        let swap = in_hand(&e, P0, index::CRIB_SWAP).expect("in hand");
+        lk::cast_at(&mut e, P0, priest, &[], &[]);
+        to_the_next_upkeep(&mut e);
+        questions(&mut e, true);
+        lk::resolve_with(&mut e, &[swap]);
+        assert_eq!(lk::life(&e, P0), life, "a Dinosaur card at {revision}");
+    }
 }
 
 /// "You may draw a card. If you do, discard a card.": whenever you cast an
@@ -302,6 +356,11 @@ fn powerbalance_asks_once_whether_to_reveal() {
         lk::resolve_with(&mut e, &[bears]);
         assert_eq!(lk::zone_of(&e, bears), Zone::Battlefield, "at {revision}");
     }
+    let (mut e, bears) = cast(FIXED);
+    assert_eq!(questions(&mut e, true), 1);
+    assert!(!stack_is_empty(&e), "the cast is asked: {:?}", e.pending());
+    lk::resolve_with(&mut e, &[]);
+    assert_eq!(lk::zone_of(&e, bears), Zone::Library, "the cast declined");
     let (mut e, bears) = cast(FIXED);
     assert_eq!(questions(&mut e, false), 1);
     assert_eq!(lk::zone_of(&e, bears), Zone::Library);

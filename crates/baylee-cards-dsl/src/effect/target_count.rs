@@ -10,7 +10,7 @@
 
 use super::{
     Amount, DivisionAmount, Effect, PlayerRel, TargetChooser, TargetConstraint, TargetReq,
-    TargetSpec, ZoneSel,
+    TargetSpec, TriggerRemember, ZoneSel,
 };
 use crate::{AbilityDef, Condition};
 
@@ -147,10 +147,20 @@ impl Effect {
         match self {
             Self::DealDamageDivided {
                 amount: DivisionAmount::Counted(total),
+            }
+            | Self::PreventDamageDivided {
+                amount: DivisionAmount::Counted(total),
             } => test(total),
-            Self::ReflexiveTrigger { targets, .. }
-            | Self::RegisterDelayedTrigger { targets, .. }
-            | Self::WheneverCombatEventThisTurn { targets, .. } => {
+            Self::ReflexiveTrigger {
+                targets, remember, ..
+            }
+            | Self::RegisterDelayedTrigger {
+                targets, remember, ..
+            } => {
+                targets.is_some_and(|req| req.counts_by(&test))
+                    || matches!(remember, TriggerRemember::Counting(amount) if test(amount))
+            }
+            Self::WheneverCombatEventThisTurn { targets, .. } => {
                 targets.is_some_and(|req| req.counts_by(test))
             }
             _ => false,
@@ -217,6 +227,7 @@ impl Amount {
             Self::ControlledCount { who, .. }
             | Self::Devotion { who, .. }
             | Self::Players(who)
+            | Self::PlayersWho(who, _)
             | Self::HandSize(who)
             | Self::LifeGainedThisTurn(who) => player_is_known(*who),
             Self::Times { base, .. } | Self::Half { base, .. } | Self::Plus { base, .. } => {
@@ -289,7 +300,10 @@ const fn zone_is_known(zone: ZoneSel) -> bool {
         ZoneSel::GraveyardOf(who) | ZoneSel::HandOf(who) | ZoneSel::LibraryOf(who) => {
             player_is_known(who)
         }
-        ZoneSel::HandActivePlayer | ZoneSel::HandChosen | ZoneSel::LinkedExile => false,
+        ZoneSel::HandActivePlayer
+        | ZoneSel::HandChosen
+        | ZoneSel::LinkedExile
+        | ZoneSel::LinkedPermanents => false,
     }
 }
 

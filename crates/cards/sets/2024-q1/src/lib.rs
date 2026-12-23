@@ -99,6 +99,8 @@ pub mod break_out;
 pub mod brotherhood_outcast;
 #[path = "pip/brotherhood_vertibird.rs"]
 pub mod brotherhood_vertibird;
+#[path = "mkm/bubble_smuggler.rs"]
+pub mod bubble_smuggler;
 #[path = "mkm/burden_of_proof.rs"]
 pub mod burden_of_proof;
 #[path = "mkm/buried_in_the_garden.rs"]
@@ -189,6 +191,8 @@ pub mod crime_novelist;
 pub mod crimestopper_sprite;
 #[path = "pip/crimson_caravaneer.rs"]
 pub mod crimson_caravaneer;
+#[path = "mkm/crowd_control_warden.rs"]
+pub mod crowd_control_warden;
 #[path = "mkm/cryptex.rs"]
 pub mod cryptex;
 #[path = "mkm/culvert_ambusher.rs"]
@@ -373,6 +377,8 @@ pub mod insidious_roots;
 pub mod intelligence_bobblehead;
 #[path = "pip/inventory_management.rs"]
 pub mod inventory_management;
+#[path = "mkm/izoni_center_of_the_web.rs"]
+pub mod izoni_center_of_the_web;
 #[path = "mkm/jaded_analyst.rs"]
 pub mod jaded_analyst;
 #[path = "pip/james_wandering_dad.rs"]
@@ -385,6 +391,8 @@ pub mod judith_carnage_connoisseur;
 pub mod junk_jet;
 #[path = "pip/junktown.rs"]
 pub mod junktown;
+#[path = "mkm/karlov_watchdog.rs"]
+pub mod karlov_watchdog;
 #[path = "mkm/kellan_inquisitive_prodigy.rs"]
 pub mod kellan_inquisitive_prodigy;
 #[path = "pip/kellogg_dangerous_mind.rs"]
@@ -609,6 +617,8 @@ pub mod rubblebelt_maverick;
 pub mod rune_brand_juggler;
 #[path = "pip/ruthless_radrat.rs"]
 pub mod ruthless_radrat;
+#[path = "mkm/sample_collector.rs"]
+pub mod sample_collector;
 #[path = "mkm/sanguine_savior.rs"]
 pub mod sanguine_savior;
 #[path = "mkm/sanitation_automaton.rs"]
@@ -675,6 +685,8 @@ pub mod sumala_sentry;
 pub mod sunscorched_divide;
 #[path = "pip/super_mutant_scavenger.rs"]
 pub mod super_mutant_scavenger;
+#[path = "pip/survivor_s_med_kit.rs"]
+pub mod survivor_s_med_kit;
 #[path = "mkm/suspicious_detonation.rs"]
 pub mod suspicious_detonation;
 #[path = "clu/syndicate_heavy.rs"]
@@ -715,6 +727,8 @@ pub mod treacherous_greed;
 pub mod tribune_of_rot;
 #[path = "mkm/trostani_three_whispers.rs"]
 pub mod trostani_three_whispers;
+#[path = "mkc/trouble_in_pairs.rs"]
+pub mod trouble_in_pairs;
 #[path = "mkc/true_identity.rs"]
 pub mod true_identity;
 #[path = "mkm/tunnel_tipster.rs"]

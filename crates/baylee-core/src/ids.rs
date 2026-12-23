@@ -177,6 +177,10 @@ impl AbilityRef {
     /// ordinary play, and a single standing answer would have made the
     /// cheap choice for a player who only ever agreed to the free one.
     pub const COMMANDER_REPLACE: u32 = u32::MAX - 7;
+    /// "If you would lose unspent mana, that mana becomes … instead", asked
+    /// about where several cards say so (CR 616.1): whether this card's is
+    /// the one that applies.
+    pub const UNSPENT_MANA: u32 = u32::MAX - 8;
 
     /// The lowest reserved index. Real ability indices are positions in a
     /// card's ability list and never come close; reserving the top of the
@@ -184,7 +188,7 @@ impl AbilityRef {
     /// shockland's entry choice, a kicker — be addressed by the same
     /// handle, so "always yes for this card's question" works for them
     /// too.
-    pub const FIRST_RESERVED: u32 = u32::MAX - 7;
+    pub const FIRST_RESERVED: u32 = u32::MAX - 8;
 
     /// Whether this handle names a real entry in the card's ability list.
     #[must_use]
@@ -512,6 +516,7 @@ mod tests {
             ("SYNTHETIC", AbilityRef::SYNTHETIC),
             ("COMMANDER_ZONE", AbilityRef::COMMANDER_ZONE),
             ("COMMANDER_REPLACE", AbilityRef::COMMANDER_REPLACE),
+            ("UNSPENT_MANA", AbilityRef::UNSPENT_MANA),
         ];
         for (i, (name, value)) in reserved.iter().enumerate() {
             for (other, other_value) in &reserved[i + 1..] {

@@ -428,6 +428,7 @@ pub mod enchantment {
     pub const CASE: SubtypeId = SubtypeId::new(373);
     pub const CLASS: SubtypeId = SubtypeId::new(374);
     pub const CURSE: SubtypeId = SubtypeId::new(375);
+    pub const DIMENSION: SubtypeId = SubtypeId::new(540);
     pub const PLAN: SubtypeId = SubtypeId::new(376);
     pub const ROLE: SubtypeId = SubtypeId::new(377);
     pub const ROOM: SubtypeId = SubtypeId::new(378);
@@ -568,13 +569,14 @@ pub mod spell {
     pub const LESSON: SubtypeId = SubtypeId::new(503);
     pub const OMEN: SubtypeId = SubtypeId::new(504);
     pub const TRAP: SubtypeId = SubtypeId::new(505);
+    pub const VENGEANCE: SubtypeId = SubtypeId::new(541);
 }
 pub mod battle {
     use super::SubtypeId;
     pub const SIEGE: SubtypeId = SubtypeId::new(506);
 }
 
-pub const COUNT: u16 = 540;
+pub const COUNT: u16 = 542;
 
 // The bitmap has to have room for every id assigned above. A `SubtypeSet`
 // is a fixed number of words, so this is the whole bound: outgrowing it is
@@ -998,6 +1000,7 @@ pub const ALL_ENCHANTMENT_TYPES: SubtypeSet = SubtypeSet::from_slice(&[
     enchantment::CASE,
     enchantment::CLASS,
     enchantment::CURSE,
+    enchantment::DIMENSION,
     enchantment::PLAN,
     enchantment::ROLE,
     enchantment::ROOM,
@@ -1135,6 +1138,7 @@ pub const ALL_SPELL_TYPES: SubtypeSet = SubtypeSet::from_slice(&[
     spell::LESSON,
     spell::OMEN,
     spell::TRAP,
+    spell::VENGEANCE,
 ]);
 pub const ALL_BATTLE_TYPES: SubtypeSet = SubtypeSet::from_slice(&[battle::SIEGE]);
 
@@ -1711,6 +1715,8 @@ pub fn by_name(name: &str) -> Option<SubtypeId> {
         "vau-n'akat" => creature::VAU_N_AKAT,
         "communicator" => artifact::COMMUNICATOR,
         "explainer" => planeswalker::EXPLAINER,
+        "dimension" => enchantment::DIMENSION,
+        "vengeance" => spell::VENGEANCE,
         _ => return None,
     })
 }
@@ -2256,6 +2262,8 @@ pub static NAMES: &[&str] = &[
     "Vau-N'Akat",
     "Communicator",
     "Explainer",
+    "Dimension",
+    "Vengeance",
 ];
 
 pub fn name(id: SubtypeId) -> Option<&'static str> {

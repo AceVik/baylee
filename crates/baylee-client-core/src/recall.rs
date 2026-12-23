@@ -20,13 +20,15 @@
 //!   ([`verdict`]). A target that is gone, one that is on the player's own
 //!   side now, a hit that kills or no longer does, an opponent's object on
 //!   the stack that was not there: the question is asked, with the old
-//!   answer picked and the reason said.
+//!   answer picked and the reason said. Confirming it there says it for this
+//!   once ([`Entry::confirmed`]).
 //! - **Nothing is remembered that was not asked for**, and an exception is
 //!   only an exception: another answer, given while the memory asks, leaves
 //!   the memory as it is.
 
 pub mod kept;
 pub mod mays;
+pub mod responses;
 pub mod run;
 #[cfg(test)]
 mod tests;
@@ -154,17 +156,18 @@ impl Kills {
 pub struct Seen {
     /// Whether it cost somebody the game.
     pub kills: Kills,
-    /// Whether an opponent had something on the stack.
+    /// Whether an opponent had something on the stack, or had answered.
     pub opposed: bool,
-    /// Whether the target was on the player's own side.
-    pub own: bool,
+    /// Who controlled the object it was aimed at. In another game nobody of
+    /// this one means anything, so what is kept does not say it.
+    pub of: Option<PlayerId>,
 }
 
 impl Seen {
     /// The player gave the same answer again in another situation: from
-    /// here on it covers both.
-    #[must_use]
-    pub fn widened(self, now: Self) -> Self {
+    /// here on it covers both. Who controls the target is not a pair: the
+    /// last one stands, and the next change is asked about again.
+    fn widened(self, now: Self) -> Self {
         Self {
             kills: if self.kills == now.kills {
                 self.kills
@@ -172,7 +175,7 @@ impl Seen {
                 Kills::Either
             },
             opposed: self.opposed || now.opposed,
-            own: self.own || now.own,
+            of: now.of,
         }
     }
 }
@@ -210,9 +213,21 @@ impl Entry {
             seen: Seen {
                 kills: Kills::No,
                 opposed: false,
-                own: false,
+                of: None,
             },
         }
+    }
+
+    /// What is remembered once the player has given this answer again where
+    /// the memory asked. For this turn and this game it covers that situation
+    /// from here on. What outlives the game was said about the situation it
+    /// was taught in, and one press in one game does not change it for good.
+    #[must_use]
+    pub fn confirmed(&self, now: Seen) -> Option<Self> {
+        (!self.span.lasts()).then(|| Self {
+            seen: self.seen.widened(now),
+            ..self.clone()
+        })
     }
 
     const fn says_nothing(&self) -> bool {
@@ -328,6 +343,7 @@ impl Session {
             return changed;
         }
         if entry.span.lasts() {
+            entry.seen.of = None;
             kept.push(entry);
             changed = true;
         } else {
@@ -390,17 +406,15 @@ impl Session {
 
     /// A press in the stack panel. Answers whether the account's part
     /// changed. A yes or no said here was said without a question, so it
-    /// covers an opponent's things on the stack too.
+    /// covers no situation out of the ordinary: a hit that kills and an
+    /// opponent's answer are asked about, as they are for every other.
     pub fn edit(&mut self, kept: &mut Kept, turn: u32, subject: Subject, edit: Edit) -> bool {
         let mut entry = self.shown(kept, turn, subject);
         match edit {
             Edit::TogglePass => entry.pass = !entry.pass,
             Edit::Answer(answer) => {
                 entry.answer = answer;
-                entry.seen = Seen {
-                    opposed: true,
-                    ..Seen::default()
-                };
+                entry.seen = Seen::default();
             }
             Edit::Span(span) => return self.respan(kept, turn, &entry, span),
         }

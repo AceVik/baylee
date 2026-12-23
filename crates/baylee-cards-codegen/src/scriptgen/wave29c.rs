@@ -748,7 +748,9 @@ impl Tx<'_> {
             if !targets_a_player {
                 return None;
             }
-            return self.wave29c_crabomination_chain(p, sub, target);
+            return self
+                .lane_exiled_tops(p, sub, target)
+                .or_else(|| self.wave29c_crabomination_chain(p, sub, target));
         }
         if let Some(effs) = self.try_dig_exile_remembered_play_or_land(
             p,
@@ -2133,6 +2135,7 @@ impl Tx<'_> {
             dest_hand_you: false,
             in_delayed: self.in_delayed,
             target_before_it_moves: false,
+            destroyed: false,
         };
         let saved_scope = self.capture_scope.replace(scope);
         let mut inner_chain = Chain::default();

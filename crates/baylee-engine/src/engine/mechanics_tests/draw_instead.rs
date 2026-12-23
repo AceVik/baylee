@@ -254,13 +254,55 @@ fn a_card_from_the_graveyard_instead_of_a_draw() {
     assert!(matches!(engine.pending(), Pending::GameOver(_)));
 }
 
+/// Asmodeus: "If you would draw a card, exile the top card of your library
+/// face down instead", and "return all cards exiled with this to their
+/// owner's hand and you lose that much life".
+static CONTRACT: &[AbilityDef] = &[
+    AbilityDef::Replacement(ReplacementRule::DrawInstead {
+        optional: false,
+        instead: DrawInstead::ExileTopFaceDown,
+    }),
+    free(
+        &[Effect::CaptureAffected {
+            first: &[Effect::ReturnLinkedExile {
+                to: baylee_cards_dsl::ZoneRef::Hand,
+            }],
+            then: &[Effect::LoseLife {
+                amount: Amount::RememberedCount,
+                target: baylee_cards_dsl::PlayerRel::You,
+            }],
+        }],
+        None,
+    ),
+];
+
+/// The other ability finds what the replacement exiled, once.
+#[test]
+fn the_cards_exiled_instead_come_back() {
+    let mut engine = board(CONTRACT);
+    let rule = the(&engine, ZoneLocation::Battlefield, RULE);
+    let held = hand(&engine);
+    let top: Vec<ObjectId> = library(&engine).iter().rev().take(2).copied().collect();
+    draw(&mut engine);
+    draw(&mut engine);
+    assert_eq!(hand(&engine), held);
+    for lost in [2, 0] {
+        let before = life(&engine, me());
+        activate(&mut engine, me(), rule, 1);
+        settle(&mut engine, me());
+        assert_eq!(before - life(&engine, me()), lost);
+        for card in &top {
+            assert_eq!(
+                engine.state().object(*card).expect("the card").zone,
+                crate::zone::Zone::Hand
+            );
+        }
+    }
+}
+
 /// "Exile the top card of your library face down instead."
 #[test]
 fn the_top_card_face_down_instead_of_a_draw() {
-    static CONTRACT: &[AbilityDef] = &[AbilityDef::Replacement(ReplacementRule::DrawInstead {
-        optional: false,
-        instead: DrawInstead::ExileTopFaceDown,
-    })];
     let mut engine = board(CONTRACT);
     let rule = the(&engine, ZoneLocation::Battlefield, RULE);
     let top = *library(&engine).last().expect("a card");

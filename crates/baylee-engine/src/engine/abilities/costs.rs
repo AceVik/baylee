@@ -119,16 +119,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         target_pricing: ActivationTargetPricing<'_>,
     ) -> ActivationPrice {
         if ability_index == crate::choice::TURN_FACE_UP {
-            let spend = self.state.source_identity(source).map_or(
-                casting::SpendFor::Ability(source),
-                casting::SpendFor::OtherFrom,
-            );
+            let spend = self
+                .state
+                .source_identity(source)
+                .map_or(casting::SpendFor::Ability(source), |source| {
+                    casting::SpendFor::special(source, ability_index)
+                });
             return ActivationPrice {
                 mana: cost.mana,
                 parts: cost.parts.iter().copied().collect(),
                 imposed: 0,
                 allowance: casting::base_allowance(&self.state, spend),
                 grantor: None,
+                kinds: casting::AbilityKinds::TURNING_FACE_UP,
             };
         }
         let (mut eligible, mut ordinary) = casting::activation_increases(&self.state, source);
@@ -245,7 +248,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         } else {
             None
         };
-        let mut parts: SmallVec<[CostPart; 4]> = cost.parts.iter().copied().chain(either).collect();
+        let mut parts: SmallVec<[CostPart; 4]> = cost
+            .parts
+            .iter()
+            .filter_map(|part| crate::engine::cost_deeds::fixed(&self.state, player, source, *part))
+            .chain(either)
+            .collect();
+        let printed = parts.len();
         if matches!(
             self.activation_definition(source, ability_index),
             Some(AbilityDef::Encore { .. })
@@ -274,7 +283,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             mana = mana.with_less_mana(&own_reduction, false);
         }
         mana = mana.with_less_generic(off);
-        let imposed = parts.len() - cost.parts.len() - usize::from(either.is_some());
+        let imposed = parts.len() - printed;
         ActivationPrice {
             mana,
             parts,
@@ -286,7 +295,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     full.generic_total().saturating_sub(mana.generic_total()),
                 ),
             grantor,
+            kinds: self.ability_kinds(source, ability_index),
         }
+    }
+
+    /// The kinds the ability offered under `index` is of.
+    pub(in crate::engine) fn ability_kinds(
+        &self,
+        source: ObjectId,
+        index: u32,
+    ) -> casting::AbilityKinds {
+        self.activation_definition(source, index)
+            .map_or_else(Default::default, |ability| {
+                casting::AbilityKinds::of(&ability)
+            })
     }
 
     /// What an activation costs before anything raises or lowers it, where a
@@ -1476,7 +1498,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         source: ObjectId,
         price: &ActivationPrice,
     ) -> bool {
-        let what = casting::SpendFor::Ability(source);
+        let what = price.spend(source);
         let planned = casting::spendable_pool(&self.state, player, what);
         let pool = planned
             .as_ref()
@@ -1734,6 +1756,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
+                CostPart::ExileForSymbols { .. } => {
+                    let menu = self.cost_menu(player, source, parts, part);
+                    if !cost_wizard::symbols::enough(&self.state, part, &menu) {
+                        return false;
+                    }
+                }
                 // A cost that has to ask a question, asked of the board
                 // instead of refused outright. `cost_wizard::options` is the
                 // one reader of "what may pay this", and it is the same list
@@ -1748,6 +1776,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::ExileFromGraveyard(_)
                 | CostPart::MoveCard(_)
+                | CostPart::UntapOther(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
                 | CostPart::BeholdAndExile(_)
@@ -1776,14 +1805,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                 }
                 // The first four are paid off the source alone, so there is
-                // nothing about the board to ask. `PayLifeX` is
-                // [`paid_by_the_casting_wizard`]: accepted here and skipped
-                // by `pay_cost`, which is right for a spell — the wizard caps
-                // it at the caster's life — and would hand an activation half
-                // its cost for free. Nothing in the pool prints one on an
-                // activated ability, and
-                // `offer_tests::nothing_in_the_pool_carries_an_activated_cost_the_engine_would_skip`
-                // is what keeps it that way.
+                // nothing about the board to ask. `PayLifeX` can always be
+                // paid with an X of 0, and the question for X stops at the
+                // life there is (`activation_resource_x_max`).
                 //
                 // `RemoveCounterSelfX` is in the same list for a different
                 // reason and is **always affordable, deliberately**: zero is
@@ -1794,12 +1818,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // or a mana part beside it, which is what
                 // `baylee_ai::activate::consumes` reads.
                 //
-                // `PutCounterSelf` is the third reason in the same list: a
-                // permanent can always take a counter, so there is nothing
-                // to check. What bounds it is the counter, not the offer —
-                // Devoted Druid's second -1/-1 leaves a 0/0 that CR 704.5f
-                // puts in the graveyard, and a permanent in a graveyard is
-                // offered nothing.
+                // `PutCounterSelf` asks only whether a counter can be put
+                // there. What bounds it otherwise is the counter, not the
+                // offer: Devoted Druid's second -1/-1 leaves a 0/0 that
+                // CR 704.5f puts in the graveyard, and a permanent in a
+                // graveyard is offered nothing.
+                CostPart::PutCounterSelf { kind, .. } => {
+                    if !crate::replacement::can_be_put_as_a_cost(&self.state, player, source, *kind)
+                    {
+                        return false;
+                    }
+                }
                 CostPart::TapSelf
                 | CostPart::UntapSelf
                 | CostPart::ExertSelf
@@ -1818,7 +1847,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnSelfToHand
                 | CostPart::Do(_)
                 | CostPart::RemoveCounterSelfX { .. }
-                | CostPart::PutCounterSelf { .. }
                 | CostPart::PayLifeX
                 | CostPart::PayEnergyX
                 | CostPart::DealDamageToYou(_)
@@ -1997,7 +2025,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             paid.spend_riders = casting::pay_mana_scoped(
                 &mut self.state,
                 player,
-                casting::SpendFor::Ability(source),
+                cost.spend(source),
                 &mana,
                 None,
                 cost.allowance,
@@ -2344,9 +2372,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // swept into a `_` so that a new `CostPart` is still a
                 // compile error in this match.
                 CostPart::ExileFromHand(_)
-                | CostPart::PayLifeX
                 | CostPart::PayAttachedManaCost
                 | CostPart::Either(_, _) => {}
+                // CR 119.4: a player who has less cannot pay it.
+                CostPart::PayLifeX => {
+                    let life = i32::try_from(x).unwrap_or(i32::MAX);
+                    if x > 0 {
+                        if self.state.life_payable(player) < life {
+                            return Err(EngineError::IllegalAction("not enough life"));
+                        }
+                        self.state.change_life(player, -life, Cause::Cost);
+                    }
+                }
                 // Through the removal door rather than off the object by
                 // hand, because the journal entry and the projection
                 // invalidation live there: a +1/+1 counter spent on Walking
@@ -2576,6 +2613,32 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         cost_wizard::pay(&mut self.state, player, part, card)?;
                     }
                 }
+                CostPart::ExileForSymbols { .. } => {
+                    let Some(cards) = answers.next() else {
+                        return Err(EngineError::IllegalAction("unanswered cost in cards"));
+                    };
+                    let options = cost_wizard::menu(&self.state, player, source, &cost.parts, part);
+                    if cards
+                        .iter()
+                        .enumerate()
+                        .any(|(i, id)| cards[..i].contains(id) || !options.contains(id))
+                        || !cost_wizard::symbols::enough(&self.state, part, cards)
+                    {
+                        return Err(EngineError::IllegalAction(
+                            "these cards do not pay this cost",
+                        ));
+                    }
+                    for &card in cards {
+                        cost_wizard::pay(&mut self.state, player, part, card)?;
+                        // Where the card is now: a new object (CR 400.7).
+                        paid.exiled.extend(
+                            self.state
+                                .object(card)
+                                .filter(|o| o.zone == crate::zone::Zone::Exile && o.is_card())
+                                .and_then(|_| self.state.source_identity(card)),
+                        );
+                    }
+                }
                 // The parts that had to ask, paid with the answers in the
                 // order they were asked for, through the same doors as the
                 // `SacrificeSelf`, `DiscardSelf` and `TapSelf` arms above —
@@ -2590,6 +2653,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::ExileFromGraveyard(_)
                 | CostPart::MoveCard(_)
+                | CostPart::UntapOther(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
                 | CostPart::BeholdAndExile(_)

@@ -14,6 +14,25 @@ pub(super) fn target(state: &GameState, res: &Resolution, id: ObjectId) -> Optio
     })
 }
 
+/// As [`target`], for an effect that says `modifier` of its target. "It can't
+/// phase in" speaks of a permanent that has phased out, which is there for it
+/// (CR 702.26b).
+pub(super) fn target_said(
+    state: &GameState,
+    res: &Resolution,
+    id: ObjectId,
+    modifier: baylee_cards_dsl::Modifier,
+) -> Option<DamageSourceRef> {
+    if modifier != baylee_cards_dsl::Modifier::CantPhaseIn {
+        return target(state, res, id);
+    }
+    subjects::target(state, res, id).filter(|reference| {
+        state
+            .object(id)
+            .is_some_and(|object| object.version == reference.version)
+    })
+}
+
 pub(super) fn source_duration_starts(
     state: &GameState,
     res: &Resolution,

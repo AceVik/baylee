@@ -4,7 +4,9 @@
 use super::*;
 use crate::zone::ZoneLocation;
 use baylee_cards_dsl::prelude::{spell, triggered};
-use baylee_cards_dsl::{Amount, CounterKind, Filter, PlayerRel, TargetSpec, Trigger};
+use baylee_cards_dsl::{
+    Amount, CounterKind, Filter, Modifier, PlayerRel, TargetSpec, Trigger, static_ability,
+};
 
 const SOURCE: u32 = 99_630;
 const BODY: u32 = 99_631;
@@ -149,7 +151,7 @@ fn counters_go_on_each_creature_the_targeted_player_controls() {
 }
 
 /// "Destroy target artifact. Distribute three +1/+1 counters among up to
-/// three other target creatures. They gain trample until end of turn": the
+/// four other target creatures. They gain trample until end of turn": the
 /// second targets share the counters as the trigger goes on the stack
 /// (CR 601.2d, 603.3d), and the first one has no share.
 #[test]
@@ -174,7 +176,7 @@ fn the_second_targets_of_a_trigger_share_counters() {
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::ARTIFACT))),
         second_targets = Some(TargetReq::up_to(
             TargetSpec::Object(&Filter::And(&[Filter::CREATURE, Filter::Another])),
-            3
+            4
         ))
     )];
     let trampling = |engine: &Bench| -> Vec<bool> {
@@ -238,6 +240,68 @@ fn the_second_targets_of_a_trigger_share_counters() {
     assert_eq!(objects(&engine, ZoneLocation::Battlefield, RIG), vec![]);
     assert_eq!(grown(&engine, me()), [2, 1, 0, 0]);
     assert_eq!(trampling(&engine), [true, true, false, false]);
+}
+
+/// "Destroy target artifact. Distribute a +1/+1 counter for each opponent's
+/// artifact among one or more target creatures" with none to distribute: there
+/// is no way to choose a creature that would get one, so the trigger is
+/// removed (CR 601.2d, 603.3d). Among any number of them it is not, and does
+/// the rest of what it says.
+#[test]
+fn second_targets_that_share_nothing_are_not_asked_for() {
+    const SHARED: &[Effect] = &[
+        Effect::destroy(TargetSpec::Object(&Filter::ARTIFACT)),
+        Effect::WithSecondTarget(&[Effect::PutCountersDivided {
+            kind: CounterKind::P1P1,
+            amount: Amount::CountOf {
+                filter: &Filter::And(&[Filter::ARTIFACT, Filter::ControlledByOpponent]),
+                zone: baylee_cards_dsl::ZoneSel::Battlefield,
+            },
+        }]),
+    ];
+    #[allow(clippy::unnecessary_wraps)] // the shape of the field it fills
+    const fn among(min: u8) -> Option<TargetReq> {
+        Some(TargetReq {
+            min,
+            ..TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 3)
+        })
+    }
+    const ARTIFACT: Option<TargetReq> = Some(TargetReq::one(TargetSpec::Object(&Filter::ARTIFACT)));
+    static SOME: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        SHARED,
+        targets = ARTIFACT,
+        second_targets = among(1)
+    )];
+    static ANY: &[AbilityDef] = &[triggered!(
+        Trigger::ETB,
+        SHARED,
+        targets = ARTIFACT,
+        second_targets = among(0)
+    )];
+    for (abilities, left) in [(SOME, 1), (ANY, 0)] {
+        let mut engine = board(
+            7414,
+            card(
+                SOURCE,
+                creature_face("Lane Miser", "{0}", 7, 6),
+                KeywordSet::EMPTY,
+                abilities,
+            ),
+            [Seat::with(&[BODY, RIG]).holding(&[SOURCE]), Seat::with(&[])],
+        );
+        let rig = the(&engine, ZoneLocation::Battlefield, RIG);
+        cast(&mut engine);
+        name(&mut engine, &[rig], &[]);
+        assert!(
+            !matches!(engine.pending(), Pending::ChooseTargets { .. }),
+            "{:?}",
+            engine.pending()
+        );
+        settle(&mut engine, me());
+        assert_eq!(objects(&engine, ZoneLocation::Battlefield, RIG).len(), left);
+        assert_eq!(grown(&engine, me()), [0]);
+    }
 }
 
 /// "Discard two cards. When you discard one or more creature cards this way,
@@ -570,6 +634,103 @@ fn two_target_players_exchange_life_totals() {
     }
 }
 
+/// The same as an ability of an artifact, "{T}: Two target players exchange
+/// life totals", and at the beginning of an upkeep, where its controller may
+/// leave it at that: both players are named either way (CR 603.3d, 603.5).
+#[test]
+fn an_ability_and_a_trigger_exchange_life_totals_too() {
+    const TWO: Option<TargetReq> = Some(TargetReq::exactly(TargetSpec::AnyPlayer, 2));
+    static ACTIVATED: &[AbilityDef] = &[baylee_cards_dsl::prelude::activated!(
+        baylee_cards_dsl::cost!(TapSelf),
+        &[Effect::TargetPlayersExchangeLifeTotals],
+        targets = TWO
+    )];
+    static UPKEEP: &[AbilityDef] = &[triggered!(
+        Trigger::StepBegin {
+            step: baylee_cards_dsl::StepKind::Upkeep,
+            whose: PlayerRel::You,
+        },
+        &[Effect::MayDo {
+            effects: &[Effect::TargetPlayersExchangeLifeTotals],
+        }],
+        targets = TWO
+    )];
+    let table = |abilities| {
+        let source = card(
+            SOURCE,
+            face("Lane Conduit", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            abilities,
+        );
+        bench(
+            7415,
+            vec![source, body(), rig()],
+            [
+                Seat::with(&[SOURCE]).at(7),
+                Seat::with(&[]).at(20),
+                Seat::with(&[]).at(31),
+            ],
+        )
+    };
+    let mut engine = table(ACTIVATED);
+    to_main(&mut engine, me());
+    let conduit = the(&engine, ZoneLocation::Battlefield, SOURCE);
+    activate(&mut engine, me(), conduit, 0);
+    name(&mut engine, &[], &[seat(1), seat(2)]);
+    settle(&mut engine, me());
+    assert_eq!(lives::<3>(&engine), [7, 31, 20]);
+
+    for (yes, expected) in [(true, [31, 20, 7]), (false, [7, 20, 31])] {
+        let mut engine = table(UPKEEP);
+        name(&mut engine, &[], &[me(), seat(2)]);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::YesNo { .. })
+        });
+        engine
+            .apply(me(), PlayerAction::YesNo(yes))
+            .expect("the controller is asked");
+        settle(&mut engine, me());
+        assert_eq!(lives::<3>(&engine), expected, "answered {yes}");
+    }
+}
+
+/// Neither life total changes where one player can't make their half of the
+/// exchange (CR 701.12a, 119.7).
+#[test]
+fn life_totals_are_exchanged_by_both_players_or_not_at_all() {
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        &[Effect::TargetPlayersExchangeLifeTotals],
+        targets = Some(TargetReq::exactly(TargetSpec::AnyPlayer, 2))
+    )];
+    static NO_GAIN: &[AbilityDef] = &[static_ability!(
+        Filter::Any,
+        Modifier::PlayersCantGainLife(PlayerRel::EachOpponent)
+    )];
+    for ([mine, theirs], expected) in [([30, 12], [30, 12]), ([12, 30], [30, 12])] {
+        let mut engine = bench(
+            7413,
+            vec![
+                instant(ABILITIES),
+                card(
+                    FIRM,
+                    face("Lane Ban", "{0}", TypeSet::ARTIFACT),
+                    KeywordSet::EMPTY,
+                    NO_GAIN,
+                ),
+            ],
+            [Seat::with(&[FIRM]).holding(&[SOURCE]), Seat::with(&[])],
+        );
+        for (player, life) in engine.state.players.iter_mut().zip([mine, theirs]) {
+            player.life = life;
+        }
+        to_main(&mut engine, me());
+        cast(&mut engine);
+        name(&mut engine, &[], &[me(), them()]);
+        settle(&mut engine, me());
+        assert_eq!(lives::<2>(&engine), expected, "from {mine} and {theirs}");
+    }
+}
+
 /// "2 damage divided as you choose among X target creatures": no X is offered
 /// that would leave a target without damage (CR 601.2d), however much mana
 /// there is for it.
@@ -679,4 +840,191 @@ fn a_second_group_of_players_each_draws() {
             .count();
         assert_eq!(turned, tapped);
     }
+}
+
+/// "Return any number of target creatures to their owners' hands. At the
+/// beginning of the next upkeep, you gain 1 life for each creature returned
+/// this way": the trigger brings the number with it, counted as it is made
+/// (CR 603.7), and does its work once.
+#[test]
+fn a_delayed_trigger_brings_a_number_with_it() {
+    use baylee_cards_dsl::{DelayedStep, DelayedTriggerWhen, ThisWay, TriggerRemember};
+    static ABILITIES: &[AbilityDef] = &[spell!(
+        &[
+            Effect::bounce(TargetSpec::Object(&Filter::CREATURE)),
+            Effect::RegisterDelayedTrigger {
+                when: DelayedTriggerWhen::AtStep {
+                    step: DelayedStep::Upkeep,
+                    whose: None,
+                    this_turn_only: false,
+                    recurring: false,
+                },
+                condition: None,
+                targets: None,
+                remember: TriggerRemember::Counting(&Amount::ThisWay(ThisWay::ReturnedToHand(
+                    &Filter::Any,
+                ))),
+                effects: &[Effect::GainLife {
+                    amount: Amount::EventAmount,
+                }],
+            },
+        ],
+        targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 3))
+    )];
+    for returned in [0_usize, 2, 3] {
+        let mut engine = board(
+            7416,
+            instant(ABILITIES),
+            [
+                Seat::with(&[BODY, BODY]).holding(&[SOURCE]),
+                Seat::with(&[BODY]),
+            ],
+        );
+        let bodies = objects(&engine, ZoneLocation::Battlefield, BODY);
+        let before = life(&engine, me());
+        cast(&mut engine);
+        name(&mut engine, &bodies[..returned], &[]);
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), before, "not in this turn");
+        assert_eq!(engine.state().delayed.len(), 1);
+        to_main(&mut engine, them());
+        assert_eq!(life(&engine, me()) - before, returned as i32);
+        to_main(&mut engine, me());
+        assert_eq!(life(&engine, me()) - before, returned as i32, "once");
+    }
+}
+
+/// The creature whose end step it is.
+fn seer() -> &'static CardDef {
+    use baylee_cards_dsl::{ReflexiveWhen, StepKind, TriggerRemember};
+    static EXILES: &[Effect] = &[Effect::CaptureAffected {
+        first: &[Effect::ExileTop {
+            who: PlayerRel::Chosen,
+            count: Amount::Fixed(1),
+        }],
+        then: &[Effect::ForEachRemembered {
+            filter: &Filter::NONLAND,
+            effects: &[
+                Effect::LoseLife {
+                    amount: Amount::EventManaValue,
+                    target: PlayerRel::EventPlayer,
+                },
+                Effect::Plot {
+                    target: TargetSpec::EventObject,
+                },
+            ],
+        }],
+    }];
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::StepBegin {
+            step: StepKind::End,
+            whose: PlayerRel::You,
+        },
+        &[Effect::PlayerMayPayThen {
+            player: PlayerRel::You,
+            mana: Amount::Fixed(2),
+            effects: &[Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::Always,
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::exactly(TargetSpec::AnyPlayer, 2)),
+                remember: TriggerRemember::None,
+                effects: EXILES,
+            }],
+        }]
+    )];
+    card(
+        SOURCE,
+        creature_face("Lane Seer", "{1}{U}{B}", 1, 3),
+        KeywordSet::EMPTY,
+        ABILITIES,
+    )
+}
+
+/// "At the beginning of your end step, you may pay {2}. When you do, exile the
+/// top card of two target players' libraries. For each nonland card exiled
+/// this way, its owner loses life equal to its mana value and it becomes
+/// plotted": a land does neither, whoever chose the players, and the owner of
+/// the plotted card may cast it for nothing on a later turn of theirs
+/// (CR 702.170d).
+#[test]
+fn the_tops_of_two_libraries_are_exiled_and_the_nonland_ones_plotted() {
+    use crate::object::{Rider, Status};
+    const COSTLY: u32 = 99_719;
+    static GAIN: &[AbilityDef] = &[spell!(&[Effect::GainLife {
+        amount: Amount::Fixed(1)
+    }])];
+    let costly = card(
+        COSTLY,
+        face("Lane Costly", "{2}{B}{B}", TypeSet::SORCERY),
+        KeywordSet::EMPTY,
+        GAIN,
+    );
+    let mut engine = bench_now(
+        7417,
+        vec![seer(), costly],
+        [
+            Seat::with(&[SOURCE, forest(), forest()]),
+            Seat::with(&[]).holding(&[COSTLY]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let theirs = the(&engine, ZoneLocation::Hand(them()), COSTLY);
+    engine
+        .state
+        .move_object(
+            theirs,
+            ZoneLocation::Library(them()),
+            crate::zone::ZonePosition::Top,
+            crate::event::Cause::Effect,
+        )
+        .expect("onto the library");
+    let mine = *engine
+        .state()
+        .zones
+        .list(ZoneLocation::Library(me()))
+        .last()
+        .expect("a library");
+    let before = [me(), them()].map(|player| life(&engine, player));
+    walk_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
+    engine
+        .apply(me(), PlayerAction::YesNo(true))
+        .expect("it may be paid");
+    // Mana is made once the price is agreed to (CR 605.3a).
+    for source in objects(&engine, ZoneLocation::Battlefield, forest()) {
+        engine
+            .apply(me(), PlayerAction::ActivateManaAbility { source })
+            .expect("a land taps for its own mana");
+    }
+    name(&mut engine, &[], &[me(), them()]);
+    settle(&mut engine, me());
+    let plotted = |engine: &Bench, id: ObjectId| {
+        let object = engine.state().object(id).expect("it is a card");
+        assert_eq!(object.zone, crate::zone::Zone::Exile);
+        object.riders.contains(&Rider::Plotted)
+    };
+    let tapped = |engine: &Bench| {
+        let lands = objects(engine, ZoneLocation::Battlefield, forest());
+        lands
+            .into_iter()
+            .filter_map(|id| engine.state().object(id))
+            .filter(|land| land.status.contains(Status::TAPPED))
+            .count()
+    };
+    assert_eq!(tapped(&engine), 2, "it was paid for");
+    assert!(plotted(&engine, theirs));
+    assert!(!plotted(&engine, mine));
+    assert_eq!(
+        [me(), them()].map(|player| life(&engine, player)),
+        [before[0], before[1] - 4]
+    );
+    let may_cast = |engine: &Bench| {
+        let (_, legal) = offer(engine);
+        legal.castable.contains(&theirs)
+    };
+    assert!(!may_cast(&engine), "it is its owner's");
+    to_main(&mut engine, them());
+    assert!(may_cast(&engine));
 }

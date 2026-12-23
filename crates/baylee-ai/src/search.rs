@@ -118,27 +118,32 @@ fn lethal(damage: i32, touch: bool, f: Fighter) -> bool {
     !has(f, KeywordSet::INDESTRUCTIBLE) && damage > 0 && (touch || damage >= f.toughness)
 }
 
+/// What an attacker nobody blocks does.
+fn unblocked(a: Fighter) -> Result {
+    let damage = a.power.max(0)
+        * if has(a, KeywordSet::DOUBLE_STRIKE) {
+            2
+        } else {
+            1
+        };
+    Result {
+        damage,
+        first_damage: if first(a) { a.power.max(0) } else { 0 },
+        gain: if has(a, KeywordSet::LIFELINK) {
+            damage
+        } else {
+            0
+        },
+        ..Result::default()
+    }
+}
+
 /// Resolve the two damage steps with simultaneous damage within each step.
 /// Blocker order is stable, most valuable first. No heap allocation is made
 /// by an exchange, including a gang block.
 fn fight(a: Fighter, blockers: &[Fighter], mask: u32) -> Result {
     if mask == 0 {
-        let damage = a.power.max(0)
-            * if has(a, KeywordSet::DOUBLE_STRIKE) {
-                2
-            } else {
-                1
-            };
-        return Result {
-            damage,
-            first_damage: if first(a) { a.power.max(0) } else { 0 },
-            gain: if has(a, KeywordSet::LIFELINK) {
-                damage
-            } else {
-                0
-            },
-            ..Result::default()
-        };
+        return unblocked(a);
     }
     let mut result = Result::default();
     let mut marked = [0_i32; MAX];
@@ -214,6 +219,10 @@ fn fight(a: Fighter, blockers: &[Fighter], mask: u32) -> Result {
             result.first_damage = result.damage;
             result.first_enemy_gain = result.enemy_gain;
         }
+    }
+    // A Ring-bearer's third ability: whoever blocked it is sacrificed.
+    if a.eats_blockers {
+        result.dead |= mask;
     }
     result.material = blockers
         .iter()
@@ -572,7 +581,7 @@ fn attack_position(
         .filter(|o| {
             o.types.contains(TypeSet::CREATURE) && !o.status.contains(ObjectStatus::PHASED_OUT)
         })
-        .filter_map(|o| Fighter::from_object(o).map(|f| (o, f)))
+        .filter_map(|o| board.read(o).map(|f| (o, f)))
         .collect();
     if defending.len() > MAX {
         return None;
@@ -608,7 +617,7 @@ fn attack_position(
                     && !o.status.contains(ObjectStatus::PHASED_OUT)
                     && !squad.contains(&o.id)
             })
-            .filter_map(|o| Fighter::from_object(o).map(|f| refreshed(o, f))),
+            .filter_map(|o| board.read(o).map(|f| refreshed(o, f))),
     );
     if defenders.len() > MAX * 2 {
         return None;
@@ -688,7 +697,7 @@ pub fn attackers(
     profile: AIProfile,
 ) -> AttackSearch {
     attackers_on(
-        &Board::new(view),
+        &Board::new(view).played_by(profile),
         squad,
         victim,
         profile,
@@ -895,7 +904,7 @@ pub(crate) fn blockers_within_rules(
     profile: AIProfile,
     allow: u32,
 ) -> (Vec<(ObjectId, ObjectId)>, u32) {
-    let board = Board::new(view);
+    let board = Board::new(view).played_by(profile);
     if profile.lookahead == 0
         || allow == 0
         || options.len() > MAX
@@ -1114,6 +1123,7 @@ mod tests {
             toughness: t,
             keywords: k.bits(),
             worth: 2,
+            eats_blockers: false,
         }
     }
     #[test]
@@ -1175,6 +1185,7 @@ mod tests {
             toughness: t,
             keywords: KeywordSet::EMPTY.bits(),
             worth,
+            eats_blockers: false,
         }
     }
 
