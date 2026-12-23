@@ -1,4 +1,5 @@
-"""Backpropagation through public card faces without an optimizer or a saved model."""
+"""Test gradients on public faces. Only the synthetic fixture takes an optimizer step."""
+import copy
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ from test_card_stage4 import forest_with_roots, labels_for
 from torch_io4 import file_digest
 
 
-def partial_gradient(rules, probes, targets, rows, train_rows):
+def partial_loss(rules, probes, targets, rows, train_rows):
     """One batch's contribution to the full training loss, including sparse stats."""
     if targets.validation[rows].any():
         raise ValueError("held-out card in gradient batch")
@@ -39,9 +40,14 @@ def partial_gradient(rules, probes, targets, rows, train_rows):
             loss = loss + value * scale
         if not torch.isfinite(loss):
             raise FloatingPointError("nonfinite probe loss")
-        return torch.autograd.grad(loss, rules.symbol.weight)[0]
+        return loss
     finally:
         rules.clear()
+
+
+def partial_gradient(rules, probes, targets, rows, train_rows):
+    loss = partial_loss(rules, probes, targets, rows, train_rows)
+    return torch.autograd.grad(loss, rules.symbol.weight)[0]
 
 
 class CardStageGradients(unittest.TestCase):
@@ -49,7 +55,7 @@ class CardStageGradients(unittest.TestCase):
         torch.manual_seed(41)
         torch.set_num_threads(1)
 
-    def test_only_new_training_symbols_receive_gradients(self):
+    def example(self):
         data = forest_with_roots()
         known = data["tags"].copy()
         # Both sets use the shared subtree. Only card 10 uses the last
@@ -60,7 +66,12 @@ class CardStageGradients(unittest.TestCase):
         data["roots"].update({"c/1/0": 8, "c/10/0": 9})
         rules = RuleEncoder(data, 16)
         targets = Targets(labels_for(data), data["roots"], holdout_every=10)
-        probes = Probes(rules.width, targets).requires_grad_(False)
+        probes = Probes(rules.width, targets)
+        return rules, probes, targets, known
+
+    def test_only_new_training_symbols_receive_gradients(self):
+        rules, probes, targets, known = self.example()
+        probes.requires_grad_(False)
         rows = (~targets.validation).nonzero().flatten()
         self.assertEqual(targets.card[rows].tolist(), [1, 2, 11])
 
@@ -88,6 +99,50 @@ class CardStageGradients(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "held-out"):
             partial_gradient(rules, probes, targets, torch.arange(4), rows)
         torch.testing.assert_close(rules.symbol.weight, before, rtol=0, atol=0)
+
+    def test_one_joint_step_matches_the_full_catalog(self):
+        rules, probes, targets, known = self.example()
+        train = (~targets.validation).nonzero().flatten()
+        before = rules.symbol.weight.detach().clone()
+        # As in card_stage4 the joint optimizer starts fresh after probe training.
+        with torch.no_grad():
+            faces = rules.encode_catalog()[targets.node[train]]
+        warmup = torch.optim.AdamW(probes.parameters(), lr=1e-3, weight_decay=0.0)
+        sum(probes.losses(faces, targets, train).values()).backward()
+        torch.nn.utils.clip_grad_norm_(probes.parameters(), 1.0, error_if_nonfinite=True)
+        warmup.step()
+        warmup.zero_grad(set_to_none=True)
+
+        # Clone before installing hooks. Every branch starts with its own
+        # gradient mask, fresh optimizer, and the same random weights.
+        def step(encoder, heads, batch_size):
+            restrict_to_new_tags(encoder, known)
+            parameters = [*heads.parameters(), encoder.symbol.weight]
+            optimizer = torch.optim.AdamW(parameters, lr=1e-3, weight_decay=0.0)
+            optimizer.zero_grad(set_to_none=True)
+            if batch_size is None:
+                embedding = encoder.encode_catalog()[targets.node[train]]
+                loss = sum(heads.losses(embedding, targets, train).values())
+                loss.backward()
+                value = loss.detach()
+            else:
+                value = 0
+                for rows in train.split(batch_size):
+                    loss = partial_loss(encoder, heads, targets, rows, train)
+                    loss.backward()
+                    value = value + loss.detach()
+            gradients = [p.grad.clone() if p.grad is not None else None for p in parameters]
+            norm = torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=True)
+            self.assertGreater(float(norm), 1.0)
+            optimizer.step()
+            moved = (encoder.symbol.weight.detach() != before).any(dim=1)
+            self.assertEqual(moved.nonzero().flatten().tolist(), [5, 6])
+            return value, gradients, norm, [p.detach() for p in parameters]
+
+        reference = step(copy.deepcopy(rules), copy.deepcopy(probes), None)
+        for size in (1, 2):
+            actual = step(copy.deepcopy(rules), copy.deepcopy(probes), size)
+            torch.testing.assert_close(actual, reference, rtol=2e-5, atol=1e-6)
 
 
 @unittest.skipUnless(os.getenv("BAYLEE_CARD_GRADIENT_DIR"), "requires a trusted local catalog fixture")
