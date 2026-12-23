@@ -9772,3 +9772,23 @@ Greymond, Tadeas, Jurin, Maarika, Arvinox, Immard and Malik.
   who said so.** `CantBeBlockedBy` with a power filter reads the source of the
   effect. For a keyword-like restriction handed to another creature the pair
   itself has to be compared.
+
+## 2026-12-23 — Three hundred older cards nobody had read since
+
+- **"Not read" is not "cannot be written".** The blocker beside an open card says
+  where the reader stopped, not what the card needs. Of the cards looked at,
+  three hundred needed a file and a test and no new piece at all.
+- **Many writers, one compiler.** Six agents wrote cards and tests without
+  building; one merged and built them. A check of every constructor, field and
+  constant against the source of the DSL, without a compiler, left 12 files of
+  612 with an error, and one of those repeated in half of them: a slice of a
+  local in an `if`, handed on as an argument, is dropped at the end of its
+  branch. `std::slice::from_ref` is not.
+- **"The color of your choice" has to be kept as the effect begins.** A
+  continuous effect that asks its source for the chosen color finds nothing when
+  the source is a spell that has gone. `answers::with_chosen_color` writes the
+  color into the effect.
+- **A shape that two readers know is part of the rule.** Mana for cumulative
+  upkeep and "doesn't have cumulative upkeep" both recognise the ability by its
+  effects. A price that is no mana needed another shape, and the shape had to be
+  taught before the cards were right.
