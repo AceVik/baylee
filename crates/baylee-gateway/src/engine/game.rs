@@ -117,11 +117,13 @@ pub(super) async fn run_engine_socket(
             // From here it is an ordinary running game: a link that closes
             // ends it, as before.
             game.kept = crate::lobby::Kept::Whole;
+            let ai_seats = game.ranked.map_or(0, |ranked| ranked.ai_seats);
             let seats = game
                 .seats
                 .iter()
                 .enumerate()
                 .map(|(i, s)| {
+                    let ai = i < 8 && ai_seats & (1 << i) != 0;
                     let id = |a: &str| Uuid::parse_str(a).ok();
                     let spec = preset.seats.get(i);
                     (
@@ -130,7 +132,7 @@ pub(super) async fn run_engine_socket(
                             delegated_by: s.delegate.as_ref().and_then(|d| id(&d.by)),
                         },
                         baylee_db::records::SeatFacts {
-                            seated: if s.delegate.is_some() {
+                            seated: if s.delegate.is_some() || ai {
                                 baylee_db::records::Seated::Model
                             } else if s.kind == crate::lobby::SeatKind::Ai {
                                 baylee_db::records::Seated::House

@@ -69,13 +69,13 @@ struct ReplaySeat {
     seat: u8,
     /// @description Who sat there, to the asking account: `you`, `player`,
     /// `former` (a player whose account is gone), `house` (the house AI) or
-    /// `model` (a seat bridge).
+    /// `model` (a seat bridge, or an AI's own account at a ranked table).
     /// @internal
     /// `you`, `player`, `former`, `house` or `model`.
     /// @openapi enum: [you, player, former, house, model]
     who: &'static str,
-    /// @description What the seat is called: a player's handle (`Name#tag`),
-    /// `House AI`, `Language model` or `Former player`.
+    /// @description What the seat is called: a player's or an AI account's
+    /// handle (`Name#tag`), `House AI`, `Language model` or `Former player`.
     name: String,
     /// @description The deck's colour identity as `WUBRG` letters, for the
     /// asking account's own seat only.
@@ -183,6 +183,8 @@ fn shared(seat: &ListedSeat, who: &str) -> bool {
 fn name_of(seat: &ListedSeat, who: &str) -> String {
     match (who, &seat.name) {
         ("you" | "player", Some((name, tag))) => crate::handle::handle(name, *tag),
+        // An AI's own account goes by its name; only `who` says what it is.
+        ("model", Some((name, tag))) if seat.account.is_some() => crate::handle::handle(name, *tag),
         ("model", _) => MODEL.to_owned(),
         ("house", _) => HOUSE.to_owned(),
         _ => FORMER.to_owned(),

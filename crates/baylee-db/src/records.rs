@@ -55,7 +55,8 @@ pub enum Seated {
     Person,
     /// The house AI.
     House,
-    /// A host's seat bridge (a language model).
+    /// A host's seat bridge (a language model), or an AI's own account at a
+    /// ranked table, which the seat's `account` then names.
     Model,
 }
 
