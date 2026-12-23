@@ -848,8 +848,10 @@ holds the processes).
     above](#models-and-efforts); a local server's as it lists them itself) and the efforts that model takes, off with the reason
     where it takes none. *Keep as the profile's* writes the two into the
     profile; until then they are the chair's.
-  - **Deck**: the account's decks where the room lets the host choose,
-    then the acceptance decks every install brings.
+  - **Deck**: the chair's deck, or its set, where the room lets the host
+    choose. It opens the room's deck picker, which every chair shares
+    (`docs/client-lobby.md` §"Several decks for an AI"). A deck chosen there
+    is the chair's at once and stays when the model sits down.
 
   The sheet works on a draft (`llmseat::chair::ChairDraft`,
   `TableSeats::open_draft`): opening it and choosing in it plans nothing

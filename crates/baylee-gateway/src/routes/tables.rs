@@ -385,6 +385,20 @@ fn table_preset(
     Ok(preset)
 }
 
+/// Holds every deck a set may draw up to this gateway's blocks, so that a
+/// blocked card keeps the game from starting whatever the draw would be.
+/// [`room_preset`] asks a single deck and the drawn one.
+fn hold_the_sets(
+    blocks: &crate::blocks::Blocks,
+    game: &lobby::LobbyGame,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    let now = time::OffsetDateTime::now_utc();
+    for one in game.seats.iter().flat_map(|seat| &seat.pool) {
+        blocks.check_loaded(&loaded_deck(&one.deck)?, now)?;
+    }
+    Ok(())
+}
+
 /// Starts a room whose seats are all settled.
 ///
 /// A room used to start itself the moment the last chair became ready, which
@@ -396,6 +410,11 @@ fn table_preset(
 /// Returns whether the game was started. The engine is ordered *outside* the
 /// lobby lock, and a failure to order one puts the room back the way it was
 /// rather than leaving a table nobody can play at.
+///
+/// A chair with a set is dealt its deck here (`lobby/pool.rs`): drawn once,
+/// before anything is built, and written only with the change to `Playing`.
+/// Until then, and again when no engine could be ordered, the room has its
+/// sets and no draw, so nobody can read one off a table that is waiting.
 pub(crate) async fn try_start(
     state: &Shared,
     id: &str,
@@ -405,7 +424,7 @@ pub(crate) async fn try_start(
     let check = |game: &mut lobby::LobbyGame| {
         super::room_list::hold_the_table(game, guard.as_ref()).inspect_err(|_| state.lobby_moved())
     };
-    let snapshot = {
+    let (snapshot, draw) = {
         let mut lobby = state.lobby.lock();
         let Some(game) = lobby.games.get_mut(id) else {
             return Ok(false);
@@ -418,7 +437,13 @@ pub(crate) async fn try_start(
             return Ok(false);
         }
         super::participation::room(&lobby, id)?;
-        table_preset(&state.blocks, &lobby.games[id], seed)?
+        let Some(game) = lobby.games.get_mut(id) else {
+            return Ok(false);
+        };
+        hold_the_sets(&state.blocks, game)?;
+        let draw = game.draw_decks(auth::even_index);
+        let snapshot = game.dealt(&draw, |game| table_preset(&state.blocks, game, seed))?;
+        (snapshot, draw)
     };
     let mut preset = snapshot.clone();
     hydrate_rules(state, &mut preset).await?;
@@ -434,13 +459,14 @@ pub(crate) async fn try_start(
         if game.state != LobbyState::Waiting || !game.all_ready() {
             return Ok(false);
         }
-        let current = table_preset(&state.blocks, game, seed)?;
+        let current = game.dealt(&draw, |game| table_preset(&state.blocks, game, seed))?;
         // Deck rows, per-copy choices, seats and setup must still match the
         // snapshot whose printing facts were resolved outside this lock.
         if current != snapshot {
             return Ok(false);
         }
         check(game)?;
+        game.deal(&draw);
         game.preset = Some(preset);
         game.state = LobbyState::Playing;
         game.started_at = Some(auth::now_secs());
@@ -458,6 +484,7 @@ pub(crate) async fn try_start(
         let mut lobby = state.lobby.lock();
         if let Some(game) = lobby.games.get_mut(id) {
             game.state = LobbyState::Waiting;
+            game.undeal();
             game.preset = None;
             game.started_at = None;
         }

@@ -15,13 +15,13 @@
 //! Desktop and a gateway only: a browser and a phone have no bridge beside
 //! them, and an offline table (`LocalHost`) is the house's alone.
 
-pub(crate) use baylee_client_core::llmseat::chair::{ChairDraft, DraftDeck};
+pub(crate) use baylee_client_core::llmseat::chair::ChairDraft;
 use baylee_client_core::llmseat::door::Doors;
 use baylee_client_core::llmseat::models::{Resolved, listing_url, parse_listing};
 pub(crate) use baylee_client_core::llmseat::seating::Phase;
 pub(crate) use baylee_client_core::llmseat::seating::Preset;
 use baylee_client_core::llmseat::seating::{
-    ChairModel, Change, DECKS, LIVE_CHANGES, Refusal, Seating, endpoint, models_for, resolved,
+    ChairModel, Change, LIVE_CHANGES, Refusal, Seating, endpoint, models_for, resolved,
 };
 // What runs the bridges: a native build's only.
 #[cfg(not(target_arch = "wasm32"))]
@@ -91,10 +91,6 @@ pub(crate) enum ChairPress {
     /// Think at the effort at this place of the model's efforts; `None` is
     /// the model's own.
     Effort(Option<usize>),
-    /// Bring the account's deck at this place of the lobby's decks.
-    AccountDeck(usize),
-    /// Bring the acceptance deck at this place of [`DECKS`].
-    AcceptanceDeck(usize),
     /// Keep the chosen model and effort as the profile's, in the file.
     Keep,
     /// Seat the model as chosen (or apply the changes to a seated one).
@@ -117,8 +113,6 @@ pub(crate) struct Seated {
     /// Whether the chair gained its model now: the room opens a chair the
     /// house holds.
     pub(crate) open_it: bool,
-    /// The account's deck chosen for it, by its place in the lobby's decks.
-    pub(crate) account_deck: Option<usize>,
 }
 
 /// What a server on this machine said of its models, for the sheet's line
@@ -569,18 +563,6 @@ impl TableSeats {
                     model.choose_effort(&current, effort);
                 }
             }
-            ChairPress::AccountDeck(at) => {
-                if let Some(draft) = self.draft.as_mut() {
-                    draft.deck = DraftDeck::Account(at);
-                }
-            }
-            ChairPress::AcceptanceDeck(at) => {
-                if let Some(draft) = self.draft.as_mut()
-                    && at < DECKS.len()
-                {
-                    draft.deck = DraftDeck::Acceptance(at);
-                }
-            }
             ChairPress::Keep => self.keep_draft(),
             ChairPress::Seat
             | ChairPress::Remove
@@ -592,8 +574,8 @@ impl TableSeats {
 
     /// Makes the draft the chair's plan and puts the sheet away: a new
     /// chair is planned (its bridge starts once the room lists it open), a
-    /// seated one is planned again only where its model or its acceptance
-    /// deck changed, so Seat on an untouched sheet starts nothing anew.
+    /// seated one is planned again only where its model changed, so Seat on
+    /// an untouched sheet starts nothing anew.
     /// `None` while the draft has no profile to play.
     pub(crate) fn seat_draft(&mut self, phase: Phase, level: &str) -> Option<Seated> {
         let model = self.draft.as_ref()?.model.clone()?;
@@ -602,16 +584,12 @@ impl TableSeats {
         self.revision += 1;
         let planned = self.seating.chair(draft.chair);
         let open_it = planned.is_none();
-        let deck = match draft.deck {
-            DraftDeck::Acceptance(at) => DECKS.get(at).copied(),
-            DraftDeck::Kept | DraftDeck::Account(_) => None,
-        };
-        let again = planned.is_none_or(|planned| planned.model != model) || deck.is_some();
+        let again = planned.is_none_or(|planned| planned.model != model);
         if again {
             self.said.remove(&draft.chair);
             if open_it || phase == Phase::Waiting {
                 if phase == Phase::Waiting {
-                    self.seating.plan(draft.chair, model, deck);
+                    self.seating.plan(draft.chair, model, None);
                 }
             } else {
                 self.change(draft.chair, Some(model), phase, level);
@@ -620,10 +598,6 @@ impl TableSeats {
         Some(Seated {
             chair: draft.chair,
             open_it: open_it && phase == Phase::Waiting,
-            account_deck: match draft.deck {
-                DraftDeck::Account(at) => Some(at),
-                DraftDeck::Kept | DraftDeck::Acceptance(_) => None,
-            },
         })
     }
 

@@ -220,3 +220,45 @@ fn every_printing_at_a_table_is_named_once() {
     assert_eq!(named, once);
     assert!(named.len() >= 2);
 }
+
+#[test]
+fn a_dealt_chair_is_built_like_one_that_has_only_that_deck() {
+    let blocks = Blocks::default();
+    let mut forest = deck(&["60 Forest"], &[]);
+    forest.id = "forest".into();
+    let mut island = deck(&["60 Island"], &[]);
+    island.id = "island".into();
+    let mut game = lobby::LobbyGame::blank("table".into(), 1);
+    game.seats = vec![
+        chair(0, SeatKind::Human, Some(deck(&["60 Swamp"], &[]))),
+        chair(1, SeatKind::Ai, None),
+    ];
+    game.seats[1].give_set(vec![forest, island.clone()]);
+    let draw = game.draw_decks(|_| 1);
+    let drawn = game
+        .dealt(&draw, |game| table_preset(&blocks, game, 9))
+        .ok()
+        .unwrap();
+    game.seats[1].give_deck(island.name.clone(), island);
+    let single = table_preset(&blocks, &game, 9).ok().unwrap();
+    assert_eq!(drawn, single, "the draw is in no field of the preset");
+}
+
+#[test]
+fn a_blocked_card_in_any_deck_of_a_set_keeps_the_table_from_starting() {
+    let blocks = Blocks::default();
+    let mut game = lobby::LobbyGame::blank("table".into(), 1);
+    game.seats = vec![chair(0, SeatKind::Ai, None)];
+    game.seats[0].give_set(vec![
+        deck(&["60 Island"], &[]),
+        deck(&["59 Island", "1 Forest"], &[]),
+    ]);
+    assert!(hold_the_sets(&blocks, &game).is_ok());
+    blocks.set(vec![Block {
+        index: index("Forest").get(),
+        name: "Forest".into(),
+        reason: "a fault".into(),
+        until: None,
+    }]);
+    assert!(hold_the_sets(&blocks, &game).is_err());
+}

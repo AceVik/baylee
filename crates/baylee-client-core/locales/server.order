@@ -180,3 +180,8 @@ ThisTableHasNoList
 HandSharingIsDisabledInThisMode
 ContinuousHandSharingIsDisabledInThisMode
 TargetsMustHaveDifferentManaValues
+TooManyDecksForOneChair
+ADeckIsNamedTwice
+TheTablesListChanged
+ThisTablesDecksAreFixed
+TheDecksOfThisTableAreTooLong

@@ -110,6 +110,15 @@ pub(crate) struct DeckLegality {
     problems: Vec<baylee_cardtext::Problem>,
 }
 
+/// What is against `deck` in its own format, as this gateway reads it now;
+/// `None` for one that breaks nothing.
+pub(super) fn illegal(
+    deck: &Deck,
+    table: Option<&baylee_catalog::PoolFacts>,
+) -> Option<DeckLegality> {
+    Some(legality_of(deck, table)).filter(|legality| legality.standing == "illegal")
+}
+
 /// How `deck` stands in its own format.
 fn legality_of(deck: &Deck, table: Option<&baylee_catalog::PoolFacts>) -> DeckLegality {
     use baylee_cards::formats::{self, Rules, Standing};

@@ -1,6 +1,7 @@
 //! Team deck checks on a waiting room. The cached report is informational.
 //! A list-enforced start checks the actual decks again under the room lock.
 use super::{LobbyGame, LobbySeat};
+use baylee_cards::decks::LoadedDeck;
 use baylee_cards::formats::{Problem, two_headed_giant};
 
 impl LobbyGame {
@@ -12,25 +13,37 @@ impl LobbyGame {
                 && other.team == Some(team)
                 && (self.setup.format.is_host()
                     || self.format.is_some()
-                    || other.deck.as_ref().map(|d| &d.format)
-                        == seat.deck.as_ref().map(|d| &d.format))
+                    || other.deck_format() == seat.deck_format())
         })
     }
 
-    pub(super) fn team_problems(&self, at: usize, format: &str) -> Vec<Problem> {
+    /// What the team's rules say of the chair at `at` with `deck` in it: one
+    /// of its own, or one of the set it draws from.
+    pub(super) fn team_problems(&self, at: usize, deck: &LoadedDeck, format: &str) -> Vec<Problem> {
         if !self.setup.two_headed_giant {
             return Vec::new();
         }
-        let Some(deck) = self.seats.get(at).and_then(LobbySeat::loaded) else {
-            return Vec::new();
-        };
+        let sixty = self.setup.starting_life == 60;
         // Never compare another player's unclaimed rematch deck or probe
         // their deck by moving an unready chair between teams.
-        let teammate = self
+        let mut mates = self
             .giant_partner(at)
             .map(|i| &self.seats[i])
             .filter(|partner| self.seat_ready(&self.seats[at]) && self.seat_ready(partner))
-            .and_then(LobbySeat::loaded);
-        two_headed_giant(deck, teammate, format, self.setup.starting_life == 60)
+            .into_iter()
+            .flat_map(LobbySeat::loaded)
+            .peekable();
+        if mates.peek().is_none() {
+            return two_headed_giant(deck, None, format, sixty);
+        }
+        let mut problems = Vec::new();
+        for mate in mates {
+            for problem in two_headed_giant(deck, Some(mate), format, sixty) {
+                if !problems.contains(&problem) {
+                    problems.push(problem);
+                }
+            }
+        }
+        problems
     }
 }
