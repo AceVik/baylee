@@ -89,6 +89,8 @@ DraftHost = anfitrión
 DraftChairOpen = libre
 DraftHouseFills = La casa ocupa los asientos libres.
 DraftPodClosed = La mesa se ha cerrado.
+# A draft that had begun and is no longer there.
+DraftGone = Este draft ya no existe. El servidor se reinició o se agotó el tiempo.
 DraftLeavePod = ¿Salir de esta mesa?
 DraftLeaveAsk = ¿Salir del draft? La casa termina tus elecciones y pierdes tus partidas.
 DraftStay = Quedarse
@@ -167,6 +169,9 @@ DraftRecord = Balance
 DraftRoundShort = R{ $round }
 DraftWon = G { $name }
 DraftLost = P { $name }
+# Lost because nobody was at the match for ten minutes.
+# Arguments: name
+DraftLostAway = P { $name } (ausente)
 DraftDrawn = E { $name }
 DraftPlaying = juega contra { $name }
 DraftVersus = contra { $name }

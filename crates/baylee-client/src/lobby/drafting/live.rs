@@ -272,6 +272,10 @@ fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, ma
             .then(kept::known)
             .flatten();
         state.draft.apply(data, known);
+        if *what == What::Leave {
+            // Who left knows why it is gone.
+            state.draft.vanished = None;
+        }
         if let Some((id, seen)) = state.draft.journey.seen() {
             kept::keep(id, seen);
         }

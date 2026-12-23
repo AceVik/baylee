@@ -53,6 +53,8 @@ DraftHost = 방장
 DraftChairOpen = 빈자리
 DraftHouseFills = 빈자리는 하우스가 채웁니다.
 DraftPodClosed = 자리가 닫혔습니다.
+# A draft that had begun and is no longer there.
+DraftGone = 이 드래프트는 종료되었습니다. 서버가 재시작되었거나 시간이 다 되었습니다.
 DraftLeavePod = 이 자리에서 나갈까요?
 DraftLeaveAsk = 드래프트에서 나갈까요? 남은 선택은 하우스가 마치고 대전은 기권패가 됩니다.
 DraftStay = 머물기
@@ -107,6 +109,9 @@ DraftRecord = 전적
 DraftRoundShort = R{ $round }
 DraftWon = 승 { $name }
 DraftLost = 패 { $name }
+# Lost because nobody was at the match for ten minutes.
+# Arguments: name
+DraftLostAway = 패 { $name } (부재)
 DraftDrawn = 무 { $name }
 DraftPlaying = { $name }와(과) 대전 중
 DraftVersus = 대 { $name }

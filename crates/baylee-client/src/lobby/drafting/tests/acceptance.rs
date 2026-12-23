@@ -262,3 +262,19 @@ fn the_page_shows_the_time_the_server_gives() {
     let clock = lobby(&app).draft.clock.expect("the clock runs");
     assert!((8. ..=9.).contains(&clock), "{clock}");
 }
+
+/// Whoever leaves knows why the draft is gone; whoever finds it gone is told.
+#[test]
+fn a_draft_that_is_gone_says_why_unless_the_player_left() {
+    let gone = "The server was restarted or its time ran out";
+    let (mut app, _) = picking();
+    answer(&mut app, What::Read, Ok(DraftLobby::default()));
+    assert!(said(&mut app).contains(gone), "{}", said(&mut app));
+
+    let (mut app, _) = picking();
+    press(&mut app, Press::Draft(Action::Ask(Ask::Leave)));
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    app.update();
+    assert!(lobby(&app).draft.data.current.is_none());
+    assert!(!said(&mut app).contains(gone), "{}", said(&mut app));
+}

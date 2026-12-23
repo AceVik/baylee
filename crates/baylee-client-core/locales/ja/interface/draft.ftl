@@ -53,6 +53,8 @@ DraftHost = 主催者
 DraftChairOpen = 空席
 DraftHouseFills = 空席にはハウスが入ります。
 DraftPodClosed = 卓は閉じられました。
+# A draft that had begun and is no longer there.
+DraftGone = このドラフトは終了しました。サーバーが再起動したか、制限時間を過ぎました。
 DraftLeavePod = この卓を離れますか？
 DraftLeaveAsk = ドラフトを離れますか？残りのピックはハウスが行い、対戦は不戦敗になります。
 DraftStay = 残る
@@ -107,6 +109,9 @@ DraftRecord = 戦績
 DraftRoundShort = { $round }回戦
 DraftWon = 勝 { $name }
 DraftLost = 敗 { $name }
+# Lost because nobody was at the match for ten minutes.
+# Arguments: name
+DraftLostAway = 敗 { $name } (不在)
 DraftDrawn = 分 { $name }
 DraftPlaying = { $name }と対戦中
 DraftVersus = 対 { $name }

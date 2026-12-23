@@ -114,6 +114,8 @@ pub(super) enum What {
     Pick,
     /// A chair in this pod.
     Join(String),
+    /// The way out, for good.
+    Leave,
     /// Everything else the player pressed.
     Act,
 }
@@ -188,7 +190,7 @@ pub(in crate::lobby) struct Desk {
     /// A pick came too late for its pack.
     pub(super) moved: bool,
     /// The pod is gone from the gateway.
-    pub(super) vanished: bool,
+    pub(super) vanished: Option<Phrase>,
     pub(super) order: Order,
     pub(super) pool_open: bool,
     /// Seconds left, counted on between two readings.
@@ -368,7 +370,13 @@ impl Desk {
         let id = |data: &DraftLobby| data.current.as_ref().map(|t| t.room.id.clone());
         let (before, after) = (id(&self.data), id(&data));
         if before != after {
-            self.vanished = before.is_some() && after.is_none();
+            self.vanished = before.filter(|_| after.is_none()).map(|_| {
+                if self.dealt() {
+                    Phrase::DraftGone
+                } else {
+                    Phrase::DraftPodClosed
+                }
+            });
             self.in_time = false;
             self.ran_out = false;
             self.opened = false;

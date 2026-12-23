@@ -105,7 +105,7 @@ impl Action {
         }
         desk.error.clear();
         desk.unreached = false;
-        desk.vanished = false;
+        desk.vanished = None;
         desk.door.refused = None;
         if !matches!(self, Self::Look(_)) {
             desk.look = false;
@@ -297,7 +297,12 @@ pub(in crate::lobby) fn answer(state: &mut LobbyState, ask: Ask) {
             }),
     };
     if let Some(request) = request {
-        send(state, Some(request), None, What::Act);
+        let what = if ask == Ask::Leave {
+            What::Leave
+        } else {
+            What::Act
+        };
+        send(state, Some(request), None, what);
     }
 }
 

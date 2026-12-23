@@ -118,6 +118,8 @@ DraftHost = host
 DraftChairOpen = open
 DraftHouseFills = Open seats are filled by the house.
 DraftPodClosed = The pod was closed.
+# A draft that had begun and is no longer there.
+DraftGone = This draft is over. The server was restarted or its time ran out.
 DraftLeavePod = Leave this pod?
 DraftLeaveAsk = Leave the draft? The house finishes your picks and you forfeit your matches.
 DraftStay = Stay
@@ -217,6 +219,9 @@ DraftRoundShort = R{ $round }
 DraftWon = W { $name }
 # Arguments: name
 DraftLost = L { $name }
+# Lost because nobody was at the match for ten minutes.
+# Arguments: name
+DraftLostAway = L { $name } (away)
 # Arguments: name
 DraftDrawn = D { $name }
 # Arguments: name

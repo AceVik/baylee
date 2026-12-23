@@ -58,14 +58,8 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
         Action::Refresh,
         "refresh",
     );
-    if desk.vanished {
-        super::bits::notice(
-            c,
-            panel,
-            page,
-            page.say(Phrase::DraftPodClosed),
-            palette::ACTIVE,
-        );
+    if let Some(why) = desk.vanished {
+        super::bits::notice(c, panel, page, page.say(why), palette::ACTIVE);
     }
     if !desk.error.is_empty() {
         super::bits::notice(c, panel, page, &desk.error, palette::DANGER);

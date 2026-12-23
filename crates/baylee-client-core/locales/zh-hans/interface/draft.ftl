@@ -53,6 +53,8 @@ DraftHost = 房主
 DraftChairOpen = 空位
 DraftHouseFills = 空位由系统玩家补上。
 DraftPodClosed = 牌桌已关闭。
+# A draft that had begun and is no longer there.
+DraftGone = 此轮抽已结束。服务器已重启或时间已用完。
 DraftLeavePod = 要离开这张牌桌吗？
 DraftLeaveAsk = 要离开轮抽吗？系统会替你抓完牌，你的对局将判负。
 DraftStay = 留下
@@ -107,6 +109,9 @@ DraftRecord = 战绩
 DraftRoundShort = 第{ $round }轮
 DraftWon = 胜 { $name }
 DraftLost = 负 { $name }
+# Lost because nobody was at the match for ten minutes.
+# Arguments: name
+DraftLostAway = 负 { $name } (缺席)
 DraftDrawn = 平 { $name }
 DraftPlaying = 正与 { $name } 对局
 DraftVersus = 对 { $name }

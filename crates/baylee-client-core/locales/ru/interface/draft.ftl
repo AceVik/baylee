@@ -63,6 +63,8 @@ DraftHost = хозяин
 DraftChairOpen = свободно
 DraftHouseFills = Свободные места займёт дом.
 DraftPodClosed = Стол закрыт.
+# A draft that had begun and is no longer there.
+DraftGone = Этого драфта больше нет. Сервер перезапустили или время вышло.
 DraftLeavePod = Покинуть этот стол?
 DraftLeaveAsk = Покинуть драфт? Дом доберёт карты за вас, а матчи будут проиграны.
 DraftStay = Остаться
@@ -117,6 +119,9 @@ DraftRecord = Счёт
 DraftRoundShort = Р{ $round }
 DraftWon = В { $name }
 DraftLost = П { $name }
+# Lost because nobody was at the match for ten minutes.
+# Arguments: name
+DraftLostAway = П { $name } (не было)
 DraftDrawn = Н { $name }
 DraftPlaying = играет: { $name }
 DraftVersus = против { $name }
