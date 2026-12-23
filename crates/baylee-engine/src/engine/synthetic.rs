@@ -21,83 +21,19 @@ use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::preset::{
     AIProfile, DeckEntry, Finish, FormatId, GamePreset, PrintInfo, SeatController, SeatSpec,
 };
-use baylee_core::types::{SupertypeSet, TypeSet};
+use baylee_core::types::TypeSet;
 
 /// A land face with a name and nothing else on it.
 ///
-/// Every characteristic a land has no printed value for, rather than the
-/// ones this test happens to read: a face built field by field per test
-/// would be a second place for the DSL's defaults to be restated.
+/// What a land does not print is the DSL's own default, so a field added to
+/// `FaceDef` needs no line here.
 #[must_use]
 pub fn land_face(name: &'static str) -> FaceDef {
     FaceDef {
         name,
-        mana_cost: baylee_core::mana::ManaCost::ZERO,
         types: TypeSet::LAND,
-        supertypes: SupertypeSet::EMPTY,
-        subtypes: &[],
-        power: None,
-        toughness: None,
-        loyalty: None,
-        defense: None,
-        alternative_costs: &[],
-        prototype: None,
-        freerunning: None,
-        disguise: None,
-        replicate: None,
-        multikicker: None,
-        buyback: None,
-        x_mana_color: None,
-        x_mana_colors: None,
-        extra_target_cost: 0,
-        additional_costs: &[],
-        kicked_targets: None,
-        mandatory_additional_costs: &[],
-        enter_modifiers: &[],
-        abilities: &[],
-        keywords: KeywordSet::EMPTY,
-        color_indicator: baylee_core::color::ColorSet::EMPTY,
         castable_from_hand: false,
-        foretell: None,
-        miracle: None,
-        entwine: None,
-        flashback: None,
-        flashback_parts: &[],
-        beam_me_up: None,
-        delve: false,
-        convoke: false,
-        improvise: false,
-        waterbend: false,
-        cost_reduction: None,
-        disturb: false,
-        adventure: false,
-        flip: false,
-        omen: false,
-        meld_partner: None,
-        dash: None,
-        blitz: None,
-        mutate: None,
-        morph: None,
-        megamorph: None,
-        morph_parts: &[],
-        bestow: None,
-        jump_start: false,
-        aftermath: false,
-        escape: None,
-        behold_or_pay: None,
-        madness: None,
-        bargain: false,
-        emerge: None,
-        squad: None,
-        offspring: None,
-        plot: None,
-        casualty: None,
-        impending: None,
-        gift: None,
-        warp: None,
-        mayhem: None,
-        optional_cost: None,
-        optional_cost_grants_flash: false,
+        ..FaceDef::DEFAULT
     }
 }
 
