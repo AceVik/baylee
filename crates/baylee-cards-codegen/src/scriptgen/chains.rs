@@ -6892,16 +6892,13 @@ impl Tx<'_> {
                 }
             }
             "Scry" => {
-                // "Target player scries" is that player's own library and
-                // choice (CR 701.22a), never the controller's.
-                if (targets_here && targets_a_player)
-                    || !matches!(p.take("Defined").as_deref(), None | Some("You"))
-                {
+                if !matches!(p.take("Defined").as_deref(), None | Some("You")) {
                     return None;
                 }
                 let raw = p.take("ScryNum").unwrap_or_else(|| "1".to_string());
                 if targets_here {
-                    // "Target player scries 3" is the target's library.
+                    // "Target player scries 3" is the target's library and
+                    // choice (CR 701.22a).
                     if !target.is_some_and(super::lane_triggers::is_player_target) {
                         return self.deny("a `Scry` that targets no player".to_string());
                     }

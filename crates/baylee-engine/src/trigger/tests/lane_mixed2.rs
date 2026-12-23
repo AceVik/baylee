@@ -32,6 +32,7 @@ fn a_group_that_enters_triggers_for_the_members_that_may_cause_it() {
         departure: None,
         damage_source_version: None,
         excess_damage: 0,
+        same_damage: false,
     };
     let together = [entry(1, creature), entry(2, land)];
     let alone = [entry(1, creature)];

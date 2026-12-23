@@ -3090,6 +3090,10 @@ pub enum PtCount {
     /// Counters of the named kind on the affected object (Clamavus, Toxrill).
     /// Appended to preserve replay identities.
     CountersOnAffected(crate::CounterKind),
+    /// Unspent mana in the pool of the effect's controller, of one type or of
+    /// all (Omnath, Locus of Mana; lane "faults"). Appended to preserve replay
+    /// identities.
+    UnspentMana(Option<ManaColor>),
     // Lane filters.
     /// A number an effect counts too: your devotion to red (Anax), the cards
     /// you drew this turn (Duelist of the Mind). It is read off the board as
@@ -3113,10 +3117,6 @@ pub enum HandSizeChange {
     Plus(u8),
     /// "Each opponent's maximum hand size is reduced by two."
     Minus(u8),
-    /// Unspent mana in the pool of the effect's controller, of one type or of
-    /// all (Omnath, Locus of Mana; lane "faults"). Appended to preserve replay
-    /// identities.
-    UnspentMana(Option<ManaColor>),
 }
 
 impl Modifier {

@@ -23,6 +23,7 @@ static MODES: &[SpellMode] = &[
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
     },
     SpellMode {
         effects: &[Effect::destroy(TargetSpec::Object(&Filter::CREATURE))],
@@ -30,6 +31,7 @@ static MODES: &[SpellMode] = &[
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
     },
 ];
 static WILL_ABILITIES: &[AbilityDef] = &[AbilityDef::ModalSpell {
