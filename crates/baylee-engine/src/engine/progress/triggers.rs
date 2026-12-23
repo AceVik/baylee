@@ -23,8 +23,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             obj.mode_index = Some(mode);
             if let (Some(abilities), Some(loc)) = (&obj.own_abilities, obj.ability) {
-                obj.target_req =
-                    crate::object::ability_target_req(abilities, loc.index, Some(mode));
+                obj.set_target_req(crate::object::ability_target_req(
+                    abilities,
+                    loc.index,
+                    Some(mode),
+                ));
             }
         }
     }
@@ -362,7 +365,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::SyntheticCondition(condition));
             }
-            object.target_req = bound;
+            object.set_target_req(bound);
         }
     }
 

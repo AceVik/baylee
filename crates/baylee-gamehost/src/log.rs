@@ -487,7 +487,7 @@ impl GameLog {
         // targets, the card does not target it (CR 115.1, 603.2). A second
         // instance after it is a real one.
         let about_its_event = obj
-            .target_req
+            .target_req()
             .is_some_and(|req| matches!(req.spec, baylee_cards_dsl::TargetSpec::EventObject));
         Some(Aim {
             controller,

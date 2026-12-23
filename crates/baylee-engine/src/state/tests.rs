@@ -1232,7 +1232,7 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
                 .set_from_hand(!object.cast_history.was_from_hand());
         }),
         ("target_req", |s, id| {
-            fixture_object(s, id).target_req = Some(REQ);
+            fixture_object(s, id).set_target_req(Some(REQ));
         }),
         ("the second instance's requirement", |s, id| {
             fixture_object(s, id).second = Some(Box::new(SecondInstance {

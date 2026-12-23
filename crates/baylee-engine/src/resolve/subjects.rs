@@ -924,7 +924,7 @@ pub(super) fn target(
             let stack = state.object(res.on_stack)?;
             if res.event_object != Some(object)
                 || (res.targeted
-                    && !stack.target_req.is_some_and(|req| {
+                    && !stack.target_req().is_some_and(|req| {
                         matches!(req.spec, baylee_cards_dsl::TargetSpec::EventObject)
                     }))
             {

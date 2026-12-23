@@ -120,7 +120,7 @@ fn a_reassigned_attacker_changes_its_stack_triggers_defending_player() {
     trigger
         .riders
         .push(crate::object::Rider::EventObjectIdentity(version, 0));
-    trigger.target_req = Some(TargetReq::one(spec));
+    trigger.set_target_req(Some(TargetReq::one(spec)));
     assert_eq!(
         eval::stack_target_options(&state, state.object(stack).unwrap(), &spec).0,
         [old_target]

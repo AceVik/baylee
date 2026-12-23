@@ -258,7 +258,7 @@ pub(crate) const fn asks_for_one_player(spec: &TargetSpec, bounds: (u32, u32)) -
 #[must_use]
 pub fn first_target_players(obj: &GameObject) -> baylee_core::ids::SeatSet {
     let mut players = obj.target_players;
-    if let Some(req) = obj.target_req {
+    if let Some(req) = obj.target_req() {
         for player in targeted_players(obj, &req.spec).iter() {
             players.insert(player);
         }
