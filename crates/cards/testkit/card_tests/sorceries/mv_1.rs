@@ -52,6 +52,7 @@ mod mind_bomb;
 mod mind_peel;
 mod mind_twist;
 mod mobilize;
+mod multiple_choice;
 mod ostracize;
 mod peach_garden_oath;
 mod personal_tutor;

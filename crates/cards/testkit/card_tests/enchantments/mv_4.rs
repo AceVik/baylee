@@ -102,6 +102,7 @@ mod aether_storm;
 mod an_zerrin_ruins;
 mod aquatic_incursion;
 mod arboria;
+mod ashiok_s_erasure;
 mod awakening;
 mod barbed_foliage;
 mod bedlam;

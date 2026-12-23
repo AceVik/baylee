@@ -111,6 +111,7 @@ mod griselbrand;
 mod hearthcage_giant;
 mod hellkite_overlord;
 mod hoarding_broodlord;
+mod jadzi_oracle_of_arcavios;
 mod korvold_gleeful_glutton;
 mod living_hive;
 mod maelstrom_djinn;

@@ -21,6 +21,7 @@ mod empyrial_armor;
 mod erosion;
 mod errant_minion;
 mod exotic_curse;
+mod fall_from_favor;
 mod false_demise;
 mod farmstead;
 mod farrel_s_mantle;
