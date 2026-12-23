@@ -345,6 +345,8 @@ pub mod chandra_flame_s_fury;
 pub mod chandra_novice_pyromancer;
 #[path = "m20/chandra_s_embercat.rs"]
 pub mod chandra_s_embercat;
+#[path = "m20/chandra_s_flame_wave.rs"]
+pub mod chandra_s_flame_wave;
 #[path = "m20/chandra_s_regulator.rs"]
 pub mod chandra_s_regulator;
 #[path = "war/chandra_s_triumph.rs"]

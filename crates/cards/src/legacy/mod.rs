@@ -247,11 +247,13 @@ mod r5_feldon_of_the_third_path;
 mod r5_felhide_spiritbinder;
 mod r5_ferocity;
 mod r5_final_fortune;
+mod r5_firecat_blitz;
 mod r5_firewake_sliver;
 mod r5_flagstones_of_trokair;
 mod r5_flame_of_anor;
 mod r5_flamekin_harbinger;
 mod r5_flameshadow_conjuring;
+mod r5_flash_of_insight;
 mod r5_footsteps_of_the_goryo;
 mod r5_forbidden_crypt;
 mod r5_forging_the_anchor;
@@ -734,16 +736,6 @@ static ROWS: &[Row] = &[
         old: &r5_burning_wish::CARD,
     },
     Row {
-        card: baylee_core::generated::index::CAPTAIN_KIRK_BOLDLY_GOING,
-        fixed_in: 6,
-        old: &r5_captain_kirk_boldly_going::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::CHRONOZOA,
-        fixed_in: 6,
-        old: &r5_chronozoa::CARD,
-    },
-    Row {
         card: baylee_core::generated::index::C_70_000_LIGHT_YEARS_FROM_HOME,
         fixed_in: 6,
         old: &r5_c_70_000_light_years_from_home::CARD,
@@ -772,6 +764,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CALMING_LICID,
         fixed_in: 6,
         old: &r5_calming_licid::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CAPTAIN_KIRK_BOLDLY_GOING,
+        fixed_in: 6,
+        old: &r5_captain_kirk_boldly_going::CARD,
     },
     Row {
         card: baylee_core::generated::index::CAROM,
@@ -817,6 +814,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CHROME_DOME,
         fixed_in: 6,
         old: &r5_chrome_dome::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CHRONOZOA,
+        fixed_in: 6,
+        old: &r5_chronozoa::CARD,
     },
     Row {
         card: baylee_core::generated::index::CINDER_SEER,
@@ -1169,6 +1171,11 @@ static ROWS: &[Row] = &[
         old: &r2_fire_of_orthanc::CARD,
     },
     Row {
+        card: baylee_core::generated::index::FIRECAT_BLITZ,
+        fixed_in: 6,
+        old: &r5_firecat_blitz::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::FIREWAKE_SLIVER,
         fixed_in: 6,
         old: &r5_firewake_sliver::CARD,
@@ -1202,6 +1209,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::FLASH_OF_DEFIANCE,
         fixed_in: 3,
         old: &r2_flash_of_defiance::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::FLASH_OF_INSIGHT,
+        fixed_in: 6,
+        old: &r5_flash_of_insight::CARD,
     },
     Row {
         card: baylee_core::generated::index::FLUMPH,

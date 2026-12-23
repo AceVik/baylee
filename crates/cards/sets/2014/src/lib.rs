@@ -1453,6 +1453,8 @@ pub mod waste_not;
 pub mod watcher_of_the_roost;
 #[path = "ktk/waterwhirl.rs"]
 pub mod waterwhirl;
+#[path = "c14/wave_of_vitriol.rs"]
+pub mod wave_of_vitriol;
 #[path = "ktk/weave_fate.rs"]
 pub mod weave_fate;
 #[path = "bng/weight_of_the_underworld.rs"]

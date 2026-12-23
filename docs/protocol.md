@@ -703,7 +703,8 @@ Patriarch, Ratadrabik of Urborg, Uugguu, the Omniplasm and Vaultborn Tyrant.
 Below it they copied its card in the graveyard, which for a Clone is a Clone.
 "Search your library and/or graveyard" with no "may"
 is an order and asks no `YesNoPrompt::MayDo` first: Captain Kirk, Boldly Going
-and Tale of Momo, which asked below revision 6.
+and Tale of Momo, which asked below revision 6. Firecat Blitz and Flash of
+Insight, stubs below it, play.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

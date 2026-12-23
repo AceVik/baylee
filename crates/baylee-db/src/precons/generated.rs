@@ -297,6 +297,7 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "M20/black-deck", text: include_str!("../../../../data/decks/precon/M20/black-deck.txt") },
     Precon { key: "M20/blue-deck", text: include_str!("../../../../data/decks/precon/M20/blue-deck.txt") },
     Precon { key: "M20/boros-legion", text: include_str!("../../../../data/decks/precon/M20/boros-legion.txt") },
+    Precon { key: "M20/chandra-flame-s-fury", text: include_str!("../../../../data/decks/precon/M20/chandra-flame-s-fury.txt") },
     Precon { key: "M20/cult-of-rakdos", text: include_str!("../../../../data/decks/precon/M20/cult-of-rakdos.txt") },
     Precon { key: "M20/green-deck", text: include_str!("../../../../data/decks/precon/M20/green-deck.txt") },
     Precon { key: "M20/gruul-clans", text: include_str!("../../../../data/decks/precon/M20/gruul-clans.txt") },
