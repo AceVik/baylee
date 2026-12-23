@@ -422,6 +422,7 @@ pub(super) fn trigger_count_for_source_at(
         | Trigger::EntersBattlefieldEvoked
         | Trigger::EntersBattlefieldFromGraveyardOrCast(_)
         | Trigger::EnteredThisFrom(_)
+        | Trigger::EntersFrom { .. }
         | Trigger::ChangesZoneAll {
             destination: Some(baylee_cards_dsl::ZoneRef::Battlefield),
             ..

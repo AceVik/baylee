@@ -5,8 +5,8 @@
 use super::*;
 use crate::zone::ZonePosition;
 use baylee_cards_dsl::{
-    ActivationLimit, Amount, CounterKind, Filter, KeywordAction, PlayerRel, TargetSpec, Trigger,
-    ZoneRef, activated, triggered,
+    ActivationLimit, Amount, CounterKind, Filter, KeywordAction, PlayerRel, ReplacementRule,
+    TargetSpec, Trigger, TriggerEventKind, ZoneRef, activated, triggered,
 };
 use baylee_core::ids::Defender;
 
@@ -113,6 +113,27 @@ fn what_enters_from_my_graveyard_is_heard_and_nothing_else() {
     assert_eq!(objects(&engine, ZoneLocation::Battlefield, BEAR).len(), 2);
     assert_eq!(heard(&engine), 1, "not theirs, and not the one from exile");
     assert_eq!(life(&engine, me()), 22, "that creature's power");
+}
+
+#[test]
+fn what_doubles_triggers_of_something_entering_doubles_it() {
+    static DOUBLES: &[AbilityDef] = &[AbilityDef::Replacement(
+        ReplacementRule::TriggerMultiplier {
+            source_filter: &Filter::ControlledByYou,
+            event: TriggerEventKind::EntersBattlefield,
+        },
+    )];
+    let mut engine = table(
+        FROM_MY_GRAVEYARD,
+        REANIMATES,
+        DOUBLES,
+        [Seat::with(&[WATCH, DEVICE, BEAR, WALL]), Seat::with(&[])],
+    );
+    let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
+    moves(&mut engine, bear, ZoneLocation::Graveyard(me()));
+    use_device(&mut engine, 0);
+    assert_eq!(heard(&engine), 2);
+    assert_eq!(life(&engine, me()), 24);
 }
 
 // --------------------------------------------- damaged by each of its sources
