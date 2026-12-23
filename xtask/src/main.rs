@@ -271,7 +271,14 @@ fn main() -> anyhow::Result<()> {
             scripts,
             cache,
         } => card_batch(&root, cards.as_deref(), &out, &scripts, &cache),
-        Cmd::ScryfallCache { cache, refetch } => scryfall_cache(&root, &cache, refetch),
+        Cmd::ScryfallCache {
+            cache,
+            refetch,
+            names,
+        } => match names {
+            Some(file) => printings::scryfall_names(&root, &cache, &file),
+            None => scryfall_cache(&root, &cache, refetch),
+        },
         Cmd::Validate => validate(&root),
         Cmd::Adopt { name } => adopt(&root, &name),
         Cmd::RefreshOracle { dry_run } => refresh_oracle(&root, dry_run),
