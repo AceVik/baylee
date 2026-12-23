@@ -32,3 +32,15 @@ fn the_blocked_attacker_is_exiled_and_comes_back_with_the_walls_departure() {
         "under its owner's control"
     );
 }
+
+/// Until rules revision 5 nothing hung in the nets (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_lets_the_attacker_go() {
+    let bears = index::GRIZZLY_BEARS;
+    let mut e = kit::game_at(5, SEED, &[bears], &[card()], &[], &[]);
+    let [bear, wall] = [(P0, bears), (P1, card())].map(|(seat, c)| kit::obj(&e, seat, c));
+    kit::attack(&mut e, &[bear]);
+    kit::block(&mut e, &[(wall, bear)]);
+    kit::through_combat(&mut e);
+    assert_eq!(kit::zone_of(&e, bear), Zone::Battlefield);
+}

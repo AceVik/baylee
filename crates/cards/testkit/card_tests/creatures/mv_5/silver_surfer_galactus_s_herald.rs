@@ -16,7 +16,7 @@ fn he_looks_for_galactus() {
     kit::float(&mut e, P0, &[(ManaColor::Colorless, 5)]);
     cast_with_floating(&mut e, P0, SURFER);
     let hand = kit::cards_in_hand(&e, P0);
-    kit::drive(&mut e, &[], true, 0);
+    kit::resolve_with(&mut e, &[]);
     kit::obj(&e, P0, SURFER);
     assert_eq!(kit::cards_in_hand(&e, P0), hand);
 }

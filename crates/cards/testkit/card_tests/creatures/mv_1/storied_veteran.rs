@@ -50,7 +50,8 @@ fn from_the_graveyard_it_comes_once_more() {
 #[test]
 fn it_cannot_block() {
     let ogre = gray_ogre();
-    let mut e = kit::game_now(SEED, &[ogre], &[VETERAN], &[], &[]);
+    let theirs = [VETERAN, index::GRIZZLY_BEARS];
+    let mut e = kit::game_now(SEED, &[ogre], &theirs, &[], &[]);
     let [ogre, veteran] = [(P0, ogre), (P1, VETERAN)].map(|(seat, card)| kit::obj(&e, seat, card));
     let offer = kit::attack(&mut e, &[ogre]);
     assert!(!kit::may_block(&offer, veteran, ogre));

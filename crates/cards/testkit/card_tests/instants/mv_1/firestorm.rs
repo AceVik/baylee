@@ -47,3 +47,25 @@ fn two_cards_burn_two_targets_for_two_each() {
     assert_eq!(kit::damage_on(&e, giant), 0);
     assert_eq!(kit::life(&e, P1), 18);
 }
+
+/// Until rules revision 5 it was one card for one damage
+/// (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_burns_for_one() {
+    let mut e = kit::game_at(5, SEED, &[], &[], &[card(), forest(), swamp()], &[]);
+    kit::float(&mut e, P0, &[(ManaColor::Red, 1)]);
+    cast_with_floating(&mut e, P0, card());
+    for _ in 0..4 {
+        match e.pending().clone() {
+            Pending::ChooseTargets { max, .. } => {
+                assert_eq!(max, 1);
+                kit::aim(&mut e, &[], &[P1]);
+            }
+            Pending::ChooseCards { options, .. } => kit::choose(&mut e, &options[..1]),
+            _ => break,
+        }
+    }
+    kit::settle(&mut e);
+    assert_eq!(kit::life(&e, P1), 19);
+    assert_eq!(kit::cards_in_hand(&e, P0), 1);
+}

@@ -42,3 +42,14 @@ fn the_chosen_creature_has_to_block_the_boars() {
     assert_eq!(kit::zone_of(&e, bears), Zone::Graveyard);
     assert_eq!(kit::life(&e, P1), 20);
 }
+
+/// Until rules revision 5 nobody had to block it (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_asks_for_no_blocker() {
+    let mut e = kit::game_at(5, SEED, &[card()], &[gray_ogre()], &[], &[]);
+    let boars = kit::obj(&e, P0, card());
+    kit::attack(&mut e, &[boars]);
+    kit::block(&mut e, &[]);
+    kit::through_combat(&mut e);
+    assert_eq!(kit::life(&e, P1), 16);
+}

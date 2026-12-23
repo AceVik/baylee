@@ -29,3 +29,15 @@ fn an_aura_enters_attached_or_stays_in_hand() {
         assert_eq!(pt(&e, researchers), if wants { (3, 4) } else { (2, 2) });
     }
 }
+
+/// Until rules revision 5 no Aura came with them (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_asks_for_no_aura() {
+    let strength = index::HOLY_STRENGTH;
+    let mut e = kit::game_at(5, SEED, &[], &[], &[card(), strength], &[]);
+    kit::float(&mut e, P0, &[(ManaColor::Blue, 3)]);
+    cast_with_floating(&mut e, P0, card());
+    kit::settle(&mut e);
+    assert!(on_battlefield(&e, P0, card()).is_some());
+    assert!(in_hand(&e, P0, strength).is_some());
+}

@@ -48,3 +48,21 @@ fn it_waits_for_the_declare_blockers_step() {
     kit::float(&mut e, P1, &[(ManaColor::Green, 2)]);
     assert!(!kit::castable(&e, P1, card()));
 }
+
+/// Until rules revision 5 it scratched them and they came through
+/// (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_stops_nobody() {
+    let giant = index::HILL_GIANT;
+    let mut e = kit::game_at(5, SEED, &[giant], &[gray_ogre()], &[], &[card()]);
+    let giant = kit::obj(&e, P0, giant);
+    kit::attack(&mut e, &[giant]);
+    kit::block(&mut e, &[]);
+    kit::to_step(&mut e, P1, Step::DeclareBlockers);
+    kit::float(&mut e, P1, &[(ManaColor::Green, 2)]);
+    kit::announce(&mut e, P1, card(), 0, 1, &[giant], &[]);
+    kit::settle(&mut e);
+    assert_eq!(kit::damage_on(&e, giant), 1);
+    kit::through_combat(&mut e);
+    assert_eq!(kit::life(&e, P1), 17);
+}

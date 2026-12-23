@@ -34,3 +34,10 @@ fn all_counters_are_removed_and_none_is_kept_back() {
         assert_eq!(kit::life(&e, P0), 20 + 2 * i32::from(filled));
     }
 }
+
+/// Until rules revision 5 the counters stayed on it (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_only_fills_it() {
+    let e = kit::game_at(5, SEED, &[card()], &[], &[], &[]);
+    assert!(!kit::offered(&e, card(), P0, 1));
+}
