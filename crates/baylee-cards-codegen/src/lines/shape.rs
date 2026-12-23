@@ -152,7 +152,13 @@ pub fn line_shape(line: &str) -> LineShape {
     let moves_library = immediate
         .flat_map(|clause| clause.split(|c: char| !c.is_ascii_alphabetic()))
         .any(|word| matches!(word, "draw" | "draws" | "mill" | "mills"));
-    if (adds_first || adds_later) && !targets_directly && !moves_library {
+    // A cost that moves a library's cards keeps the ability on the stack just
+    // as well (CR 605.1a): Millikin's "{T}, Mill a card: Add {C}."
+    let pays_from_library = head
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .any(|word| matches!(word, "mill" | "mills" | "library"));
+    if (adds_first || adds_later) && !targets_directly && !moves_library && !pays_from_library {
         return LineShape::Mana;
     }
     // An activation cost is mana, a tap, a sacrifice — never a sentence, so
