@@ -22,7 +22,7 @@ pub(super) fn page(duel: &Duel) -> Option<Page> {
         question: Some((question, chosen)),
         decision: interaction.decision_id(),
         inner: 0.0,
-        phone: false,
+        finger: None,
         text: 1.0,
     })
 }
@@ -49,10 +49,11 @@ impl DrawerRevision {
     /// Gives the map the width its sheet has in a room `room` wide.
     pub(super) fn fit_the_map(&mut self, room: f32) {
         let wide = SHEET_W.min(room - if self.phone { 0.0 } else { 4.0 * EDGE });
-        let (phone, text) = (self.phone, self.controls.size(1.0));
+        let finger = self.phone.then(|| self.controls.finger());
+        let text = self.controls.size(1.0);
         if let Some(page) = &mut self.map {
             page.inner = wide - 2.0 * PAD_X - 2.0;
-            page.phone = phone;
+            page.finger = finger;
             page.text = text;
         }
     }

@@ -9262,6 +9262,8 @@ the left side."*
   maximum hand size applies), library, graveyard and exile, and poison,
   energy and the largest single commander's damage when they are not zero,
   and last the Ring with its level once it has tempted the player.
+  A chip says at most six of them: exile gives way to the seventh, and the
+  plate still says them all.
   The design is Fable's, keyed to the lobby's blue hour.
 - **Ranked palettes.** Equal circular frames hold the portrait and life
   total on opposite ends. The facing player's plate reverses their order,
@@ -9591,11 +9593,16 @@ and a phone's).
 - **To answer on it**: `ChooseCastMode` asking for a room or for the dungeon
   to enter is a decision sheet like any other (fold, pill, the shelf's
   answers), with the map in the place of rows. The asked rooms are lit and
-  numbered and their effects stand side by side. A press or a digit takes a
+  numbered and their effects stand side by side, in the full candle: a dimmed
+  one vanishes on parchment. A press or a digit takes a
   room, and the map closes what that choice gives up; the shelf's button
   then says "Enter {room}". A second press on the same room, Enter or Space
   sends it. Nothing is sent by the first press, because no room is left
   again. A dungeon to enter is a chip each, over that dungeon's map.
+- **With a finger** (a phone, or a table squeezed into a phone's window)
+  every room, chip and the head's control is 44 px on the glass
+  (`Page::finger`, the drawer's own `Controls::touch`), and what is asked
+  stands beside the map: a phone's sheet has the width and not the height.
 
 `/state.journeys.map` reports the map standing: every room's state and box,
 the marker and the words.

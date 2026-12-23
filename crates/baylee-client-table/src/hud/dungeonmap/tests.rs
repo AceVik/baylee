@@ -3,15 +3,19 @@ use baylee_client_core::dungeonmap::{Traveller, walk};
 use baylee_core::dungeon::Dungeon;
 use baylee_core::ids::ObjectId;
 
-fn page(shown: Shown, inner: f32, phone: bool) -> Page {
+fn page(shown: Shown, inner: f32, finger: Option<f32>) -> Page {
     Page {
         shown,
         player: PlayerId::new(0),
         question: None,
         decision: None,
         inner,
-        phone,
-        text: 1.0,
+        finger,
+        text: if finger.is_some_and(|tall| tall > 56.0) {
+            1.32
+        } else {
+            1.0
+        },
     }
 }
 
@@ -34,7 +38,7 @@ fn asked(dungeon: Dungeon, here: u8, rooms: &[u8], chosen: Option<usize>) -> Pag
     };
     Page {
         question: Some((question.clone(), chosen)),
-        ..page(Shown::asked(&question, chosen, Some(here)), 1146.0, false)
+        ..page(Shown::asked(&question, chosen, Some(here)), 1146.0, None)
     }
 }
 
@@ -66,9 +70,15 @@ fn size(node: &ComputedNode) -> Vec2 {
 /// a phone's, on every one of the four maps; and a finger hits every room.
 #[test]
 fn every_name_stands_in_its_room_at_every_size() {
-    for (inner, phone) in [(1146.0, false), (906.0, false), (794.0, true)] {
+    let squeezed = Some(83.0);
+    for (inner, finger) in [
+        (1146.0, None),
+        (906.0, None),
+        (794.0, Some(44.0)),
+        (1146.0, squeezed),
+    ] {
         for dungeon in Dungeon::EVERY {
-            let mut app = laid_out(&page(walked(dungeon, 0), inner, phone));
+            let mut app = laid_out(&page(walked(dungeon, 0), inner, finger));
             let mut rooms = app
                 .world_mut()
                 .query::<(&MapRoom, &ComputedNode, &Children)>();
@@ -82,7 +92,8 @@ fn every_name_stands_in_its_room_at_every_size() {
                     name.x > 0.0 && name.x <= outer.x - 4.0 && name.y <= outer.y - 2.0,
                     "{what}: {name} in {outer}"
                 );
-                assert!(outer.y >= 44.0, "{what} is too low for a finger");
+                let least = finger.unwrap_or(44.0);
+                assert!(outer.y >= least, "{what} is too low for a finger");
             }
             assert_eq!(count, dungeon.rooms().len());
         }
@@ -93,7 +104,7 @@ fn every_name_stands_in_its_room_at_every_size() {
 /// until another is pointed at.
 #[test]
 fn the_marker_and_the_words_are_of_the_room_the_player_is_in() {
-    let mut app = laid_out(&page(walked(Dungeon::Tomb, 3), 1146.0, false));
+    let mut app = laid_out(&page(walked(Dungeon::Tomb, 3), 1146.0, None));
     let said = |app: &mut App| {
         let mut words = app.world_mut().query::<(&MapWords, &Text)>();
         words
@@ -162,12 +173,42 @@ fn the_asked_rooms_are_the_answers_on_the_map() {
 fn a_phone_reads_the_asked_rooms_beside_the_map() {
     let phone = |dungeon, here, rooms: &[u8]| Page {
         inner: 776.0,
-        phone: true,
+        finger: Some(44.0),
         ..asked(dungeon, here, rooms, None)
     };
     assert!(phone(Dungeon::LostMine, 1, &[3, 4]).aside());
     assert!(!phone(Dungeon::MadMage, 1, &[2, 3]).aside());
     assert!(!asked(Dungeon::LostMine, 1, &[3, 4], None).aside());
+}
+
+/// A table squeezed into a phone's window has some 340 of its pixels for the
+/// page: the dungeons to enter stand beside the map, and every one of them is
+/// a finger tall. Leafing through them moves nothing.
+#[test]
+fn a_squeezed_table_asks_for_the_dungeon_beside_the_map() {
+    for chosen in [None, Some(0), Some(1), Some(2)] {
+        let question = Question::Enter(Dungeon::ALL.to_vec());
+        let page = Page {
+            question: Some((question.clone(), chosen)),
+            ..page(Shown::asked(&question, chosen, None), 1146.0, Some(83.0))
+        };
+        assert!(page.doors_aside());
+        let mut app = laid_out(&page);
+        let mut doors = app
+            .world_mut()
+            .query_filtered::<&ComputedNode, With<ChoiceButton>>();
+        let tall: Vec<f32> = doors.iter(app.world()).map(|node| size(node).y).collect();
+        assert_eq!(tall.len(), 3);
+        assert!(tall.iter().all(|tall| *tall >= 83.0), "{tall:?}");
+        let mut roots = app
+            .world_mut()
+            .query_filtered::<&ComputedNode, Without<ChildOf>>();
+        let page = roots
+            .iter(app.world())
+            .map(size)
+            .fold(Vec2::ZERO, Vec2::max);
+        assert!(page.y <= 345.0, "{chosen:?}: {page}");
+    }
 }
 
 #[test]

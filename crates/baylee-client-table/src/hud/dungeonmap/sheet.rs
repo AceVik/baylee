@@ -3,14 +3,16 @@
 //!
 //! It stands where a reveal and the decision sheet do (`revealed`), on the
 //! log's rung, and steps aside for a question of this seat's own; a phone's
-//! takes the window. Its own gate redraws it, so the overlay's rebuilds leave
+//! and a finger's take the window's height. Its own gate redraws it, so the overlay's rebuilds leave
 //! it standing (`OverlayTree`).
 
+use super::super::ledge::Controls;
 use super::super::ledge::drawer::{self, place};
 use super::super::{EDGE, HudRoot, MenuAction, MenuButton, UiFonts, UiSheets, Z_LOG, palette};
 use super::{Page, SHEET_W, chip, chips};
 use crate::Duel;
 use crate::hud::scale;
+use crate::shellkit::InputClass;
 use baylee_client_core::dungeonmap::{Shown, travellers};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::tableview::TableFrame;
@@ -42,14 +44,28 @@ pub struct Reading {
     cap: Option<String>,
     lang: Lang,
     lift: f32,
+    /// The head's sizes: a mouse's, or a finger's.
+    controls: Controls,
+}
+
+/// How the sheet is held: the window's layout pixels, how far it is lifted
+/// off its foot, and the sizes a finger needs, where one answers.
+#[derive(Clone, Copy, Debug)]
+struct Hold {
+    window: Vec2,
+    lift: f32,
+    touch: Option<Controls>,
 }
 
 /// What the sheet says now, or `None` while none stands.
 fn reading(
     duel: &Duel,
     lang: Lang,
-    window: Vec2,
-    lift: f32,
+    Hold {
+        window,
+        lift,
+        touch,
+    }: Hold,
     cap: Option<String>,
 ) -> Option<Reading> {
     let view = duel.view.as_ref()?;
@@ -60,6 +76,7 @@ fn reading(
     let everybody = travellers(view);
     let at = everybody.iter().find(|at| at.player == shown)?;
     let phone = TableFrame::of(window.x, window.y) == TableFrame::Phone;
+    let controls = touch.or(phone.then_some(Controls::PHONE));
     let chips = everybody
         .iter()
         .map(|at| {
@@ -82,15 +99,16 @@ fn reading(
             question: None,
             decision: None,
             inner: width(window, phone) - 2.0 * PAD - 2.0,
-            phone,
-            text: 1.0,
+            finger: controls.map(Controls::finger),
+            text: controls.map_or(1.0, |controls| controls.size(1.0)),
         },
         chips,
         title: at.dungeon.name(),
         completed: (done > 0).then(|| Phrase::DungeonCompleted.fill(lang, &[&done.to_string()])),
-        cap: cap.filter(|_| !phone),
+        cap: cap.filter(|_| controls.is_none()),
         lang,
         lift,
+        controls: controls.unwrap_or_default(),
     })
 }
 
@@ -111,6 +129,7 @@ pub fn sync(
     standing: Query<Entity, With<DungeonSheet>>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
+    input: Option<Res<InputClass>>,
     strips: crate::hud::stack::StripQuery,
     fonts: Res<UiFonts>,
     sheets: Option<Res<UiSheets>>,
@@ -142,7 +161,13 @@ pub fn sync(
                 .first()
                 .map(baylee_client_core::prefs::Chord::display)
         });
-        reading(&duel, Lang::of(&settings.lang), window, clear.lift, cap)
+        let touch = input.is_some_and(|input| *input == InputClass::Touch);
+        let hold = Hold {
+            window,
+            lift: clear.lift,
+            touch: touch.then(|| Controls::touch(ui.as_deref().map_or(1.0, |ui| ui.0))),
+        };
+        reading(&duel, Lang::of(&settings.lang), hold, cap)
     } else {
         held.forget();
         None
@@ -163,7 +188,7 @@ pub fn sync(
 
 impl Reading {
     fn spawn(&self, commands: &mut Commands, fonts: &UiFonts, sheets: Option<&UiSheets>) -> Entity {
-        let phone = self.page.phone;
+        let phone = self.page.finger.is_some();
         let mut band = drawer::root_node();
         if phone {
             band.bottom = px(0);
@@ -190,7 +215,7 @@ impl Reading {
                 palette::elevation_upward(),
             ))
             .id();
-        let head = drawer::sheet::spawn_head(
+        let head = drawer::sheet::spawn_choice_head(
             commands,
             fonts,
             &drawer::sheet::Head {
@@ -202,6 +227,7 @@ impl Reading {
             None,
             (MenuAction::CloseDungeon, self.cap.as_deref()),
             None,
+            (self.controls, None),
         );
         let row = chips(commands);
         for (player, said) in &self.chips {

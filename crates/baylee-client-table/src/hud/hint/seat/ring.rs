@@ -91,6 +91,21 @@ pub(super) fn show(
             Pickable::IGNORE,
             ChildOf(line),
         ));
+        // The sentence wraps in a box that takes the rest of the line: a text
+        // that may shrink in a row shrinks to nothing.
+        let words = commands
+            .spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_width: px(0),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                },
+                Pickable::IGNORE,
+                ChildOf(line),
+            ))
+            .id();
         commands.spawn((
             Text::new(ability),
             tf_serif(fonts, 11.5 * scale, 400),
@@ -99,13 +114,8 @@ pub(super) fn show(
             } else {
                 palette::LEDGE_SOFT
             }),
-            Node {
-                flex_shrink: 1.0,
-                min_width: px(0),
-                ..default()
-            },
             Pickable::IGNORE,
-            ChildOf(line),
+            ChildOf(words),
         ));
     }
 }
@@ -214,6 +224,50 @@ mod tests {
         assert!(abilities.iter().all(|(_, in_force)| *in_force));
         assert_eq!(abilities.len(), 4);
         assert!(lines.iter().any(|said| said == "no Ring-bearer"));
+    }
+
+    /// The sheet is a narrow column on every screen: each ability takes its
+    /// width and wraps in it, or the block would be a strip of empty height.
+    #[test]
+    fn every_ability_takes_the_width_of_the_sheet() {
+        for (width, scale) in [(400.0, 1.0), (330.0, 1.3), (792.0, 1.5)] {
+            let mut view = ViewBuilder::new(2).build();
+            view.seats[1].ring_temptations = 4;
+            let plate = SeatPlate::of(&view, PlayerId::new(1)).unwrap();
+            let (mut app, fonts) = crate::face::testing::layout_app();
+            let mut commands = app.world_mut().commands();
+            let root = commands
+                .spawn(Node {
+                    position_type: PositionType::Absolute,
+                    width: px(width),
+                    padding: UiRect::all(px(18.0 * scale)),
+                    align_items: AlignItems::Center,
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .id();
+            show(&mut commands, root, &fonts, &plate, None, Lang::En, scale);
+            app.world_mut().flush();
+            app.update();
+            app.update();
+            let inner = width - 36.0 * scale;
+            let mut texts = app.world_mut().query::<(&Text, &ComputedNode)>();
+            let mut said = 0;
+            for (text, node) in texts.iter(app.world()) {
+                if baylee_core::ring::ABILITIES.contains(&text.0.as_str()) {
+                    said += 1;
+                    let wide = node.size().x * node.inverse_scale_factor();
+                    assert!(wide >= inner * 0.9, "{wide} of {inner}: {}", text.0);
+                }
+            }
+            assert_eq!(said, 4);
+            let tall = app.world().get::<ComputedNode>(root).unwrap();
+            let tall = tall.size().y * tall.inverse_scale_factor();
+            assert!(
+                tall < 330.0 * scale,
+                "the block is {tall} px tall at {width}"
+            );
+        }
     }
 
     #[test]

@@ -10,12 +10,12 @@ pub(in crate::hud) struct Controls {
 }
 
 impl Controls {
-    pub(super) const PHONE: Self = Self {
+    pub(in crate::hud) const PHONE: Self = Self {
         hit: HIT,
         gestures: false,
     };
 
-    pub(super) fn touch(ui: f32) -> Self {
+    pub(in crate::hud) fn touch(ui: f32) -> Self {
         Self {
             // Round outward and leave one layout pixel for snapping. Bound
             // the compensation below even a 640 × 360 fit.
@@ -32,8 +32,13 @@ impl Controls {
         self.hit > 56.
     }
 
-    pub(super) fn size(self, normal: f32) -> f32 {
+    pub(in crate::hud) fn size(self, normal: f32) -> f32 {
         if self.roomy() { normal * 1.32 } else { normal }
+    }
+
+    /// How tall what a finger presses is.
+    pub(in crate::hud) fn finger(self) -> f32 {
+        self.hit.max(HIT)
     }
 
     pub(super) fn panel_width(self) -> f32 {
