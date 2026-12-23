@@ -75,6 +75,9 @@ pub struct Look {
     pub glass: [Color; 3],
     /// The glass's rim: top, sides, bottom.
     pub rim: [Color; 3],
+    /// A scrollbar: its track, its thumb, the thumb's rim, and the thumb under
+    /// the pointer.
+    pub bar: [Color; 4],
 }
 
 /// Walnut, brass and candle light: the shell.
@@ -162,6 +165,12 @@ pub static TAVERN: Look = Look {
         Color::srgba(0.92, 0.76, 0.46, 0.50),
         Color::srgba(0.68, 0.52, 0.30, 0.36),
         Color::srgba(0.46, 0.35, 0.21, 0.40),
+    ],
+    bar: [
+        Color::srgba(0.16, 0.11, 0.07, 0.72),
+        Color::srgb(0.56, 0.44, 0.27),
+        Color::srgb(0.72, 0.58, 0.36),
+        Color::srgb(0.80, 0.64, 0.38),
     ],
 };
 
@@ -251,6 +260,12 @@ pub static DUSK: Look = Look {
         Color::srgba(0.58, 0.66, 0.76, 0.30),
         Color::srgba(0.46, 0.42, 0.34, 0.34),
     ],
+    bar: [
+        Color::srgba(0.08, 0.12, 0.18, 0.72),
+        Color::srgb(0.42, 0.49, 0.60),
+        Color::srgb(0.56, 0.64, 0.75),
+        Color::srgb(0.58, 0.68, 0.82),
+    ],
 };
 
 /// Which family a kit draws in. The shell's unless a page says otherwise
@@ -324,7 +339,12 @@ mod tests {
             .chain(&look.pulse)
             .flatten()
             .chain(&look.field);
-        let rest = look.badge.iter().chain(&look.glass).chain(&look.rim);
+        let rest = look
+            .badge
+            .iter()
+            .chain(&look.glass)
+            .chain(&look.rim)
+            .chain(&look.bar);
         for c in plain.iter().chain(rows).chain(rest) {
             let s = c.to_srgba();
             assert!(s.red > s.blue || *c == Color::NONE, "{c:?}");

@@ -375,6 +375,7 @@ fn band(commands: &mut Commands, scroller: Entity, wide: bool, stable: bool) -> 
 /// The bar itself for `list`, a track with its thumb, wider for a finger
 /// (`wide`); the caller stands it beside the list.
 pub fn track(commands: &mut Commands, list: Entity, wide: bool) -> Entity {
+    let [ground, thumb_face, rim, hot] = crate::look::TAVERN.bar;
     let w = bar_width(wide);
     let radius = w * 0.5;
     let track = commands
@@ -386,7 +387,7 @@ pub fn track(commands: &mut Commands, list: Entity, wide: bool) -> Entity {
                 border_radius: BorderRadius::all(px(radius)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.08, 0.12, 0.18, 0.72)),
+            BackgroundColor(ground),
             Scrollbar::new(list, ControlOrientation::Vertical, 44.0),
         ))
         .id();
@@ -401,13 +402,10 @@ pub fn track(commands: &mut Commands, list: Entity, wide: bool) -> Entity {
                 border_radius: BorderRadius::all(px(radius)),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.42, 0.49, 0.60)),
-            BorderColor::all(Color::srgb(0.56, 0.64, 0.75)),
+            BackgroundColor(thumb_face),
+            BorderColor::all(rim),
             UiTransform::default(),
-            crate::feel::Feel::tinting_to(
-                Color::srgb(0.42, 0.49, 0.60),
-                Color::srgb(0.58, 0.68, 0.82),
-            ),
+            crate::feel::Feel::tinting_to(thumb_face, hot),
             Pickable::default(),
         ))
         .id();
@@ -415,8 +413,38 @@ pub fn track(commands: &mut Commands, list: Entity, wide: bool) -> Entity {
     track
 }
 
+/// Colours the bars at and below `root` for a page that keeps another hour than
+/// the shell's: the front door and the advent calendar.
+pub fn keep_hour(commands: &mut Commands, root: Entity, hour: crate::look::Hour) {
+    if hour == crate::look::Hour::Tavern {
+        return;
+    }
+    let [ground, face, rim, hot] = hour.look().bar;
+    commands.queue(move |world: &mut World| {
+        let mut left = vec![root];
+        while let Some(at) = left.pop() {
+            if let Some(children) = world.get::<Children>(at) {
+                left.extend(children.iter());
+            }
+            let Ok(mut node) = world.get_entity_mut(at) else {
+                continue;
+            };
+            if node.contains::<Scrollbar>() {
+                node.insert(BackgroundColor(ground));
+            } else if node.contains::<ScrollbarThumb>() {
+                node.insert((
+                    BackgroundColor(face),
+                    BorderColor::all(rim),
+                    crate::feel::Feel::tinting_to(face, hot),
+                ));
+            }
+        }
+    });
+}
+
 /// A slim track for `list` (the Ranked views'), [`slim_width`] wide.
 pub fn slim_track(commands: &mut Commands, list: Entity, wide: bool) -> Entity {
+    let [ground, _, thumb_face, hot] = crate::look::TAVERN.bar;
     let w = slim_width(wide);
     let radius = w * 0.5;
     let track = commands
@@ -428,7 +456,7 @@ pub fn slim_track(commands: &mut Commands, list: Entity, wide: bool) -> Entity {
                 border_radius: BorderRadius::all(px(radius)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.08, 0.12, 0.18, 0.48)),
+            BackgroundColor(ground.with_alpha(0.48)),
             Scrollbar::new(list, ControlOrientation::Vertical, 44.0),
         ))
         .id();
@@ -443,12 +471,9 @@ pub fn slim_track(commands: &mut Commands, list: Entity, wide: bool) -> Entity {
                 border_radius: BorderRadius::all(px(radius)),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.46, 0.54, 0.66)),
+            BackgroundColor(thumb_face),
             UiTransform::default(),
-            crate::feel::Feel::tinting_to(
-                Color::srgb(0.46, 0.54, 0.66),
-                Color::srgb(0.64, 0.74, 0.88),
-            ),
+            crate::feel::Feel::tinting_to(thumb_face, hot),
             Pickable::default(),
         ))
         .id();
@@ -583,5 +608,25 @@ mod tests {
             *app.world().get::<Visibility>(stable).unwrap(),
             Visibility::Inherited
         );
+    }
+
+    /// A bar is brass in the shell, and a page that keeps the blue hour
+    /// colours its own, wherever it stands below the page.
+    #[test]
+    fn a_page_at_dusk_colours_its_own_bars() {
+        use crate::look::{DUSK, Hour, TAVERN};
+        for (hour, look) in [(Hour::Tavern, &TAVERN), (Hour::Dusk, &DUSK)] {
+            let mut world = World::new();
+            let mut commands = world.commands();
+            let list = commands.spawn(Node::default()).id();
+            let bar = track(&mut commands, list, false);
+            let page = commands.spawn(Node::default()).add_child(bar).id();
+            keep_hour(&mut commands, page, hour);
+            world.flush();
+            let face = |world: &World, at| world.get::<BackgroundColor>(at).map(|c| c.0);
+            assert_eq!(face(&world, bar), Some(look.bar[0]));
+            let thumb = world.get::<Children>(bar).expect("a thumb")[0];
+            assert_eq!(face(&world, thumb), Some(look.bar[1]));
+        }
     }
 }

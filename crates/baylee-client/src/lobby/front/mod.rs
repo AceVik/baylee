@@ -1185,6 +1185,7 @@ pub(super) fn front_door(
         page,
         faces::field_metrics(kit).frame == Frame::Compact,
     );
+    super::scrollbars::keep_hour(commands, host, kit.m.hour);
     let _ = cloud;
     let logo = assets.map_or_else(Handle::default, |a| a.load("brand/baylee-logo.png"));
     let logo_width = logo_width(kit.m, height, full);

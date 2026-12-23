@@ -112,6 +112,7 @@ pub(crate) fn about(
         .add_children(&[legal_sec, source_sec, third_party_sec]);
 
     let text_band = crate::lobby::scrollbars::band_when_needed(commands, scroller, phone);
+    crate::lobby::scrollbars::keep_hour(commands, text_band, kit.m.hour);
     let version_foot = build_version_footer(commands, kit);
 
     commands

@@ -1196,6 +1196,7 @@ pub(crate) fn sheet(
             }
             commands.entity(text).add_children(&blocks);
             let text_band = crate::lobby::scrollbars::band_when_needed(commands, text, phone);
+            crate::lobby::scrollbars::keep_hour(commands, text_band, kit.m.hour);
             body.push(text_band);
             // The hairline belongs to the text: it stands right under it,
             // closer than the body's own gap.

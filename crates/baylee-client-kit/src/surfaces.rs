@@ -953,6 +953,7 @@ fn sheet_box_parts<C: Bundle>(
         }
         Stand::Fixed => crate::scrollbars::band_stable(commands, scroller, phone),
     };
+    crate::scrollbars::keep_hour(commands, band, kit.m.hour);
     if stand != Stand::Fitted {
         commands.entity(band).entry::<Node>().and_modify(|mut n| {
             n.flex_grow = 1.0;

@@ -968,6 +968,7 @@ pub(in crate::lobby) fn sheet(
     );
     commands.entity(scroller).add_children(&[nothing, privacy]);
     let body_band = super::super::scrollbars::band_when_needed(commands, scroller, phone);
+    super::super::scrollbars::keep_hour(commands, body_band, kit.m.hour);
     commands
         .entity(dialog)
         .add_children(&[head_wrap, body_band]);
