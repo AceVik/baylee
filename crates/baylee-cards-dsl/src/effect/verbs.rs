@@ -1312,6 +1312,11 @@ impl Effect {
             | Effect::RevealTopPutOntoBattlefield { .. }
             | Effect::PickEach { .. }
             | Effect::AskPlayers { .. }
+            // Package d2-3.
+            | Effect::ChooseThenAllAtOnce(_)
+            | Effect::CounterForEachKind { .. }
+            | Effect::SpreadCounterKind { .. }
+            | Effect::PutCountersByOwnNumber { .. }
             | Effect::PlayerScries { .. }
             | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
             | Effect::PlayersSearch { .. }

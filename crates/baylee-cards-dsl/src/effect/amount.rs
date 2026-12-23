@@ -816,6 +816,23 @@ pub enum Amount {
     /// later (CR 702.139b, 903.6). A constant of the game.
     StartingDeckSize(super::PlayerRel),
     // End of lane mixed2.
+    // Package d2-3.
+    /// How many different kinds of counters there are among the permanents
+    /// the filter matches (CR 122.1). [`Self::DistinctCounterKindsOnSource`]
+    /// is the source's own.
+    CounterKindsAmong(&'static crate::Filter),
+    /// A number read off the matching cards of a zone taken together. Over
+    /// [`crate::ZoneSel::LinkedExile`] it is "the exiled card's power" and
+    /// "the total power of the exiled cards used to craft it": the cards
+    /// exiled with a permanent, or to pay for a spell.
+    OfCardsInZone {
+        /// Which number.
+        what: CardsNumber,
+        /// Where the cards are.
+        zone: crate::ZoneSel,
+        /// Which cards.
+        filter: &'static crate::Filter,
+    },
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
@@ -1021,4 +1038,16 @@ impl Amount {
             _ => false,
         }
     }
+}
+
+// Package d2-3.
+/// Which number [`Amount::OfCardsInZone`] reads.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CardsNumber {
+    /// Their powers added together (no card with a power: zero).
+    TotalPower,
+    /// Their toughnesses added together.
+    TotalToughness,
+    /// How many different colors there are among them.
+    Colors,
 }

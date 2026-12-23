@@ -116,6 +116,7 @@ mod name_and_chosen_color;
 mod named_subjects;
 mod names;
 mod noncombat_damage;
+mod numbers_of_exiled_cards;
 mod once_each_turn_choice;
 mod once_each_turn_copy;
 mod own_alternative_cost;

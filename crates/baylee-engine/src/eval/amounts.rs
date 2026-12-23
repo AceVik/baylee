@@ -890,6 +890,17 @@ pub(crate) fn amount_with_event_amount(
             beheld_or_revealed_mana_value(state, this, source_version)
         }
         Amount::DistinctPowersAmong(filter) => distinct_powers_among(state, you, filter, context),
+        // Package d2-3.
+        Amount::CounterKindsAmong(filter) => u32::try_from(
+            crate::resolve::counter_kinds::kinds_on(
+                state
+                    .battlefield_seen()
+                    .filter_map(|id| state.object(id))
+                    .filter(|object| matches_with_context(filter, state, object, you, context)),
+            )
+            .len(),
+        )
+        .unwrap_or(u32::MAX),
         Amount::CommanderCasts(who) => {
             super::players_for_source(*who, state, you, Some(context.source)).map_or(0, |seats| {
                 seats.into_iter().fold(0_u32, |acc, p| {
@@ -948,6 +959,19 @@ pub(crate) fn amount_with_event_amount(
         }
         Amount::DistinctCardTypesInZone { zone, filter } => {
             distinct_card_types_in_zone(filter, *zone, state, you, context)
+        }
+        // Package d2-3.
+        Amount::OfCardsInZone { what, zone, filter } => {
+            let mut cards = Vec::new();
+            visit_zone(*zone, state, you, context, |id| {
+                if state.object(id).is_some_and(|object| {
+                    (matches!(zone, ZoneSel::Battlefield) || object.is_card())
+                        && matches_with_context(filter, state, object, you, context)
+                }) {
+                    cards.push(id);
+                }
+            });
+            number_of_cards(*what, state, &cards)
         }
         Amount::DistinctSacrificedCardTypesThisTurn(who) => {
             super::players_for_source(*who, state, you, Some(context.source))
@@ -1920,6 +1944,37 @@ fn total_mana_value_in_zone(
         }
     });
     sum
+}
+
+/// What [`Amount::OfCardsInZone`] says about these cards.
+///
+/// A negative sum is zero (`CR 107.1b`): no card here sets a size to it.
+pub(crate) fn number_of_cards(
+    what: baylee_cards_dsl::CardsNumber,
+    state: &GameState,
+    cards: &[ObjectId],
+) -> u32 {
+    use baylee_cards_dsl::CardsNumber;
+    let seen = || {
+        cards
+            .iter()
+            .filter_map(|&id| state.object(id))
+            .map(crate::object::GameObject::characteristics)
+    };
+    let total = |numbers: &mut dyn Iterator<Item = Option<i16>>| {
+        u32::try_from(numbers.flatten().map(i64::from).sum::<i64>().max(0)).unwrap_or(u32::MAX)
+    };
+    match what {
+        CardsNumber::TotalPower => total(&mut seen().map(|c| c.power)),
+        CardsNumber::TotalToughness => total(&mut seen().map(|c| c.toughness)),
+        CardsNumber::Colors => u32::from(
+            seen()
+                .fold(baylee_core::color::ColorSet::EMPTY, |all, c| {
+                    all.union(c.colors)
+                })
+                .len(),
+        ),
+    }
 }
 
 /// Number of distinct printed mana costs (`CR 202.1`; cards without a mana cost

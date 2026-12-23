@@ -36,6 +36,7 @@ mod myr_matrix;
 mod ornate_kanzashi;
 mod predator_flagship;
 mod puffer_extract;
+mod redemptor_dreadnought;
 mod ring_of_immortals;
 mod ring_of_renewal;
 mod ring_of_three_wishes;

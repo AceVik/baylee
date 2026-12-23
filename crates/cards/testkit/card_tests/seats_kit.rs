@@ -135,3 +135,21 @@ pub fn cursed_and_attacked(
     attack(&mut e, &[(bears, Defender::Player(kit::P1))]);
     (e, bears)
 }
+
+/// Announces the way of casting the wizard asks about: "you may pay the extra
+/// cost" is one of the ways.
+#[track_caller]
+pub fn cast_way(e: &mut Engine<RegistryLookup>, kind: baylee_engine::choice::CastModeKind) {
+    let Pending::ChooseCastMode {
+        player, options, ..
+    } = e.pending().clone()
+    else {
+        panic!("a way of casting was to be chosen, got {:?}", e.pending());
+    };
+    let way = options
+        .iter()
+        .position(|option| option.kind == kind)
+        .unwrap_or_else(|| panic!("no {kind:?} in {options:?}"));
+    e.apply(player, PlayerAction::ChooseMode(way))
+        .expect("the way was offered");
+}

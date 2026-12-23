@@ -327,6 +327,8 @@ const fn counted(amount: Amount) -> Stuff {
         Amount::CountersOnSource(..)
         | Amount::TotalCountersOnSource
         | Amount::DistinctCounterKindsOnSource => Stuff::OWN_COUNTERS,
+        // Package d2-3.
+        Amount::CounterKindsAmong(_) => Stuff(Stuff::BOARD.0 | Stuff::COUNTERS.0),
         Amount::CountersOnYou(..) | Amount::EventCounters(..) => Stuff::COUNTERS,
         Amount::TotalCountersAmong { exclude_source, .. } => Stuff(
             Stuff::BOARD.0
@@ -626,6 +628,24 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::PayManaOrLose { .. } => {
             facts.deeds.add(Deeds::ASKS);
             facts.reads.add(Stuff::MANA);
+        }
+
+        // Package d2-3.
+        Effect::ChooseThenAllAtOnce(what) => {
+            if what.you_choose || reading.players(what.players).contains(&reading.me) {
+                facts.deeds.add(Deeds::ASKS);
+            }
+            facts.reads.add(Stuff::BOARD);
+            facts.makes.add(Stuff::BOARD);
+        }
+        Effect::CounterForEachKind { .. } | Effect::SpreadCounterKind { .. } => {
+            facts.deeds.add(Deeds::ASKS);
+            facts.reads.add(Stuff::COUNTERS);
+            facts.makes.add(Stuff::COUNTERS);
+        }
+        Effect::PutCountersByOwnNumber { .. } => {
+            facts.reads.add(Stuff::BOARD);
+            facts.makes.add(Stuff::COUNTERS);
         }
 
         // What is taken away.

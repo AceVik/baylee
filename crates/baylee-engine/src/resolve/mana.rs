@@ -332,6 +332,13 @@ fn add_mana_for_recipient(
         return None;
     }
     let options = resolving_colors(state, res, source);
+    // Package d2-3. "For each color among them": nothing is chosen.
+    if distribution == ManaDistribution::EachColor {
+        for color in options {
+            add_to(state, res, recipient, color, n, restriction);
+        }
+        return None;
+    }
     match options[..] {
         [] => return None,
         [only] => {
@@ -346,7 +353,8 @@ fn add_mana_for_recipient(
         _ => {}
     }
     let (picks, per_pick) = match distribution {
-        ManaDistribution::OneColor => (1, n),
+        // `EachColor` has been added above.
+        ManaDistribution::OneColor | ManaDistribution::EachColor => (1, n),
         ManaDistribution::AnyCombination => (n, 1),
         ManaDistribution::DifferentColors => (n.min(options.len() as u16), 1),
     };

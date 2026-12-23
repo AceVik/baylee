@@ -306,6 +306,7 @@ fn countable(amount: Amount) -> bool {
         | Amount::GreatestToughnessAmong(_)
         | Amount::GreatestManaValueAmong(_)
         | Amount::DistinctPowersAmong(_)
+        | Amount::CounterKindsAmong(_)
         | Amount::TotalCountersOnSource
         | Amount::DistinctCounterKindsOnSource
         | Amount::HighestOpponentHandSize => true,
@@ -1093,6 +1094,28 @@ impl HeuristicAgent {
                 .unwrap_or(0),
             Amount::DistinctManaValuesInZone { zone, filter } => {
                 self.distinct_mana_values_in_zone(view, origin, filter, zone, aim)?
+            }
+            // Package d2-3.
+            Amount::CounterKindsAmong(filter) => {
+                let mut kinds = Vec::new();
+                for o in &view.battlefield {
+                    if o.counters.iter().any(|c| c.count > 0)
+                        && self.filter_matches(
+                            filter,
+                            view,
+                            o,
+                            ZoneRef::Battlefield,
+                            Some(origin.id),
+                        )?
+                    {
+                        for counter in o.counters.iter().filter(|c| c.count > 0) {
+                            if !kinds.contains(&counter.kind) {
+                                kinds.push(counter.kind);
+                            }
+                        }
+                    }
+                }
+                i64::try_from(kinds.len()).unwrap_or(0)
             }
             Amount::DistinctPowersAmong(filter) => {
                 let mut powers = std::collections::BTreeSet::<i64>::new();

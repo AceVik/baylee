@@ -1968,6 +1968,10 @@ pub enum AwaitingOp {
         /// Who is asked after them, in reverse turn order.
         left: Vec<PlayerId>,
     },
+    // Package d2-3.
+    /// One answer of an instruction that asks several questions and acts
+    /// once.
+    Asking(Box<super::asking::Asking>),
 }
 
 /// Work to resume after an optional life payment.
@@ -2836,6 +2840,10 @@ impl AwaitingOp {
             }
             Self::AskPlayers { asked, left } => {
                 crate::state::structural_fingerprint(&(255_u8, 861_u16, asked, left)).max(1)
+            }
+            // Package d2-3.
+            Self::Asking(asking) => {
+                crate::state::structural_fingerprint(&(255_u8, 1220_u16, asking)).max(1)
             }
             _ => 0,
         }

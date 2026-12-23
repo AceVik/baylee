@@ -6,6 +6,7 @@ use super::*;
 mod book_of_rass;
 mod chronicle_of_victory;
 mod doom_cannon;
+mod drach_nyen;
 mod eternity_vessel;
 mod feroz_s_ban;
 mod galvanizing_sawship;

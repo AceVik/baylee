@@ -499,6 +499,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 resolve::run(state, &mut res)
             }
             (_, None) => Flow::Complete,
+            // Package d2-3. The others are asked and it is all carried out.
+            (_, Some(AwaitingOp::Asking(_))) => resolve::asking::departed(state, &mut res),
             (Pending::YesNo { .. }, Some(AwaitingOp::PlayerMayPay { .. })) => {
                 resolve::resume_tax_choice(state, &mut res, false)
             }

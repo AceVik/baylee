@@ -36,7 +36,7 @@ pub(crate) use amounts::{
     energy_removed_for_seats, entered_this_turn_for_seats, entry_sacrifices_on, greatest_among,
     highest_life_lost_for_seats, highest_opponent_hand_size, left_zone_this_turn_for_seats,
     life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on, mana_symbols_of,
-    object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
+    number_of_cards, object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
     object_snow_mana_spent, permanents_sacrificed_for_seats, signed_greatest, snow_mana_spent_on,
     spells_cast_matching_for_seats, subtypes_of_kind, tokens_created_this_turn_for_seats,
     total_counters_among, treasure_mana_spent_on, turn_history_seats,
@@ -1803,6 +1803,8 @@ fn amount_reads_announced_x(amt: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | A::DistinctManaValuesInZone { filter: f, .. }
         | A::DistinctNames { filter: f, .. }
         | A::DistinctPowersAmong(f)
+        | A::CounterKindsAmong(f)
+        | A::OfCardsInZone { filter: f, .. }
         | A::TotalCountersAmong { filter: f, .. }
         | A::HighestControlledCount { filter: f, .. }
         | A::TotalManaValueInZone { filter: f, .. }

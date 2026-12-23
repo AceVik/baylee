@@ -82,6 +82,7 @@ mod relic_barrier;
 mod rishadan_pawnshop;
 mod romulan_bird_of_prey;
 mod ruby_medallion;
+mod saheeli_s_lattice;
 mod sapphire_medallion;
 mod scalding_tongs;
 mod scarab_of_the_unseen;

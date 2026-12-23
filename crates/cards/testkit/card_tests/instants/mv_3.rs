@@ -29,6 +29,7 @@ mod circular_logic;
 mod complicate;
 mod consume_strength;
 mod corpse_dance;
+mod corpse_lunge;
 mod crash;
 mod crash_landing;
 mod cytoshape;

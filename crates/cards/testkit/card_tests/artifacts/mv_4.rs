@@ -65,6 +65,7 @@ mod infinite_hourglass;
 mod isolation_cell;
 mod jade_idol;
 mod jade_monolith;
+mod jade_seedstones;
 mod jade_statue;
 mod jayemdae_tome;
 mod kormus_bell;

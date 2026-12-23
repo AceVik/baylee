@@ -133,12 +133,15 @@ fn reads_amount(value: Amount) -> bool {
         | Amount::HighestControlledCount { filter, among: who } => {
             reads_player(who) || reads_filter(filter)
         }
-        Amount::DistinctPowersAmong(filter) => reads_filter(filter),
+        Amount::DistinctPowersAmong(filter) | Amount::CounterKindsAmong(filter) => {
+            reads_filter(filter)
+        }
         Amount::DistinctManaValuesInZone { zone, filter }
         | Amount::DistinctNames { zone, filter }
         | Amount::TotalManaValueInZone { zone, filter }
         | Amount::DistinctExactManaCostsInZone { zone, filter }
-        | Amount::DistinctCardTypesInZone { zone, filter } => {
+        | Amount::DistinctCardTypesInZone { zone, filter }
+        | Amount::OfCardsInZone { zone, filter, .. } => {
             reads_filter(filter)
                 || matches!(
                     zone,
@@ -429,6 +432,21 @@ fn reads_event(effect: &Effect) -> bool {
             sub_modifier,
             ..
         } => reads_amount(*count) || reads_amount(*add_modifier) || reads_amount(*sub_modifier),
+        // Package d2-3.
+        Effect::ChooseThenAllAtOnce(what) => {
+            reads_player(what.players)
+                || what
+                    .picks
+                    .iter()
+                    .any(|pick| reads_filter(pick.filter) || reads_amount(pick.count))
+                || matches!(what.falls_on, baylee_cards_dsl::FallsOn::TheRest(filter) if reads_filter(filter))
+        }
+        Effect::CounterForEachKind { among, .. } => reads_filter(among),
+        Effect::SpreadCounterKind { from, to } => reads_filter(from) || reads_filter(to),
+        Effect::PutCountersByOwnNumber {
+            on: baylee_cards_dsl::CountersOn::Each(filter),
+            ..
+        } => reads_filter(filter),
         Effect::PickEach { from, picks, .. } => {
             (match from {
                 baylee_cards_dsl::PickFrom::RevealedTop(count)

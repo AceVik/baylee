@@ -6739,3 +6739,36 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   Inside `Effect::ForEachPlayer` the `EventPlayer` is the player of the pass, so
   such a relation stands on its `players` and not in its `effects`.
 - `PlayerRel::Teammates` is "each of your teammates".
+- A number of cards of a zone that is no count of them is
+  `Amount::OfCardsInZone { what, zone, filter }` with `CardsNumber::TotalPower`,
+  `TotalToughness` or `Colors`. With `ZoneSel::LinkedExile` it is about the
+  cards exiled with this permanent, or for the cost of this spell ("the exiled
+  card's power", "the total power of the exiled cards used to craft it"). A
+  copy of such a spell knows the original's card (`CR 707.10`, from rules
+  revision 6 on).
+- "For each color among …, add one mana of that color" is
+  `ManaDistribution::EachColor`: nobody chooses.
+- `Amount::CounterKindsAmong(&filter)` is "the number of different kinds of
+  counters among [permanents]"; the source's own are
+  `Amount::DistinctCounterKindsOnSource`.
+- "For each kind of counter on [permanents], put your choice of a +1/+1 counter
+  or a counter of that kind on this" is
+  `Effect::CounterForEachKind { among, or }`: a question for each kind, then all
+  counters at once. "Choose a kind of counter on a creature you control. Put a
+  counter of that kind on each other creature you control" is
+  `Effect::SpreadCounterKind { from, to }`.
+- "Each of them gets counters equal to its own toughness" is
+  `Effect::PutCountersByOwnNumber { on, kind, number }`; every number is read
+  before the first counter lands. Do not write `RepeatEachObject` for it.
+- Several players (or you for several players) choose things, and then the same
+  happens to all of them **at once**: `Effect::ChooseThenAllAtOnce(&GroupChoice)`.
+  - `picks` are the choices each player makes, in the printed order. With
+    `FallsOn::Chosen` a thing is chosen for one pick only and as many are chosen
+    as can be: "an artifact and a creature" with one artifact creature and one
+    creature is both. With `FallsOn::TheRest(&filter)` the chosen are what
+    stays, one permanent may be chosen for several picks, and `filter` is what
+    the rest is taken from ("all other nonland permanents").
+  - `you_choose` is "you choose … for each player"; `from_you` is "starting with
+    you". Otherwise each player chooses in `APNAP` order.
+  - Choices are public as they are made (`CR 101.4`); a card chosen in a hand
+    stays hidden until it goes.

@@ -4440,6 +4440,8 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
         | A::DistinctManaValuesInZone { filter: f, .. }
         | A::DistinctNames { filter: f, .. }
         | A::DistinctPowersAmong(f)
+        | A::CounterKindsAmong(f)
+        | A::OfCardsInZone { filter: f, .. }
         | A::HighestControlledCount { filter: f, .. }
         | A::TotalManaValueInZone { filter: f, .. }
         | A::DistinctExactManaCostsInZone { filter: f, .. }

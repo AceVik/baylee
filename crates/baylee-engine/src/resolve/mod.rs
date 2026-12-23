@@ -116,8 +116,12 @@ mod top_card;
 mod would_destroy;
 pub use subjects::{Asked, ModalTargetStep, SubjectContext};
 mod amass;
+// Package d2-3.
+pub mod asking;
 mod card_copies;
+pub(crate) mod counter_kinds;
 mod empower;
+mod group_choice;
 mod sacrifices;
 #[cfg(feature = "test-support")]
 pub mod tokens;
@@ -436,6 +440,8 @@ impl Resolution {
         match op {
             Some(AwaitingOp::DungeonTax(tax)) => tax.held_choices(state),
             Some(AwaitingOp::Equalize(selection)) => selection.held_choices(state),
+            // Package d2-3.
+            Some(AwaitingOp::Asking(asking)) => asking.held_choices(state),
             Some(AwaitingOp::KeepOneOfEach(selection)) => selection.held_choices(state),
             Some(AwaitingOp::DestroyChosen { chosen, .. }) => {
                 chosen::held_choices(state, chosen, crate::event::ChosenAction::Destroy)
@@ -1670,6 +1676,17 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             }
             u32::try_from(names.len()).unwrap_or(u32::MAX)
         }
+        // Package d2-3.
+        Amount::CounterKindsAmong(filter) => u32::try_from(
+            counter_kinds::kinds_on(
+                state
+                    .battlefield_seen()
+                    .filter_map(|id| state.object(id))
+                    .filter(|o| matches_in_resolution(filter, state, o, you, res, None)),
+            )
+            .len(),
+        )
+        .unwrap_or(u32::MAX),
         Amount::DistinctPowersAmong(filter) => {
             let mut powers = std::collections::BTreeSet::<i32>::new();
             for id in state.battlefield_seen() {
@@ -1752,6 +1769,17 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 }
             }
             sum
+        }
+        // Package d2-3.
+        Amount::OfCardsInZone { what, zone, filter } => {
+            let mut cards = wave12a::snapshot_zone_candidates(state, res, *zone);
+            cards.retain(|&id| {
+                state.object(id).is_some_and(|o| {
+                    (matches!(zone, baylee_cards_dsl::ZoneSel::Battlefield) || o.is_card())
+                        && matches_in_resolution(filter, state, o, you, res, None)
+                })
+            });
+            eval::number_of_cards(*what, state, &cards)
         }
         Amount::DistinctExactManaCostsInZone { zone, filter } => {
             let require_card = !matches!(zone, baylee_cards_dsl::ZoneSel::Battlefield);
@@ -2279,7 +2307,8 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::DistinctNames { zone, filter }
         | A::TotalManaValueInZone { zone, filter }
         | A::DistinctExactManaCostsInZone { zone, filter }
-        | A::DistinctCardTypesInZone { zone, filter } => {
+        | A::DistinctCardTypesInZone { zone, filter }
+        | A::OfCardsInZone { zone, filter, .. } => {
             matches!(
                 zone,
                 baylee_cards_dsl::ZoneSel::GraveyardOf(r)
@@ -2292,6 +2321,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         A::ThisWayBy { who, .. } => rel_needs_res(*who),
         A::DistinctColorsAmong(f)
         | A::DistinctPowersAmong(f)
+        | A::CounterKindsAmong(f)
         | A::BasicLandTypesAmong(f)
         | A::SubtypesAmong { filter: f, .. }
         | A::CountOf { filter: f, .. }
@@ -2677,7 +2707,8 @@ pub(super) fn players_of(
             let Some(one) = whose_player(whose, state, res) else {
                 return Vec::new();
             };
-            let mut players = eval::players(PlayerRel::EachOpponent, state, you).unwrap_or_default();
+            let mut players =
+                eval::players(PlayerRel::EachOpponent, state, you).unwrap_or_default();
             players.retain(|&player| {
                 state.combat.attackers().iter().any(|attack| {
                     attack.defending == baylee_core::ids::Defender::Player(one)

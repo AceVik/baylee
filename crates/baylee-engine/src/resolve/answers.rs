@@ -794,6 +794,7 @@ pub(super) fn resume_yes_no_inner(
         .or_else(|| super::wave4_combat::resume_myriad_yes_no(state, res, answer))
         .or_else(|| super::set_state::resume_optional_turn_face_up(state, res, answer))
         .or_else(|| super::ask_players::resume(state, res, answer))
+        .or_else(|| super::asking::answered(state, res, super::asking::Answer::YesNo(answer)))
     {
         return flow;
     }
@@ -2119,6 +2120,11 @@ pub fn resume_with_counter_kind(
     kind: baylee_cards_dsl::CounterKind,
 ) -> Flow {
     subjects::begin_resume(state, res);
+    // Package d2-3.
+    if let Some(flow) = super::asking::answered(state, res, super::asking::Answer::Counter(kind)) {
+        subjects::flush(state, res);
+        return flow;
+    }
     let Some(AwaitingOp::PutCounterChoice {
         objects,
         players,

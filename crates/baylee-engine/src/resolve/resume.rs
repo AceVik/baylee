@@ -25,6 +25,11 @@ pub(super) fn resume_inner(
     res: &mut Resolution,
     chosen: &[ObjectId],
 ) -> Flow {
+    // Package d2-3.
+    if let Some(flow) = super::asking::answered(state, res, super::asking::Answer::Objects(chosen))
+    {
+        return flow;
+    }
     let since = state.journal.last_seq();
     let awaiting = res.awaiting.take().expect("resume without awaiting op");
     match awaiting {
@@ -2270,6 +2275,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::MoveCounter { .. }
         | AwaitingOp::MoveCounters(_)
         | AwaitingOp::PutCounterChoice { .. }
+        | AwaitingOp::Asking(_)
         | AwaitingOp::AttachSlot { .. }
         | AwaitingOp::Counters { .. }
         | AwaitingOp::RemoveUpToCountersTarget { .. }

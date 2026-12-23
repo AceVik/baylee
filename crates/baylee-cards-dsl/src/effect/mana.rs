@@ -77,6 +77,11 @@ pub enum ManaDistribution {
     AnyCombination,
     /// Choose once per mana, without repeating a color.
     DifferentColors,
+    // Package d2-3.
+    /// One mana of every color the source names, with nothing to choose: "for
+    /// each color among the exiled cards, add one mana of that color". The
+    /// amount is how much of each.
+    EachColor,
 }
 
 /// Whether a restriction names the spell being cast or an activated ability's source.

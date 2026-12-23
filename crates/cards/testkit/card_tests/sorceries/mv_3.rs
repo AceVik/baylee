@@ -20,6 +20,7 @@ mod call_of_the_herd;
 mod choking_sands;
 mod cleansing;
 mod coercion;
+mod corpse_explosion;
 mod council_s_judgment;
 mod crippling_fatigue;
 mod cruel_bargain;

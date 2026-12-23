@@ -1548,6 +1548,18 @@ pub(super) fn exec_immediate(
         Effect::PickEach { from, picks, rest } => {
             super::pick_each::start(state, res, from, picks, rest, op)
         }
+        // Package d2-3.
+        Effect::ChooseThenAllAtOnce(what) => super::group_choice::start(state, res, what),
+        Effect::CounterForEachKind { among, or } => {
+            super::counter_kinds::start_for_each(state, res, among, or)
+        }
+        Effect::SpreadCounterKind { from, to } => {
+            super::counter_kinds::start_spread(state, res, from, to)
+        }
+        Effect::PutCountersByOwnNumber { on, kind, number } => {
+            super::counter_kinds::by_own_number(state, res, on, kind, number);
+            None
+        }
         Effect::AskPlayers { players, hand } => {
             super::ask_players::start(state, res, players, hand)
         }

@@ -265,7 +265,18 @@ pub(super) fn copy_spell(
     let chosen_player = from.chosen_player;
     let x_value = from.x_value;
     let times_kicked = from.times_kicked;
-    let copied_riders = copied_spell_riders(&from.riders);
+    let mut copied_riders = copied_spell_riders(&from.riders);
+    // CR 707.10: an effect of the copy that names what paid the costs means
+    // what paid the original's: Corpse Lunge's exiled card.
+    // COMPAT(rules_revision 6): below it a copy knew no exiled card.
+    if state.rules_revision >= 6 {
+        copied_riders.extend(
+            from.riders
+                .iter()
+                .copied()
+                .filter(|rider| matches!(rider, crate::object::Rider::SpellCostExile(_))),
+        );
+    }
     let replicated = from.replicated;
     let mode_index = from.mode_index;
     let modes = from.modes;

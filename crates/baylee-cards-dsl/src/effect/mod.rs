@@ -13,6 +13,7 @@ use baylee_core::mana::{ManaColor, ManaCost};
 use baylee_core::types::{SupertypeSet, TypeSet};
 
 mod amount;
+mod asking;
 mod counters;
 mod division;
 mod entry;
@@ -25,6 +26,7 @@ mod targets;
 mod verbs;
 
 pub use amount::*;
+pub use asking::*;
 pub use counters::*;
 pub use division::*;
 pub use entry::*;
@@ -7114,6 +7116,38 @@ pub enum Effect {
         /// "Which player", with no planeswalker or battle among the choices
         /// (*Capricopian*).
         players_only: bool,
+    },
+    // Package d2-3.
+    /// Things are chosen, one player after another in turn order (CR 101.4),
+    /// and only then does something happen, to all of them at once: Urza's
+    /// Sylex, Descent into Madness, Perilous Predicament.
+    ChooseThenAllAtOnce(&'static GroupChoice),
+    /// "For each kind of counter on permanents you control, you may put your
+    /// choice of a +1/+1 counter or a counter of that kind on this creature":
+    /// one question a kind, then all the counters at once.
+    CounterForEachKind {
+        /// The permanents whose kinds of counters count, once each.
+        among: &'static Filter,
+        /// The counter that may be put on the source instead.
+        or: CounterKind,
+    },
+    /// "Choose a kind of counter on a creature you control. Put a counter of
+    /// that kind on each other creature you control."
+    SpreadCounterKind {
+        /// Where the kind is chosen from.
+        from: &'static Filter,
+        /// Which other permanents get one each.
+        to: &'static Filter,
+    },
+    /// Each of these permanents gets as many counters as its own number says,
+    /// all read before the first counter lands.
+    PutCountersByOwnNumber {
+        /// Which permanents.
+        on: CountersOn,
+        /// The kind of counter.
+        kind: CounterKind,
+        /// The number.
+        number: OwnNumber,
     },
 }
 

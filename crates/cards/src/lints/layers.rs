@@ -105,7 +105,13 @@ fn counts_without_sizes(amount: &Amount) -> bool {
         | Amount::YourSpeed => true,
         Amount::CountOf { filter, .. }
         | Amount::TotalManaValueInZone { filter, .. }
-        | Amount::DistinctCardTypesInZone { filter, .. } => !asks_for_a_size(filter),
+        | Amount::DistinctCardTypesInZone { filter, .. }
+        // The size of a card in exile is no size on the battlefield.
+        | Amount::OfCardsInZone {
+            zone: crate::dsl::ZoneSel::LinkedExile,
+            filter,
+            ..
+        } => !asks_for_a_size(filter),
         _ => false,
     }
 }
