@@ -151,6 +151,14 @@ const DEEPSEEK: &[KnownModel] = &[
     model("deepseek-v4-pro", "DeepSeek V4 Pro", NONE, None),
 ];
 
+/// Mistral's newest models at `api.mistral.ai` (their model pages, read
+/// 2026-12-23). The pages name no `reasoning_effort` for them, so none is
+/// offered.
+const MISTRAL: &[KnownModel] = &[
+    model("mistral-5-flash", "Mistral 5 Flash", NONE, None),
+    model("mistral-5-nano", "Mistral 5 Nano", NONE, None),
+];
+
 /// The `reasoning_effort` levels `OpenAI`'s GPT-6.1 Terra, GPT-6 Sol and
 /// GPT-6 Luna take: `none` to `max` (their model pages, read 2026-11-28).
 const OPENAI_NONE_EFFORTS: &[&str] = &["none", "low", "medium", "high", "xhigh", "max"];
@@ -197,6 +205,7 @@ pub const HOSTED: &[(&str, &[KnownModel])] = &[
     ("api.anthropic.com", ANTHROPIC),
     ("api.openai.com", OPENAI),
     ("api.deepseek.com", DEEPSEEK),
+    ("api.mistral.ai", MISTRAL),
 ];
 
 /// Resolves a human-readable display label for any model string

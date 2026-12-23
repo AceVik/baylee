@@ -341,7 +341,7 @@ carry. Models are listed only where no key leaves the machine:
 - **Known**: this build's tables. Hosted APIs whose listing would need
   the key are keyed by host, whichever protocol reaches it
   (`models::HOSTED`: `api.anthropic.com`, `api.deepseek.com`,
-  `api.openai.com`); Anthropic's
+  `api.openai.com`, `api.mistral.ai`); Anthropic's
   table also serves an Anthropic-protocol address the build does not know
   (a proxy). A snapshot of
   the providers' documentation, which stays the authority.
@@ -354,7 +354,7 @@ Efforts are offered only where the build knows which ones the model takes
 (Claude's current models `low` to `max`, `xhigh` from Opus 4.7 on,
 Haiku 5.5 included; OpenAI's GPT-6 models `low` to `max`, and `none`
 beside them on GPT-6.1 Terra, GPT-6 Sol and GPT-6 Luna, from their model
-pages of 28.11.2026; DeepSeek's models none it can name). Elsewhere the chair plays the model's
+pages of 28.11.2026; DeepSeek's and Mistral's models none it can name). Elsewhere the chair plays the model's
 own default and says so, and the bridge is started with
 `--default-effort`, so an effort the profile names cannot reach a model
 that may refuse it.
@@ -1624,7 +1624,7 @@ what this machine has for them, never a key:
 - **The ways** (`league/ways.rs`): the AI's own model by each of its ways in
   Central's order, then each substitute by its own, then the house. A key is
   read from the key store under the provider's own name (`ANTHROPIC_API_KEY`,
-  `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`) and goes to that
+  `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `MISTRAL_API_KEY`) and goes to that
   provider's own address and nowhere else; both are this program's, not
   Central's.
 - **It offers** only while its own model has a way that works. A subscription

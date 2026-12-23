@@ -264,7 +264,7 @@ fn a_limit_in_money_holds_the_key_back() {
 #[test]
 fn a_key_goes_to_its_own_provider() {
     let dir = Scratch::new("address");
-    let keyed = [Provider::Openai, Provider::Google];
+    let keyed = [Provider::Openai, Provider::Google, Provider::Mistral];
     let one = pilot(&dir, "one", &keyed);
     for (provider, model, base, key, effort) in [
         (
@@ -279,6 +279,13 @@ fn a_key_goes_to_its_own_provider() {
             "gemini-of-tomorrow",
             "https://generativelanguage.googleapis.com/v1beta/openai",
             "GEMINI_API_KEY",
+            None,
+        ),
+        (
+            Provider::Mistral,
+            "mistral-5-flash",
+            "https://api.mistral.ai/v1",
+            "MISTRAL_API_KEY",
             None,
         ),
     ] {

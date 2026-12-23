@@ -152,6 +152,14 @@ const fn address(provider: Provider) -> Address {
             key_env: "DEEPSEEK_API_KEY",
             answer: Some(AnswerMode::Json),
         },
+        // docs.mistral.ai, "Chat completions", read 2026-12-23: the address
+        // that is no preview. It hears of a JSON object as `DeepSeek` does.
+        Provider::Mistral => Address {
+            api: Api::OpenAi,
+            base: "https://api.mistral.ai/v1",
+            key_env: "MISTRAL_API_KEY",
+            answer: Some(AnswerMode::Json),
+        },
     }
 }
 
@@ -506,7 +514,7 @@ impl LeaguePilot {
         let (program, home) = match provider {
             Provider::Openai => ("codex", "codex_home"),
             Provider::Anthropic => ("claude", "claude_home"),
-            Provider::Google | Provider::Deepseek => {
+            Provider::Google | Provider::Deepseek | Provider::Mistral => {
                 bail!(
                     "{} has no subscription a program may use",
                     provider.as_str()
