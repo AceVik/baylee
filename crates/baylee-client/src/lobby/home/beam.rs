@@ -193,7 +193,7 @@ pub(in crate::lobby) fn draw(commands: &mut Commands, state: &LobbyState, kit: K
         });
         commands.entity(bar).add_children(&[plate, name]);
     }
-    let pages = header::offered_nav(state).into_iter();
+    let pages = header::offered_nav(state).iter();
     for (i, tab) in pages.enumerate().filter(|_| up.is_none()) {
         let (mark, id) = match tab {
             header::NavTab::Play => ('\u{f015}', "lobby"),

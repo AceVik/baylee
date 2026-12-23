@@ -157,7 +157,7 @@ pub(super) fn lay_the_home(body: &str) -> Option<crate::lobby::home::Staged> {
     serde_json::from_str::<Seed>(body)
         .ok()?
         .home
-        .map(|home| home.staged())
+        .map(SeededHome::staged)
 }
 
 /// A table for `/seed`: who else sits there, and whether the player only

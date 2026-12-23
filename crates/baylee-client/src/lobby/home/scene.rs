@@ -242,6 +242,7 @@ fn ask(
 
 /// Sets the film into the picture where the window is one the home covers,
 /// and gives it the whole window back where it is not.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn set_in(
     mut commands: Commands,
     home: Res<Home>,

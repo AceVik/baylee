@@ -119,7 +119,9 @@ fn friend(
     host: Option<&crate::social::SocialHost>,
     game: &baylee_client_core::lobby::GameSummary,
 ) -> bool {
-    let contacts = host.and_then(|host| host.machine()).map(|m| m.contacts());
+    let contacts = host
+        .and_then(|host| host.machine())
+        .map(baylee_client_core::social::Social::contacts);
     contacts
         .zip(game.host.as_deref())
         .is_some_and(|(contacts, host)| !game.host_guest && contacts.is_friend(host))
@@ -142,7 +144,7 @@ pub(super) fn write(
     let known = social.as_ref().is_some_and(Res::is_changed)
         || staged.as_ref().is_some_and(Res::is_changed);
     let staged = staged.as_ref().and_then(|staged| staged.sheet.as_ref());
-    if !(home.is_changed() || state.is_changed() || known) && !standing.is_empty() {
+    if !(home.is_changed() || state.is_changed() || known || standing.is_empty()) {
         return;
     }
     let place = match staged {
