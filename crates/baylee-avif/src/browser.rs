@@ -35,6 +35,12 @@ extern "C" {
     #[wasm_bindgen(method, catch)]
     fn close(this: &VideoDecoder) -> Result<(), JsValue>;
 
+    /// `web-sys` makes a frame of pixels only behind its unstable switch.
+    #[wasm_bindgen(js_name = VideoFrame)]
+    type NewFrame;
+    #[wasm_bindgen(constructor, js_class = "VideoFrame", catch)]
+    fn new(pixels: &Uint8Array, told: &Object) -> Result<NewFrame, JsValue>;
+
     type EncodedVideoChunk;
     #[wasm_bindgen(constructor, catch)]
     fn new(init: &Object) -> Result<EncodedVideoChunk, JsValue>;
@@ -85,7 +91,9 @@ pub struct Decoder {
     _error: Closure<dyn FnMut(JsValue)>,
 }
 
-fn object(fields: &[(&str, JsValue)]) -> Object {
+/// A plain object of these fields, which is how a browser takes its options.
+#[must_use]
+pub fn object(fields: &[(&str, JsValue)]) -> Object {
     let object = Object::new();
     for (name, value) in fields {
         // Setting a field of a plain object cannot fail.
@@ -100,6 +108,23 @@ fn hardware(wanted: bool) -> JsValue {
     } else {
         "no-preference".into()
     }
+}
+
+/// A picture of `side` by `side` empty pixels that no film held, to try on a
+/// browser what it does with pictures.
+///
+/// # Errors
+///
+/// The browser makes no pictures, so it has no decoder either.
+pub fn blank(side: u32) -> Result<Picture, JsValue> {
+    let pixels = Uint8Array::new_with_length(side * side * 4);
+    let told = object(&[
+        ("format", "RGBA".into()),
+        ("codedWidth", side.into()),
+        ("codedHeight", side.into()),
+        ("timestamp", 0.into()),
+    ]);
+    Ok(Picture(NewFrame::new(&pixels, &told)?.unchecked_into()))
 }
 
 /// Whether this browser decodes `codec` at this size, in hardware when that

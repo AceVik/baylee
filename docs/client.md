@@ -5666,7 +5666,10 @@ A browser plays the same films in the same player (22.12.2026): which film, its
 approval, clock, pause and fade are `vista::loops`, and only the reel under it
 is the page's own (`vista/loops/browser.rs`). The browser's `VideoDecoder` decodes
 outside the wasm and off the page's main thread, and copies each picture into
-one RGB texture on the GPU. The page fetches the film from beside itself, behind
+one RGB texture on the GPU. Firefox puts no decoded picture into a texture, only
+a canvas, and `wgpu` ends the program over it, so the page tries it once with
+four pixels: there each picture of the small film is drawn on a canvas first.
+The page fetches the film from beside itself, behind
 everything else it loads (`assets/loops/<SHA-256>.<ending>`, laid out by
 `cargo dev web-staging` and kept by the browser for good; same origin, so the
 policy is unchanged), reads at most the approved length, and compares length and
