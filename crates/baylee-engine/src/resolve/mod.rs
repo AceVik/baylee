@@ -21,14 +21,18 @@ use baylee_core::mana::ManaColor;
 use smallvec::SmallVec;
 
 mod after_entry;
+mod ask_players;
 mod attachments;
 mod battle_defeat;
 mod behold;
 mod bird_entry;
+pub(crate) mod lane_mixed2;
 mod names;
 pub(crate) mod wave4_combat;
 pub use names::resume_name;
-pub(crate) use wave4_combat::finish_sneak_enter_attacking;
+pub(crate) use wave4_combat::{
+    creatures_may_join_combat, finish_enter_attacking, finish_sneak_enter_attacking,
+};
 mod chosen;
 pub(crate) mod clash;
 mod class;
@@ -40,6 +44,7 @@ mod control_choice;
 mod control_observers;
 mod copying;
 mod damage_returns;
+mod damage_together;
 pub(crate) mod for_each;
 mod wave10b;
 mod wave12a;
@@ -77,11 +82,13 @@ mod keep_one_of_each_tests;
 mod landwalk;
 mod target_groups;
 mod untap_suppression;
+pub use damage_together::{printed_width, program};
 pub use landwalk::resume_with_subtype;
 mod any_player_payment;
 mod attacking_tokens;
 mod blocked_returns;
 mod half_damage;
+pub(in crate::resolve) mod lane_effects;
 mod life;
 pub(crate) mod linked_counters;
 pub mod loot;
@@ -93,10 +100,12 @@ mod reflexive;
 pub(crate) mod remembered;
 pub(crate) use remembered::{
     RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
-    remembered_owners, remembered_players_live,
+    remembered_opponents, remembered_owners, remembered_players_live, unremembered_players,
 };
 mod pick_each;
 mod regeneration;
+mod reselect_attacked;
+pub use reselect_attacked::resume_reselected_player;
 mod retarget;
 mod reveal_put;
 mod secret_choice;
@@ -106,7 +115,7 @@ mod this_way;
 mod token_choices;
 mod top_card;
 mod would_destroy;
-pub use subjects::{ModalTargetStep, SubjectContext};
+pub use subjects::{Asked, ModalTargetStep, SubjectContext};
 mod amass;
 mod card_copies;
 mod empower;
@@ -141,9 +150,11 @@ mod immediate;
 pub(crate) mod linked_reanimation;
 mod meld;
 pub(crate) mod mutate;
+mod paradigm;
 mod permissions;
 mod piles;
 mod player_number_choices;
+mod price_together;
 mod private_hand;
 #[cfg(test)]
 mod private_hand_tests;
@@ -166,6 +177,7 @@ pub(crate) mod hidden_exile;
 pub(crate) mod play_cards;
 mod resume;
 mod search;
+pub(crate) use search::forbidden as search_forbidden;
 mod search_group;
 mod settle;
 mod several_players;
@@ -563,6 +575,16 @@ pub(crate) fn event_object_identity(state: &GameState, res: &Resolution) -> Opti
         })
 }
 
+/// The object of the event as the trigger saw it: that incarnation, wherever
+/// it is by now (CR 608.2h).
+fn event_object_as_seen<'a>(state: &'a GameState, res: &Resolution) -> Option<&'a GameObject> {
+    let event = res.event_object?;
+    let version = event_object_identity(state, res).map(|(version, _)| version);
+    state
+        .damage_source(event, version)
+        .or_else(|| state.object_or_departed(event))
+}
+
 /// The source incarnation an ability captured, independent of later moves.
 pub(crate) fn source_version(state: &GameState, res: &Resolution) -> Option<u32> {
     if let Some(version) = res.subject.source_version {
@@ -886,6 +908,12 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
         )
         .and_then(|host| host.characteristics().power)
         .map_or(0, |power| u32::try_from(power.max(0)).unwrap_or(0)),
+        Amount::EventCounters(kind) => {
+            let version = event_object_identity(state, res).map(|(version, _)| version);
+            res.event_object
+                .and_then(|object| state.damage_source(object, version))
+                .map_or(0, |object| object.counters.count(Some(*kind)))
+        }
         Amount::EventPower => {
             let Some(source) = res.event_object else {
                 return 0;
@@ -993,6 +1021,11 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                     .map(|p| p.mana_spent)
             })
             .unwrap_or(0),
+        Amount::EventColors => event_object_as_seen(state, res)
+            .map_or(0, |object| u32::from(object.characteristics().colors.len())),
+        Amount::EventManaSymbols(color) => event_object_as_seen(state, res).map_or(0, |object| {
+            eval::mana_symbols_of(object, baylee_core::color::ColorSet::from_slice(&[*color]))
+        }),
         // Off the triggered ability, where stacking it wrote the event's
         // amount.
         Amount::EventManaValue => state
@@ -1255,6 +1288,9 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .map_or(0, |controller| {
                 eval::count_controlled_by(state, *controller, you, filter, res.rule_context())
             }),
+        Amount::StartingDeckSize(who) => players_of(*who, state, you, res)
+            .first()
+            .map_or(0, |p| state.players[usize::from(p.get())].starting_deck),
         Amount::LibrarySize(who) => players_of(*who, state, you, res).first().map_or(0, |p| {
             u32::try_from(state.zones.list(ZoneLocation::Library(*p)).len()).unwrap_or(u32::MAX)
         }),
@@ -1466,6 +1502,15 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 .iter()
                 .filter(|t| seen.contains(*t))
                 .count() as u32
+        }
+        Amount::SubtypesAmong { kind, filter } if filter_reads_resolution_player(filter) => {
+            eval::subtypes_of_kind(
+                *kind,
+                state
+                    .battlefield_seen()
+                    .filter_map(|id| state.object(id))
+                    .filter(|object| matches_in_resolution(filter, state, object, you, res, None)),
+            )
         }
         Amount::GreatestPowerAmong(filter) => {
             eval::greatest_among(state, filter, eval::GreatestMetric::Power, |object| {
@@ -1750,6 +1795,9 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             let seats = players_of(*who, state, you, res);
             eval::energy_removed_for_seats(state, &seats)
         }
+        Amount::TimesDoneThisTurn(who, deeds) => {
+            state.times_done(&players_of(*who, state, you, res), deeds)
+        }
         other => eval::amount_with_context(other, state, you, res.rule_context(), res.x),
     }
 }
@@ -1806,6 +1854,9 @@ pub(super) fn amount_for_player(
             .get(usize::from(player.get()))
             .copied()
             .unwrap_or(0),
+        Amount::StartingDeckSize(PlayerRel::Recipient) => {
+            state.players[usize::from(player.get())].starting_deck
+        }
         Amount::LibrarySize(PlayerRel::Recipient) => {
             u32::try_from(state.zones.list(ZoneLocation::Library(player)).len()).unwrap_or(u32::MAX)
         }
@@ -1878,6 +1929,9 @@ pub(super) fn amount_for_player(
         }
         Amount::EnergyRemovedThisTurn(PlayerRel::Recipient) => {
             eval::energy_removed_for_seats(state, &[player])
+        }
+        Amount::TimesDoneThisTurn(PlayerRel::Recipient, deeds) => {
+            state.times_done(&[player], deeds)
         }
         Amount::CreaturesAttackedThisTurn {
             filter,
@@ -2111,18 +2165,22 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => amount_reads_resolution_player_at(amt, depth + 1),
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => amount_reads_resolution_player_at(amt, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => parts
             .iter()
             .any(|f| filter_reads_resolution_player_at(f, depth)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_reads_resolution_player_at(f, depth),
         _ => false,
     }
@@ -2147,6 +2205,8 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
                 | P::RememberedController
                 | P::RememberedOwner
                 | P::RememberedPlayer
+                | P::RememberedOpponent
+                | P::UnrememberedPlayer
                 | P::Recipient
                 | P::OtherOpponents
         )
@@ -2157,8 +2217,12 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::RememberedPower
         | A::RememberedToughness
         | A::EventManaSpentToCast
+        | A::EventColors
+        | A::EventManaSymbols(_)
+        | A::ExtraTurnsBegun
         | A::TargetManaSpentToCast => true,
         A::LibrarySize(r)
+        | A::StartingDeckSize(r)
         | A::HandSize(r)
         | A::LifeTotal(r)
         | A::StartingLifeTotal(r)
@@ -2174,7 +2238,8 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::HighestSpellsCastThisTurn(r)
         | A::DistinctCardTypesCastThisTurn(r)
         | A::DistinctSacrificedCardTypesThisTurn(r)
-        | A::EnergyRemovedThisTurn(r) => rel_needs_res(*r),
+        | A::EnergyRemovedThisTurn(r)
+        | A::TimesDoneThisTurn(r, _) => rel_needs_res(*r),
         A::ControlledCount { who, filter }
         | A::EnteredThisTurn {
             owner_or_ctrl: who,
@@ -2226,6 +2291,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         A::DistinctColorsAmong(f)
         | A::DistinctPowersAmong(f)
         | A::BasicLandTypesAmong(f)
+        | A::SubtypesAmong { filter: f, .. }
         | A::CountOf { filter: f, .. }
         | A::DamageThisTurn { by: f, .. }
         | A::GreatestPowerAmong(f)
@@ -2317,12 +2383,17 @@ pub(super) fn matches_in_resolution_with_chars(
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => {
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => {
             let Some(_guard) = eval::DynamicFilterDepthGuard::enter() else {
                 return false;
             };
-            let mag = amount2(amt, state, you, res);
-            eval::match_dynamic_amount_filter(filter, chars, mag, amt.is_negative())
+            let (mag, negative) = eval::signed_greatest(state, amt, |among, object| {
+                matches_in_resolution(among, state, object, you, res, None)
+            })
+            .unwrap_or_else(|| (amount2(amt, state, you, res), amt.is_negative()));
+            eval::match_dynamic_amount_filter(filter, chars, mag, negative)
         }
         Filter::IsRemembered
         | Filter::NotRemembered
@@ -2352,6 +2423,12 @@ pub(super) fn matches_in_resolution_with_chars(
             .is_some_and(|host_obj| {
                 matches_in_resolution(inner, state, host_obj, you, res, chooser)
             }),
+        Filter::HasAttached(inner) => state.battlefield_seen().any(|id| {
+            state.object(id).is_some_and(|attached| {
+                attached.attached_to == Some(obj.id)
+                    && matches_in_resolution(inner, state, attached, you, res, chooser)
+            })
+        }),
         Filter::ControllerControls(inner) => state.battlefield_seen().any(|id| {
             state.object(id).is_some_and(|perm| {
                 perm.controller == obj.controller
@@ -2457,6 +2534,12 @@ pub(super) fn players_of(
         }
         PlayerRel::RememberedPlayer => {
             remembered::remembered_players_live(state, res.subject.remembered_players())
+        }
+        PlayerRel::RememberedOpponent => {
+            remembered::remembered_opponents(state, res.subject.remembered_players(), you)
+        }
+        PlayerRel::UnrememberedPlayer => {
+            remembered::unremembered_players(state, res.subject.remembered_players())
         }
         // A card has its owner wherever it is (CR 108.3).
         PlayerRel::OwnerOfEvent => res
@@ -2836,8 +2919,14 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             res.targets = std::mem::take(&mut res.second_targets)
                 .into_iter()
                 .collect();
+            let asked = state
+                .object(res.on_stack)
+                .and_then(crate::object::GameObject::second_target_req);
+            res.subject.set_asked(Asked([asked, None, None]));
         }
-        while let Some(step) = res.subject.take_modal_step(res.effects.len() - res.pc) {
+        // Counted with what follows a branch, as a frame is.
+        let left = res.effects.len() - res.pc + res.subject.outer_left;
+        while let Some(step) = res.subject.take_modal_step(left) {
             res.targets = step.targets;
             res.target_players = step.target_players;
             res.chosen_player = (res.target_players.len() == 1)
@@ -2847,6 +2936,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             res.subject.set_second_players(step.second_players);
             res.subject.set_third_targets(step.third_targets);
             res.subject.set_third_players(step.third_players);
+            res.subject.set_asked(step.asked);
         }
         let op = res.effects[res.pc];
         // Continuous effects apply at all times (CR 613), so an effect of
@@ -3129,6 +3219,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::ChooseOne { .. }
         | Effect::ChooseOneRestricted { .. }
         | Effect::PlayerMayPayOneOfCostsOr { .. }
+        | Effect::PlayerMayPayTogether(_)
         | Effect::PlayersChooseMode(_)
         | Effect::CreepingDread { .. }
         | Effect::PhyrexianGrimoire { .. }
@@ -3267,9 +3358,15 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
             ..,
         ] => subjects::source(state, res)
             .is_some_and(|source| subjects::on_battlefield(state, source)),
+        // "You may remove a time counter from this card" speaks of a card in
+        // exile. COMPAT(rules_revision 6): below it that was never asked.
         [Effect::RemoveCounterSelf { kind, n }, ..] => state.object(res.source).is_some_and(|o| {
-            o.zone == crate::zone::Zone::Battlefield
+            (o.zone == crate::zone::Zone::Battlefield
                 && !o.status.contains(crate::object::Status::PHASED_OUT)
+                || o.zone == crate::zone::Zone::Exile
+                    && state.rules_revision >= 6
+                    && subjects::source(state, res)
+                        .is_some_and(|source| subjects::is_current(state, source)))
                 && o.counters.get(*kind) >= *n
         }),
         [
@@ -3325,7 +3422,21 @@ fn run_nested_with(
     let frames_before = res.subject.target_restore_frames.len();
     let capture_before = res.subject.capture_frames.len();
     let repeat_before = res.subject.repeat_frames.len();
-    let outer_after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let acting_before = res.subject.acting_frames.len();
+    // COMPAT(rules_revision 6): below it a branch counted only its own
+    // instructions, and an effect that comes back to itself, last in the
+    // branch, took the frame of the one around the branch for its own and did
+    // nothing; that one then began again. Last Light of Durin's Day never
+    // searched for it, once in a resolution. A second time would go on without
+    // end (Swift Warkite), and no recorded game has one: from then on an older
+    // game counts right as well.
+    let whole = state.rules_revision >= 6 || res.subject.frame_taken;
+    let outer_left = res.subject.outer_left;
+    let outer_after_len = if whole {
+        0
+    } else {
+        res.effects.len().saturating_sub(res.pc + 1)
+    };
     let mut nested = Resolution {
         source: res.source,
         on_stack: res.on_stack,
@@ -3352,8 +3463,15 @@ fn run_nested_with(
         this_way_from: res.this_way_from,
         coin_stake: None,
     };
+    if whole {
+        nested.subject.outer_left = res.instructions_left();
+    }
     let flow = run(state, &mut nested);
     res.subject = nested.subject.clone();
+    res.subject.outer_left = outer_left;
+    res.subject.frame_taken |= res.subject.target_restore_frames.len() < frames_before
+        || res.subject.capture_frames.len() < capture_before
+        || res.subject.repeat_frames.len() < repeat_before;
     state.resolution_chosen_color = res.subject.chosen_color.map(|c| (res.source, c));
     state.resolution_chosen_number = res.subject.chosen_number.map(|n| (res.source, n));
     state.resolution_remembered = res
@@ -3378,8 +3496,14 @@ fn run_nested_with(
                     frame.tail_from_end += outer_after_len;
                 }
             }
-            for frame in &mut res.subject.capture_frames[capture_before..] {
+            for frame in res.subject.capture_frames.iter_mut().skip(capture_before) {
                 frame.tail_from_end += outer_after_len;
+            }
+            if res.subject.acting_frames.len() > acting_before {
+                res.controller = nested.controller;
+                for frame in &mut res.subject.acting_frames[acting_before..] {
+                    frame.tail_from_end += outer_after_len;
+                }
             }
             if res.subject.repeat_frames.len() > repeat_before {
                 res.event_object = nested.event_object;
@@ -3408,8 +3532,14 @@ fn run_nested_with(
                     frame.tail_from_end += outer_after_len;
                 }
             }
-            for frame in &mut res.subject.capture_frames[capture_before..] {
+            for frame in res.subject.capture_frames.iter_mut().skip(capture_before) {
                 frame.tail_from_end += outer_after_len;
+            }
+            if res.subject.acting_frames.len() > acting_before {
+                res.controller = nested.controller;
+                for frame in &mut res.subject.acting_frames[acting_before..] {
+                    frame.tail_from_end += outer_after_len;
+                }
             }
             if res.subject.repeat_frames.len() > repeat_before {
                 res.event_object = nested.event_object;
@@ -3429,6 +3559,17 @@ fn run_nested_with(
 }
 
 impl Resolution {
+    /// How many instructions follow the current one: its own program's, and
+    /// those of the programs it runs inside of as a branch.
+    ///
+    /// An effect that comes back to itself (a capture, a repetition, a change
+    /// of target group) knows its frame by this number. It is the same before
+    /// and after a question splices the branch into the program around it, and
+    /// no two effects open at once share it.
+    fn instructions_left(&self) -> usize {
+        self.effects.len().saturating_sub(self.pc + 1) + self.subject.outer_left
+    }
+
     /// Object IDs currently bound to an explicit [`TargetSlot`] (`First`,
     /// `Second`, or `Third`).
     pub(super) fn slot_targets(&self, slot: TargetSlot) -> &[ObjectId] {
@@ -3436,7 +3577,7 @@ impl Resolution {
             TargetSlot::First => self.subject.first_slot_targets(&self.targets),
             TargetSlot::Second => &self.second_targets,
             TargetSlot::Third => self.subject.third_targets(),
-            TargetSlot::This => &[],
+            TargetSlot::This | TargetSlot::Attached | TargetSlot::EventObject => &[],
         }
     }
 }
@@ -3448,7 +3589,8 @@ fn run_nested(
     branch: &'static [Effect],
 ) -> Option<Pending> {
     let targets = res.targets.clone();
-    run_nested_with(state, res, flatten(branch), targets)
+    let ops = program(state, branch);
+    run_nested_with(state, res, ops, targets)
 }
 
 /// Runs a dynamically constructed nested instruction sequence inline.

@@ -107,7 +107,9 @@ pub(super) fn start_copy(
     copy: ObjectId,
 ) -> Option<Pending> {
     if state.object(copy).is_none_or(|o| {
-        o.target_req.is_none() && o.second_target_req().is_none() && o.third_target_req().is_none()
+        o.target_req().is_none()
+            && o.second_target_req().is_none()
+            && o.third_target_req().is_none()
     }) {
         record_new_targets(state, copy, &[], &[]);
         return None;
@@ -133,7 +135,7 @@ fn begin(
     let state_ref = &*state;
     let obj = state_ref.object(spell).filter(|o| o.zone == Zone::Stack)?;
     let first_players = obj
-        .target_req
+        .target_req()
         .map_or_else(SeatSet::new, |req| eval::targeted_players(obj, &req.spec));
     let was: Vec<(u8, Aim)> = obj
         .targets
@@ -347,7 +349,7 @@ fn write(state: &mut GameState, retarget: &Retarget) {
     let Some(obj) = state.object_mut(retarget.spell) else {
         return;
     };
-    let first_req = obj.target_req;
+    let first_req = obj.target_req();
     let second_req = dependent::requirement(obj, retarget, 1, None);
     obj.targets.clear();
     obj.target_players = SeatSet::new();
@@ -443,17 +445,25 @@ fn bind_retarget_references(
     }
     state.bind_target_references(retarget.spell, &targets);
 
+    // Only a group that may name several targets shares anything: the first
+    // one, except where it is a single target and the second one is not.
+    let second_targets_share = state.object(retarget.spell).is_some_and(|obj| {
+        obj.target_req()
+            .is_some_and(|req| req.max <= 1 && !req.count_is_x && !req.count_is_times_kicked)
+            && obj.second_target_req().is_some_and(|req| req.max > 1)
+    });
     if let Some((_, shares)) = state
         .divided
         .iter_mut()
         .find(|(id, _)| *id == retarget.spell)
     {
+        let shared = u8::from(second_targets_share);
         for (target, _) in shares {
             if let Some((slot, _)) = retarget
                 .was
                 .iter()
                 .enumerate()
-                .find(|(_, (group, aim))| *group == 0 && *aim == *target)
+                .find(|(_, (group, aim))| *group == shared && *aim == *target)
                 && let Some(new) = retarget.now[slot]
             {
                 *target = new;
@@ -502,7 +512,7 @@ fn targeted_players(obj: &crate::object::GameObject) -> Vec<PlayerId> {
 
 fn requirement(obj: &crate::object::GameObject, group: u8) -> Option<TargetReq> {
     match group {
-        0 => obj.target_req,
+        0 => obj.target_req(),
         1 => obj.second_target_req(),
         g => obj
             .extra_target_instances()
@@ -546,7 +556,10 @@ fn can_finish(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
         Aim::Player(_) => None,
     };
     let same_ctrl = req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController);
-    let one_per_player = req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer);
+    let one_per_player = req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+        || state
+            .recorded_one_per_player_group(retarget.spell, group, 0)
+            .is_some();
     if one_per_player {
         let group_slot = u32::try_from(
             retarget.was[..slot]
@@ -957,7 +970,7 @@ mod tests {
         state.object_mut(target).unwrap().base_mut().types = baylee_core::types::TypeSet::CREATURE;
         let reference = state.source_identity(target).unwrap();
         let object = state.object_mut(spell).unwrap();
-        object.target_req = Some(TargetReq::up_to(TargetSpec::AnyTarget, 4));
+        object.set_target_req(Some(TargetReq::up_to(TargetSpec::AnyTarget, 4)));
         object.targets.push(target);
         object.target_players.insert(opponent);
         let original_shares = vec![(Aim::Object(reference), 3), (Aim::Player(opponent), 1)];
@@ -1036,7 +1049,7 @@ mod tests {
             state.object_mut(id).unwrap().base_mut().types = baylee_core::types::TypeSet::CREATURE;
         }
         let obj = state.object_mut(spell).unwrap();
-        obj.target_req = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)));
+        obj.set_target_req(Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))));
         obj.targets.extend([a, b]);
         let a_ref = state.source_identity(a).unwrap();
         let b_ref = state.source_identity(b).unwrap();
@@ -1084,6 +1097,48 @@ mod tests {
             can_finish(&state, &choice, Aim::Object(a_ref)),
             "the existing illegal target can remain unchanged"
         );
+    }
+    /// One first target and several second ones: what they share moves with
+    /// the second group, even where one creature is a target of both.
+    #[test]
+    fn shares_of_the_second_targets_follow_the_second_targets() {
+        let mut state =
+            GameState::from_preset(&preset(502, &[]), &SyntheticLookup::new(vec![])).unwrap();
+        let player = PlayerId::new(0);
+        let name = state.names.intern("second group probe");
+        let ability = state.create_bare(player, ObjectKind::Spell, name, ZoneLocation::Stack);
+        let [a, b, c] = [(); 3].map(|()| {
+            let id = state.create_bare(
+                player,
+                ObjectKind::Permanent,
+                name,
+                ZoneLocation::Battlefield,
+            );
+            state.object_mut(id).unwrap().base_mut().types = baylee_core::types::TypeSet::CREATURE;
+            id
+        });
+        let [a_ref, b_ref, c_ref] = [a, b, c].map(|id| state.source_identity(id).unwrap());
+        let creature = TargetSpec::Object(&Filter::CREATURE);
+        let obj = state.object_mut(ability).unwrap();
+        obj.set_target_req(Some(TargetReq::one(creature)));
+        obj.targets.push(a);
+        obj.set_second(
+            [a].into_iter().collect(),
+            Some(TargetReq::up_to(creature, 3)),
+        );
+        state.divided.push((ability, vec![(Aim::Object(a_ref), 3)]));
+        write(
+            &mut state,
+            &Retarget {
+                spell: ability,
+                change_to: None,
+                was: vec![(0, Aim::Object(a_ref)), (1, Aim::Object(a_ref))],
+                now: vec![Some(Aim::Object(b_ref)), Some(Aim::Object(c_ref))],
+                copy: true,
+                players_only: false,
+            },
+        );
+        assert_eq!(state.divided[0].1, vec![(Aim::Object(c_ref), 3)]);
     }
     #[test]
     fn target_events_distinguish_kept_old_incarnation_from_the_returned_creature() {

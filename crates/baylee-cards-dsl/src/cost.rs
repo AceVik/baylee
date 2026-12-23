@@ -384,6 +384,77 @@ pub enum CostPart {
     /// Payable only while the source permanent still holds an unrevealed secret
     /// chosen player. Appended to preserve replay identities.
     RevealChosenPlayer,
+    /// Teamwork N: tap any number of untapped creatures you control with total
+    /// power N or greater, an optional additional cost to cast a spell
+    /// ([`crate::FaceDef::optional_cost`]). No {T} symbol, so a creature that
+    /// came under your control this turn may pay (CR 302.6). Appended to
+    /// preserve replay identities.
+    Teamwork(u8),
+    // Lane "faults" (22.12.2026), both appended to preserve replay identities.
+    /// Put this object on the bottom of your library (Daniels, Temporal
+    /// Agent; Timestream Navigator).
+    PutSelfOnLibraryBottom,
+    /// Put one matching card from one zone into another. A price of three
+    /// such cards is three of these; several put on one end of a library go
+    /// there in the order they are chosen (CR 401.4).
+    MoveCard(&'static MoveCost),
+    /// Something the payer does without choosing anything: mill, unattach an
+    /// Equipment, let the others gain life.
+    Do(CostDeed),
+}
+
+/// What [`CostPart::Do`] does.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CostDeed {
+    /// Mill this many cards. A library with fewer cannot pay (CR 701.17b).
+    Mill(u8),
+    /// Unattach this Equipment (Sunforger).
+    UnattachSelf,
+    /// Unattach the Equipment that grants the ability (Leonin Bola).
+    UnattachGrantor,
+    /// Each other player gains this much life (Skyshroud Cutter). Not to be
+    /// paid while one of them can't gain life (CR 119.7).
+    OthersGainLife(u16),
+}
+
+/// The card [`CostPart::MoveCard`] moves, and where to.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct MoveCost {
+    /// Where the card is.
+    pub from: CostFrom,
+    /// Where it is put.
+    pub to: CostTo,
+    /// Which card.
+    pub filter: &'static Filter,
+}
+
+/// Where a card that pays a [`MoveCost`] is.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CostFrom {
+    /// The payer's graveyard.
+    YourGraveyard,
+    /// Any player's graveyard.
+    AnyGraveyard,
+    /// The payer's hand.
+    YourHand,
+    /// Exile.
+    Exile,
+    /// Among the cards exiled with the source.
+    ExiledWithThis,
+}
+
+/// Where a [`MoveCost`] puts it, always with its owner.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CostTo {
+    /// On top of the library.
+    LibraryTop,
+    /// On the bottom of the library.
+    LibraryBottom,
+    /// Into the graveyard ("put a card an opponent owns from exile into that
+    /// player's graveyard").
+    Graveyard,
+    /// Into exile.
+    Exile,
 }
 
 /// A cost reduction printed on a card (Surgical Metamorph) or on one of its
@@ -530,6 +601,15 @@ impl Cost {
                 CostPart::PayEnergyX => x,
                 _ => 0,
             })
+        })
+    }
+
+    /// The N of a teamwork cost ([`CostPart::Teamwork`]) among the parts.
+    #[must_use]
+    pub fn teamwork(&self) -> Option<u8> {
+        self.parts.iter().find_map(|part| match part {
+            CostPart::Teamwork(total) => Some(*total),
+            _ => None,
         })
     }
 

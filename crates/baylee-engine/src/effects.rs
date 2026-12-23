@@ -153,8 +153,11 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::AddChosenSubtype
         | Modifier::BecomeType { .. }
         | Modifier::BecomeTypes { .. }
+        | Modifier::BecomeOnly { .. }
+        | Modifier::LoseLandTypes
         | Modifier::AddColor(_)
         | Modifier::SetColor(_)
+        | Modifier::SetColorToChosen
         | Modifier::AddKeyword(_)
         | Modifier::RemoveKeyword(_)
         | Modifier::LoseKeywords
@@ -162,6 +165,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::LoseAllBandsWithOther
         | Modifier::CantHaveKeywords(_)
         | Modifier::LoseAllAbilities
+        | Modifier::LoseAllOtherAbilities
         | Modifier::GrantEnchant(_)
         | Modifier::LoseAbility(_)
         | Modifier::GrantBloodthirst(_)
@@ -187,6 +191,8 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::GrantCascade(_)
         | Modifier::GrantCasualty(_)
         | Modifier::GrantReplicateCardManaCost
+        | Modifier::GrantReplicate(_)
+        | Modifier::Harmonize(_)
         | Modifier::GrantRipple(_)
         | Modifier::GrantBlitzCardManaCost
         | Modifier::GrantEmergeCardManaCost
@@ -293,6 +299,12 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
         | Modifier::OpponentsCantActivate
+        | Modifier::UnspentManaStays { .. }
+        | Modifier::UnspentManaBecomes(_)
+        | Modifier::CantBecomeUntapped
+        | Modifier::InsteadOfDestruction(_)
+        | Modifier::DrawBeforeConniving
+        | Modifier::MustAttackDefender(_)
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery
@@ -385,11 +397,14 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::SpellCastLimitPerTurn { .. }
         | Modifier::MatchingSpellCastLimitPerTurn { .. }
         | Modifier::PlayerHexproof { .. }
+        | Modifier::PlayerShroud { .. }
+        | Modifier::MaxHandSize { .. }
         | Modifier::SpellsHaveFlash(_)
         | Modifier::SorceriesHaveFlash
         | Modifier::ManaIsAnyColor
         | Modifier::SpendManaAs { .. }
         | Modifier::SpendManaAsAnyColor
+        | Modifier::SpendManaOn { .. }
         | Modifier::RevealsFirstDrawOnOwnTurns
         | Modifier::RevealsFirstDrawEachTurn
         | Modifier::SearchTakeover
@@ -622,6 +637,7 @@ impl RuleHints {
     const LOSE_ABILITY: u32 = 1 << 24;
     const GRANT_ENCHANT: u32 = 1 << 25;
     const SET_NAME: u32 = 1 << 26;
+    const GOADED: u32 = 1 << 27;
 
     const fn contains(&self, bit: u32) -> bool {
         self.0 & bit != 0
@@ -753,6 +769,11 @@ impl EffectTable {
         self.hints.contains(RuleHints::GRANT_ENCHANT)
     }
 
+    /// Whether any effect in this game has said that creatures are goaded.
+    pub(crate) const fn may_goad(&self) -> bool {
+        self.hints.contains(RuleHints::GOADED)
+    }
+
     pub(crate) const fn may_set_name(&self) -> bool {
         self.hints.contains(RuleHints::SET_NAME)
     }
@@ -840,6 +861,8 @@ impl EffectTable {
             RuleHints::SET_NAME,
             matches!(fx.modifier, Modifier::SetName(_)),
         );
+        self.hints
+            .insert_if(RuleHints::GOADED, fx.modifier == Modifier::Goaded);
         self.hints.insert_if(
             RuleHints::GRANT_LINKED_EXILE,
             matches!(
@@ -886,6 +909,7 @@ impl EffectTable {
                 fx.modifier,
                 Modifier::ManaIsAnyColor
                     | Modifier::SpendManaAsAnyColor
+                    | Modifier::SpendManaOn { .. }
                     | Modifier::SpendManaAs { .. }
                     | Modifier::CreatureAbilityManaAnyColor
                     | Modifier::OneSpellManaAnyType
@@ -1020,6 +1044,7 @@ impl EffectTable {
                     | Modifier::RevealOpponentsHands
                     | Modifier::NoMaxHandSize
                     | Modifier::ChosenPlayerMaxHandSize(_)
+                    | Modifier::MaxHandSize { .. }
             ),
         );
         self.hints.insert_if(
@@ -1042,6 +1067,7 @@ impl EffectTable {
                     | Modifier::MayCastWithAltCost { .. }
                     | Modifier::MayCastFromGraveyardUsingAlt(_)
                     | Modifier::GrantsHarmonizeManaCost
+                    | Modifier::Harmonize(_)
                     | Modifier::MayCastFromGraveyardTargeted { .. }
                     | Modifier::GrantEvoke(_)
                     | Modifier::GrantsMayhemManaCost
@@ -1081,6 +1107,11 @@ impl EffectTable {
                     | Modifier::SkipDrawStep { .. }
                     | Modifier::LegendRuleOff
                     | Modifier::RegenerateInsteadOfDestroy
+                    | Modifier::UnspentManaStays { .. }
+                    | Modifier::UnspentManaBecomes(_)
+                    | Modifier::CantBecomeUntapped
+                    | Modifier::InsteadOfDestruction(_)
+                    | Modifier::DrawBeforeConniving
             ),
         );
         self.hints.insert_if(
@@ -1499,10 +1530,26 @@ pub fn applies_to(
 /// Found once by a reader that asks about many permanents, such as a view
 /// of the whole board, and handed to [`keeps_tapped`] for each.
 pub fn untap_holds(state: &crate::state::GameState) -> impl Iterator<Item = &ContinuousEffect> {
-    state
-        .effects
-        .iter()
-        .filter(|fx| matches!(fx.modifier, Modifier::DoesNotUntap))
+    state.effects.iter().filter(|fx| {
+        matches!(
+            fx.modifier,
+            Modifier::DoesNotUntap | Modifier::CantBecomeUntapped
+        )
+    })
+}
+
+/// Whether nothing can untap `obj` (`Modifier::CantBecomeUntapped`), in its
+/// controller's untap step or out of it.
+#[must_use]
+pub fn cant_become_untapped(
+    state: &crate::state::GameState,
+    obj: &crate::object::GameObject,
+) -> bool {
+    state.effects.may_change_player_or_sba_rules()
+        && state
+            .effects
+            .iter()
+            .any(|fx| fx.modifier == Modifier::CantBecomeUntapped && applies_to(state, fx, obj))
 }
 
 /// Whether one of `holds` keeps `obj` from untapping during `untapping`'s
@@ -1579,7 +1626,10 @@ pub(crate) fn applies_to_snapshot(
             .characteristics()
             .abilities_lost
             .is_some_and(|lost| crate::object::Characteristics::lost_at(fx.timestamp) <= lost)
-        && !matches!(fx.modifier, Modifier::LoseAllAbilities)
+        && !matches!(
+            fx.modifier,
+            Modifier::LoseAllAbilities | Modifier::LoseAllOtherAbilities
+        )
     {
         return false;
     }
@@ -2097,6 +2147,7 @@ mod tests {
             },
             Modifier::AddColor(ColorSet::of(Color::Red)),
             Modifier::SetColor(ColorSet::EMPTY),
+            Modifier::SetColorToChosen,
             Modifier::AddKeyword(KeywordSet::FLYING),
             Modifier::RemoveKeyword(KeywordSet::FLYING),
             Modifier::LoseKeywords,
@@ -2106,6 +2157,7 @@ mod tests {
             Modifier::AttackWithoutTappingWhileSourceUntapped { source_version: 0 },
             Modifier::CantHaveKeywords(KeywordSet::HEXPROOF),
             Modifier::LoseAllAbilities,
+            Modifier::LoseAllOtherAbilities,
             Modifier::AddKeywordIfCountersAtLeast {
                 kind: CounterKind::Charge,
                 at_least: 8,
@@ -2217,6 +2269,17 @@ mod tests {
             Modifier::ExtraLandDrops(2),
             Modifier::CantActivateArtifacts,
             Modifier::OpponentsCantActivate,
+            Modifier::UnspentManaStays {
+                who: PlayerRel::You,
+                color: Some(baylee_core::mana::ManaColor::Red),
+            },
+            Modifier::UnspentManaBecomes(baylee_core::mana::ManaColor::Colorless),
+            Modifier::CantBecomeUntapped,
+            Modifier::InsteadOfDestruction(
+                baylee_cards_dsl::DestructionInstead::SacrificeSourceForIndestructible,
+            ),
+            Modifier::DrawBeforeConniving,
+            Modifier::MustAttackDefender(baylee_cards_dsl::DefenderIs::Monarch),
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::OpponentsCastAsSorcery,
@@ -2367,11 +2430,25 @@ mod tests {
             Modifier::PlayerHexproof {
                 who: PlayerRel::You,
             },
+            Modifier::PlayerShroud {
+                who: PlayerRel::You,
+            },
+            Modifier::MaxHandSize {
+                who: PlayerRel::EachOpponent,
+                change: baylee_cards_dsl::HandSizeChange::Minus(1),
+            },
             Modifier::BoastTwice,
             Modifier::SpellsHaveFlash(None),
             Modifier::SorceriesHaveFlash,
             Modifier::ManaIsAnyColor,
             Modifier::SpendManaAsAnyColor,
+            Modifier::SpendManaOn {
+                filter: &Filter::This,
+                spells: false,
+                abilities: true,
+                from: None,
+                any_type: true,
+            },
             Modifier::RevealsFirstDrawOnOwnTurns,
             Modifier::RevealsFirstDrawEachTurn,
             Modifier::SpendManaAs {
@@ -2484,6 +2561,11 @@ mod tests {
                 count: 1,
                 optional: false,
             },
+            Modifier::BecomeOnly {
+                types: TypeSet::LAND,
+                subtypes: &[],
+            },
+            Modifier::LoseLandTypes,
             Modifier::BecomeTypes {
                 types: baylee_core::types::TypeSet::CREATURE,
                 subtypes: &[],
@@ -2638,6 +2720,8 @@ mod tests {
             Modifier::GrantCascade(1),
             Modifier::GrantCasualty(2),
             Modifier::GrantReplicateCardManaCost,
+            Modifier::GrantReplicate(baylee_core::mana::ManaCost::ZERO),
+            Modifier::Harmonize(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantRipple(4),
             Modifier::GrantBlitzCardManaCost,
             Modifier::GrantEmergeCardManaCost,
@@ -2873,7 +2957,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            343,
+            358,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3016,8 +3100,13 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        // CantBeBlockedByGreaterPower restricts a declaration (+1 -> 253).
-        assert_eq!((locking, all.len() - locking), (95, 253));
+        // PlayerShroud and MaxHandSize are about players (+2 rules-only);
+        // MustAttackDefender says what has to be attacked (+1), and
+        // SpendManaOn what mana pays for (+1). BecomeOnly, LoseLandTypes,
+        // SetColorToChosen, LoseAllOtherAbilities, GrantReplicate and Harmonize
+        // change types, colours and abilities (+6 locking).
+        // CantBeBlockedByGreaterPower restricts a declaration (+1).
+        assert_eq!((locking, all.len() - locking), (101, 262));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

@@ -24,6 +24,10 @@ fn every_amount_says_which_way_it_counts() {
         Amount::XPlusCommanderCasts,
         Amount::DoubleX,
         Amount::DistinctColorsAmong(&Filter::CREATURE),
+        Amount::SubtypesAmong {
+            kind: SubtypeKind::Creature,
+            filter: &Filter::CREATURE,
+        },
         Amount::TargetPower,
         Amount::SourcePower,
         Amount::CountersOnSource(CounterKind::Charge),
@@ -41,8 +45,8 @@ fn every_amount_says_which_way_it_counts() {
     ];
     assert_eq!(
         downwards.len() + upwards.len(),
-        16,
-        "sixteen values over fifteen variants — `Negated` is in both \
+        17,
+        "seventeen values over sixteen variants — `Negated` is in both \
          lists, which is the parity rule being read from both sides"
     );
     for a in downwards {

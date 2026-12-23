@@ -578,6 +578,13 @@ fn commander_rule(faces: &[FaceData]) -> &'static str {
     }
 }
 
+/// The words of "Partner—[text]" (CR 702.124i) and the kind each is.
+const PARTNER_TEXTS: [(&str, &str); 3] = [
+    ("Partner—Survivors", "PartnerKind::Survivors"),
+    ("Partner—Father & son", "PartnerKind::FatherAndSon"),
+    ("Partner—Character select", "PartnerKind::CharacterSelect"),
+];
+
 fn partner_kind(faces: &[FaceData], ledger: &IndexLedger) -> Result<String, CodegenError> {
     let oracle = faces
         .iter()
@@ -599,6 +606,11 @@ fn partner_kind(faces: &[FaceData], ledger: &IndexLedger) -> Result<String, Code
         "PartnerKind::ChooseABackground".to_string()
     } else if oracle.contains("Friends forever") {
         "PartnerKind::FriendsForever".to_string()
+    } else if let Some((_, kind)) = PARTNER_TEXTS
+        .iter()
+        .find(|(text, _)| oracle.lines().any(|l| l.starts_with(text)))
+    {
+        (*kind).to_string()
     } else if oracle
         .lines()
         .any(|l| l == "Partner" || l.starts_with("Partner ("))
@@ -841,6 +853,9 @@ fn render_face(
         if let Some(e) = body.entwine.as_deref() {
             fields.push(format!("entwine = {e}"));
         }
+        if let Some(instead) = body.modes_instead.as_deref() {
+            fields.push(format!("modes_instead = {instead}"));
+        }
         if let Some(b) = body.buyback.as_deref() {
             fields.push(format!("buyback = {b}"));
         }
@@ -999,6 +1014,9 @@ fn render_card_literal(
         }
         if let Some(copies) = &land.copies {
             fields.push(format!("copies = {copies}"));
+        }
+        if !land.deck_rules.is_empty() {
+            fields.push(format!("deck_rules = &[{}]", land.deck_rules.join(", ")));
         }
         fields.push(read_coverage(tested).to_string());
     }
@@ -1162,7 +1180,10 @@ fn transcode_faces(
             return None;
         }
         if body.back.as_deref().is_some_and(|b| b.aftermath)
-            && script.alternate_mode.as_deref() != Some("Split")
+            && !matches!(
+                script.alternate_mode.as_deref(),
+                Some("Split" | "Vengeance")
+            )
         {
             return None;
         }
@@ -1176,6 +1197,7 @@ fn transcode_faces(
             (script.alternate_mode.as_deref(), card.layout.as_deref()),
             (Some("Split"), Some("split"))
                 | (Some("Adventure"), Some("adventure"))
+                | (Some("Vengeance"), Some("adventure"))
                 | (Some("Omen"), Some("adventure" | "omen"))
                 | (Some("Flip"), Some("flip"))
                 | (Some("Modal"), Some("modal_dfc"))
@@ -1586,6 +1608,23 @@ mod tests {
     /// claim is that the corpus carries every card a printed sentence could
     /// name — including one this repo compiles no `CardDef` for. Toothy is
     /// exactly that card.
+    #[test]
+    fn a_partner_text_becomes_its_own_kind() {
+        let ledger = IndexLedger::from_rows(&baylee_cards_index::ROWS).expect("the ledger loads");
+        for (line, kind) in [
+            (
+                "Partner—Survivors (You can have two commanders if both have this ability.)",
+                "PartnerKind::Survivors",
+            ),
+            ("Partner—Father & son", "PartnerKind::FatherAndSon"),
+            ("Partner—Character select", "PartnerKind::CharacterSelect"),
+            ("Partner—Friends forever", "PartnerKind::FriendsForever"),
+        ] {
+            let card = card_saying("Odd Leader", &format!("Menace\n{line}"));
+            assert_eq!(partner_of(&card, &ledger).expect("read"), kind);
+        }
+    }
+
     #[test]
     fn a_partner_with_line_becomes_the_constant_the_ledger_froze() {
         let ledger = IndexLedger::from_rows(&baylee_cards_index::ROWS).expect("the ledger loads");
@@ -2710,12 +2749,13 @@ mod tests {
     }
 
     #[test]
-    fn a_printed_number_of_copies_is_written_on_the_card() {
+    fn what_a_card_says_about_decks_is_written_on_the_card() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(
             dir.path().join("many_rats.txt"),
             "Name:Many Rats\nManaCost:1 B B\nTypes:Creature\nPT:2/2\n\
-             K:A deck can have any number of cards named CARDNAME.\n",
+             K:A deck can have any number of cards named CARDNAME.\n\
+             DeckRule:Size:AdjustMax$ Unlimited | ActiveSection$ Commander\n",
         )
         .expect("script");
         let mut index = BTreeMap::new();
@@ -2739,6 +2779,10 @@ mod tests {
         )
         .expect("renders");
         assert!(out.contains("    copies = CopyLimit::Any,\n"), "{out}");
+        assert!(
+            out.contains("    deck_rules = &[DeckRule::NoMaximumSize],\n"),
+            "{out}"
+        );
     }
 
     #[test]

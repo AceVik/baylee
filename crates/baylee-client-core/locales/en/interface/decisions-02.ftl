@@ -525,6 +525,9 @@ CastBeamMeUp = Beam me up
 # Mayhem's graveyard casting option (CR 702.187a).
 CastMayhem = Mayhem
 
+# Harmonize (CR 702.180a), cast from the graveyard for its own cost
+CastHarmonize = Harmonize
+
 # Dash (CR 702.109a), the keyword as the German printing names it
 CastDash = Dash
 

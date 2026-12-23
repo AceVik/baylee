@@ -4,7 +4,7 @@
 //!    (`Suspected`) & `Clone`, and activated X-target abilities.
 //! 2. Generalized `DealDamage | DividedAsYouChoose$` across spells (`TargetMin$ 1`,
 //!    Slot-2 continuations), activated/loyalty abilities, charm modes, and
-//!    object-only triggered abilities (strictly refusing player-including triggers).
+//!    triggered abilities.
 //! 3. `ChangeZone` & `CaptureAffected` / `RememberChanged` gaps and soundness
 //!    refusal boundaries.
 
@@ -130,7 +130,7 @@ fn nonzero_target_ranges_and_multi_graveyard_top() {
         gy_top_single.abilities[0]
     );
 
-    // Refusals: multi-player targets, 0..=X (Count$xPaid), inverted bounds, literal 255, multi Counter.
+    // Refusals: multi-player targets, 0..=X (Count$xPaid), inverted bounds, literal 255, several spells countered for a price.
     for bad in [
         "Name:MultiPlayerRange\nManaCost:2 B\nTypes:Sorcery\n\
          A:SP$ LoseLife | ValidTgts$ Player | TargetMin$ 1 | TargetMax$ 2 | LifeAmount$ 2",
@@ -141,7 +141,7 @@ fn nonzero_target_ranges_and_multi_graveyard_top() {
         "Name:Literal255\nManaCost:2 U\nTypes:Instant\n\
          A:SP$ Tap | ValidTgts$ Creature | TargetMin$ 1 | TargetMax$ 255",
         "Name:MultiCounter\nManaCost:U U R\nTypes:Instant\n\
-         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetMin$ 1 | TargetMax$ 2",
+         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetMin$ 1 | TargetMax$ 2 | UnlessCost$ 1",
     ] {
         assert!(refused_w28a(bad), "must refuse:\n{bad}");
     }
@@ -290,12 +290,20 @@ fn divided_damage_spells_activated_loyalty_modes_and_object_triggers() {
         atarka.abilities[0]
     );
 
-    // Refusals: triggered divided damage including players (ask_trigger_division ignores target_players!),
-    // optional triggered divided damage, TargetMin > 1, player-only divided damage.
-    for bad in [
+    // Players take a share of a triggered division too (Bogardan Hellkite shape).
+    let bogardan = read_w28a(
         "Name:BogardanProxy\nManaCost:6 R R\nTypes:Creature\nPT:5/5\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigDmg\n\
          SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Any | NumDmg$ 5 | TargetMin$ 0 | TargetMax$ 5 | DividedAsYouChoose$ 5",
+    );
+    assert!(
+        bogardan.abilities[0].contains("TargetReq::up_to(TargetSpec::AnyTarget, 5)"),
+        "{}",
+        bogardan.abilities[0]
+    );
+
+    // Refusals: optional triggered divided damage, TargetMin > 1, more targets than damage.
+    for bad in [
         "Name:OptionalTriggerDiv\nManaCost:4 R\nTypes:Creature\nPT:4/4\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | OptionalDecider$ You | Execute$ TrigDmg\n\
          SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ 3 | TargetMin$ 0 | TargetMax$ 3 | DividedAsYouChoose$ 3",

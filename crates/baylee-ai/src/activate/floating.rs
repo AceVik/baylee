@@ -81,7 +81,9 @@ pub(crate) fn float_for(
             }
             if taps_self
                 && (object.status.contains(ObjectStatus::TAPPED)
-                    || object.types.contains(TypeSet::CREATURE) && object.summoning_sick)
+                    || object.types.contains(TypeSet::CREATURE)
+                        && object.summoning_sick
+                        && !offered_unpaid(legal, object.id, index))
             {
                 continue;
             }
@@ -131,6 +133,17 @@ pub(crate) fn float_for(
             ability_index,
         },
     })
+}
+
+/// Whether the engine names this ability as legal but for its mana. The view's
+/// `summoning_sick` answers for attacking; whether a new creature's {T} may be
+/// paid (CR 302.6) can be a rule of its own ("as though it had haste"), and
+/// only the engine's offer knows it.
+fn offered_unpaid(legal: &LegalActions, source: ObjectId, index: u32) -> bool {
+    legal
+        .unpaid_abilities
+        .iter()
+        .any(|&(id, ability, _)| id == source && ability == index)
 }
 
 fn funding_cost(

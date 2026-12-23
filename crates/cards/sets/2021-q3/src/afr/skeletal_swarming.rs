@@ -8,10 +8,9 @@ use crate::generated_tokens;
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static COUNT1: Filter = Filter::And(&[
+static COUNTED1: Filter = Filter::And(&[
     Filter::HasSubtype(subtypes::creature::SKELETON),
     Filter::ControlledByYou,
-    Filter::Another,
 ]);
 
 card!(
@@ -19,7 +18,7 @@ card!(
     oracle_id = "93ab7462-ceef-4bc7-a9fe-8af8ceb78e1c",
     scryfall_id = "3768ac68-0d87-4f99-aa77-2d009df0a567",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skeletal Swarming",
         mana_cost = mana!("{3}{B}{G}"),
@@ -32,9 +31,12 @@ card!(
                 Filter::ControlledByYou
             ]),
             Modifier::ModifyPTByAmount {
-                power: Amount::CountOf {
-                    filter: &COUNT1,
-                    zone: ZoneSel::Battlefield
+                power: Amount::Difference {
+                    left: &Amount::CountOf {
+                        filter: &COUNTED1,
+                        zone: ZoneSel::Battlefield
+                    },
+                    right: &Amount::Fixed(1)
                 },
                 toughness: Amount::Fixed(0)
             }

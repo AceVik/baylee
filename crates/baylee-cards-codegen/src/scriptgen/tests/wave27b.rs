@@ -341,14 +341,22 @@ fn put_onto_battlefield_attacking_shapes_and_refusals() {
         captain.abilities
     );
 
-    // Honest refusals: specific defender (Kaalia / Shark Shredder), WithCountersType$ (Grim Reaper),
-    // AtEOT$ (Ilharg), RememberChanged$ (Nick Fury).
-    assert!(refused27b(
+    // The player it attacks is named before it joins the attack (Kaalia).
+    let kaalia = read27b(
         "Name:Kaalia\nManaCost:1 R W B\nTypes:Creature Human\nPT:2/2\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigChange | TriggerZones$ Battlefield\n\
          SVar:TrigChange:DB$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ Creature.Dragon+YouCtrl | Tapped$ True | Attacking$ TriggeredDefender\n\
-         Oracle:Whenever Kaalia attacks, you may put a Dragon creature card from your hand onto the battlefield tapped and attacking that opponent."
-    ));
+         Oracle:Whenever Kaalia attacks, you may put a Dragon creature card from your hand onto the battlefield tapped and attacking that opponent.",
+    );
+    assert!(
+        kaalia.abilities[0].contains(
+            "&[Effect::AttacksWhom { whom: PlayerRel::DefendingPlayer, or_planeswalker: false }, "
+        ) && kaalia.abilities[0].contains("Effect::PutOntoBattlefieldAttacking"),
+        "got: {:?}",
+        kaalia.abilities
+    );
+    // Honest refusals: WithCountersType$ (Grim Reaper), AtEOT$ (Ilharg),
+    // RememberChanged$ (Nick Fury).
     assert!(refused27b(
         "Name:FinalityReanimate\nManaCost:3 B\nTypes:Creature\nPT:3/4\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigChangeZone\n\

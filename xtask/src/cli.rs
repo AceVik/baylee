@@ -567,6 +567,15 @@ pub(crate) enum Cmd {
         /// command could repair. One bulk download, the same as a cold start.
         #[arg(long)]
         refetch: bool,
+        /// Fill the cache for the cards this file lists and look at nothing
+        /// else: one name per line, a two-faced card as `A // B` or by its
+        /// front face.
+        ///
+        /// For cards on their way into the pool. A held payload stays as it
+        /// is, and a name Scryfall does not know is reported at the end
+        /// without stopping the others.
+        #[arg(long, value_name = "FILE", conflicts_with = "refetch")]
+        names: Option<PathBuf>,
     },
     /// Validate card-file conventions (header, coverage, tests).
     Validate,

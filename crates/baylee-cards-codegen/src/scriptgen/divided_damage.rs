@@ -16,9 +16,30 @@ impl Tx<'_> {
         Some(())
     }
 
+    /// The total of a division: what [`Self::announced_total`] reads, or a
+    /// count the engine settles as the targets are chosen
+    /// (`DivisionAmount::Counted`).
+    pub(super) fn divided_total(&mut self, raw: &str) -> Option<String> {
+        if let Some(total) = self.announced_total(raw) {
+            return Some(total);
+        }
+        let definition = self.svars.get(raw.trim())?.trim().to_string();
+        let amount = match definition.as_str() {
+            // "When this creature dies, it deals damage equal to its power".
+            "TriggeredCard$CardPower" if self.trigger_is_self => "Amount::SourcePower".to_string(),
+            _ => match self.lane_targets_counted_as_cast(&definition) {
+                Some(amount) => amount,
+                None => self.amount_or_count_ext(raw.trim())?,
+            },
+        };
+        (super::target_count::known_when_damage_is_divided(&amount)
+            && !super::several_players::filter_asks_them(&self.body.statics, &amount))
+        .then(|| format!("DivisionAmount::Counted(&{amount})"))
+    }
+
     /// A fixed total, an announced X with one nonnegative offset, or
     /// `DivisionAmount::XDoubleFrom` (`Shatterskull Smashing`).
-    pub(super) fn divided_total(&self, raw: &str) -> Option<String> {
+    fn announced_total(&self, raw: &str) -> Option<String> {
         let raw = raw.trim();
         if let Ok(n) = raw.parse::<u32>() {
             return Some(format!("DivisionAmount::Fixed({n})"));
@@ -99,7 +120,12 @@ impl Tx<'_> {
     }
 
     /// A printed bound, the total itself, or a count covering every target.
-    pub(super) fn divided_maximum(&self, raw: &str, total: &str, valid: &str) -> Option<String> {
+    pub(super) fn divided_maximum(
+        &mut self,
+        raw: &str,
+        total: &str,
+        valid: &str,
+    ) -> Option<String> {
         let raw = raw.trim();
         if let Ok(n) = raw.parse::<u8>() {
             // 255 means unbounded in TargetReq; do not misread a literal cap.

@@ -103,7 +103,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // colors spent (converge).
         let held_before = self.state.players[player.get() as usize].mana_pool.clone();
         let mut paid_mana = crate::object::PaidRecord {
-            mana_spending: casting::spell_mana_spending(&self.state, player, wizard.card),
+            mana_spending: casting::payment_spending(
+                &self.state,
+                player,
+                spend_for(&self.state, wizard, face),
+            ),
+            helped_by: wizard
+                .assist
+                .as_ref()
+                .filter(|_| wizard.assist_paid > 0 && self.state.per_turn.track_helpers.0)
+                .and_then(|assist| assist.assistant),
             ..Default::default()
         };
         // A free cast pays nothing but what is added to it: a kicker, the
@@ -211,6 +220,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let mut cost_objects = wizard.cost_objects.iter();
         let mut counter_removals = wizard.counter_removals.iter();
         let mut evidence_groups = wizard.evidence_exiles.iter();
+        let mut cast_using_teamwork = false;
         let mut sacrificed_lki = None;
         let mut sacrificed_object = None;
         let mut spell_cost_exiles: Vec<baylee_core::ids::DamageSourceRef> = Vec::new();
@@ -264,6 +274,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
                 }
+                CostPart::Do(deed) => crate::engine::cost_deeds::pay(
+                    &mut self.state,
+                    player,
+                    wizard.card,
+                    None,
+                    *deed,
+                )?,
                 CostPart::DealDamageToYou(n) => {
                     if *n > 0 {
                         let assignment = crate::damage::Assignment {
@@ -318,6 +335,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                 }
                 CostPart::Sacrifice(_)
+                | CostPart::Discard(_)
                 | CostPart::ReturnToHand(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
@@ -384,6 +402,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         record_exiled_cost(&self.state, &mut spell_cost_exiles, card);
                     }
                 }
+                CostPart::Teamwork(total) => {
+                    let named = evidence_groups
+                        .next()
+                        .ok_or(EngineError::IllegalAction("unanswered teamwork cost"))?;
+                    self.pay_teamwork(wizard, *total, named)?;
+                    cast_using_teamwork = true;
+                }
                 CostPart::TapN { count, .. } => {
                     for _ in 0..*count {
                         let chosen =
@@ -416,7 +441,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::RevealChosenPlayer
                 | CostPart::SacrificeSelf
                 | CostPart::ExilePermanent(_)
-                | CostPart::Discard(_)
                 | CostPart::DiscardRandom
                 | CostPart::DiscardHand
                 | CostPart::DiscardLastDrawnThisTurn
@@ -425,6 +449,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::DiscardSelf
                 | CostPart::RevealSelfFromHand
                 | CostPart::ExileSelf
+                | CostPart::PutSelfOnLibraryBottom
                 | CostPart::ReturnSelfToHand
                 | CostPart::TapOther(_)
                 | CostPart::TapX(_)
@@ -434,6 +459,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::Crew(_)
                 | CostPart::Saddle(_)
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::MoveCard(_)
                 | CostPart::RemoveCounterSelf { .. }
                 | CostPart::RemoveCounterSelfX { .. }
                 | CostPart::PutCounterSelf { .. }
@@ -538,6 +564,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
                 }
+                CostPart::Do(deed) => crate::engine::cost_deeds::pay(
+                    &mut self.state,
+                    player,
+                    wizard.card,
+                    None,
+                    *deed,
+                )?,
                 CostPart::DealDamageToYou(n) => {
                     if *n > 0 {
                         let assignment = crate::damage::Assignment {
@@ -646,6 +679,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::TapOther(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::MoveCard(_)
                 | CostPart::ExileFromHand(_)
                 | CostPart::Discard(_)
                 | CostPart::Behold(_)
@@ -713,6 +747,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         super::super::cost_wizard::pay(&mut self.state, player, part, card)?;
                         record_exiled_cost(&self.state, &mut spell_cost_exiles, card);
                     }
+                }
+                CostPart::Teamwork(total) => {
+                    let named = evidence_groups
+                        .next()
+                        .ok_or(EngineError::IllegalAction("unanswered teamwork cost"))?;
+                    self.pay_teamwork(wizard, *total, named)?;
+                    cast_using_teamwork = true;
                 }
                 CostPart::SacrificeX(_) => {
                     for _ in 0..wizard.x {
@@ -831,6 +872,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::DiscardSelf
                 | CostPart::RevealSelfFromHand
                 | CostPart::ExileSelf
+                | CostPart::PutSelfOnLibraryBottom
                 | CostPart::ReturnSelfToHand
                 | CostPart::RemoveCounterSelf { .. }
                 | CostPart::RemoveCounterSelfX { .. }
@@ -856,6 +898,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
                 }
+                CostPart::Do(deed) => crate::engine::cost_deeds::pay(
+                    &mut self.state,
+                    player,
+                    wizard.card,
+                    None,
+                    *deed,
+                )?,
                 CostPart::DealDamageToYou(n) => {
                     if *n > 0 {
                         let assignment = crate::damage::Assignment {
@@ -956,6 +1005,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // CR 601.2h: costs with a random element are paid after the others,
         // out of the hand the others left. The card being cast is on the
         // stack by now in all but this object's bookkeeping (CR 601.2a).
+        let mut random_discard = false;
         for _ in super::wizard_cost_parts(face, wizard.cost_choice())
             .filter(|part| matches!(part, CostPart::DiscardRandom))
         {
@@ -972,6 +1022,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             let at = self.state.rng.below(hand.len() as u64) as usize;
             self.state.discard_card(hand[at], player, Cause::Cost, None);
+            random_discard = true;
+        }
+        if random_discard {
+            self.state.note_chance(player);
         }
 
         // Move the card to the stack as a spell. The targeting requirement
@@ -1057,13 +1111,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 })
                 .collect()
         };
+        // "If its prowl cost was paid" asks for the card's own cost: the
+        // printed one or an evoke cost another card gave it. Omniscience
+        // and Fist of Suns pay another alternative cost (CR 118.9).
+        //
+        // COMPAT(rules_revision 6): below it any alternative cost
+        // counted, so an evoke creature cast through Omniscience was
+        // sacrificed.
+        let any_cost_counts = self.state.rules_revision < 6;
         {
             let obj = self.state.object_mut(card).expect("wizard card exists");
             obj.kind = ObjectKind::Spell;
             obj.set_controller(player);
             obj.targets.clone_from(&wizard.targets);
             obj.target_players = wizard.target_players;
-            obj.target_req = target_req;
+            obj.set_target_req(target_req);
             obj.set_second(wizard.second_targets.clone(), second_target_req);
             obj.set_second_players(wizard.second_target_players);
             obj.set_extra_targets(extra_target_instances);
@@ -1076,12 +1138,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .push(crate::object::Rider::KickedMask(wizard.kicked_mask));
             }
             obj.replicated = wizard.replicated;
-            obj.alt_cast =
-                matches!(
-                    wizard.option,
-                    Some(CastModeKind::Alternative(_) | CastModeKind::Emerge)
-                ) || matches!(wizard.announced, Some(CastModeKind::LibraryTopLife { .. }))
-                    || wizard.selected_alt_grant().is_some_and(|r| r.is_alt_cost);
+            obj.alt_cast = matches!(
+                wizard.option,
+                Some(CastModeKind::Alternative(_) | CastModeKind::Emerge)
+            ) || (any_cost_counts
+                && matches!(wizard.announced, Some(CastModeKind::LibraryTopLife { .. })))
+                || wizard
+                    .selected_alt_grant()
+                    .is_some_and(|r| r.is_alt_cost && (any_cost_counts || r.evoke_sacrifice));
             obj.chosen_player = wizard.chosen_player;
             // Where it was cast from, read before it moves: a card cast from
             // exile under a play permission (Expressive Iteration) or from
@@ -1160,6 +1224,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .retain(|r| *r != crate::object::Rider::OptionalCostPaid);
             if wizard.optional_cost_paid {
                 obj.riders.push(crate::object::Rider::OptionalCostPaid);
+            }
+            obj.riders
+                .retain(|r| *r != crate::object::Rider::CastUsingTeamwork);
+            if cast_using_teamwork {
+                obj.riders.push(crate::object::Rider::CastUsingTeamwork);
             }
             obj.riders.retain(|r| {
                 !matches!(
@@ -1316,8 +1385,26 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.state.switch_face(card, def, i);
         }
         let cast_origin_zone = self.state.object(card).map(|o| o.zone);
+        let given_up = def
+            .is_some_and(|d| baylee_cards_dsl::sacrificed_after_flash(d.abilities_for_face(i)))
+            && !casting::sorcery_window(&self.state, player);
+        let compleated = def
+            .is_some_and(|d| baylee_cards_dsl::is_compleated(d.abilities_for_face(i)))
+            .then(|| phyrexian_life(wizard) / 2)
+            .and_then(|symbols| u8::try_from(symbols).ok())
+            .filter(|&symbols| symbols > 0);
         self.state
             .move_object(card, ZoneLocation::Stack, ZonePosition::Top, Cause::Spell)?;
+        if given_up {
+            self.state.sacrifice_after_flash(card, player);
+        }
+        if let Some(symbols) = compleated
+            && let Some(spell) = self.state.object_mut(card)
+        {
+            spell
+                .riders
+                .push(crate::object::Rider::CompleatedWithLife(symbols));
+        }
         // The cards delve exiled to pay this spell's cost are exiled with it:
         // a permanent's "cards exiled with [this object]" refers to exactly
         // those cards of the spell that became it (CR 607.2q; Murktide
@@ -1518,6 +1605,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             *v = v.saturating_add(1);
         }
+        self.state.note_cast(
+            player,
+            card,
+            cast_origin_zone == Some(crate::zone::Zone::Graveyard),
+        );
         if self.state.per_turn.cast_spells_this_turn.tracked
             && let Some(obj) = self.state.object(card)
         {
@@ -1640,6 +1732,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 object: card,
                 player,
             });
+        }
+        let chose_modes = self
+            .state
+            .object(card)
+            .and_then(|object| object.card)
+            .and_then(|printed| self.lookup.card(printed.index))
+            .is_some_and(|def| {
+                super::super::dilemma::chose_modes(
+                    wizard.option,
+                    def.abilities_for_face(wizard.face_index()),
+                )
+            });
+        if chose_modes {
+            self.state.note_dilemma(player);
         }
         self.note_crime_if_any(player, card);
         self.note_expend_if_any(player, mana_spent_on_spell);

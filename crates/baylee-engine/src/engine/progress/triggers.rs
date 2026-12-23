@@ -18,13 +18,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(mode) = mode else {
             return;
         };
-        if let Some(top) = self.state.zones.list(ZoneLocation::Stack).last().copied()
-            && let Some(obj) = self.state.object_mut(top)
-        {
-            obj.mode_index = Some(mode);
+        let Some(top) = self.state.zones.list(ZoneLocation::Stack).last().copied() else {
+            return;
+        };
+        let several = self.chooses_several_modes(top);
+        if let Some(obj) = self.state.object_mut(top) {
+            if several {
+                obj.modes = mode;
+            } else {
+                obj.mode_index = Some(mode);
+            }
             if let (Some(abilities), Some(loc)) = (&obj.own_abilities, obj.ability) {
-                obj.target_req =
-                    crate::object::ability_target_req(abilities, loc.index, Some(mode));
+                obj.set_target_req(crate::object::ability_target_req(
+                    abilities,
+                    loc.index,
+                    Some(mode),
+                ));
             }
         }
     }
@@ -101,7 +110,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ),
                 1,
             );
+            if self.triggers_only_once(t)
+                && let Some(source) = self
+                    .state
+                    .object_mut(t.source)
+                    .filter(|source| source.version == version)
+            {
+                crate::trigger::take_its_go(source, t.fire_key());
+            }
         }
+    }
+
+    /// Whether `t` is of an ability that prints "this ability triggers only
+    /// once".
+    pub(in crate::engine) fn triggers_only_once(&self, t: &crate::trigger::PendingTrigger) -> bool {
+        self.trigger_abilities(t)
+            .get(t.ability_index as usize)
+            .is_some_and(crate::trigger::only_once)
     }
 
     /// The Aura's graveyard incarnation a departure trigger of its host
@@ -362,7 +387,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::SyntheticCondition(condition));
             }
-            object.target_req = bound;
+            object.set_target_req(bound);
         }
     }
 
@@ -406,7 +431,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         spec
     }
 
-    fn trigger_target_options(
+    pub(in crate::engine) fn trigger_target_options(
         &self,
         trigger: &crate::trigger::PendingTrigger,
         spec: baylee_cards_dsl::TargetSpec,
@@ -527,6 +552,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         .unwrap_or_default()
     }
 
+    /// "If no mode is chosen, the ability is removed from the stack"
+    /// (CR 603.3c): the mode without effect or target a player declines
+    /// "choose up to one" with is no mode. The ability has triggered all the
+    /// same. Answers whether it was.
+    pub(in crate::engine) fn drop_trigger_without_a_mode(&mut self, mode: usize) -> bool {
+        // COMPAT(rules_revision 6): below it the ability went on the stack
+        // and resolved without effect.
+        if self.state.rules_revision < 6 {
+            return false;
+        }
+        let Some(t) = self.trigger_queue.front().cloned() else {
+            return false;
+        };
+        let declined = self
+            .modal_trigger_modes(&t)
+            .and_then(|(modes, _)| modes.get(mode))
+            .is_some_and(|mode| mode.effects.is_empty() && mode.targets.is_none());
+        if declined {
+            self.no_mode_chosen();
+        }
+        declined
+    }
+
     pub(in crate::engine) fn record_modal_trigger_mode(&mut self, mode: usize) {
         use baylee_cards_dsl::ModalRestriction;
         let Some(t) = self.trigger_queue.front() else {
@@ -633,7 +681,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// mode that survives this test is one the question can actually be
     /// answered for.
     #[allow(clippy::too_many_lines)]
-    fn mode_is_choosable(&self, t: &crate::trigger::PendingTrigger, mode: &SpellMode) -> bool {
+    pub(in crate::engine) fn mode_is_choosable(
+        &self,
+        t: &crate::trigger::PendingTrigger,
+        mode: &SpellMode,
+    ) -> bool {
         let wall_only = eval::target_domain::walls(mode.targets, mode.second_targets);
         let ctx = crate::text_changes::RuleContext {
             source: t.source,
@@ -793,7 +845,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 source: t.source,
                 on_stack: t.source,
                 controller: t.controller,
-                effects: crate::resolve::flatten(effects),
+                effects: crate::resolve::program(&self.state, effects),
                 pc: 0,
                 targets: SmallVec::new(),
                 second_targets: SmallVec::new(),
@@ -1359,20 +1411,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // because this filtering breaks the identity between a
                 // position in the list and the mode it names.
                 let used = self.modal_trigger_mask(&t, restriction);
-                let options: Vec<CastModeDesc> = modes
-                    .iter()
-                    .enumerate()
-                    .filter(|(index, mode)| {
-                        (*index >= 64 || used & (1 << index) == 0)
-                            && self.mode_is_choosable(&t, mode)
-                    })
-                    .enumerate()
-                    .map(|(position, (mode_index, _))| CastModeDesc {
-                        index: position as u32,
-                        kind: CastModeKind::Mode(mode_index),
-                        cost: baylee_core::mana::ManaCost::ZERO,
-                    })
-                    .collect();
+                let options: Vec<CastModeDesc> =
+                    self.trigger_mode_sets(&t, used).unwrap_or_else(|| {
+                        modes
+                            .iter()
+                            .enumerate()
+                            .filter(|(index, mode)| {
+                                (*index >= 64 || used & (1 << index) == 0)
+                                    && self.mode_is_choosable(&t, mode)
+                            })
+                            .enumerate()
+                            .map(|(position, (mode_index, _))| CastModeDesc {
+                                index: position as u32,
+                                kind: CastModeKind::Mode(mode_index),
+                                cost: baylee_core::mana::ManaCost::ZERO,
+                            })
+                            .collect()
+                    });
                 if options.is_empty() {
                     // "If no mode is chosen, the ability is removed from the
                     // stack." Nothing to ask and nothing to resolve — but it
@@ -1403,6 +1458,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     // A modal trigger's target requirement belongs to the
                     // mode, not to the ability: Aether Channeler's bounce
                     // takes one and its Bird token takes none.
+                    AbilityDef::ModalTriggered { .. } if a.several_trigger_modes().is_some() => {
+                        a.several_trigger_modes().and_then(|several| {
+                            crate::trigger_modes::clause(several, t.chosen_mode, 0)
+                        })
+                    }
                     AbilityDef::ModalTriggered { modes, .. } => t
                         .chosen_mode
                         .and_then(|m| modes.get(m as usize))
@@ -1692,6 +1752,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             req.spec,
                             opponents,
                             t.controller,
+                            self.state.rules_revision,
                         );
                         let (source, ability_index, mode) =
                             (t.source, t.ability_index, t.chosen_mode);
@@ -1762,6 +1823,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         self.bound_trigger_target(&t, spec),
                         self.opponents_in_turn_order(t.controller),
                         t.controller,
+                        self.state.rules_revision,
                     );
                     let plan_t = t.clone();
                     let gathered = self.ask_next_opponent_with_context(
@@ -1902,13 +1964,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     );
                     continue;
                 }
+                let (min, max) = req.bounds(0);
+                let mut max = max.min(u32::try_from(offered).unwrap_or(u32::MAX));
+                if let Some(total) = self.synthetic_division(&t) {
+                    // Each target gets at least 1 (CR 601.2d).
+                    max = max.min(total);
+                    if max < min {
+                        continue;
+                    }
+                    if max == 0 {
+                        self.push_synthetic_trigger_with_targets(
+                            &t,
+                            SmallVec::new(),
+                            baylee_core::ids::SeatSet::new(),
+                        );
+                        continue;
+                    }
+                }
                 let plan_t = t.clone();
                 self.pending_plan = Some(PlanKind::SyntheticTriggerTarget {
                     trigger: plan_t,
                     per_opponent: None,
                 });
-                let (min, max) = req.bounds(0);
-                let max = max.min(u32::try_from(offered).unwrap_or(u32::MAX));
                 self.pending = Pending::ChooseTargets {
                     player: t.controller,
                     options,

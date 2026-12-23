@@ -80,7 +80,6 @@
 # §E8 step 1, batch 1 — the first hundred names `xtask reach-list` proposes,
 # §E8 step 1, batch 2 — the next four hundred, same rule and same order.
 # §E8 step 1, batch 3 — six hundred, same rule and same order. Re-measured
-
 +2 Mace
 A Realm Reborn
 A.I.M. Bot
@@ -10925,7 +10924,6 @@ Volrath the Fallen
 Wandering Eye
 Wild Mammoth
 Woodripper
-
 # Prophecy (2000-06 — batches 1–2, Abolish..Mercenary Informer)
 Abolish
 Alexi, Zephyr Mage
@@ -11221,7 +11219,6 @@ Worldly Counsel
 Yavimaya Kavu
 Yawgmoth's Agenda
 Zanam Djinn
-
 # Planeshift (pls) — batch 1
 Allied Strategies
 Amphibious Kavu
@@ -11248,7 +11245,6 @@ Falling Timber
 Gaea's Herald
 Goblin Game
 Guard Dogs
-
 # Planeshift (pls) — batch 2
 Heroic Defiance
 Hobble
@@ -11275,7 +11271,6 @@ Phyrexian Tyranny
 Planar Overlay
 Planeswalker's Favor
 Planeswalker's Fury
-
 # Planeshift (pls) — batch 3
 Planeswalker's Mirth
 Planeswalker's Mischief
@@ -11302,7 +11297,6 @@ Sparkcaster
 Star Compass
 Stormscape Battlemage
 Stormscape Familiar
-
 # Planeshift (pls) — batch 4
 Stratadon
 Sunken Hope
@@ -11317,7 +11311,6 @@ Thunderscape Familiar
 Voice of All
 Warped Devotion
 Waterspout Elemental
-
 # Apocalypse (apc) — batch 1
 Aether Mutation
 Ana Sanctuary
@@ -11857,7 +11850,6 @@ Wormfang Drake
 Wormfang Manta
 Wormfang Newt
 Wormfang Turtle
-
 # Onslaught (ons) — batch 1
 Accursed Centaur
 Aether Charge
@@ -11951,7 +11943,6 @@ Fleeting Aven
 Foothill Guide
 Frightshroud Courier
 Future Sight
-
 # Onslaught (ons) — batch 2
 Gangrenous Goliath
 Ghosthelm Courier
@@ -12452,7 +12443,6 @@ Mogg War Marshal
 Boggart Shenanigans
 Malevolent Rumble
 Withered Wretch
-
 # 2026-11-11 — Owner's high-priority Golgari wishlist
 Viridian Longbow
 Thornbite Staff
@@ -28274,6 +28264,7 @@ Wojek Embermage
 Wojek Siren
 Wolf Strike
 Zurgo, Thunder's Decree
+Sarkhan's Dragonfire
 Adversary by Algorithm
 Adéwalé, Breaker of Chains
 Aether Web
@@ -28546,11 +28537,67 @@ Disembowel
 Molder
 Repeal
 Reroute
-Reciprocate
 Stolen by the Fae
 Liliana of the Dark Realms
 Mercurial Transformation
 Shaper Parasite
+Chandra's Spitfire
+Might Makes Right
+Tuvasa the Sunlit
+Wildfire Elemental
+Sevinne, the Chronoclasm
+Medomai's Prophecy
+Primal Empathy
+Chandra's Incinerator
+Chandra's Pyreling
+Double Vision
+Nykthos Paragon
+Donal, Herald of Wings
+Historian's Wisdom
+Riveteers Ascendancy
+Aetherblade Agent // Gitaxian Mindstinger
+Archpriest of Shadows
+Attentive Skywarden
+Beamtown Beatstick
+Deeproot Wayfinder
+Doomskar Warrior
+Furnace Reins
+Invasion of Kamigawa // Rooftop Saboteurs
+Calix, Guided by Fate
+Legolas, Counter of Kills
+Éomer of the Riddermark
+Ondu Spiritdancer
+Aquatic Alchemist // Bubble Up
+Virtue of Courage // Embereth Blaze
+Pantlaza, Sun-Favored
+Discreet Retreat
+Getaway Glamer
+Fear of Burning Alive
+Niv-Mizzet, Visionary
+Psemilla, Meletian Poet
+Krile Baldesion
+Tidus, Yuna's Guardian
+High Score
+Asgardian Inspiration
+Cosmic Crucible
+Iron Man, Bleeding Edge
+Jennifer Walters // The Sensational She-Hulk
+Thor, Guardian of Midgard
+Thorin, Company's Leader
+Massacre Girl, Most Wanted
+Last Chance
+Warrior's Oath
+Sakashima's Student
+Dack's Duplicate
+Ob Nixilis, Unshackled
+Chance for Glory
+Myrel, Shield of Argive
+Malleable Impostor
+Nardole, Resourceful Cyborg
+Synth Infiltrator
+Visage Bandit
+Deceptive Frostkite
+Omni-Changeling
 The Noble Serpent
 Xeketh, Revenist Faithful
 Greymond, Avacyn's Stalwart

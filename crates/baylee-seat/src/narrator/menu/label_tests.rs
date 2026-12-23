@@ -116,3 +116,17 @@ fn a_non_mana_flashback_names_its_printed_cost_instead_of_zero_mana() {
     assert!(label.contains("Sacrifice a Mountain"), "{label}");
     assert!(!label.contains("{0}"), "{label}");
 }
+
+#[test]
+fn a_cast_using_teamwork_names_the_creatures_beside_the_mana() {
+    assert_eq!(
+        using_teamwork(3, "{1}{R}"),
+        "using teamwork for {1}{R} and tapping any number of untapped creatures you control \
+         with total power 3 or more"
+    );
+    let cost = describe_cost(&baylee_cards_dsl::cost!("{G}", Teamwork(2)));
+    assert!(
+        cost.contains("tap any number of untapped creatures with total power 2 or more"),
+        "{cost}"
+    );
+}

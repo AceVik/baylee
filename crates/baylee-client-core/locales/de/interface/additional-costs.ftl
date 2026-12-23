@@ -1,4 +1,4 @@
-CostChoiceHeading = Wähle die Zusatzkosten
+CostChoiceHeading = Wähle, wie du bezahlst
 CostChoiceMana = { $mana } bezahlen
 CostChoiceCreature = Eine Kreatur opfern
 CostChoiceArtifact = Ein Artefakt opfern
@@ -10,3 +10,4 @@ CostChoiceReveal = Handkarte vorzeigen · { $subtype }
 CostChoiceExileTwo = Zwei Friedhofskarten ins Exil schicken
 CostChoiceForage = Nahrung suchen
 CostChoiceBlight = { $amount } −1/−1-Marken auf eigene Kreatur
+CostChoiceLoyalty = Eine Loyalitätsmarke von deinem Planeswalker entfernen

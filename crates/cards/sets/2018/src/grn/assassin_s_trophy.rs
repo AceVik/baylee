@@ -20,13 +20,16 @@ card!(
     abilities = &[spell!(
         &[
             Effect::destroy(TargetSpec::Object(&Filter::ControlledByOpponent)),
-            Effect::SearchLibraryOf {
-                library: PlayerRel::ControllerOfTarget,
-                owner_searches: true,
-                filter: &Filter::BASIC_LAND,
-                mana_value: None,
-                finds: &[Find::BATTLEFIELD],
-                optional: true,
+            Effect::MayDoFor {
+                player: PlayerRel::ControllerOfTarget,
+                effects: &[Effect::SearchLibraryOf {
+                    library: PlayerRel::ControllerOfTarget,
+                    owner_searches: true,
+                    filter: &Filter::BASIC_LAND,
+                    mana_value: None,
+                    finds: &[Find::BATTLEFIELD],
+                    optional: false,
+                }],
             },
         ],
         targets = Some(TargetReq::one(TargetSpec::Object(

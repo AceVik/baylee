@@ -743,10 +743,14 @@ impl Tx<'_> {
             Price::RepeatedMana { each, times } => Some(format!(
                 "Effect::PlayerMayPayManaEachThenElse {{ player: {payer}, each: mana!(\"{each}\"), times: {times}, paid: &[{paid_list}], unpaid: &[{unpaid_list}] }}"
             )),
-            Price::Part(_) => self.deny(format!(
-                "`UnlessResolveSubs$ {}`",
-                if switched { "WhenNotPaid" } else { "WhenPaid" }
-            )),
+            Price::Together(price) => Some(price.effect(payer, &paid_list, &unpaid_list)),
+            Price::Part(part) => match super::lane_faults::Together::of_one(&part) {
+                Some(price) => Some(price.effect(payer, &paid_list, &unpaid_list)),
+                None => self.deny(format!(
+                    "`UnlessResolveSubs$ {}`",
+                    if switched { "WhenNotPaid" } else { "WhenPaid" }
+                )),
+            },
         }
     }
 }

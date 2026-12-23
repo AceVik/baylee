@@ -404,7 +404,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let def = obj.card.and_then(|c| self.lookup.card(c.index))?;
         let mut segments: Vec<(Vec<Effect>, bool, bool, bool)> = Vec::new();
-        push_base_segments(&mut segments, obj, def);
+        push_base_segments(&self.state, &mut segments, obj, def);
         if let Some(count) = awaken_count {
             segments.push((vec![Effect::AwakenLand { count }], true, false, false));
         }
@@ -414,7 +414,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 && let Some((fx, t1, t2, t3)) = spell_face_parts(s_def, usize::from(face))
             {
                 segments.push((
-                    crate::resolve::flatten(fx),
+                    crate::resolve::program(&self.state, fx),
                     t1.is_some(),
                     t2.is_some(),
                     t3.is_some(),
@@ -426,6 +426,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 }
 
 fn push_base_segments(
+    state: &crate::state::GameState,
     segments: &mut Vec<(Vec<Effect>, bool, bool, bool)>,
     obj: &GameObject,
     def: &'static CardDef,
@@ -436,7 +437,7 @@ fn push_base_segments(
         for f in 0..def.faces.len().min(2) {
             if let Some((fx, t1, t2, t3)) = spell_face_parts(def, f) {
                 segments.push((
-                    crate::resolve::flatten(fx),
+                    crate::resolve::program(state, fx),
                     t1.is_some(),
                     t2.is_some(),
                     t3.is_some(),
@@ -449,7 +450,7 @@ fn push_base_segments(
         if let Some(packed) = obj.repeated_modes() {
             for (_, m) in casting::chosen_repeated_modes(modes, packed) {
                 segments.push((
-                    crate::resolve::flatten(m.effects),
+                    crate::resolve::program(state, m.effects),
                     m.targets.is_some(),
                     m.second_targets.is_some(),
                     false,
@@ -458,7 +459,7 @@ fn push_base_segments(
         } else if obj.modes != 0 {
             for (_, m) in casting::chosen_modes(modes, obj.modes) {
                 segments.push((
-                    crate::resolve::flatten(m.effects),
+                    crate::resolve::program(state, m.effects),
                     m.targets.is_some(),
                     m.second_targets.is_some(),
                     false,
@@ -466,7 +467,7 @@ fn push_base_segments(
             }
         } else if let Some(m) = obj.mode_index.and_then(|i| modes.get(usize::from(i))) {
             segments.push((
-                crate::resolve::flatten(m.effects),
+                crate::resolve::program(state, m.effects),
                 m.targets.is_some(),
                 m.second_targets.is_some(),
                 false,
@@ -477,7 +478,7 @@ fn push_base_segments(
     if let Some((fx, t1, t2, t3)) = spell_face_parts(def, face_idx) {
         let has_t1 = t1.is_some() || (obj.kicked() && def.faces[face_idx].kicked_targets.is_some());
         segments.push((
-            crate::resolve::flatten(fx),
+            crate::resolve::program(state, fx),
             has_t1,
             t2.is_some(),
             t3.is_some(),
@@ -497,22 +498,26 @@ fn assemble_segment_steps(
     Vec<crate::resolve::ModalTargetStep>,
 ) {
     let first_players = eval::first_target_players(obj);
-    let mut stream: Vec<(SmallVec<[ObjectId; 2]>, baylee_core::ids::SeatSet)> =
-        Vec::with_capacity(2 + obj.extra_target_instances().len());
-    stream.push((obj.targets.clone(), first_players));
+    let mut stream: Vec<(
+        SmallVec<[ObjectId; 2]>,
+        baylee_core::ids::SeatSet,
+        Option<baylee_cards_dsl::TargetReq>,
+    )> = Vec::with_capacity(2 + obj.extra_target_instances().len());
+    stream.push((obj.targets.clone(), first_players, obj.target_req()));
     stream.push((
         SmallVec::from_slice(obj.second_targets()),
         obj.second_target_players(),
+        obj.second_target_req(),
     ));
     for inst in obj.extra_target_instances() {
-        stream.push((inst.targets.clone(), inst.players));
+        stream.push((inst.targets.clone(), inst.players, inst.req));
     }
     let mut cursor = 0_usize;
     let mut take = || {
         let item = stream
             .get(cursor)
             .cloned()
-            .unwrap_or_else(|| (SmallVec::new(), baylee_core::ids::SeatSet::new()));
+            .unwrap_or_else(|| (SmallVec::new(), baylee_core::ids::SeatSet::new(), None));
         cursor += 1;
         item
     };
@@ -522,20 +527,20 @@ fn assemble_segment_steps(
     let mut staged = Vec::new();
     for (fx, has_t1, has_t2, has_t3) in segments {
         if any_targeted {
-            let (targets, target_players) = if has_t1 {
+            let (targets, target_players, asked_first) = if has_t1 {
                 take()
             } else {
-                (SmallVec::new(), baylee_core::ids::SeatSet::new())
+                (SmallVec::new(), baylee_core::ids::SeatSet::new(), None)
             };
-            let (sec_objs, second_players) = if has_t2 {
+            let (sec_objs, second_players, asked_second) = if has_t2 {
                 take()
             } else {
-                (SmallVec::new(), baylee_core::ids::SeatSet::new())
+                (SmallVec::new(), baylee_core::ids::SeatSet::new(), None)
             };
-            let (third_targets, third_players) = if has_t3 {
+            let (third_targets, third_players, asked_third) = if has_t3 {
                 take()
             } else {
-                (SmallVec::new(), baylee_core::ids::SeatSet::new())
+                (SmallVec::new(), baylee_core::ids::SeatSet::new(), None)
             };
             let step = crate::resolve::ModalTargetStep {
                 left_from_end: program.len(),
@@ -545,6 +550,7 @@ fn assemble_segment_steps(
                 second_players,
                 third_targets,
                 third_players,
+                asked: crate::resolve::Asked([asked_first, asked_second, asked_third]),
             };
             if initial.is_none() {
                 initial = Some(step);

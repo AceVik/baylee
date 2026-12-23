@@ -9544,6 +9544,15 @@ would have given (`a_storm_asks_once_per_copy_from_one_source_with_each_copy_on_
 holds the view's half on a real storm). A language-model seat answers each
 copy's question as its own, as before.
 
+**One question for each opponent.** "For each opponent, … up to one target
+creature that player controls" (Mass Mutiny) asks opponent by opponent, with
+the same words each time; only what may be chosen differs. The headline
+therefore names the one it is about, "Choose a target (only Ben's)"
+(`Phrase::TargetForPlayer`, `targeting::asked_for`: the source's card asks
+player by player, and every object offered is one player's). It is not "For
+Ben: …", which says for whom you decide. A language-model seat is told the
+same in its question.
+
 ### The creature type (08.10.2026)
 
 The owner's item 8. The type chooser in the sheet is three things over the

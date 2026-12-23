@@ -10,7 +10,7 @@ card!(
     oracle_id = "3bb32408-81d3-4d0c-8674-1a1c5e3feb3b",
     scryfall_id = "351a6e6a-758d-417d-82c9-2c78db37d91e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elminster's Simulacrum",
         mana_cost = mana!("{4}{U}{U}"),

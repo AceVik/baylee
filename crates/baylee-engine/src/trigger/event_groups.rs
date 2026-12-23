@@ -54,6 +54,34 @@ pub(super) fn attack_threshold(
     })
 }
 
+/// The creatures of `you` that were declared as attackers, on the first of
+/// them, when they are exactly `n`: whomever each of them attacks.
+pub(super) fn exact_attackers(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    n: u8,
+) -> Option<Vec<baylee_core::ids::DamageSourceRef>> {
+    let mut first = None;
+    let mut declared = Vec::with_capacity(usize::from(n));
+    for entry in batch {
+        let GameEvent::BecameAttacker { object, .. } = entry.event else {
+            continue;
+        };
+        let Some(attacker) = state.object(object).filter(|o| o.controller == you) else {
+            continue;
+        };
+        first.get_or_insert(&raw const entry.event);
+        declared.push(baylee_core::ids::DamageSourceRef {
+            object,
+            version: attacker.version,
+        });
+    }
+    let is_first = first.is_some_and(|first| std::ptr::eq(first, event));
+    (is_first && declared.len() == usize::from(n)).then_some(declared)
+}
+
 pub(super) fn first_matching_damage(
     event: &GameEvent,
     batch: &[JournalEntry],
@@ -67,26 +95,159 @@ pub(super) fn first_matching_damage(
     };
     batch
         .iter()
-        .find(|entry| {
-            let GameEvent::DamageDealt {
-                source: Some(source),
-                target: recipient,
-                amount,
-                is_combat: true,
-            } = entry.event
-            else {
-                return false;
-            };
-            recipient == *target
-                && amount > 0
-                && super::matching::damage_source_at_event(state, Some(entry), batch, source)
-                    .is_some_and(|object| {
-                        crate::eval::matches_damage_source_with_context(
-                            filter, state, object, you, context,
-                        )
-                    })
-        })
+        .find(|entry| matching_damage(entry, *target, batch, state, you, context, filter).is_some())
         .is_some_and(|first| std::ptr::eq(&raw const first.event, event))
+}
+
+/// The matching sources that dealt combat damage to the player `event` names
+/// in that damage event, in the order it lists them, each once and as the
+/// object it was then ([`Trigger::GroupDealsCombatDamageToPlayer`]).
+pub(super) fn damage_dealers(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    filter: &Filter,
+) -> Vec<baylee_core::ids::DamageSourceRef> {
+    let GameEvent::DamageDealt { target, .. } = event else {
+        return Vec::new();
+    };
+    let mut dealers = Vec::new();
+    for entry in batch {
+        let GameEvent::DamageDealt {
+            source: Some(source),
+            target: recipient,
+            amount: 1..,
+            is_combat: true,
+        } = entry.event
+        else {
+            continue;
+        };
+        if recipient != *target {
+            continue;
+        }
+        if let Some(dealer) =
+            super::matching::damage_source_at_event(state, Some(entry), batch, source)
+            && crate::eval::matches_damage_source_with_context(filter, state, dealer, you, context)
+        {
+            let dealer = baylee_core::ids::DamageSourceRef {
+                object: source,
+                version: dealer.version,
+            };
+            if !dealers.contains(&dealer) {
+                dealers.push(dealer);
+            }
+        }
+    }
+    dealers
+}
+
+/// Whether the damage of `event` is the first `dealt` was dealt this turn.
+/// The caller has already taken the first entry of a combat damage event.
+pub(super) fn first_damage_this_turn(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    dealt: baylee_core::ids::ObjectId,
+) -> bool {
+    let to = crate::event::DamageTarget::Object(dealt);
+    let here = |entry: &JournalEntry| match entry.event {
+        GameEvent::DamageDealt { target, amount, .. } if target == to => amount,
+        _ => 0,
+    };
+    let version = state.object(dealt).map(|object| object.version);
+    let this_turn: u32 = state
+        .per_turn
+        .damage_log
+        .iter()
+        .filter(|entry| entry.to == to && entry.to_version == version)
+        .map(|entry| entry.amount)
+        .sum();
+    // What the log holds beyond this batch came before it; within the batch
+    // the order of the entries says it.
+    let in_batch: u32 = batch.iter().map(here).sum();
+    let earlier = index_of_event(event, batch)
+        .is_some_and(|at| batch[..at].iter().any(|entry| here(entry) > 0));
+    this_turn <= in_batch && !earlier
+}
+
+/// Whether `event` is the first time this turn `who` gained life, or lost
+/// some.
+pub(super) fn first_life_change_this_turn(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    who: baylee_core::ids::PlayerId,
+    loses: bool,
+) -> bool {
+    let here = |entry: &JournalEntry| match entry.event {
+        GameEvent::LifeChanged {
+            player, old, new, ..
+        } if player == who && (new < old) == loses => new.abs_diff(old),
+        _ => 0,
+    };
+    let seat = usize::from(who.get());
+    let this_turn = if loses {
+        state.per_turn.life_lost_amount[seat]
+    } else {
+        state.per_turn.life_gained_amount[seat]
+    };
+    // As in [`first_damage_this_turn`]: what came before this batch, and what
+    // stands before the event within it.
+    let in_batch = batch.iter().map(here).fold(0, u32::saturating_add);
+    let earlier = index_of_event(event, batch)
+        .is_some_and(|at| batch[..at].iter().any(|entry| here(entry) > 0));
+    this_turn <= in_batch && !earlier
+}
+
+/// What `entry` dealt to `target` as combat damage by a source `filter`
+/// matches, or `None` if that is not what it is.
+fn matching_damage(
+    entry: &JournalEntry,
+    target: crate::event::DamageTarget,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    filter: &Filter,
+) -> Option<u32> {
+    let GameEvent::DamageDealt {
+        source: Some(source),
+        target: recipient,
+        amount: amount @ 1..,
+        is_combat: true,
+    } = entry.event
+    else {
+        return None;
+    };
+    (recipient == target
+        && super::matching::damage_source_at_event(state, Some(entry), batch, source).is_some_and(
+            |object| {
+                crate::eval::matches_damage_source_with_context(filter, state, object, you, context)
+            },
+        ))
+    .then_some(amount)
+}
+
+/// "The amount of damage those creatures dealt to that player": the damage of
+/// every source `filter` matches in the damage event `event` belongs to
+/// (CR 510.2, 603.2c).
+pub(super) fn matching_damage_total(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    filter: &Filter,
+) -> Option<u32> {
+    let GameEvent::DamageDealt { target, .. } = event else {
+        return None;
+    };
+    batch
+        .iter()
+        .filter_map(|entry| matching_damage(entry, *target, batch, state, you, context, filter))
+        .reduce(u32::saturating_add)
 }
 
 pub(super) const fn zone_ref_matches(
@@ -269,6 +430,9 @@ pub(super) fn zone_batch_count(
                 .unwrap_or(current)
         };
         crate::eval::matches_with_context(filter, state, snapshot, you, context)
+            // "One or more creatures enter" is caused by those that may.
+            && !(destination == Some(baylee_cards_dsl::ZoneRef::Battlefield)
+                && super::matching::entry_is_silent(state, &entry.event))
     };
 
     let mut first_idx = None;
@@ -620,6 +784,7 @@ mod tests {
                 departure: None,
                 damage_source_version: None,
                 excess_damage: 0,
+                same_damage: false,
             })
             .collect();
         for slice in [

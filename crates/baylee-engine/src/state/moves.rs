@@ -577,6 +577,10 @@ impl GameState {
             event: crate::event::Departure {
                 sacrificed: false,
                 was_attacking: self.combat.is_attacking(id),
+                // COMPAT(rules_revision 6): below it a blocker that died was
+                // no longer asked whether it had been blocking.
+                was_blocking: self.rules_revision >= 6
+                    && self.combat.blockers.iter().any(|b| b.blocker == id),
                 return_keywords: crate::trigger::return_keyword_counts(self, object),
                 modular_instances: crate::layers::keyword_instances(
                     self,
@@ -1096,6 +1100,7 @@ impl GameState {
                             | crate::object::Rider::ConspirePaid(_)
                             | crate::object::Rider::RepeatedModes(_)
                             | crate::object::Rider::OptionalCostPaid
+                            | crate::object::Rider::CastUsingTeamwork
                             | crate::object::Rider::SpellCostExile(_)
                             | crate::object::Rider::ControlledSubtypeOnCast(_)
                             | crate::object::Rider::BeheldCostPower(_, _, _)
@@ -1550,7 +1555,11 @@ impl GameState {
         // table: a blink is back before any pass runs, and what returns is a
         // new object (CR 400.7) that the effect never named.
         if from_zone == Zone::Battlefield {
-            if self.effects.may_grant_triggered() {
+            if self.effects.may_grant_triggered()
+                || self
+                    .effects
+                    .may_have_rules(baylee_cards_dsl::StaticRule::TriggersAgain.bit())
+            {
                 for fx in self.effects.iter() {
                     if fx.source == Some(id)
                         && matches!(
@@ -1564,6 +1573,9 @@ impl GameState {
                             baylee_cards_dsl::Modifier::GrantTriggered { .. }
                                 | baylee_cards_dsl::Modifier::GrantTriggeredUpToOne { .. }
                                 | baylee_cards_dsl::Modifier::GrantTriggeredDefinition(_)
+                                | baylee_cards_dsl::Modifier::Rule(
+                                    baylee_cards_dsl::StaticRule::TriggersAgain
+                                )
                         )
                         && !self.ltb_trigger_grants.iter().any(|g| g.id == fx.id)
                     {

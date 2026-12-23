@@ -8,7 +8,6 @@
 # Format: <oracle_id>\t<name>\t<reason>   (or <name>\t<reason>)
 
 # Reader gaps
-2a08d878-7816-4d0a-9532-4f2d3c8eee90	Sarkhan's Dragonfire	reader-gap: the script leaves out "in a random order". Reading it from the printed line also corrects the pool's Sigarda, Champion of Light, which needs a rules revision
 dcd8b9d4-c76a-4cad-8d43-13e42fb65bd6	Eladamri, Lord of Leaves Avatar	lint-gap: Vanguard card prints {G}{G} with empty Scryfall color_identity (CR 903.4), and no deck holds one
 c8714939-aaf9-4ede-a04f-61f0df5ea4d4	Bolshack Dragon	identity-gap: the creature type Armored is in no Scryfall catalog, and a new type changes every "choose a creature type" list
 271264fb-965c-4fe3-baec-2217de20f8b5	Omenpath to Naya	identity-gap: the land type Omenpath is in no Scryfall catalog
@@ -100,6 +99,7 @@ d17c3079-372d-4e4f-8214-12a9893088ff	Martok, Hero of the Empire	engine-gap: oppo
 79c9a963-a428-45f1-a647-5a91ef64286e	Hired Giant	reader-gap: "each other player may search" is read as a search each of them has to make; the optional search only allows finding nothing (resolve/search.rs), so it needs a MayDoFor around it
 68c88a4c-8c2b-4e6f-b835-7e269eb073c8	Inferno Hellion	engine-gap: the intervening "if it attacked or blocked this turn" also asks that the source is on the battlefield; once it has left, its owner no longer shuffles (CR 603.4, 608.2h)
 fdb10291-b5e0-4da8-a103-8e7ac7f8177b	Psychic Intrusion	reader-gap: "you may cast that card" is read as a permission to play it, so a modal card with a land on its back can be played as that land (scriptgen/dig.rs; ExilePermission::play)
+ebdd29c0-2c33-4410-a05c-80ced58c7b81	Reciprocate	reader-gap: target preview for "dealt damage to you this turn", which the client is not told
 f58a5f8b-254c-4206-bdbe-55a23798ed2d	Raphael's Technique	engine-gap: each player decides, discards and draws before the next is asked, so later players choose after seeing earlier discards (CR 101.4; resolve/wave3_ops.rs ForEachPlayer of MayDoFor)
 8d0445ef-370b-4f4f-8975-a40cb02c031e	Ruin Grinder	engine-gap: each player decides, discards and draws before the next is asked, so later players choose after seeing earlier discards (CR 101.4; resolve/wave3_ops.rs ForEachPlayer of MayDoFor)
 8b205480-b1fb-490c-b1c9-cf5cc3c5acdb	Sandman, Shifting Scoundrel	reader-gap: one printed return of two cards is two instructions and so two entry events (resolve/mod.rs begin_event)
@@ -111,3 +111,6 @@ e25062ba-7176-4d59-ac3e-26d19b26f02a	Worlds Within Worlds	engine-gap: "exiled th
 739bbf44-9169-4749-abea-21c20823915f	Cadric, Soul Kindler	engine-gap: the token's haste ends with the turn, the card gives it for good (resolve/tokens/copy_tokens.rs, haste_until_eot)
 a355908b-4359-4bfe-9bc4-ccf721ab3a13	Konda's Banner	engine-gap: SharesAColorWith and SharesCreatureTypeWith skip the candidate itself, so the equipped creature never gets either bonus (engine eval.rs)
 fc7439ec-32e3-47db-9ff4-6eb84cb33d89	Blood for Bones	reader-gap: "another creature card" does not leave out the first one, so a card that could not enter the battlefield (Grafdigger's Cage) can be the second too
+# Card package 1 (22.12.2026)
+1d725121-e50c-42f0-9128-56802f07c89e	Selvala, Heart of the Wilds	reader-gap: "greater than each other creature's power" is read as an equality of two counts over the battlefield. When the entering creature has left before the trigger resolves, its last known power (CR 608.2h) is not among them: a 6/4 that died draws nothing, and one that only tied draws.
+1f4e4750-93e9-4aa2-b105-9482f7b287ec	Bilbo, Unexpected Adventurer	reader-gap: a ChangeZone from any graveyard to the battlefield without GainControl$ is read as entering under your control. The card says under its owner's control. The rule fix also changes Kenrith, the Returned King's generated text to what its hand-written file already says.

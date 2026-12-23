@@ -1304,6 +1304,19 @@ impl DeckBuilder {
         [pair.first(), pair.second()]
             .iter()
             .all(|color| allowed.contains(color.symbol()))
+            || baylee_cards::formats::takes_any_identity(
+                &self.leader_indices(),
+                baylee_core::generated::index::CRYPTIC_SPIRES,
+            )
+    }
+
+    /// The deck's leaders as the registry knows them.
+    pub(super) fn leader_indices(&self) -> Vec<baylee_core::ids::CardIndex> {
+        self.commanders
+            .iter()
+            .filter_map(|slot| self.pool.get(*slot))
+            .map(|card| baylee_core::ids::CardIndex::new(card.index))
+            .collect()
     }
 
     /// Fixes the two circles before adding or restyling a Cryptic Spires copy.

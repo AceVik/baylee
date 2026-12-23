@@ -32,6 +32,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// prepared cast, which casts a spell.
     /// The intrinsic CR 305.6 mana of `legal.mana_abilities` is mana too.
     pub(super) fn narrow_under_chosen_names(&self, player: PlayerId, legal: &mut LegalActions) {
+        self.narrow_under_forbidden_activations(player, legal);
         let locked = self.names_locked_from_activating();
         let player_locked = self.player_non_mana_activations_locked(player);
         let has_non_mana_lock =
@@ -53,6 +54,38 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .is_some_and(|obj| locked.contains(&obj.characteristics().name))
                     && !self.non_mana_activations_are_locked(source))
         });
+    }
+
+    /// The same for `StaticRule::CantActivate`, which reads each ability and
+    /// not its source alone.
+    fn narrow_under_forbidden_activations(&self, player: PlayerId, legal: &mut LegalActions) {
+        if !crate::static_rules::may_forbid_activations(&self.state) {
+            return;
+        }
+        legal.abilities.retain(|&(source, index)| {
+            crate::choice::is_special_action(index)
+                || index == crate::choice::PREPARED_CAST
+                || !self.activation_forbidden(player, source, index)
+        });
+        legal.mana_abilities.retain(|&source| {
+            !self.state.object(source).is_some_and(|object| {
+                crate::static_rules::cant_activate(&self.state, player, object, None, true)
+            })
+        });
+    }
+
+    fn activation_forbidden(&self, player: PlayerId, source: ObjectId, index: u32) -> bool {
+        let Some(object) = self.state.object(source) else {
+            return false;
+        };
+        let ability = self.activation_definition(source, index);
+        crate::static_rules::cant_activate(
+            &self.state,
+            player,
+            object,
+            ability.as_ref(),
+            self.is_mana_offer(source, index),
+        )
     }
 
     pub(crate) fn player_non_mana_activations_locked(&self, player: PlayerId) -> bool {
@@ -180,7 +213,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .and_then(|o| o.card)
                 .and_then(|c| self.lookup.card(c.index))
                 .and_then(|d| d.faces.first())
-                .is_some_and(|f| f.keywords.contains(baylee_cards_dsl::KeywordSet::ASSIST))
+                .is_some_and(|f| casting::has_assist(&self.state, card, f, player, 0))
         };
         let assist_mana = check_assist
             && !own_mana
@@ -220,6 +253,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         self.narrow_to_mana(legal);
+        if let Some(crate::engine::PaymentWindow {
+            suspended: crate::engine::PaymentContinuation::Miracle { wizard, .. },
+            ..
+        }) = &self.mana_window
+        {
+            self.keep_teamwork_untapped(wizard, legal);
+        }
     }
 
     /// The narrowing itself, with no window to ask about.
@@ -404,9 +444,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             u32::from(second_req.min),
                         )
                         .is_empty()
-                    } else if second_req.constraint()
-                        == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
-                    {
+                    } else if eval::asks_player_by_player(&self.state, &second_req) {
                         eval::one_per_player_satisfied(
                             &self.state,
                             &second_req.spec,
@@ -564,7 +602,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             )
             .is_empty();
         }
-        if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+        if eval::asks_player_by_player(&self.state, &req) {
             return eval::one_per_player_satisfied(
                 &self.state,
                 &req.spec,

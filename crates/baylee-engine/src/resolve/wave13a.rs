@@ -268,7 +268,9 @@ pub(super) fn choose_prompt_in(
         None
     } else if then.is_empty() {
         res.subject.capture_frames.last().and_then(|frame| {
-            let end = res.effects.len().checked_sub(frame.tail_from_end + 1)?;
+            // A capture around this branch has its end outside the program.
+            let left = frame.tail_from_end.checked_sub(res.subject.outer_left)?;
+            let end = res.effects.len().checked_sub(left + 1)?;
             match res.effects.get(end)? {
                 Effect::CaptureAffected { then, .. } => then.first(),
                 _ => None,
@@ -303,7 +305,7 @@ pub(super) fn choose_card_ex(
     for_unchosen: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     if res
         .subject
         .branch_frames
@@ -943,7 +945,7 @@ pub(super) fn separate_into_two_piles(
     unchosen_pile: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     if res
         .subject
         .branch_frames
@@ -1201,7 +1203,7 @@ fn schedule_two_branches(
 ) {
     let run_first = !first_refs.is_empty() && !first_effects.is_empty();
     let run_second = !second_refs.is_empty() && !second_effects.is_empty();
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let at = res.pc + 1;
 
     match (run_first, run_second) {
@@ -1210,11 +1212,12 @@ fn schedule_two_branches(
         }
         (true, false) => {
             bind_refs(state, res, &first_refs);
-            res.effects.splice(at..at, super::flatten(first_effects));
+            res.effects
+                .splice(at..at, super::program(state, first_effects));
         }
         (false, true) => {
             bind_refs(state, res, &second_refs);
-            let mut spliced = super::flatten(second_effects);
+            let mut spliced = super::program(state, second_effects);
             spliced.push(sentinel_op);
             res.subject.branch_frames.push(BranchFrame {
                 tail_from_end: after_len,
@@ -1226,7 +1229,7 @@ fn schedule_two_branches(
         }
         (true, true) => {
             bind_refs(state, res, &first_refs);
-            let mut spliced = super::flatten(first_effects);
+            let mut spliced = super::program(state, first_effects);
             spliced.push(sentinel_op);
             res.subject.branch_frames.push(BranchFrame {
                 tail_from_end: after_len,
@@ -1261,7 +1264,7 @@ fn advance_branch_frame(state: &GameState, res: &mut Resolution, sentinel_op: Ef
             }
             bind_refs(state, res, &live_second);
             let at = res.pc + 1;
-            let mut spliced = super::flatten(second_effects);
+            let mut spliced = super::program(state, second_effects);
             spliced.push(sentinel_op);
             res.subject.branch_frames.push(BranchFrame {
                 tail_from_end: frame.tail_from_end,

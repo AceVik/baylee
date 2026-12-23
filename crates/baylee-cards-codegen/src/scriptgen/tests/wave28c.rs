@@ -502,10 +502,6 @@ fn wave28c_refusal_guards() {
          S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Spell.XCostLE3 | EffectZone$ All | Caster$ You\n\
          SVar:X:Count$xPaid\nA:SP$ Draw | NumCards$ X"
     ));
-    assert!(refused_w28c(
-        "Name:Leonin Shikari\nManaCost:1 W\nTypes:Creature Cat Soldier\nPT:2/2\n\
-         S:Mode$ CastWithFlash | ValidSA$ Activated.Equip | Caster$ You"
-    ));
     let teferi = read_w28c(
         "Name:Teferi\nManaCost:2 U U\nTypes:Legendary Planeswalker Teferi\nLoyalty:3\n\
          S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Activated.Loyalty | Caster$ You",
@@ -852,12 +848,18 @@ fn wave28c_p2_refusal_guards() {
         "Name:Too Many Sacrifices\nManaCost:2 B\nTypes:Artifact\n\
          A:AB$ Draw | Cost$ Sac<16/Treasure> | NumCards$ 1"
     ));
-    // Tapping several is no price an unless-cost can hold.
-    assert!(refused_w28c(
+    // Tapping several is one price.
+    let leviathan = read_w28c(
         "Name:Heavy Leviathan\nManaCost:4 U U U\nTypes:Creature Leviathan\nPT:12/12\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigSacUnless\n\
-         SVar:TrigSacUnless:DB$ Sacrifice | UnlessCost$ tapXType<5/Land> | UnlessPayer$ You"
-    ));
+         SVar:TrigSacUnless:DB$ Sacrifice | UnlessCost$ tapXType<5/Land> | UnlessPayer$ You",
+    );
+    assert!(
+        leviathan.abilities[0]
+            .contains("objects: Some((&CostPart::TapOther(&Filter::YOUR_LAND), 5))"),
+        "{:?}",
+        leviathan.abilities
+    );
 }
 
 #[test]

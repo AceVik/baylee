@@ -2923,6 +2923,7 @@ fn is_discard_choose_cards(
                     | Effect::DiscardCount { .. }
                     | Effect::DiscardMatching { .. }
                     | Effect::Connive { .. }
+                    | Effect::ConniveObject { .. }
                     | Effect::Recruit { .. }
             )
         })

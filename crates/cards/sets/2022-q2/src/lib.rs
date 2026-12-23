@@ -789,6 +789,8 @@ pub mod rhox_pummeler;
 pub mod rigo_streetwise_mentor;
 #[path = "clb/rilsa_rael_kingpin.rs"]
 pub mod rilsa_rael_kingpin;
+#[path = "psnc/riveteers_ascendancy.rs"]
+pub mod riveteers_ascendancy;
 #[path = "ncc/riveteers_confluence.rs"]
 pub mod riveteers_confluence;
 #[path = "snc/riveteers_decoy.rs"]

@@ -13,12 +13,14 @@ never a reason to edit a card by hand.
   - Wall of Vipers: "Destroy this creature and target creature it's blocking" loses "destroy this creature" (two +0/+0 pump links accepted, `scriptgen/effects.rs::pump_effect`; the `Destroy` link emits only the target).
   - Opalescence: `AddType$ Creature` with mana-value P/T is read as `Modifier::AnimateNoncreatureArtifact`, which also adds the artifact type (`scriptgen/statics.rs::pt_modifiers`; right only for artifacts). The card now uses `Modifier::CreatureWithManaValuePT`, which that rule could emit for a non-artifact filter.
   - Mercenary Informer: "target nontoken Mercenary" loses "nontoken" (the script's valid-string carries none; nothing holds the printed word against `Filter::IsToken`).
-- Sarkhan's Dragonfire (corpus gap, checked again on 22.12.2026): the card puts "the rest on the bottom of your library in a random order" and the reference script's dig line leaves that out, so the reader writes `LookAtTopFind { …, random: false }`, an order the player chooses. Reading the order from the printed line is a small reader rule, but it also corrects *Sigarda, Champion of Light*, which stands in the pool with `random: false` against its own Oracle text. That card must keep its old definition for games below a new rules revision, so the rule waits for one.
 - Eladamri, Lord of Leaves Avatar: a Vanguard card. It prints `{G}{G}` in its mana trigger while Scryfall carries an empty `color_identity`, tripping `lints::tests::faces::no_card_hides_a_color_it_prints`, and no deck holds a Vanguard.
 - Bolshack Dragon: its creature type `Armored` is in no Scryfall catalog, so it has no constant. A type of our own would join every "choose a creature type" list and move old replays.
 - Omenpath to Naya: its land type `Omenpath` is in no Scryfall catalog, so it has no constant.
-- Found by the reviews of 22.12.2026: the script says less than the card prints. Blink's token has no colour (printed black), Qala, Ajani's Pridemate leaves out "you control", Vault 12: The Necropolis "creature" in its third chapter, and Soul of Emancipation "other".
 - Temple of Khonshu (Darkhold Destiny, read 22.12.2026): enters tapped "unless you control a Dimension", and `Dimension` is in none of Scryfall's subtype catalogs yet. Once codegen writes the subtype, `EnterModifier::TappedUnless` says the rest; the card is written by hand.
+- Found by the reviews of 22.12.2026: the script says less than the card prints. Blink's token has no colour (printed black), Qala, Ajani's Pridemate leaves out "you control", Vault 12: The Necropolis "creature" in its third chapter, and Soul of Emancipation "other".
+- Card package 1 (22.12.2026):
+  - *Selvala, Heart of the Wilds*: "if its power is greater than each other creature's power" is read as an equality of two counts over the battlefield (the entering creature is among the strongest: 1 or 0; how many are). Once that creature has left, its last known power (CR 608.2h) is in neither count. Played: a 6/4 killed in response draws nothing beside a 2/3, and one that only ties draws.
+  - *Bilbo, Unexpected Adventurer*: a card from another player's graveyard "under its owner's control" is read as entering under yours. The fix (a missing `GainControl$` means the owner) also changes the text read for *Kenrith, the Returned King*, to what its hand-written file already says.
 
 ## Engine gaps
 
@@ -48,6 +50,7 @@ never a reason to edit a card by hand.
   - The scry event carries the number asked for, not the number of cards looked at: Elrond, Master of Healing, Elvish Mariner.
   - "Each other" in a static power count is asked about the source: Heroes' Podium. `SharesAColorWith` and `SharesCreatureTypeWith` skip the candidate itself: Konda's Banner.
   - Myrkul, Lord of Bones keeps the subtypes of types its copy no longer has. Decaying Soil's granted trigger sees the creature that switched it on. Wildfire Howl's gift deals its damage as two events. Inferno Hellion's intervening "if" also asks that it is still on the battlefield. A "when you do" inside Shaun & Rebecca, Agents' mana ability never triggers. Worlds Within Worlds also counts what came back while it exiled. Cadric, Soul Kindler's token loses haste at end of turn.
+  - The client can't preview the targets of Reciprocate: no view says which creature dealt damage to you this turn.
 
 ## Identity clashes
 

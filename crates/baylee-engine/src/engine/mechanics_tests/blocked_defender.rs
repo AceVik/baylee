@@ -3,12 +3,14 @@
 //! creature attacks (CR 508.5), whoever else sits at the table.
 
 use super::*;
-use baylee_cards_dsl::{Amount, Filter, PlayerRel, Trigger, triggered};
+use baylee_cards_dsl::{Amount, Filter, Modifier, PlayerRel, Trigger, static_ability, triggered};
 use baylee_core::ids::Defender;
 
 const AFFLICTER: u32 = 99_795;
 const BEAR: u32 = 99_796;
 const BANNER: u32 = 99_797;
+const LENDER: u32 = 99_798;
+const SLIPPER: u32 = 99_799;
 
 static LOSE: &[Effect] = &[Effect::LoseLife {
     amount: Amount::Fixed(3),
@@ -20,6 +22,22 @@ static OF_YOURS: &[AbilityDef] = &[triggered!(
     LOSE
 )];
 
+static LENT: &[AbilityDef] = &[static_ability!(
+    Filter::And(&[Filter::CREATURE, Filter::ControlledByYou]),
+    Modifier::GrantTriggered {
+        trigger: Trigger::BecomesBlocked,
+        effects: LOSE,
+        target: None
+    }
+)];
+static ISNT_BLOCKED: &[AbilityDef] = &[triggered!(
+    Trigger::AttacksAndIsntBlocked(&Filter::This),
+    LOSE
+)];
+
+/// What each of three players loses when `me` attacks the third with the
+/// creature `source` is about, blocked unless it is the one that profits
+/// from nobody blocking.
 fn lost_by(revision: u16, source: u32) -> [i32; 3] {
     let cards = vec![
         card(
@@ -40,22 +58,33 @@ fn lost_by(revision: u16, source: u32) -> [i32; 3] {
             KeywordSet::EMPTY,
             OF_YOURS,
         ),
+        card(
+            LENDER,
+            face("Lender", "{2}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            LENT,
+        ),
+        card(
+            SLIPPER,
+            creature_face("Slipper", "{2}", 0, 2),
+            KeywordSet::EMPTY,
+            ISNT_BLOCKED,
+        ),
     ];
-    let mine: &[u32] = if source == BANNER {
-        &[BEAR, BANNER]
-    } else {
-        &[AFFLICTER]
+    let mine: Vec<u32> = match source {
+        BANNER | LENDER => vec![BEAR, source],
+        _ => vec![source],
     };
     let mut engine = bench(
         795,
         cards,
-        [Seat::with(mine), Seat::with(&[BEAR]), Seat::with(&[BEAR])],
+        [Seat::with(&mine), Seat::with(&[BEAR]), Seat::with(&[BEAR])],
     );
     engine.state.rules_revision = revision;
     let third = PlayerId::new(2);
     let attacker = mine
         .iter()
-        .filter(|&&index| index != BANNER)
+        .filter(|&&index| !matches!(index, BANNER | LENDER))
         .flat_map(|&index| objects(&engine, ZoneLocation::Battlefield, index))
         .find(|&id| {
             engine
@@ -94,7 +123,11 @@ fn lost_by(revision: u16, source: u32) -> [i32; 3] {
         .apply(
             third,
             PlayerAction::DeclareBlockers {
-                blockers: vec![(blocker, attacker)],
+                blockers: if source == SLIPPER {
+                    Vec::new()
+                } else {
+                    vec![(blocker, attacker)]
+                },
             },
         )
         .expect("the block");
@@ -106,11 +139,17 @@ fn lost_by(revision: u16, source: u32) -> [i32; 3] {
 }
 
 /// `COMPAT(rules_revision 6)`: below it nobody lost life at a table of three
-/// where the ability is the attacker's own.
+/// where the ability is the attacker's own, printed or granted.
 #[test]
 fn the_attacked_player_loses_life_at_a_table_of_three() {
-    assert_eq!(lost_by(6, AFFLICTER), [0, 0, 3]);
-    assert_eq!(lost_by(5, AFFLICTER), [0, 0, 0]);
-    assert_eq!(lost_by(6, BANNER), [0, 0, 3]);
-    assert_eq!(lost_by(5, BANNER), [0, 0, 3]);
+    for own in [AFFLICTER, LENDER] {
+        assert_eq!(lost_by(6, own), [0, 0, 3], "{own}");
+        assert_eq!(lost_by(5, own), [0, 0, 0], "{own} before");
+    }
+    // The events of another permanent's ability and of "isn't blocked" are
+    // about the attacker, and were right all along.
+    for attacker in [BANNER, SLIPPER] {
+        assert_eq!(lost_by(6, attacker), [0, 0, 3], "{attacker}");
+        assert_eq!(lost_by(5, attacker), [0, 0, 3], "{attacker} before");
+    }
 }

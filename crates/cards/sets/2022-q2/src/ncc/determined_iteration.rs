@@ -24,14 +24,27 @@ card!(
             step: StepKind::CombatBegin,
             whose: PlayerRel::You
         },
-        &[Effect::ChooseAndCreateTokenCopy {
-            filter: &POPULATE1,
-            amount: Amount::Fixed(1),
-            mods: &[],
-            tapped: false,
-            attacking: false,
-            haste_until_eot: true,
-            cleanup: CopyCleanup::SacrificeAtNextEndStep
-        }]
+        &[Effect::Sequence(&[
+            Effect::ChooseAndCreateTokenCopy {
+                filter: &POPULATE1,
+                amount: Amount::Fixed(1),
+                mods: &[],
+                tapped: false,
+                attacking: false,
+                haste_until_eot: false,
+                cleanup: CopyCleanup::SacrificeAtNextEndStep
+            },
+            Effect::RepeatEachObject {
+                zone: ZoneSel::Battlefield,
+                filter: &Filter::Any,
+                only_found: true,
+                then: &[Effect::PumpEventObject {
+                    power: Amount::Fixed(0),
+                    toughness: Amount::Fixed(0),
+                    keywords: KeywordSet::HASTE,
+                    duration: Duration::Indefinitely
+                }]
+            }
+        ])]
     ),],
 );

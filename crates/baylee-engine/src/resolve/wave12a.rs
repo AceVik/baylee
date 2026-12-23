@@ -382,7 +382,7 @@ fn bind_hits_and_splice_then(
     super::wave3_ops::bind_remembered_object(state, res, hits[0]);
     if !then.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, super::flatten(then));
+        res.effects.splice(next..next, super::program(state, then));
     }
 }
 
@@ -396,7 +396,7 @@ pub(super) fn repeat_each_object(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames

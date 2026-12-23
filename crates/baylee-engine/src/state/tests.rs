@@ -1022,6 +1022,18 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
         ("extra_turns", |s, _| {
             s.extra_turns.push_back(PlayerId::new(1));
         }),
+        ("game_facts.combat_damagers", |s, id| {
+            s.game_facts = crate::state::game_facts::GameFacts::asking_all();
+            s.game_facts
+                .note_combat_damage(baylee_core::ids::DamageSourceRef {
+                    object: id,
+                    version: 0,
+                });
+        }),
+        ("game_facts.extra_turns_begun", |s, _| {
+            s.game_facts = crate::state::game_facts::GameFacts::asking_all();
+            s.game_facts.note_extra_turn(PlayerId::new(1));
+        }),
         ("resume_after", |s, _| {
             s.resume_after = Some(PlayerId::new(1));
         }),
@@ -1232,7 +1244,7 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
                 .set_from_hand(!object.cast_history.was_from_hand());
         }),
         ("target_req", |s, id| {
-            fixture_object(s, id).target_req = Some(REQ);
+            fixture_object(s, id).set_target_req(Some(REQ));
         }),
         ("the second instance's requirement", |s, id| {
             fixture_object(s, id).second = Some(Box::new(SecondInstance {

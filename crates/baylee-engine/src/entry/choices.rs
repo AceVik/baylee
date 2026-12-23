@@ -630,6 +630,11 @@ fn finish_or_suspend(state: &mut GameState, mut entry: Attempt) -> Option<Pendin
     if let Some((question, pending)) = keyword_entry_question(state, &mut entry) {
         return Some(ask(state, entry, question, pending));
     }
+    if !entry.is_cancelled()
+        && let Some((question, pending)) = super::attacking::question(state, &mut entry)
+    {
+        return Some(ask(state, entry, question, pending));
+    }
     if let Some(pending) = super::counters::question(state, &mut entry) {
         return Some(ask(state, entry, Question::Counters, pending));
     }
@@ -654,7 +659,9 @@ pub fn answer(state: &mut GameState, action: &PlayerAction) {
     if answer_graveyard(state, &question, action) {
         return;
     }
-    if super::tapping::answer(state, &question, action) {
+    if super::tapping::answer(state, &question, action)
+        || super::attacking::answer(state, &question, action)
+    {
         return;
     }
     if super::forms::answer(state, &question, action) {

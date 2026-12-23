@@ -12,7 +12,7 @@ card!(
     oracle_id = "25012c1f-c069-43d7-b930-a3a5a7eb1389",
     scryfall_id = "39e7bb05-96df-4e76-90a6-3f3625b7965a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dismantling Wave",
         mana_cost = mana!("{2}{W}"),

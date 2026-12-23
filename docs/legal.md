@@ -349,6 +349,14 @@ not a broader legal approval.
    with no gateway, one request at a time and under two a second, and for a
    card's printings when a player opens that dialog.
 
+   What the card tools do under that (`crates/baylee-cards-codegen/src/scryfall.rs`,
+   23.12.2026): one request at a time, at least 500 ms before each of the four
+   routes held to two a second and 100 ms before every other. A 429 is waited
+   out for as long as its `Retry-After` says, or a minute. A command that lacks
+   fifty or more cards takes them from the `oracle_cards` bulk file first and
+   asks singly only for the rest. A held payload is asked for again only when
+   its card's header disagrees with it or a run is told to refetch.
+
    **The background fill goes straight to Scryfall** (asked for by the owner,
    04.11.2026; `docs/client.md`, "The cache fills itself"). A desktop client
    keeps every fully implemented card's pictures in the player's own cache

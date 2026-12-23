@@ -226,6 +226,7 @@ CastImpending = 临兆
 CastAwaken = 觉醒
 CastBeamMeUp = 传送我
 CastMayhem = 混乱
+CastHarmonize = 调和
 CastDash = 突袭
 CastBlitz = 疾袭
 CastWarp = 扭曲

@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::narrator::tests::{ME, card, golden, in_hand};
+use baylee_core::ids::PlayerId;
 use baylee_core::mana::ManaColor;
 use baylee_engine::choice::{ChoicePrompt, LegalActions, YesNoPrompt};
 use baylee_view::{PlayerView, StackItem, TargetingContext};
@@ -846,4 +847,78 @@ async fn bite_down_pre_named_targets_split_across_sequential_target_prompts() {
             "both target prompts should be answered from the hint without asking the model"
         );
     }
+}
+
+/// "For each opponent, … up to one target creature that player controls"
+/// asks once for each opponent. The targets named with the cast are taken as
+/// each question comes, whatever their order, an opponent none was named for
+/// is declined, and the question tells the model whom it is about.
+#[tokio::test]
+async fn targets_named_for_each_opponent_answer_each_question() {
+    let third = PlayerId::new(2);
+    let last = PlayerId::new(3);
+    let (base, provider) = stand_in().await;
+    provider.script(decides(json!({
+        "ask": "q12", "pick": ["a2"], "then": {"targets": ["#49", "#48"]}
+    })));
+    let mind = mind(&base, Provider::Anthropic, |_| {});
+    let (mut view, _) = board();
+    view.hand
+        .push(crate::narrator::tests::in_hand(80, "Mass Mutiny"));
+    for (slot, player) in [(48, THEM), (49, last), (50, third)] {
+        let mut creature = card(slot, "Grizzly Bears");
+        creature.controller = player;
+        creature.owner = player;
+        view.battlefield.push(creature);
+    }
+    let legal = Pending::Priority {
+        player: ME,
+        legal: Box::new(LegalActions {
+            can_pass: true,
+            lands: vec![id(52)],
+            castable: vec![id(80)],
+            ..Default::default()
+        }),
+    };
+    let cast = mind.decide(ask(&view, legal, 12)).await.unwrap();
+    assert_eq!(cast.action, PlayerAction::CastSpell { card: id(80) });
+    view.targeting = Some(baylee_view::TargetingContext {
+        source: card(80, "Mass Mutiny"),
+        text: None,
+        whole_spell: true,
+        second: false,
+        batch_count: 1,
+        side: None,
+    });
+    for (n, (option, takes)) in [(48, true), (50, false), (49, true)]
+        .into_iter()
+        .enumerate()
+    {
+        let pending = Pending::ChooseTargets {
+            player: ME,
+            options: vec![id(option)],
+            player_options: Vec::new(),
+            min: 0,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let number = 13 + u32::try_from(n).unwrap();
+        let request = ask(&view, pending, number.into());
+        let menu = crate::narrator::Narrator::new(&request.context).wake(&request, &[], None);
+        assert!(
+            menu.text.contains("This is the question about P"),
+            "{}",
+            menu.text
+        );
+        let answer = mind.decide(request).await.unwrap();
+        assert_eq!(
+            answer.action,
+            PlayerAction::ChooseTargets {
+                objects: takes.then(|| id(option)).into_iter().collect(),
+                players: Vec::new(),
+            },
+            "#{option}"
+        );
+    }
+    assert_eq!(provider.seen().len(), 1, "the model was asked once");
 }

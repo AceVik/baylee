@@ -1,6 +1,7 @@
 //! Layers, and the doors an ability is granted through.
 
 use super::*;
+use crate::dsl::effect::Amount;
 
 /// Every `(layer, modifier)` pair a continuous effect inside this effect
 /// states, the wrappers included.
@@ -73,6 +74,72 @@ pub(super) fn layer_fault(ability: &AbilityDef) -> Option<(Layer, Layer, Modifie
         )
         .find(|(declared, modifier)| *declared != modifier.layer())
         .map(|(declared, modifier)| (declared, modifier.layer(), modifier))
+}
+
+/// An amount that counts a power, a toughness or a hand size
+/// ([`PtCount::Of`](crate::dsl::PtCount::Of)) and is not known to do without
+/// powers, toughnesses and what only a resolution knows.
+///
+/// The count is made while powers and toughnesses are being worked out
+/// (CR 613.4a), so one of them read here would be whatever the last refresh
+/// left. A list of what is known to be safe rather than of what is not: a new
+/// amount is refused until somebody has looked.
+pub(super) fn counted_size_fault(ability: &AbilityDef) -> Option<&'static Amount> {
+    let of_static = match ability {
+        AbilityDef::Static(sa) => Some(sa.modifier),
+        _ => None,
+    };
+    let found = std::cell::Cell::new(None);
+    for modifier in of_static.into_iter().chain(
+        branches(ability)
+            .into_iter()
+            .flat_map(|branch| branch.effects.iter().flat_map(declared_layers))
+            .map(|(_, modifier)| modifier),
+    ) {
+        modifier.any_counted_amount(&|amount| {
+            let fault = !counts_without_sizes(amount);
+            if fault {
+                found.set(Some(amount));
+            }
+            fault
+        });
+    }
+    found.get()
+}
+
+fn counts_without_sizes(amount: &Amount) -> bool {
+    match amount {
+        Amount::Devotion { .. }
+        | Amount::HighestOpponentHandSize
+        | Amount::CardsDrawnThisTurn(_)
+        | Amount::YourSpeed => true,
+        Amount::CountOf { filter, .. }
+        | Amount::TotalManaValueInZone { filter, .. }
+        | Amount::DistinctCardTypesInZone { filter, .. } => !asks_for_a_size(filter),
+        _ => false,
+    }
+}
+
+/// Whether a filter asks for a power or a toughness.
+fn asks_for_a_size(filter: &Filter) -> bool {
+    match filter {
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(asks_for_a_size),
+        Filter::Not(inner) => asks_for_a_size(inner),
+        Filter::ToughnessAtMost(_)
+        | Filter::ToughnessAtLeast(_)
+        | Filter::PowerAtLeast(_)
+        | Filter::PowerAtMost(_)
+        | Filter::PowerLessThanSourcePower
+        | Filter::ToughnessLessThanSourcePower
+        | Filter::PowerAtMostSourcePower
+        | Filter::PowerAtMostAmount(_)
+        | Filter::PowerAtLeastAmount(_)
+        | Filter::PowerEqualsAmount(_)
+        | Filter::ToughnessEqualsAmount(_)
+        | Filter::PowerEqualsChosenNumber
+        | Filter::ToughnessEqualsChosenNumber => true,
+        _ => false,
+    }
 }
 
 /// Where an effect list an ability resolves through came from.
@@ -240,7 +307,8 @@ pub(super) fn copiable_grants(ability: &AbilityDef) -> Vec<&'static AbilityDef> 
             | Effect::CopyTargetSpell { mods }
             | Effect::CopySpellOrAbility { mods, .. }
             | Effect::BecomeCopyOfTarget { mods, .. }
-            | Effect::BecomeCopy { mods, .. } => read(mods),
+            | Effect::BecomeCopy { mods, .. }
+            | Effect::BecomeCopyUntilYourNextTurn { mods, .. } => read(mods),
             _ => {}
         });
     }

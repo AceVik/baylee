@@ -118,12 +118,21 @@ fn a_keyword_stands_beside_the_loss_of_all_other_abilities() {
         1
     );
 
-    // A granted ability of the same timestamp would be lost with the rest.
-    assert!(refused(
+    // A granted ability of the same timestamp stands beside the loss of the
+    // others.
+    let granted = read(
         "Name:Odd Field\nManaCost:1 U\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
          S:Mode$ Continuous | AffectedDefined$ Enchanted | RemoveAllAbilities$ True | AddKeyword$ Defender | AddAbility$ Mana\n\
-         SVar:Mana:AB$ Mana | Cost$ T | Produced$ C"
-    ));
+         SVar:Mana:AB$ Mana | Cost$ T | Produced$ C",
+    );
+    assert!(
+        granted
+            .abilities
+            .iter()
+            .any(|a| a.contains("Modifier::LoseAllOtherAbilities")),
+        "{:?}",
+        granted.abilities
+    );
 }
 
 #[test]
@@ -499,7 +508,7 @@ fn a_ward_is_priced_in_mana_and_life_together() {
         ]
     );
     // Either price instead of both, and a part neither mana nor life.
-    for price in ["PayLife<2>:2", "2 Discard<1/Card>", "2 PayLife<X>"] {
+    for price in ["PayLife<X>:2", "2 Discard<1/Card>", "2 PayLife<X>"] {
         assert!(refused(&warlock(price)), "{price}");
     }
 }
@@ -963,7 +972,11 @@ fn a_creature_stays_tapped_until_its_story_is_told() {
         ["static_ability!(Filter::This, Modifier::DoesNotUntap, \
              condition = Some(Condition::Not(&Condition::EnduringStory)))"]
     );
-    assert!(refused(&bard("EnduringStory$ True")));
+    assert_eq!(
+        read(&bard("EnduringStory$ True")).abilities,
+        ["static_ability!(Filter::This, Modifier::DoesNotUntap, \
+             condition = Some(Condition::EnduringStory))"]
+    );
     assert!(refused(&bard("EnduringStory$ False | CheckSVar$ X")));
 }
 

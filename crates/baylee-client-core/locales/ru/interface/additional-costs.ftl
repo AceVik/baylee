@@ -1,4 +1,4 @@
-CostChoiceHeading = Выбери дополнительную стоимость
+CostChoiceHeading = Выбери, как заплатить
 CostChoiceMana = Заплатить { $mana }
 CostChoiceCreature = Пожертвовать существо
 CostChoiceArtifact = Пожертвовать артефакт
@@ -10,3 +10,4 @@ CostChoiceReveal = Показать карту с руки · { $subtype }
 CostChoiceExileTwo = Изгнать две карты со своего кладбища
 CostChoiceForage = Добыть пищу
 CostChoiceBlight = Жетоны −1/−1 на своё существо · { $amount }
+CostChoiceLoyalty = Снять жетон верности со своего planeswalker’а

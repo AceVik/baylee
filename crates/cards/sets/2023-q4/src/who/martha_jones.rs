@@ -18,7 +18,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
     partner = PartnerKind::DoctorsCompanion,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Martha Jones",
         mana_cost = mana!("{2}{U}"),
@@ -50,7 +50,9 @@ card!(
                     duration: Duration::UntilEndOfTurn
                 }
             ],
-            targets = Some(TargetReq::up_to_one(TargetSpec::Object(&Filter::CREATURE)))
+            targets = Some(TargetReq::up_to_one(TargetSpec::Object(
+                &Filter::ANOTHER_CREATURE
+            )))
         ),
     ],
 );

@@ -381,6 +381,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.compute_legal_inner(player, true)
     }
 
+    /// [`Self::compute_legal`] for a caller that reads its mana alone. The
+    /// ways to cast each card are left out: whether one can be paid for asks
+    /// this very list.
     pub(in crate::engine) fn compute_legal_for_mana(&self, player: PlayerId) -> LegalActions {
         self.compute_legal_inner(player, false)
     }
@@ -768,7 +771,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         } {
                             continue; // hand-zone abilities are scanned below
                         }
-                        if *timing == ActivationTiming::SorcerySpeed && !sorcery_timing {
+                        if *timing == ActivationTiming::SorcerySpeed
+                            && !sorcery_timing
+                            && !(baylee_cards_dsl::ActivatedAbilityKind::Equip.names(ability)
+                                && crate::static_rules::equips_as_an_instant(&self.state, player))
+                        {
                             continue;
                         }
                         if self.activation_limit_spent(player, id, i, *limit) {
@@ -867,14 +874,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         targets,
                         second_targets,
                         third_targets,
-                        ..
+                        effects,
                     } => {
                         // Loyalty abilities: sorcery timing (unless granted
                         // instant timing), once per turn per walker, enough
                         // loyalty for negative costs.
                         let loyalty_timing =
                             sorcery_timing || self.may_activate_loyalty_as_instant(player, id);
-                        if obj.controller != player || !loyalty_timing || self.loyalty_used(id) {
+                        if obj.controller != player
+                            || !loyalty_timing
+                            || self.loyalty_used(id)
+                            || !crate::resolve::lane_mixed2::activation_allowed(
+                                &self.state,
+                                player,
+                                id,
+                                effects,
+                            )
+                        {
                             continue;
                         }
                         let loyalty = obj.counters.get(baylee_cards_dsl::CounterKind::Loyalty);
@@ -1195,7 +1211,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         // Only now is `abilities` the list a payment window narrows.
         self.settle_granted_offers(player, &mut legal);
-        self.offer_cast_ways(player, &mut legal);
+        if check_assist {
+            self.offer_cast_ways(player, &mut legal);
+        }
         self.offer_restricted_mana(player, &mut legal);
         legal
     }

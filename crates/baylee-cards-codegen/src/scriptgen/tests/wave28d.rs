@@ -1264,11 +1264,6 @@ fn wave28d_p2_refusals() {
         // GainControl with unsupported LoseControl$ Never -> MUST refuse!
         "Name:TreasureNabberLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ GainControl | ValidTgts$ Artifact | LoseControl$ Never",
-        // Radiating Lightning (DamageAll Creature.TargetedPlayerCtrl in one damage event) -> MUST refuse!
-        "Name:RadiatingLike\nManaCost:3 R\nTypes:Instant\n\
-         A:SP$ DealDamage | ValidTgts$ Player | NumDmg$ 3 | DamageMap$ True | SubAbility$ DBAll\n\
-         SVar:DBAll:DB$ DamageAll | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 1 | SubAbility$ DBRes\n\
-         SVar:DBRes:DB$ DamageResolve",
         // Vaan, Street Thief: ForgetPlayed$ True + ConditionDefined$ Remembered ("If you don't") -> MUST refuse!
         "Name:VaanLike\nManaCost:2 R\nTypes:Legendary Creature Human Scout\nPT:2/2\n\
          T:Mode$ DamageDoneOnce | ValidSource$ Scout.YouCtrl | TriggerZones$ Battlefield | ValidTarget$ Player | CombatDamage$ True | Execute$ TrigDig\n\
@@ -1543,9 +1538,6 @@ fn wave28d_p3_refusals() {
          SVar:DBDraw:DB$ Draw | NumCards$ X | Defined$ TriggeredPlayer | SubAbility$ DBCleanup\n\
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
          SVar:X:Remembered$Amount",
-        // Player Shroud (no Modifier::PlayerShroud in DSL) -> MUST refuse!
-        "Name:GildedLightLike\nManaCost:1 W\nTypes:Instant\n\
-         A:SP$ Pump | Defined$ You | KW$ Shroud",
         // Token.Cost PayEnergy / compound Mana+Sac -> MUST refuse!
         "Name:AetherChaserLike\nManaCost:1 R\nTypes:Creature Human Artificer\nPT:2/1\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigToken\n\

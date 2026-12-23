@@ -439,6 +439,8 @@ pub mod mischievous_pup;
 pub mod mist_dancer;
 #[path = "who/nanogene_conversion.rs"]
 pub mod nanogene_conversion;
+#[path = "who/nardole_resourceful_cyborg.rs"]
+pub mod nardole_resourceful_cyborg;
 #[path = "lci/nurturing_bristleback.rs"]
 pub mod nurturing_bristleback;
 #[path = "lci/oaken_siren.rs"]
@@ -475,6 +477,8 @@ pub mod owen_grady_raptor_trainer;
 pub mod palani_s_hatcher;
 #[path = "lci/panicked_altisaur.rs"]
 pub mod panicked_altisaur;
+#[path = "lcc/pantlaza_sun_favored.rs"]
+pub mod pantlaza_sun_favored;
 #[path = "lci/pathfinding_axejaw.rs"]
 pub mod pathfinding_axejaw;
 #[path = "who/peri_brown.rs"]

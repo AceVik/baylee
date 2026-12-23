@@ -13,7 +13,7 @@ use crate::casting;
 use crate::choice::{
     CastModeDesc, CastModeKind, ChoicePrompt, NumberPrompt, TargetPrompt, YesNoPrompt,
 };
-use baylee_cards_dsl::{AltCondition, CostPart, TargetReq, TargetSpec};
+use baylee_cards_dsl::{AltCondition, CostDeed, CostPart, TargetReq, TargetSpec};
 use baylee_core::mana::ManaCost;
 
 mod announced_costs;
@@ -28,6 +28,7 @@ mod options;
 mod permissions;
 mod pricing;
 mod stages;
+mod teamwork;
 mod transformed;
 pub(crate) mod wave10b;
 pub(crate) use cost_parts::{
@@ -37,6 +38,7 @@ pub(crate) use cost_parts::{
 };
 pub(crate) use madness::madness_options;
 use pricing::FrozenReduction;
+pub(crate) use teamwork::teamwork_reachable;
 
 /// The most times a repeatable additional cost is announced: replicate's copies
 /// and multikicker's payments. Ordinary X choices are bounded by
@@ -911,7 +913,9 @@ pub(crate) enum EffectCast {
 pub(crate) fn paid_as_an_alternative_cost(part: &CostPart) -> bool {
     match part {
         CostPart::PayLife(_)
+        | CostPart::Discard(_)
         | CostPart::DealDamageToYou(_)
+        | CostPart::Do(CostDeed::Mill(_) | CostDeed::OthersGainLife(_))
         | CostPart::ExileFromHand(_)
         | CostPart::Sacrifice(_)
         | CostPart::ReturnToHand(_)
@@ -923,6 +927,7 @@ pub(crate) fn paid_as_an_alternative_cost(part: &CostPart) -> bool {
         | CostPart::BeholdAndExile(_)
         | CostPart::RevealFromHand(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_) => true,
         CostPart::Either(a, b) => {
             a.parts.iter().all(paid_as_an_alternative_cost)
@@ -947,8 +952,10 @@ pub(crate) fn paid_as_a_mandatory_additional_cost(part: &CostPart) -> bool {
         | CostPart::ExilePermanent(_)
         | CostPart::ExileFromHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::MoveCard(_)
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Do(CostDeed::Mill(_) | CostDeed::OthersGainLife(_))
         | CostPart::Discard(_)
         | CostPart::DiscardX(_)
         | CostPart::DiscardRandom
@@ -966,6 +973,7 @@ pub(crate) fn paid_as_a_mandatory_additional_cost(part: &CostPart) -> bool {
         | CostPart::RevealFromHand(_)
         | CostPart::RevealFromHandX(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => true,
         CostPart::Either(a, b) => {
@@ -2014,6 +2022,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             let mut legal = self.compute_legal(wizard.player);
             self.narrow_to_mana(&mut legal);
+            self.keep_teamwork_untapped(&wizard, &mut legal);
             if legal.has_mana_source() {
                 let mut wizard = wizard;
                 if wizard.started.is_some() {
@@ -2227,21 +2236,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(cost) = face.replicate {
             return Some(cost);
         }
-        let has_grant = !casting::collect_stack_modifiers(
+        // One of several is asked about, the cheapest; with the same cost, which
+        // one it is makes no difference.
+        casting::collect_stack_modifiers(
             &self.state,
             wizard.player,
             wizard.card,
             wizard.face_index(),
-            |fx| {
-                matches!(
-                    fx.modifier,
-                    baylee_cards_dsl::Modifier::GrantReplicateCardManaCost
-                )
-                .then_some(())
+            |fx| match fx.modifier {
+                baylee_cards_dsl::Modifier::GrantReplicateCardManaCost => Some(face.mana_cost),
+                baylee_cards_dsl::Modifier::GrantReplicate(cost) => Some(cost),
+                _ => None,
             },
         )
-        .is_empty();
-        has_grant.then_some(face.mana_cost)
+        .into_iter()
+        .min_by_key(ManaCost::cmc)
     }
 
     /// What the pool pays for the cast at its payment ([`wizard_paid_total`]).
@@ -2279,14 +2288,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// [`Self::wizard_target_req`] as it is printed, for the spell to keep.
     pub(super) fn announced_target_req(&self, wizard: &CastWizard) -> Option<TargetReq> {
         let mut req = self.printed_target_req(wizard)?;
-        if let TargetSpec::Object(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
-            req.spec
+        if let Some(baylee_cards_dsl::Filter::ByGift { ordinary, promised }) =
+            req.spec.announced_filter()
         {
-            req.spec = TargetSpec::Object(if wizard.gift_recipient.is_some() {
+            req.spec = req.spec.refiltered(if wizard.gift_recipient.is_some() {
                 promised
             } else {
                 ordinary
             });
+        }
+        if let Some((ordinary, paid)) = casting::by_optional_cost(req.spec) {
+            let pays =
+                wizard.optional_cost_paid || wizard.option == Some(CastModeKind::OptionalCost);
+            req.spec = if pays { paid } else { ordinary };
         }
         Some(req)
     }
@@ -2707,7 +2721,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let north_star_cost = self.north_star_payment(&probe, cost);
         self.reaches_cast_mana(
             probe.player,
-            probe.card,
             spend_for(&self.state, &probe, face),
             &north_star_cost,
         )
@@ -2989,12 +3002,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(super) fn wizard_has_assist(&self, wizard: &CastWizard) -> bool {
-        !wizard.masked
-            && wizard.option != Some(CastModeKind::Disguise)
-            && self
-                .wizard_face(wizard)
-                .keywords
-                .contains(baylee_cards_dsl::KeywordSet::ASSIST)
+        let face = if wizard.masked || wizard.option == Some(CastModeKind::Disguise) {
+            &MASKED_FACE
+        } else {
+            self.wizard_face(wizard)
+        };
+        casting::has_assist(
+            &self.state,
+            wizard.card,
+            face,
+            wizard.player,
+            wizard.face_index(),
+        )
     }
 
     pub(super) fn assist_max_generic(
@@ -3131,7 +3150,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             spend_for(&self.state, wizard, face),
             pool,
             &cost,
-            casting::spell_mana_spending(&self.state, wizard.player, wizard.card),
+            casting::payment_spending(
+                &self.state,
+                wizard.player,
+                spend_for(&self.state, wizard, face),
+            ),
             restriction,
             self.wizard_source_allowance(wizard),
         )

@@ -238,6 +238,9 @@ pub enum Prompt {
         /// (Bribery), named by the line; `None` for the deciding player's
         /// own, and wherever [`Interaction::prompt_in`] was not asked.
         library: Option<PlayerId>,
+        /// The total power the chosen creatures have to reach, where the
+        /// question states one: a teamwork cost's reason does not say it.
+        power: Option<i32>,
     },
     /// Choose targets.
     ChooseTargets {
@@ -247,6 +250,10 @@ pub enum Prompt {
         max: u32,
         /// Why.
         reason: TargetPrompt,
+        /// The one player this is about, where the card asks once for each:
+        /// `None` for every other question, and wherever
+        /// [`Interaction::prompt_in`] was not asked.
+        whose: Option<PlayerId>,
     },
     /// Choose a creature type, or a basic land type where those are all
     /// that is offered (Phantasmal Terrain).
@@ -857,6 +864,30 @@ impl Interaction {
         self.pending_prompt()
     }
 
+    /// A choice of cards, with the total power it has to reach if it states one.
+    fn choose_cards_prompt(&self) -> Prompt {
+        let Pending::ChooseCards {
+            min,
+            max,
+            prompt,
+            total,
+            ..
+        } = &self.pending
+        else {
+            unreachable!("only asked of a choice of cards")
+        };
+        Prompt::ChooseCards {
+            min: *min,
+            max: *max,
+            reason: *prompt,
+            library: None,
+            power: total
+                .as_ref()
+                .filter(|total| total.of == baylee_engine::choice::Measure::Power)
+                .and_then(|total| total.at_least),
+        }
+    }
+
     /// The active seat's decision, after waiting and text entry are resolved.
     fn pending_prompt(&self) -> Prompt {
         match &self.pending {
@@ -878,20 +909,14 @@ impl Interaction {
             },
             Pending::DiscardChoice { count, .. } => Prompt::Discard { count: *count },
             Pending::LegendChoice { .. } => Prompt::LegendRule,
-            Pending::ChooseCards {
-                min, max, prompt, ..
-            } => Prompt::ChooseCards {
-                min: *min,
-                max: *max,
-                reason: *prompt,
-                library: None,
-            },
+            Pending::ChooseCards { .. } => self.choose_cards_prompt(),
             Pending::ChooseTargets {
                 min, max, reason, ..
             } => Prompt::ChooseTargets {
                 min: *min,
                 max: *max,
                 reason: reason.clone(),
+                whose: None,
             },
             Pending::ChooseSubtype { options, .. } => Prompt::ChooseSubtype {
                 options: options.clone(),
@@ -983,6 +1008,9 @@ impl Interaction {
                 *library = self.library_in(view);
             }
             Prompt::YesNo { whose, .. } => *whose = self.permanent_in(view),
+            Prompt::ChooseTargets { whose, .. } => {
+                *whose = crate::targeting::asked_for(view, &self.pending);
+            }
             _ => {}
         }
         prompt
@@ -2182,6 +2210,25 @@ impl Interaction {
             Mode::Mulligan | Mode::YesNo | Mode::Idle | Mode::GameOver => false,
         };
         complete && self.answer_fault().is_none()
+    }
+
+    /// The total power of the creatures picked so far, and the total the
+    /// question asks for (crew, saddle, teamwork).
+    #[must_use]
+    pub fn power_tally(&self) -> Option<(i64, i32)> {
+        let Pending::ChooseCards {
+            options,
+            total: Some(total),
+            ..
+        } = &self.pending
+        else {
+            return None;
+        };
+        let need = total
+            .at_least
+            .filter(|_| total.of == baylee_engine::choice::Measure::Power)?;
+        let picked: Vec<ObjectId> = self.selected().collect();
+        Some((total.sum(options, &picked), need))
     }
 
     /// Why the answer picked so far is one the engine refuses, by a bound

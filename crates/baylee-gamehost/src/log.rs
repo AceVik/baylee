@@ -487,7 +487,7 @@ impl GameLog {
         // targets, the card does not target it (CR 115.1, 603.2). A second
         // instance after it is a real one.
         let about_its_event = obj
-            .target_req
+            .target_req()
             .is_some_and(|req| matches!(req.spec, baylee_cards_dsl::TargetSpec::EventObject));
         Some(Aim {
             controller,
@@ -720,6 +720,7 @@ impl GameLog {
             | GameEvent::AbilityActivated { .. }
             | GameEvent::ManaProduced { .. }
             | GameEvent::ObjectTapped { .. }
+            | GameEvent::TappedForTeamwork { .. }
             | GameEvent::ObjectUntapped { .. }
             | GameEvent::PhaseChanged { .. }
             | GameEvent::StackObjectResolved { .. }
@@ -765,6 +766,7 @@ impl GameLog {
             | GameEvent::RingTempted { .. }
             | GameEvent::PlayerFirebent { .. }
             | GameEvent::CommittedCrime { .. }
+            | GameEvent::Performed { .. }
             | GameEvent::ManaExpended { .. }
             | GameEvent::Clashed { .. }
             // Its `Revealed` is the line.

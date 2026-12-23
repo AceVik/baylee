@@ -35,16 +35,29 @@ card!(
                         Amount::ThisWay(ThisWay::ExiledFromGraveyard(&Filter::Any)),
                         1
                     ),
-                    then: &[Effect::CreateTokenCopy {
-                        target: TargetSpec::CardInGraveyard(&TARGET1, PlayerRel::You),
-                        controller: PlayerRel::You,
-                        amount: Amount::Fixed(1),
-                        mods: &[],
-                        tapped: false,
-                        attacking: false,
-                        haste_until_eot: true,
-                        cleanup: CopyCleanup::SacrificeAtNextEndStep
-                    }],
+                    then: &[Effect::Sequence(&[
+                        Effect::CreateTokenCopy {
+                            target: TargetSpec::CardInGraveyard(&TARGET1, PlayerRel::You),
+                            controller: PlayerRel::You,
+                            amount: Amount::Fixed(1),
+                            mods: &[],
+                            tapped: false,
+                            attacking: false,
+                            haste_until_eot: false,
+                            cleanup: CopyCleanup::SacrificeAtNextEndStep
+                        },
+                        Effect::RepeatEachObject {
+                            zone: ZoneSel::Battlefield,
+                            filter: &Filter::Any,
+                            only_found: true,
+                            then: &[Effect::PumpEventObject {
+                                power: Amount::Fixed(0),
+                                toughness: Amount::Fixed(0),
+                                keywords: KeywordSet::HASTE,
+                                duration: Duration::Indefinitely
+                            }]
+                        }
+                    ])],
                     otherwise: &[]
                 }
             ],

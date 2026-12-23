@@ -85,7 +85,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::DungeonDrawThree => ch.draw += 3.0,
         Effect::DiscardAnyThenDraw
         | Effect::DiscardUpToThenDraw { .. }
-        | Effect::Connive { .. } => {
+        | Effect::Connive { .. }
+        | Effect::ConniveObject { .. } => {
             ch.draw += 1.0;
             ch.discard += 1.0;
         }
@@ -113,7 +114,10 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::Play { .. } => {
             ch.draw += 1.0;
         }
-        Effect::Scry { amount } | Effect::Surveil { amount } | Effect::ScryFor { amount, .. } => {
+        Effect::Scry { amount }
+        | Effect::Surveil { amount }
+        | Effect::PlayerScries { amount, .. }
+        | Effect::ScryFor { amount, .. } => {
             ch.scry_surveil += amount_scalar(amount).max(1.0);
         }
         Effect::Explore { .. }
@@ -131,6 +135,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::SearchLibraryAndGraveyard { .. }
         | Effect::SearchLibraryOf { .. }
         | Effect::SearchLibraryUpTo { .. }
+        | Effect::PlayersSearch { .. }
         | Effect::SearchLibraryDistinctNames { .. }
         | Effect::OptionalBasicLandSearchFor { .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { .. }
@@ -178,6 +183,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::TargetDealsDamageToController { amount }
         | Effect::DealDamageToTargetController { amount }
         | Effect::DealDamageToAttached { amount }
+        | Effect::DealDamageToAttackedBy { amount, .. }
+        | Effect::DealDamageExcessToController { amount, .. }
         | Effect::DealDamageWithCappedLifeGain { amount, .. }
         | Effect::DealDamageWithLimitedLifeGain { amount, .. }
         | Effect::EventObjectDealsDamage { amount, .. } => {
@@ -197,6 +204,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
                 DivisionAmount::Fixed(n) => (*n as f32).clamp(1.0, 10.0),
                 DivisionAmount::XPlus(offset) => (3.0 + *offset as f32).clamp(1.0, 10.0),
                 DivisionAmount::XDoubleFrom(_) => 3.0,
+                DivisionAmount::Counted(amount) => amount_scalar(amount).clamp(1.0, 10.0),
             };
             ch.damage_any += v;
         }
@@ -430,10 +438,12 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::ExchangeControlOfSourceAndTarget
         | Effect::BecomeCopyOfTarget { .. }
         | Effect::BecomeCopy { .. }
+        | Effect::BecomeCopyUntilYourNextTurn { .. }
         | Effect::Cipher
         | Effect::CipherCastEncoded
         | Effect::Champion { .. }
         | Effect::ReturnChampioned
+        | Effect::ExileSourceHaunting
         | Effect::MoveAndModify { blink: true, .. } => {
             ch.blink_copy_control += 1.0;
         }

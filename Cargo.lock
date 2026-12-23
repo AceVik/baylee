@@ -1732,6 +1732,7 @@ dependencies = [
  "baylee-core",
  "flate2",
  "heck 0.5.0",
+ "httpdate",
  "serde",
  "serde_json",
  "tempfile",

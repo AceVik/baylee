@@ -452,7 +452,11 @@ impl Tx<'_> {
         let Some(must_raw) = p.take("MustAttack") else {
             return self.deny("unclaimed parameter `MustAttack.MustAttack`".to_string());
         };
-        let Some(who) = static_must_attack_player_rel(&must_raw) else {
+        let modifier = if let Some(who) = static_must_attack_player_rel(&must_raw) {
+            format!("Modifier::MustAttackPlayer({who})")
+        } else if let Some(modifier) = self.lane_triggers2_must_attack(&must_raw) {
+            modifier.to_string()
+        } else {
             return self.deny("unclaimed parameter `MustAttack.MustAttack`".to_string());
         };
         let condition =
@@ -463,10 +467,7 @@ impl Tx<'_> {
         }
         let filter = self.filter_expr(&valid)?;
         self.body.abilities.push(Self::format_static_expr(
-            &filter,
-            &format!("Modifier::MustAttackPlayer({who})"),
-            zone,
-            &condition,
+            &filter, &modifier, zone, &condition,
         ));
         Some(())
     }

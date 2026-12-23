@@ -175,7 +175,8 @@ fn each_other_player_searches_their_own_library() {
         &[
             "players: PlayerRel::EachOtherPlayer",
             "owner_searches: true",
-            "optional: true",
+            "Effect::MayDoFor { player: PlayerRel::EventPlayer",
+            "optional: false",
         ],
     );
     assert_refused_without(
@@ -1162,7 +1163,12 @@ fn a_card_put_under_the_library_buys_the_effect() {
             "ChooseMove::BottomOfLibrary",
         ],
     );
-    assert_refused_without(&source, &[("<1/-1/", "<1/0/"), ("<1/-1/", "<2/-1/")]);
+    // One put on top is a cost and no choice of this rule.
+    assert_reads(
+        &source.replace("<1/-1/", "<1/0/"),
+        &["CostPart::MoveCard(&MoveCost { from: CostFrom::YourGraveyard, to: CostTo::LibraryTop"],
+    );
+    assert_refused_without(&source, &[("<1/-1/", "<2/-1/")]);
 }
 
 #[test]

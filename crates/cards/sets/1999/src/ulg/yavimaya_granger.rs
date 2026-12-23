@@ -27,10 +27,12 @@ card!(
         },
         triggered!(
             Trigger::ETB,
-            &[Effect::SearchLibrary {
-                filter: &Filter::BASIC_LAND,
-                finds: &[Find::BATTLEFIELD_TAPPED],
-                optional: true,
+            &[Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &Filter::BASIC_LAND,
+                    finds: &[Find::BATTLEFIELD_TAPPED],
+                    optional: false,
+                }],
             }],
         ),
     ],

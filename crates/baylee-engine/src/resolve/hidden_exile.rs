@@ -209,6 +209,11 @@ pub(super) fn exile_top(state: &mut GameState, res: &Resolution) {
     }
 }
 
+/// A card goes to exile face down and no player may look at it (CR 406.3).
+pub(super) fn exile_unseen(state: &mut GameState, res: &Resolution, card: ObjectId) {
+    exile(state, res, card, false, SeatSet::new());
+}
+
 /// The bottom card of each named library goes to exile face down; the
 /// resolving controller may look at it and has `permission` for it, for as
 /// long as it stays there and not for as long as the source does.

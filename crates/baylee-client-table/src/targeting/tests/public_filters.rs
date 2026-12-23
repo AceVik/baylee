@@ -33,6 +33,28 @@ fn source_damage_history_stays_unknown_even_with_marked_damage() {
     }
 }
 
+#[test]
+fn a_prepared_creature_shows_its_spell_and_an_attack_is_asked_of_the_engine() {
+    let plain = printed(1, 0, "Prepared fixture", 1);
+    let mut prepared = plain.clone();
+    prepared.prepared_spell = Some(baylee_view::RulesFace {
+        card: baylee_core::ids::CardIndex::new(1),
+        face: 1,
+    });
+    for (object, expected) in [(plain, false), (prepared, true)] {
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, vec![object.clone()])
+            .build();
+        assert_eq!(matches(&view, &object, &Filter::Prepared), Some(expected));
+        for filter in [
+            &Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::Monarch),
+            &Filter::NthMatchingSpellThisTurn(4, &Filter::NONCREATURE),
+        ] {
+            assert_eq!(matches(&view, &object, filter), None);
+        }
+    }
+}
+
 fn spell(targets: Vec<TargetRef>) -> PublicObject {
     let mut spell = printed(3, 1, "Stack fixture", 3);
     spell.types = TypeSet::INSTANT;
@@ -810,4 +832,99 @@ fn greatest_power_among_reads_battlefield_and_refuses_hidden_or_off_battlefield(
         .with_battlefield(0, vec![small.clone()])
         .build();
     assert_eq!(matches(&empty_view, &small, &GY_FILTER), None);
+}
+
+/// Below zero the answer turns on the rules revision of the game, which the
+/// view does not name (before 6 nobody had the greatest power), so the client
+/// leaves it to the engine and withholds no cast.
+#[test]
+fn a_greatest_power_below_zero_is_left_to_the_engine() {
+    use baylee_cards_dsl::Amount;
+
+    static FILTER: Filter = Filter::And(&[
+        Filter::CREATURE,
+        Filter::PowerEqualsAmount(&Amount::GreatestPowerAmong(&Filter::CREATURE)),
+    ]);
+    let mut husk = printed(1, 1, "Husk", 1);
+    husk.power = Some(-1);
+    let mut bear = printed(2, 0, "Bear", 2);
+    bear.power = Some(2);
+    let alone = ViewBuilder::new(2)
+        .with_battlefield(1, vec![husk.clone()])
+        .build();
+    assert_eq!(matches(&alone, &husk, &FILTER), None);
+    assert_eq!(legal_targets(&alone, &TargetSpec::Object(&FILTER)), None);
+    let with_bear = ViewBuilder::new(2)
+        .with_battlefield(0, vec![bear.clone()])
+        .with_battlefield(1, vec![husk.clone()])
+        .build();
+    assert_eq!(matches(&with_bear, &husk, &FILTER), Some(false));
+    assert_eq!(matches(&with_bear, &bear, &FILTER), Some(true));
+}
+
+/// What the view says is answered, what only the engine keeps is unknown:
+/// a goaded, renowned or transformed permanent carries no mark there.
+#[test]
+fn parity_and_suspension_are_read_and_unmarked_states_stay_unknown() {
+    let mut even = printed(1, 0, "Even", 1);
+    even.mana_value = 2;
+    let mut odd = printed(2, 0, "Odd", 2);
+    odd.mana_value = 3;
+    odd.suspended = true;
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![even.clone(), odd.clone()])
+        .build();
+    assert_eq!(
+        matches(&view, &even, &Filter::ManaValueParity { odd: false }),
+        Some(true)
+    );
+    assert_eq!(
+        matches(&view, &odd, &Filter::ManaValueParity { odd: false }),
+        Some(false)
+    );
+    assert_eq!(matches(&view, &even, &Filter::Suspended), Some(false));
+    assert_eq!(matches(&view, &odd, &Filter::Suspended), Some(true));
+    for filter in [
+        &Filter::Goaded,
+        &Filter::Renowned,
+        &Filter::Transformed,
+        &Filter::Not(&Filter::Goaded),
+    ] {
+        assert_eq!(matches(&view, &even, filter), None, "{filter:?}");
+    }
+}
+
+#[test]
+fn a_toughness_bound_counts_what_the_board_shows() {
+    use baylee_cards_dsl::{Amount, ZoneSel};
+
+    static LANDS: Amount = Amount::CountOf {
+        filter: &Filter::YOUR_LAND,
+        zone: ZoneSel::Battlefield,
+    };
+    static AT_MOST: Filter = Filter::ToughnessAtMostAmount(&LANDS);
+    static LESS: Filter = Filter::Not(&Filter::ToughnessAtLeastAmount(&LANDS));
+    static OWN: Filter = Filter::ToughnessAtMostAmount(&Amount::SourceToughness);
+
+    let land = |id| {
+        let mut land = printed(id, 0, "Land", 1);
+        land.types = TypeSet::LAND;
+        land.power = None;
+        land.toughness = None;
+        land
+    };
+    let mut even = printed(3, 1, "Even", 2);
+    even.toughness = Some(2);
+    let mut high = printed(4, 1, "High", 3);
+    high.toughness = Some(3);
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![land(1), land(2)])
+        .with_battlefield(1, vec![even.clone(), high.clone()])
+        .build();
+    assert_eq!(matches(&view, &even, &AT_MOST), Some(true));
+    assert_eq!(matches(&view, &even, &LESS), Some(false));
+    assert_eq!(matches(&view, &high, &AT_MOST), Some(false));
+    assert_eq!(matches(&view, &land(1), &AT_MOST), Some(false));
+    // Whose toughness that is, the filter alone does not say.
+    assert_eq!(matches(&view, &even, &OWN), None);
 }

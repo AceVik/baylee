@@ -75,7 +75,55 @@ pub fn ability_mana_spending(
             }
         }
     }
+    if let Some(object) = state
+        .object(source)
+        .filter(|object| object.zone == Zone::Battlefield && object.controller == player)
+    {
+        allow_named_spending(state, player, object, false, &mut spending);
+    }
     spending
+}
+
+/// Adds what `player` may spend on this spell or this source's abilities alone
+/// ([`Modifier::SpendManaOn`](baylee_cards_dsl::Modifier::SpendManaOn),
+/// CR 609.4b).
+pub(super) fn allow_named_spending(
+    state: &GameState,
+    player: PlayerId,
+    object: &crate::object::GameObject,
+    casting: bool,
+    spending: &mut ManaSpending,
+) {
+    if !state.effects.may_change_mana_spending() {
+        return;
+    }
+    for effect in state.effects.iter().filter(|fx| fx.controller == player) {
+        let baylee_cards_dsl::Modifier::SpendManaOn {
+            filter,
+            spells,
+            abilities,
+            from,
+            any_type,
+        } = effect.modifier
+        else {
+            continue;
+        };
+        if !(if casting { spells } else { abilities })
+            || !crate::static_rules::payload_names(state, effect, filter, object)
+        {
+            continue;
+        }
+        for actual in ManaColor::ALL {
+            if from.is_some_and(|only| only != actual) {
+                continue;
+            }
+            for required in ManaColor::ALL {
+                if any_type || required != ManaColor::Colorless {
+                    spending.allow(actual, required);
+                }
+            }
+        }
+    }
 }
 
 /// Spending permission follows the exact exiled card incarnation, not its owner.
@@ -268,6 +316,25 @@ pub fn has_improvise_for(
     has_improvise(state, face, player)
         || stack_granted_keywords(state, player, card, face_idx)
             .contains(baylee_cards_dsl::KeywordSet::IMPROVISE)
+}
+
+/// Whether `card`'s `face` has assist (printed or granted on stack, CR 702.132a).
+#[must_use]
+pub fn has_assist(
+    state: &GameState,
+    card: ObjectId,
+    face: &baylee_cards_dsl::FaceDef,
+    player: PlayerId,
+    face_idx: usize,
+) -> bool {
+    const ASSIST: baylee_cards_dsl::KeywordSet = baylee_cards_dsl::KeywordSet::ASSIST;
+    let granted = || {
+        state.effects.iter().any(|fx| {
+            matches!(fx.modifier, baylee_cards_dsl::Modifier::AddKeyword(words)
+                if words.contains(ASSIST))
+        }) && stack_granted_keywords(state, player, card, face_idx).contains(ASSIST)
+    };
+    face.keywords.contains(ASSIST) || granted()
 }
 
 /// Tap-to-pay sources parameterized directly by `convoke`/`improvise` flags.
@@ -518,7 +585,7 @@ pub fn keyword_reduction(
     } else {
         0
     };
-    let assist = if face.keywords.contains(baylee_cards_dsl::KeywordSet::ASSIST) {
+    let assist = if has_assist(state, card, face, player, face_idx) {
         state
             .players
             .iter()
@@ -981,7 +1048,7 @@ pub(crate) fn distinct_target_count(spell: &crate::object::GameObject) -> u32 {
             objects.push(id);
         }
     }
-    let mut players = spell.target_req.map_or(spell.target_players, |req| {
+    let mut players = spell.target_req().map_or(spell.target_players, |req| {
         crate::eval::targeted_players(spell, &req.spec)
     });
     for p in spell.second_target_players().iter() {
@@ -2080,7 +2147,12 @@ fn clause_preview_targets(
         player,
         crate::eval::live_context(state, card),
     );
-    let (min_c, max_c) = match req.constraint() {
+    let constraint = if crate::eval::asks_player_by_player(state, &req) {
+        Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+    } else {
+        req.constraint()
+    };
+    let (min_c, max_c) = match constraint {
         Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) => {
             let seats = crate::eval::one_per_player_seats(state, &req.spec, player);
             let eligible = u32::try_from(
@@ -2591,22 +2663,14 @@ fn modal_matches_target_filter(
     let mut all_guaranteed = true;
     for mode in modes {
         let wall_only = crate::eval::target_domain::walls(mode.targets, mode.second_targets);
-        let reachable = super::requirement_is_reachable_for(
-            mode.targets,
+        if !super::mode_targets_are_reachable(
+            mode,
             state,
             player,
             card,
             Some((def, face_idx)),
             wall_only,
-        ) && super::requirement_is_reachable_for(
-            mode.second_targets,
-            state,
-            player,
-            card,
-            Some((def, face_idx)),
-            wall_only,
-        );
-        if !reachable {
+        ) {
             continue;
         }
         any_mode = true;
@@ -2811,15 +2875,8 @@ fn face_matches_preview_predicate(
                     for mode in modes {
                         let w =
                             crate::eval::target_domain::walls(mode.targets, mode.second_targets);
-                        if !super::requirement_is_reachable_for(
-                            mode.targets,
-                            state,
-                            player,
-                            card,
-                            Some((def, f)),
-                            w,
-                        ) || !super::requirement_is_reachable_for(
-                            mode.second_targets,
+                        if !super::mode_targets_are_reachable(
+                            mode,
                             state,
                             player,
                             card,
@@ -2916,6 +2973,7 @@ fn preview_distinct_target_bounds(
         .find_map(baylee_cards_dsl::AbilityDef::modal_spell)
     {
         let abilities = def.abilities_for_face(face_idx);
+        let choose = super::modes_now(state, player, card, face, choose);
         min_d = if choose.min == 0 { 0 } else { u32::MAX };
         // CR 601.2b–f: price the targets of the complete set of modes.
         // Two modes naming the same object still contribute only one target.

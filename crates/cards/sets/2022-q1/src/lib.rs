@@ -185,6 +185,8 @@ pub mod heir_of_the_ancient_fang;
 pub mod high_speed_hoverbike;
 #[path = "neo/hinata_dawn_crowned.rs"]
 pub mod hinata_dawn_crowned;
+#[path = "neo/historian_s_wisdom.rs"]
+pub mod historian_s_wisdom;
 #[path = "neo/imperial_oath.rs"]
 pub mod imperial_oath;
 #[path = "neo/imperial_recovery_unit.rs"]

@@ -155,3 +155,136 @@ fn a_kicked_effect_line_reaches_both_targets() {
         "{read}"
     );
 }
+
+/// Counts that are of something else than the targets: a maximum of its own,
+/// and not the number of legal targets.
+#[test]
+fn a_maximum_counts_whatever_its_script_counts() {
+    for (line, svars, req) in [
+        (
+            "A:SP$ ChangeZone | ValidTgts$ Creature.YouOwn | TgtZone$ Graveyard | TargetMin$ 0 | TargetMax$ X | Origin$ Graveyard | Destination$ Exile",
+            "SVar:X:Count$ValidGraveyard Artifact.YouOwn",
+            "TargetReq::up_to_amount(TargetSpec::CardInGraveyard(&Filter::CREATURE, PlayerRel::You), \
+             &Amount::CountOf { filter: &Filter::ARTIFACT, zone: ZoneSel::GraveyardOf(PlayerRel::You) })",
+        ),
+        (
+            "A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | TargetMin$ 0 | TargetMax$ Y | ValidTgts$ Creature.YouOwn+cmcLEX | TargetsWithDifferentCMC$ True",
+            "SVar:X:Count$xPaid\nSVar:Y:Count$ValidGraveyard Artifact.YouOwn",
+            "TargetReq { distinct_mana_values: true, ..TargetReq::up_to_amount(TargetSpec::CardInGraveyard(",
+        ),
+        (
+            "A:SP$ ChangeZone | ValidTgts$ Creature.counters_GE1_M1M1 | TargetMin$ 0 | TargetMax$ X | Origin$ Battlefield | Destination$ Exile",
+            "SVar:X:Count$Valid Creature.counters_GE2_M1M1",
+            "TargetReq::up_to_amount(TargetSpec::Object(&TARGET1), &Amount::CountOf { filter: &COUNT2,",
+        ),
+    ] {
+        let body = read(&format!(
+            "Name:X\nManaCost:X B\nTypes:Sorcery\n{line}\n{svars}"
+        ));
+        assert!(
+            body.abilities[0].contains(req),
+            "{req} in {:?}",
+            body.abilities
+        );
+    }
+    let gained = read(
+        "Name:X\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\
+         T:Mode$ LifeGained | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ P\n\
+         SVar:P:DB$ PutCounter | CounterNum$ 1 | CounterType$ P1P1 | TargetMin$ 0 | TargetMax$ X | ValidTgts$ Creature\n\
+         SVar:X:TriggerCount$LifeAmount",
+    );
+    assert!(
+        gained.abilities[0].contains(
+            "TargetReq::up_to_amount(TargetSpec::Object(&Filter::CREATURE), &Amount::EventAmount)"
+        ),
+        "{:?}",
+        gained.abilities
+    );
+}
+
+/// Damage to the target and to each creature is dealt at once, and the engine
+/// pairs the two only without a target.
+#[test]
+fn damage_at_once_beside_a_counted_target_is_refused() {
+    let script = |map: &str| {
+        format!(
+            "Name:X\nManaCost:1 R\nTypes:Sorcery\nK:Gift\n\
+             SVar:GiftAbility:DB$ Draw | Defined$ Promised | GiftDescription$ a card\n\
+             A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ 1 | TargetMin$ X | TargetMax$ X{map}\n\
+             SVar:X:Count$PromisedGift.1.0"
+        )
+    };
+    assert!(!refused(&script("")));
+    assert!(refused(&script(" | DamageMap$ True")));
+}
+
+/// An enters trigger knows the X its permanent was cast with. A reflexive one
+/// of a spell with an X carries none, and would count 0.
+#[test]
+fn an_x_is_counted_only_where_its_trigger_has_one() {
+    const TAP: &str = "Tap | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ Twice";
+    const COUNT: &str = "SVar:Twice:Count$xPaid/Twice";
+    let enters = read(&format!(
+        "Name:X\nManaCost:X G\nTypes:Creature\nPT:2/2\n\
+         T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield | Execute$ T\n\
+         SVar:T:DB$ {TAP}\n{COUNT}"
+    ));
+    assert!(
+        enters.abilities[0].contains("&Amount::DoubleX"),
+        "{:?}",
+        enters.abilities
+    );
+    assert!(!refused(&format!(
+        "Name:X\nManaCost:X G\nTypes:Sorcery\nA:SP$ {TAP}\n{COUNT}"
+    )));
+    assert!(refused(&format!(
+        "Name:X\nManaCost:X G\nTypes:Sorcery\n\
+         A:SP$ Draw | SubAbility$ R\n\
+         SVar:R:DB$ ImmediateTrigger | Execute$ T\nSVar:T:DB$ {TAP}\n{COUNT}"
+    )));
+}
+
+/// "When you discard one or more nonland cards this way, tap up to that many
+/// target creatures": the reflexive trigger carries the number, and only the
+/// number of what set it off.
+#[test]
+fn a_reflexive_trigger_counts_what_was_done_this_way() {
+    let script = |counted: &str| {
+        format!(
+            "Name:X\nManaCost:2 U\nTypes:Creature Wizard\nPT:2/2\n\
+             T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self \
+             | Execute$ TrigDraw | TriggerDescription$ When this creature enters, draw a card, \
+             then discard two cards. When you discard one or more nonland cards this way, tap up \
+             to that many target creatures and put a stun counter on each of them.\n\
+             SVar:TrigDraw:DB$ Draw | NumCards$ 1 | SubAbility$ DBDiscard\n\
+             SVar:DBDiscard:DB$ Discard | NumCards$ 2 | Mode$ TgtChoose \
+             | RememberDiscarded$ True | SubAbility$ DBTrigger\n\
+             SVar:DBTrigger:DB$ ImmediateTrigger | ConditionDefined$ Remembered \
+             | RememberObjects$ RememberedCard | ConditionPresent$ Card.nonLand \
+             | Execute$ TrigTap | SubAbility$ DBCleanup | TriggerDescription$ When you discard \
+             one or more nonland cards this way, tap up to that many target creatures and put a \
+             stun counter on each of them.\n\
+             SVar:TrigTap:DB$ Tap | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ X \
+             | SubAbility$ DBStun\n\
+             SVar:DBStun:DB$ PutCounter | Defined$ Targeted | CounterType$ STUN | CounterNum$ 1\n\
+             SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
+             SVar:X:TriggerRemembered$Valid {counted}\n"
+        )
+    };
+    let read = transcode(&parse(&script("Card.nonLand")), &cats(), None)
+        .expect("the count is what set the trigger off")
+        .abilities
+        .join("\n");
+    assert!(
+        read.contains(
+            "targets: Some(TargetReq::up_to_amount(TargetSpec::Object(&Filter::CREATURE), \
+             &Amount::EventAmount))"
+        ),
+        "{read}"
+    );
+    assert!(read.contains("once: true"), "{read}");
+    assert!(
+        transcode(&parse(&script("Card.Creature")), &cats(), None).is_none(),
+        "another count than the one that set it off"
+    );
+}

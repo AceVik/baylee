@@ -327,8 +327,7 @@ fn a_block_trigger_is_read_only_as_the_whole_pair() {
 
 /// Hypnotic Specter and Fungusaur: damage to an opponent in or out of
 /// combat, "that player" the one dealt damage, and "is dealt damage"
-/// once however many sources. A player dealt damage "once", a creature
-/// target, and damage to a player out of combat are refused.
+/// once however many sources. Damage to "a player or battle" is refused.
 #[test]
 fn damage_triggers_read_whose_damage_and_to_whom() {
     let specter = read(
@@ -397,18 +396,19 @@ fn damage_triggers_read_whose_damage_and_to_whom() {
     assert!(noncombat_creature.abilities.join("").contains(
         "Trigger::DealsDamageToObject { source: &Filter::This, recipient: &Filter::CREATURE }"
     ));
-    for refused_line in [
-        "T:Mode$ DamageDoneOnce | ValidTarget$ You | CombatDamage$ True | Execute$ C",
-        "T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player,Battle | Execute$ C",
-    ] {
-        assert!(
-            refused(&format!(
-                "Name:X\nTypes:Creature\nPT:2/2\n{refused_line}\n\
-                 SVar:C:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1"
-            )),
-            "{refused_line}"
-        );
-    }
+    let combat_once = read(
+        "Name:X\nTypes:Creature\nPT:2/2\n\
+         T:Mode$ DamageDoneOnce | ValidTarget$ You | CombatDamage$ True | Execute$ C\n\
+         SVar:C:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1",
+    );
+    assert!(combat_once.abilities.join("").contains(
+        "to: DealtTo::Player(PlayerRel::You), combat: Some(true), once: OncePer::Recipient }"
+    ));
+    assert!(refused(
+        "Name:X\nTypes:Creature\nPT:2/2\n\
+         T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player,Battle | Execute$ C\n\
+         SVar:C:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1"
+    ));
 }
 
 /// Gauntlet of Might, Manabarbs, Badgermole Cub: who tapped it is
@@ -2091,6 +2091,18 @@ fn wave21d_computed_pt_counts_graveyard_self_grant_and_honest_refusals() {
         ]
     );
 
+    let devotion = read(
+        "Name:DevotionPt\nTypes:Creature\nPT:*/*\n\
+         S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
+         SVar:X:Count$Devotion.White",
+    );
+    assert!(
+        devotion.abilities[0].contains("PtCount::Of(&Amount::Devotion {"),
+        "{} {:?}",
+        devotion.statics,
+        devotion.abilities
+    );
+
     for bad in [
         "Name:BadGyGreatestMv\nTypes:Creature\nPT:*/*\n\
          S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
@@ -2106,9 +2118,6 @@ fn wave21d_computed_pt_counts_graveyard_self_grant_and_honest_refusals() {
          SVar:X:Count$CardCounters.P1P1",
         "Name:BadOptionalCostMode\nTypes:Enchantment\n\
          S:Mode$ OptionalCost | Cost$ 1",
-        "Name:BadDevotionPt\nTypes:Creature\nPT:*/*\n\
-         S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
-         SVar:X:Count$Devotion.White",
         "Name:BadGyInnerKey\nTypes:Creature\nPT:2/1\n\
          S:Mode$ Continuous | EffectZone$ Graveyard | AffectedZone$ Graveyard | Affected$ Card.Self | AddStaticAbility$ SpeedCast\n\
          SVar:SpeedCast:Mode$ Continuous | Affected$ Card.Self | AffectedZone$ Graveyard | EffectZone$ Graveyard | MayPlay$ True | MayPlayWithoutManaCost$ True",

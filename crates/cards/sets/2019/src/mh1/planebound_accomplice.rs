@@ -11,7 +11,7 @@ card!(
     oracle_id = "01076e04-3106-4968-8ef4-b26fc3786699",
     scryfall_id = "85fb9418-a22b-4f92-b494-f68c29bcb92a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Planebound Accomplice",
         mana_cost = mana!("{2}{R}"),
@@ -41,7 +41,9 @@ card!(
                     condition: None,
                     targets: None,
                     remember: TriggerRemember::EventObject,
-                    effects: &[Effect::SacrificeEvent]
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject
+                    }]
                 }]
             }]
         }]

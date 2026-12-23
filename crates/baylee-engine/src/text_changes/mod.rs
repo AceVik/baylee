@@ -427,7 +427,8 @@ pub struct RuleContext {
     pub text: TextChangeMap,
     /// A name chosen during this resolution. It overrides persistent source
     /// choices while evaluating `Filter::NamedBySource` (CR 608.2d), including
-    /// when the source has left the battlefield (CR 113.7a).
+    /// when the source has left the battlefield (CR 113.7a). A delayed trigger
+    /// that asks for the name also carries one chosen earlier for its source.
     pub resolved_name: Option<baylee_core::ids::NameRef>,
     /// A creature type chosen during this resolution (`Effect::ChooseCreatureType`,
     /// CR 608.2d). Overrides persistent `source.chosen_subtype` while evaluating

@@ -48,7 +48,9 @@ card!(
                     condition: None,
                     targets: None,
                     remember: TriggerRemember::EventObject,
-                    effects: &[Effect::SacrificeEvent]
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject
+                    }]
                 }
             ],
             for_unchosen: &[]

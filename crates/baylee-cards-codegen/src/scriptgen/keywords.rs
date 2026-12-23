@@ -241,6 +241,9 @@ impl Tx<'_> {
         if let Some(rest) = line.strip_prefix("MayFlashCost:") {
             return self.may_flash_cost(rest);
         }
+        if let Some(rest) = line.strip_prefix("Teamwork:") {
+            return self.teamwork(rest);
+        }
         if line == "CARDNAME can be your commander."
             && (self.oracle.is_empty()
                 || self
@@ -1477,6 +1480,7 @@ impl Tx<'_> {
         let paid = |part: &String| {
             part.starts_with("PayLife(")
                 || part.starts_with("Sacrifice(")
+                || part.starts_with("Discard(")
                 || part.starts_with("ReturnToHand(")
                 || part.starts_with("TapN {")
         };
@@ -3729,7 +3733,9 @@ impl Tx<'_> {
         self.dice_even_odd = false;
         self.dice_max_rolls = false;
         self.dice_different = false;
-        if self.is_consumed_may_play_companion(rule_idx) {
+        if self.is_consumed_may_play_companion(rule_idx)
+            || self.lane_mixed2_resets_switch(kind, spec)
+        {
             return Some(());
         }
         let prev_idx = self.current_rule_idx.replace(rule_idx);
@@ -3770,6 +3776,14 @@ impl Tx<'_> {
                 self.triggered(spec)
             }
             'S' if self.is_ai_only_static(spec) => Some(()),
+            'S' if super::lane_filters::bans_casting_by_parity(spec) => self.deny(
+                "a casting ban by parity: a spell with {X} is asked before X is chosen".to_string(),
+            ),
+            'S' if spec.contains("Spell.Teamwork")
+                && let Some(read) = self.teamwork_flash(spec) =>
+            {
+                read
+            }
             'S' if Self::should_bypass_extra_static(spec) => self.static_ability(spec),
             'S' => match self.try_extra_static(spec) {
                 super::saga_ward_convoke::ExtraOutcome::Handled(res) => res,
@@ -4935,6 +4949,9 @@ impl Tx<'_> {
             .and_then(|rest| rest.strip_suffix('>'))
             && let Some(modifier) = self.enters_tapped_unless_reveal(reveal)
         {
+            return Some(modifier);
+        }
+        if let Some(modifier) = self.lane_faults_tapped_unless_behold(cost) {
             return Some(modifier);
         }
         self.note(format!("replacement `Moved` charging `{cost}`"));
@@ -6238,7 +6255,7 @@ fn split_two_top_level_colons(raw: &str) -> Option<(&str, &str)> {
     Some((&raw[..idx], &raw[idx + 1..]))
 }
 
-fn append_effect_to_spell_macro(expr: &str, extra_effect: &str) -> Option<String> {
+pub(super) fn append_effect_to_spell_macro(expr: &str, extra_effect: &str) -> Option<String> {
     let prefix = "spell!(&[";
     if !expr.starts_with(prefix) || !expr.ends_with(')') {
         return None;
@@ -6407,6 +6424,7 @@ fn is_graveyard_activation_part(part: &str) -> bool {
         || part.starts_with("TapOther(")
         || part.starts_with("ExileFromGraveyard(")
         || part.starts_with("ExileTopOfLibrary(")
+        || part.starts_with("Do(")
         || part.starts_with("ExilePermanent(")
         || part.starts_with("RevealFromHand(")
         || part.starts_with("PutCounterOnOther {")

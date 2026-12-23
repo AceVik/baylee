@@ -91,6 +91,7 @@ impl GameState {
             match entry.event {
                 GameEvent::ObjectTapped { object, .. }
                 | GameEvent::ObjectUntapped { object, .. }
+                | GameEvent::TappedForTeamwork { object, .. }
                     if object == id =>
                 {
                     if let Some(observation) = entry.tap_observation {
@@ -270,14 +271,18 @@ impl GameState {
         let Some(snapshot) = self.damage_source(source, source_version).cloned() else {
             return;
         };
+        let dealt_by = baylee_core::ids::DamageSourceRef {
+            object: source,
+            version: snapshot.version,
+        };
+        if combat && self.game_facts.note_combat_damage(dealt_by) {
+            self.board_state_changed();
+        }
         if self.per_turn.track_has_dealt_damage.0 {
             self.note_has_dealt_damage(source, snapshot.version);
         }
         self.per_turn.damage_log.push(crate::state::DamageLogEntry {
-            source: baylee_core::ids::DamageSourceRef {
-                object: source,
-                version: snapshot.version,
-            },
+            source: dealt_by,
             snapshot: std::sync::Arc::new(snapshot),
             to,
             to_version,

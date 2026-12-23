@@ -200,6 +200,7 @@ pub(super) fn finish(state: &mut GameState, entry: Attempt) {
             .retain(|rider| !matches!(rider, crate::object::Rider::EntryP1P1(_)));
         let was_spell = entry.cause == Cause::Spell;
         let object_id = entry.object;
+        let attacking = entry.attacking;
         super::counters::commit(state, entry);
         if designated || riot_haste {
             state.invalidate_projections();
@@ -208,6 +209,7 @@ pub(super) fn finish(state: &mut GameState, entry: Attempt) {
         if was_spell {
             crate::resolve::finish_sneak_enter_attacking(state, object_id);
         }
+        super::attacking::join(state, object_id, attacking);
     }
 }
 

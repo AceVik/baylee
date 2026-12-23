@@ -105,7 +105,7 @@ pub(crate) fn ordinary_face_kind(
             .modal_spell()
             .is_some_and(|(_, choose, can_repeat)| choose.is_one() && !can_repeat)
     });
-    if modes != 0 && single {
+    if modes.is_power_of_two() && single {
         CastModeKind::Mode(modes.trailing_zeros() as usize)
     } else if modes != 0 {
         CastModeKind::Modes(modes)
@@ -280,6 +280,7 @@ pub(crate) fn replaced_cost_options(
                     let Some((modes, choose, false)) = ability.modal_spell() else {
                         continue;
                     };
+                    let choose = super::modes_now(state, player, card, face, choose);
                     for set in mode_sets(modes, choose) {
                         if chosen_modes(modes, set).all(|(_, mode)| {
                             mode.cost_override.is_none()

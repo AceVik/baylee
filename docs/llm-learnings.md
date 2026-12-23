@@ -52,6 +52,35 @@ cards, readers and review stays valid.
 - **A hold's reason goes stale.** Of the 106 entries that are not Alchemy cards, 93
   were held for a lint, an identity check or a reader rule that had
   since changed, or that a small general fix could teach.
+## 2026-12-22 — The first reader package (57 cards)
+
+- A comparison with "each other" read as an equality of two counts holds only
+  while the creature is on the battlefield. Selvala, Heart of the Wilds, was
+  read in full and denied a draw it owed once the 6/4 had left. Play "if it
+  left in response" for every sentence that compares the event's object with
+  the board (CR 608.2h).
+- A Card-Forge zone change to the battlefield without `GainControl$` puts the
+  card there under its owner's control. The reader takes it as yours, which
+  only shows for a card from another player's graveyard (Bilbo, Unexpected
+  Adventurer).
+- A delayed trigger that names a choice of its source needs that choice after
+  the source has left, so it is made with the choice in it. Medomai's Prophecy
+  drew nothing once the Saga was destroyed after chapter III, or in response to
+  it. Test a Saga's last chapter with the Saga gone.
+- "You may" with nothing to do it to is not asked (CR 608.2d). For "do this
+  only once each turn" the question also spent the turn's go: play the card
+  once with no candidate and again when there is one.
+- A test that asserts "only this one is offered" needs something else in the
+  same zone that must not be.
+- A linked worktree has its own `data/scryfall-cache`. `xtask batch` stopped at
+  a card that has nothing to do with the batch ("no cached printing") until the
+  payloads missing there were copied from the main checkout.
+- `xtask batch` and `validate` do not run the censuses that walk the pool. Run
+  `baylee-ai` (activations), `baylee-engine` (mana of the other permanents) and
+  `baylee-cards` (back faces) before the admission is committed, and give each
+  admission commit its own delta file.
+- `KeywordSet::contains` asks whether any of the keywords is there, not all of
+  them, and is false for `EMPTY`. A test of several keywords asks for each.
 
 ## 2026-12-21 — Jadzia Dax, Living Legacy
 
@@ -9561,6 +9590,27 @@ refused at, and completed Replenish (rules revision 5).
   wrong in the engine or in the script. A row in `data/held-back.tsv` keeps
   the next batch from offering them.
 
+## 2026-12-22 — Finished cards that played wrong
+
+- **"Sacrifice it" names who does it.** `Effect::SacrificeEvent` has whoever
+  controls the permanent sacrifice it. A delayed "sacrifice it" is its own
+  controller's to do, and only while they control the permanent (CR 701.21a):
+  write `Effect::SacrificeObject { target: TargetSpec::EventObject }`.
+- **Quotation marks change whose ability it is.** "It has 'At the beginning of
+  the end step, sacrifice this token'" is the token's: whoever controls it
+  sacrifices it, and a copy of the token has it (CR 707.9a). The script says
+  `AtEOTTrig$` for it and `AtEOT$` for the delayed one.
+- **Take the permanent away in the test.** Every one of the first fourteen had
+  a green test, because the ability's controller still had the permanent. The
+  shared shape (`card_tests/auto/misc/delayed_sacrifice.rs`) lets an opponent
+  take it first.
+- **Where the script leaves a printed word out, the card is written by hand.**
+  "In a random order", "you control", "nontoken" and a missing "you may" are
+  one word each and no reader rule; the header says which word it is.
+- **One parameter, two permissions.** `MayPlay$` stands for "you may cast" and
+  for "you may play". Only the sentence tells them apart, and it matters for a
+  card with a land on its other face.
+
 ## 2026-12-22 — Four sentences for old sets, engine and reader only
 
 "Do this only once each turn", "put into a graveyard from anywhere", "dealt
@@ -9613,7 +9663,50 @@ damage to you this turn" and "exile that card", without a card admitted.
 - **A new way to say a count has to be taught to `validate`.** It compares
   "up to X target" with the source and knew no `up_to_amount`, so 14 right
   cards came out as wrong ones.
+## 2026-12-22 — Filter words, hand sizes and counted powers, reader only
 
+States of a permanent as filters, a player with shroud, maximum hand sizes as
+numbers and powers from any amount, without a card admitted.
+
+- **A new filter can open a rule nobody asked for.** `cmcEven` was written for
+  "destroy each creature with even mana value" and at once a ban on casting
+  even spells read too. That ban is asked before X is chosen, so it would stop
+  too much or too little. Compare every newly read card with its text, not
+  only the cards the piece was written for.
+- **"Dies" asks a creature that is gone.** Attacking had a memory of its
+  departure and blocking had none, so "a blocking creature dies" never
+  matched. A filter used in a leaves trigger needs its last known answer.
+- **A helper that moves a card behind the engine collects no trigger.** The
+  test failed and the engine was right: the creature had been moved while a
+  player already held priority. Let a card of the test do it.
+- **A loop over the opponents is not "each opponent".** Reading a sacrifice as
+  `RepeatEach` lets the second opponent see what the first one lost.
+
+## 2026-12-22 — Teamwork N, reader only
+
+- **A new cost may be an old one with another price.** Teamwork is the optional
+  additional cost of its face, so its condition, its flash and its "both
+  instead" were there; new were the price itself, two watchers and the words.
+  The reader rewrites the script's own words into the older ones once, on
+  faces with the keyword, and no reader behind it learned a word.
+- **The question carries the number, not its reason.** A new `ChoicePrompt`
+  cannot be sent to older clients. The plain tap with a stated total says all,
+  if client, seats and house AI read the total.
+- **A creature named for a cost can still be a mana source.** Creatures are
+  named before the mana is made (CR 601.2b, 601.2g), so the payment window has
+  to leave out the mana abilities that would tap them.
+
+## 2026-12-22 — Numbers an event carries, reader only
+
+- **One script line may say one sentence twice.** "If you control at least five
+  other Forests" is written as six when it triggers and five others when it
+  resolves. Read apart, both halves were refused; put together before reading,
+  they are one intervening "if" the engine already had.
+- **"While" beside "whenever" is no "if".** "Whenever this creature attacks
+  while you control another …" is asked at the event and not again on
+  resolution (CR 603.4), so it goes into the trigger's own filter.
+- **A fact about the whole game is kept only for who asks.** Written down for
+  everybody it would change every replay hash.
 ## 2026-12-22 — Cards without a script, and an emerge that is given
 
 The Noble Serpent, Xeketh, Revenist Faithful and Ratonhnhaké꞉ton written from

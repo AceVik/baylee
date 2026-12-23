@@ -89,3 +89,23 @@ fn topple_targets_only_creatures_tied_for_greatest_power_and_exiles_one() {
     pass_until(&mut tied, stack_is_empty);
     assert!(in_exile(&tied, P1, serra_angel()));
 }
+
+/// Char-Rumbler's -1 is the greatest power when nothing else is on the
+/// battlefield (CR 107.1b). A game below rules revision 6 found no target.
+#[test]
+fn topple_targets_a_lone_creature_of_negative_power() {
+    let rumbler = card_index("758aeca5-6ef3-4463-a65a-66b39289cc86");
+    for (revision, castable) in [(5, false), (baylee_core::preset::RULES_REVISION, true)] {
+        let board = [plains(), plains(), plains()];
+        let mut e = lk::game_at(revision, SEED, &board, &[rumbler], &[topple()], &[]);
+        tap_all_mana(&mut e, P0);
+        assert_eq!(lk::castable(&e, P0, topple()), castable, "{revision}");
+        if castable {
+            cast_with_floating(&mut e, P0, topple());
+            let theirs = lk::obj(&e, P1, rumbler);
+            lk::aim(&mut e, &[theirs], &[]);
+            pass_until(&mut e, stack_is_empty);
+            assert!(in_exile(&e, P1, rumbler));
+        }
+    }
+}

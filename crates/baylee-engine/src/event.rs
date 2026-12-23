@@ -796,6 +796,28 @@ pub enum GameEvent {
         /// The player who searched.
         player: PlayerId,
     },
+    // Lane filters.
+    /// A creature became tapped to pay a teamwork cost, recorded beside its
+    /// [`Self::ObjectTapped`].
+    TappedForTeamwork {
+        /// The creature.
+        object: ObjectId,
+        /// The player casting the spell.
+        player: PlayerId,
+        /// The spell being cast.
+        spell: ObjectId,
+    },
+    /// A player, or a permanent of theirs, did what the action names. Recorded
+    /// only while something watches for it, and only for an action no other
+    /// event tells of.
+    Performed {
+        /// What was done.
+        action: baylee_cards_dsl::KeywordAction,
+        /// The player who did it, or the permanent's controller.
+        player: PlayerId,
+        /// The permanent that did it.
+        object: Option<baylee_core::ids::DamageSourceRef>,
+    },
 }
 
 /// Where in a library a card was put.
@@ -888,6 +910,9 @@ pub struct Departure {
     /// Whether this incarnation was attacking immediately before departure.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub was_attacking: bool,
+    /// Whether this incarnation was blocking immediately before departure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub was_blocking: bool,
 }
 
 impl std::hash::Hash for Departure {
@@ -908,12 +933,16 @@ impl std::hash::Hash for Departure {
         if self.was_attacking {
             Departure::ATTACKING_TAG.hash(state);
         }
+        if self.was_blocking {
+            Departure::BLOCKING_TAG.hash(state);
+        }
     }
 }
 
 impl Departure {
     // Above the entire encoded Ring-bearer seat range.
     const ATTACKING_TAG: u16 = 257;
+    const BLOCKING_TAG: u16 = 258;
 
     /// Stable continuation fingerprint while a departure awaits trigger collection.
     pub(crate) fn fingerprint(&self) -> u64 {
@@ -948,6 +977,11 @@ impl Departure {
                 .wrapping_mul(31)
                 .wrapping_add(u64::from(Self::ATTACKING_TAG));
         }
+        if self.was_blocking {
+            hash = hash
+                .wrapping_mul(31)
+                .wrapping_add(u64::from(Self::BLOCKING_TAG));
+        }
         hash
     }
 }
@@ -974,6 +1008,10 @@ pub struct JournalEntry {
     /// its first `GameEvent::DamageDealt` to this recipient. Zero otherwise.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub excess_damage: u32,
+    /// Noncombat damage dealt at the same time as the damage entry before it
+    /// (`CR 120.4`): the two are one event.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_damage: bool,
 }
 
 /// Information captured at a tap or untap, before later instructions resolve.
@@ -1013,6 +1051,20 @@ impl Journal {
             .unwrap_or(false)
     }
 
+    /// Whether this exact permanent was blocking immediately before it left.
+    pub(crate) fn was_blocking_on_departure(&self, id: ObjectId, version: u32) -> bool {
+        self.entries()
+            .iter()
+            .rev()
+            .find_map(|entry| {
+                let departure = entry.departure.as_ref()?;
+                (departure.version == version
+                    && matches!(entry.event, GameEvent::ZoneChanged { object, .. } if object == id))
+                .then_some(departure.was_blocking)
+            })
+            .unwrap_or(false)
+    }
+
     /// Attachments worn by this exact permanent immediately before it left (`CR 603.10a`).
     pub(crate) fn departure_attachments(&self, id: ObjectId, version: u32) -> Option<&[ObjectId]> {
         self.entries().iter().rev().find_map(|entry| {
@@ -1041,6 +1093,7 @@ impl Journal {
             tap_observation,
             damage_source_version: None,
             excess_damage: 0,
+            same_damage: false,
         });
         seq
     }
@@ -1059,8 +1112,17 @@ impl Journal {
             tap_observation: None,
             damage_source_version,
             excess_damage: 0,
+            same_damage: false,
         });
         seq
+    }
+
+    /// Marks the damage recorded since the journal was `from` entries long as
+    /// part of the damage event before it.
+    pub(crate) fn join_damage(&mut self, from: usize) {
+        for entry in &mut Arc::make_mut(&mut self.entries)[from..] {
+            entry.same_damage |= matches!(entry.event, GameEvent::DamageDealt { .. });
+        }
     }
 
     /// Stores the batch's excess damage to `target` on its first `DamageDealt` entry.

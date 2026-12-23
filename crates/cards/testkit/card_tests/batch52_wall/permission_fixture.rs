@@ -263,7 +263,7 @@ fn stacked_granted_wall_ability() -> Engine<SyntheticLookup> {
     target(&mut e, stone);
     let original = *e.state.zones.list(ZoneLocation::Stack).last().unwrap();
     assert_eq!(
-        e.state.object(original).unwrap().target_req,
+        e.state.object(original).unwrap().target_req(),
         Some(TargetReq::one(TargetSpec::Object(&WALL))),
         "real granted announcement freezes its targeting requirement"
     );

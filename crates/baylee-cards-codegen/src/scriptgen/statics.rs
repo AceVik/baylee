@@ -377,6 +377,9 @@ impl Tx<'_> {
             let zone = p.take("AffectedZone").unwrap_or_default();
             return self.stack_continuous_static(p, effect_zone, &zone);
         }
+        if p.peek("AffectedZone") == Some("All") && (p.has("AddPower") || p.has("AddToughness")) {
+            return self.lane_mixed2_elsewhere_pt(p, effect_zone);
+        }
         if effect_zone != Some("ZoneRef::Graveyard")
             && p.peek("AffectedZone") == Some("All")
             && !p.has("MayPlay")
@@ -1516,6 +1519,7 @@ impl Tx<'_> {
                 }
                 match word {
                     "Convoke" => bits.push("KeywordSet::CONVOKE"),
+                    "Assist" => bits.push("KeywordSet::ASSIST"),
                     "Improvise" => bits.push("KeywordSet::IMPROVISE"),
                     "Delve" => bits.push("KeywordSet::DELVE"),
                     "Conspire" => bits.push("KeywordSet::CONSPIRE"),
@@ -1523,6 +1527,9 @@ impl Tx<'_> {
                     "Cascade" => cascade_count = cascade_count.saturating_add(1),
                     "Replicate:CardManaCost" => {
                         extra_modifiers.push("Modifier::GrantReplicateCardManaCost".to_string());
+                    }
+                    _ if word.starts_with("Replicate:") => {
+                        extra_modifiers.push(self.lane_granted_replicate(word)?);
                     }
                     "Blitz:CardManaCost" => {
                         extra_modifiers.push("Modifier::GrantBlitzCardManaCost".to_string());
@@ -1909,7 +1916,7 @@ impl Tx<'_> {
         }
     }
 
-    fn pt_count_or_fixed(&mut self, raw: &str) -> Option<String> {
+    pub(super) fn pt_count_or_fixed(&mut self, raw: &str) -> Option<String> {
         let trimmed = raw.trim();
         if let Ok(n) = trimmed.parse::<u16>() {
             return Some(format!("PtCount::Fixed({n})"));
@@ -1917,7 +1924,7 @@ impl Tx<'_> {
         self.pt_count_for_svar(trimmed)
     }
 
-    fn pt_count_for_svar(&mut self, var: &str) -> Option<String> {
+    pub(super) fn pt_count_for_svar(&mut self, var: &str) -> Option<String> {
         let trimmed = var.trim();
         if trimmed.starts_with("Count$") {
             return self.pt_count_expr(trimmed, 0);
@@ -1960,6 +1967,13 @@ impl Tx<'_> {
                 "PtCount::Plus {{ base: &{base}, offset: {offset} }}"
             ));
         }
+        if let Some((lhs, rhs)) = raw.rsplit_once("/Plus.")
+            && self.svars.contains_key(rhs.trim())
+        {
+            let left = self.pt_count_atom(lhs.trim(), depth + 1)?;
+            let right = self.pt_count_atom(&format!("SVar${}", rhs.trim()), depth + 1)?;
+            return Some(format!("PtCount::Sum(&{left}, &{right})"));
+        }
         if let Some(lhs) = raw
             .strip_suffix("/Twice")
             .or_else(|| raw.strip_suffix("/Times.2"))
@@ -1989,6 +2003,9 @@ impl Tx<'_> {
             };
             return Some(format!("PtCount::CountersOnThis({kind})"));
         }
+        if let Some(mana) = Self::lane_faults_pt_count(count) {
+            return Some(mana);
+        }
         match count {
             "Count$ChosenNumber" if self.has_chosen_source_number() => {
                 return Some("PtCount::ChosenNumber".to_string());
@@ -2015,8 +2032,8 @@ impl Tx<'_> {
         if let Some(valid) = count.strip_prefix("Count$ValidGraveyard ") {
             return self.pt_count_graveyard(count, valid);
         }
-        if let Some(total) = self.counter_total_pt(count) {
-            return Some(total);
+        if let Some(read) = self.lane_filters_pt_count(count) {
+            return Some(read);
         }
         let Some(valid) = count.strip_prefix("Count$Valid ") else {
             return self.deny(format!("count `{count}`"));
@@ -2673,6 +2690,12 @@ impl Tx<'_> {
                         &format!("Modifier::ModifyPTByCount({total})"),
                     ));
                     emitted_pt = true;
+                } else if let Some(mana) = Self::lane_faults_pt_count(trimmed) {
+                    out.push(Self::static_expr(
+                        filter,
+                        &format!("Modifier::ModifyPTByCount({mana})"),
+                    ));
+                    emitted_pt = true;
                 } else if let Some(counter) = trimmed.strip_prefix("Count$CardCounters.") {
                     let Some(kind) = super::counter_kind(counter) else {
                         self.note(format!("counter `{counter}`"));
@@ -2816,6 +2839,13 @@ impl Tx<'_> {
                     ));
                     emitted_pt = true;
                 }
+            }
+            if !emitted_pt
+                && let Some(modifier) =
+                    self.counts_the_others(filter, add_p.as_deref(), add_t.as_deref())
+            {
+                out.push(Self::static_expr(filter, &modifier?));
+                emitted_pt = true;
             }
             if !emitted_pt {
                 if let (Some(power), Some(tough)) = (
@@ -3726,6 +3756,10 @@ impl Tx<'_> {
                 ));
                 continue;
             }
+            if key == "SetColor" && trimmed == "ChosenColor" && self.has_chosen_color() {
+                out.push(Self::static_expr(filter, "Modifier::SetColorToChosen"));
+                continue;
+            }
             if trimmed == "All" {
                 out.push(Self::static_expr(
                     filter,
@@ -3743,8 +3777,8 @@ impl Tx<'_> {
                     "Black" => "Color::Black",
                     "Red" => "Color::Red",
                     "Green" => "Color::Green",
-                    // `Colorless` on `AddColor` is meaningless and `ChosenColor`
-                    // is a choice this rule cannot make.
+                    // `Colorless` on `AddColor` is meaningless, and a
+                    // `ChosenColor` nothing chose is not known here.
                     other => {
                         self.note(format!("static ability setting colour `{other}`"));
                         return None;
@@ -6290,6 +6324,7 @@ impl Tx<'_> {
                 || a.contains("ExileMatchingWithSource")
                 || a.contains("ExileTopLinked")
                 || a.contains("RevealUntilFound::ExileLinked")
+                || a.contains("ChooseMove::ExileLinked")
                 || a.contains("Effect::ExileLinked")
                 || a.contains("Effect::exile_linked(")
                 || a.contains("link_to_source: true")
@@ -6509,6 +6544,7 @@ impl Tx<'_> {
                 || part.starts_with("ExileFromHand(")
                 || part.starts_with("ExileFromGraveyard(")
                 || part.starts_with("ExileTopOfLibrary(")
+                || part.starts_with("Do(")
                 || part.starts_with("Discard(")
                 || part == "DiscardRandom"
                 || part == "DiscardHand"
@@ -7191,6 +7227,9 @@ impl Tx<'_> {
         allow_turn_counts: bool,
     ) -> Option<String> {
         let trimmed = def.trim();
+        if let Some(amount) = self.lane_triggers2_history_amount(trimmed) {
+            return Some(amount);
+        }
         if depth < 4
             && let Some(var) = trimmed.strip_prefix("SVar$")
             && !var.contains('/')
@@ -8648,7 +8687,7 @@ mod wave16b_tests {
         ));
         assert!(stack_statics.abilities[3].contains("Modifier::AddType(TypeSet::ENCHANTMENT)"));
 
-        for unsupported_kw in ["Flash", "Assist", "Replicate:3", "Emerge:5 U"] {
+        for unsupported_kw in ["Flash", "Replicate:X", "Emerge:5 U"] {
             assert!(
                 refused(&format!(
                     "Name:Unsupported Stack Grant\nManaCost:3 U\nTypes:Enchantment\n\

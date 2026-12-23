@@ -1425,7 +1425,13 @@ the original announcement remains available to later copies.
 Retargeting compares exact pairs, including when an old illegal target and a
 newly chosen returned incarnation share one arena id. Fixed divided damage keeps
 its shares paired to those identities; even division recomputes over the legal
-resolution targets. New-target events and Ward use the same distinction.
+resolution targets. Shares belong to one group of targets, the first unless the
+division stands inside `Effect::WithSecondTarget` (`engine::division`,
+`StackDivision`), and move only when a target of that group is changed.
+Retargeting has no card to ask, so it tells the group from the requirements:
+the second one where the first names a single target and the second several.
+`lints::shapes` keeps that the same answer: it lets only a trigger with at most
+one first target divide among its second ones. New-target events and Ward use the same distinction.
 Historical target projections carry their own entitled identity and do not
 link a target arrow to a newer object. Integration acceptance is tracked in
 `docs/set-progress.md`.
@@ -2079,6 +2085,17 @@ op tells its check from its first entry. A died or returned permanent is
 matched on `ltb_characteristics` (CR 608.2h); damage is the source's own,
 after prevention.
 
+An effect that comes back to itself (a capture, a repetition, a change of
+target group, two piles) runs its instructions spliced into the program with
+itself behind them, and keeps a frame until it is reached again. It knows the
+frame by `Resolution::instructions_left`: how many instructions follow, those
+of the programs around a branch included. A branch (`run_nested_with`) runs as
+a program of its own, so counting from its own end alone gave the inner of two
+such effects the outer one's frame. Games below rules revision 6 still count that
+way until a branch has taken a frame once in the resolution (`frame_taken`),
+which is as far as any recorded game went; without that end the outer effect
+would begin again for ever.
+
 Each-player instructions (`DealDamage` to players, `LoseLife`, `GainLifeFor`,
 `DrawCardsFor`) read their amount once per player through
 `resolve::amount_for_player`, every player's before anything happens, with
@@ -2300,9 +2317,11 @@ one function per kind of announcement (a cast, an activation, a trigger going
 on the stack, the later questions of one already there), each handing
 `eval::target_count` its own facts, X, the event's amount, the gift and the
 bargain. The settled form is an ordinary number, so the questions, their
-answers and `Pending::ChooseTargets` need nothing new. The object on the stack
-keeps the *printed* requirement and nothing evaluates it again: what it counted
-may have been its own cost. An offer has no announcement yet, so
+answers and `Pending::ChooseTargets` need nothing new. Nothing evaluates the
+count again: what it counted may have been its own cost. A spell on the stack
+keeps the *printed* requirement, an activated ability the settled one it was
+asked with, and what reads either later (CR 608.2b's check, a copy's new
+targets) asks what may be targeted, not how many. An offer has no announcement yet, so
 `casting::announced_counts` asks whether any one of them, with the gift or
 without, finds its targets, all instances under the same announcement; and the
 gift and bargain questions are left out where their answer would lead to a cast
@@ -3590,3 +3609,29 @@ faces, subject to ordinary timing and land limits. Waiving the mana cost does
 not waive cost increases or additional costs. Restricted mana and spend riders
 also inspect the prospective spell face during both the offer and payment;
 creature-only mana cannot pay the tax on a noncreature Adventure.
+
+## Damage dealt at one time
+
+The journal has one `DamageDealt` row for each source and recipient. For
+`Trigger::DamageAtOnce` the rows that are one event have to be known: combat
+damage is one event for a step, and for the rest `JournalEntry::same_damage`
+marks a row dealt together with the damage row before it. The damage of one
+sentence is dealt together (`resolve::damage_together`), so "deals 2 damage to
+each creature and each player" (one event, CR 120.3) stays one event where it
+is written as two instructions, and damage a later instruction deals is
+another. The mark is in no state hash.
+
+## Several modes of a triggered ability
+
+An ability with `TriggerModes` other than `ONE` keeps a set of modes, bit `i`
+for mode `i`, where the others keep one mode's index: in
+`PendingTrigger::chosen_mode` while it waits, and on the stack in
+`GameObject::modes` with `mode_index` empty, as a modal spell keeps its set.
+`GameObject::announced_modes` hands on whichever there is, and
+`trigger_modes::clause` finds the n-th instance of "target" among the chosen
+modes, in printed order (CR 700.2c); `ability_target_req` and its two
+companions ask it, so nothing else has to know. `engine/several_modes.rs`
+offers the sets and carries the modes out, each with its own targets
+(`Resolution::subject` modal steps, CR 608.2b for a mode whose target is
+gone). `AbilityDef::several_trigger_modes` is the one place that says which
+abilities these are. An ability granted by an effect chooses one mode.
