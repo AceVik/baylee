@@ -333,9 +333,13 @@ fn a_canvas_drawn_smaller_keeps_the_rows_of_the_pack() {
         assert_eq!(cards.len(), size);
         assert!(apart(&cards));
         let (head, foot) = (bench.at("leave")[0], bench.at("pick")[0]);
+        // Two real pixels, which is what two rows can lose to rounding.
+        let slack = 2. / ui;
         for card in &cards {
-            assert!(card.min.y >= head.max.y - 1., "{size}: over the head");
-            assert!(card.max.y <= foot.min.y + 1., "{size}: over the foot");
+            assert!(
+                card.min.y >= head.max.y - slack && card.max.y <= foot.min.y + slack,
+                "{size}: {card:?} between {head:?} and {foot:?}"
+            );
         }
     }
 }

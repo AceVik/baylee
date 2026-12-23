@@ -101,11 +101,14 @@ fn one_click_only_chooses_and_escape_takes_it_back() {
     assert_eq!(lobby(&app).draft.card, None);
     assert!(lobby(&app).draft.open, "Escape cleared the choice alone");
     assert!(acts(&pod).is_empty());
-    // A press that was meant for the pack before this one does nothing.
-    press(&mut app, Press::Draft(Action::Take(slot(1, 2, 0))));
+    // A press that was meant for another pack does nothing.
+    let stale = Press::Draft(Action::Take(slot(1, 2, 0)));
+    app.world_mut().spawn(stale);
+    press(&mut app, stale);
     app.update();
     assert!(acts(&pod).is_empty());
-    press(&mut app, Press::Draft(Action::Take(slot(1, 1, 0))));
+    press(&mut app, Press::Draft(Action::Choose(slot(1, 1, 0))));
+    press(&mut app, Press::Draft(Action::Confirm));
     app.update();
     assert_eq!(acts(&pod).len(), 1);
 }
@@ -121,7 +124,8 @@ fn the_page_says_which_way_the_packs_go() {
             .picking()
             .map(|view| (view.round, view.pick))
             .unwrap();
-        press(&mut app, Press::Draft(Action::Take(slot(round, pick, 0))));
+        press(&mut app, Press::Draft(Action::Choose(slot(round, pick, 0))));
+        press(&mut app, Press::Draft(Action::Confirm));
         app.update();
     }
     let right = said(&mut app);

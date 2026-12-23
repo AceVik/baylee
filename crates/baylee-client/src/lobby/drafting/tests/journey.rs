@@ -93,7 +93,8 @@ fn a_whole_draft_is_played_by_the_keyboard() {
         rounds += 1;
         assert!(rounds < 10);
     }
-    assert_eq!(rounds, lobby(&app).draft.seats().min(8) - 1);
+    // The arrow went from eight seats to six.
+    assert_eq!(rounds, 5);
     assert!(presses(&mut app).contains(&Press::Draft(Action::Save)));
 }
 
