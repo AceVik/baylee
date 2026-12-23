@@ -8,7 +8,8 @@
 //! before stands only while it is read again: after a change that nobody
 //! confirmed, and after a read that failed, it is not shown as current.
 
-use super::photo::{self, Trouble};
+mod photo;
+
 use super::{AccountPress, Site};
 use crate::filepick::{self, Answer, Kind};
 use crate::lobby::LobbyState;
@@ -25,7 +26,11 @@ use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use image::RgbaImage;
+use photo::Trouble;
 use std::sync::{Arc, Mutex, mpsc};
+
+/// Whether this build can have a session at Central of its own.
+pub(crate) const SESSIONS: bool = true;
 
 /// How far the account was read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -906,17 +911,29 @@ pub(super) fn install(app: &mut App) {
         .add_systems(Update, (tend, crop_keys, follow_crop).chain());
 }
 
-/// A made-up account for pictures of the page (dev-control's `/shell`
-/// `account_page`): with everything a Central answers (`all`), before it has
+/// A made-up account for pictures (dev-control's `/shell`): signed in at
+/// Central (`central_lobby`), and what its page read (`account_page`): with everything a Central answers (`all`), before it has
 /// a display name (`unnamed`), with parts that got no answer (`silent`), or
 /// with what a Central from before 22.12.2026 did (`website`).
 #[cfg(feature = "dev-control")]
-pub(crate) fn show_sample(state: &mut LobbyState, which: Option<&str>) -> Option<String> {
+pub(crate) fn show_sample(
+    state: &mut LobbyState,
+    sign_in: bool,
+    which: Option<&str>,
+) -> Vec<String> {
     use baylee_account::email::EmailState;
     use baylee_account::owner::{PlaySession, SessionInfo};
     use baylee_account::{AccountSummary, OwnPicture, SignedIn};
 
-    let which = which.filter(|which| ["all", "unnamed", "silent", "website"].contains(which))?;
+    let mut said = Vec::new();
+    if sign_in {
+        crate::lobby::central::demo_central_lobby(state);
+        said.push("\"central_lobby\":true".to_owned());
+    }
+    let known = ["all", "unnamed", "silent", "website"];
+    let Some(which) = which.filter(|which| known.contains(which)) else {
+        return said;
+    };
     let began = 1_798_000_000;
     let session = |kind| SessionInfo {
         current: kind == SessionKind::Native,
@@ -971,7 +988,8 @@ pub(crate) fn show_sample(state: &mut LobbyState, which: Option<&str>) -> Option
     state.account.asker.epoch += 1;
     know(state, own);
     state.account.page = Page::Read;
-    Some(format!("\"account_page\":\"{which}\""))
+    said.push(format!("\"account_page\":\"{which}\""));
+    said
 }
 
 #[cfg(test)]

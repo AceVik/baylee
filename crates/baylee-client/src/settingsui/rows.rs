@@ -88,8 +88,8 @@ impl Out<'_, '_, '_> {
             // The browser fetches each recording when it is first needed.
             (Row::Music, Coming::Fetched) => Phrase::MusicLoading,
             (Row::Music, Coming::GivenUp) => Phrase::MusicGivenUp,
-            // There it is the only row for all of the account.
-            (Row::OnWebsite, _) if cfg!(target_arch = "wasm32") => Phrase::HelpOnWebsiteBrowser,
+            // Without a session it is the only row for all of the account.
+            (Row::OnWebsite, _) if !crate::account::SESSIONS => Phrase::HelpOnWebsiteBrowser,
             _ => def.help,
         };
         // Accessibility remains adjustable before admission to a gateway.

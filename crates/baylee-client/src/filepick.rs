@@ -131,6 +131,19 @@ fn without_a_file(waited: f64) -> Answer {
     }
 }
 
+// PLATFORM-TODO(android): the document pickers named above.
+#[cfg(not(any(
+    windows,
+    target_os = "macos",
+    target_os = "linux",
+    target_arch = "wasm32"
+)))]
+mod dialog {
+    pub(super) const AVAILABLE: bool = false;
+
+    pub(super) fn install(_: &mut bevy::prelude::App) {}
+}
+
 #[cfg(any(
     windows,
     target_os = "macos",
@@ -224,19 +237,6 @@ mod dialog {
     pub(super) fn install(app: &mut App) {
         app.init_non_send::<Open>().add_systems(Update, run);
     }
-}
-
-// PLATFORM-TODO(android): the document pickers named above.
-#[cfg(not(any(
-    windows,
-    target_os = "macos",
-    target_os = "linux",
-    target_arch = "wasm32"
-)))]
-mod dialog {
-    pub(super) const AVAILABLE: bool = false;
-
-    pub(super) fn install(_: &mut bevy::prelude::App) {}
 }
 
 /// Opens what a screen asked for and brings the answer back.

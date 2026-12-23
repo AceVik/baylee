@@ -11,11 +11,11 @@
 // this there.
 #[cfg(not(target_arch = "wasm32"))]
 mod desk;
-#[cfg(not(target_arch = "wasm32"))]
-mod photo;
 #[cfg(target_arch = "wasm32")]
 mod desk {
     use super::{AccountPress, LobbyState};
+
+    pub(crate) const SESSIONS: bool = false;
 
     /// Nothing is kept: there is nothing to ask.
     #[derive(Default)]
@@ -42,7 +42,7 @@ pub(crate) use desk::show_sample;
 pub(crate) use desk::tests::all as sample;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use desk::{CropView, Page, Photo, Work, ZoomSlider, cut_out, start_dragging, words};
-pub(crate) use desk::{Desk, remove_picture, take_name};
+pub(crate) use desk::{Desk, SESSIONS, remove_picture, take_name};
 
 use crate::lobby::LobbyState;
 use baylee_client_core::i18n::Lang;
@@ -129,8 +129,7 @@ pub(crate) fn drawn(row: Row, state: &LobbyState) -> bool {
         // Asked of the gateway. An account of Central's ends on the website,
         // and a page in the browser cannot ask for it.
         Row::DeleteAccount => {
-            state.lobby.token().is_some()
-                && !(cfg!(target_arch = "wasm32") && state.lobby.central_bound())
+            state.lobby.token().is_some() && (SESSIONS || !state.lobby.central_bound())
         }
         _ => true,
     }

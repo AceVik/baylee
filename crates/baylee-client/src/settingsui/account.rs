@@ -9,16 +9,16 @@ use bevy::prelude::*;
 
 use super::View;
 use super::rows::{Out, RowMark};
-use crate::account::{AccountPress, Site, drawn};
+use crate::account::{AccountPress, SESSIONS, Site, drawn};
 use crate::lobby::{Press, SettingsPress};
 use crate::shellkit::controls::{self, Weight};
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::{avatar, tokens};
 
-#[cfg(not(target_arch = "wasm32"))]
-mod central;
 // PLATFORM(browser): a page has no session at Central; the website does all of
 // this there.
+#[cfg(not(target_arch = "wasm32"))]
+mod central;
 #[cfg(target_arch = "wasm32")]
 mod central {
     use super::{Out, View};
@@ -150,12 +150,12 @@ fn identity(out: &mut Out, view: &View) {
 /// The website's buttons, which every build and every sign-in has.
 fn on_website(out: &mut Out) {
     let lang = out.lang;
-    // PLATFORM(browser): there it stands for the picture and the address too,
-    // which come first.
-    let site = if cfg!(target_arch = "wasm32") {
-        Site::Profile
-    } else {
+    // Without a session it stands for the picture and the address too, which
+    // come first.
+    let site = if SESSIONS {
         Site::Security
+    } else {
+        Site::Profile
     };
     let go = out.button(
         "website",
@@ -233,13 +233,14 @@ mod tests {
                             let high = at.height();
                             assert!(high < 40.0, "an address in {high} px of lines");
                         }
-                        // The glyphs too, not only their box.
+                        // The glyphs too, not only their box; the space a line
+                        // was broken at hangs over.
                         if let (Some(node), Some(glyphs)) = (
                             app.world().get::<ComputedNode>(entity),
                             app.world().get::<bevy::text::TextLayoutInfo>(entity),
                         ) {
                             assert!(
-                                glyphs.size.x <= node.size.x + 1.0,
+                                glyphs.size.x <= node.size.x + 8.0,
                                 "{what}, {lang:?}, {width}: {:?} is {} wide in {}",
                                 app.world().get::<Text>(entity),
                                 glyphs.size.x,
