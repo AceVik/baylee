@@ -129,9 +129,9 @@ fn a_table_with_a_password_is_watched_only_when_the_host_says_so() {
         for c in password.chars() {
             lobby.type_char(c);
         }
-        let draft = TableDraft {
+        let draft = crate::lobby::play::TableDraft {
             spectators: said,
-            ..TableDraft::default()
+            ..Default::default()
         };
         let Some(LobbyRequest::CreateGame {
             password: sent,
