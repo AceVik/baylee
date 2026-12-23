@@ -1551,6 +1551,9 @@ partners. Count each partner copy per linked spell and separate unknown
 entry patterns, known nonmatches (including no ability) and matches.
 These counts measure opportunities in the menus, regardless of which
 action the pilot chose. They cannot establish that an ability resolved.
+Pass `--require-casts` to `verify_deck_plan` to require frame bindings
+and these summaries for every game. It checks the denominators per game
+before adding them up. Only the producer can reconstruct the links.
 
 Use `--require-frames` for new runs. The per-game `e11_bindings` receipt
 links each neural decision to the SHA-256 of its JSONL row without the

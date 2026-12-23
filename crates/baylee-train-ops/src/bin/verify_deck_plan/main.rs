@@ -10,6 +10,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
+mod casts;
 mod catalog;
 mod frames;
 #[cfg(test)]
@@ -28,6 +29,9 @@ struct Args {
     /// Require replay and a binding for each accepted neural input in every game.
     #[arg(long)]
     require_frames: bool,
+    /// Additionally check hand-cast and partner counts for all E11 games.
+    #[arg(long)]
+    require_casts: bool,
     /// Additionally match all frame receipts to a frozen net.pt and graphs/ directory.
     #[arg(long, requires = "current_catalog")]
     frozen_root: Option<PathBuf>,
@@ -174,6 +178,7 @@ enum Mode {
 struct Evidence {
     mode: Option<Mode>,
     totals: Counts,
+    casts: Option<casts::Totals>,
 }
 
 impl Evidence {
@@ -189,6 +194,15 @@ impl Evidence {
             _ => anyhow::bail!("incomplete replay evidence"),
         };
         ensure!(self.mode.is_none_or(|m| m == mode), "mixed replay evidence");
+        let coverage = receipt.get("e11_cast_coverage");
+        ensure!(
+            self.mode.is_none() || self.casts.is_some() == coverage.is_some(),
+            "mixed cast coverage"
+        );
+        ensure!(
+            coverage.is_none() || mode == Mode::Frames,
+            "cast coverage requires frames"
+        );
         ensure!(!require || replay.is_some(), "missing E11 replay receipt");
         if let Some(hash) = exact {
             ensure!(
@@ -204,6 +218,11 @@ impl Evidence {
                 .checked_add(counts.trigger_orders)
                 .and_then(|n| n.checked_add(counts.single_groups));
             ensure!(sum == Some(u64::from(rows)), "E11 replay count differs");
+            if let Some(value) = coverage {
+                self.casts
+                    .get_or_insert_with(Default::default)
+                    .add(value, rows)?;
+            }
             self.totals.converted += counts.converted;
             self.totals.trigger_orders += counts.trigger_orders;
             self.totals.single_groups += counts.single_groups;
@@ -323,8 +342,15 @@ fn verify_rows(dir: &Path, trial: &Value, require: bool) -> Result<(usize, u64, 
 fn verify(args: &Args) -> Result<(usize, u64, Evidence)> {
     let mut trial = read_json(&args.trial.join("result.json"))?;
     check_trial(&trial)?;
-    let require = args.require_replay || args.require_frames || args.frozen_root.is_some();
+    let require = args.require_replay
+        || args.require_frames
+        || args.require_casts
+        || args.frozen_root.is_some();
     let (games, decisions, evidence) = verify_rows(&args.trial, &trial, require)?;
+    ensure!(
+        !args.require_casts || evidence.casts.is_some(),
+        "missing E11 cast coverage"
+    );
     if args.require_frames || args.frozen_root.is_some() {
         ensure!(
             evidence.mode == Some(Mode::Frames),
@@ -395,6 +421,12 @@ fn main() -> Result<()> {
     }
     if bound {
         println!("Verified the trace and record bindings for all {decisions} rows.");
+    }
+    if let Some(casts) = evidence.casts {
+        println!(
+            "Reported E11 cast opportunities {}",
+            serde_json::to_string(&casts)?
+        );
     }
     if args.frozen_root.is_some() {
         println!("Verified the frozen checkpoint, FP32 K2 export and exact catalog.");
