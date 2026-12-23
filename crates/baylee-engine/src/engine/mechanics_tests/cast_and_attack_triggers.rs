@@ -328,8 +328,7 @@ fn what_the_spell_was_cast_at_is_taken_and_untapped() {
     let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
     let ogre = the(&engine, ZoneLocation::Battlefield, OGRE);
     for id in [bear, ogre] {
-        let object = engine.state.object_mut(id).unwrap();
-        object.status.insert(crate::object::Status::TAPPED);
+        assert!(engine.state.set_tapped(id, true));
     }
     cast(&mut engine, me(), SPELL);
     aim(&mut engine, me(), &[bear, ogre], &[]);
@@ -419,8 +418,7 @@ fn it_is_untapped_and_hurries_on_your_own_turn_only() {
         );
         to_main(&mut engine, if mine { me() } else { them() });
         let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
-        let object = engine.state.object_mut(bear).unwrap();
-        object.status.insert(crate::object::Status::TAPPED);
+        assert!(engine.state.set_tapped(bear, true));
         cast(&mut engine, me(), SPELL);
         aim(&mut engine, me(), &[bear], &[]);
         settle(&mut engine, me());

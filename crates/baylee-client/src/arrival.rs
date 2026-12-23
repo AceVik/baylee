@@ -7,6 +7,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
+use std::time::Duration;
 
 use baylee_client_core::{
     i18n::{Lang, Phrase},
@@ -20,12 +21,15 @@ use bevy::{
         extract_resource::{ExtractResource, ExtractResourcePlugin},
         mesh::RenderMesh,
         render_asset::RenderAssets,
-        render_resource::{AsBindGroup, CachedPipelineState, PipelineCache, ShaderType},
+        render_resource::{
+            AsBindGroup, CachedPipelineState, PipelineCache, PipelineDescriptor, ShaderType,
+        },
         texture::GpuImage,
     },
     shader::ShaderRef,
     window::PrimaryWindow,
 };
+use web_time::Instant;
 
 use crate::{Duel, DuelCommand, DuelPhase, InstalledHost, hud::UiFonts};
 
@@ -266,31 +270,58 @@ fn close_table(
     }
 }
 
+/// How long the cover waits for drawing pipelines that make no headway.
+const PATIENCE: Duration = Duration::from_secs(15);
+
+/// The pipelines still waiting once everything else of the scene is there. The
+/// renderer leaves out what has no pipeline, so a table without one ornament is
+/// better than a cover for ever.
+#[derive(Default)]
+struct Stalled {
+    waiting: usize,
+    since: Option<Instant>,
+}
+
+impl Stalled {
+    /// Whether as many as ever have waited for all of [`PATIENCE`].
+    fn past(&mut self, waiting: usize, now: Instant) -> bool {
+        if waiting != self.waiting {
+            *self = Self::default();
+            self.waiting = waiting;
+        }
+        let since = *self.since.get_or_insert(now);
+        waiting > 0 && now.duration_since(since) >= PATIENCE
+    }
+}
+
 fn acknowledge(
     request: Res<Prepared>,
     images: Res<RenderAssets<GpuImage>>,
     meshes: Res<RenderAssets<RenderMesh>>,
     pipelines: Res<PipelineCache>,
     mut stable: Local<(u64, u8)>,
+    mut stalled: Local<Stalled>,
 ) {
     if !request.requested {
         *stable = (0, 0);
+        *stalled = Stalled::default();
         return;
     }
     let failed = pipelines
         .pipelines()
         .any(|p| matches!(&p.state, CachedPipelineState::Err(error) if !matches!(error, bevy::shader::ShaderCacheError::ShaderNotLoaded(_) | bevy::shader::ShaderCacheError::ShaderImportNotYetAvailable)));
     request.failed.store(failed, Ordering::Relaxed);
-    let ready = !failed
-        && pipelines.waiting_pipelines().next().is_none()
-        && request
-            .images
-            .iter()
-            .all(|id| images.get(id.id()).is_some())
+    let scene = request
+        .images
+        .iter()
+        .all(|id| images.get(id.id()).is_some())
         && request
             .meshes
             .iter()
             .all(|id| meshes.get(id.id()).is_some());
+    let waiting = pipelines.waiting_pipelines().count();
+    let given_up = stalled.past(if scene { waiting } else { 0 }, Instant::now());
+    let ready = !failed && scene && (waiting == 0 || given_up);
     if stable.0 != request.generation || !ready {
         *stable = (request.generation, 0);
     }
@@ -298,12 +329,32 @@ fn acknowledge(
         stable.1 = stable.1.saturating_add(1);
         // Covers extraction, texture upload, specialization, layout and a
         // submitted frame. This counts prepared frames, not elapsed time.
+        if given_up && stable.1 == 3 {
+            warn!("arrival: opened without {}", unfinished(&pipelines));
+        }
         if stable.1 >= 3 {
             request
                 .acknowledged
                 .store(request.generation, Ordering::Release);
         }
     }
+}
+
+/// The shaders of the pipelines that are not done, for the log.
+fn unfinished(pipelines: &PipelineCache) -> String {
+    let names: Vec<_> = pipelines
+        .pipelines()
+        .filter(|p| !matches!(p.state, CachedPipelineState::Ok(_)))
+        .map(|p| match &p.descriptor {
+            PipelineDescriptor::RenderPipelineDescriptor(d) => {
+                let shader = d.fragment.as_ref().and_then(|f| f.shader.path());
+                format!("{:?} {shader:?}", d.label)
+            }
+            PipelineDescriptor::ComputePipelineDescriptor(d) => format!("{:?}", d.label),
+            PipelineDescriptor::MeshPipelineDescriptor(d) => format!("{:?}", d.label),
+        })
+        .collect();
+    names.join(", ")
 }
 
 pub(super) fn fonts_ready(
@@ -1131,6 +1182,23 @@ mod tests {
         journey.departure = None;
         journey.destination = Destination::Table;
         assert!(!wait_for_scenery(&journey, 0.1, false));
+    }
+
+    /// A pipeline that never comes keeps the cover for a while and not for
+    /// ever; one after the other arriving is headway, however slow.
+    #[test]
+    fn the_cover_gives_up_only_on_pipelines_that_make_no_headway() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let mut stalled = Stalled::default();
+        assert!(!stalled.past(3, at(0)));
+        assert!(!stalled.past(3, at(14)));
+        assert!(!stalled.past(2, at(16)), "one of them arrived");
+        assert!(!stalled.past(2, at(30)));
+        assert!(stalled.past(2, at(31)));
+        assert!(!stalled.past(0, at(60)), "nothing is missing");
+        assert!(!stalled.past(0, at(90)));
+        assert!(!stalled.past(1, at(91)), "a new one gets its own time");
     }
 
     #[test]
