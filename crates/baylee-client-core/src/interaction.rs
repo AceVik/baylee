@@ -398,6 +398,13 @@ pub enum Prompt {
         /// The card, in the pool's English.
         card: &'static str,
     },
+    /// Whether an optional ability does what it says with the counters it is
+    /// about ("the same number and kind of counters"). Only
+    /// [`Interaction::prompt_in`] names them, off what resolves.
+    MayDoWithCounters {
+        /// The counters, by kind.
+        counters: Vec<baylee_view::CounterEntry>,
+    },
     /// Which of these a creature that enters attacking attacks, none for the
     /// player. Only [`Interaction::prompt_in`] says so: it is read off what
     /// the view shows the cards to be.
@@ -1132,6 +1139,10 @@ impl Interaction {
         reselects(&self.pending, view)
             .map(Prompt::Reselect)
             .or_else(|| pile_use(&self.pending, view).map(Prompt::TakePile))
+            .or_else(|| {
+                let counters = combat_and_fate::about_counters(&self.pending, view)?.to_vec();
+                Some(Prompt::MayDoWithCounters { counters })
+            })
     }
 
     /// The one permanent this question is about, where it names one: the
