@@ -6,14 +6,14 @@ use crate::common;
 use baylee_protocol::v1::{self, Envelope};
 use common::{Gateway, Socket, http, json_field, next_msg, send};
 
-async fn next(ws: &mut Socket) -> v1::envelope::Msg {
+pub async fn next(ws: &mut Socket) -> v1::envelope::Msg {
     tokio::time::timeout(common::WAIT_BUDGET, next_msg(ws))
         .await
         .expect("control response deadline")
         .expect("control message")
 }
 
-async fn agent(gw: &Gateway) -> Socket {
+pub async fn agent(gw: &Gateway) -> Socket {
     let mut ws = common::dial(&format!("ws://127.0.0.1:{}/agent/ws", gw.port))
         .await
         .unwrap();
@@ -38,7 +38,7 @@ async fn agent(gw: &Gateway) -> Socket {
     ws
 }
 
-fn create(gw: &Gateway, name: &str) -> (String, String) {
+pub fn create(gw: &Gateway, name: &str) -> (String, String) {
     let token = common::login(gw.port, name, name);
     let (code, body) = http(
         gw.port,
@@ -59,7 +59,7 @@ fn create(gw: &Gateway, name: &str) -> (String, String) {
     (token, json_field(&body, "game_id").to_string())
 }
 
-async fn ordered(agent: &mut Socket, id: &str) -> v1::StartEngine {
+pub async fn ordered(agent: &mut Socket, id: &str) -> v1::StartEngine {
     let v1::envelope::Msg::StartEngine(start) = next(agent).await else {
         panic!("start order")
     };
@@ -67,7 +67,7 @@ async fn ordered(agent: &mut Socket, id: &str) -> v1::StartEngine {
     start
 }
 
-async fn engine(start: &v1::StartEngine) -> Socket {
+pub async fn engine(start: &v1::StartEngine) -> Socket {
     let mut ws = common::dial(&start.gateway_url).await.unwrap();
     send(
         &mut ws,

@@ -2794,8 +2794,9 @@ paths:
       description: |-
         Ends a running game the way games end, through its
         engine: every seat is told why, nobody wins or loses, and the record
-        ends there. An engine that has not ended it after 10 seconds, or a game
-        with no engine attached, is ended by the gateway itself.
+        ends there. A game that ended by its rules before the order came keeps its
+        result. An engine that has not ended it after two minutes, or a game with
+        no engine attached, is ended by the gateway itself.
       operationId: close_game
       tags:
       - Admin
@@ -2828,7 +2829,7 @@ paths:
         required: true
       responses:
         "202":
-          description: The engine was told, or the game ended
+          description: The game ended by this order
         "400":
           description: >-
             No valid `X-Baylee-Admin`, not a reason to close (an unknown field included),
@@ -2860,7 +2861,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: The table is not being played
+          description: >-
+            The table is not being played, the game ended by its rules before the order
+            came, or another order for it is on its way
           content:
             application/json:
               schema:
@@ -2884,6 +2887,14 @@ paths:
               description: "Seconds to wait: 300"
         "503":
           description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "504":
+          description: >-
+            The engine has the order and did not answer within seven seconds; the game ends
+            as soon as it does, or after two minutes
           content:
             application/json:
               schema:

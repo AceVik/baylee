@@ -51,7 +51,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
     /// asked: nobody won or lost, and the record ends where the game was
     /// closed. A game already over is left alone.
     pub(crate) fn close(&mut self, reason: &str) -> Vec<Envelope> {
-        self.closed(reason, "closed by an admin")
+        self.closed(reason, baylee_protocol::CLOSED_BY_ADMIN)
     }
 
     /// [`Self::close`], with what `GameEnded` gives as the reason.

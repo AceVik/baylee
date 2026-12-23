@@ -141,6 +141,10 @@ pub const ENGINE_LINK: u32 = 2;
 /// stored record: one from before would start the game anew instead.
 pub const RESUMING_LINK: u32 = 1;
 
+/// What `GameEnded` gives as the reason when `CloseGame` ended the game. Any
+/// other reason is an end of the game's own, which the order came too late for.
+pub const CLOSED_BY_ADMIN: &str = "closed by an admin";
+
 /// Duration of the shared portal flight; clocks start after arrival.
 pub const TABLE_ENTRANCE_MS: u64 = 1_650;
 

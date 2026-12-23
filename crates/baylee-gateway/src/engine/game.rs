@@ -279,6 +279,9 @@ async fn resume_record(
     }
 }
 
+/// How long what an engine sent before its link broke is still read.
+const LAST_WORDS: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// One game's routing: seat frames both ways, until the game ends.
 async fn pump_engine(
     state: &Shared,
@@ -293,14 +296,19 @@ async fn pump_engine(
     let mut outboxes = Vec::new();
     let mut watchers = None;
     let traffic = crate::metrics::traffic_of(state, game_id);
+    let mut deaf_until: Option<tokio::time::Instant> = None;
     loop {
         tokio::select! {
             outbound = rx.recv() => {
                 let Some(outbound) = outbound else { return };
-                if send_queued(socket, &outbound, rx).await.is_err() {
-                    return;
+                // An engine hangs up after its last frames, and the game's
+                // result is one of them: what it sent is still read.
+                if deaf_until.is_none() && send_queued(socket, &outbound, rx).await.is_err() {
+                    deaf_until = Some(tokio::time::Instant::now() + LAST_WORDS);
                 }
             }
+            () = tokio::time::sleep_until(deaf_until.unwrap_or_else(tokio::time::Instant::now)),
+                if deaf_until.is_some() => return,
             frame = socket.recv() => {
                 match next_envelope(frame) {
                     Incoming::Msg(v1::envelope::Msg::SeatFrame(seat_frame)) => {
@@ -329,6 +337,11 @@ async fn pump_engine(
                     // Never forwarded: the record is omniscient (#315).
                     Incoming::Msg(v1::envelope::Msg::GameRecordChunk(piece)) => {
                         let was_cut = record.cut();
+                        if piece.last
+                            && let Some(game) = state.lobby.lock().games.get_mut(game_id)
+                        {
+                            game.ending.recorded = true;
+                        }
                         record.take(piece);
                         // No longer the whole game, so not one a restart
                         // could resume (`keep`).
@@ -382,7 +395,7 @@ fn engine_ended(
     ended: &v1::GameEnded,
 ) {
     tracing::info!(game_id, winners = ?ended.winners, reason = ended.reason, "game over");
-    let (ranked, party, valid_ending) = {
+    let (ranked, party, valid_ending, closing) = {
         let mut lobby = state.lobby.lock();
         let Some(game) = lobby.games.get_mut(game_id) else {
             return;
@@ -401,7 +414,8 @@ fn engine_ended(
                 .ended(game_id, &ended.winners, ended.turn, &ended.reason);
         }
         let party = game.world.as_ref().map(crate::world::duel::Binding::party);
-        (game.ranked.is_some(), party, valid_ending)
+        let closing = game.ending.ordered.take();
+        (game.ranked.is_some(), party, valid_ending, closing)
     };
     let valid_duel = record.complete() && matches!(ended.winners.as_slice(), [] | [0 | 1]);
     record.ended(crate::record::Ending {
@@ -432,4 +446,7 @@ fn engine_ended(
         crate::record::finalizing(state, game_id, stored);
     }
     end_game(state, game_id);
+    if let Some(closing) = closing {
+        let _ = closing.send(ended.reason == baylee_protocol::CLOSED_BY_ADMIN);
+    }
 }

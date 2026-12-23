@@ -542,15 +542,16 @@ struct ManageClose {
 /// @security bearer
 /// @path-param id: String "The game's id"
 /// @body `$ManageClose`
-/// @return 202: "The engine was told, or the game ended"
+/// @return 202: "The game ended by this order"
 /// @return 400: `$ErrorBody` "Not an order to close (an unknown field included), or no reason, one over 200 characters or of two lines"
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
 /// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, was used before, or was refused"
 /// @return 404: `$ErrorBody` "No such table"
-/// @return 409: `$ErrorBody` "The table is not being played, the caller sits at it, two hosts run it, or it is an Adventure encounter or a Tower run"
+/// @return 409: `$ErrorBody` "The table is not being played, the game ended by its rules before the order came, another order for it is on its way, the caller sits at it, two hosts run it, or it is an Adventure encounter or a Tower run"
 /// @return 413: "The body is over 4 KiB"
 /// @return 429: `$ErrorBody` "As for a read, or more than ten games followed or ended in a minute"
 /// @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable"
+/// @return 504: `$ErrorBody` "The engine has the order and did not answer within seven seconds; the game ends as soon as it does, or after two minutes"
 async fn close(
     State(state): State<Shared>,
     axum::Extension(admin): axum::Extension<Administrator>,
@@ -576,14 +577,11 @@ async fn close(
     if let Some(why) = why {
         return Err(err(StatusCode::CONFLICT, why.saying()));
     }
-    crate::moderation::close(&state, &game_id, &reason)?;
-    tracing::info!(
-        target: "baylee_gateway::audit",
-        admin = %admin.central,
-        action = "game.close",
-        game = %game_id,
-        "administration from the client: a game ended"
-    );
+    let by = crate::moderation::By {
+        admin: admin.central,
+        door: "client",
+    };
+    crate::moderation::close(&state, &game_id, &reason, by).await?;
     Ok(StatusCode::ACCEPTED)
 }
 

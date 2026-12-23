@@ -37,9 +37,14 @@ pub(crate) const MAX_BAN_REASON: usize = 500;
 /// The longest reason a game is ended with, in characters.
 pub(crate) const MAX_CLOSE_REASON: usize = 200;
 
-/// How long the gateway waits for an engine told to close its game before
-/// it ends the game itself: an engine from before `CloseGame` passes over it.
-const CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long an engine told to end its game may take before the gateway ends
+/// it: long enough for a record that comes over a slow link. The result of a
+/// game that had just ended by its rules comes behind that record.
+const CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// How long whoever ends a game waits to hear what came of it. Their client
+/// gives one exchange ten seconds.
+const CLOSE_ANSWER: std::time::Duration = std::time::Duration::from_secs(7);
 
 /// How a ban reads on a refusal: `{"reason", "until"}`, `until` an RFC 3339
 /// moment in UTC or `null` for good.
@@ -356,33 +361,35 @@ struct CloseOrder {
 }
 
 /// `POST /admin/games/{id}/close {"reason"}`: ends a running game through
-/// its engine (`CloseGame`); `202`. `404` for no such table, `409` for one
-/// that is not being played. An engine that has not ended the game after
-/// [`CLOSE_WAIT`] is let go and the game marked over, as a lost engine's is.
+/// its engine (`CloseGame`); `202` once it ended by that. `404` for no such
+/// table, `409` for one that is not being played or that ended by its rules
+/// before the order came ([`close`]).
 ///
 /// @route POST /admin/games/{id}/close
 /// @scope admin
 /// @summary End a running game
 /// @description Ends a running game the way games end, through its
 /// engine: every seat is told why, nobody wins or loses, and the record
-/// ends there. An engine that has not ended it after 10 seconds, or a game
-/// with no engine attached, is ended by the gateway itself.
+/// ends there. A game that ended by its rules before the order came keeps its
+/// result. An engine that has not ended it after two minutes, or a game with
+/// no engine attached, is ended by the gateway itself.
 /// @tag Admin
 /// @security `adminToken`
 /// @server <http://127.0.0.1:28767> "The admin listener (loopback only)"
 /// @header-param X-Baylee-Admin: String required `pattern=^[\w.-]{1,64}$` "The acting admin's name, for the audit line; ignored when the bearer is a Central admin session, whose account acts"
 /// @path-param id: String "The game's id"
 /// @body `$CloseOrder`
-/// @return 202: "The engine was told, or the game ended"
+/// @return 202: "The game ended by this order"
 /// @return 400: `$ErrorBody` "No valid `X-Baylee-Admin`, not a reason to close (an unknown field included), or no reason, one over 200 characters or of two lines"
 /// @return 401: `$ErrorBody` "The bearer token is neither `BAYLEE_ADMIN_TOKEN` nor a live Central admin session"
 /// @return 403: `$ErrorBody` "A browser's request (`Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode`) or a `Host` that is not this machine, refused before the token is read"
 /// @return 404: `$ErrorBody` "No such table"
-/// @return 409: `$ErrorBody` "The table is not being played"
+/// @return 409: `$ErrorBody` "The table is not being played, the game ended by its rules before the order came, or another order for it is on its way"
 /// @return 413: "The body is over 16 KiB"
 /// @return 429: `$ErrorBody` "Ten wrong tokens in five minutes, or 600 requests in a minute; the right token is refused too until the window passes"
 /// @return-header 429 Retry-After: u64 "Seconds to wait: 300"
 /// @return 503: `$ErrorBody` "The gateway's database is unavailable"
+/// @return 504: `$ErrorBody` "The engine has the order and did not answer within seven seconds; the game ends as soon as it does, or after two minutes"
 async fn close_game(
     State(console): State<Admin>,
     axum::Extension(Actor(actor)): axum::Extension<Actor>,
@@ -392,15 +399,34 @@ async fn close_game(
     let order: CloseOrder = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "send {\"reason\": \"…\"}"))?;
     let reason = reason_of(&order.reason, MAX_CLOSE_REASON)?;
-    close(&console.app, &game_id, &reason)?;
-    tracing::info!(
-        target: "baylee_gateway::audit",
-        admin = %actor,
-        action = "game.close",
-        game = %game_id,
-        "admin console: a game ended"
-    );
+    let by = By {
+        admin: actor,
+        door: "console",
+    };
+    close(&console.app, &game_id, &reason, by).await?;
     Ok(StatusCode::ACCEPTED)
+}
+
+/// Who ends a game, and at which door of the administration.
+pub(crate) struct By {
+    /// The account's id at Central, or the name the console's caller gave.
+    pub(crate) admin: String,
+    /// `console` or `client`.
+    pub(crate) door: &'static str,
+}
+
+impl By {
+    /// Says that they ended `game`: after it ended, and by their order.
+    fn ended(&self, game: &str) {
+        tracing::info!(
+            target: "baylee_gateway::audit",
+            admin = %self.admin,
+            action = "game.close",
+            game = %game,
+            door = self.door,
+            "an administrator ended a game"
+        );
+    }
 }
 
 /// Whether `game` is a ranked match two hosts run together.
@@ -409,18 +435,28 @@ pub(crate) fn two_hosts(game: &crate::lobby::LobbyGame) -> bool {
 }
 
 /// Ends the running game `game_id` through its engine, telling the players
-/// `reason`. An engine that has not ended it after [`CLOSE_WAIT`] is let go and
-/// the game marked over, as a lost engine's is. Both doors of the
+/// `reason`, and answers once it is known what came of it. Both doors of the
 /// administration end games here and nowhere else.
+///
+/// A game that ended by its rules before the order reached its engine keeps its
+/// result: the engine passes over the order, and that is a `409`, not a game
+/// somebody ended. An engine that has not ended the game after [`CLOSE_WAIT`]
+/// is let go and the game marked over, as a lost engine's is. What came of an
+/// order is written down also when whoever gave it no longer waits.
 ///
 /// A ranked match ended here has no result: Central voids it, and nobody's
 /// rating moves.
-pub(crate) fn close(app: &Shared, game_id: &str, reason: &str) -> Result<(), Refusal> {
-    let engine = {
-        let lobby = app.lobby.lock();
+pub(crate) async fn close(
+    app: &Shared,
+    game_id: &str,
+    reason: &str,
+    by: By,
+) -> Result<(), Refusal> {
+    let word = {
+        let mut lobby = app.lobby.lock();
         let game = lobby
             .games
-            .get(game_id)
+            .get_mut(game_id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such table"))?;
         if game.state != crate::lobby::LobbyState::Playing {
             return Err(err(StatusCode::CONFLICT, "that table is not being played"));
@@ -433,40 +469,88 @@ pub(crate) fn close(app: &Shared, game_id: &str, reason: &str) -> Result<(), Ref
                 "that match runs on two hosts and only Baylee Central can end it",
             ));
         }
-        game.engine.clone()
-    };
-    let told = engine.is_some_and(|link| {
-        link.send(baylee_protocol::v1::Envelope {
+        if game.ending.ordered.is_some() {
+            return Err(err(
+                StatusCode::CONFLICT,
+                "that game is being ended already",
+            ));
+        }
+        let (tell, word) = tokio::sync::oneshot::channel();
+        game.ending.ordered = Some(tell);
+        let order = baylee_protocol::v1::Envelope {
             msg: Some(baylee_protocol::v1::envelope::Msg::CloseGame(
                 baylee_protocol::v1::CloseGame {
                     game_id: game_id.to_owned(),
                     reason: reason.to_owned(),
                 },
             )),
-        })
-        .is_ok()
-    });
-    if told {
-        let app = app.clone();
-        let game_id = game_id.to_owned();
-        tokio::spawn(async move {
-            tokio::time::sleep(CLOSE_WAIT).await;
-            let playing = app
-                .lobby
-                .lock()
-                .games
-                .get(&game_id)
-                .is_some_and(|game| game.state == crate::lobby::LobbyState::Playing);
-            if playing {
-                tracing::warn!(game_id, "the engine did not close its game; closed here");
-                crate::engine::end_game(&app, &game_id);
-            }
-        });
-    } else {
+        };
+        game.engine
+            .as_ref()
+            .is_some_and(|link| link.send(order).is_ok())
+            .then_some(word)
+    };
+    let Some(word) = word else {
         // No engine to tell: nothing is running the game.
         crate::engine::end_game(app, game_id);
+        by.ended(game_id);
+        return Ok(());
+    };
+    let (app, game_id) = (app.clone(), game_id.to_owned());
+    let settled = tokio::spawn(async move {
+        let ended = came_of(word, |last| give_up(&app, &game_id, last)).await;
+        if ended {
+            by.ended(&game_id);
+        }
+        ended
+    });
+    match tokio::time::timeout(CLOSE_ANSWER, settled).await {
+        Ok(Ok(true)) => Ok(()),
+        Ok(Ok(false)) => Err(err(
+            StatusCode::CONFLICT,
+            "that game had just ended by its rules, and its result stands",
+        )),
+        Ok(Err(_)) | Err(_) => Err(err(
+            StatusCode::GATEWAY_TIMEOUT,
+            "its engine has the order and has not answered yet",
+        )),
     }
-    Ok(())
+}
+
+/// Whether the order whose engine answers with `word` ended its game.
+///
+/// `give_up` is asked when the engine took longer than [`CLOSE_WAIT`], and for
+/// the last time after as long again: whether the game was ended without it. A
+/// word that never comes because the engine is gone leaves a game that ended
+/// without a result, as ordered.
+async fn came_of(
+    mut word: tokio::sync::oneshot::Receiver<bool>,
+    give_up: impl Fn(bool) -> bool,
+) -> bool {
+    for last in [false, true] {
+        if let Ok(said) = tokio::time::timeout(CLOSE_WAIT, &mut word).await {
+            return said.unwrap_or(true);
+        }
+        if give_up(last) {
+            return true;
+        }
+    }
+    // Its end came in between.
+    word.await.unwrap_or(true)
+}
+
+/// Ends a game whose engine did not, and says whether it did: unless this is
+/// the `last` time, not one whose record is here to its last piece, for the
+/// engine's `GameEnded` comes next on that link.
+fn give_up(app: &Shared, game_id: &str, last: bool) -> bool {
+    let hung = app.lobby.lock().games.get_mut(game_id).is_some_and(|game| {
+        (last || !game.ending.recorded) && game.ending.ordered.take().is_some()
+    });
+    if hung {
+        tracing::warn!(game_id, "the engine did not end its game; ended here");
+        crate::engine::end_game(app, game_id);
+    }
+    hung
 }
 
 #[cfg(test)]
@@ -493,6 +577,43 @@ mod tests {
         );
         assert!(until_of(Some("2026-09-21T14:13:20Z"), now).is_err());
         assert!(until_of(Some("tomorrow"), now).is_err());
+    }
+
+    /// A game that ended by its rules just before the order came keeps its
+    /// result however long its record takes to arrive.
+    #[tokio::test(start_paused = true)]
+    async fn a_result_that_comes_late_is_waited_for() {
+        use std::time::Duration;
+        let after = |late: Duration, said: Option<bool>| {
+            let (tell, word) = tokio::sync::oneshot::channel();
+            tokio::spawn(async move {
+                tokio::time::sleep(late).await;
+                match said {
+                    Some(said) => drop(tell.send(said)),
+                    None => drop(tell),
+                }
+            });
+            word
+        };
+        let never = |_| panic!("it answers in time");
+        for late in [Duration::ZERO, Duration::from_secs(11), CLOSE_WAIT / 2] {
+            assert!(!came_of(after(late, Some(false)), never).await, "{late:?}");
+            assert!(came_of(after(late, Some(true)), never).await, "{late:?}");
+        }
+        assert!(
+            came_of(after(Duration::ZERO, None), never).await,
+            "the engine is gone, and the game with it"
+        );
+        // The last of the record is here, so the end is on its way.
+        let late = CLOSE_WAIT * 3 / 2;
+        assert!(!came_of(after(late, Some(false)), |last| last).await);
+        // An engine that hangs keeps nobody waiting for ever.
+        for (behind_its_record, waited) in [(false, CLOSE_WAIT), (true, CLOSE_WAIT * 2)] {
+            let begun = tokio::time::Instant::now();
+            let word = after(CLOSE_WAIT * 5, Some(false));
+            assert!(came_of(word, |last| last || !behind_its_record).await);
+            assert_eq!(begun.elapsed(), waited);
+        }
     }
 
     #[test]

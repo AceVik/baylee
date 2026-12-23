@@ -4685,17 +4685,21 @@ owner hands that player a new client.
 `POST /admin/games/{id}/close {"reason"}` (1–200 characters, one line)
 ends a running game the way games end, through its engine and never by a
 process killed by hand: `404` for no such table, `409` for one that is
-not being played, else `202`. The gateway sends the game's engine
+not being played. The gateway sends the game's engine
 `CloseGame { game_id, reason }` (envelope field 38, engine link only). The
 engine (`EngineRunner::close`) sends every attached seat and the
 spectators `GameClosed { reason }` (field 39), the rest of the record as
 its last piece, and `GameEnded` with no winners and the reason `closed by
 an admin`; the gateway then ends the game and stops the engine as for any
-other end. The rules are not asked: nobody won or lost, nothing is
+other end. The answer says what came of it: `202` once the game ended by this
+order, and only then is there an audit line; `409` when it had ended by its
+rules before the order came, whose result stands, or when another order for it
+is on its way; `504` when the engine has not answered within seven seconds,
+which changes nothing about the order. The rules are not asked: nobody won or lost, nothing is
 journaled, and the record ends where the game was closed. An engine that
-has not ended the game after 10 seconds (one from before `CloseGame`
-passes over it), or a game with no engine attached, is ended by the
-gateway itself, as a lost engine's is. A ranked match two hosts run together
+has not ended the game after two minutes, or a game with no engine attached,
+is ended by the gateway itself, as a lost engine's is; one that sent the last
+piece of its record has as long again, for its `GameEnded` is next on the link. A ranked match two hosts run together
 is `409`: one of them cannot end it for both. An administrator's client asks
 for the same, for fewer kinds of game, through `POST /manage/games/{id}/close`
 (§"Administration from the client").

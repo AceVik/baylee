@@ -2102,7 +2102,7 @@ paths:
         required: true
       responses:
         "202":
-          description: The engine was told, or the game ended
+          description: The game ended by this order
         "400":
           description: >-
             Not an order to close (an unknown field included), or no reason, one over 200
@@ -2135,8 +2135,9 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: >-
-            The table is not being played, the caller sits at it, two hosts run it, or it
-            is an Adventure encounter or a Tower run
+            The table is not being played, the game ended by its rules before the order
+            came, another order for it is on its way, the caller sits at it, two hosts run it,
+            or it is an Adventure encounter or a Tower run
           content:
             application/json:
               schema:
@@ -2151,6 +2152,14 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "503":
           description: The gateway's database or Central's keys are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "504":
+          description: >-
+            The engine has the order and did not answer within seven seconds; the game ends
+            as soon as it does, or after two minutes
           content:
             application/json:
               schema:

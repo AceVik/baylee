@@ -520,6 +520,20 @@ pub struct LobbyGame {
     /// What the engine sends those: the spectators' stream, and what brings
     /// one of them up to it.
     pub(crate) unseen_outbox: broadcast::Sender<Bytes>,
+    /// How far this game is on its way to its end.
+    pub(crate) ending: Ending,
+}
+
+/// What is known of a game's end before its engine says `GameEnded`.
+#[derive(Default)]
+pub(crate) struct Ending {
+    /// An administrator's order to end the game while its engine has it
+    /// (`moderation::close`): told whether the order ended it, or dropped when
+    /// the game is over without a word of the engine.
+    pub(crate) ordered: Option<tokio::sync::oneshot::Sender<bool>>,
+    /// Whether the engine sent the last piece of its record, behind which only
+    /// `GameEnded` comes.
+    pub(crate) recorded: bool,
 }
 
 impl LobbyGame {
@@ -821,6 +835,7 @@ impl LobbyGame {
             watching: 0,
             unseen: Vec::new(),
             unseen_outbox: broadcast::channel(OUTBOX_DEPTH).0,
+            ending: Ending::default(),
         }
     }
 
@@ -879,6 +894,7 @@ impl LobbyGame {
             self.finished_at = Some(now);
         }
         self.engine = None;
+        self.ending.ordered = None;
         // The socket drains its queued views before broadcast reports
         // Closed. Retaining a sender here would leave a read-only seat
         // waiting for another view after the engine died without a result.
