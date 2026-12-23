@@ -1000,7 +1000,11 @@ fn sync_door(
         ))
         .id();
     let rim = commands
-        .spawn(super::glass::layer(super::glass::Glass::Panel, zpx(18.0)))
+        .spawn(super::glass::layer(
+            crate::shellkit::look::Hour::Tavern,
+            super::glass::Glass::Panel,
+            zpx(18.0),
+        ))
         .id();
     commands.entity(door).add_children(&[icon, count, rim]);
     if waiting {
@@ -2394,7 +2398,11 @@ fn sync_drawer(
         commands.entity(foot).add_child(row);
     }
     let rim = commands
-        .spawn(super::glass::layer(super::glass::Glass::Panel, zpx(0.0)))
+        .spawn(super::glass::layer(
+            crate::shellkit::look::Hour::Tavern,
+            super::glass::Glass::Panel,
+            zpx(0.0),
+        ))
         .id();
     commands
         .entity(root)

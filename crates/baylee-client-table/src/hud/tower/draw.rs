@@ -107,6 +107,7 @@ pub(super) fn draw(
         .id();
     let rim = commands
         .spawn(crate::chatglass::layer(
+            crate::shellkit::look::Hour::Dusk,
             crate::chatglass::Glass::Panel,
             radius,
         ))

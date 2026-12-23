@@ -692,8 +692,11 @@ fn sync(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground_of(inks.look, crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim_of(inks.look),
+            crate::shellkit::glass::ground_of(
+                inks.hour.look(),
+                crate::shellkit::glass::Density::Solid,
+            ),
+            crate::shellkit::glass::rim_of(inks.hour.look()),
             crate::shellkit::surfaces::elevation_popover(),
             crate::shellkit::sheen::Sheen,
             crate::shellkit::look::Kept(if ui.at_table {

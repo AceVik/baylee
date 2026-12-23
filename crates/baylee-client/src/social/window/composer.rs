@@ -220,6 +220,7 @@ fn mount(
         .id();
     let light = commands
         .spawn(crate::social::glass::layer(
+            inks.hour,
             crate::social::glass::Glass::Field,
             Val::Px(crate::shellkit::tokens::RADIUS_CONTROL),
         ))
@@ -283,8 +284,11 @@ fn suggestions(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground_of(inks.look, crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim_of(inks.look),
+            crate::shellkit::glass::ground_of(
+                inks.hour.look(),
+                crate::shellkit::glass::Density::Solid,
+            ),
+            crate::shellkit::glass::rim_of(inks.hour.look()),
             crate::shellkit::surfaces::elevation_popover(),
             stacked(30),
         ))

@@ -13,7 +13,7 @@ use bevy::prelude::*;
 
 use crate::hud::logpanel::{SWATCH_GAP, SWATCH_W, TEXT_OWN_HEIGHT};
 use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
-use crate::shellkit::look::{self, Look};
+use crate::shellkit::look::Hour;
 use crate::shellkit::tokens::{self, dusk};
 
 mod links;
@@ -51,7 +51,7 @@ pub(crate) struct Inks {
     /// A field's ground, opaque: what is typed is read on it alone.
     pub field: Color,
     /// The family its glass is of.
-    pub look: &'static Look,
+    pub hour: Hour,
 }
 
 /// The chat over the game table: the blue hour, as the table has it.
@@ -66,7 +66,7 @@ pub(crate) const TABLE_INKS: Inks = Inks {
     pt: crate::hud::logpanel::LOG_LINE_PT,
     edge: Color::srgba(0.40, 0.54, 0.62, 0.38),
     field: Color::srgb(0.015, 0.036, 0.054),
-    look: &look::DUSK,
+    hour: Hour::Dusk,
 };
 
 /// The lobby's chat surfaces: the kit's walnut, opaque (the kit's own token
@@ -87,7 +87,7 @@ pub(crate) const LOBBY_INKS: Inks = Inks {
     pt: crate::hud::logpanel::LOG_LINE_PT,
     edge: GLASS_EDGE,
     field: Color::srgb(0.050, 0.034, 0.021),
-    look: &look::TAVERN,
+    hour: Hour::Tavern,
 };
 
 /// The edge of the chat's pills, and of the light rules inside its surfaces:

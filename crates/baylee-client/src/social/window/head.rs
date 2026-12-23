@@ -605,10 +605,10 @@ pub(super) fn group_bar(
                 },
                 BackgroundColor(Color::NONE),
                 crate::shellkit::glass::ground_of(
-                    inks.look,
+                    inks.hour.look(),
                     crate::shellkit::glass::Density::Solid,
                 ),
-                crate::shellkit::glass::rim_of(inks.look),
+                crate::shellkit::glass::rim_of(inks.hour.look()),
                 crate::shellkit::surfaces::elevation_popover(),
                 stacked(20),
             ))

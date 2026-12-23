@@ -306,10 +306,10 @@ pub(super) fn sync_lobby_window(
                 opening_transform,
                 BackgroundColor(Color::NONE),
                 crate::shellkit::glass::ground_of(
-                    frame.inks().look,
+                    frame.inks().hour.look(),
                     crate::shellkit::glass::Density::Reading,
                 ),
-                crate::shellkit::glass::rim_of(frame.inks().look),
+                crate::shellkit::glass::rim_of(frame.inks().hour.look()),
                 elevation(),
                 stacked(0),
                 // At the foot of the table it shares the table's own rung.
@@ -388,7 +388,7 @@ pub(super) fn sync_lobby_window(
         }
     }
     let ground = crate::shellkit::glass::ground_of(
-        frame.inks().look,
+        frame.inks().hour.look(),
         if floats {
             crate::shellkit::glass::Density::Solid
         } else {
@@ -614,6 +614,7 @@ pub(super) fn chat_pill(
     }
     let rim = commands
         .spawn(super::super::glass::layer(
+            LOBBY_INKS.hour,
             super::super::glass::Glass::Panel,
             zpx(18.0),
         ))
@@ -881,6 +882,7 @@ pub(super) fn skeleton(
         .id();
     let light = commands
         .spawn(super::super::glass::layer(
+            inks.hour,
             super::super::glass::Glass::Window,
             Val::Px(frame.radius()),
         ))
