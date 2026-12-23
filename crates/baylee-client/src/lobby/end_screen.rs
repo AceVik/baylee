@@ -171,8 +171,8 @@ pub(super) fn spawn_leave_button(
         && !handover.watching()
         && let Ok(parent) = parents.get(holder).map(ChildOf::parent)
     {
-        let shared = state.replays.end_shares(&handover.game_id);
-        let toggle = share_toggle(&mut commands, &fonts, lang, shared);
+        let consent = state.replays.end_consent(&handover.game_id);
+        let toggle = share_toggle(&mut commands, &fonts, lang, &consent);
         commands
             .entity(toggle)
             .insert((Press::End(EndPress::Share), DuelExit));
@@ -242,10 +242,18 @@ fn result_action(
     way
 }
 
-/// The end sheet's consent: a box and its words, on Reading glass.
-fn share_toggle(commands: &mut Commands, fonts: &UiFonts, lang: Lang, shared: bool) -> Entity {
+/// The end sheet's consent: a box and its words, on Reading glass. While the
+/// gateway has not taken a press the box holds a clock, in the colour of what
+/// was asked for; what it did not take is said behind the words.
+fn share_toggle(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    consent: &super::replays::EndConsent<'_>,
+) -> Entity {
     use crate::shellkit::tokens;
     use baylee_client_core::replay::words::ReplayPhrase;
+    let shared = consent.wish && consent.settled;
     let ink = tokens::INK;
     commands
         .spawn((
@@ -275,7 +283,7 @@ fn share_toggle(commands: &mut Commands, fonts: &UiFonts, lang: Lang, shared: bo
                     justify_content: JustifyContent::Center,
                     ..default()
                 },
-                BorderColor::all(if shared {
+                BorderColor::all(if consent.wish {
                     tokens::ACCENT
                 } else {
                     tokens::MUTED
@@ -284,21 +292,38 @@ fn share_toggle(commands: &mut Commands, fonts: &UiFonts, lang: Lang, shared: bo
                 Pickable::IGNORE,
             ))
             .with_children(|tick| {
-                if shared {
-                    tick.spawn((
-                        Text::new("\u{f00c}"),
-                        crate::hud::icon_tf(fonts, 9.0),
-                        TextColor(tokens::INK_ON_LIGHT),
-                        Pickable::IGNORE,
-                    ));
-                }
+                let (glyph, ink) = match (consent.settled, shared) {
+                    (false, _) => ("\u{f017}", tokens::INK),
+                    (true, true) => ("\u{f00c}", tokens::INK_ON_LIGHT),
+                    (true, false) => return,
+                };
+                tick.spawn((
+                    Text::new(glyph),
+                    crate::hud::icon_tf(fonts, 9.0),
+                    TextColor(ink),
+                    Pickable::IGNORE,
+                ));
             });
             row.spawn((
                 Text::new(ReplayPhrase::ShareHand.text(lang)),
                 crate::hud::tf(fonts, 14.0),
                 TextColor(ink),
                 Pickable::IGNORE,
-            ));
+            ))
+            .with_children(|words| {
+                let (said, ink) = if !consent.settled {
+                    (Phrase::ReportSending.text(lang), tokens::MUTED)
+                } else if let Some(why) = consent.refused {
+                    (why, tokens::DANGER)
+                } else {
+                    return;
+                };
+                words.spawn((
+                    TextSpan::new(format!("\n{said}")),
+                    crate::hud::tf(fonts, 12.0),
+                    TextColor(ink),
+                ));
+            });
         })
         .id()
 }

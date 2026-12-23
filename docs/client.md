@@ -4875,7 +4875,9 @@ driven by a tape instead of a socket.
   what still holds there, on the sheet as in the list. The sheet hears the
   answer while it stands (`replays::hear_share`; every other answer waits for
   the lobby), sends one change at a time, and says *shared* where no answer
-  came and the hand may be visible. A page of the list that
+  came and the hand may be visible. Until the gateway has said so the box
+  holds a clock and *Sending …*, never an empty square; why a change was not
+  taken stands behind its words until the next press. A page of the list that
   did not come is said and can be asked for again. A replay opens as `Screen::Replay`, never
   `Screen::Seated`; leaving it comes back to the tab. *Watch replay* stands
   on a finished game's end sheet (a local game, a hosted one the player sat
