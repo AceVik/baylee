@@ -323,7 +323,8 @@ fn entry(card: u32) -> DeckEntry {
 
 /// [`bench`] at the current rules revision
 /// ([`baylee_core::preset::RULES_REVISION`]), as a new table plays it;
-/// [`bench`] plays revision 0, as training and every older record do.
+/// [`bench`] plays revision 0, as training and every older record do, unless
+/// the run says another (`testkit::rules_revision`).
 pub(super) fn bench_now<const N: usize>(
     seed: u64,
     cards: Vec<&'static CardDef>,
@@ -340,7 +341,7 @@ pub(super) fn bench<const N: usize>(
     cards: Vec<&'static CardDef>,
     seats: [Seat; N],
 ) -> Bench {
-    bench_at(0, seed, cards, seats)
+    bench_at(crate::engine::testkit::rules_revision(), seed, cards, seats)
 }
 
 /// [`bench`] at rules revision `revision`.

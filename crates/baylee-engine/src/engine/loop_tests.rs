@@ -136,7 +136,7 @@ pub(super) fn looping_preset(policy: LoopPolicy) -> GamePreset {
         seed: 7,
         house_rules: HouseRules {
             loop_policy: policy,
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {
@@ -306,7 +306,7 @@ fn an_ordinary_long_game_is_never_called_a_loop() {
         rules: baylee_core::card_metadata::RulesMetadata::default(),
         format: FormatId::Freeform,
         seed: 11,
-        house_rules: HouseRules::default(),
+        house_rules: crate::engine::testkit::house_rules(),
         modifiers: vec![],
         prints: vec![PrintInfo {
             scryfall_id: uuid::Uuid::nil(),
