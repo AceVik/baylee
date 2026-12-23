@@ -47,8 +47,6 @@ pub struct LocalGame<D: LoopDetection = DetectLoops> {
 /// one search at a time, given up after `LOCAL_WALL` of wall time for the level's
 /// own answer, and one searched answer per slice so the table moves while the
 /// house thinks.
-// PLATFORM(browser): `Instant` has no clock there, and a page's house does not search.
-#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn house_search() -> baylee_gamehost::HostForesight {
     /// How long one house search at a table of this program may take
@@ -58,8 +56,8 @@ pub fn house_search() -> baylee_gamehost::HostForesight {
     const LOCAL_WALL: std::time::Duration = std::time::Duration::from_secs(3);
     /// The wall guard's clock: the time since this program first asked.
     fn monotonic() -> std::time::Duration {
-        static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-        ORIGIN.get_or_init(std::time::Instant::now).elapsed()
+        static ORIGIN: std::sync::OnceLock<web_time::Instant> = std::sync::OnceLock::new();
+        ORIGIN.get_or_init(web_time::Instant::now).elapsed()
     }
     static SEARCHES: std::sync::OnceLock<std::sync::Arc<baylee_gamehost::Searches>> =
         std::sync::OnceLock::new();
