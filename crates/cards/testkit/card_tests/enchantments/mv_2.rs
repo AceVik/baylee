@@ -16,6 +16,7 @@ mod blizzard;
 mod call_to_arms;
 mod carnival_of_souls;
 mod chains_of_mephistopheles;
+mod champions_from_beyond;
 mod charitable_levy;
 mod chill;
 mod circle_of_protection_black;

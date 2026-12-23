@@ -47,6 +47,7 @@ mod dedicated_martyr;
 mod deepwood_wolverine;
 mod defiant_elf;
 mod dega_disciple;
+mod delver_of_secrets;
 mod devout_harpist;
 mod devout_monk;
 mod dragon_s_rage_channeler;

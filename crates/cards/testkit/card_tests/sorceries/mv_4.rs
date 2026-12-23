@@ -57,6 +57,7 @@ mod gerrard_s_wisdom;
 mod in_thrall_to_the_pit;
 mod invigorating_falls;
 mod juxtapose;
+mod kindle_the_inner_flame;
 mod lay_waste;
 mod legerdemain;
 mod mandate_of_abaddon;

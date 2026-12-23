@@ -10,6 +10,7 @@ mod aerathi_berserker;
 mod airdrop_condor;
 mod aku_djinn;
 mod alania_divergent_storm;
+mod aloy_savior_of_meridian;
 mod alpharael_stonechosen;
 mod ambush_commander;
 mod ambush_party;

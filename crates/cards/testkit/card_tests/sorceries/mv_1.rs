@@ -40,6 +40,7 @@ mod green_sun_s_zenith;
 mod hurricane;
 mod illuminate;
 mod imperial_seal;
+mod increasing_confusion;
 mod innocent_blood;
 mod irresistible_prey;
 mod kaervek_s_torch;

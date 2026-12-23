@@ -39,6 +39,7 @@ mod eye_of_nowhere;
 mod fanning_the_flames;
 mod farseek;
 mod finale_of_devastation;
+mod find;
 mod fire_ambush;
 mod fit_of_rage;
 mod flame_jet;

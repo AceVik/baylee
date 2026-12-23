@@ -54,6 +54,7 @@ mod illusionary_mask;
 mod implements_of_sacrifice;
 mod iron_lance;
 mod isochron_scepter;
+mod izzet_generatorium;
 mod jabari_s_banner;
 mod jandor_s_saddlebags;
 mod jet_medallion;

@@ -1178,3 +1178,69 @@ pub static RAGNAROK_DIVINE_DELIVERANCE: TokenDef = TokenDef {
     scryfall_id: "01c5bafe-c995-4cef-90fb-7ccb95858511",
     ..TokenDef::DEFAULT
 };
+
+/// 9/9 blue Kraken, the last thing in a Reef Worm. Its own definition beside
+/// the plain Kraken, because its print belongs to the Whale before it.
+pub static KRAKEN_9_9_BLUE_OF_REEF_WORM: TokenDef = TokenDef {
+    name: "Kraken",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::KRAKEN],
+    power: Some(9),
+    toughness: Some(9),
+    scryfall_id: "b4ed9fe6-50cc-45e2-aeaa-df6e34eb7fe4", // TC14 9
+    ..TokenDef::DEFAULT
+};
+
+/// 6/6 blue Whale that leaves a Kraken (Reef Worm).
+pub static WHALE_6_6_BLUE_OF_REEF_WORM: TokenDef = TokenDef {
+    name: "Whale",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::WHALE],
+    power: Some(6),
+    toughness: Some(6),
+    abilities: &[triggered!(
+        Trigger::Dies(&Filter::This),
+        &[Effect::CreateToken {
+            token: &KRAKEN_9_9_BLUE_OF_REEF_WORM
+        }]
+    )],
+    words: &["When this creature dies, create a 9/9 blue Kraken creature token."],
+    scryfall_id: "ccd172b9-377a-4dbf-a11a-e4985da62c72", // TC14 10
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 blue Fish that leaves a Whale (Reef Worm).
+pub static FISH_3_3_BLUE_OF_REEF_WORM: TokenDef = TokenDef {
+    name: "Fish",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::FISH],
+    power: Some(3),
+    toughness: Some(3),
+    abilities: &[triggered!(
+        Trigger::Dies(&Filter::This),
+        &[Effect::CreateToken {
+            token: &WHALE_6_6_BLUE_OF_REEF_WORM
+        }]
+    )],
+    words: &[
+        "When this creature dies, create a 6/6 blue Whale creature token with \"When this creature dies, create a 9/9 blue Kraken creature token.\"",
+    ],
+    scryfall_id: "1f3cea7c-d092-410d-8c32-af0f4c8bc878", // TC14 8
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 black Vampire with lifelink (Sorin, Lord of Innistrad).
+pub static VAMPIRE_1_1_BLACK_LIFELINK_OF_SORIN: TokenDef = TokenDef {
+    name: "Vampire",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::VAMPIRE],
+    power: Some(1),
+    toughness: Some(1),
+    keywords: KeywordSet::LIFELINK,
+    scryfall_id: "0d6abdaa-7be5-48a1-acc9-b3cba4c10619", // TDKA 2
+    ..TokenDef::DEFAULT
+};

@@ -11,5 +11,7 @@ mod karn_scion_of_urza;
 mod liliana_waker_of_the_dead;
 mod narset_transcendent;
 mod serra_the_benevolent;
+mod sorin_lord_of_innistrad;
 mod sorin_the_mirthless;
+mod tezzeret_betrayer_of_flesh;
 mod zariel_archduke_of_avernus;

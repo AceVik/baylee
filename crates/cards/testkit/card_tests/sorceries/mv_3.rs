@@ -75,6 +75,7 @@ mod mitotic_manipulation;
 mod mnemonic_betrayal;
 mod mogg_alarm;
 mod molten_rain;
+mod monastery_raid;
 mod nahiri_s_wrath;
 mod nature_s_cloak;
 mod panic_attack;

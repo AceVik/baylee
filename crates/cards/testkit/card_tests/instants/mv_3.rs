@@ -89,6 +89,7 @@ mod krosan_grip;
 mod liquify;
 mod machinate;
 mod magnetic_flux;
+mod mana_sculpt;
 mod mana_short;
 mod mangara_s_blessing;
 mod mogg_salvage;

@@ -490,6 +490,7 @@ mod serra_s_emissary;
 mod shaleskin_bruiser;
 mod shauku_endbringer;
 mod shivan_hellkite;
+mod shriekwood_devourer;
 mod shrouded_serpent;
 mod silent_blade_oni;
 mod silent_sentinel;
